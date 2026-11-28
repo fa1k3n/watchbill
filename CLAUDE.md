@@ -29,7 +29,7 @@ Watchbill: a harness for AI agents in embedded software development, deployed at
 
 - The line between `wb` and the extension is the JSON forms (`--format json`). They are plumbing: each line carries `"format":<n>`, a field may be added, and a field changed or removed needs the next format, which the owner decides.
 - The tests of each JSON form write example files to `tests/golden/<command>/` (#387). The extension reads these files and nothing else of `wb`. A change to them is a change to the contract, and the pull request says so.
-- `wb` records, and reports what holds now and the history of one job. What adds up over time (waits, utilisation, a feed of every job) is the extension's. An issue that would move this line names the goal or non-goal it touches, and the owner decides.
+- `wb` records, and reports what holds now and the history of one job. What adds up over time for people to look at (waits, utilisation, a feed of every job) is the extension's. What adds up over time to feed a rule `wb` enforces or suggests (a tier at the acceptance, an escalation after red rounds) is `wb`'s: worked out from the records when the rule is decided, and never kept. An issue that would move this line names the goal or non-goal it touches, and the owner decides.
 - An issue raised for the extension says so on its Target line.
 
 ## The code

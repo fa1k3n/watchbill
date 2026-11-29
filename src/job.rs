@@ -210,7 +210,7 @@ fn refs(root: &str) -> Result<Vec<(String, String)>, String> {
         &["for-each-ref", "--format=%(objectname) %(refname) %(symref)", PREFIX],
         None,
     )?;
-    Ok(listed
+    let mut all: Vec<(String, String)> = listed
         .lines()
         .filter_map(|line| {
             let mut words = line.splitn(3, ' ');
@@ -222,7 +222,68 @@ fn refs(root: &str) -> Result<Vec<(String, String)>, String> {
             };
             Some((object, full.to_string()))
         })
-        .collect())
+        .collect();
+    // git lists no symbolic ref whose target is missing, and writes through one: they are read from the files.
+    for (full, target) in dangling(root)? {
+        if !all.iter().any(|(_, other)| *other == full) {
+            all.push((format!("{}{}", SYMBOLIC, target), full));
+        }
+    }
+    Ok(all)
+}
+
+/// The most a loose ref file is read, and the deepest folder under `PREFIX` that is looked in.
+const REF_FILE_MOST: u64 = 1024;
+const REF_DEPTH_MOST: usize = 32;
+
+/// Each symbolic ref under `PREFIX` as its loose file holds it, a file `ref: <target>` or a link, with its target:
+/// git lists none whose target is missing. A packed ref is never symbolic. Only the git folder is read.
+fn dangling(root: &str) -> Result<Vec<(String, String)>, String> {
+    let common = git_line(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"], None)?;
+    let top = Path::new(&common).join(PREFIX.trim_end_matches('/'));
+    let mut found = Vec::new();
+    let mut folders = vec![(top, PREFIX.to_string(), 0)];
+    while let Some((folder, name, depth)) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let file = entry.file_name().to_string_lossy().to_string();
+            let path = entry.path();
+            let full = format!("{}{}", name, file);
+            let Ok(kind) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if kind.file_type().is_symlink() {
+                found.push((full, "a link".to_string()));
+            } else if kind.is_dir() && depth < REF_DEPTH_MOST {
+                folders.push((path, format!("{}/", full), depth + 1));
+            } else if kind.is_file() {
+                let mut head = Vec::new();
+                let read =
+                    std::fs::File::open(&path).and_then(|opened| opened.take(REF_FILE_MOST).read_to_end(&mut head));
+                if read.is_ok() {
+                    if let Some(target) = String::from_utf8_lossy(&head).strip_prefix("ref: ") {
+                        found.push((full, target.trim().to_string()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Why one of `writes` is not as `wb` writes it where git takes it as a symbolic ref, which a write would go through.
+fn symbolic_on_disk(root: &str, writes: &[String]) -> Option<String> {
+    writes.iter().find_map(|full| {
+        git_line(root, &["symbolic-ref", "-q", full], None).ok().map(|target| {
+            format!(
+                "{} is not as wb writes it: it is a symbolic ref, to {}",
+                crate::issue::shown(full),
+                crate::issue::shown(&target)
+            )
+        })
+    })
 }
 
 /// Why a ref of `all` is not as `wb` writes it where it is symbolic, or names `full` as a symbolic ref does.
@@ -490,7 +551,7 @@ fn marker_commit(root: &str, tip: &str, marker: &str, message: &str, signing: &S
 /// Runs one transaction of `update-ref`: all of its lines or none.
 fn update_refs(root: &str, lines: &[String]) -> Result<(), String> {
     let input: String = lines.iter().map(|line| format!("{}\n", line)).collect();
-    git(root, &["update-ref", "--stdin"], Some(input.as_bytes())).map(|_| ())
+    git(root, &["update-ref", "--no-deref", "--stdin"], Some(input.as_bytes())).map(|_| ())
 }
 
 /// The person's git identity, as `<name> <email>`.
@@ -823,6 +884,9 @@ pub fn add(
     let mut made = vec![full.clone()];
     if let Some(name) = &add.name {
         let named = format!("{}{}", PREFIX, name);
+        if let Some(why) = symbolic_fault(&all, &named).filter(|_| all.iter().any(|(_, other)| *other == named)) {
+            return limit(err, &why);
+        }
         if let Some((object, _)) = all.iter().find(|(_, other)| *other == named) {
             let shown = crate::issue::shown(name);
             return limit(
@@ -840,6 +904,9 @@ pub fn add(
             return limit(err, &why);
         }
         made.push(named);
+    }
+    if let Some(why) = symbolic_on_disk(root, &made) {
+        return limit(err, &why);
     }
     let time = match now() {
         Ok(time) => time,
@@ -1032,6 +1099,11 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
     };
     let marker = format!("by: {}\ntime: {}\nreplaced by: {}\n", by, time, hash);
     let old_full = format!("{}{}", PREFIX, old.job.hash);
+    let mut writes = vec![full.clone(), old_full.clone()];
+    writes.extend(old.names.iter().map(|name| format!("{}{}", PREFIX, name)));
+    if let Some(why) = symbolic_on_disk(root, &writes) {
+        return limit(err, format!("{}. Nothing written.", why));
+    }
     let _ = writeln!(out, "It writes:");
     let _ = writeln!(out, "  the blob {} of the new text", hash);
     let _ = writeln!(out, "  {}:", FILE);
@@ -1130,6 +1202,9 @@ pub fn rm(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
     let marker = format!("by: {}\ntime: {}\n", by, time);
     let mut moved = vec![format!("{}{}", PREFIX, job.job.hash)];
     moved.extend(job.names.iter().map(|name| format!("{}{}", PREFIX, name)));
+    if let Some(why) = symbolic_on_disk(root, &moved) {
+        return limit(err, why);
+    }
     let _ = writeln!(out, "It writes:");
     let _ = writeln!(out, "  the marker {} of the job {}:", REMOVED, job.job.hash);
     for line in marker.lines() {

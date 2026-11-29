@@ -100,8 +100,10 @@ pub fn findings_in(text: &str) -> Vec<Finding> {
             blanks += 1;
             continue;
         }
+        // An indented numbered line or heading ends it too (the second look at #438).
         let indented = line.starts_with([' ', '\t']);
-        if !indented || numbered(line) || line.starts_with('#') {
+        let bare = line.trim_start();
+        if !indented || numbered(bare) || bare.starts_with('#') {
             found.extend(current.take());
             blanks = 0;
             continue;
@@ -289,6 +291,31 @@ pub fn check(
     } else {
         Err(refused)
     }
+}
+
+/// The files of the fixups of `commits` that their finding does not name and that are no test, each
+/// `beyond: <finding> <commit> <path>`, as `check` names them: what is said and recorded of the commits that came
+/// back where the round is not checked whole, at a take-back or before a commit refused (the second look at #438).
+pub fn beyond_of(on: &str, findings: &[Finding], commits: &[Commit], tests: &[String]) -> Vec<String> {
+    let mut beyond = Vec::new();
+    for commit in commits {
+        let Some(finding) =
+            fixup_of(&commit.subject, on).and_then(|number| findings.iter().find(|finding| finding.number == number))
+        else {
+            continue;
+        };
+        for file in &commit.files {
+            if !names_path(&finding.text, file) && !tests.contains(file) {
+                beyond.push(format!(
+                    "beyond: {} {} {}",
+                    finding.name(on),
+                    commit.commit.chars().take(12).collect::<String>(),
+                    crate::issue::shown(file)
+                ));
+            }
+        }
+    }
+    beyond
 }
 
 /// The files the tester's commits brought on the plan's ref `ledger`: for each tester's stamp that counts and that no

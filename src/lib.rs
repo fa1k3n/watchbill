@@ -3116,6 +3116,7 @@ fn run_start(
         value_of(&handed.values, "round").unwrap_or("1"),
         &of_round,
         answers_of_round.as_deref(),
+        false,
     );
     let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
     // What the session committed in its view comes back onto the branch, as far as it keeps to what may come back.
@@ -3171,6 +3172,24 @@ fn run_start(
                 code = 1;
                 refused_round = Some(format!("the fixer's round was refused: {}", why));
             }
+        }
+    }
+    // Where a later commit was refused and the ones before it were taken (the second look at #438), the files of those
+    // beyond their finding are said, and recorded on the plan's ref, as at the end of a round that holds.
+    if role == "fixer" && back.refused_any() && !back.taken.is_empty() {
+        if let Err(why) = name_beyond(
+            name,
+            root,
+            &on_of_round,
+            job.as_deref(),
+            value_of(&handed.values, "round").unwrap_or("1"),
+            &of_round,
+            &back,
+            err,
+        ) {
+            refusal::limit(err, name, format_args!("{}", why));
+            // not a refusal: the limit is said just above, after the session; the code says it too.
+            code = 1;
         }
     }
     // How to look at what was taken (#159): the commits keep who wrote them, the tests, the checks.
@@ -3291,6 +3310,7 @@ fn fixer_vet<'a>(
     round: &'a str,
     of_round: &'a [findings::Finding],
     answers: Option<&'a str>,
+    taking_back: bool,
 ) -> impl Fn(&[(String, String, Vec<String>)]) -> Result<(), String> + 'a {
     move |seen: &[(String, String, Vec<String>)]| {
         let tests = match job {
@@ -3311,10 +3331,71 @@ fn fixer_vet<'a>(
                 files: files.clone(),
             })
             .collect();
+        // A take-back has no answers, so no reason (the second look at #438): the way on is said.
+        let way_on = if taking_back {
+            ". A take-back has no answers, so every finding needs a fixup here: start a new session of the fixer, with --ignore-kept, to answer it again"
+        } else {
+            ""
+        };
         findings::check(on, of_round, answers, &commits, &tests)
             .map(|_| ())
-            .map_err(|why| format!("the fixer's round {} is refused: {}", round, why.join("; ")))
+            .map_err(|why| format!("the fixer's round {} is refused: {}{}", round, why.join("; "), way_on))
     }
+}
+
+/// The files of the fixups taken back that their finding does not name (`findings::beyond_of`), where the round was not
+/// checked whole: at a take-back, or before a commit refused (the second look at #438). Each is said, and for a plan they
+/// are written as a signed commit `[fixer] <plan> round <n>` on its ref, as the answers of a round are. None, nothing.
+fn name_beyond(
+    name: &str,
+    root: &str,
+    on: &str,
+    job: Option<&str>,
+    round: &str,
+    of_round: &[findings::Finding],
+    back: &view::Back,
+    err: &mut dyn Write,
+) -> Result<(), String> {
+    let mut commits = Vec::new();
+    for (commit, subject) in &back.taken {
+        commits.push(findings::Commit {
+            commit: commit.clone(),
+            subject: subject.clone(),
+            files: findings::files_of(root, commit)?,
+        });
+    }
+    let tests = match job {
+        Some(job) => findings::tests_of(root, &stamps::read(root, job)?)?,
+        None => Vec::new(),
+    };
+    let beyond = findings::beyond_of(on, of_round, &commits, &tests);
+    if beyond.is_empty() {
+        return Ok(());
+    }
+    for line in &beyond {
+        let _ = writeln!(err, "{}: {}, which its finding does not name", name, line);
+    }
+    let Some(plan) = job else { return Ok(()) };
+    let signing = stamps::ready(root)?;
+    let ledger = stamps::read(root, plan)?;
+    if let Some(why) = &ledger.broken {
+        return Err(why.clone());
+    }
+    let copy = format!(
+        "[fixer] {} round {}\n{}",
+        plan,
+        round,
+        beyond.iter().map(|line| format!("{}\n", line)).collect::<String>()
+    );
+    let message = stamps::thread_message(root, plan, &copy)?;
+    stamps::write(name, root, plan, &message, &stamps::Held::Fixer, &signing, err)
+        .map(|_| ())
+        .map_err(|why| {
+            format!(
+                "the files beyond their finding are not written on the plan's ref: {}",
+                why
+            )
+        })
 }
 
 /// The check of the fixer's round (#406, `findings::check`), for the plan or the change `on`: the commits taken back, the
@@ -3549,7 +3630,7 @@ fn run_take_back(
         }
         _ => Vec::new(),
     };
-    let fixer_vet = fixer_vet(&root, issue, Some(issue), &kept.round, &of_round, None);
+    let fixer_vet = fixer_vet(&root, issue, Some(issue), &kept.round, &of_round, None, true);
     let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
     let list = kept.session.join("back");
     let back = view::take_back_later_of(
@@ -3564,6 +3645,15 @@ fn run_take_back(
         vet,
         err,
     );
+    // The fixups taken back are named where they go beyond their finding, and recorded, as at the end of a session
+    // (the second look at #438).
+    let mut beyond_failed = false;
+    if role == "fixer" && !back.taken.is_empty() {
+        if let Err(why) = name_beyond(name, &root, issue, Some(issue), &kept.round, &of_round, &back, err) {
+            refusal::limit(err, name, format_args!("{}", why));
+            beyond_failed = true;
+        }
+    }
     let still = view::tidy(name, &kept.view, &back, err);
     let written = sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())));
     if let Err(error) = &written {
@@ -3620,7 +3710,7 @@ fn run_take_back(
         );
         push::say_commands(name, role, &root, kept.view.branch_name(), err);
     }
-    if back.all_taken() && written.is_ok() && noted == 0 {
+    if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
         0
     } else {
         // not a refusal: each thing not taken, the lines not written and a note not written is said above as a limit.

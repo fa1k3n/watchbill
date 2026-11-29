@@ -759,6 +759,15 @@ pub struct Written {
     pub needs_person: Result<Option<String>, String>,
 }
 
+impl Written {
+    /// Whether the session wrote nothing for `wb` to post (#398). A file that could not be read is something written.
+    pub fn is_none(&self) -> bool {
+        [&self.questions, &self.change_comment, &self.needs_person]
+            .iter()
+            .all(|one| matches!(one, Ok(None)))
+    }
+}
+
 /// Reads the files a session wrote in `out` for `wb` to post (#153).
 pub fn read_written(out: &Path) -> Written {
     Written {

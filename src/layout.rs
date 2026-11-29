@@ -13,7 +13,7 @@ pub struct Command {
 pub const GROUPS: [&str; 5] = ["set up", "work", "see", "take back", "plumbing"];
 
 /// The commands of the layout, in the order of `wb help` within each group.
-pub const COMMANDS: [Command; 17] = [
+pub const COMMANDS: [Command; 19] = [
     Command {
         name: "init",
         group: "set up",
@@ -35,9 +35,19 @@ pub const COMMANDS: [Command; 17] = [
         summary: "pin the repository to the installed revision",
     },
     Command {
+        name: "add",
+        group: "work",
+        summary: "take a job in, or edit one",
+    },
+    Command {
+        name: "rm",
+        group: "work",
+        summary: "take a job out",
+    },
+    Command {
         name: "plan",
         group: "work",
-        summary: "take a job in, and list, show, edit, accept or remove a plan",
+        summary: "list, show, edit, accept or remove a plan",
     },
     Command {
         name: "accept",

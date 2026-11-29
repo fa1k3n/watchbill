@@ -16,10 +16,12 @@ const USAGE: &str = "usage:
   wb check [-v | --verbose] [-q | --quiet]
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
-  wb plan add [<name>] (-F <file> | -m <text>... | --from <adapter> <number>)
+  wb add (-F <file> | -m <text>... | --from <adapter> <number>) [--name <name>]
             [--source <address>] [--level <level>] [--hash-only] [-q | --quiet]
             -F is --file and -m is --message
-            or list [-q | --quiet]
+            or (-e | --edit) <job> [-q | --quiet]
+  wb rm <job> [-q | --quiet]
+  wb plan list [-q | --quiet]
             or show <name> [-q | --quiet]
             or edit <name> [-q | --quiet]
             or accept <name> [--no-commit | -n] [-q | --quiet]
@@ -115,41 +117,77 @@ const USAGE: &str = "usage:
             line that says there is nothing to do, and not what it says before
             it writes, a refusal, a difference of the check, or that nothing
             is committed
-  plan      the plans and their jobs, kept in git (docs/revision.md, point 15).
-            wb plan add takes a job in. Its text is given in one of three ways:
-            -F <file>, where -F - reads standard input, a pipe or a
-            here-document; -m <text>, which may be given more than once and is
-            joined and cleaned up of whitespace as git commit -m does it; or
-            --from <adapter> <number>, which runs the pattern issue_text of
-            watchbill.yml where its tracker: is the adapter, and names the plan
-            <adapter>/<number>. -F is --file and -m is --message, as in git. A
-            file is read only where it is a plain file of 1 MiB or less, and a
-            text that is empty or not UTF-8 is refused. The text is stored as a
-            git blob under its hash, and the name of the plan is the ref
-            refs/watchbill/<name>: a commit whose tree holds job.yml and the
-            text under sources/<hash>. job.yml holds the first name, every name
-            and, for each job, its hash, --source <address> or none, the level,
-            the git identity of the person and the time. With no name the plan
-            is named by the first 12 hex digits of the hash. A name may hold /
-            (github/54); a name that git check-ref-format refuses, such as one
-            with :, is refused. Other text under a name that is there adds a
-            job, as a new commit after the one before; the same text again
-            changes nothing; text that is already a job of a plan under another
-            name gives that plan this name too. Every name of the plan is moved
-            to its new commit together, or none is. --level <level> is a level
-            of the organisation's file no higher than the repository's, which is
-            taken when none is given. --hash-only keeps the hash and the source
-            and not the text, where the organisation's file allows it with jobs:
-            hash_only: allowed. It says what it will write first, asks nothing
-            of the network unless --from runs a pattern, and only queues: it
-            runs no prompt and starts no session. wb plan add ends with 0 when
+  add       take a job in: a text of what is to be built, kept in git
+            (docs/revision.md, point 15), as git add takes content in. Its text
+            is given in one of three ways: -F <file>, where -F - reads standard
+            input, a pipe or a here-document; -m <text>, which may be given more
+            than once and is joined and cleaned up of whitespace as git commit
+            -m does it; or --from <adapter> <number>, which runs the pattern
+            issue_text of watchbill.yml where its tracker: is the adapter, and
+            keeps the adapter and the number as the source. -F is --file and -m
+            is --message, as in git. A word on its own, as wb add 14, is used
+            wrongly: a number of the tracker is taken in with --from. A file is
+            read only where it is a plain file of 1 MiB or less, and a text that
+            is empty or not UTF-8 is refused. The text is stored as a git blob
+            under its hash, and the job is named by its hash: the ref
+            refs/watchbill/jobs/<hash>, a signed commit whose tree holds job.yml
+            and the text. job.yml holds the hash, --source <address> or none,
+            the level, the git identity of the person and the time. --name
+            <name> names the job by that name too, the ref
+            refs/watchbill/jobs/<name>. A name may hold /; a name that git
+            check-ref-format refuses, one that meets another as a folder, one
+            that is taken, and one of which a part between / is 7 or more hex
+            digits and nothing else, which would read as a hash, are refused,
+            as is a text whose hash meets a ref there as a folder. A job is
+            named by its name, its whole hash, or a prefix of 7 hex digits or
+            more that one job alone has, and shown by its name or its first 12
+            hex digits; a prefix that several jobs have is refused, and they are
+            listed. The same text again changes nothing and names the job; with
+            another --name it is refused. The text of a job taken out is
+            refused. --level <level> is a level of the organisation's file no
+            higher than the repository's, which is taken when none is given.
+            --hash-only keeps the hash and the source and not the text, where
+            the organisation's file allows it with jobs: hash_only: allowed. -e
+            <job> (--edit) opens the text of the job in the editor git would use
+            (GIT_EDITOR, core.editor, VISUAL, EDITOR), from a file in the git
+            folder, WB_JOB_EDIT, that it names first, never writes over, and
+            removes after. A changed text is a new job that
+            takes the old one's place, with its source and its level: its names
+            move to it, and the old job is taken out by a marker that names the
+            new. The old text stays in the history. Where nothing changed, or
+            the editor fails, nothing is written. Every commit of a job is
+            signed by the key git signs with, which .watchbill/signers of the
+            default branch holds with accept, and a job whose ref is not as wb
+            writes it is refused. The jobs are local: wb never pushes or fetches
+            refs/watchbill/jobs/. It says what it will write first, asks
+            nothing of the network unless --from runs a pattern, and only
+            queues: it runs no prompt and starts no session. Ends with 0 when
             the job is taken in or nothing changes, 1 when it is refused, 2 when
-            it was used wrongly or the repository is not set up. wb plan list
+            it was used wrongly or the repository is not set up. -q (--quiet)
+            leaves out the lines that confirm what was written and that say
+            there is nothing to do, and not what it says before it writes or a
+            refusal
+  rm        take a job out: a commit after the job's whose tree adds removed,
+            with the person's git identity and the time, signed as a commit of
+            wb add is, and every ref of the job moved to it in one transaction.
+            Nothing is rewritten, and its name and its hash stay taken: wb add
+            of its text is refused. The job is named as wb add -e names it. It
+            says what it will write first. A job taken out is not listed by wb
+            status. Ends with 0 when it is done, 1 when it is refused (no such
+            job, a prefix that several jobs have, a job taken out already), 2
+            when it was used wrongly or the repository is not set up. -q
+            (--quiet) leaves out the lines that confirm what was written
+  plan      the plans, kept in git (docs/revision.md, point 15). A plan of
+            0.12.0 is the ref refs/watchbill/<name>, a commit whose tree holds
+            job.yml and the text of each of its jobs under sources/<hash>. wb
+            plan add wrote it until 0.13.0, and is no longer known: wb add takes
+            a job in. The plans of 0.12.0 are read as they are. wb plan list
             prints each plan once, by its first name, one to a line, and nothing
-            else; a plan removed is not listed, and a ref under refs/watchbill/
-            that is not a plan is passed over and said on standard error. A plan
-            whose tip says removed, on a ref that is not as wb writes it, is
-            said on standard error as unknown. wb plan show <name> prints the
+            else; a plan removed is not listed, the jobs of wb add are left
+            out, and a ref under refs/watchbill/ that is not a plan is passed
+            over and said on standard error. A plan whose tip says removed, on
+            a ref that is not as wb writes it, is said on standard error as
+            unknown. wb plan show <name> prints the
             plan's names, each job with its hash, where it came from, whether
             its text is kept, its level, who added it and when, then the plan's
             file .watchbill/plans/<name>.yml, read where wb status reads it (the
@@ -337,7 +375,14 @@ const USAGE: &str = "usage:
             stage letter (P A T B R F), the letter of why a person must move (Q
             a question, N a needs_person, W an answer, P a plan's file to
             accept, L a plan to look at), the number and the branch; a plan that
-            could not be read is ** and its number. --porcelain prints the same
+            could not be read is ** and its number. The jobs that wb add took in
+            and no plan holds are listed after the plans under the heading Jobs
+            not planned, in the order they were added, each by its name or its
+            first 12 hex digits, and its source, in green where there is colour;
+            -s gives each one line, J, its name and its source. A job taken out
+            is not listed, and a job is not listed with <plan> or --stage. A job
+            whose ref is not as wb writes it is listed under Not read, by its
+            name or its first 12 hex digits. --porcelain prints the same
             with no colour, for a script; of --short and --porcelain the one
             given last wins, as in git. --color[=<when>], the flag of git diff
             and git log (always, never or auto, the default: only on a terminal;
@@ -356,10 +401,10 @@ const USAGE: &str = "usage:
             the tracker is not read. An acceptance that a job or a planner round
             after it voided puts the plan back to planned. For one plan it says
             job changed where issue_text, the pattern that read its newest job,
-            prints other text now: a person runs wb plan add again, and wb
-            status takes nothing in. A plan whose last session ended needing a
-            person, written as a signed commit on its ref, says needs a person:
-            <reason> on its line, and <plan> prints waits for: person
+            prints other text now: a person takes the new text in with wb add,
+            and wb status takes nothing in. A plan whose last session ended
+            needing a person, written as a signed commit on its ref, says needs
+            a person: <reason> on its line, and <plan> prints waits for: person
             (<reason>); it stays until the next start of any role on the plan,
             and a questions commit, an answers commit, a flag or a comment does
             not close it. <plan> prints that plan, in the flow or not, with its

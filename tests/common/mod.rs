@@ -895,3 +895,181 @@ pub fn sign_acceptance(folder: &Path, issue: &str) {
         String::from_utf8_lossy(&run.stderr)
     );
 }
+
+/// git in `folder` with the environment `vars` alone and `input` on standard input: what it printed, without the line
+/// breaks at its end, where it ended with 0.
+pub fn git_in_env(folder: &Path, vars: &[(String, String)], args: &[&str], input: &[u8]) -> Option<String> {
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        .env_clear()
+        .envs(vars.iter().cloned())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("git could not be started");
+    let _ = child.stdin.take().unwrap().write_all(input);
+    let run = child.wait_with_output().expect("git could not be waited for");
+    run.status
+        .success()
+        .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
+}
+
+/// A plan as `wb plan add <name> -m <message>` of 0.12.0 wrote it (#234, #290), which no command writes since #364: the
+/// ref `refs/watchbill/<name>`, a commit signed with the key git signs with, whose tree holds `job.yml` and the text
+/// under `sources/<hash>`. Other text under a name that is there is a commit after the one before, every ref of it
+/// moved; a ref that holds stamps and no job gets the job after them; text that is a job of another plan, not removed,
+/// gives that plan the name too; the same text again changes nothing. git runs in `folder` with the tests' environment.
+pub fn plan_of_0_12(folder: &Path, name: &str, message: &str) {
+    plan_of_0_12_from(folder, name, message, "none");
+}
+
+/// As `plan_of_0_12`, with the source given, as `--source` or `--from` of 0.12.0 gave it.
+pub fn plan_of_0_12_from(folder: &Path, name: &str, message: &str, source: &str) {
+    let run = |args: &[&str], input: &[u8]| -> Option<String> {
+        let run = git_with(folder, args, &[], input);
+        run.status
+            .success()
+            .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
+    };
+    plan_of_0_12_by(&run, folder, name, message, source);
+}
+
+/// As `plan_of_0_12_from`, with git run by `run`, which gives what git printed where it ended with 0: a test whose git
+/// runs with an environment of its own gives its own.
+pub fn plan_of_0_12_by(
+    run: &dyn Fn(&[&str], &[u8]) -> Option<String>,
+    folder: &Path,
+    name: &str,
+    message: &str,
+    source: &str,
+) {
+    let must =
+        |args: &[&str], input: &[u8]| -> String { run(args, input).unwrap_or_else(|| panic!("git {:?} failed", args)) };
+    let yaml = |value: &str| watchbill::init::yaml_value(value);
+    let text = format!("{}\n", message.trim_end());
+    let hash = must(&["hash-object", "-w", "--stdin"], text.as_bytes());
+    let full = format!("refs/watchbill/{}", name);
+    let level = fs::read_to_string(config(folder))
+        .unwrap_or_default()
+        .lines()
+        .find_map(|line| line.strip_prefix("confidentiality: ").map(str::to_string))
+        .unwrap_or_else(|| "confidential".to_string());
+    let by = format!(
+        "{} <{}>",
+        must(&["config", "user.name"], b""),
+        must(&["config", "user.email"], b"")
+    );
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let entry = format!(
+        "  - hash: {}\n    text: kept\n    source: {}\n    level: {}\n    by: {}\n    time: {}\n",
+        yaml(&hash),
+        yaml(source),
+        yaml(&level),
+        yaml(&by),
+        yaml(&watchbill::prompt::utc(seconds))
+    );
+    let head = "# A job of Watchbill, written by `wb plan add` (docs/revision.md, point 15).\n";
+    let new_yml = format!(
+        "{}name: {}\nnames:\n  - {}\nsources:\n{}",
+        head,
+        yaml(name),
+        yaml(name),
+        entry
+    );
+    let tree_of = |commit: &str, leave: &[&str]| -> Vec<String> {
+        must(&["ls-tree", &format!("{}^{{tree}}", commit)], b"")
+            .lines()
+            .filter(|line| !leave.iter().any(|name| line.ends_with(&format!("\t{}", name))))
+            .map(str::to_string)
+            .collect()
+    };
+    let mktree = |entries: &[String]| -> String {
+        let input: String = entries.iter().map(|entry| format!("{}\n", entry)).collect();
+        must(&["mktree"], input.as_bytes())
+    };
+    let sources_of = |commit: Option<&str>| -> Vec<String> {
+        let mut texts: Vec<String> = commit
+            .and_then(|commit| run(&["ls-tree", &format!("{}:sources", commit)], b""))
+            .map(|listed| listed.lines().map(str::to_string).collect())
+            .unwrap_or_default();
+        texts.push(format!("100644 blob {}\t{}", hash, hash));
+        texts
+    };
+    // The commit after `parent`, of the tree `top` with `yml`: the refs that point at `parent` are moved to it, and
+    // `made` is made at it.
+    let write = |parent: Option<&str>, mut top: Vec<String>, yml: &str, message: &str, made: Option<&str>| {
+        let blob = must(&["hash-object", "-w", "--stdin"], yml.as_bytes());
+        top.push(format!("100644 blob {}\tjob.yml", blob));
+        let tree = mktree(&top);
+        let mut args = vec!["commit-tree", "-S", tree.as_str()];
+        if let Some(parent) = parent {
+            args.push("-p");
+            args.push(parent);
+        }
+        let commit = must(&args, message.as_bytes());
+        let mut lines = String::new();
+        if let Some(parent) = parent {
+            let at = must(
+                &[
+                    "for-each-ref",
+                    "--points-at",
+                    parent,
+                    "--format=%(refname)",
+                    "refs/watchbill/",
+                ],
+                b"",
+            );
+            for moved in at.lines().filter(|moved| !moved.starts_with("refs/watchbill/jobs/")) {
+                lines.push_str(&format!("update {} {} {}\n", moved, commit, parent));
+            }
+        }
+        if let Some(made) = made {
+            lines.push_str(&format!("create {} {}\n", made, commit));
+        }
+        must(&["update-ref", "--stdin"], lines.as_bytes());
+    };
+    let source_message = format!("plan add {}\n\nsource {}\n", name, hash);
+    if let Some(tip) = run(&["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)], b"") {
+        match run(&["cat-file", "blob", &format!("{}:job.yml", tip)], b"") {
+            Some(old) => {
+                if old.contains(&format!("hash: {}\n", yaml(&hash))) {
+                    return;
+                }
+                let mut top = tree_of(&tip, &["job.yml", "sources"]);
+                top.push(format!("040000 tree {}\tsources", mktree(&sources_of(Some(&tip)))));
+                write(Some(&tip), top, &format!("{}\n{}", old, entry), &source_message, None);
+            }
+            None => {
+                let mut top = tree_of(&tip, &[]);
+                top.push(format!("040000 tree {}\tsources", mktree(&sources_of(None))));
+                write(Some(&tip), top, &new_yml, &source_message, None);
+            }
+        }
+        return;
+    }
+    let listed = must(&["for-each-ref", "--format=%(objectname)", "refs/watchbill/"], b"");
+    for object in listed.lines() {
+        let Some(old) = run(&["cat-file", "blob", &format!("{}:job.yml", object)], b"") else {
+            continue;
+        };
+        let removed = run(&["cat-file", "-e", &format!("{}:removed", object)], b"").is_some();
+        if removed || !old.contains(&format!("hash: {}\n", yaml(&hash))) || !old.contains("\nnames:\n") {
+            continue;
+        }
+        let yml = format!(
+            "{}\n",
+            old.replacen("sources:\n", &format!("  - {}\nsources:\n", yaml(name)), 1)
+        );
+        let message = format!("plan add {}\n\nname {} for the job {}\n", name, name, hash);
+        write(Some(object), tree_of(object, &["job.yml"]), &yml, &message, Some(&full));
+        return;
+    }
+    let top = vec![format!("040000 tree {}\tsources", mktree(&sources_of(None)))];
+    write(None, top, &new_yml, &source_message, Some(&full));
+}

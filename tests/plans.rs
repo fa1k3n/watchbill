@@ -1,10 +1,10 @@
 //! `wb plan list`, `show`, `edit`, `accept` and `remove` (#290): a plan is managed as git manages a remote or a note.
-//! A plan is a job of `wb plan add` (#234), the ref `refs/watchbill/<name>`; its plan's file is
+//! A plan is one of 0.12.0, the ref `refs/watchbill/<name>` that `wb plan add` of 0.12.0 wrote (#234), which no command
+//! writes since #364: a test makes it as that command wrote it (`common::plan_of_0_12`). Its plan's file is
 //! `.watchbill/plans/<name>.yml`, accepted as point 13 has it, and its acceptance is void after a source added or a
 //! planner round after it.
 //!
-//! `wb plan add` is run in the test process, through `watchbill::plan`, with the organisation's file of the test. The
-//! other subcommands need no organisation's file, and are run as the program, as a person runs them. The patterns of
+//! The subcommands need no organisation's file, and are run as the program, as a person runs them. The patterns of
 //! `watchbill.yml` are stand-ins that read files of a folder of the test: never the network.
 
 // A test is named after the requirement it covers, and the ID has capitals.
@@ -13,21 +13,10 @@
 mod common;
 
 use common::*;
-use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-
-const ORG: &str = "levels: [public, internal, confidential]
-runners:
-  stand-in:
-    tools: this machine
-    model: a stand-in
-    agreement: none
-    up_to: internal
-default: stand-in
-";
 
 const YML: &str = ".watchbill/plans/54.yml";
 const ACCEPTED: &str = ".watchbill/plans/54.accepted";
@@ -35,15 +24,6 @@ const ACCEPTED: &str = ".watchbill/plans/54.accepted";
 struct Bench {
     repo: Folder,
     log: Folder,
-    org: PathBuf,
-    _org_folder: Folder,
-}
-
-/// What `wb plan add` ended with and printed.
-struct Ran {
-    code: i32,
-    out: String,
-    err: String,
 }
 
 fn script(path: &Path, body: &str) {
@@ -80,7 +60,7 @@ fn next_second() {
 
 /// A repository set up by `wb init --yes` and committed on `main`, which is also `origin/main`, at the level
 /// `internal`, with `issue_comments` and `issue_comment_bodies` reading `<issue>.comments` and `<issue>.bodies` of
-/// the log folder; the organisation's file of `ORG`.
+/// the log folder.
 fn bench() -> Bench {
     let repo = repository(None);
     let log = folder_named("log");
@@ -117,35 +97,18 @@ fn bench() -> Bench {
     );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
-    let org_folder = folder_named("org");
-    let org = org_folder.path.join("organisation.yml");
-    fs::write(&org, ORG).unwrap();
-    Bench {
-        repo,
-        log,
-        org,
-        _org_folder: org_folder,
-    }
+    Bench { repo, log }
 }
 
 impl Bench {
-    /// `wb plan add` with the words after `plan`, in the test process.
-    fn add(&self, args: &[&str]) -> Ran {
-        let words: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let mut input = std::io::Cursor::new(Vec::new());
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = watchbill::plan(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
-        Ran {
-            code,
-            out: text(&out),
-            err: text(&err),
-        }
-    }
-
-    /// `wb plan add` that is taken.
+    /// A plan of 0.12.0, as `wb plan add <name> -m <text> [--source <address>]` of 0.12.0 wrote it: the words are `add`,
+    /// the name, `-m`, the text, and `--source` and the address where they are given.
     fn added(&self, args: &[&str]) {
-        let ran = self.add(args);
-        assert_eq!(ran.code, 0, "{}{}", ran.out, ran.err);
+        match args {
+            [_, name, _, message] => plan_of_0_12(&self.repo.path, name, message),
+            [_, name, _, message, _, source] => plan_of_0_12_from(&self.repo.path, name, message, source),
+            _ => panic!("not a plan of 0.12.0: {:?}", args),
+        }
     }
 
     /// `wb` as the program, in the repository.
@@ -821,26 +784,6 @@ fn test_WB_JOB_39_remove_is_refused_while_a_branch_of_another_name_of_the_plan_h
     );
     assert_eq!(bench.commit_of("54"), before);
     assert_eq!(bench.commit_of("other"), before);
-}
-
-// ---- WB-JOB-40: a removed plan's name stays taken ----
-
-#[test]
-fn test_WB_JOB_40_add_under_a_removed_plan_s_name_ends_with_1_and_its_text_is_not_taken_as_that_plan_s() {
-    let bench = bench();
-    bench.added(&["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(code(&bench.wb(&["plan", "remove", "54"])), Some(0));
-    let removed = bench.commit_of("54");
-
-    let ran = bench.add(&["add", "54", "-m", "Other text."]);
-    assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
-    assert!(ran.err.contains("removed"), "{}", ran.err);
-    assert_eq!(bench.commit_of("54"), removed);
-
-    bench.added(&["add", "fresh", "-m", "The brakes hold."]);
-    assert_eq!(bench.commit_of("54"), removed);
-    let job = bench.git(&["cat-file", "blob", "refs/watchbill/fresh:job.yml"]);
-    assert!(job.contains("names:\n  - fresh\nsources:"), "{}", job);
 }
 
 // ---- WB-JOB-41: a job added after the acceptance voids it ----

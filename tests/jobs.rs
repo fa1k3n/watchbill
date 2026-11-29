@@ -1,0 +1,1076 @@
+//! `wb add` and `wb rm` (#364; `docs/revision.md`, point 15): a job is a text that `wb add` takes in, named by its hash,
+//! as `git add` takes content in. `wb add -e` puts a new job in the place of one, `wb rm` takes one out, and `wb status`
+//! lists the jobs in no plan. The jobs are local: no command of `wb` pushes or fetches them.
+//!
+//! Each test makes its repository, its bare `origin`, its stand-ins and its own SSH key, in folders of its own: `HOME`,
+//! `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` point at a home folder of the test, and no ssh agent is handed on, so no
+//! person's key, agent or git config is read or touched. `wb add`, which `wb` as a program runs only with the
+//! organisation's file of `/etc`, runs in a child of this test binary with that same environment; the other commands
+//! run as the program. The patterns of `watchbill.yml` are stand-ins that write what they were given in a folder of the
+//! test: never the network.
+
+// A test is named after the requirement it covers, and the ID has capitals.
+#![allow(non_snake_case)]
+
+mod common;
+
+use common::*;
+use std::ffi::OsString;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+const TEXT: &str = "The brakes hold the train on a slope of 4 %.\n";
+const OTHER: &str = "The doors close before the train moves.\n";
+const MORE: &str = "They are tested at 80 km/h.\n";
+const JOBS: &str = "refs/watchbill/jobs/";
+
+/// Two texts whose blobs share the first 7 hex digits of their hashes, `76b0370`, and no more.
+const TWIN_ONE: &str = "Job 499: the doors close.\n";
+const TWIN_TWO: &str = "Job 3496: the doors close.\n";
+
+const ORG: &str = "levels: [public, internal, confidential]
+runners:
+  stand-in:
+    tools: this machine
+    model: a stand-in
+    agreement: none
+    up_to: internal
+default: stand-in
+";
+
+struct Bench {
+    repo: Folder,
+    origin: Folder,
+    log: Folder,
+    home: Folder,
+    org: PathBuf,
+    _org: Folder,
+}
+
+/// What a command said: its status, its standard output and its standard error.
+struct Said {
+    code: i32,
+    out: String,
+    err: String,
+}
+
+/// The environment of a test: that of `common::env`, with the home, git's config and the ssh agent of the test's own.
+fn env_in(home: &Path) -> Vec<(String, String)> {
+    let own = [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "SSH_AUTH_SOCK",
+        "SSH_AGENT_PID",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_NOSYSTEM",
+        "GNUPGHOME",
+    ];
+    let mut vars: Vec<(String, String)> = env()
+        .into_iter()
+        .filter(|(name, _)| !own.contains(&name.as_str()))
+        .collect();
+    let at = |below: &str| home.join(below).display().to_string();
+    vars.push(("HOME".to_string(), home.display().to_string()));
+    vars.push(("XDG_CONFIG_HOME".to_string(), at(".config")));
+    vars.push(("GIT_CONFIG_GLOBAL".to_string(), at(".gitconfig")));
+    vars.push(("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string()));
+    vars.push(("GNUPGHOME".to_string(), at(".gnupg")));
+    vars
+}
+
+fn script(path: &Path, body: &str) {
+    fs::write(path, format!("#!/bin/sh\n{}", body)).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The variables that make this test binary, run as a child, the runner of one command of `wb`.
+const CHILD_COMMAND: &str = "WB_JOBS_CHILD_COMMAND";
+const CHILD_WORDS: &str = "WB_JOBS_CHILD_WORDS";
+const CHILD_ORG: &str = "WB_JOBS_CHILD_ORG";
+const CHILD_TYPED: &str = "WB_JOBS_CHILD_TYPED";
+const CHILD_SAID: &str = "WB_JOBS_CHILD_SAID";
+const CHILD_TEST: &str = "a_helper_that_runs_wb_for_the_job_tests_and_checks_nothing";
+
+/// The child: `wb add` or `wb plan` in the folder it was started in, with the file `CHILD_TYPED` as its standard input;
+/// what it wrote in the file `CHILD_SAID` (standard output, a line `--`, standard error), and its status as the status
+/// of the process. Run alone, it checks nothing.
+#[test]
+fn a_helper_that_runs_wb_for_the_job_tests_and_checks_nothing() {
+    let (Ok(command), Ok(words), Ok(org), Ok(typed), Ok(said)) = (
+        std::env::var(CHILD_COMMAND),
+        std::env::var(CHILD_WORDS),
+        std::env::var(CHILD_ORG),
+        std::env::var(CHILD_TYPED),
+        std::env::var(CHILD_SAID),
+    ) else {
+        return;
+    };
+    let words: Vec<OsString> = words
+        .split('\u{1f}')
+        .filter(|word| !word.is_empty())
+        .map(OsString::from)
+        .collect();
+    let folder = std::env::current_dir().unwrap();
+    let mut input = std::io::Cursor::new(fs::read(typed).unwrap_or_default());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = match command.as_str() {
+        "add" => watchbill::add(&words, &folder, Path::new(&org), &mut input, &mut out, &mut err),
+        _ => watchbill::plan(&words, &folder, &mut out, &mut err),
+    };
+    fs::write(said, format!("{}--\n{}", text(&out), text(&err))).unwrap();
+    std::process::exit(code);
+}
+
+impl Bench {
+    fn run_in(&self, program: &str, args: &[&str], dir: &Path) -> Output {
+        Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .stdin(Stdio::null())
+            .output()
+            .expect("a program could not be started")
+    }
+
+    /// git in `dir`, which must end with 0; what it printed.
+    fn git_in(&self, dir: &Path, args: &[&str]) -> String {
+        let run = self.run_in("git", args, dir);
+        assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
+        text(&run.stdout)
+    }
+
+    fn git(&self, args: &[&str]) -> String {
+        self.git_in(&self.repo.path, args)
+    }
+
+    /// Whether git ends with 0 in the repository.
+    fn git_ok(&self, args: &[&str]) -> bool {
+        self.run_in("git", args, &self.repo.path).status.success()
+    }
+
+    /// `wb` as the program, in the repository.
+    fn wb(&self, args: &[&str]) -> Said {
+        let run = self.run_in(env!("CARGO_BIN_EXE_wb"), args, &self.repo.path);
+        Said {
+            code: run.status.code().unwrap_or(-1),
+            out: text(&run.stdout),
+            err: text(&run.stderr),
+        }
+    }
+
+    /// One command of `wb` in a child of this test binary, with `typed` on its standard input.
+    fn child(&self, command: &str, args: &[&str], typed: &str) -> Said {
+        let said = self.home.path.join(format!("said-{}", std::process::id()));
+        let input = self.home.path.join(format!("typed-{}", std::process::id()));
+        let _ = fs::remove_file(&said);
+        fs::write(&input, typed).unwrap();
+        let run = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CHILD_TEST, "--test-threads=1", "--quiet", "--nocapture"])
+            .current_dir(&self.repo.path)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .env(CHILD_COMMAND, command)
+            .env(CHILD_WORDS, args.join("\u{1f}"))
+            .env(CHILD_ORG, &self.org)
+            .env(CHILD_TYPED, &input)
+            .env(CHILD_SAID, &said)
+            .stdin(Stdio::null())
+            .output()
+            .expect("the test binary could not be started");
+        let written = fs::read_to_string(&said)
+            .unwrap_or_else(|_| format!("--\nthe child said nothing: {}{}", text(&run.stdout), text(&run.stderr)));
+        let (out, err) = written.split_once("--\n").unwrap_or(("", &written));
+        Said {
+            code: run.status.code().unwrap_or(-1),
+            out: out.to_string(),
+            err: err.to_string(),
+        }
+    }
+
+    /// `wb add` with the words given and `typed` on standard input.
+    fn add(&self, args: &[&str], typed: &str) -> Said {
+        self.child("add", args, typed)
+    }
+
+    /// `wb add -m <text>`, with the words given after it, which must end with 0.
+    fn added(&self, text: &str, more: &[&str]) {
+        let mut args = vec!["-m", text.trim_end()];
+        args.extend(more);
+        ok(&self.add(&args, ""));
+    }
+
+    /// What the stand-ins were run with, one line for each run, in order.
+    fn calls(&self) -> Vec<String> {
+        fs::read_to_string(self.log.path.join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The refs under `refs/watchbill/`, one to a line.
+    fn refs(&self) -> String {
+        self.git(&["for-each-ref", "--format=%(refname)", "refs/watchbill/"])
+    }
+
+    /// Every ref and what it points at.
+    fn all_refs(&self) -> String {
+        self.git(&["for-each-ref"])
+    }
+
+    /// The hash git gives a text as a blob.
+    fn hash_of(&self, text: &str) -> String {
+        let mut child = Command::new("git")
+            .args(["hash-object", "--stdin"])
+            .current_dir(&self.repo.path)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        text_of(&child.wait_with_output().unwrap().stdout).trim().to_string()
+    }
+
+    /// The commit a ref under `refs/watchbill/jobs/` points at.
+    fn commit_of(&self, name: &str) -> String {
+        self.git(&["rev-parse", &format!("{}{}", JOBS, name)])
+            .trim()
+            .to_string()
+    }
+
+    /// A file of the tree of a ref under `refs/watchbill/jobs/`.
+    fn file_of(&self, name: &str, file: &str) -> String {
+        self.git(&["cat-file", "blob", &format!("{}{}:{}", JOBS, name, file)])
+    }
+
+    /// The private key of `name`, made the first time it is asked for.
+    fn key(&self, name: &str) -> PathBuf {
+        let folder = self.home.path.join("keys");
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(name);
+        if !path.exists() {
+            let run = self.run_in(
+                "ssh-keygen",
+                &[
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    name,
+                    "-f",
+                    path.to_str().unwrap(),
+                ],
+                &self.home.path,
+            );
+            assert!(run.status.success(), "ssh-keygen: {}", text(&run.stderr));
+        }
+        path
+    }
+
+    /// The public key of `name`, as `<type> <base64>`.
+    fn public(&self, name: &str) -> String {
+        let key = self.key(name);
+        let line = read(&PathBuf::from(format!("{}.pub", key.display())));
+        line.split_whitespace().take(2).collect::<Vec<_>>().join(" ")
+    }
+
+    /// Whether the commit is signed by Ada's key, as git checks it.
+    fn signed_by_ada(&self, commit: &str) -> bool {
+        let allowed = self.home.path.join("allowed");
+        fs::write(&allowed, format!("ada@example.org {}\n", self.public("ada"))).unwrap();
+        let setting = format!("gpg.ssh.allowedSignersFile={}", allowed.display());
+        self.git_ok(&["-c", &setting, "verify-commit", commit])
+    }
+
+    /// The editor of the repository: a stand-in that runs `body` on the file it is given, `$1`.
+    fn editor(&self, body: &str) {
+        let path = self.log.path.join("edit.sh");
+        script(&path, body);
+        self.git(&["config", "core.editor", path.to_str().unwrap()]);
+    }
+
+    /// What `wb status` listed under "Jobs not planned", one line to a job, without the tab.
+    fn not_planned(&self) -> Vec<String> {
+        let said = self.wb(&["status"]);
+        assert_eq!(said.code, 0, "{}{}", said.out, said.err);
+        let Some((_, after)) = said.out.split_once("Jobs not planned:\n") else {
+            return Vec::new();
+        };
+        after
+            .lines()
+            .take_while(|line| line.starts_with('\t'))
+            .map(|line| line.trim_start_matches('\t').to_string())
+            .collect()
+    }
+}
+
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).to_string()
+}
+
+fn ok(said: &Said) {
+    assert_eq!(said.code, 0, "{}{}", said.out, said.err);
+}
+
+/// Refused with 1, as a limit of `command`, and no ref under `refs/watchbill/` changed from `before`.
+fn refused(bench: &Bench, said: &Said, command: &str, before: &str) {
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.err.contains(&format!("{}: limit: ", command)), "{}", said.err);
+    assert_eq!(bench.refs(), before, "a ref was written");
+}
+
+/// A repository set up by `wb init --yes` and committed on `main`, at the level `internal`, with the tracker `github`
+/// and `issue_text` a stand-in that prints `The text of issue <n>.`; `origin` a bare repository of the test, to which
+/// `main` is pushed, and `origin/HEAD` naming it. `.watchbill/signers` on `main` holds Ada's line with `accept` and
+/// `start`, and git signs with her key.
+fn bench() -> Bench {
+    let home = folder_named("home");
+    fs::write(home.path.join(".gitconfig"), "").unwrap();
+    let repo = folder_named("brake-controller");
+    let origin = folder_named("origin.git");
+    let log = folder_named("log");
+    let org_folder = folder_named("org");
+    let org = org_folder.path.join("organisation.yml");
+    fs::write(&org, ORG).unwrap();
+    let l = log.path.to_str().unwrap().to_string();
+    script(
+        &log.path.join("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"),
+    );
+    let bench = Bench {
+        repo,
+        origin,
+        log,
+        home,
+        org,
+        _org: org_folder,
+    };
+    bench.git_in(&bench.origin.path, &["init", "-q", "--bare"]);
+    bench.git(&["init", "-q"]);
+    for (key, value) in [
+        ("user.name", "Ada Lovelace"),
+        ("user.email", "ada@example.org"),
+        ("commit.gpgsign", "false"),
+        ("tag.gpgsign", "false"),
+        ("gc.auto", "0"),
+        ("maintenance.auto", "false"),
+    ] {
+        bench.git(&["config", key, value]);
+    }
+    let run = bench.wb(&["init", "--yes"]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    let mut yml: String = read(&config(&bench.repo.path))
+        .lines()
+        .filter(|line| !line.starts_with("tracker:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    yml.push_str(&format!(
+        "tracker: github\nissue_text: '{}/text.sh {{issue}}'\nconfidentiality: internal\n",
+        l
+    ));
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    put(
+        &bench.repo.path,
+        ".watchbill/signers",
+        &format!("ada@example.org roles=\"accept,start\" {}\n", bench.public("ada")),
+    );
+    let key = bench.key("ada");
+    bench.git(&["config", "gpg.format", "ssh"]);
+    bench.git(&["config", "user.signingkey", key.to_str().unwrap()]);
+    bench.git(&["add", "--", ".watchbill"]);
+    bench.git(&["commit", "-q", "-m", "Watchbill"]);
+    bench.git(&["branch", "-M", "main"]);
+    bench.git(&["remote", "add", "origin", bench.origin.path.to_str().unwrap()]);
+    bench.git(&["push", "-q", "origin", "main"]);
+    bench.git(&["remote", "set-head", "origin", "main"]);
+    bench
+}
+
+// ---- WB-JOB-53: -F, -m and --from each take one job in, named by its hash ----
+
+#[test]
+fn test_WB_JOB_53_add_F_takes_one_job_in_its_text_a_blob_named_by_its_hash_on_a_signed_commit() {
+    let bench = bench();
+    let file = bench.log.path.join("job.txt");
+    fs::write(&file, TEXT).unwrap();
+
+    let said = bench.add(&["-F", file.to_str().unwrap()], "");
+
+    ok(&said);
+    let hash = bench.hash_of(TEXT);
+    assert_eq!(bench.refs(), format!("{}{}\n", JOBS, hash));
+    assert_eq!(bench.git(&["cat-file", "-t", &hash]).trim(), "blob");
+    assert_eq!(bench.git(&["cat-file", "-p", &hash]), TEXT);
+    let full = format!("{}{}", JOBS, hash);
+    assert_eq!(bench.git(&["ls-tree", "-r", "--name-only", &full]), "job.yml\ntext\n");
+    assert_eq!(bench.git(&["rev-parse", &format!("{}:text", full)]).trim(), hash);
+    let yml = bench.file_of(&hash, "job.yml");
+    for line in [
+        format!("hash: {}\n", watchbill::init::yaml_value(&hash)),
+        "text: kept\n".to_string(),
+        "source: none\n".to_string(),
+        "level: internal\n".to_string(),
+        "by: 'Ada Lovelace <ada@example.org>'\n".to_string(),
+    ] {
+        assert!(yml.contains(&line), "{}: {}", line, yml);
+    }
+    assert!(yml.contains("\ntime: '20"), "{}", yml);
+    assert_eq!(bench.git(&["rev-list", "--count", &full]).trim(), "1");
+    assert!(bench.signed_by_ada(&bench.commit_of(&hash)));
+    // How the commit is signed is said before it is written.
+    let signed = said
+        .out
+        .find("signed by ada@example.org, with the role accept in .watchbill/signers")
+        .unwrap_or_else(|| panic!("{}", said.out));
+    assert!(signed < said.out.find("Wrote ").unwrap(), "{}", said.out);
+}
+
+#[test]
+fn test_WB_JOB_53_add_m_and_add_F_dash_take_the_same_text_in_as_the_one_job_of_its_hash() {
+    let bench = bench();
+
+    let by_message = bench.add(&["-m", TEXT.trim_end()], "");
+    let by_pipe = bench.add(&["-F", "-"], TEXT);
+
+    ok(&by_message);
+    ok(&by_pipe);
+    let hash = bench.hash_of(TEXT);
+    assert_eq!(bench.refs(), format!("{}{}\n", JOBS, hash));
+    assert_eq!(bench.git(&["cat-file", "-p", &hash]), TEXT);
+}
+
+#[test]
+fn test_WB_JOB_53_add_from_takes_the_text_issue_text_prints_named_by_its_hash_with_the_adapter_and_number_as_source() {
+    let bench = bench();
+
+    let said = bench.add(&["--from", "github", "14"], "");
+
+    ok(&said);
+    assert_eq!(bench.calls(), vec!["text 14".to_string()]);
+    let hash = bench.hash_of("The text of issue 14.\n");
+    assert_eq!(bench.refs(), format!("{}{}\n", JOBS, hash));
+    let yml = bench.file_of(&hash, "job.yml");
+    assert!(yml.contains("source: 'github 14'\n"), "{}", yml);
+}
+
+#[test]
+fn test_WB_JOB_53_add_with_no_signing_key_is_refused_with_1_and_writes_nothing() {
+    let bench = bench();
+    bench.git(&["config", "--unset", "user.signingkey"]);
+
+    let said = bench.add(&["-m", TEXT.trim_end()], "");
+
+    refused(&bench, &said, "wb add", "");
+    assert!(said.err.contains("user.signingkey"), "{}", said.err);
+    assert!(!said.out.contains("It writes:"), "{}", said.out);
+    assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]));
+}
+
+// ---- WB-JOB-54: --name names the job by that name too ----
+
+#[test]
+fn test_WB_JOB_54_name_names_the_job_by_that_name_as_well_as_by_its_hash() {
+    let bench = bench();
+
+    ok(&bench.add(&["-m", TEXT.trim_end(), "--name", "brakes"], ""));
+
+    let hash = bench.hash_of(TEXT);
+    let mut wanted = [format!("{}{}", JOBS, hash), format!("{}brakes", JOBS)];
+    wanted.sort();
+    assert_eq!(bench.refs(), format!("{}\n{}\n", wanted[0], wanted[1]));
+    assert_eq!(bench.commit_of("brakes"), bench.commit_of(&hash));
+    assert_eq!(bench.not_planned(), vec!["brakes  none".to_string()]);
+}
+
+#[test]
+fn test_WB_JOB_54_a_name_taken_or_not_a_plain_name_ends_with_1_and_writes_nothing() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    let before = bench.refs();
+
+    let taken = bench.add(&["-m", OTHER.trim_end(), "--name", "brakes"], "");
+    refused(&bench, &taken, "wb add", &before);
+    assert!(taken.err.contains("brakes"), "{}", taken.err);
+    for name in ["a:b", ".hidden", "two words", "x.lock", "a//b", "brakes/front"] {
+        let said = bench.add(&["-m", OTHER.trim_end(), "--name", name], "");
+        refused(&bench, &said, "wb add", &before);
+    }
+    assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(OTHER)]));
+}
+
+#[test]
+fn test_WB_JOB_54_a_hash_that_meets_a_ref_there_as_a_folder_ends_with_1_before_it_says_what_it_writes() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    let other = bench.hash_of(OTHER);
+    // A ref that is a folder of the hash of OTHER, put there by hand: git cannot hold both.
+    let commit = bench.commit_of("brakes");
+    bench.git(&["update-ref", &format!("{}{}/x", JOBS, other), &commit]);
+    let before = bench.all_refs();
+    bench.editor(&format!("printf '{}' > \"$1\"\n", OTHER.replace('\n', "\\n")));
+
+    let added = bench.add(&["-m", OTHER.trim_end()], "");
+    let edited = bench.wb(&["add", "-e", "brakes"]);
+
+    for (said, command) in [(&added, "wb add"), (&edited, "wb add -e")] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(said.err.contains(&format!("{}: limit: ", command)), "{}", said.err);
+        assert!(said.err.contains("as a folder"), "{}", said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert_eq!(bench.all_refs(), before);
+    assert!(!bench.git_ok(&["cat-file", "-e", &other]), "the blob was written");
+}
+
+#[test]
+fn test_WB_JOB_54_a_name_is_said_in_a_refusal_with_its_control_and_bidi_characters_escaped() {
+    let bench = bench();
+    let name = "a\u{202e}b";
+    bench.added(TEXT, &["--name", name]);
+
+    for said in [
+        bench.add(&["-m", OTHER.trim_end(), "--name", name], ""),
+        bench.add(&["-m", TEXT.trim_end(), "--name", "c\u{202e}d"], ""),
+        bench.add(&["-m", OTHER.trim_end(), "--name", "a\u{202e}b/c"], ""),
+    ] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(!said.err.contains('\u{202e}'), "{:?}", said.err);
+        assert!(said.err.contains("\\u{202e}"), "{:?}", said.err);
+    }
+}
+
+// ---- WB-JOB-55: a job is found by its hash or a prefix of 7 or more, and shown by its first 12 ----
+
+#[test]
+fn test_WB_JOB_55_a_job_is_found_by_a_prefix_of_7_hex_digits_or_by_its_whole_hash() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    bench.added(OTHER, &[]);
+    let (one, two) = (bench.hash_of(TEXT), bench.hash_of(OTHER));
+
+    ok(&bench.wb(&["rm", &one[..7]]));
+    ok(&bench.wb(&["rm", &two]));
+
+    for hash in [&one, &two] {
+        assert!(
+            bench.git_ok(&["cat-file", "-e", &format!("{}{}:removed", JOBS, hash)]),
+            "{} was not taken out",
+            hash
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_55_a_job_is_shown_by_its_first_12_hex_digits_and_a_prefix_of_6_finds_none() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    let hash = bench.hash_of(TEXT);
+
+    assert_eq!(bench.not_planned(), vec![format!("{}  none", &hash[..12])]);
+    let before = bench.refs();
+    let said = bench.wb(&["rm", &hash[..6]]);
+    refused(&bench, &said, "wb rm", &before);
+    assert!(said.err.contains("there is no job"), "{}", said.err);
+}
+
+// ---- WB-JOB-56: a prefix two jobs share ends with 1 and lists them ----
+
+#[test]
+fn test_WB_JOB_56_a_prefix_two_jobs_share_ends_with_1_and_lists_them() {
+    let bench = bench();
+    bench.added(TWIN_ONE, &[]);
+    bench.added(TWIN_TWO, &[]);
+    let (one, two) = (bench.hash_of(TWIN_ONE), bench.hash_of(TWIN_TWO));
+    assert_eq!(&one[..7], &two[..7]);
+    assert_ne!(&one[..8], &two[..8]);
+    let before = bench.all_refs();
+
+    for said in [bench.wb(&["rm", &one[..7]]), bench.wb(&["add", "-e", &one[..7]])] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(
+            said.err.contains(&one[..12]) && said.err.contains(&two[..12]),
+            "{}",
+            said.err
+        );
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert_eq!(bench.all_refs(), before);
+    ok(&bench.wb(&["rm", &one[..8]]));
+}
+
+// ---- WB-JOB-57: a --name of 7 or more hex digits and nothing else ----
+
+#[test]
+fn test_WB_JOB_57_a_name_of_7_or_more_hex_digits_and_nothing_else_ends_with_1() {
+    let bench = bench();
+
+    for name in ["abcdef1", "1234567", "deadbeefcafe"] {
+        let said = bench.add(&["-m", TEXT.trim_end(), "--name", name], "");
+        refused(&bench, &said, "wb add", "");
+        assert!(said.err.contains("hex digits"), "{}: {}", name, said.err);
+    }
+    assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]));
+    // Six are fewer than a prefix that names a job.
+    ok(&bench.add(&["-m", TEXT.trim_end(), "--name", "abcdef"], ""));
+    assert!(bench.refs().contains(&format!("{}abcdef\n", JOBS)), "{}", bench.refs());
+}
+
+#[test]
+fn test_WB_JOB_57_a_part_of_a_name_of_7_or_more_hex_digits_and_nothing_else_ends_with_1_and_writes_nothing() {
+    let bench = bench();
+    let other = bench.hash_of(OTHER);
+
+    for name in [
+        format!("{}/x", other),
+        "brakes/abcdef1".to_string(),
+        "a/1234567/b".to_string(),
+    ] {
+        let said = bench.add(&["-m", TEXT.trim_end(), "--name", &name], "");
+        refused(&bench, &said, "wb add", "");
+        assert!(said.err.contains("hex digits"), "{}: {}", name, said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]));
+    // The text whose hash the first would have held is taken in, as its own job.
+    ok(&bench.add(&["-m", OTHER.trim_end()], ""));
+    assert_eq!(bench.refs(), format!("{}{}\n", JOBS, other));
+}
+
+// ---- WB-JOB-58 and 59: a number alone, and wb plan add ----
+
+#[test]
+fn test_WB_JOB_58_add_of_a_number_alone_ends_with_2_and_names_from() {
+    let bench = bench();
+
+    for args in [&["14"][..], &["brakes", "-m", "The brakes hold."][..]] {
+        let said = bench.add(args, "");
+        assert_eq!(said.code, 2, "{:?}: {}{}", args, said.out, said.err);
+        assert!(said.err.contains("--from"), "{:?}: {}", args, said.err);
+    }
+    let said = bench.wb(&["add", "14"]);
+    assert_eq!(said.code, 2, "{}", said.err);
+    assert!(said.err.contains("--from"), "{}", said.err);
+    assert_eq!(bench.refs(), "");
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_JOB_59_plan_add_ends_with_2_and_names_wb_add() {
+    let bench = bench();
+
+    for said in [
+        bench.child("plan", &["add", "54", "-m", "The brakes hold."], ""),
+        bench.wb(&["plan", "add", "-m", "The brakes hold."]),
+    ] {
+        assert_eq!(said.code, 2, "{}{}", said.out, said.err);
+        assert!(said.err.contains("wb add"), "{}", said.err);
+    }
+    let said = bench.wb(&["plan"]);
+    assert_eq!(said.code, 2, "{}", said.err);
+    assert!(said.err.contains("list, show, edit, accept, remove"), "{}", said.err);
+    assert!(!said.err.contains("add, list"), "{}", said.err);
+    assert_eq!(bench.refs(), "");
+}
+
+// ---- WB-JOB-60: the same text again ----
+
+#[test]
+fn test_WB_JOB_60_the_same_text_again_changes_nothing_and_names_the_job() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    bench.added(OTHER, &["--name", "doors"]);
+    let before = bench.all_refs();
+    let hash = bench.hash_of(TEXT);
+
+    let again = bench.add(&["-F", "-"], TEXT);
+    let named = bench.add(&["-m", OTHER.trim_end()], "");
+    let same_name = bench.add(&["-m", OTHER.trim_end(), "--name", "doors"], "");
+
+    for said in [&again, &named, &same_name] {
+        ok(said);
+        assert!(said.out.contains("Nothing written"), "{}", said.out);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert!(
+        again.out.contains(&format!("the job {} already", &hash[..12])),
+        "{}",
+        again.out
+    );
+    assert!(named.out.contains("the job doors already"), "{}", named.out);
+    assert_eq!(bench.all_refs(), before);
+}
+
+#[test]
+fn test_WB_JOB_60_the_same_text_under_another_name_ends_with_1_and_names_the_job() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    let before = bench.refs();
+
+    let said = bench.add(&["-m", TEXT.trim_end(), "--name", "other"], "");
+
+    refused(&bench, &said, "wb add", &before);
+    assert!(said.err.contains("the job brakes"), "{}", said.err);
+}
+
+// ---- WB-JOB-61: wb add -e ----
+
+#[test]
+fn test_WB_JOB_61_edit_of_a_named_job_moves_the_name_to_the_new_text_and_takes_the_old_out() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes", "--source", "https://tracker.example.org/1"]);
+    let (old, old_commit) = (bench.hash_of(TEXT), bench.commit_of("brakes"));
+    bench.editor(&format!("printf '{}' >> \"$1\"\n", MORE.replace('\n', "\\n")));
+
+    let said = bench.wb(&["add", "-e", "brakes"]);
+
+    ok(&said);
+    // It says first the file it makes to edit the text in, and that it removes it after.
+    let first = said.out.lines().next().unwrap_or_default();
+    assert!(
+        first.contains(".git/WB_JOB_EDIT") && first.contains("removes it after"),
+        "{}",
+        said.out
+    );
+    let edited = format!("{}{}", TEXT, MORE);
+    let new = bench.hash_of(&edited);
+    let new_commit = bench.commit_of("brakes");
+    assert_eq!(bench.commit_of(&new), new_commit);
+    assert_eq!(bench.file_of("brakes", "text"), edited);
+    // The old text stays in the history: the new commit comes after the old one.
+    assert_eq!(
+        bench.git(&["rev-parse", &format!("{}^", new_commit)]).trim(),
+        old_commit
+    );
+    let yml = bench.file_of("brakes", "job.yml");
+    assert!(
+        yml.contains(&format!("replaces: {}\n", watchbill::init::yaml_value(&old))),
+        "{}",
+        yml
+    );
+    assert!(yml.contains("source: 'https://tracker.example.org/1'\n"), "{}", yml);
+    // The old job is taken out by a marker that names the new.
+    let marker = bench.file_of(&old, "removed");
+    assert!(marker.contains(&format!("replaced by: {}\n", new)), "{}", marker);
+    assert_eq!(
+        bench.git(&["rev-parse", &format!("{}{}^", JOBS, old)]).trim(),
+        old_commit
+    );
+    assert!(bench.signed_by_ada(&new_commit) && bench.signed_by_ada(&bench.commit_of(&old)));
+    assert_eq!(
+        bench.not_planned(),
+        vec!["brakes  https://tracker.example.org/1".to_string()]
+    );
+    // It said what it would write before it wrote it.
+    let says = said.out.find("It writes:").unwrap_or_else(|| panic!("{}", said.out));
+    let wrote = said.out.find("Wrote ").unwrap_or_else(|| panic!("{}", said.out));
+    assert!(says < wrote, "{}", said.out);
+}
+
+#[test]
+fn test_WB_JOB_61_edit_of_a_job_named_by_its_hash_gives_the_new_hash_and_marks_the_old_removed_naming_the_new() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    let old = bench.hash_of(TEXT);
+    bench.editor(&format!("printf '{}' > \"$1\"\n", OTHER.replace('\n', "\\n")));
+
+    ok(&bench.wb(&["add", "--edit", &old[..7]]));
+
+    let new = bench.hash_of(OTHER);
+    let mut wanted = [format!("{}{}", JOBS, old), format!("{}{}", JOBS, new)];
+    wanted.sort();
+    assert_eq!(bench.refs(), format!("{}\n{}\n", wanted[0], wanted[1]));
+    assert_eq!(bench.file_of(&new, "text"), OTHER);
+    let marker = bench.file_of(&old, "removed");
+    assert!(marker.contains(&format!("replaced by: {}\n", new)), "{}", marker);
+    assert_eq!(bench.not_planned(), vec![format!("{}  none", &new[..12])]);
+    // The text of the old job is taken: it is not taken in again.
+    let said = bench.add(&["-m", TEXT.trim_end()], "");
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+}
+
+#[test]
+fn test_WB_JOB_61_edit_with_the_text_unchanged_or_an_editor_that_fails_writes_nothing() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    let before = bench.all_refs();
+    let objects = bench.git(&["count-objects"]);
+
+    bench.editor("exit 0\n");
+    let same = bench.wb(&["add", "-e", "brakes"]);
+    ok(&same);
+    assert!(same.out.contains("nothing changed"), "{}", same.out);
+    assert!(!same.out.contains("It writes:"), "{}", same.out);
+
+    bench.editor("echo more >> \"$1\"\nexit 3\n");
+    let failed = bench.wb(&["add", "-e", "brakes"]);
+    assert_eq!(failed.code, 1, "{}{}", failed.out, failed.err);
+    assert!(failed.err.contains("wb add -e: limit: "), "{}", failed.err);
+    assert!(failed.err.contains("Nothing written"), "{}", failed.err);
+
+    assert_eq!(bench.all_refs(), before);
+    assert_eq!(bench.git(&["count-objects"]), objects);
+    let left: Vec<String> = fs::read_dir(bench.repo.path.join(".git"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+        .filter(|name| name.contains("JOB"))
+        .collect();
+    assert!(left.is_empty(), "{:?}", left);
+}
+
+// ---- WB-JOB-62: wb rm ----
+
+#[test]
+fn test_WB_JOB_62_rm_takes_the_job_out_by_a_marker_status_lists_it_no_more_and_its_text_ends_with_1() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    bench.added(OTHER, &[]);
+    let (hash, commit) = (bench.hash_of(TEXT), bench.commit_of("brakes"));
+
+    let said = bench.wb(&["rm", "brakes"]);
+
+    ok(&said);
+    let marker = bench.commit_of("brakes");
+    assert_eq!(bench.commit_of(&hash), marker);
+    assert_eq!(bench.git(&["rev-parse", &format!("{}^", marker)]).trim(), commit);
+    assert_eq!(
+        bench.git(&["ls-tree", "--name-only", &marker]),
+        "job.yml\nremoved\ntext\n"
+    );
+    let removed = bench.file_of("brakes", "removed");
+    assert!(removed.contains("by: Ada Lovelace <ada@example.org>\n"), "{}", removed);
+    assert!(bench.signed_by_ada(&marker));
+    let says = said.out.find("It writes:").unwrap_or_else(|| panic!("{}", said.out));
+    let wrote = said.out.find("Wrote ").unwrap_or_else(|| panic!("{}", said.out));
+    assert!(says < wrote, "{}", said.out);
+    // Listed no more; its text, its name and the job itself stay taken.
+    let other = bench.hash_of(OTHER);
+    assert_eq!(bench.not_planned(), vec![format!("{}  none", &other[..12])]);
+    let before = bench.refs();
+    let again = bench.add(&["-m", TEXT.trim_end()], "");
+    refused(&bench, &again, "wb add", &before);
+    assert!(again.err.contains("taken out"), "{}", again.err);
+    let name = bench.add(&["-m", MORE.trim_end(), "--name", "brakes"], "");
+    refused(&bench, &name, "wb add", &before);
+    let twice = bench.wb(&["rm", "brakes"]);
+    refused(&bench, &twice, "wb rm", &before);
+}
+
+#[test]
+fn test_WB_JOB_62_rm_and_edit_of_a_job_whose_ref_is_not_as_wb_writes_it_end_with_1_and_write_nothing() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    let hash = bench.hash_of(TEXT);
+    // A commit that is not signed, put after the job's own on both its refs.
+    let tree = bench.git(&["rev-parse", &format!("{}brakes^{{tree}}", JOBS)]);
+    let unsigned = bench.git(&[
+        "commit-tree",
+        "--no-gpg-sign",
+        "-p",
+        &bench.commit_of("brakes"),
+        "-m",
+        "x",
+        tree.trim(),
+    ]);
+    for name in ["brakes", hash.as_str()] {
+        bench.git(&["update-ref", &format!("{}{}", JOBS, name), unsigned.trim()]);
+    }
+    bench.editor("echo more >> \"$1\"\n");
+    let before = bench.all_refs();
+
+    for said in [bench.wb(&["rm", "brakes"]), bench.wb(&["add", "-e", "brakes"])] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(said.err.contains("is not as wb writes it"), "{}", said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    let again = bench.add(&["-m", TEXT.trim_end()], "");
+    assert_eq!(again.code, 1, "{}{}", again.out, again.err);
+    assert!(again.err.contains("is not as wb writes it"), "{}", again.err);
+    assert_eq!(bench.all_refs(), before);
+}
+
+#[test]
+fn test_WB_JOB_62_a_dangling_symbolic_ref_among_the_jobs_is_refused_before_it_says_what_it_writes_and_no_ref_is_written(
+) {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    // Two symbolic refs whose targets are missing: one among the jobs, one a branch.
+    let dangle = format!("{}dangle", JOBS);
+    let branch = format!("{}branch", JOBS);
+    bench.git(&["symbolic-ref", &dangle, &format!("{}nothing", JOBS)]);
+    bench.git(&["symbolic-ref", &branch, "refs/heads/nothing"]);
+    bench.editor("echo more >> \"$1\"\n");
+    let before = bench.all_refs();
+
+    for said in [
+        bench.add(&["-m", OTHER.trim_end(), "--name", "dangle"], ""),
+        bench.add(&["-m", MORE.trim_end(), "--name", "branch"], ""),
+        bench.wb(&["rm", "dangle"]),
+        bench.wb(&["add", "-e", "branch"]),
+    ] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(said.err.contains("symbolic ref"), "{}", said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert_eq!(bench.all_refs(), before);
+    for missing in [format!("{}nothing", JOBS), "refs/heads/nothing".to_string()] {
+        assert!(
+            !bench.git_ok(&["rev-parse", "--verify", "-q", &missing]),
+            "{} was written",
+            missing
+        );
+    }
+    assert_eq!(bench.git(&["symbolic-ref", &dangle]).trim(), format!("{}nothing", JOBS));
+    assert_eq!(bench.git(&["symbolic-ref", &branch]).trim(), "refs/heads/nothing");
+    // wb status lists both under Not read, though git lists neither.
+    let status = bench.wb(&["status"]);
+    assert_eq!(status.code, 1, "{}{}", status.out, status.err);
+    assert!(status.out.contains("Not read:\n"), "{}", status.out);
+    assert!(
+        status.out.contains("  dangle  ") && status.out.contains("  branch  "),
+        "{}",
+        status.out
+    );
+}
+
+#[test]
+fn test_WB_JOB_62_a_symbolic_ref_among_the_jobs_is_not_as_wb_writes_it_listed_under_not_read_and_refused() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    let hash = bench.hash_of(TEXT);
+    bench.git(&["symbolic-ref", &format!("{}sym", JOBS), &format!("{}{}", JOBS, hash)]);
+    bench.editor("echo more >> \"$1\"\n");
+    let before = bench.all_refs();
+
+    for said in [
+        bench.wb(&["rm", "sym"]),
+        bench.wb(&["rm", &hash]),
+        bench.wb(&["add", "-e", "sym"]),
+        bench.wb(&["add", "-e", &hash[..7]]),
+    ] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(said.err.contains("symbolic ref"), "{}", said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert_eq!(bench.all_refs(), before);
+    let status = bench.wb(&["status"]);
+    assert_eq!(status.code, 1, "{}{}", status.out, status.err);
+    assert!(status.out.contains("Not read:\n"), "{}", status.out);
+    assert!(status.out.contains("  sym  "), "{}", status.out);
+    assert!(!status.out.contains("Jobs not planned"), "{}", status.out);
+}
+
+// ---- WB-JOB-63: wb status lists the jobs in no plan ----
+
+#[test]
+fn test_WB_JOB_63_status_lists_each_job_in_no_plan_under_jobs_not_planned_in_the_order_they_were_added() {
+    let bench = bench();
+    bench.added(OTHER, &[]);
+    // A second later, so that the order of the times is the order they were added.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    bench.added(TEXT, &["--name", "brakes", "--source", "https://tracker.example.org/1"]);
+    let other = bench.hash_of(OTHER);
+
+    let said = bench.wb(&["status"]);
+
+    ok(&said);
+    assert_eq!(
+        said.out,
+        format!(
+            "Jobs not planned:\n\t{}  none\n\tbrakes        https://tracker.example.org/1\n",
+            &other[..12]
+        )
+    );
+}
+
+#[test]
+fn test_WB_JOB_63_short_and_porcelain_give_one_line_to_each_job() {
+    let bench = bench();
+    bench.added(OTHER, &[]);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    bench.added(TEXT, &["--name", "brakes"]);
+    let other = bench.hash_of(OTHER);
+    let wanted = format!("J  {} none\nJ  brakes none\n", &other[..12]);
+
+    for flag in ["-s", "--short", "--porcelain"] {
+        let said = bench.wb(&["status", flag]);
+        ok(&said);
+        assert_eq!(said.out, wanted, "{}", flag);
+    }
+    // A job has no stage: --stage lists none, and neither does the status of one plan.
+    let said = bench.wb(&["status", "--stage", "planned"]);
+    ok(&said);
+    assert_eq!(said.out, "");
+}
+
+#[test]
+fn test_WB_JOB_63_a_job_whose_ref_is_not_as_wb_writes_it_is_listed_under_not_read_and_status_ends_with_1() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    // A commit that is not signed, under the name of a hash.
+    let tree = bench.git(&["rev-parse", &format!("{}{}^{{tree}}", JOBS, bench.hash_of(TEXT))]);
+    let unsigned = bench.git(&["commit-tree", "--no-gpg-sign", "-m", "x", tree.trim()]);
+    let fake = "feed".repeat(10);
+    bench.git(&["update-ref", &format!("{}{}", JOBS, fake), unsigned.trim()]);
+
+    let said = bench.wb(&["status"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.out.contains("Not read:\n"), "{}", said.out);
+    assert!(said.out.contains(&format!("  {}  ", &fake[..12])), "{}", said.out);
+    assert!(said.err.contains("is not as wb writes it"), "{}", said.err);
+    let short = bench.wb(&["status", "-s"]);
+    assert!(short.out.contains(&format!("** {}\n", &fake[..12])), "{}", short.out);
+}
+
+// ---- WB-JOB-64: no command of wb pushes or fetches refs/watchbill/jobs/ ----
+
+#[test]
+fn test_WB_JOB_64_no_command_pushes_or_fetches_the_jobs() {
+    let bench = bench();
+    // A job's ref that a person pushed to origin by hand, which this repository does not hold.
+    let theirs = format!("{}{}", JOBS, "cafe".repeat(10));
+    bench.git(&["push", "-q", "origin", &format!("main:{}", theirs)]);
+    bench.git(&[
+        "config",
+        "--add",
+        "remote.origin.fetch",
+        "+refs/watchbill/*:refs/watchbill/*",
+    ]);
+    bench.editor(&format!("printf '{}' >> \"$1\"\n", MORE.replace('\n', "\\n")));
+
+    bench.added(TEXT, &["--name", "brakes"]);
+    bench.added(OTHER, &[]);
+    ok(&bench.wb(&["add", "-e", "brakes"]));
+    ok(&bench.wb(&["rm", &bench.hash_of(OTHER)]));
+    for args in [
+        &["status"][..],
+        &["status", "--porcelain"][..],
+        &["plan", "list"][..],
+        &["check"][..],
+        &["upgrade", "--dry-run"][..],
+    ] {
+        let said = bench.wb(args);
+        assert!(said.code == 0 || said.code == 1, "{:?}: {}", args, said.err);
+    }
+
+    let at_origin = bench.git_in(
+        &bench.origin.path,
+        &["for-each-ref", "--format=%(refname)", "refs/watchbill/"],
+    );
+    assert_eq!(at_origin, format!("{}\n", theirs));
+    let here = bench.refs();
+    assert!(!here.contains(&theirs), "{}", here);
+    assert_eq!(here.lines().count(), 4, "{}", here);
+    assert_eq!(
+        bench.git(&["for-each-ref", "--format=%(refname)", "refs/remotes/"]),
+        "refs/remotes/origin/HEAD\nrefs/remotes/origin/main\n"
+    );
+}

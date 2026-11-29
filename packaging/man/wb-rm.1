@@ -1,0 +1,30 @@
+.TH WB\-RM 1 "" "watchbill"
+.SH NAME
+wb\-rm \- take a job out
+.SH SYNOPSIS
+.nf
+\fBwb\fR rm <job> [\-q | \-\-quiet]
+.fi
+.SH DESCRIPTION
+.PP
+Take a job out: a commit after the job's whose tree adds removed, with the person's git identity and the time, signed as a commit of wb add is, and every ref of the job moved to it in one transaction. Nothing is rewritten, and its name and its hash stay taken: wb add of its text is refused. The job is named as wb add \-e names it. It says what it will write first. A job taken out is not listed by wb status. Ends with 0 when it is done, 1 when it is refused (no such job, a prefix that several jobs have, a job taken out already), 2 when it was used wrongly or the repository is not set up.
+.PP
+\-q (\-\-quiet) leaves out the lines that confirm what was written.
+.SH OPTIONS
+.TP
+.B \-q, \-\-quiet
+Leave out the lines that confirm what was written; never a refusal or what is said before a write.
+.SH EXIT STATUS
+.TP
+.B 0
+It is done: the job is taken out.
+.TP
+.B 1
+It is refused: no such job, a prefix that several jobs have, a job taken out already, a key that .watchbill/signers does not hold with accept, no signing key, no list, or a job's ref that is not as wb writes it.
+.TP
+.B 2
+It was used wrongly, or the repository is not set up.
+.SH SEE ALSO
+.BR wb (1) ,
+.BR wb\-add (1) ,
+.BR wb\-status (1)

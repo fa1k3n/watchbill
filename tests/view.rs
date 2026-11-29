@@ -10091,9 +10091,7 @@ fn test_WB_VIEW_37_a_fix_of_a_change_with_no_issue_has_no_stamp_commit_so_its_co
     .unwrap();
     git(&bench.repo.path, &["checkout", "-q", "plan-99"]);
     let head = bench.head();
-    bench.session(
-        "echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 174.review.f1'\n",
-    );
+    bench.session("echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 174.review.f1'\n");
 
     let run = bench.start(&["start", "fixer", "--change", "174", "--branch", "plan-99"]);
 

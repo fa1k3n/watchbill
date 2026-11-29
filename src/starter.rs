@@ -272,7 +272,7 @@ pub fn run_capped(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>
         // The pipe is closed with `take`: what the command starts after this gets no more room to print.
         let _ = child.kill();
         let _ = child.wait();
-        let most = if cap % (1024 * 1024) == 0 {
+        let most = if cap.is_multiple_of(1024 * 1024) {
             format!("{} MiB", cap / (1024 * 1024))
         } else {
             format!("{} bytes", cap)
@@ -408,7 +408,7 @@ pub fn counted(text: &str) -> Vec<String> {
     text.lines()
         .map(|line| line.trim_end_matches('\r'))
         .zip(gone)
-        .filter(|(line, gone)| !gone && role_and_round("[revert] ", line).map_or(true, |(role, _)| role == "planner"))
+        .filter(|(line, gone)| !gone && role_and_round("[revert] ", line).is_none_or(|(role, _)| role == "planner"))
         .map(|(line, _)| line.to_string())
         .collect()
 }

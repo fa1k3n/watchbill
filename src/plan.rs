@@ -1143,7 +1143,7 @@ pub(crate) fn planner_after(bodies: &[String], accepted: &str) -> bool {
             .is_some_and(|round| !round.is_empty() && round.chars().all(|c| c.is_ascii_digit()));
         is_planner
             && !gone.get(at).copied().unwrap_or(false)
-            && line_of(body, "time").map_or(true, |time| !is_time(time) || !is_time(accepted) || time >= accepted)
+            && line_of(body, "time").is_none_or(|time| !is_time(time) || !is_time(accepted) || time >= accepted)
     })
 }
 
@@ -1286,7 +1286,7 @@ pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, 
     };
     let filled = pattern.replace("{issue}", issue);
     let mut names = vec![issue.to_string()];
-    if let Some(tracker) = crate::starter::settings(root)?.text(&[Part::from("tracker")]).ok() {
+    if let Ok(tracker) = crate::starter::settings(root)?.text(&[Part::from("tracker")]) {
         names.push(format!("{}/{}", tracker, issue));
     }
     for name in names {

@@ -96,8 +96,8 @@ fn is_word(character: char) -> bool {
 /// A phrase that starts with a line break has no word boundary before it, as in the pattern.
 fn has_phrase(text: &str, phrase: &str) -> bool {
     text.match_indices(phrase).any(|(at, _)| {
-        let before = phrase.starts_with('\n') || text[..at].chars().next_back().map_or(true, |c| !is_word(c));
-        let after = text[at + phrase.len()..].chars().next().map_or(true, |c| !is_word(c));
+        let before = phrase.starts_with('\n') || text[..at].chars().next_back().is_none_or(|c| !is_word(c));
+        let after = text[at + phrase.len()..].chars().next().is_none_or(|c| !is_word(c));
         before && after
     })
 }

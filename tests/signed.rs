@@ -262,7 +262,7 @@ impl Bench {
     /// The tag `tag` made again by `args` of `git tag`, with `message`, on `target`.
     fn tag_as(&self, tag: &str, args: &[&str], message: &str, target: &str) {
         let file = self.home.path.join("message");
-        fs::write(&file, &message).unwrap();
+        fs::write(&file, message).unwrap();
         let short = tag.strip_prefix("refs/tags/").unwrap();
         let mut all = vec!["tag", "-f"];
         all.extend(args);

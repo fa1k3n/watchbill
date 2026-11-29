@@ -279,7 +279,7 @@ impl Ledger {
             .zip(gone)
             .filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Stamp | Kind::NeedsPerson))
             .map(|(entry, _)| entry)
-            .last()?;
+            .next_back()?;
         if newest.kind == Kind::NeedsPerson {
             Some(
                 copy_of(&newest.message)

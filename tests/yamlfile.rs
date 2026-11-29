@@ -136,7 +136,7 @@ fn test_WB_RULE_15_a_file_that_is_not_yaml_is_refused_with_the_file_named() {
 fn test_WB_RULE_15_a_file_that_is_not_text_is_refused_with_the_file_named() {
     let folder = Folder::new();
     let path = folder.write_bytes(b"a: \xff\xfe\n", "bytes.yml");
-    let error = yamlfile::load(&path).err().expect("the file was read");
+    let error = yamlfile::load(&path).expect_err("the file was read");
     assert!(error.to_string().contains("bytes.yml"), "{}", error);
 }
 
@@ -191,7 +191,7 @@ fn test_WB_RULE_18_a_tag_that_builds_ordered_pairs_is_refused() {
 fn test_WB_RULE_21_a_file_that_is_not_there_is_refused_with_the_file_named() {
     let folder = Folder::new();
     let path = folder.folder.path.join("missing.yml");
-    let error = yamlfile::load(&path).err().expect("a file that is not there was read");
+    let error = yamlfile::load(&path).expect_err("a file that is not there was read");
     assert!(error.to_string().contains("missing.yml"), "{}", error);
     assert!(!error.to_string().contains("panicked"), "{}", error);
 }
@@ -229,8 +229,7 @@ fn test_WB_RULE_17_a_text_read_as_a_boolean_is_refused_and_quotes_are_asked_for(
     let doc = Folder::new().load("prompt: no\n");
     let message = doc
         .text(&at(&["prompt"]))
-        .err()
-        .expect("`no` was taken as a text")
+        .expect_err("`no` was taken as a text")
         .to_string();
     for part in ["quotes", "prompt", "table.yml", "line 1"] {
         assert!(message.contains(part), "{}: {}", part, message);
@@ -242,8 +241,7 @@ fn test_WB_RULE_17_a_text_read_as_a_number_is_refused_and_quotes_are_asked_for()
     let doc = Folder::new().load("version: 1.10\n");
     let message = doc
         .text(&at(&["version"]))
-        .err()
-        .expect("`1.10` was taken as a text")
+        .expect_err("`1.10` was taken as a text")
         .to_string();
     assert!(message.contains("quotes"), "{}", message);
 }
@@ -270,8 +268,7 @@ fn test_WB_RULE_17_a_list_of_texts_is_held_to_texts() {
     assert_eq!(doc.texts(&at(&["a"]), false).unwrap(), vec!["x", "y"]);
     let message = doc
         .texts(&at(&["b"]), false)
-        .err()
-        .expect("a number was taken as a text")
+        .expect_err("a number was taken as a text")
         .to_string();
     assert!(message.contains("quotes"), "{}", message);
     assert!(doc.texts(&at(&["c"]), false).is_err());
@@ -438,8 +435,7 @@ fn test_WB_RULE_17_a_whole_number_is_only_one_that_every_version_reads_alike() {
     }
     let message = doc
         .whole(&at(&["a"]), Some(1))
-        .err()
-        .expect("0 was taken as at least 1")
+        .expect_err("0 was taken as at least 1")
         .to_string();
     assert!(message.contains("line 1"), "{}", message);
 }
@@ -668,8 +664,7 @@ fn test_WB_RULE_17_an_empty_item_of_a_list_is_named_at_its_own_line() {
         };
         let message = doc
             .texts(&at(&["a"]), false)
-            .err()
-            .expect("an empty item was taken as a text")
+            .expect_err("an empty item was taken as a text")
             .to_string();
         assert!(message.contains(line), "{:?}: {}", text, message);
         assert!(message.contains("a.1"), "{:?}: {}", text, message);
@@ -703,14 +698,12 @@ fn test_WB_RULE_12_an_empty_text_in_quotes_is_named_at_its_own_line() {
     let doc = Folder::new().load("ok: 1\n'': 1\na:\n  - x\n  - ''\n");
     let message = doc
         .only(&[], &["ok", "a"])
-        .err()
-        .expect("the key '' was taken")
+        .expect_err("the key '' was taken")
         .to_string();
     assert!(message.contains("line 2"), "{}", message);
     let message = doc
         .texts(&at(&["a"]), false)
-        .err()
-        .expect("an empty text was taken")
+        .expect_err("an empty text was taken")
         .to_string();
     assert!(message.contains("line 5"), "{}", message);
 }

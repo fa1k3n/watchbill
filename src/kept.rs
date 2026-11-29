@@ -51,7 +51,7 @@ fn is_wb(pid: u32, started: Option<u64>) -> bool {
             .ok()
             .map(|name| name.trim().to_string()),
     };
-    name.as_deref() == Some("wb") && started.map_or(true, |ticks| start_time(pid) == Some(ticks))
+    name.as_deref() == Some("wb") && started.is_none_or(|ticks| start_time(pid) == Some(ticks))
 }
 
 /// What a start wrote in `folder`, the file naming its view: the view's folder, the commit it was made with, the
@@ -199,7 +199,7 @@ fn sessions(state: &Path, issue: Option<&str>) -> Vec<Session> {
             rest: rest.to_string(),
             place,
         };
-        if issue.map_or(true, |issue| session.is_for(issue)) {
+        if issue.is_none_or(|issue| session.is_for(issue)) {
             found.push(session);
         }
     }
@@ -582,7 +582,7 @@ pub fn entries(root: &str, state: &Path) -> Vec<Entry> {
             .is_some_and(|outcome| outcome.lines().next().is_some_and(|first| first != "outcome: running"));
         let back = small(&session.folder.join("back"));
         let back = back.as_deref().map(section);
-        let read = !running && session.place.is_some() && kept.as_ref().map_or(true, |kept| kept.unread.is_none());
+        let read = !running && session.place.is_some() && kept.as_ref().is_none_or(|kept| kept.unread.is_none());
         let why = if running {
             "its session runs".to_string()
         } else {

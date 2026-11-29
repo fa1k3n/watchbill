@@ -67,7 +67,7 @@ fn base64(text: &str) -> Option<Vec<u8>> {
         _ => None,
     };
     let bytes = text.as_bytes();
-    if bytes.is_empty() || bytes.len() % 4 != 0 {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
         return None;
     }
     let padding = bytes.iter().rev().take_while(|byte| **byte == b'=').count();
@@ -712,7 +712,7 @@ pub fn signing_ready(root: &str, what: &str) -> Result<(), String> {
         let now = if format.is_empty() {
             "not set, so git signs with OpenPGP".to_string()
         } else {
-            format!("{}", crate::issue::shown(&format))
+            crate::issue::shown(&format).to_string()
         };
         return Err(format!("git signs with an SSH key only where gpg.format is ssh, and it is {}. Set it with `git config gpg.format ssh`.", now));
     }
@@ -866,19 +866,17 @@ fn checked(root: &str, keys: &Keys, tag: &str, kind: &str, target: &str, message
         Err(why) => return void(why),
     };
     match verify(&raw, "accept", list) {
-        Err(why) => return void(format!("its signature could not be checked: {}", why)),
-        Ok(Verdict::Unsigned) => return void("unsigned".to_string()),
-        Ok(Verdict::NotListed) => return void(format!("signed by a key that is not in {} of {}", PATH, list.on)),
-        Ok(Verdict::WithoutRole(identity)) => {
-            return void(format!(
-                "signed by the key of {}, which {} of {} holds without the role accept",
-                crate::issue::shown(&identity),
-                PATH,
-                list.on
-            ))
-        }
+        Err(why) => void(format!("its signature could not be checked: {}", why)),
+        Ok(Verdict::Unsigned) => void("unsigned".to_string()),
+        Ok(Verdict::NotListed) => void(format!("signed by a key that is not in {} of {}", PATH, list.on)),
+        Ok(Verdict::WithoutRole(identity)) => void(format!(
+            "signed by the key of {}, which {} of {} holds without the role accept",
+            crate::issue::shown(&identity),
+            PATH,
+            list.on
+        )),
         Ok(Verdict::Broken) => {
-            return void("its signature does not check: what was signed is not what the tag holds".to_string())
+            void("its signature does not check: what was signed is not what the tag holds".to_string())
         }
         Ok(Verdict::Good(identity)) => {
             // The header, and the message up to where the signature starts as git finds it: the last line that starts

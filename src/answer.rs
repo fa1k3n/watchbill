@@ -332,7 +332,7 @@ fn shown_lines(lines: &[&str]) -> Vec<String> {
         {
             continue;
         }
-        if bare.is_empty() && kept.last().map_or(true, |last| last.is_empty()) {
+        if bare.is_empty() && kept.last().is_none_or(|last| last.is_empty()) {
             continue;
         }
         kept.push(if bare.is_empty() {
@@ -916,9 +916,9 @@ pub fn answer(
     if let (Some(ledger), Some(signing)) = (&ledger, &signing) {
         // The answers are commits on the job's ref (#238), one for each role; then each copy is posted, where a tracker is
         // set up.
-        let _ = write!(
+        let _ = writeln!(
             err,
-            "wb answer: will write on issue {}, as {} on {} signed with the role answer, {}:\n",
+            "wb answer: will write on issue {}, as {} on {} signed with the role answer, {}:",
             value,
             if texts.len() == 1 {
                 "one commit".to_string()
@@ -1032,9 +1032,9 @@ pub fn answer(
             }
         }
     } else {
-        let _ = write!(
+        let _ = writeln!(
             err,
-            "wb answer: will post on {} {}, by `{}` of watchbill.yml, {}:\n",
+            "wb answer: will post on {} {}, by `{}` of watchbill.yml, {}:",
             word,
             value,
             post,

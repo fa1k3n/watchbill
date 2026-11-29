@@ -475,7 +475,7 @@ fn test_WB_VIEW_126_a_view_whose_commits_were_all_taken_is_listed_as_nothing_lef
     let (folder, _) = done(&bench, "2026-11-22T100000Z-build-54");
     let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
     let lines = block(&out, &folder);
-    assert!(lines.first().is_some(), "{}", out);
+    assert!(!lines.is_empty(), "{}", out);
     assert!(
         lines
             .iter()

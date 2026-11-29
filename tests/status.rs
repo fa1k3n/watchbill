@@ -92,7 +92,7 @@ fn comments(folder: &Path, issue: &str, lines: &[&str]) {
             .iter()
             .any(|start| line.starts_with(start))
     };
-    if !lines.iter().any(|line| asks(&line)) {
+    if !lines.iter().any(|line| asks(line)) {
         stamps_from_lines(folder, issue, lines, &[]);
     }
 }
@@ -2018,7 +2018,7 @@ fn test_WB_STATUS_107_status_hints_false_in_watchbill_yml_turns_the_hints_off() 
         "{}",
         out
     );
-    assert_eq!(said(&folder.path, &["176"]).0.contains("(use"), false);
+    assert!(!said(&folder.path, &["176"]).0.contains("(use"));
 }
 
 #[test]

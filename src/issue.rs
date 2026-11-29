@@ -213,10 +213,10 @@ pub struct Listed {
 }
 
 fn issue_of(document: &Document) -> Result<Issue, String> {
-    keys_of(&document, &[], &KEYS, KEYS.len())?;
+    keys_of(document, &[], &KEYS, KEYS.len())?;
 
-    let issue = text(&document, &["issue"])?;
-    let from = text(&document, &["from"])?;
+    let issue = text(document, &["issue"])?;
+    let from = text(document, &["from"])?;
 
     let items = match &document.root().value {
         Value::Table(entries) => match entries.iter().find(|(key, _)| key.text == "requirements") {
@@ -239,7 +239,7 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
     let mut requirements: Vec<Requirement> = Vec::new();
     for index in 0..items {
         let place = [Part::from("requirements"), Part::Index(index)];
-        keys_of(&document, &place, &REQUIREMENT, 3)?;
+        keys_of(document, &place, &REQUIREMENT, 3)?;
         let field = |name: &str| {
             let mut at = place.to_vec();
             at.push(Part::from(name));
@@ -264,15 +264,15 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
         });
     }
 
-    let interface = text(&document, &["interface"])?;
-    let changes = paths(&document, &[Part::from("changes")])?;
+    let interface = text(document, &["interface"])?;
+    let changes = paths(document, &[Part::from("changes")])?;
 
-    keys_of(&document, &[Part::from("reads")], &READS, READS.len())?;
+    keys_of(document, &[Part::from("reads")], &READS, READS.len())?;
     let mut reads = Vec::new();
     for role in READS {
         reads.push((
             role.to_string(),
-            paths(&document, &[Part::from("reads"), Part::from(role)])?,
+            paths(document, &[Part::from("reads"), Part::from(role)])?,
         ));
     }
 
@@ -732,7 +732,7 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
                 if !issue.changes.contains(file) && !list.contains(file) {
                     continue;
                 }
-                let held = worked_out(path).map_or(false, |path| {
+                let held = worked_out(path).is_some_and(|path| {
                     issue.changes.iter().chain(list).any(|entry| {
                         let entry = crate::starter::parts(entry);
                         path.len() >= entry.len() && path[..entry.len()] == entry[..]

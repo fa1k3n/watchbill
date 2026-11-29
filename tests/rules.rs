@@ -932,9 +932,7 @@ fn test_WB_RULE_21_a_table_that_is_not_there_is_refused_with_the_file_named() {
     let t = Tables::new();
     let (rules_path, models_path) = t.paths_with(None, None);
     fs::remove_file(&models_path).unwrap();
-    let error = rules::load(&rules_path, &models_path)
-        .err()
-        .expect("a table that is not there was read");
+    let error = rules::load(&rules_path, &models_path).expect_err("a table that is not there was read");
     assert!(error.to_string().contains("models.yml"), "{}", error);
 }
 

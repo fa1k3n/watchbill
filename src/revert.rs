@@ -90,7 +90,7 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
         .iter()
         .enumerate()
         .rev()
-        .find(|(_, (name, n))| name == role && round.map_or(true, |wanted| wanted == *n));
+        .find(|(_, (name, n))| name == role && round.is_none_or(|wanted| wanted == *n));
     let Some((at, (_, n))) = found else {
         let which = match round {
             Some(round) => format!("no `[stamp] {} round {}` that still counts", role, round),
@@ -163,7 +163,7 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
         .iter()
         .enumerate()
         .rev()
-        .find(|(_, (name, n))| name == role && round.map_or(true, |wanted| wanted == *n));
+        .find(|(_, (name, n))| name == role && round.is_none_or(|wanted| wanted == *n));
     let Some((at, (_, n))) = found else {
         let which = match round {
             Some(round) => format!("no `[stamp] {} round {}` that still counts", role, round),

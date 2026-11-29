@@ -1037,7 +1037,7 @@ fn test_WB_REV_24_a_file_that_becomes_a_link_after_it_was_looked_at_is_refused_b
     scratch.put("revision/b.md", b"one\n");
     scratch.put("outside.md", b"two\n");
     let base = scratch.path().to_path_buf();
-    let message = manifest::manifest_with(&base.clone(), &mut |path: &str| {
+    let message = manifest::manifest_with(base.clone(), &mut |path: &str| {
         if path == "revision/b.md" {
             fs::remove_file(base.join(path)).unwrap();
             std::os::unix::fs::symlink(base.join("outside.md"), base.join(path)).unwrap();
@@ -1053,7 +1053,7 @@ fn test_WB_REV_24_a_file_that_is_replaced_by_another_after_it_was_looked_at_is_r
     let scratch = Scratch::new();
     scratch.put("revision/a.md", b"one\n");
     let base = scratch.path().to_path_buf();
-    let message = manifest::manifest_with(&base.clone(), &mut |path: &str| {
+    let message = manifest::manifest_with(base.clone(), &mut |path: &str| {
         fs::write(base.join("new.md"), b"two\n").unwrap();
         fs::rename(base.join("new.md"), base.join(path)).unwrap();
     })

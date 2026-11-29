@@ -2217,7 +2217,7 @@ fn refusal_in(name: &str, said: &[u8]) -> String {
     let start = format!("{}: ", name);
     said.lines()
         .filter_map(|line| line.strip_prefix(&start))
-        .last()
+        .next_back()
         .or_else(|| said.lines().next())
         .unwrap_or_default()
         .to_string()

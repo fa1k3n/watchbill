@@ -220,7 +220,7 @@ fn requirements_of(root: &Path) -> String {
         // The most, and the first of them in the order of the text.
         let mut best: Option<(&str, usize)> = None;
         for (end, n) in &count {
-            if best.map_or(true, |(_, most)| *n > most) {
+            if best.is_none_or(|(_, most)| *n > most) {
                 best = Some((end, *n));
             }
         }

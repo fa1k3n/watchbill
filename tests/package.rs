@@ -83,7 +83,7 @@ fn test_WB_PKG_7_no_file_of_the_repository_is_python() {
     files_below(&root(), &mut found);
     let python: Vec<_> = found
         .iter()
-        .filter(|path| path.extension().map_or(false, |e| e == "py"))
+        .filter(|path| path.extension().is_some_and(|e| e == "py"))
         .collect();
     assert!(python.is_empty(), "{:?}", python);
     for name in ["setup.cfg", "pyproject.toml"] {

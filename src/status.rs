@@ -1169,9 +1169,9 @@ pub fn status(
     if only.is_none() {
         read.retain(|found| found.listed());
     }
-    let wanted = |found: &Found| stage.map_or(true, |word| found.stage().is_some_and(|(shown, _)| shown == word));
+    let wanted = |found: &Found| stage.is_none_or(|word| found.stage().is_some_and(|(shown, _)| shown == word));
     let jobs: Vec<&Found> = read.iter().filter(|found| wanted(found)).collect();
-    let show_failed = stage.map_or(true, |word| word == NOT_READ_WORD);
+    let show_failed = stage.is_none_or(|word| word == NOT_READ_WORD);
     let failed_code = if failed.is_empty() {
         0
     } else {
@@ -1356,56 +1356,53 @@ pub fn status(
     // off, of one issue below what was printed of it; for the list, only the count of the views, on standard error.
     // Only the state folder of this machine and the objects of a view are read, and the view's settings never.
     if let Some(state) = state {
-        match (only, stage) {
-            (Some(number), None) => {
-                let kept = crate::kept::scan(root, state, number);
-                // A round that brought nothing back is said, with the view kept for it where there is one (#300).
-                // How to start again over a view that was read (#284), as a hint, where the hints are on.
-                let hint = |view: &crate::kept::Kept| {
-                    let said = format!(
-                        "  (use \"wb start {} {} --ignore-kept\" to start again, or remove the folder)",
-                        issue::shown(&view.role),
-                        issue::shown(number)
-                    );
-                    (hints && view.unread.is_none()).then_some(said)
-                };
-                let mut lines: Vec<String> = Vec::new();
-                for (role, round) in read.first().map(|found| found.empty.iter()).into_iter().flatten() {
-                    let mut line = format!("{} round {}: no commit came back", issue::shown(role), round);
-                    let view = kept
-                        .iter()
-                        .find(|view| view.role == *role && view.round == round.to_string());
-                    if let Some(view) = view {
-                        line.push_str(&format!("; kept: {}", view.detail()));
-                    }
-                    lines.push(line);
-                    lines.extend(view.and_then(hint));
-                }
-                // A view named beside its round is not named again on a `kept:` line.
-                let named = |view: &crate::kept::Kept| {
-                    read.first().is_some_and(|found| {
-                        found
-                            .empty
-                            .iter()
-                            .any(|(role, round)| view.role == *role && view.round == round.to_string())
-                    })
-                };
-                for view in kept.iter().filter(|view| !named(view)) {
-                    lines.push(view.line());
-                    lines.extend(hint(view));
-                }
-                lines.extend(crate::kept::cut_off(state, number).iter().map(|cut| cut.line()));
-                // A session that runs, with how long it has run and been quiet (#267).
-                lines.extend(
-                    crate::kept::running(root, state, number)
-                        .iter()
-                        .map(|running| running.line()),
+        if let (Some(number), None) = (only, stage) {
+            let kept = crate::kept::scan(root, state, number);
+            // A round that brought nothing back is said, with the view kept for it where there is one (#300).
+            // How to start again over a view that was read (#284), as a hint, where the hints are on.
+            let hint = |view: &crate::kept::Kept| {
+                let said = format!(
+                    "  (use \"wb start {} {} --ignore-kept\" to start again, or remove the folder)",
+                    issue::shown(&view.role),
+                    issue::shown(number)
                 );
-                if !lines.is_empty() {
-                    sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
+                (hints && view.unread.is_none()).then_some(said)
+            };
+            let mut lines: Vec<String> = Vec::new();
+            for (role, round) in read.first().map(|found| found.empty.iter()).into_iter().flatten() {
+                let mut line = format!("{} round {}: no commit came back", issue::shown(role), round);
+                let view = kept
+                    .iter()
+                    .find(|view| view.role == *role && view.round == round.to_string());
+                if let Some(view) = view {
+                    line.push_str(&format!("; kept: {}", view.detail()));
                 }
+                lines.push(line);
+                lines.extend(view.and_then(hint));
             }
-            _ => {}
+            // A view named beside its round is not named again on a `kept:` line.
+            let named = |view: &crate::kept::Kept| {
+                read.first().is_some_and(|found| {
+                    found
+                        .empty
+                        .iter()
+                        .any(|(role, round)| view.role == *role && view.round == round.to_string())
+                })
+            };
+            for view in kept.iter().filter(|view| !named(view)) {
+                lines.push(view.line());
+                lines.extend(hint(view));
+            }
+            lines.extend(crate::kept::cut_off(state, number).iter().map(|cut| cut.line()));
+            // A session that runs, with how long it has run and been quiet (#267).
+            lines.extend(
+                crate::kept::running(root, state, number)
+                    .iter()
+                    .map(|running| running.line()),
+            );
+            if !lines.is_empty() {
+                sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
+            }
         }
     }
     kept_count(root, only, state, err);

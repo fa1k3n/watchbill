@@ -386,7 +386,7 @@ fn run_git_status(
                 total.as_secs()
             ));
         }
-        if limit.map_or(true, |limit| left < limit) {
+        if limit.is_none_or(|limit| left < limit) {
             by_deadline = Some(format!(
                 "the {} took more than {} seconds in all, and was ended",
                 what,

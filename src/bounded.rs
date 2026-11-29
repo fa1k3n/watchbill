@@ -44,7 +44,7 @@ impl Fault {
         match self {
             Fault::Io(error) => error,
             Fault::NotFound => io::Error::new(io::ErrorKind::NotFound, self.to_string()),
-            _ => io::Error::new(io::ErrorKind::Other, self.to_string()),
+            _ => io::Error::other(self.to_string()),
         }
     }
 }

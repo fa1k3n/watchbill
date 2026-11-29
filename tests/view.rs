@@ -3874,7 +3874,7 @@ fn test_WB_MON_10_outcome_says_running_with_the_process_id_while_the_session_run
         during
     );
     assert!(
-        lines.next().map_or(false, |line| line.starts_with("started: ")),
+        lines.next().is_some_and(|line| line.starts_with("started: ")),
         "{}",
         during
     );
@@ -3935,7 +3935,7 @@ fn test_WB_MON_12_the_folder_of_a_session_in_a_view_holds_folder_before_the_sess
     assert!(
         lines
             .next()
-            .map_or(false, |line| line.starts_with("base: ") && line.len() >= 46),
+            .is_some_and(|line| line.starts_with("base: ") && line.len() >= 46),
         "{}",
         file
     );
@@ -9225,7 +9225,7 @@ fn test_WB_PUSH_26_the_fix_s_answers_are_posted_on_the_change_after_its_branch_i
         return;
     }
     let fixing = |bench: &Bench| {
-        review_stamp(&bench);
+        review_stamp(bench);
         fs::write(bench.at("open"), "174\n").unwrap();
         fs::write(bench.at("write-change_comment"), "1. fixed: Fix finding 1 of round 1\n").unwrap();
         bench.session("echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'Fix finding 1 of round 1'\ncat {log}/write-change_comment > /run/watchbill/change_comment\n");

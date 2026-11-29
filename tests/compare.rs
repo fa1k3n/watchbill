@@ -180,11 +180,7 @@ fn test_WB_REV_28_the_unified_diff_of_a_changed_file_follows_the_lines_with_the_
         out
     );
     assert!(out.contains("-A new last line.\n"), "{}", out);
-    assert!(
-        out.contains("+# changed\n") == false && out.contains("-# changed\n"),
-        "{}",
-        out
-    );
+    assert!(!out.contains("+# changed\n") && out.contains("-# changed\n"), "{}", out);
 }
 
 #[test]

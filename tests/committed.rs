@@ -339,7 +339,7 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
     let folder = set_up();
     let root = folder.path.to_str().unwrap();
     let given = [("issue", "54".to_string()), ("branch", "issue-54".to_string())];
-    let values = watchbill::prompt::derive(root, "build", &given).ok().expect("derive");
+    let values = watchbill::prompt::derive(root, "build", &given).expect("derive");
     let found = values
         .iter()
         .find(|(name, _)| *name == "requirements")
@@ -350,7 +350,7 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
         ("branch", "issue-54".to_string()),
         ("requirements", "R".to_string()),
     ];
-    let values = watchbill::prompt::derive(root, "build", &given).ok().expect("derive");
+    let values = watchbill::prompt::derive(root, "build", &given).expect("derive");
     assert_eq!(values.iter().filter(|(name, _)| *name == "requirements").count(), 1);
     assert!(values.contains(&("requirements", "R".to_string())));
 }

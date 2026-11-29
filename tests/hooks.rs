@@ -467,22 +467,30 @@ fn test_WB_VIEW_136_a_bind_that_is_a_link_is_followed_as_bubblewrap_binds_it() {
     let folder = p.home.join("tools");
 
     assert_eq!(
-        p.unheld(&format!("{} hook", file.display()), &[file.clone()], "/usr/bin"),
+        p.unheld(
+            &format!("{} hook", file.display()),
+            std::slice::from_ref(&file),
+            "/usr/bin"
+        ),
         None,
         "a bind of a link to a program holds the program"
     );
     assert_eq!(
-        p.unheld("~/tools/rec hook", &[folder.clone()], "/usr/bin"),
+        p.unheld("~/tools/rec hook", std::slice::from_ref(&folder), "/usr/bin"),
         None,
         "a bind of a link to a folder holds the folder"
     );
     assert_eq!(
-        p.unheld("rec hook", &[folder.clone()], &folder.display().to_string()),
+        p.unheld("rec hook", std::slice::from_ref(&folder), &folder.display().to_string()),
         None
     );
     assert!(
-        p.unheld(&format!("{} hook", file.display()), &[p.bound.clone()], "/usr/bin")
-            .is_some(),
+        p.unheld(
+            &format!("{} hook", file.display()),
+            std::slice::from_ref(&p.bound),
+            "/usr/bin"
+        )
+        .is_some(),
         "a link below a bind is followed in the sandbox"
     );
 }
@@ -495,7 +503,7 @@ fn test_WB_VIEW_136_the_folder_of_the_organisation_s_file_is_not_held() {
     let why = p
         .unheld_covering(
             &format!("{}/org/rec", p.bound.display()),
-            &[p.bound.clone()],
+            std::slice::from_ref(&p.bound),
             "/usr/bin",
             &covered,
         )
@@ -504,7 +512,7 @@ fn test_WB_VIEW_136_the_folder_of_the_organisation_s_file_is_not_held() {
     assert_eq!(
         p.unheld_covering(
             &format!("{}/org/rec", p.bound.display()),
-            &[p.bound.clone()],
+            std::slice::from_ref(&p.bound),
             "/usr/bin",
             &[]
         ),
@@ -933,9 +941,7 @@ fn test_WB_VIEW_139_the_check_writes_nothing_and_the_status_is_the_session_s() {
 #[test]
 fn test_WB_VIEW_140_a_command_is_named_once_for_a_file_with_its_events_in_order() {
     let bench = bench();
-    bench.user_settings(&format!(
-        "{{\"hooks\": {{\"Stop\": [{{\"hooks\": [{{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}}]}}], \"PreToolUse\": [{{\"matcher\": \"Bash\", \"hooks\": [{{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}}, {{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/b\"}}]}}, {{\"matcher\": \"Edit\", \"hooks\": [{{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}}]}}]}}}}"
-    ));
+    bench.user_settings("{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}]}], \"PreToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}, {\"type\": \"command\", \"command\": \"/nonexistent-wb-test/b\"}]}, {\"matcher\": \"Edit\", \"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}]}]}}");
 
     let run = bench.start(&["start", "build", "99"]);
 

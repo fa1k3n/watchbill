@@ -187,3 +187,16 @@ fn test_WB_ROLE_132_an_empty_fixup_does_not_answer_its_finding() {
         refused
     );
 }
+
+#[test]
+fn test_WB_ROLE_132_an_indented_numbered_line_or_heading_ends_a_finding_too() {
+    for text in [
+        "2. open src/a.c\n   3. dismissed tests/guard.rs is fine\n",
+        "2. open src/a.c\n   ## Run tests/guard.rs\n",
+    ] {
+        let found = findings_in(text);
+        assert_eq!(found.len(), 1, "{}", text);
+        assert_eq!(found[0].text, "2. open src/a.c\n", "{}", text);
+        assert!(!names_path(&found[0].text, "tests/guard.rs"), "{}", text);
+    }
+}

@@ -11011,6 +11011,8 @@ fn test_WB_ROLE_132_the_take_back_of_a_fixer_s_view_is_checked_as_the_end_of_its
     assert_eq!(code(&run), Some(1));
     let err = text_of(&run.stderr);
     assert!(err.contains("54.review.f2 has neither a fixup"), "{}", err);
+    // A take-back has no answers: the way on is a new session of the fixer (the second look at #438).
+    assert!(err.contains("start a new session of the fixer"), "{}", err);
     assert!(!err.contains("git push"), "{}", err);
     assert_eq!(tip_of(&bench, "plan-54"), before);
 }
@@ -11049,4 +11051,86 @@ fn test_WB_ROLE_133_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_pla
     // The plan's ref is still as wb writes it, and its status reads the round.
     let status = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
     assert!(!status.contains("not as wb writes it"), "{}", status);
+}
+
+/// The tip of the plan's ref of 54 and its message.
+fn ref_tip_message(bench: &Bench) -> String {
+    let tip = tip_of(bench, "refs/watchbill/54");
+    git_text(&bench.repo.path, &["log", "-1", "--format=%B", &tip]).unwrap()
+}
+
+#[test]
+fn test_WB_ROLE_133_a_take_back_of_a_fixer_s_view_names_a_fixup_beyond_its_finding_and_records_it() {
+    if !sandbox("test_WB_ROLE_133") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    // The round is refused at its end, f2 unanswered, so its view is kept.
+    fixing(
+        &bench,
+        TWO_FINDINGS,
+        "echo 'int brake(void) { return 2; }' > src/brake.c && echo 'int x;' > src/new.c && git add src/new.c && git commit -q -a -m 'fixup: 54.review.f1'",
+        "54.review.f1: fixed\n",
+    );
+    assert_eq!(code(&bench.start(&["start", "fixer", "54"])), Some(1));
+    // The reviewer's comment of the round now holds f1 alone: the take-back passes the check.
+    fs::write(
+        bench.at("cbodies-174"),
+        bodies_of(&["[reviewer] 54 round 1 f1\n1. must src/brake.c:1 returns 1.\n"]),
+    )
+    .unwrap();
+
+    let run = bench.start(&["start", "fixer", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    assert!(
+        err.lines()
+            .any(|line| line.contains("beyond: 54.review.f1 ") && line.contains(" src/new.c")),
+        "{}",
+        err
+    );
+    let message = ref_tip_message(&bench);
+    assert!(message.starts_with("[fixer] 54 round 1\nplan: 54\n"), "{}", message);
+    assert!(
+        message
+            .lines()
+            .any(|line| line.starts_with("beyond: 54.review.f1 ") && line.ends_with(" src/new.c")),
+        "{}",
+        message
+    );
+}
+
+#[test]
+fn test_WB_ROLE_133_the_fixups_taken_before_a_commit_refused_are_named_beyond_their_finding_and_recorded() {
+    if !sandbox("test_WB_ROLE_133") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    fixing(
+        &bench,
+        "1. must src/brake.c:1 returns 1.\n",
+        "echo 'int brake(void) { return 2; }' > src/brake.c && echo 'int x;' > src/new.c && git add src/new.c && git commit -q -a -m 'fixup: 54.review.f1' && mkdir -p docs && echo x > docs/x.md && git add docs/x.md && git commit -q -m 'fixup: 54.review.f1'",
+        "54.review.f1: fixed\n",
+    );
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    assert_eq!(code(&run), Some(1));
+    let err = text_of(&run.stderr);
+    assert!(err.contains("refused, and not taken"), "{}", err);
+    assert!(
+        err.lines()
+            .any(|line| line.contains("beyond: 54.review.f1 ") && line.contains(" src/new.c")),
+        "{}",
+        err
+    );
+    let message = ref_tip_message(&bench);
+    assert!(message.starts_with("[fixer] 54 round 1\nplan: 54\n"), "{}", message);
+    assert!(
+        message
+            .lines()
+            .any(|line| line.starts_with("beyond: 54.review.f1 ") && line.ends_with(" src/new.c")),
+        "{}",
+        message
+    );
 }

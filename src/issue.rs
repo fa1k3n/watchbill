@@ -1,8 +1,8 @@
 //! The issue's file and its acceptance (`docs/revision.md`, point 13): `.watchbill/issues/<issue>.yml`
 //! read through the one loader and held to its form, and `wb accept <issue>`.
 
-use crate::yamlfile::{load, Document, Part, Value, YamlError};
 use crate::bounded::read_plain;
+use crate::yamlfile::{load, Document, Part, Value, YamlError};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -63,8 +63,20 @@ pub fn is_name(issue: &str) -> bool {
 /// controls (U+202A to U+202E, U+2066 to U+2069) are written escaped, and so is a backslash, so that one line
 /// stays one line, text keeps its order, and an escape cannot be forged by writing it out.
 pub fn shown(text: &str) -> String {
-    let odd = |c: char| c.is_control() || c == '\\' || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    text.chars().map(|c| if odd(c) { c.escape_default().to_string() } else { c.to_string() }).collect()
+    let odd = |c: char| {
+        c.is_control()
+            || c == '\\'
+            || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    text.chars()
+        .map(|c| {
+            if odd(c) {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
 }
 
 fn fault(error: YamlError) -> String {
@@ -82,20 +94,39 @@ fn keys_of(document: &Document, place: &[Part], keys: &[&str], required: usize) 
     };
     for key in &present {
         if !keys.contains(&key.as_str()) {
-            let known = keys.iter().map(|name| format!("`{}`", name)).collect::<Vec<_>>().join(", ");
-            return Err(document.fail(&at(key), &format!("the key `{}` is not known here; the keys are: {}", key, known), true).to_string());
+            let known = keys
+                .iter()
+                .map(|name| format!("`{}`", name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(document
+                .fail(
+                    &at(key),
+                    &format!("the key `{}` is not known here; the keys are: {}", key, known),
+                    true,
+                )
+                .to_string());
         }
     }
     for key in &keys[..required] {
         if !present.iter().any(|found| found == key) {
-            return Err(document.fail(place, &format!("the key `{}` is missing", key), false).to_string());
+            return Err(document
+                .fail(place, &format!("the key `{}` is missing", key), false)
+                .to_string());
         }
     }
-    let wanted: Vec<&&str> = keys.iter().filter(|key| present.iter().any(|found| found == **key)).collect();
+    let wanted: Vec<&&str> = keys
+        .iter()
+        .filter(|key| present.iter().any(|found| found == **key))
+        .collect();
     for (found, want) in present.iter().zip(wanted) {
         if found != *want {
             return Err(document
-                .fail(&at(found), &format!("the key `{}` is out of order; `{}` comes before it", found, want), true)
+                .fail(
+                    &at(found),
+                    &format!("the key `{}` is out of order; `{}` comes before it", found, want),
+                    true,
+                )
                 .to_string());
         }
     }
@@ -124,7 +155,9 @@ fn paths(document: &Document, place: &[Part]) -> Result<Vec<String>, String> {
         if let Some(why) = path_fault(path) {
             let mut at = place.to_vec();
             at.push(Part::Index(index));
-            return Err(document.fail(&at, &format!("the path '{}' {}", path, why), false).to_string());
+            return Err(document
+                .fail(&at, &format!("the path '{}' {}", path, why), false)
+                .to_string());
         }
     }
     Ok(list)
@@ -147,13 +180,24 @@ fn read_bytes(path: &Path, bytes: Vec<u8>) -> Result<(Issue, Vec<Listed>), Strin
     let document = crate::yamlfile::load_bytes(path, bytes).map_err(fault)?;
     let issue = issue_of(&document)?;
     let mut listed = Vec::new();
-    let lists = std::iter::once(("changes".to_string(), vec![Part::from("changes")], &issue.changes))
-        .chain(issue.reads.iter().map(|(role, list)| (format!("reads.{}", role), vec![Part::from("reads"), Part::from(role.as_str())], list)));
+    let lists = std::iter::once(("changes".to_string(), vec![Part::from("changes")], &issue.changes)).chain(
+        issue.reads.iter().map(|(role, list)| {
+            (
+                format!("reads.{}", role),
+                vec![Part::from("reads"), Part::from(role.as_str())],
+                list,
+            )
+        }),
+    );
     for (list, place, paths) in lists {
         for (index, path) in paths.iter().enumerate() {
             let mut at = place.clone();
             at.push(Part::Index(index));
-            listed.push(Listed { list: list.clone(), path: path.clone(), line: document.line(&at).unwrap_or(0) });
+            listed.push(Listed {
+                list: list.clone(),
+                path: path.clone(),
+                line: document.line(&at).unwrap_or(0),
+            });
         }
     }
     Ok((issue, listed))
@@ -169,16 +213,24 @@ pub struct Listed {
 }
 
 fn issue_of(document: &Document) -> Result<Issue, String> {
-    keys_of(&document, &[], &KEYS, KEYS.len())?;
+    keys_of(document, &[], &KEYS, KEYS.len())?;
 
-    let issue = text(&document, &["issue"])?;
-    let from = text(&document, &["from"])?;
+    let issue = text(document, &["issue"])?;
+    let from = text(document, &["from"])?;
 
     let items = match &document.root().value {
         Value::Table(entries) => match entries.iter().find(|(key, _)| key.text == "requirements") {
             Some((_, node)) => match &node.value {
                 Value::List(items) => items.len(),
-                _ => return Err(document.fail(&[Part::from("requirements")], "a list of requirements is expected", false).to_string()),
+                _ => {
+                    return Err(document
+                        .fail(
+                            &[Part::from("requirements")],
+                            "a list of requirements is expected",
+                            false,
+                        )
+                        .to_string())
+                }
             },
             None => 0,
         },
@@ -187,7 +239,7 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
     let mut requirements: Vec<Requirement> = Vec::new();
     for index in 0..items {
         let place = [Part::from("requirements"), Part::Index(index)];
-        keys_of(&document, &place, &REQUIREMENT, 3)?;
+        keys_of(document, &place, &REQUIREMENT, 3)?;
         let field = |name: &str| {
             let mut at = place.to_vec();
             at.push(Part::from(name));
@@ -195,9 +247,15 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
         };
         let id = document.text(&field("id")).map_err(fault)?;
         if requirements.iter().any(|before| before.id == id) {
-            return Err(document.fail(&field("id"), &format!("the requirement ID {} stands twice", id), false).to_string());
+            return Err(document
+                .fail(&field("id"), &format!("the requirement ID {} stands twice", id), false)
+                .to_string());
         }
-        let guard = if document.has(&field("guard")) { Some(document.text(&field("guard")).map_err(fault)?) } else { None };
+        let guard = if document.has(&field("guard")) {
+            Some(document.text(&field("guard")).map_err(fault)?)
+        } else {
+            None
+        };
         requirements.push(Requirement {
             id,
             text: document.text(&field("text")).map_err(fault)?,
@@ -206,18 +264,32 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
         });
     }
 
-    let interface = text(&document, &["interface"])?;
-    let changes = paths(&document, &[Part::from("changes")])?;
+    let interface = text(document, &["interface"])?;
+    let changes = paths(document, &[Part::from("changes")])?;
 
-    keys_of(&document, &[Part::from("reads")], &READS, READS.len())?;
+    keys_of(document, &[Part::from("reads")], &READS, READS.len())?;
     let mut reads = Vec::new();
     for role in READS {
-        reads.push((role.to_string(), paths(&document, &[Part::from("reads"), Part::from(role)])?));
+        reads.push((
+            role.to_string(),
+            paths(document, &[Part::from("reads"), Part::from(role)])?,
+        ));
     }
 
-    let existing_tests_changed = document.texts(&[Part::from("existing_tests_changed")], true).map_err(fault)?;
+    let existing_tests_changed = document
+        .texts(&[Part::from("existing_tests_changed")], true)
+        .map_err(fault)?;
     let questions = document.texts(&[Part::from("questions")], true).map_err(fault)?;
-    Ok(Issue { issue, from, requirements, interface, changes, reads, existing_tests_changed, questions })
+    Ok(Issue {
+        issue,
+        from,
+        requirements,
+        interface,
+        changes,
+        reads,
+        existing_tests_changed,
+        questions,
+    })
 }
 
 fn file_of(root: &Path, issue: &str) -> std::path::PathBuf {
@@ -255,7 +327,10 @@ pub fn is_accepted(root: &Path, issue: &str) -> bool {
     if !plain(&file) || !plain(&accepted) {
         return false;
     }
-    let (Ok(bytes), Ok(text)) = (read_plain(&file, MAX_BYTES), crate::bounded::read_text(&accepted, MAX_BYTES)) else {
+    let (Ok(bytes), Ok(text)) = (
+        read_plain(&file, MAX_BYTES),
+        crate::bounded::read_text(&accepted, MAX_BYTES),
+    ) else {
         return false;
     };
     let hash = crate::manifest::hash_bytes(&bytes);
@@ -263,7 +338,10 @@ pub fn is_accepted(root: &Path, issue: &str) -> bool {
         return false;
     }
     let root = root.display().to_string();
-    !matches!(crate::signers::file_signed(&root, &crate::signers::load(&root), issue, &bytes, &text), crate::signers::Signed::Void(_))
+    !matches!(
+        crate::signers::file_signed(&root, &crate::signers::load(&root), issue, &bytes, &text),
+        crate::signers::Signed::Void(_)
+    )
 }
 
 /// The roles that are given the issue's file in their prompts.
@@ -313,17 +391,34 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     let file = file_of(root, issue);
     match fs::symlink_metadata(&file) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("{} cannot be read ({}). No prompt is handed out.", shown, error)),
-        Ok(found) if !found.is_file() => return Err(format!("{} is not a plain file. No prompt is handed out.", shown)),
+        Err(error) => {
+            return Err(format!(
+                "{} cannot be read ({}). No prompt is handed out.",
+                shown, error
+            ))
+        }
+        Ok(found) if !found.is_file() => {
+            return Err(format!("{} is not a plain file. No prompt is handed out.", shown))
+        }
         Ok(_) => {}
     }
     // The file is read once, up to the limit and one byte more: these bytes give the hash, the form
     // and the prompt, so what was checked is what is handed out.
-    let too_big = || format!("{} is larger than 1 MiB, and an issue's file is not. No prompt is handed out.", shown);
+    let too_big = || {
+        format!(
+            "{} is larger than 1 MiB, and an issue's file is not. No prompt is handed out.",
+            shown
+        )
+    };
     let bytes = match read_plain(&file, MAX_BYTES) {
         Ok(bytes) => bytes,
         Err(crate::bounded::Fault::TooBig(_)) => return Err(too_big()),
-        Err(error) => return Err(format!("{} cannot be read ({}). No prompt is handed out.", shown, error)),
+        Err(error) => {
+            return Err(format!(
+                "{} cannot be read ({}). No prompt is handed out.",
+                shown, error
+            ))
+        }
     };
     let hash = crate::manifest::hash_bytes(&bytes);
     let accepted = accepted_of(root, issue);
@@ -333,7 +428,11 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     };
     // The command that accepts it: `wb plan accept` where a plan of the name is there (#290).
     let root_text = root.display().to_string();
-    let accepting = if crate::plan::is_plan(&root_text, issue) { "wb plan accept" } else { "wb accept" };
+    let accepting = if crate::plan::is_plan(&root_text, issue) {
+        "wb plan accept"
+    } else {
+        "wb accept"
+    };
     let Some(body) = body else {
         return Err(format!(
             "the issue's file {} is not accepted. To accept it, run `{} {}`. No prompt is handed out.",
@@ -356,22 +455,43 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     );
     match crate::signers::file_signed(&root_text, &keys, issue, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
-            let add = crate::signers::missing(&keys, "accept").map(|_| format!(" {}.", crate::signers::add_a_key("accept"))).unwrap_or_default();
-            let also = if after { format!(" And {}.", source) } else { String::new() };
-            return Err(format!("the issue's file {} is not accepted: {}.{}{} No prompt is handed out.", shown, why, add, also));
+            let add = crate::signers::missing(&keys, "accept")
+                .map(|_| format!(" {}.", crate::signers::add_a_key("accept")))
+                .unwrap_or_default();
+            let also = if after {
+                format!(" And {}.", source)
+            } else {
+                String::new()
+            };
+            return Err(format!(
+                "the issue's file {} is not accepted: {}.{}{} No prompt is handed out.",
+                shown, why, add, also
+            ));
         }
         crate::signers::Signed::Good(_) if after => {
-            return Err(format!("the issue's file {} is not accepted: {}. No prompt is handed out.", shown, source));
+            return Err(format!(
+                "the issue's file {} is not accepted: {}. No prompt is handed out.",
+                shown, source
+            ));
         }
         crate::signers::Signed::Good(_) => {}
     }
     let prefix = format!("{}/", root.display().to_string().trim_end_matches('/'));
-    let (read, listed) = read_bytes(&file, bytes).map_err(|why| format!("{}. No prompt is handed out.", why.replace(&prefix, "")))?;
+    let (read, listed) =
+        read_bytes(&file, bytes).map_err(|why| format!("{}. No prompt is handed out.", why.replace(&prefix, "")))?;
     if read.issue != issue {
-        return Err(format!("{} says the issue is {}, not {}. No prompt is handed out.", shown, self::shown(&read.issue), issue));
+        return Err(format!(
+            "{} says the issue is {}, not {}. No prompt is handed out.",
+            shown,
+            self::shown(&read.issue),
+            issue
+        ));
     }
     if !read.questions.is_empty() {
-        return Err(format!("{} holds a question, and a file with one is not used. No prompt is handed out.", shown));
+        return Err(format!(
+            "{} holds a question, and a file with one is not used. No prompt is handed out.",
+            shown
+        ));
     }
     // Every value that reaches a prompt is held to be plain text, and the field is named, never the character.
     let unsafe_in = |name: &str| {
@@ -398,7 +518,13 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
         }
     }
     let accepted_time = crate::plan::accepted_time(&body);
-    Ok(Some(Used { issue: read, path: shown, hash, listed, accepted_time }))
+    Ok(Some(Used {
+        issue: read,
+        path: shown,
+        hash,
+        listed,
+        accepted_time,
+    }))
 }
 
 /// The gate of a planner round after the acceptance (#290), for a command that hands out a prompt of the issue or
@@ -408,7 +534,9 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
 /// cannot be read.
 pub fn planner_gate(root: &Path, issue: &str, used: &Used) -> Result<(), String> {
     let root_text = root.display().to_string();
-    if !crate::plan::planned_again(&root_text, issue, &used.accepted_time).map_err(|why| format!("{}. No prompt is handed out.", why))? {
+    if !crate::plan::planned_again(&root_text, issue, &used.accepted_time)
+        .map_err(|why| format!("{}. No prompt is handed out.", why))?
+    {
         return Ok(());
     }
     Err(format!(
@@ -423,7 +551,12 @@ impl Used {
         if self.issue.requirements.is_empty() {
             return "none: the issue's file holds no requirement".to_string();
         }
-        let lines: Vec<String> = self.issue.requirements.iter().map(|r| format!("- {}: {}", r.id, r.text)).collect();
+        let lines: Vec<String> = self
+            .issue
+            .requirements
+            .iter()
+            .map(|r| format!("- {}: {}", r.id, r.text))
+            .collect();
         format!("\n{}", lines.join("\n"))
     }
 
@@ -436,8 +569,18 @@ impl Used {
             }
             paths.iter().map(|path| format!("- {}\n", path)).collect()
         };
-        let reads = self.issue.reads.iter().find(|(name, _)| name == role).map(|(_, paths)| paths.as_slice()).unwrap_or(&[]);
-        let interface = if self.issue.interface.ends_with('\n') { self.issue.interface.clone() } else { format!("{}\n", self.issue.interface) };
+        let reads = self
+            .issue
+            .reads
+            .iter()
+            .find(|(name, _)| name == role)
+            .map(|(_, paths)| paths.as_slice())
+            .unwrap_or(&[]);
+        let interface = if self.issue.interface.ends_with('\n') {
+            self.issue.interface.clone()
+        } else {
+            format!("{}\n", self.issue.interface)
+        };
         format!(
             "## The interface\n\n{}\n## What you may change and read\n\nYou may change:\n\n{}\nYou may read, besides those:\n\n{}",
             interface,
@@ -449,8 +592,14 @@ impl Used {
 
 /// One value of `git config`, or why there is none.
 pub(crate) fn git_value(root: &str, key: &str) -> Result<String, String> {
-    let none = || format!("git has no {} for this repository. Set it with `git config {} <value>`.", key, key);
-    let run = crate::detect::git_output(&["-C", root, "config", key], None).ok_or_else(|| "git could not be run.".to_string())?;
+    let none = || {
+        format!(
+            "git has no {} for this repository. Set it with `git config {} <value>`.",
+            key, key
+        )
+    };
+    let run = crate::detect::git_output(&["-C", root, "config", key], None)
+        .ok_or_else(|| "git could not be run.".to_string())?;
     if !run.status.success() {
         return Err(none());
     }
@@ -463,7 +612,10 @@ pub(crate) fn git_value(root: &str, key: &str) -> Result<String, String> {
         return Err(format!("the {} of git holds a control character.", key));
     }
     if value.contains(['<', '>']) {
-        return Err(format!("the {} of git holds '<' or '>', and the line `by:` could not be read back one way.", key));
+        return Err(format!(
+            "the {} of git holds '<' or '>', and the line `by:` could not be read back one way.",
+            key
+        ));
     }
     Ok(value.to_string())
 }
@@ -505,7 +657,12 @@ fn needs_of(settings: &Document) -> Result<Option<String>, String> {
 fn build_hits<'a>(changes: &'a [String], build_files: &'a [String]) -> Vec<(&'a str, &'a str)> {
     changes
         .iter()
-        .filter_map(|path| build_files.iter().find(|build| crate::starter::meet(path, build)).map(|build| (path.as_str(), build.as_str())))
+        .filter_map(|path| {
+            build_files
+                .iter()
+                .find(|build| crate::starter::meet(path, build))
+                .map(|build| (path.as_str(), build.as_str()))
+        })
         .collect()
 }
 
@@ -545,9 +702,20 @@ struct Needs {
 /// the checkout (#125). A path it prints is in the view of a role when it is a path of `changes` or of that
 /// role's `reads`, or lies under one. A command that ends with anything but 0 is refused with the file named.
 fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String> {
-    let reads_of = |role: &str| issue.reads.iter().find(|(name, _)| name == role).map(|(_, list)| list.as_slice()).unwrap_or(&[]);
+    let reads_of = |role: &str| {
+        issue
+            .reads
+            .iter()
+            .find(|(name, _)| name == role)
+            .map(|(_, list)| list.as_slice())
+            .unwrap_or(&[])
+    };
     let mut files: Vec<&String> = Vec::new();
-    for path in issue.changes.iter().chain(BUILDING.iter().flat_map(|role| reads_of(role))) {
+    for path in issue
+        .changes
+        .iter()
+        .chain(BUILDING.iter().flat_map(|role| reads_of(role)))
+    {
         if !files.contains(&path) {
             files.push(path);
         }
@@ -555,7 +723,8 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
     let mut missing: Vec<(&'static str, String, String)> = Vec::new();
     for file in &files {
         let line = pattern.replace("{file}", &quoted(file));
-        let printed = crate::starter::run(root, "needs", &line, None).map_err(|why| format!("{} for {}", why, shown(file)))?;
+        let printed =
+            crate::starter::run(root, "needs", &line, None).map_err(|why| format!("{} for {}", why, shown(file)))?;
         let printed = String::from_utf8_lossy(&printed);
         for path in printed.lines().map(str::trim).filter(|line| !line.is_empty()) {
             for role in BUILDING {
@@ -563,7 +732,7 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
                 if !issue.changes.contains(file) && !list.contains(file) {
                     continue;
                 }
-                let held = worked_out(path).map_or(false, |path| {
+                let held = worked_out(path).is_some_and(|path| {
                     issue.changes.iter().chain(list).any(|entry| {
                         let entry = crate::starter::parts(entry);
                         path.len() >= entry.len() && path[..entry.len()] == entry[..]
@@ -578,7 +747,10 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
             }
         }
     }
-    Ok(Needs { run: files.len(), missing })
+    Ok(Needs {
+        run: files.len(),
+        missing,
+    })
 }
 
 /// `wb plan accept <issue>` in the repository at `root`, with every line said under the command `name`: 0 it is accepted,
@@ -586,13 +758,24 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
 /// an acceptance. With `commit` it also commits the acceptance alone, on the issue's branch (#157), and refuses before
 /// it writes when the checkout is not on that branch or the issue's file is not as `HEAD` has it. Without `commit`
 /// (`--no-commit`) it writes the acceptance and says the commit.
-pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub(crate) fn accept_as(
+    name: &str,
+    root: &str,
+    issue: &str,
+    commit: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let base = Path::new(root);
     if let Some(why) = way_fault(base) {
         return crate::refusal::limit(err, name, format_args!("{}. Nothing read, nothing written.", why));
     }
     if crate::bounded::is_absent(&base.join(".watchbill").join("watchbill.yml")) {
-        let _ = writeln!(err, "{}: .watchbill/watchbill.yml is not there. Watchbill is not set up in this repository.", name);
+        let _ = writeln!(
+            err,
+            "{}: .watchbill/watchbill.yml is not there. Watchbill is not set up in this repository.",
+            name
+        );
         return 2;
     }
     if let Err(why) = crate::starter::held(root) {
@@ -603,16 +786,28 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
     match fs::symlink_metadata(&file) {
         Ok(found) if found.is_file() => {}
         Ok(_) => {
-            return crate::refusal::limit(err, name, format_args!("{} is not a plain file. Nothing written.", shown));
+            return crate::refusal::limit(
+                err,
+                name,
+                format_args!("{} is not a plain file. Nothing written.", shown),
+            );
         }
         Err(_) => {
-            return crate::refusal::limit(err, name, format_args!("{} is not there, or cannot be read. Nothing written.", shown));
+            return crate::refusal::limit(
+                err,
+                name,
+                format_args!("{} is not there, or cannot be read. Nothing written.", shown),
+            );
         }
     }
     let bytes = match read_plain(&file, MAX_BYTES) {
         Ok(bytes) => bytes,
         Err(error) => {
-            return crate::refusal::limit(err, name, format_args!("{} cannot be read ({}). Nothing written.", shown, error));
+            return crate::refusal::limit(
+                err,
+                name,
+                format_args!("{} cannot be read ({}). Nothing written.", shown, error),
+            );
         }
     };
     let hash = crate::manifest::hash_bytes(&bytes);
@@ -625,31 +820,63 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
         }
     };
     if read.issue != issue {
-        return crate::refusal::limit(err, name, format_args!("{} says the issue is {}, not {}. Nothing written.", shown, self::shown(&read.issue), issue));
+        return crate::refusal::limit(
+            err,
+            name,
+            format_args!(
+                "{} says the issue is {}, not {}. Nothing written.",
+                shown,
+                self::shown(&read.issue),
+                issue
+            ),
+        );
     }
     if !read.questions.is_empty() {
-        let why = format!("{} holds {} question{}. Nothing written. Answer them in the file first:", shown, read.questions.len(), if read.questions.len() == 1 { "" } else { "s" });
-        let said: String = read.questions.iter().map(|question| format!("\n  - {}", self::shown(question))).collect();
+        let why = format!(
+            "{} holds {} question{}. Nothing written. Answer them in the file first:",
+            shown,
+            read.questions.len(),
+            if read.questions.len() == 1 { "" } else { "s" }
+        );
+        let said: String = read
+            .questions
+            .iter()
+            .map(|question| format!("\n  - {}", self::shown(question)))
+            .collect();
         return crate::refusal::limit(err, name, format_args!("{}{}", why, said));
     }
     // `watchbill.yml`, through the one loader, for the files of the build and the pattern `needs` (#125).
-    let from_root = |why: String| why.replace(&format!("{}/", root.trim_end_matches('/')), "").trim_end_matches('.').to_string();
+    let from_root = |why: String| {
+        why.replace(&format!("{}/", root.trim_end_matches('/')), "")
+            .trim_end_matches('.')
+            .to_string()
+    };
     let settings = match crate::starter::settings(root) {
         Ok(document) => document,
         Err(why) => {
             return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", from_root(why)));
         }
     };
-    let (build_files, needs) = match build_files_of(&settings).and_then(|files| needs_of(&settings).map(|needs| (files, needs))) {
-        Ok(both) => both,
-        Err(why) => {
-            return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", from_root(why)));
-        }
-    };
+    let (build_files, needs) =
+        match build_files_of(&settings).and_then(|files| needs_of(&settings).map(|needs| (files, needs))) {
+            Ok(both) => both,
+            Err(why) => {
+                return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", from_root(why)));
+            }
+        };
     if let Some(build_files) = &build_files {
         let hits = build_hits(&read.changes, build_files);
         if !hits.is_empty() {
-            let said: String = hits.iter().map(|(path, build)| format!("\n  - {} (under `build_files` of watchbill.yml: {})", self::shown(path), self::shown(build))).collect();
+            let said: String = hits
+                .iter()
+                .map(|(path, build)| {
+                    format!(
+                        "\n  - {} (under `build_files` of watchbill.yml: {})",
+                        self::shown(path),
+                        self::shown(build)
+                    )
+                })
+                .collect();
             return crate::refusal::limit(
                 err,
                 name,
@@ -666,7 +893,13 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
     // default branch nothing that needs a signature counts, so it is refused (#323).
     let keys = crate::signers::load(root);
     match &keys {
-        crate::signers::Keys::Fault(why) => return crate::refusal::limit(err, name, format_args!("{}, so no acceptance counts. Nothing written.", why)),
+        crate::signers::Keys::Fault(why) => {
+            return crate::refusal::limit(
+                err,
+                name,
+                format_args!("{}, so no acceptance counts. Nothing written.", why),
+            )
+        }
         crate::signers::Keys::List(_) => {
             if let Err(why) = crate::signers::signing_ready(root, crate::signers::ACCEPTANCE_SIGNED) {
                 return crate::refusal::limit(err, name, format_args!("{} Nothing written.", why));
@@ -684,11 +917,20 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
                 return crate::refusal::limit(err, name, format_args!("{} Nothing written. --no-commit skips the commit, and this with it: it writes the acceptance and commits nothing.", why));
             }
             Err(NotReady::Guard(why)) => {
-                return crate::refusal::guard(err, name, "--no-commit", format_args!("{} Nothing written. Or give --no-commit to write the acceptance and commit nothing.", why));
+                return crate::refusal::guard(
+                    err,
+                    name,
+                    "--no-commit",
+                    format_args!(
+                        "{} Nothing written. Or give --no-commit to write the acceptance and commit nothing.",
+                        why
+                    ),
+                );
             }
         }
     }
-    let identity = git_value(root, "user.name").and_then(|name| git_value(root, "user.email").map(|email| (name, email)));
+    let identity =
+        git_value(root, "user.name").and_then(|name| git_value(root, "user.email").map(|email| (name, email)));
     let (user, email) = match identity {
         Ok(identity) => identity,
         Err(why) => {
@@ -698,29 +940,52 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
     let seconds = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(since) => since.as_secs(),
         Err(_) => {
-            return crate::refusal::limit(err, name, format_args!("the clock of this machine reads before 1970 or cannot be read. Nothing written."));
+            return crate::refusal::limit(
+                err,
+                name,
+                format_args!("the clock of this machine reads before 1970 or cannot be read. Nothing written."),
+            );
         }
     };
-    let body = format!("sha256: {}\nby: {} <{}>\ntime: {}\n", hash, user, email, crate::prompt::utc(seconds));
+    let body = format!(
+        "sha256: {}\nby: {} <{}>\ntime: {}\n",
+        hash,
+        user,
+        email,
+        crate::prompt::utc(seconds)
+    );
 
     // What each file needs to build is in the view of each role that sees it (#125), by the project's own command.
     match &needs {
         None => {
-            let _ = writeln!(out, "{}: watchbill.yml has no `needs`, so the lists were not checked for what each file needs to build.", name);
+            let _ = writeln!(
+                out,
+                "{}: watchbill.yml has no `needs`, so the lists were not checked for what each file needs to build.",
+                name
+            );
         }
         Some(pattern) => match check_needs(root, pattern, &read) {
             Err(why) => {
                 return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
             }
             Ok(Needs { run, missing }) if missing.is_empty() => {
-                let files = if run == 1 { "1 file".to_string() } else { format!("{} files", run) };
+                let files = if run == 1 {
+                    "1 file".to_string()
+                } else {
+                    format!("{} files", run)
+                };
                 crate::refusal::inform(
                     out,
                     format_args!("{}: the lists were checked by `needs` of watchbill.yml, for {}: each file the tester and the build see has what it needs to build.", name, files),
                 );
             }
             Ok(Needs { missing, .. }) => {
-                let said: String = missing.iter().map(|(role, file, path)| format!("\n  - {}: {} needs {}", role, self::shown(file), self::shown(path))).collect();
+                let said: String = missing
+                    .iter()
+                    .map(|(role, file, path)| {
+                        format!("\n  - {}: {} needs {}", role, self::shown(file), self::shown(path))
+                    })
+                    .collect();
                 return crate::refusal::limit(
                     err,
                     name,
@@ -730,19 +995,38 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
         },
     }
     if build_files.is_some() {
-        let _ = writeln!(out, "{}: no path of `changes` is under `build_files` of watchbill.yml.", name);
+        let _ = writeln!(
+            out,
+            "{}: no path of `changes` is under `build_files` of watchbill.yml.",
+            name
+        );
     }
 
     // The file is the one that was read and held to its form.
-    if read_plain(&file, MAX_BYTES).map(|again| crate::manifest::hash_bytes(&again)).ok().as_deref() != Some(hash.as_str()) {
-        return crate::refusal::limit(err, name, format_args!("{} changed while it was read. Nothing written.", shown));
+    if read_plain(&file, MAX_BYTES)
+        .map(|again| crate::manifest::hash_bytes(&again))
+        .ok()
+        .as_deref()
+        != Some(hash.as_str())
+    {
+        return crate::refusal::limit(
+            err,
+            name,
+            format_args!("{} changed while it was read. Nothing written.", shown),
+        );
     }
     // The signed tag on the blob of the file, made and checked before the acceptance is written (#235).
     let mut tag: Option<(String, String)> = None;
     if let crate::signers::Keys::List(_) = &keys {
         let blob = match crate::signers::blob_of(root, &bytes, true) {
             Ok(blob) => blob,
-            Err(why) => return crate::refusal::limit(err, name, format_args!("git could not write the blob of {} ({}). Nothing written.", shown, why)),
+            Err(why) => {
+                return crate::refusal::limit(
+                    err,
+                    name,
+                    format_args!("git could not write the blob of {} ({}). Nothing written.", shown, why),
+                )
+            }
         };
         let made = crate::signers::tag_of(crate::signers::ACCEPT_TAGS, issue, body.as_bytes());
         let message = crate::signers::file_message(issue, &body, &crate::plan::source_hashes(root, issue));
@@ -761,10 +1045,19 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
     // Whole or not at all: the acceptance is written to a file of its own in the same folder, then
     // linked to its name, which fails when the name is there. A file left by a crash is another name.
     let issues = base.join(FOLDER);
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.subsec_nanos()).unwrap_or(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.subsec_nanos())
+        .unwrap_or(0);
     let mut written = None;
     for attempt in 0..100u32 {
-        let part = issues.join(format!(".{}.accepted.{}-{}-{}", issue, std::process::id(), nanos, attempt));
+        let part = issues.join(format!(
+            ".{}.accepted.{}-{}-{}",
+            issue,
+            std::process::id(),
+            nanos,
+            attempt
+        ));
         match fs::OpenOptions::new().write(true).create_new(true).open(&part) {
             Ok(opened) => {
                 written = Some((part, opened));
@@ -773,13 +1066,21 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => {
                 unmake(&tag);
-                return crate::refusal::limit(err, name, format_args!("{} cannot be written ({}). Nothing written.", shown_accepted, error));
+                return crate::refusal::limit(
+                    err,
+                    name,
+                    format_args!("{} cannot be written ({}). Nothing written.", shown_accepted, error),
+                );
             }
         }
     }
     let Some((part, mut opened)) = written else {
         unmake(&tag);
-        return crate::refusal::limit(err, name, format_args!("{} cannot be written. Nothing written.", shown_accepted));
+        return crate::refusal::limit(
+            err,
+            name,
+            format_args!("{} cannot be written. Nothing written.", shown_accepted),
+        );
     };
     let result = opened.write_all(body.as_bytes()).and_then(|_| opened.sync_all());
     drop(opened);
@@ -787,23 +1088,50 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
     let _ = fs::remove_file(&part);
     if let Err(error) = result {
         unmake(&tag);
-        return crate::refusal::limit(err, name, format_args!("{} could not be written ({}). Nothing written.", shown_accepted, error));
+        return crate::refusal::limit(
+            err,
+            name,
+            format_args!("{} could not be written ({}). Nothing written.", shown_accepted, error),
+        );
     }
     crate::refusal::inform(out, format_args!("{}: {} is accepted.", name, shown));
     // Said with `-q` too: the tag is the acceptance (with no list there is none, #323), and only the person can push it.
     let push_tag = tag.as_ref().map(|(made, _)| format!("git push origin {}", made));
     if let Some(command) = &push_tag {
-        let _ = writeln!(out, "{}: made the signed tag {}. wb pushes nothing: push it with\n  {}", name, tag.as_ref().map(|(made, _)| made.as_str()).unwrap_or(""), command);
+        let _ = writeln!(
+            out,
+            "{}: made the signed tag {}. wb pushes nothing: push it with\n  {}",
+            name,
+            tag.as_ref().map(|(made, _)| made.as_str()).unwrap_or(""),
+            command
+        );
     }
     if !commit {
         // Said with `-q` too: the commit is a limit (#97), and the person has to make it.
-        let _ = writeln!(out, "{}: commit the acceptance alone, so the history holds it before any work it allows:\n  {}", name, commit_command(issue));
+        let _ = writeln!(
+            out,
+            "{}: commit the acceptance alone, so the history holds it before any work it allows:\n  {}",
+            name,
+            commit_command(issue)
+        );
         if tag.is_some() {
-            let _ = writeln!(out, "{}: no [accepted] notice is posted, as nothing is committed.", name);
+            let _ = writeln!(
+                out,
+                "{}: no [accepted] notice is posted, as nothing is committed.",
+                name
+            );
         }
         return 0;
     }
-    let _ = writeln!(out, "{}: will commit {} alone, with the message \"{}\", as {} <{}>.", name, shown_accepted, commit_message(issue), user, email);
+    let _ = writeln!(
+        out,
+        "{}: will commit {} alone, with the message \"{}\", as {} <{}>.",
+        name,
+        shown_accepted,
+        commit_message(issue),
+        user,
+        email
+    );
     let _ = out.flush();
     match commit_alone(root, issue, &user, &email) {
         Ok(held) => {
@@ -823,8 +1151,18 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
                     ),
                 );
             }
-            crate::refusal::inform(out, format_args!("{}: committed {} alone ({}). What was staged before stays staged.", name, shown_accepted, short));
-            let _ = writeln!(out, "{}: wb pushes nothing. Push the branch {} so that the history elsewhere holds the acceptance.", name, branch);
+            crate::refusal::inform(
+                out,
+                format_args!(
+                    "{}: committed {} alone ({}). What was staged before stays staged.",
+                    name, shown_accepted, short
+                ),
+            );
+            let _ = writeln!(
+                out,
+                "{}: wb pushes nothing. Push the branch {} so that the history elsewhere holds the acceptance.",
+                name, branch
+            );
             if let Some((made, _)) = &tag {
                 // The commit of the acceptance, which the notice names (#240).
                 let commit = crate::detect::git_output(&["-C", root, "rev-parse", "HEAD"], None)
@@ -852,15 +1190,33 @@ pub(crate) fn accept_as(name: &str, root: &str, issue: &str, commit: bool, out: 
 /// Posts the `[accepted]` notice of a signed acceptance that is committed (#235), by `issue_comment` of `watchbill.yml`,
 /// after it is said on `out`. It is a copy, posted out and never read back: a post that fails is said on `err`, and the
 /// acceptance holds all the same.
-fn notice(name: &str, root: &str, issue: &str, hash: &str, tag: &str, commit: Option<&str>, body: &str, out: &mut dyn Write, err: &mut dyn Write) {
+fn notice(
+    name: &str,
+    root: &str,
+    issue: &str,
+    hash: &str,
+    tag: &str,
+    commit: Option<&str>,
+    body: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) {
     let line = match crate::prompt::pattern_of(root, "issue_comment") {
         Ok(Some(line)) => line,
         Ok(None) => {
-            let _ = writeln!(out, "{}: watchbill.yml has no `issue_comment`, so no [accepted] notice is posted.", name);
+            let _ = writeln!(
+                out,
+                "{}: watchbill.yml has no `issue_comment`, so no [accepted] notice is posted.",
+                name
+            );
             return;
         }
         Err(why) => {
-            let _ = writeln!(err, "{}: no [accepted] notice is posted: {}. The acceptance holds.", name, why);
+            let _ = writeln!(
+                err,
+                "{}: no [accepted] notice is posted: {}. The acceptance holds.",
+                name, why
+            );
             return;
         }
     };
@@ -868,15 +1224,36 @@ fn notice(name: &str, root: &str, issue: &str, hash: &str, tag: &str, commit: Op
         let _ = writeln!(err, "{}: no [accepted] notice is posted: {} is not a plain name that fills `issue_comment`. The acceptance holds.", name, shown(issue));
         return;
     }
-    let value = |key: &str| body.lines().find_map(|line| line.strip_prefix(key)).unwrap_or("").to_string();
+    let value = |key: &str| {
+        body.lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or("")
+            .to_string()
+    };
     // The commit is named where it can be: a line with no hash is never posted.
-    let mut comment = format!("[accepted] {}\nsha256: {}\ntag: {}\nby: {}\ntime: {}\n", issue, hash, tag, value("by: "), value("time: "));
+    let mut comment = format!(
+        "[accepted] {}\nsha256: {}\ntag: {}\nby: {}\ntime: {}\n",
+        issue,
+        hash,
+        tag,
+        value("by: "),
+        value("time: ")
+    );
     if let Some(commit) = commit {
         comment.push_str(&format!("commit: {}\n", commit));
     }
-    let _ = write!(out, "{}: will post on issue {}, by `issue_comment` of watchbill.yml:\n{}", name, issue, comment);
+    let _ = write!(
+        out,
+        "{}: will post on issue {}, by `issue_comment` of watchbill.yml:\n{}",
+        name, issue, comment
+    );
     let _ = out.flush();
-    match crate::starter::run(root, "issue_comment", &line.replace("{issue}", issue), Some(comment.as_bytes())) {
+    match crate::starter::run(
+        root,
+        "issue_comment",
+        &line.replace("{issue}", issue),
+        Some(comment.as_bytes()),
+    ) {
         Ok(said) => {
             let _ = out.write_all(&said);
         }
@@ -909,7 +1286,12 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
     let pattern = crate::prompt::pattern_of(root, "branch")
         .map_err(|why| NotReady::Fault(why.to_string().replace(&format!("{}/", root.trim_end_matches('/')), "")))?
         .filter(|pattern| pattern.contains("{issue}"))
-        .ok_or_else(|| NotReady::Fault("watchbill.yml has no pattern `branch` with {issue}, so the branch of the issue is not known.".to_string()))?;
+        .ok_or_else(|| {
+            NotReady::Fault(
+                "watchbill.yml has no pattern `branch` with {issue}, so the branch of the issue is not known."
+                    .to_string(),
+            )
+        })?;
     let expected = pattern.replace("{issue}", issue);
     match current_branch(root) {
         Some(branch) if crate::status::is_of(&pattern, issue, &branch) => {}
@@ -932,14 +1314,22 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
     let ask = |args: &[&str]| -> Result<bool, NotReady> {
         let mut all = vec!["--no-replace-objects", "-C", root];
         all.extend(args);
-        crate::detect::git_output(&all, None).map(|run| run.status.success()).ok_or_else(|| NotReady::Fault("git could not be run.".to_string()))
+        crate::detect::git_output(&all, None)
+            .map(|run| run.status.success())
+            .ok_or_else(|| NotReady::Fault("git could not be run.".to_string()))
     };
     let todo = format!("Commit it alone on the branch of the issue first: git add {} && git commit -m \"The issue's file ({})\" -- {}.", path, issue, path);
     if !ask(&["cat-file", "-e", &format!("HEAD:{}", path)])? {
-        return Err(NotReady::Guard(format!("the issue's file {} is not committed in HEAD. {} The acceptance holds for the file as the history has it.", path, todo)));
+        return Err(NotReady::Guard(format!(
+            "the issue's file {} is not committed in HEAD. {} The acceptance holds for the file as the history has it.",
+            path, todo
+        )));
     }
     if !ask(&["diff", "--quiet", "HEAD", "--", &path])? {
-        return Err(NotReady::Guard(format!("the issue's file {} differs from HEAD. {} The acceptance holds for the file as the history has it.", path, todo)));
+        return Err(NotReady::Guard(format!(
+            "the issue's file {} differs from HEAD. {} The acceptance holds for the file as the history has it.",
+            path, todo
+        )));
     }
     Ok(())
 }
@@ -956,12 +1346,24 @@ pub(crate) enum NotReady {
 /// `by:`, whatever the environment says. Ok holds the paths the commit holds. When the commit fails, the
 /// acceptance is unstaged again, so the index is as it was; Err holds what git said.
 fn commit_alone(root: &str, issue: &str, name: &str, email: &str) -> Result<Vec<String>, String> {
-    commit_path(root, &format!("{}/{}.accepted", FOLDER, issue), &commit_message(issue), name, email)
+    commit_path(
+        root,
+        &format!("{}/{}.accepted", FOLDER, issue),
+        &commit_message(issue),
+        name,
+        email,
+    )
 }
 
 /// Commits the one new file `path` alone with `message`, as `commit_alone` does for an acceptance (#282 uses it for
 /// the record of the final acceptance).
-pub(crate) fn commit_path(root: &str, path: &str, message: &str, name: &str, email: &str) -> Result<Vec<String>, String> {
+pub(crate) fn commit_path(
+    root: &str,
+    path: &str,
+    message: &str,
+    name: &str,
+    email: &str,
+) -> Result<Vec<String>, String> {
     let path = path.to_string();
     let run = |args: &[&str]| -> Result<String, String> {
         let output = std::process::Command::new("git")
@@ -974,21 +1376,35 @@ pub(crate) fn commit_path(root: &str, path: &str, message: &str, name: &str, ema
         if output.status.success() {
             return Ok(String::from_utf8_lossy(&output.stdout).to_string());
         }
-        let said = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
         let said: String = said.trim().chars().filter(|c| !c.is_control() || *c == '\n').collect();
-        Err(if said.is_empty() { format!("git ended with {}", output.status) } else { said })
+        Err(if said.is_empty() {
+            format!("git ended with {}", output.status)
+        } else {
+            said
+        })
     };
     let unstage = || {
         // The acceptance is a new file: with a HEAD the index is reset to it, with none the entry is removed.
         let has_head = run(&["rev-parse", "--verify", "-q", "HEAD"]).is_ok();
-        let _ = if has_head { run(&["reset", "-q", "--", &path]) } else { run(&["rm", "--cached", "--quiet", "--", &path]) };
+        let _ = if has_head {
+            run(&["reset", "-q", "--", &path])
+        } else {
+            run(&["rm", "--cached", "--quiet", "--", &path])
+        };
     };
     if let Err(why) = run(&["add", "--", &path]) {
         unstage();
         return Err(why);
     }
     let author = format!("{} <{}>", name, email);
-    if let Err(why) = run(&["commit", "-q", "-m", message, "--author", &author, "--only", "--", &path]) {
+    if let Err(why) = run(&[
+        "commit", "-q", "-m", message, "--author", &author, "--only", "--", &path,
+    ]) {
         unstage();
         return Err(why);
     }
@@ -1007,7 +1423,9 @@ pub fn no_breakdown(document: &Document) -> Result<(), String> {
     }
     // The line as it is written, where it is one plain text, so that the person finds it.
     let line = match document.text(&place) {
-        Ok(value) if !value.is_empty() && !value.chars().any(|c| c.is_control() || c == '`') => format!(" `breakdown: {}`", value),
+        Ok(value) if !value.is_empty() && !value.chars().any(|c| c.is_control() || c == '`') => {
+            format!(" `breakdown: {}`", value)
+        }
         _ => String::new(),
     };
     let why = format!(
@@ -1020,13 +1438,19 @@ pub fn no_breakdown(document: &Document) -> Result<(), String> {
 /// What the commit command for the acceptance of an issue is, as `wb accept` says it and as a refusal says it.
 pub fn commit_command(issue: &str) -> String {
     let path = format!("{}/{}.accepted", FOLDER, issue);
-    format!("git add {} && git commit -m \"Accept the issue's file ({})\" -- {}", path, issue, path)
+    format!(
+        "git add {} && git commit -m \"Accept the issue's file ({})\" -- {}",
+        path, issue, path
+    )
 }
 
 /// Whether the issue's file and its acceptance are committed in `HEAD` and are the same in the working
 /// tree (#97). The first that is not is named, with what to do.
 pub fn committed(root: &Path, issue: &str) -> Result<(), String> {
-    for (path, what) in [(format!("{}/{}.yml", FOLDER, issue), "the issue's file"), (format!("{}/{}.accepted", FOLDER, issue), "its acceptance")] {
+    for (path, what) in [
+        (format!("{}/{}.yml", FOLDER, issue), "the issue's file"),
+        (format!("{}/{}.accepted", FOLDER, issue), "its acceptance"),
+    ] {
         let root_text = root.display().to_string();
         let todo = if path.ends_with(".yml") {
             format!("Commit it alone on the branch of the issue: git add {} && git commit -m \"The issue's file ({})\" -- {}", path, issue, path)
@@ -1043,10 +1467,16 @@ pub fn committed(root: &Path, issue: &str) -> Result<(), String> {
         };
         let spec = format!("HEAD:{}", path);
         if !ask(&["cat-file", "-e", &spec])? {
-            return Err(format!("{} {} is not committed in HEAD. {}. No prompt is handed out.", what, path, todo));
+            return Err(format!(
+                "{} {} is not committed in HEAD. {}. No prompt is handed out.",
+                what, path, todo
+            ));
         }
         if !ask(&["diff", "--quiet", "HEAD", "--", &path])? {
-            return Err(format!("{} {} differs from HEAD. {}. No prompt is handed out.", what, path, todo));
+            return Err(format!(
+                "{} {} differs from HEAD. {}. No prompt is handed out.",
+                what, path, todo
+            ));
         }
     }
     Ok(())

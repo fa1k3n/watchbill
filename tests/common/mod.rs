@@ -55,8 +55,9 @@ pub const NO_STATE: &str = "/dev/null/wb-test-state";
 /// the `git init` of a test would act on the repository the tests are run from, so they never reach a child.
 /// `XDG_STATE_HOME` is `NO_STATE`.
 pub fn env() -> Vec<(String, String)> {
-    let mut vars: Vec<(String, String)> =
-        std::env::vars().filter(|(name, _)| !name.starts_with("GIT_") && name != "XDG_STATE_HOME").collect();
+    let mut vars: Vec<(String, String)> = std::env::vars()
+        .filter(|(name, _)| !name.starts_with("GIT_") && name != "XDG_STATE_HOME")
+        .collect();
     vars.push(("XDG_STATE_HOME".to_string(), NO_STATE.to_string()));
     vars
 }
@@ -183,14 +184,36 @@ pub fn commit_config_alone(folder: &Path) {
         return;
     }
     git(folder, &["add", "--", ".watchbill/watchbill.yml"]);
-    git(folder, &["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "The patterns"]);
+    git(
+        folder,
+        &[
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "The patterns",
+        ],
+    );
 }
 
 /// As `commit_config`, and every other branch that stood at `HEAD` moves with it, so that the branches stand
 /// as they did: the one a test checked out is the only one that has the commit.
 pub fn commit_config_keeping_refs(folder: &Path) {
     let text_of = |args: &[&str]| {
-        let run = Command::new("git").arg("-C").arg(folder).args(args).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
+        let run = Command::new("git")
+            .arg("-C")
+            .arg(folder)
+            .args(args)
+            .env_clear()
+            .envs(env())
+            .stderr(Stdio::null())
+            .output()
+            .expect("git could not be started");
         String::from_utf8_lossy(&run.stdout).to_string()
     };
     let old = text_of(&["rev-parse", "HEAD"]).trim().to_string();
@@ -219,7 +242,11 @@ pub fn issues_ready(folder: &Path, issues: &[&str]) {
     signing(folder);
     let mut added = Vec::new();
     for issue in issues {
-        put(folder, &format!(".watchbill/issues/{}.yml", issue), &BARE_ISSUE.replace("{issue}", issue));
+        put(
+            folder,
+            &format!(".watchbill/issues/{}.yml", issue),
+            &BARE_ISSUE.replace("{issue}", issue),
+        );
         let run = wb(folder, &["plan", "accept", "--no-commit", "--", issue], "");
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
         added.push(format!(".watchbill/issues/{}.yml", issue));
@@ -228,7 +255,10 @@ pub fn issues_ready(folder: &Path, issues: &[&str]) {
     let mut add = vec!["add", "--"];
     add.extend(added.iter().map(|path| path.as_str()));
     git(folder, &add);
-    git(folder, &["commit", "-q", "-m", "The issues' files and their acceptances"]);
+    git(
+        folder,
+        &["commit", "-q", "-m", "The issues' files and their acceptances"],
+    );
 }
 
 /// Runs `wb prompt` in the test process, through `watchbill::prompt`, with the organisation's file at
@@ -239,7 +269,11 @@ pub fn prompt_with(folder: &Path, organisation: &Path, args: &[&str]) -> Output 
     let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = watchbill::prompt(&args, folder, organisation, &mut out, &mut err);
-    Output { status: std::process::ExitStatus::from_raw(status << 8), stdout: out, stderr: err }
+    Output {
+        status: std::process::ExitStatus::from_raw(status << 8),
+        stdout: out,
+        stderr: err,
+    }
 }
 
 /// Runs `wb start <role>` in the test process, through `watchbill::start`, with the organisation's file at
@@ -266,20 +300,43 @@ pub fn start_in(folder: &Path, organisation: &Path, terminal: bool, state: Optio
         Ok(()) => PathBuf::from(watchbill::view::BWRAP),
         // For the container and release checks (#202): no stand-in, a failure.
         Err(why) if std::env::var_os("WB_TEST_REQUIRE_SANDBOX").is_some_and(|value| value == "1") => {
-            panic!("WB_TEST_REQUIRE_SANDBOX=1, and bubblewrap cannot make a sandbox here: {}", why)
+            panic!(
+                "WB_TEST_REQUIRE_SANDBOX=1, and bubblewrap cannot make a sandbox here: {}",
+                why
+            )
         }
         Err(why) => {
-            eprintln!("the session runs by a stand-in for bubblewrap, which cannot make a sandbox here: {}", why);
+            eprintln!(
+                "the session runs by a stand-in for bubblewrap, which cannot make a sandbox here: {}",
+                why
+            );
             let path = stand_in.path.join("bwrap");
-            fs::write(&path, "#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n").expect("the stand-in could not be written");
-            fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("the stand-in could not be made a program");
+            fs::write(
+                &path,
+                "#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
+            )
+            .expect("the stand-in could not be written");
+            fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .expect("the stand-in could not be made a program");
             path
         }
     };
-    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|path| path.is_absolute());
-    let machine = watchbill::Machine { organisation, terminal, state, sandbox: &sandbox, home: home.as_deref() };
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute());
+    let machine = watchbill::Machine {
+        organisation,
+        terminal,
+        state,
+        sandbox: &sandbox,
+        home: home.as_deref(),
+    };
     let status = watchbill::start_on(&args, folder, &machine, &mut out, &mut err);
-    Output { status: std::process::ExitStatus::from_raw(status << 8), stdout: out, stderr: err }
+    Output {
+        status: std::process::ExitStatus::from_raw(status << 8),
+        stdout: out,
+        stderr: err,
+    }
 }
 
 /// An organisation's file that clears the runner `claude-code` for the planner up to `public`.
@@ -319,7 +376,21 @@ pub fn put_committed(folder: &Path, path: &str, text: &str) {
 /// Commits `path` alone as it is in the working tree: added, changed or, where the file is gone, removed.
 pub fn commit_path(folder: &Path, path: &str) {
     git(folder, &["add", "-A", "--", path]);
-    git(folder, &["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "The project's text"]);
+    git(
+        folder,
+        &[
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "The project's text",
+        ],
+    );
 }
 
 /// A stand-in for a running `wb`: the program at `source` copied to `program`, written, closed and synced, then
@@ -327,11 +398,16 @@ pub fn commit_path(folder: &Path, path: &str) {
 /// writing, the start fails with `ETXTBSY` ("text file busy"); it is tried again, a short wait between.
 pub fn stand_in(source: &str, program: &Path, args: &[&str]) -> std::process::Child {
     fs::copy(source, program).expect("the stand-in could not be copied");
-    fs::File::open(program).expect("the stand-in could not be opened").sync_all().expect("the stand-in could not be synced");
+    fs::File::open(program)
+        .expect("the stand-in could not be opened")
+        .sync_all()
+        .expect("the stand-in could not be synced");
     for attempt in 0..100 {
         match Command::new(program).args(args).stdin(Stdio::null()).spawn() {
             Ok(child) => return child,
-            Err(error) if error.raw_os_error() == Some(26) && attempt < 99 => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(error) if error.raw_os_error() == Some(26) && attempt < 99 => {
+                std::thread::sleep(std::time::Duration::from_millis(50))
+            }
             Err(error) => panic!("the stand-in for wb could not be started: {}", error),
         }
     }
@@ -376,23 +452,49 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
             .expect("git could not be started");
         child.stdin.take().unwrap().write_all(input).unwrap();
         let output = child.wait_with_output().expect("git could not be waited for");
-        assert!(output.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "git {:?}: {}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        );
         String::from_utf8_lossy(&output.stdout).trim().to_string()
     };
-    let parent = Command::new("git").arg("-C").arg(folder).args(["rev-parse", "--verify", "-q", &full]).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
-    let mut parent = Some(String::from_utf8_lossy(&parent.stdout).trim().to_string()).filter(|commit| !commit.is_empty());
+    let parent = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["rev-parse", "--verify", "-q", &full])
+        .env_clear()
+        .envs(env())
+        .stderr(Stdio::null())
+        .output()
+        .expect("git could not be started");
+    let mut parent =
+        Some(String::from_utf8_lossy(&parent.stdout).trim().to_string()).filter(|commit| !commit.is_empty());
     for message in messages {
         let tree = match &parent {
             Some(commit) => run(&["rev-parse", &format!("{}^{{tree}}", commit)], b""),
             None => run(&["mktree"], b""),
         };
         let sign = if signed { "-S" } else { "--no-gpg-sign" };
-        let mut args = vec!["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "commit-tree", sign, tree.as_str()];
+        let mut args = vec![
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "commit-tree",
+            sign,
+            tree.as_str(),
+        ];
         if let Some(commit) = &parent {
             args.push("-p");
             args.push(commit);
         }
-        let mut body = if message.ends_with('\n') { message.to_string() } else { format!("{}\n", message) };
+        let mut body = if message.ends_with('\n') {
+            message.to_string()
+        } else {
+            format!("{}\n", message)
+        };
         // Every stamp and marker names its issue, as `wb` writes it: a commit counts only on the ref of its issue.
         let named = format!("issue: {}", issue);
         if !as_given && !body.lines().any(|line| line == named) {
@@ -402,24 +504,59 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
         // And its job and its base (#324), as `wb` writes them: the hashes of the plan the commit before holds, `none`
         // where there is none, and the commit `HEAD` is at.
         if !as_given && !body.lines().any(|line| line.starts_with("job:")) {
-            let ask = |args: &[String]| Command::new("git").arg("-C").arg(folder).args(args).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
+            let ask = |args: &[String]| {
+                Command::new("git")
+                    .arg("-C")
+                    .arg(folder)
+                    .args(args)
+                    .env_clear()
+                    .envs(env())
+                    .stderr(Stdio::null())
+                    .output()
+                    .expect("git could not be started")
+            };
             let hashes: String = match &parent {
-                Some(commit) if ask(&["cat-file".to_string(), "-e".to_string(), format!("{}:removed", commit)]).status.success() => String::new(),
+                Some(commit)
+                    if ask(&["cat-file".to_string(), "-e".to_string(), format!("{}:removed", commit)])
+                        .status
+                        .success() =>
+                {
+                    String::new()
+                }
                 Some(commit) => {
-                    let job = ask(&["cat-file".to_string(), "blob".to_string(), format!("{}:job.yml", commit)]);
+                    let job = ask(&[
+                        "cat-file".to_string(),
+                        "blob".to_string(),
+                        format!("{}:job.yml", commit),
+                    ]);
                     String::from_utf8_lossy(&job.stdout)
                         .lines()
-                        .filter_map(|line| line.trim().strip_prefix("- hash: ").map(|hash| format!("job: {}\n", hash.trim_matches('\'').trim_matches('"'))))
+                        .filter_map(|line| {
+                            line.trim()
+                                .strip_prefix("- hash: ")
+                                .map(|hash| format!("job: {}\n", hash.trim_matches('\'').trim_matches('"')))
+                        })
                         .collect()
                 }
                 None => String::new(),
             };
-            let hashes = if hashes.is_empty() { "job: none\n".to_string() } else { hashes };
+            let hashes = if hashes.is_empty() {
+                "job: none\n".to_string()
+            } else {
+                hashes
+            };
             let (first, rest) = body.split_once('\n').unwrap_or((body.as_str(), ""));
             body = format!("{}\n{}{}", first, hashes, rest);
         }
         if !as_given && !body.lines().any(|line| line.starts_with("base:")) {
-            let head = Command::new("git").arg("-C").arg(folder).args(["rev-parse", "--verify", "-q", "HEAD"]).env_clear().envs(env()).output().expect("git could not be started");
+            let head = Command::new("git")
+                .arg("-C")
+                .arg(folder)
+                .args(["rev-parse", "--verify", "-q", "HEAD"])
+                .env_clear()
+                .envs(env())
+                .output()
+                .expect("git could not be started");
             let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
             let (first, rest) = body.split_once('\n').unwrap_or((body.as_str(), ""));
             body = format!("{}\nbase: {}\n{}", first, head, rest);
@@ -434,7 +571,10 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
 /// fetch address stays as it is: `wb start` pushes the stamp to `origin` before the session (#236), and no push of a
 /// test reaches the network. The bare repository's path.
 pub fn push_beside(repo: &Path) -> PathBuf {
-    let bare = repo.parent().expect("the checkout is in a folder of the test").join("origin.git");
+    let bare = repo
+        .parent()
+        .expect("the checkout is in a folder of the test")
+        .join("origin.git");
     git(repo, &["init", "-q", "--bare", bare.to_str().unwrap()]);
     git(repo, &["config", "remote.origin.pushurl", bare.to_str().unwrap()]);
     bare
@@ -448,8 +588,17 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
     let full = format!("refs/watchbill/{}", issue);
     // The stamps and markers on the ref go; a plan's commits under them stay.
     let read = |args: &[&str]| {
-        let run = Command::new("git").arg("-C").arg(folder).args(args).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
-        Some(String::from_utf8_lossy(&run.stdout).trim().to_string()).filter(|out| run.status.success() && !out.is_empty())
+        let run = Command::new("git")
+            .arg("-C")
+            .arg(folder)
+            .args(args)
+            .env_clear()
+            .envs(env())
+            .stderr(Stdio::null())
+            .output()
+            .expect("git could not be started");
+        Some(String::from_utf8_lossy(&run.stdout).trim().to_string())
+            .filter(|out| run.status.success() && !out.is_empty())
     };
     while let Some(tip) = read(&["rev-parse", "--verify", "-q", &full]) {
         let first = read(&["log", "-1", "--format=%s", &tip]).unwrap_or_default();
@@ -465,7 +614,15 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
     let messages: Vec<String> = lines
         .iter()
         .filter(|line| is_entry(line))
-        .map(|line| bodies.iter().find(|body| body.split('\n').next() == Some(*line)).map_or_else(|| format!("{}\ntime: 2000-01-01T00:00:00Z\n", line), |body| body.to_string()))
+        .map(|line| {
+            bodies
+                .iter()
+                .find(|body| body.split('\n').next() == Some(*line))
+                .map_or_else(
+                    || format!("{}\ntime: 2000-01-01T00:00:00Z\n", line),
+                    |body| body.to_string(),
+                )
+        })
         .collect();
     let messages: Vec<&str> = messages.iter().map(String::as_str).collect();
     stamps_on_ref(folder, issue, &messages);
@@ -492,7 +649,9 @@ fn git_with(folder: &Path, args: &[&str], envs: &[(&str, &str)], input: &[u8]) -
 /// What git printed in `folder`, trimmed, where it ended with 0.
 pub fn git_text(folder: &Path, args: &[&str]) -> Option<String> {
     let run = git_with(folder, args, &[], b"");
-    run.status.success().then(|| String::from_utf8_lossy(&run.stdout).trim().to_string())
+    run.status
+        .success()
+        .then(|| String::from_utf8_lossy(&run.stdout).trim().to_string())
 }
 
 /// The folder of the keys of a test of the repository `folder`: in its `.git`, so that it goes with the repository and
@@ -521,7 +680,11 @@ pub fn test_key(folder: &Path, name: &str) -> PathBuf {
             .stdin(Stdio::null())
             .output()
             .expect("ssh-keygen could not be started");
-        assert!(run.status.success(), "ssh-keygen: {}", String::from_utf8_lossy(&run.stderr));
+        assert!(
+            run.status.success(),
+            "ssh-keygen: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
     }
     path
 }
@@ -551,11 +714,27 @@ pub fn put_signers(folder: &Path) {
 
 /// The default branch as `wb` finds it: `refs/remotes/origin/HEAD`, else `origin/main`, `main`, `origin/master`, `master`.
 pub fn default_branch(folder: &Path) -> Option<String> {
-    let exists = |full: &str| git_text(folder, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)]).is_some();
-    if let Some(target) = git_text(folder, &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]).filter(|target| !target.is_empty() && exists(target)) {
+    let exists = |full: &str| {
+        git_text(
+            folder,
+            &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)],
+        )
+        .is_some()
+    };
+    if let Some(target) = git_text(folder, &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"])
+        .filter(|target| !target.is_empty() && exists(target))
+    {
         return Some(target);
     }
-    ["refs/remotes/origin/main", "refs/heads/main", "refs/remotes/origin/master", "refs/heads/master"].iter().find(|full| exists(full)).map(|full| full.to_string())
+    [
+        "refs/remotes/origin/main",
+        "refs/heads/main",
+        "refs/remotes/origin/master",
+        "refs/heads/master",
+    ]
+    .iter()
+    .find(|full| exists(full))
+    .map(|full| full.to_string())
 }
 
 /// Signs with Ada's key of the test from now on, as git's config of the repository: `gpg.format` ssh, `user.signingkey`
@@ -581,7 +760,8 @@ pub fn signing_as(folder: &Path, roles: &str) {
             quoted(&home.join(".config"))
         );
         fs::write(&program, body).expect("the wrapper of ssh-keygen could not be written");
-        fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("the wrapper could not be made a program");
+        fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("the wrapper could not be made a program");
     }
     // The repository signs with a key of the test in any case (the review of #325, note 5), never by the person's
     // config: with Ada's key here, unless the test set a key of its own in the repository's config.
@@ -599,12 +779,28 @@ pub fn signing_as(folder: &Path, roles: &str) {
     }
     let line = ada_line_with(folder, roles);
     let head = git_text(folder, &["symbolic-ref", "-q", "HEAD"]);
-    let identity = ["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false"];
+    let identity = [
+        "-c",
+        "user.name=Ada Lovelace",
+        "-c",
+        "user.email=ada@example.org",
+        "-c",
+        "commit.gpgsign=false",
+    ];
     // The checkout's commit where it is that of the default branch (as after a clone): the list is committed in the
     // checkout, and the default branch moved along with it.
-    let commit_of = |name: &str| git_text(folder, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", name)]);
+    let commit_of = |name: &str| {
+        git_text(
+            folder,
+            &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", name)],
+        )
+    };
     let along = match (&default, &head) {
-        (Some(default), Some(head)) if default != head && commit_of(default).is_some() && commit_of(default) == commit_of(head) => Some(default.clone()),
+        (Some(default), Some(head))
+            if default != head && commit_of(default).is_some() && commit_of(default) == commit_of(head) =>
+        {
+            Some(default.clone())
+        }
         _ => None,
     };
     if let Some(default) = along {
@@ -620,20 +816,42 @@ pub fn signing_as(folder: &Path, roles: &str) {
     }
     match default {
         Some(default) if head.as_deref() != Some(default.as_str()) => {
-            let blob = String::from_utf8_lossy(&git_with(folder, &["hash-object", "-w", "--stdin"], &[], line.as_bytes()).stdout).trim().to_string();
+            let blob = String::from_utf8_lossy(
+                &git_with(folder, &["hash-object", "-w", "--stdin"], &[], line.as_bytes()).stdout,
+            )
+            .trim()
+            .to_string();
             let index = keys.join("index");
             let index = index.to_str().unwrap();
             let with_index = |args: &[&str]| {
                 let run = git_with(folder, args, &[("GIT_INDEX_FILE", index)], b"");
-                assert!(run.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&run.stderr));
+                assert!(
+                    run.status.success(),
+                    "git {:?}: {}",
+                    args,
+                    String::from_utf8_lossy(&run.stderr)
+                );
                 String::from_utf8_lossy(&run.stdout).trim().to_string()
             };
             with_index(&["read-tree", &default]);
-            with_index(&["update-index", "--add", "--cacheinfo", &format!("100644,{},.watchbill/signers", blob)]);
+            with_index(&[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("100644,{},.watchbill/signers", blob),
+            ]);
             let tree = with_index(&["write-tree"]);
             let _ = fs::remove_file(index);
             let mut args: Vec<&str> = identity.to_vec();
-            args.extend(["commit-tree", "--no-gpg-sign", tree.as_str(), "-p", default.as_str(), "-m", "The project's keys"]);
+            args.extend([
+                "commit-tree",
+                "--no-gpg-sign",
+                tree.as_str(),
+                "-p",
+                default.as_str(),
+                "-m",
+                "The project's keys",
+            ]);
             let commit = git_text(folder, &args).expect("the commit of the keys could not be made");
             git(folder, &["update-ref", &default, &commit]);
         }
@@ -652,12 +870,26 @@ pub fn signing_as(folder: &Path, roles: &str) {
 /// (`signing`, which this runs first). Since #323 an acceptance with no tag counts for nothing.
 pub fn sign_acceptance(folder: &Path, issue: &str) {
     signing(folder);
-    let file = fs::read(folder.join(format!(".watchbill/issues/{}.yml", issue))).expect("the issue's file could not be read");
+    let file =
+        fs::read(folder.join(format!(".watchbill/issues/{}.yml", issue))).expect("the issue's file could not be read");
     let body = read(&folder.join(format!(".watchbill/issues/{}.accepted", issue)));
-    let blob = String::from_utf8_lossy(&git_with(folder, &["hash-object", "-w", "--no-filters", "--stdin"], &[], &file).stdout).trim().to_string();
+    let blob = String::from_utf8_lossy(
+        &git_with(folder, &["hash-object", "-w", "--no-filters", "--stdin"], &[], &file).stdout,
+    )
+    .trim()
+    .to_string();
     let tag = watchbill::signers::tag_of(watchbill::signers::ACCEPT_TAGS, issue, body.as_bytes());
     let message = watchbill::signers::file_message(issue, &body, &[]);
     let short = tag.strip_prefix("refs/tags/").unwrap();
-    let run = git_with(folder, &["tag", "-s", "-f", "--cleanup=verbatim", "-F", "-", short, &blob], &[], message.as_bytes());
-    assert!(run.status.success(), "git tag: {}", String::from_utf8_lossy(&run.stderr));
+    let run = git_with(
+        folder,
+        &["tag", "-s", "-f", "--cleanup=verbatim", "-F", "-", short, &blob],
+        &[],
+        message.as_bytes(),
+    );
+    assert!(
+        run.status.success(),
+        "git tag: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
 }

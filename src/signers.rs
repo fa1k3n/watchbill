@@ -67,7 +67,7 @@ fn base64(text: &str) -> Option<Vec<u8>> {
         _ => None,
     };
     let bytes = text.as_bytes();
-    if bytes.is_empty() || bytes.len() % 4 != 0 {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
         return None;
     }
     let padding = bytes.iter().rev().take_while(|byte| **byte == b'=').count();
@@ -79,7 +79,11 @@ fn base64(text: &str) -> Option<Vec<u8>> {
         let last = at == bytes.len() / 4 - 1;
         let mut word: u32 = 0;
         for (index, byte) in chunk.iter().enumerate() {
-            let part = if *byte == b'=' && last && index >= 4 - padding { 0 } else { value(*byte)? };
+            let part = if *byte == b'=' && last && index >= 4 - padding {
+                0
+            } else {
+                value(*byte)?
+            };
             word = (word << 6) | u32::from(part);
         }
         let three = [(word >> 16) as u8, (word >> 8) as u8, word as u8];
@@ -127,7 +131,11 @@ fn roles_of(option: &str) -> Result<Vec<String>, String> {
     let mut roles: Vec<String> = Vec::new();
     for role in inner.split(',') {
         if !ROLES.contains(&role) {
-            return Err(format!("the role `{}` is not known; the roles are: {}", crate::issue::shown(role), known()));
+            return Err(format!(
+                "the role `{}` is not known; the roles are: {}",
+                crate::issue::shown(role),
+                known()
+            ));
         }
         if roles.iter().any(|before| before == role) {
             return Err(format!("the role `{}` stands twice", role));
@@ -150,13 +158,23 @@ fn line_of(text: &str, line: usize) -> Result<Signer, String> {
     let roles = roles_of(words[1])?;
     let kind = words[2];
     if !KINDS.contains(&kind) {
-        return Err(format!("{} is not a key type of OpenSSH; the types are: {}", crate::issue::shown(kind), KINDS.join(", ")));
+        return Err(format!(
+            "{} is not a key type of OpenSSH; the types are: {}",
+            crate::issue::shown(kind),
+            KINDS.join(", ")
+        ));
     }
     let key = words[3];
     if !holds_kind(key, kind) {
         return Err(format!("the key is not a public key of the type {} in base64", kind));
     }
-    Ok(Signer { identity: identity.to_string(), roles, kind: kind.to_string(), key: key.to_string(), line })
+    Ok(Signer {
+        identity: identity.to_string(),
+        roles,
+        kind: kind.to_string(),
+        key: key.to_string(),
+        line,
+    })
 }
 
 /// Reads the list: every line that is not empty or a comment, each held to its form. The faults, one for each line
@@ -177,7 +195,10 @@ pub fn parse(text: &str) -> Result<Vec<Signer>, Vec<String>> {
         }
         match line_of(trimmed, number) {
             Ok(signer) => match signers.iter().find(|before| before.key == signer.key) {
-                Some(before) => faults.push(format!("line {}: the key is on line {} already; a key stands on one line", number, before.line)),
+                Some(before) => faults.push(format!(
+                    "line {}: the key is on line {} already; a key stands on one line",
+                    number, before.line
+                )),
                 None => signers.push(signer),
             },
             Err(why) => faults.push(format!("line {}: {}", number, why)),
@@ -191,10 +212,12 @@ pub fn parse(text: &str) -> Result<Vec<Signer>, Vec<String>> {
 }
 
 /// The line of `wb check` for a list that is not in the working tree (#323).
-pub const ABSENT: &str = "missing: .watchbill/signers (without it on the default branch, nothing that needs a signature counts)";
+pub const ABSENT: &str =
+    "missing: .watchbill/signers (without it on the default branch, nothing that needs a signature counts)";
 
 /// The line of `wb check` for a list of the working tree that holds no key line (#323): it is as missing.
-pub const NO_KEY: &str = ".watchbill/signers: it holds no key (without one on the default branch, nothing that needs a signature counts)";
+pub const NO_KEY: &str =
+    ".watchbill/signers: it holds no key (without one on the default branch, nothing that needs a signature counts)";
 
 /// The faults of the list of the working tree at `root`, each as a line that names the file, for `wb check`: `ABSENT`
 /// where the file is not there, and `NO_KEY` where it holds no key line (#323).
@@ -272,18 +295,29 @@ pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec
     // Nor does a graft of this machine (`.git/info/grafts`), which `--no-replace-objects` leaves on: the graft file is
     // one that cannot be there (the review of #328).
     command.env("GIT_GRAFT_FILE", NO_GRAFTS);
-    command.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| format!("git could not be run: {}", error))?;
+    command
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("git could not be run: {}", error))?;
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         let _ = stdin.write_all(input);
     }
-    let output = child.wait_with_output().map_err(|error| format!("git could not be waited for: {}", error))?;
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("git could not be waited for: {}", error))?;
     if output.status.success() {
         return Ok(output.stdout);
     }
     let said = String::from_utf8_lossy(&output.stderr);
     let said: String = said.trim().chars().filter(|c| !c.is_control() || *c == '\n').collect();
-    Err(if said.is_empty() { format!("git {} failed", args.first().copied().unwrap_or("")) } else { said })
+    Err(if said.is_empty() {
+        format!("git {} failed", args.first().copied().unwrap_or(""))
+    } else {
+        said
+    })
 }
 
 fn git_line(root: &str, args: &[&str]) -> Result<String, String> {
@@ -292,25 +326,45 @@ fn git_line(root: &str, args: &[&str]) -> Result<String, String> {
 
 /// The default branch as a person writes it.
 fn short(full: &str) -> &str {
-    full.strip_prefix("refs/heads/").or_else(|| full.strip_prefix("refs/remotes/")).unwrap_or(full)
+    full.strip_prefix("refs/heads/")
+        .or_else(|| full.strip_prefix("refs/remotes/"))
+        .unwrap_or(full)
 }
 
 /// The default branch as `wb status` finds it (`status::default_branch`), read with no replace ref.
 fn default_branch(root: &str) -> Option<String> {
-    let exists = |full: &str| git(root, &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)], None).is_ok();
+    let exists = |full: &str| {
+        git(
+            root,
+            &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)],
+            None,
+        )
+        .is_ok()
+    };
     if let Ok(target) = git_line(root, &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]) {
         if !target.is_empty() && exists(&target) {
             return Some(target);
         }
     }
-    ["refs/remotes/origin/main", "refs/heads/main", "refs/remotes/origin/master", "refs/heads/master"].iter().find(|full| exists(full)).map(|full| full.to_string())
+    [
+        "refs/remotes/origin/main",
+        "refs/heads/main",
+        "refs/remotes/origin/master",
+        "refs/heads/master",
+    ]
+    .iter()
+    .find(|full| exists(full))
+    .map(|full| full.to_string())
 }
 
 /// The list of the tip of the default branch of the repository at `root`. A missing list is never skipped (#323): with
 /// no default branch, or none on it, nothing is signed, so nothing counts.
 pub fn load(root: &str) -> Keys {
     let Some(default) = default_branch(root) else {
-        return Keys::Missing(format!("no default branch was found, so there is no {}: nothing is signed, so nothing counts", PATH));
+        return Keys::Missing(format!(
+            "no default branch was found, so there is no {}: nothing is signed, so nothing counts",
+            PATH
+        ));
     };
     let on = short(&default).to_string();
     let fault = |why: String| Keys::Fault(format!("{} of {} cannot be read: {}", PATH, on, why));
@@ -342,7 +396,10 @@ pub fn load(root: &str) -> Keys {
     };
     match parse(&text) {
         // A list with no key line signs nothing: it is missing, and no tag is made to be removed again (#323).
-        Ok(signers) if signers.is_empty() => Keys::Missing(format!("{} on {} holds no key: nothing is signed, so nothing counts", PATH, on)),
+        Ok(signers) if signers.is_empty() => Keys::Missing(format!(
+            "{} on {} holds no key: nothing is signed, so nothing counts",
+            PATH, on
+        )),
         Ok(signers) => Keys::List(List { on, signers }),
         Err(faults) => fault(faults.join("; ")),
     }
@@ -364,7 +421,12 @@ pub enum Verdict {
 
 /// Where the signature of a signed object of git starts, as git finds it: the last line that starts a signature.
 fn signature_start(raw: &[u8]) -> Option<usize> {
-    const STARTS: [&[u8]; 4] = [b"-----BEGIN PGP SIGNATURE-----", b"-----BEGIN PGP MESSAGE-----", b"-----BEGIN SIGNED MESSAGE-----", b"-----BEGIN SSH SIGNATURE-----"];
+    const STARTS: [&[u8]; 4] = [
+        b"-----BEGIN PGP SIGNATURE-----",
+        b"-----BEGIN PGP MESSAGE-----",
+        b"-----BEGIN SIGNED MESSAGE-----",
+        b"-----BEGIN SSH SIGNATURE-----",
+    ];
     let mut found = None;
     let mut at = 0;
     while at < raw.len() {
@@ -386,16 +448,28 @@ impl Scratch {
     fn new() -> Result<Scratch, String> {
         use std::os::unix::fs::DirBuilderExt;
         let base = std::env::temp_dir();
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.subsec_nanos()).unwrap_or(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.subsec_nanos())
+            .unwrap_or(0);
         for attempt in 0..100u32 {
             let path = base.join(format!("wb-signers-{}-{}-{}", std::process::id(), nanos, attempt));
             match std::fs::DirBuilder::new().mode(0o700).create(&path) {
                 Ok(()) => return Ok(Scratch(path)),
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(format!("a folder for the check could not be made in {} ({})", base.display(), error)),
+                Err(error) => {
+                    return Err(format!(
+                        "a folder for the check could not be made in {} ({})",
+                        base.display(),
+                        error
+                    ))
+                }
             }
         }
-        Err(format!("a folder for the check could not be made in {}", base.display()))
+        Err(format!(
+            "a folder for the check could not be made in {}",
+            base.display()
+        ))
     }
 
     fn write(&self, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
@@ -414,24 +488,41 @@ impl Drop for Scratch {
 /// Runs `ssh-keygen` with `args`, and `input` on standard input: whether it ended with 0, and what it printed.
 fn ssh_keygen(args: &[&std::ffi::OsStr], input: Option<&[u8]>) -> Result<(bool, String), String> {
     let mut command = Command::new("ssh-keygen");
-    command.args(args).stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut child = command.spawn().map_err(|error| format!("ssh-keygen could not be run ({})", error))?;
+    command
+        .args(args)
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("ssh-keygen could not be run ({})", error))?;
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         let _ = stdin.write_all(input);
     }
-    let output = child.wait_with_output().map_err(|error| format!("ssh-keygen could not be waited for ({})", error))?;
-    Ok((output.status.success(), String::from_utf8_lossy(&output.stdout).to_string()))
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("ssh-keygen could not be waited for ({})", error))?;
+    Ok((
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).to_string(),
+    ))
 }
 
 /// The lines of git's allowed signers form for the keys of `signers` that `keep` keeps.
 fn allowed(signers: &[Signer], keep: &dyn Fn(&Signer) -> bool) -> String {
-    signers.iter().filter(|signer| keep(signer)).map(|signer| format!("{} {} {}\n", signer.identity, signer.kind, signer.key)).collect()
+    signers
+        .iter()
+        .filter(|signer| keep(signer))
+        .map(|signer| format!("{} {} {}\n", signer.identity, signer.kind, signer.key))
+        .collect()
 }
 
 /// Checks the signature of the signed object `raw` (a tag as `git cat-file tag` prints it), as git signs one with SSH
 /// (the namespace `git`), against the keys of `list` that hold `role`. `Err` where it could not be checked.
 pub fn verify(raw: &[u8], role: &str, list: &List) -> Result<Verdict, String> {
-    let Some(start) = signature_start(raw) else { return Ok(Verdict::Unsigned) };
+    let Some(start) = signature_start(raw) else {
+        return Ok(Verdict::Unsigned);
+    };
     let (payload, signature) = raw.split_at(start);
     verify_parts(payload, signature, role, list)
 }
@@ -441,7 +532,10 @@ pub fn verify(raw: &[u8], role: &str, list: &List) -> Result<Verdict, String> {
 /// and the payload is the commit without that header. `None` where the commit is not signed. A commit with more than
 /// one such header gives an empty signature, which does not check.
 fn commit_parts(raw: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
-    let end = raw.windows(2).position(|pair| pair == b"\n\n").map_or(raw.len(), |at| at + 1);
+    let end = raw
+        .windows(2)
+        .position(|pair| pair == b"\n\n")
+        .map_or(raw.len(), |at| at + 1);
     let (header, rest) = raw.split_at(end);
     let mut payload = Vec::with_capacity(raw.len());
     let mut signature: Option<Vec<u8>> = None;
@@ -455,7 +549,10 @@ fn commit_parts(raw: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
             continue;
         }
         inside = false;
-        match line.strip_prefix(b"gpgsig ").or_else(|| line.strip_prefix(b"gpgsig-sha256 ")) {
+        match line
+            .strip_prefix(b"gpgsig ")
+            .or_else(|| line.strip_prefix(b"gpgsig-sha256 "))
+        {
             Some(value) => {
                 found += 1;
                 inside = true;
@@ -475,7 +572,9 @@ fn commit_parts(raw: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
 /// Checks the signature of the commit `raw` (as `git cat-file commit` prints it), as git signs one with SSH (the
 /// namespace `git`), against the keys of `list` that hold `role` (#236). `Err` where it could not be checked.
 pub fn verify_commit(raw: &[u8], role: &str, list: &List) -> Result<Verdict, String> {
-    let Some((payload, signature)) = commit_parts(raw) else { return Ok(Verdict::Unsigned) };
+    let Some((payload, signature)) = commit_parts(raw) else {
+        return Ok(Verdict::Unsigned);
+    };
     if signature.is_empty() {
         return Ok(Verdict::Broken);
     }
@@ -490,15 +589,48 @@ fn verify_parts(payload: &[u8], signature: &[u8], role: &str, list: &List) -> Re
     let scratch = Scratch::new()?;
     let sig = scratch.write("signature", signature)?;
     let all = scratch.write("all", allowed(&list.signers, &|_| true).as_bytes())?;
-    let with_role = scratch.write("role", allowed(&list.signers, &|signer| signer.roles.iter().any(|held| held == role)).as_bytes())?;
+    let with_role = scratch.write(
+        "role",
+        allowed(&list.signers, &|signer| signer.roles.iter().any(|held| held == role)).as_bytes(),
+    )?;
     let os = |text: &'static str| std::ffi::OsStr::new(text);
-    let (found, printed) = ssh_keygen(&[os("-Y"), os("find-principals"), os("-s"), sig.as_os_str(), os("-f"), all.as_os_str()], None)?;
-    let Some(principal) = printed.lines().map(str::trim).find(|line| !line.is_empty()).filter(|_| found).map(str::to_string) else {
+    let (found, printed) = ssh_keygen(
+        &[
+            os("-Y"),
+            os("find-principals"),
+            os("-s"),
+            sig.as_os_str(),
+            os("-f"),
+            all.as_os_str(),
+        ],
+        None,
+    )?;
+    let Some(principal) = printed
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .filter(|_| found)
+        .map(str::to_string)
+    else {
         return Ok(Verdict::NotListed);
     };
     let check = |file: &std::path::Path| {
-        ssh_keygen(&[os("-Y"), os("verify"), os("-f"), file.as_os_str(), os("-I"), std::ffi::OsStr::new(&principal), os("-n"), os("git"), os("-s"), sig.as_os_str()], Some(payload))
-            .map(|(good, _)| good)
+        ssh_keygen(
+            &[
+                os("-Y"),
+                os("verify"),
+                os("-f"),
+                file.as_os_str(),
+                os("-I"),
+                std::ffi::OsStr::new(&principal),
+                os("-n"),
+                os("git"),
+                os("-s"),
+                sig.as_os_str(),
+            ],
+            Some(payload),
+        )
+        .map(|(good, _)| good)
     };
     if check(&with_role)? {
         return Ok(Verdict::Good(principal));
@@ -526,20 +658,29 @@ pub fn tag_of(prefix: &str, name: &str, body: &[u8]) -> String {
 
 /// The value of the line `<key>: ` of a text.
 fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines().find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
+    text.lines()
+        .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
 }
 
 /// The message of the tag of the acceptance of an issue's file: its SHA-256, a line `job:` for each hash of the job
 /// (`none` where there is no plan), and the identity and the time of the acceptance `body`.
 pub fn file_message(name: &str, body: &str, jobs: &[String]) -> String {
-    let mut message = format!("Accept the issue's file ({})\n\nsha256: {}\n", name, value(body, "sha256").unwrap_or(""));
+    let mut message = format!(
+        "Accept the issue's file ({})\n\nsha256: {}\n",
+        name,
+        value(body, "sha256").unwrap_or("")
+    );
     if jobs.is_empty() {
         message.push_str("job: none\n");
     }
     for job in jobs {
         message.push_str(&format!("job: {}\n", job));
     }
-    message.push_str(&format!("by: {}\ntime: {}\n", value(body, "by").unwrap_or(""), value(body, "time").unwrap_or("")));
+    message.push_str(&format!(
+        "by: {}\ntime: {}\n",
+        value(body, "by").unwrap_or(""),
+        value(body, "time").unwrap_or("")
+    ));
     message
 }
 
@@ -568,7 +709,11 @@ pub fn signing_ready(root: &str, what: &str) -> Result<(), String> {
     }
     let format = git_line(root, &["config", "gpg.format"]).unwrap_or_default();
     if format != "ssh" {
-        let now = if format.is_empty() { "not set, so git signs with OpenPGP".to_string() } else { format!("{}", crate::issue::shown(&format)) };
+        let now = if format.is_empty() {
+            "not set, so git signs with OpenPGP".to_string()
+        } else {
+            crate::issue::shown(&format).to_string()
+        };
         return Err(format!("git signs with an SSH key only where gpg.format is ssh, and it is {}. Set it with `git config gpg.format ssh`.", now));
     }
     Ok(())
@@ -582,21 +727,36 @@ pub fn signing_key(root: &str) -> Result<(String, String), String> {
     let public = |text: &str| -> Option<(String, String)> {
         let words: Vec<&str> = text.split_whitespace().collect();
         match words.as_slice() {
-            [kind, key, ..] if KINDS.contains(kind) && holds_kind(key, kind) => Some((kind.to_string(), key.to_string())),
+            [kind, key, ..] if KINDS.contains(kind) && holds_kind(key, kind) => {
+                Some((kind.to_string(), key.to_string()))
+            }
             _ => None,
         }
     };
     if let Some(literal) = set.strip_prefix("key::") {
-        return public(literal).ok_or_else(|| "user.signingkey of git holds key:: and no public key of OpenSSH after it".to_string());
+        return public(literal)
+            .ok_or_else(|| "user.signingkey of git holds key:: and no public key of OpenSSH after it".to_string());
     }
     let path = match set.strip_prefix("~/") {
-        Some(rest) => match std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|home| home.is_absolute()) {
+        Some(rest) => match std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .filter(|home| home.is_absolute())
+        {
             Some(home) => home.join(rest),
-            None => return Err(format!("user.signingkey of git is {}, and HOME names no folder", crate::issue::shown(&set))),
+            None => {
+                return Err(format!(
+                    "user.signingkey of git is {}, and HOME names no folder",
+                    crate::issue::shown(&set)
+                ))
+            }
         },
         None => std::path::PathBuf::from(&set),
     };
-    let read = |path: &std::path::Path| crate::bounded::read_plain(path, CAP).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+    let read = |path: &std::path::Path| {
+        crate::bounded::read_plain(path, CAP)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+    };
     if let Some(found) = read(&path).as_deref().and_then(public) {
         return Ok(found);
     }
@@ -636,7 +796,11 @@ pub fn signer_for(root: &str, list: &List, role: &str) -> Result<String, String>
 
 /// The id of the blob of `bytes`, as git would write it with no filter.
 pub fn blob_of(root: &str, bytes: &[u8], write: bool) -> Result<String, String> {
-    let args: &[&str] = if write { &["hash-object", "-w", "--no-filters", "--stdin"] } else { &["hash-object", "--no-filters", "--stdin"] };
+    let args: &[&str] = if write {
+        &["hash-object", "-w", "--no-filters", "--stdin"]
+    } else {
+        &["hash-object", "--no-filters", "--stdin"]
+    };
     git(root, args, Some(bytes)).map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
 }
 
@@ -644,7 +808,12 @@ pub fn blob_of(root: &str, bytes: &[u8], write: bool) -> Result<String, String> 
 /// that is there.
 pub fn sign(root: &str, tag: &str, target: &str, message: &str) -> Result<(), String> {
     let short = tag.strip_prefix("refs/tags/").unwrap_or(tag);
-    git(root, &["tag", "-s", "--cleanup=verbatim", "-F", "-", short, target], Some(message.as_bytes())).map(|_| ())
+    git(
+        root,
+        &["tag", "-s", "--cleanup=verbatim", "-F", "-", short, target],
+        Some(message.as_bytes()),
+    )
+    .map(|_| ())
 }
 
 /// Removes the tag `tag` that `wb` made at `object`, where it is still there.
@@ -697,34 +866,68 @@ fn checked(root: &str, keys: &Keys, tag: &str, kind: &str, target: &str, message
         Err(why) => return void(why),
     };
     match verify(&raw, "accept", list) {
-        Err(why) => return void(format!("its signature could not be checked: {}", why)),
-        Ok(Verdict::Unsigned) => return void("unsigned".to_string()),
-        Ok(Verdict::NotListed) => return void(format!("signed by a key that is not in {} of {}", PATH, list.on)),
-        Ok(Verdict::WithoutRole(identity)) => {
-            return void(format!("signed by the key of {}, which {} of {} holds without the role accept", crate::issue::shown(&identity), PATH, list.on))
+        Err(why) => void(format!("its signature could not be checked: {}", why)),
+        Ok(Verdict::Unsigned) => void("unsigned".to_string()),
+        Ok(Verdict::NotListed) => void(format!("signed by a key that is not in {} of {}", PATH, list.on)),
+        Ok(Verdict::WithoutRole(identity)) => void(format!(
+            "signed by the key of {}, which {} of {} holds without the role accept",
+            crate::issue::shown(&identity),
+            PATH,
+            list.on
+        )),
+        Ok(Verdict::Broken) => {
+            void("its signature does not check: what was signed is not what the tag holds".to_string())
         }
-        Ok(Verdict::Broken) => return void("its signature does not check: what was signed is not what the tag holds".to_string()),
         Ok(Verdict::Good(identity)) => {
             // The header, and the message up to where the signature starts as git finds it: the last line that starts
             // one. Text after an earlier marker is a part of the message.
             let end = signature_start(&raw).unwrap_or(raw.len());
             let text = String::from_utf8_lossy(&raw[..end]).to_string();
-            let Some((head, found)) = text.split_once("\n\n") else { return void("it is not a tag of an acceptance".to_string()) };
-            let header = |key: &str| head.lines().find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')));
+            let Some((head, found)) = text.split_once("\n\n") else {
+                return void("it is not a tag of an acceptance".to_string());
+            };
+            let header = |key: &str| {
+                head.lines()
+                    .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
+            };
             let short = tag.strip_prefix("refs/tags/").unwrap_or(tag);
             if header("object") != Some(target) || header("type") != Some(kind) || header("tag") != Some(short) {
-                return void(format!("it is not on the {} {} of the acceptance", kind, crate::view::short(target)));
+                return void(format!(
+                    "it is not on the {} {} of the acceptance",
+                    kind,
+                    crate::view::short(target)
+                ));
             }
             if found != message {
                 let (then, now) = (jobs_in(found), jobs_in(message));
-                let without = |text: &str| text.lines().filter(|line| !line.starts_with("job: ")).collect::<Vec<_>>().join("\n");
+                let without = |text: &str| {
+                    text.lines()
+                        .filter(|line| !line.starts_with("job: "))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                };
                 if then != now && without(found) == without(message) {
-                    let shown = |jobs: &[&str]| jobs.iter().map(|job| crate::issue::shown(job)).collect::<Vec<_>>().join(", ");
-                    return void(format!("names the job {}, and the job is now {}: text was taken in after the acceptance", shown(&then), shown(&now)));
+                    let shown = |jobs: &[&str]| {
+                        jobs.iter()
+                            .map(|job| crate::issue::shown(job))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    return void(format!(
+                        "names the job {}, and the job is now {}: text was taken in after the acceptance",
+                        shown(&then),
+                        shown(&now)
+                    ));
                 }
                 return void("its message is not that of the acceptance".to_string());
             }
-            Signed::Good(format!("{}: signed by {}, with the role accept in {} of {}", tag, crate::issue::shown(&identity), PATH, list.on))
+            Signed::Good(format!(
+                "{}: signed by {}, with the role accept in {} of {}",
+                tag,
+                crate::issue::shown(&identity),
+                PATH,
+                list.on
+            ))
         }
     }
 }
@@ -737,7 +940,12 @@ pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str
     }
     let blob = match blob_of(root, bytes, false) {
         Ok(blob) => blob,
-        Err(why) => return Signed::Void(format!("git could not give the blob of the issue's file ({}), so the acceptance counts for nothing", why)),
+        Err(why) => {
+            return Signed::Void(format!(
+                "git could not give the blob of the issue's file ({}), so the acceptance counts for nothing",
+                why
+            ))
+        }
     };
     let jobs = crate::plan::source_hashes(root, name);
     // The tag is named by `.accepted` as `wb` wrote it: a checkout that writes it with CRLF (a `text eol=crlf` of
@@ -754,8 +962,21 @@ pub fn work_signed(root: &str, keys: &Keys, name: &str, commit: &str, body: &str
 
 /// Makes and checks the signed tag of an acceptance, after it is said on `out` under `command`: `Ok` with the tag where
 /// it checks, else why, with the tag it made removed again.
-pub fn make(root: &str, keys: &Keys, command: &str, tag: &str, kind: &str, target: &str, message: &str, out: &mut dyn Write) -> Result<(), String> {
-    let _ = writeln!(out, "{}: will make the signed tag {} on the {} {}, with the message:\n{}", command, tag, kind, target, message);
+pub fn make(
+    root: &str,
+    keys: &Keys,
+    command: &str,
+    tag: &str,
+    kind: &str,
+    target: &str,
+    message: &str,
+    out: &mut dyn Write,
+) -> Result<(), String> {
+    let _ = writeln!(
+        out,
+        "{}: will make the signed tag {} on the {} {}, with the message:\n{}",
+        command, tag, kind, target, message
+    );
     let _ = out.flush();
     sign(root, tag, target, message).map_err(|why| format!("the signed tag {} could not be made: {}", tag, why))?;
     let made = object_of(root, tag).unwrap_or_default();
@@ -771,8 +992,16 @@ pub fn make(root: &str, keys: &Keys, command: &str, tag: &str, kind: &str, targe
     let why = match verdict {
         Ok(Verdict::Good(_)) => return Ok(()),
         Ok(Verdict::Unsigned) => "git made it unsigned".to_string(),
-        Ok(Verdict::NotListed) => format!("it is signed by a key that is not in {} of {}, which a person adds by a change that a person merges", PATH, list.on),
-        Ok(Verdict::WithoutRole(identity)) => format!("it is signed by the key of {}, which {} of {} holds without the role accept", crate::issue::shown(&identity), PATH, list.on),
+        Ok(Verdict::NotListed) => format!(
+            "it is signed by a key that is not in {} of {}, which a person adds by a change that a person merges",
+            PATH, list.on
+        ),
+        Ok(Verdict::WithoutRole(identity)) => format!(
+            "it is signed by the key of {}, which {} of {} holds without the role accept",
+            crate::issue::shown(&identity),
+            PATH,
+            list.on
+        ),
         Ok(Verdict::Broken) => "its signature does not check".to_string(),
         Err(why) => format!("its signature could not be checked: {}", why),
     };

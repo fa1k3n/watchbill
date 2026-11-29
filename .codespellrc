@@ -1,0 +1,6 @@
+# codespell, run by CI (#409). British spelling is right here: codespell's own dictionary does not
+# change it, and its list from British to American is not used. Words of the project go below.
+[codespell]
+skip = ./.git,./target,./build,*.png,*.svg,./tests/fixtures
+# Words a test or the matching of words (src/word.rs) spells wrong on purpose.
+ignore-words-list = crate,ser,ue,te,intreface,caf,froms,abd,aadd

@@ -59,9 +59,16 @@ pub fn limits_of(document: &Document, table: &Rules, role: &str) -> Result<Limit
         }
     };
     let given = set.get(role);
-    let quiet = given.and_then(|limits| limits.0).unwrap_or_else(|| of_table("quiet_minutes"));
-    let max = given.and_then(|limits| limits.1).unwrap_or_else(|| of_table("max_minutes"));
-    Ok(Limits { quiet_minutes: quiet.max(1) as u64, max_minutes: max.max(1) as u64 })
+    let quiet = given
+        .and_then(|limits| limits.0)
+        .unwrap_or_else(|| of_table("quiet_minutes"));
+    let max = given
+        .and_then(|limits| limits.1)
+        .unwrap_or_else(|| of_table("max_minutes"));
+    Ok(Limits {
+        quiet_minutes: quiet.max(1) as u64,
+        max_minutes: max.max(1) as u64,
+    })
 }
 
 /// The limits that `session_limits` of `watchbill.yml` sets, by role: the quiet and the most, where each is given.
@@ -74,7 +81,11 @@ fn read(document: &Document, table: &Rules) -> Result<BTreeMap<String, (Option<i
     for role in document.table(&top)? {
         let place = [Part::from(KEY), Part::from(role.as_str())];
         let Some(row) = table.roles.get(&role) else {
-            return Err(document.fail(&place, &format!("`{}` is not one of the roles: {}", role, rules::ROLES.join(", ")), true));
+            return Err(document.fail(
+                &place,
+                &format!("`{}` is not one of the roles: {}", role, rules::ROLES.join(", ")),
+                true,
+            ));
         };
         document.only(&place, &rules::LIMIT_FIELDS)?;
         let mut limits = (None, None);
@@ -107,7 +118,11 @@ fn read(document: &Document, table: &Rules) -> Result<BTreeMap<String, (Option<i
 pub fn fault(document: &Document) -> Option<String> {
     let table = match rules::load_revision() {
         Ok(table) => table,
-        Err(why) => return document.has(&[Part::from(KEY)]).then(|| format!("{} cannot be checked, as the rule table cannot be read: {}", KEY, why)),
+        Err(why) => {
+            return document
+                .has(&[Part::from(KEY)])
+                .then(|| format!("{} cannot be checked, as the rule table cannot be read: {}", KEY, why))
+        }
     };
     read(document, &table).err().map(|why| why.to_string())
 }
@@ -124,7 +139,12 @@ pub fn limits_for(root: &str, role: &str) -> Result<Limits, String> {
 /// `cargo test` makes, reads it; `cargo build --release`, as the RPM builds `wb`, has no code that reads it.
 #[cfg(debug_assertions)]
 fn test_seconds(name: &str) -> Option<Duration> {
-    std::env::var(name).ok()?.parse().ok().filter(|seconds| *seconds > 0).map(Duration::from_secs)
+    std::env::var(name)
+        .ok()?
+        .parse()
+        .ok()
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs)
 }
 
 #[cfg(not(debug_assertions))]
@@ -169,7 +189,11 @@ const O_DIRECTORY_NOFOLLOW: i32 = 0o200000 | 0o400000;
 /// not a folder.
 fn open_folder(path: &Path) -> Option<fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
-    fs::OpenOptions::new().read(true).custom_flags(O_DIRECTORY_NOFOLLOW | crate::manifest::O_NONBLOCK).open(path).ok()
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_DIRECTORY_NOFOLLOW | crate::manifest::O_NONBLOCK)
+        .open(path)
+        .ok()
 }
 
 /// The path through which what `folder` holds is reached, whatever its own path has become: each name below it is
@@ -211,7 +235,9 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
     };
     let mut found: Vec<Found> = Vec::new();
     let mut waiting: Vec<usize> = Vec::new();
-    let Some(root) = open_folder(view) else { return Some((None, 0)) };
+    let Some(root) = open_folder(view) else {
+        return Some((None, 0));
+    };
     'paths: for path in paths {
         if count >= MOST_ENTRIES {
             break;
@@ -223,7 +249,9 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
         if path.starts_with('/') || parts.is_empty() || parts.contains(&"..") {
             continue;
         }
-        let Some((last, before)) = parts.split_last() else { continue };
+        let Some((last, before)) = parts.split_last() else {
+            continue;
+        };
         let Ok(mut at) = root.try_clone() else { continue };
         for part in before {
             match open_folder(&through(&at).join(part)) {
@@ -232,10 +260,16 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
             }
         }
         count += 1;
-        let Ok(meta) = fs::symlink_metadata(through(&at).join(last)) else { continue };
+        let Ok(meta) = fs::symlink_metadata(through(&at).join(last)) else {
+            continue;
+        };
         note(&meta);
         if meta.file_type().is_dir() {
-            found.push(Found { parent: None, name: parts.join("/").into(), place: (meta.dev(), meta.ino()) });
+            found.push(Found {
+                parent: None,
+                name: parts.join("/").into(),
+                place: (meta.dev(), meta.ino()),
+            });
             waiting.push(found.len() - 1);
         }
     }
@@ -246,7 +280,9 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
         if Instant::now() >= until {
             return None;
         }
-        let Some(path) = path_of(view, &found, index) else { continue };
+        let Some(path) = path_of(view, &found, index) else {
+            continue;
+        };
         let Some(folder) = open_folder(&path) else { continue };
         match folder.metadata() {
             Ok(meta) if (meta.dev(), meta.ino()) == found[index].place => {}
@@ -263,10 +299,16 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
             }
             count += 1;
             let Ok(entry) = entry else { continue };
-            let Ok(meta) = fs::symlink_metadata(at.join(entry.file_name())) else { continue };
+            let Ok(meta) = fs::symlink_metadata(at.join(entry.file_name())) else {
+                continue;
+            };
             note(&meta);
             if meta.file_type().is_dir() {
-                found.push(Found { parent: Some(index), name: entry.file_name(), place: (meta.dev(), meta.ino()) });
+                found.push(Found {
+                    parent: Some(index),
+                    name: entry.file_name(),
+                    place: (meta.dev(), meta.ino()),
+                });
                 waiting.push(found.len() - 1);
             }
         }
@@ -287,7 +329,12 @@ fn path_of(view: &Path, found: &[Found], index: usize) -> Option<PathBuf> {
         names.push(&found[here].name);
         at = found[here].parent;
     }
-    Some(names.iter().rev().fold(view.to_path_buf(), |path, name| path.join(name)))
+    Some(
+        names
+            .iter()
+            .rev()
+            .fold(view.to_path_buf(), |path, name| path.join(name)),
+    )
 }
 
 /// The newest time of change of the entries under `paths` in the folder `view`, as `wb status` reads it (#267): read
@@ -303,7 +350,10 @@ pub(crate) fn newest_within(view: &Path, paths: &[String]) -> Result<Option<Syst
     }
     match receive.recv_timeout(LOOK_DEADLINE + Duration::from_secs(1)) {
         Ok(Some((newest, _))) => Ok(newest),
-        _ => Err(format!("the entries of the view were not read within {} seconds", LOOK_DEADLINE.as_secs())),
+        _ => Err(format!(
+            "the entries of the view were not read within {} seconds",
+            LOOK_DEADLINE.as_secs()
+        )),
     }
 }
 
@@ -349,7 +399,11 @@ impl Watchdog {
             view: view.to_path_buf(),
             paths: paths.to_vec(),
             lines: lines.map(Path::to_path_buf),
-            seen: seen(view, paths).unwrap_or(Seen { head: None, newest: None, count: 0 }),
+            seen: seen(view, paths).unwrap_or(Seen {
+                head: None,
+                newest: None,
+                count: 0,
+            }),
             looking: None,
             changed: now,
             next_quiet: limits.quiet_minutes,
@@ -382,7 +436,11 @@ impl Watchdog {
         if self.ended {
             return None;
         }
-        if now.duration_since(self.began) >= self.minute.saturating_mul(self.limits.max_minutes.min(u32::MAX as u64) as u32) {
+        if now.duration_since(self.began)
+            >= self
+                .minute
+                .saturating_mul(self.limits.max_minutes.min(u32::MAX as u64) as u32)
+        {
             self.ended = true;
             return Some(Event::Max);
         }
@@ -399,7 +457,12 @@ impl Watchdog {
                 }
             }
             Some(Err(TryRecvError::Disconnected)) => self.looking = None,
-            Some(Err(TryRecvError::Empty)) => weigh = self.looking.as_ref().is_some_and(|(_, began)| now.duration_since(*began) > LOOK_DEADLINE),
+            Some(Err(TryRecvError::Empty)) => {
+                weigh = self
+                    .looking
+                    .as_ref()
+                    .is_some_and(|(_, began)| now.duration_since(*began) > LOOK_DEADLINE)
+            }
             None if now >= self.next_look => {
                 self.next_look = now + self.every();
                 let (view, paths) = (self.view.clone(), self.paths.clone());

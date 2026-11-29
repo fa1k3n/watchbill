@@ -85,7 +85,10 @@ fn bench() -> Bench {
     for name in ["post", "comments", "changes", "start"] {
         script(
             &log.path.join(format!("{}.sh", name)),
-            &format!("echo {} >> {}/ran\ncase {} in comments) echo '[stamp] review round 1';; changes) echo 174;; esac\n", name, l, name),
+            &format!(
+                "echo {} >> {}/ran\ncase {} in comments) echo '[stamp] review round 1';; changes) echo 174;; esac\n",
+                name, l, name
+            ),
         );
     }
     git(&repo.path, &["config", "user.name", "Ada Lovelace"]);
@@ -111,14 +114,22 @@ fn bench() -> Bench {
     git(&repo.path, &["commit", "-q", "-m", "Watchbill"]);
     git(&repo.path, &["branch", "-M", "main"]);
     git(&repo.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&repo.path, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    git(
+        &repo.path,
+        &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
     git(&repo.path, &["branch", "issue-54"]);
     let org_folder = folder_named("org");
     let org = org_folder.path.join("organisation.yml");
     fs::write(&org, ORG.replace("{log}", &l)).unwrap();
-    Bench { repo, log, org, _org_folder: org_folder }
+    Bench {
+        repo,
+        log,
+        org,
+        _org_folder: org_folder,
+    }
 }
 
 type Command = fn(&Bench) -> Output;
@@ -127,7 +138,9 @@ type Command = fn(&Bench) -> Output;
 fn commands() -> Vec<(&'static str, Command)> {
     vec![
         // The change is worked out by `change_of_branch`: since #236 the round runs no pattern.
-        ("wb start", |b| start_with(&b.repo.path, &b.org, true, &["start", "review", "54"])),
+        ("wb start", |b| {
+            start_with(&b.repo.path, &b.org, true, &["start", "review", "54"])
+        }),
         ("wb answer", |b| wb(&b.repo.path, &["answer", "54", "--suggested"], "")),
         // Since #236 the stamp a marker takes back is a commit on the job's ref; the marker's copy is posted by `issue_comment`.
         ("wb revert", |b| {
@@ -142,7 +155,14 @@ fn commands() -> Vec<(&'static str, Command)> {
         ("wb accept", |b| {
             put(&b.repo.path, ".watchbill/issues/54.yml", ISSUE);
             let hash = watchbill::manifest::hash_bytes(ISSUE.as_bytes());
-            put(&b.repo.path, ".watchbill/issues/54.accepted", &format!("sha256: {}\nby: Ada <ada@example.org>\ntime: 2026-11-24T10:00:00Z\n", hash));
+            put(
+                &b.repo.path,
+                ".watchbill/issues/54.accepted",
+                &format!(
+                    "sha256: {}\nby: Ada <ada@example.org>\ntime: 2026-11-24T10:00:00Z\n",
+                    hash
+                ),
+            );
             // Since #323 an acceptance counts only by its signed tag.
             sign_acceptance(&b.repo.path, "54");
             wb(&b.repo.path, &["accept", "--no-commit", "54"], "")
@@ -152,8 +172,16 @@ fn commands() -> Vec<(&'static str, Command)> {
 
 fn held_words(run: &Output) {
     let err = text(&run.stderr);
-    assert!(err.contains(".watchbill/watchbill.yml"), "the file is not named: {}", err);
-    assert!(err.contains("a person reads the change and commits it, or takes it back with git, before the next command"), "{}", err);
+    assert!(
+        err.contains(".watchbill/watchbill.yml"),
+        "the file is not named: {}",
+        err
+    );
+    assert!(
+        err.contains("a person reads the change and commits it, or takes it back with git, before the next command"),
+        "{}",
+        err
+    );
 }
 
 #[test]
@@ -162,7 +190,14 @@ fn test_WB_BUILD_39_a_changed_file_that_is_not_committed_refuses_each_command_be
         let bench = bench();
         bench.add("needs: 'echo needs >> ran-needs'");
         let run = command(&bench);
-        assert_eq!(code(&run), Some(1), "{}: {}{}", name, text(&run.stdout), text(&run.stderr));
+        assert_eq!(
+            code(&run),
+            Some(1),
+            "{}: {}{}",
+            name,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
         held_words(&run);
         assert_eq!(bench.ran(), "", "{} ran a pattern", name);
         assert!(!bench.repo.path.join("ran-needs").exists(), "{} ran needs", name);
@@ -186,7 +221,10 @@ fn test_WB_BUILD_39_a_changed_file_that_is_staged_and_not_committed_is_refused()
 fn test_WB_BUILD_39_a_file_that_is_not_in_head_at_all_is_refused() {
     for (name, command) in commands() {
         let bench = bench();
-        git(&bench.repo.path, &["rm", "-q", "--cached", "--", ".watchbill/watchbill.yml"]);
+        git(
+            &bench.repo.path,
+            &["rm", "-q", "--cached", "--", ".watchbill/watchbill.yml"],
+        );
         git(&bench.repo.path, &["commit", "-q", "-m", "Take the file out of git"]);
         let run = command(&bench);
         assert_eq!(code(&run), Some(1), "{}: {}", name, text(&run.stderr));
@@ -202,7 +240,12 @@ fn test_WB_BUILD_39_the_same_file_committed_is_run_as_before() {
         bench.add("needs: 'true'");
         bench.commit();
         let run = command(&bench);
-        assert!(!text(&run.stderr).contains("a person reads the change"), "{}: {}", name, text(&run.stderr));
+        assert!(
+            !text(&run.stderr).contains("a person reads the change"),
+            "{}: {}",
+            name,
+            text(&run.stderr)
+        );
         if name == "wb plan accept" {
             assert_eq!(code(&run), Some(0), "{}: {}", name, text(&run.stderr));
         } else if name == "wb accept" {
@@ -221,11 +264,30 @@ fn test_WB_BUILD_40_no_option_that_a_command_takes_lifts_the_refusal() {
     put(&bench.repo.path, ".watchbill/issues/54.yml", ISSUE);
     let by_start = |words: &[&str]| start_with(&bench.repo.path, &bench.org, true, words);
     let runs: Vec<(&str, Output)> = vec![
-        ("wb plan accept 54 --no-commit", wb(&bench.repo.path, &["plan", "accept", "54", "--no-commit"], "")),
-        ("wb answer 54 --suggested", wb(&bench.repo.path, &["answer", "54", "--suggested"], "")),
-        ("wb revert 54 review --round 1", wb(&bench.repo.path, &["revert", "54", "review", "--round", "1"], "")),
-        ("wb start review 54 --change 9 --runner stand-in", by_start(&["start", "review", "54", "--change", "9", "--runner", "stand-in"])),
-        ("wb prompt review 54 --round 1 --change 9", wb(&bench.repo.path, &["prompt", "review", "54", "--round", "1", "--change", "9"], "")),
+        (
+            "wb plan accept 54 --no-commit",
+            wb(&bench.repo.path, &["plan", "accept", "54", "--no-commit"], ""),
+        ),
+        (
+            "wb answer 54 --suggested",
+            wb(&bench.repo.path, &["answer", "54", "--suggested"], ""),
+        ),
+        (
+            "wb revert 54 review --round 1",
+            wb(&bench.repo.path, &["revert", "54", "review", "--round", "1"], ""),
+        ),
+        (
+            "wb start review 54 --change 9 --runner stand-in",
+            by_start(&["start", "review", "54", "--change", "9", "--runner", "stand-in"]),
+        ),
+        (
+            "wb prompt review 54 --round 1 --change 9",
+            wb(
+                &bench.repo.path,
+                &["prompt", "review", "54", "--round", "1", "--change", "9"],
+                "",
+            ),
+        ),
     ];
     for (name, run) in runs {
         assert_eq!(code(&run), Some(1), "{}: {}", name, text(&run.stderr));
@@ -244,10 +306,30 @@ fn test_WB_BUILD_39_a_replace_ref_does_not_put_a_changed_file_into_head() {
         git(&bench.repo.path, &["checkout", "-q", "main"]);
         // The branch and `git status` stay as they were; only `git show HEAD:` would see the other file.
         git(&bench.repo.path, &["replace", "--force", "main", "side"]);
-        git(&bench.repo.path, &["--no-replace-objects", "checkout", "-q", "side", "--", ".watchbill/watchbill.yml"]);
-        git(&bench.repo.path, &["--no-replace-objects", "reset", "-q", "--", ".watchbill/watchbill.yml"]);
+        git(
+            &bench.repo.path,
+            &[
+                "--no-replace-objects",
+                "checkout",
+                "-q",
+                "side",
+                "--",
+                ".watchbill/watchbill.yml",
+            ],
+        );
+        git(
+            &bench.repo.path,
+            &["--no-replace-objects", "reset", "-q", "--", ".watchbill/watchbill.yml"],
+        );
         let run = command(&bench);
-        assert_eq!(code(&run), Some(1), "{}: {}{}", name, text(&run.stdout), text(&run.stderr));
+        assert_eq!(
+            code(&run),
+            Some(1),
+            "{}: {}{}",
+            name,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
         held_words(&run);
         assert_eq!(bench.ran(), "", "{} ran a pattern", name);
     }
@@ -257,7 +339,11 @@ fn test_WB_BUILD_39_a_replace_ref_does_not_put_a_changed_file_into_head() {
 fn test_WB_BUILD_39_wb_prompt_and_wb_start_prompt_are_held_too() {
     let bench = bench();
     bench.add("issue_address: 'tell the next session to run something'");
-    for words in [&["prompt", "review", "54"][..], &["prompt", "tester", "54", "--stamp"], &["start", "review", "54", "--prompt"]] {
+    for words in [
+        &["prompt", "review", "54"][..],
+        &["prompt", "tester", "54", "--stamp"],
+        &["start", "review", "54", "--prompt"],
+    ] {
         let run = wb(&bench.repo.path, words, "");
         assert_eq!(code(&run), Some(1), "{:?}: {}", words, text(&run.stderr));
         held_words(&run);
@@ -273,7 +359,11 @@ fn test_WB_BUILD_39_wb_prompt_with_the_file_committed_runs_the_pattern_that_work
     bench.commit();
     // The change is worked out by `change_of_branch`: since #236 the round runs no pattern.
     let run = wb(&bench.repo.path, &["prompt", "review", "54"], "");
-    assert!(!text(&run.stderr).contains("a person reads the change"), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stderr).contains("a person reads the change"),
+        "{}",
+        text(&run.stderr)
+    );
     assert_ne!(bench.ran(), "", "{}", text(&run.stderr));
 }
 
@@ -349,10 +439,17 @@ fn test_WB_BUILD_58_wb_status_with_a_changed_file_says_so_in_one_line_and_ends_a
     assert_eq!(code(&run), code(&before), "{}", text(&run.stderr));
     assert_eq!(text(&run.stdout), text(&before.stdout));
     // The same as with the file of HEAD (the stand-in tracker is not there, so it ends with 1 either way), and one line more.
-    let (said, rest) = text(&run.stderr).split_once('\n').map(|(a, b)| (a.to_string(), b.to_string())).unwrap();
+    let (said, rest) = text(&run.stderr)
+        .split_once('\n')
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .unwrap();
     assert!(said.contains(DRIFT), "{}", text(&run.stderr));
     assert_eq!(rest, text(&before.stderr));
-    assert!(!text(&run.stderr).contains("a person reads the change"), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stderr).contains("a person reads the change"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -369,14 +466,21 @@ fn test_WB_BUILD_58_wb_status_warns_of_a_file_that_is_staged_and_not_committed_a
 fn test_WB_BUILD_58_wb_status_with_the_file_as_head_has_it_says_nothing_of_it() {
     let bench = bench();
     let run = wb(&bench.repo.path, &["status", "54"], "");
-    assert!(!text(&run.stderr).contains("differs from HEAD"), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stderr).contains("differs from HEAD"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
 fn test_WB_BUILD_59_a_pattern_changed_only_in_the_working_tree_is_not_run_by_wb_status() {
     let bench = bench();
     let l = bench.log.path.to_str().unwrap();
-    bench.change("issue_comments", &format!("issue_comments: 'touch {l}/marker; {l}/comments.sh'"));
+    bench.change(
+        "issue_comments",
+        &format!("issue_comments: 'touch {l}/marker; {l}/comments.sh'"),
+    );
     let run = wb(&bench.repo.path, &["status", "54"], "");
     assert!(text(&run.stderr).contains(DRIFT), "{}", text(&run.stderr));
     assert!(!bench.marker().exists(), "the pattern of the working tree ran");
@@ -398,7 +502,11 @@ fn test_WB_BUILD_59_wb_status_takes_the_branch_pattern_from_head_not_the_working
     let run = wb(&bench.repo.path, &["status"], "");
     assert!(text(&run.stderr).contains(DRIFT), "{}", text(&run.stderr));
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("77"), "the branch pattern of HEAD was not read: {}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("77"),
+        "the branch pattern of HEAD was not read: {}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -410,8 +518,21 @@ fn test_WB_BUILD_59_a_replace_ref_does_not_put_a_pattern_into_what_wb_status_run
     bench.commit();
     git(&bench.repo.path, &["checkout", "-q", "main"]);
     git(&bench.repo.path, &["replace", "--force", "main", "side"]);
-    git(&bench.repo.path, &["--no-replace-objects", "checkout", "-q", "side", "--", ".watchbill/watchbill.yml"]);
-    git(&bench.repo.path, &["--no-replace-objects", "reset", "-q", "--", ".watchbill/watchbill.yml"]);
+    git(
+        &bench.repo.path,
+        &[
+            "--no-replace-objects",
+            "checkout",
+            "-q",
+            "side",
+            "--",
+            ".watchbill/watchbill.yml",
+        ],
+    );
+    git(
+        &bench.repo.path,
+        &["--no-replace-objects", "reset", "-q", "--", ".watchbill/watchbill.yml"],
+    );
     let run = wb(&bench.repo.path, &["status", "54"], "");
     assert!(!bench.marker().exists(), "{}", text(&run.stderr));
     assert_eq!(bench.ran(), "comments\n", "{}", text(&run.stderr));
@@ -442,11 +563,19 @@ fn test_WB_BUILD_61_wb_view_reads_build_files_from_head_not_the_working_tree_and
     let run = wb(&bench.repo.path, &["view", "54", "build/Makefile"], "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains(DRIFT), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("build: out: under `build_files` of watchbill.yml (build)"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("build: out: under `build_files` of watchbill.yml (build)"),
+        "{}",
+        text(&run.stdout)
+    );
     assert!(!bench.marker().exists(), "a pattern ran");
     assert_eq!(bench.ran(), "", "wb view ran a pattern");
     let other = wb(&bench.repo.path, &["view", "54", "docs/a.md"], "");
-    assert!(!text(&other.stdout).contains("`build_files`"), "the working tree's build_files was read: {}", text(&other.stdout));
+    assert!(
+        !text(&other.stdout).contains("`build_files`"),
+        "the working tree's build_files was read: {}",
+        text(&other.stdout)
+    );
 }
 
 #[test]
@@ -471,7 +600,11 @@ fn test_WB_BUILD_63_neither_in_the_working_tree_nor_in_head_ends_with_2_as_not_s
     for words in [&["status"][..], &["view", "54", "build"]] {
         let run = wb(&repo.path, words, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", words, text(&run.stderr));
-        assert!(text(&run.stderr).contains("is not there. Watchbill is not set up"), "{}", text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("is not there. Watchbill is not set up"),
+            "{}",
+            text(&run.stderr)
+        );
     }
 }
 
@@ -484,7 +617,10 @@ fn test_WB_BUILD_64_the_read_only_mode_ends_with_the_guard_and_held_refuses_agai
     {
         let (_guard, differs) = watchbill::starter::read_only(root).unwrap();
         assert!(differs);
-        assert!(watchbill::starter::held(root).is_ok(), "the mode is not in force while the guard is held");
+        assert!(
+            watchbill::starter::held(root).is_ok(),
+            "the mode is not in force while the guard is held"
+        );
     }
     let why = watchbill::starter::held(root).unwrap_err();
     assert!(why.contains(".watchbill/watchbill.yml differs from HEAD"), "{}", why);
@@ -506,11 +642,18 @@ fn test_WB_BUILD_58_the_warning_is_two_sentences_naming_the_file_and_the_command
 fn test_WB_BUILD_62_wb_status_and_wb_view_end_with_2_where_the_file_is_not_in_head_at_all() {
     for words in [&["status", "54"][..], &["view", "54", "build"]] {
         let bench = view_bench();
-        git(&bench.repo.path, &["rm", "-q", "--cached", "--", ".watchbill/watchbill.yml"]);
+        git(
+            &bench.repo.path,
+            &["rm", "-q", "--cached", "--", ".watchbill/watchbill.yml"],
+        );
         git(&bench.repo.path, &["commit", "-q", "-m", "Take the file out of git"]);
         let run = wb(&bench.repo.path, words, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", words, text(&run.stderr));
-        assert!(text(&run.stderr).contains(".watchbill/watchbill.yml is not in HEAD"), "{}", text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains(".watchbill/watchbill.yml is not in HEAD"),
+            "{}",
+            text(&run.stderr)
+        );
         assert_eq!(bench.ran(), "", "{:?}", words);
     }
 }
@@ -521,7 +664,12 @@ fn test_WB_BUILD_39_wb_prompt_and_wb_start_are_still_refused_with_1_where_the_fi
     bench.add("needs: 'true'");
     let runs = [
         wb(&bench.repo.path, &["prompt", "review", "54", "--change", "9"], ""),
-        start_with(&bench.repo.path, &bench.org, true, &["start", "review", "54", "--change", "9"]),
+        start_with(
+            &bench.repo.path,
+            &bench.org,
+            true,
+            &["start", "review", "54", "--change", "9"],
+        ),
     ];
     for run in runs {
         assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
@@ -557,7 +705,9 @@ fn wb_within(folder: &Path, args: &[&str], seconds: u64) -> Output {
         Ok(done) => done.expect("wb could not be waited for"),
         Err(_) => {
             // Only the child this test started is ended.
-            let _ = std::process::Command::new("kill").args(["-9", &id.to_string()]).status();
+            let _ = std::process::Command::new("kill")
+                .args(["-9", &id.to_string()])
+                .status();
             panic!("wb {:?} did not end within {} seconds", args, seconds);
         }
     }
@@ -569,7 +719,13 @@ fn assert_goes_on_as_with_head(bench: &Bench, what: &str) {
     for words in [&["status"][..], &["view", "54", "build"]] {
         let run = wb_within(&bench.repo.path, words, 10);
         assert_eq!(code(&run), Some(0), "{} {:?}: {}", what, words, text(&run.stderr));
-        assert!(text(&run.stderr).contains(DRIFT), "{} {:?}: {}", what, words, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains(DRIFT),
+            "{} {:?}: {}",
+            what,
+            words,
+            text(&run.stderr)
+        );
     }
     let view = wb_within(&bench.repo.path, &["view", "54", "build"], 10);
     assert_eq!(text(&view.stdout), "src/brake.c\n", "{}", what);
@@ -579,7 +735,10 @@ fn assert_goes_on_as_with_head(bench: &Bench, what: &str) {
 fn test_WB_BUILD_65_a_fifo_in_the_place_of_the_file_counts_as_differing_and_is_not_read() {
     let bench = view_bench();
     fs::remove_file(config(&bench.repo.path)).unwrap();
-    let made = std::process::Command::new("mkfifo").arg(config(&bench.repo.path)).status().unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(config(&bench.repo.path))
+        .status()
+        .unwrap();
     assert!(made.success());
     assert_goes_on_as_with_head(&bench, "a FIFO");
 }
@@ -621,9 +780,26 @@ fn text_bench() -> Bench {
     let bench = bench();
     issues_ready(&bench.repo.path, &["54"]);
     put(&bench.repo.path, ".watchbill/project/all.md", "Everyone: use make.\n");
-    put(&bench.repo.path, ".watchbill/project/build.md", "Builders: run make test.\n");
-    put(&bench.repo.path, ".watchbill/project/review.md", "Reviewers: read twice.\n");
-    git(&bench.repo.path, &["add", "--", ".watchbill/project/all.md", ".watchbill/project/build.md", ".watchbill/project/review.md"]);
+    put(
+        &bench.repo.path,
+        ".watchbill/project/build.md",
+        "Builders: run make test.\n",
+    );
+    put(
+        &bench.repo.path,
+        ".watchbill/project/review.md",
+        "Reviewers: read twice.\n",
+    );
+    git(
+        &bench.repo.path,
+        &[
+            "add",
+            "--",
+            ".watchbill/project/all.md",
+            ".watchbill/project/build.md",
+            ".watchbill/project/review.md",
+        ],
+    );
     git(&bench.repo.path, &["commit", "-q", "-m", "The project's text"]);
     bench
 }
@@ -637,14 +813,31 @@ fn assert_text_refused(bench: &Bench, file: &str, what: &str) {
     let prompt = wb_within(&bench.repo.path, &["prompt", "build", "54"], 10);
     assert_eq!(code(&prompt), Some(1), "{} prompt: {}", what, text(&prompt.stderr));
     assert_eq!(text(&prompt.stdout), "", "{}", what);
-    assert!(text(&prompt.stderr).contains(file), "{}: the file is not named: {}", what, text(&prompt.stderr));
-    assert!(text(&prompt.stderr).contains("commits it, or takes it back with git"), "{}: {}", what, text(&prompt.stderr));
+    assert!(
+        text(&prompt.stderr).contains(file),
+        "{}: the file is not named: {}",
+        what,
+        text(&prompt.stderr)
+    );
+    assert!(
+        text(&prompt.stderr).contains("commits it, or takes it back with git"),
+        "{}: {}",
+        what,
+        text(&prompt.stderr)
+    );
     let stamp = wb_within(&bench.repo.path, &["prompt", "build", "54", "--stamp"], 10);
     assert_eq!(code(&stamp), Some(1), "{} stamp: {}", what, text(&stamp.stderr));
     assert_eq!(text(&stamp.stdout), "", "{}", what);
     // The binary, under the cap and the time of `wb_within` (#261): `start_with` runs in the test process.
     let start = wb_within(&bench.repo.path, &["start", "build", "54", "--runner", "any"], 10);
-    assert_eq!(code(&start), Some(1), "{} start: {}{}", what, text(&start.stdout), text(&start.stderr));
+    assert_eq!(
+        code(&start),
+        Some(1),
+        "{} start: {}{}",
+        what,
+        text(&start.stdout),
+        text(&start.stderr)
+    );
     assert!(text(&start.stderr).contains(file), "{}: {}", what, text(&start.stderr));
     // The refusal comes before any pattern runs: not a read of the comments either.
     assert_eq!(bench.ran(), "", "{} ran something", what);
@@ -665,10 +858,18 @@ fn test_WB_PROMPT_56_both_files_changed_are_both_named_and_no_pattern_runs() {
     let run = wb_within(&bench.repo.path, &["prompt", "build", "54"], 10);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert_eq!(text(&run.stdout), "");
-    assert!(text(&run.stderr).contains(".watchbill/project/all.md") && text(&run.stderr).contains(BUILD_MD), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains(".watchbill/project/all.md") && text(&run.stderr).contains(BUILD_MD),
+        "{}",
+        text(&run.stderr)
+    );
     let start = start_with(&bench.repo.path, &bench.org, true, &["start", "build", "54"]);
     assert_eq!(code(&start), Some(1));
-    assert!(text(&start.stderr).contains(".watchbill/project/all.md") && text(&start.stderr).contains(BUILD_MD), "{}", text(&start.stderr));
+    assert!(
+        text(&start.stderr).contains(".watchbill/project/all.md") && text(&start.stderr).contains(BUILD_MD),
+        "{}",
+        text(&start.stderr)
+    );
     assert_eq!(bench.ran(), "");
 }
 
@@ -691,7 +892,11 @@ fn test_WB_PROMPT_56_a_project_file_in_head_and_deleted_in_the_working_tree_is_r
 #[test]
 fn test_WB_PROMPT_56_a_file_of_another_role_changed_is_not_refused() {
     let bench = text_bench();
-    fs::write(bench.repo.path.join(".watchbill/project/review.md"), "Reviewers: skim.\n").unwrap();
+    fs::write(
+        bench.repo.path.join(".watchbill/project/review.md"),
+        "Reviewers: skim.\n",
+    )
+    .unwrap();
     let run = wb_within(&bench.repo.path, &["prompt", "build", "54"], 10);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(text(&run.stdout).contains("Builders: run make test."));
@@ -716,8 +921,18 @@ fn test_WB_PROMPT_56_each_part_hash_of_the_stamp_is_the_hash_of_the_file_in_head
             .envs(env())
             .output()
             .unwrap();
-        let hash: String = Sha256::digest(&shown.stdout).iter().map(|b| format!("{:02x}", b)).collect();
-        assert!(out.lines().any(|l| l.starts_with("part: ") && l.contains(&hash) && l.ends_with(path)), "no part line for {} ({}) in {}", path, hash, out);
+        let hash: String = Sha256::digest(&shown.stdout)
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect();
+        assert!(
+            out.lines()
+                .any(|l| l.starts_with("part: ") && l.contains(&hash) && l.ends_with(path)),
+            "no part line for {} ({}) in {}",
+            path,
+            hash,
+            out
+        );
     }
 }
 
@@ -733,7 +948,10 @@ fn test_WB_PROMPT_56_wb_check_still_ends_with_0_with_a_project_file_changed() {
 fn test_WB_PROMPT_56_a_fifo_in_the_place_of_a_project_file_is_refused_and_not_read() {
     let bench = text_bench();
     fs::remove_file(bench.repo.path.join(BUILD_MD)).unwrap();
-    let made = std::process::Command::new("mkfifo").arg(bench.repo.path.join(BUILD_MD)).status().unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(bench.repo.path.join(BUILD_MD))
+        .status()
+        .unwrap();
     assert!(made.success());
     assert_text_refused(&bench, BUILD_MD, "a FIFO");
 }
@@ -766,14 +984,19 @@ fn project_text_within(root: &Path, place: &str) -> Result<Option<Vec<u8>>, Stri
     std::thread::spawn(move || {
         let _ = send.send(watchbill::starter::project_text(&root, &place));
     });
-    receive.recv_timeout(std::time::Duration::from_secs(10)).expect("project_text did not end within 10 seconds")
+    receive
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("project_text did not end within 10 seconds")
 }
 
 #[test]
 fn test_WB_PROMPT_56_project_text_counts_a_fifo_a_link_and_a_file_over_the_cap_as_differing() {
     let repo = repository(None);
     put_committed(&repo.path, BUILD_MD, "Builders: run make test.\n");
-    assert_eq!(project_text_within(&repo.path, BUILD_MD).unwrap().unwrap(), b"Builders: run make test.\n");
+    assert_eq!(
+        project_text_within(&repo.path, BUILD_MD).unwrap().unwrap(),
+        b"Builders: run make test.\n"
+    );
     let file = repo.path.join(BUILD_MD);
     fs::remove_file(&file).unwrap();
     let made = std::process::Command::new("mkfifo").arg(&file).status().unwrap();
@@ -785,7 +1008,11 @@ fn test_WB_PROMPT_56_project_text_counts_a_fifo_a_link_and_a_file_over_the_cap_a
     let why = project_text_within(&repo.path, BUILD_MD).unwrap_err();
     assert!(why.contains("differs from HEAD"), "{}", why);
     fs::remove_file(&file).unwrap();
-    fs::write(&file, format!("Builders: run make test.\n{}", "x".repeat(2 * 1024 * 1024))).unwrap();
+    fs::write(
+        &file,
+        format!("Builders: run make test.\n{}", "x".repeat(2 * 1024 * 1024)),
+    )
+    .unwrap();
     let why = project_text_within(&repo.path, BUILD_MD).unwrap_err();
     assert!(why.contains("differs from HEAD"), "{}", why);
 }
@@ -793,9 +1020,17 @@ fn test_WB_PROMPT_56_project_text_counts_a_fifo_a_link_and_a_file_over_the_cap_a
 #[test]
 fn test_WB_PROMPT_71_a_file_over_1_mib_in_head_is_refused_as_too_big_before_it_is_read() {
     let repo = repository(None);
-    put_committed(&repo.path, BUILD_MD, &format!("Builders: {}\n", "x".repeat(2 * 1024 * 1024)));
+    put_committed(
+        &repo.path,
+        BUILD_MD,
+        &format!("Builders: {}\n", "x".repeat(2 * 1024 * 1024)),
+    );
     let why = project_text_within(&repo.path, BUILD_MD).unwrap_err();
-    assert!(why.contains(BUILD_MD) && why.contains("too big") && why.contains("1 MiB"), "{}", why);
+    assert!(
+        why.contains(BUILD_MD) && why.contains("too big") && why.contains("1 MiB"),
+        "{}",
+        why
+    );
     assert!(!why.contains("differs from HEAD"), "{}", why);
 }
 
@@ -815,16 +1050,43 @@ fn assert_config_refused(bench: &Bench, what: &str) {
     let prompt = wb_within(&bench.repo.path, &["prompt", "build", "54"], 10);
     assert_eq!(code(&prompt), Some(1), "{} prompt: {}", what, text(&prompt.stderr));
     assert_eq!(text(&prompt.stdout), "", "{}", what);
-    assert!(text(&prompt.stderr).contains(".watchbill/watchbill.yml"), "{}: the file is not named: {}", what, text(&prompt.stderr));
+    assert!(
+        text(&prompt.stderr).contains(".watchbill/watchbill.yml"),
+        "{}: the file is not named: {}",
+        what,
+        text(&prompt.stderr)
+    );
     // The held check's words, not those of `wb check`, which also refuses such a file but reads it first.
-    assert!(text(&prompt.stderr).contains("differs from HEAD"), "{}: {}", what, text(&prompt.stderr));
+    assert!(
+        text(&prompt.stderr).contains("differs from HEAD"),
+        "{}: {}",
+        what,
+        text(&prompt.stderr)
+    );
     // The binary, under the cap and the time of `wb_within`: `start_with` runs in the test process, with no bound.
     // A runner that is given skips the organisation's file, so the real path of a start reaches the held check on
     // a machine with no such file too.
     let start = wb_within(&bench.repo.path, &["start", "build", "54", "--runner", "any"], 10);
-    assert_eq!(code(&start), Some(1), "{} start: {}{}", what, text(&start.stdout), text(&start.stderr));
-    assert!(text(&start.stderr).contains(".watchbill/watchbill.yml"), "{}: {}", what, text(&start.stderr));
-    assert!(text(&start.stderr).contains("differs from HEAD"), "{}: {}", what, text(&start.stderr));
+    assert_eq!(
+        code(&start),
+        Some(1),
+        "{} start: {}{}",
+        what,
+        text(&start.stdout),
+        text(&start.stderr)
+    );
+    assert!(
+        text(&start.stderr).contains(".watchbill/watchbill.yml"),
+        "{}: {}",
+        what,
+        text(&start.stderr)
+    );
+    assert!(
+        text(&start.stderr).contains("differs from HEAD"),
+        "{}: {}",
+        what,
+        text(&start.stderr)
+    );
     assert_eq!(bench.ran(), "", "{} ran something", what);
 }
 
@@ -832,7 +1094,10 @@ fn assert_config_refused(bench: &Bench, what: &str) {
 fn test_WB_BUILD_100_a_fifo_in_the_place_of_watchbill_yml_is_refused_by_prompt_and_start() {
     let bench = text_bench();
     fs::remove_file(config(&bench.repo.path)).unwrap();
-    let made = std::process::Command::new("mkfifo").arg(config(&bench.repo.path)).status().unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(config(&bench.repo.path))
+        .status()
+        .unwrap();
     assert!(made.success());
     assert_config_refused(&bench, "a FIFO");
 }
@@ -866,7 +1131,11 @@ fn test_WB_BUILD_100_a_file_over_1_mib_in_the_place_of_watchbill_yml_is_refused_
 fn put_thing(bench: &Bench, kind: &str) {
     fs::remove_file(config(&bench.repo.path)).unwrap();
     match kind {
-        "a FIFO" => assert!(std::process::Command::new("mkfifo").arg(config(&bench.repo.path)).status().unwrap().success()),
+        "a FIFO" => assert!(std::process::Command::new("mkfifo")
+            .arg(config(&bench.repo.path))
+            .status()
+            .unwrap()
+            .success()),
         "a folder" => fs::create_dir(config(&bench.repo.path)).unwrap(),
         _ => std::os::unix::fs::symlink("/dev/zero", config(&bench.repo.path)).unwrap(),
     }
@@ -878,13 +1147,36 @@ fn test_WB_BUILD_106_accept_answer_and_revert_refuse_a_thing_in_the_place_of_wat
         let bench = bench();
         put(&bench.repo.path, ".watchbill/issues/54.yml", ISSUE);
         // The work is accepted where the file is: the acceptance is written before the thing is put in place.
-        assert_eq!(code(&wb_within(&bench.repo.path, &["plan", "accept", "--no-commit", "54"], 10)), Some(0));
+        assert_eq!(
+            code(&wb_within(
+                &bench.repo.path,
+                &["plan", "accept", "--no-commit", "54"],
+                10
+            )),
+            Some(0)
+        );
         put_thing(&bench, kind);
-        for words in [&["accept", "--no-commit", "54"][..], &["answer", "54", "--suggested"], &["revert", "54", "review"]] {
+        for words in [
+            &["accept", "--no-commit", "54"][..],
+            &["answer", "54", "--suggested"],
+            &["revert", "54", "review"],
+        ] {
             let run = wb_within(&bench.repo.path, words, 10);
             assert_eq!(code(&run), Some(1), "{} {:?}: {}", kind, words, text(&run.stderr));
-            assert!(text(&run.stderr).contains(".watchbill/watchbill.yml"), "{} {:?}: {}", kind, words, text(&run.stderr));
-            assert!(!text(&run.stderr).contains("is not there"), "{} {:?}: {}", kind, words, text(&run.stderr));
+            assert!(
+                text(&run.stderr).contains(".watchbill/watchbill.yml"),
+                "{} {:?}: {}",
+                kind,
+                words,
+                text(&run.stderr)
+            );
+            assert!(
+                !text(&run.stderr).contains("is not there"),
+                "{} {:?}: {}",
+                kind,
+                words,
+                text(&run.stderr)
+            );
         }
     }
 }
@@ -894,10 +1186,19 @@ fn test_WB_BUILD_106_accept_answer_and_revert_still_end_with_2_where_watchbill_y
     let bench = bench();
     put(&bench.repo.path, ".watchbill/issues/54.yml", ISSUE);
     fs::remove_file(config(&bench.repo.path)).unwrap();
-    for words in [&["plan", "accept", "--no-commit", "54"][..], &["answer", "54", "--suggested"], &["revert", "54", "review"]] {
+    for words in [
+        &["plan", "accept", "--no-commit", "54"][..],
+        &["answer", "54", "--suggested"],
+        &["revert", "54", "review"],
+    ] {
         let run = wb_within(&bench.repo.path, words, 10);
         assert_eq!(code(&run), Some(2), "{:?}: {}", words, text(&run.stderr));
-        assert!(text(&run.stderr).contains("is not there"), "{:?}: {}", words, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("is not there"),
+            "{:?}: {}",
+            words,
+            text(&run.stderr)
+        );
     }
 }
 
@@ -911,8 +1212,20 @@ fn test_WB_BUILD_104_a_watchbill_yml_over_1_mib_in_head_is_refused_as_too_big() 
     // A refusal ends with 1 in every command, `wb status` and `wb view` too (not 2, which is "not set up").
     for words in [&["prompt", "build", "54"][..], &["status"], &["view", "54", "build"]] {
         let run = wb_within(&bench.repo.path, words, 10);
-        assert_eq!(code(&run), Some(1), "{:?}: {}{}", words, text(&run.stdout), text(&run.stderr));
+        assert_eq!(
+            code(&run),
+            Some(1),
+            "{:?}: {}{}",
+            words,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
         let err = text(&run.stderr);
-        assert!(err.contains(".watchbill/watchbill.yml") && err.contains("over 1 MiB in HEAD"), "{:?}: {}", words, err);
+        assert!(
+            err.contains(".watchbill/watchbill.yml") && err.contains("over 1 MiB in HEAD"),
+            "{:?}: {}",
+            words,
+            err
+        );
     }
 }

@@ -71,7 +71,10 @@ fn look(path: &Path) -> Option<Kind> {
 }
 
 fn is_hash(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// The lines of the manifest as `(hash, path)`; a line that is not in the form of `sha256sum` for a
@@ -84,7 +87,9 @@ fn parse(manifest: &str, found: &mut Vec<String>) -> Vec<(String, String)> {
             is_hash(hash)
                 && path.starts_with("revision/")
                 && !path.contains('\\')
-                && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+                && path
+                    .split('/')
+                    .all(|part| !part.is_empty() && part != "." && part != "..")
         });
         match good {
             Some((hash, path)) => lines.push((hash.to_string(), path.to_string())),
@@ -113,7 +118,10 @@ fn about_config(why: &dyn std::fmt::Display) -> String {
 
 fn finish(found: &[String], settings: usize, unpinned: bool, project: &[String], out: &mut dyn Write) -> i32 {
     if found.is_empty() && project.is_empty() {
-        crate::refusal::inform(out, format_args!("The repository is at the revision it is pinned to, and the installed wb is that revision."));
+        crate::refusal::inform(
+            out,
+            format_args!("The repository is at the revision it is pinned to, and the installed wb is that revision."),
+        );
         return 0;
     }
     for line in found.iter().chain(project) {
@@ -122,15 +130,31 @@ fn finish(found: &[String], settings: usize, unpinned: bool, project: &[String],
     let count = found.len() + project.len();
     let plural = if count == 1 { "" } else { "s" };
     if found.is_empty() {
-        let _ = writeln!(out, "{} difference{}. The project's text cannot be used with the revision it is pinned to.", count, plural);
+        let _ = writeln!(
+            out,
+            "{} difference{}. The project's text cannot be used with the revision it is pinned to.",
+            count, plural
+        );
     } else if found.len() == settings && project.is_empty() && unpinned && found.len() == 1 {
         let _ = writeln!(out, "{} difference{}. {} pins no revision.", count, plural, CONFIG_FILE);
     } else if found.len() == settings && project.is_empty() {
-        let _ = writeln!(out, "{} difference{}. {} does not fit the revision it is pinned to.", count, plural, CONFIG_FILE);
+        let _ = writeln!(
+            out,
+            "{} difference{}. {} does not fit the revision it is pinned to.",
+            count, plural, CONFIG_FILE
+        );
     } else if found.len() == settings {
-        let _ = writeln!(out, "{} difference{}. {} and the project's text do not fit the revision it is pinned to.", count, plural, CONFIG_FILE);
+        let _ = writeln!(
+            out,
+            "{} difference{}. {} and the project's text do not fit the revision it is pinned to.",
+            count, plural, CONFIG_FILE
+        );
     } else {
-        let _ = writeln!(out, "{} difference{}. The repository is not at the revision it is pinned to.", count, plural);
+        let _ = writeln!(
+            out,
+            "{} difference{}. The repository is not at the revision it is pinned to.",
+            count, plural
+        );
     }
     // A difference is the answer of the check, on standard output, as the plumbing has it: not a refusal.
     crate::refusal::answer();
@@ -155,13 +179,21 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
         }
         Some(Kind::Folder) => {}
         _ => {
-            let _ = writeln!(err, "wb check: {} is not there. Watchbill is not set up in this repository.", name(CONFIG_FILE));
+            let _ = writeln!(
+                err,
+                "wb check: {} is not there. Watchbill is not set up in this repository.",
+                name(CONFIG_FILE)
+            );
             return 2;
         }
     }
     let config_kind = look(&config);
     if config_kind.is_none() {
-        let _ = writeln!(err, "wb check: {} is not there. Watchbill is not set up in this repository.", name(CONFIG_FILE));
+        let _ = writeln!(
+            err,
+            "wb check: {} is not there. Watchbill is not set up in this repository.",
+            name(CONFIG_FILE)
+        );
         return 2;
     }
 
@@ -177,7 +209,11 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
                 pinned_hash = Some(manifest::hash_bytes(&bytes));
                 listed = parse(&String::from_utf8_lossy(&bytes), &mut found);
             }
-            Err(error) => found.push(format!("changed: {} (it cannot be read: {})", name(MANIFEST_FILE), error)),
+            Err(error) => found.push(format!(
+                "changed: {} (it cannot be read: {})",
+                name(MANIFEST_FILE),
+                error
+            )),
         },
         Some(_) => found.push(format!("changed: {} (it is not a plain file)", name(MANIFEST_FILE))),
     }
@@ -203,26 +239,39 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
             for (hash, path) in &listed {
                 // What is below a link is not looked at: the link is named once.
                 let mut above = String::new();
-                let below_link = path.split('/').rev().skip(1).collect::<Vec<_>>().into_iter().rev().any(|part| {
-                    if !above.is_empty() {
-                        above.push('/');
-                    }
-                    above.push_str(part);
-                    on_disk.get(&above) == Some(&Kind::Link)
-                });
+                let below_link = path
+                    .split('/')
+                    .rev()
+                    .skip(1)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .any(|part| {
+                        if !above.is_empty() {
+                            above.push('/');
+                        }
+                        above.push_str(part);
+                        on_disk.get(&above) == Some(&Kind::Link)
+                    });
                 if below_link {
                     continue;
                 }
                 match on_disk.get(path) {
                     None => found.push(format!("missing: {}", name(path))),
-                    Some(Kind::Folder) => found.push(format!("changed: {} (it is a folder, not a plain file)", name(path))),
-                    Some(Kind::Link) => found.push(format!("changed: {} (it is a link, {})", name(path), "never followed")),
+                    Some(Kind::Folder) => {
+                        found.push(format!("changed: {} (it is a folder, not a plain file)", name(path)))
+                    }
+                    Some(Kind::Link) => {
+                        found.push(format!("changed: {} (it is a link, {})", name(path), "never followed"))
+                    }
                     Some(Kind::Other) => found.push(format!("changed: {} (it is not a plain file)", name(path))),
-                    Some(Kind::File) => match crate::bounded::read_plain(&folder.join(path), crate::bounded::REVISION_CAP) {
-                        Ok(bytes) if manifest::hash_bytes(&bytes) == *hash => {}
-                        Ok(_) => found.push(format!("changed: {}", name(path))),
-                        Err(error) => found.push(format!("changed: {} (it cannot be read: {})", name(path), error)),
-                    },
+                    Some(Kind::File) => {
+                        match crate::bounded::read_plain(&folder.join(path), crate::bounded::REVISION_CAP) {
+                            Ok(bytes) if manifest::hash_bytes(&bytes) == *hash => {}
+                            Ok(_) => found.push(format!("changed: {}", name(path))),
+                            Err(error) => found.push(format!("changed: {} (it cannot be read: {})", name(path), error)),
+                        }
+                    }
                 }
             }
             for (path, kind) in &on_disk {
@@ -234,9 +283,11 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
                         found.push(format!("not of the revision: {} (it is not a plain file)", name(path)))
                     }
                     Kind::Link if !is_listed => found.push(format!("link: {} {}", name(path), LINK)),
-                    Kind::Folder if !is_listed && !listed.iter().any(|(_, listed)| listed.starts_with(&below)) => {
-                        found.push(format!("not of the revision: {}/ (a folder the manifest does not account for)", name(path)))
-                    }
+                    Kind::Folder if !is_listed && !listed.iter().any(|(_, listed)| listed.starts_with(&below)) => found
+                        .push(format!(
+                            "not of the revision: {}/ (a folder the manifest does not account for)",
+                            name(path)
+                        )),
                     _ => {}
                 }
             }
@@ -256,7 +307,10 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
                 let pinned_version = document.text(&[Part::from("watchbill")]);
                 match (&line, &pinned_hash) {
                     (Err(_), _) if !document.has(&[Part::from("revision")]) => {
-                        found.push(format!("{} pins no revision: the line `revision:` is not there", CONFIG_FILE));
+                        found.push(format!(
+                            "{} pins no revision: the line `revision:` is not there",
+                            CONFIG_FILE
+                        ));
                         settings += 1;
                         unpinned = true;
                     }
@@ -315,11 +369,29 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
         }
         let plural = if keys.len() == 1 { "" } else { "s" };
         if keys == [crate::signers::ABSENT] {
-            let _ = writeln!(out, "{} difference. {} is not there. {}.", keys.len(), crate::signers::PATH, crate::signers::add_a_key("accept,start"));
+            let _ = writeln!(
+                out,
+                "{} difference. {} is not there. {}.",
+                keys.len(),
+                crate::signers::PATH,
+                crate::signers::add_a_key("accept,start")
+            );
         } else if keys == [crate::signers::NO_KEY] {
-            let _ = writeln!(out, "{} difference. {} holds no key. {}.", keys.len(), crate::signers::PATH, crate::signers::add_a_key("accept,start"));
+            let _ = writeln!(
+                out,
+                "{} difference. {} holds no key. {}.",
+                keys.len(),
+                crate::signers::PATH,
+                crate::signers::add_a_key("accept,start")
+            );
         } else {
-            let _ = writeln!(out, "{} difference{}. {} does not hold its form: on the default branch, no acceptance would count.", keys.len(), plural, crate::signers::PATH);
+            let _ = writeln!(
+                out,
+                "{} difference{}. {} does not hold its form: on the default branch, no acceptance would count.",
+                keys.len(),
+                plural,
+                crate::signers::PATH
+            );
         }
         crate::refusal::answer();
         return 1;

@@ -37,8 +37,18 @@ questions: []
 const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
 
 /// The options a role needs beside the issue: where the work is, and for the review and the fix a change and a round.
-const REST: [&str; 10] =
-    ["--branch", "issue-54", "--issue_address", "tracker 54", "--change", "34", "--round", "1", "--change_address", "server 34"];
+const REST: [&str; 10] = [
+    "--branch",
+    "issue-54",
+    "--issue_address",
+    "tracker 54",
+    "--change",
+    "34",
+    "--round",
+    "1",
+    "--change_address",
+    "server 34",
+];
 
 /// A repository set up by `wb init --yes`, with a git identity of its own.
 fn set_up() -> Folder {
@@ -58,7 +68,10 @@ fn accepted_with(file: &str) -> Folder {
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     // The file and its acceptance are committed, as no role is handed out without (#97).
-    git(&folder.path, &["add", "--", ".watchbill/issues/54.yml", ".watchbill/issues/54.accepted"]);
+    git(
+        &folder.path,
+        &["add", "--", ".watchbill/issues/54.yml", ".watchbill/issues/54.accepted"],
+    );
     git(&folder.path, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"]);
     folder
 }
@@ -85,7 +98,10 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
             if path.is_dir() {
                 walk(base, &path, found);
             } else {
-                found.push((path.strip_prefix(base).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap()));
+                found.push((
+                    path.strip_prefix(base).unwrap().to_str().unwrap().to_string(),
+                    fs::read(&path).unwrap(),
+                ));
             }
         }
     }
@@ -128,13 +144,21 @@ fn test_WB_PROMPT_26_the_interface_and_the_lists_come_after_the_role_and_before_
     put_committed(&folder.path, ".watchbill/project/all.md", "PROJECT-ALL\n");
     for role in ROLES {
         let said = ok(&prompt(&folder.path, role, &[]));
-        let interface = said.find("fn read(path: &str) -> String").unwrap_or_else(|| panic!("{}: no interface", role));
-        let changes = said.find("src/issue.rs").unwrap_or_else(|| panic!("{}: no changes", role));
+        let interface = said
+            .find("fn read(path: &str) -> String")
+            .unwrap_or_else(|| panic!("{}: no interface", role));
+        let changes = said
+            .find("src/issue.rs")
+            .unwrap_or_else(|| panic!("{}: no changes", role));
         assert!(said.contains("tests/issue.rs"), "{}", role);
         let fixed = said.find(watchbill::prompt::FIXED_LINE).unwrap();
         let project = said.find("PROJECT-ALL").unwrap();
         assert!(interface < changes, "{}", role);
-        assert!(changes < fixed && fixed < project, "{}: the project text comes last", role);
+        assert!(
+            changes < fixed && fixed < project,
+            "{}: the project text comes last",
+            role
+        );
         // The role's own text comes first: it says the issue before the interface is given.
         assert!(said.find("54").unwrap() < interface, "{}", role);
     }
@@ -147,7 +171,13 @@ fn test_WB_PROMPT_26_each_role_is_given_its_own_list_of_what_it_may_read_and_no_
         let said = ok(&prompt(&folder.path, role, &[]));
         for other in ROLES {
             let path = format!("docs/{}-only.md", other);
-            assert_eq!(said.contains(&path), other == role, "{} and the list of {}", role, other);
+            assert_eq!(
+                said.contains(&path),
+                other == role,
+                "{} and the list of {}",
+                role,
+                other
+            );
         }
     }
 }
@@ -174,7 +204,11 @@ fn test_WB_PROMPT_41_an_option_for_the_requirements_wins_and_the_stamp_says_so()
     assert!(!said.contains("The tool reads the file."));
     // The interface and the lists are still handed out.
     assert!(said.contains("fn read(path: &str) -> String"));
-    let stamp = ok(&prompt(&folder.path, "build", &["--requirements", "ONLY-THIS", "--stamp"]));
+    let stamp = ok(&prompt(
+        &folder.path,
+        "build",
+        &["--requirements", "ONLY-THIS", "--stamp"],
+    ));
     assert!(stamp.contains("\nrequirements: given\n"), "{}", stamp);
     let plain = ok(&prompt(&folder.path, "build", &["--stamp"]));
     assert!(!plain.contains("requirements:"), "{}", plain);
@@ -201,7 +235,11 @@ fn test_WB_PROMPT_27_a_file_that_is_not_accepted_hands_out_nothing_and_ends_with
 #[test]
 fn test_WB_PROMPT_27_a_file_changed_after_its_acceptance_hands_out_nothing_and_ends_with_1() {
     let folder = accepted_with(GOOD);
-    put(&folder.path, ".watchbill/issues/54.yml", &GOOD.replace("reads the file", "reads a file"));
+    put(
+        &folder.path,
+        ".watchbill/issues/54.yml",
+        &GOOD.replace("reads the file", "reads a file"),
+    );
     for role in ROLES {
         let run = prompt(&folder.path, role, &[]);
         assert_eq!(code(&run), Some(1), "{}", role);
@@ -216,7 +254,10 @@ fn test_WB_PROMPT_27_a_file_with_a_fault_of_form_and_a_hand_written_acceptance_i
     let folder = set_up();
     let broken = GOOD.replace("interface:", "intreface:");
     put(&folder.path, ".watchbill/issues/54.yml", &broken);
-    let body = format!("sha256: {}\nby: x <y>\ntime: 2026-11-18T10:00:00Z\n", hash_bytes(broken.as_bytes()));
+    let body = format!(
+        "sha256: {}\nby: x <y>\ntime: 2026-11-18T10:00:00Z\n",
+        hash_bytes(broken.as_bytes())
+    );
     put(&folder.path, ".watchbill/issues/54.accepted", &body);
     // Since #323 an acceptance counts only by its signed tag: the hand-written one is signed, so the form is reached.
     sign_acceptance(&folder.path, "54");
@@ -229,7 +270,10 @@ fn test_WB_PROMPT_27_a_file_with_a_fault_of_form_and_a_hand_written_acceptance_i
 #[test]
 fn test_WB_PROMPT_40_a_path_with_a_control_character_or_a_line_or_bidi_mark_is_refused_by_name() {
     for path in ["\\e[31m/abs", "a\\u2028b", "a\\u2029b", "a\\u202Eb"] {
-        let file = GOOD.replace("changes: [src/issue.rs, tests/issue.rs]", &format!("changes: [\"{}\"]", path));
+        let file = GOOD.replace(
+            "changes: [src/issue.rs, tests/issue.rs]",
+            &format!("changes: [\"{}\"]", path),
+        );
         let folder = accepted_with(&file);
         let run = prompt(&folder.path, "build", &[]);
         assert_eq!(code(&run), Some(1), "{}: {}", path, text(&run.stderr));
@@ -257,7 +301,11 @@ fn test_WB_TASK_17_with_no_file_the_prompt_is_handed_out_and_a_file_of_another_i
     args.extend(REST);
     let said = ok(&wb(&other.path, &args, ""));
     assert!(said.contains("the numbered requirements of issue 55"), "{}", said);
-    assert!(!said.contains("fn read(path: &str) -> String") && !said.contains("54.1"), "{}", said);
+    assert!(
+        !said.contains("fn read(path: &str) -> String") && !said.contains("54.1"),
+        "{}",
+        said
+    );
 }
 
 #[test]
@@ -276,7 +324,11 @@ fn test_WB_PROMPT_42_the_fix_is_given_the_interface_and_the_lists_and_no_require
     let folder = accepted_with(GOOD);
     let said = ok(&prompt(&folder.path, "fix", &[]));
     assert!(said.contains("fn read(path: &str) -> String"), "{}", said);
-    assert!(said.contains("src/issue.rs") && said.contains("docs/fix-only.md"), "{}", said);
+    assert!(
+        said.contains("src/issue.rs") && said.contains("docs/fix-only.md"),
+        "{}",
+        said
+    );
     assert!(!said.contains("The tool reads the file."), "{}", said);
 }
 
@@ -299,18 +351,39 @@ fn refused_at(from: &str, to: &str, field: &str) {
 
 #[test]
 fn test_WB_PROMPT_43_a_control_or_bidi_character_in_any_value_that_reaches_a_prompt_is_refused_by_name() {
-    for bad in ["\\e[31m", "\\u2028", "\\u2029", "\\u202A", "\\u202D", "\\u202E", "\\u2066", "\\u2069", "\\r"] {
-        refused_at("interface: |\n  fn read(path: &str) -> String\n", &format!("interface: \"fn x(){}\"\n", bad), "interface");
-        refused_at("text: The tool reads the file.", &format!("text: \"reads{}\"", bad), "requirements");
+    for bad in [
+        "\\e[31m", "\\u2028", "\\u2029", "\\u202A", "\\u202D", "\\u202E", "\\u2066", "\\u2069", "\\r",
+    ] {
+        refused_at(
+            "interface: |\n  fn read(path: &str) -> String\n",
+            &format!("interface: \"fn x(){}\"\n", bad),
+            "interface",
+        );
+        refused_at(
+            "text: The tool reads the file.",
+            &format!("text: \"reads{}\"", bad),
+            "requirements",
+        );
         refused_at("id: '54.1'", &format!("id: \"54.{}1\"", bad), "requirements");
-        refused_at("tester: [docs/tester-only.md]", &format!("tester: [\"a{}b\"]", bad), "reads.tester");
+        refused_at(
+            "tester: [docs/tester-only.md]",
+            &format!("tester: [\"a{}b\"]", bad),
+            "reads.tester",
+        );
     }
 }
 
 #[test]
 fn test_WB_PROMPT_43_a_line_break_in_a_requirement_is_refused_and_one_in_the_interface_is_not() {
-    refused_at("text: The tool reads the file.", "text: \"reads\\nthe file\"", "requirements");
-    let folder = accepted_with(&GOOD.replace("interface: |\n  fn read(path: &str) -> String\n", "interface: \"fn a()\\tb\\nfn c()\\n\"\n"));
+    refused_at(
+        "text: The tool reads the file.",
+        "text: \"reads\\nthe file\"",
+        "requirements",
+    );
+    let folder = accepted_with(&GOOD.replace(
+        "interface: |\n  fn read(path: &str) -> String\n",
+        "interface: \"fn a()\\tb\\nfn c()\\n\"\n",
+    ));
     let said = ok(&prompt(&folder.path, "build", &[]));
     assert!(said.contains("fn a()\tb\nfn c()"), "{}", said);
 }

@@ -84,7 +84,10 @@ fn says_merge(entry: &str) -> bool {
     // Each character of the entry in lower case, beside the character it comes from. A character
     // before `merg` is a letter only when both are: a capital that an older Unicode does not know
     // stays itself in the Python of Enterprise Linux 9, and is no letter there.
-    let lower: Vec<(char, char)> = entry.chars().flat_map(|c| c.to_lowercase().map(move |l| (l, c))).collect();
+    let lower: Vec<(char, char)> = entry
+        .chars()
+        .flat_map(|c| c.to_lowercase().map(move |l| (l, c)))
+        .collect();
     let merg = ['m', 'e', 'r', 'g'];
     (0..lower.len()).any(|at| {
         lower[at..].len() >= merg.len()
@@ -99,10 +102,15 @@ fn role(doc: &Document, name: &str) -> Result<Role, YamlError> {
     doc.only(&place, &known)?;
     doc.need(&place, &ROLE_FIELDS)?;
     let prompt = doc.text(&with(&place, "prompt"))?;
-    if prompt != "none" && (!prompt.ends_with(".md") || prompt.starts_with('/') || prompt.split('/').any(|part| part == "..")) {
+    if prompt != "none"
+        && (!prompt.ends_with(".md") || prompt.starts_with('/') || prompt.split('/').any(|part| part == ".."))
+    {
         return Err(doc.fail(
             &with(&place, "prompt"),
-            &format!("`none` or a file below the revision folder, such as roles/{}.md, is expected", name),
+            &format!(
+                "`none` or a file below the revision folder, such as roles/{}.md, is expected",
+                name
+            ),
             false,
         ));
     }
@@ -120,7 +128,10 @@ fn role(doc: &Document, name: &str) -> Result<Role, YamlError> {
     if row.quiet_minutes > row.max_minutes {
         return Err(doc.fail(
             &with(&place, "quiet_minutes"),
-            &format!("the quiet of {} minutes is longer than the {} minutes of `max_minutes`, which end the session first", row.quiet_minutes, row.max_minutes),
+            &format!(
+                "the quiet of {} minutes is longer than the {} minutes of `max_minutes`, which end the session first",
+                row.quiet_minutes, row.max_minutes
+            ),
             false,
         ));
     }
@@ -128,7 +139,10 @@ fn role(doc: &Document, name: &str) -> Result<Role, YamlError> {
         if says_merge(entry) {
             return Err(doc.fail(
                 &with(&with(&place, "may"), index),
-                &format!("{} may not merge: no agent does, and a person is the one who merges", name),
+                &format!(
+                    "{} may not merge: no agent does, and a person is the one who merges",
+                    name
+                ),
                 false,
             ));
         }
@@ -144,7 +158,12 @@ fn role(doc: &Document, name: &str) -> Result<Role, YamlError> {
         if !ROLES.contains(&other.as_str()) {
             return Err(doc.fail(
                 &here,
-                &format!("{} may not also hold `{}`, which is not one of the roles: {}", name, other, ROLES.join(", ")),
+                &format!(
+                    "{} may not also hold `{}`, which is not one of the roles: {}",
+                    name,
+                    other,
+                    ROLES.join(", ")
+                ),
                 false,
             ));
         }
@@ -177,7 +196,11 @@ fn read_rules(path: &Path) -> Result<Rules, YamlError> {
     let rounds = doc.whole(&at(&["review_rounds"]), Some(1))?;
     let asks = doc.whole(&at(&["last_message_asks"]), Some(1))?;
     let person = doc.texts(&at(&["always_to_a_person"]), false)?;
-    if person.iter().enumerate().any(|(index, name)| person[..index].contains(name)) {
+    if person
+        .iter()
+        .enumerate()
+        .any(|(index, name)| person[..index].contains(name))
+    {
         return Err(doc.fail(&at(&["always_to_a_person"]), "a name is written twice", false));
     }
     if !person.iter().any(|name| name == "merge") {
@@ -211,7 +234,10 @@ fn read_rules(path: &Path) -> Result<Rules, YamlError> {
             if !roles[other].may_not_also_hold.iter().any(|back| back == name) {
                 return Err(doc.fail(
                     &at(&["roles", name, "may_not_also_hold"]),
-                    &format!("{} may not also hold {}, but {} does not say the same of {}", name, other, other, name),
+                    &format!(
+                        "{} may not also hold {}, but {} does not say the same of {}",
+                        name, other, other, name
+                    ),
                     false,
                 ));
             }
@@ -228,7 +254,11 @@ fn read_rules(path: &Path) -> Result<Rules, YamlError> {
         }
     }
     // An added requirement goes to roles that a session can hold, each once.
-    let with_prompt: Vec<&str> = ROLES.iter().copied().filter(|name| roles[*name].prompt != "none").collect();
+    let with_prompt: Vec<&str> = ROLES
+        .iter()
+        .copied()
+        .filter(|name| roles[*name].prompt != "none")
+        .collect();
     for (index, name) in added.iter().enumerate() {
         let here = with(&at(&["added_requirement_goes_to"]), index);
         if added[..index].contains(name) {
@@ -237,7 +267,11 @@ fn read_rules(path: &Path) -> Result<Rules, YamlError> {
         if !with_prompt.contains(&name.as_str()) {
             return Err(doc.fail(
                 &here,
-                &format!("`{}` is not a role with a prompt; those are: {}", name, with_prompt.join(", ")),
+                &format!(
+                    "`{}` is not a role with a prompt; those are: {}",
+                    name,
+                    with_prompt.join(", ")
+                ),
                 false,
             ));
         }
@@ -307,12 +341,20 @@ fn read_models(path: &Path, roles: &BTreeMap<String, Role>) -> Result<Models, Ya
             ));
         }
         if !with_prompt.contains(&name.as_str()) {
-            return Err(doc.fail(&at(&["models", name]), &format!("{} has no prompt, so it has no row here", name), false));
+            return Err(doc.fail(
+                &at(&["models", name]),
+                &format!("{} has no prompt, so it has no row here", name),
+                false,
+            ));
         }
     }
     for name in &with_prompt {
         if !given.iter().any(|row| row == name) {
-            return Err(doc.fail(&at(&["models"]), &format!("{} has a prompt but no row here", name), false));
+            return Err(doc.fail(
+                &at(&["models"]),
+                &format!("{} has a prompt but no row here", name),
+                false,
+            ));
         }
     }
     let mut models = BTreeMap::new();

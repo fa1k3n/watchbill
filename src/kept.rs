@@ -25,7 +25,8 @@ fn small(path: &Path) -> Option<String> {
 
 /// The value of the line `<name>: <value>` of a text, the first one.
 fn value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
-    text.lines().find_map(|line| line.strip_prefix(name).and_then(|rest| rest.strip_prefix(": ")))
+    text.lines()
+        .find_map(|line| line.strip_prefix(name).and_then(|rest| rest.strip_prefix(": ")))
 }
 
 /// The start time of a process, in clock ticks since the machine started, as `/proc/<pid>/stat` has it (field 22).
@@ -43,17 +44,24 @@ fn is_wb(pid: u32, started: Option<u64>) -> bool {
         return false;
     }
     let name = match fs::read_link(format!("/proc/{}/exe", pid)) {
-        Ok(path) => path.file_name().map(|name| name.to_string_lossy().trim_end_matches(" (deleted)").to_string()),
-        Err(_) => fs::read_to_string(format!("/proc/{}/comm", pid)).ok().map(|name| name.trim().to_string()),
+        Ok(path) => path
+            .file_name()
+            .map(|name| name.to_string_lossy().trim_end_matches(" (deleted)").to_string()),
+        Err(_) => fs::read_to_string(format!("/proc/{}/comm", pid))
+            .ok()
+            .map(|name| name.trim().to_string()),
     };
-    name.as_deref() == Some("wb") && started.map_or(true, |ticks| start_time(pid) == Some(ticks))
+    name.as_deref() == Some("wb") && started.is_none_or(|ticks| start_time(pid) == Some(ticks))
 }
 
 /// What a start wrote in `folder`, the file naming its view: the view's folder, the commit it was made with, the
 /// commit of the checkout it was made from, the branch, and the issue.
 pub fn folder_text(view: &View, issue: Option<&str>) -> Option<String> {
     let folder = view.folder.to_str()?;
-    Some(format!("folder: {}\nbase: {}\nhead: {}\nbranch: {}\nissue: {}\n", folder, view.base, view.head, view.branch, issue?))
+    Some(format!(
+        "folder: {}\nbase: {}\nhead: {}\nbranch: {}\nissue: {}\n",
+        folder, view.base, view.head, view.branch, issue?
+    ))
 }
 
 /// The folder of the lines of one start, as it is read.
@@ -81,7 +89,11 @@ impl Session {
             return place.issue == issue;
         }
         self.rest == issue
-            || self.rest.strip_prefix(issue).and_then(|more| more.strip_prefix('-')).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            || self
+                .rest
+                .strip_prefix(issue)
+                .and_then(|more| more.strip_prefix('-'))
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
     }
 
     fn round(&self) -> String {
@@ -95,7 +107,9 @@ impl Session {
         if outcome.lines().next() != Some("outcome: running") {
             return None;
         }
-        let Some(pid) = value(&outcome, "pid").and_then(|pid| pid.parse::<u32>().ok()) else { return Some(false) };
+        let Some(pid) = value(&outcome, "pid").and_then(|pid| pid.parse::<u32>().ok()) else {
+            return Some(false);
+        };
         let started = value(&outcome, "started").and_then(|ticks| ticks.parse::<u64>().ok());
         Some(is_wb(pid, started))
     }
@@ -114,17 +128,31 @@ fn views_of(state: &Path) -> PathBuf {
 fn held_folder(state: &Path, folder: &str) -> Option<PathBuf> {
     let path = PathBuf::from(folder);
     let views = views_of(state);
-    let plain = path.parent() == Some(views.as_path()) && path.file_name().is_some_and(|name| name != "." && name != "..");
+    let plain =
+        path.parent() == Some(views.as_path()) && path.file_name().is_some_and(|name| name != "." && name != "..");
     (plain && fs::symlink_metadata(&path).ok()?.is_dir()).then_some(path)
 }
 
 fn place_of(state: &Path, text: &str) -> Option<Place> {
     let folder = held_folder(state, value(text, "folder")?)?;
-    let (base, head, branch, issue) = (value(text, "base")?, value(text, "head")?, value(text, "branch")?, value(text, "issue")?);
+    let (base, head, branch, issue) = (
+        value(text, "base")?,
+        value(text, "head")?,
+        value(text, "branch")?,
+        value(text, "issue")?,
+    );
     if !view::is_object(base) || !view::is_object(head) || !branch.starts_with("refs/heads/") {
         return None;
     }
-    Some(Place { view: View { folder, base: base.to_string(), head: head.to_string(), branch: branch.to_string() }, issue: issue.to_string() })
+    Some(Place {
+        view: View {
+            folder,
+            base: base.to_string(),
+            head: head.to_string(),
+            branch: branch.to_string(),
+        },
+        issue: issue.to_string(),
+    })
 }
 
 /// The folders of the lines of the starts below the state folder, newest first, of `issue` where one is given.
@@ -134,25 +162,44 @@ fn sessions(state: &Path, issue: Option<&str>) -> Vec<Session> {
         Ok(found) if found.is_dir() => {}
         _ => return Vec::new(),
     }
-    let Ok(entries) = fs::read_dir(&below) else { return Vec::new() };
-    let mut names: Vec<String> = entries.filter_map(|entry| entry.ok()).filter_map(|entry| entry.file_name().into_string().ok()).take(MOST_FOLDERS).collect();
+    let Ok(entries) = fs::read_dir(&below) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .take(MOST_FOLDERS)
+        .collect();
     names.sort();
     names.reverse();
     let mut found = Vec::new();
     for name in names {
         // `<time>-<role>-<issue>`: the time is written `2026-11-22T100000Z`, so it ends at the first `Z-`.
-        let Some((_time, after)) = name.split_once("Z-") else { continue };
-        let Some((role, rest)) = after.split_once('-') else { continue };
+        let Some((_time, after)) = name.split_once("Z-") else {
+            continue;
+        };
+        let Some((role, rest)) = after.split_once('-') else {
+            continue;
+        };
         let folder = below.join(&name);
         if !fs::symlink_metadata(&folder).is_ok_and(|found| found.is_dir()) {
             continue;
         }
         let stamp = small(&folder.join("stamp")).unwrap_or_default();
         let first = stamp.lines().next().unwrap_or_default();
-        let round = first.strip_prefix(&format!("[stamp] {} round ", role)).filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).map(str::to_string);
+        let round = first
+            .strip_prefix(&format!("[stamp] {} round ", role))
+            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            .map(str::to_string);
         let place = small(&folder.join("folder")).and_then(|text| place_of(state, &text));
-        let session = Session { folder, role: role.to_string(), round, rest: rest.to_string(), place };
-        if issue.map_or(true, |issue| session.is_for(issue)) {
+        let session = Session {
+            folder,
+            role: role.to_string(),
+            round,
+            rest: rest.to_string(),
+            place,
+        };
+        if issue.is_none_or(|issue| session.is_for(issue)) {
             found.push(session);
         }
     }
@@ -192,8 +239,14 @@ fn section(back: &str) -> String {
 /// The commits of the view that the take-backs of a start put on the branch (#277): the first word of each line `took:`
 /// of its file `back`, where it is the name of an object.
 pub fn taken_of(folder: &Path) -> Vec<String> {
-    let Some(back) = small(&folder.join("back")) else { return Vec::new() };
-    back.lines().filter_map(|line| line.strip_prefix("took: ")?.split(' ').next()).filter(|commit| view::is_object(commit)).map(str::to_string).collect()
+    let Some(back) = small(&folder.join("back")) else {
+        return Vec::new();
+    };
+    back.lines()
+        .filter_map(|line| line.strip_prefix("took: ")?.split(' ').next())
+        .filter(|commit| view::is_object(commit))
+        .map(str::to_string)
+        .collect()
 }
 
 /// The view that `session` kept, where it kept one with work in it.
@@ -204,7 +257,16 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
     if session.running() == Some(true) {
         return None;
     }
-    let made = |folder: PathBuf, commits, uncommitted, unread| Kept { role: session.role.clone(), round: session.round(), folder, commits, fulls: Vec::new(), more: 0, uncommitted, unread };
+    let made = |folder: PathBuf, commits, uncommitted, unread| Kept {
+        role: session.role.clone(),
+        round: session.round(),
+        folder,
+        commits,
+        fulls: Vec::new(),
+        more: 0,
+        uncommitted,
+        unread,
+    };
     let back = small(&session.folder.join("back"));
     // A take-back appends its lines after a line `take-back` (#223): only they say what is left.
     let back = back.as_deref().map(section);
@@ -216,7 +278,10 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
         let mut fulls: Vec<String> = Vec::new();
         let mut uncommitted = Vec::new();
         for line in back.lines() {
-            if let Some(rest) = line.strip_prefix("refused: ").or_else(|| line.strip_prefix("not taken: ")) {
+            if let Some(rest) = line
+                .strip_prefix("refused: ")
+                .or_else(|| line.strip_prefix("not taken: "))
+            {
                 let (commit, subject) = rest.split_once(' ').unwrap_or((rest, ""));
                 commits.push((view::short(commit).to_string(), subject.to_string()));
                 fulls.push(commit.to_string());
@@ -254,25 +319,56 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
                 }
             }
         }
-        return (!commits.is_empty() || !uncommitted.is_empty()).then(|| Kept { more, fulls, ..made(folder, commits, uncommitted, unread) });
+        return (!commits.is_empty() || !uncommitted.is_empty()).then(|| Kept {
+            more,
+            fulls,
+            ..made(folder, commits, uncommitted, unread)
+        });
     }
     // No `back`, or one that failed: the view is read, as the file `folder` names it.
-    let folder_of_back = back.and_then(|back| back.lines().last()?.strip_prefix("view: kept ")).and_then(|folder| held_folder(state, folder));
+    let folder_of_back = back
+        .and_then(|back| back.lines().last()?.strip_prefix("view: kept "))
+        .and_then(|folder| held_folder(state, folder));
     let not_looked_at = |folder: PathBuf| made(folder, Vec::new(), Vec::new(), Some("not looked at".to_string()));
     if !look {
-        return session.place.as_ref().map(|place| place.view.folder.clone()).or(folder_of_back).map(not_looked_at);
+        return session
+            .place
+            .as_ref()
+            .map(|place| place.view.folder.clone())
+            .or(folder_of_back)
+            .map(not_looked_at);
     }
     let Some(place) = &session.place else {
-        return folder_of_back.map(|folder| made(folder, Vec::new(), Vec::new(), Some("it was not read: its session left no file `folder`".to_string())));
+        return folder_of_back.map(|folder| {
+            made(
+                folder,
+                Vec::new(),
+                Vec::new(),
+                Some("it was not read: its session left no file `folder`".to_string()),
+            )
+        });
     };
     match view::work_left(root, &place.view, &taken_of(&session.folder)) {
         Ok(left) => {
             let fulls: Vec<String> = left.commits.iter().map(|(commit, _)| commit.clone()).collect();
-            let commits: Vec<(String, String)> = left.commits.into_iter().map(|(commit, subject)| (view::short(&commit).to_string(), subject)).collect();
+            let commits: Vec<(String, String)> = left
+                .commits
+                .into_iter()
+                .map(|(commit, subject)| (view::short(&commit).to_string(), subject))
+                .collect();
             let uncommitted: Vec<String> = left.uncommitted.iter().map(|path| crate::issue::shown(path)).collect();
-            (!commits.is_empty() || !uncommitted.is_empty()).then(|| Kept { more: left.more, fulls, ..made(place.view.folder.clone(), commits, uncommitted, None) })
+            (!commits.is_empty() || !uncommitted.is_empty()).then(|| Kept {
+                more: left.more,
+                fulls,
+                ..made(place.view.folder.clone(), commits, uncommitted, None)
+            })
         }
-        Err(why) => Some(made(place.view.folder.clone(), Vec::new(), Vec::new(), Some(crate::issue::shown(&why)))),
+        Err(why) => Some(made(
+            place.view.folder.clone(),
+            Vec::new(),
+            Vec::new(),
+            Some(crate::issue::shown(&why)),
+        )),
     }
 }
 
@@ -298,13 +394,25 @@ pub fn find(state: &Path, role: &str, issue: &str) -> Result<ToTake, String> {
             runs = true;
             continue;
         }
-        return Ok(ToTake { session: session.folder.clone(), role: session.role.clone(), round: session.round(), view: place.view.clone() });
+        return Ok(ToTake {
+            session: session.folder.clone(),
+            role: session.role.clone(),
+            round: session.round(),
+            view: place.view.clone(),
+        });
     }
     let issue = crate::issue::shown(issue);
     if runs {
-        return Err(format!("the session of the {} for issue {} still runs, and its view is not taken back while it does", role, issue));
+        return Err(format!(
+            "the session of the {} for issue {} still runs, and its view is not taken back while it does",
+            role, issue
+        ));
     }
-    Err(format!("no kept view of the {} for issue {}", crate::issue::shown(role), issue))
+    Err(format!(
+        "no kept view of the {} for issue {}",
+        crate::issue::shown(role),
+        issue
+    ))
 }
 
 /// The views of `issue` kept with work not taken back, from any role, oldest first, each once.
@@ -368,14 +476,21 @@ const MOST_SAID: usize = 20;
 /// The lines of `back` as words: why the view was kept.
 fn why_of(session: &Session, back: Option<&str>, work: bool) -> String {
     let Some(back) = back else {
-        return if session.cut_off() { "its session was cut off".to_string() } else { "its session left no `back`".to_string() };
+        return if session.cut_off() {
+            "its session was cut off".to_string()
+        } else {
+            "its session left no `back`".to_string()
+        };
     };
     let mut parts: Vec<String> = Vec::new();
     for line in back.lines() {
         if let Some(why) = line.strip_prefix("failed: ") {
             parts.push(format!("a take-back failed: {}", why));
         } else if let Some(rest) = line.strip_prefix("refused: ") {
-            parts.push(format!("a commit was refused: {}", rest.split_once(' ').map_or(rest, |(_, why)| why)));
+            parts.push(format!(
+                "a commit was refused: {}",
+                rest.split_once(' ').map_or(rest, |(_, why)| why)
+            ));
         }
     }
     if back.lines().any(|line| line.starts_with("not taken: ")) {
@@ -385,7 +500,11 @@ fn why_of(session: &Session, back: Option<&str>, work: bool) -> String {
         parts.push("paths were left uncommitted".to_string());
     }
     if parts.is_empty() {
-        parts.push(if work { "work was left in it".to_string() } else { "nothing is left in it".to_string() });
+        parts.push(if work {
+            "work was left in it".to_string()
+        } else {
+            "nothing is left in it".to_string()
+        });
     }
     crate::issue::shown(&parts.join("; "))
 }
@@ -393,13 +512,34 @@ fn why_of(session: &Session, back: Option<&str>, work: bool) -> String {
 /// What is left in a view that `kept_of` found nothing in, read as it stands: a path written in it after its session
 /// ended is left in it, which the lines of `back` do not say. Where it cannot be read, it is `unread`.
 fn read_again(root: &str, session: &Session, place: &Place) -> Option<Kept> {
-    let made = |commits, more, uncommitted, unread| Kept { role: session.role.clone(), round: session.round(), folder: place.view.folder.clone(), commits, fulls: Vec::new(), more, uncommitted, unread };
+    let made = |commits, more, uncommitted, unread| Kept {
+        role: session.role.clone(),
+        round: session.round(),
+        folder: place.view.folder.clone(),
+        commits,
+        fulls: Vec::new(),
+        more,
+        uncommitted,
+        unread,
+    };
     match view::work_left(root, &place.view, &taken_of(&session.folder)) {
         Ok(left) if left.commits.is_empty() && left.uncommitted.is_empty() => None,
         Ok(left) => {
             let fulls: Vec<String> = left.commits.iter().map(|(commit, _)| commit.clone()).collect();
-            let commits = left.commits.into_iter().map(|(commit, subject)| (view::short(&commit).to_string(), subject)).collect();
-            Some(Kept { fulls, ..made(commits, left.more, left.uncommitted.iter().map(|path| crate::issue::shown(path)).collect(), None) })
+            let commits = left
+                .commits
+                .into_iter()
+                .map(|(commit, subject)| (view::short(&commit).to_string(), subject))
+                .collect();
+            Some(Kept {
+                fulls,
+                ..made(
+                    commits,
+                    left.more,
+                    left.uncommitted.iter().map(|path| crate::issue::shown(path)).collect(),
+                    None,
+                )
+            })
         }
         Err(why) => Some(made(Vec::new(), 0, Vec::new(), Some(crate::issue::shown(&why)))),
     }
@@ -412,7 +552,11 @@ pub fn entries(root: &str, state: &Path) -> Vec<Entry> {
     let mut found: Vec<Entry> = Vec::new();
     for session in sessions(state, None) {
         let running = session.running() == Some(true);
-        let kept = if running { None } else { kept_of(root, state, &session, true) };
+        let kept = if running {
+            None
+        } else {
+            kept_of(root, state, &session, true)
+        };
         // A view that `kept_of` finds nothing in is read once more as it stands: a path written in it after its
         // session ended is left in it, which the lines of `back` do not say.
         let kept = match (kept, &session.place) {
@@ -433,12 +577,22 @@ pub fn entries(root: &str, state: &Path) -> Vec<Entry> {
             }
         }
         let outcome = small(&session.folder.join("outcome"));
-        let ended = outcome.as_deref().is_some_and(|outcome| outcome.lines().next().is_some_and(|first| first != "outcome: running"));
+        let ended = outcome
+            .as_deref()
+            .is_some_and(|outcome| outcome.lines().next().is_some_and(|first| first != "outcome: running"));
         let back = small(&session.folder.join("back"));
         let back = back.as_deref().map(section);
-        let read = !running && session.place.is_some() && kept.as_ref().map_or(true, |kept| kept.unread.is_none());
-        let why = if running { "its session runs".to_string() } else { why_of(&session, back.as_deref(), kept.is_some()) };
-        let issue = session.place.as_ref().map(|place| place.issue.clone()).unwrap_or_else(|| session.rest.clone());
+        let read = !running && session.place.is_some() && kept.as_ref().is_none_or(|kept| kept.unread.is_none());
+        let why = if running {
+            "its session runs".to_string()
+        } else {
+            why_of(&session, back.as_deref(), kept.is_some())
+        };
+        let issue = session
+            .place
+            .as_ref()
+            .map(|place| place.issue.clone())
+            .unwrap_or_else(|| session.rest.clone());
         found.push(Entry {
             folder,
             role: session.role.clone(),
@@ -455,7 +609,10 @@ pub fn entries(root: &str, state: &Path) -> Vec<Entry> {
     }
     found.reverse();
     let mut done: Vec<(String, bool)> = Vec::new();
-    for entry in found.iter_mut().filter(|entry| entry.read && entry.ended && !entry.runs && !entry.cut_off) {
+    for entry in found
+        .iter_mut()
+        .filter(|entry| entry.read && entry.ended && !entry.runs && !entry.cut_off)
+    {
         let Some(kept) = &entry.work else { continue };
         if kept.commits.is_empty() || kept.more > 0 || !kept.uncommitted.is_empty() || kept.unread.is_some() {
             continue;
@@ -468,7 +625,9 @@ pub fn entries(root: &str, state: &Path) -> Vec<Entry> {
                 closed
             }
         };
-        entry.merged = closed && kept.fulls.len() == kept.commits.len() && kept.fulls.iter().all(|commit| crate::status::in_default(root, commit));
+        entry.merged = closed
+            && kept.fulls.len() == kept.commits.len()
+            && kept.fulls.iter().all(|commit| crate::status::in_default(root, commit));
     }
     found
 }
@@ -486,7 +645,11 @@ pub fn not_removable_named(entry: &Entry) -> Option<String> {
         return Some("its session still runs, and its view is the session's own".to_string());
     }
     if !entry.read {
-        let why = entry.work.as_ref().and_then(|kept| kept.unread.clone()).unwrap_or_else(|| "its session left no file `folder`".to_string());
+        let why = entry
+            .work
+            .as_ref()
+            .and_then(|kept| kept.unread.clone())
+            .unwrap_or_else(|| "its session left no file `folder`".to_string());
         return Some(format!("it was not read, and what it holds is not known: {}", why));
     }
     None
@@ -518,7 +681,13 @@ impl Entry {
     /// many commits are not taken and how many paths are uncommitted, or `not read`. The words are fixed, so that a
     /// script can read them.
     pub fn line(&self) -> String {
-        let head = format!("{} {} round {} issue {}", crate::issue::shown(&self.folder.display().to_string()), crate::issue::shown(&self.role), self.round, self.issue);
+        let head = format!(
+            "{} {} round {} issue {}",
+            crate::issue::shown(&self.folder.display().to_string()),
+            crate::issue::shown(&self.role),
+            self.round,
+            self.issue
+        );
         let (commits, paths) = match &self.work {
             Some(kept) if kept.unread.is_some() => return format!("{} not read", head),
             Some(kept) => (kept.commits.len() + kept.more, kept.uncommitted.len()),
@@ -593,19 +762,30 @@ impl Starts {
     pub fn empty_rounds(&self, issue: &str) -> Vec<(String, u64)> {
         let mut rounds: Vec<(String, u64, bool)> = Vec::new();
         for session in self.0.iter().filter(|session| session.is_for(issue)) {
-            let Some(number) = session.round.as_deref().and_then(|round| round.parse::<u64>().ok()) else { continue };
+            let Some(number) = session.round.as_deref().and_then(|round| round.parse::<u64>().ok()) else {
+                continue;
+            };
             if !COMMIT_ROLES.contains(&session.role.as_str()) {
                 continue;
             }
             // Only a start that ended and left a `back` without a commit taken speaks for its round.
-            let empty = session.running().is_none() && small(&session.folder.join("back")).is_some_and(|back| !back.lines().any(|line| line.starts_with("taken: ")));
-            match rounds.iter_mut().find(|(role, round, _)| *role == session.role && *round == number) {
+            let empty = session.running().is_none()
+                && small(&session.folder.join("back"))
+                    .is_some_and(|back| !back.lines().any(|line| line.starts_with("taken: ")));
+            match rounds
+                .iter_mut()
+                .find(|(role, round, _)| *role == session.role && *round == number)
+            {
                 Some(found) => found.2 &= empty,
                 None => rounds.push((session.role.clone(), number, empty)),
             }
         }
         rounds.reverse();
-        rounds.into_iter().filter(|round| round.2).map(|(role, number, _)| (role, number)).collect()
+        rounds
+            .into_iter()
+            .filter(|round| round.2)
+            .map(|(role, number, _)| (role, number))
+            .collect()
     }
 }
 
@@ -632,13 +812,20 @@ const MOST_OUTCOME: usize = 20;
 /// another stamp says nothing of this one, and where two hold the same text, none is taken for it.
 pub fn ended(state: Option<&Path>, text: &str) -> Ended {
     let Some(state) = state else { return Ended::Unknown };
-    let mut found = sessions(state, None).into_iter().filter(|session| small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == text.trim_end()));
-    let (Some(session), None) = (found.next(), found.next()) else { return Ended::Unknown };
+    let mut found = sessions(state, None).into_iter().filter(|session| {
+        small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == text.trim_end())
+    });
+    let (Some(session), None) = (found.next(), found.next()) else {
+        return Ended::Unknown;
+    };
     match session.running() {
         Some(true) => Ended::Runs(session.folder),
         Some(false) => Ended::CutOff(session.folder),
         None => match small(&session.folder.join("outcome")) {
-            Some(outcome) if !outcome.trim().is_empty() => Ended::Lines(session.folder, outcome.lines().take(MOST_OUTCOME).map(str::to_string).collect()),
+            Some(outcome) if !outcome.trim().is_empty() => Ended::Lines(
+                session.folder,
+                outcome.lines().take(MOST_OUTCOME).map(str::to_string).collect(),
+            ),
             _ => Ended::NoOutcome(session.folder),
         },
     }
@@ -649,9 +836,17 @@ pub fn ended(state: Option<&Path>, text: &str) -> Ended {
 /// `back` that can be read. Diagnostics: nothing is decided from them.
 pub fn came_back(state: Option<&Path>, text: &str) -> Option<Vec<String>> {
     let state = state?;
-    let mut found = sessions(state, None).into_iter().filter(|session| small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == text.trim_end()));
-    let (Some(session), None) = (found.next(), found.next()) else { return None };
-    Some(small(&session.folder.join("back")).map(|back| back.lines().take(MOST_OUTCOME).map(str::to_string).collect()).unwrap_or_default())
+    let mut found = sessions(state, None).into_iter().filter(|session| {
+        small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == text.trim_end())
+    });
+    let (Some(session), None) = (found.next(), found.next()) else {
+        return None;
+    };
+    Some(
+        small(&session.folder.join("back"))
+            .map(|back| back.lines().take(MOST_OUTCOME).map(str::to_string).collect())
+            .unwrap_or_default(),
+    )
 }
 
 /// A session of an issue that was cut off: its `outcome` says `running` and its `wb` is not alive.
@@ -663,8 +858,16 @@ pub struct CutOff {
 
 /// The sessions of `issue` that were cut off, oldest first: at most the newest `MOST_CUT_OFF`.
 pub fn cut_off(state: &Path, issue: &str) -> Vec<CutOff> {
-    let mut found: Vec<CutOff> =
-        sessions(state, Some(issue)).iter().filter(|session| session.cut_off()).take(MOST_CUT_OFF).map(|s| CutOff { role: s.role.clone(), round: s.round(), folder: s.folder.clone() }).collect();
+    let mut found: Vec<CutOff> = sessions(state, Some(issue))
+        .iter()
+        .filter(|session| session.cut_off())
+        .take(MOST_CUT_OFF)
+        .map(|s| CutOff {
+            role: s.role.clone(),
+            round: s.round(),
+            folder: s.folder.clone(),
+        })
+        .collect();
     found.reverse();
     found
 }
@@ -683,7 +886,10 @@ pub struct Running {
 /// it last changed (`view::last_change`), with the paths its lines name in `view`, within the bounds of a read of a
 /// view; nothing is written.
 pub fn running(root: &str, state: &Path, issue: &str) -> Vec<Running> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_secs()).unwrap_or(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs())
+        .unwrap_or(0);
     let mut found: Vec<Running> = sessions(state, Some(issue))
         .iter()
         .filter(|session| session.running() == Some(true))
@@ -694,11 +900,21 @@ pub fn running(root: &str, state: &Path, issue: &str) -> Vec<Running> {
             let quiet = since.map(|since| match &session.place {
                 None => Err("its session left no file `folder`".to_string()),
                 Some(place) => {
-                    let paths: Vec<String> = small(&session.folder.join("view")).unwrap_or_default().lines().map(str::to_string).collect();
-                    view::last_change(root, &place.view, &paths).map(|newest| now.saturating_sub(newest.map_or(since, |newest| newest.max(since))))
+                    let paths: Vec<String> = small(&session.folder.join("view"))
+                        .unwrap_or_default()
+                        .lines()
+                        .map(str::to_string)
+                        .collect();
+                    view::last_change(root, &place.view, &paths)
+                        .map(|newest| now.saturating_sub(newest.map_or(since, |newest| newest.max(since))))
                 }
             });
-            Running { role: session.role.clone(), round: session.round(), ran: since.map(|since| now.saturating_sub(since)), quiet }
+            Running {
+                role: session.role.clone(),
+                round: session.round(),
+                ran: since.map(|since| now.saturating_sub(since)),
+                quiet,
+            }
         })
         .collect();
     found.reverse();
@@ -751,7 +967,12 @@ impl Kept {
             (0, None) if !self.uncommitted.is_empty() => {
                 let n = self.uncommitted.len();
                 // Beside its round (`detail`) it says `uncommitted`, as it does after commits not taken.
-                parts.push(format!("{} {} {}uncommitted", n, if n == 1 { "path" } else { "paths" }, if zero { "left " } else { "" }));
+                parts.push(format!(
+                    "{} {} {}uncommitted",
+                    n,
+                    if n == 1 { "path" } else { "paths" },
+                    if zero { "left " } else { "" }
+                ));
             }
             (0, None) if !zero => {}
             (1, None) => parts.push("1 commit not taken".to_string()),
@@ -768,7 +989,12 @@ impl Kept {
 
 impl CutOff {
     pub fn line(&self) -> String {
-        format!("cut off: {} round {}, {}", self.role, self.round, crate::issue::shown(&self.folder.display().to_string()))
+        format!(
+            "cut off: {} round {}, {}",
+            self.role,
+            self.round,
+            crate::issue::shown(&self.folder.display().to_string())
+        )
     }
 }
 
@@ -781,14 +1007,23 @@ pub fn refusal(issue: &str, found: &[Kept]) -> String {
         n => format!("{} views of issue {} are kept with work not taken back, and a session started now would not see that work:", n, issue),
     };
     for one in found {
-        text.push_str(&format!("\n  {}: {} round {}", crate::issue::shown(&one.folder.display().to_string()), one.role, one.round));
+        text.push_str(&format!(
+            "\n  {}: {} round {}",
+            crate::issue::shown(&one.folder.display().to_string()),
+            one.role,
+            one.round
+        ));
         for (commit, subject) in &one.commits {
             text.push_str(&format!("\n    {} {}", commit, subject));
         }
         if one.more > 0 {
             text.push_str(&format!("\n    and {} more", one.more));
         }
-        let heading = if one.commits.is_empty() && one.unread.is_none() { "work left uncommitted" } else { "uncommitted" };
+        let heading = if one.commits.is_empty() && one.unread.is_none() {
+            "work left uncommitted"
+        } else {
+            "uncommitted"
+        };
         for path in &one.uncommitted {
             text.push_str(&format!("\n    {}: {}", heading, path));
         }
@@ -802,7 +1037,10 @@ pub fn refusal(issue: &str, found: &[Kept]) -> String {
             roles.push(&one.role);
         }
     }
-    let take: Vec<String> = roles.iter().map(|role| format!("`wb start {} {} --take-back`", crate::issue::shown(role), issue)).collect();
+    let take: Vec<String> = roles
+        .iter()
+        .map(|role| format!("`wb start {} {} --take-back`", crate::issue::shown(role), issue))
+        .collect();
     let remove = match found {
         [one] => format!("remove {}", crate::issue::shown(&one.folder.display().to_string())),
         _ => "remove each folder named above".to_string(),

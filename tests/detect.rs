@@ -9,7 +9,11 @@ use common::{env, folder, git, put, Folder};
 use watchbill::detect::{detect, git_server_of, parse_remote, project_name, Remote};
 
 fn remote(host: &str, port: &str, path: &str) -> Remote {
-    Remote { host: host.to_string(), port: port.to_string(), path: path.to_string() }
+    Remote {
+        host: host.to_string(),
+        port: port.to_string(),
+        path: path.to_string(),
+    }
 }
 
 /// A folder that is no git repository, with the given files in it.
@@ -27,7 +31,10 @@ fn found(files: &[&str]) -> watchbill::detect::Setup {
 
 #[test]
 fn test_WB_INIT_3_an_address_is_read_in_each_of_its_forms() {
-    assert_eq!(parse_remote("git@github.com:example/brake.git"), Some(remote("github.com", "", "example/brake")));
+    assert_eq!(
+        parse_remote("git@github.com:example/brake.git"),
+        Some(remote("github.com", "", "example/brake"))
+    );
     assert_eq!(
         parse_remote("https://GitLab.example.com/group/sub/brake.git/"),
         Some(remote("gitlab.example.com", "", "group/sub/brake"))
@@ -59,9 +66,15 @@ fn test_WB_INIT_2_the_kind_of_git_server_is_taken_from_the_host_and_the_port() {
 
     assert_eq!(kind("git@github.com:example/brake.git"), "github");
     assert_eq!(kind("https://gitlab.example.com/group/brake.git"), "gitlab");
-    assert_eq!(kind("ssh://someone@review.example.com:29418/brakes/controller"), "gerrit");
+    assert_eq!(
+        kind("ssh://someone@review.example.com:29418/brakes/controller"),
+        "gerrit"
+    );
     assert_eq!(kind("https://bitbucket.org/example/brake.git"), "bitbucket");
-    assert_eq!(kind("https://dev.azure.com/example/brakes/_git/controller"), "azure-devops");
+    assert_eq!(
+        kind("https://dev.azure.com/example/brakes/_git/controller"),
+        "azure-devops"
+    );
     assert_eq!(kind("https://code.example.com/brake.git"), "other");
     assert_eq!(kind(""), "none");
 }
@@ -78,7 +91,10 @@ fn test_WB_INIT_5_the_requirements_are_the_first_folder_that_holds_a_file() {
     // With the file ending most of its files have.
     let mixed = found(&["requirements/a.md", "requirements/b.md", "requirements/c.reqif"]);
     assert_eq!(mixed.requirements, "requirements/*.md");
-    assert_eq!(found(&["docs/requirements/a.reqif"]).requirements, "docs/requirements/*.reqif");
+    assert_eq!(
+        found(&["docs/requirements/a.reqif"]).requirements,
+        "docs/requirements/*.reqif"
+    );
     assert_eq!(found(&["requirements/sub/a.md"]).requirements, "none");
     assert_eq!(found(&[]).requirements, "none");
 }
@@ -103,7 +119,9 @@ fn test_WB_INIT_4_the_tracker_is_the_git_server_when_that_is_github_or_gitlab() 
         let folder = folder();
         git(&folder.path, &["init", "-q"]);
         git(&folder.path, &["remote", "add", "origin", url]);
-        detect(folder.path.to_str().unwrap(), Some(&env())).expect("detect failed").tracker
+        detect(folder.path.to_str().unwrap(), Some(&env()))
+            .expect("detect failed")
+            .tracker
     };
 
     assert_eq!(tracker("git@github.com:example/brake.git"), "github");

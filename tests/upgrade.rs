@@ -98,7 +98,10 @@ fn make_older(folder: &Path, lines: &[(&str, Option<&str>)]) -> String {
 /// The usual older repository: GitHub, `draft_change` missing and `branch` of another value.
 fn older() -> (Folder, String) {
     let folder = set_up(GITHUB);
-    let fresh = make_older(&folder.path, &[("draft_change", None), ("branch", Some("'work-{issue}'"))]);
+    let fresh = make_older(
+        &folder.path,
+        &[("draft_change", None), ("branch", Some("'work-{issue}'"))],
+    );
     (folder, fresh)
 }
 
@@ -127,12 +130,19 @@ fn snapshot(folder: &Path) -> BTreeMap<String, Vec<u8>> {
 
 /// Every plain file under a folder, as a path relative to it, sorted.
 fn files_under(folder: &Path) -> Vec<String> {
-    snapshot(folder).into_keys().filter(|path| !path.ends_with('/')).collect()
+    snapshot(folder)
+        .into_keys()
+        .filter(|path| !path.ends_with('/'))
+        .collect()
 }
 
 fn installed_hash(folder: &Path) -> String {
     let printed = text(&wb(folder, &["revision"], "").stdout);
-    printed.lines().find_map(|line| line.strip_prefix("revision ")).unwrap().to_string()
+    printed
+        .lines()
+        .find_map(|line| line.strip_prefix("revision "))
+        .unwrap()
+        .to_string()
 }
 
 fn upgrade(folder: &Path, args: &[&str]) -> Output {
@@ -143,7 +153,11 @@ fn upgrade(folder: &Path, args: &[&str]) -> Output {
 
 /// The lines of the plan: those that say a write, indented by two spaces.
 fn plan(run: &Output) -> Vec<String> {
-    text(&run.stdout).lines().filter(|line| line.starts_with("  ") && !line.starts_with("  git ")).map(str::to_string).collect()
+    text(&run.stdout)
+        .lines()
+        .filter(|line| line.starts_with("  ") && !line.starts_with("  git "))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Whether the plan has a line of this verb and this path.
@@ -166,9 +180,17 @@ fn test_WB_UPGRADE_1_the_files_and_the_manifest_are_those_of_the_installed_revis
     assert_eq!(files_under(&folder.path.join(".watchbill/revision")), theirs);
     for path in &theirs {
         let mine = fs::read(folder.path.join(".watchbill/revision").join(path)).unwrap();
-        assert_eq!(mine, fs::read(package().join("revision").join(path)).unwrap(), "{}", path);
+        assert_eq!(
+            mine,
+            fs::read(package().join("revision").join(path)).unwrap(),
+            "{}",
+            path
+        );
     }
-    assert_eq!(fs::read(folder.path.join(".watchbill/revision.sha256")).unwrap(), fs::read(package().join("revision.sha256")).unwrap());
+    assert_eq!(
+        fs::read(folder.path.join(".watchbill/revision.sha256")).unwrap(),
+        fs::read(package().join("revision.sha256")).unwrap()
+    );
 }
 
 #[test]
@@ -193,14 +215,22 @@ fn test_WB_UPGRADE_1_a_link_under_the_revision_is_refused_and_never_followed() {
     let roles = folder.path.join(".watchbill/revision/roles");
     fs::remove_file(roles.join("fix.md")).unwrap();
     std::os::unix::fs::symlink(elsewhere.path.join("fix.md"), roles.join("fix.md")).unwrap();
-    fs::write(config(&folder.path), with_lines(&read(&config(&folder.path)), &[("watchbill", Some("0.0.1"))])).unwrap();
+    fs::write(
+        config(&folder.path),
+        with_lines(&read(&config(&folder.path)), &[("watchbill", Some("0.0.1"))]),
+    )
+    .unwrap();
     commit_all(&folder.path, "A link");
     let before = snapshot(&folder.path);
 
     let run = upgrade(&folder.path, &[]);
 
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert!(text(&run.stderr).contains(".watchbill/revision/roles/fix.md"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains(".watchbill/revision/roles/fix.md"),
+        "{}",
+        text(&run.stderr)
+    );
     assert_eq!(snapshot(&folder.path), before);
     assert_eq!(read(&elsewhere.path.join("fix.md")), "Not the revision's.\n");
 }
@@ -215,8 +245,20 @@ fn test_WB_UPGRADE_2_the_lines_watchbill_and_revision_are_set_to_the_installed_v
     let yml = read(&config(&folder.path));
     assert_eq!(line_of(&yml, "watchbill"), Some(REVISION), "{}", yml);
     let hash = installed_hash(&folder.path);
-    assert_eq!(line_of(&yml, "revision").map(|value| value.trim_matches('\'')), Some(hash.as_str()), "{}", yml);
-    assert_eq!(yml.lines().filter(|line| line.starts_with("watchbill:") || line.starts_with("revision:")).count(), 2, "{}", yml);
+    assert_eq!(
+        line_of(&yml, "revision").map(|value| value.trim_matches('\'')),
+        Some(hash.as_str()),
+        "{}",
+        yml
+    );
+    assert_eq!(
+        yml.lines()
+            .filter(|line| line.starts_with("watchbill:") || line.starts_with("revision:"))
+            .count(),
+        2,
+        "{}",
+        yml
+    );
 }
 
 #[test]
@@ -228,7 +270,12 @@ fn test_WB_UPGRADE_3_a_pattern_the_file_lacks_is_added_as_wb_init_writes_it() {
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let yml = read(&config(&folder.path));
-    assert_eq!(line_of(&yml, "draft_change"), line_of(&fresh, "draft_change"), "{}", yml);
+    assert_eq!(
+        line_of(&yml, "draft_change"),
+        line_of(&fresh, "draft_change"),
+        "{}",
+        yml
+    );
     assert!(line_of(&yml, "draft_change").is_some());
 }
 
@@ -256,7 +303,12 @@ fn test_WB_UPGRADE_4_a_pattern_the_file_has_with_another_value_is_kept_as_it_is(
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let yml = read(&config(&folder.path));
     assert_eq!(line_of(&yml, "branch"), Some("'work-{issue}'"), "{}", yml);
-    assert_eq!(yml.lines().filter(|line| line.starts_with("branch:")).count(), 1, "{}", yml);
+    assert_eq!(
+        yml.lines().filter(|line| line.starts_with("branch:")).count(),
+        1,
+        "{}",
+        yml
+    );
 }
 
 #[test]
@@ -318,11 +370,30 @@ fn test_WB_UPGRADE_5_each_write_is_said_before_it_is_written() {
     assert!(says(&said, "remove", ".watchbill/revision/old/notes.md"), "{:?}", said);
     assert!(says(&said, "change", ".watchbill/revision.sha256"), "{:?}", said);
     assert!(says(&said, "set", ".watchbill/watchbill.yml:"), "{:?}", said);
-    assert!(said.iter().any(|line| line.contains("set") && line.contains(&format!("watchbill: {}", REVISION))), "{:?}", said);
-    assert!(said.iter().any(|line| line.contains("set") && line.contains("revision: ")), "{:?}", said);
-    assert!(said.iter().any(|line| line.contains("add") && line.contains("draft_change: ")), "{:?}", said);
+    assert!(
+        said.iter()
+            .any(|line| line.contains("set") && line.contains(&format!("watchbill: {}", REVISION))),
+        "{:?}",
+        said
+    );
+    assert!(
+        said.iter()
+            .any(|line| line.contains("set") && line.contains("revision: ")),
+        "{:?}",
+        said
+    );
+    assert!(
+        said.iter()
+            .any(|line| line.contains("add") && line.contains("draft_change: ")),
+        "{:?}",
+        said
+    );
     // A file that is the same is not said.
-    assert!(!said.iter().any(|line| line.contains("revision/rules.yml")), "{:?}", said);
+    assert!(
+        !said.iter().any(|line| line.contains("revision/rules.yml")),
+        "{:?}",
+        said
+    );
     // All of it before the line that says it is written.
     let out = text(&run.stdout);
     let written = out.find("\nWritten.").unwrap_or_else(|| panic!("{}", out));
@@ -416,7 +487,14 @@ fn test_WB_UPGRADE_8_a_change_under_watchbill_that_is_not_committed_is_refused_a
         for args in [&[][..], &["--dry-run"][..]] {
             let run = upgrade(&folder.path, args);
 
-            assert_eq!(code(&run), Some(1), "{}: {}{}", named, text(&run.stdout), text(&run.stderr));
+            assert_eq!(
+                code(&run),
+                Some(1),
+                "{}: {}{}",
+                named,
+                text(&run.stdout),
+                text(&run.stderr)
+            );
             assert!(text(&run.stderr).contains(named), "{}: {}", named, text(&run.stderr));
             assert!(plan(&run).is_empty(), "{}: {:?}", named, plan(&run));
             assert_eq!(snapshot(&folder.path), before, "{}", named);
@@ -428,7 +506,11 @@ fn test_WB_UPGRADE_8_a_change_under_watchbill_that_is_not_committed_is_refused_a
 #[test]
 fn test_WB_UPGRADE_9_an_installed_version_older_than_the_pinned_one_is_refused() {
     let folder = set_up(GITHUB);
-    fs::write(config(&folder.path), with_lines(&read(&config(&folder.path)), &[("watchbill", Some("99.0.0"))])).unwrap();
+    fs::write(
+        config(&folder.path),
+        with_lines(&read(&config(&folder.path)), &[("watchbill", Some("99.0.0"))]),
+    )
+    .unwrap();
     commit_all(&folder.path, "A newer pin");
     let before = snapshot(&folder.path);
 
@@ -461,7 +543,11 @@ fn test_WB_UPGRADE_9_versions_compare_as_numbers_and_not_as_text() {
 #[test]
 fn test_WB_UPGRADE_9_a_pinned_version_that_cannot_be_compared_is_refused_by_name() {
     let folder = set_up(GITHUB);
-    fs::write(config(&folder.path), with_lines(&read(&config(&folder.path)), &[("watchbill", Some("next"))])).unwrap();
+    fs::write(
+        config(&folder.path),
+        with_lines(&read(&config(&folder.path)), &[("watchbill", Some("next"))]),
+    )
+    .unwrap();
     commit_all(&folder.path, "A pin that is no version");
     let before = snapshot(&folder.path);
 
@@ -590,9 +676,17 @@ fn test_WB_BUILD_105_a_revision_folder_over_64_mib_in_all_is_refused_by_upgrade_
     fs::create_dir(&extra).unwrap();
     // Each file is within the cap of one file (16 MiB); the five together are over 64 MiB.
     for number in 0..5 {
-        fs::write(extra.join(format!("{}.md", number)), "x".repeat(15 * 1024 * 1024) + "\n").unwrap();
+        fs::write(
+            extra.join(format!("{}.md", number)),
+            "x".repeat(15 * 1024 * 1024) + "\n",
+        )
+        .unwrap();
     }
-    fs::write(config(&folder.path), with_lines(&read(&config(&folder.path)), &[("watchbill", Some("0.0.1"))])).unwrap();
+    fs::write(
+        config(&folder.path),
+        with_lines(&read(&config(&folder.path)), &[("watchbill", Some("0.0.1"))]),
+    )
+    .unwrap();
     commit_all(&folder.path, "A big revision folder");
     let before = snapshot(&folder.path);
 
@@ -613,7 +707,11 @@ fn test_WB_UPGRADE_13_issue_text_is_added_where_it_is_missing_and_said_first() {
         let run = upgrade(&folder.path, &[]);
 
         assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-        assert!(format!("{}{}", text(&run.stdout), text(&run.stderr)).contains("issue_text"), "{}", text(&run.stdout));
+        assert!(
+            format!("{}{}", text(&run.stdout), text(&run.stderr)).contains("issue_text"),
+            "{}",
+            text(&run.stdout)
+        );
         let yml = read(&config(&folder.path));
         assert!(line_of(&fresh, "issue_text").is_some(), "{}", fresh);
         assert_eq!(line_of(&yml, "issue_text"), line_of(&fresh, "issue_text"), "{}", yml);

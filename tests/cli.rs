@@ -550,7 +550,11 @@ fn test_WB_INIT_27_help_prints_the_usage_and_ends_with_0() {
 
     assert_eq!(run.status.code(), Some(0));
     assert_eq!(text(&run.stdout), text(&wb(&["help"]).stdout));
-    assert!(text(&run.stdout).starts_with("usage: wb <command>"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).starts_with("usage: wb <command>"),
+        "{}",
+        text(&run.stdout)
+    );
     assert_eq!(text(&run.stderr), "");
 }
 
@@ -572,7 +576,11 @@ fn test_WB_INIT_25_no_command_ends_with_2_and_the_usage() {
 
     assert_eq!(run.status.code(), Some(2));
     assert_eq!(text(&run.stdout), text(&wb(&["help"]).stdout));
-    assert!(text(&run.stdout).starts_with("usage: wb <command>"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).starts_with("usage: wb <command>"),
+        "{}",
+        text(&run.stdout)
+    );
     assert_eq!(text(&run.stderr), "");
 }
 
@@ -583,7 +591,12 @@ fn test_WB_INIT_25_a_command_that_is_not_known_ends_with_2_and_the_usage_on_stan
 
         assert_eq!(run.status.code(), Some(2), "{:?}", word);
         assert_eq!(text(&run.stdout), "", "{:?}", word);
-        assert_eq!(text(&run.stderr), format!("wb: no command '{}'\n\n{}", word, USAGE), "{:?}", word);
+        assert_eq!(
+            text(&run.stderr),
+            format!("wb: no command '{}'\n\n{}", word, USAGE),
+            "{:?}",
+            word
+        );
     }
 }
 
@@ -609,7 +622,12 @@ fn test_WB_INIT_25_the_commands_that_are_not_built_yet_are_not_known() {
 
         assert_eq!(run.status.code(), Some(2), "{}", word);
         assert_eq!(text(&run.stdout), "", "{}", word);
-        assert_eq!(text(&run.stderr), format!("wb: no command '{}'\n\n{}", word, USAGE), "{}", word);
+        assert_eq!(
+            text(&run.stderr),
+            format!("wb: no command '{}'\n\n{}", word, USAGE),
+            "{}",
+            word
+        );
     }
 }
 
@@ -627,7 +645,10 @@ fn test_WB_PKG_6_the_source_of_crates_has_the_name_the_macros_give_it() {
     // `packaging/rpm.sh` builds in a folder that may be inside the checkout. `%cargo_prep` then
     // writes a config that cargo merges with this one, and two names for the one folder are refused.
     let text = fs::read_to_string(root().join(".cargo/config.toml")).expect(".cargo/config.toml is not there");
-    assert!(text.contains("[source.local-registry]"), "the source is not named local-registry");
+    assert!(
+        text.contains("[source.local-registry]"),
+        "the source is not named local-registry"
+    );
     assert!(text.contains("directory = \"/usr/share/cargo/registry\""));
     assert!(text.contains("replace-with = \"local-registry\""));
 }
@@ -663,14 +684,23 @@ fn test_WB_PKG_10_helper_a_panic_in_the_command_is_caught() {
 #[test]
 fn test_WB_PKG_10_a_panic_in_the_command_ends_with_1_and_one_line_and_no_panic_message() {
     let run = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "test_WB_PKG_10_helper_a_panic_in_the_command_is_caught", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            "test_WB_PKG_10_helper_a_panic_in_the_command_is_caught",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(CHILD, "1")
         .output()
         .expect("the test program could not be started");
     let (out, err) = (text(&run.stdout), text(&run.stderr));
 
     assert!(out.contains("code 1\n"), "{}", out);
-    assert!(err.contains("wb: an internal error. This is a fault in wb, not in what it was given.\n"), "{}", err);
+    assert!(
+        err.contains("wb: an internal error. This is a fault in wb, not in what it was given.\n"),
+        "{}",
+        err
+    );
     assert!(!err.contains("panicked"), "{}", err);
     assert!(!err.contains("a fault in wb\n"), "{}", err);
 }

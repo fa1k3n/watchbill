@@ -16,13 +16,20 @@ fn workflow() -> String {
 
 /// The lines of the workflow that are not comments.
 fn lines() -> Vec<String> {
-    workflow().lines().filter(|l| !l.trim_start().starts_with('#')).map(|l| l.to_string()).collect()
+    workflow()
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .map(|l| l.to_string())
+        .collect()
 }
 
 /// The text of one job: from its key at two spaces to the next job.
 fn job(name: &str) -> String {
     let all = lines();
-    let start = all.iter().position(|l| l == &format!("  {}:", name)).unwrap_or_else(|| panic!("no job {}", name));
+    let start = all
+        .iter()
+        .position(|l| l == &format!("  {}:", name))
+        .unwrap_or_else(|| panic!("no job {}", name));
     let mut text = Vec::new();
     for l in &all[start + 1..] {
         if l.starts_with("  ") && !l.starts_with("   ") {
@@ -39,7 +46,10 @@ fn check_tag(tag: &str) -> (i32, String) {
         .arg(tag)
         .output()
         .expect("sh could not be run");
-    (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stderr).to_string())
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stderr).to_string(),
+    )
 }
 
 #[test]
@@ -61,10 +71,22 @@ fn test_WB_PKG_17_every_action_is_from_github_and_pinned_to_a_commit() {
     let uses: Vec<String> = lines().iter().filter(|l| l.contains("uses:")).cloned().collect();
     assert!(!uses.is_empty());
     for u in uses {
-        let value = u.split("uses:").nth(1).unwrap().split('#').next().unwrap().trim().to_string();
+        let value = u
+            .split("uses:")
+            .nth(1)
+            .unwrap()
+            .split('#')
+            .next()
+            .unwrap()
+            .trim()
+            .to_string();
         let (name, sha) = value.split_once('@').unwrap_or_else(|| panic!("not pinned: {}", u));
         assert!(name.starts_with("actions/"), "{}", u);
-        assert!(sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()), "not a commit: {}", u);
+        assert!(
+            sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()),
+            "not a commit: {}",
+            u
+        );
         assert!(u.contains("# v"), "no version in a comment: {}", u);
     }
 }
@@ -74,7 +96,11 @@ fn test_WB_PKG_18_the_tag_is_checked_by_the_script_before_any_build() {
     let check = job("check");
     assert!(check.contains("packaging/check-tag.sh"), "{}", check);
     let build = job("build");
-    assert!(build.contains("needs: check") || build.contains("needs: [check]"), "{}", build);
+    assert!(
+        build.contains("needs: check") || build.contains("needs: [check]"),
+        "{}",
+        build
+    );
 }
 
 #[test]
@@ -93,7 +119,14 @@ fn test_WB_PKG_18_the_script_fails_for_a_version_that_is_not_in_revisions_txt() 
 #[test]
 fn test_WB_PKG_18_the_script_fails_for_a_version_that_is_listed_but_is_not_the_version_of_cargo_toml() {
     let listed = fs::read_to_string(root().join("share/watchbill/revisions.txt")).unwrap();
-    let other = listed.lines().next().unwrap().split_whitespace().next().unwrap().to_string();
+    let other = listed
+        .lines()
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_string();
     assert_ne!(other, env!("CARGO_PKG_VERSION"));
     let (code, err) = check_tag(&other);
     assert_eq!(code, 1, "{}", err);
@@ -106,8 +139,16 @@ fn test_WB_PKG_18_the_script_fails_for_a_hash_that_is_not_the_hash_of_the_manife
     let share = scratch.join("share/watchbill");
     fs::create_dir_all(&share).unwrap();
     fs::copy(root().join("Cargo.toml"), scratch.join("Cargo.toml")).unwrap();
-    fs::copy(root().join("share/watchbill/revision.sha256"), share.join("revision.sha256")).unwrap();
-    fs::write(share.join("revisions.txt"), format!("{}  {}\n", env!("CARGO_PKG_VERSION"), "0".repeat(64))).unwrap();
+    fs::copy(
+        root().join("share/watchbill/revision.sha256"),
+        share.join("revision.sha256"),
+    )
+    .unwrap();
+    fs::write(
+        share.join("revisions.txt"),
+        format!("{}  {}\n", env!("CARGO_PKG_VERSION"), "0".repeat(64)),
+    )
+    .unwrap();
     let out = Command::new("sh")
         .arg(root().join("packaging/check-tag.sh"))
         .arg(env!("CARGO_PKG_VERSION"))
@@ -154,11 +195,17 @@ fn test_WB_PKG_20_the_release_needs_both_builds_and_uploads_three_kinds_of_file_
     assert!(release.contains(".src.rpm"), "{}", release);
     assert!(release.contains("watchbill-[0-9]"), "{}", release);
     let text = lines().join("\n");
-    assert!(!text.contains("gh release upload"), "an upload would write into a release that is there");
+    assert!(
+        !text.contains("gh release upload"),
+        "an upload would write into a release that is there"
+    );
     assert!(!text.contains("--clobber"), "something is written over");
     assert!(!text.contains("gh release edit"));
     assert!(!text.contains("gh release delete"));
-    for l in release.lines().filter(|l| l.contains("gh release create") || l.contains(".rpm")) {
+    for l in release
+        .lines()
+        .filter(|l| l.contains("gh release create") || l.contains(".rpm"))
+    {
         assert!(!l.contains("debuginfo") && !l.contains("debugsource"), "{}", l);
     }
 }
@@ -181,7 +228,11 @@ fn test_WB_PKG_20_each_upload_has_a_wildcard_in_the_file_name_only_so_the_file_l
             .unwrap_or_else(|| panic!("an upload with no path, after line {}", at + 1))
             .trim();
         let (folder, _name) = path.rsplit_once('/').unwrap_or(("", path));
-        assert!(!folder.contains(['*', '?', '[']), "a wildcard in the folder of an upload: {}", path);
+        assert!(
+            !folder.contains(['*', '?', '[']),
+            "a wildcard in the folder of an upload: {}",
+            path
+        );
     }
     assert_eq!(uploads, 2, "the binary RPMs and the source RPM");
 }
@@ -192,8 +243,15 @@ fn test_WB_PKG_20_the_release_is_never_written_over_and_its_text_is_the_message_
     assert!(release.contains("gh release view"), "{}", release);
     assert!(release.contains("already"), "{}", release);
     assert!(release.contains("--notes-file"), "{}", release);
-    assert!(release.contains("%(contents:subject)") && release.contains("%(contents:body)"), "{}", release);
-    assert!(!release.contains("%(contents)"), "a signed tag would put its signature into the notes");
+    assert!(
+        release.contains("%(contents:subject)") && release.contains("%(contents:body)"),
+        "{}",
+        release
+    );
+    assert!(
+        !release.contains("%(contents)"),
+        "a signed tag would put its signature into the notes"
+    );
     assert!(release.contains("GH_TOKEN: ${{ github.token }}"), "{}", release);
 }
 
@@ -204,15 +262,26 @@ fn test_WB_PKG_20_the_token_can_write_only_in_the_release_job() {
     assert!(top.contains("permissions:\n  contents: read\n"), "{}", top);
     assert!(!top.contains("write"), "{}", top);
     assert_eq!(text.matches("contents: write").count(), 1, "contents: write once");
-    assert!(job("release").contains("permissions:\n      contents: write"), "{}", job("release"));
+    assert!(
+        job("release").contains("permissions:\n      contents: write"),
+        "{}",
+        job("release")
+    );
     assert!(!job("check").contains("write") && !job("build").contains("write"));
     for name in ["check", "build"] {
         let j = job(name);
         let checkouts = j.matches("actions/checkout@").count();
         assert_eq!(checkouts, 1, "{}", name);
-        assert!(j.contains("persist-credentials: false"), "the token stays in .git/config of {}", name);
+        assert!(
+            j.contains("persist-credentials: false"),
+            "the token stays in .git/config of {}",
+            name
+        );
     }
-    assert!(!text.contains("permissions:\n      contents: write\n      "), "more than contents: write");
+    assert!(
+        !text.contains("permissions:\n      contents: write\n      "),
+        "more than contents: write"
+    );
 }
 
 #[test]
@@ -220,8 +289,16 @@ fn test_WB_PKG_19_the_fedora_release_is_45_and_the_workflow_says_why_the_install
     // Changed from the test that pinned 44 (#120): with the documents kept, 45 builds.
     let text = workflow();
     assert!(text.contains("registry.fedoraproject.org/fedora:45"), "{}", text);
-    let reason = workflow().lines().filter(|l| l.trim_start().starts_with('#')).collect::<Vec<_>>().join("\n");
-    assert!(reason.contains("tsflags") && reason.contains("documents"), "the reason is not in a comment: {}", reason);
+    let reason = workflow()
+        .lines()
+        .filter(|l| l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        reason.contains("tsflags") && reason.contains("documents"),
+        "the reason is not in a comment: {}",
+        reason
+    );
 }
 
 #[test]
@@ -244,7 +321,11 @@ fn scratch(name: &str, line: &str) -> PathBuf {
     let share = dir.join("share/watchbill");
     fs::create_dir_all(&share).unwrap();
     fs::copy(root().join("Cargo.toml"), dir.join("Cargo.toml")).unwrap();
-    fs::copy(root().join("share/watchbill/revision.sha256"), share.join("revision.sha256")).unwrap();
+    fs::copy(
+        root().join("share/watchbill/revision.sha256"),
+        share.join("revision.sha256"),
+    )
+    .unwrap();
     fs::write(share.join("revisions.txt"), line).unwrap();
     dir
 }
@@ -273,12 +354,26 @@ fn run_in(dir: &PathBuf) -> (Option<i32>, String) {
 
 fn git_in(dir: &PathBuf, args: &[&str]) {
     let out = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "tag.gpgSign=false", "-c", "commit.gpgSign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.org",
+            "-c",
+            "tag.gpgSign=false",
+            "-c",
+            "commit.gpgSign=false",
+        ])
         .args(args)
         .current_dir(dir)
         .output()
         .expect("git could not be run");
-    assert!(out.status.success(), "{:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{:?}: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 #[test]
@@ -292,7 +387,10 @@ fn test_WB_PKG_18_the_script_fails_for_the_version_of_cargo_toml_that_has_no_lin
 
 #[test]
 fn test_WB_PKG_18_the_script_refuses_a_tag_that_is_not_annotated() {
-    let dir = scratch("light", &format!("{}  {}\n", env!("CARGO_PKG_VERSION"), hash_of_manifest()));
+    let dir = scratch(
+        "light",
+        &format!("{}  {}\n", env!("CARGO_PKG_VERSION"), hash_of_manifest()),
+    );
     git_in(&dir, &["init", "-q"]);
     git_in(&dir, &["add", "."]);
     git_in(&dir, &["commit", "-q", "-m", "x"]);
@@ -305,7 +403,10 @@ fn test_WB_PKG_18_the_script_refuses_a_tag_that_is_not_annotated() {
 
 #[test]
 fn test_WB_PKG_18_the_script_refuses_an_annotated_tag_whose_message_lacks_the_hash() {
-    let dir = scratch("nomsg", &format!("{}  {}\n", env!("CARGO_PKG_VERSION"), hash_of_manifest()));
+    let dir = scratch(
+        "nomsg",
+        &format!("{}  {}\n", env!("CARGO_PKG_VERSION"), hash_of_manifest()),
+    );
     git_in(&dir, &["init", "-q"]);
     git_in(&dir, &["add", "."]);
     git_in(&dir, &["commit", "-q", "-m", "x"]);
@@ -318,7 +419,10 @@ fn test_WB_PKG_18_the_script_refuses_an_annotated_tag_whose_message_lacks_the_ha
 
 #[test]
 fn test_WB_PKG_18_the_script_passes_for_an_annotated_tag_whose_message_holds_the_hash() {
-    let dir = scratch("good", &format!("{}  {}\n", env!("CARGO_PKG_VERSION"), hash_of_manifest()));
+    let dir = scratch(
+        "good",
+        &format!("{}  {}\n", env!("CARGO_PKG_VERSION"), hash_of_manifest()),
+    );
     git_in(&dir, &["init", "-q"]);
     git_in(&dir, &["add", "."]);
     git_in(&dir, &["commit", "-q", "-m", "x"]);

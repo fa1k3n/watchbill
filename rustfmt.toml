@@ -1,0 +1,3 @@
+# The style of the code, held by `cargo fmt --check` in CI (#409).
+# 120 rather than the default 100: the code was written wide, and 120 changes a third fewer lines.
+max_width = 120

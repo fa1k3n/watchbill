@@ -47,12 +47,15 @@ const PATH_MAX: usize = 4096;
 pub const FAILS: &str = "will fail in the view";
 
 /// The shell's builtins that run no program.
-pub const BUILTINS: [&str; 16] = [":", "true", "false", "exit", "echo", "printf", "test", "[", "cd", "export", "set", "unset", "read", "return", "shift", "wait"];
+pub const BUILTINS: [&str; 16] = [
+    ":", "true", "false", "exit", "echo", "printf", "test", "[", "cd", "export", "set", "unset", "read", "return",
+    "shift", "wait",
+];
 
 /// The shell's words that run another program, or more than one: the program cannot be told from the first word.
 pub const RUNS_ANOTHER: [&str; 22] = [
-    "exec", "eval", "source", ".", "command", "builtin", "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac",
-    "select", "function", "time", "coproc",
+    "exec", "eval", "source", ".", "command", "builtin", "if", "then", "else", "elif", "fi", "for", "while", "until",
+    "do", "done", "case", "esac", "select", "function", "time", "coproc",
 ];
 
 /// The variable the runner sets to the checkout for a hook's command.
@@ -193,7 +196,11 @@ fn first_word(command: &str, checkout: &Path, home: Option<&Path>) -> Option<Wor
     if !word.contains('/') {
         return Some(Word::Name(word));
     }
-    let path = if word.starts_with('/') { PathBuf::from(&word) } else { Path::new(checkout).join(&word) };
+    let path = if word.starts_with('/') {
+        PathBuf::from(&word)
+    } else {
+        Path::new(checkout).join(&word)
+    };
     Some(Word::Path(normal(&path)))
 }
 
@@ -217,13 +224,25 @@ fn normal(path: &Path) -> PathBuf {
 /// organisation's file is covered.
 fn host_of(path: &Path, sandbox: &Sandbox) -> Result<PathBuf, String> {
     if sandbox.covered.iter().any(|folder| path.starts_with(folder)) {
-        return Err(format!("{} lies in the folder of the organisation's file, which the sandbox covers", path.display()));
+        return Err(format!(
+            "{} lies in the folder of the organisation's file, which the sandbox covers",
+            path.display()
+        ));
     }
-    let bind = sandbox.binds.iter().map(|(bind, _)| bind).filter(|bind| path.starts_with(bind)).max_by_key(|bind| bind.components().count());
+    let bind = sandbox
+        .binds
+        .iter()
+        .map(|(bind, _)| bind)
+        .filter(|bind| path.starts_with(bind))
+        .max_by_key(|bind| bind.components().count());
     if let Some(bind) = bind {
         let base = fs::canonicalize(bind).map_err(|_| format!("{} is not there", path.display()))?;
         let rest = path.strip_prefix(bind).unwrap_or(Path::new(""));
-        return Ok(if rest.as_os_str().is_empty() { base } else { base.join(rest) });
+        return Ok(if rest.as_os_str().is_empty() {
+            base
+        } else {
+            base.join(rest)
+        });
     }
     if crate::view::SYSTEM.iter().any(|folder| path.starts_with(folder)) {
         return Ok(path.to_path_buf());
@@ -254,7 +273,11 @@ fn reachable(path: &Path, sandbox: &Sandbox) -> Result<(), String> {
             return reachable(&real, sandbox);
         }
         if host_of(&real, sandbox).ok().as_ref() != Some(&real) {
-            return Err(format!("{} leads to {}, which lies outside what the sandbox holds", path.display(), real.display()));
+            return Err(format!(
+                "{} leads to {}, which lies outside what the sandbox holds",
+                path.display(),
+                real.display()
+            ));
         }
     }
     match fs::metadata(&real) {
@@ -287,13 +310,21 @@ fn key<'a>(node: &'a Node, name: &str) -> Option<&'a Node> {
 /// The hooks of a settings file, in the order of the file: `hooks.<event>[].hooks[]`. None where `hooks` is there in
 /// another form.
 fn hooks_of(root: &Node) -> Option<Vec<Hook>> {
-    let Some(hooks) = key(root, "hooks") else { return Some(Vec::new()) };
-    let Value::Table(events) = &hooks.value else { return None };
+    let Some(hooks) = key(root, "hooks") else {
+        return Some(Vec::new());
+    };
+    let Value::Table(events) = &hooks.value else {
+        return None;
+    };
     let mut found = Vec::new();
     for (event, matchers) in events {
-        let Value::List(matchers) = &matchers.value else { return None };
+        let Value::List(matchers) = &matchers.value else {
+            return None;
+        };
         for matcher in matchers {
-            let Value::List(each) = &key(matcher, "hooks")?.value else { return None };
+            let Value::List(each) = &key(matcher, "hooks")?.value else {
+                return None;
+            };
             for hook in each {
                 let Value::Table(_) = &hook.value else { return None };
                 let kind = text_of(key(hook, "type")?)?;
@@ -301,7 +332,10 @@ fn hooks_of(root: &Node) -> Option<Vec<Hook>> {
                     "command" => Some(text_of(key(hook, "command")?)?.to_string()),
                     _ => None,
                 };
-                found.push(Hook { event: event.text.clone(), command });
+                found.push(Hook {
+                    event: event.text.clone(),
+                    command,
+                });
             }
         }
     }
@@ -329,10 +363,19 @@ fn git(root: &str, args: &[&str]) -> Result<Vec<u8>, String> {
             command.env_remove(name);
         }
     }
-    command.env("GIT_LITERAL_PATHSPECS", "1").stdin(Stdio::null()).stderr(Stdio::null());
-    let output = command.output().map_err(|error| format!("git could not be run: {}", error))?;
+    command
+        .env("GIT_LITERAL_PATHSPECS", "1")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    let output = command
+        .output()
+        .map_err(|error| format!("git could not be run: {}", error))?;
     if !output.status.success() {
-        return Err(format!("`git {}` ended with {}", args.first().unwrap_or(&""), output.status.code().unwrap_or(-1)));
+        return Err(format!(
+            "`git {}` ended with {}",
+            args.first().unwrap_or(&""),
+            output.status.code().unwrap_or(-1)
+        ));
     }
     Ok(output.stdout)
 }
@@ -341,7 +384,13 @@ fn git(root: &str, args: &[&str]) -> Result<Vec<u8>, String> {
 fn head_entry(root: &str, path: &str) -> Result<Option<(String, String, String)>, String> {
     let listed = git(root, &["ls-tree", "-z", "-l", "--full-tree", "HEAD", "--", path])?;
     let entry = String::from_utf8_lossy(&listed);
-    let Some((meta, _)) = entry.split('\0').find(|entry| !entry.is_empty()).and_then(|entry| entry.split_once('\t')) else { return Ok(None) };
+    let Some((meta, _)) = entry
+        .split('\0')
+        .find(|entry| !entry.is_empty())
+        .and_then(|entry| entry.split_once('\t'))
+    else {
+        return Ok(None);
+    };
     match meta.split_whitespace().collect::<Vec<&str>>()[..] {
         [mode, _, object, size] => Ok(Some((mode.to_string(), object.to_string(), size.to_string()))),
         _ => Err(Fault::NotPlain.to_string()),
@@ -351,7 +400,9 @@ fn head_entry(root: &str, path: &str) -> Result<Option<(String, String, String)>
 /// What a settings file of `HEAD` holds: none where it is not there, and the error where it is not a plain blob of
 /// `CAP` bytes or less.
 fn head_blob(root: &str, entry: Option<&(String, String, String)>) -> Result<Option<Vec<u8>>, String> {
-    let Some((mode, object, size)) = entry else { return Ok(None) };
+    let Some((mode, object, size)) = entry else {
+        return Ok(None);
+    };
     if !matches!(mode.as_str(), "100644" | "100755") {
         return Err(Fault::NotPlain.to_string());
     }
@@ -368,11 +419,15 @@ fn head_blob(root: &str, entry: Option<&(String, String, String)>) -> Result<Opt
 /// Whether the file of the working tree at `path` is there and not as `HEAD` has it, by its kind, size and mode alone:
 /// it is looked at, never read.
 fn working_differs(root: &str, path: &str, entry: Option<&(String, String, String)>) -> bool {
-    let Ok(meta) = fs::symlink_metadata(Path::new(root).join(path)) else { return false };
+    let Ok(meta) = fs::symlink_metadata(Path::new(root).join(path)) else {
+        return false;
+    };
     match entry {
         None => true,
         Some((mode, _, size)) => {
-            !(meta.is_file() && size.parse::<u64>() == Ok(meta.len()) && (meta.permissions().mode() & 0o111 != 0) == (mode == "100755"))
+            !(meta.is_file()
+                && size.parse::<u64>() == Ok(meta.len())
+                && (meta.permissions().mode() & 0o111 != 0) == (mode == "100755"))
         }
     }
 }
@@ -415,7 +470,12 @@ fn settings(program: &str, root: &str, sandbox: &Sandbox) -> Vec<Settings> {
             ),
         };
         let in_view = fs::symlink_metadata(sandbox.view.join(path)).is_ok_and(|meta| meta.is_file());
-        found.push(Settings { shown: format!("{} of HEAD", path), read, not_shown: (!in_view).then_some("is not in the view: the runner does not read it there"), working });
+        found.push(Settings {
+            shown: format!("{} of HEAD", path),
+            read,
+            not_shown: (!in_view).then_some("is not in the view: the runner does not read it there"),
+            working,
+        });
     }
     found
 }
@@ -450,7 +510,10 @@ pub fn said(program: &str, root: &str, sandbox: &Sandbox) -> Vec<String> {
         let bytes = match file.read {
             None => continue,
             Some(Err(why)) => {
-                lines.push(format!("{} was not read ({}), so its hooks are not looked at", file.shown, why));
+                lines.push(format!(
+                    "{} was not read ({}), so its hooks are not looked at",
+                    file.shown, why
+                ));
                 continue;
             }
             Some(Ok(bytes)) => bytes,
@@ -459,18 +522,32 @@ pub fn said(program: &str, root: &str, sandbox: &Sandbox) -> Vec<String> {
             Ok(document) => document,
             Err(error) => {
                 let first = error.message().lines().next().unwrap_or_default();
-                let why = first.strip_prefix(&file.shown).map(|rest| rest.trim_start_matches([',', ':', ' '])).unwrap_or(first);
-                lines.push(format!("{} was not read ({}), so its hooks are not looked at", file.shown, why));
+                let why = first
+                    .strip_prefix(&file.shown)
+                    .map(|rest| rest.trim_start_matches([',', ':', ' ']))
+                    .unwrap_or(first);
+                lines.push(format!(
+                    "{} was not read ({}), so its hooks are not looked at",
+                    file.shown, why
+                ));
                 continue;
             }
         };
         let Some(hooks) = hooks_of(document.root()) else {
-            lines.push(format!("the hooks of {} are not in the form wb reads, so they are not looked at", file.shown));
+            lines.push(format!(
+                "the hooks of {} are not in the form wb reads, so they are not looked at",
+                file.shown
+            ));
             continue;
         };
         if let Some(not_shown) = file.not_shown {
             if !hooks.is_empty() {
-                lines.push(format!("{} {}, and none of its {} hooks runs in the view", file.shown, not_shown, hooks.len()));
+                lines.push(format!(
+                    "{} {}, and none of its {} hooks runs in the view",
+                    file.shown,
+                    not_shown,
+                    hooks.len()
+                ));
             }
             continue;
         }
@@ -487,12 +564,24 @@ pub fn said(program: &str, root: &str, sandbox: &Sandbox) -> Vec<String> {
             }
             if let Some(why) = unheld(&command, sandbox) {
                 known.insert(command.clone(), failing.len());
-                failing.push(Failing { shown: file.shown.clone(), command, events: vec![hook.event], why });
+                failing.push(Failing {
+                    shown: file.shown.clone(),
+                    command,
+                    events: vec![hook.event],
+                    why,
+                });
             }
         }
     }
     for one in failing.iter().take(NAMED) {
-        lines.push(format!("the hook `{}` of {} ({}) {}: {}", shown(&one.command), one.shown, one.events.join(", "), FAILS, one.why));
+        lines.push(format!(
+            "the hook `{}` of {} ({}) {}: {}",
+            shown(&one.command),
+            one.shown,
+            one.events.join(", "),
+            FAILS,
+            one.why
+        ));
     }
     if failing.len() > NAMED {
         lines.push(format!("and {} more hooks that {}", failing.len() - NAMED, FAILS));

@@ -8,7 +8,10 @@ fn main() {
     println!("cargo:rerun-if-env-changed=WB_SHARE");
     let folder = match std::env::var("WB_SHARE") {
         Ok(folder) if !folder.is_empty() => folder,
-        _ => format!("{}/share/watchbill", std::env::var("CARGO_MANIFEST_DIR").expect("cargo gives the folder of the package")),
+        _ => format!(
+            "{}/share/watchbill",
+            std::env::var("CARGO_MANIFEST_DIR").expect("cargo gives the folder of the package")
+        ),
     };
     println!("cargo:rustc-env=WB_SHARE_FOLDER={}", folder);
 }

@@ -29,7 +29,14 @@ fn logins(home: Option<&Path>, var: &dyn Fn(&str) -> Option<OsString>) -> Vec<Pa
     let absolute = |name: &str| var(name).map(PathBuf::from).filter(|path| path.is_absolute());
     let mut found = Vec::new();
     if let Some(home) = home {
-        for below in [".config/gh", ".config/glab-cli", ".ssh", ".git-credentials", ".config/git/credentials", ".netrc"] {
+        for below in [
+            ".config/gh",
+            ".config/glab-cli",
+            ".ssh",
+            ".git-credentials",
+            ".config/git/credentials",
+            ".netrc",
+        ] {
             found.push(home.join(below));
         }
     }
@@ -65,12 +72,22 @@ pub fn login_of(bind: &Path, home: Option<&Path>, var: &dyn Fn(&str) -> Option<O
         found
     };
     let binds = forms(bind);
-    let meets = |login: &Path| binds.iter().any(|one| forms(login).iter().any(|two| starter::meet(one, two)));
+    let meets = |login: &Path| {
+        binds
+            .iter()
+            .any(|one| forms(login).iter().any(|two| starter::meet(one, two)))
+    };
     if let Some(login) = logins(home, var).into_iter().find(|login| meets(login)) {
         return Some(login);
     }
-    let runtime = var("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|path| path.is_absolute())?;
-    let holds = binds.iter().any(|one| forms(&runtime).iter().any(|two| starter::meet(one, two) && Path::new(two).starts_with(one)));
+    let runtime = var("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())?;
+    let holds = binds.iter().any(|one| {
+        forms(&runtime)
+            .iter()
+            .any(|two| starter::meet(one, two) && Path::new(two).starts_with(one))
+    });
     holds.then_some(runtime)
 }
 
@@ -84,9 +101,14 @@ pub fn make_out(state: &Path, view: &Path) -> Result<PathBuf, String> {
         .mode(0o700)
         .create(&below)
         .map_err(|error| format!("the folder {} could not be made: {}", below.display(), error))?;
-    let name = view.file_name().ok_or_else(|| format!("the view {} has no name", view.display()))?;
+    let name = view
+        .file_name()
+        .ok_or_else(|| format!("the view {} has no name", view.display()))?;
     let out = below.join(name);
-    std::fs::DirBuilder::new().mode(0o700).create(&out).map_err(|error| format!("the folder {} could not be made: {}", out.display(), error))?;
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&out)
+        .map_err(|error| format!("the folder {} could not be made: {}", out.display(), error))?;
     Ok(out)
 }
 
@@ -104,9 +126,16 @@ pub fn read_description(out: &Path) -> Result<Option<String>, String> {
     let bytes = match bounded::read_plain(&path, DESCRIPTION_CAP) {
         Ok(bytes) => bytes,
         Err(bounded::Fault::NotFound) => return Ok(None),
-        Err(fault) => return Err(format!("the description's file {} was not read: {}", view::DESCRIPTION, fault)),
+        Err(fault) => {
+            return Err(format!(
+                "the description's file {} was not read: {}",
+                view::DESCRIPTION,
+                fault
+            ))
+        }
     };
-    let text = String::from_utf8(bytes).map_err(|_| format!("the description's file {} is not UTF-8 text", view::DESCRIPTION))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| format!("the description's file {} is not UTF-8 text", view::DESCRIPTION))?;
     if text.chars().any(|c| issue::is_unsafe(c, true)) {
         return Err(format!(
             "the description's file {} holds a control character, a line separator or a bidirectional control",
@@ -118,14 +147,20 @@ pub fn read_description(out: &Path) -> Result<Option<String>, String> {
     }
     // `-` alone has `glab` open an editor, as the person.
     if text.trim() == "-" {
-        return Err(format!("the description's file {} holds `-` alone, which a command that opens a change reads as no description", view::DESCRIPTION));
+        return Err(format!(
+            "the description's file {} holds `-` alone, which a command that opens a change reads as no description",
+            view::DESCRIPTION
+        ));
     }
     Ok(Some(text))
 }
 
 /// The description of a change whose session wrote none.
 fn no_description(issue: &str) -> String {
-    format!("Issue {}.\n\nThe build's session wrote no description of this change.\n", issue)
+    format!(
+        "Issue {}.\n\nThe build's session wrote no description of this change.\n",
+        issue
+    )
 }
 
 /// The end of a session, as the push sees it.
@@ -159,7 +194,10 @@ pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
         if !ended.back.taken.is_empty() {
             let why = match ended.issue {
                 None => "there is no issue, so there is no issue's branch to push".to_string(),
-                Some(_) => format!("wb pushes after the tester, the build and the fix, and this is the {}", issue::shown(ended.role)),
+                Some(_) => format!(
+                    "wb pushes after the tester, the build and the fix, and this is the {}",
+                    issue::shown(ended.role)
+                ),
             };
             let _ = writeln!(err, "{}: nothing is pushed: {}.", ended.name, why);
             say_commands(ended.name, ended.role, ended.root, ended.branch, err);
@@ -167,12 +205,18 @@ pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
         return Pushed { code: 0, lines: None };
     };
     let Some((commit, _)) = ended.back.taken.last() else {
-        return Pushed { code: 0, lines: Some("not pushed: no commit of the session came back\n".to_string()) };
+        return Pushed {
+            code: 0,
+            lines: Some("not pushed: no commit of the session came back\n".to_string()),
+        };
     };
     if let Some(why) = held_back(ended) {
         let _ = writeln!(err, "{}: nothing is pushed: {}.", ended.name, why);
         say_commands(ended.name, ended.role, ended.root, ended.branch, err);
-        return Pushed { code: 0, lines: Some(format!("not pushed: {}\n", why)) };
+        return Pushed {
+            code: 0,
+            lines: Some(format!("not pushed: {}\n", why)),
+        };
     }
     let refspec = format!("{}:refs/heads/{}", commit, ended.branch);
     let _ = writeln!(
@@ -181,17 +225,29 @@ pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
         ended.name, commit, ended.branch, refspec
     );
     if let Err(why) = push(ended.root, &refspec, err) {
-        let why = format!("the branch {} was not pushed, and no change is opened: {}", ended.branch, why);
+        let why = format!(
+            "the branch {} was not pushed, and no change is opened: {}",
+            ended.branch, why
+        );
         let code = refusal::limit(err, ended.name, &why);
-        return Pushed { code, lines: Some(format!("not pushed: {}\n", issue::shown(&why))) };
+        return Pushed {
+            code,
+            lines: Some(format!("not pushed: {}\n", issue::shown(&why))),
+        };
     }
     let mut lines = format!("pushed: {}\n", commit);
     if ended.role != "build" {
-        return Pushed { code: 0, lines: Some(lines) };
+        return Pushed {
+            code: 0,
+            lines: Some(lines),
+        };
     }
     let (code, change) = open_change(ended, issue, err);
     lines.push_str(&change);
-    Pushed { code, lines: Some(lines) }
+    Pushed {
+        code,
+        lines: Some(lines),
+    }
 }
 
 /// Why the branch is not pushed after a session of a role that `wb` pushes for, or none.
@@ -209,7 +265,10 @@ fn held_back(ended: &Ended) -> Option<String> {
         return Some("the session did not end with 0".to_string());
     }
     if !prompt::is_plain_name(ended.branch) {
-        return Some(format!("the branch '{}' is not a plain name that fills the patterns", ended.branch.escape_debug()));
+        return Some(format!(
+            "the branch '{}' is not a plain name that fills the patterns",
+            ended.branch.escape_debug()
+        ));
     }
     for key in ["change_of_branch", "draft_change"] {
         match prompt::pattern_of(ended.root, key) {
@@ -267,12 +326,22 @@ fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String)
     match open.as_slice() {
         [] => {}
         [one] => {
-            let _ = writeln!(err, "{}: the change {} is open from the branch {}, so none is opened.", ended.name, issue::shown(one), ended.branch);
+            let _ = writeln!(
+                err,
+                "{}: the change {} is open from the branch {}, so none is opened.",
+                ended.name,
+                issue::shown(one),
+                ended.branch
+            );
             return (0, format!("change: {}\n", issue::shown(one)));
         }
         more => {
             let named: Vec<String> = more.iter().map(|one| issue::shown(one)).collect();
-            let why = format!("more than one change is open from the branch {}: {}", ended.branch, named.join(", "));
+            let why = format!(
+                "more than one change is open from the branch {}: {}",
+                ended.branch,
+                named.join(", ")
+            );
             let _ = writeln!(err, "{}: {}, so none is opened.", ended.name, why);
             return (0, format!("change: not opened: {}\n", why));
         }
@@ -280,7 +349,12 @@ fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String)
     let description = match &ended.description {
         Ok(Some(text)) => text.clone(),
         Ok(None) => {
-            let _ = writeln!(err, "{}: the session wrote no description of the change in {}.", ended.name, view::DESCRIPTION);
+            let _ = writeln!(
+                err,
+                "{}: the session wrote no description of the change in {}.",
+                ended.name,
+                view::DESCRIPTION
+            );
             no_description(issue)
         }
         Err(why) => return not_opened(err, why.clone()),
@@ -305,16 +379,28 @@ fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String)
     }
     match pattern("change_of_branch").and_then(|line| starter::open_changes(ended.root, &line)) {
         Ok(open) if open.len() == 1 => {
-            let _ = writeln!(err, "{}: the change {} is opened as a draft.", ended.name, issue::shown(&open[0]));
+            let _ = writeln!(
+                err,
+                "{}: the change {} is opened as a draft.",
+                ended.name,
+                issue::shown(&open[0])
+            );
             (0, format!("change: {}\n", issue::shown(&open[0])))
         }
         Ok(open) => {
-            let why = format!("it was opened, and `change_of_branch` printed {} changes for the branch after it", open.len());
+            let why = format!(
+                "it was opened, and `change_of_branch` printed {} changes for the branch after it",
+                open.len()
+            );
             let _ = writeln!(err, "{}: {}.", ended.name, why);
             (0, format!("change: not read: {}\n", why))
         }
         Err(why) => {
-            let code = refusal::limit(err, ended.name, format_args!("the change was opened, and its number could not be read: {}", why));
+            let code = refusal::limit(
+                err,
+                ended.name,
+                format_args!("the change was opened, and its number could not be read: {}", why),
+            );
             (code, format!("change: not read: {}\n", issue::shown(&why)))
         }
     }
@@ -329,7 +415,12 @@ pub fn say_commands(name: &str, role: &str, root: &str, branch: &str, err: &mut 
     }
     match prompt::pattern_of(root, "draft_change") {
         Ok(Some(line)) if prompt::is_plain_name(branch) => {
-            let _ = writeln!(err, "{}: to open the change as a draft, where none is open yet, run:\n  {}", name, line.replace("{branch}", branch));
+            let _ = writeln!(
+                err,
+                "{}: to open the change as a draft, where none is open yet, run:\n  {}",
+                name,
+                line.replace("{branch}", branch)
+            );
         }
         Ok(Some(_)) => {
             let _ = writeln!(err, "{}: the branch '{}' is not a plain name that fills `draft_change`: open the change as a draft at the git server.", name, branch.escape_debug());

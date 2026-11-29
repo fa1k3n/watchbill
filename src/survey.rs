@@ -65,7 +65,10 @@ pub fn local_organisation(organisation: &Path) -> Result<Organisation, String> {
     match confidentiality::read(organisation) {
         Ok(read) if read.runners.iter().any(|runner| runner.local) => Ok(read),
         Ok(_) => Err(warning(organisation, "")),
-        Err(why) => Err(warning(organisation, &format!(" (the file is refused: {})", why.trim_end_matches('.')))),
+        Err(why) => Err(warning(
+            organisation,
+            &format!(" (the file is refused: {})", why.trim_end_matches('.')),
+        )),
     }
 }
 
@@ -88,7 +91,12 @@ pub fn warn(name: &str, organisation: &Path, err: &mut dyn Write) {
 
 /// The runner the survey runs on: the one named, else the default, which must be marked local and able to start.
 fn runner_of<'a>(organisation: &'a Organisation, path: &Path, named: Option<&str>) -> Result<&'a Runner, String> {
-    let locals: Vec<&str> = organisation.runners.iter().filter(|runner| runner.local).map(|runner| runner.name.as_str()).collect();
+    let locals: Vec<&str> = organisation
+        .runners
+        .iter()
+        .filter(|runner| runner.local)
+        .map(|runner| runner.name.as_str())
+        .collect();
     let name = match (named, &organisation.default) {
         (Some(name), _) => name,
         (None, Some(name)) => name.as_str(),
@@ -101,7 +109,12 @@ fn runner_of<'a>(organisation: &'a Organisation, path: &Path, named: Option<&str
         }
     };
     let Some(runner) = organisation.runners.iter().find(|runner| runner.name == name) else {
-        return Err(format!("the runner '{}' is not in the organisation's file {}: those marked local are {}", name.escape_debug(), path.display(), locals.join(", ")));
+        return Err(format!(
+            "the runner '{}' is not in the organisation's file {}: those marked local are {}",
+            name.escape_debug(),
+            path.display(),
+            locals.join(", ")
+        ));
     };
     if !runner.local {
         return Err(format!(
@@ -112,7 +125,11 @@ fn runner_of<'a>(organisation: &'a Organisation, path: &Path, named: Option<&str
         ));
     }
     if runner.start.is_none() {
-        return Err(format!("the runner '{}' has no `start` in the organisation's file {}, so no session can be started on it", name, path.display()));
+        return Err(format!(
+            "the runner '{}' has no `start` in the organisation's file {}, so no session can be started on it",
+            name,
+            path.display()
+        ));
     }
     if let Some(away) = runner.reach.iter().find(|endpoint| !endpoint.on_this_machine()) {
         return Err(format!(
@@ -129,7 +146,10 @@ fn runner_of<'a>(organisation: &'a Organisation, path: &Path, named: Option<&str
 /// where `start` holds either, as the model table is for a vendor's runner.
 fn words_of(runner: &Runner, prompt: &str) -> Result<Vec<String>, String> {
     let words = runner.start.clone().unwrap_or_default();
-    let names: Vec<&str> = words.iter().flat_map(|word| crate::prompt::placeholder_names(word)).collect();
+    let names: Vec<&str> = words
+        .iter()
+        .flat_map(|word| crate::prompt::placeholder_names(word))
+        .collect();
     let needed = ["model", "effort"].into_iter().find(|name| names.contains(name));
     let (model, effort) = match (&runner.planner, needed) {
         (Some(planner), _) => (planner.model.as_str(), planner.effort.as_str()),
@@ -143,7 +163,10 @@ fn words_of(runner: &Runner, prompt: &str) -> Result<Vec<String>, String> {
     };
     let filled = crate::starter::fill(&words, model, effort, prompt);
     if filled.iter().any(|word| word.len() + 1 > crate::starter::LONGEST_WORD) {
-        return Err("a word of the runner's `start`, filled, is 128 KiB or more, which Linux does not hand a program".to_string());
+        return Err(
+            "a word of the runner's `start`, filled, is 128 KiB or more, which Linux does not hand a program"
+                .to_string(),
+        );
     }
     Ok(filled)
 }
@@ -157,7 +180,12 @@ fn project_folder(root: &str, make: bool) -> Result<(), String> {
         at.push(part);
         match fs::symlink_metadata(&at) {
             Ok(found) if found.is_dir() => {}
-            Ok(_) => return Err(format!("{} is a link or not a folder, and the draft is not written through it", at.display())),
+            Ok(_) => {
+                return Err(format!(
+                    "{} is a link or not a folder, and the draft is not written through it",
+                    at.display()
+                ))
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && !make => return Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 fs::create_dir(&at).map_err(|error| format!("{} could not be made: {}", at.display(), error))?;
@@ -189,10 +217,24 @@ fn fitted(text: &str) -> (String, usize) {
 
 /// Runs `wb init --survey` in the repository at `root`, on the runner `named` or the default, on the machine `machine`
 /// says. Returns the exit status.
-pub fn survey(root: &str, named: Option<&str>, machine: &crate::Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let config = Path::new(root).join(crate::init::CONFIG_FOLDER).join(crate::init::CONFIG_FILE);
+pub fn survey(
+    root: &str,
+    named: Option<&str>,
+    machine: &crate::Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let config = Path::new(root)
+        .join(crate::init::CONFIG_FOLDER)
+        .join(crate::init::CONFIG_FILE);
     if fs::symlink_metadata(&config).is_err() {
-        let _ = writeln!(err, "{}: {}/{} is not there. Watchbill is not set up in this repository: run wb init first.", NAME, crate::init::CONFIG_FOLDER, crate::init::CONFIG_FILE);
+        let _ = writeln!(
+            err,
+            "{}: {}/{} is not there. Watchbill is not set up in this repository: run wb init first.",
+            NAME,
+            crate::init::CONFIG_FOLDER,
+            crate::init::CONFIG_FILE
+        );
         return 2;
     }
     let organisation = match local_organisation(machine.organisation) {
@@ -219,8 +261,20 @@ pub fn survey(root: &str, named: Option<&str>, machine: &crate::Machine, out: &m
         Ok(binds) => binds,
         Err(why) => return crate::refusal::limit(err, NAME, why),
     };
-    if let Some(why) = words.first().and_then(|program| crate::outside_the_sandbox(program, &binds)) {
-        return crate::refusal::limit(err, NAME, format_args!("{}. Bind it in `binds` of the runner '{}' in the organisation's file {}", why, runner.name, machine.organisation.display()));
+    if let Some(why) = words
+        .first()
+        .and_then(|program| crate::outside_the_sandbox(program, &binds))
+    {
+        return crate::refusal::limit(
+            err,
+            NAME,
+            format_args!(
+                "{}. Bind it in `binds` of the runner '{}' in the organisation's file {}",
+                why,
+                runner.name,
+                machine.organisation.display()
+            ),
+        );
     }
     let Some(state) = machine.state else {
         return crate::refusal::limit(err, NAME, "neither XDG_STATE_HOME nor HOME names an absolute folder, and a view is made below the state folder of Watchbill");
@@ -237,12 +291,17 @@ pub fn survey(root: &str, named: Option<&str>, machine: &crate::Machine, out: &m
     if let Err(why) = project_folder(root, false) {
         return crate::refusal::limit(err, NAME, why);
     }
-    let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_secs()).unwrap_or(0);
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs())
+        .unwrap_or(0);
     let base = format!("{}-survey", crate::prompt::utc(seconds).replace(':', ""));
     let below = state.join("watchbill").join("views");
     let (view, size) = match crate::view::make_whole(root, &below, &base) {
         Ok(made) => made,
-        Err(why) => return crate::refusal::limit(err, NAME, format_args!("the view of HEAD could not be made: {}", why)),
+        Err(why) => {
+            return crate::refusal::limit(err, NAME, format_args!("the view of HEAD could not be made: {}", why))
+        }
     };
     let code = in_view(root, runner, &words, &binds, &view, &size, state, machine, out, err);
     crate::view::discard(&view);
@@ -273,15 +332,28 @@ fn in_view(
             return crate::refusal::limit(
                 err,
                 NAME,
-                format_args!("{} of HEAD is a link or not a folder, and the session writes its draft there. Nothing is run", PROJECT),
+                format_args!(
+                    "{} of HEAD is a link or not a folder, and the session writes its draft there. Nothing is run",
+                    PROJECT
+                ),
             )
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             if let Err(error) = fs::create_dir(&drafts) {
-                return crate::refusal::limit(err, NAME, format_args!("{} could not be made in the view: {}", PROJECT, error));
+                return crate::refusal::limit(
+                    err,
+                    NAME,
+                    format_args!("{} could not be made in the view: {}", PROJECT, error),
+                );
             }
         }
-        Err(error) => return crate::refusal::limit(err, NAME, format_args!("{} of the view cannot be looked at: {}", PROJECT, error)),
+        Err(error) => {
+            return crate::refusal::limit(
+                err,
+                NAME,
+                format_args!("{} of the view cannot be looked at: {}", PROJECT, error),
+            )
+        }
     }
     let made = match crate::push::make_out(state, &view.folder) {
         Ok(made) => made,
@@ -309,25 +381,59 @@ fn run_and_take(
         None
     } else {
         let folder = made.join(crate::reach::SOCKET_FOLDER);
-        match crate::reach::program().and_then(|exe| crate::reach::Proxy::start(&folder, &runner.reach, None).map(|proxy| (proxy, crate::reach::Net { folder, exe }))) {
+        match crate::reach::program().and_then(|exe| {
+            crate::reach::Proxy::start(&folder, &runner.reach, None)
+                .map(|proxy| (proxy, crate::reach::Net { folder, exe }))
+        }) {
             Ok(found) => Some(found),
             Err(why) => return crate::refusal::limit(err, NAME, why),
         }
     };
     // What it will write, said first.
-    let _ = writeln!(out, "The survey writes {} from the draft the session leaves there, and nothing else. It commits nothing.", STYLE_MD);
-    crate::refusal::inform(err, format_args!("{}: the view holds the whole tree of HEAD: {} files, {} bytes, read-only but {}/", NAME, size.files, size.bytes, PROJECT));
-    let _ = writeln!(err, "{}: a change not committed is not in the view: the session sees HEAD", NAME);
+    let _ = writeln!(
+        out,
+        "The survey writes {} from the draft the session leaves there, and nothing else. It commits nothing.",
+        STYLE_MD
+    );
+    crate::refusal::inform(
+        err,
+        format_args!(
+            "{}: the view holds the whole tree of HEAD: {} files, {} bytes, read-only but {}/",
+            NAME, size.files, size.bytes, PROJECT
+        ),
+    );
+    let _ = writeln!(
+        err,
+        "{}: a change not committed is not in the view: the session sees HEAD",
+        NAME
+    );
     match &net {
         None => {
-            let _ = writeln!(err, "{}: the session reaches no network: the runner '{}' has no reach", NAME, runner.name);
+            let _ = writeln!(
+                err,
+                "{}: the session reaches no network: the runner '{}' has no reach",
+                NAME, runner.name
+            );
         }
         Some(_) => {
             let all: Vec<String> = runner.reach.iter().map(ToString::to_string).collect();
-            let _ = writeln!(err, "{}: the session reaches only {}, on this machine, through wb's proxy (reach of the runner '{}')", NAME, all.join(", "), runner.name);
+            let _ = writeln!(
+                err,
+                "{}: the session reaches only {}, on this machine, through wb's proxy (reach of the runner '{}')",
+                NAME,
+                all.join(", "),
+                runner.name
+            );
         }
     }
-    let _ = writeln!(err, "{}: starts the survey on the local runner {}, in a view of {} at {}, in bubblewrap", NAME, runner.name, view.folder.display(), root);
+    let _ = writeln!(
+        err,
+        "{}: starts the survey on the local runner {}, in a view of {} at {}, in bubblewrap",
+        NAME,
+        runner.name,
+        view.folder.display(),
+        root
+    );
     let organisation_folder = machine.organisation.parent().filter(|folder| folder.is_dir());
     let plan = crate::view::Plan {
         view: &view.folder,
@@ -343,14 +449,27 @@ fn run_and_take(
         None => (None, None),
     };
     let _held = crate::interrupt::hold();
-    let ran = crate::view::run_reaching(machine.sandbox, &plan, crate::view::Layout::Survey, Some(made), net.as_ref(), None, NAME, err);
+    let ran = crate::view::run_reaching(
+        machine.sandbox,
+        &plan,
+        crate::view::Layout::Survey,
+        Some(made),
+        net.as_ref(),
+        None,
+        NAME,
+        err,
+    );
     if let Some(count) = proxy.map(crate::reach::Proxy::stop).filter(|count| *count > 0) {
         let _ = writeln!(err, "{}: the proxy refused {} connection(s) that the session asked for, as reach of the runner '{}' does not let them through", NAME, count, runner.name);
     }
     match ran {
         Err(why) => return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written", why)),
         Ok(status) if !status.success() => {
-            let _ = writeln!(err, "{}: the session did not end with 0 ({}). Nothing written.", NAME, status);
+            let _ = writeln!(
+                err,
+                "{}: the session did not end with 0 ({}). Nothing written.",
+                NAME, status
+            );
             crate::refusal::answer();
             return 1;
         }
@@ -370,10 +489,23 @@ fn take(root: &str, view: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i3
             crate::refusal::answer();
             return 1;
         }
-        Err(fault) => return crate::refusal::limit(err, NAME, format_args!("the session's {} is not taken: {}. Nothing written", STYLE_MD, fault)),
+        Err(fault) => {
+            return crate::refusal::limit(
+                err,
+                NAME,
+                format_args!("the session's {} is not taken: {}. Nothing written", STYLE_MD, fault),
+            )
+        }
     };
     let Ok(text) = std::str::from_utf8(&bytes) else {
-        return crate::refusal::limit(err, NAME, format_args!("the session's {} is not taken: it is not UTF-8 text. Nothing written", STYLE_MD));
+        return crate::refusal::limit(
+            err,
+            NAME,
+            format_args!(
+                "the session's {} is not taken: it is not UTF-8 text. Nothing written",
+                STYLE_MD
+            ),
+        );
     };
     // The draft goes into every prompt once committed, and a person reads it in a terminal: what would be read as a
     // placeholder, or holds a control character, is left out, as in `all.md`.
@@ -386,16 +518,30 @@ fn take(root: &str, view: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i3
     // `create_new`: never over a file that came to be there while the session ran.
     let mut file = match fs::OpenOptions::new().write(true).create_new(true).open(&to) {
         Ok(file) => file,
-        Err(error) => return crate::refusal::limit(err, NAME, format_args!("{} could not be written: {}. Nothing written", STYLE_MD, error)),
+        Err(error) => {
+            return crate::refusal::limit(
+                err,
+                NAME,
+                format_args!("{} could not be written: {}. Nothing written", STYLE_MD, error),
+            )
+        }
     };
     if let Err(error) = file.write_all(kept.as_bytes()) {
         let _ = fs::remove_file(&to);
-        return crate::refusal::limit(err, NAME, format_args!("{} could not be written: {}. Nothing written", STYLE_MD, error));
+        return crate::refusal::limit(
+            err,
+            NAME,
+            format_args!("{} could not be written: {}. Nothing written", STYLE_MD, error),
+        );
     }
     crate::refusal::inform(out, format_args!("Wrote {}.", STYLE_MD));
     if left_out > 0 {
         let plural = if left_out == 1 { "line" } else { "lines" };
-        let _ = writeln!(out, "{} {} left out of the draft: a prompt would read it as a placeholder, or it holds a control character.", left_out, plural);
+        let _ = writeln!(
+            out,
+            "{} {} left out of the draft: a prompt would read it as a placeholder, or it holds a control character.",
+            left_out, plural
+        );
     }
     let _ = writeln!(
         out,

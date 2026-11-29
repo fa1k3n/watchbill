@@ -42,20 +42,24 @@ issue_comment: \"sh .tracker/post.sh {issue}\"
 
 /// The comments posted on an issue, in the order they were posted.
 fn posted(folder: &Path, on: &str) -> Vec<String> {
-    (0..).map_while(|n| fs::read_to_string(folder.join(".tracker").join(format!("posted-{}-{}", on, n))).ok()).collect()
+    (0..)
+        .map_while(|n| fs::read_to_string(folder.join(".tracker").join(format!("posted-{}-{}", on, n))).ok())
+        .collect()
 }
 
 /// The first line of standard error that starts with `<name>: limit: ` or `<name>: guard: `, if there is one.
 fn labelled<'a>(err: &'a str, name: &str) -> Option<&'a str> {
     let (limit, guard) = (format!("{}: limit: ", name), format!("{}: guard: ", name));
-    err.lines().find(|line| line.starts_with(&limit) || line.starts_with(&guard))
+    err.lines()
+        .find(|line| line.starts_with(&limit) || line.starts_with(&guard))
 }
 
 /// The run ended with 1, and its standard error holds a refusal of `name` that starts with `kind`.
 fn refused_as(run: &Output, name: &str, kind: &str) -> String {
     let err = text(&run.stderr);
     assert_eq!(code(run), Some(1), "{}", err);
-    let line = labelled(&err, name).unwrap_or_else(|| panic!("no line of {} starts with limit: or guard:\n{}", name, err));
+    let line =
+        labelled(&err, name).unwrap_or_else(|| panic!("no line of {} starts with limit: or guard:\n{}", name, err));
     assert!(line.starts_with(&format!("{}: {}: ", name, kind)), "{}", err);
     err
 }
@@ -73,7 +77,11 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     let organisation = folder_named("organisation");
     let org = organisation.path.join("organisation.yml");
     fs::write(&org, "levels: [public]\nrunners:\n  stand-in:\n    tools: this machine\n    model: none\n    agreement: none\n    up_to: public\n    start: [/bin/true]\n").unwrap();
-    refused_as(&start_with(at, &org, false, &["start", "build", "174", "--runner", "stand-in"]), "wb start build", "limit");
+    refused_as(
+        &start_with(at, &org, false, &["start", "build", "174", "--runner", "stand-in"]),
+        "wb start build",
+        "limit",
+    );
     // accept: no issue's file.
     refused_as(&wb(at, &["plan", "accept", "999"], ""), "wb plan accept", "limit");
     // view: an issue with no file.
@@ -95,11 +103,22 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     refused_as(&wb(at, &["status"], ""), "wb status", "limit");
     refused_as(&wb(at, &["view", "174", "build"], ""), "wb view", "limit");
     // Exit 2, used wrongly or not set up, is no refusal and has no label.
-    for args in [&["plan", "accept"][..], &["view", "174"], &["revert", "174"], &["prompt"], &["start"]] {
+    for args in [
+        &["plan", "accept"][..],
+        &["view", "174"],
+        &["revert", "174"],
+        &["prompt"],
+        &["start"],
+    ] {
         let run = wb(at, args, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
         let err = text(&run.stderr);
-        assert!(!err.contains(": limit: ") && !err.contains(": guard: "), "{:?}: {}", args, err);
+        assert!(
+            !err.contains(": limit: ") && !err.contains(": guard: "),
+            "{:?}: {}",
+            args,
+            err
+        );
     }
 }
 
@@ -110,15 +129,32 @@ fn test_WB_CMD_27_a_refusal_of_wb_revision_starts_with_limit() {
     let status = watchbill::revision(&[], &empty.path, &mut out, &mut err);
     assert_eq!(status, 1);
     let err = text(&err);
-    assert!(labelled(&err, "wb revision").is_some_and(|line| line.starts_with("wb revision: limit: ")), "{}", err);
+    assert!(
+        labelled(&err, "wb revision").is_some_and(|line| line.starts_with("wb revision: limit: ")),
+        "{}",
+        err
+    );
 }
 
 #[test]
 fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/issues/175.yml", &BARE_ISSUE.replace("{issue}", "175").replace("questions: []\n", "questions:\n  - Which name?\n  - Which value?\n"));
-    let err = refused_as(&wb(&folder.path, &["plan", "accept", "175", "--no-commit"], ""), "wb plan accept", "limit");
-    let first = err.lines().position(|line| line.starts_with("wb plan accept: limit: ")).unwrap();
+    put(
+        &folder.path,
+        ".watchbill/issues/175.yml",
+        &BARE_ISSUE
+            .replace("{issue}", "175")
+            .replace("questions: []\n", "questions:\n  - Which name?\n  - Which value?\n"),
+    );
+    let err = refused_as(
+        &wb(&folder.path, &["plan", "accept", "175", "--no-commit"], ""),
+        "wb plan accept",
+        "limit",
+    );
+    let first = err
+        .lines()
+        .position(|line| line.starts_with("wb plan accept: limit: "))
+        .unwrap();
     assert!(err.lines().nth(first).unwrap().contains("holds 2 questions"), "{}", err);
     assert!(err.lines().nth(first + 1).unwrap().starts_with("  - "), "{}", err);
 }
@@ -128,14 +164,22 @@ fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
 /// A repository set up as `set_up` makes it, on `main`, with the issue's file of 54 there and not committed.
 fn not_on_the_branch() -> Folder {
     let folder = set_up();
-    put(&folder.path, ".watchbill/issues/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
+    put(
+        &folder.path,
+        ".watchbill/issues/54.yml",
+        &BARE_ISSUE.replace("{issue}", "54"),
+    );
     folder
 }
 
 #[test]
 fn test_WB_CMD_28_the_guard_of_wb_accept_names_no_commit_a_flag_of_wb_accept() {
     let folder = not_on_the_branch();
-    let err = refused_as(&wb(&folder.path, &["plan", "accept", "54"], ""), "wb plan accept", "guard");
+    let err = refused_as(
+        &wb(&folder.path, &["plan", "accept", "54"], ""),
+        "wb plan accept",
+        "guard",
+    );
     assert!(err.contains("--no-commit"), "{}", err);
     let help = wb(&folder.path, &["help", "accept"], "");
     assert!(text(&help.stdout).contains("--no-commit"), "{}", text(&help.stdout));
@@ -147,7 +191,11 @@ fn test_WB_CMD_29_no_commit_passes_the_guard_of_wb_accept() {
     let folder = not_on_the_branch();
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(labelled(&text(&run.stderr), "wb accept").is_none(), "{}", text(&run.stderr));
+    assert!(
+        labelled(&text(&run.stderr), "wb accept").is_none(),
+        "{}",
+        text(&run.stderr)
+    );
     assert!(folder.path.join(".watchbill/issues/54.accepted").is_file());
 }
 
@@ -157,7 +205,13 @@ fn test_WB_CMD_28_each_flag_that_passes_a_guard_is_a_flag_of_its_command() {
     for (command, flag) in watchbill::refusal::GUARDS {
         let help = wb(&folder.path, &["help", command], "");
         assert_eq!(code(&help), Some(0), "{}", text(&help.stderr));
-        assert!(text(&help.stdout).contains(flag), "{} is not in wb help {}:\n{}", flag, command, text(&help.stdout));
+        assert!(
+            text(&help.stdout).contains(flag),
+            "{} is not in wb help {}:\n{}",
+            flag,
+            command,
+            text(&help.stdout)
+        );
     }
     // No general `--force`: no command has it.
     assert!(!watchbill::USAGE.contains("--force"));
@@ -186,8 +240,19 @@ fn test_WB_CMD_30_a_refusal_of_the_plumbing_is_said_on_standard_error_only() {
     let run = wb(&folder.path, &["check"], "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let (out, err) = (text(&run.stdout), text(&run.stderr));
-    assert!(out.lines().last().is_some_and(|line| line.starts_with("1 difference. ")), "{}", out);
-    assert!(!out.contains("limit:") && !out.contains("guard:") && !err.contains("limit:") && !err.contains("guard:"), "{}{}", out, err);
+    assert!(
+        out.lines()
+            .last()
+            .is_some_and(|line| line.starts_with("1 difference. ")),
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("limit:") && !out.contains("guard:") && !err.contains("limit:") && !err.contains("guard:"),
+        "{}{}",
+        out,
+        err
+    );
 }
 
 // ---- WB-CMD-31: a refusal written without a label fails a test ----
@@ -201,28 +266,59 @@ fn test_WB_CMD_30_a_refusal_of_the_plumbing_is_said_on_standard_error_only() {
 fn test_WB_CMD_31_every_site_that_ends_with_1_writes_through_refusal_or_says_why_it_is_none() {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut bare = Vec::new();
-    let mut files: Vec<PathBuf> = fs::read_dir(&src).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|ext| ext == "rs")).collect();
+    let mut files: Vec<PathBuf> = fs::read_dir(&src)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        .collect();
     files.sort();
-    assert!(files.iter().any(|path| path.ends_with("refusal.rs")), "src/refusal.rs is not there");
-    for path in files.iter().filter(|path| !path.ends_with("refusal.rs") && !path.ends_with("main.rs")) {
+    assert!(
+        files.iter().any(|path| path.ends_with("refusal.rs")),
+        "src/refusal.rs is not there"
+    );
+    for path in files
+        .iter()
+        .filter(|path| !path.ends_with("refusal.rs") && !path.ends_with("main.rs"))
+    {
         let text = fs::read_to_string(path).unwrap();
         // The tests inside a file are no command.
         let code = text.split("#[cfg(test)]").next().unwrap_or_default();
         let lines: Vec<&str> = code.lines().collect();
         for (at, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
-            let shapes = ["return 1;", "return 1 ", "Err(1)", "code = 1;", "{ 1 }", "; 1 }", "exit(1)", "1 as "];
-            let ends = shapes.iter().any(|shape| trimmed.contains(shape)) || trimmed.ends_with("=> 1,") || trimmed == "1";
+            let shapes = [
+                "return 1;",
+                "return 1 ",
+                "Err(1)",
+                "code = 1;",
+                "{ 1 }",
+                "; 1 }",
+                "exit(1)",
+                "1 as ",
+            ];
+            let ends =
+                shapes.iter().any(|shape| trimmed.contains(shape)) || trimmed.ends_with("=> 1,") || trimmed == "1";
             if !ends {
                 continue;
             }
-            let said = lines[at.saturating_sub(1)..=at].iter().any(|line| line.contains("// not a refusal:") || line.contains("refusal::answer()"));
+            let said = lines[at.saturating_sub(1)..=at]
+                .iter()
+                .any(|line| line.contains("// not a refusal:") || line.contains("refusal::answer()"));
             if !said {
-                bare.push(format!("{}:{}: {}", path.file_name().unwrap().to_string_lossy(), at + 1, trimmed));
+                bare.push(format!(
+                    "{}:{}: {}",
+                    path.file_name().unwrap().to_string_lossy(),
+                    at + 1,
+                    trimmed
+                ));
             }
         }
     }
-    assert!(bare.is_empty(), "these end with 1 and neither write through refusal nor say why they are no refusal:\n{}", bare.join("\n"));
+    assert!(
+        bare.is_empty(),
+        "these end with 1 and neither write through refusal nor say why they are no refusal:\n{}",
+        bare.join("\n")
+    );
 }
 
 #[test]
@@ -231,7 +327,10 @@ fn test_WB_CMD_31_the_refusal_functions_write_the_label_and_give_1() {
     assert_eq!(watchbill::refusal::limit(&mut err, "wb x", "it is not there."), 1);
     assert_eq!(text(&err), "wb x: limit: it is not there.\n");
     let mut err = Vec::new();
-    assert_eq!(watchbill::refusal::guard(&mut err, "wb x", "--ignore-y", "a y is there; --ignore-y passes it."), 1);
+    assert_eq!(
+        watchbill::refusal::guard(&mut err, "wb x", "--ignore-y", "a y is there; --ignore-y passes it."),
+        1
+    );
     assert_eq!(text(&err), "wb x: guard: a y is there; --ignore-y passes it.\n");
 }
 
@@ -243,7 +342,9 @@ fn ended_after(before: fn(&mut Vec<u8>), code: i32) -> (bool, String) {
         let mut err = Vec::new();
         watchbill::refusal::begin();
         before(&mut err);
-        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| watchbill::refusal::ended(code, &mut err)));
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            watchbill::refusal::ended(code, &mut err)
+        }));
         (caught.is_err(), text(&err))
     })
     .join()
@@ -262,22 +363,73 @@ fn test_WB_CMD_34_a_1_with_no_refusal_said_and_no_answer_marked_fails_in_a_test_
     assert!(panicked, "{}", err);
     assert!(err.contains("a fault in wb") && err.contains("limit:"), "{}", err);
     // A refusal written by `refusal`, or a mark of an answer, lets the 1 through; 0 and 2 always go through.
-    assert!(!ended_after(|err| { watchbill::refusal::limit(err, "wb x", "no."); }, 1).0);
-    assert!(!ended_after(|err| { watchbill::refusal::guard(err, "wb x", "--ignore-kept", "--ignore-kept passes it."); }, 1).0);
+    assert!(
+        !ended_after(
+            |err| {
+                watchbill::refusal::limit(err, "wb x", "no.");
+            },
+            1
+        )
+        .0
+    );
+    assert!(
+        !ended_after(
+            |err| {
+                watchbill::refusal::guard(err, "wb x", "--ignore-kept", "--ignore-kept passes it.");
+            },
+            1
+        )
+        .0
+    );
     assert!(!ended_after(|_| watchbill::refusal::answer(), 1).0);
     assert!(!ended_after(|_| {}, 0).0 && !ended_after(|_| {}, 2).0);
     // A line written by hand is not a refusal said.
-    assert!(ended_after(|err| { let _ = std::io::Write::write_all(err, b"wb x: no.\n"); }, 1).0);
+    assert!(
+        ended_after(
+            |err| {
+                let _ = std::io::Write::write_all(err, b"wb x: no.\n");
+            },
+            1
+        )
+        .0
+    );
     // `begin` forgets what the command before it said.
-    assert!(ended_after(|err| { watchbill::refusal::limit(err, "wb x", "no."); watchbill::refusal::begin(); }, 1).0);
+    assert!(
+        ended_after(
+            |err| {
+                watchbill::refusal::limit(err, "wb x", "no.");
+                watchbill::refusal::begin();
+            },
+            1
+        )
+        .0
+    );
 }
 
 #[test]
 fn test_WB_CMD_34_each_entry_of_a_command_passes_its_status_through_refusal_ended() {
     let lib = fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs")).unwrap();
-    for entry in ["pub fn run(", "pub fn prompt(", "pub fn start_on(", "pub fn view_command(", "pub fn revision("] {
-        let body: String = lib.split(entry).nth(1).unwrap_or_else(|| panic!("{} is not in src/lib.rs", entry)).lines().take(5).collect::<Vec<_>>().join("\n");
-        assert!(body.contains("refusal::begin();") && body.contains("refusal::ended(code, err)"), "{}:\n{}", entry, body);
+    for entry in [
+        "pub fn run(",
+        "pub fn prompt(",
+        "pub fn start_on(",
+        "pub fn view_command(",
+        "pub fn revision(",
+    ] {
+        let body: String = lib
+            .split(entry)
+            .nth(1)
+            .unwrap_or_else(|| panic!("{} is not in src/lib.rs", entry))
+            .split("\n}\n")
+            .next()
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            body.contains("refusal::begin();") && body.contains("refusal::ended(code, err)"),
+            "{}:\n{}",
+            entry,
+            body
+        );
     }
 }
 
@@ -314,11 +466,19 @@ changes the issue's file: no
 #[test]
 fn test_WB_CMD_32_wb_answer_with_one_answer_wrong_posts_none_and_says_it_as_a_limit() {
     let folder = set_up();
-    put(&folder.path, ".tracker/174.bodies", &format!("{}\0{}\0", PLANNER, TESTER));
+    put(
+        &folder.path,
+        ".tracker/174.bodies",
+        &format!("{}\0{}\0", PLANNER, TESTER),
+    );
     // The answer to the planner is right, and would be posted first; the tester's is no choice.
     let run = wb(&folder.path, &["answer", "174", "q1", "1", "tester.q1", "9"], "");
     refused_as(&run, "wb answer", "limit");
-    assert!(posted(&folder.path, "174").is_empty(), "{:?}", posted(&folder.path, "174"));
+    assert!(
+        posted(&folder.path, "174").is_empty(),
+        "{:?}",
+        posted(&folder.path, "174")
+    );
 }
 
 // ---- WB-CMD-35: where wb accept cannot make the commit at all, it is a limit, and --no-commit skips it ----
@@ -327,12 +487,24 @@ fn test_WB_CMD_32_wb_answer_with_one_answer_wrong_posts_none_and_says_it_as_a_li
 fn test_WB_CMD_35_with_no_pattern_branch_wb_accept_refuses_as_a_limit_that_names_no_commit() {
     let folder = not_on_the_branch();
     let yml = read(&config(&folder.path));
-    let without: String = yml.lines().filter(|line| !line.starts_with("branch:")).map(|line| format!("{}\n", line)).collect();
+    let without: String = yml
+        .lines()
+        .filter(|line| !line.starts_with("branch:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
     assert_ne!(yml, without);
     fs::write(config(&folder.path), without).unwrap();
     commit_config(&folder.path);
-    let err = refused_as(&wb(&folder.path, &["plan", "accept", "54"], ""), "wb plan accept", "limit");
-    assert!(labelled(&err, "wb plan accept").unwrap().contains("--no-commit"), "{}", err);
+    let err = refused_as(
+        &wb(&folder.path, &["plan", "accept", "54"], ""),
+        "wb plan accept",
+        "limit",
+    );
+    assert!(
+        labelled(&err, "wb plan accept").unwrap().contains("--no-commit"),
+        "{}",
+        err
+    );
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
 }

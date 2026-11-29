@@ -27,10 +27,25 @@ use std::io::Write;
 use crate::{answer, issue, prompt, starter};
 
 /// The steps of the flow, in order, as they are worked out. A step is shown to a person as its stage word.
-pub const STEPS: [&str; 7] = ["Not planned", "Planned", "Accepted", "Tested", "Built", "Reviewed", "Fixed"];
+pub const STEPS: [&str; 7] = [
+    "Not planned",
+    "Planned",
+    "Accepted",
+    "Tested",
+    "Built",
+    "Reviewed",
+    "Fixed",
+];
 
 /// The stage words (#284): the step of a job, as a word and as the letter of the short form. A job not broken down has none.
-const STAGES: [(&str, &str, char); 6] = [("Planned", "planned", 'P'), ("Accepted", "accepted", 'A'), ("Tested", "tested", 'T'), ("Built", "built", 'B'), ("Reviewed", "reviewed", 'R'), ("Fixed", "fixed", 'F')];
+const STAGES: [(&str, &str, char); 6] = [
+    ("Planned", "planned", 'P'),
+    ("Accepted", "accepted", 'A'),
+    ("Tested", "tested", 'T'),
+    ("Built", "built", 'B'),
+    ("Reviewed", "reviewed", 'R'),
+    ("Fixed", "fixed", 'F'),
+];
 
 /// The heading of a job that is done (#282): printed for `wb status <issue>` alone, never in the list, and not a stage.
 pub const DONE: &str = "Done";
@@ -119,7 +134,10 @@ struct Found {
 impl Found {
     /// The stage of the job as a word and a letter, or none for a job not broken down or one that is done (#284).
     fn stage(&self) -> Option<(&'static str, char)> {
-        STAGES.iter().find(|stage| stage.0 == self.step).map(|stage| (stage.1, stage.2))
+        STAGES
+            .iter()
+            .find(|stage| stage.0 == self.step)
+            .map(|stage| (stage.1, stage.2))
     }
 
     /// Why a person must move, as the letter of the short form: `Q` a question is open, `N` a session ended needing a
@@ -171,7 +189,11 @@ impl Found {
         }
         // The reason is last: it may be long.
         if let Some(reason) = &self.person {
-            parts.push(if reason.is_empty() { "needs a person".to_string() } else { format!("needs a person: {}", reason) });
+            parts.push(if reason.is_empty() {
+                "needs a person".to_string()
+            } else {
+                format!("needs a person: {}", reason)
+            });
         }
         parts.join(", ")
     }
@@ -196,20 +218,35 @@ struct Branch {
 pub(crate) fn git(root: &str, args: &[&str]) -> Option<Vec<u8>> {
     let mut all = vec!["--no-replace-objects", "-C", root];
     all.extend(args);
-    crate::detect::git_output(&all, None).filter(|run| run.status.success()).map(|run| run.stdout)
+    crate::detect::git_output(&all, None)
+        .filter(|run| run.status.success())
+        .map(|run| run.stdout)
 }
 
 /// The local branches and those of `origin`, local first.
 fn branches(root: &str) -> Vec<Branch> {
-    let Some(listed) = git(root, &["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"]) else {
+    let Some(listed) = git(
+        root,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/heads",
+            "refs/remotes/origin",
+        ],
+    ) else {
         return Vec::new();
     };
     let listed = String::from_utf8_lossy(&listed).to_string();
     let mut found: Vec<Branch> = Vec::new();
     for full in listed.lines() {
-        let name = full.strip_prefix("refs/heads/").or_else(|| full.strip_prefix("refs/remotes/origin/"));
+        let name = full
+            .strip_prefix("refs/heads/")
+            .or_else(|| full.strip_prefix("refs/remotes/origin/"));
         if let Some(name) = name.filter(|name| *name != "HEAD") {
-            found.push(Branch { full: full.to_string(), name: name.to_string() });
+            found.push(Branch {
+                full: full.to_string(),
+                name: name.to_string(),
+            });
         }
     }
     found.sort_by_key(|branch| !branch.full.starts_with("refs/heads/"));
@@ -219,20 +256,40 @@ fn branches(root: &str) -> Vec<Branch> {
 /// The ref of the default branch of `origin`: `refs/remotes/origin/HEAD`, else `origin/main`, `main`,
 /// `origin/master`, `master`. `None` when none is there.
 pub(crate) fn default_branch(root: &str) -> Option<String> {
-    let exists = |full: &str| git(root, &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)]).is_some();
+    let exists = |full: &str| {
+        git(
+            root,
+            &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)],
+        )
+        .is_some()
+    };
     if let Some(target) = git(root, &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]) {
         let target = String::from_utf8_lossy(&target).trim().to_string();
         if exists(&target) {
             return Some(target);
         }
     }
-    ["refs/remotes/origin/main", "refs/heads/main", "refs/remotes/origin/master", "refs/heads/master"].iter().find(|full| exists(full)).map(|full| full.to_string())
+    [
+        "refs/remotes/origin/main",
+        "refs/heads/main",
+        "refs/remotes/origin/master",
+        "refs/heads/master",
+    ]
+    .iter()
+    .find(|full| exists(full))
+    .map(|full| full.to_string())
 }
 
 /// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit.
 fn patch_ids(root: &str, input: Vec<u8>) -> Vec<String> {
     use std::process::{Command, Stdio};
-    let Ok(mut child) = Command::new("git").args(["-C", root, "patch-id", "--stable"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else {
+    let Ok(mut child) = Command::new("git")
+        .args(["-C", root, "patch-id", "--stable"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
         return Vec::new();
     };
     let Some(mut stdin) = child.stdin.take() else {
@@ -245,7 +302,11 @@ fn patch_ids(root: &str, input: Vec<u8>) -> Vec<String> {
     let output = child.wait_with_output();
     let _ = writer.join();
     match output {
-        Ok(run) => String::from_utf8_lossy(&run.stdout).lines().filter_map(|line| line.split_whitespace().next()).map(str::to_string).collect(),
+        Ok(run) => String::from_utf8_lossy(&run.stdout)
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+            .map(str::to_string)
+            .collect(),
         Err(_) => Vec::new(),
     }
 }
@@ -273,8 +334,17 @@ fn squashed(root: &str, default: &str, branch: &str) -> bool {
 
 /// The local branches whose upstream at `origin` is gone, as after `git fetch --prune`.
 fn upstream_gone(root: &str) -> Option<Vec<String>> {
-    let listed = git(root, &["for-each-ref", "--format=%(refname) %(upstream:track)", "refs/heads"])?;
-    Some(String::from_utf8_lossy(&listed).lines().filter_map(|line| line.strip_suffix(" [gone]")).map(str::to_string).collect())
+    let listed = git(
+        root,
+        &["for-each-ref", "--format=%(refname) %(upstream:track)", "refs/heads"],
+    )?;
+    Some(
+        String::from_utf8_lossy(&listed)
+            .lines()
+            .filter_map(|line| line.strip_suffix(" [gone]"))
+            .map(str::to_string)
+            .collect(),
+    )
 }
 
 /// The refs of the branches in the flow: those whose tip holds a commit that the default branch does not, less
@@ -282,12 +352,28 @@ fn upstream_gone(root: &str) -> Option<Vec<String>> {
 /// branch). `Err` when git could not list the refs.
 pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<String>, String> {
     let fail = || "git could not list the branches, so no issue is read".to_string();
-    let listed = git(root, &["for-each-ref", "--no-merged", default, "--format=%(refname)", "refs/heads", "refs/remotes/origin"]).ok_or_else(fail)?;
+    let listed = git(
+        root,
+        &[
+            "for-each-ref",
+            "--no-merged",
+            default,
+            "--format=%(refname)",
+            "refs/heads",
+            "refs/remotes/origin",
+        ],
+    )
+    .ok_or_else(fail)?;
     let gone = upstream_gone(root).ok_or_else(fail)?;
     let mut refs: Vec<String> = Vec::new();
     for full in String::from_utf8_lossy(&listed).lines() {
-        let name = full.strip_prefix("refs/heads/").or_else(|| full.strip_prefix("refs/remotes/origin/")).unwrap_or(full);
-        if issue_of(pattern, name).is_some() && (gone.iter().any(|branch| branch == full) || squashed(root, default, full)) {
+        let name = full
+            .strip_prefix("refs/heads/")
+            .or_else(|| full.strip_prefix("refs/remotes/origin/"))
+            .unwrap_or(full);
+        if issue_of(pattern, name).is_some()
+            && (gone.iter().any(|branch| branch == full) || squashed(root, default, full))
+        {
             continue;
         }
         refs.push(full.to_string());
@@ -297,7 +383,9 @@ pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<St
 
 /// How many commits `local` holds that `other` does not.
 fn ahead(root: &str, local: &str, other: &str) -> u64 {
-    git(root, &["rev-list", "--count", local, &format!("^{}", other)]).and_then(|count| String::from_utf8_lossy(&count).trim().parse().ok()).unwrap_or(0)
+    git(root, &["rev-list", "--count", local, &format!("^{}", other)])
+        .and_then(|count| String::from_utf8_lossy(&count).trim().parse().ok())
+        .unwrap_or(0)
 }
 
 /// Whether a branch is the issue's: it is the pattern `branch` with the issue filled, or starts with it and a `-`.
@@ -317,12 +405,24 @@ fn issue_of(pattern: &str, name: &str) -> Option<String> {
 
 /// The issue's file and, where its acceptance holds, the text of the acceptance, on the first branch of the issue that
 /// has them.
-fn on_branches(root: &str, number: &str, pattern: &str, all: &[Branch], from: &mut Vec<String>) -> (bool, Option<String>) {
+fn on_branches(
+    root: &str,
+    number: &str,
+    pattern: &str,
+    all: &[Branch],
+    from: &mut Vec<String>,
+) -> (bool, Option<String>) {
     let file = format!("{}/{}.yml", issue::FOLDER, number);
     let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let mine: Vec<&Branch> = all.iter().filter(|branch| is_of(pattern, number, &branch.name)).collect();
+    let mine: Vec<&Branch> = all
+        .iter()
+        .filter(|branch| is_of(pattern, number, &branch.name))
+        .collect();
     if mine.is_empty() {
-        from.push(format!("no branch of the issue, from the pattern `branch`: {}", pattern));
+        from.push(format!(
+            "no branch of the issue, from the pattern `branch`: {}",
+            pattern
+        ));
     }
     let mut has_file = false;
     // The project's keys, read once, where an acceptance is found to hold by its hash (#235).
@@ -334,12 +434,18 @@ fn on_branches(root: &str, number: &str, pattern: &str, all: &[Branch], from: &m
         };
         has_file = true;
         let hash = crate::manifest::hash_bytes(&bytes);
-        let body = git(root, &["show", &format!("{}:{}", branch.full, accepted)]).map(|text| String::from_utf8_lossy(&text).to_string());
-        let held = body.as_deref().is_some_and(|text| text.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str()));
+        let body = git(root, &["show", &format!("{}:{}", branch.full, accepted)])
+            .map(|text| String::from_utf8_lossy(&text).to_string());
+        let held = body
+            .as_deref()
+            .is_some_and(|text| text.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str()));
         from.push(if held {
             format!("{}: {} and {}, which holds for it", branch.full, file, accepted)
         } else {
-            format!("{}: {}, and {} is not there or does not hold for it", branch.full, file, accepted)
+            format!(
+                "{}: {}, and {} is not there or does not hold for it",
+                branch.full, file, accepted
+            )
         });
         if let (true, Some(text)) = (held, body.as_deref()) {
             let keys = keys.get_or_insert_with(|| crate::signers::load(root));
@@ -358,7 +464,10 @@ fn on_branches(root: &str, number: &str, pattern: &str, all: &[Branch], from: &m
 /// Whether the acceptance `body` of the issue's file `bytes` of `number` counts by its signature (#235): it does where
 /// its signed tag checks, and never where `.watchbill/signers` is missing (#323).
 fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str) -> bool {
-    !matches!(crate::signers::file_signed(root, &crate::signers::load(root), number, bytes, body), crate::signers::Signed::Void(_))
+    !matches!(
+        crate::signers::file_signed(root, &crate::signers::load(root), number, bytes, body),
+        crate::signers::Signed::Void(_)
+    )
 }
 
 /// Where `wb status` reads the issue's file of `number` (#290, for `wb plan show`): the first branch of the issue, by
@@ -368,13 +477,20 @@ pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(
     let file = format!("{}/{}.yml", issue::FOLDER, number);
     let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
     let mut first = None;
-    for branch in branches(root).iter().filter(|branch| is_of(pattern, number, &branch.name)) {
+    for branch in branches(root)
+        .iter()
+        .filter(|branch| is_of(pattern, number, &branch.name))
+    {
         let Some(bytes) = git(root, &["show", &format!("{}:{}", branch.full, file)]) else {
             continue;
         };
         let hash = crate::manifest::hash_bytes(&bytes);
-        let body = git(root, &["show", &format!("{}:{}", branch.full, accepted)]).map(|text| String::from_utf8_lossy(&text).to_string());
-        if body.as_deref().is_some_and(|text| text.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str())) {
+        let body = git(root, &["show", &format!("{}:{}", branch.full, accepted)])
+            .map(|text| String::from_utf8_lossy(&text).to_string());
+        if body
+            .as_deref()
+            .is_some_and(|text| text.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str()))
+        {
             return Some((branch.full.clone(), bytes, body));
         }
         if first.is_none() {
@@ -387,16 +503,29 @@ pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(
 /// Whether the acceptance `body` of the issue `number` is void (#290): a source of its plan added after it, or, where
 /// `planner` says a `[stamp] planner` counts on the job's ref, one whose time is not before it (#236). What decided it is
 /// said in `from`.
-fn voided(root: &str, number: &str, body: &str, ledger: &crate::stamps::Ledger, from: &mut Vec<String>) -> Result<bool, String> {
+fn voided(
+    root: &str,
+    number: &str,
+    body: &str,
+    ledger: &crate::stamps::Ledger,
+    from: &mut Vec<String>,
+) -> Result<bool, String> {
     // On a job's ref that is not as `wb` writes it, a planner round cannot be told, so the acceptance counts as void
     // (the review of #328); the line of the ledger names the commit.
     if ledger.broken.is_some() {
-        from.push(format!("the acceptance counts for nothing: nothing on {} counts", ledger.full));
+        from.push(format!(
+            "the acceptance counts for nothing: nothing on {} counts",
+            ledger.full
+        ));
         return Ok(true);
     }
     let planner = ledger.has_planner();
     if crate::plan::sources_after_acceptance(root, number, body) {
-        from.push(format!("{}{}: a source added after the acceptance", crate::plan::PREFIX, number));
+        from.push(format!(
+            "{}{}: a source added after the acceptance",
+            crate::plan::PREFIX,
+            number
+        ));
         return Ok(true);
     }
     if planner && crate::plan::planned_again(root, number, &crate::plan::accepted_time(body))? {
@@ -414,37 +543,69 @@ fn value_of<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 /// The line `accepted: the issue's file ...` of an acceptance that holds, by its object (#282).
 fn file_line(body: &str) -> String {
     let hash: String = value_of(body, "sha256: ").unwrap_or("").chars().take(12).collect();
-    format!("accepted: the issue's file {} ({}, {})", issue::shown(&hash), issue::shown(value_of(body, "by: ").unwrap_or("")), issue::shown(value_of(body, "time: ").unwrap_or("")))
+    format!(
+        "accepted: the issue's file {} ({}, {})",
+        issue::shown(&hash),
+        issue::shown(value_of(body, "by: ").unwrap_or("")),
+        issue::shown(value_of(body, "time: ").unwrap_or(""))
+    )
 }
 
 /// The name of a ref as a person writes it: without `refs/heads/` and `refs/remotes/`.
 fn short_ref(full: &str) -> &str {
-    full.strip_prefix("refs/heads/").or_else(|| full.strip_prefix("refs/remotes/")).unwrap_or(full)
+    full.strip_prefix("refs/heads/")
+        .or_else(|| full.strip_prefix("refs/remotes/"))
+        .unwrap_or(full)
 }
 
 /// Whether the default branch holds the issue's file and an acceptance that holds for it.
 fn default_holds(root: &str, default: &str, number: &str) -> bool {
     let file = format!("{}/{}.yml", issue::FOLDER, number);
     let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let (Some(bytes), Some(body)) = (git(root, &["show", &format!("{}:{}", default, file)]), git(root, &["show", &format!("{}:{}", default, accepted)])) else {
+    let (Some(bytes), Some(body)) = (
+        git(root, &["show", &format!("{}:{}", default, file)]),
+        git(root, &["show", &format!("{}:{}", default, accepted)]),
+    ) else {
         return false;
     };
     let hash = crate::manifest::hash_bytes(&bytes);
     let body = String::from_utf8_lossy(&body).to_string();
-    body.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str()) && signed_holds(root, number, &bytes, &body)
+    body.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str())
+        && signed_holds(root, number, &bytes, &body)
 }
 
 /// How a job is closed, from git alone (#282): the record of the acceptance of its work holds on a branch of the issue,
 /// or no branch of the issue is in the flow and the default branch holds the issue's file with its acceptance. The
 /// record is read on every branch of the issue, a local one before one at `origin`. A record counts only where its
 /// signed tag checks against `.watchbill/signers` of the default branch (#235, #323); why one does not is said in `from`.
-fn closing(root: &str, number: &str, pattern: &str, all: &[Branch], flow: &[String], default: &str, from: &mut Vec<String>) -> Option<Closed> {
+fn closing(
+    root: &str,
+    number: &str,
+    pattern: &str,
+    all: &[Branch],
+    flow: &[String],
+    default: &str,
+    from: &mut Vec<String>,
+) -> Option<Closed> {
     let mine = || all.iter().filter(|branch| is_of(pattern, number, &branch.name));
     let work = |record: &crate::finished::Record, on: &str| {
         let said = crate::finished::said(&record.commit, &[]);
-        let not_run = if record.not_run.is_empty() { String::new() } else { format!("; not run: {}", issue::shown(&record.not_run.join(", "))) };
-        let line = format!("accepted: {} ({}, {}{})", said, issue::shown(&record.by), issue::shown(&record.time), not_run);
-        Closed { line, said: format!("its work is accepted ({}, on {})", said, issue::shown(on)) }
+        let not_run = if record.not_run.is_empty() {
+            String::new()
+        } else {
+            format!("; not run: {}", issue::shown(&record.not_run.join(", ")))
+        };
+        let line = format!(
+            "accepted: {} ({}, {}{})",
+            said,
+            issue::shown(&record.by),
+            issue::shown(&record.time),
+            not_run
+        );
+        Closed {
+            line,
+            said: format!("its work is accepted ({}, on {})", said, issue::shown(on)),
+        }
     };
     let mut keys: Option<crate::signers::Keys> = None;
     let mut signed = |record: &crate::finished::Record, body: &str, from: &mut Vec<String>| {
@@ -467,7 +628,11 @@ fn closing(root: &str, number: &str, pattern: &str, all: &[Branch], flow: &[Stri
     // The record reached the default branch with the merge of the branch: no branch is needed then, but a branch of the
     // issue in the flow, with a commit after it, puts the job back (#282).
     if !mine().any(|branch| flow.contains(&branch.full)) && default_holds(root, default, number) {
-        let body = git(root, &["show", &format!("{}:{}", default, crate::finished::path_of(number))]).map(|text| String::from_utf8_lossy(&text).to_string());
+        let body = git(
+            root,
+            &["show", &format!("{}:{}", default, crate::finished::path_of(number))],
+        )
+        .map(|text| String::from_utf8_lossy(&text).to_string());
         if let Some((record, body)) = body.and_then(|body| crate::finished::parse(&body).map(|record| (record, body))) {
             if signed(&record, &body, from) {
                 return Some(work(&record, short_ref(default)));
@@ -477,34 +642,66 @@ fn closing(root: &str, number: &str, pattern: &str, all: &[Branch], flow: &[Stri
     // A branch of the issue is there, none is in the flow, one holds work after the acceptance, and the default branch
     // holds the file with its acceptance. With no branch left, or one with no work, git does not say that the change
     // on the default branch was this issue's.
-    if mine().next().is_none() || mine().any(|branch| flow.contains(&branch.full)) || !default_holds(root, default, number) || !mine().any(|branch| has_work(root, number, &branch.full)) {
+    if mine().next().is_none()
+        || mine().any(|branch| flow.contains(&branch.full))
+        || !default_holds(root, default, number)
+        || !mine().any(|branch| has_work(root, number, &branch.full))
+    {
         return None;
     }
     let into = short_ref(default);
-    Some(Closed { line: format!("merged: into {}", issue::shown(into)), said: format!("its change is merged into {}", issue::shown(into)) })
+    Some(Closed {
+        line: format!("merged: into {}", issue::shown(into)),
+        said: format!("its change is merged into {}", issue::shown(into)),
+    })
 }
 
 /// Whether the branch `full` holds work after the commit that added the acceptance: a path other than the issue's own
 /// files changes between that commit and the branch's tip. Trees are compared, so a squash does not hide it.
 fn has_work(root: &str, number: &str, full: &str) -> bool {
     let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let Some(added) = git(root, &["log", "--diff-filter=A", "--format=%H", "-1", full, "--", &accepted]) else { return false };
+    let Some(added) = git(
+        root,
+        &["log", "--diff-filter=A", "--format=%H", "-1", full, "--", &accepted],
+    ) else {
+        return false;
+    };
     let added = String::from_utf8_lossy(&added).trim().to_string();
     if added.is_empty() {
         return false;
     }
-    let own: Vec<String> = ["yml", "accepted", "finished"].iter().map(|end| format!("{}/{}.{}", issue::FOLDER, number, end)).collect();
-    let Some(names) = git(root, &["diff", "--name-only", "--no-renames", "-z", &added, full]) else { return false };
-    names.split(|byte| *byte == 0).filter(|name| !name.is_empty()).any(|name| !own.iter().any(|one| one.as_bytes() == name))
+    let own: Vec<String> = ["yml", "accepted", "finished"]
+        .iter()
+        .map(|end| format!("{}/{}.{}", issue::FOLDER, number, end))
+        .collect();
+    let Some(names) = git(root, &["diff", "--name-only", "--no-renames", "-z", &added, full]) else {
+        return false;
+    };
+    names
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .any(|name| !own.iter().any(|one| one.as_bytes() == name))
 }
 
 /// Why the job `number` is done, in words, or none where it is not or git cannot say (#282): for `wb revert` and for
 /// the views that `wb clean` removes.
 pub(crate) fn done_of(root: &str, number: &str) -> Option<String> {
-    let pattern = prompt::pattern_of(root, "branch").ok().flatten().unwrap_or_else(|| "issue-{issue}".to_string());
+    let pattern = prompt::pattern_of(root, "branch")
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "issue-{issue}".to_string());
     let default = default_branch(root)?;
     let flow = in_flow(root, &default, &pattern).ok()?;
-    closing(root, number, &pattern, &branches(root), &flow, &default, &mut Vec::new()).map(|closed| closed.said)
+    closing(
+        root,
+        number,
+        &pattern,
+        &branches(root),
+        &flow,
+        &default,
+        &mut Vec::new(),
+    )
+    .map(|closed| closed.said)
 }
 
 /// Whether the commit `commit` (as the views name it) is in the default branch: git says it is an ancestor of it.
@@ -512,8 +709,22 @@ pub(crate) fn in_default(root: &str, commit: &str) -> bool {
     if !crate::finished::is_object(commit) {
         return false;
     }
-    let Some(default) = default_branch(root) else { return false };
-    crate::detect::git_output(&["--no-replace-objects", "-C", root, "merge-base", "--is-ancestor", &format!("{}^{{commit}}", commit), &default], None).is_some_and(|run| run.status.code() == Some(0))
+    let Some(default) = default_branch(root) else {
+        return false;
+    };
+    crate::detect::git_output(
+        &[
+            "--no-replace-objects",
+            "-C",
+            root,
+            "merge-base",
+            "--is-ancestor",
+            &format!("{}^{{commit}}", commit),
+            &default,
+        ],
+        None,
+    )
+    .is_some_and(|run| run.status.code() == Some(0))
 }
 
 /// What `wb accept` needs to know of a job (#282).
@@ -529,21 +740,49 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
     let get = |key: &str| prompt::pattern_of(root, key).map_err(|why| why.to_string());
     let branch = get("branch")?.unwrap_or_else(|| "issue-{issue}".to_string());
     let comments = get("issue_comments")?;
-    let patterns = Patterns { branch, comments, change_of_branch: None, issue_address: None };
+    let patterns = Patterns {
+        branch,
+        comments,
+        change_of_branch: None,
+        issue_address: None,
+    };
     let default = default_branch(root).ok_or_else(|| "no default branch was found".to_string())?;
     let flow = in_flow(root, &default, &patterns.branch)?;
     let starts = state.map(crate::kept::Starts::read);
-    let found = read_issue(root, number, &patterns, &branches(root), &flow, &default, false, starts.as_ref())?;
+    let found = read_issue(
+        root,
+        number,
+        &patterns,
+        &branches(root),
+        &flow,
+        &default,
+        false,
+        starts.as_ref(),
+    )?;
     // A job whose ref holds no stamp has its questions on the tracker, and they are not known without the pattern
     // (#238); one whose ref holds a stamp has them on the ref (#333).
     if found.tracker_unread {
-        return Err("watchbill.yml has no `issue_comments`, so the roles that ran and the questions are not known".to_string());
+        return Err(
+            "watchbill.yml has no `issue_comments`, so the roles that ran and the questions are not known".to_string(),
+        );
     }
-    Ok(Inspected { roles: found.roles, questions: found.questions })
+    Ok(Inspected {
+        roles: found.roles,
+        questions: found.questions,
+    })
 }
 
 /// Reads one issue, or says why it could not be read.
-fn read_issue(root: &str, number: &str, patterns: &Patterns, all: &[Branch], flow: &[String], default: &str, with_title: bool, starts: Option<&crate::kept::Starts>) -> Result<Found, String> {
+fn read_issue(
+    root: &str,
+    number: &str,
+    patterns: &Patterns,
+    all: &[Branch],
+    flow: &[String],
+    default: &str,
+    with_title: bool,
+    starts: Option<&crate::kept::Starts>,
+) -> Result<Found, String> {
     let (comments, pattern) = (patterns.comments.as_deref(), patterns.branch.as_str());
     let mut from = Vec::new();
     let mut lines = Vec::new();
@@ -556,37 +795,65 @@ fn read_issue(root: &str, number: &str, patterns: &Patterns, all: &[Branch], flo
     let on_ref = ledger.on_ref();
     if let (Some(command), false) = (comments, on_ref) {
         if !prompt::is_plain_name(number) {
-            return Err(format!("{} is not a plain name that fills `issue_comments`", issue::shown(number)));
+            return Err(format!(
+                "{} is not a plain name that fills `issue_comments`",
+                issue::shown(number)
+            ));
         }
         let printed = starter::run(root, "issue_comments", &command.replace("{issue}", number), None)?;
-        lines = String::from_utf8_lossy(&printed).lines().map(|line| line.trim_end_matches('\r').to_string()).collect();
+        lines = String::from_utf8_lossy(&printed)
+            .lines()
+            .map(|line| line.trim_end_matches('\r').to_string())
+            .collect();
     }
     let stamps = ledger.stamps();
     // What a `[revert]` marker took back (#142) counts for no question: on the ref, the markers in its order; at the
     // tracker, the `[stamp]` and `[revert]` lines of the comments.
-    let counted = if on_ref { starter::counted(&ledger.lines()) } else { starter::counted(&lines.join("\n")) };
+    let counted = if on_ref {
+        starter::counted(&ledger.lines())
+    } else {
+        starter::counted(&lines.join("\n"))
+    };
     let (file, acceptance) = on_branches(root, number, pattern, all, &mut from);
     // An acceptance is void after a source added to the plan, or a planner round, later than it (#290).
     let accepted = match &acceptance {
         None => false,
         Some(body) => !voided(root, number, body, &ledger, &mut from)?,
     };
-    let mut acceptances: Vec<String> = acceptance.iter().filter(|_| accepted).map(|body| file_line(body)).collect();
+    let mut acceptances: Vec<String> = acceptance
+        .iter()
+        .filter(|_| accepted)
+        .map(|body| file_line(body))
+        .collect();
     // The branch that is shown: the first of the issue's branches in the flow, a local one before one at `origin`.
-    let shown = all.iter().find(|branch| is_of(pattern, number, &branch.name) && flow.contains(&branch.full));
+    let shown = all
+        .iter()
+        .find(|branch| is_of(pattern, number, &branch.name) && flow.contains(&branch.full));
     let (mut changes, mut unpushed) = (Vec::new(), 0);
     let mut not_in_flow = None;
     match shown {
-        None => not_in_flow = Some(format!("not in the flow: no branch of the issue holds a commit that {} does not", default)),
+        None => {
+            not_in_flow = Some(format!(
+                "not in the flow: no branch of the issue holds a commit that {} does not",
+                default
+            ))
+        }
         Some(branch) => {
             if branch.full.starts_with("refs/heads/") {
                 let at_origin = format!("refs/remotes/origin/{}", branch.name);
-                let against = if all.iter().any(|other| other.full == at_origin) { at_origin } else { default.to_string() };
+                let against = if all.iter().any(|other| other.full == at_origin) {
+                    at_origin
+                } else {
+                    default.to_string()
+                };
                 unpushed = ahead(root, &branch.full, &against);
             }
             if let Some(command) = &patterns.change_of_branch {
                 if !prompt::is_plain_name(&branch.name) {
-                    return Err(format!("the branch {} is not a plain name that fills `change_of_branch`", issue::shown(&branch.name)));
+                    return Err(format!(
+                        "the branch {} is not a plain name that fills `change_of_branch`",
+                        issue::shown(&branch.name)
+                    ));
                 }
                 changes = starter::open_changes(root, &command.replace("{branch}", &branch.name))?;
             }
@@ -598,18 +865,32 @@ fn read_issue(root: &str, number: &str, patterns: &Patterns, all: &[Branch], flo
     let title = match (&patterns.issue_address, with_title) {
         (Some(command), true) => {
             let printed = starter::run(root, "issue_address", &command.replace("{issue}", number), None)?;
-            String::from_utf8_lossy(&printed).lines().next().map(|line| line.trim_end_matches('\r').to_string())
+            String::from_utf8_lossy(&printed)
+                .lines()
+                .next()
+                .map(|line| line.trim_end_matches('\r').to_string())
         }
         _ => None,
     };
     // A new planner takes the issue back: only the stamps after the last `[stamp] planner` decide the step.
-    let since = stamps.iter().rposition(|(name, _)| name == "planner").map_or(0, |at| at + 1);
+    let since = stamps
+        .iter()
+        .rposition(|(name, _)| name == "planner")
+        .map_or(0, |at| at + 1);
     // A round of a role whose work is commits counts only where something of it came back (#300): the round that the
     // start on this machine recorded as bringing nothing back is left out. A round not recorded counts by its stamp.
     let mut empty = starts.map(|starts| starts.empty_rounds(number)).unwrap_or_default();
     // Only a round whose stamp still counts is said: not one before the last planner, nor one a `[revert]` took back.
-    empty.retain(|round| stamps[since..].iter().any(|(role, number)| *role == round.0 && *number == round.1));
-    let stamps: Vec<(String, u64)> = stamps[since..].iter().filter(|(role, round)| !empty.iter().any(|(name, number)| name == role && number == round)).cloned().collect();
+    empty.retain(|round| {
+        stamps[since..]
+            .iter()
+            .any(|(role, number)| *role == round.0 && *number == round.1)
+    });
+    let stamps: Vec<(String, u64)> = stamps[since..]
+        .iter()
+        .filter(|(role, round)| !empty.iter().any(|(name, number)| name == role && number == round))
+        .cloned()
+        .collect();
     let has = |role: &str| stamps.iter().any(|(name, _)| name == role);
     let mut roles: Vec<String> = Vec::new();
     for (name, _) in &stamps {
@@ -639,8 +920,15 @@ fn read_issue(root: &str, number: &str, patterns: &Patterns, all: &[Branch], flo
     from.extend(ledger.said());
     let gone = starter::taken_back(&lines.join("\n"));
     for (line, gone) in lines.iter().zip(gone) {
-        if ["[question] ", "[questions] ", "[answer] ", "[answers] "].iter().any(|start| line.starts_with(start)) {
-            from.push(if gone { format!("{}  (taken back by a [revert] marker)", issue::shown(line)) } else { issue::shown(line) });
+        if ["[question] ", "[questions] ", "[answer] ", "[answers] "]
+            .iter()
+            .any(|start| line.starts_with(start))
+        {
+            from.push(if gone {
+                format!("{}  (taken back by a [revert] marker)", issue::shown(line))
+            } else {
+                issue::shown(line)
+            });
         }
     }
     // Where `.watchbill/signers` is missing, why nothing counts is said once (#323), however many things it voids.
@@ -651,10 +939,16 @@ fn read_issue(root: &str, number: &str, patterns: &Patterns, all: &[Branch], flo
     let questions = answer::open_names(number, &counted);
     let waits = answer::waits_for(number, &counted);
     // Only the job's ref says it, never a comment; a job that is done waits for no one (#311).
-    let person = ledger.person().filter(|_| closed.is_none()).map(|reason| reason_line(&reason));
+    let person = ledger
+        .person()
+        .filter(|_| closed.is_none())
+        .map(|reason| reason_line(&reason));
     let tracker_unread = !on_ref && comments.is_none();
     let tracker_not_read = on_ref && !questions.is_empty();
-    let (started, broken) = (!ledger.entries.is_empty() || ledger.broken.is_some(), ledger.broken.clone());
+    let (started, broken) = (
+        !ledger.entries.is_empty() || ledger.broken.is_some(),
+        ledger.broken.clone(),
+    );
     Ok(Found {
         number: number.to_string(),
         branch: shown.map(|branch| branch.name.clone()),
@@ -742,7 +1036,15 @@ pub(crate) fn read_only_as(name: &str, root: &str, err: &mut dyn Write) -> Resul
 /// `wb status [<issue>] [--stage <word>]` in the repository at `root`: 0 every issue could be read, 1 a
 /// pattern failed, 2 the repository is not set up or has no default branch. `stage`, when given, is a word that
 /// `stage_word_of` knows. `look` says the form and the colour (#284).
-pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look: Look, state: Option<&std::path::Path>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn status(
+    root: &str,
+    only: Option<&str>,
+    stage: Option<&'static str>,
+    look: Look,
+    state: Option<&std::path::Path>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let _read_only = match read_only(root, err) {
         Ok(guard) => guard,
         Err(code) => return code,
@@ -759,11 +1061,23 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     };
     let pattern = |key: &str| prompt::pattern_of(root, key);
     // `issue_address` is read for one issue only: the list never runs it.
-    let address = if only.is_some() { pattern("issue_address") } else { Ok(None) };
-    let patterns = match (pattern("branch"), pattern("issue_comments"), pattern("change_of_branch"), address) {
-        (Ok(branch), Ok(comments), Ok(change_of_branch), Ok(issue_address)) => {
-            Patterns { branch: branch.unwrap_or_else(|| "issue-{issue}".to_string()), comments, change_of_branch, issue_address }
-        }
+    let address = if only.is_some() {
+        pattern("issue_address")
+    } else {
+        Ok(None)
+    };
+    let patterns = match (
+        pattern("branch"),
+        pattern("issue_comments"),
+        pattern("change_of_branch"),
+        address,
+    ) {
+        (Ok(branch), Ok(comments), Ok(change_of_branch), Ok(issue_address)) => Patterns {
+            branch: branch.unwrap_or_else(|| "issue-{issue}".to_string()),
+            comments,
+            change_of_branch,
+            issue_address,
+        },
         (Err(why), ..) | (_, Err(why), ..) | (_, _, Err(why), _) | (.., Err(why)) => {
             let _ = writeln!(err, "wb status: {}", why);
             return 2;
@@ -783,7 +1097,14 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     };
     let mut issues: Vec<String> = match only {
         Some(one) => vec![one.to_string()],
-        None => flow.iter().filter_map(|full| full.strip_prefix("refs/heads/").or_else(|| full.strip_prefix("refs/remotes/origin/"))).filter_map(|name| issue_of(&patterns.branch, name)).collect(),
+        None => flow
+            .iter()
+            .filter_map(|full| {
+                full.strip_prefix("refs/heads/")
+                    .or_else(|| full.strip_prefix("refs/remotes/origin/"))
+            })
+            .filter_map(|name| issue_of(&patterns.branch, name))
+            .collect(),
     };
     issues.sort_by_key(|number| order(number));
     issues.dedup();
@@ -796,15 +1117,34 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     // The folders of the starts are read once for every issue (#300).
     let starts = state.map(crate::kept::Starts::read);
     for number in issues {
-        match read_issue(root, &number, &patterns, &all, &flow, &default, only.is_some(), starts.as_ref()) {
+        match read_issue(
+            root,
+            &number,
+            &patterns,
+            &all,
+            &flow,
+            &default,
+            only.is_some(),
+            starts.as_ref(),
+        ) {
             // A job whose ref is not as `wb writes it is not read: nothing on it counts, and it is never left out (#284).
             Ok(found) if found.broken.is_some() => {
                 if only.is_some() {
                     // The reason is under `Not read` already, and is not said twice.
                     let reason = issue::shown(found.broken.as_deref().unwrap_or(""));
-                    diagnosis = found.ledger.as_ref().map(|ledger| ledger.said()).unwrap_or_default().into_iter().filter(|line| *line != reason).collect();
+                    diagnosis = found
+                        .ledger
+                        .as_ref()
+                        .map(|ledger| ledger.said())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|line| *line != reason)
+                        .collect();
                 }
-                failed.push((issue::shown(&number), issue::shown(found.broken.as_deref().unwrap_or(""))));
+                failed.push((
+                    issue::shown(&number),
+                    issue::shown(found.broken.as_deref().unwrap_or("")),
+                ));
             }
             Ok(found) => read.push(found),
             Err(why) => failed.push((issue::shown(&number), issue::shown(&why))),
@@ -817,7 +1157,10 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
         let _ = writeln!(err, "wb status: watchbill.yml has no `issue_comments`, so no question or answer is read from the tracker for a job whose ref holds no stamp; the questions and answers of a job whose ref holds a stamp are read from its ref.");
     }
     // An open question that is read from the job's ref: an answer typed at the tracker is not read (#238).
-    for found in read.iter().filter(|found| found.tracker_not_read && (only.is_some() || found.closed.is_none())) {
+    for found in read
+        .iter()
+        .filter(|found| found.tracker_not_read && (only.is_some() || found.closed.is_none()))
+    {
         let shown = issue::shown(&found.number);
         let _ = writeln!(err, "wb status: issue {} has an open question: an answer typed at the tracker is not read, and is given with `wb answer {}`.", shown, shown);
     }
@@ -826,9 +1169,9 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     if only.is_none() {
         read.retain(|found| found.listed());
     }
-    let wanted = |found: &Found| stage.map_or(true, |word| found.stage().is_some_and(|(shown, _)| shown == word));
+    let wanted = |found: &Found| stage.is_none_or(|word| found.stage().is_some_and(|(shown, _)| shown == word));
     let jobs: Vec<&Found> = read.iter().filter(|found| wanted(found)).collect();
-    let show_failed = stage.map_or(true, |word| word == NOT_READ_WORD);
+    let show_failed = stage.is_none_or(|word| word == NOT_READ_WORD);
     let failed_code = if failed.is_empty() {
         0
     } else {
@@ -840,7 +1183,10 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     if look.form != Form::Long {
         let color = look.color && look.form == Form::Short;
         let mut text = String::new();
-        for found in jobs.iter().filter(|found| only.is_none() || (found.listed() && found.branch.is_some())) {
+        for found in jobs
+            .iter()
+            .filter(|found| only.is_none() || (found.listed() && found.branch.is_some()))
+        {
             text.push_str(&short_line(found, color));
         }
         for (number, why) in &failed {
@@ -848,7 +1194,11 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
         }
         if show_failed {
             for (number, _) in &failed {
-                text.push_str(&if color { format!("\x1b[31m**\x1b[m {}\n", number) } else { format!("** {}\n", number) });
+                text.push_str(&if color {
+                    format!("\x1b[31m**\x1b[m {}\n", number)
+                } else {
+                    format!("** {}\n", number)
+                });
             }
         }
         let _ = out.write_all(text.as_bytes());
@@ -861,7 +1211,15 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     let mut sections: Vec<String> = Vec::new();
     // By stage, then by number: the jobs with no stage first (#284).
     let mut jobs = jobs;
-    jobs.sort_by_key(|found| (STAGES.iter().position(|stage| stage.0 == found.step).map_or(0, |at| at + 1), order(&found.number)));
+    jobs.sort_by_key(|found| {
+        (
+            STAGES
+                .iter()
+                .position(|stage| stage.0 == found.step)
+                .map_or(0, |at| at + 1),
+            order(&found.number),
+        )
+    });
     let widths = Widths::of(&jobs);
     for (heading, code) in [(WAITING, "31"), (FLOW, "32"), (DONE, "")] {
         let here: Vec<&&Found> = jobs
@@ -897,16 +1255,32 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     // One issue: each acceptance that holds, by its object, and the merge that closed it (#282).
     if let (Some(_), None, Some(found)) = (only, stage, read.first()) {
         let mut lines: Vec<String> = found.acceptances.clone();
-        lines.extend(found.closed.iter().map(|closed| closed.line.clone()).filter(|line| line.starts_with("merged: ")));
+        lines.extend(
+            found
+                .closed
+                .iter()
+                .map(|closed| closed.line.clone())
+                .filter(|line| line.starts_with("merged: ")),
+        );
         if !lines.is_empty() {
             sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
         }
     }
     // One issue: each session, from its stamp on the job's ref and the lines of its start on this machine (#284).
-    if let (Some(_), None, Some(Found { ledger: Some(ledger), .. })) = (only, stage, read.first()) {
+    if let (
+        Some(_),
+        None,
+        Some(Found {
+            ledger: Some(ledger), ..
+        }),
+    ) = (only, stage, read.first())
+    {
         let lines = crate::session_status::sessions(ledger, state);
         if !lines.is_empty() {
-            sections.push(format!("Sessions:\n{}", lines.iter().map(|line| format!("{}\n", line)).collect::<String>()));
+            sections.push(format!(
+                "Sessions:\n{}",
+                lines.iter().map(|line| format!("{}\n", line)).collect::<String>()
+            ));
         }
     }
     // One issue: a source that changed since `wb plan add` took it in is said, and nothing is taken in (#240). A pattern
@@ -916,12 +1290,20 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
             Ok(Some(line)) => sections.push(format!("{}\n", line)),
             Ok(None) => {}
             Err(why) => {
-                let _ = writeln!(err, "wb status: the source of {} was not looked at: {}", issue::shown(number), issue::shown(&why));
+                let _ = writeln!(
+                    err,
+                    "wb status: the source of {} was not looked at: {}",
+                    issue::shown(number),
+                    issue::shown(&why)
+                );
             }
         }
     }
     if show_failed && !failed.is_empty() {
-        let lines: String = failed.iter().map(|(number, why)| format!("  {}  {}\n", number, why)).collect();
+        let lines: String = failed
+            .iter()
+            .map(|(number, why)| format!("  {}  {}\n", number, why))
+            .collect();
         sections.push(format!("{}:\n{}", NOT_READ, lines));
     }
     if show_failed && !diagnosis.is_empty() {
@@ -931,15 +1313,38 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     // One issue: the names of its open questions, in the order they were asked (#284). It is a fact about the issue.
     if let (Some(_), None, Some(found)) = (only, stage, read.first()) {
         if !found.questions.is_empty() {
-            sections.push(format!("questions open: {}\n", found.questions.iter().map(|name| issue::shown(name)).collect::<Vec<_>>().join(", ")));
+            sections.push(format!(
+                "questions open: {}\n",
+                found
+                    .questions
+                    .iter()
+                    .map(|name| issue::shown(name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
         }
     }
     // One issue: who the newest answer waits for (#226). It is a fact about the issue, not a command.
-    if let (Some(_), None, Some(Found { waits: Some((role, name)), .. })) = (only, stage, read.first()) {
+    if let (
+        Some(_),
+        None,
+        Some(Found {
+            waits: Some((role, name)),
+            ..
+        }),
+    ) = (only, stage, read.first())
+    {
         sections.push(format!("waits for: {} ({})\n", issue::shown(role), issue::shown(name)));
     }
     // One issue: a session ended needing a person, and nothing has started since (#311).
-    if let (Some(_), None, Some(Found { person: Some(reason), .. })) = (only, stage, read.first()) {
+    if let (
+        Some(_),
+        None,
+        Some(Found {
+            person: Some(reason), ..
+        }),
+    ) = (only, stage, read.first())
+    {
         sections.push(format!("waits for: person ({})\n", reason));
     }
     // One issue: the lines it was worked out from, below what was printed of it.
@@ -951,39 +1356,53 @@ pub fn status(root: &str, only: Option<&str>, stage: Option<&'static str>, look:
     // off, of one issue below what was printed of it; for the list, only the count of the views, on standard error.
     // Only the state folder of this machine and the objects of a view are read, and the view's settings never.
     if let Some(state) = state {
-        match (only, stage) {
-            (Some(number), None) => {
-                let kept = crate::kept::scan(root, state, number);
-                // A round that brought nothing back is said, with the view kept for it where there is one (#300).
-                // How to start again over a view that was read (#284), as a hint, where the hints are on.
-                let hint = |view: &crate::kept::Kept| {
-                    let said = format!("  (use \"wb start {} {} --ignore-kept\" to start again, or remove the folder)", issue::shown(&view.role), issue::shown(number));
-                    (hints && view.unread.is_none()).then_some(said)
-                };
-                let mut lines: Vec<String> = Vec::new();
-                for (role, round) in read.first().map(|found| found.empty.iter()).into_iter().flatten() {
-                    let mut line = format!("{} round {}: no commit came back", issue::shown(role), round);
-                    let view = kept.iter().find(|view| view.role == *role && view.round == round.to_string());
-                    if let Some(view) = view {
-                        line.push_str(&format!("; kept: {}", view.detail()));
-                    }
-                    lines.push(line);
-                    lines.extend(view.and_then(hint));
+        if let (Some(number), None) = (only, stage) {
+            let kept = crate::kept::scan(root, state, number);
+            // A round that brought nothing back is said, with the view kept for it where there is one (#300).
+            // How to start again over a view that was read (#284), as a hint, where the hints are on.
+            let hint = |view: &crate::kept::Kept| {
+                let said = format!(
+                    "  (use \"wb start {} {} --ignore-kept\" to start again, or remove the folder)",
+                    issue::shown(&view.role),
+                    issue::shown(number)
+                );
+                (hints && view.unread.is_none()).then_some(said)
+            };
+            let mut lines: Vec<String> = Vec::new();
+            for (role, round) in read.first().map(|found| found.empty.iter()).into_iter().flatten() {
+                let mut line = format!("{} round {}: no commit came back", issue::shown(role), round);
+                let view = kept
+                    .iter()
+                    .find(|view| view.role == *role && view.round == round.to_string());
+                if let Some(view) = view {
+                    line.push_str(&format!("; kept: {}", view.detail()));
                 }
-                // A view named beside its round is not named again on a `kept:` line.
-                let named = |view: &crate::kept::Kept| read.first().is_some_and(|found| found.empty.iter().any(|(role, round)| view.role == *role && view.round == round.to_string()));
-                for view in kept.iter().filter(|view| !named(view)) {
-                    lines.push(view.line());
-                    lines.extend(hint(view));
-                }
-                lines.extend(crate::kept::cut_off(state, number).iter().map(|cut| cut.line()));
-                // A session that runs, with how long it has run and been quiet (#267).
-                lines.extend(crate::kept::running(root, state, number).iter().map(|running| running.line()));
-                if !lines.is_empty() {
-                    sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
-                }
+                lines.push(line);
+                lines.extend(view.and_then(hint));
             }
-            _ => {}
+            // A view named beside its round is not named again on a `kept:` line.
+            let named = |view: &crate::kept::Kept| {
+                read.first().is_some_and(|found| {
+                    found
+                        .empty
+                        .iter()
+                        .any(|(role, round)| view.role == *role && view.round == round.to_string())
+                })
+            };
+            for view in kept.iter().filter(|view| !named(view)) {
+                lines.push(view.line());
+                lines.extend(hint(view));
+            }
+            lines.extend(crate::kept::cut_off(state, number).iter().map(|cut| cut.line()));
+            // A session that runs, with how long it has run and been quiet (#267).
+            lines.extend(
+                crate::kept::running(root, state, number)
+                    .iter()
+                    .map(|running| running.line()),
+            );
+            if !lines.is_empty() {
+                sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
+            }
         }
     }
     kept_count(root, only, state, err);
@@ -996,14 +1415,22 @@ fn kept_count(root: &str, only: Option<&str>, state: Option<&std::path::Path>, e
     let (None, Some(state)) = (only, state) else { return };
     let count = crate::kept::scan_all(root, state).len();
     if count > 0 {
-        let _ = writeln!(err, "wb status: {} kept {} with work not taken back on this machine. `wb status <issue>` names them.", count, if count == 1 { "view" } else { "views" });
+        let _ = writeln!(
+            err,
+            "wb status: {} kept {} with work not taken back on this machine. `wb status <issue>` names them.",
+            count,
+            if count == 1 { "view" } else { "views" }
+        );
     }
 }
 
 /// The fault of `status_hints` in `watchbill.yml`, for `wb check`; none where it holds or is not there (#284).
 pub fn hints_fault(document: &crate::yamlfile::Document) -> Option<String> {
     let place = [crate::yamlfile::Part::from("status_hints")];
-    document.has(&place).then(|| document.boolean(&place).err().map(|why| why.to_string())).flatten()
+    document
+        .has(&place)
+        .then(|| document.boolean(&place).err().map(|why| why.to_string()))
+        .flatten()
 }
 
 /// Whether the hints are on (#284): they are, unless `status_hints: false` is written in `watchbill.yml`. Only `true` and
@@ -1025,7 +1452,12 @@ fn short_line(found: &Found, color: bool) -> String {
         Some(letter) if color => format!("\x1b[{}m{}\x1b[m", code, letter),
         Some(letter) => letter.to_string(),
     };
-    let mut line = format!("{}{} {}", column(found.stage().map(|stage| stage.1), "32"), column(found.person_move(), "31"), issue::shown(&found.number));
+    let mut line = format!(
+        "{}{} {}",
+        column(found.stage().map(|stage| stage.1), "32"),
+        column(found.person_move(), "31"),
+        issue::shown(&found.number)
+    );
     if let Some(branch) = &found.branch {
         line.push(' ');
         line.push_str(&issue::shown(branch));
@@ -1043,16 +1475,25 @@ struct Widths {
 
 impl Widths {
     fn of(jobs: &[&Found]) -> Widths {
-        let widest = |of: &dyn Fn(&Found) -> String| jobs.iter().map(|found| of(found).chars().count()).max().unwrap_or(0);
-        Widths { number: widest(&|found| issue::shown(&found.number)), branch: widest(&|found| found.branch.as_deref().map(issue::shown).unwrap_or_default()), change: widest(&changes_of) }
+        let widest =
+            |of: &dyn Fn(&Found) -> String| jobs.iter().map(|found| of(found).chars().count()).max().unwrap_or(0);
+        Widths {
+            number: widest(&|found| issue::shown(&found.number)),
+            branch: widest(&|found| found.branch.as_deref().map(issue::shown).unwrap_or_default()),
+            change: widest(&changes_of),
+        }
     }
 
     /// The line of a job, without its indent: the columns, the text, and the title last where there is one.
     fn row(&self, found: &Found) -> String {
-        let pad = |text: String, width: usize| format!("{}{}", text, " ".repeat(width.saturating_sub(text.chars().count())));
+        let pad =
+            |text: String, width: usize| format!("{}{}", text, " ".repeat(width.saturating_sub(text.chars().count())));
         let mut columns = vec![pad(issue::shown(&found.number), self.number)];
         if self.branch > 0 {
-            columns.push(pad(found.branch.as_deref().map(issue::shown).unwrap_or_default(), self.branch));
+            columns.push(pad(
+                found.branch.as_deref().map(issue::shown).unwrap_or_default(),
+                self.branch,
+            ));
         }
         if self.change > 0 {
             columns.push(pad(changes_of(found), self.change));
@@ -1070,5 +1511,10 @@ impl Widths {
 
 /// The open changes of a job, as `#<n>`.
 fn changes_of(found: &Found) -> String {
-    found.changes.iter().map(|change| format!("#{}", issue::shown(change))).collect::<Vec<_>>().join(" ")
+    found
+        .changes
+        .iter()
+        .map(|change| format!("#{}", issue::shown(change)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }

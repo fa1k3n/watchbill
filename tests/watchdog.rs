@@ -75,16 +75,43 @@ fn bench_with(limits: &str) -> Bench {
     let home = folder_named("home");
     let state = folder_named("state");
     let l = log.path.to_str().unwrap();
-    script(&log.path.join("post.sh"), &format!("echo \"post $1 $2\" >> {l}/calls\ncat > {l}/posted-$1-$2\nexit 0\n"));
-    script(&log.path.join("comments.sh"), &format!("echo \"comments $1 $2\" >> {l}/calls\ncat {l}/comments-$1-$2 2>/dev/null\nexit 0\n"));
-    script(&log.path.join("text.sh"), &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"));
-    script(&log.path.join("address.sh"), &format!("echo \"address $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"));
-    script(&log.path.join("bodies.sh"), &format!("echo \"bodies $1\" >> {l}/calls\nexit 0\n"));
-    script(&log.path.join("ctext.sh"), &format!("echo \"ctext $1\" >> {l}/calls\necho \"The description of change $1.\"\nexit 0\n"));
-    script(&log.path.join("cbodies.sh"), &format!("echo \"cbodies $1\" >> {l}/calls\nexit 0\n"));
-    script(&log.path.join("changes.sh"), &format!("echo \"changes $1\" >> {l}/calls\necho 174\nexit 0\n"));
+    script(
+        &log.path.join("post.sh"),
+        &format!("echo \"post $1 $2\" >> {l}/calls\ncat > {l}/posted-$1-$2\nexit 0\n"),
+    );
+    script(
+        &log.path.join("comments.sh"),
+        &format!("echo \"comments $1 $2\" >> {l}/calls\ncat {l}/comments-$1-$2 2>/dev/null\nexit 0\n"),
+    );
+    script(
+        &log.path.join("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"),
+    );
+    script(
+        &log.path.join("address.sh"),
+        &format!("echo \"address $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"),
+    );
+    script(
+        &log.path.join("bodies.sh"),
+        &format!("echo \"bodies $1\" >> {l}/calls\nexit 0\n"),
+    );
+    script(
+        &log.path.join("ctext.sh"),
+        &format!("echo \"ctext $1\" >> {l}/calls\necho \"The description of change $1.\"\nexit 0\n"),
+    );
+    script(
+        &log.path.join("cbodies.sh"),
+        &format!("echo \"cbodies $1\" >> {l}/calls\nexit 0\n"),
+    );
+    script(
+        &log.path.join("changes.sh"),
+        &format!("echo \"changes $1\" >> {l}/calls\necho 174\nexit 0\n"),
+    );
     script(&log.path.join("ssh.sh"), &format!("echo ssh >> {l}/network\nexit 1\n"));
-    script(&log.path.join("session.sh"), &format!("echo start >> {l}/calls\nexit 0\n"));
+    script(
+        &log.path.join("session.sh"),
+        &format!("echo start >> {l}/calls\nexit 0\n"),
+    );
     git(&repo.path, &["config", "user.name", "Ada Lovelace"]);
     git(&repo.path, &["config", "user.email", "ada@example.org"]);
     git(&repo.path, &["config", "commit.gpgsign", "false"]);
@@ -119,7 +146,10 @@ fn bench_with(limits: &str) -> Bench {
     git(&repo.path, &["commit", "-q", "-m", "Watchbill and the code"]);
     git(&repo.path, &["branch", "-M", "main"]);
     git(&repo.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&repo.path, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    git(
+        &repo.path,
+        &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
     git(&repo.path, &["checkout", "-q", "-b", "issue-54"]);
@@ -130,7 +160,13 @@ fn bench_with(limits: &str) -> Bench {
     git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
     let text = ORG.replace("{log}", l);
     fs::write(org.path.join("organisation.yml"), text).unwrap();
-    Bench { repo, log, org, home, state }
+    Bench {
+        repo,
+        log,
+        org,
+        home,
+        state,
+    }
 }
 
 fn bench() -> Bench {
@@ -155,7 +191,13 @@ impl Bench {
     fn session(&self, body: &str) {
         let l = self.log.path.to_str().unwrap();
         let s = self.state.path.to_str().unwrap();
-        script(&self.at("session.sh"), &format!("echo start >> {l}/calls\n{}", body.replace("{log}", l).replace("{state}", s)));
+        script(
+            &self.at("session.sh"),
+            &format!(
+                "echo start >> {l}/calls\n{}",
+                body.replace("{log}", l).replace("{state}", s)
+            ),
+        );
     }
 
     /// `wb start` in this process, with the stand-in `bwrap`, standard error written to `err` as it is said.
@@ -163,7 +205,13 @@ impl Bench {
         let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
         let organisation = self.org.path.join("organisation.yml");
         let sandbox = stand_in_bwrap(self);
-        let machine = watchbill::Machine { organisation: &organisation, terminal: true, state: Some(&self.state.path), sandbox: &sandbox, home: Some(&self.home.path) };
+        let machine = watchbill::Machine {
+            organisation: &organisation,
+            terminal: true,
+            state: Some(&self.state.path),
+            sandbox: &sandbox,
+            home: Some(&self.home.path),
+        };
         let mut out = Vec::new();
         watchbill::start_on(&args, &self.repo.path, &machine, &mut out, err)
     }
@@ -190,10 +238,17 @@ const CHILD_LIMITS: &str = "WB_WATCHDOG_CHILD_LIMITS";
 /// parent to be done with the folders.
 #[test]
 fn a_helper_that_runs_wb_for_the_watchdog_tests_and_checks_nothing() {
-    let Some(folder) = std::env::var_os(CHILD_FOLDER).map(PathBuf::from) else { return };
+    let Some(folder) = std::env::var_os(CHILD_FOLDER).map(PathBuf::from) else {
+        return;
+    };
     let bench = bench_with(&std::env::var(CHILD_LIMITS).unwrap_or_default());
     bench.session(&std::env::var(CHILD_SESSION).unwrap_or_default());
-    let paths = format!("{}\n{}\n{}\n", bench.repo.path.display(), bench.log.path.display(), bench.state.path.display());
+    let paths = format!(
+        "{}\n{}\n{}\n",
+        bench.repo.path.display(),
+        bench.log.path.display(),
+        bench.state.path.display()
+    );
     fs::write(folder.join("paths.tmp"), paths).unwrap();
     fs::rename(folder.join("paths.tmp"), folder.join("paths")).unwrap();
     let mut said = fs::File::create(folder.join("said")).unwrap();
@@ -233,7 +288,10 @@ impl Watched {
     }
 
     fn quiet_lines(&self) -> Vec<&str> {
-        self.said.lines().filter(|line| line.starts_with("wb start build: quiet: ")).collect()
+        self.said
+            .lines()
+            .filter(|line| line.starts_with("wb start build: quiet: "))
+            .collect()
     }
 }
 
@@ -247,7 +305,12 @@ fn watched(session: &str, limits: &str, vars: &[(&str, &str)], seconds: u64) -> 
         .arg("--as=2147483648")
         .arg("--")
         .arg(std::env::current_exe().unwrap())
-        .args(["--exact", "a_helper_that_runs_wb_for_the_watchdog_tests_and_checks_nothing", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            "a_helper_that_runs_wb_for_the_watchdog_tests_and_checks_nothing",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(CHILD_FOLDER, &folder)
         .env(CHILD_SESSION, session)
         .env(CHILD_LIMITS, limits)
@@ -267,17 +330,41 @@ fn watched(session: &str, limits: &str, vars: &[(&str, &str)], seconds: u64) -> 
     }
     let began = std::time::Instant::now();
     let end = began + std::time::Duration::from_secs(seconds);
-    while !folder.join("status").exists() && std::time::Instant::now() < end && child.try_wait().ok().flatten().is_none() {
+    while !folder.join("status").exists()
+        && std::time::Instant::now() < end
+        && child.try_wait().ok().flatten().is_none()
+    {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let took = began.elapsed();
-    let status = fs::read_to_string(folder.join("status")).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(-2);
+    let status = fs::read_to_string(folder.join("status"))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(-2);
     let mut at = paths.lines().map(PathBuf::from);
-    let (repo, log, state) = (at.next().unwrap_or_default(), at.next().unwrap_or_default(), at.next().unwrap_or_default());
-    let one = fs::read_dir(state.join("watchbill/sessions")).ok().and_then(|found| found.map(|entry| entry.unwrap().path()).next());
-    let file = |name: &str| one.as_ref().and_then(|one| fs::read_to_string(one.join(name)).ok()).unwrap_or_default();
+    let (repo, log, state) = (
+        at.next().unwrap_or_default(),
+        at.next().unwrap_or_default(),
+        at.next().unwrap_or_default(),
+    );
+    let one = fs::read_dir(state.join("watchbill/sessions"))
+        .ok()
+        .and_then(|found| found.map(|entry| entry.unwrap().path()).next());
+    let file = |name: &str| {
+        one.as_ref()
+            .and_then(|one| fs::read_to_string(one.join(name)).ok())
+            .unwrap_or_default()
+    };
     let (outcome, back, quiet) = (file("outcome"), file("back"), file("quiet"));
-    let subjects = Command::new("git").arg("-C").arg(&repo).args(["log", "--format=%s", "issue-54"]).env_clear().envs(env()).output().map(|run| text(&run.stdout)).unwrap_or_default();
+    let subjects = Command::new("git")
+        .arg("-C")
+        .arg(&repo)
+        .args(["log", "--format=%s", "issue-54"])
+        .env_clear()
+        .envs(env())
+        .output()
+        .map(|run| text(&run.stdout))
+        .unwrap_or_default();
     let said = fs::read_to_string(folder.join("said")).unwrap_or_default();
     // The log folder goes with the bench when the helper ends: it is copied first.
     let copied = parent.path.join("log-copy");
@@ -294,7 +381,17 @@ fn watched(session: &str, limits: &str, vars: &[(&str, &str)], seconds: u64) -> 
         let _ = child.kill();
         let _ = child.wait();
     }
-    Watched { status, said, outcome, back, quiet, subjects, took, log: copied, _parent: parent }
+    Watched {
+        status,
+        said,
+        outcome,
+        back,
+        quiet,
+        subjects,
+        took,
+        log: copied,
+        _parent: parent,
+    }
 }
 
 /// Waits at most `seconds` for `ready` to be true.
@@ -310,12 +407,18 @@ fn wait_for(seconds: u64, mut ready: impl FnMut() -> bool) -> bool {
 }
 
 fn limits(quiet: u64, max: u64) -> String {
-    format!("session_limits:\n  build:\n    quiet_minutes: {}\n    max_minutes: {}\n", quiet, max)
+    format!(
+        "session_limits:\n  build:\n    quiet_minutes: {}\n    max_minutes: {}\n",
+        quiet, max
+    )
 }
 
 /// The seconds since 1970 now.
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
 }
 
 // ---- WB-RULE-55 to 60: the limits in the rule table and in watchbill.yml ----
@@ -344,22 +447,44 @@ fn test_WB_RULE_55_every_role_of_the_table_has_a_quiet_of_30_and_a_most_of_240_m
     }
     // They are written in the table itself, the planner's row too, not only given where none is written.
     let shipped = read(Path::new(watchbill::rules::RULES_FILE));
-    assert_eq!(shipped.matches("    quiet_minutes: 30\n").count(), watchbill::rules::ROLES.len(), "{}", shipped);
-    assert_eq!(shipped.matches("    max_minutes: 240\n").count(), watchbill::rules::ROLES.len(), "{}", shipped);
+    assert_eq!(
+        shipped.matches("    quiet_minutes: 30\n").count(),
+        watchbill::rules::ROLES.len(),
+        "{}",
+        shipped
+    );
+    assert_eq!(
+        shipped.matches("    max_minutes: 240\n").count(),
+        watchbill::rules::ROLES.len(),
+        "{}",
+        shipped
+    );
 }
 
 #[test]
 fn test_WB_RULE_56_a_limit_that_is_not_a_whole_number_of_at_least_1_is_refused_naming_the_place() {
-    for (from, to) in [("    quiet_minutes: 30\n", "    quiet_minutes: 0\n"), ("    max_minutes: 240\n", "    max_minutes: soon\n"), ("    max_minutes: 240\n", "    max_minutes: -5\n")] {
+    for (from, to) in [
+        ("    quiet_minutes: 30\n", "    quiet_minutes: 0\n"),
+        ("    max_minutes: 240\n", "    max_minutes: soon\n"),
+        ("    max_minutes: 240\n", "    max_minutes: -5\n"),
+    ] {
         let why = table_with(from, to).expect_err(to);
-        assert!(why.contains("roles.planner.") && why.contains(to.trim().split(':').next().unwrap()), "{}", why);
+        assert!(
+            why.contains("roles.planner.") && why.contains(to.trim().split(':').next().unwrap()),
+            "{}",
+            why
+        );
     }
 }
 
 #[test]
 fn test_WB_RULE_56_a_quiet_longer_than_the_most_is_refused_naming_the_role() {
     let why = table_with("    quiet_minutes: 30\n", "    quiet_minutes: 300\n").expect_err("a quiet over the most");
-    assert!(why.contains("roles.planner.quiet_minutes") && why.contains("max_minutes"), "{}", why);
+    assert!(
+        why.contains("roles.planner.quiet_minutes") && why.contains("max_minutes"),
+        "{}",
+        why
+    );
 }
 
 #[test]
@@ -384,7 +509,9 @@ fn checked(limits: &str) -> (Folder, Output) {
 
 #[test]
 fn test_WB_RULE_58_watchbill_yml_may_set_a_lower_limit_for_a_role_and_check_passes() {
-    let (_folder, run) = checked("session_limits:\n  build:\n    quiet_minutes: 10\n    max_minutes: 60\n  planner:\n    max_minutes: 240\n");
+    let (_folder, run) = checked(
+        "session_limits:\n  build:\n    quiet_minutes: 10\n    max_minutes: 60\n  planner:\n    max_minutes: 240\n",
+    );
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
 }
 
@@ -393,19 +520,39 @@ fn test_WB_RULE_58_a_higher_limit_in_watchbill_yml_is_refused_by_check_with_1_na
     let (_folder, run) = checked("session_limits:\n  build:\n    max_minutes: 300\n");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("session_limits.build.max_minutes") && out.contains("240"), "{}", out);
+    assert!(
+        out.contains("session_limits.build.max_minutes") && out.contains("240"),
+        "{}",
+        out
+    );
     let (_folder, run) = checked("session_limits:\n  review:\n    quiet_minutes: 31\n");
     assert_eq!(code(&run), Some(1));
-    assert!(text(&run.stdout).contains("session_limits.review.quiet_minutes"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("session_limits.review.quiet_minutes"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
 fn test_WB_RULE_58_a_role_or_a_key_that_is_not_known_or_a_value_that_is_no_whole_number_is_refused_by_check() {
     for (limits, place) in [
-        ("session_limits:\n  builder:\n    max_minutes: 10\n", "session_limits.builder"),
-        ("session_limits:\n  build:\n    most_minutes: 10\n", "session_limits.build.most_minutes"),
-        ("session_limits:\n  build:\n    max_minutes: 0\n", "session_limits.build.max_minutes"),
-        ("session_limits:\n  build:\n    quiet_minutes: '10'\n", "session_limits.build.quiet_minutes"),
+        (
+            "session_limits:\n  builder:\n    max_minutes: 10\n",
+            "session_limits.builder",
+        ),
+        (
+            "session_limits:\n  build:\n    most_minutes: 10\n",
+            "session_limits.build.most_minutes",
+        ),
+        (
+            "session_limits:\n  build:\n    max_minutes: 0\n",
+            "session_limits.build.max_minutes",
+        ),
+        (
+            "session_limits:\n  build:\n    quiet_minutes: '10'\n",
+            "session_limits.build.quiet_minutes",
+        ),
     ] {
         let (_folder, run) = checked(limits);
         assert_eq!(code(&run), Some(1), "{}", limits);
@@ -416,7 +563,10 @@ fn test_WB_RULE_58_a_role_or_a_key_that_is_not_known_or_a_value_that_is_no_whole
 #[test]
 fn test_WB_RULE_58_the_page_of_check_says_a_role_or_a_key_it_does_not_know_is_refused() {
     let page = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/man/wb-check.1"));
-    assert!(page.contains("a role or a key it does not know"), "wb-check.1 does not say it");
+    assert!(
+        page.contains("a role or a key it does not know"),
+        "wb-check.1 does not say it"
+    );
 }
 
 #[test]
@@ -426,15 +576,30 @@ fn test_WB_RULE_59_start_refuses_a_higher_limit_with_1_naming_the_key_before_any
     let status = bench.start_saying(&["start", "build", "54"], &mut err);
     let err = text(&err);
     assert_eq!(status, 1, "{}", err);
-    assert!(err.contains("limit: ") && err.contains("session_limits.build.max_minutes"), "{}", err);
-    assert!(!bench.calls().iter().any(|call| call.starts_with("post ") || call == "start"), "{:?}", bench.calls());
+    assert!(
+        err.contains("limit: ") && err.contains("session_limits.build.max_minutes"),
+        "{}",
+        err
+    );
+    assert!(
+        !bench
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("post ") || call == "start"),
+        "{:?}",
+        bench.calls()
+    );
 }
 
 #[test]
 fn test_WB_RULE_60_the_page_of_the_revision_says_the_two_limits_and_that_watchbill_yml_sets_them_lower_only() {
     let page = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/revision.md"));
     let point = &page[page.find("## 3. What the rule table says").unwrap()..page.find("## 4.").unwrap()];
-    assert!(point.contains("`quiet_minutes`") && point.contains("`max_minutes`"), "{}", point);
+    assert!(
+        point.contains("`quiet_minutes`") && point.contains("`max_minutes`"),
+        "{}",
+        point
+    );
     assert!(point.contains("lower") && point.contains("never higher"), "{}", point);
 }
 
@@ -451,7 +616,10 @@ fn minute_is_read() -> bool {
 
 /// A session that does nothing for `seconds`, after it says the outcome it found and its number.
 fn idle(seconds: &str) -> String {
-    format!("cat {{state}}/watchbill/sessions/*/outcome > {{log}}/outcome-running\necho $$ > {{log}}/pid\nsleep {}\n", seconds)
+    format!(
+        "cat {{state}}/watchbill/sessions/*/outcome > {{log}}/outcome-running\necho $$ > {{log}}/pid\nsleep {}\n",
+        seconds
+    )
 }
 
 #[test]
@@ -464,7 +632,11 @@ fn test_WB_BUILD_153_past_quiet_minutes_one_line_is_said_and_written_and_the_ses
     assert_eq!(found.quiet_lines().len(), 1, "{}", found.said);
     assert!(found.quiet_lines()[0].contains("2 minutes"), "{}", found.said);
     assert_eq!(found.quiet, "quiet: 2\n");
-    assert!(found.outcome.starts_with("outcome: ended\nstatus: 0\n"), "{}", found.outcome);
+    assert!(
+        found.outcome.starts_with("outcome: ended\nstatus: 0\n"),
+        "{}",
+        found.outcome
+    );
     assert!(!found.outcome.contains("limit:"), "{}", found.outcome);
 }
 
@@ -491,11 +663,33 @@ fn test_WB_BUILD_155_past_max_minutes_the_session_is_ended_its_commit_taken_back
     assert_eq!(found.status, 1, "{}", found.said);
     assert!(found.took < std::time::Duration::from_secs(20), "{:?}", found.took);
     assert!(found.outcome.starts_with("outcome: ended\n"), "{}", found.outcome);
-    assert!(found.outcome.lines().any(|line| line == "signal: SIGTERM"), "{}", found.outcome);
-    assert!(found.outcome.lines().any(|line| line == "limit: max_minutes"), "{}", found.outcome);
-    assert!(found.back.lines().any(|line| line.starts_with("taken: ") && line.contains("A new file")), "{}", found.back);
+    assert!(
+        found.outcome.lines().any(|line| line == "signal: SIGTERM"),
+        "{}",
+        found.outcome
+    );
+    assert!(
+        found.outcome.lines().any(|line| line == "limit: max_minutes"),
+        "{}",
+        found.outcome
+    );
+    assert!(
+        found
+            .back
+            .lines()
+            .any(|line| line.starts_with("taken: ") && line.contains("A new file")),
+        "{}",
+        found.back
+    );
     assert_eq!(found.subjects.lines().next(), Some("A new file"), "{}", found.subjects);
-    assert!(found.said.lines().any(|line| line.starts_with("wb start build: limit: ") && line.contains("max_minutes")), "{}", found.said);
+    assert!(
+        found
+            .said
+            .lines()
+            .any(|line| line.starts_with("wb start build: limit: ") && line.contains("max_minutes")),
+        "{}",
+        found.said
+    );
 }
 
 #[test]
@@ -507,8 +701,16 @@ fn test_WB_BUILD_155_a_session_that_ignores_the_termination_is_killed_after_the_
     let found = watched(&session, &limits(1, 2), &[("WB_TEST_GRACE", "1")], 60);
     assert_eq!(found.status, 1, "{}", found.said);
     assert!(found.took < std::time::Duration::from_secs(20), "{:?}", found.took);
-    assert!(found.outcome.lines().any(|line| line == "signal: SIGKILL"), "{}", found.outcome);
-    assert!(found.outcome.lines().any(|line| line == "limit: max_minutes"), "{}", found.outcome);
+    assert!(
+        found.outcome.lines().any(|line| line == "signal: SIGKILL"),
+        "{}",
+        found.outcome
+    );
+    assert!(
+        found.outcome.lines().any(|line| line == "limit: max_minutes"),
+        "{}",
+        found.outcome
+    );
     assert_eq!(found.subjects.lines().next(), Some("A new file"), "{}", found.subjects);
 }
 
@@ -520,8 +722,16 @@ fn test_WB_BUILD_155_a_session_that_ends_with_0_at_the_termination_still_ends_wb
     let session = "echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\ntrap 'kill $!; exit 0' TERM\nsleep 30 &\necho $$ > {log}/pid\nwait\n";
     let found = watched(session, &limits(1, 2), &[], 60);
     assert_eq!(found.status, 1, "{}", found.said);
-    assert!(found.outcome.starts_with("outcome: ended\nstatus: 0\n"), "{}", found.outcome);
-    assert!(found.outcome.lines().any(|line| line == "limit: max_minutes"), "{}", found.outcome);
+    assert!(
+        found.outcome.starts_with("outcome: ended\nstatus: 0\n"),
+        "{}",
+        found.outcome
+    );
+    assert!(
+        found.outcome.lines().any(|line| line == "limit: max_minutes"),
+        "{}",
+        found.outcome
+    );
 }
 
 #[test]
@@ -545,7 +755,11 @@ fn test_WB_BUILD_157_a_fifo_or_a_link_to_dev_zero_in_the_view_does_not_make_the_
     let found = watched(session, &limits(1, 30), &[], 60);
     assert_ne!(found.status, -2, "wb did not end: {}", found.said);
     assert!(found.took < std::time::Duration::from_secs(30), "{:?}", found.took);
-    assert!(!found.quiet_lines().is_empty(), "the quiet check went on: {}", found.said);
+    assert!(
+        !found.quiet_lines().is_empty(),
+        "the quiet check went on: {}",
+        found.said
+    );
     assert!(found.quiet.starts_with("quiet: 1\n"), "{}", found.quiet);
 }
 
@@ -560,7 +774,11 @@ fn test_WB_BUILD_157_a_tree_of_25000_entries_is_read_to_the_bound_and_every_list
     let found = watched(COMB, &limits(2, 30), &[], 60);
     assert_eq!(found.status, 0, "{}", found.said);
     assert!(found.took < std::time::Duration::from_secs(30), "{:?}", found.took);
-    assert!(found.quiet_lines().is_empty(), "the writes to src/brake.c were not seen: {}", found.said);
+    assert!(
+        found.quiet_lines().is_empty(),
+        "the writes to src/brake.c were not seen: {}",
+        found.said
+    );
 }
 
 #[test]
@@ -574,7 +792,12 @@ fn test_WB_BUILD_157_a_link_in_any_part_of_a_listed_path_is_not_followed() {
     let found = watched(session, &limits(2, 30), &[], 60);
     assert_ne!(found.status, -2, "wb did not end: {}", found.said);
     assert!(found.took < std::time::Duration::from_secs(30), "{:?}", found.took);
-    assert!(found.quiet.starts_with("quiet: 2\n"), "a change outside the view was seen through the link: {}\n{}", found.quiet, found.said);
+    assert!(
+        found.quiet.starts_with("quiet: 2\n"),
+        "a change outside the view was seen through the link: {}\n{}",
+        found.quiet,
+        found.said
+    );
 }
 
 #[test]
@@ -600,7 +823,12 @@ fn test_WB_BUILD_159_a_time_the_session_writes_on_a_file_or_a_commit_does_not_ho
     let session = "touch -d '+1 hour' src/brake.c\necho 'int fresh;' > src/new.c && git add src/new.c && GIT_COMMITTER_DATE=\"$(date -d '+1 hour' -R)\" git commit -q -m 'Ahead'\ntouch -d '+1 hour' src/new.c\necho $$ > {log}/pid\nsleep 6\n";
     let found = watched(session, &limits(1, 30), &[], 60);
     assert_eq!(found.status, 0, "{}", found.said);
-    assert!(found.quiet.starts_with("quiet: 1\nquiet: 2\n"), "{}\n{}", found.quiet, found.said);
+    assert!(
+        found.quiet.starts_with("quiet: 1\nquiet: 2\n"),
+        "{}\n{}",
+        found.quiet,
+        found.said
+    );
 }
 
 #[test]
@@ -610,7 +838,12 @@ fn test_WB_BUILD_159_outcome_running_says_since_when_in_seconds_since_1970() {
     let after = now();
     let running = found.left("outcome-running");
     assert!(running.starts_with("outcome: running\npid: "), "{}", running);
-    let since: u64 = running.lines().find_map(|line| line.strip_prefix("since: ")).unwrap_or_else(|| panic!("{}", running)).parse().unwrap();
+    let since: u64 = running
+        .lines()
+        .find_map(|line| line.strip_prefix("since: "))
+        .unwrap_or_else(|| panic!("{}", running))
+        .parse()
+        .unwrap();
     assert!(before <= since && since <= after, "{} {} {}", before, since, after);
 }
 
@@ -618,11 +851,20 @@ fn test_WB_BUILD_159_outcome_running_says_since_when_in_seconds_since_1970() {
 fn test_WB_BUILD_160_the_readme_and_the_pages_say_the_watchdog() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let readme = read(&root.join("README.md"));
-    for word in ["quiet_minutes", "max_minutes", "limit: max_minutes", "WB_TEST_MINUTE", "session_limits"] {
+    for word in [
+        "quiet_minutes",
+        "max_minutes",
+        "limit: max_minutes",
+        "WB_TEST_MINUTE",
+        "session_limits",
+    ] {
         assert!(readme.contains(word), "the README says nothing of {}", word);
     }
     let start = read(&root.join("packaging/man/wb-start.1"));
-    assert!(start.contains("max_minutes") && start.contains("quiet_minutes"), "wb-start.1");
+    assert!(
+        start.contains("max_minutes") && start.contains("quiet_minutes"),
+        "wb-start.1"
+    );
     let status = read(&root.join("packaging/man/wb-status.1"));
     assert!(status.contains("running:"), "wb-status.1");
 }
@@ -649,15 +891,36 @@ fn running_session(bench: &Bench, pid: u32, since: Option<u64>) -> (PathBuf, Pat
     fs::write(session.join("stamp"), "[stamp] build round 2\n").unwrap();
     let started = watchbill::kept::start_time(pid).unwrap();
     let since = since.map(|since| format!("since: {}\n", since)).unwrap_or_default();
-    fs::write(session.join("outcome"), format!("outcome: running\npid: {}\nstarted: {}\n{}", pid, started, since)).unwrap();
+    fs::write(
+        session.join("outcome"),
+        format!("outcome: running\npid: {}\nstarted: {}\n{}", pid, started, since),
+    )
+    .unwrap();
     fs::write(session.join("view"), "src/brake.c\n").unwrap();
-    fs::write(session.join("folder"), format!("folder: {}\nbase: {}\nhead: {}\nbranch: {}\nissue: 54\n", made.folder.display(), made.base, made.head, made.branch)).unwrap();
+    fs::write(
+        session.join("folder"),
+        format!(
+            "folder: {}\nbase: {}\nhead: {}\nbranch: {}\nissue: 54\n",
+            made.folder.display(),
+            made.base,
+            made.head,
+            made.branch
+        ),
+    )
+    .unwrap();
     (made.folder, session)
 }
 
 /// Sets the time of the file at `path` (a link itself, not what it names) to `seconds` since 1970.
 fn touch(path: &Path, seconds: u64) {
-    assert!(Command::new("touch").arg("-h").arg("-d").arg(format!("@{}", seconds)).arg(path).status().unwrap().success());
+    assert!(Command::new("touch")
+        .arg("-h")
+        .arg("-d")
+        .arg(format!("@{}", seconds))
+        .arg(path)
+        .status()
+        .unwrap()
+        .success());
 }
 
 /// `wb status` in the bench's repository with its state folder, ended after `seconds`; none where it did not end.
@@ -715,7 +978,12 @@ fn test_WB_STATUS_85_a_session_that_runs_is_shown_with_how_long_it_has_run_and_b
     let _ = child.wait();
     let run = run.expect("wb status did not end in 20 seconds");
     let out = text(&run.stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 7h12m, quiet 6h50m"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 7h12m, quiet 6h50m"],
+        "{}",
+        out
+    );
     // Its view is the session's own: it is not named as kept, nor the session as cut off.
     assert!(!out.contains("kept:") && !out.contains("cut off"), "{}", out);
 }
@@ -731,7 +999,12 @@ fn test_WB_STATUS_85_under_an_hour_the_times_are_minutes_and_the_minutes_of_an_h
     let _ = child.kill();
     let _ = child.wait();
     let out = text(&run.expect("wb status did not end").stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 1h05m, quiet 12m"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 1h05m, quiet 12m"],
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -745,7 +1018,19 @@ fn test_WB_STATUS_86_the_quiet_is_from_the_newest_of_the_start_the_commit_of_the
     let committed = Command::new("git")
         .arg("-C")
         .arg(&view)
-        .args(["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", "commit", "-q", "-a", "-m", "An hour ago"])
+        .args([
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-a",
+            "-m",
+            "An hour ago",
+        ])
         .env_clear()
         .envs(env())
         .env("GIT_COMMITTER_DATE", &date)
@@ -758,7 +1043,12 @@ fn test_WB_STATUS_86_the_quiet_is_from_the_newest_of_the_start_the_commit_of_the
     let _ = child.kill();
     let _ = child.wait();
     let out = text(&run.expect("wb status did not end").stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 5h00m, quiet 1h00m"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 5h00m, quiet 1h00m"],
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -772,7 +1062,12 @@ fn test_WB_STATUS_86_a_time_after_now_in_the_view_is_not_read() {
     let _ = child.kill();
     let _ = child.wait();
     let out = text(&run.expect("wb status did not end").stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 10m, quiet not read"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 10m, quiet not read"],
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -789,7 +1084,14 @@ fn test_WB_STATUS_86_a_session_whose_outcome_says_no_since_is_shown_without_time
 
 /// A FIFO in the place of the loose object of the view's newest commit: git blocks for ever opening it.
 fn fifo_for_head(view: &Path) {
-    let run = Command::new("git").arg("-C").arg(view).args(["rev-parse", "HEAD"]).env_clear().envs(env()).output().unwrap();
+    let run = Command::new("git")
+        .arg("-C")
+        .arg(view)
+        .args(["rev-parse", "HEAD"])
+        .env_clear()
+        .envs(env())
+        .output()
+        .unwrap();
     let head = text(&run.stdout).trim().to_string();
     let object = view.join(".git/objects").join(&head[..2]).join(&head[2..]);
     fs::remove_file(&object).unwrap();
@@ -803,7 +1105,22 @@ fn test_WB_STATUS_87_a_fifo_or_a_link_to_dev_zero_in_a_running_view_does_not_mak
     let at = now();
     let (view, _) = running_session(&bench, child.id(), Some(at - 600));
     put(&view, "src/brake.c", "int brake(void) { return 2; }\n");
-    git(&view, &["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", "commit", "-q", "-a", "-m", "A commit"]);
+    git(
+        &view,
+        &[
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-a",
+            "-m",
+            "A commit",
+        ],
+    );
     fifo_for_head(&view);
     fs::remove_file(view.join("src/brake.c")).unwrap();
     std::os::unix::fs::symlink("/dev/zero", view.join("src/brake.c")).unwrap();
@@ -811,7 +1128,12 @@ fn test_WB_STATUS_87_a_fifo_or_a_link_to_dev_zero_in_a_running_view_does_not_mak
     let _ = child.kill();
     let _ = child.wait();
     let out = text(&run.expect("wb status did not end in 15 seconds").stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 10m, quiet not read"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 10m, quiet not read"],
+        "{}",
+        out
+    );
 }
 
 /// A chain of `depth` folders under `at`, each with `width` entries (the next folder among them), every entry dated
@@ -825,7 +1147,10 @@ fn comb(at: &Path, depth: usize, width: usize, seconds: u64) {
         here = here.join("d");
         fs::create_dir(&here).unwrap();
         for n in 1..width {
-            fs::File::create(here.join(n.to_string())).unwrap().set_modified(time).unwrap();
+            fs::File::create(here.join(n.to_string()))
+                .unwrap()
+                .set_modified(time)
+                .unwrap();
         }
         folders.push(here.clone());
     }
@@ -835,7 +1160,8 @@ fn comb(at: &Path, depth: usize, width: usize, seconds: u64) {
 }
 
 #[test]
-fn test_WB_STATUS_87_a_tree_of_25000_entries_in_a_running_view_is_read_to_the_bound_and_every_listed_path_is_looked_at() {
+fn test_WB_STATUS_87_a_tree_of_25000_entries_in_a_running_view_is_read_to_the_bound_and_every_listed_path_is_looked_at()
+{
     let bench = bench();
     let (_place, mut child) = running_wb();
     let at = now();
@@ -850,7 +1176,12 @@ fn test_WB_STATUS_87_a_tree_of_25000_entries_in_a_running_view_is_read_to_the_bo
     let _ = child.wait();
     let out = text(&run.expect("wb status did not end in 20 seconds").stdout);
     assert!(took < std::time::Duration::from_secs(10), "{:?}", took);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 1h00m, quiet 12m"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 1h00m, quiet 12m"],
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -874,9 +1205,19 @@ fn test_WB_STATUS_87_a_link_in_any_part_of_a_listed_path_of_a_running_view_is_no
     let _ = child.kill();
     let _ = child.wait();
     let out = text(&run.expect("wb status did not end").stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 10m, quiet 10m"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 10m, quiet 10m"],
+        "{}",
+        out
+    );
     let out = text(&root.expect("wb status did not end").stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2, 10m, quiet 10m"], "{}", out);
+    assert_eq!(
+        running_line(&out),
+        vec!["running: build round 2, 10m, quiet 10m"],
+        "{}",
+        out
+    );
     assert!(took < std::time::Duration::from_secs(10), "{:?}", took);
 }
 
@@ -889,9 +1230,18 @@ fn test_WB_STATUS_88_status_with_no_issue_and_a_session_cut_off_say_no_running_l
     let _ = child.kill();
     let _ = child.wait();
     let all = all.expect("wb status did not end");
-    assert!(!text(&all.stdout).contains("running:") && !text(&all.stderr).contains("running:"), "{}{}", text(&all.stdout), text(&all.stderr));
+    assert!(
+        !text(&all.stdout).contains("running:") && !text(&all.stderr).contains("running:"),
+        "{}{}",
+        text(&all.stdout),
+        text(&all.stderr)
+    );
     // Its `wb` is gone now: it was cut off, and is not said to run.
     let one = status_within(&bench, &["status", "54"], 20).expect("wb status did not end");
     let out = text(&one.stdout);
-    assert!(running_line(&out).is_empty() && out.contains("cut off: build round 2"), "{}", out);
+    assert!(
+        running_line(&out).is_empty() && out.contains("cut off: build round 2"),
+        "{}",
+        out
+    );
 }

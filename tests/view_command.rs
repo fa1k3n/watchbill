@@ -71,10 +71,22 @@ fn bench() -> Bench {
     let log = folder_named("log");
     let org = folder_named("org");
     let l = log.path.to_str().unwrap();
-    script(&log.path.join("post.sh"), &format!("echo \"post $1 $2\" >> {l}/calls\nexit 0\n"));
-    script(&log.path.join("comments.sh"), &format!("echo \"comments $1 $2\" >> {l}/calls\nexit 0\n"));
-    script(&log.path.join("changes.sh"), &format!("echo \"changes $1\" >> {l}/calls\necho 174\nexit 0\n"));
-    script(&log.path.join("needs.sh"), &format!("echo \"needs $1\" >> {l}/calls\nexit 0\n"));
+    script(
+        &log.path.join("post.sh"),
+        &format!("echo \"post $1 $2\" >> {l}/calls\nexit 0\n"),
+    );
+    script(
+        &log.path.join("comments.sh"),
+        &format!("echo \"comments $1 $2\" >> {l}/calls\nexit 0\n"),
+    );
+    script(
+        &log.path.join("changes.sh"),
+        &format!("echo \"changes $1\" >> {l}/calls\necho 174\nexit 0\n"),
+    );
+    script(
+        &log.path.join("needs.sh"),
+        &format!("echo \"needs $1\" >> {l}/calls\nexit 0\n"),
+    );
     script(&log.path.join("ssh.sh"), &format!("echo ssh >> {l}/network\nexit 1\n"));
     git(&repo.path, &["config", "user.name", "Ada Lovelace"]);
     git(&repo.path, &["config", "user.email", "ada@example.org"]);
@@ -108,11 +120,27 @@ fn bench() -> Bench {
     put(&repo.path, "build/Makefile", "all:\n");
     put(&repo.path, "docs/a.md", "a\n");
     put(&repo.path, "docs/deep/b.md", "b\n");
-    git(&repo.path, &["add", "--", ".gitignore", ".watchbill", "src", "include", "tests", "build", "docs"]);
+    git(
+        &repo.path,
+        &[
+            "add",
+            "--",
+            ".gitignore",
+            ".watchbill",
+            "src",
+            "include",
+            "tests",
+            "build",
+            "docs",
+        ],
+    );
     git(&repo.path, &["commit", "-q", "-m", "Watchbill and the code"]);
     git(&repo.path, &["branch", "-M", "main"]);
     git(&repo.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&repo.path, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    git(
+        &repo.path,
+        &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
     git(&repo.path, &["checkout", "-q", "-b", "issue-54"]);
@@ -138,11 +166,22 @@ impl Bench {
         let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let status = watchbill::view_command(&args, &self.repo.path, &self.organisation(), &mut out, &mut err);
-        Output { status: std::process::ExitStatus::from_raw(status << 8), stdout: out, stderr: err }
+        Output {
+            status: std::process::ExitStatus::from_raw(status << 8),
+            stdout: out,
+            stderr: err,
+        }
     }
 
     fn git_text(&self, args: &[&str]) -> String {
-        let run = Command::new("git").arg("-C").arg(&self.repo.path).args(args).env_clear().envs(env()).output().unwrap();
+        let run = Command::new("git")
+            .arg("-C")
+            .arg(&self.repo.path)
+            .args(args)
+            .env_clear()
+            .envs(env())
+            .output()
+            .unwrap();
         assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
         text(&run.stdout)
     }
@@ -153,7 +192,10 @@ impl Bench {
 
     /// The line of a role in what `wb view <issue> <path>` printed.
     fn line_of(out: &str, role: &str) -> String {
-        out.lines().find(|line| line.starts_with(&format!("{}: ", role))).unwrap_or_else(|| panic!("no line for {}: {}", role, out)).to_string()
+        out.lines()
+            .find(|line| line.starts_with(&format!("{}: ", role)))
+            .unwrap_or_else(|| panic!("no line for {}: {}", role, out))
+            .to_string()
     }
 }
 
@@ -163,7 +205,8 @@ fn ok(run: &Output) {
 
 /// The value of a line `name: value`.
 fn value_of(text: &str, name: &str) -> Option<String> {
-    text.lines().find_map(|line| line.strip_prefix(&format!("{}: ", name)).map(str::to_string))
+    text.lines()
+        .find_map(|line| line.strip_prefix(&format!("{}: ", name)).map(str::to_string))
 }
 
 /// Every file below `folder`, `.git` too, with its bytes and its time of change.
@@ -196,7 +239,10 @@ fn test_WB_VIEW_23_view_of_the_build_prints_the_paths_of_changes_and_the_build_s
     assert_eq!(out, BUILD_LIST);
     assert!(!out.contains("tests/helper.c"), "{}", out);
     let tester = text(&bench.view(&["54", "tester"]).stdout);
-    assert_eq!(tester, "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\ntests/helper.c\n");
+    assert_eq!(
+        tester,
+        "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\ntests/helper.c\n"
+    );
     let review = text(&bench.view(&["54", "review"]).stdout);
     assert_eq!(review, "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\n");
 }
@@ -220,13 +266,23 @@ fn test_WB_VIEW_23_with_no_flag_the_list_is_flat_and_in_is_not_it() {
 #[test]
 fn test_WB_VIEW_24_view_prints_the_paths_only_no_level_no_view_line() {
     let bench = bench();
-    for (role, list) in [("tester", None), ("build", Some(BUILD_LIST)), ("review", None), ("fix", None)] {
+    for (role, list) in [
+        ("tester", None),
+        ("build", Some(BUILD_LIST)),
+        ("review", None),
+        ("fix", None),
+    ] {
         let run = bench.view(&["54", role]);
         ok(&run);
         let out = text(&run.stdout);
         assert!(!out.contains("level"), "{}: {}", role, out);
         assert!(!out.contains("view:"), "{}: {}", role, out);
-        assert!(out.lines().all(|line| !line.contains(": ") && !line.is_empty()), "{}: {}", role, out);
+        assert!(
+            out.lines().all(|line| !line.contains(": ") && !line.is_empty()),
+            "{}: {}",
+            role,
+            out
+        );
         if let Some(list) = list {
             assert_eq!(out, list);
         }
@@ -238,12 +294,18 @@ fn test_WB_VIEW_24_view_prints_the_paths_only_no_level_no_view_line() {
 #[test]
 fn test_WB_VIEW_25_out_at_the_root_prints_the_files_and_the_folders_with_a_count_of_what_is_left_out() {
     let bench = bench();
-    let watchbill = bench.git_text(&["ls-tree", "-r", "--name-only", "HEAD", "--", ".watchbill"]).lines().count();
+    let watchbill = bench
+        .git_text(&["ls-tree", "-r", "--name-only", "HEAD", "--", ".watchbill"])
+        .lines()
+        .count();
     let run = bench.view(&["54", "build", "--out"]);
 
     ok(&run);
     // The files left out directly at the root, then each folder with the count of the files left out under it.
-    let wanted = format!(".gitignore\n{}\t.watchbill/\n1\tbuild/\n2\tdocs/\n1\tsrc/\n1\ttests/\n", watchbill);
+    let wanted = format!(
+        ".gitignore\n{}\t.watchbill/\n1\tbuild/\n2\tdocs/\n1\tsrc/\n1\ttests/\n",
+        watchbill
+    );
     assert_eq!(text(&run.stdout), wanted);
 
     // The review reads no `include`: it is left out whole.
@@ -254,17 +316,32 @@ fn test_WB_VIEW_25_out_at_the_root_prints_the_files_and_the_folders_with_a_count
 #[test]
 fn test_WB_VIEW_25_out_of_a_folder_prints_what_is_left_out_in_it_and_a_count_for_each_folder_below() {
     let bench = bench();
-    assert_eq!(text(&bench.view(&["54", "build", "--out", "src"]).stdout), "src/secret.c\n");
-    assert_eq!(text(&bench.view(&["54", "build", "--out", "tests"]).stdout), "tests/helper.c\n");
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--out", "src"]).stdout),
+        "src/secret.c\n"
+    );
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--out", "tests"]).stdout),
+        "tests/helper.c\n"
+    );
     // Files directly in `docs/`, then the folder below it.
-    assert_eq!(text(&bench.view(&["54", "build", "--out", "docs"]).stdout), "docs/a.md\n1\tdocs/deep/\n");
-    assert_eq!(text(&bench.view(&["54", "build", "--out", "docs/deep"]).stdout), "docs/deep/b.md\n");
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--out", "docs"]).stdout),
+        "docs/a.md\n1\tdocs/deep/\n"
+    );
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--out", "docs/deep"]).stdout),
+        "docs/deep/b.md\n"
+    );
     // Nothing of `include` is left out for the build.
     let run = bench.view(&["54", "build", "--out", "include"]);
     ok(&run);
     assert_eq!(text(&run.stdout), "");
     // A flag may come first.
-    assert_eq!(text(&bench.view(&["--out", "54", "build"]).stdout), text(&bench.view(&["54", "build", "--out"]).stdout));
+    assert_eq!(
+        text(&bench.view(&["--out", "54", "build"]).stdout),
+        text(&bench.view(&["54", "build", "--out"]).stdout)
+    );
 }
 
 // ---- WB-VIEW-43: `--in [<folder>]`, one level deep ----
@@ -282,20 +359,35 @@ fn test_WB_VIEW_43_in_at_the_root_prints_the_folders_that_hold_any_of_the_view_w
 #[test]
 fn test_WB_VIEW_43_in_a_folder_prints_the_files_of_the_view_in_it_and_a_count_for_each_folder_below() {
     let bench = bench();
-    assert_eq!(text(&bench.view(&["54", "build", "--in", "src"]).stdout), "src/brake.c\nsrc/brake.h\n");
-    assert_eq!(text(&bench.view(&["54", "build", "--in", "include"]).stdout), "include/a.h\ninclude/b.h\n");
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--in", "src"]).stdout),
+        "src/brake.c\nsrc/brake.h\n"
+    );
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--in", "include"]).stdout),
+        "include/a.h\ninclude/b.h\n"
+    );
     let tester = text(&bench.view(&["54", "tester", "--in", "tests"]).stdout);
     assert_eq!(tester, "tests/helper.c\ntests/test_brake.c\n");
     // A folder of the view that holds a folder: the count is of every file of the view under it.
-    let file = ISSUE_54.replace("changes: [src/brake.c, tests/test_brake.c, src/new.c]", "changes: [src/brake.c, docs]");
+    let file = ISSUE_54.replace(
+        "changes: [src/brake.c, tests/test_brake.c, src/new.c]",
+        "changes: [src/brake.c, docs]",
+    );
     put(&bench.repo.path, ".watchbill/issues/54.yml", &file);
     fs::remove_file(bench.repo.path.join(".watchbill/issues/54.accepted")).unwrap();
     let run = wb(&bench.repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&bench.repo.path, &["add", "--", ".watchbill/issues"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "A folder in changes"]);
-    assert_eq!(text(&bench.view(&["54", "build", "--in", "docs"]).stdout), "docs/a.md\n1\tdocs/deep/\n");
-    assert_eq!(text(&bench.view(&["54", "build", "--in"]).stdout), "2\tdocs/\n2\tinclude/\n2\tsrc/\n");
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--in", "docs"]).stdout),
+        "docs/a.md\n1\tdocs/deep/\n"
+    );
+    assert_eq!(
+        text(&bench.view(&["54", "build", "--in"]).stdout),
+        "2\tdocs/\n2\tinclude/\n2\tsrc/\n"
+    );
 }
 
 #[test]
@@ -349,7 +441,15 @@ fn test_WB_VIEW_45_a_folder_not_in_head_ends_with_1_saying_so() {
 fn test_WB_VIEW_46_a_submodule_given_as_the_folder_is_not_called_a_file() {
     let bench = bench();
     let sha = bench.git_text(&["rev-parse", "HEAD"]);
-    git(&bench.repo.path, &["update-index", "--add", "--cacheinfo", &format!("160000,{},vendor/lib", sha.trim())]);
+    git(
+        &bench.repo.path,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{},vendor/lib", sha.trim()),
+        ],
+    );
     git(&bench.repo.path, &["commit", "-q", "-m", "A submodule"]);
     for flag in ["--in", "--out"] {
         let run = bench.view(&["54", "build", flag, "vendor/lib"]);
@@ -365,7 +465,11 @@ fn test_WB_VIEW_46_a_file_given_as_the_folder_ends_with_2_naming_the_command_for
         let run = bench.view(&["54", "build", flag, "src/brake.c"]);
         assert_eq!(code(&run), Some(2), "{}: {}", flag, text(&run.stderr));
         assert_eq!(text(&run.stdout), "");
-        assert!(text(&run.stderr).contains("wb view 54 src/brake.c"), "{}", text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("wb view 54 src/brake.c"),
+            "{}",
+            text(&run.stderr)
+        );
     }
 }
 
@@ -376,7 +480,12 @@ fn test_WB_VIEW_46_a_folder_that_is_not_a_path_from_the_root_ends_with_2() {
         let run = bench.view(&["54", "build", "--in", folder]);
         assert_eq!(code(&run), Some(2), "{}: {}", folder, text(&run.stderr));
         assert_eq!(text(&run.stdout), "");
-        assert!(text(&run.stderr).contains("is not a folder from the root of the repository"), "{}: {}", folder, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("is not a folder from the root of the repository"),
+            "{}: {}",
+            folder,
+            text(&run.stderr)
+        );
     }
     // A folder with no flag is a third word that is not known.
     assert_eq!(code(&bench.view(&["54", "build", "src"])), Some(2));
@@ -387,7 +496,10 @@ fn test_WB_VIEW_46_a_folder_that_is_not_a_path_from_the_root_ends_with_2() {
 #[test]
 fn test_WB_VIEW_26_in_and_out_together_end_with_2() {
     let bench = bench();
-    for args in [&["54", "build", "--in", "--out"][..], &["54", "build", "--out", "--in"][..]] {
+    for args in [
+        &["54", "build", "--in", "--out"][..],
+        &["54", "build", "--out", "--in"][..],
+    ] {
         let run = bench.view(args);
         assert_eq!(code(&run), Some(2), "{:?}", args);
         assert_eq!(text(&run.stdout), "", "{:?}", args);
@@ -433,7 +545,10 @@ fn test_WB_VIEW_27_a_path_of_changes_is_in_for_every_role_naming_changes_and_its
     let roles: Vec<&str> = out.lines().map(|line| line.split(':').next().unwrap()).collect();
     assert_eq!(roles, ["tester", "build", "review", "fix"], "{}", out);
     for role in ["tester", "build", "review", "fix"] {
-        assert_eq!(Bench::line_of(&out, role), format!("{}: in: changes, line 6 of .watchbill/issues/54.yml: src/brake.c", role));
+        assert_eq!(
+            Bench::line_of(&out, role),
+            format!("{}: in: changes, line 6 of .watchbill/issues/54.yml: src/brake.c", role)
+        );
     }
 }
 
@@ -444,7 +559,10 @@ fn test_WB_VIEW_27_a_path_only_in_the_tester_s_reads_is_in_for_the_tester_and_ou
 
     ok(&run);
     let out = text(&run.stdout);
-    assert_eq!(Bench::line_of(&out, "tester"), "tester: in: reads.tester, line 8 of .watchbill/issues/54.yml: tests/helper.c");
+    assert_eq!(
+        Bench::line_of(&out, "tester"),
+        "tester: in: reads.tester, line 8 of .watchbill/issues/54.yml: tests/helper.c"
+    );
     for role in ["build", "review", "fix"] {
         let line = Bench::line_of(&out, role);
         assert!(line.starts_with(&format!("{}: out: ", role)), "{}", line);
@@ -460,18 +578,29 @@ fn test_WB_VIEW_27_a_file_under_a_folder_of_reads_names_the_folder() {
 
     ok(&run);
     let out = text(&run.stdout);
-    assert_eq!(Bench::line_of(&out, "build"), "build: in: reads.build, line 9 of .watchbill/issues/54.yml: include");
+    assert_eq!(
+        Bench::line_of(&out, "build"),
+        "build: in: reads.build, line 9 of .watchbill/issues/54.yml: include"
+    );
     assert!(Bench::line_of(&out, "review").starts_with("review: out: "), "{}", out);
     // The folder itself, written with a `/` or with `./`.
     for path in ["include", "include/", "./include"] {
         let run = bench.view(&["54", path]);
         ok(&run);
-        assert!(Bench::line_of(&text(&run.stdout), "build").starts_with("build: in: reads.build, line 9"), "{}", text(&run.stdout));
+        assert!(
+            Bench::line_of(&text(&run.stdout), "build").starts_with("build: in: reads.build, line 9"),
+            "{}",
+            text(&run.stdout)
+        );
     }
     // A role's name is the role; the folder `build` is `./build`.
     let run = bench.view(&["54", "./build"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(Bench::line_of(&text(&run.stdout), "build").starts_with("build: out: "), "{}", text(&run.stdout));
+    assert!(
+        Bench::line_of(&text(&run.stdout), "build").starts_with("build: out: "),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -503,7 +632,12 @@ fn test_WB_VIEW_28_a_path_out_of_every_view_says_why_for_each_role_and_ends_with
         let out = text(&run.stdout);
         for role in ["tester", "build", "review", "fix"] {
             let line = Bench::line_of(&out, role);
-            assert!(line.starts_with(&format!("{}: out: {}", role, why)), "{}: {}", path, line);
+            assert!(
+                line.starts_with(&format!("{}: out: {}", role, why)),
+                "{}: {}",
+                path,
+                line
+            );
         }
     }
 }
@@ -548,7 +682,12 @@ fn test_WB_VIEW_30_a_changed_file_of_the_view_is_not_named_by_view() {
     put(&bench.repo.path, "src/brake.c", "int brake(void) { return 2; }\n");
     put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
     put(&bench.repo.path, "src/secret.c", "changed, and not in the view\n");
-    for args in [&["54", "build"][..], &["54", "build", "--in"][..], &["54", "build", "--out"][..], &["54", "build", "--in", "src"][..]] {
+    for args in [
+        &["54", "build"][..],
+        &["54", "build", "--in"][..],
+        &["54", "build", "--out"][..],
+        &["54", "build", "--in", "src"][..],
+    ] {
         let run = bench.view(args);
         ok(&run);
         let out = text(&run.stdout);
@@ -564,13 +703,24 @@ fn test_WB_VIEW_30_a_changed_file_of_the_view_is_not_named_by_view() {
 #[test]
 fn test_WB_PROMPT_60_the_stamp_of_a_role_in_a_view_holds_the_level_after_the_view_line() {
     let bench = bench();
-    for (role, more) in [("tester", &[][..]), ("build", &[][..]), ("review", &["--change", "174"][..]), ("fix", &["--change", "174"][..])] {
+    for (role, more) in [
+        ("tester", &[][..]),
+        ("build", &[][..]),
+        ("review", &["--change", "174"][..]),
+        ("fix", &["--change", "174"][..]),
+    ] {
         let mut words = vec![role, "54", "--round", "1", "--stamp"];
         words.extend_from_slice(more);
         let stamp = prompt_with(&bench.repo.path, &bench.organisation(), &words);
         ok(&stamp);
         let stamp = text(&stamp.stdout);
-        assert_eq!(value_of(&stamp, "level").as_deref(), Some("public"), "{}: {}", role, stamp);
+        assert_eq!(
+            value_of(&stamp, "level").as_deref(),
+            Some("public"),
+            "{}: {}",
+            role,
+            stamp
+        );
         let lines: Vec<&str> = stamp.lines().collect();
         let at = lines.iter().position(|line| line.starts_with("view: ")).unwrap();
         assert_ne!(value_of(&stamp, "view").as_deref(), Some("none"));
@@ -585,15 +735,28 @@ fn test_WB_PROMPT_60_the_level_is_the_most_restrictive_where_watchbill_yml_has_n
     fs::write(config(&bench.repo.path), yml).unwrap();
     commit_config(&bench.repo.path);
 
-    let stamp = prompt_with(&bench.repo.path, &bench.organisation(), &["build", "54", "--round", "1", "--stamp"]);
+    let stamp = prompt_with(
+        &bench.repo.path,
+        &bench.organisation(),
+        &["build", "54", "--round", "1", "--stamp"],
+    );
     ok(&stamp);
-    assert_eq!(value_of(&text(&stamp.stdout), "level").as_deref(), Some("internal"), "{}", text(&stamp.stdout));
+    assert_eq!(
+        value_of(&text(&stamp.stdout), "level").as_deref(),
+        Some("internal"),
+        "{}",
+        text(&stamp.stdout)
+    );
 }
 
 #[test]
 fn test_WB_PROMPT_60_the_stamp_takes_runner_as_start_does() {
     let bench = bench();
-    let stamp = prompt_with(&bench.repo.path, &bench.organisation(), &["build", "54", "--round", "1", "--runner", "stand-in", "--stamp"]);
+    let stamp = prompt_with(
+        &bench.repo.path,
+        &bench.organisation(),
+        &["build", "54", "--round", "1", "--runner", "stand-in", "--stamp"],
+    );
     ok(&stamp);
     let stamp = text(&stamp.stdout);
     assert_eq!(value_of(&stamp, "runner").as_deref(), Some("stand-in"), "{}", stamp);
@@ -607,20 +770,49 @@ fn test_WB_PROMPT_62_a_level_that_is_not_the_organisation_s_is_its_most_restrict
     fs::write(config(&bench.repo.path), yml).unwrap();
     commit_config(&bench.repo.path);
 
-    let stamp = prompt_with(&bench.repo.path, &bench.organisation(), &["build", "54", "--round", "1", "--stamp"]);
+    let stamp = prompt_with(
+        &bench.repo.path,
+        &bench.organisation(),
+        &["build", "54", "--round", "1", "--stamp"],
+    );
     ok(&stamp);
-    assert_eq!(value_of(&text(&stamp.stdout), "level").as_deref(), Some("internal"), "{}", text(&stamp.stdout));
+    assert_eq!(
+        value_of(&text(&stamp.stdout), "level").as_deref(),
+        Some("internal"),
+        "{}",
+        text(&stamp.stdout)
+    );
     let said = text(&stamp.stderr);
-    assert!(said.contains("the level of the stamp is internal") && said.contains("secret"), "{}", said);
+    assert!(
+        said.contains("the level of the stamp is internal") && said.contains("secret"),
+        "{}",
+        said
+    );
 
     // The key `levels` is the organisation's: the same.
-    let yml = read(&config(&bench.repo.path)).replace("confidentiality: secret\n", "confidentiality: public\nlevels: [public]\n");
+    let yml = read(&config(&bench.repo.path)).replace(
+        "confidentiality: secret\n",
+        "confidentiality: public\nlevels: [public]\n",
+    );
     fs::write(config(&bench.repo.path), yml).unwrap();
     commit_config(&bench.repo.path);
-    let stamp = prompt_with(&bench.repo.path, &bench.organisation(), &["build", "54", "--round", "1", "--stamp"]);
+    let stamp = prompt_with(
+        &bench.repo.path,
+        &bench.organisation(),
+        &["build", "54", "--round", "1", "--stamp"],
+    );
     ok(&stamp);
-    assert_eq!(value_of(&text(&stamp.stdout), "level").as_deref(), Some("internal"), "{}", text(&stamp.stdout));
-    assert!(text(&stamp.stderr).contains("organisation's"), "{}", text(&stamp.stderr));
+    assert_eq!(
+        value_of(&text(&stamp.stdout), "level").as_deref(),
+        Some("internal"),
+        "{}",
+        text(&stamp.stdout)
+    );
+    assert!(
+        text(&stamp.stderr).contains("organisation's"),
+        "{}",
+        text(&stamp.stderr)
+    );
 }
 
 #[test]
@@ -633,7 +825,12 @@ fn test_WB_PROMPT_63_with_no_organisation_s_file_and_no_level_the_stamp_says_not
     let none = bench.org.path.join("not-there.yml");
     let stamp = prompt_with(&bench.repo.path, &none, &["build", "54", "--round", "1", "--stamp"]);
     ok(&stamp);
-    assert_eq!(value_of(&text(&stamp.stdout), "level").as_deref(), Some("not known"), "{}", text(&stamp.stdout));
+    assert_eq!(
+        value_of(&text(&stamp.stdout), "level").as_deref(),
+        Some("not known"),
+        "{}",
+        text(&stamp.stdout)
+    );
     assert_eq!(text(&stamp.stderr), "");
     // With the line `confidentiality:` and no organisation's file, the line is the level.
     let yml = read(&config(&bench.repo.path)) + "confidentiality: public\n";
@@ -641,7 +838,12 @@ fn test_WB_PROMPT_63_with_no_organisation_s_file_and_no_level_the_stamp_says_not
     commit_config(&bench.repo.path);
     let stamp = prompt_with(&bench.repo.path, &none, &["build", "54", "--round", "1", "--stamp"]);
     ok(&stamp);
-    assert_eq!(value_of(&text(&stamp.stdout), "level").as_deref(), Some("public"), "{}", text(&stamp.stdout));
+    assert_eq!(
+        value_of(&text(&stamp.stdout), "level").as_deref(),
+        Some("public"),
+        "{}",
+        text(&stamp.stdout)
+    );
 }
 
 #[test]
@@ -656,8 +858,20 @@ fn test_WB_PROMPT_72_the_stamp_of_a_session_in_a_view_of_the_whole_tree_holds_th
         let stamp = prompt_with(&bench.repo.path, &bench.organisation(), words);
         ok(&stamp);
         let stamp = text(&stamp.stdout);
-        assert_eq!(value_of(&stamp, "view").as_deref(), Some("none"), "{:?}: {}", words, stamp);
-        assert_eq!(value_of(&stamp, "level").as_deref(), Some("public"), "{:?}: {}", words, stamp);
+        assert_eq!(
+            value_of(&stamp, "view").as_deref(),
+            Some("none"),
+            "{:?}: {}",
+            words,
+            stamp
+        );
+        assert_eq!(
+            value_of(&stamp, "level").as_deref(),
+            Some("public"),
+            "{:?}: {}",
+            words,
+            stamp
+        );
         let names: Vec<&str> = stamp.lines().map(|line| line.split(':').next().unwrap()).collect();
         let view = names.iter().position(|name| *name == "view").unwrap();
         assert_eq!(names[view + 1], "level", "{:?}: {}", words, stamp);
@@ -689,7 +903,12 @@ fn test_WB_VIEW_31_view_writes_nothing_in_the_repository_or_the_state_folder_and
             .env("XDG_STATE_HOME", &state.path)
             .output()
             .unwrap();
-        assert!(matches!(code(&run), Some(0) | Some(1)), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            matches!(code(&run), Some(0) | Some(1)),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
     }
     assert_eq!(snapshot(&bench.repo.path), before);
     assert_eq!(fs::read_dir(&state.path).unwrap().count(), 0);
@@ -707,7 +926,11 @@ fn test_WB_VIEW_86_an_issue_with_no_file_ends_with_1_saying_the_role_would_run_i
         assert_eq!(code(&run), Some(1), "{:?}", args);
         assert_eq!(text(&run.stdout), "", "{:?}", args);
         let err = text(&run.stderr);
-        assert!(err.contains("a view of every file of HEAD") && err.contains(".watchbill/ read-only"), "{}", err);
+        assert!(
+            err.contains("a view of every file of HEAD") && err.contains(".watchbill/ read-only"),
+            "{}",
+            err
+        );
         assert!(!err.contains("without a view"), "{}", err);
     }
 }
@@ -716,14 +939,26 @@ fn test_WB_VIEW_86_an_issue_with_no_file_ends_with_1_saying_the_role_would_run_i
 fn test_WB_VIEW_87_an_issue_s_file_not_accepted_or_not_committed_ends_with_1() {
     let bench = bench();
     // Not committed: a new issue's file, accepted and left in the working tree.
-    put(&bench.repo.path, ".watchbill/issues/55.yml", &ISSUE_54.replace("'54'", "'55'"));
+    put(
+        &bench.repo.path,
+        ".watchbill/issues/55.yml",
+        &ISSUE_54.replace("'54'", "'55'"),
+    );
     let run = wb(&bench.repo.path, &["plan", "accept", "55", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let run = bench.view(&["55", "build"]);
     assert_eq!(code(&run), Some(1));
-    assert!(text(&run.stderr).contains("is not committed in HEAD"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("is not committed in HEAD"),
+        "{}",
+        text(&run.stderr)
+    );
     // Not accepted: the file changed after its acceptance.
-    put(&bench.repo.path, ".watchbill/issues/54.yml", &format!("{}# changed\n", ISSUE_54));
+    put(
+        &bench.repo.path,
+        ".watchbill/issues/54.yml",
+        &format!("{}# changed\n", ISSUE_54),
+    );
     let run = bench.view(&["54", "build"]);
     assert_eq!(code(&run), Some(1));
     assert!(text(&run.stderr).contains("is not accepted"), "{}", text(&run.stderr));
@@ -731,14 +966,20 @@ fn test_WB_VIEW_87_an_issue_s_file_not_accepted_or_not_committed_ends_with_1() {
 }
 
 #[test]
-fn test_WB_VIEW_85_the_planner_runs_in_a_writable_view_of_the_whole_tree_with_watchbill_read_only_but_its_issues_folder() {
+fn test_WB_VIEW_85_the_planner_runs_in_a_writable_view_of_the_whole_tree_with_watchbill_read_only_but_its_issues_folder(
+) {
     let bench = bench();
     let run = bench.view(&["54", "planner"]);
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
     let err = text(&run.stderr);
-    assert!(err.contains("a view of every file of HEAD, writable,") && err.contains(".watchbill/ read-only but for .watchbill/issues/"), "{}", err);
+    assert!(
+        err.contains("a view of every file of HEAD, writable,")
+            && err.contains(".watchbill/ read-only but for .watchbill/issues/"),
+        "{}",
+        err
+    );
     assert!(!err.contains("only .watchbill/issues/ is writable"), "{}", err);
     assert!(!err.contains("without a view"), "{}", err);
 }

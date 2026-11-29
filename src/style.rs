@@ -39,8 +39,10 @@ const MOST_SAMPLED: usize = 200;
 const SAMPLE_CAP: u64 = 256 * 1024;
 
 /// The kinds of code file the sample takes, by their extension.
-const CODE: [&str; 24] =
-    ["c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx", "inc", "s", "S", "asm", "rs", "py", "go", "java", "kt", "js", "ts", "cs", "swift", "m", "mm", "sh"];
+const CODE: [&str; 24] = [
+    "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx", "inc", "s", "S", "asm", "rs", "py", "go", "java", "kt", "js",
+    "ts", "cs", "swift", "m", "mm", "sh",
+];
 
 /// A file of `HEAD`: its path, its object and its size.
 struct Entry {
@@ -57,15 +59,25 @@ fn head_files(root: &str) -> Result<Vec<Entry>, String> {
     let listed = crate::signers::git(root, &["ls-tree", "-r", "-l", "-z", "--full-tree", "HEAD"], None)?;
     let mut entries = Vec::new();
     for record in listed.split(|byte| *byte == 0).filter(|record| !record.is_empty()) {
-        let Ok(record) = std::str::from_utf8(record) else { continue };
-        let Some((head, path)) = record.split_once('\t') else { continue };
+        let Ok(record) = std::str::from_utf8(record) else {
+            continue;
+        };
+        let Some((head, path)) = record.split_once('\t') else {
+            continue;
+        };
         let words: Vec<&str> = head.split_whitespace().collect();
-        let [mode, kind, object, size] = words[..] else { continue };
+        let [mode, kind, object, size] = words[..] else {
+            continue;
+        };
         if kind != "blob" || !(mode == "100644" || mode == "100755") || path.starts_with(".watchbill/") {
             continue;
         }
         let Ok(size) = size.parse() else { continue };
-        entries.push(Entry { path: path.to_string(), object: object.to_string(), size });
+        entries.push(Entry {
+            path: path.to_string(),
+            object: object.to_string(),
+            size,
+        });
     }
     Ok(entries)
 }
@@ -87,7 +99,10 @@ fn is_style_file(path: &str) -> bool {
 /// Whether a line may go into a prompt as it is: no control character but a tab, no line or paragraph separator, no
 /// bidirectional control, and nothing a prompt reads as a placeholder.
 pub(crate) fn fit(line: &str) -> bool {
-    let control = |c: char| (c.is_control() && c != '\t') || matches!(c, '\u{2028}' | '\u{2029}' | '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let control = |c: char| {
+        (c.is_control() && c != '\t')
+            || matches!(c, '\u{2028}' | '\u{2029}' | '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
     !line.chars().any(control) && crate::prompt::placeholder_names(line).is_empty()
 }
 
@@ -109,11 +124,19 @@ fn naming_rules(text: &str) -> Vec<String> {
             continue;
         }
         if let Some(key) = line.strip_prefix("- key:").or_else(|| line.strip_prefix("-  key:")) {
-            let value = lines.get(at).map(|next| next.trim()).and_then(|next| next.strip_prefix("value:")).map(str::trim);
+            let value = lines
+                .get(at)
+                .map(|next| next.trim())
+                .and_then(|next| next.strip_prefix("value:"))
+                .map(str::trim);
             if value.is_some() {
                 at += 1;
             }
-            found.push(format!("{}: {}", key.trim(), value.unwrap_or("")).trim_end().to_string());
+            found.push(
+                format!("{}: {}", key.trim(), value.unwrap_or(""))
+                    .trim_end()
+                    .to_string(),
+            );
         } else {
             found.push(line.trim_start_matches("- ").to_string());
         }
@@ -124,7 +147,13 @@ fn naming_rules(text: &str) -> Vec<String> {
 /// The lines of a style file as they are copied: at most `MOST_LINES`, with those that do not fit left out. Gives the
 /// lines, how many were left out, and how many were past the bound.
 fn copied(path: &str, text: &str) -> (Vec<String>, usize, usize) {
-    let lines: Vec<String> = if name_of(path) == ".clang-tidy" { naming_rules(text) } else { text.lines().map(|line| line.trim_end_matches('\r').to_string()).collect() };
+    let lines: Vec<String> = if name_of(path) == ".clang-tidy" {
+        naming_rules(text)
+    } else {
+        text.lines()
+            .map(|line| line.trim_end_matches('\r').to_string())
+            .collect()
+    };
     let (mut kept, mut left_out, mut past) = (Vec::new(), 0, 0);
     for line in lines {
         if !fit(&line) {
@@ -158,7 +187,9 @@ fn indent_of(widths: &[usize]) -> Option<usize> {
     if widths.is_empty() {
         return None;
     }
-    [8, 4, 3, 2].into_iter().find(|step| widths.iter().filter(|width| *width % step == 0).count() * 10 >= widths.len() * 9)
+    [8, 4, 3, 2]
+        .into_iter()
+        .find(|step| widths.iter().filter(|width| *width % step == 0).count() * 10 >= widths.len() * 9)
 }
 
 impl Kind {
@@ -201,8 +232,20 @@ impl Kind {
     }
 
     fn line(&self, extension: &str) -> String {
-        let files = |count: usize| if count == 1 { "1 file".to_string() } else { format!("{} files", count) };
-        let mut said = format!("- `*.{}`: seen in {}; indented with spaces in {}, with tabs in {}", extension, files(self.files), self.spaces, self.tabs);
+        let files = |count: usize| {
+            if count == 1 {
+                "1 file".to_string()
+            } else {
+                format!("{} files", count)
+            }
+        };
+        let mut said = format!(
+            "- `*.{}`: seen in {}; indented with spaces in {}, with tabs in {}",
+            extension,
+            files(self.files),
+            self.spaces,
+            self.tabs
+        );
         if let Some((width, count)) = self.widths.iter().max_by_key(|(width, count)| (**count, **width)) {
             said.push_str(&format!("; the indent is {} spaces in {}", width, count));
         }
@@ -217,7 +260,11 @@ impl Kind {
 
 /// A fence of backticks longer than any run of them in `lines`, so that no line ends the block.
 fn fence(lines: &[String]) -> String {
-    let longest = lines.iter().map(|line| line.split(|c| c != '`').map(str::len).max().unwrap_or(0)).max().unwrap_or(0);
+    let longest = lines
+        .iter()
+        .map(|line| line.split(|c| c != '`').map(str::len).max().unwrap_or(0))
+        .max()
+        .unwrap_or(0);
     "`".repeat((longest + 1).max(3))
 }
 
@@ -230,7 +277,11 @@ pub fn facts(root: &str) -> Result<Option<String>, String> {
          Found by `wb init` in the files of HEAD, with no model (#289). Each fact names where it was found. \
          A person reads it, corrects it and commits it: until then no prompt takes it.\n",
     );
-    let styles: Vec<&Entry> = entries.iter().filter(|entry| is_style_file(&entry.path)).take(MOST_STYLE_FILES).collect();
+    let styles: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| is_style_file(&entry.path))
+        .take(MOST_STYLE_FILES)
+        .collect();
     if !styles.is_empty() {
         text.push_str("\n## The project's own style files\n");
     }
@@ -241,7 +292,10 @@ pub fn facts(root: &str) -> Result<Option<String>, String> {
         };
         text.push_str(&format!("\n### `{}`\n\n", path));
         if entry.size > STYLE_CAP {
-            text.push_str(&format!("It is over {} KiB, and is not copied: read it in the repository.\n", STYLE_CAP / 1024));
+            text.push_str(&format!(
+                "It is over {} KiB, and is not copied: read it in the repository.\n",
+                STYLE_CAP / 1024
+            ));
             continue;
         }
         let Ok(body) = String::from_utf8(blob(root, &entry.object)?) else {
@@ -256,14 +310,25 @@ pub fn facts(root: &str) -> Result<Option<String>, String> {
             }
         } else {
             let fence = fence(&lines);
-            text.push_str(&format!("{}\n{}{}\n", fence, lines.iter().map(|line| format!("{}\n", line)).collect::<String>(), fence));
+            text.push_str(&format!(
+                "{}\n{}{}\n",
+                fence,
+                lines.iter().map(|line| format!("{}\n", line)).collect::<String>(),
+                fence
+            ));
         }
         if left_out > 0 {
             let plural = if left_out == 1 { "line" } else { "lines" };
-            text.push_str(&format!("\n{} {} left out: a prompt would read it as a placeholder, or it holds a control character.\n", left_out, plural));
+            text.push_str(&format!(
+                "\n{} {} left out: a prompt would read it as a placeholder, or it holds a control character.\n",
+                left_out, plural
+            ));
         }
         if past > 0 {
-            text.push_str(&format!("\n{} more lines are not copied: at most {} are.\n", past, MOST_LINES));
+            text.push_str(&format!(
+                "\n{} more lines are not copied: at most {} are.\n",
+                past, MOST_LINES
+            ));
         }
     }
     // The sample: the code files of `HEAD` within the bound, in the order of the tree.
@@ -271,7 +336,12 @@ pub fn facts(root: &str) -> Result<Option<String>, String> {
     let sampled = entries
         .iter()
         .filter(|entry| entry.size <= SAMPLE_CAP && !is_style_file(&entry.path))
-        .filter_map(|entry| name_of(&entry.path).rsplit_once('.').filter(|(stem, _)| !stem.is_empty()).map(|(_, extension)| (entry, extension)))
+        .filter_map(|entry| {
+            name_of(&entry.path)
+                .rsplit_once('.')
+                .filter(|(stem, _)| !stem.is_empty())
+                .map(|(_, extension)| (entry, extension))
+        })
         .filter(|(_, extension)| CODE.contains(extension))
         .take(MOST_SAMPLED);
     for (entry, extension) in sampled {

@@ -13,18 +13,30 @@ use std::process::ExitStatus;
 /// The state folder of this machine's user: `$XDG_STATE_HOME` when it is an absolute path, else
 /// `$HOME/.local/state`, or none. The XDG specification ignores a relative path.
 pub fn state_folder() -> Option<PathBuf> {
-    let absolute = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
+    let absolute = |name: &str| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
     absolute("XDG_STATE_HOME").or_else(|| absolute("HOME").map(|home| home.join(".local/state")))
 }
 
 /// How a start ended.
 pub enum Outcome {
     /// Refused at a check: `prompt`, `rule`, `class`, `start`, `ci` (#127), `terminal` or `view` (#126).
-    Refused { check: &'static str, status: i32, message: String },
+    Refused {
+        check: &'static str,
+        status: i32,
+        message: String,
+    },
     /// The stamp was not posted, and no session was started.
     NotPosted { status: i32, message: String },
     /// The session ran, and ended; `limit` names the limit it was ended at, where it was (#267: `max_minutes`).
-    Ended { status: ExitStatus, seconds: u64, limit: Option<&'static str> },
+    Ended {
+        status: ExitStatus,
+        seconds: u64,
+        limit: Option<&'static str>,
+    },
 }
 
 impl Outcome {
@@ -32,16 +44,30 @@ impl Outcome {
     fn text(&self) -> String {
         match self {
             Outcome::Refused { check, status, message } => {
-                format!("outcome: refused\ncheck: {}\nstatus: {}\nmessage: {}\n", check, status, first_line(crate::refusal::unlabelled(message)))
+                format!(
+                    "outcome: refused\ncheck: {}\nstatus: {}\nmessage: {}\n",
+                    check,
+                    status,
+                    first_line(crate::refusal::unlabelled(message))
+                )
             }
             Outcome::NotPosted { status, message } => {
-                format!("outcome: not posted\nstatus: {}\nmessage: {}\n", status, first_line(crate::refusal::unlabelled(message)))
+                format!(
+                    "outcome: not posted\nstatus: {}\nmessage: {}\n",
+                    status,
+                    first_line(crate::refusal::unlabelled(message))
+                )
             }
             Outcome::Ended { status, seconds, limit } => {
                 let limit = limit.map(|limit| format!("limit: {}\n", limit)).unwrap_or_default();
                 match (status.code(), status.signal()) {
                     (Some(code), _) => format!("outcome: ended\nstatus: {}\nseconds: {}\n{}", code, seconds, limit),
-                    (None, Some(signal)) => format!("outcome: ended\nsignal: {}\nseconds: {}\n{}", signal_name(signal), seconds, limit),
+                    (None, Some(signal)) => format!(
+                        "outcome: ended\nsignal: {}\nseconds: {}\n{}",
+                        signal_name(signal),
+                        seconds,
+                        limit
+                    ),
                     (None, None) => format!("outcome: ended\nseconds: {}\n{}", seconds, limit),
                 }
             }
@@ -83,14 +109,29 @@ pub struct Lines {
 impl Lines {
     /// The lines of the start of `role` for `issue` (`none` when there is none), at `seconds` since 1970,
     /// below `state`. With no state folder, or no time, nothing is written.
-    pub fn new(name: &str, state: Option<&Path>, seconds: Result<u64, String>, role: &str, issue: Option<&str>) -> Lines {
-        let time = seconds.as_ref().map(|seconds| crate::prompt::utc(*seconds).replace(':', "")).unwrap_or_default();
+    pub fn new(
+        name: &str,
+        state: Option<&Path>,
+        seconds: Result<u64, String>,
+        role: &str,
+        issue: Option<&str>,
+    ) -> Lines {
+        let time = seconds
+            .as_ref()
+            .map(|seconds| crate::prompt::utc(*seconds).replace(':', ""))
+            .unwrap_or_default();
         let below = match (state, seconds) {
             (None, _) => Err("neither XDG_STATE_HOME nor HOME names an absolute folder".to_string()),
             (_, Err(why)) => Err(why),
             (Some(state), Ok(_)) => Ok(state.join("watchbill").join("sessions")),
         };
-        Lines { name: name.to_string(), below, base: format!("{}-{}-{}", time, role, issue.unwrap_or("none")), made: None, tried: false }
+        Lines {
+            name: name.to_string(),
+            below,
+            base: format!("{}-{}-{}", time, role, issue.unwrap_or("none")),
+            made: None,
+            tried: false,
+        }
     }
 
     /// Makes the folder, a new one, and writes `stamp` in it when there is one. What it will write is said
@@ -119,23 +160,46 @@ impl Lines {
             if fs::symlink_metadata(&folder).is_ok() {
                 continue;
             }
-            let _ = writeln!(err, "{}: will write the lines of this start in {}", self.name, folder.display());
+            let _ = writeln!(
+                err,
+                "{}: will write the lines of this start in {}",
+                self.name,
+                folder.display()
+            );
             if let Err(error) = fs::create_dir_all(&below) {
-                let _ = writeln!(err, "{}: the lines of this start could not be written in {}: {}", self.name, folder.display(), error);
+                let _ = writeln!(
+                    err,
+                    "{}: the lines of this start could not be written in {}: {}",
+                    self.name,
+                    folder.display(),
+                    error
+                );
                 return;
             }
             match fs::create_dir(&folder) {
                 Ok(()) => break folder,
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && number < 10_000 => continue,
                 Err(error) => {
-                    let _ = writeln!(err, "{}: the lines of this start could not be written in {}: {}", self.name, folder.display(), error);
+                    let _ = writeln!(
+                        err,
+                        "{}: the lines of this start could not be written in {}: {}",
+                        self.name,
+                        folder.display(),
+                        error
+                    );
                     return;
                 }
             }
         };
         if let Some(stamp) = stamp {
             if let Err(error) = new_file(&folder.join("stamp"), stamp) {
-                let _ = writeln!(err, "{}: the lines of this start could not be written in {}: {}", self.name, folder.display(), error);
+                let _ = writeln!(
+                    err,
+                    "{}: the lines of this start could not be written in {}: {}",
+                    self.name,
+                    folder.display(),
+                    error
+                );
                 return;
             }
         }
@@ -158,7 +222,13 @@ impl Lines {
         self.open(None, err);
         let Some(folder) = &self.made else { return };
         if let Err(error) = new_file(&folder.join(file), text) {
-            let _ = writeln!(err, "{}: the lines of this start could not be written in {}: {}", self.name, folder.display(), error);
+            let _ = writeln!(
+                err,
+                "{}: the lines of this start could not be written in {}: {}",
+                self.name,
+                folder.display(),
+                error
+            );
         }
     }
 
@@ -169,14 +239,22 @@ impl Lines {
     pub fn running(&mut self, err: &mut dyn Write) {
         self.open(None, err);
         let Some(folder) = &self.made else { return };
-        let started = crate::kept::start_time(std::process::id()).map(|ticks| format!("started: {}\n", ticks)).unwrap_or_default();
+        let started = crate::kept::start_time(std::process::id())
+            .map(|ticks| format!("started: {}\n", ticks))
+            .unwrap_or_default();
         let since = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|since| format!("since: {}\n", since.as_secs()))
             .unwrap_or_default();
         let text = format!("outcome: running\npid: {}\n{}{}", std::process::id(), started, since);
         if let Err(error) = new_file(&folder.join("outcome"), &text) {
-            let _ = writeln!(err, "{}: the lines of this start could not be written in {}: {}", self.name, folder.display(), error);
+            let _ = writeln!(
+                err,
+                "{}: the lines of this start could not be written in {}: {}",
+                self.name,
+                folder.display(),
+                error
+            );
         }
     }
 
@@ -186,7 +264,13 @@ impl Lines {
         self.open(stamp, err);
         let Some(folder) = &self.made else { return };
         if let Err(error) = replace_file(&folder.join("outcome"), &outcome.text()) {
-            let _ = writeln!(err, "{}: the lines of this start could not be written in {}: {}", self.name, folder.display(), error);
+            let _ = writeln!(
+                err,
+                "{}: the lines of this start could not be written in {}: {}",
+                self.name,
+                folder.display(),
+                error
+            );
         }
     }
 }
@@ -222,7 +306,10 @@ pub fn append(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
         Err(error) => Err(error),
         Ok(_) => match crate::view::small_file(&path) {
             Some(old) => replace_file(&path, &format!("{}{}", old, text)),
-            None => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("the file `{}` is not a plain text file of 1 MiB or less", name))),
+            None => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("the file `{}` is not a plain text file of 1 MiB or less", name),
+            )),
         },
     }
 }

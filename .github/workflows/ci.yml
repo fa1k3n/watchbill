@@ -31,10 +31,10 @@ jobs:
           # As in release.yml: the Fedora release is written there and here.
           - name: fedora
             image: registry.fedoraproject.org/fedora:45
-            prepare: dnf install -y git-core tar gzip findutils
+            prepare: dnf install -y git-core tar gzip findutils util-linux
           - name: el9
             image: docker.io/library/almalinux:9
-            prepare: dnf install -y dnf-plugins-core && dnf config-manager --set-enabled crb && dnf install -y epel-release && dnf install -y git-core tar gzip findutils
+            prepare: dnf install -y dnf-plugins-core && dnf config-manager --set-enabled crb && dnf install -y epel-release && dnf install -y git-core tar gzip findutils util-linux
     container:
       image: ${{ matrix.image }}
     steps:

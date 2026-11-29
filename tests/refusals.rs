@@ -420,10 +420,10 @@ fn test_WB_CMD_34_each_entry_of_a_command_passes_its_status_through_refusal_ende
             .split(entry)
             .nth(1)
             .unwrap_or_else(|| panic!("{} is not in src/lib.rs", entry))
-            .lines()
-            .take(5)
-            .collect::<Vec<_>>()
-            .join("\n");
+            .split("\n}\n")
+            .next()
+            .unwrap_or_default()
+            .to_string();
         assert!(
             body.contains("refusal::begin();") && body.contains("refusal::ended(code, err)"),
             "{}:\n{}",

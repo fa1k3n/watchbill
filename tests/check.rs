@@ -122,7 +122,7 @@ fn test_WB_CHECK_1_a_repository_fresh_from_init_passes() {
 #[test]
 fn test_WB_CHECK_2_one_changed_byte_is_named_as_changed() {
     let folder = set_up();
-    let file = watchbill_dir(&folder).join("revision/roles/build.md");
+    let file = watchbill_dir(&folder).join("revision/roles/coder.md");
     let mut bytes = fs::read(&file).unwrap();
     bytes.insert(0, b'x');
     fs::write(&file, bytes).unwrap();
@@ -131,7 +131,7 @@ fn test_WB_CHECK_2_one_changed_byte_is_named_as_changed() {
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("revision/roles/build.md"), "{}", out);
+    assert!(out.contains("revision/roles/coder.md"), "{}", out);
     assert!(out.contains("changed"), "{}", out);
     assert!(
         !out.contains("revision/rules.yml"),
@@ -143,7 +143,7 @@ fn test_WB_CHECK_2_one_changed_byte_is_named_as_changed() {
 #[test]
 fn test_WB_CHECK_2_every_file_that_differs_is_named() {
     let folder = set_up();
-    for path in ["revision/roles/build.md", "revision/rules.yml"] {
+    for path in ["revision/roles/coder.md", "revision/rules.yml"] {
         fs::write(watchbill_dir(&folder).join(path), "mine\n").unwrap();
     }
 
@@ -152,7 +152,7 @@ fn test_WB_CHECK_2_every_file_that_differs_is_named() {
     assert_eq!(code(&run), Some(1));
     let out = text(&run.stdout);
     assert!(
-        out.contains("revision/roles/build.md") && out.contains("revision/rules.yml"),
+        out.contains("revision/roles/coder.md") && out.contains("revision/rules.yml"),
         "{}",
         out
     );
@@ -187,7 +187,7 @@ fn test_WB_CHECK_4_a_file_that_is_added_is_named_as_not_of_the_revision() {
 #[test]
 fn test_WB_CHECK_5_a_manifest_edited_to_match_a_changed_file_is_not_the_revision_line() {
     let folder = set_up();
-    fs::write(watchbill_dir(&folder).join("revision/roles/build.md"), "mine\n").unwrap();
+    fs::write(watchbill_dir(&folder).join("revision/roles/coder.md"), "mine\n").unwrap();
     let manifest_text = manifest::manifest(watchbill_dir(&folder)).unwrap();
     fs::write(watchbill_dir(&folder).join("revision.sha256"), &manifest_text).unwrap();
 
@@ -222,7 +222,7 @@ fn test_WB_CHECK_6_a_repository_pinned_to_another_version_names_both() {
 fn test_WB_CHECK_6_a_repository_pinned_to_another_hash_names_both() {
     let folder = set_up();
     // The files, the manifest and the line agree, but they are not the revision of the installed wb.
-    fs::write(watchbill_dir(&folder).join("revision/roles/build.md"), "mine\n").unwrap();
+    fs::write(watchbill_dir(&folder).join("revision/roles/coder.md"), "mine\n").unwrap();
     pin_again(&folder);
     let pinned = manifest::revision_hash(watchbill_dir(&folder)).unwrap();
 
@@ -291,7 +291,7 @@ fn test_WB_CHECK_8_the_result_is_the_same_from_a_folder_inside() {
     let folder = set_up();
     put(&folder.path, "src/deep/file.c", "int x;\n");
     let inside = folder.path.join("src/deep");
-    fs::write(watchbill_dir(&folder).join("revision/roles/build.md"), "mine\n").unwrap();
+    fs::write(watchbill_dir(&folder).join("revision/roles/coder.md"), "mine\n").unwrap();
 
     let from_root = wb(&folder.path, &["check"], "");
     let from_inside = wb(&inside, &["check"], "");
@@ -608,7 +608,7 @@ fn test_WB_CHECK_10_a_hash_that_starts_with_a_digit_is_written_in_quotes_and_rea
     let mut pinned = String::new();
     for number in 0..200 {
         fs::write(
-            watchbill_dir(&folder).join("revision/roles/build.md"),
+            watchbill_dir(&folder).join("revision/roles/coder.md"),
             format!("mine {}\n", number),
         )
         .unwrap();
@@ -655,7 +655,7 @@ fn test_WB_CHECK_13_project_text_with_a_known_placeholder_passes() {
     );
     put(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Here {checkout} is the root.\n",
     );
 
@@ -729,7 +729,7 @@ fn test_WB_CHECK_14_wb_prompt_refuses_the_text_that_wb_check_refuses() {
         &folder.path,
         &[
             "prompt",
-            "build",
+            "coder",
             "--plan",
             "1",
             "--requirements",
@@ -770,7 +770,7 @@ fn test_WB_CHECK_14_the_same_text_with_a_known_placeholder_passes_both() {
         &folder.path,
         &[
             "prompt",
-            "build",
+            "coder",
             "--plan",
             "1",
             "--requirements",
@@ -871,7 +871,7 @@ fn test_WB_CHECK_15_a_project_file_that_is_a_link_is_named_by_check_and_refused_
         "{}",
         text(&run.stdout)
     );
-    assert!(watchbill::prompt::assemble(&folder.path, "build", &[]).is_err());
+    assert!(watchbill::prompt::assemble(&folder.path, "coder", &[]).is_err());
 }
 
 #[test]
@@ -927,7 +927,7 @@ fn test_WB_CHECK_14_the_refusal_of_assemble_is_the_line_that_check_prints() {
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "One.\nUse {task}.\n");
 
-    let refusal = watchbill::prompt::assemble(&folder.path, "build", &[])
+    let refusal = watchbill::prompt::assemble(&folder.path, "coder", &[])
         .unwrap_err()
         .to_string();
     let run = wb(&folder.path, &["check"], "");
@@ -1049,8 +1049,8 @@ fn test_WB_CHECK_20_verbose_given_twice_is_used_wrongly() {
 #[test]
 fn test_WB_CHECK_21_a_check_that_does_not_hold_still_lists_each_difference_with_and_without_verbose() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/revision/roles/build.md", "changed\n");
-    put(&folder.path, ".watchbill/revision/roles/fix.md", "changed\n");
+    put(&folder.path, ".watchbill/revision/roles/coder.md", "changed\n");
+    put(&folder.path, ".watchbill/revision/roles/fixer.md", "changed\n");
 
     let plain = wb(&folder.path, &["check"], "");
     let verbose = wb(&folder.path, &["check", "-v"], "");
@@ -1058,7 +1058,7 @@ fn test_WB_CHECK_21_a_check_that_does_not_hold_still_lists_each_difference_with_
     assert_eq!(code(&plain), Some(1), "{}", text(&plain.stderr));
     let out = text(&plain.stdout);
     assert!(
-        out.contains("roles/build.md") && out.contains("roles/fix.md"),
+        out.contains("roles/coder.md") && out.contains("roles/fixer.md"),
         "{}",
         out
     );

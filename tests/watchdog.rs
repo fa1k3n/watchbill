@@ -48,9 +48,9 @@ interface: |
 changes: [src/brake.c, tests/test_brake.c, src/new.c]
 reads:
   tester: [src/brake.h]
-  build: [src/brake.h]
-  review: [src/brake.h]
-  fix: [src/brake.h]
+  coder: [src/brake.h]
+  reviewer: [src/brake.h]
+  fixer: [src/brake.h]
 existing_tests_changed: []
 questions: []
 ";
@@ -227,14 +227,14 @@ fn stand_in_bwrap(bench: &Bench) -> PathBuf {
     path
 }
 
-// ---- The helper: `wb start build 54` in a process of its own, with a minute of one second ----
+// ---- The helper: `wb start coder 54` in a process of its own, with a minute of one second ----
 
 const CHILD_FOLDER: &str = "WB_WATCHDOG_CHILD_FOLDER";
 const CHILD_SESSION: &str = "WB_WATCHDOG_CHILD_SESSION";
 const CHILD_LIMITS: &str = "WB_WATCHDOG_CHILD_LIMITS";
 
 /// Not a test of a row: it does nothing unless a watchdog test started it. It makes the bench with the limits and the
-/// session it is given, runs `wb start build 54`, writes what `wb` said, the folders and the status, and waits for the
+/// session it is given, runs `wb start coder 54`, writes what `wb` said, the folders and the status, and waits for the
 /// parent to be done with the folders.
 #[test]
 fn a_helper_that_runs_wb_for_the_watchdog_tests_and_checks_nothing() {
@@ -252,7 +252,7 @@ fn a_helper_that_runs_wb_for_the_watchdog_tests_and_checks_nothing() {
     fs::write(folder.join("paths.tmp"), paths).unwrap();
     fs::rename(folder.join("paths.tmp"), folder.join("paths")).unwrap();
     let mut said = fs::File::create(folder.join("said")).unwrap();
-    let status = bench.start_saying(&["start", "build", "54"], &mut said);
+    let status = bench.start_saying(&["start", "coder", "54"], &mut said);
     fs::write(folder.join("status.tmp"), format!("{}\n", status)).unwrap();
     fs::rename(folder.join("status.tmp"), folder.join("status")).unwrap();
     for _ in 0..600 {
@@ -290,7 +290,7 @@ impl Watched {
     fn quiet_lines(&self) -> Vec<&str> {
         self.said
             .lines()
-            .filter(|line| line.starts_with("wb start build: quiet: "))
+            .filter(|line| line.starts_with("wb start coder: quiet: "))
             .collect()
     }
 }
@@ -408,7 +408,7 @@ fn wait_for(seconds: u64, mut ready: impl FnMut() -> bool) -> bool {
 
 fn limits(quiet: u64, max: u64) -> String {
     format!(
-        "session_limits:\n  build:\n    quiet_minutes: {}\n    max_minutes: {}\n",
+        "session_limits:\n  coder:\n    quiet_minutes: {}\n    max_minutes: {}\n",
         quiet, max
     )
 }
@@ -510,25 +510,25 @@ fn checked(limits: &str) -> (Folder, Output) {
 #[test]
 fn test_WB_RULE_58_watchbill_yml_may_set_a_lower_limit_for_a_role_and_check_passes() {
     let (_folder, run) = checked(
-        "session_limits:\n  build:\n    quiet_minutes: 10\n    max_minutes: 60\n  planner:\n    max_minutes: 240\n",
+        "session_limits:\n  coder:\n    quiet_minutes: 10\n    max_minutes: 60\n  planner:\n    max_minutes: 240\n",
     );
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
 }
 
 #[test]
 fn test_WB_RULE_58_a_higher_limit_in_watchbill_yml_is_refused_by_check_with_1_naming_the_key() {
-    let (_folder, run) = checked("session_limits:\n  build:\n    max_minutes: 300\n");
+    let (_folder, run) = checked("session_limits:\n  coder:\n    max_minutes: 300\n");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = text(&run.stdout);
     assert!(
-        out.contains("session_limits.build.max_minutes") && out.contains("240"),
+        out.contains("session_limits.coder.max_minutes") && out.contains("240"),
         "{}",
         out
     );
-    let (_folder, run) = checked("session_limits:\n  review:\n    quiet_minutes: 31\n");
+    let (_folder, run) = checked("session_limits:\n  reviewer:\n    quiet_minutes: 31\n");
     assert_eq!(code(&run), Some(1));
     assert!(
-        text(&run.stdout).contains("session_limits.review.quiet_minutes"),
+        text(&run.stdout).contains("session_limits.reviewer.quiet_minutes"),
         "{}",
         text(&run.stdout)
     );
@@ -542,16 +542,16 @@ fn test_WB_RULE_58_a_role_or_a_key_that_is_not_known_or_a_value_that_is_no_whole
             "session_limits.builder",
         ),
         (
-            "session_limits:\n  build:\n    most_minutes: 10\n",
-            "session_limits.build.most_minutes",
+            "session_limits:\n  coder:\n    most_minutes: 10\n",
+            "session_limits.coder.most_minutes",
         ),
         (
-            "session_limits:\n  build:\n    max_minutes: 0\n",
-            "session_limits.build.max_minutes",
+            "session_limits:\n  coder:\n    max_minutes: 0\n",
+            "session_limits.coder.max_minutes",
         ),
         (
-            "session_limits:\n  build:\n    quiet_minutes: '10'\n",
-            "session_limits.build.quiet_minutes",
+            "session_limits:\n  coder:\n    quiet_minutes: '10'\n",
+            "session_limits.coder.quiet_minutes",
         ),
     ] {
         let (_folder, run) = checked(limits);
@@ -573,11 +573,11 @@ fn test_WB_RULE_58_the_page_of_check_says_a_role_or_a_key_it_does_not_know_is_re
 fn test_WB_RULE_59_start_refuses_a_higher_limit_with_1_naming_the_key_before_anything_is_posted() {
     let bench = bench_with(&limits(30, 241));
     let mut err = Vec::new();
-    let status = bench.start_saying(&["start", "build", "54"], &mut err);
+    let status = bench.start_saying(&["start", "coder", "54"], &mut err);
     let err = text(&err);
     assert_eq!(status, 1, "{}", err);
     assert!(
-        err.contains("limit: ") && err.contains("session_limits.build.max_minutes"),
+        err.contains("limit: ") && err.contains("session_limits.coder.max_minutes"),
         "{}",
         err
     );
@@ -686,7 +686,7 @@ fn test_WB_BUILD_155_past_max_minutes_the_session_is_ended_its_commit_taken_back
         found
             .said
             .lines()
-            .any(|line| line.starts_with("wb start build: limit: ") && line.contains("max_minutes")),
+            .any(|line| line.starts_with("wb start coder: limit: ") && line.contains("max_minutes")),
         "{}",
         found.said
     );
@@ -884,11 +884,11 @@ fn running_wb() -> (Folder, std::process::Child) {
 fn running_session(bench: &Bench, pid: u32, since: Option<u64>) -> (PathBuf, PathBuf) {
     let root = fs::canonicalize(&bench.repo.path).unwrap();
     let below = bench.state.path.join("watchbill").join("views");
-    let name = "2026-11-24T100000Z-build-54";
+    let name = "2026-11-24T100000Z-coder-54";
     let made = watchbill::view::make(root.to_str().unwrap(), &["src/brake.c".to_string()], &below, name).unwrap();
     let session = bench.state.path.join("watchbill").join("sessions").join(name);
     fs::create_dir_all(&session).unwrap();
-    fs::write(session.join("stamp"), "[stamp] build round 2\n").unwrap();
+    fs::write(session.join("stamp"), "[stamp] coder round 2\n").unwrap();
     let started = watchbill::kept::start_time(pid).unwrap();
     let since = since.map(|since| format!("since: {}\n", since)).unwrap_or_default();
     fs::write(
@@ -980,7 +980,7 @@ fn test_WB_STATUS_85_a_session_that_runs_is_shown_with_how_long_it_has_run_and_b
     let out = text(&run.stdout);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 7h12m, quiet 6h50m"],
+        vec!["running: coder round 2, 7h12m, quiet 6h50m"],
         "{}",
         out
     );
@@ -1001,7 +1001,7 @@ fn test_WB_STATUS_85_under_an_hour_the_times_are_minutes_and_the_minutes_of_an_h
     let out = text(&run.expect("wb status did not end").stdout);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 1h05m, quiet 12m"],
+        vec!["running: coder round 2, 1h05m, quiet 12m"],
         "{}",
         out
     );
@@ -1045,7 +1045,7 @@ fn test_WB_STATUS_86_the_quiet_is_from_the_newest_of_the_start_the_commit_of_the
     let out = text(&run.expect("wb status did not end").stdout);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 5h00m, quiet 1h00m"],
+        vec!["running: coder round 2, 5h00m, quiet 1h00m"],
         "{}",
         out
     );
@@ -1064,7 +1064,7 @@ fn test_WB_STATUS_86_a_time_after_now_in_the_view_is_not_read() {
     let out = text(&run.expect("wb status did not end").stdout);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 10m, quiet not read"],
+        vec!["running: coder round 2, 10m, quiet not read"],
         "{}",
         out
     );
@@ -1079,7 +1079,7 @@ fn test_WB_STATUS_86_a_session_whose_outcome_says_no_since_is_shown_without_time
     let _ = child.kill();
     let _ = child.wait();
     let out = text(&run.expect("wb status did not end").stdout);
-    assert_eq!(running_line(&out), vec!["running: build round 2"], "{}", out);
+    assert_eq!(running_line(&out), vec!["running: coder round 2"], "{}", out);
 }
 
 /// A FIFO in the place of the loose object of the view's newest commit: git blocks for ever opening it.
@@ -1130,7 +1130,7 @@ fn test_WB_STATUS_87_a_fifo_or_a_link_to_dev_zero_in_a_running_view_does_not_mak
     let out = text(&run.expect("wb status did not end in 15 seconds").stdout);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 10m, quiet not read"],
+        vec!["running: coder round 2, 10m, quiet not read"],
         "{}",
         out
     );
@@ -1178,7 +1178,7 @@ fn test_WB_STATUS_87_a_tree_of_25000_entries_in_a_running_view_is_read_to_the_bo
     assert!(took < std::time::Duration::from_secs(10), "{:?}", took);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 1h00m, quiet 12m"],
+        vec!["running: coder round 2, 1h00m, quiet 12m"],
         "{}",
         out
     );
@@ -1207,14 +1207,14 @@ fn test_WB_STATUS_87_a_link_in_any_part_of_a_listed_path_of_a_running_view_is_no
     let out = text(&run.expect("wb status did not end").stdout);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 10m, quiet 10m"],
+        vec!["running: coder round 2, 10m, quiet 10m"],
         "{}",
         out
     );
     let out = text(&root.expect("wb status did not end").stdout);
     assert_eq!(
         running_line(&out),
-        vec!["running: build round 2, 10m, quiet 10m"],
+        vec!["running: coder round 2, 10m, quiet 10m"],
         "{}",
         out
     );
@@ -1240,7 +1240,7 @@ fn test_WB_STATUS_88_status_with_no_issue_and_a_session_cut_off_say_no_running_l
     let one = status_within(&bench, &["status", "54"], 20).expect("wb status did not end");
     let out = text(&one.stdout);
     assert!(
-        running_line(&out).is_empty() && out.contains("cut off: build round 2"),
+        running_line(&out).is_empty() && out.contains("cut off: coder round 2"),
         "{}",
         out
     );

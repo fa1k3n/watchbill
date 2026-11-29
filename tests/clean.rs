@@ -329,7 +329,7 @@ fn test_WB_VIEW_125_view_kept_prints_one_line_a_view_and_nothing_else() {
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
-    let (second, _) = done(&bench, "2026-11-22T110000Z-build-55");
+    let (second, _) = done(&bench, "2026-11-22T110000Z-coder-55");
     let (third, _) = keep(
         &bench,
         &Keep {
@@ -341,7 +341,7 @@ fn test_WB_VIEW_125_view_kept_prints_one_line_a_view_and_nothing_else() {
     let run = wb_bounded(&bench, &["view", "--kept"], 15).expect("wb view --kept did not end in 15 seconds");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let expected = format!(
-        "{} tester round 2 plan 54 2 commits not taken 1 paths uncommitted\n{} build round 1 plan 55 0 commits not taken 0 paths uncommitted\n{} tester round 1 plan 56 not read\n",
+        "{} tester round 2 plan 54 2 commits not taken 1 paths uncommitted\n{} coder round 1 plan 55 0 commits not taken 0 paths uncommitted\n{} tester round 1 plan 56 not read\n",
         first.display(),
         second.display(),
         third.display()
@@ -401,7 +401,7 @@ fn test_WB_VIEW_125_the_why_comes_from_back_and_a_commit_that_was_refused_is_nam
             back: Some(
                 "refused: {commit0} Refused one: it changes a path that the issue does not name\nview: kept {view}\n",
             ),
-            ..Keep::new("2026-11-22T100000Z-build-54")
+            ..Keep::new("2026-11-22T100000Z-coder-54")
         },
     );
     let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
@@ -457,7 +457,7 @@ fn test_WB_VIEW_126_paths_left_uncommitted_are_listed_one_to_a_line() {
         &bench,
         &Keep {
             uncommitted: &["left.txt", "other.txt"],
-            ..Keep::new("2026-11-22T100000Z-build-54")
+            ..Keep::new("2026-11-22T100000Z-coder-54")
         },
     );
     let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
@@ -472,7 +472,7 @@ fn test_WB_VIEW_126_paths_left_uncommitted_are_listed_one_to_a_line() {
 #[test]
 fn test_WB_VIEW_126_a_view_whose_commits_were_all_taken_is_listed_as_nothing_left() {
     let bench = bench();
-    let (folder, _) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (folder, _) = done(&bench, "2026-11-22T100000Z-coder-54");
     let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
     let lines = block(&out, &folder);
     assert!(!lines.is_empty(), "{}", out);
@@ -566,7 +566,7 @@ fn test_WB_VIEW_127_view_kept_writes_nothing() {
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
-    done(&bench, "2026-11-22T110000Z-build-54");
+    done(&bench, "2026-11-22T110000Z-coder-54");
     let (state, repo) = (tree(&bench.state.path), tree(&bench.repo.path));
     let refs = git_out(&bench.repo.path, &["for-each-ref"]);
     let run = wb_in(&bench, &["view", "--kept"]);
@@ -606,7 +606,7 @@ fn test_WB_VIEW_127_outside_a_repository_it_ends_with_2() {
 #[test]
 fn test_WB_VIEW_128_clean_removes_a_view_whose_work_was_all_taken_back_and_says_what_it_removes() {
     let bench = bench();
-    let (folder, _) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (folder, _) = done(&bench, "2026-11-22T100000Z-coder-54");
     let run = wb_in(&bench, &["clean"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(out_of(&run), format!("Removing {}\n", folder.display()));
@@ -617,7 +617,7 @@ fn test_WB_VIEW_128_clean_removes_a_view_whose_work_was_all_taken_back_and_says_
 #[test]
 fn test_WB_VIEW_128_every_view_that_is_removed_is_said_on_a_line_of_its_own() {
     let bench = bench();
-    let (first, _) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (first, _) = done(&bench, "2026-11-22T100000Z-coder-54");
     let (second, _) = done(&bench, "2026-11-22T110000Z-tester-55");
     let run = wb_in(&bench, &["clean"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
@@ -696,7 +696,7 @@ fn test_WB_VIEW_129_a_view_with_a_commit_not_taken_is_kept_and_said_so() {
 #[test]
 fn test_WB_VIEW_129_a_view_with_a_path_uncommitted_is_kept_and_said_so() {
     let bench = bench();
-    let (folder, _) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (folder, _) = done(&bench, "2026-11-22T100000Z-coder-54");
     put(&folder, "left.txt", "uncommitted\n");
     let run = wb_in(&bench, &["clean"]);
     assert!(folder.exists());
@@ -718,7 +718,7 @@ fn test_WB_VIEW_129_a_view_kept_beside_one_that_is_done_is_kept_and_the_other_re
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
-    let (gone, _) = done(&bench, "2026-11-22T110000Z-build-54");
+    let (gone, _) = done(&bench, "2026-11-22T110000Z-coder-54");
     let run = wb_in(&bench, &["clean"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(kept.exists() && !gone.exists());
@@ -776,7 +776,7 @@ fn test_WB_VIEW_129_a_view_named_by_its_whole_path_is_removed_and_the_others_are
 fn test_WB_VIEW_130_dry_run_and_n_remove_nothing_and_say_would_remove() {
     for flag in ["--dry-run", "-n"] {
         let bench = bench();
-        let (gone, _) = done(&bench, "2026-11-22T100000Z-build-54");
+        let (gone, _) = done(&bench, "2026-11-22T100000Z-coder-54");
         let (kept, _) = keep(
             &bench,
             &Keep {
@@ -835,7 +835,7 @@ fn test_WB_VIEW_130_dry_run_with_a_name_says_what_the_view_holds_and_removes_not
 fn test_WB_VIEW_131_it_removes_no_checkout_no_branch_and_no_lines_of_a_session() {
     let bench = bench();
     git(&bench.repo.path, &["branch", "plan-54"]);
-    let (gone, session) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (gone, session) = done(&bench, "2026-11-22T100000Z-coder-54");
     let (kept, kept_session) = keep(
         &bench,
         &Keep {
@@ -872,7 +872,7 @@ fn test_WB_VIEW_131_it_removes_no_checkout_no_branch_and_no_lines_of_a_session()
 #[test]
 fn test_WB_VIEW_131_a_name_that_is_not_a_view_of_the_listing_removes_nothing_and_ends_with_1() {
     let bench = bench();
-    let (_, session) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (_, session) = done(&bench, "2026-11-22T100000Z-coder-54");
     let sessions = bench.state.path.join("watchbill/sessions");
     symlink(&bench.repo.path, bench.state.path.join("watchbill/views/linked")).unwrap();
     let before = (
@@ -1015,7 +1015,7 @@ fn test_WB_VIEW_126_a_path_written_in_the_view_after_the_take_back_is_listed_bes
             commits: &["Refused one"],
             uncommitted: &["a.txt"],
             back: Some("refused: {commit0} Refused one: a reason\nuncommitted: a.txt\nview: kept {view}\n"),
-            ..Keep::new("2026-11-22T100000Z-build-54")
+            ..Keep::new("2026-11-22T100000Z-coder-54")
         },
     );
     put(&folder, "later.txt", "written after\n");
@@ -1185,7 +1185,7 @@ fn test_WB_VIEW_131_a_link_inside_a_view_to_a_folder_outside_it_is_not_followed_
 #[test]
 fn test_WB_VIEW_133_a_word_that_is_not_known_is_used_wrongly_and_ends_with_2() {
     let bench = bench();
-    let (folder, _) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (folder, _) = done(&bench, "2026-11-22T100000Z-coder-54");
     for args in [
         &["clean", "--force"][..],
         &["clean", "-f"][..],
@@ -1212,7 +1212,7 @@ fn test_WB_VIEW_133_a_word_that_is_not_known_is_used_wrongly_and_ends_with_2() {
 #[test]
 fn test_WB_VIEW_133_a_folder_that_is_not_a_repository_ends_with_2_and_removes_nothing() {
     let bench = bench();
-    let (folder, _) = done(&bench, "2026-11-22T100000Z-build-54");
+    let (folder, _) = done(&bench, "2026-11-22T100000Z-coder-54");
     let elsewhere = self::folder();
     let run = Command::new(env!("CARGO_BIN_EXE_wb"))
         .args(["clean"])
@@ -1256,7 +1256,7 @@ fn test_WB_CMD_40_clean_q_leaves_out_a_keeping_line_and_says_a_removing_line() {
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
-    let (gone, _) = done(&bench, "2026-11-22T100001Z-build-55");
+    let (gone, _) = done(&bench, "2026-11-22T100001Z-coder-55");
 
     let run = wb_in(&bench, &["clean", "-q"]);
 
@@ -1277,7 +1277,7 @@ fn test_WB_CMD_40_clean_q_with_dry_run_says_what_would_be_removed() {
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
-    let (gone, _) = done(&bench, "2026-11-22T100001Z-build-55");
+    let (gone, _) = done(&bench, "2026-11-22T100001Z-coder-55");
 
     let run = wb_in(&bench, &["clean", "-n", "-q"]);
 

@@ -21,14 +21,14 @@ interface: |
 changes: [src/issue.rs]
 reads:
   tester: []
-  build: []
-  review: []
-  fix: []
+  coder: []
+  reviewer: []
+  fixer: []
 existing_tests_changed: []
 questions: []
 ";
 
-const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
+const ROLES: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 const YML: &str = ".watchbill/plans/54.yml";
 const ACCEPTED: &str = ".watchbill/plans/54.accepted";
 
@@ -95,7 +95,7 @@ fn test_WB_TASK_13_a_file_and_an_acceptance_that_are_committed_hand_out_the_prom
         assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
         // The text of the fix holds no requirements, so only the others show them.
         assert!(
-            role == "fix" || text(&run.stdout).contains("54.1: The tool reads the file."),
+            role == "fixer" || text(&run.stdout).contains("54.1: The tool reads the file."),
             "{}",
             role
         );
@@ -133,7 +133,7 @@ fn test_WB_TASK_13_nothing_is_committed_when_the_repository_has_no_commit_yet() 
         code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
         Some(0)
     );
-    refused(&prompt(&folder.path, "build", &[]), YML);
+    refused(&prompt(&folder.path, "coder", &[]), YML);
 }
 
 #[test]
@@ -235,7 +235,7 @@ fn test_WB_TASK_17_an_issue_with_no_file_is_handed_out_to_each_role_and_no_file_
             }
             // The review's text names the plan's file as a file of the process, and says it is no finding (#227).
             assert!(
-                role == "review" && extra.is_empty() || !text(&run.stdout).contains(YML),
+                role == "reviewer" && extra.is_empty() || !text(&run.stdout).contains(YML),
                 "{} {:?}",
                 role,
                 extra
@@ -251,7 +251,7 @@ fn test_WB_TASK_17_where_breakdown_is_not_written_no_file_is_needed() {
     let folder = set_up();
     let before = read(&config(&folder.path));
     assert!(!before.contains("breakdown"));
-    let run = prompt(&folder.path, "build", &[]);
+    let run = prompt(&folder.path, "coder", &[]);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
 }
 
@@ -266,7 +266,7 @@ fn test_WB_TASK_18_a_breakdown_that_is_not_none_is_refused_by_its_name() {
     yml.push_str("breakdown: sometimes\n");
     put(&folder.path, ".watchbill/watchbill.yml", &yml);
     commit_config(&folder.path);
-    let run = prompt(&folder.path, "build", &[]);
+    let run = prompt(&folder.path, "coder", &[]);
     refused(&run, "breakdown: sometimes");
     assert!(text(&run.stderr).contains("Remove the line"), "{}", text(&run.stderr));
 }
@@ -339,7 +339,7 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
     let folder = set_up();
     let root = folder.path.to_str().unwrap();
     let given = [("plan", "54".to_string()), ("branch", "plan-54".to_string())];
-    let values = watchbill::prompt::derive(root, "build", &given).expect("derive");
+    let values = watchbill::prompt::derive(root, "coder", &given).expect("derive");
     let found = values
         .iter()
         .find(|(name, _)| *name == "requirements")
@@ -350,7 +350,7 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
         ("branch", "plan-54".to_string()),
         ("requirements", "R".to_string()),
     ];
-    let values = watchbill::prompt::derive(root, "build", &given).expect("derive");
+    let values = watchbill::prompt::derive(root, "coder", &given).expect("derive");
     assert_eq!(values.iter().filter(|(name, _)| *name == "requirements").count(), 1);
     assert!(values.contains(&("requirements", "R".to_string())));
 }

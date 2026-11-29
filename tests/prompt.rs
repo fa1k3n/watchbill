@@ -75,15 +75,15 @@ fn test_WB_PROMPT_1_the_parts_come_in_order_with_the_fixed_line_after_the_role()
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Builders: run make test.\n",
     );
 
-    let prompt = assemble(&folder.path, "build", &VALUES).unwrap();
+    let prompt = assemble(&folder.path, "coder", &VALUES).unwrap();
 
     let expected = format!(
         "{}\n{}\n\nEveryone: use make.\n\nBuilders: run make test.\n",
-        filled("build"),
+        filled("coder"),
         FIXED_LINE
     );
     assert_eq!(prompt.text, expected);
@@ -98,21 +98,21 @@ fn test_WB_PROMPT_1_the_parts_come_in_order_with_the_fixed_line_after_the_role()
 fn test_WB_PROMPT_1_each_project_file_is_used_alone_where_the_other_is_not_there() {
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
-    let only_all = assemble(&folder.path, "build", &VALUES).unwrap().text;
+    let only_all = assemble(&folder.path, "coder", &VALUES).unwrap().text;
     assert_eq!(
         only_all,
-        format!("{}\n{}\n\nEveryone: use make.\n", filled("build"), FIXED_LINE)
+        format!("{}\n{}\n\nEveryone: use make.\n", filled("coder"), FIXED_LINE)
     );
 
     fs::remove_file(folder.path.join(".watchbill/project/all.md")).unwrap();
     commit_path(&folder.path, ".watchbill/project/all.md");
-    put_committed(&folder.path, ".watchbill/project/review.md", "Reviewers: be brief.\n");
+    put_committed(&folder.path, ".watchbill/project/reviewer.md", "Reviewers: be brief.\n");
     // The file of another role is not part of this prompt.
-    assert_eq!(assemble(&folder.path, "build", &VALUES).unwrap().text, filled("build"));
-    let only_role = assemble(&folder.path, "review", &VALUES).unwrap().text;
+    assert_eq!(assemble(&folder.path, "coder", &VALUES).unwrap().text, filled("coder"));
+    let only_role = assemble(&folder.path, "reviewer", &VALUES).unwrap().text;
     assert_eq!(
         only_role,
-        format!("{}\n{}\n\nReviewers: be brief.\n", filled("review"), FIXED_LINE)
+        format!("{}\n{}\n\nReviewers: be brief.\n", filled("reviewer"), FIXED_LINE)
     );
 }
 
@@ -120,7 +120,7 @@ fn test_WB_PROMPT_1_each_project_file_is_used_alone_where_the_other_is_not_there
 fn test_WB_PROMPT_2_with_no_project_text_the_prompt_is_the_role_filled_and_nothing_more() {
     let folder = set_up();
 
-    for role in ["tester", "build", "review", "fix"] {
+    for role in ["tester", "coder", "reviewer", "fixer"] {
         let prompt = assemble(&folder.path, role, &VALUES).unwrap();
         assert_eq!(prompt.text, filled(role), "{}", role);
         assert!(!prompt.text.contains(FIXED_LINE), "{}", role);
@@ -132,7 +132,7 @@ fn test_WB_PROMPT_2_with_no_project_text_the_prompt_is_the_role_filled_and_nothi
 fn test_WB_PROMPT_14_a_placeholder_that_got_no_value_is_refused_by_name_in_the_library() {
     let folder = set_up();
 
-    let why = match assemble(&folder.path, "build", &VALUES[1..]) {
+    let why = match assemble(&folder.path, "coder", &VALUES[1..]) {
         Ok(_) => panic!("it was not refused"),
         Err(why) => why.to_string(),
     };
@@ -144,8 +144,8 @@ fn test_WB_PROMPT_14_a_placeholder_that_got_no_value_is_refused_by_name_in_the_l
 fn test_WB_PROMPT_3_a_placeholder_not_on_the_list_is_refused_in_any_part_and_the_file_is_named() {
     for (file, in_role) in [
         (".watchbill/project/all.md", false),
-        (".watchbill/project/build.md", false),
-        (".watchbill/revision/roles/build.md", true),
+        (".watchbill/project/coder.md", false),
+        (".watchbill/revision/roles/coder.md", true),
     ] {
         let folder = set_up();
         if in_role {
@@ -155,11 +155,11 @@ fn test_WB_PROMPT_3_a_placeholder_not_on_the_list_is_refused_in_any_part_and_the
             fs::write(&path, text).unwrap();
             // The manifest says the same of the file, so that only the placeholder is at fault.
             let manifest = folder.path.join(".watchbill/revision.sha256");
-            let old = sha256(&folder.path.join(".watchbill/revision/roles/build.md"));
+            let old = sha256(&folder.path.join(".watchbill/revision/roles/coder.md"));
             let lines: Vec<String> = read(&manifest)
                 .lines()
-                .map(|line| match line.strip_suffix("  revision/roles/build.md") {
-                    Some(_) => format!("{}  revision/roles/build.md", old),
+                .map(|line| match line.strip_suffix("  revision/roles/coder.md") {
+                    Some(_) => format!("{}  revision/roles/coder.md", old),
                     None => line.to_string(),
                 })
                 .collect();
@@ -168,7 +168,7 @@ fn test_WB_PROMPT_3_a_placeholder_not_on_the_list_is_refused_in_any_part_and_the
             put_committed(&folder.path, file, "Work on {colour}.\n");
         }
 
-        let why = refused(&folder.path, "build");
+        let why = refused(&folder.path, "coder");
 
         assert!(why.contains(file), "{}: {}", file, why);
         assert!(why.contains("{colour}"), "{}: {}", file, why);
@@ -184,7 +184,7 @@ fn test_WB_PROMPT_3_text_that_is_no_placeholder_is_left_as_it_is() {
         "Settings: {\"a\": 1}, {}, { issue }, {1}.\n",
     );
 
-    let prompt = assemble(&folder.path, "build", &VALUES).unwrap();
+    let prompt = assemble(&folder.path, "coder", &VALUES).unwrap();
 
     assert!(
         prompt.text.ends_with("Settings: {\"a\": 1}, {}, { issue }, {1}.\n"),
@@ -204,10 +204,10 @@ fn test_WB_PROMPT_4_a_value_that_is_filled_in_is_not_read_for_placeholders() {
     ];
     values.extend(VALUES[4..].iter().copied());
 
-    let prompt = assemble(&folder.path, "build", &values).unwrap();
+    let prompt = assemble(&folder.path, "coder", &values).unwrap();
 
     assert!(
-        prompt.text.contains("builder of plan fix {change} and {nothing}."),
+        prompt.text.contains("coder of plan fix {change} and {nothing}."),
         "{}",
         prompt.text
     );
@@ -217,13 +217,13 @@ fn test_WB_PROMPT_4_a_value_that_is_filled_in_is_not_read_for_placeholders() {
 
 #[test]
 fn test_WB_PROMPT_5_a_project_file_that_is_not_utf8_is_refused_by_name() {
-    for file in ["all.md", "build.md"] {
+    for file in ["all.md", "coder.md"] {
         let folder = set_up();
         fs::create_dir_all(folder.path.join(".watchbill/project")).unwrap();
         fs::write(folder.path.join(".watchbill/project").join(file), b"caf\xe9\n").unwrap();
         commit_path(&folder.path, &format!(".watchbill/project/{}", file));
 
-        let why = refused(&folder.path, "build");
+        let why = refused(&folder.path, "coder");
 
         assert!(
             why.contains(&format!(".watchbill/project/{}", file)),
@@ -239,10 +239,10 @@ fn test_WB_PROMPT_5_a_project_file_that_is_not_utf8_is_refused_by_name() {
 fn test_WB_PROMPT_6_a_role_the_revision_does_not_have_is_refused_with_the_roles_it_has() {
     let folder = set_up();
 
-    for role in ["pilot", "", "../rules", "placeholders", "build.md"] {
+    for role in ["pilot", "", "../rules", "placeholders", "coder.md"] {
         let why = refused(&folder.path, role);
 
-        for name in ["build", "fix", "review", "tester"] {
+        for name in ["coder", "fixer", "reviewer", "tester"] {
             assert!(why.contains(name), "{:?}: {}", role, why);
         }
         assert!(
@@ -260,19 +260,19 @@ fn test_WB_PROMPT_7_the_parts_are_given_in_order_with_path_and_sha256() {
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Builders: run make test.\n",
     );
 
-    let prompt = assemble(&folder.path, "build", &VALUES).unwrap();
+    let prompt = assemble(&folder.path, "coder", &VALUES).unwrap();
 
     let paths: Vec<&str> = prompt.parts.iter().map(|part| part.path.as_str()).collect();
     assert_eq!(
         paths,
         vec![
-            ".watchbill/revision/roles/build.md",
+            ".watchbill/revision/roles/coder.md",
             ".watchbill/project/all.md",
-            ".watchbill/project/build.md"
+            ".watchbill/project/coder.md"
         ]
     );
     for part in &prompt.parts {
@@ -285,7 +285,7 @@ fn test_WB_PROMPT_7_the_hash_of_the_role_part_is_the_one_on_its_line_of_the_mani
     let folder = set_up();
     let manifest = read(&folder.path.join(".watchbill/revision.sha256"));
 
-    for role in ["tester", "build", "review", "fix"] {
+    for role in ["tester", "coder", "reviewer", "fixer"] {
         let prompt = assemble(&folder.path, role, &VALUES).unwrap();
 
         let line = format!("{}  revision/roles/{}.md", prompt.parts[0].hash, role);
@@ -368,7 +368,7 @@ fn link(to: &Path, at: &Path) {
 
 #[test]
 fn test_WB_PROMPT_1_a_project_file_that_is_a_link_is_refused_by_name_and_not_read() {
-    for file in ["all.md", "build.md"] {
+    for file in ["all.md", "coder.md"] {
         let folder = set_up();
         let outside = outside_file();
         link(
@@ -376,7 +376,7 @@ fn test_WB_PROMPT_1_a_project_file_that_is_a_link_is_refused_by_name_and_not_rea
             &folder.path.join(".watchbill/project").join(file),
         );
 
-        let why = refused(&folder.path, "build");
+        let why = refused(&folder.path, "coder");
 
         assert!(
             why.contains(&format!(".watchbill/project/{}", file)),
@@ -396,7 +396,7 @@ fn test_WB_PROMPT_1_a_project_folder_that_is_a_link_is_refused_by_name_and_not_r
     fs::remove_dir_all(folder.path.join(".watchbill/project")).unwrap();
     link(&outside.path, &folder.path.join(".watchbill/project"));
 
-    let why = refused(&folder.path, "build");
+    let why = refused(&folder.path, "coder");
 
     assert!(why.contains(".watchbill/project"), "{}", why);
     assert!(!why.contains("SECRET"), "{}", why);
@@ -412,12 +412,12 @@ fn test_WB_PROMPT_1_a_project_file_that_is_not_a_plain_file_is_refused_and_does_
         .expect("mkfifo could not be started");
     assert!(made.success());
 
-    let why = refused(&folder.path, "build");
+    let why = refused(&folder.path, "coder");
     assert!(why.contains(".watchbill/project/all.md"), "{}", why);
 
     fs::remove_file(&fifo).unwrap();
     fs::create_dir(&fifo).unwrap();
-    let why = refused(&folder.path, "build");
+    let why = refused(&folder.path, "coder");
     assert!(why.contains(".watchbill/project/all.md"), "{}", why);
 }
 
@@ -425,13 +425,13 @@ fn test_WB_PROMPT_1_a_project_file_that_is_not_a_plain_file_is_refused_and_does_
 fn test_WB_PROMPT_1_the_file_of_the_role_that_is_a_link_is_refused_by_name() {
     let folder = set_up();
     let outside = outside_file();
-    let file = folder.path.join(".watchbill/revision/roles/build.md");
+    let file = folder.path.join(".watchbill/revision/roles/coder.md");
     fs::remove_file(&file).unwrap();
     link(&outside.path.join("secret.md"), &file);
 
-    let why = refused(&folder.path, "build");
+    let why = refused(&folder.path, "coder");
 
-    assert!(why.contains(".watchbill/revision/roles/build.md"), "{}", why);
+    assert!(why.contains(".watchbill/revision/roles/coder.md"), "{}", why);
     assert!(!why.contains("SECRET"), "{}", why);
 }
 
@@ -442,7 +442,7 @@ fn test_WB_PROMPT_6_the_roles_are_those_of_the_manifest_and_not_every_file_of_th
 
     let why = refused(&folder.path, "pilot");
 
-    for name in ["build", "fix", "review", "tester"] {
+    for name in ["coder", "fixer", "reviewer", "tester"] {
         assert!(why.contains(name), "{}", why);
     }
     assert!(!why.contains("pilot.md"), "{}", why);
@@ -452,17 +452,17 @@ fn test_WB_PROMPT_6_the_roles_are_those_of_the_manifest_and_not_every_file_of_th
 #[test]
 fn test_WB_PROMPT_7_a_role_file_that_is_not_the_one_of_the_manifest_is_refused_and_named() {
     let folder = set_up();
-    let file = folder.path.join(".watchbill/revision/roles/build.md");
+    let file = folder.path.join(".watchbill/revision/roles/coder.md");
     let mut changed = read(&file);
     changed.push_str("One more rule.\n");
     fs::write(&file, changed).unwrap();
 
-    let why = refused(&folder.path, "build");
+    let why = refused(&folder.path, "coder");
 
-    assert!(why.contains(".watchbill/revision/roles/build.md"), "{}", why);
+    assert!(why.contains(".watchbill/revision/roles/coder.md"), "{}", why);
     assert!(why.contains("manifest"), "{}", why);
     // The others are as the manifest says, and are used.
-    assert!(assemble(&folder.path, "fix", &VALUES).is_ok());
+    assert!(assemble(&folder.path, "fixer", &VALUES).is_ok());
 }
 
 #[test]
@@ -472,12 +472,12 @@ fn test_WB_PROMPT_3_a_placeholder_is_a_lower_case_word_in_braces_with_no_dollar_
     // Of these only `{x}` is a placeholder, and it is not on the list.
     put_committed(&folder.path, ".watchbill/project/all.md", &text.replace(" {x}", ""));
 
-    let prompt = assemble(&folder.path, "build", &VALUES).unwrap();
+    let prompt = assemble(&folder.path, "coder", &VALUES).unwrap();
 
     assert!(prompt.text.ends_with(&text.replace(" {x}", "")), "{}", prompt.text);
 
     put_committed(&folder.path, ".watchbill/project/all.md", text);
-    let why = refused(&folder.path, "build");
+    let why = refused(&folder.path, "coder");
     assert!(
         why.contains("{x}") && why.contains(".watchbill/project/all.md"),
         "{}",
@@ -486,7 +486,7 @@ fn test_WB_PROMPT_3_a_placeholder_is_a_lower_case_word_in_braces_with_no_dollar_
     for word in ["a_b", "issue_id", "b"] {
         put_committed(&folder.path, ".watchbill/project/all.md", &format!("{{{}}}\n", word));
         assert!(
-            refused(&folder.path, "build").contains(&format!("{{{}}}", word)),
+            refused(&folder.path, "coder").contains(&format!("{{{}}}", word)),
             "{}",
             word
         );
@@ -551,15 +551,15 @@ fn test_WB_CONF_30_a_committed_style_md_is_in_every_roles_prompt_after_all_md_an
     put_committed(&folder.path, STYLE_MD, "Name a function brake_<verb>.\n");
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Builders: run make test.\n",
     );
 
-    let prompt = assemble(&folder.path, "build", &VALUES).unwrap();
+    let prompt = assemble(&folder.path, "coder", &VALUES).unwrap();
 
     let expected = format!(
         "{}\n{}\n\nEveryone: use make.\n\nName a function brake_<verb>.\n\nBuilders: run make test.\n",
-        filled("build"),
+        filled("coder"),
         FIXED_LINE
     );
     assert_eq!(prompt.text, expected);
@@ -567,13 +567,13 @@ fn test_WB_CONF_30_a_committed_style_md_is_in_every_roles_prompt_after_all_md_an
     assert_eq!(
         paths,
         [
-            ".watchbill/revision/roles/build.md",
+            ".watchbill/revision/roles/coder.md",
             ".watchbill/project/all.md",
             STYLE_MD,
-            ".watchbill/project/build.md"
+            ".watchbill/project/coder.md"
         ]
     );
-    for role in ["tester", "review", "fix", "planner"] {
+    for role in ["tester", "reviewer", "fixer", "planner"] {
         let text = assemble(&folder.path, role, &VALUES).unwrap().text;
         assert!(
             text.contains("\n\nEveryone: use make.\n\nName a function brake_<verb>.\n"),
@@ -601,7 +601,7 @@ fn test_WB_CONF_30_style_md_is_taken_only_as_head_has_it() {
     let folder = set_up();
     put(&folder.path, STYLE_MD, "Name a function brake_<verb>.\n");
 
-    let untracked = refused(&folder.path, "build");
+    let untracked = refused(&folder.path, "coder");
 
     assert!(
         untracked.contains(STYLE_MD) && untracked.contains("is not in HEAD"),
@@ -610,7 +610,7 @@ fn test_WB_CONF_30_style_md_is_taken_only_as_head_has_it() {
     );
     commit_path(&folder.path, STYLE_MD);
     fs::write(folder.path.join(STYLE_MD), "Name a function anything.\n").unwrap();
-    let changed = refused(&folder.path, "review");
+    let changed = refused(&folder.path, "reviewer");
     assert!(
         changed.contains(STYLE_MD) && changed.contains("differs from HEAD"),
         "{}",
@@ -623,7 +623,7 @@ fn test_WB_CONF_30_the_placeholders_of_style_md_are_judged_as_those_of_all_md() 
     let folder = set_up();
     put_committed(&folder.path, STYLE_MD, "For {plan}, name a function {verb}_brake.\n");
 
-    let why = refused(&folder.path, "build");
+    let why = refused(&folder.path, "coder");
 
     assert!(
         why.contains(STYLE_MD) && why.contains("{verb}") && why.contains("is not known"),
@@ -640,7 +640,7 @@ fn test_WB_CONF_30_the_placeholders_of_style_md_are_judged_as_those_of_all_md() 
     );
     // A known one is filled, as in all.md.
     put_committed(&folder.path, STYLE_MD, "For {plan}, name a function brake_<verb>.\n");
-    let text = assemble(&folder.path, "build", &VALUES).unwrap().text;
+    let text = assemble(&folder.path, "coder", &VALUES).unwrap().text;
     assert!(
         text.contains("For T-1 brake light, name a function brake_<verb>.\n"),
         "{}",

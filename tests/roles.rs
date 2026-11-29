@@ -9,7 +9,7 @@ use std::fs;
 use std::path::PathBuf;
 
 // The roles with a prompt. The planner has one from revision 0.0.5 (#75).
-const ROLES: [&str; 5] = ["planner", "tester", "build", "review", "fix"];
+const ROLES: [&str; 5] = ["planner", "tester", "coder", "reviewer", "fixer"];
 
 // The four parts of a prompt, as the headings that start them, in order.
 const PARTS: [&str; 4] = [
@@ -424,7 +424,7 @@ fn test_WB_ROLE_18_every_prompt_names_its_checkout_its_branch_and_where_its_issu
 
 #[test]
 fn test_WB_ROLE_19_review_and_fix_name_where_the_change_is_read_and_posted() {
-    for role in ["review", "fix"] {
+    for role in ["reviewer", "fixer"] {
         assert!(
             part(role, "## What you read").contains("in `{brought}/change.diff`"),
             "{}",
@@ -507,7 +507,7 @@ fn test_WB_ROLE_24_the_last_message_of_the_tester_lists_the_guards_after_red() {
 
 #[test]
 fn test_WB_ROLE_25_the_builder_keeps_the_guards_passing_before_and_after() {
-    let opening = split_parts(&prompt("build")).remove(0);
+    let opening = split_parts(&prompt("coder")).remove(0);
     assert!(
         opening.contains("guards, tests of what holds already, which pass before your change and after it"),
         "{}",
@@ -545,7 +545,7 @@ fn test_WB_ROLE_27_every_role_that_reads_tests_reads_their_helpers() {
 
 #[test]
 fn test_WB_ROLE_28_a_helper_is_part_of_the_test_it_serves() {
-    for role in ["tester", "build", "fix"] {
+    for role in ["tester", "coder", "fixer"] {
         assert!(
             part(role, "## What you never do").contains("A helper a test uses is part of that test."),
             "{}",
@@ -556,7 +556,7 @@ fn test_WB_ROLE_28_a_helper_is_part_of_the_test_it_serves() {
 
 #[test]
 fn test_WB_ROLE_29_the_reviewer_reads_what_the_changed_code_calls() {
-    let body = part("review", "## What you read");
+    let body = part("reviewer", "## What you read");
     let point = body
         .split('\n')
         .find(|line| line.starts_with("- What the changed code calls"));
@@ -600,7 +600,7 @@ fn test_WB_ROLE_31_the_tester_holds_a_message_to_no_words_of_its_own() {
 
 #[test]
 fn test_WB_ROLE_32_round_2_reviews_a_requirement_added_since_round_1_as_round_1_does() {
-    let body = part("review", "## What you produce");
+    let body = part("reviewer", "## What you produce");
     let round_2 = body.split_once("In round 2,").expect("round 2").1;
     assert!(
         round_2
@@ -612,7 +612,7 @@ fn test_WB_ROLE_32_round_2_reviews_a_requirement_added_since_round_1_as_round_1_
 
 #[test]
 fn test_WB_ROLE_33_a_fix_after_the_last_round_is_allowed_and_checked_by_a_person() {
-    let body = part("fix", "## What you produce");
+    let body = part("fixer", "## What you produce");
     let point = body
         .split('\n')
         .find(|line| line.starts_with("- After the last round,"));
@@ -733,7 +733,7 @@ fn test_WB_ROLE_41_the_stand_in_is_never_committed() {
 
 #[test]
 fn test_WB_ROLE_42_the_reviewer_sees_each_test_fail_on_its_own_where_the_red_was_for_a_whole_file() {
-    let body = part("review", "## What you produce");
+    let body = part("reviewer", "## What you produce");
     let round_1 = body.split_once("In round 2,").expect("round 2").0;
     let point = round_1
         .split('\n')
@@ -747,7 +747,7 @@ fn test_WB_ROLE_42_the_reviewer_sees_each_test_fail_on_its_own_where_the_red_was
 
 #[test]
 fn test_WB_ROLE_42_the_reviewer_breaks_code_only_in_a_scratch_copy() {
-    let body = part("review", "## What you never do");
+    let body = part("reviewer", "## What you never do");
     let point = body
         .split('\n')
         .find(|line| line.starts_with("- You never fix anything:"));
@@ -804,7 +804,7 @@ fn test_WB_ROLE_45_where_a_named_guard_does_not_cover_the_clause_the_tester_says
 
 #[test]
 fn test_WB_ROLE_46_a_new_test_that_repeats_an_existing_one_is_a_note() {
-    let body = part("review", "## What you produce");
+    let body = part("reviewer", "## What you produce");
     let round_1 = body.split_once("In round 2,").expect("round 2").0;
     let point = round_1
         .split('\n')
@@ -847,7 +847,7 @@ fn test_WB_ROLE_37_the_stamp_on_the_jobs_ref_says_what_the_session_was_handed_ou
     for role in ROLES {
         let text = after_fields(role);
         // The review and the fix may have no issue: their stamp is then a comment on the change (#338).
-        let opening = if role == "review" || role == "fix" {
+        let opening = if role == "reviewer" || role == "fixer" {
             "The stamp, on the plan's ref or on the change, says what you were handed out as, and it is what counts."
         } else {
             "The stamp on the plan's ref says what you were handed out as, and it is what counts."
@@ -950,9 +950,9 @@ fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
         "    source:",
         "    guard:",
         "  tester:",
-        "  build:",
-        "  review:",
-        "  fix:",
+        "  coder:",
+        "  reviewer:",
+        "  fixer:",
     ] {
         assert!(
             form.split('\n').any(|each| each.starts_with(line)),
@@ -1110,7 +1110,7 @@ fn test_WB_ROLE_57_the_last_message_of_the_planner_has_its_fields_in_order() {
 
 #[test]
 fn test_WB_ROLE_68_a_finding_of_the_review_starts_with_its_number_and_its_level() {
-    let body = part("review", "## What you produce");
+    let body = part("reviewer", "## What you produce");
     let round_1 = body.split_once("In round 2,").expect("round 2").0;
     assert!(
         round_1.contains("starts with its number and its level: `<n>. must` or `<n>. note`"),
@@ -1118,16 +1118,16 @@ fn test_WB_ROLE_68_a_finding_of_the_review_starts_with_its_number_and_its_level(
         round_1
     );
     assert!(
-        !prompt("review").contains("F1"),
+        !prompt("reviewer").contains("F1"),
         "the review still numbers its findings F1"
     );
-    let findings = field_line("review", "findings");
+    let findings = field_line("reviewer", "findings");
     assert!(findings.contains("`<n>. must` or `<n>. note`"), "{}", findings);
 }
 
 #[test]
 fn test_WB_ROLE_68_the_fix_reads_a_finding_by_its_number_and_its_level() {
-    let body = part("fix", "## What you produce");
+    let body = part("fixer", "## What you produce");
     assert!(
         body.contains("A finding starts with its number and its level: `<n>. must` or `<n>. note`."),
         "{}",
@@ -1231,7 +1231,7 @@ fn test_WB_ROLE_103_the_last_message_of_the_planner_names_the_commit_on_the_bran
 }
 
 // The roles that commit in a view, and push nothing (#145): the program pushes their branch after the session (#151).
-const COMMITTERS: [&str; 3] = ["tester", "build", "fix"];
+const COMMITTERS: [&str; 3] = ["tester", "coder", "fixer"];
 
 #[test]
 fn test_WB_ROLE_88_the_tester_the_build_and_the_fix_commit_on_the_branch_and_push_nothing() {
@@ -1296,13 +1296,13 @@ fn test_WB_ROLE_89_the_last_message_names_the_last_commit_made() {
         );
         assert!(committed.contains("on {branch}"), "{}: {}", role, committed);
     }
-    let found = fields(&part("build", "## How you end"));
+    let found = fields(&part("coder", "## How you end"));
     assert!(!found.iter().any(|name| name == "change"), "{:?}", found);
 }
 
 #[test]
 fn test_WB_ROLE_90_the_build_writes_the_description_of_the_change_to_its_file() {
-    let body = part("build", "## What you produce");
+    let body = part("coder", "## What you produce");
     assert!(
         body.contains("- The description of the change, written to the file {description}: it names the plan {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect."),
         "{}",
@@ -1340,7 +1340,7 @@ fn test_WB_ROLE_65_how_an_existing_test_changes_goes_under_existing_tests_change
 fn test_WB_ROLE_78_the_planner_s_lists_must_pass_the_check_of_needs() {
     let point = planner_point("## What you produce", "- Your lists must pass the check of `needs`.");
     assert!(
-        point.contains("`wb accept` runs it for each path of `changes` and of the tester's and the build's `reads`"),
+        point.contains("`wb accept` runs it for each path of `changes` and of the tester's and the coder's `reads`"),
         "{}",
         point
     );
@@ -1371,7 +1371,7 @@ fn test_WB_ROLE_77_no_role_file_holds_the_draft_line() {
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     names.sort();
-    assert!(names.contains(&"fix.md".to_string()), "{:?}", names);
+    assert!(names.contains(&"fixer.md".to_string()), "{:?}", names);
     for name in names {
         let text = String::from_utf8(raw(&name)).unwrap();
         assert!(!text.contains(DRAFT), "{}", name);
@@ -1385,7 +1385,7 @@ fn test_WB_ROLE_77_no_role_file_holds_the_draft_line() {
 
 #[test]
 fn test_WB_ROLE_67_where_the_address_shows_no_description_the_review_says_so_as_a_finding() {
-    let body = part("review", "## What you read");
+    let body = part("reviewer", "## What you read");
     let point = body
         .split('\n')
         .find(|line| line.starts_with("- Then its description, in `{brought}/change.text`, and its commit messages,"));
@@ -1409,7 +1409,7 @@ fn read_point(role: &str, lead: &str) -> String {
 
 #[test]
 fn test_WB_ROLE_75_the_review_and_the_fix_say_that_with_no_issue_the_change_s_description_is_the_spec() {
-    for role in ["review", "fix"] {
+    for role in ["reviewer", "fixer"] {
         let point = read_point(role, "- Where the plan is none,");
         assert!(
             point.contains(
@@ -1436,25 +1436,25 @@ fn test_WB_ROLE_75_the_review_and_the_fix_say_that_with_no_issue_the_change_s_de
 
 #[test]
 fn test_WB_ROLE_75_the_review_says_an_empty_description_in_a_finding_and_the_fix_under_seen() {
-    let review = read_point("review", "- Where the plan is none,");
+    let review = read_point("reviewer", "- Where the plan is none,");
     assert!(
         review.contains("Where the description is empty, there is no spec: say so as a finding"),
         "{}",
         review
     );
-    let fix = read_point("fix", "- Where the plan is none,");
+    let fix = read_point("fixer", "- Where the plan is none,");
     assert!(
         fix.contains("Where the description is empty, there is no spec: say so under `seen`"),
         "{}",
         fix
     );
-    let seen = part("fix", "## How you end");
+    let seen = part("fixer", "## How you end");
     assert!(seen.contains("- `seen`:"), "{}", seen);
 }
 
 #[test]
 fn test_WB_ROLE_79_the_tester_and_the_build_say_that_with_no_file_they_work_from_the_issue_s_numbered_items() {
-    for role in ["tester", "build"] {
+    for role in ["tester", "coder"] {
         let point = read_point(role, "- Where no part of the plan's file follows this text,");
         assert!(point.contains("the plan has no file"), "{}: {}", role, point);
         assert!(
@@ -1469,7 +1469,7 @@ fn test_WB_ROLE_79_the_tester_and_the_build_say_that_with_no_file_they_work_from
 // Every role asks on the issue, plainly and with a suggested answer (#113).
 
 // The roles after the planner, which ask what only a person can settle under `needs_person`.
-const ASKERS: [&str; 4] = ["tester", "build", "review", "fix"];
+const ASKERS: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
 /// The name of a question of the role, up to its number: `{plan}.q` for the planner (#95),
 /// `{plan}.<role>.q` for the others.
@@ -1607,7 +1607,7 @@ fn test_WB_ROLE_98_each_choice_starts_with_the_role_that_acts_on_it_in_brackets(
             role,
             point
         );
-        assert!(point.contains("The words are the roles of the revision (`planner`, `tester`, `build`, `review`, `fix`) and `person` for a person's own step"), "{}: {}", role, point);
+        assert!(point.contains("The words are the roles of the revision (`planner`, `tester`, `coder`, `reviewer`, `fixer`) and `person` for a person's own step"), "{}: {}", role, point);
     }
     for role in ASKERS {
         let point = line_of(role, "  - The choices, numbered from 1, where there are any.");
@@ -1658,7 +1658,7 @@ fn test_WB_ROLE_83_a_question_is_never_posted_twice() {
 
 #[test]
 fn test_WB_ROLE_82_with_no_issue_the_review_and_the_fix_post_their_questions_on_the_change() {
-    for role in ["review", "fix"] {
+    for role in ["reviewer", "fixer"] {
         let point = asking_point(role);
         assert!(point.contains("Where the plan is none, they are posted on the change, and `{change}` stands in place of `{plan}` in each name."), "{}: {}", role, point);
     }
@@ -1859,7 +1859,7 @@ fn test_WB_ROLE_76_every_role_gives_its_model_and_effort_from_its_stamp() {
             text
         );
         // A review or a fix of a change with no plan has its stamp as a comment on the change (#338).
-        let alone = role == "review" || role == "fix";
+        let alone = role == "reviewer" || role == "fixer";
         assert_eq!(
             text.contains("or, for a change with no plan, a comment on the change"),
             alone,
@@ -1903,7 +1903,7 @@ fn test_WB_ROLE_92_the_planner_says_a_new_folder_in_changes_ends_with_a_slash_an
 
 #[test]
 fn test_WB_ROLE_94_the_review_is_told_the_classed_paths_and_those_the_change_touches_by_the_program() {
-    let text = prompt("review");
+    let text = prompt("reviewer");
     assert!(text.contains("{classed}"), "the review does not use {{classed}}");
     assert!(
         text.contains("{classed_touched}"),
@@ -1918,7 +1918,7 @@ fn test_WB_ROLE_94_the_review_is_told_the_classed_paths_and_those_the_change_tou
 
 #[test]
 fn test_WB_ROLE_95_the_review_names_the_issues_file_and_its_acceptance_as_the_process_own_files_and_no_finding() {
-    let text = prompt("review");
+    let text = prompt("reviewer");
     assert!(text.contains(".watchbill/plans/{plan}.yml"), "{}", text);
     assert!(text.contains(".watchbill/plans/{plan}.accepted"), "{}", text);
     assert!(
@@ -1935,7 +1935,7 @@ fn test_WB_ROLE_95_the_review_names_the_issues_file_and_its_acceptance_as_the_pr
 
 #[test]
 fn test_WB_ROLE_96_the_review_does_not_ask_the_session_to_find_which_code_is_classed() {
-    let text = prompt("review");
+    let text = prompt("reviewer");
     assert!(
         !text.contains("where the project says which code is classed"),
         "{}",
@@ -1951,7 +1951,7 @@ fn test_WB_ROLE_96_the_review_does_not_ask_the_session_to_find_which_code_is_cla
 
 #[test]
 fn test_WB_ROLE_97_no_other_role_speaks_of_classed_code() {
-    for role in ["planner", "tester", "build", "fix"] {
+    for role in ["planner", "tester", "coder", "fixer"] {
         assert!(
             !prompt(role).to_lowercase().contains("classed"),
             "{} speaks of classed code",
@@ -2111,7 +2111,7 @@ fn test_WB_ROLE_112_the_four_read_the_issue_and_their_questions_as_the_program_b
 
 #[test]
 fn test_WB_ROLE_113_the_review_and_the_fix_read_the_change_as_the_program_brought_it_in() {
-    for role in ["review", "fix"] {
+    for role in ["reviewer", "fixer"] {
         let body = part(role, "## What you read");
         for file in [
             "`{brought}/change.text`",
@@ -2149,8 +2149,8 @@ fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_progr
 #[test]
 fn test_WB_ROLE_115_the_review_writes_its_findings_and_the_fix_its_answers_to_a_file_the_program_posts_on_the_change() {
     for (role, first) in [
-        ("review", "`[review] {plan} round {round}`"),
-        ("fix", "`[fix] {plan} round {round}`"),
+        ("reviewer", "`[reviewer] {plan} round {round}`"),
+        ("fixer", "`[fixer] {plan} round {round}`"),
     ] {
         let body = part(role, "## What you produce");
         assert!(body.contains("to the file {change_comment}"), "{}: {}", role, body);

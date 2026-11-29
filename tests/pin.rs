@@ -94,7 +94,7 @@ fn test_WB_PIN_3_the_hash_of_the_revision_is_the_line_revision_of_the_file() {
 fn test_WB_PIN_4_a_file_that_is_there_stops_everything_and_is_named() {
     for target in [
         "revision/rules.yml",
-        "revision/roles/build.md",
+        "revision/roles/coder.md",
         "revision.sha256",
         "watchbill.yml",
     ] {
@@ -173,7 +173,7 @@ fn test_WB_PIN_5_with_yes_every_file_is_named_before_it_is_written() {
 
     let out = text(&run.stdout);
     let wrote = out.find("Wrote ").unwrap();
-    let file = real(&folder.path).join(".watchbill/revision/roles/build.md");
+    let file = real(&folder.path).join(".watchbill/revision/roles/coder.md");
     assert!(out[..wrote].contains(file.to_str().unwrap()), "{}", out);
 }
 

@@ -110,7 +110,7 @@ fn test_WB_CMD_18_each_role_of_the_revision_is_in_the_completion_and_no_other() 
             }
         }
     }
-    assert!(roles.contains("build"));
+    assert!(roles.contains("coder"));
     assert_eq!(words_of(&completion(), "_wb_roles"), roles);
 }
 

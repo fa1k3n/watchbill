@@ -732,7 +732,7 @@ impl Session {
             Some(&self.out.path),
             net.as_ref(),
             None,
-            "wb start build",
+            "wb start coder",
             &mut std::io::sink(),
         )
         .unwrap();

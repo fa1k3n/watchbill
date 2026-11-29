@@ -48,7 +48,7 @@ fn filled(role: &str, values: &[(&str, &str)]) -> String {
         .replace("{change_comment}", "/run/watchbill/change_comment")
         .replace("{needs_person}", "/run/watchbill/needs_person");
     // The four roles after the planner get the part of the plan's file after their text (#97).
-    if ["tester", "build", "review", "fix"].contains(&role) {
+    if ["tester", "coder", "reviewer", "fixer"].contains(&role) {
         text = format!("{}\n{}", text, BARE_PART);
     }
     text
@@ -167,14 +167,14 @@ fn test_WB_PROMPT_10_a_fresh_repository_prints_the_build_prompt_with_the_issue_f
 
     let run = wb(
         &folder.path,
-        &with_where(&["prompt", "build", "--plan", "12", "--requirements", "WB-X-1"]),
+        &with_where(&["prompt", "coder", "--plan", "12", "--requirements", "WB-X-1"]),
         "",
     );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         text(&run.stdout),
-        filled_where("build", &[("plan", "12"), ("requirements", "WB-X-1")])
+        filled_where("coder", &[("plan", "12"), ("requirements", "WB-X-1")])
     );
     assert_eq!(text(&run.stderr), "");
 }
@@ -185,18 +185,18 @@ fn test_WB_PROMPT_10_with_project_text_the_output_is_the_three_parts_in_order() 
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Builders: run make test.\n",
     );
 
     let run = wb(
         &folder.path,
-        &with_where(&["prompt", "build", "--plan", "T-1", "--requirements", "WB-X-1"]),
+        &with_where(&["prompt", "coder", "--plan", "T-1", "--requirements", "WB-X-1"]),
         "",
     );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let role = filled_where("build", &[("plan", "T-1"), ("requirements", "WB-X-1")]);
+    let role = filled_where("coder", &[("plan", "T-1"), ("requirements", "WB-X-1")]);
     assert_eq!(
         text(&run.stdout),
         format!(
@@ -227,7 +227,7 @@ fn test_WB_PROMPT_10_an_option_may_come_before_the_role() {
 fn test_WB_PROMPT_10_every_option_given_is_filled_in_every_role() {
     let folder = set_up();
 
-    for role in ["build", "fix", "review", "tester"] {
+    for role in ["coder", "fixer", "reviewer", "tester"] {
         let mut args = vec!["prompt", role];
         args.extend(ALL);
         let run = wb(&folder.path, &args, "");
@@ -243,7 +243,7 @@ fn test_WB_PROMPT_8_wb_check_passes_with_project_files_there_and_after_one_is_ch
     put(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Builders: run make test.\n",
     );
 
@@ -263,7 +263,7 @@ fn test_WB_PROMPT_8_wb_check_passes_with_project_files_there_and_after_one_is_ch
 #[test]
 fn test_WB_PROMPT_12_one_changed_byte_of_a_prompt_ends_with_1_prints_nothing_and_names_the_file() {
     let folder = set_up();
-    let file = folder.path.join(".watchbill/revision/roles/build.md");
+    let file = folder.path.join(".watchbill/revision/roles/coder.md");
     let mut bytes = fs::read(&file).unwrap();
     bytes.insert(0, b'x');
     fs::write(&file, bytes).unwrap();
@@ -271,21 +271,21 @@ fn test_WB_PROMPT_12_one_changed_byte_of_a_prompt_ends_with_1_prints_nothing_and
 
     let run = wb(
         &folder.path,
-        &["prompt", "build", "--plan", "1", "--requirements", "R"],
+        &["prompt", "coder", "--plan", "1", "--requirements", "R"],
         "",
     );
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
     let err = text(&run.stderr);
-    assert!(err.contains("revision/roles/build.md"), "{}", err);
+    assert!(err.contains("revision/roles/coder.md"), "{}", err);
 }
 
 #[test]
 fn test_WB_PROMPT_12_a_changed_file_of_another_role_fails_the_check_too() {
     // The role asked for is as it was shipped: only the check of `wb check` can refuse this.
     let folder = set_up();
-    let file = folder.path.join(".watchbill/revision/roles/review.md");
+    let file = folder.path.join(".watchbill/revision/roles/reviewer.md");
     let mut bytes = fs::read(&file).unwrap();
     bytes.insert(0, b'x');
     fs::write(&file, bytes).unwrap();
@@ -293,14 +293,14 @@ fn test_WB_PROMPT_12_a_changed_file_of_another_role_fails_the_check_too() {
 
     let run = wb(
         &folder.path,
-        &["prompt", "build", "--plan", "1", "--requirements", "R"],
+        &["prompt", "coder", "--plan", "1", "--requirements", "R"],
         "",
     );
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
     assert!(
-        text(&run.stderr).contains("revision/roles/review.md"),
+        text(&run.stderr).contains("revision/roles/reviewer.md"),
         "{}",
         text(&run.stderr)
     );
@@ -322,7 +322,7 @@ fn test_WB_PROMPT_6_a_role_that_is_not_utf_8_is_a_role_the_revision_does_not_hav
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
     let err = text(&run.stderr);
-    for role in ["build", "fix", "review", "tester"] {
+    for role in ["coder", "fixer", "reviewer", "tester"] {
         assert!(err.contains(role), "{}: {}", role, err);
     }
 }
@@ -346,7 +346,7 @@ fn test_WB_PROMPT_12_a_repository_pinned_to_another_revision_than_the_installed_
 
     let run = wb(
         &folder.path,
-        &["prompt", "build", "--plan", "1", "--requirements", "R"],
+        &["prompt", "coder", "--plan", "1", "--requirements", "R"],
         "",
     );
 
@@ -359,7 +359,7 @@ fn test_WB_PROMPT_12_a_repository_pinned_to_another_revision_than_the_installed_
 fn test_WB_PROMPT_13_no_watchbill_folder_ends_with_2_and_prints_nothing() {
     let folder = repository(None);
 
-    let run = wb(&folder.path, &["prompt", "build", "--plan", "1"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "--plan", "1"], "");
 
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
@@ -370,7 +370,7 @@ fn test_WB_PROMPT_13_no_watchbill_folder_ends_with_2_and_prints_nothing() {
 fn test_WB_PROMPT_13_a_folder_that_is_not_in_a_git_repository_ends_with_2() {
     let folder = folder();
 
-    let run = wb(&folder.path, &["prompt", "build", "--plan", "1"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "--plan", "1"], "");
 
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
@@ -384,14 +384,14 @@ fn test_WB_PROMPT_14_a_placeholder_the_prompt_uses_with_no_option_is_refused_by_
     // No role's text names an address since #153: the project's own text of the build does here.
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Read the issue at {issue_address}.\n",
     );
 
     // `requirements` has its default text (#72), and this repository has no pattern for the address.
     let run = wb(
         &folder.path,
-        &["prompt", "build", "--plan", "12", "--branch", "plan-12"],
+        &["prompt", "coder", "--plan", "12", "--branch", "plan-12"],
         "",
     );
 
@@ -408,11 +408,11 @@ fn test_WB_PROMPT_14_an_issue_and_a_branch_alone_are_refused_for_a_placeholder_t
     // No role's text names an address since #153: the project's own text of the build does here.
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Read the issue at {issue_address}.\n",
     );
 
-    let run = wb(&folder.path, &["prompt", "build", "1", "--branch", "b"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "1", "--branch", "b"], "");
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
@@ -428,7 +428,7 @@ fn test_WB_PROMPT_6_a_role_the_revision_does_not_have_is_refused_with_the_roles_
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
     let err = text(&run.stderr);
-    for role in ["build", "fix", "review", "tester"] {
+    for role in ["coder", "fixer", "reviewer", "tester"] {
         assert!(err.contains(role), "{}: {}", role, err);
     }
     assert!(err.contains("captain"), "{}", err);
@@ -439,9 +439,9 @@ fn test_WB_PROMPT_15_an_option_that_is_no_placeholder_ends_with_2_and_the_usage(
     let folder = set_up();
 
     for args in [
-        vec!["prompt", "build", "--colour", "x"],
-        vec!["prompt", "build", "--colour=x"],
-        vec!["prompt", "build", "-t"],
+        vec!["prompt", "coder", "--colour", "x"],
+        vec!["prompt", "coder", "--colour=x"],
+        vec!["prompt", "coder", "-t"],
     ] {
         let run = wb(&folder.path, &args, "");
 
@@ -469,10 +469,10 @@ fn test_WB_PROMPT_15_a_missing_role_a_third_word_and_a_repeated_option_end_with_
     for args in [
         vec!["prompt"],
         vec!["prompt", "--plan", "1"],
-        vec!["prompt", "build", "1", "2"],
-        vec!["prompt", "build", "--plan", "1", "--plan", "2"],
-        vec!["prompt", "build", "--plan"],
-        vec!["prompt", "build", "--parts=yes"],
+        vec!["prompt", "coder", "1", "2"],
+        vec!["prompt", "coder", "--plan", "1", "--plan", "2"],
+        vec!["prompt", "coder", "--plan"],
+        vec!["prompt", "coder", "--parts=yes"],
     ] {
         let run = wb(&folder.path, &args, "");
 
@@ -498,10 +498,10 @@ fn test_WB_PROMPT_15_an_empty_value_is_refused_by_name_and_ends_with_2() {
     let folder = set_up();
 
     for (args, name) in [
-        (vec!["prompt", "build", "--plan=", "--requirements", "R"], "--plan"),
-        (vec!["prompt", "build", "--plan", "", "--requirements", "R"], "--plan"),
+        (vec!["prompt", "coder", "--plan=", "--requirements", "R"], "--plan"),
+        (vec!["prompt", "coder", "--plan", "", "--requirements", "R"], "--plan"),
         (
-            vec!["prompt", "build", "--plan", "1", "--requirements", ""],
+            vec!["prompt", "coder", "--plan", "1", "--requirements", ""],
             "--requirements",
         ),
     ] {
@@ -534,11 +534,11 @@ fn test_WB_PROMPT_11_parts_prints_one_line_per_part_and_sha256sum_passes_at_the_
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Builders: run make test.\n",
     );
 
-    let mut args = vec!["prompt", "build", "--parts"];
+    let mut args = vec!["prompt", "coder", "--parts"];
     args.extend(ALL);
     let run = wb(&folder.path, &args, "");
 
@@ -548,10 +548,10 @@ fn test_WB_PROMPT_11_parts_prints_one_line_per_part_and_sha256sum_passes_at_the_
     assert_eq!(
         paths,
         [
-            ".watchbill/revision/roles/build.md",
+            ".watchbill/revision/roles/coder.md",
             ".watchbill/plans/T-1.yml",
             ".watchbill/project/all.md",
-            ".watchbill/project/build.md"
+            ".watchbill/project/coder.md"
         ]
     );
     assert!(!out.contains("Everyone"), "{}", out);
@@ -589,18 +589,18 @@ fn test_WB_PROMPT_16_a_value_that_starts_with_a_dash_or_holds_a_line_break_arriv
 
     for (args, issue, requirements) in [
         (
-            vec!["prompt", "build", "--plan", "-x", "--requirements", "R"],
+            vec!["prompt", "coder", "--plan", "-x", "--requirements", "R"],
             "-x",
             "R",
         ),
-        (vec!["prompt", "build", "--plan=-x", "--requirements=-y"], "-x", "-y"),
+        (vec!["prompt", "coder", "--plan=-x", "--requirements=-y"], "-x", "-y"),
         (
-            vec!["prompt", "build", "--plan", "1", "--requirements", "a\nb\n\nc"],
+            vec!["prompt", "coder", "--plan", "1", "--requirements", "a\nb\n\nc"],
             "1",
             "a\nb\n\nc",
         ),
         (
-            vec!["prompt", "build", "--plan", "1", "--requirements", "{round}{plan}"],
+            vec!["prompt", "coder", "--plan", "1", "--requirements", "{round}{plan}"],
             "1",
             "{round}{plan}",
         ),
@@ -610,7 +610,7 @@ fn test_WB_PROMPT_16_a_value_that_starts_with_a_dash_or_holds_a_line_break_arriv
         assert_eq!(code(&run), Some(0), "{:?}: {}", args, text(&run.stderr));
         assert_eq!(
             text(&run.stdout),
-            filled_where("build", &[("plan", issue), ("requirements", requirements)]),
+            filled_where("coder", &[("plan", issue), ("requirements", requirements)]),
             "{:?}",
             args
         );
@@ -618,11 +618,11 @@ fn test_WB_PROMPT_16_a_value_that_starts_with_a_dash_or_holds_a_line_break_arriv
     // A value that is no name of an issue has no file. From #97 no role was handed out for it; since #116
     // an issue with no file is handed out, and the value arrives as it was given, with no part of a file.
     for issue in ["--", "{change}", "one\ntwo"] {
-        let args = with_where(&["prompt", "build", "--plan", issue, "--requirements", "R"]);
+        let args = with_where(&["prompt", "coder", "--plan", issue, "--requirements", "R"]);
         let run = wb(&folder.path, &args, "");
 
         assert_eq!(code(&run), Some(0), "{:?}: {}", args, text(&run.stderr));
-        let whole = filled_where("build", &[("plan", issue), ("requirements", "R")]);
+        let whole = filled_where("coder", &[("plan", issue), ("requirements", "R")]);
         let expected = whole.strip_suffix(&format!("\n{}", BARE_PART)).unwrap();
         assert_eq!(text(&run.stdout), expected, "{:?}", args);
     }
@@ -636,15 +636,15 @@ fn test_WB_PROMPT_17_a_run_changes_nothing_under_the_repository() {
 
     for (args, status) in [
         (
-            with_where(&["prompt", "build", "--plan", "1", "--requirements", "R"]),
+            with_where(&["prompt", "coder", "--plan", "1", "--requirements", "R"]),
             0,
         ),
         (
-            with_where(&["prompt", "build", "--parts", "--plan", "1", "--requirements", "R"]),
+            with_where(&["prompt", "coder", "--parts", "--plan", "1", "--requirements", "R"]),
             0,
         ),
         // The build with no plan is used wrongly since #116.
-        (vec!["prompt", "build"], 2),
+        (vec!["prompt", "coder"], 2),
         (vec!["prompt", "nobody"], 1),
     ] {
         let run = wb(&folder.path, &args, "");
@@ -680,7 +680,7 @@ fn test_WB_PROMPT_18_an_option_of_where_the_work_is_is_taken_and_filled_in() {
     // No role's text names an address since #153: the project's own text of the review does here.
     put_committed(
         &folder.path,
-        ".watchbill/project/review.md",
+        ".watchbill/project/reviewer.md",
         "The issue is at {issue_address}, the change at {change_address}.\n",
     );
 
@@ -688,7 +688,7 @@ fn test_WB_PROMPT_18_an_option_of_where_the_work_is_is_taken_and_filled_in() {
         // Every option of ALL, with a value of its own for the one under test.
         let option = format!("--{}", name);
         let value = format!("the value of {}", name);
-        let mut args = vec!["prompt", "review"];
+        let mut args = vec!["prompt", "reviewer"];
         for pair in ALL.chunks(2) {
             args.push(pair[0]);
             args.push(if pair[0] == option { value.as_str() } else { pair[1] });
@@ -709,7 +709,7 @@ const STAMP_NAMES: [&str; 14] = [
     "time", "view",
 ];
 
-const ROLES: [&str; 4] = ["build", "fix", "review", "tester"];
+const ROLES: [&str; 4] = ["coder", "fixer", "reviewer", "tester"];
 
 /// Seconds since 1970 of a time in the form `2026-11-17T18:04:05Z`, or `None` when it has another form.
 fn seconds_of(time: &str) -> Option<u64> {
@@ -776,7 +776,7 @@ fn test_WB_PROMPT_19_a_stamp_is_the_thirteen_lines_in_order_and_the_parts_for_ea
         let out = text(&run.stdout);
         let mut found = fields(&out);
         // The line `level:` follows `view:` for a role that runs in a view (#209); the lines after it are as before.
-        let has_level = ["tester", "build", "review", "fix"].contains(&role);
+        let has_level = ["tester", "coder", "reviewer", "fixer"].contains(&role);
         assert_eq!(
             found.iter().any(|(name, _)| name == "level"),
             has_level,
@@ -839,7 +839,7 @@ fn test_WB_PROMPT_19_version_and_revision_are_those_of_the_pinned_revision() {
         .unwrap()
         .to_string();
 
-    let run = stamp_of(&folder.path, "build", &ALL);
+    let run = stamp_of(&folder.path, "coder", &ALL);
 
     let found = fields(&text(&run.stdout));
     assert_eq!(value(&found, "version"), env!("CARGO_PKG_VERSION"));
@@ -851,7 +851,7 @@ fn test_WB_PROMPT_19_time_is_utc_in_its_form_and_between_before_and_after_the_ru
     let folder = set_up();
 
     let before = now();
-    let run = stamp_of(&folder.path, "build", &ALL);
+    let run = stamp_of(&folder.path, "coder", &ALL);
     let after = now();
 
     let found = fields(&text(&run.stdout));
@@ -871,7 +871,7 @@ fn test_WB_PROMPT_19_a_stamped_value_that_got_no_option_is_written_empty_with_no
     let folder = set_up();
 
     // The build prompt uses {plan}, {requirements} and the places of the work; nothing else is given.
-    let mut args = vec!["prompt", "build", "--stamp"];
+    let mut args = vec!["prompt", "coder", "--stamp"];
     args.extend(with_where(&["--plan", "12", "--requirements", "R"]));
     let run = wb(&folder.path, &args, "");
 
@@ -894,12 +894,12 @@ fn test_WB_PROMPT_14_a_stamp_is_refused_for_a_placeholder_the_prompt_uses_with_n
     // No role's text names an address since #153: the project's own text of the build does here.
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Read the issue at {issue_address}.\n",
     );
 
     // Since #116 the build with no plan is used wrongly, so the issue is given and the address is not.
-    let run = stamp_of(&folder.path, "build", &["1", "--branch", "b"]);
+    let run = stamp_of(&folder.path, "coder", &["1", "--branch", "b"]);
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
@@ -930,12 +930,16 @@ fn test_WB_PROMPT_20_model_and_effort_are_those_of_the_table_read_through_the_lo
 fn test_WB_PROMPT_21_the_part_lines_are_the_lines_of_parts_in_order() {
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
-    put_committed(&folder.path, ".watchbill/project/review.md", "Reviewers: read twice.\n");
-    let mut args = vec!["prompt", "review", "--parts"];
+    put_committed(
+        &folder.path,
+        ".watchbill/project/reviewer.md",
+        "Reviewers: read twice.\n",
+    );
+    let mut args = vec!["prompt", "reviewer", "--parts"];
     args.extend(ALL);
     let parts = text(&wb(&folder.path, &args, "").stdout);
 
-    let run = stamp_of(&folder.path, "review", &ALL);
+    let run = stamp_of(&folder.path, "reviewer", &ALL);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
@@ -980,7 +984,7 @@ fn test_WB_PROMPT_22_a_stamped_value_with_a_line_break_is_refused_by_name_with_2
             "\u{a0}a",
             "a\u{3000}",
         ] {
-            let mut args = vec!["prompt", "build", "--stamp"];
+            let mut args = vec!["prompt", "coder", "--stamp"];
             for pair in ALL.chunks(2) {
                 args.push(pair[0]);
                 args.push(if pair[0] == format!("--{}", name) { bad } else { pair[1] });
@@ -1009,7 +1013,7 @@ fn test_WB_PROMPT_22_a_stamped_value_with_a_line_break_is_refused_by_name_with_2
 #[test]
 fn test_WB_PROMPT_22_a_value_the_stamp_does_not_print_may_still_hold_a_line_break() {
     let folder = set_up();
-    let mut args = vec!["prompt", "build", "--stamp"];
+    let mut args = vec!["prompt", "coder", "--stamp"];
     args.extend(with_where(&["--plan", "1", "--requirements", "a\nb"]));
 
     let run = wb(&folder.path, &args, "");
@@ -1023,7 +1027,7 @@ fn test_WB_PROMPT_23_stamp_with_parts_ends_with_2_and_prints_nothing() {
     let folder = set_up();
 
     for first in [["--stamp", "--parts"], ["--parts", "--stamp"]] {
-        let mut args = vec!["prompt", "build"];
+        let mut args = vec!["prompt", "coder"];
         args.extend(first);
         args.extend(ALL);
 
@@ -1040,23 +1044,23 @@ fn test_WB_PROMPT_23_stamp_with_parts_ends_with_2_and_prints_nothing() {
 #[test]
 fn test_WB_PROMPT_24_one_changed_byte_of_a_prompt_ends_with_1_prints_nothing_and_names_the_file() {
     let folder = set_up();
-    let path = folder.path.join(".watchbill/revision/roles/build.md");
+    let path = folder.path.join(".watchbill/revision/roles/coder.md");
     let mut bytes = fs::read(&path).unwrap();
     bytes.push(b'x');
     fs::write(&path, bytes).unwrap();
 
-    let run = stamp_of(&folder.path, "build", &ALL);
+    let run = stamp_of(&folder.path, "coder", &ALL);
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
-    assert!(text(&run.stderr).contains("roles/build.md"), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("roles/coder.md"), "{}", text(&run.stderr));
 }
 
 #[test]
 fn test_WB_PROMPT_24_a_repository_that_is_not_set_up_ends_with_2_and_prints_nothing() {
     let folder = repository(None);
 
-    let run = stamp_of(&folder.path, "build", &ALL);
+    let run = stamp_of(&folder.path, "coder", &ALL);
 
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
@@ -1069,7 +1073,7 @@ fn test_WB_PROMPT_17_a_stamp_changes_nothing_under_the_repository() {
     let folder = set_up();
     let before = snapshot(&folder.path);
 
-    let run = stamp_of(&folder.path, "build", &ALL);
+    let run = stamp_of(&folder.path, "coder", &ALL);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_same_snapshot(&before, &snapshot(&folder.path), "a stamp");
@@ -1085,7 +1089,7 @@ fn test_WB_PROMPT_19_the_usage_names_stamp() {
 #[test]
 fn test_WB_PROMPT_19_a_value_the_prompt_does_not_use_is_written_empty_but_the_round() {
     let folder = set_up();
-    let mut args = vec!["prompt", "build", "--stamp", "--change", "5", "--round", "2"];
+    let mut args = vec!["prompt", "coder", "--stamp", "--change", "5", "--round", "2"];
     args.extend(with_where(&["--plan", "1", "--requirements", "R"]));
 
     let run = wb(&folder.path, &args, "");
@@ -1099,7 +1103,7 @@ fn test_WB_PROMPT_19_a_value_the_prompt_does_not_use_is_written_empty_but_the_ro
 #[test]
 fn test_WB_PROMPT_81_with_no_round_given_or_worked_out_the_round_line_is_empty() {
     let folder = set_up();
-    let mut args = vec!["prompt", "build", "--stamp"];
+    let mut args = vec!["prompt", "coder", "--stamp"];
     args.extend(with_where(&["--plan", "1", "--requirements", "R"]));
 
     let run = wb(&folder.path, &args, "");
@@ -1117,7 +1121,7 @@ fn test_WB_PROMPT_22_a_stamped_value_may_hold_white_space_inside() {
     let folder = set_up();
     let mut args = vec![
         "prompt",
-        "build",
+        "coder",
         "--stamp",
         "--requirements",
         "R",
@@ -1141,7 +1145,7 @@ fn test_WB_PROMPT_23_stamp_or_parts_given_twice_ends_with_2_and_prints_nothing()
     let folder = set_up();
 
     for flag in ["--stamp", "--parts"] {
-        let mut args = vec!["prompt", "build", flag, flag];
+        let mut args = vec!["prompt", "coder", flag, flag];
         args.extend(ALL);
 
         let run = wb(&folder.path, &args, "");
@@ -1200,7 +1204,7 @@ const CHANGE_ADDRESS: &str =
     "gh pr view 168 --repo example/brake-controller; gh pr view 168 --repo example/brake-controller --comments";
 const REQUIREMENTS: &str = "none: the plan's file holds no requirement";
 
-/// The values of `wb prompt review 54 --change 168 --round 1` with one local branch `plan-54-serve`.
+/// The values of `wb prompt reviewer 54 --change 168 --round 1` with one local branch `plan-54-serve`.
 fn derived(folder: &Path) -> Vec<(&'static str, String)> {
     vec![
         ("plan", "54".to_string()),
@@ -1245,12 +1249,12 @@ fn test_WB_PROMPT_31_the_issue_word_may_stand_after_an_option() {
 
     let run = wb(
         &folder.path,
-        &["prompt", "review", "--change", "168", "54", "--round", "1"],
+        &["prompt", "reviewer", "--change", "168", "54", "--round", "1"],
         "",
     );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(text(&run.stdout), filled_with("review", &derived(&folder.path)));
+    assert_eq!(text(&run.stdout), filled_with("reviewer", &derived(&folder.path)));
 }
 
 #[test]
@@ -1260,12 +1264,12 @@ fn test_WB_PROMPT_31_the_option_issue_still_works_and_is_the_same_as_the_word() 
 
     let by_word = wb(
         &folder.path,
-        &["prompt", "review", "54", "--change", "168", "--round", "1"],
+        &["prompt", "reviewer", "54", "--change", "168", "--round", "1"],
         "",
     );
     let by_option = wb(
         &folder.path,
-        &["prompt", "review", "--plan", "54", "--change", "168", "--round", "1"],
+        &["prompt", "reviewer", "--plan", "54", "--change", "168", "--round", "1"],
         "",
     );
 
@@ -1313,12 +1317,12 @@ fn test_WB_PROMPT_32_to_35_review_with_one_local_branch_fills_the_branch_the_add
 
     let run = wb(
         &folder.path,
-        &["prompt", "review", "54", "--change", "168", "--round", "1"],
+        &["prompt", "reviewer", "54", "--change", "168", "--round", "1"],
         "",
     );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(text(&run.stdout), filled_with("review", &derived(&folder.path)));
+    assert_eq!(text(&run.stdout), filled_with("reviewer", &derived(&folder.path)));
 }
 
 #[test]
@@ -1342,7 +1346,7 @@ fn test_WB_PROMPT_49_a_branch_that_is_the_pattern_alone_is_found_and_issue_540_i
     let folder = set_up_github();
     branches(&folder.path, &["plan-54", "plan-540", "plan-5"]);
 
-    let run = wb(&folder.path, &["prompt", "build", "54"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(
@@ -1357,7 +1361,7 @@ fn test_WB_PROMPT_49_two_local_branches_are_refused_with_both_named_and_nothing_
     let folder = set_up_github();
     branches(&folder.path, &["plan-54-a", "plan-54-b"]);
 
-    for role in ["build", "review", "fix"] {
+    for role in ["coder", "reviewer", "fixer"] {
         let run = wb(
             &folder.path,
             &["prompt", role, "54", "--change", "168", "--round", "1"],
@@ -1381,7 +1385,7 @@ fn test_WB_PROMPT_49_no_local_branch_is_refused_the_same_way() {
     let folder = set_up_github();
     branches(&folder.path, &["plan-6-other"]);
 
-    let run = wb(&folder.path, &["prompt", "build", "54"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "54"], "");
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
@@ -1394,7 +1398,7 @@ fn test_WB_PROMPT_25_requirements_with_no_option_are_those_of_the_issues_file() 
     let folder = set_up_github();
     branches(&folder.path, &["plan-54-x"]);
 
-    let run = wb(&folder.path, &["prompt", "build", "54"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(
@@ -1419,7 +1423,7 @@ fn test_WB_PROMPT_36_an_option_given_wins_over_each_derived_value() {
                 *own = value.clone();
             }
         }
-        let mut args = vec!["prompt", "review", "54", "--change", "168", "--round", "1"];
+        let mut args = vec!["prompt", "reviewer", "54", "--change", "168", "--round", "1"];
         if name != "branch" {
             args.extend(["--branch", "plan-54-serve"]);
         }
@@ -1429,7 +1433,7 @@ fn test_WB_PROMPT_36_an_option_given_wins_over_each_derived_value() {
         let run = wb(&folder.path, &args, "");
 
         assert_eq!(code(&run), Some(0), "{}: {}", name, text(&run.stderr));
-        assert_eq!(text(&run.stdout), filled_with("review", &values), "{}", name);
+        assert_eq!(text(&run.stdout), filled_with("reviewer", &values), "{}", name);
     }
 }
 
@@ -1440,13 +1444,13 @@ fn test_WB_PROMPT_36_an_issue_option_in_place_of_the_word_and_a_given_change_are
     // No role's text names an address since #153: the project's own text of the review does here.
     put_committed(
         &folder.path,
-        ".watchbill/project/review.md",
+        ".watchbill/project/reviewer.md",
         "The change is at {change_address}.\n",
     );
 
     let run = wb(
         &folder.path,
-        &["prompt", "review", "--plan", "54", "--change", "9", "--round", "2"],
+        &["prompt", "reviewer", "--plan", "54", "--change", "9", "--round", "2"],
         "",
     );
 
@@ -1532,7 +1536,7 @@ fn test_WB_PROMPT_38_the_stamp_holds_the_derived_values() {
 
     let run = wb(
         &folder.path,
-        &["prompt", "review", "54", "--change", "168", "--round", "1", "--stamp"],
+        &["prompt", "reviewer", "54", "--change", "168", "--round", "1", "--stamp"],
         "",
     );
 
@@ -1620,7 +1624,7 @@ fn test_WB_PROMPT_39_a_change_that_fills_a_pattern_must_be_plain_or_it_is_refuse
         let change = format!("--change={}", bad);
         let run = wb(
             &folder.path,
-            &["prompt", "review", "54", change.as_str(), "--round", "1"],
+            &["prompt", "reviewer", "54", change.as_str(), "--round", "1"],
             "",
         );
 
@@ -1662,7 +1666,7 @@ fn test_WB_PROMPT_17_a_run_that_derives_writes_nothing_under_the_repository() {
 
     let run = wb(
         &folder.path,
-        &["prompt", "review", "54", "--change", "168", "--round", "1"],
+        &["prompt", "reviewer", "54", "--change", "168", "--round", "1"],
         "",
     );
 
@@ -1938,7 +1942,7 @@ fn test_WB_PROMPT_49_the_build_the_review_and_the_fix_take_the_one_branch_as_bef
     let folder = set_up_github();
     branches(&folder.path, &["plan-42-x"]);
 
-    for role in ["build", "review", "fix"] {
+    for role in ["coder", "reviewer", "fixer"] {
         let run = wb(
             &folder.path,
             &["prompt", role, "42", "--change", "7", "--round", "1"],
@@ -1959,7 +1963,7 @@ fn test_WB_PROMPT_49_the_build_the_review_and_the_fix_take_the_one_branch_as_bef
 
 /// The words of a review with every placeholder given but the two of classed code.
 fn review_words() -> Vec<&'static str> {
-    ["prompt", "review"].into_iter().chain(ALL).collect()
+    ["prompt", "reviewer"].into_iter().chain(ALL).collect()
 }
 
 /// What the review is printed as, for these values of the two placeholders.
@@ -1971,7 +1975,7 @@ fn review_filled(classed: &str, touched: &str) -> String {
         .copied()
         .chain([("classed", classed.as_str()), ("classed_touched", touched.as_str())])
         .collect();
-    filled("review", &all)
+    filled("reviewer", &all)
 }
 
 /// The review printed holds both values, and is the text of the role with them filled in.
@@ -2114,7 +2118,7 @@ fn test_WB_PROMPT_69_the_two_placeholders_are_on_the_list_and_wb_check_takes_the
     let folder = set_up();
     put(
         &folder.path,
-        ".watchbill/project/review.md",
+        ".watchbill/project/reviewer.md",
         "Classed: {classed}. Touched: {classed_touched}.\n",
     );
 
@@ -2204,7 +2208,7 @@ fn test_WB_PROMPT_70_a_value_of_several_lines_of_another_placeholder_is_put_in_a
     let folder = set_up();
     put_committed(
         &folder.path,
-        ".watchbill/project/review.md",
+        ".watchbill/project/reviewer.md",
         "Where:\n  {issue_address}\n",
     );
     let mut words = review_words();

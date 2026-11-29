@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 
-const ROLES: [&str; 5] = ["planner", "build", "tester", "review", "fix"];
+const ROLES: [&str; 5] = ["planner", "coder", "tester", "reviewer", "fixer"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -169,7 +169,7 @@ fn test_WB_PROMPT_83_each_role_says_the_questions_come_from_the_commits_of_the_r
 
 #[test]
 fn test_WB_PROMPT_82_the_review_and_the_fix_say_a_change_with_no_issue_has_its_stamp_as_a_comment() {
-    for name in ["review", "fix"] {
+    for name in ["reviewer", "fixer"] {
         assert!(
             role(name).contains("or, for a change with no plan, a comment on the change"),
             "{}",

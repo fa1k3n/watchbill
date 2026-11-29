@@ -82,7 +82,7 @@ fn test_WB_TASK_70_a_plan_is_read_from_watchbill_plans_and_accepted_there() {
     );
     let parts = wb(
         &folder.path,
-        &["prompt", "build", "54", "--branch", "plan-54", "--parts"],
+        &["prompt", "coder", "54", "--branch", "plan-54", "--parts"],
         "",
     );
     assert_eq!(code(&parts), Some(0), "{}", both(&parts));
@@ -121,7 +121,7 @@ fn test_WB_TASK_71_a_plan_under_watchbill_issues_is_refused_by_name_with_the_git
         &[".watchbill/issues/54.yml"],
         "The plan of 54 in the old folder",
     );
-    let prompt = wb(&folder.path, &["prompt", "build", "54", "--branch", "plan-54"], "");
+    let prompt = wb(&folder.path, &["prompt", "coder", "54", "--branch", "plan-54"], "");
     assert_eq!(code(&prompt), Some(1), "{}", both(&prompt));
     assert!(text(&prompt.stdout).is_empty(), "{}", text(&prompt.stdout));
     assert!(text(&prompt.stderr).contains(mv), "{}", text(&prompt.stderr));
@@ -134,7 +134,7 @@ fn test_WB_TASK_72_a_stamp_names_its_plan_on_the_line_plan() {
 
     let run = wb(
         &folder.path,
-        &["prompt", "build", "54", "--branch", "plan-54", "--stamp"],
+        &["prompt", "coder", "54", "--branch", "plan-54", "--stamp"],
         "",
     );
 
@@ -153,7 +153,7 @@ fn test_WB_TASK_73_a_stamp_written_with_issue_is_still_read_as_its_plan() {
         head
     );
     let new = format!(
-        "[stamp] build round 1\nplan: 54\njob: none\nbase: {}\ntime: 2026-11-21T10:00:00Z\n",
+        "[stamp] coder round 1\nplan: 54\njob: none\nbase: {}\ntime: 2026-11-21T10:00:00Z\n",
         head
     );
     stamps_on_ref_as_given(&folder.path, "54", &[&old, &new]);
@@ -227,7 +227,7 @@ fn test_WB_CONF_37_the_pattern_branch_with_plan_names_the_branch_of_the_plan() {
     set_branch(&folder.path, "'plan-{plan}'");
     git(&folder.path, &["branch", "plan-54-the-words"]);
 
-    let run = wb(&folder.path, &["prompt", "build", "54", "--stamp"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "54", "--stamp"], "");
 
     assert_eq!(code(&run), Some(0), "{}", both(&run));
     assert!(
@@ -257,7 +257,7 @@ fn test_WB_CONF_39_the_pattern_branch_holding_issue_is_refused_by_name() {
     set_branch(&folder.path, "'issue-{issue}'");
     git(&folder.path, &["branch", "issue-54"]);
 
-    let run = wb(&folder.path, &["prompt", "build", "54"], "");
+    let run = wb(&folder.path, &["prompt", "coder", "54"], "");
 
     assert_eq!(code(&run), Some(1), "{}", both(&run));
     assert!(text(&run.stdout).is_empty(), "{}", text(&run.stdout));

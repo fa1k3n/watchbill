@@ -25,9 +25,9 @@ interface: |
 changes: [src/issue.rs]
 reads:
   tester: []
-  build: []
-  review: []
-  fix: []
+  coder: []
+  reviewer: []
+  fixer: []
 existing_tests_changed: []
 questions: []
 ";
@@ -101,7 +101,7 @@ fn on_the_branch() -> Folder {
 /// A set-up repository where a file of the revision is gone and committed, so that `wb upgrade` has a write to say.
 fn upgradable() -> Folder {
     let folder = set_up();
-    fs::remove_file(folder.path.join(".watchbill/revision/roles/fix.md")).unwrap();
+    fs::remove_file(folder.path.join(".watchbill/revision/roles/fixer.md")).unwrap();
     git(&folder.path, &["add", "--all", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "A file of the revision is gone"]);
     folder
@@ -130,7 +130,7 @@ fn test_WB_CMD_37_upgrade_n_does_what_dry_run_does() {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
-            .contains("add .watchbill/revision/roles/fix.md"),
+            .contains("add .watchbill/revision/roles/fixer.md"),
         "{}",
         out_of(&short)
     );
@@ -139,7 +139,7 @@ fn test_WB_CMD_37_upgrade_n_does_what_dry_run_does() {
         "{}",
         out_of(&short)
     );
-    assert!(!folder.path.join(".watchbill/revision/roles/fix.md").exists());
+    assert!(!folder.path.join(".watchbill/revision/roles/fixer.md").exists());
     assert_eq!(files(&folder.path), before);
 }
 
@@ -156,7 +156,7 @@ fn test_WB_CMD_37_upgrade_n_and_dry_run_together_are_given_twice() {
         assert_eq!(code(&run), Some(2), "{:?}", args);
         assert!(err_of(&run).contains("is given twice"), "{:?}: {}", args, err_of(&run));
     }
-    assert!(!folder.path.join(".watchbill/revision/roles/fix.md").exists());
+    assert!(!folder.path.join(".watchbill/revision/roles/fixer.md").exists());
 }
 
 // ---- WB-CMD-38: wb accept -n and wb plan accept -n ----
@@ -299,14 +299,14 @@ const COMMANDS: [&[&str]; 20] = [
     &["plan", "accept", "54"],
     &["plan", "remove", "54"],
     &["accept", "54"],
-    &["start", "build", "54"],
+    &["start", "coder", "54"],
     &["start", "--list"],
     &["status"],
-    &["view", "54", "build"],
+    &["view", "54", "coder"],
     &["answer", "54"],
-    &["revert", "54", "build"],
+    &["revert", "54", "coder"],
     &["clean"],
-    &["prompt", "build", "54"],
+    &["prompt", "coder", "54"],
     &["revision"],
     &["compare", "a", "b"],
 ];
@@ -420,7 +420,7 @@ fn test_WB_CMD_40_check_q_says_nothing_where_it_holds_and_everything_where_it_do
 
     assert_eq!(code(&holds), Some(0), "{}", out_of(&holds));
     assert_eq!(out_of(&holds), "");
-    fs::write(folder.path.join(".watchbill/revision/roles/fix.md"), "changed\n").unwrap();
+    fs::write(folder.path.join(".watchbill/revision/roles/fixer.md"), "changed\n").unwrap();
     let plain = wb(&folder.path, &["check"], "");
     let quiet = wb(&folder.path, &["check", "-q"], "");
     assert_eq!(code(&quiet), Some(1));
@@ -441,7 +441,7 @@ fn test_WB_CMD_40_upgrade_q_says_each_write_first_and_leaves_out_what_follows() 
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ")
-                .contains("add .watchbill/revision/roles/fix.md"),
+                .contains("add .watchbill/revision/roles/fixer.md"),
         "{}",
         out
     );
@@ -455,7 +455,7 @@ fn test_WB_CMD_40_upgrade_q_says_each_write_first_and_leaves_out_what_follows() 
         "{}",
         out
     );
-    assert!(folder.path.join(".watchbill/revision/roles/fix.md").exists());
+    assert!(folder.path.join(".watchbill/revision/roles/fixer.md").exists());
 }
 
 #[test]
@@ -609,7 +609,7 @@ fn test_WB_CMD_41_where_nothing_only_informs_q_changes_nothing() {
         &["view", "--kept"][..],
         &["start", "--list"][..],
         &["revision"][..],
-        &["prompt", "build", "54", "--parts"][..],
+        &["prompt", "coder", "54", "--parts"][..],
     ] {
         let plain = wb(&bench.repo.path, words, "");
         let mut args = words.to_vec();
@@ -843,7 +843,7 @@ fn test_WB_CMD_39_q_before_the_role_or_the_subcommand_is_taken() {
     assert_eq!(code(&before), Some(0), "{}", err_of(&before));
     assert_eq!(out_of(&before), out_of(&after));
     assert!(
-        out_of(&before).lines().any(|line| line == "build"),
+        out_of(&before).lines().any(|line| line == "coder"),
         "{}",
         out_of(&before)
     );
@@ -854,13 +854,13 @@ fn test_WB_CMD_39_q_before_the_role_or_the_subcommand_is_taken() {
     assert_eq!(out_of(&early), out_of(&plain));
 
     // A role given after -q is the role: the start goes on to its own checks, and none of them is about -q.
-    let run = wb(&bench.repo.path, &["start", "-q", "build", "54"], "");
+    let run = wb(&bench.repo.path, &["start", "-q", "coder", "54"], "");
     assert!(
         !err_of(&run).contains("not a role") && !err_of(&run).contains("'-q'"),
         "{}",
         err_of(&run)
     );
-    let twice = wb(&bench.repo.path, &["start", "-q", "build", "54", "-q"], "");
+    let twice = wb(&bench.repo.path, &["start", "-q", "coder", "54", "-q"], "");
     assert_eq!(code(&twice), Some(2));
     assert!(err_of(&twice).contains("'-q' is given twice"), "{}", err_of(&twice));
     let twice = wb(&bench.repo.path, &["plan", "-q", "list", "--quiet"], "");

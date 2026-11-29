@@ -606,7 +606,7 @@ impl Session {
             Some(&self.out.path),
             Some(&net),
             None,
-            "wb start build",
+            "wb start coder",
             &mut std::io::sink(),
         )
         .unwrap();

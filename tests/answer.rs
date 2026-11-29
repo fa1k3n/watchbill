@@ -338,7 +338,7 @@ fn test_WB_ANSWER_5_ctrl_c_posts_nothing() {
 #[test]
 fn test_WB_ANSWER_6_suggested_takes_every_suggestion_and_names_the_questions_with_none() {
     let folder = set_up();
-    let none = "[questions] 175.build q1\nq1: Which file holds the stub?\n<details>\n\nWhy it matters: the tests call it.\n\n1. A file of its own.\n2. The header.\n\nchanges the plan's file: yes\n\n</details>\n";
+    let none = "[questions] 175.coder q1\nq1: Which file holds the stub?\n<details>\n\nWhy it matters: the tests call it.\n\n1. A file of its own.\n2. The header.\n\nchanges the plan's file: yes\n\n</details>\n";
     bodies(&folder.path, "175", &[PLANNER, none, TESTER]);
     let run = answer(&folder.path, &["175", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -351,7 +351,7 @@ fn test_WB_ANSWER_6_suggested_takes_every_suggestion_and_names_the_questions_wit
     );
     let err = text(&run.stderr);
     assert!(
-        err.contains("175.build.q1") && err.contains("no suggested answer"),
+        err.contains("175.coder.q1") && err.contains("no suggested answer"),
         "{}",
         err
     );
@@ -361,13 +361,13 @@ fn test_WB_ANSWER_6_suggested_takes_every_suggestion_and_names_the_questions_wit
 #[test]
 fn test_WB_ANSWER_6_a_suggestion_in_words_is_posted_in_words() {
     let folder = set_up();
-    let words = "[questions] 175.review q1\nq1: What does the message say?\n<details>\n\nWhy it matters: a person reads it.\n\nSuggested: the file is not there, because that is what happened.\n\nchanges the plan's file: no\n\n</details>\n";
+    let words = "[questions] 175.reviewer q1\nq1: What does the message say?\n<details>\n\nWhy it matters: a person reads it.\n\nSuggested: the file is not there, because that is what happened.\n\nchanges the plan's file: no\n\n</details>\n";
     bodies(&folder.path, "175", &[words]);
     let run = answer(&folder.path, &["175", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "175"),
-        ["[answers] 175.review q1\nq1: the file is not there\n"]
+        ["[answers] 175.reviewer q1\nq1: the file is not there\n"]
     );
 }
 
@@ -440,11 +440,11 @@ fn test_WB_ANSWER_8_an_answer_that_does_not_change_the_file_says_nothing_of_it()
 #[test]
 fn test_WB_ANSWER_13_the_questions_of_a_change_are_answered_on_the_change() {
     let folder = set_up();
-    let review = "[questions] 9.review q1\nq1: Is the message right?\n<details>\n\n1. Yes.\n2. No.\n\nSuggested: 1, because it says what happened.\n\nchanges the plan's file: no\n\n</details>\n";
+    let review = "[questions] 9.reviewer q1\nq1: Is the message right?\n<details>\n\n1. Yes.\n2. No.\n\nSuggested: 1, because it says what happened.\n\nchanges the plan's file: no\n\n</details>\n";
     bodies(&folder.path, "change-9", &[review]);
     let run = answer(&folder.path, &["--change", "9"], "2\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "change-9"), ["[answers] 9.review q1\nq1: 2\n"]);
+    assert_eq!(posted(&folder.path, "change-9"), ["[answers] 9.reviewer q1\nq1: 2\n"]);
     assert!(text(&run.stderr).contains("change_comment"), "{}", text(&run.stderr));
 }
 
@@ -863,7 +863,7 @@ fn test_WB_ANSWER_38_a_question_named_twice_ends_with_2_and_posts_nothing() {
 // ---- WB-ANSWER-39 to 42: the role that acts on an answer (#226) ----
 
 /// Two questions of the build, whose choices name the role that acts on each.
-const ROLED: &str = "[questions] 54.build q3 q4
+const ROLED: &str = "[questions] 54.coder q3 q4
 q3: A test of the tester's is broader than its requirement. What is changed?
 <details>
 
@@ -881,7 +881,7 @@ q4: Which message does the refusal say?
 
 Why it matters: a person reads it.
 
-1. (build) The file is not there.
+1. (coder) The file is not there.
 2. The file cannot be read.
 
 Suggested: 1, because it says what happened.
@@ -898,19 +898,19 @@ fn roled() -> Folder {
 #[test]
 fn test_WB_ANSWER_39_the_role_of_the_choice_is_written_after_the_question_in_the_first_line() {
     let folder = roled();
-    let run = answer(&folder.path, &["54", "build.q3", "1"], "");
+    let run = answer(&folder.path, &["54", "coder.q3", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>tester\nq3: 1\n"]);
+    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.coder q3>tester\nq3: 1\n"]);
 }
 
 #[test]
 fn test_WB_ANSWER_39_several_pairs_give_each_its_role_in_one_line() {
     let folder = roled();
-    let run = answer(&folder.path, &["54", "build.q3", "2", "build.q4", "1"], "");
+    let run = answer(&folder.path, &["54", "coder.q3", "2", "coder.q4", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>person q4>build\nq3: 2\nq4: 1\n"]
+        ["[answers] 54.coder q3>person q4>coder\nq3: 2\nq4: 1\n"]
     );
 }
 
@@ -921,7 +921,7 @@ fn test_WB_ANSWER_39_the_questions_one_by_one_take_the_role_of_the_choice_withou
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]
+        ["[answers] 54.coder q3>tester q4>coder\nq3: 1\nq4: 1\n"]
     );
     assert!(!text(&run.stdout).contains("which role acts"), "{}", text(&run.stdout));
 }
@@ -933,7 +933,7 @@ fn test_WB_ANSWER_39_suggested_takes_the_role_of_the_suggested_choice() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]
+        ["[answers] 54.coder q3>tester q4>coder\nq3: 1\nq4: 1\n"]
     );
 }
 
@@ -949,7 +949,7 @@ fn test_WB_ANSWER_40_an_answer_in_words_asks_which_role_acts_and_enter_takes_the
     assert!(text(&run.stdout).contains("which role acts"), "{}", text(&run.stdout));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>build q4>build\nq3: Narrow it, but only for the first command\nq4: 1\n"]
+        ["[answers] 54.coder q3>coder q4>coder\nq3: Narrow it, but only for the first command\nq4: 1\n"]
     );
 }
 
@@ -965,36 +965,36 @@ fn test_WB_ANSWER_40_the_role_that_is_typed_is_taken_and_a_word_that_is_no_role_
     );
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>tester q4>build\nq3: In words\nq4: 1\n"]
+        ["[answers] 54.coder q3>tester q4>coder\nq3: In words\nq4: 1\n"]
     );
 }
 
 #[test]
 fn test_WB_ANSWER_40_a_choice_with_no_role_asks_which_role_acts() {
     let folder = roled();
-    let run = answer(&folder.path, &["54"], "1\n2\nreview\n");
+    let run = answer(&folder.path, &["54"], "1\n2\nreviewer\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>tester q4>review\nq3: 1\nq4: 2\n"]
+        ["[answers] 54.coder q3>tester q4>reviewer\nq3: 1\nq4: 2\n"]
     );
 }
 
 #[test]
 fn test_WB_ANSWER_40_a_pair_in_words_or_with_a_choice_of_no_role_takes_the_asking_role() {
     let folder = roled();
-    let run = answer(&folder.path, &["54", "build.q3", "words of mine", "build.q4", "2"], "");
+    let run = answer(&folder.path, &["54", "coder.q3", "words of mine", "coder.q4", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>build q4>build\nq3: words of mine\nq4: 2\n"]
+        ["[answers] 54.coder q3>coder q4>coder\nq3: words of mine\nq4: 2\n"]
     );
 }
 
 #[test]
 fn test_WB_ANSWER_41_a_person_answer_says_the_file_is_to_be_changed_and_accepted_again() {
     let folder = roled();
-    let run = answer(&folder.path, &["54", "build.q3", "2"], "");
+    let run = answer(&folder.path, &["54", "coder.q3", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
     let said = err.find("changes the plan's file").unwrap_or_else(|| panic!("{}", err));
@@ -1005,7 +1005,7 @@ fn test_WB_ANSWER_41_a_person_answer_says_the_file_is_to_be_changed_and_accepted
 #[test]
 fn test_WB_ANSWER_41_an_answer_to_another_role_says_nothing_of_the_file() {
     let folder = roled();
-    let run = answer(&folder.path, &["54", "build.q3", "1"], "");
+    let run = answer(&folder.path, &["54", "coder.q3", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(!text(&run.stderr).contains("wb accept"), "{}", text(&run.stderr));
     assert!(
@@ -1020,7 +1020,7 @@ fn test_WB_ANSWER_41_a_line_on_the_file_in_the_question_is_not_read_where_the_ch
     let folder = set_up();
     let line = ROLED.replace("</details>\n\nq4", "changes the plan's file: yes\n\n</details>\n\nq4");
     bodies(&folder.path, "54", &[&line]);
-    let run = answer(&folder.path, &["54", "build.q3", "1"], "");
+    let run = answer(&folder.path, &["54", "coder.q3", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(!text(&run.stderr).contains("wb accept"), "{}", text(&run.stderr));
 }
@@ -1038,11 +1038,11 @@ fn test_WB_ANSWER_42_a_question_of_0_10_0_is_answered_with_no_role_and_none_aske
 #[test]
 fn test_WB_ANSWER_44_an_answer_that_names_a_role_closes_its_question() {
     let folder = set_up();
-    let tester = ROLED.replace("54.build", "54.tester");
+    let tester = ROLED.replace("54.coder", "54.tester");
     bodies(
         &folder.path,
         "54",
-        &[&tester, "[answers] 54.tester q3>tester q4>build\nq3: 1\nq4: 1\n"],
+        &[&tester, "[answers] 54.tester q3>tester q4>coder\nq3: 1\nq4: 1\n"],
     );
     let run = answer(&folder.path, &["54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -1053,22 +1053,22 @@ fn test_WB_ANSWER_44_an_answer_that_names_a_role_closes_its_question() {
 #[test]
 fn test_WB_ANSWER_45_a_word_in_brackets_that_is_no_role_is_a_choice_with_no_role() {
     let folder = set_up();
-    let other = ROLED.replace("1. (build) The file", "1. (optional) The file");
+    let other = ROLED.replace("1. (coder) The file", "1. (optional) The file");
     bodies(&folder.path, "54", &[&other]);
     // A pair takes the asking role for it.
-    let run = answer(&folder.path, &["54", "build.q3", "1", "build.q4", "1"], "");
+    let run = answer(&folder.path, &["54", "coder.q3", "1", "coder.q4", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]
+        ["[answers] 54.coder q3>tester q4>coder\nq3: 1\nq4: 1\n"]
     );
     // One by one, the person is asked.
     let folder = set_up();
     bodies(&folder.path, "54", &[&other]);
-    let run = answer(&folder.path, &["54"], "1\n1\nreview\n");
+    let run = answer(&folder.path, &["54"], "1\n1\nreviewer\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "54"),
-        ["[answers] 54.build q3>tester q4>review\nq3: 1\nq4: 1\n"]
+        ["[answers] 54.coder q3>tester q4>reviewer\nq3: 1\nq4: 1\n"]
     );
 }

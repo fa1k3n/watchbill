@@ -152,9 +152,9 @@ interface: |
 changes: []
 reads:
   tester: []
-  build: []
-  review: []
-  fix: []
+  coder: []
+  reviewer: []
+  fixer: []
 existing_tests_changed: []
 questions: []
 ";
@@ -418,7 +418,7 @@ pub fn stand_in(source: &str, program: &Path, args: &[&str]) -> std::process::Ch
 /// with the tree of the commit before (empty for the first), signed with the key git signs with: a stamp or a marker as
 /// `wb start` and `wb revert` write one (#236). Since #323 an unsigned one counts for nothing, so the repository signs
 /// with Ada's key of the test, and has her line in `.watchbill/signers` where it has no list (`signing`). A message is a
-/// first line such as `[stamp] review round 1` and any lines after it. The ref is moved with no check of what it was.
+/// first line such as `[stamp] reviewer round 1` and any lines after it. The ref is moved with no check of what it was.
 pub fn stamps_on_ref(folder: &Path, issue: &str, messages: &[&str]) {
     signing(folder);
     commits_on_ref(folder, issue, messages, true, false);

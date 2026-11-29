@@ -23,9 +23,9 @@ interface: |
 changes: [<the paths the change may change>]
 reads:
   tester: [<paths>]
-  build: [<paths>]
-  review: [<paths>]
-  fix: [<paths>]
+  coder: [<paths>]
+  reviewer: [<paths>]
+  fixer: [<paths>]
 existing_tests_changed: [<the name of an existing test the issue changes>: <the reason>]
 questions:
   - |
@@ -47,7 +47,7 @@ questions:
 - A question is written so that a person can answer it without opening the code. In plain words, it holds what is unclear, why it matters, the choices, each with the role that acts on it, a suggested answer, and nothing else:
   - What is unclear: one sentence, in the issue's own words where it has them.
   - Why it matters: what the change does differently by the answer, in one or two sentences, without the code's names unless the person needs them to answer.
-  - The choices, numbered from 1, where there are any. Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.` The words are the roles of the revision (`planner`, `tester`, `build`, `review`, `fix`) and `person` for a person's own step. Each is `(planner)`, as a second planner folds every answer into the plan's file; `(person)` only for a step no role may do.
+  - The choices, numbered from 1, where there are any. Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.` The words are the roles of the revision (`planner`, `tester`, `coder`, `reviewer`, `fixer`) and `person` for a person's own step. Each is `(planner)`, as a second planner folds every answer into the plan's file; `(person)` only for a step no role may do.
   - A suggested answer, marked as a suggestion, with its reason in one sentence: `Suggested: 1, because …`. It names its choice by number. You never act on it before a person answers.
   - Nothing else: no recap of the issue, and no list of what you read.
 - Each question is one line, its name and what is unclear. The rest is folded under `<details>`, which the tracker shows closed. The comment is in this form:
@@ -87,7 +87,7 @@ q2: <what is unclear>
 - `interface`: the names, types and signatures the tests will call, as they are in the code, or as the issue says they will be.
 - `changes`: the paths the change may change, and no more. A path in `changes` that is a folder not yet in the repository ends with `/`; a file never does.
 - `reads`: for each role, what it may read beside the paths of `changes`, as narrow as the work allows. A role gets a file it needs for its work, and no file it does not. The tester gets the interface and not the body.
-- Your lists must pass the check of `needs`. Where the settings of Watchbill in `.watchbill/` have the line `needs`, it is the project's command that prints, one to a line, the paths a file needs to build: every header, direct or through another header, and the helpers of the tests. `wb accept` runs it for each path of `changes` and of the tester's and the build's `reads`, and refuses the plan's file when it prints a path that is in neither that role's `reads` nor `changes`. Run the command yourself, for each of those paths, before you commit the plan's file, and add what it prints to the lists. A function the code hides and the tests need is a stub, in a file of its own, and that file goes in the tester's and the build's `reads`.
+- Your lists must pass the check of `needs`. Where the settings of Watchbill in `.watchbill/` have the line `needs`, it is the project's command that prints, one to a line, the paths a file needs to build: every header, direct or through another header, and the helpers of the tests. `wb accept` runs it for each path of `changes` and of the tester's and the coder's `reads`, and refuses the plan's file when it prints a path that is in neither that role's `reads` nor `changes`. Run the command yourself, for each of those paths, before you commit the plan's file, and add what it prints to the lists. A function the code hides and the tests need is a stub, in a file of its own, and that file goes in the tester's and the coder's `reads`.
 - No path of `changes` is a file of the build. `wb accept` refuses a path that is a path of `build_files` in those settings, lies under one, or is a folder that holds one. Where the issue needs the build changed, that is a question.
 - Read the settings of the project's checks, so that what a check needs, such as a built page or a generated file, is in the plan's file: under `changes` where the change makes it, and under `reads` where a role reads it.
 - `existing_tests_changed`: the existing tests the issue says the change changes, each by name, and the reason the issue gives. None that the issue does not name.

@@ -1,4 +1,4 @@
-//! The view (#126): a session of the tester, the build, the review or the fix of an issue with an accepted file
+//! The view (#126): a session of the tester, the coder, the reviewer or the fixer of an issue with an accepted file
 //! sees only the paths its plan's file lists for it, and the program keeps that limit, not the prompt.
 //!
 //! - **The view** is a new git repository, made by `wb` from the trusted side: the paths of `changes` and of the
@@ -1063,7 +1063,7 @@ pub fn arguments(plan: &Plan) -> Vec<OsString> {
 /// tree, so that nothing in it is ever a commit.
 pub const OUT_FOLDER: &str = "/run/watchbill";
 
-/// The file the build writes the change's description to, `{description}` of the prompt (#151).
+/// The file the coder writes the change's description to, `{description}` of the prompt (#151).
 pub const DESCRIPTION: &str = "/run/watchbill/description";
 
 /// The folder of what `wb` brings in for a session (#153), `{brought}` of the prompt: read-only, below `OUT_FOLDER`.
@@ -1072,7 +1072,7 @@ pub const BROUGHT: &str = "/run/watchbill/in";
 /// Where a session writes its questions, `{questions}` of the prompt (#153).
 pub const QUESTIONS: &str = "/run/watchbill/questions";
 
-/// Where the review writes its findings and the fix its answers, `{change_comment}` of the prompt (#153).
+/// Where the reviewer writes its findings and the fixer its answers, `{change_comment}` of the prompt (#153).
 pub const CHANGE_COMMENT: &str = "/run/watchbill/change_comment";
 
 /// Where a session writes what only a person can settle, `{needs_person}` of the prompt (#153).

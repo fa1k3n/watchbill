@@ -10,8 +10,24 @@ use crate::word::is_word;
 use crate::yamlfile::{self, Document, Part, YamlError};
 
 /// The roles of the revision. The officer has rows and no prompt yet. The planner has a prompt
-/// from 0.0.5 (#75).
-pub const ROLES: [&str; 6] = ["planner", "tester", "build", "review", "fix", "officer"];
+/// from 0.0.5 (#75). Every role is named for the one who does it (#406).
+pub const ROLES: [&str; 6] = ["planner", "tester", "coder", "reviewer", "fixer", "officer"];
+/// The names three roles had until 0.13.0 (#406), each beside the name it has now. A record or a plan's file written
+/// under an old name is read as the new one; `wb` writes only the new, and takes no old name on its command line.
+pub const RENAMED: [(&str, &str); 3] = [("build", "coder"), ("review", "reviewer"), ("fix", "fixer")];
+
+/// The name a role has now, for a name a record holds: the new name of an old one (`RENAMED`), else the name as it is.
+pub fn now_named(role: &str) -> &str {
+    RENAMED
+        .iter()
+        .find(|(old, _)| *old == role)
+        .map_or(role, |(_, new)| new)
+}
+
+/// The new name of a role named as it was until 0.13.0, or none for any other word (#406).
+pub fn renamed(role: &str) -> Option<&'static str> {
+    RENAMED.iter().find(|(old, _)| *old == role).map(|(_, new)| *new)
+}
 /// The roles with a prompt and no row for a vendor's runner in the model table: they run on a local
 /// runner, or where a person has cleared another for them (docs/revision.md, point 5).
 pub const LOCAL_ONLY: [&str; 1] = ["planner"];

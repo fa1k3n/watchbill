@@ -14,6 +14,7 @@ pub mod compare;
 pub mod confidentiality;
 pub mod detect;
 pub mod doctor;
+pub mod findings;
 pub mod finished;
 pub mod hooks;
 pub mod init;
@@ -247,11 +248,13 @@ pub const USAGE: &str = "usage:
             wrongly or the repository is not set up. Writes nothing. -q
             (--quiet) is taken and changes nothing: what it prints is what a
             script reads
-  start     start a session of one role, planner, tester, build, review or
-            fix: the role is the word after start. The plan is needed by
-            all but the review and the fix, which may be given --change
-            and no plan. It checks what prompt checks, that a fix
-            follows a review, that no classed code is in its way (classed: of
+  start     start a session of one role, planner, tester, coder, reviewer or
+            fixer: the role is the word after start. The plan is needed by
+            all but the reviewer and the fixer, which may be given --change
+            and no plan. A role named as it was until 0.13.0 (build, review,
+            fix) is used wrongly, and the new name is said. It checks what
+            prompt checks, that the fixer follows the reviewer, that no
+            classed code is in its way (classed: of
             watchbill.yml), that the runner has start in the organisation's
             file, and that standard input and output are a terminal; then
             write the stamp of a plan as a commit on refs/watchbill/<plan>,
@@ -260,8 +263,8 @@ pub const USAGE: &str = "usage:
             it to origin with no force: a push refused as not a
             fast-forward ends with 1 and starts nothing, and with no origin
             the stamp stays local, said. Its copy is posted by
-            issue_comment of watchbill.yml where it is there (a review or a
-            fix of a change with no plan posts the stamp by change_comment),
+            issue_comment of watchbill.yml where it is there (a reviewer or a
+            fixer of a change with no plan posts the stamp by change_comment),
             and the runner's start is run in the root of the checkout. The
             runner is --runner, or the organisation's default. The round is
             worked out from the stamp commits on the plan's ref (from
@@ -276,10 +279,17 @@ pub const USAGE: &str = "usage:
             1 before anything is posted. A checkout on another branch, but
             the default branch before the branch of the stamp is there, stops
             the start with 1 before anything is posted, and --ignore-branch
-            goes on. After the tester, the build or the fix of a plan whose
-            commits all came back, and whose session ended with 0, it pushes
-            the branch to origin with git, never with force, and after a build
-            with no change open it opens one as a draft by draft_change, with
+            goes on. After the fixer, every commit that came back is a fixup
+            of a finding of its round, fixup: <plan>.review.f<n>, every
+            finding has a fixup or a reason, <plan>.review.f<n>: reason:
+            <words>, in its answers, and no fixup changes a test its finding
+            does not name; else the round is refused with 1, nothing is
+            pushed and its answers are not posted. A file of a fixup that its
+            finding does not name is named in its answers. After the tester,
+            the coder or the fixer of a plan whose commits all came back, and
+            whose session ended with 0, it pushes the branch to origin with
+            git, never with force, and after a coder with no change open it
+            opens one as a draft by draft_change, with
             the description the session wrote; without change_of_branch and
             draft_change, or with --no-push, it says the commands and runs
             neither. --take-back, given with the role
@@ -1282,6 +1292,11 @@ fn run_start_word(
             let role = word(value.as_bytes());
             run_start(&role, quiet, parser, folder, machine, out, err)
         }
+        // A role named as it was until 0.13.0 is not taken (#406): the new name is said.
+        Ok(Some(Word::Value(value))) if value.to_str().and_then(rules::renamed).is_some() => {
+            let old = word(value.as_bytes());
+            used(err, "wb start", &renamed_role(&old))
+        }
         Ok(None) => used(err, "wb start", &format!("a role is needed: {}", roles)),
         Ok(Some(found)) => {
             let given = named(found, parser);
@@ -1454,8 +1469,20 @@ fn old_form(args: &[OsString], err: &mut dyn Write) -> i32 {
     2
 }
 
-/// The roles that `wb start` starts a session of (#84, #175).
-const STARTED: [&str; 5] = ["planner", "tester", "build", "review", "fix"];
+/// The roles that `wb start` starts a session of (#84, #175), each named for the one who does it (#406).
+const STARTED: [&str; 5] = ["planner", "tester", "coder", "reviewer", "fixer"];
+
+/// Why a role named as it was until 0.13.0 is used wrongly (#406), with the name it has now.
+fn renamed_role(old: &str) -> String {
+    let new = rules::renamed(old).unwrap_or_default();
+    format!(
+        "'{}' is the role {} since 0.13.0: use {}. The roles: {}",
+        old,
+        new,
+        new,
+        STARTED.join(", ")
+    )
+}
 
 /// Says that a command was used wrongly, then the usage, and gives 2.
 fn used(err: &mut dyn Write, name: &str, why: &str) -> i32 {
@@ -1507,7 +1534,7 @@ impl Words {
         self.print || self.stamp || self.parts || self.show_origin
     }
 
-    /// A review or a fix of a change with no plan (#116).
+    /// A reviewer or a fixer of a change with no plan (#116).
     fn alone(&self) -> bool {
         self.get("plan").is_none() && prompt::ALONE.contains(&self.role.as_str()) && self.get("change").is_some()
     }
@@ -1626,6 +1653,9 @@ fn read_words(
     let Some(role) = role else {
         return Err(used(err, name, "a role is needed"));
     };
+    if rules::renamed(&role).is_some() {
+        return Err(used(err, name, &renamed_role(&role)));
+    }
     if stamp && parts {
         return Err(used(err, name, "'--stamp' and '--parts' are not used together"));
     }
@@ -1655,10 +1685,10 @@ fn read_words(
         }
         values.push(("plan", word));
     }
-    // Only the review and the fix take a change alone, with no plan (#116). The tester and the build
+    // Only the reviewer and the fixer take a change alone, with no plan (#116). The tester and the coder
     // work for a plan, and are used wrongly without one.
     let has_issue = values.iter().any(|(given, _)| *given == "plan");
-    if !has_issue && (role == "tester" || role == "build") {
+    if !has_issue && (role == "tester" || role == "coder") {
         return Err(used(
             err,
             name,
@@ -1832,10 +1862,10 @@ fn hand_out(
     if !worked.said.is_empty() {
         let _ = writeln!(err, "{}: {}", name, worked.said.join(", "));
     }
-    // The change of a review or a fix, once, and from where (#162): shown to the person, never asked of them.
+    // The change of a reviewer or a fixer, once, and from where (#162): shown to the person, never asked of them.
     // It is from the branch where `--change` was not given and the change was worked out. `wb prompt` says it
     // only for a change worked out, as before: a change given to it is not repeated.
-    if (role == "review" || role == "fix") && (starting || words.get("change").is_none()) {
+    if (role == "reviewer" || role == "fixer") && (starting || words.get("change").is_none()) {
         if let Some(change) = value_of(&values, "change") {
             let from = match (words.get("change"), value_of(&values, "branch")) {
                 (Some(_), _) => "given".to_string(),
@@ -1870,7 +1900,7 @@ fn hand_out(
             return Err(refusal::limit(err, name, why));
         }
     }
-    // The text of a review or a fix of a change with no plan says what to do where the issue is `none`
+    // The text of a reviewer or a fixer of a change with no plan says what to do where the issue is `none`
     // (#116). Only the text has it: the stamp is made from `values`, and its `issue:` is empty.
     let mut filled: Vec<(&str, &str)> = values.iter().map(|(given, value)| (*given, value.as_str())).collect();
     if words.alone() {
@@ -2312,7 +2342,7 @@ fn run_start(
             );
         }
     }
-    // The issue, or the change of a review or a fix with no plan, fills the pattern that posts the stamp.
+    // The issue, or the change of a reviewer or a fixer with no plan, fills the pattern that posts the stamp.
     let alone = words.alone();
     let (post, word, on) = match (words.get("plan"), words.get("change")) {
         (Some(issue), _) => ("issue_comment", "issue", issue.to_string()),
@@ -2426,7 +2456,7 @@ fn run_start(
     };
     // 1a. The stamp of an issue is a commit on its job's ref (#236): git must sign it with a key that `.watchbill/signers`
     // of the default branch holds with `start`, and with no list the start is refused (#323). Before anything is written.
-    // A review or a fix of a change with no plan has no job: its stamp is posted on the change, as before.
+    // A reviewer or a fixer of a change with no plan has no job: its stamp is posted on the change, as before.
     let job = words.get("plan").map(str::to_string);
     let signing = match &job {
         None => None,
@@ -2482,8 +2512,8 @@ fn run_start(
             }
         }
     }
-    // 2. The rule table: a fix follows a review. The number of rounds is no rule for a person (#84).
-    if role == "fix" {
+    // 2. The rule table: the fixer follows the reviewer. The number of rounds is no rule for a person (#84).
+    if role == "fixer" {
         let stamps = match (&handed.stamps, &job) {
             (Some(stamps), _) => stamps.clone(),
             // From the plan's ref (#236), where the round was given.
@@ -2501,7 +2531,7 @@ fn run_start(
                     Ok(Some(line)) => line,
                     Ok(None) => {
                         let why = format!(
-                            "a fix follows a review (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see the README)",
+                            "the fixer follows the reviewer (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see the README)",
                             key
                         );
                         return refused(&mut lines, err, "rule", &why);
@@ -2515,7 +2545,7 @@ fn run_start(
                 }
             }
         };
-        if stamps.count("review") == 0 {
+        if stamps.count("reviewer") == 0 {
             return refused(&mut lines, err, "rule", &starter::no_review(&stamps.on, &stamps.key));
         }
     }
@@ -2593,9 +2623,9 @@ fn run_start(
             "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt.",
         );
     }
-    // 6. The CI (#127): a review starts only on a change whose CI is green. The word is kept in the lines of the
-    // start, whatever it is. The review's prompt does not get it, and never the CI's log.
-    if role == "review" {
+    // 6. The CI (#127): a reviewer starts only on a change whose CI is green. The word is kept in the lines of the
+    // start, whatever it is. The reviewer's prompt does not get it, and never the CI's log.
+    if role == "reviewer" {
         let change = value_of(&handed.values, "change");
         let found = starter::ci(root, change);
         lines.open(stamp.as_deref().ok(), err);
@@ -2608,7 +2638,7 @@ fn run_start(
         match found {
             Err(why) => return refused(&mut lines, err, "ci", &why),
             Ok(None) => {
-                let _ = writeln!(err, "{}: watchbill.yml has no `change_checks`, so the CI was not read. The review starts on a change whose CI nobody has looked at.", name);
+                let _ = writeln!(err, "{}: watchbill.yml has no `change_checks`, so the CI was not read. The reviewer starts on a change whose CI nobody has looked at.", name);
             }
             Ok(Some(ci)) => {
                 if let Some(why) = ci.refusal(change.unwrap_or_default()) {
@@ -2708,13 +2738,19 @@ fn run_start(
         change: value_of(&handed.values, "change"),
         branch: value_of(&handed.values, "branch"),
         paths: paths.as_deref(),
+        round: value_of(&handed.values, "round"),
     };
+    // The findings of the fixer's round (#406), from the reviewer's comments it is brought: what its round is checked
+    // against after the session.
+    let mut of_round: Vec<findings::Finding> = Vec::new();
     if brought::BROUGHT_FOR.contains(&role) {
         match brought::bring_in_for(root, &session_of(), &prepared.out) {
-            Ok(Some(notice)) => {
-                let _ = writeln!(err, "{}: {}", name, notice);
+            Ok(found) => {
+                if let Some(notice) = &found.notice {
+                    let _ = writeln!(err, "{}: {}", name, notice);
+                }
+                of_round = found.findings;
             }
-            Ok(None) => {}
             Err(why) => {
                 discard(&prepared);
                 return refused(&mut lines, err, "issue", &why);
@@ -3080,8 +3116,46 @@ fn run_start(
     }
     // What the session wrote for `wb` (#151), read before its folder goes.
     let description = push::read_description(&prepared.out);
-    let written = brought::read_written(&prepared.out);
+    let mut written = brought::read_written(&prepared.out);
     push::remove_out(&prepared.out);
+    // The fixer's round is checked in code (#406): every commit a fixup of a finding of its round, every finding answered
+    // by a fixup or a reason, and no fixup on a test its finding does not name. Where it does not hold, nothing is pushed
+    // and the answers are not posted; a fixup's file beyond its finding is named in the answers.
+    let mut refused_round: Option<String> = None;
+    if role == "fixer" {
+        let on = value_of(&handed.values, "plan")
+            .or(value_of(&handed.values, "change"))
+            .unwrap_or_default();
+        match fixer_round(root, on, job.as_deref(), &of_round, &written, &back) {
+            Ok(beyond) if beyond.is_empty() => {}
+            Ok(beyond) => {
+                for line in &beyond {
+                    let _ = writeln!(err, "{}: {}, which its finding does not name", name, line);
+                }
+                let named: String = beyond.iter().map(|line| format!("{}\n", line)).collect();
+                written.change_comment = match written.change_comment {
+                    Ok(Some(text)) => Ok(Some(format!("{}\n\n{}", text.trim_end(), named))),
+                    Ok(None) => Ok(Some(named)),
+                    Err(why) => Err(why),
+                };
+            }
+            Err(why) => {
+                refusal::limit(
+                    err,
+                    name,
+                    format_args!(
+                        "the fixer's round {} is refused: {}. The commits stay on the branch {}, nothing is pushed, and its answers are not posted: a person reads them",
+                        value_of(&handed.values, "round").unwrap_or("1"),
+                        why,
+                        prepared.view.branch_name()
+                    ),
+                );
+                // not a refusal: the limit is said just above, after the session; the code says it too.
+                code = 1;
+                refused_round = Some(format!("the fixer's round was refused: {}", why));
+            }
+        }
+    }
     // How to look at what was taken (#159): the commits keep who wrote them, the tests, the checks.
     for (commit, _) in &back.taken {
         refusal::inform(
@@ -3102,6 +3176,7 @@ fn run_start(
         back: &back,
         ended_well,
         no_push: words.no_push,
+        held: refused_round.clone(),
         description,
     };
     let pushed = push::after(&ended, err);
@@ -3152,7 +3227,7 @@ fn run_start(
             }
         }
     }
-    // What the session wrote for `wb` to post (#153): its questions, the review's findings or the fix's answers, and
+    // What the session wrote for `wb` to post (#153): its questions, the reviewer's findings or the fixer's answers, and
     // what only a person can settle. After the commits are taken back and the push.
     let posted = brought::post_written(
         &brought::Ended {
@@ -3161,7 +3236,9 @@ fn run_start(
             session: session_of(),
             round: value_of(&handed.values, "round"),
             ended_well,
-            held: fix_held_back(&back, value_of(&handed.values, "plan"), pushed.lines.as_deref()),
+            held: refused_round
+                .clone()
+                .or_else(|| fix_held_back(&back, value_of(&handed.values, "plan"), pushed.lines.as_deref())),
             signing: signing.as_ref(),
         },
         written,
@@ -3187,8 +3264,35 @@ fn notes_held(no_push: bool, pushed: Option<&str>) -> Option<&'static str> {
     Some("the branch was not pushed by this start, and the notes go only where the branch does")
 }
 
-/// Why the fix's answers are held back after its session (#153), or none: only where a commit came back, taken or
-/// refused, and the branch was not pushed. A fix that commits nothing answers with reasons alone, and they are posted.
+/// The check of the fixer's round (#406, `findings::check`), for the plan or the change `on`: the commits taken back, the
+/// findings of its round, the reasons of its answers and the tester's tests of the plan's ref `job`. The lines that name
+/// a fixup's file beyond its finding, or why the round is refused, in one line.
+fn fixer_round(
+    root: &str,
+    on: &str,
+    job: Option<&str>,
+    of_round: &[findings::Finding],
+    written: &brought::Written,
+    back: &view::Back,
+) -> Result<Vec<String>, String> {
+    let mut commits = Vec::new();
+    for (commit, subject) in &back.taken {
+        commits.push(findings::Commit {
+            commit: commit.clone(),
+            subject: subject.clone(),
+            files: findings::files_of(root, commit)?,
+        });
+    }
+    let tests = match job {
+        Some(job) => findings::tests_of(root, &stamps::read(root, job)?)?,
+        None => Vec::new(),
+    };
+    let answers = written.change_comment.as_ref().ok().and_then(|text| text.as_deref());
+    findings::check(on, of_round, answers, &commits, &tests).map_err(|why| why.join("; "))
+}
+
+/// Why the fixer's answers are held back after its session (#153), or none: only where a commit came back, taken or
+/// refused, and the branch was not pushed. A fixer that commits nothing answers with reasons alone, and they are posted.
 fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -> Option<String> {
     if back.taken.is_empty() && !back.refused_any() {
         return None;
@@ -3197,8 +3301,8 @@ fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -
         return None;
     }
     Some(match issue {
-        None => "there is no plan, so there is no plan's branch to push the fix's commits to, and its answers would name commits the change does not hold".to_string(),
-        Some(_) => "the fix's branch was not pushed, so its answers would name commits the change does not hold".to_string(),
+        None => "there is no plan, so there is no plan's branch to push the fixer's commits to, and its answers would name commits the change does not hold".to_string(),
+        Some(_) => "the fixer's branch was not pushed, so its answers would name commits the change does not hold".to_string(),
     })
 }
 
@@ -4887,6 +4991,10 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
         (None, [issue, role]) => (Some(issue.clone()), role.clone()),
         (None, _) => return used(err, "a plan and a role are needed, or --change and a role".to_string()),
     };
+    // A role named as it was until 0.13.0 is not taken (#406): the new name is said.
+    if rules::renamed(&role).is_some() {
+        return used(err, renamed_role(&role));
+    }
     if !STARTED.contains(&role.as_str()) {
         return used(
             err,

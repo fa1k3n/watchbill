@@ -192,9 +192,10 @@ fn sessions(state: &Path, issue: Option<&str>) -> Vec<Session> {
             .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
             .map(str::to_string);
         let place = small(&folder.join("folder")).and_then(|text| place_of(state, &text));
+        // A start of before 0.13.0 named its role as it was then (#406): it is read under the name the role has now.
         let session = Session {
             folder,
-            role: role.to_string(),
+            role: crate::rules::now_named(role).to_string(),
             round,
             rest: rest.to_string(),
             place,
@@ -745,7 +746,7 @@ impl Entry {
 }
 
 /// The roles whose work comes back as commits (#300): a round of another role is held to no commit.
-pub const COMMIT_ROLES: [&str; 3] = ["tester", "build", "fix"];
+pub const COMMIT_ROLES: [&str; 3] = ["tester", "coder", "fixer"];
 
 /// The folders of the lines of the starts, read once (#300): `wb status` asks it for each issue.
 pub struct Starts(Vec<Session>);

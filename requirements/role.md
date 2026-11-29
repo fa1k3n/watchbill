@@ -1,6 +1,6 @@
 # The role prompts
 
-The role prompts: planner, tester, build, review and fix. The first revision had the last four. What a revision is: [docs/revision.md](../docs/revision.md).
+The role prompts: planner, tester, coder, reviewer and fixer, named so since 0.13.0 (#406); the coder, the reviewer and the fixer were build, review and fix. The first revision had the last four. What a revision is: [docs/revision.md](../docs/revision.md).
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|
@@ -19,7 +19,7 @@ The role prompts: planner, tester, build, review and fix. The first revision had
 | WB-ROLE-13 | Every role prompt shall end by naming the same fields for the role's last message every time. Issue: #4. | I | Implemented |
 | WB-ROLE-14 | The last message of every role shall start with the fields `model` and `effort`: what the session states that it runs as, or `unknown`. Issue: #4. | T | Implemented |
 | WB-ROLE-15 | Every role prompt shall say that the role opens no file outside those the prompt lists, and that where it needs another it stops and asks before it opens it. Issue: #4. | T | Implemented |
-| WB-ROLE-16 | The builder's prompt shall say that the builder never changes a file the plan does not name, and the reviewer's that a file changed outside those the plan names is a finding. Issue: #4. | I | Implemented |
+| WB-ROLE-16 | The coder's prompt shall say that the coder never changes a file the plan does not name, and the reviewer's that a file changed outside those the plan names is a finding. Issue: #4. | I | Implemented |
 | WB-ROLE-17 | The list of placeholders shall hold `{checkout}`, `{branch}`, `{issue_address}` and `{change_address}`: where the session works and where the issue of its plan and its change are read. Issue: #43. | T | Implemented |
 | WB-ROLE-18 | Every role prompt shall name the checkout and the branch it works in, and where the issue of its plan is read: the file the program brings it in as (#295, #153). Issue: #43, #295, #153. | T | Implemented |
 | WB-ROLE-19 | The reviewer's and the fixer's prompts shall name the file the program brings the change's diff in as (#153). Issue: #43, #153. | T | Implemented |
@@ -28,10 +28,10 @@ The role prompts: planner, tester, build, review and fix. The first revision had
 | WB-ROLE-22 | Every role prompt shall say that a last message without its fields is refused, and that the session is asked for it again. Issue: #45. | T | Implemented |
 | WB-ROLE-23 | The tester's prompt shall say that a test of a clause that holds already before the change is a guard, which is written, run and seen to pass. Issue: #46. | T | Implemented |
 | WB-ROLE-24 | The tester's last message shall have the field `guards`, after `red`. Issue: #46. | T | Implemented |
-| WB-ROLE-25 | The builder's prompt shall say that the guards pass before the change and after it. Issue: #46. | T | Implemented |
+| WB-ROLE-25 | The coder's prompt shall say that the guards pass before the change and after it. Issue: #46. | T | Implemented |
 | WB-ROLE-26 | The tester's prompt shall say that the tester reads the interface the plan names, and not the rest of a file that also holds the body. Issue: #47. | T | Implemented |
 | WB-ROLE-27 | Every role prompt shall say that the role may read the helpers of the tests it may read. Issue: #47. | T | Implemented |
-| WB-ROLE-28 | The prompts of the tester, the builder and the fixer shall say that a helper a test uses is part of that test. Issue: #47. | T | Implemented |
+| WB-ROLE-28 | The prompts of the tester, the coder and the fixer shall say that a helper a test uses is part of that test. Issue: #47. | T | Implemented |
 | WB-ROLE-29 | The reviewer's prompt shall say that the reviewer may read what the changed code calls, and still nothing of how the change was made. Issue: #47. | T | Implemented |
 | WB-ROLE-30 | The tester's prompt shall say that where a requirement says "the same as" or "any" and does not name its cases, the tester asks which cases there are under `needs_person`, and does not guess. Issue: #48. | T | Implemented |
 | WB-ROLE-31 | The tester's prompt shall say that where a requirement about a message does not give its words, and does not say that any words do, the tester holds the message to no words of its own and asks. Issue: #48. | T | Implemented |
@@ -50,7 +50,7 @@ The role prompts: planner, tester, build, review and fix. The first revision had
 | WB-ROLE-44 | The tester's prompt shall say that the tester writes no copy of an existing test the plan names as a guard. Issue: #62. | T | Implemented |
 | WB-ROLE-45 | The tester's prompt shall say that where the tester thinks an existing test the plan names as a guard does not cover its clause, it says so under `untested`. Issue: #62. | T | Implemented |
 | WB-ROLE-46 | The reviewer's prompt shall say that a new test that repeats an existing one is a `note`. Issue: #62. | T | Implemented |
-| WB-ROLE-47 | The revision shall hold one prompt file, `roles/<role>.md`, for each of the roles planner, tester, build, review and fix, and for no other role. Issue: #75. | T | Implemented |
+| WB-ROLE-47 | The revision shall hold one prompt file, `roles/<role>.md`, for each of the roles planner, tester, coder, reviewer and fixer, and for no other role. Issue: #75. | T | Implemented |
 | WB-ROLE-48 | The planner's prompt shall say that the planner reads the issue in `.watchbill/issue/{plan}.md`, which the program brought in, and the code in `{checkout}`. Issue: #75, #295. | T | Implemented |
 | WB-ROLE-49 | The planner's prompt shall say that the planner writes `.watchbill/plans/{plan}.yml` in the form of the plan's file, with every key in its order. Issue: #75. | T | Implemented |
 | WB-ROLE-50 | The planner's prompt shall say that the planner commits the plan's file alone on `{branch}`. Issue: #75. | T | Implemented |
@@ -70,22 +70,22 @@ The role prompts: planner, tester, build, review and fix. The first revision had
 | WB-ROLE-64 | The prompts of the planner, the tester, the build and the fix shall say to commit and then push to `{branch}`, and their last messages shall name the commit that was pushed. Replaced by WB-ROLE-88, WB-ROLE-89 and WB-ROLE-91. Issue: #98, #145. | T | Deprecated |
 | WB-ROLE-65 | The planner's prompt shall say that a requirement is what the change must do and a test or a reading of the code can show, and that how an existing test changes goes under `existing_tests_changed`, never as a requirement. Issue: #98. | T | Implemented |
 | WB-ROLE-66 | The line "Draft: this prompt has not yet run on a project." shall stand in `fix.md` and in no other role file. Replaced by WB-ROLE-77. Issue: #98. | T | Deprecated |
-| WB-ROLE-67 | The review's prompt shall say that where the description the program brings in is empty, the review says so as a finding. Issue: #98, #153. | T | Implemented |
-| WB-ROLE-68 | The review's prompt shall say that each finding starts with its number and its level, `<n>. must` or `<n>. note`, where it is posted and in the last message, and the fix's prompt shall read a finding in that form. Issue: #82. | T | Implemented |
+| WB-ROLE-67 | The reviewer's prompt shall say that where the description the program brings in is empty, the reviewer says so as a finding. Issue: #98, #153. | T | Implemented |
+| WB-ROLE-68 | The reviewer's prompt shall say that each finding starts with its number and its level, `<n>. must` or `<n>. note`, where it is posted and in the last message, and the fixer's prompt shall read a finding in that form. Issue: #82. | T | Implemented |
 | WB-ROLE-69 | The prompts of the tester, the build, the review and the fix shall say that each point of `needs_person` is also posted as its own comment on the issue, whose first line is `[question] {plan}.<role>.q<n>`, and that a question is never posted twice. Replaced by WB-ANSWER-9 and WB-ROLE-83. Issue: #113, #145. | T | Deprecated |
 | WB-ROLE-70 | The prompts of the tester, the build, the review and the fix shall say that a person answers in a comment whose first line is `[answer] {plan}.<role>.q<n>`, or in the question's thread, and that an answer counts only from a person. Replaced by WB-ROLE-84. Issue: #113, #145. | T | Deprecated |
 | WB-ROLE-71 | The prompts of the tester, the build, the review and the fix shall say that an answer that changes what the plan's file says is not taken by the role, and that a person changes the file and accepts it again. Issue: #113. | T | Implemented |
 | WB-ROLE-72 | The last messages of the tester, the build, the review and the fix shall have the field `asked`, naming the new questions written, which the program records (#153; a comment for a change with no plan), after `needs_person`. Issue: #113, #153. | T | Implemented |
 | WB-ROLE-73 | Every role prompt, the planner's too, shall say that a question holds, in plain words, what is unclear, why it matters, the choices numbered from 1 where there are any, and a suggested answer that names its choice by number, with its reason, marked as a suggestion and never acted on before a person answers, and nothing else; and that a question is never edited once posted. Replaced by WB-ROLE-87. Issue: #113, #145. | T | Deprecated |
 | WB-ROLE-74 | Every role prompt, the planner's too, shall say how an answer is read: `[answer] {plan}.<role>.q<n> <number>` takes that choice; other text after the name is the answer in words; several answers may stand in one comment, one to a line; `[answer] {plan} suggested` takes the suggested answer of every question posted before it that has no answer; a number that is not one of the choices leaves the question open. Replaced by WB-ROLE-85 and WB-ROLE-86. Issue: #113, #145. | T | Deprecated |
-| WB-ROLE-75 | The review's and the fix's prompts shall say that where there is no plan, the change's description is the spec, and that an empty description is said: by the review in a finding, by the fix under `seen`. Issue: #116. | T | Implemented |
+| WB-ROLE-75 | The reviewer's and the fixer's prompts shall say that where there is no plan, the change's description is the spec, and that an empty description is said: by the reviewer in a finding, by the fixer under `seen`. Issue: #116. | T | Implemented |
 | WB-ROLE-76 | Every role prompt shall say that the session's model and effort are in its stamp, a signed commit on `refs/watchbill/<plan>`, that the stamp is not in its view, and that the last message gives them as its session says of itself (#295, #153). Issue: #113, #295, #153, #338. | T | Implemented |
 | WB-ROLE-77 | No role file shall hold the line "Draft: this prompt has not yet run on a project." Replaces WB-ROLE-66 when built. Issue: #113. | T | Implemented |
 | WB-ROLE-78 | The planner's prompt shall say that its lists must pass the check of `needs`, and that it runs the command itself before it commits the plan's file. Issue: #125. | T | Implemented |
 | WB-ROLE-79 | The tester's and the build's prompts shall say that where the plan has no file, they work from the issue's own numbered items. Issue: #116. | T | Implemented |
 | WB-ROLE-80 | The prompts of the tester, the build, the review and the fix shall say that an answer that does not change what the plan's file says is taken by the next session of the same role, which reads the issue with its comments. Issue: #113. | T | Implemented |
 | WB-ROLE-81 | The prompts of the tester, the build, the review and the fix shall say that the number of a new question counts on from the highest number of that role's questions already on the issue. Replaced by WB-ANSWER-10. Issue: #113, #145. | T | Deprecated |
-| WB-ROLE-82 | The review's and the fix's prompts shall say that where the plan is none, their questions are posted on the change, with `{change}` in place of `{plan}` in each name. Issue: #113. | T | Implemented |
+| WB-ROLE-82 | The reviewer's and the fixer's prompts shall say that where the plan is none, their questions are posted on the change, with `{change}` in place of `{plan}` in each name. Issue: #113. | T | Implemented |
 | WB-ROLE-83 | Every role's prompt shall say that the program records no question twice: a question that stands already is not recorded again (#295, #153). Issue: #145, #295, #153. | T | Implemented |
 | WB-ROLE-84 | Every role's prompt shall say that a person answers with `wb answer`, which for a plan on the ref writes a commit on the plan's ref and posts a copy where the tracker is set up, and otherwise posts a comment; that the comment or the copy has the first line `[answers] {plan}.<role>` (`[answers] {plan}` for the planner) and the names of the questions it answers, then one line `q<n>: <answer>` for each; and that for a plan on the ref an answer counts only as a signed commit of `wb answer`, while for a plan begun before and for a change with no plan it counts only from a person. Issue: #145, #338. | T | Implemented |
 | WB-ROLE-85 | Every role's prompt shall say how an answer is read: `q<n>: <number>` takes that choice of the question; any other text is the answer in words; a number that is not one of the question's choices is no answer, and the question stays open. Issue: #145. | T | Implemented |
@@ -97,9 +97,9 @@ The role prompts: planner, tester, build, review and fix. The first revision had
 | WB-ROLE-91 | The planner's prompt shall say to commit and then push to `{branch}`, and its last message shall name the commit that was pushed. Replaced by WB-ROLE-102 and WB-ROLE-103. Issue: #145. | T | Deprecated |
 | WB-ROLE-92 | The planner's prompt shall say that a path in `changes` that is a folder not yet in the repository ends with `/`, and that a file never does. Issue: #197. | T | Implemented |
 | WB-ROLE-93 | No role's prompt shall ask the session to check a clearance of its runner: none holds "local model" or "only where a person has cleared". Issue: #224. | T | Implemented |
-| WB-ROLE-94 | The review's prompt shall use `{classed}` and `{classed_touched}` and tell the session to say first whether the change touches classed code. Issue: #227. | T | Implemented |
-| WB-ROLE-95 | The review's prompt shall name the plan's file and its acceptance as the process's own files that are not a finding, and a change to the plan's file after the acceptance as a finding. Issue: #227. | T | Implemented |
-| WB-ROLE-96 | The review's prompt shall not ask the session to find which code is classed, and shall say that the classed code is never reported as cannot be told where the program gave the paths. Issue: #227. | T | Implemented |
+| WB-ROLE-94 | The reviewer's prompt shall use `{classed}` and `{classed_touched}` and tell the session to say first whether the change touches classed code. Issue: #227. | T | Implemented |
+| WB-ROLE-95 | The reviewer's prompt shall name the plan's file and its acceptance as the process's own files that are not a finding, and a change to the plan's file after the acceptance as a finding. Issue: #227. | T | Implemented |
+| WB-ROLE-96 | The reviewer's prompt shall not ask the session to find which code is classed, and shall say that the classed code is never reported as cannot be told where the program gave the paths. Issue: #227. | T | Implemented |
 | WB-ROLE-97 | No prompt of the planner, the tester, the build or the fix shall speak of classed code. Issue: #227. | T | Implemented |
 | WB-ROLE-98 | Every role's prompt shall say that each choice of a question starts with the role that acts on it in brackets, as `1. (tester) …`, with the roles of the revision and `person` for a person's own step; the prompts of the tester, the build, the review and the fix shall say that a choice that changes the plan's file is `(person)`, and the planner's that each of its choices is `(planner)`. Issue: #226. | T | Implemented |
 | WB-ROLE-99 | The form of a question in every role's prompt shall have the role in brackets on each choice and no line `changes the plan's file`. Issue: #226. | T | Implemented |
@@ -116,9 +116,9 @@ The role prompts: planner, tester, build, review and fix. The first revision had
 | WB-ROLE-110 | The prompts of the tester, the build, the review and the fix shall hold no `{issue_address}` and no `{change_address}`, and name no program of a tracker to run. Issue: #153. | T | Implemented |
 | WB-ROLE-111 | The prompts of the tester, the build, the review and the fix shall say that the session has no login to the tracker or the git server and needs none, and posts nothing on them. Issue: #153. | T | Implemented |
 | WB-ROLE-112 | The prompts of the tester, the build, the review and the fix shall say to read the issue in `{brought}/issue.text` and the role's questions and answers in `{brought}/questions`, which the program brought in, read-only, outside the checkout. Issue: #153. | T | Implemented |
-| WB-ROLE-113 | The review's and the fix's prompts shall say to read the change's description in `{brought}/change.text`, its comments of the review and the fix in `{brought}/change.comments`, and its diff in `{brought}/change.diff`. Issue: #153. | T | Implemented |
+| WB-ROLE-113 | The reviewer's and the fixer's prompts shall say to read the change's description in `{brought}/change.text`, its comments of the reviewer and the fixer in `{brought}/change.comments`, and its diff in `{brought}/change.diff`. Issue: #153. | T | Implemented |
 | WB-ROLE-114 | The prompts of the tester, the build, the review and the fix shall say to write each question in full to `{questions}`, its first line `q<n>: <what is unclear>`, that the program makes the commit, or for a change with no plan the comment, from it and records the new ones after the session, and records no question twice. Issue: #153. | T | Implemented |
-| WB-ROLE-115 | The review's prompt shall say to write its findings, and the fix's its answers, to `{change_comment}`, which the program posts on the change after the session under a first line it writes, `[review] {plan} round {round}` or `[fix] {plan} round {round}`. Issue: #153. | T | Implemented |
+| WB-ROLE-115 | The reviewer's prompt shall say to write its findings, and the fixer's its answers, to `{change_comment}`, which the program posts on the change after the session under a first line it writes, `[review] {plan} round {round}` or `[fix] {plan} round {round}`. Issue: #153. | T | Implemented |
 | WB-ROLE-116 | Every role's prompt shall say that where `needs_person` is not `none`, it is also written to `{needs_person}`, which the program posts on the issue after the session. Issue: #153. | T | Implemented |
 | WB-ROLE-117 | The prompts of the tester, the build, the review and the fix shall say that the stamp is not in the view, and that the session gives `model` and `effort` as it says of itself. Issue: #153. | T | Implemented |
 | WB-ROLE-118 | The list of placeholders shall hold `{brought}`, `{questions}`, `{change_comment}` and `{needs_person}`, with the paths they are filled with. Issue: #153. | T | Implemented |
@@ -129,11 +129,11 @@ The role prompts: planner, tester, build, review and fix. The first revision had
 | WB-ROLE-123 | The detail of a role shall print each of its headings, and write nothing. Issue: #370. | T | Draft |
 | WB-ROLE-124 | The detail of a role not in the revision shall end with 1 and name the roles. Issue: #370. | T | Draft |
 | WB-ROLE-125 | `wb check` shall refuse a role named as a command of `wb`. Issue: #370. | T | Draft |
-| WB-ROLE-126 | The roles shall be named `planner`, `tester`, `coder`, `reviewer` and `fixer` wherever `wb` names one. Issue: #406. | T | Draft |
-| WB-ROLE-127 | Stamps, questions, answers and plans written under the old names of the roles shall still be read, as the new. Issue: #406. | T | Draft |
-| WB-ROLE-128 | `wb upgrade` shall rename the roles of a project to the new names, saying what it renames first. Issue: #406. | T | Draft |
-| WB-ROLE-129 | A plan begun under the old names shall go on under the new, and `wb status` and `wb log` shall show it under the new. Issue: #406. | T | Draft |
-| WB-ROLE-130 | `wb start build <plan>` shall be used wrongly (2), naming `coder`. Issue: #406. | T | Draft |
-| WB-ROLE-131 | Each finding of a reviewer shall be named `<plan>.review.f<n>`. Issue: #406. | T | Draft |
-| WB-ROLE-132 | A fixer's round where a finding has neither a fixup nor a reason, or a fixup changes a test its finding does not name, shall be refused as a limit, naming the finding or the file. Issue: #406. | T | Draft |
-| WB-ROLE-133 | A fixup beyond its finding's files and the plan's `changes` shall be named in the fixer's stamp. Issue: #406. | T | Draft |
+| WB-ROLE-126 | The roles shall be named `planner`, `tester`, `coder`, `reviewer` and `fixer` wherever `wb` names one. Issue: #406. | T | Implemented |
+| WB-ROLE-127 | Stamps, questions, answers and plans written under the old names of the roles shall still be read, as the new. Issue: #406. | T | Implemented |
+| WB-ROLE-128 | `wb upgrade` shall rename the roles of a project to the new names, saying what it renames first. Issue: #406. | T | Implemented |
+| WB-ROLE-129 | A plan begun under the old names shall go on under the new, and `wb status` and `wb log` shall show it under the new. Issue: #406. | T | Implemented |
+| WB-ROLE-130 | `wb start build <plan>` shall be used wrongly (2), naming `coder`. Issue: #406. | T | Implemented |
+| WB-ROLE-131 | Each finding of a reviewer shall be named `<plan>.review.f<n>`. Issue: #406. | T | Implemented |
+| WB-ROLE-132 | A fixer's round where a finding has neither a fixup nor a reason, or a fixup changes a test its finding does not name, shall be refused as a limit, naming the finding or the file. Issue: #406. | T | Implemented |
+| WB-ROLE-133 | A fixup beyond its finding's files and the plan's `changes` shall be named in the fixer's answers that `wb` posts, `beyond: <finding> <commit> <path>`, and said on standard error: the stamp is written before the session, and never changed. Issue: #406. | T | Implemented |

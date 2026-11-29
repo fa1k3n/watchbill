@@ -14,8 +14,8 @@ use std::process::{Command, Stdio};
 
 use crate::yamlfile::{self, Part};
 
-/// The roles whose stamps count the rounds of their own role. The fix counts the review's.
-const ROUNDS_OF_THEIR_OWN: [&str; 4] = ["planner", "tester", "build", "review"];
+/// The roles whose stamps count the rounds of their own role. The fixer counts the reviewer's.
+const ROUNDS_OF_THEIR_OWN: [&str; 4] = ["planner", "tester", "coder", "reviewer"];
 
 /// The longest word, with its closing zero byte, that Linux hands a program (`MAX_ARG_STRLEN`).
 pub const LONGEST_WORD: usize = 128 * 1024;
@@ -310,14 +310,14 @@ impl Stamps {
         self.found.iter().filter(|(name, _)| name == role).count()
     }
 
-    /// The round of a session of `role` (#84): one more than the stamps of its role, and for the fix the
-    /// number of review stamps, as it answers the last review. A fix with no review before it is refused.
+    /// The round of a session of `role` (#84): one more than the stamps of its role, and for the fixer the
+    /// number of reviewer stamps, as it answers the last review. A fixer with no reviewer before it is refused.
     /// The second value says what was worked out, and from what.
     pub fn round_of(&self, role: &str) -> Result<(usize, String), String> {
         let counted = if ROUNDS_OF_THEIR_OWN.contains(&role) {
             role
         } else {
-            "review"
+            "reviewer"
         };
         let found = self.count(counted);
         let stamps = match found {
@@ -335,7 +335,7 @@ impl Stamps {
     }
 }
 
-/// Why a fix is refused when there is no review stamp: the rule table's order, a fix follows a review.
+/// Why a fixer is refused when there is no reviewer stamp: the rule table's order, the fixer follows the reviewer.
 /// `key` is empty where the stamps were read from the plan's ref (#236), and no pattern printed them.
 pub fn no_review(on: &str, key: &str) -> String {
     let from = if key.is_empty() {
@@ -344,7 +344,7 @@ pub fn no_review(on: &str, key: &str) -> String {
         format!(" (from `{}` of watchbill.yml)", key)
     };
     format!(
-        "a fix follows a review (the rule table: the fix answers the findings of a review), and there is no review stamp on {}{}. The fix has nothing to answer",
+        "the fixer follows the reviewer (the rule table: the fixer answers the findings of a review), and there is no reviewer stamp on {}{}. The fixer has nothing to answer",
         on, from
     )
 }
@@ -362,15 +362,37 @@ pub fn read_stamps(root: &str, key: &str, line: &str, on: &str) -> Result<Stamps
     })
 }
 
-/// The role and the round of a line `<start><role> round <n>`, where `start` is `[stamp] ` or `[revert] `.
+/// The role and the round of a line `<start><role> round <n>`, where `start` is `[stamp] ` or `[revert] `. A role
+/// named as it was until 0.13.0 is given under the name it has now (#406), so that a plan begun then goes on.
 pub(crate) fn role_and_round(start: &str, line: &str) -> Option<(String, u64)> {
     let rest = line.trim_end_matches('\r').strip_prefix(start)?;
     match rest.split(' ').collect::<Vec<_>>().as_slice() {
         [role, "round", n] if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => {
-            Some((role.to_string(), n.parse().ok()?))
+            Some((crate::rules::now_named(role).to_string(), n.parse().ok()?))
         }
         _ => None,
     }
+}
+
+/// A first line of the plan's ref as `wb status` and `wb log` show it (#406): a role named as it was until 0.13.0 is
+/// shown under the name it has now, in a stamp, a marker or the role after `>` in an answer. The name of a question
+/// stays as it was asked, as a record is never changed.
+pub fn said_now(line: &str) -> String {
+    for start in ["[stamp] ", "[revert] "] {
+        if let Some((role, round)) = role_and_round(start, line) {
+            return format!("{}{} round {}", start, role, round);
+        }
+    }
+    if !line.starts_with("[answers] ") {
+        return line.to_string();
+    }
+    line.split(' ')
+        .map(|word| match word.split_once('>') {
+            Some((name, role)) => format!("{}>{}", name, crate::rules::now_named(role)),
+            None => word.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Which of the lines of `text` are taken back (#142), one flag to a line: see `counted`. A marker is not
@@ -435,9 +457,9 @@ impl Ci {
     pub fn refusal(self, change: &str) -> Option<String> {
         match self {
             Ci::Green => None,
-            Ci::Pending => Some(format!("the CI of change {} is pending: wait for it to end, then start the review again.", change)),
+            Ci::Pending => Some(format!("the CI of change {} is pending: wait for it to end, then start the reviewer again.", change)),
             Ci::Red => Some(format!(
-                "the CI of change {} is red, so no review is started: the change goes to a person. The CI builds the whole tree and runs every test after a change built in a view, so the lists or the stubs of the planner may be wrong.",
+                "the CI of change {} is red, so no reviewer is started: the change goes to a person. The CI builds the whole tree and runs every test after a change built in a view, so the lists or the stubs of the planner may be wrong.",
                 change
             )),
         }

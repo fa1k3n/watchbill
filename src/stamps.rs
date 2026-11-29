@@ -304,7 +304,7 @@ impl Ledger {
         let mut counting = gone.into_iter();
         let mut lines = Vec::new();
         for entry in &self.entries {
-            let shown = crate::issue::shown(&entry.first);
+            let shown = crate::issue::shown(&crate::starter::said_now(&entry.first));
             let line = match &entry.counts {
                 Err(why) => format!(
                     "{}  (on {}, not counted: {})",
@@ -700,8 +700,9 @@ pub(crate) fn needs_person_role<'a>(first: &'a str, issue: &str) -> Option<Optio
     if rest.is_empty() {
         return Some(None);
     }
+    // A role named as it was until 0.13.0 is still one (#406), and is given as it is written.
     rest.strip_prefix('.')
-        .filter(|role| crate::issue::ROLES.contains(role))
+        .filter(|role| crate::issue::ROLES.contains(&crate::rules::now_named(role)))
         .map(Some)
 }
 

@@ -84,7 +84,27 @@ const KEYS: [&str; 8] = [
 ];
 
 /// The keys of `reads`, in the order they stand.
-const READS: [&str; 4] = ["tester", "build", "review", "fix"];
+const READS: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
+
+/// The keys of `reads` as a plan's file of before 0.13.0 has them (#406): read as the new, and never mixed with them.
+const OLD_READS: [&str; 4] = ["tester", "build", "review", "fix"];
+
+/// The keys of `reads` that `document` is written with: the old names where it holds one of them, else the new.
+fn reads_keys(document: &Document) -> &'static [&'static str; 4] {
+    let present = document.table(&[Part::from("reads")]).unwrap_or_default();
+    if present.iter().any(|key| crate::rules::renamed(key).is_some()) {
+        &OLD_READS
+    } else {
+        &READS
+    }
+}
+
+/// The key of `reads` under which `document` holds the list of `role`, a role as it is named now.
+fn reads_key(document: &Document, role: &str) -> &'static str {
+    let keys = reads_keys(document);
+    let at = READS.iter().position(|name| *name == role).unwrap_or(0);
+    keys[at]
+}
 
 /// The keys of a requirement, in the order they stand. The last, `guard`, may be left out.
 const REQUIREMENT: [&str; 4] = ["id", "text", "source", "guard"];
@@ -245,7 +265,7 @@ fn read_bytes(path: &Path, bytes: Vec<u8>) -> Result<(Issue, Vec<Listed>), Strin
         issue.reads.iter().map(|(role, list)| {
             (
                 format!("reads.{}", role),
-                vec![Part::from("reads"), Part::from(role.as_str())],
+                vec![Part::from("reads"), Part::from(reads_key(&document, role))],
                 list,
             )
         }),
@@ -328,12 +348,15 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
     let interface = text(document, &["interface"])?;
     let changes = paths(document, &[Part::from("changes")])?;
 
-    keys_of(document, &[Part::from("reads")], &READS, READS.len())?;
+    // A plan's file of before 0.13.0 names the roles of `reads` as they were then (#406): it is read under the names they
+    // have now, and a file that mixes the two is refused, as a key is not known.
+    let keys = reads_keys(document);
+    keys_of(document, &[Part::from("reads")], keys, keys.len())?;
     let mut reads = Vec::new();
-    for role in READS {
+    for (role, key) in READS.iter().zip(keys.iter()) {
         reads.push((
             role.to_string(),
-            paths(document, &[Part::from("reads"), Part::from(role)])?,
+            paths(document, &[Part::from("reads"), Part::from(*key)])?,
         ));
     }
 
@@ -406,7 +429,7 @@ pub fn is_accepted(root: &Path, issue: &str) -> bool {
 }
 
 /// The roles that are given the plan's file in their prompts.
-pub const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
+pub const ROLES: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
 /// A plan's file that a prompt is made from: read, held to its form, and accepted as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -685,8 +708,8 @@ pub(crate) fn git_value(root: &str, key: &str) -> Result<String, String> {
 }
 
 /// The roles whose lists are checked by `needs` (#125): they build and run the tests from their view. The
-/// review and the fix read the diff, which the view holds.
-const BUILDING: [&str; 2] = ["tester", "build"];
+/// reviewer and the fixer read the diff, which the view holds.
+const BUILDING: [&str; 2] = ["tester", "coder"];
 
 /// The list `build_files` of `watchbill.yml` (#125), or `None` when it has none. Each is a file or a folder from
 /// the root of the repository, not `/` at its start, with no `..`, and not the root.
@@ -762,7 +785,7 @@ struct Needs {
     missing: Vec<(&'static str, String, String)>,
 }
 
-/// Runs `needs`, filled with each path of `changes` and of the tester's and the build's `reads`, in the root of
+/// Runs `needs`, filled with each path of `changes` and of the tester's and the coder's `reads`, in the root of
 /// the checkout (#125). A path it prints is in the view of a role when it is a path of `changes` or of that
 /// role's `reads`, or lies under one. A command that ends with anything but 0 is refused with the file named.
 fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String> {
@@ -1043,7 +1066,7 @@ pub(crate) fn accept_as(
                 };
                 crate::refusal::inform(
                     out,
-                    format_args!("{}: the lists were checked by `needs` of watchbill.yml, for {}: each file the tester and the build see has what it needs to build.", name, files),
+                    format_args!("{}: the lists were checked by `needs` of watchbill.yml, for {}: each file the tester and the coder see has what it needs to build.", name, files),
                 );
             }
             Ok(Needs { missing, .. }) => {

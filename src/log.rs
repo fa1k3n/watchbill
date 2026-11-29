@@ -43,7 +43,8 @@ fn field(message: &str, name: &str) -> Option<String> {
 
 /// What a first line says after the tag that names its kind: `[questions] 54.tester q1 q2` is `54.tester q1 q2`.
 fn after_tag(first: &str) -> String {
-    shown(first.split_once("] ").map(|(_, rest)| rest).unwrap_or(first).trim())
+    let first = starter::said_now(first);
+    shown(first.split_once("] ").map(|(_, rest)| rest).unwrap_or(&first).trim())
 }
 
 /// The outcome of a session, in lines for the default form, and the one word of it for `--oneline`: the value of the
@@ -92,7 +93,7 @@ fn ended_lines(ended: &Ended) -> (String, Vec<String>, String) {
 fn needs_person(entry: &Entry, issue: &str) -> (Option<String>, String) {
     let who = stamps::needs_person_role(&entry.first, issue)
         .flatten()
-        .map(str::to_string);
+        .map(|role| crate::rules::now_named(role).to_string());
     let reason = stamps::copy_of(&entry.message)
         .split_once('\n')
         .map(|(_, reason)| crate::status::reason_line(reason))
@@ -375,7 +376,7 @@ pub fn run(
                 text.push_str(&format!(
                     "      {}  {}\n",
                     counting[*place].commit,
-                    shown(&counting[*place].first)
+                    shown(&starter::said_now(&counting[*place].first))
                 ));
             }
         }

@@ -53,7 +53,7 @@ manifest, and `wb check` does not fail on them. They may be changed at any time.
 
 - `all.md` is added to the prompt of every role.
 - `style.md`, the code style that `wb init --survey` drafts, is added to the prompt of every role, after `all.md`.
-- `<role>.md` is added to the prompt of that role only: `build.md`, `review.md`, `fix.md`, `tester.md`.
+- `<role>.md` is added to the prompt of that role only: `coder.md`, `reviewer.md`, `fixer.md`, `tester.md`.
 
 Each is optional. Write in them how things are done here: the commands, the board, the words.
 
@@ -364,6 +364,16 @@ pub fn assemble_with(
             Err(why) => refusals.push(why.to_string()),
         }
     }
+    // The role's own text under the name the role had until 0.13.0 is not read, and is never left out unseen (#406).
+    for (old, _) in crate::rules::RENAMED.iter().filter(|(_, new)| *new == role) {
+        let path = format!("{}/{}.md", PROJECT_FOLDER, old);
+        if std::fs::symlink_metadata(root.join(&path)).is_ok() {
+            refusals.push(format!(
+                "{} is the {}'s own text under the name the role had until 0.13.0, and is not read: wb upgrade renames it {}/{}.md",
+                path, role, PROJECT_FOLDER, role
+            ));
+        }
+    }
     if !refusals.is_empty() {
         return refuse(refusals.join("\n"));
     }
@@ -589,9 +599,9 @@ fn default_requirements(issue: &str) -> String {
 }
 
 /// The roles that may be handed out for a change with no plan (#116): its description is the spec.
-pub const ALONE: [&str; 2] = ["review", "fix"];
+pub const ALONE: [&str; 2] = ["reviewer", "fixer"];
 
-/// What `{plan}` and `{issue_address}` are filled with in the text of a review or a fix of a change with
+/// What `{plan}` and `{issue_address}` are filled with in the text of a reviewer or a fixer of a change with
 /// no plan (#116). The role's text says what to do where the plan is this. The stamp's `plan:` is empty.
 pub const NO_ISSUE: &str = "none";
 
@@ -747,7 +757,7 @@ impl From<PromptError> for Derive {
 /// `watchbill.yml` (read through the loader), the addresses and the branch. `requirements` has its
 /// default text. The planner takes the branch from the pattern, as it makes the branch; any other
 /// role takes the one local branch that starts with it and a `-`, or is the pattern. None, or more
-/// than one, is refused with the names found. A review or a fix of a change with no plan (#116) takes
+/// than one, is refused with the names found. A reviewer or a fixer of a change with no plan (#116) takes
 /// the branch checked out, when it can be the change's, and is used wrongly otherwise.
 pub fn derive(root: &str, role: &str, given: &[(&'static str, String)]) -> Result<Vec<(&'static str, String)>, Derive> {
     derive_with(root, role, given, Need::default()).map(|(values, _)| values)
@@ -857,7 +867,7 @@ pub fn derive_with(
             values.push((name, path.to_string()));
         }
     }
-    // A review or a fix of a change with no plan takes the change's description as the spec (#116).
+    // A reviewer or a fixer of a change with no plan takes the change's description as the spec (#116).
     let alone = match (&issue, &change) {
         (None, Some(change)) if ALONE.contains(&role) => Some(change.clone()),
         _ => None,

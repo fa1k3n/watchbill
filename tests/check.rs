@@ -1069,7 +1069,7 @@ fn test_WB_CHECK_21_a_check_that_does_not_hold_still_lists_each_difference_with_
 }
 
 #[test]
-fn test_WB_CHECK_21_a_repository_that_is_not_set_up_ends_with_2_and_says_so_on_standard_error() {
+fn test_WB_CHECK_7_verbose_in_a_repository_that_is_not_set_up_ends_with_2_and_says_so_on_standard_error() {
     let folder = repository(None);
 
     let run = wb(&folder.path, &["check", "-v"], "");

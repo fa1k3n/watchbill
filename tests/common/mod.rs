@@ -1104,6 +1104,29 @@ pub fn plan_named_by(
     message: &str,
     source: &str,
 ) {
+    plan_named_with(run, folder, name, message, source, None);
+}
+
+/// As `plan_named`, with a job taken in by `wb add --from <adapter> <number>` (#365): its source and its record `from:`
+/// are `from`, as `wb add --from` writes them.
+pub fn plan_named_from_tracker(folder: &Path, name: &str, message: &str, from: &str) {
+    let run = |args: &[&str], input: &[u8]| -> Option<String> {
+        let run = git_with(folder, args, &[], input);
+        run.status
+            .success()
+            .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
+    };
+    plan_named_with(&run, folder, name, message, from, Some(from));
+}
+
+fn plan_named_with(
+    run: &dyn Fn(&[&str], &[u8]) -> Option<String>,
+    folder: &Path,
+    name: &str,
+    message: &str,
+    source: &str,
+    from: Option<&str>,
+) {
     let must =
         |args: &[&str], input: &[u8]| -> String { run(args, input).unwrap_or_else(|| panic!("git {:?} failed", args)) };
     let yaml = |value: &str| watchbill::init::yaml_value(value);
@@ -1125,10 +1148,12 @@ pub fn plan_named_by(
         .unwrap()
         .as_secs();
     let time = watchbill::prompt::utc(seconds);
+    let recorded = from.map(|from| format!("    from: {}\n", yaml(from))).unwrap_or_default();
     let entry = format!(
-        "  - hash: {}\n    text: kept\n    source: {}\n    level: {}\n    by: {}\n    time: {}\n",
+        "  - hash: {}\n    text: kept\n    source: {}\n{}    level: {}\n    by: {}\n    time: {}\n",
         yaml(&hash),
         yaml(source),
+        recorded,
         yaml(&level),
         yaml(&by),
         yaml(&time)

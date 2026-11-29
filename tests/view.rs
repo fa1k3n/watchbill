@@ -8286,6 +8286,29 @@ fn test_WB_PUSH_5_a_push_git_refuses_ends_with_1_says_why_and_opens_no_change() 
 }
 
 #[test]
+fn test_WB_BUILD_176_the_change_of_a_plan_names_closes_for_each_job_of_from_and_none_for_another() {
+    if !sandbox("test_WB_BUILD_176") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    // The plan 54 of three jobs: two taken in by `--from`, and one of `-m` whose source is written as the tracker's.
+    plan_named_from_tracker(&bench.repo.path, "54", "The text of issue 14.", "github 14");
+    plan_named_from(&bench.repo.path, "54", "Brakes: the front one.", "github 99");
+    plan_named_from_tracker(&bench.repo.path, "54", "The text of issue 15.", "github 15");
+    planner_read(&bench.repo.path, "54");
+    next_second();
+    plan_accept_again(&bench);
+    build_session(&bench, Some("What changed, and why.\n"));
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    assert_eq!(
+        bench.left("description"),
+        "What changed, and why.\n\nCloses #14\nCloses #15\n"
+    );
+}
+
+#[test]
 fn test_WB_PUSH_6_after_a_build_with_no_change_open_one_is_opened_as_a_draft_with_the_description_on_standard_input() {
     if !sandbox("test_WB_PUSH_6") {
         return;

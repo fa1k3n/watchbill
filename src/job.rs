@@ -108,14 +108,25 @@ pub fn is_hash(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && is_hex(text)
 }
 
-/// Why a name given with `--name` cannot be a job's, if it cannot: it would read as a hash, or git refuses
-/// `refs/watchbill/jobs/<name>` as a ref.
+/// Why a name given with `--name` cannot be a job's, if it cannot: it, or a part of it between `/`, would read as a
+/// hash, and could stand where the ref of a job's hash or a folder of it goes; or git refuses `refs/watchbill/jobs/<name>`
+/// as a ref.
 fn name_fault(root: &str, name: &str) -> Option<String> {
-    if name.len() >= SHORTEST && name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    let hex = |part: &str| part.len() >= SHORTEST && part.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if hex(name) {
         return Some(format!(
             "the name '{}' is {} hex digits and nothing else, and would read as the hash of a job: a name holds a letter past f, or fewer than {} hex digits",
-            name.escape_debug(),
+            crate::issue::shown(name),
             name.len(),
+            SHORTEST
+        ));
+    }
+    if let Some(part) = name.split('/').find(|part| hex(part)) {
+        return Some(format!(
+            "a part of the name '{}', '{}', is {} hex digits and nothing else, and would read as the hash of a job: each part between / holds a letter past f, or fewer than {} hex digits",
+            crate::issue::shown(name),
+            crate::issue::shown(part),
+            part.len(),
             SHORTEST
         ));
     }
@@ -125,7 +136,7 @@ fn name_fault(root: &str, name: &str) -> Option<String> {
     }
     Some(format!(
         "'{}' is not the name of a job: the name is a ref, {}<name>, and git check-ref-format refuses it. A name may hold / (github/54), and holds no ':', space, '..', '~', '^', '?', '*', '[' or '\\', no part that starts with '.' or ends with '.lock', no '//' and no '/' at its end",
-        name.escape_debug(),
+        crate::issue::shown(name),
         PREFIX
     ))
 }
@@ -188,18 +199,65 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
     })
 }
 
-/// The refs under `PREFIX`, each with the object it points at, as `(object, full name)`.
+/// What `refs` gives in the place of the object for a symbolic ref, before the ref it names: `wb` never writes one.
+const SYMBOLIC: &str = "symbolic:";
+
+/// The refs under `PREFIX`, each with the object it points at, as `(object, full name)`. A symbolic ref has, in the
+/// place of the object, `SYMBOLIC` and the ref it names, so that it is never taken as a name of the job it reaches.
 fn refs(root: &str) -> Result<Vec<(String, String)>, String> {
     let listed = git_line(
         root,
-        &["for-each-ref", "--format=%(objectname) %(refname)", PREFIX],
+        &["for-each-ref", "--format=%(objectname) %(refname) %(symref)", PREFIX],
         None,
     )?;
     Ok(listed
         .lines()
-        .filter_map(|line| line.split_once(' '))
-        .map(|(object, full)| (object.to_string(), full.to_string()))
+        .filter_map(|line| {
+            let mut words = line.splitn(3, ' ');
+            let (object, full, target) = (words.next()?, words.next()?, words.next().unwrap_or(""));
+            let object = if target.is_empty() {
+                object.to_string()
+            } else {
+                format!("{}{}", SYMBOLIC, target)
+            };
+            Some((object, full.to_string()))
+        })
         .collect())
+}
+
+/// Why a ref of `all` is not as `wb` writes it where it is symbolic, or names `full` as a symbolic ref does.
+fn symbolic_fault(all: &[(String, String)], full: &str) -> Option<String> {
+    let named = format!("{}{}", SYMBOLIC, full);
+    all.iter().find_map(|(object, other)| {
+        if other == full && object.starts_with(SYMBOLIC) {
+            Some(format!(
+                "{} is not as wb writes it: it is a symbolic ref, to {}",
+                crate::issue::shown(full),
+                crate::issue::shown(&object[SYMBOLIC.len()..])
+            ))
+        } else if *object == named {
+            Some(format!(
+                "{} is not as wb writes it: it is a symbolic ref, to {}",
+                crate::issue::shown(other),
+                crate::issue::shown(full)
+            ))
+        } else {
+            None
+        }
+    })
+}
+
+/// Where the ref `full` would meet a ref of `all` as a folder, which git cannot hold, why.
+fn folder_fault(all: &[(String, String)], full: &str) -> Option<String> {
+    all.iter()
+        .find(|(_, other)| other.starts_with(&format!("{}/", full)) || full.starts_with(&format!("{}/", other)))
+        .map(|(_, other)| {
+            format!(
+                "{} meets {} as a folder, and git cannot hold both refs",
+                crate::issue::shown(full),
+                crate::issue::shown(other)
+            )
+        })
 }
 
 /// Checks that every commit the ref `full` reaches is as `wb` writes it: one line of commits, with no merge, each signed
@@ -254,6 +312,9 @@ fn as_written(root: &str, full: &str, list: &crate::signers::List) -> Result<Vec
 
 /// Reads the job of the hash ref `full`, checked as `wb` writes it, with its names among `all`.
 fn held(root: &str, full: &str, all: &[(String, String)], list: &crate::signers::List) -> Result<Held, String> {
+    if let Some(why) = symbolic_fault(all, full) {
+        return Err(why);
+    }
     let commits = as_written(root, full, list)?;
     let tip = commits[0].clone();
     let not = |why: String| format!("{} is not as wb writes it: {}", full, why);
@@ -297,6 +358,9 @@ fn find(root: &str, given: &str, list: &crate::signers::List) -> Result<Held, St
         )
     };
     let wanted = format!("{}{}", PREFIX, given);
+    if let Some(why) = symbolic_fault(&all, &wanted).filter(|_| all.iter().any(|(_, full)| *full == wanted)) {
+        return Err(why);
+    }
     if let Some((object, _)) = all.iter().find(|(_, full)| *full == wanted) {
         if is_hash(given) {
             return held(root, &wanted, &all, list);
@@ -738,7 +802,7 @@ pub fn add(
                 &format!(
                     "the text is the job {} already, and --name {} is not given to it: a job keeps the name it was taken in under",
                     there.shown(),
-                    name
+                    crate::issue::shown(name)
                 ),
             );
         }
@@ -752,30 +816,28 @@ pub fn add(
         );
         return 0;
     }
+    // git cannot hold a ref and a folder of one name: the hash's ref and the name's, before anything is said or written.
+    if let Some(why) = folder_fault(&all, &full) {
+        return limit(err, &why);
+    }
     let mut made = vec![full.clone()];
     if let Some(name) = &add.name {
         let named = format!("{}{}", PREFIX, name);
         if let Some((object, _)) = all.iter().find(|(_, other)| *other == named) {
+            let shown = crate::issue::shown(name);
             return limit(
                 err,
                 &format!(
-                    "the name {} is taken: {} points at the commit {}. wb add -e {} gives the job other text",
-                    name, named, object, name
+                    "the name {} is taken: {} points at {}. wb add -e {} gives the job other text",
+                    shown,
+                    crate::issue::shown(&named),
+                    crate::issue::shown(object),
+                    shown
                 ),
             );
         }
-        // git cannot hold a ref and a folder of one name.
-        if let Some((_, other)) = all
-            .iter()
-            .find(|(_, other)| other.starts_with(&format!("{}/", named)) || named.starts_with(&format!("{}/", other)))
-        {
-            return limit(
-                err,
-                &format!(
-                    "the name {} meets {} as a folder, and git cannot hold both refs",
-                    name, other
-                ),
-            );
+        if let Some(why) = folder_fault(&all, &named) {
+            return limit(err, &why);
         }
         made.push(named);
     }
@@ -874,7 +936,17 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
     };
     let path = Path::new(&folder).join(EDITED);
-    // A file that is there is never written over: it may be another edit's.
+    // It says first the file it makes, which it removes after.
+    let _ = writeln!(
+        out,
+        "{}: makes {} with the text of the job {}, opens it in {}, and removes it after.",
+        EDIT,
+        crate::issue::shown(&path.display().to_string()),
+        old.shown(),
+        crate::issue::shown(&editor)
+    );
+    let _ = out.flush();
+    // A file that is there is never written over: it may be another edit's, or one a stopped `wb add -e` left.
     let made = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -884,20 +956,12 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         return limit(
             err,
             format!(
-                "{} cannot be made: {}. Where no other wb add -e has it open, remove it. Nothing opened.",
-                path.display(),
+                "{} cannot be made: {}. A wb add -e that was stopped leaves it: where no other wb add -e has it open, remove it. Nothing opened.",
+                crate::issue::shown(&path.display().to_string()),
                 error
             ),
         );
     }
-    let _ = writeln!(
-        out,
-        "{}: opens the text of the job {} in {}.",
-        EDIT,
-        old.shown(),
-        crate::issue::shown(&editor)
-    );
-    let _ = out.flush();
     let ran = crate::plan::run_editor(root, &editor, &path);
     let after = crate::bounded::read_plain(&path, crate::bounded::TEXT_CAP);
     let _ = std::fs::remove_file(&path);
@@ -943,12 +1007,15 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         return limit(
             err,
             format!(
-                "the new text is the job {} already ({} points at the commit {}), and a text is one job. Nothing written",
+                "the new text is the job {} already ({} points at {}), and a text is one job. Nothing written",
                 &hash[..SHOWN.min(hash.len())],
                 full,
-                object
+                crate::issue::shown(object)
             ),
         );
+    }
+    if let Some(why) = folder_fault(&all, &full) {
+        return limit(err, format!("{}. Nothing written.", why));
     }
     let (by, time) = match (person(root), now()) {
         (Ok(by), Ok(time)) => (by, time),
@@ -1116,6 +1183,13 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
     let mut failed = Vec::new();
     for (object, full) in &all {
         let name = full.strip_prefix(PREFIX).unwrap_or(full);
+        // A symbolic ref, or a job one names, is not as `wb` writes it.
+        if object.starts_with(SYMBOLIC) {
+            if let Some(why) = symbolic_fault(&all, full) {
+                failed.push((crate::issue::shown(name), why));
+            }
+            continue;
+        }
         if is_hash(name) {
             match held(root, full, &all, &list) {
                 Ok(job) if job.removed.is_none() => listed.push(Listed {

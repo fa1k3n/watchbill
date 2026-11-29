@@ -136,8 +136,9 @@ const USAGE: &str = "usage:
             <name> names the job by that name too, the ref
             refs/watchbill/jobs/<name>. A name may hold /; a name that git
             check-ref-format refuses, one that meets another as a folder, one
-            that is taken, and one of 7 or more hex digits and nothing else,
-            which would read as a hash, are refused. A job is
+            that is taken, and one of which a part between / is 7 or more hex
+            digits and nothing else, which would read as a hash, are refused,
+            as is a text whose hash meets a ref there as a folder. A job is
             named by its name, its whole hash, or a prefix of 7 hex digits or
             more that one job alone has, and shown by its name or its first 12
             hex digits; a prefix that several jobs have is refused, and they are
@@ -149,7 +150,8 @@ const USAGE: &str = "usage:
             the organisation's file allows it with jobs: hash_only: allowed. -e
             <job> (--edit) opens the text of the job in the editor git would use
             (GIT_EDITOR, core.editor, VISUAL, EDITOR), from a file in the git
-            folder that is never written over. A changed text is a new job that
+            folder, WB_JOB_EDIT, that it names first, never writes over, and
+            removes after. A changed text is a new job that
             takes the old one's place, with its source and its level: its names
             move to it, and the old job is taken out by a marker that names the
             new. The old text stays in the history. Where nothing changed, or

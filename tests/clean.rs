@@ -1321,7 +1321,9 @@ fn test_WB_VIEW_134_clean_is_a_built_command_with_its_usage_and_help() {
     );
     let help = wb(&folder.path, &["help"], "");
     assert!(
-        out_of(&help).contains("clean") && !out_of(&help).contains("not built yet"),
+        out_of(&help)
+            .lines()
+            .any(|line| line.trim_start().starts_with("clean ") && !line.contains("not built yet")),
         "{}",
         out_of(&help)
     );

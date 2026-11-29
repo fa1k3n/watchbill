@@ -115,11 +115,7 @@ fn test_WB_CMD_5_help_names_the_issue_of_each_planned_command() {
 
     for (name, issue) in PLANNED {
         let line = line_of(name);
-        assert!(
-            line.contains(&format!("(not built yet, {})", issue)),
-            "{}",
-            line
-        );
+        assert!(line.contains(&format!("(not built yet, {})", issue)), "{}", line);
         assert!(
             !line.contains("planned") && !line.contains("))"),
             "nested parentheses: {}",
@@ -334,7 +330,7 @@ fn test_WB_CMD_15_the_usage_lists_the_built_commands_in_the_order_of_help() {
     assert_eq!(listed, built(), "{}", usage);
 }
 
-// ---- WB-CMD-61: the README says what is built and what is planned ----
+// ---- WB-CMD-61 (replaced by WB-CMD-91, #384): the README says what is built ----
 
 fn readme() -> String {
     fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md")).unwrap()
@@ -398,9 +394,15 @@ fn test_WB_CMD_91_the_README_the_words_the_man_pages_and_help_name_no_release_th
         ));
     }
     let folder = folder();
-    found.extend(named_releases("wb help", &text(&wb(&folder.path, &["help"], "").stdout)));
+    found.extend(named_releases(
+        "wb help",
+        &text(&wb(&folder.path, &["help"], "").stdout),
+    ));
     for (name, _) in PLANNED {
-        found.extend(named_releases("wb help run", &text(&wb(&folder.path, &["help", name], "").stdout)));
+        found.extend(named_releases(
+            "wb help run",
+            &text(&wb(&folder.path, &["help", name], "").stdout),
+        ));
         found.extend(named_releases("wb run", &text(&wb(&folder.path, &[name], "").stderr)));
     }
     assert!(found.is_empty(), "{:#?}", found);
@@ -410,6 +412,9 @@ fn test_WB_CMD_91_the_README_the_words_the_man_pages_and_help_name_no_release_th
 fn test_WB_CMD_91_a_line_planned_for_a_release_is_seen() {
     // The probe: the line the README had before #357, and a word that is no release.
     assert_eq!(planned_for("#83, planned for 0.12.0)."), vec!["0.12.0".to_string()]);
-    assert_eq!(planned_for("`run` (planned for 0.13.0, #183)"), vec!["0.13.0".to_string()]);
+    assert_eq!(
+        planned_for("`run` (planned for 0.13.0, #183)"),
+        vec!["0.13.0".to_string()]
+    );
     assert!(planned_for("planned for the officer, #86").is_empty());
 }

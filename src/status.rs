@@ -1211,6 +1211,12 @@ pub fn status(
     // A ref of 0.12.0 is read by no command (#365): listed under Not read, with how to take its text in again.
     if only.is_none() {
         added_failed.extend(crate::plan::old_refs(root));
+        // A ref under refs/watchbill/plans/ that is not as wb writes a plan's ref: a symbolic ref or a copy (#365).
+        added_failed.extend(
+            crate::plan::not_plans(root)
+                .into_iter()
+                .map(|(full, why, _)| (full, why)),
+        );
     }
     let added: Vec<crate::job::Listed> = if stage.is_none() { added } else { Vec::new() };
     for (shown, why) in &added_failed {

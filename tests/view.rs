@@ -8290,12 +8290,14 @@ fn test_WB_BUILD_176_the_change_of_a_plan_names_closes_for_each_job_of_from_and_
     // It runs everywhere: under a stand-in for bubblewrap that makes no sandbox, as `pass_through`, and names the view
     // `VIEW` and the folder bound at /run/watchbill `RUN`, where the session writes its description.
     let (bench, _origin) = pushing();
-    if !read(&config(&bench.repo.path))
+    // The repository's tracker is github: its jobs of `--from github` are the ones the change closes.
+    let yml: String = read(&config(&bench.repo.path))
         .lines()
-        .any(|line| line.starts_with("tracker:"))
-    {
-        with_line(&bench, "tracker: github");
-    }
+        .filter(|line| !line.starts_with("tracker:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    with_line(&bench, "tracker: github");
     let stand_in = bench.at("bwrap-run");
     script(
         &stand_in,

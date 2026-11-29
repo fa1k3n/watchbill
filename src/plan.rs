@@ -405,6 +405,60 @@ fn is_symbolic(root: &str, full: &str) -> bool {
     git(root, &["symbolic-ref", "-q", full], None).is_ok()
 }
 
+/// The refs under `PREFIX` that are not as `wb` writes a plan's ref (#365): a symbolic ref, or a copy of another plan's
+/// ref, whose newest commit of `wb plan` names another plan. Each as its full name, why, and the hashes of the jobs that
+/// the plan it reaches holds, which no other plan may take. A ref of stamps alone, of a plan's file written by hand
+/// (#282), is no plan and is not among them.
+pub(crate) fn not_plans(root: &str) -> Vec<(String, String, Vec<String>)> {
+    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None).unwrap_or_default();
+    let jobs_at = |at: &str| -> Vec<String> {
+        match read_plan_at(root, at, at) {
+            Ok(Some((_, _, jobs))) if !is_removed(root, at) => jobs.into_iter().map(|job| job.hash).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let mut found = Vec::new();
+    // `for-each-ref` lists a symbolic ref whose target is there; one whose target is missing reaches no job.
+    for full in listed.lines() {
+        let name = full.strip_prefix(PREFIX).unwrap_or(full);
+        let commit = git_line(
+            root,
+            &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)],
+            None,
+        )
+        .unwrap_or_default();
+        if let Ok(target) = git_line(root, &["symbolic-ref", "-q", full], None) {
+            found.push((
+                full.to_string(),
+                format!(
+                    "{} is not as wb writes it: it is a symbolic ref, to {}, and is never followed. Repair it with `git update-ref -d --no-deref {}`",
+                    full,
+                    crate::issue::shown(&target),
+                    full
+                ),
+                if commit.is_empty() { Vec::new() } else { jobs_at(&commit) },
+            ));
+            continue;
+        }
+        if commit.is_empty() {
+            continue;
+        }
+        if let Some(other) = named_plan(root, &commit).filter(|other| other != name) {
+            found.push((
+                full.to_string(),
+                format!(
+                    "{} is not as wb writes it: it is a copy of the plan {}, as its newest commit of wb plan names that plan. A person repairs it: back to the plan's own commit, or deleted with `git update-ref -d {}`",
+                    full,
+                    crate::issue::shown(&other),
+                    full
+                ),
+                jobs_at(&commit),
+            ));
+        }
+    }
+    found
+}
+
 /// The plan that the newest commit of `wb plan` that `commit` reaches by its first parents names: `plan add <name>`,
 /// `plan rm <name>`, `plan replace <name>` or `plan remove <name>`.
 fn named_plan(root: &str, commit: &str) -> Option<String> {
@@ -818,11 +872,18 @@ pub fn make(root: &str, made: &Make, out: &mut dyn Write, err: &mut dyn Write) -
         Ok(planned) => planned,
         Err(why) => return limit(err, &why),
     };
+    // A ref that is not as `wb` writes a plan's ref holds its jobs too, until a person repairs it (#365).
+    let bad = not_plans(root);
     let in_plan = |hash: &str| {
         planned
             .iter()
             .find(|(_, jobs)| jobs.iter().any(|job| job.hash == hash))
-            .map(|(name, _)| name.clone())
+            .map(|(name, _)| shown(name))
+            .or_else(|| {
+                bad.iter()
+                    .find(|(_, _, jobs)| jobs.iter().any(|job| job == hash))
+                    .map(|(full, _, _)| format!("of the ref {}, which is not as wb writes it", full))
+            })
     };
     // The jobs: every job in no plan, in the order they were added, or those named.
     let mut jobs: Vec<crate::job::Info> = Vec::new();
@@ -863,10 +924,9 @@ pub fn make(root: &str, made: &Make, out: &mut dyn Write, err: &mut dyn Write) -
             return limit(
                 err,
                 &format!(
-                    "the job {} is in the plan {}, and a job is in one plan at a time: wb rm takes it out of it, or wb plan remove {} removes that plan",
+                    "the job {} is in the plan {}, and a job is in one plan at a time: wb rm takes it out of it, or wb plan remove removes that plan; wb status says a ref that is not as wb writes it",
                     job.shown(),
-                    shown(&plan),
-                    shown(&plan)
+                    plan
                 ),
             );
         }
@@ -2007,11 +2067,19 @@ pub(crate) fn planner_text(root: &str, name: &str) -> Result<Option<Vec<u8>>, St
 }
 
 /// The lines that tie the change of a plan back to the tracker (#365): `Closes #<n>` for each job of the plan that its
-/// commit records as taken in by `wb add --from <adapter> <number>`, one line each, in its order, in the closing form of
+/// commit records as taken in by `wb add --from <adapter> <number>`, where the adapter is `tracker:` of `watchbill.yml`,
+/// one line each, in its order, in the closing form of
 /// the git server, so that it closes the tracker's issue when the change is merged. A job of `-F` or `-m` is not named,
 /// whatever its source says, and neither is a job whose record does not say. Empty where there is no plan of `name`.
 pub fn closing_lines(root: &str, name: &str) -> String {
     let Some(plan) = plan_of(root, name).filter(|plan| !plan.removed) else {
+        return String::new();
+    };
+    // Only a job of the repository's tracker: its issue is the one the git server closes (#365).
+    let Some(tracker) = crate::starter::settings(root)
+        .ok()
+        .and_then(|settings| settings.text(&[Part::from("tracker")]).ok())
+    else {
         return String::new();
     };
     let mut lines = String::new();
@@ -2020,6 +2088,7 @@ pub fn closing_lines(root: &str, name: &str) -> String {
             .from
             .as_deref()
             .and_then(|from| from.split_once(' '))
+            .filter(|(adapter, _)| *adapter == tracker)
             .map(|(_, number)| number)
             .filter(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()));
         if let Some(number) = number {

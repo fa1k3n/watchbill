@@ -106,7 +106,7 @@ fn cleared_words(runner_lines: &str, level: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-const START: &str = "    start: ['/bin/true', '{model}', '{effort}', '{prompt}']\n";
+const START: &str = "    start: ['/bin/true', '{model}', '{effort}', '{prompt}']\n    reach: []\n";
 const PLANNER: &str = "    planner:\n      up_to: public\n      model: claude-opus-5-5\n      effort: high\n";
 
 #[test]

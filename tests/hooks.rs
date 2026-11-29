@@ -37,6 +37,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['{log}/claude', '{model}', '{effort}', '{prompt}']
+    reach: []
     binds: [{writable: '{log}'}, '~/.claude']
   other:
     tools: this machine
@@ -44,6 +45,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
+    reach: []
     binds: [{writable: '{log}'}, '~/.claude']
 ";
 

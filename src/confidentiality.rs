@@ -56,8 +56,26 @@ pub struct Runner {
     /// when the runner has no `binds`.
     pub binds: Vec<Bind>,
     /// The endpoints a session on this runner reaches from a view, through `wb`'s proxy (#195). None when the runner
-    /// has no `reach`: the session reaches no network.
+    /// has `reach: []`, or no `reach`: the session reaches no network.
     pub reach: Vec<crate::reach::Endpoint>,
+    /// Whether the runner has a `reach` key at all (#398). `reach: []` says on purpose that the session reaches no
+    /// network; a runner with no key is not set up for a view.
+    pub reach_given: bool,
+}
+
+impl Runner {
+    /// Why a session in a view on this runner is not set up, where it has no `reach` key at all (#398). `file` is the
+    /// organisation's file. `None` where the key is there, empty or not. `wb doctor` and `wb start` say it in these words.
+    pub fn no_reach(&self, file: &std::path::Path) -> Option<String> {
+        if self.reach_given {
+            return None;
+        }
+        Some(format!(
+            "the runner '{}' has no `reach` in the organisation's file {}, so it is not set up for a session in a view, which reaches no network without it. Add `reach: [<host>:<port>]` to the runner for a model reached over the network, or `reach: []` for none, where its model runs in its own process, in the sandbox",
+            self.name,
+            file.display()
+        ))
+    }
 }
 
 /// A path a runner needs for itself, put in the view at the same path (#126): read-only unless it is marked
@@ -182,7 +200,8 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
     }
     let mut reach = Vec::new();
     let list = with(&place, "reach");
-    if doc.has(&list) {
+    let reach_given = doc.has(&list);
+    if reach_given {
         reach = read_reach(doc, &list)?;
     }
     Ok(Runner {
@@ -196,11 +215,12 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
         start,
         binds,
         reach,
+        reach_given,
     })
 }
 
 /// A runner's `reach` (#195): a list of texts, each `<host>:<port>` or `http://<host>:<port>` (`reach::entry`, #336),
-/// each host and port once. An empty list is no `reach`.
+/// each host and port once. An empty list is `reach: []`: no network, on purpose (#398).
 fn read_reach(doc: &Document, place: &[Part]) -> Result<Vec<crate::reach::Endpoint>, YamlError> {
     let texts = doc.texts(place, true)?;
     let mut reach: Vec<crate::reach::Endpoint> = Vec::new();

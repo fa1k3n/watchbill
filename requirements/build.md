@@ -166,9 +166,9 @@ What `wb start <role> <plan>` checks, posts and starts. One path for a person an
 | WB-BUILD-192 | `wb start <plan> -n --format json` shall print one such object to each role of the rule table, in its order. Issue: #381. | T | Draft |
 | WB-BUILD-193 | `wb start --format` shall take `json` alone and only with `-n`, and end with 2 otherwise. Issue: #381. | T | Draft |
 | WB-BUILD-194 | `wb start -n --format json` shall post, sign, write and start nothing. Issue: #381. | T | Draft |
-| WB-BUILD-195 | `wb start <role>` in a view on a runner with no `reach` shall end with 1, post nothing and make no view, naming the runner and the file. Issue: #398. | T | Draft |
-| WB-BUILD-196 | `wb start` on a runner with `reach: []` shall start the session and say `reaches no network`. Issue: #398. | T | Draft |
-| WB-BUILD-197 | A session that ends with 0 and commits nothing shall be said as `committed nothing`. Issue: #398. | T | Draft |
+| WB-BUILD-195 | `wb start <role>` in a view on a runner with no `reach` shall end with 1, post nothing and make no view, naming the runner and the file. Issue: #398. | T | Implemented |
+| WB-BUILD-196 | `wb start` on a runner with `reach: []` shall start the session and say `reaches no network`. Issue: #398. | T | Implemented |
+| WB-BUILD-197 | A session that ends with 0 and commits nothing shall be said as `committed nothing`. Issue: #398. | T | Implemented |
 | WB-BUILD-198 | A local change that is only untracked worktrees shall be said as one line for the folder with the count and the hint of `.git/info/exclude`, and no `Commit`. Issue: #397. | T | Draft |
 | WB-BUILD-199 | A local change with a modified file beside untracked ones shall list `modified:` and `untracked:` apart. Issue: #397. | T | Draft |
 | WB-BUILD-200 | The tester shall start from the plan's file on the ref, with no `.watchbill/plans/` in `HEAD`. Issue: #404. | T | Draft |

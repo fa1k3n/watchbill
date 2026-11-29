@@ -44,6 +44,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['{log}/start.sh', '{model}', '{effort}', '{prompt}']
+    reach: []
     binds: [{writable: '{log}'}]
 default: stand-in
 ";

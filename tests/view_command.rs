@@ -38,6 +38,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
+    reach: []
 ";
 
 /// The plan's file of issue 54: it may change `src/brake.c`, `tests/test_brake.c` and `src/new.c`, which is

@@ -1612,18 +1612,23 @@ fn test_WB_BUILD_195_a_runner_with_no_reach_is_refused_before_anything_is_posted
 
     let run = start_at(&bench, &state.path, true, &["start", "build", "54"]);
 
-    let message = format!("the runner 'stand-in' has no `reach` in the organisation's file {}", file);
+    let message = format!(
+        "the runner 'stand-in' has no `reach` in the organisation's file {}",
+        file
+    );
     refused_at(&bench, &run, &state.path, "start", &message);
     let err = text(&run.stderr);
     assert!(
-        err.contains("wb start build: limit: ")
-            && err.contains("reach: [<host>:<port>]")
-            && err.contains("reach: []"),
+        err.contains("wb start build: limit: ") && err.contains("reach: [<host>:<port>]") && err.contains("reach: []"),
         "{}",
         err
     );
     // Nothing is posted, no session is started, and the view is not made: the branch of the plan is as it was.
-    assert!(bench.calls().iter().all(|call| !call.starts_with("post")), "{:?}", bench.calls());
+    assert!(
+        bench.calls().iter().all(|call| !call.starts_with("post")),
+        "{:?}",
+        bench.calls()
+    );
     assert!(!err.contains("in a view of"), "{}", err);
 }
 

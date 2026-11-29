@@ -76,7 +76,7 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     refused_as(&wb(at, &["prompt", "captain", "174"], ""), "wb prompt", "limit");
     let organisation = folder_named("organisation");
     let org = organisation.path.join("organisation.yml");
-    fs::write(&org, "levels: [public]\nrunners:\n  stand-in:\n    tools: this machine\n    model: none\n    agreement: none\n    up_to: public\n    start: [/bin/true]\n").unwrap();
+    fs::write(&org, "levels: [public]\nrunners:\n  stand-in:\n    tools: this machine\n    model: none\n    agreement: none\n    up_to: public\n    start: [/bin/true]\n    reach: []\n").unwrap();
     refused_as(
         &start_with(at, &org, false, &["start", "build", "174", "--runner", "stand-in"]),
         "wb start build",

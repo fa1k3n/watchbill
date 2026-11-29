@@ -9838,7 +9838,11 @@ fn test_WB_BUILD_196_a_runner_with_an_empty_reach_starts_and_the_start_says_it_r
     ok(&run);
     assert!(bench.started(), "{:?}", bench.calls());
     let err = text(&run.stderr);
-    assert!(err.contains("wb start build: the session reaches no network"), "{}", err);
+    assert!(
+        err.contains("wb start build: the session reaches no network"),
+        "{}",
+        err
+    );
     assert!(!err.contains("limit:"), "{}", err);
 }
 
@@ -9868,7 +9872,8 @@ fn test_WB_BUILD_197_a_session_that_ends_with_0_and_commits_nothing_is_said_so()
     ok(&run);
     let err = text(&run.stderr);
     assert!(
-        err.lines().any(|line| line == "wb start build: the build committed nothing"),
+        err.lines()
+            .any(|line| line == "wb start build: the build committed nothing"),
         "{}",
         err
     );
@@ -9883,13 +9888,21 @@ fn test_WB_BUILD_197_a_session_that_commits_or_does_not_end_with_0_does_not_say_
     bench.session("echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A file of the build'\n");
     let run = bench.start(&["start", "build", "54"]);
     ok(&run);
-    assert!(!text(&run.stderr).contains("committed nothing"), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
+    );
 
     let bench = self::bench();
     bench.session("exit 3\n");
     let run = bench.start(&["start", "build", "54"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(!text(&run.stderr).contains("committed nothing"), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]

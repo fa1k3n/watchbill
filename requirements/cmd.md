@@ -78,7 +78,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-89 | The usage of every command shall say `<plan>`, never `<issue>`. Issue: #362. | T | Implemented |
 | WB-CMD-90 | A command that is not built yet shall say so on standard error, naming the issue that builds it and no release. It replaces WB-CMD-3. Issue: #384. | T | Draft |
 | WB-CMD-91 | The README, `docs/words.md`, the man pages and `wb help` shall name no release that a piece or a command is planned for. It replaces WB-CMD-61. Issue: #384. | T | Draft |
-| WB-CMD-92 | `wb doctor` shall give a `fault:` for a runner with no `reach`, naming both lines to add, and end with 1. Issue: #398. | T | Draft |
-| WB-CMD-93 | `wb doctor` shall give no fault and no warning for `reach` of a runner with `reach: []`. Issue: #398. | T | Draft |
-| WB-CMD-94 | The summary of `wb doctor` shall count the faults and the warnings apart: `1 check is wrong, 2 warnings`. Issue: #398. | T | Draft |
-| WB-CMD-95 | `wb doctor` shall print no `ok:` line without `-v`, and the lines of before #398 with it. Issue: #398. | T | Draft |
+| WB-CMD-92 | `wb doctor` shall give a `fault:` for a runner with no `reach`, naming both lines to add, and end with 1. Issue: #398. | T | Implemented |
+| WB-CMD-93 | `wb doctor` shall give no fault and no warning for `reach` of a runner with `reach: []`. Issue: #398. | T | Implemented |
+| WB-CMD-94 | The summary of `wb doctor` shall count the faults and the warnings apart: `1 check is wrong, 2 warnings`. Issue: #398. | T | Implemented |
+| WB-CMD-95 | `wb doctor` shall print no `ok:` line without `-v`, and the lines of before #398 with it. Issue: #398. | T | Implemented |

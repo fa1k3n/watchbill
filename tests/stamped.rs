@@ -1317,6 +1317,34 @@ fn test_WB_BUILD_161_a_stamp_with_two_issue_lines_is_not_counted() {
 }
 
 #[test]
+fn test_WB_BUILD_161_a_stamp_with_both_a_plan_and_an_issue_line_is_not_counted() {
+    let bench = listed();
+    let base = bench.head();
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nplan: 54\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\nplan: 99\njob: none\nbase: {}\n",
+            base
+        ),
+    );
+
+    let status = bench.status();
+
+    for first in ["[stamp] tester round 1", "[stamp] review round 1"] {
+        let line = status_of(&bench, first);
+        assert!(line.contains("not counted:") && line.contains("no clear plan"), "{}", status);
+    }
+    assert!(!status.contains("  tested") && !status.contains("  reviewed"), "{}", status);
+}
+
+#[test]
 fn test_WB_BUILD_162_a_stamp_commit_over_64_kib_is_not_counted_and_status_names_it() {
     let bench = listed();
     let base = bench.head();

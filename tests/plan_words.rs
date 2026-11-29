@@ -292,6 +292,61 @@ fn test_WB_UPGRADE_14_wb_upgrade_names_each_file_under_watchbill_issues_and_move
 }
 
 #[test]
+fn test_WB_CONF_39_wb_status_refuses_the_pattern_branch_holding_issue_with_1_and_a_limit() {
+    let folder = set_up();
+    set_branch(&folder.path, "'issue-{issue}'");
+
+    for args in [&["status"][..], &["status", "54"][..]] {
+        let run = wb(&folder.path, args, "");
+
+        assert_eq!(code(&run), Some(1), "{:?}: {}", args, both(&run));
+        assert!(text(&run.stdout).is_empty(), "{:?}: {}", args, text(&run.stdout));
+        let err = text(&run.stderr);
+        assert!(err.starts_with("wb status: limit: "), "{:?}: {}", args, err);
+        assert!(err.contains("`{issue}`") && err.contains("`{plan}`"), "{:?}: {}", args, err);
+    }
+}
+
+#[test]
+fn test_WB_UPGRADE_14_a_name_that_is_not_plain_is_shown_escaped_and_given_no_ready_command() {
+    let folder = set_up();
+    let odd = [
+        ".watchbill/issues/a b;echo hi.yml",
+        ".watchbill/issues/x\u{1b}[31m.yml",
+        ".watchbill/issues/c\nd.yml",
+    ];
+    put(&folder.path, ".watchbill/issues/54.yml", &bare());
+    for path in odd {
+        put(&folder.path, path, "issue: x\n");
+    }
+    let mut paths = vec![".watchbill/issues/54.yml"];
+    paths.extend(odd);
+    commit(&folder.path, &paths, "Plans in the old folder, some with odd names");
+
+    let run = wb(&folder.path, &["upgrade", "--dry-run"], "");
+
+    let err = text(&run.stderr);
+    assert!(!err.contains('\u{1b}'), "{:?}", err);
+    assert!(!err.contains("echo hi.yml .watchbill/plans"), "{}", err);
+    assert!(!err.contains("git mv .watchbill/issues/a b"), "{}", err);
+    assert!(err.contains("a b;echo hi.yml"), "{}", err);
+    assert!(err.contains("x\\u{1b}[31m.yml"), "{}", err);
+    assert!(err.contains("c\\nd.yml"), "{}", err);
+    assert!(
+        err.contains("`mkdir -p .watchbill/plans && git mv .watchbill/issues/54.yml .watchbill/plans/54.yml`"),
+        "{}",
+        err
+    );
+    assert!(err.lines().all(|line| line.starts_with("wb upgrade: ")), "{}", err);
+    assert_eq!(
+        err.lines().filter(|line| line.contains(".watchbill/issues/")).count(),
+        4,
+        "{}",
+        err
+    );
+}
+
+#[test]
 fn test_WB_CMD_89_the_usage_of_every_command_says_plan_and_never_issue() {
     let folder = folder();
     let help = wb(&folder.path, &["--help"], "");

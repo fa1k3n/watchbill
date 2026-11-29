@@ -136,7 +136,8 @@ const USAGE: &str = "usage:
             under its hash, and the job is named by its hash: the ref
             refs/watchbill/jobs/<hash>, a signed commit whose tree holds job.yml
             and the text. job.yml holds the hash, --source <address> or none,
-            the level, the git identity of the person and the time. --name
+            for --from the adapter and the number as from:, the level, the git
+            identity of the person and the time. --name
             <name> names the job by that name too, the ref
             refs/watchbill/jobs/<name>. A name may hold /; a name that git
             check-ref-format refuses, one that meets another as a folder, one
@@ -212,8 +213,9 @@ const USAGE: &str = "usage:
             machine keeps a view of it with work not taken back; the last job of
             a plan stays in it. wb plan list prints each plan once, by its
             name, one to a line, and nothing else; a plan removed is not listed,
-            and a ref under refs/watchbill/plans/ that is not a plan is passed
-            over and said on standard error. A plan whose tip says removed, on a
+            and a ref under refs/watchbill/plans/ that is not a plan, a
+            symbolic ref or a copy of another plan's ref, is passed over and
+            said on standard error. A plan whose tip says removed, on a
             ref that is not as wb writes it, is said on standard error as
             unknown. wb plan show <plan> prints each job of the plan with its
             hash, its name, its source, whether its text is kept, its level, who
@@ -420,9 +422,11 @@ const USAGE: &str = "usage:
             whose ref is not as wb writes it is listed under Not read, by its
             name or its first 12 hex digits, and so is a ref of 0.12.0,
             refs/watchbill/<name>, which wb reads no more, with how to take its
-            text in again with wb add. For a plan of wb plan, <plan> prints its
-            state, plan: no file, written, stale (<job> changed) or accepted by
-            whom and when. --porcelain prints the same
+            text in again with wb add and to delete the ref. Each plan of wb
+            plan that is not removed is listed by its name, whatever its name,
+            with its state: no file or stale (L, a person runs the planner),
+            written or not accepted (P), accepted (an agent moves); <plan>
+            prints it on a line plan:. --porcelain prints the same
             with no colour, for a script; of --short and --porcelain the one
             given last wins, as in git. --color[=<when>], the flag of git diff
             and git log (always, never or auto, the default: only on a terminal;

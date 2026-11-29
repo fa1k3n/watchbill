@@ -898,7 +898,8 @@ fn test_WB_TASK_74_a_job_added_after_the_planner_round_makes_the_plan_stale_and_
 }
 
 #[test]
-fn test_WB_TASK_74_once_the_planner_s_file_is_committed_rm_and_edit_are_refused_and_a_job_added_by_name_makes_it_stale() {
+fn test_WB_TASK_74_once_the_planner_s_file_is_committed_rm_and_edit_are_refused_and_a_job_added_by_name_makes_it_stale()
+{
     let bench = bench();
     let (one, two, three) = (bench.job(ONE), bench.job(TWO), bench.job(THREE));
     planned(&bench, &[&one, &two]);
@@ -912,12 +913,20 @@ fn test_WB_TASK_74_once_the_planner_s_file_is_committed_rm_and_edit_are_refused_
         assert!(said.err.contains("fixes"), "{}", said.err);
     }
     assert_eq!(bench.tip("fixes"), before);
-    assert!(bench.state("fixes").starts_with("state: written"), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: written"),
+        "{}",
+        bench.show("fixes")
+    );
 
     ok(&bench.wb(&["plan", "--name", "fixes", &three]));
 
     let state = bench.state("fixes");
-    assert!(state.starts_with("state: stale (") && state.contains("changed"), "{}", state);
+    assert!(
+        state.starts_with("state: stale (") && state.contains("changed"),
+        "{}",
+        state
+    );
     accept_refused_stale(&bench);
 }
 
@@ -1157,15 +1166,15 @@ fn test_WB_BUILD_176_a_job_of_from_records_it_beside_its_text_and_the_plan_carri
     let typed = bench.add(&["-m", "As if from the tracker.", "--source", "github 99"]);
 
     let job = bench.git(&["cat-file", "blob", &format!("{}{}:job.yml", JOBS, fourteen)]);
-    assert!(job.contains("\nfrom: github 14\n"), "{}", job);
+    assert!(job.contains("\nfrom: 'github 14'\n"), "{}", job);
     let other = bench.git(&["cat-file", "blob", &format!("{}{}:job.yml", JOBS, typed)]);
     assert!(!other.contains("\nfrom:"), "{}", other);
     // The text is the tracker's, byte for byte: the record is not in it, and its hash is that of the text.
     assert_eq!(bench.git(&["cat-file", "blob", &fourteen]), "The text of issue 14.\n");
     ok(&bench.wb(&["plan", "-b", "fixes", &fourteen, &typed]));
     let yml = bench.plan_yml("fixes");
-    assert_eq!(yml.matches("from: github 14\n").count(), 1, "{}", yml);
-    assert!(!yml.contains("from: github 99"), "{}", yml);
+    assert_eq!(yml.matches("from: 'github 14'\n").count(), 1, "{}", yml);
+    assert!(!yml.contains("from: 'github 99'"), "{}", yml);
 }
 
 // ---- WB-BUILD-175: a plan removed posts nothing either ----
@@ -1243,9 +1252,17 @@ fn test_WB_JOB_65_a_copy_or_a_symbolic_ref_of_a_plan_is_no_plan_and_list_passes_
     // One job is in one plan: the copy holds it in no plan of its own.
     let refused = bench.wb(&["plan", "-b", "other", &one]);
     assert_eq!(refused.code, 1, "{}{}", refused.out, refused.err);
-    assert!(refused.err.contains("fixes") && !refused.err.contains("copy"), "{}", refused.err);
+    assert!(
+        refused.err.contains("fixes") && !refused.err.contains("copy"),
+        "{}",
+        refused.err
+    );
     let status = bench.wb(&["status"]);
-    assert!(!status.out.contains("copy") && !status.out.contains("\tsym"), "{}", status.out);
+    assert!(
+        !status.out.contains("copy") && !status.out.contains("\tsym"),
+        "{}",
+        status.out
+    );
 }
 
 #[test]
@@ -1310,7 +1327,10 @@ fn test_WB_TASK_74_status_lists_a_plan_named_by_b_in_each_state_with_the_state()
     let (heading, line) = listed(&bench);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
     assert!(line.contains("written"), "{}", line);
-    assert!(bench.wb(&["status"]).out.contains("(use \"wb accept <plan>...\" to accept the plan)"));
+    assert!(bench
+        .wb(&["status"])
+        .out
+        .contains("(use \"wb accept <plan>...\" to accept the plan)"));
 
     // Accepted: an agent moves.
     ok(&bench.wb(&["accept", "fixes"]));

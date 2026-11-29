@@ -1148,7 +1148,9 @@ fn plan_named_with(
         .unwrap()
         .as_secs();
     let time = watchbill::prompt::utc(seconds);
-    let recorded = from.map(|from| format!("    from: {}\n", yaml(from))).unwrap_or_default();
+    let recorded = from
+        .map(|from| format!("    from: {}\n", yaml(from)))
+        .unwrap_or_default();
     let entry = format!(
         "  - hash: {}\n    text: kept\n    source: {}\n{}    level: {}\n    by: {}\n    time: {}\n",
         yaml(&hash),

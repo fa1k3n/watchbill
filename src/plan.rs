@@ -118,9 +118,13 @@ pub fn fetch_missing(root: &str) -> Result<Vec<&'static str>, String> {
     // `--get-all` ends with 1 where there is no line at all.
     let lines = git(root, &["config", "--get-all", "remote.origin.fetch"], None).unwrap_or_default();
     let lines = String::from_utf8_lossy(&lines);
+    // The line of the plans is also written where the line of 0.12.0 is there beside it: it goes, said first.
     Ok([FETCH, FETCH_NOTES]
         .into_iter()
-        .filter(|wanted| !lines.lines().any(|line| line == *wanted))
+        .filter(|wanted| {
+            !lines.lines().any(|line| line == *wanted)
+                || (*wanted == FETCH && lines.lines().any(|line| line == FETCH_OLD))
+        })
         .collect())
 }
 
@@ -144,7 +148,9 @@ pub fn add_fetch(root: &str, lines: &[&str]) -> Result<(), String> {
         if let Some(old) = old {
             git(root, &["config", "--unset-all", "remote.origin.fetch", old], None)?;
         }
-        git(root, &["config", "--add", "remote.origin.fetch", line], None)?;
+        if !has_line(root, line) {
+            git(root, &["config", "--add", "remote.origin.fetch", line], None)?;
+        }
     }
     Ok(())
 }
@@ -190,7 +196,8 @@ pub fn old_refs(root: &str) -> Vec<(String, String)> {
             (
                 full.to_string(),
                 format!(
-                    "a ref of 0.12.0, which no command reads: take the text of each of its jobs in again with `git cat-file blob {}:sources/<hash> | wb add -F -`, and group them with wb plan",
+                    "a ref of 0.12.0, which no command reads: take the text of each of its jobs in again with `git cat-file blob {}:sources/<hash> | wb add -F -`, group them with wb plan, then delete the ref with `git update-ref -d {}`",
+                    crate::issue::shown(full),
                     crate::issue::shown(full)
                 ),
             )
@@ -207,6 +214,8 @@ pub(crate) struct PlanJob {
     pub name: Option<String>,
     pub kept: bool,
     pub source: String,
+    /// Where `wb add --from` took it in, as its job's commit records it (#365): what the plan's change closes.
+    pub from: Option<String>,
     pub level: String,
     pub by: String,
     pub time: String,
@@ -267,6 +276,9 @@ fn plan_yml(by: &str, time: &str, jobs: &[PlanJob]) -> String {
             yaml_value(if job.kept { "kept" } else { "hash only" })
         ));
         text.push_str(&format!("    source: {}\n", yaml_value(&job.source)));
+        if let Some(from) = &job.from {
+            text.push_str(&format!("    from: {}\n", yaml_value(from)));
+        }
         text.push_str(&format!("    level: {}\n", yaml_value(&job.level)));
         text.push_str(&format!("    by: {}\n", yaml_value(&job.by)));
         text.push_str(&format!("    time: {}\n", yaml_value(&job.time)));
@@ -291,8 +303,11 @@ fn read_plan_at(root: &str, at: &str, label: &str) -> Result<Option<(String, Str
     while doc.has(&[Part::from("jobs"), Part::from(index)]) {
         let place = [Part::from("jobs"), Part::from(index)];
         const FIELDS: [&str; 6] = ["hash", "text", "source", "level", "by", "time"];
-        doc.only(&place, &["hash", "name", "text", "source", "level", "by", "time"])
-            .map_err(fail)?;
+        doc.only(
+            &place,
+            &["hash", "name", "text", "source", "from", "level", "by", "time"],
+        )
+        .map_err(fail)?;
         doc.need(&place, &FIELDS).map_err(fail)?;
         let field = |key: &str| {
             doc.text(&[Part::from("jobs"), Part::from(index), Part::from(key)])
@@ -320,11 +335,17 @@ fn read_plan_at(root: &str, at: &str, label: &str) -> Result<Option<(String, Str
         } else {
             None
         };
+        let from = if doc.has(&[Part::from("jobs"), Part::from(index), Part::from("from")]) {
+            Some(field("from")?)
+        } else {
+            None
+        };
         jobs.push(PlanJob {
             hash,
             name,
             kept,
             source: field("source")?,
+            from,
             level: field("level")?,
             by: field("by")?,
             time: field("time")?,
@@ -354,12 +375,20 @@ fn plan_of(root: &str, name: &str) -> Option<Plan> {
         return None;
     }
     let full = format!("{}{}", PREFIX, name);
+    // A symbolic ref is never followed (#365, as #364 has it for a job).
+    if is_symbolic(root, &full) {
+        return None;
+    }
     let commit = git_line(
         root,
         &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)],
         None,
     )
     .ok()?;
+    // A plan is its own ref: the newest commit of `wb plan` on it names it. A copy of another plan's ref is no plan.
+    if named_plan(root, &commit).is_some_and(|named| named != name) {
+        return None;
+    }
     let (by, time, jobs) = read_plan_at(root, &commit, &full).ok()??;
     let removed = is_removed(root, &commit);
     Some(Plan {
@@ -371,15 +400,34 @@ fn plan_of(root: &str, name: &str) -> Option<Plan> {
     })
 }
 
+/// Whether `full` is a symbolic ref, which `wb` never writes nor follows under `PREFIX`.
+fn is_symbolic(root: &str, full: &str) -> bool {
+    git(root, &["symbolic-ref", "-q", full], None).is_ok()
+}
+
+/// The plan that the newest commit of `wb plan` that `commit` reaches by its first parents names: `plan add <name>`,
+/// `plan rm <name>`, `plan replace <name>` or `plan remove <name>`.
+fn named_plan(root: &str, commit: &str) -> Option<String> {
+    let most = format!("--max-count={}", crate::stamps::MOST);
+    let firsts = git_line(root, &["log", "--first-parent", "--format=%s", &most, commit], None).ok()?;
+    firsts.lines().find_map(|first| {
+        ["plan add ", "plan rm ", "plan replace ", "plan remove "]
+            .iter()
+            .find_map(|start| first.strip_prefix(start))
+            .map(str::to_string)
+    })
+}
+
 /// Whether a plan of `name` is there, not removed.
 pub(crate) fn is_plan(root: &str, name: &str) -> bool {
     plan_of(root, name).is_some_and(|plan| !plan.removed)
 }
 
-/// Whether nothing is posted to the tracker for `name` (#365): it is a plan of `wb plan`, not removed. A plan posts no
-/// `[accepted]` notice and no copy of a stamp, a marker, a question or an answer, whatever `issue_comment` holds.
+/// Whether nothing is posted to the tracker for `name` (#365): it is a plan of `wb plan`, removed or not. A plan posts no
+/// `[accepted]` notice and no copy of a stamp, a marker, a question or an answer, whatever `issue_comment` holds. A name
+/// with no plan, whose file is written by hand (#282), is no plan, and its copies are posted as before.
 pub(crate) fn posts_nothing(root: &str, name: &str) -> bool {
-    is_plan(root, name)
+    plan_of(root, name).is_some()
 }
 
 /// The words that say a copy is not posted for a plan, after `name` of the command.
@@ -704,6 +752,7 @@ fn plan_job(info: &crate::job::Info) -> PlanJob {
         name: info.names.first().cloned(),
         kept: info.kept,
         source: info.source.clone(),
+        from: info.from.clone(),
         level: info.level.clone(),
         by: info.by.clone(),
         time: info.time.clone(),
@@ -1320,6 +1369,31 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: Option<&[u8]>, body: Opt
     Ok(State::Accepted(line_of(body, "by").unwrap_or("").to_string(), time))
 }
 
+/// The names of the plans that are there and not removed, as their refs name them (#365): what `wb status` lists.
+pub(crate) fn live_names(root: &str) -> Vec<String> {
+    live_plans(root)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The state of the plan of `name` (#365), with its plan's file where `wb status` reads it: `None` where there is no
+/// plan of the name, it is removed, or its state cannot be read.
+pub(crate) fn state_for(root: &str, name: &str) -> Option<State> {
+    let plan = plan_of(root, name).filter(|plan| !plan.removed)?;
+    let pattern = crate::prompt::pattern_of(root, "branch")
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
+    let (file, _) = files_of(name);
+    let (bytes, body) = match crate::status::file_of_issue(root, name, &pattern) {
+        Some((_, bytes, body)) => (Some(bytes), body),
+        None => (plain(root, &file), accepted_in_tree(root, name)),
+    };
+    state_of(root, name, &plan, bytes.as_deref(), body.as_deref()).ok()
+}
+
 /// The state of the plan of `name` (#365), with its plan's file where `wb status` reads it, for `wb status <plan>`:
 /// `None` where there is no plan of the name, or it is removed.
 pub(crate) fn state_said(root: &str, name: &str) -> Option<String> {
@@ -1932,28 +2006,26 @@ pub(crate) fn planner_text(root: &str, name: &str) -> Result<Option<Vec<u8>>, St
     Ok(Some(text))
 }
 
-/// The lines that tie the change of a plan back to the tracker (#365): `Closes #<n>` for each job of the plan taken in by
-/// `--from`, whose source is `<tracker> <number>` with the tracker of `watchbill.yml`, one line each, in its order, in the
-/// closing form of the git server, so that it closes the tracker's issue when the change is merged. A job of `-F` or `-m`
-/// is not named. Empty where there is no plan of `name`, or none of its jobs came from the tracker.
+/// The lines that tie the change of a plan back to the tracker (#365): `Closes #<n>` for each job of the plan that its
+/// commit records as taken in by `wb add --from <adapter> <number>`, one line each, in its order, in the closing form of
+/// the git server, so that it closes the tracker's issue when the change is merged. A job of `-F` or `-m` is not named,
+/// whatever its source says, and neither is a job whose record does not say. Empty where there is no plan of `name`.
 pub fn closing_lines(root: &str, name: &str) -> String {
     let Some(plan) = plan_of(root, name).filter(|plan| !plan.removed) else {
         return String::new();
     };
-    let Some(tracker) = crate::starter::settings(root)
-        .ok()
-        .and_then(|settings| settings.text(&[Part::from("tracker")]).ok())
-    else {
-        return String::new();
-    };
     let mut lines = String::new();
     for job in &plan.jobs {
-        if let Some((adapter, number)) = job.source.split_once(' ') {
-            if adapter == tracker && !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) {
-                let line = format!("Closes #{}\n", number);
-                if !lines.contains(&line) {
-                    lines.push_str(&line);
-                }
+        let number = job
+            .from
+            .as_deref()
+            .and_then(|from| from.split_once(' '))
+            .map(|(_, number)| number)
+            .filter(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()));
+        if let Some(number) = number {
+            let line = format!("Closes #{}\n", number);
+            if !lines.contains(&line) {
+                lines.push_str(&line);
             }
         }
     }

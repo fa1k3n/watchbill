@@ -481,6 +481,15 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         broken: None,
         plan_commit: false,
     };
+    // A symbolic ref is never followed (#365): what it names is another plan's ref, not this one.
+    if let Ok(target) = git_line(root, &["symbolic-ref", "-q", &full], None) {
+        ledger.broken = Some(format!(
+            "{} is not as wb writes it: it is a symbolic ref, to {}. Nothing on it counts until a person repairs the ref (see the README)",
+            full,
+            crate::issue::shown(&target)
+        ));
+        return Ok(ledger);
+    }
     let Ok(object) = git_line(root, &["rev-parse", "--verify", "-q", &full], None) else {
         return Ok(ledger);
     };
@@ -665,6 +674,18 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         }
         if is_plan_commit(&first) {
             ledger.plan_commit = true;
+            // A commit of `wb plan` names its plan (#365): one of another plan, as on a copy of its ref, is not this one's.
+            let named = first.splitn(3, ' ').nth(2).unwrap_or("");
+            if checking && named != name {
+                note(
+                    &commit,
+                    format!(
+                        "is a commit of wb plan of another plan, {}, and this is the ref of {}",
+                        crate::issue::shown(named),
+                        crate::issue::shown(name)
+                    ),
+                );
+            }
         }
         let Some(kind) = kind else { continue };
         let signed = match (&keys, verdict) {
@@ -1072,7 +1093,7 @@ pub struct Made {
     pub commit: String,
     /// The commit before it on the ref, where there was one.
     pub old: Option<String>,
-    /// The refs moved to it: every name of the job at the commit before, or the plan's ref alone.
+    /// The refs moved to it: the plan's ref alone (#365).
     pub moved: Vec<String>,
 }
 
@@ -1209,27 +1230,8 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
         }
         Err(why) => return Err(format!("the signature of the {} could not be checked: {}", word, why)),
     }
-    let moved = match &old {
-        Some(commit) => {
-            let at = git_line(
-                root,
-                &[
-                    "for-each-ref",
-                    "--points-at",
-                    commit,
-                    "--format=%(refname)",
-                    crate::plan::PREFIX,
-                ],
-                None,
-            )?;
-            let mut moved: Vec<String> = at.lines().map(str::to_string).collect();
-            if !moved.contains(&full) {
-                moved.push(full.clone());
-            }
-            moved
-        }
-        None => vec![full.clone()],
-    };
+    // The plan's own ref alone (#365): a plan has one name, and a copy of its ref is no plan.
+    let moved = vec![full.clone()];
     Ok(Made {
         full,
         commit,
@@ -1351,7 +1353,7 @@ pub fn record(root: &str, made: &Made) -> Result<(), String> {
             None => input.push_str(&format!("create {} {}\n", full, made.commit)),
         }
     }
-    signers::git(root, &["update-ref", "--stdin"], Some(input.as_bytes())).map(|_| ())
+    signers::git(root, &["update-ref", "--no-deref", "--stdin"], Some(input.as_bytes())).map(|_| ())
 }
 
 /// The newest stamp that counts on the plan's ref of `name` whose whole message is `text`, as a start leaves it in the

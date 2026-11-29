@@ -135,6 +135,8 @@ struct Found {
     started: bool,
     /// Why the plan's ref is not as `wb` writes it, where it is not: nothing on it counts (#284).
     broken: Option<String>,
+    /// The state of a plan of `wb plan` (#365): no file, written, stale, accepted, or not accepted and why.
+    plan_state: Option<crate::plan::State>,
 }
 
 impl Found {
@@ -158,6 +160,15 @@ impl Found {
             Some('N')
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
+        } else if let Some(state) = &self.plan_state {
+            // A plan of `wb plan` (#365): with no file or stale, a person runs the planner; written or not accepted, a
+            // person accepts it; accepted, an agent moves.
+            use crate::plan::State;
+            match state {
+                State::NoFile | State::Stale(_) => Some('L'),
+                State::Written | State::Void(_) => Some('P'),
+                State::Accepted(..) => None,
+            }
         } else if self.step == "Planned" {
             Some('P')
         } else if self.step == "Not planned" && (self.started || self.unpushed > 0) {
@@ -170,7 +181,8 @@ impl Found {
 
     /// Whether the list has a line for the job (#284): it has a stage or a person to move, and is not done.
     fn listed(&self) -> bool {
-        self.closed.is_none() && (self.stage().is_some() || self.person_move().is_some())
+        // A plan of `wb plan` is listed in every state (#365), as `wb status` says what waits for a person.
+        self.closed.is_none() && (self.stage().is_some() || self.person_move().is_some() || self.plan_state.is_some())
     }
 
     /// The text after the columns: the stage word, and what a person must do or knows (#284).
@@ -178,6 +190,9 @@ impl Found {
         let mut parts: Vec<String> = Vec::new();
         if let Some((word, _)) = self.stage() {
             parts.push(word.to_string());
+        }
+        if let Some(state) = &self.plan_state {
+            parts.push(issue::shown(&state.words()));
         }
         match self.questions.len() {
             0 => {}
@@ -187,7 +202,7 @@ impl Found {
         if let Some((_, name)) = self.waits.as_ref().filter(|(role, _)| role == "person") {
             parts.push(format!("waits for person ({})", issue::shown(name)));
         }
-        if self.person_move() == Some('L') {
+        if self.person_move() == Some('L') && self.plan_state.is_none() {
             parts.push("no plan's file yet".to_string());
         }
         if self.unpushed > 0 {
@@ -976,6 +991,7 @@ fn read_issue(
         ledger: with_title.then_some(ledger),
         started,
         broken,
+        plan_state: crate::plan::state_for(root, number),
     })
 }
 
@@ -1115,6 +1131,8 @@ pub fn status(
                     .or_else(|| full.strip_prefix("refs/remotes/origin/"))
             })
             .filter_map(|name| issue_of(&patterns.branch, name))
+            // Every plan of `wb plan` that is not removed, by its name, whatever its name (#365).
+            .chain(crate::plan::live_names(root))
             .collect(),
     };
     issues.sort_by_key(|number| order(number));
@@ -1273,8 +1291,14 @@ pub fn status(
         }
         let mut text = format!("{}:\n", heading);
         if hints && heading == WAITING {
-            if here.iter().any(|found| found.step == "Planned") {
+            if here.iter().any(|found| found.person_move() == Some('P')) {
                 text.push_str("  (use \"wb accept <plan>...\" to accept the plan)\n");
+            }
+            if here
+                .iter()
+                .any(|found| found.plan_state.is_some() && found.person_move() == Some('L'))
+            {
+                text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {
                 text.push_str("  (use \"wb answer <plan>...\" to answer its questions)\n");
@@ -1524,7 +1548,7 @@ fn short_line(found: &Found, color: bool) -> String {
         "{}{} {}",
         column(found.stage().map(|stage| stage.1), "32"),
         column(found.person_move(), "31"),
-        issue::shown(&found.number)
+        crate::plan::shown(&found.number)
     );
     if let Some(branch) = &found.branch {
         line.push(' ');
@@ -1546,7 +1570,7 @@ impl Widths {
         let widest =
             |of: &dyn Fn(&Found) -> String| jobs.iter().map(|found| of(found).chars().count()).max().unwrap_or(0);
         Widths {
-            number: widest(&|found| issue::shown(&found.number)),
+            number: widest(&|found| crate::plan::shown(&found.number)),
             branch: widest(&|found| found.branch.as_deref().map(issue::shown).unwrap_or_default()),
             change: widest(&changes_of),
         }
@@ -1556,7 +1580,7 @@ impl Widths {
     fn row(&self, found: &Found) -> String {
         let pad =
             |text: String, width: usize| format!("{}{}", text, " ".repeat(width.saturating_sub(text.chars().count())));
-        let mut columns = vec![pad(issue::shown(&found.number), self.number)];
+        let mut columns = vec![pad(crate::plan::shown(&found.number), self.number)];
         if self.branch > 0 {
             columns.push(pad(
                 found.branch.as_deref().map(issue::shown).unwrap_or_default(),

@@ -65,6 +65,9 @@ struct Job {
     time: String,
     /// The job whose place it took, where `wb add -e` made it.
     replaces: Option<String>,
+    /// The adapter and the number, where `wb add --from` took it in (#365): what a plan's change closes. A job of `-F` or
+    /// `-m` has none, whatever its source says, and so has a job taken in before #365.
+    from: Option<String>,
 }
 
 /// A job as its refs hold it, read and checked.
@@ -151,6 +154,9 @@ fn job_yml(job: &Job) -> String {
         yaml_value(if job.kept { "kept" } else { "hash only" })
     ));
     text.push_str(&format!("source: {}\n", yaml_value(&job.source)));
+    if let Some(from) = &job.from {
+        text.push_str(&format!("from: {}\n", yaml_value(from)));
+    }
     text.push_str(&format!("level: {}\n", yaml_value(&job.level)));
     text.push_str(&format!("by: {}\n", yaml_value(&job.by)));
     text.push_str(&format!("time: {}\n", yaml_value(&job.time)));
@@ -167,8 +173,11 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
     let doc = yamlfile::load_bytes(format!("{}:{}", label, FILE), bytes).map_err(|why| why.to_string())?;
     let fail = |why: yamlfile::YamlError| why.to_string();
     const FIELDS: [&str; 6] = ["hash", "text", "source", "level", "by", "time"];
-    doc.only(&[], &["hash", "text", "source", "level", "by", "time", "replaces"])
-        .map_err(fail)?;
+    doc.only(
+        &[],
+        &["hash", "text", "source", "from", "level", "by", "time", "replaces"],
+    )
+    .map_err(fail)?;
     doc.need(&[], &FIELDS).map_err(fail)?;
     let field = |key: &str| doc.text(&[Part::from(key)]).map_err(fail);
     let kept = match field("text")?.as_str() {
@@ -189,6 +198,11 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
     } else {
         None
     };
+    let from = if doc.has(&[Part::from("from")]) {
+        Some(field("from")?)
+    } else {
+        None
+    };
     Ok(Job {
         hash: field("hash")?,
         kept,
@@ -197,6 +211,7 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
         by: field("by")?,
         time: field("time")?,
         replaces,
+        from,
     })
 }
 
@@ -474,6 +489,8 @@ pub(crate) struct Info {
     pub by: String,
     pub time: String,
     pub removed: bool,
+    /// Where `wb add --from` took it in (#365).
+    pub from: Option<String>,
 }
 
 impl Info {
@@ -496,6 +513,7 @@ fn info_of(held: Held) -> Info {
         by: held.job.by,
         time: held.job.time,
         removed: held.removed.is_some(),
+        from: held.job.from,
     }
 }
 
@@ -980,6 +998,10 @@ pub fn add(
         by,
         time,
         replaces: None,
+        from: match &add.text {
+            Text::From(adapter, number) => Some(format!("{} {}", adapter, number)),
+            _ => None,
+        },
     };
     say_add(out, &job, &made, &signing);
 
@@ -1178,6 +1200,8 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         by: by.clone(),
         time: time.clone(),
         replaces: Some(old.job.hash.clone()),
+        // The new text takes the old job's place, and keeps where it came from.
+        from: old.job.from.clone(),
     };
     let marker = format!("by: {}\ntime: {}\nreplaced by: {}\n", by, time, hash);
     let old_full = format!("{}{}", PREFIX, old.job.hash);
@@ -1230,6 +1254,7 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         by: job.by.clone(),
         time: job.time.clone(),
         removed: false,
+        from: job.from.clone(),
     };
     let changed = match crate::plan::change_job(root, &old.job.hash, Some(&new_info), &signing.list, out) {
         Ok(changed) => changed,

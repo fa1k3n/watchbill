@@ -10,7 +10,7 @@ _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
 _wb_flags_init="--yes --survey --runner --quiet"
 _wb_flags_check="--verbose --quiet"
-_wb_flags_doctor="--quiet"
+_wb_flags_doctor="--color --quiet"
 _wb_flags_upgrade="--dry-run --quiet"
 _wb_flags_plan="--file --message --from --source --level --hash-only --no-commit --quiet"
 _wb_flags_accept="--no-commit --quiet"
@@ -93,8 +93,8 @@ _wb() {
         esac
     fi
 
-    # The values of --color of wb status, as git's: after --color=
-    if [[ $command == status && $prev == "=" && ${COMP_WORDS[COMP_CWORD - 2]:-} == --color ]]; then
+    # The values of --color of wb status and wb doctor, as git's: after --color=
+    if [[ ( $command == status || $command == doctor ) && $prev == "=" && ${COMP_WORDS[COMP_CWORD - 2]:-} == --color ]]; then
         COMPREPLY=($(compgen -W "always never auto" -- "$cur"))
         return 0
     fi

@@ -14,7 +14,7 @@ const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]
   wb check [-v | --verbose] [-q | --quiet]
-  wb doctor [-q | --quiet]
+  wb doctor [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb plan add [<name>] (-F <file> | -m <text>... | --from <adapter> <number>)
             [--source <address>] [--level <level>] [--hash-only] [-q | --quiet]
@@ -90,7 +90,12 @@ const USAGE: &str = "usage:
             it has a login. A runner with no reach is a warning: a session on
             it reaches no network. It reads only and asks nothing of the
             network. Ends with 0 when no check is a fault, 1 when one
-            is. -q (--quiet) leaves out the ok lines, and not a warning or a fault
+            is. -q (--quiet) leaves out the ok lines, and not a warning or a
+            fault. --color[=<when>], as wb status takes it (always, never or
+            auto, the default: only on a terminal, with NO_COLOR not set or
+            empty and TERM not dumb), colours the word ok green, warning
+            yellow and fault red, and the closing line red; the rest of each
+            line is as before
   upgrade   pin the repository to the installed revision: copy its files over
             .watchbill/revision/, removing those it does not have, and its
             manifest to .watchbill/revision.sha256, set the lines watchbill:

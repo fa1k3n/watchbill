@@ -72,6 +72,8 @@ enum Kind {
 struct Report {
     lines: Vec<String>,
     faults: usize,
+    /// Whether the first word of a line is coloured (#354): ok green, warning yellow, fault red, as git colours.
+    color: bool,
 }
 
 impl Report {
@@ -80,16 +82,21 @@ impl Report {
         if matches!(kind, Kind::Ok) && crate::refusal::quiet() {
             return;
         }
-        let word = match kind {
-            Kind::Ok => "ok",
-            Kind::Warning => "warning",
+        let (word, code) = match kind {
+            Kind::Ok => ("ok", "32"),
+            Kind::Warning => ("warning", "33"),
             Kind::Fault => {
                 self.faults += 1;
-                "fault"
+                ("fault", "31")
             }
         };
-        // What comes from a file or a pattern is said escaped, once, so that a line stays one line.
-        self.lines.push(issue::shown(&format!("{}: {}: {}", word, check, text)));
+        // What comes from a file or a pattern is said escaped, once, so that a line stays one line. Only the word is coloured.
+        let rest = issue::shown(&format!(": {}: {}", check, text));
+        if self.color {
+            self.lines.push(format!("\x1b[{}m{}\x1b[m{}", code, word, rest));
+        } else {
+            self.lines.push(format!("{}{}", word, rest));
+        }
     }
 
     /// A line whose text is already escaped by what made it: it is not escaped again.
@@ -131,8 +138,8 @@ fn on_path(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
         })
 }
 
-/// `wb doctor`, in the repository at `root`, on the machine `host` says. Gives the status.
-pub fn doctor(root: &str, host: &Host, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// `wb doctor`, in the repository at `root`, on the machine `host` says, coloured where `color` says, for standard output and for standard error each on its own (#354). Gives the status.
+pub fn doctor(root: &str, host: &Host, color: (bool, bool), out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (_guard, differs) = match starter::read_only(root) {
         Ok(read) => read,
         Err(not) => {
@@ -149,6 +156,7 @@ pub fn doctor(root: &str, host: &Host, out: &mut dyn Write, err: &mut dyn Write)
     let mut report = Report {
         lines: Vec::new(),
         faults: 0,
+        color: color.0,
     };
     sandbox(&mut report, host);
     git(&mut report, host);
@@ -164,12 +172,16 @@ pub fn doctor(root: &str, host: &Host, out: &mut dyn Write, err: &mut dyn Write)
         let _ = writeln!(out, "{}", line);
     }
     if report.faults > 0 {
-        let _ = writeln!(
-            err,
+        let closing = format!(
             "wb doctor: {} {} wrong.",
             report.faults,
             if report.faults == 1 { "check is" } else { "checks are" }
         );
+        let _ = if color.1 {
+            writeln!(err, "\x1b[31m{}\x1b[m", closing)
+        } else {
+            writeln!(err, "{}", closing)
+        };
         crate::refusal::answer();
         return 1;
     }

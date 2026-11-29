@@ -311,6 +311,11 @@ pub fn check(
         }
     }
 
+    // The roles of the revision: each starts with its purpose, and none is named as a command (#370).
+    if pinned_hash.is_some() {
+        found.extend(crate::prompt::role_faults(Path::new(root)));
+    }
+
     // The manifest against the line `revision:`, and the pin against the installed `wb`.
     match config_kind {
         Some(Kind::Link) => found.push(format!("link: {} {}", name(CONFIG_FILE), LINK)),

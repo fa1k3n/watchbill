@@ -70,7 +70,7 @@ _wb() {
     fi
     command=${COMP_WORDS[1]}
     if [[ $command == help ]]; then
-        ((COMP_CWORD == 2)) && COMPREPLY=($(compgen -W "$_wb_commands" -- "$cur"))
+        ((COMP_CWORD == 2)) && COMPREPLY=($(compgen -W "$_wb_commands $_wb_roles" -- "$cur"))
         return 0
     fi
     case " $_wb_commands " in

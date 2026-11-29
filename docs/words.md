@@ -7,6 +7,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Revision:** the version of the package and the hash of its files (role prompts, rule table, model table). What a repository is pinned to ([revision.md](revision.md)).
 - **Manifest:** `.watchbill/revision.sha256`, the hash of each file of the revision.
 - **Role:** planner, tester, coder, reviewer, fixer, each named for the one who does it. A fixed prompt and a row of limits in the rule table. Until 0.13.0 the coder, the reviewer and the fixer were `build`, `review` and `fix` (#406): what was written under those names is still read as the new, and `wb` takes them on no command line.
+- **Purpose:** the first line of a role file, `purpose: <one sentence>`, which `wb` reads and leaves out of the prompt (#370).
 - **Session:** one run of an agent in one role: what a start makes.
 - **Runner:** the tool and model a session runs with, named and cleared in the organisation's file. Its `start` is the command.
 - **Level:** how confidential code is. The organisation's to set.
@@ -65,7 +66,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `view <path>` | `git check-ignore -v` | says the list and the line |
 | `upgrade` | `git submodule update` | shows what changes first; `-n` and `--dry-run` as git, and it commits nothing |
 | `doctor` | none in git | checks the machine: what Watchbill needs on it, one line to a check, and the ports that listen |
-| `help` | `git help` | `wb help <command>` says more of one; a command not built is marked with its release |
+| `help` | `git help` | `wb help <command>` says more of one and `wb help <role>` the detail of one role; a command not built is marked with its release |
 
 | Thing | Nearest in git | Differs in |
 |---|---|---|

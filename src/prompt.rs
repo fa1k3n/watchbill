@@ -70,7 +70,7 @@ speak against the role.
 
 /// The files of the project's text in the prompt of `role`, in their order: `all.md`, `style.md` (#289), then the
 /// role's own, each once.
-fn project_names(role: &str) -> Vec<&str> {
+pub(crate) fn project_names(role: &str) -> Vec<&str> {
     let mut names = vec!["all", "style"];
     if !names.contains(&role) {
         names.push(role);
@@ -178,6 +178,56 @@ fn roles(root: &Path) -> Result<Vec<(String, String)>, PromptError> {
 /// The names of the roles of the pinned revision, from its manifest, sorted (#291).
 pub fn role_names(root: &Path) -> Result<Vec<String>, PromptError> {
     Ok(roles(root)?.into_iter().map(|(name, _)| name).collect())
+}
+
+/// The text of the role file of the pinned revision as it is in the working tree, or none where it is not there or
+/// cannot be read as a plain file (#370).
+pub fn read_role_file(root: &Path, role: &str) -> Option<String> {
+    read_part(root, format!("{}/{}.md", ROLES_FOLDER, role))
+        .ok()
+        .flatten()
+        .map(|part| part.text)
+}
+
+/// The roles of the pinned revision with the purpose of each, in the order of the manifest, for `wb start --list -v`
+/// (#370). A role whose file is not there or has no purpose has none.
+pub fn role_purposes(root: &Path) -> Vec<(String, Option<String>)> {
+    role_names(root)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|role| {
+            let purpose = read_role_file(root, &role).and_then(|text| crate::purpose::of(&text).map(String::from));
+            (role, purpose)
+        })
+        .collect()
+}
+
+/// What `wb check` refuses in the roles of the pinned revision (#370): a role file with no `purpose:` as its first
+/// line, and a role named as a command of `wb`, which `wb help <role>` could not then tell from the command. Each is a
+/// line naming the file.
+pub fn role_faults(root: &Path) -> Vec<String> {
+    let Ok(have) = roles(root) else { return Vec::new() };
+    let mut found = Vec::new();
+    for (role, hash) in have {
+        let path = format!("{}/{}.md", ROLES_FOLDER, role);
+        if crate::layout::is_command(&role) || role == "help" || role == "version" {
+            found.push(format!(
+                "role named as a command: {} is a command of wb, so a role may not be named {}",
+                path, role
+            ));
+        }
+        // A file that is not there, is not a plain file or is not the manifest's is a difference of its own: only
+        // a file as the manifest has it is judged for its purpose.
+        if let Ok(Some(part)) = read_part(root, path.clone()) {
+            if part.hash == hash && crate::purpose::of(&part.text).is_none() {
+                found.push(format!(
+                    "no purpose: {} does not start with a line `purpose: <one sentence>`",
+                    path
+                ));
+            }
+        }
+    }
+    found
 }
 
 /// The placeholders in a text: for each, where it starts, where it ends and its name. A placeholder
@@ -355,6 +405,11 @@ pub fn assemble_with(
             role_path, MANIFEST_PATH
         ));
     }
+    // The line `purpose:` is the role's, read by `wb` and not part of the prompt (#370). The hash is that of the file.
+    let first = Read {
+        text: crate::purpose::body(&first.text).to_string(),
+        ..first
+    };
     let mut parts = vec![first];
     let mut refusals = Vec::new();
     for name in project_names(role) {

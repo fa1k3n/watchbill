@@ -48,6 +48,9 @@ fn set_up() -> Folder {
 /// The text of a role of the package, filled in with `VALUES`.
 fn filled(role: &str) -> String {
     let mut text = fs::read_to_string(package().join("revision/roles").join(format!("{}.md", role))).unwrap();
+    // The line `purpose:` and the blank line after it are the role's, not the prompt's (#370).
+    assert!(text.starts_with("purpose: "), "{}.md has no purpose", role);
+    text = text.split_once("\n\n").unwrap().1.to_string();
     for (name, value) in VALUES {
         text = text.replace(&format!("{{{}}}", name), value);
     }

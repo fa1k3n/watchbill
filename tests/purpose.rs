@@ -85,7 +85,7 @@ fn help_with(folder: &Path, organisation: &Path, args: &[&str]) -> std::process:
     }
 }
 
-fn lines_of(run:&std::process::Output) -> Vec<String> {
+fn lines_of(run: &std::process::Output) -> Vec<String> {
     text(&run.stdout).lines().map(String::from).collect()
 }
 
@@ -110,7 +110,13 @@ fn test_WB_ROLE_120_every_role_file_of_the_revision_starts_with_a_one_sentence_p
             .strip_prefix("purpose: ")
             .unwrap_or_else(|| panic!("{}.md does not start with `purpose: `: {:?}", role, first));
         assert!(purpose.ends_with('.') && purpose.len() > 20, "{}: {:?}", role, purpose);
-        assert_eq!(purpose.matches(". ").count(), 0, "{}: one sentence: {:?}", role, purpose);
+        assert_eq!(
+            purpose.matches(". ").count(),
+            0,
+            "{}: one sentence: {:?}",
+            role,
+            purpose
+        );
         assert_eq!(lines.next(), Some(""), "{}.md: a blank line follows the purpose", role);
     }
 }
@@ -118,11 +124,17 @@ fn test_WB_ROLE_120_every_role_file_of_the_revision_starts_with_a_one_sentence_p
 #[test]
 fn test_WB_ROLE_120_the_purpose_is_not_in_the_prompt_and_the_hash_of_the_part_is_the_file_s() {
     let folder = set_up();
+    let (_place, organisation) = cleared(&folder.path);
+    // The fixer follows a reviewer's stamp.
+    stamps_on_ref(&folder.path, "54", &["[stamp] reviewer round 1"]);
     for role in ROLES {
         let purpose = purpose_of(&shipped(role)).expect("a purpose");
-        let mut args = vec!["prompt", role, "54"];
+        let mut args = vec![role, "54", "--runner", "claude-code"];
         args.extend(WHERE);
-        let printed = wb(&folder.path, &args, "");
+        if ["reviewer", "fixer"].contains(&role) {
+            args.extend(["--change", "9"]);
+        }
+        let printed = prompt_with(&folder.path, &organisation, &args);
         assert_eq!(code(&printed), Some(0), "{}: {}", role, text(&printed.stderr));
         let prompt = text(&printed.stdout);
         assert!(!prompt.contains("purpose:"), "{}", role);
@@ -131,7 +143,7 @@ fn test_WB_ROLE_120_the_purpose_is_not_in_the_prompt_and_the_hash_of_the_part_is
         assert!(prompt.starts_with(after.lines().next().unwrap()), "{}", role);
 
         args.push("--parts");
-        let parts = wb(&folder.path, &args, "");
+        let parts = prompt_with(&folder.path, &organisation, &args);
         let first = text(&parts.stdout).lines().next().unwrap().to_string();
         let want = manifest::hash_of(&shipped(role));
         assert_eq!(first, format!("{}  .watchbill/revision/roles/{}.md", want, role));
@@ -144,7 +156,10 @@ fn test_WB_ROLE_121_wb_check_refuses_a_role_file_with_no_purpose_naming_the_file
     let sentence = purpose_of(&tester).unwrap();
     for (case, file) in [
         ("none", tester.split_once("\n\n").unwrap().1.to_string()),
-        ("empty", tester.replacen(&format!("purpose: {}", sentence), "purpose:", 1)),
+        (
+            "empty",
+            tester.replacen(&format!("purpose: {}", sentence), "purpose:", 1),
+        ),
         ("not first", format!("# Tester\n\n{}", tester)),
     ] {
         let folder = set_up();
@@ -153,7 +168,14 @@ fn test_WB_ROLE_121_wb_check_refuses_a_role_file_with_no_purpose_naming_the_file
 
         let run = wb(&folder.path, &["check"], "");
 
-        assert_eq!(code(&run), Some(1), "{}: {}{}", case, text(&run.stdout), text(&run.stderr));
+        assert_eq!(
+            code(&run),
+            Some(1),
+            "{}: {}{}",
+            case,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
         let out = text(&run.stdout);
         assert!(
             out.lines()
@@ -265,7 +287,11 @@ fn test_WB_ROLE_123_the_detail_of_the_tester_prints_each_heading_in_order_and_wr
         "{}",
         runner
     );
-    assert!(runner.contains("cleared") && !runner.contains("not cleared"), "{}", runner);
+    assert!(
+        runner.contains("cleared") && !runner.contains("not cleared"),
+        "{}",
+        runner
+    );
     // The prompt's parts, as `wb prompt --show-origin` names them.
     let parts: String = lines[at[7]..].join("\n");
     assert!(parts.contains(".watchbill/revision/roles/tester.md"), "{}", parts);
@@ -353,7 +379,8 @@ fn test_WB_ROLE_125_wb_check_refuses_a_role_named_as_a_command_of_wb() {
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     let out = text(&run.stdout);
     assert!(
-        out.lines().any(|line| line.contains("status") && line.contains("command")),
+        out.lines()
+            .any(|line| line.contains("status") && line.contains("command")),
         "{}",
         out
     );

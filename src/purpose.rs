@@ -217,7 +217,9 @@ pub fn detail(root: &Path, role: &str, organisation: &Path) -> String {
     if role != "planner" {
         text.push_str("  plan      .watchbill/plans/<plan>.yml  (accepted)\n");
     }
-    text.push_str("  wb        the line between the revision's text and the project's\n");
+    text.push_str(
+        "  wb        the line between the revision's text and the project's (where a project text follows)\n",
+    );
     for name in crate::prompt::project_names(role) {
         text.push_str(&format!(
             "  project   {}/{}.md  (HEAD, where it is there)\n",

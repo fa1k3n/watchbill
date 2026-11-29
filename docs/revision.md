@@ -19,7 +19,7 @@ In the installed package, under `/usr/share/watchbill/`:
 
 | Path | Holds |
 |---|---|
-| `revision/roles/<role>.md` | The prompt of a role |
+| `revision/roles/<role>.md` | The purpose and the prompt of a role |
 | `revision/roles/placeholders.md` | The words a prompt is filled in with |
 | `revision/rules.yml` | The rule table |
 | `revision/models.yml` | The model table |

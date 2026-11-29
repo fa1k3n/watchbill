@@ -212,8 +212,8 @@ pub fn role_faults(root: &Path) -> Vec<String> {
         let path = format!("{}/{}.md", ROLES_FOLDER, role);
         if crate::layout::is_command(&role) || role == "help" || role == "version" {
             found.push(format!(
-                "role named as a command: {} is a command of wb, so a role may not be named {}",
-                path, role
+                "role named as a command: the role {} ({}) has the name of a command of wb",
+                role, path
             ));
         }
         // A file that is not there, is not a plain file or is not the manifest's is a difference of its own: only

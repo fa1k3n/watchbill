@@ -318,10 +318,13 @@ fn test_WB_ROLE_123_with_no_organisation_file_the_runner_says_none_and_not_clear
 }
 
 #[test]
-fn test_WB_ROLE_123_wb_help_of_a_role_works_as_a_program() {
+fn test_WB_ROLE_123_wb_help_of_each_role_starts_with_its_purpose() {
     let folder = set_up();
+    // The organisation's file is one of the test's own, never the machine's /etc.
+    let place = folder_named("nothing");
+    let organisation = place.path.join("organisation.yml");
     for role in ROLES {
-        let run = wb(&folder.path, &["help", role], "");
+        let run = help_with(&folder.path, &organisation, &["help", role]);
         assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
         let want = format!("Purpose: {}", purpose_of(&shipped(role)).unwrap());
         assert!(text(&run.stdout).starts_with(&want), "{}", text(&run.stdout));
@@ -366,22 +369,26 @@ fn test_WB_ROLE_124_a_word_that_is_neither_a_command_nor_a_role_is_still_no_comm
 
 #[test]
 fn test_WB_ROLE_125_wb_check_refuses_a_role_named_as_a_command_of_wb() {
-    let folder = set_up();
-    fs::write(
-        role_file(&folder, "status"),
-        "purpose: Shows where the plans stand.\n\n# Status\n\nYou show the plans.\n",
-    )
-    .unwrap();
-    pin_again(&folder);
+    for name in ["status", "help", "version"] {
+        let folder = set_up();
+        fs::write(
+            role_file(&folder, name),
+            "purpose: Shows where the plans stand.\n\n# Role\n\nYou show the plans.\n",
+        )
+        .unwrap();
+        pin_again(&folder);
 
-    let run = wb(&folder.path, &["check"], "");
+        let run = wb(&folder.path, &["check"], "");
 
-    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
-    let out = text(&run.stdout);
-    assert!(
-        out.lines()
-            .any(|line| line.contains("status") && line.contains("command")),
-        "{}",
-        out
-    );
+        assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
+        let out = text(&run.stdout);
+        assert!(
+            out.lines().any(|line| line.contains("role named as a command")
+                && line.contains(&format!("role {} ", name))
+                && line.contains(&format!("roles/{}.md", name))),
+            "{}: {}",
+            name,
+            out
+        );
+    }
 }

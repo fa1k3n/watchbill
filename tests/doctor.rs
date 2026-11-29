@@ -921,7 +921,11 @@ fn test_WB_CMD_60_the_usage_and_the_help_name_the_command_and_it_takes_q() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.starts_with("usage:\n  wb doctor [-q | --quiet]\n"), "{}", out);
+    assert!(
+        out.starts_with("usage:\n  wb doctor [--color[=<when>]] [-q | --quiet]\n"),
+        "{}",
+        out
+    );
     assert!(out.contains("ports"), "{}", out);
     let help = text(&wb(&folder.path, &["help"], "").stdout);
     assert!(
@@ -932,7 +936,9 @@ fn test_WB_CMD_60_the_usage_and_the_help_name_the_command_and_it_takes_q() {
     assert!(!help.contains("doctor (planned"), "{}", help);
     let usage = text(&wb(&folder.path, &["nonsense"], "").stderr);
     assert!(
-        usage.lines().any(|line| line == "  wb doctor [-q | --quiet]"),
+        usage
+            .lines()
+            .any(|line| line == "  wb doctor [--color[=<when>]] [-q | --quiet]"),
         "{}",
         usage
     );
@@ -1193,4 +1199,356 @@ fn test_WB_VIEW_159_a_plain_endpoint_is_a_warning_that_what_passes_to_it_is_not_
             .unwrap_or_else(|| panic!("{}: {:?}", endpoint, lines));
         assert!(!line.contains("not encrypted") && !line.contains("http://"), "{}", line);
     }
+}
+
+// ---- WB-CMD-85 to 88: the colour of `wb doctor` (#354) ----
+
+const GREEN: &str = "\x1b[32mok\x1b[m: ";
+const YELLOW: &str = "\x1b[33mwarning\x1b[m: ";
+const RED: &str = "\x1b[31mfault\x1b[m: ";
+
+/// Without the colour codes that `wb doctor --color=always` writes.
+fn plain_of(text: &str) -> String {
+    text.replace("\x1b[32m", "")
+        .replace("\x1b[33m", "")
+        .replace("\x1b[31m", "")
+        .replace("\x1b[m", "")
+}
+
+impl Bench {
+    /// `wb doctor` with `--color` as given, with an ok line, a warning (no reach) and a fault (a tool that is not there).
+    fn doctor_colour(&self, args: &[&str]) -> Output {
+        self.add("issue_comments: 'nowhere-wb-tool x'\n");
+        self.doctor_with(args, &self.tools.path, &self.organisation(), &self.bwrap())
+    }
+}
+
+#[test]
+fn test_WB_CMD_85_color_always_colours_the_first_word_of_each_line_as_git_colours_its_output() {
+    let bench = bench();
+    let run = bench.doctor_colour(&["--color=always"]);
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}", out);
+    let (mut ok, mut warning, mut fault) = (0, 0, 0);
+    for line in out.lines() {
+        if line.starts_with(GREEN) {
+            ok += 1;
+        } else if line.starts_with(YELLOW) {
+            warning += 1;
+        } else if line.starts_with(RED) {
+            fault += 1;
+        } else {
+            panic!("a line with no coloured first word: {:?}", line);
+        }
+        // Only the first word: one colour and one end of it in the line.
+        assert_eq!(line.matches('\x1b').count(), 2, "{:?}", line);
+    }
+    assert!(
+        ok > 0 && warning > 0 && fault > 0,
+        "{} {} {}\n{}",
+        ok,
+        warning,
+        fault,
+        out
+    );
+    // The rest of each line, and the words, are as without colour.
+    let never = bench.doctor_with(
+        &["--color=never"],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.bwrap(),
+    );
+    assert_eq!(plain_of(&out), text(&never.stdout));
+    // The closing line is red, and the status is as without colour.
+    assert_eq!(code(&never), Some(1));
+    let closing = text(&run.stderr);
+    assert!(
+        closing.contains("\x1b[31mwb doctor: 1 check is wrong.\x1b[m\n"),
+        "{:?}",
+        closing
+    );
+    assert_eq!(plain_of(&closing), text(&never.stderr));
+}
+
+#[test]
+fn test_WB_CMD_85_color_alone_is_always_and_q_leaves_out_the_ok_lines_as_before() {
+    let bench = bench();
+    let always = bench.doctor_colour(&["--color=always"]);
+    let alone = bench.doctor_with(&["--color"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+    assert_eq!(text(&alone.stdout), text(&always.stdout));
+    let quiet = bench.doctor_with(
+        &["--color=always", "-q"],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.bwrap(),
+    );
+    let out = text(&quiet.stdout);
+    assert!(
+        !out.contains(GREEN) && out.contains(RED) && out.contains(YELLOW),
+        "{}",
+        out
+    );
+    assert_eq!(code(&quiet), Some(1));
+}
+
+#[test]
+fn test_WB_CMD_85_a_line_whose_text_holds_an_escape_is_still_one_coloured_word_and_the_text_escaped() {
+    let bench = bench();
+    bench.add("issue_comments: 'nowhere-wb-tool \x1b[31m'\n");
+    let run = bench.doctor_with(
+        &["--color=always"],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.bwrap(),
+    );
+    for line in text(&run.stdout).lines() {
+        assert_eq!(line.matches('\x1b').count(), 2, "{:?}", line);
+    }
+}
+
+#[test]
+fn test_WB_CMD_86_never_and_a_pipe_print_the_plain_text() {
+    let bench = bench();
+    let never = bench.doctor_colour(&["--color=never"]);
+    let out = text(&never.stdout);
+    assert!(
+        !out.contains('\x1b') && !text(&never.stderr).contains('\x1b'),
+        "{:?}",
+        out
+    );
+    assert!(
+        out.lines()
+            .all(|line| ["ok: ", "warning: ", "fault: "].iter().any(|w| line.starts_with(w))),
+        "{}",
+        out
+    );
+    // The program, with standard output a pipe: the same as `--color=never`, byte for byte.
+    let piped = wb(&bench.repo.path, &["doctor"], "");
+    let never = wb(&bench.repo.path, &["doctor", "--color=never"], "");
+    assert_eq!(piped.stdout, never.stdout);
+    assert_eq!(piped.stderr, never.stderr);
+    assert!(!text(&piped.stdout).contains('\x1b') && !text(&piped.stderr).contains('\x1b'));
+    let auto = wb(&bench.repo.path, &["doctor", "--color=auto"], "");
+    assert_eq!(auto.stdout, never.stdout);
+}
+
+#[test]
+fn test_WB_CMD_87_no_color_set_turns_auto_off_and_so_does_term_dumb_and_a_pipe() {
+    use std::ffi::OsStr;
+    let set = Some(OsStr::new("1"));
+    let term = Some(OsStr::new("xterm"));
+    // On a terminal, with the variables as they are.
+    assert!(watchbill::color_is_on("auto", true, None, term));
+    assert!(watchbill::color_is_on("auto", true, Some(OsStr::new("")), term));
+    assert!(watchbill::color_is_on("auto", true, None, None));
+    // NO_COLOR set, however short, turns auto off; TERM=dumb and a pipe do too.
+    assert!(!watchbill::color_is_on("auto", true, set, term));
+    assert!(!watchbill::color_is_on("auto", true, Some(OsStr::new("0")), term));
+    assert!(!watchbill::color_is_on("auto", true, None, Some(OsStr::new("dumb"))));
+    assert!(!watchbill::color_is_on("auto", false, None, term));
+    // never is never; always is always, whatever the rest says.
+    assert!(!watchbill::color_is_on("never", true, None, term));
+    assert!(watchbill::color_is_on("always", false, set, Some(OsStr::new("dumb"))));
+}
+
+#[test]
+fn test_WB_CMD_88_color_given_twice_or_with_a_value_not_known_ends_with_2() {
+    let bench = bench();
+    for args in [
+        &["--color=never", "--color=always"][..],
+        &["--color", "--color"][..],
+        &["--color=sometimes"][..],
+        &["--color="][..],
+        &["--color=ALWAYS"][..],
+    ] {
+        let run = bench.doctor_with(args, &bench.tools.path, &bench.organisation(), &bench.bwrap());
+        assert_eq!(code(&run), Some(2), "{:?}", args);
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        assert!(text(&run.stderr).starts_with("wb doctor: "), "{}", text(&run.stderr));
+    }
+    let run = bench.doctor_with(
+        &["--color=sometimes"],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.bwrap(),
+    );
+    assert!(text(&run.stderr).contains("sometimes"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_flag() {
+    let folder = folder();
+    let usage = text(&wb(&folder.path, &["nonsense"], "").stderr);
+    assert!(
+        usage
+            .lines()
+            .any(|line| line == "  wb doctor [--color[=<when>]] [-q | --quiet]"),
+        "{}",
+        usage
+    );
+    let help = text(&wb(&folder.path, &["help", "doctor"], "").stdout);
+    assert!(help.contains("--color"), "{}", help);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let page = fs::read_to_string(root.join("packaging/man/wb-doctor.1")).unwrap();
+    assert!(page.contains("\\-\\-color"), "wb-doctor.1");
+    let completion = fs::read_to_string(root.join("packaging/wb.bash")).unwrap();
+    assert!(completion.contains("_wb_flags_doctor=\"--color --quiet\""), "wb.bash");
+    assert!(
+        completion.contains("$command == status || $command == doctor"),
+        "wb.bash"
+    );
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let section = readme.split("## Checking the machine").nth(1).unwrap_or("");
+    assert!(section.contains("--color"), "README.md");
+}
+
+// ---- the colour as the process reads it: standard output and standard error each on their own (#354) ----
+
+/// Runs `shell` in `folder` with a pseudo-terminal as its standard input, output and error (Python's `pty`), with
+/// `TERM=xterm`, the variables given, and no `NO_COLOR` but what is given. Gives what was written to the terminal.
+fn on_a_terminal(folder: &Path, shell: &str, vars: &[(&str, &str)]) -> String {
+    const SCRIPT: &str = "import os, pty, select, signal, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.chdir(sys.argv[1])
+    os.execv('/bin/sh', ['sh', '-c', sys.argv[2]])
+out = b''
+deadline = time.time() + 60
+while True:
+    left = deadline - time.time()
+    if left <= 0:
+        os.kill(pid, signal.SIGKILL)
+        sys.stderr.write('wb did not end in 60 seconds')
+        sys.exit(1)
+    if not select.select([fd], [], [], left)[0]:
+        continue
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+os.waitpid(pid, 0)
+sys.stdout.buffer.write(out)
+";
+    let run = std::process::Command::new("python3")
+        .args(["-I", "-c", SCRIPT])
+        .arg(folder)
+        .arg(shell)
+        .env_clear()
+        .envs(
+            env()
+                .into_iter()
+                .filter(|(name, _)| name != "NO_COLOR" && name != "TERM"),
+        )
+        .env("TERM", "xterm")
+        .envs(vars.iter().copied())
+        .output()
+        .expect("python3 could not be started");
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    text(&run.stdout)
+}
+
+/// Whether a pseudo-terminal can be had: `python3` starts and has `pty`. Where it does not, a test says so on standard
+/// error and returns, as a test that needs a sandbox does where bubblewrap cannot make one: the build asks for no
+/// python3.
+fn terminal_is_there() -> bool {
+    let works = std::process::Command::new("python3")
+        .args(["-I", "-c", "import pty, select"])
+        .output()
+        .is_ok_and(|run| run.status.success());
+    if !works {
+        eprintln!("the test runs wb in a pseudo-terminal, and python3 cannot be started here: it is not run");
+    }
+    works
+}
+
+fn wb_path() -> String {
+    format!("'{}'", env!("CARGO_BIN_EXE_wb"))
+}
+
+#[test]
+fn test_WB_CMD_87_the_program_reads_no_color_on_a_terminal_and_empty_is_not_set() {
+    if !terminal_is_there() {
+        return;
+    }
+    let bench = bench();
+    let doctor = format!("{} doctor 2>&1", wb_path());
+    let coloured = on_a_terminal(&bench.repo.path, &doctor, &[]);
+    assert!(coloured.contains("\x1b[3"), "{:?}", coloured);
+    let plain = on_a_terminal(&bench.repo.path, &doctor, &[("NO_COLOR", "1")]);
+    assert!(!plain.contains('\x1b') && plain.contains("fault: "), "{:?}", plain);
+    let empty = on_a_terminal(&bench.repo.path, &doctor, &[("NO_COLOR", "")]);
+    assert!(empty.contains("\x1b[3"), "{:?}", empty);
+    let dumb = on_a_terminal(&bench.repo.path, &doctor, &[("TERM", "dumb")]);
+    assert!(!dumb.contains('\x1b'), "{:?}", dumb);
+    // --color=always is on whatever NO_COLOR says.
+    let always = format!("{} doctor --color=always 2>&1", wb_path());
+    assert!(on_a_terminal(&bench.repo.path, &always, &[("NO_COLOR", "1")]).contains("\x1b[3"));
+}
+
+#[test]
+fn test_WB_CMD_87_the_program_reads_no_color_for_wb_status_too() {
+    if !terminal_is_there() {
+        return;
+    }
+    let bench = bench();
+    // A plan in the flow: its branch holds a commit that the default branch does not.
+    let back = text(
+        &std::process::Command::new("git")
+            .arg("-C")
+            .arg(&bench.repo.path)
+            .args(["rev-parse", "--abbrev-ref", "HEAD"])
+            .output()
+            .unwrap()
+            .stdout,
+    );
+    git(&bench.repo.path, &["checkout", "-q", "-b", "plan-175-work"]);
+    fs::write(bench.repo.path.join("work.txt"), "work\n").unwrap();
+    git(&bench.repo.path, &["add", "work.txt"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "Work"]);
+    git(&bench.repo.path, &["checkout", "-q", back.trim()]);
+    let status = format!("{} status", wb_path());
+    let coloured = on_a_terminal(&bench.repo.path, &status, &[]);
+    assert!(coloured.contains("\x1b["), "{:?}", coloured);
+    let plain = on_a_terminal(&bench.repo.path, &status, &[("NO_COLOR", "1")]);
+    assert!(plain.contains("175") && !plain.contains('\x1b'), "{:?}", plain);
+}
+
+#[test]
+fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal() {
+    if !terminal_is_there() {
+        return;
+    }
+    let bench = bench();
+    let out = bench.repo.path.join("out.txt");
+    let err = bench.repo.path.join("err.txt");
+    // Standard error to a file: the closing line there is plain, and the lines on the terminal are coloured.
+    let shell = format!("{} doctor 2>'{}'", wb_path(), err.display());
+    let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
+    assert!(seen.contains("\x1b[31mfault\x1b[m: "), "{:?}", seen);
+    let closing = read(&err);
+    assert!(
+        closing.contains("wb doctor: ") && !closing.contains('\x1b'),
+        "{:?}",
+        closing
+    );
+    // Standard output to a file: the lines there are plain, and the closing line on the terminal is red.
+    let shell = format!("{} doctor >'{}'", wb_path(), out.display());
+    let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
+    assert!(seen.contains("\x1b[31mwb doctor: "), "{:?}", seen);
+    assert!(!read(&out).contains('\x1b'), "{:?}", read(&out));
+    // --color=always colours both streams, and --color=never neither.
+    let shell = format!(
+        "{} doctor --color=always >'{}' 2>'{}'",
+        wb_path(),
+        out.display(),
+        err.display()
+    );
+    on_a_terminal(&bench.repo.path, &shell, &[]);
+    assert!(read(&out).contains("\x1b[31mfault"), "{:?}", read(&out));
+    assert!(read(&err).starts_with("\x1b[31mwb doctor: "), "{:?}", read(&err));
+    let shell = format!("{} doctor --color=never", wb_path());
+    assert!(!on_a_terminal(&bench.repo.path, &shell, &[]).contains('\x1b'));
 }

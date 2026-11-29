@@ -36,6 +36,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['session', '{model}', '{effort}', '{prompt}']
+    reach: []
     binds: ['{tools}', '~/.claude']
 ";
 
@@ -119,7 +120,13 @@ impl Bench {
         }
     }
 
+    /// `wb doctor -v`: the ok lines too (#398).
     fn doctor(&self) -> Output {
+        self.doctor_with(&["-v"], &self.tools.path, &self.organisation(), &self.bwrap())
+    }
+
+    /// `wb doctor` with no word: no ok line (#398).
+    fn doctor_plain(&self) -> Output {
         self.doctor_with(&[], &self.tools.path, &self.organisation(), &self.bwrap())
     }
 }
@@ -170,8 +177,13 @@ fn test_WB_CMD_51_q_leaves_out_the_ok_lines_and_keeps_a_warning_and_a_fault() {
     let bench = bench();
     bench.add("issue_comments: 'nowhere-wb-tool x'\n");
 
-    let run = bench.doctor_with(&["-q"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
-    let long = bench.doctor_with(&["--quiet"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+    let run = bench.doctor_with(&["-v", "-q"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+    let long = bench.doctor_with(
+        &["-v", "--quiet"],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.bwrap(),
+    );
     let twice = bench.doctor_with(
         &["-q", "--quiet"],
         &bench.tools.path,
@@ -235,6 +247,8 @@ fn test_WB_CMD_51_it_ends_with_1_when_a_check_is_a_fault_and_goes_on_to_the_othe
 #[test]
 fn test_WB_CMD_51_a_warning_is_not_a_fault() {
     let bench = bench();
+    // The runner names this port in `reach`, so the port is a warning.
+    bench.reach("[model.example.org:8080]");
     fs::write(
         bench.net.path.join("tcp"),
         format!("{}{}", HEADER, socket("0100007F:1F90", "0A")),
@@ -283,7 +297,7 @@ fn test_WB_CMD_51_the_program_runs_the_command() {
     // The program has no organisation's file here: it is a fault, and the fixed path is not changed by the test.
     let bench = bench();
 
-    let run = wb(&bench.repo.path, &["doctor"], "");
+    let run = wb(&bench.repo.path, &["doctor", "-v"], "");
 
     assert!(matches!(code(&run), Some(0) | Some(1)), "{}", text(&run.stderr));
     assert!(
@@ -322,7 +336,7 @@ fn test_WB_CMD_52_user_namespaces_that_are_off_are_a_fault_with_what_bubblewrap_
     );
 
     let run = bench.doctor_with(
-        &[],
+        &["-v"],
         &bench.tools.path,
         &bench.organisation(),
         &bench.tools.path.join("bwrap-off"),
@@ -922,7 +936,7 @@ fn test_WB_CMD_60_the_usage_and_the_help_name_the_command_and_it_takes_q() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
     assert!(
-        out.starts_with("usage:\n  wb doctor [--color[=<when>]] [-q | --quiet]\n"),
+        out.starts_with("usage:\n  wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]\n"),
         "{}",
         out
     );
@@ -938,7 +952,7 @@ fn test_WB_CMD_60_the_usage_and_the_help_name_the_command_and_it_takes_q() {
     assert!(
         usage
             .lines()
-            .any(|line| line == "  wb doctor [--color[=<when>]] [-q | --quiet]"),
+            .any(|line| line == "  wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]"),
         "{}",
         usage
     );
@@ -976,7 +990,7 @@ fn test_WB_CMD_60_the_page_the_completion_the_readme_and_the_words_name_it() {
 impl Bench {
     /// The default runner with `reach` as written.
     fn reach(&self, reach: &str) {
-        let org = read(&self.organisation()).replace("    binds:", &format!("    reach: {}\n    binds:", reach));
+        let org = read(&self.organisation()).replace("    reach: []\n", &format!("    reach: {}\n", reach));
         fs::write(self.organisation(), org).unwrap();
     }
 }
@@ -990,24 +1004,6 @@ fn test_WB_VIEW_152_the_sandbox_is_said_to_have_a_network_of_its_own() {
     let line = line_of(&run, "user namespaces");
     assert!(
         line.starts_with("ok: ") && line.contains("a network of its own"),
-        "{}",
-        line
-    );
-}
-
-#[test]
-fn test_WB_VIEW_152_a_runner_with_no_reach_is_a_warning_that_it_reaches_no_network() {
-    let bench = bench();
-
-    let run = bench.doctor();
-
-    all_hold(&run);
-    let line = line_of(&run, "reach");
-    assert!(
-        line.starts_with("warning: ")
-            && line.contains("stand-in")
-            && line.contains("no `reach`")
-            && line.contains("no network"),
         "{}",
         line
     );
@@ -1216,10 +1212,14 @@ fn plain_of(text: &str) -> String {
 }
 
 impl Bench {
-    /// `wb doctor` with `--color` as given, with an ok line, a warning (no reach) and a fault (a tool that is not there).
+    /// `wb doctor -v` with `--color` as given, with an ok line, a warning (a `reach` on this machine) and a fault (a
+    /// tool that is not there).
     fn doctor_colour(&self, args: &[&str]) -> Output {
         self.add("issue_comments: 'nowhere-wb-tool x'\n");
-        self.doctor_with(args, &self.tools.path, &self.organisation(), &self.bwrap())
+        self.reach("[localhost:11434]");
+        let mut all = vec!["-v"];
+        all.extend_from_slice(args);
+        self.doctor_with(&all, &self.tools.path, &self.organisation(), &self.bwrap())
     }
 }
 
@@ -1253,7 +1253,7 @@ fn test_WB_CMD_85_color_always_colours_the_first_word_of_each_line_as_git_colour
     );
     // The rest of each line, and the words, are as without colour.
     let never = bench.doctor_with(
-        &["--color=never"],
+        &["-v", "--color=never"],
         &bench.tools.path,
         &bench.organisation(),
         &bench.bwrap(),
@@ -1263,7 +1263,7 @@ fn test_WB_CMD_85_color_always_colours_the_first_word_of_each_line_as_git_colour
     assert_eq!(code(&never), Some(1));
     let closing = text(&run.stderr);
     assert!(
-        closing.contains("\x1b[31mwb doctor: 1 check is wrong.\x1b[m\n"),
+        closing.contains("\x1b[31mwb doctor: 1 check is wrong, 1 warning.\x1b[m\n"),
         "{:?}",
         closing
     );
@@ -1274,10 +1274,15 @@ fn test_WB_CMD_85_color_always_colours_the_first_word_of_each_line_as_git_colour
 fn test_WB_CMD_85_color_alone_is_always_and_q_leaves_out_the_ok_lines_as_before() {
     let bench = bench();
     let always = bench.doctor_colour(&["--color=always"]);
-    let alone = bench.doctor_with(&["--color"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+    let alone = bench.doctor_with(
+        &["-v", "--color"],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.bwrap(),
+    );
     assert_eq!(text(&alone.stdout), text(&always.stdout));
     let quiet = bench.doctor_with(
-        &["--color=always", "-q"],
+        &["-v", "--color=always", "-q"],
         &bench.tools.path,
         &bench.organisation(),
         &bench.bwrap(),
@@ -1296,7 +1301,7 @@ fn test_WB_CMD_85_a_line_whose_text_holds_an_escape_is_still_one_coloured_word_a
     let bench = bench();
     bench.add("issue_comments: 'nowhere-wb-tool \x1b[31m'\n");
     let run = bench.doctor_with(
-        &["--color=always"],
+        &["-v", "--color=always"],
         &bench.tools.path,
         &bench.organisation(),
         &bench.bwrap(),
@@ -1382,7 +1387,7 @@ fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
     assert!(
         usage
             .lines()
-            .any(|line| line == "  wb doctor [--color[=<when>]] [-q | --quiet]"),
+            .any(|line| line == "  wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]"),
         "{}",
         usage
     );
@@ -1392,7 +1397,10 @@ fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
     let page = fs::read_to_string(root.join("packaging/man/wb-doctor.1")).unwrap();
     assert!(page.contains("\\-\\-color"), "wb-doctor.1");
     let completion = fs::read_to_string(root.join("packaging/wb.bash")).unwrap();
-    assert!(completion.contains("_wb_flags_doctor=\"--color --quiet\""), "wb.bash");
+    assert!(
+        completion.contains("_wb_flags_doctor=\"--verbose --color --quiet\""),
+        "wb.bash"
+    );
     assert!(
         completion.contains("$command == status || $command == doctor"),
         "wb.bash"
@@ -1551,4 +1559,176 @@ fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal(
     assert!(read(&err).starts_with("\x1b[31mwb doctor: "), "{:?}", read(&err));
     let shell = format!("{} doctor --color=never", wb_path());
     assert!(!on_a_terminal(&bench.repo.path, &shell, &[]).contains('\x1b'));
+}
+
+// ---- WB-CMD-92 to 95: a runner with no `reach`, the warnings counted, the ok lines with -v (#398) ----
+
+impl Bench {
+    /// The default runner with no `reach` key at all: it is not set up for a view.
+    fn no_reach(&self) {
+        let org = read(&self.organisation()).replace("    reach: []\n", "");
+        assert!(!org.contains("reach"), "{}", org);
+        fs::write(self.organisation(), org).unwrap();
+    }
+}
+
+#[test]
+fn test_WB_CMD_92_a_runner_with_no_reach_is_a_fault_that_names_both_lines_to_add_and_ends_with_1() {
+    let bench = bench();
+    bench.no_reach();
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+        let line = line_of(&run, "reach");
+        assert!(
+            line.starts_with("fault: ")
+                && line.contains("stand-in")
+                && line.contains("reach: [<host>:<port>]")
+                && line.contains("reach: []")
+                && line.contains("no network"),
+            "{}",
+            line
+        );
+        assert!(
+            text(&run.stderr).contains("wb doctor: 1 check is wrong."),
+            "{}",
+            text(&run.stderr)
+        );
+    }
+}
+
+#[test]
+fn test_WB_CMD_93_a_runner_with_an_empty_reach_has_no_fault_and_no_warning_for_it() {
+    let bench = bench();
+    bench.reach("[]");
+
+    let run = bench.doctor();
+
+    assert_eq!(code(&run), Some(0), "{}\n{}", text(&run.stdout), text(&run.stderr));
+    let lines = lines_of(&run, "reach");
+    assert_eq!(lines.len(), 1, "{:?}", lines);
+    assert!(
+        lines[0].starts_with("ok: ") && lines[0].contains("no network"),
+        "{:?}",
+        lines
+    );
+    let plain = bench.doctor_plain();
+    assert_eq!(code(&plain), Some(0));
+    assert_eq!(text(&plain.stdout), "");
+    assert_eq!(text(&plain.stderr), "");
+}
+
+#[test]
+fn test_WB_CMD_94_the_summary_counts_the_faults_and_the_warnings_apart() {
+    let bench = bench();
+    bench.no_reach();
+    // The listings of the sockets are not there: two warnings.
+    fs::remove_file(bench.net.path.join("tcp")).unwrap();
+    fs::remove_file(bench.net.path.join("tcp6")).unwrap();
+
+    let run = bench.doctor_plain();
+
+    assert_eq!(code(&run), Some(1));
+    assert_eq!(
+        text(&run.stderr),
+        "wb doctor: 1 check is wrong, 2 warnings.\n",
+        "{}",
+        text(&run.stdout)
+    );
+    // One of each is said in the singular, and two faults in the plural.
+    fs::write(bench.net.path.join("tcp"), HEADER).unwrap();
+    let one = bench.doctor_plain();
+    assert_eq!(text(&one.stderr), "wb doctor: 1 check is wrong, 1 warning.\n");
+    bench.add("issue_comments: 'nowhere-wb-tool x'\n");
+    let two = bench.doctor_plain();
+    assert_eq!(text(&two.stderr), "wb doctor: 2 checks are wrong, 1 warning.\n");
+}
+
+#[test]
+fn test_WB_CMD_94_warnings_alone_say_no_summary_and_a_fault_alone_is_as_before() {
+    let bench = bench();
+    fs::remove_file(bench.net.path.join("tcp")).unwrap();
+
+    let warned = bench.doctor_plain();
+
+    assert_eq!(code(&warned), Some(0));
+    assert!(
+        text(&warned.stdout).starts_with("warning: ports: "),
+        "{}",
+        text(&warned.stdout)
+    );
+    assert_eq!(text(&warned.stderr), "");
+    fs::write(bench.net.path.join("tcp"), HEADER).unwrap();
+    bench.add("issue_comments: 'nowhere-wb-tool x'\n");
+    let wrong = bench.doctor_plain();
+    assert_eq!(code(&wrong), Some(1));
+    assert_eq!(text(&wrong.stderr), "wb doctor: 1 check is wrong.\n");
+}
+
+#[test]
+fn test_WB_CMD_95_without_v_no_ok_line_is_printed_and_with_v_the_lines_of_before() {
+    let bench = bench();
+    bench.add("issue_comments: 'nowhere-wb-tool x'\n");
+    fs::write(
+        bench.net.path.join("tcp"),
+        format!("{}{}", HEADER, socket("0100007F:1F90", "0A")),
+    )
+    .unwrap();
+
+    let plain = bench.doctor_plain();
+    let short = bench.doctor_with(&["-v"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+    let long = bench.doctor_with(&["--verbose"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+
+    let out = text(&plain.stdout);
+    assert_eq!(code(&plain), Some(1), "{}", out);
+    assert!(out.lines().all(|line| !line.starts_with("ok: ")), "{}", out);
+    assert!(out.contains("fault: tools: nowhere-wb-tool"), "{}", out);
+    let all = text(&short.stdout);
+    assert_eq!(text(&long.stdout), all);
+    assert!(all.contains("ok: bubblewrap: ") && all.contains("ok: git: "), "{}", all);
+    // Each line of the plain output is there, in the same order, among those of -v.
+    let kept: Vec<&str> = all.lines().filter(|line| !line.starts_with("ok: ")).collect();
+    assert_eq!(kept, out.lines().collect::<Vec<_>>());
+    // -q leaves out the ok lines with -v too.
+    let quiet = bench.doctor_with(&["-v", "-q"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+    assert_eq!(text(&quiet.stdout), out);
+}
+
+#[test]
+fn test_WB_CMD_95_verbose_given_twice_is_used_wrongly() {
+    let bench = bench();
+
+    for args in [
+        &["-v", "-v"][..],
+        &["--verbose", "--verbose"][..],
+        &["-v", "--verbose"][..],
+    ] {
+        let run = bench.doctor_with(args, &bench.tools.path, &bench.organisation(), &bench.bwrap());
+
+        assert_eq!(code(&run), Some(2), "{:?}", args);
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        assert!(text(&run.stderr).starts_with("wb doctor: "), "{}", text(&run.stderr));
+    }
+}
+
+#[test]
+fn test_WB_CMD_95_the_usage_the_manual_the_completion_and_the_readme_name_the_flag() {
+    let folder = folder();
+    let help = text(&wb(&folder.path, &["help", "doctor"], "").stdout);
+    assert!(help.contains("-v (--verbose)"), "{}", help);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let page = fs::read_to_string(root.join("packaging/man/wb-doctor.1")).unwrap();
+    assert!(page.contains("\\-v, \\-\\-verbose"), "wb-doctor.1");
+    let completion = fs::read_to_string(root.join("packaging/wb.bash")).unwrap();
+    assert!(
+        completion.contains("_wb_flags_doctor=\"--verbose --color --quiet\""),
+        "wb.bash"
+    );
+    assert!(completion.contains("_wb_short_doctor=\"-q -v\""), "wb.bash");
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let section = readme.split("## Checking the machine").nth(1).unwrap_or("");
+    assert!(
+        section.contains("`reach: []`") && section.contains("--verbose"),
+        "README.md"
+    );
 }

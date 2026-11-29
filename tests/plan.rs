@@ -177,6 +177,7 @@ runners:
       model: claude-opus-5-5
       effort: high
     start: ['{log}/start.sh', '{model}', '{effort}', '{prompt}']
+    reach: []
 default: stand-in
 ";
 

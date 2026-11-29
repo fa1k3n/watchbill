@@ -25,6 +25,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['{log}/start.sh', '{prompt}']
+    reach: []
 ";
 
 const ISSUE: &str = "issue: '54'

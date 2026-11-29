@@ -300,6 +300,7 @@ runners:
     up_to: confidential
     local: true
     start: ['{tools}/session.sh', '{prompt}']
+    reach: []
     binds: ['{tools}']
 ";
 
@@ -775,9 +776,9 @@ fn test_WB_INIT_68_a_runner_that_is_not_local_is_refused_by_name() {
 #[test]
 fn test_WB_INIT_69_a_local_runner_that_reaches_off_this_machine_is_refused() {
     let bench = Bench::new();
-    bench.organisation(&format!(
-        "{}    reach: ['http://localhost:11434', 'models.example.com:443']\n",
-        LOCAL
+    bench.organisation(&LOCAL.replace(
+        "    reach: []\n",
+        "    reach: ['http://localhost:11434', 'models.example.com:443']\n",
     ));
     let folder = set_up(&bench.home);
 
@@ -1101,6 +1102,27 @@ fn test_WB_INIT_74_survey_in_a_repository_not_set_up_ends_with_2() {
 }
 
 #[test]
+fn test_WB_BUILD_195_the_survey_on_a_local_runner_with_no_reach_is_refused_and_nothing_is_run() {
+    let bench = Bench::new();
+    bench.organisation(&LOCAL.replace("    reach: []\n", ""));
+    let folder = set_up(&bench.home);
+
+    let run = bench.init(&folder.path, &["--survey"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    let err = text(&run.stderr);
+    assert!(
+        err.contains("limit: the runner 'local-a' has no `reach` in the organisation's file")
+            && err.contains("reach: [<host>:<port>]")
+            && err.contains("reach: []"),
+        "{}",
+        err
+    );
+    assert!(!folder.path.join(STYLE_MD).exists());
+    assert!(bench.left().is_empty(), "{:?}", bench.left());
+}
+
+#[test]
 fn test_WB_INIT_75_model_and_effort_come_from_the_runners_planner() {
     let bench = Bench::new();
     let with_planner = "levels: [public, internal, confidential]
@@ -1117,6 +1139,7 @@ runners:
       model: qwen-coder-3-30
       effort: high
     start: ['{tools}/session.sh', '{model}', '{effort}', '{prompt}']
+    reach: []
     binds: ['{tools}']
 ";
     bench.organisation(with_planner);

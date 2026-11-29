@@ -126,6 +126,7 @@ const ORG: &str = "levels: [public, internal, confidential]
       effort: high
     start: ['{log}/start.sh', '--model={model}', '{effort}', '{prompt}']
     binds: [{writable: '{log}'}]
+    reach: []
   idle:
     tools: this machine
     model: a stand-in
@@ -1610,6 +1611,50 @@ fn test_WB_MON_4_a_start_refused_at_the_runner_s_start_names_start() {
     let state = folder_named("state");
     let run = start_at(&bench, &state.path, true, &["start", "coder", "54", "--runner", "idle"]);
     refused_at(&bench, &run, &state.path, "start", "the runner 'idle' has no `start`");
+}
+
+#[test]
+fn test_WB_BUILD_195_a_runner_with_no_reach_is_refused_before_anything_is_posted_or_made() {
+    let bench = bench();
+    let state = folder_named("state");
+    let file = bench.org.display().to_string();
+    bench.organisation(&org(&bench.log.path, Some("stand-in")).replace("    reach: []\n", ""));
+    let refs = || {
+        git_text(
+            &bench.repo.path,
+            &["for-each-ref", "--format=%(refname) %(objectname)", "refs/"],
+        )
+    };
+    let before = refs();
+
+    let run = start_at(&bench, &state.path, true, &["start", "coder", "54"]);
+
+    let message = format!(
+        "the runner 'stand-in' has no `reach` in the organisation's file {}",
+        file
+    );
+    refused_at(&bench, &run, &state.path, "start", &message);
+    let err = text(&run.stderr);
+    assert!(
+        err.contains("wb start coder: limit: ") && err.contains("reach: [<host>:<port>]") && err.contains("reach: []"),
+        "{}",
+        err
+    );
+    // Nothing is posted, no session is started, and the view is not made: the branch of the plan is as it was.
+    assert!(
+        bench.calls().iter().all(|call| !call.starts_with("post")),
+        "{:?}",
+        bench.calls()
+    );
+    assert!(!err.contains("in a view of"), "{}", err);
+    // No stamp is made on refs/watchbill/54 or any ref, and no view is made below the state folder.
+    assert!(before.is_some() && before == refs(), "{:?} {:?}", before, refs());
+    let views = state.path.join("watchbill/views");
+    assert!(
+        !views.exists() || fs::read_dir(&views).unwrap().next().is_none(),
+        "{:?}",
+        views
+    );
 }
 
 #[test]

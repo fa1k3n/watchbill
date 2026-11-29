@@ -72,19 +72,25 @@ enum Kind {
 struct Report {
     lines: Vec<String>,
     faults: usize,
+    warnings: usize,
+    /// Whether the lines that say a check holds are printed (`-v`, #398). Never with `-q`.
+    verbose: bool,
     /// Whether the first word of a line is coloured (#354): ok green, warning yellow, fault red, as git colours.
     color: bool,
 }
 
 impl Report {
     fn say(&mut self, kind: Kind, check: &str, text: &str) {
-        // `-q` leaves out the lines that only say all holds (#285).
-        if matches!(kind, Kind::Ok) && crate::refusal::quiet() {
+        // The lines that only say all holds are printed with `-v` (#398), and `-q` leaves them out again (#285).
+        if matches!(kind, Kind::Ok) && (!self.verbose || crate::refusal::quiet()) {
             return;
         }
         let (word, code) = match kind {
             Kind::Ok => ("ok", "32"),
-            Kind::Warning => ("warning", "33"),
+            Kind::Warning => {
+                self.warnings += 1;
+                ("warning", "33")
+            }
             Kind::Fault => {
                 self.faults += 1;
                 ("fault", "31")
@@ -138,8 +144,15 @@ fn on_path(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
         })
 }
 
-/// `wb doctor`, in the repository at `root`, on the machine `host` says, coloured where `color` says, for standard output and for standard error each on its own (#354). Gives the status.
-pub fn doctor(root: &str, host: &Host, color: (bool, bool), out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// `wb doctor`, in the repository at `root`, on the machine `host` says, with the ok lines where `verbose` (#398), coloured where `color` says, for standard output and for standard error each on its own (#354). Gives the status.
+pub fn doctor(
+    root: &str,
+    host: &Host,
+    verbose: bool,
+    color: (bool, bool),
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let (_guard, differs) = match starter::read_only(root) {
         Ok(read) => read,
         Err(not) => {
@@ -156,6 +169,8 @@ pub fn doctor(root: &str, host: &Host, color: (bool, bool), out: &mut dyn Write,
     let mut report = Report {
         lines: Vec::new(),
         faults: 0,
+        warnings: 0,
+        verbose,
         color: color.0,
     };
     sandbox(&mut report, host);
@@ -165,17 +180,24 @@ pub fn doctor(root: &str, host: &Host, color: (bool, bool), out: &mut dyn Write,
     let runner = runner(&mut report, &organisation);
     let binds = binds(&mut report, host, runner);
     hooks_of(&mut report, root, host, runner, &binds);
-    reach(&mut report, runner);
+    reach(&mut report, host, runner);
     needs(&mut report, root);
     ports(&mut report, host, runner);
     for line in &report.lines {
         let _ = writeln!(out, "{}", line);
     }
     if report.faults > 0 {
+        // The warnings are counted too (#398), where there are any.
+        let warned = match report.warnings {
+            0 => String::new(),
+            1 => ", 1 warning".to_string(),
+            many => format!(", {} warnings", many),
+        };
         let closing = format!(
-            "wb doctor: {} {} wrong.",
+            "wb doctor: {} {} wrong{}.",
             report.faults,
-            if report.faults == 1 { "check is" } else { "checks are" }
+            if report.faults == 1 { "check is" } else { "checks are" },
+            warned
         );
         let _ = if color.1 {
             writeln!(err, "\x1b[31m{}\x1b[m", closing)
@@ -585,16 +607,21 @@ fn hooks_of(report: &mut Report, root: &str, host: &Host, runner: Option<&Runner
 
 /// The runner's `reach` (#195): what a session in a view reaches, through `wb`'s proxy. A name is not resolved: `wb
 /// doctor` asks nothing of the network. A plain endpoint (#336) is a warning that what passes to it is not encrypted.
-fn reach(report: &mut Report, runner: Option<&Runner>) {
+fn reach(report: &mut Report, host: &Host, runner: Option<&Runner>) {
     let Some(runner) = runner else {
         report.warning("reach", "not looked at: there is no default runner");
         return;
     };
+    // No `reach` key is a fault (#398): `wb start` refuses the runner in the same words. `reach: []` is on purpose.
+    if let Some(why) = runner.no_reach(host.organisation) {
+        report.fault("reach", &flat(&why));
+        return;
+    }
     if runner.reach.is_empty() {
-        report.warning(
+        report.ok(
             "reach",
             &format!(
-                "the runner {} has no `reach`, so a session in a view on it reaches no network, the API of its model among them. Name what it needs in `reach` of the runner, in the organisation's file",
+                "the runner {} has `reach: []`: a session in a view on it reaches no network",
                 runner.name
             ),
         );

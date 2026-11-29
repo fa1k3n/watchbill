@@ -78,14 +78,14 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     let org = organisation.path.join("organisation.yml");
     fs::write(&org, "levels: [public]\nrunners:\n  stand-in:\n    tools: this machine\n    model: none\n    agreement: none\n    up_to: public\n    start: [/bin/true]\n    reach: []\n").unwrap();
     refused_as(
-        &start_with(at, &org, false, &["start", "build", "174", "--runner", "stand-in"]),
-        "wb start build",
+        &start_with(at, &org, false, &["start", "coder", "174", "--runner", "stand-in"]),
+        "wb start coder",
         "limit",
     );
     // accept: no plan's file.
     refused_as(&wb(at, &["plan", "accept", "999"], ""), "wb plan accept", "limit");
     // view: an issue with no file.
-    refused_as(&wb(at, &["view", "999", "build"], ""), "wb view", "limit");
+    refused_as(&wb(at, &["view", "999", "coder"], ""), "wb view", "limit");
     // answer: no open question of that name.
     put(at, ".tracker/174.bodies", &format!("{}\0", PLANNER));
     refused_as(&wb(at, &["answer", "174", "q9", "1"], ""), "wb answer", "limit");
@@ -101,7 +101,7 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     fs::write(config(at), big).unwrap();
     commit_config(at);
     refused_as(&wb(at, &["status"], ""), "wb status", "limit");
-    refused_as(&wb(at, &["view", "174", "build"], ""), "wb view", "limit");
+    refused_as(&wb(at, &["view", "174", "coder"], ""), "wb view", "limit");
     // Exit 2, used wrongly or not set up, is no refusal and has no label.
     for args in [
         &["plan", "accept"][..],

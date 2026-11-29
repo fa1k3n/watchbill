@@ -914,9 +914,9 @@ fn read_issue(
     }
     let step = match stamps.last().map(|(name, _)| name.as_str()) {
         _ if closed.is_some() => DONE,
-        Some("fix") => "Fixed",
-        Some("review") => "Reviewed",
-        _ if has("build") => "Built",
+        Some("fixer") => "Fixed",
+        Some("reviewer") => "Reviewed",
+        _ if has("coder") => "Built",
         _ if has("tester") => "Tested",
         _ if accepted => "Accepted",
         _ if file => "Planned",
@@ -931,10 +931,12 @@ fn read_issue(
             .iter()
             .any(|start| line.starts_with(start))
         {
+            // A role of before 0.13.0 after `>` is shown under the name it has now (#406).
+            let line = starter::said_now(line);
             from.push(if gone {
-                format!("{}  (taken back by a [revert] marker)", issue::shown(line))
+                format!("{}  (taken back by a [revert] marker)", issue::shown(&line))
             } else {
-                issue::shown(line)
+                issue::shown(&line)
             });
         }
     }

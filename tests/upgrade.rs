@@ -82,7 +82,7 @@ fn make_older(folder: &Path, lines: &[(&str, Option<&str>)]) -> String {
     let mut models = read(&base.join("revision/models.yml"));
     models.push_str("# an older text\n");
     fs::write(base.join("revision/models.yml"), models).unwrap();
-    fs::remove_file(base.join("revision/roles/fix.md")).unwrap();
+    fs::remove_file(base.join("revision/roles/fixer.md")).unwrap();
     put(&base, "revision/old/notes.md", "An old note.\n");
     let manifest = watchbill::manifest::manifest(&base).unwrap();
     fs::write(base.join("revision.sha256"), &manifest).unwrap();
@@ -211,10 +211,10 @@ fn test_WB_UPGRADE_1_a_file_the_older_revision_had_and_the_installed_has_not_is_
 fn test_WB_UPGRADE_1_a_link_under_the_revision_is_refused_and_never_followed() {
     let folder = set_up(GITHUB);
     let elsewhere = folder_named("elsewhere");
-    fs::write(elsewhere.path.join("fix.md"), "Not the revision's.\n").unwrap();
+    fs::write(elsewhere.path.join("fixer.md"), "Not the revision's.\n").unwrap();
     let roles = folder.path.join(".watchbill/revision/roles");
-    fs::remove_file(roles.join("fix.md")).unwrap();
-    std::os::unix::fs::symlink(elsewhere.path.join("fix.md"), roles.join("fix.md")).unwrap();
+    fs::remove_file(roles.join("fixer.md")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path.join("fixer.md"), roles.join("fixer.md")).unwrap();
     fs::write(
         config(&folder.path),
         with_lines(&read(&config(&folder.path)), &[("watchbill", Some("0.0.1"))]),
@@ -227,12 +227,12 @@ fn test_WB_UPGRADE_1_a_link_under_the_revision_is_refused_and_never_followed() {
 
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     assert!(
-        text(&run.stderr).contains(".watchbill/revision/roles/fix.md"),
+        text(&run.stderr).contains(".watchbill/revision/roles/fixer.md"),
         "{}",
         text(&run.stderr)
     );
     assert_eq!(snapshot(&folder.path), before);
-    assert_eq!(read(&elsewhere.path.join("fix.md")), "Not the revision's.\n");
+    assert_eq!(read(&elsewhere.path.join("fixer.md")), "Not the revision's.\n");
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn test_WB_UPGRADE_5_each_write_is_said_before_it_is_written() {
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let said = plan(&run);
-    assert!(says(&said, "add", ".watchbill/revision/roles/fix.md"), "{:?}", said);
+    assert!(says(&said, "add", ".watchbill/revision/roles/fixer.md"), "{:?}", said);
     assert!(says(&said, "change", ".watchbill/revision/models.yml"), "{:?}", said);
     assert!(says(&said, "remove", ".watchbill/revision/old/notes.md"), "{:?}", said);
     assert!(says(&said, "change", ".watchbill/revision.sha256"), "{:?}", said);
@@ -716,4 +716,123 @@ fn test_WB_UPGRADE_13_issue_text_is_added_where_it_is_missing_and_said_first() {
         assert!(line_of(&fresh, "issue_text").is_some(), "{}", fresh);
         assert_eq!(line_of(&yml, "issue_text"), line_of(&fresh, "issue_text"), "{}", yml);
     }
+}
+
+// ---- WB-ROLE-128: the roles of a project are renamed, and what is renamed is said first (#406) ----
+
+/// A repository pinned to a stand-in revision of before 0.13.0: the role files under their old names, a limit of
+/// `session_limits` for the build and the review, and the build's own text of the project, all committed.
+fn with_old_names() -> Folder {
+    let folder = set_up(GITHUB);
+    let base = folder.path.join(".watchbill");
+    for (old, new) in [("build", "coder"), ("review", "reviewer"), ("fix", "fixer")] {
+        fs::rename(
+            base.join(format!("revision/roles/{}.md", new)),
+            base.join(format!("revision/roles/{}.md", old)),
+        )
+        .unwrap();
+    }
+    let manifest = watchbill::manifest::manifest(&base).unwrap();
+    fs::write(base.join("revision.sha256"), &manifest).unwrap();
+    let pin = format!("'{}'", watchbill::manifest::hash_of(&manifest));
+    let mut yml = with_lines(
+        &read(&config(&folder.path)),
+        &[("watchbill", Some("0.12.0")), ("revision", Some(&pin))],
+    );
+    yml.push_str("session_limits:\n  build:\n    quiet_minutes: 20\n  tester:\n    max_minutes: 100\n  review:\n    max_minutes: 60\n");
+    fs::write(config(&folder.path), yml).unwrap();
+    put(&base, "project/build.md", "Build with make.\n");
+    commit_all(&folder.path, "Watchbill 0.12.0");
+    folder
+}
+
+#[test]
+fn test_WB_ROLE_128_wb_upgrade_says_what_it_renames_first_and_dry_run_writes_nothing() {
+    let folder = with_old_names();
+    let before = snapshot(&folder.path);
+    let run = wb(&folder.path, &["upgrade", "--dry-run"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let out = text(&run.stdout);
+    let lines: Vec<&str> = out.lines().collect();
+    let renames = [
+        "  rename  the role build to coder",
+        "  rename  the role review to reviewer",
+        "  rename  the role fix to fixer",
+        "  rename  .watchbill/watchbill.yml: session_limits: build to coder",
+        "  rename  .watchbill/watchbill.yml: session_limits: review to reviewer",
+        "  rename  .watchbill/project/build.md to .watchbill/project/coder.md",
+    ];
+    let at: Vec<usize> = renames
+        .iter()
+        .map(|wanted| {
+            lines
+                .iter()
+                .position(|line| line == wanted)
+                .unwrap_or_else(|| panic!("{} is not in {}", wanted, out))
+        })
+        .collect();
+    // Each is said in the order it is written (the review of #438): the roles and the project's text before the files
+    // of the revision, and the roles of `session_limits` with the other lines of watchbill.yml, which is written last.
+    let is_step = |line: &&str| {
+        line.starts_with("  remove  ") || line.starts_with("  add     ") || line.starts_with("  change  ")
+    };
+    let first_step = lines.iter().position(&is_step).unwrap();
+    let last_step = lines.iter().rposition(&is_step).unwrap();
+    let first_set = lines.iter().position(|line| line.starts_with("  set     ")).unwrap();
+    for at in [at[0], at[1], at[2], at[5]] {
+        assert!(at < first_step, "{}", out);
+    }
+    for at in [at[3], at[4]] {
+        assert!(last_step < at && at < first_set, "{}", out);
+    }
+    assert_eq!(snapshot(&folder.path), before);
+}
+
+#[test]
+fn test_WB_ROLE_128_wb_upgrade_renames_the_roles_of_a_project_and_keeps_their_limits_and_text() {
+    let folder = with_old_names();
+    let run = wb(&folder.path, &["upgrade"], "");
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    let base = folder.path.join(".watchbill");
+    for (old, new) in [("build", "coder"), ("review", "reviewer"), ("fix", "fixer")] {
+        assert!(!base.join(format!("revision/roles/{}.md", old)).exists(), "{}", old);
+        assert!(base.join(format!("revision/roles/{}.md", new)).is_file(), "{}", new);
+    }
+    assert!(!base.join("project/build.md").exists());
+    assert_eq!(read(&base.join("project/coder.md")), "Build with make.\n");
+    let yml = read(&config(&folder.path));
+    assert!(
+        yml.contains("session_limits:\n  coder:\n    quiet_minutes: 20\n  tester:\n    max_minutes: 100\n  reviewer:\n    max_minutes: 60\n"),
+        "{}",
+        yml
+    );
+}
+
+#[test]
+fn test_WB_ROLE_128_an_old_role_of_session_limits_or_an_old_project_text_is_not_read_and_names_wb_upgrade() {
+    let folder = with_old_names();
+    let run = wb(&folder.path, &["check"], "");
+    assert_eq!(code(&run), Some(1));
+    let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(
+        said.contains("`build` is the role coder since 0.13.0, and is not read: wb upgrade renames it"),
+        "{}",
+        said
+    );
+    // Where both names are there, nothing is written: a person puts them together.
+    put(
+        &folder.path.join(".watchbill"),
+        "project/coder.md",
+        "Build with cmake.\n",
+    );
+    commit_all(&folder.path, "Both");
+    let before = snapshot(&folder.path);
+    let run = wb(&folder.path, &["upgrade"], "");
+    assert_eq!(code(&run), Some(1));
+    assert!(
+        text(&run.stderr).contains("both .watchbill/project/build.md and .watchbill/project/coder.md are there"),
+        "{}",
+        text(&run.stderr)
+    );
+    assert_eq!(snapshot(&folder.path), before);
 }

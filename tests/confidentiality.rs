@@ -381,7 +381,7 @@ fn test_WB_CONF_21_the_four_other_roles_take_a_runner_without_a_check_and_the_st
         "--change_address",
         "server 34",
     ];
-    for role in ["tester", "build", "review", "fix"] {
+    for role in ["tester", "coder", "reviewer", "fixer"] {
         let mut args = vec!["prompt", role, "54", "--stamp"];
         args.extend(rest);
         let without = wb(&folder.path, &args, "");

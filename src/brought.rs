@@ -63,14 +63,21 @@ fn asked_or_answered(issue: &str, first: &str) -> bool {
 /// The same for the questions named `<prefix>.q<n>` on `on`, the issue or the change (#153): `<prefix>` is
 /// `<on>.<role>` for every role but the planner.
 fn asked_or_answered_by(on: &str, prefix: &str, first: &str) -> bool {
+    asked_or_answered_by_any(on, &[prefix.to_string()], first)
+}
+
+/// The same for any of `prefixes`: the role's, and the one it had until 0.13.0 (#406).
+fn asked_or_answered_by_any(on: &str, prefixes: &[String], first: &str) -> bool {
     let words: Vec<&str> = first.split_whitespace().collect();
     let named = |name: &str| {
-        name.strip_prefix(prefix)
-            .and_then(|rest| rest.strip_prefix(".q"))
-            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        prefixes.iter().any(|prefix| {
+            name.strip_prefix(prefix.as_str())
+                .and_then(|rest| rest.strip_prefix(".q"))
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        })
     };
     match words.as_slice() {
-        ["[questions]" | "[answers]", named_on, ..] => *named_on == prefix,
+        ["[questions]" | "[answers]", named_on, ..] => prefixes.iter().any(|prefix| named_on == prefix),
         ["[answer]", named_on, "suggested", ..] if *named_on == on => true,
         ["[question]" | "[answer]", name, ..] => named(name),
         _ => false,
@@ -479,7 +486,7 @@ fn pattern_to_post(root: &str, key: &str) -> Result<String, String> {
 
 /// The roles `wb` brings the issue in for, and posts the questions of, through the folder of its own (#153). The
 /// planner has its files in its view (#295).
-pub const BROUGHT_FOR: [&str; 4] = ["tester", "build", "review", "fix"];
+pub const BROUGHT_FOR: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
 /// The cap of a file a session writes for `wb` to post: as the description's (#151).
 pub const WRITTEN_CAP: u64 = crate::push::DESCRIPTION_CAP;
@@ -492,6 +499,8 @@ pub struct Session<'a> {
     pub branch: Option<&'a str>,
     /// The paths of `changes` and the role's `reads`, or none where there is no plan's file.
     pub paths: Option<&'a [String]>,
+    /// The round of the session, for the fixer: the findings of that round are its own (#406).
+    pub round: Option<&'a str>,
 }
 
 impl Session<'_> {
@@ -525,6 +534,27 @@ impl Session<'_> {
             format!("{}.{}", on.value, self.role)
         }
     }
+
+    /// The prefixes of the role's questions: `prefix`, and `<on>.<role>` under the name the role had until 0.13.0, so that
+    /// a question asked then is still the role's (#406).
+    fn prefixes(&self, on: &On) -> Vec<String> {
+        let mut found = vec![self.prefix(on)];
+        found.extend(
+            crate::rules::RENAMED
+                .iter()
+                .filter(|(_, new)| *new == self.role)
+                .map(|(old, _)| format!("{}.{}", on.value, old)),
+        );
+        found
+    }
+}
+
+/// What `bring_in_for` brought, beside the files: what it says of the tracker, and for the fixer the findings of its
+/// round (#406), from the reviewer's comments on the change.
+#[derive(Default)]
+pub struct BroughtFor {
+    pub notice: Option<String>,
+    pub findings: Vec<crate::findings::Finding>,
 }
 
 /// Where a role's comments stand, and the patterns of it.
@@ -547,6 +577,13 @@ fn needed(root: &str, key: &str, role: &str) -> Result<String, String> {
         Ok(None) => Err(format!("watchbill.yml has no `{}`, and the {}'s session has no login: wb reads it for the session. Add the line (see the README)", key, role)),
         Err(why) => Err(why.to_string()),
     }
+}
+
+/// The findings of round `round` on `on`, the plan or the change, read from the comments of `change` as `bring_in_for`
+/// reads them for the fixer: what a take-back of the fixer's view checks its commits against (the review of #438).
+pub fn findings_of(root: &str, on: &str, change: &str, round: &str) -> Result<Vec<crate::findings::Finding>, String> {
+    let bodies = answer::split_bodies(&read_by(root, "change_comment_bodies", "fixer", "change", change)?);
+    Ok(crate::findings::of_round(&bodies, on, round))
 }
 
 /// Runs the pattern `key` with `{word}` filled with `value`, as the person, through the cap of a text file.
@@ -677,16 +714,17 @@ fn git_capped(root: &str, args: &[String], cap: u64, what: &str) -> Result<Vec<u
     Ok(bytes)
 }
 
-/// Reads, as the person and outside the sandbox, what a session of the tester, the build, the review or the fix
+/// Reads, as the person and outside the sandbox, what a session of the tester, the coder, the reviewer or the fixer
 /// reads (#153), and writes it into the new folder `in` of `out`, which the sandbox holds read-only at
 /// `view::BROUGHT`: `issue.text`, what `issue_text` prints; `questions`, the role's own questions and answers; and for
-/// the review and the fix `change.text`, what `change_text` prints, `change.comments`, the comments of the review and
+/// the reviewer and the fixer `change.text`, what `change_text` prints, `change.comments`, the comments of the review and
 /// the fix, and `change.diff`. Everything is read before anything is written. Refused, with nothing written, where a
 /// pattern is not there, fails, or prints more than the cap, or the diff cannot be had.
-pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Option<String>, String> {
+pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<BroughtFor, String> {
     let role = session.role;
     let mut files: Vec<(&str, Vec<u8>)> = Vec::new();
     let mut notice = None;
+    let mut findings = Vec::new();
     if let Some(issue) = session.issue {
         files.push(("issue.text", read_by(root, "issue_text", role, "issue", issue)?));
     }
@@ -725,17 +763,21 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Option<
         if on_ref.is_none() && on.word == "issue" {
             notice = tracker_notice(on.value, &bodies);
         }
-        let prefix = session.prefix(&on);
+        let prefixes = session.prefixes(&on);
         files.push((
             "questions",
-            kept_of(&bodies, &|first| asked_or_answered_by(on.value, &prefix, first)).into_bytes(),
+            kept_of(&bodies, &|first| asked_or_answered_by_any(on.value, &prefixes, first)).into_bytes(),
         ));
         if let Some(bodies) = &change_bodies {
+            // The comments of the reviewer and the fixer, under the names of their roles, and as they were until 0.13.0.
             let ours = |first: &str| {
-                ["[review]", "[fix]"]
+                ["[reviewer]", "[fixer]", "[review]", "[fix]"]
                     .iter()
-                    .any(|kind| first.starts_with(&format!("{} {} round", kind, on.value)))
+                    .any(|kind| first.starts_with(&format!("{} {} round ", kind, on.value)))
             };
+            if role == "fixer" {
+                findings = crate::findings::of_round(bodies, on.value, session.round.unwrap_or("1"));
+            }
             files.push(("change.comments", kept_of(bodies, &ours).into_bytes()));
             files.push(("change.diff", diff_of(root, session.branch, session.paths)?));
         }
@@ -748,7 +790,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Option<
     for (name, bytes) in files {
         write_new(&folder.join(name), &bytes, "the folder of what wb brings in")?;
     }
-    Ok(notice)
+    Ok(BroughtFor { notice, findings })
 }
 
 /// What a session wrote for `wb` to post, each read before the folder goes: none where the file is not there or
@@ -804,15 +846,15 @@ pub struct Ended<'a> {
     pub round: Option<&'a str>,
     /// Whether the session ended with 0.
     pub ended_well: bool,
-    /// Why the fix's answers are held back, or none: only where a commit of the session came back and was not pushed,
-    /// as the answers would name commits the change does not hold.
+    /// Why the fixer's answers are held back, or none: where a commit of the session came back and was not pushed, as
+    /// the answers would name commits the change does not hold, or where its round was refused (#406).
     pub held: Option<String>,
     /// How a commit on the plan's ref is signed, for the questions of an issue (#238); none for a change with no plan.
     pub signing: Option<&'a crate::stamps::Signing>,
 }
 
 /// Posts what a session wrote for `wb` (#153), each after it is said: the new questions of `{questions}` for the
-/// tester, the build, the review and the fix; `{change_comment}` of the review and the fix on the change; and
+/// tester, the build, the reviewer and the fixer; `{change_comment}` of the reviewer and the fixer on the change; and
 /// `{needs_person}` of any role. The status it adds: 1 where anything could not be posted, said as a limit.
 pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32 {
     let mut code = 0;
@@ -1012,13 +1054,14 @@ enum Held {
     Failed(String),
 }
 
-/// Posts the review's findings or the fix's answers on the change, under a first line of `wb`'s own.
+/// Posts the reviewer's findings or the fixer's answers on the change, under a first line of `wb`'s own: the reviewer's
+/// names each finding (#406).
 fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), Held> {
     let role = ended.session.role;
     if !ended.ended_well {
         return Err(Held::Back("the session did not end with 0".to_string()));
     }
-    if let (true, Some(why)) = (role == "fix", &ended.held) {
+    if let (true, Some(why)) = (role == "fixer", &ended.held) {
         return Err(Held::Back(why.clone()));
     }
     let Some(change) = ended.session.change else {
@@ -1026,7 +1069,32 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
     };
     let on = ended.session.on().map(|on| on.value).unwrap_or(change);
     let round = ended.round.unwrap_or("1");
-    let comment = format!("[{}] {} round {}\n{}", role, on, round, with_end(text));
+    let first = if role == "reviewer" {
+        crate::findings::reviewer_line(on, round, text)
+    } else {
+        format!("[{}] {} round {}", role, on, round)
+    };
+    let mut comment = format!("{}\n{}", first, with_end(text));
+    // A fixer's answers of a plan are a signed commit on the plan's ref first (#406, the review of #438), as the
+    // questions of a session are (#238): the comment on the change is its copy, and names it.
+    if let (true, Some(issue), Some(signing)) = (role == "fixer", ended.session.issue, ended.signing) {
+        let ledger = crate::stamps::read(ended.root, issue).map_err(Held::Failed)?;
+        if let Some(why) = &ledger.broken {
+            return Err(Held::Failed(why.clone()));
+        }
+        let message = crate::stamps::thread_message(ended.root, issue, &comment).map_err(Held::Failed)?;
+        let (commit, _) = crate::stamps::write(
+            ended.name,
+            ended.root,
+            issue,
+            &message,
+            &crate::stamps::Held::Fixer,
+            signing,
+            err,
+        )
+        .map_err(Held::Failed)?;
+        comment = crate::stamps::with_commit(&comment, &commit);
+    }
     let change_on = On {
         word: "change",
         value: change,

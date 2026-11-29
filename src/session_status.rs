@@ -200,6 +200,12 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
                 format!("{} is a needs_person commit on {}, not a stamp.", stamp, ledger.full),
             )
         }
+        Kind::Fixer => {
+            return none(
+                err,
+                format!("{} is a fixer's answers commit on {}, not a stamp.", stamp, ledger.full),
+            )
+        }
         Kind::Unread => {
             return none(
                 err,

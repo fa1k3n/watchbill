@@ -626,7 +626,7 @@ fn test_WB_REV_5_a_changed_prompt_without_a_new_manifest_fails() {
     let scratch = Scratch::new();
     let copy = scratch.path().join("watchbill");
     copy_folder(&package(), &copy);
-    let build = copy.join("revision/roles/build.md");
+    let build = copy.join("revision/roles/coder.md");
     let mut data = read_bytes(&build);
     data.extend_from_slice(b"One more line.\n");
     fs::write(&build, data).unwrap();
@@ -658,7 +658,7 @@ fn test_WB_REV_6_sha256sum_fails_when_a_file_is_changed() {
     let scratch = Scratch::new();
     let copy = scratch.path().join("watchbill");
     copy_folder(&package(), &copy);
-    let fix = copy.join("revision/roles/fix.md");
+    let fix = copy.join("revision/roles/fixer.md");
     let mut data = read_bytes(&fix);
     data.extend_from_slice(b"x\n");
     fs::write(&fix, data).unwrap();
@@ -1082,7 +1082,7 @@ fn test_WB_REV_25_built_in_a_checkout_the_folder_is_share_watchbill_of_the_check
 #[test]
 #[should_panic(expected = "the spec excludes a file of the revision")]
 fn test_WB_REV_22_a_spec_that_excludes_a_file_of_the_revision_is_refused() {
-    patterns_of("Name: x\n%files\n%{_datadir}/watchbill/revision/roles/*.md\n%exclude %{_datadir}/watchbill/revision/roles/fix.md\n");
+    patterns_of("Name: x\n%files\n%{_datadir}/watchbill/revision/roles/*.md\n%exclude %{_datadir}/watchbill/revision/roles/fixer.md\n");
 }
 
 #[test]
@@ -1131,9 +1131,9 @@ fn named_but_missing(text: &str, root: &Path, revision: &Path) -> Vec<String> {
 fn test_WB_REV_26_a_name_that_is_not_in_the_repository_is_caught() {
     let scratch = Scratch::new();
     scratch.put("src/rules.rs", b"");
-    scratch.put("revision/roles/fix.md", b"");
+    scratch.put("revision/roles/fixer.md", b"");
     let text =
-        "# Read by watchbill/rules.py, or src/rules.rs, \"roles/fix.md\", roles/gone.md.\nversion 0.0.1, e.g. this.\n";
+        "# Read by watchbill/rules.py, or src/rules.rs, \"roles/fixer.md\", roles/gone.md.\nversion 0.0.1, e.g. this.\n";
     assert_eq!(
         named_but_missing(text, scratch.path(), &scratch.path().join("revision")),
         vec!["watchbill/rules.py".to_string(), "roles/gone.md".to_string()]

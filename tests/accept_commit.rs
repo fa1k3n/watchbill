@@ -22,9 +22,9 @@ interface: |
 changes: [src/issue.rs]
 reads:
   tester: []
-  build: []
-  review: []
-  fix: []
+  coder: []
+  reviewer: []
+  fixer: []
 existing_tests_changed: []
 questions: []
 ";

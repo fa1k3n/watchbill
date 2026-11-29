@@ -27,14 +27,14 @@ interface: |
 changes: [src/issue.rs, tests/issue.rs]
 reads:
   tester: [docs/tester-only.md]
-  build: [docs/build-only.md]
-  review: [docs/review-only.md]
-  fix: [docs/fix-only.md]
+  coder: [docs/coder-only.md]
+  reviewer: [docs/reviewer-only.md]
+  fixer: [docs/fixer-only.md]
 existing_tests_changed: []
 questions: []
 ";
 
-const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
+const ROLES: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
 /// The options a role needs beside the issue: where the work is, and for the review and the fix a change and a round.
 const REST: [&str; 10] = [
@@ -129,7 +129,7 @@ fn sha256sum_passes(folder: &Path, lines: &str) -> bool {
 fn test_WB_PROMPT_25_an_accepted_file_fills_the_requirements_with_ids_and_texts_in_the_tester_build_and_review() {
     let folder = accepted_with(GOOD);
     // The text of the fix does not hold `{requirements}`, so there is nothing in it to fill.
-    for role in ["tester", "build", "review"] {
+    for role in ["tester", "coder", "reviewer"] {
         let said = ok(&prompt(&folder.path, role, &[]));
         assert!(said.contains("54.1: The tool reads the file."), "{}: {}", role, said);
         assert!(said.contains("54.2: The tool names a fault."), "{}: {}", role, said);
@@ -186,31 +186,31 @@ fn test_WB_PROMPT_26_each_role_is_given_its_own_list_of_what_it_may_read_and_no_
 fn test_WB_PROMPT_30_parts_and_stamp_name_the_issue_file_and_its_hash_after_the_role() {
     let folder = accepted_with(GOOD);
     let line = format!("{}  .watchbill/plans/54.yml", hash_bytes(GOOD.as_bytes()));
-    let parts = ok(&prompt(&folder.path, "build", &["--parts"]));
+    let parts = ok(&prompt(&folder.path, "coder", &["--parts"]));
     let lines: Vec<&str> = parts.lines().collect();
     assert_eq!(lines.len(), 2, "{}", parts);
-    assert!(lines[0].ends_with("  .watchbill/revision/roles/build.md"), "{}", parts);
+    assert!(lines[0].ends_with("  .watchbill/revision/roles/coder.md"), "{}", parts);
     assert_eq!(lines[1], line);
     assert!(sha256sum_passes(&folder.path, &parts), "sha256sum -c failed");
-    let stamp = ok(&prompt(&folder.path, "build", &["--stamp"]));
+    let stamp = ok(&prompt(&folder.path, "coder", &["--stamp"]));
     assert!(stamp.contains(&format!("part: {}\n", line)), "{}", stamp);
 }
 
 #[test]
 fn test_WB_PROMPT_41_an_option_for_the_requirements_wins_and_the_stamp_says_so() {
     let folder = accepted_with(GOOD);
-    let said = ok(&prompt(&folder.path, "build", &["--requirements", "ONLY-THIS"]));
+    let said = ok(&prompt(&folder.path, "coder", &["--requirements", "ONLY-THIS"]));
     assert!(said.contains("ONLY-THIS"));
     assert!(!said.contains("The tool reads the file."));
     // The interface and the lists are still handed out.
     assert!(said.contains("fn read(path: &str) -> String"));
     let stamp = ok(&prompt(
         &folder.path,
-        "build",
+        "coder",
         &["--requirements", "ONLY-THIS", "--stamp"],
     ));
     assert!(stamp.contains("\nrequirements: given\n"), "{}", stamp);
-    let plain = ok(&prompt(&folder.path, "build", &["--stamp"]));
+    let plain = ok(&prompt(&folder.path, "coder", &["--stamp"]));
     assert!(!plain.contains("requirements:"), "{}", plain);
 }
 
@@ -261,7 +261,7 @@ fn test_WB_PROMPT_27_a_file_with_a_fault_of_form_and_a_hand_written_acceptance_i
     put(&folder.path, ".watchbill/plans/54.accepted", &body);
     // Since #323 an acceptance counts only by its signed tag: the hand-written one is signed, so the form is reached.
     sign_acceptance(&folder.path, "54");
-    let run = prompt(&folder.path, "build", &[]);
+    let run = prompt(&folder.path, "coder", &[]);
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
     assert!(text(&run.stderr).contains("intreface"), "{}", text(&run.stderr));
@@ -275,7 +275,7 @@ fn test_WB_PROMPT_40_a_path_with_a_control_character_or_a_line_or_bidi_mark_is_r
             &format!("changes: [\"{}\"]", path),
         );
         let folder = accepted_with(&file);
-        let run = prompt(&folder.path, "build", &[]);
+        let run = prompt(&folder.path, "coder", &[]);
         assert_eq!(code(&run), Some(1), "{}: {}", path, text(&run.stderr));
         assert_eq!(text(&run.stdout), "", "{}", path);
         let why = text(&run.stderr);
@@ -292,12 +292,12 @@ fn test_WB_TASK_17_with_no_file_the_prompt_is_handed_out_and_a_file_of_another_i
     // Was test_WB_TASK_14_with_no_file_nothing_is_handed_out_and_a_file_of_another_issue_does_not_help, and
     // before that test_WB_PROMPT_28. Since #116 an issue with no file is handed out again.
     let folder = set_up();
-    let said = ok(&prompt(&folder.path, "build", &[]));
+    let said = ok(&prompt(&folder.path, "coder", &[]));
     assert!(said.contains("the numbered requirements of plan 54"), "{}", said);
     assert!(!said.contains("## The interface"), "{}", said);
     // A file for issue 54 is no part of the prompt of issue 55.
     let other = accepted_with(GOOD);
-    let mut args = vec!["prompt", "build", "55"];
+    let mut args = vec!["prompt", "coder", "55"];
     args.extend(REST);
     let said = ok(&wb(&other.path, &args, ""));
     assert!(said.contains("the numbered requirements of plan 55"), "{}", said);
@@ -314,7 +314,7 @@ fn test_WB_PROMPT_25_a_file_with_no_requirement_says_so_where_the_requirements_s
         "requirements:\n  - id: '54.1'\n    text: The tool reads the file.\n    source: the goal\n  - id: '54.2'\n    text: The tool names a fault.\n    source: the tests\n    guard: test_WB_X_1_holds\n",
         "requirements: []\n",
     ));
-    let said = ok(&prompt(&folder.path, "build", &[]));
+    let said = ok(&prompt(&folder.path, "coder", &[]));
     assert!(said.contains("the plan's file holds no requirement"), "{}", said);
     assert!(!said.contains("{requirements}"));
 }
@@ -322,10 +322,10 @@ fn test_WB_PROMPT_25_a_file_with_no_requirement_says_so_where_the_requirements_s
 #[test]
 fn test_WB_PROMPT_42_the_fix_is_given_the_interface_and_the_lists_and_no_requirement() {
     let folder = accepted_with(GOOD);
-    let said = ok(&prompt(&folder.path, "fix", &[]));
+    let said = ok(&prompt(&folder.path, "fixer", &[]));
     assert!(said.contains("fn read(path: &str) -> String"), "{}", said);
     assert!(
-        said.contains("src/issue.rs") && said.contains("docs/fix-only.md"),
+        said.contains("src/issue.rs") && said.contains("docs/fixer-only.md"),
         "{}",
         said
     );
@@ -337,7 +337,7 @@ fn test_WB_PROMPT_42_the_fix_is_given_the_interface_and_the_lists_and_no_require
 fn refused_at(from: &str, to: &str, field: &str) {
     assert!(GOOD.contains(from), "{}", from);
     let folder = accepted_with(&GOOD.replace(from, to));
-    let run = prompt(&folder.path, "build", &[]);
+    let run = prompt(&folder.path, "coder", &[]);
     assert_eq!(code(&run), Some(1), "{}: {}", field, text(&run.stderr));
     assert_eq!(text(&run.stdout), "", "{}", field);
     let why = text(&run.stderr);
@@ -384,7 +384,7 @@ fn test_WB_PROMPT_43_a_line_break_in_a_requirement_is_refused_and_one_in_the_int
         "interface: |\n  fn read(path: &str) -> String\n",
         "interface: \"fn a()\\tb\\nfn c()\\n\"\n",
     ));
-    let said = ok(&prompt(&folder.path, "build", &[]));
+    let said = ok(&prompt(&folder.path, "coder", &[]));
     assert!(said.contains("fn a()\tb\nfn c()"), "{}", said);
 }
 
@@ -392,7 +392,7 @@ fn test_WB_PROMPT_43_a_line_break_in_a_requirement_is_refused_and_one_in_the_int
 fn test_WB_PROMPT_43_the_bidi_control_is_called_by_what_it_is() {
     let file = GOOD.replace("changes: [src/issue.rs, tests/issue.rs]", "changes: [\"a\\u202Eb\"]");
     let folder = accepted_with(&file);
-    let run = prompt(&folder.path, "build", &[]);
+    let run = prompt(&folder.path, "coder", &[]);
     assert_eq!(code(&run), Some(1));
     assert!(text(&run.stderr).contains("bidirectional"), "{}", text(&run.stderr));
 }
@@ -405,7 +405,7 @@ fn test_WB_PROMPT_44_an_issue_file_over_one_mebibyte_is_refused_with_a_message()
     put(&folder.path, ".watchbill/plans/54.yml", &big);
     let before = snapshot(&folder.path);
     for extra in [&[][..], &["--parts"]] {
-        let run = prompt(&folder.path, "build", extra);
+        let run = prompt(&folder.path, "coder", extra);
         assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
         assert_eq!(text(&run.stdout), "");
         assert!(text(&run.stderr).contains("1 MiB"), "{}", text(&run.stderr));

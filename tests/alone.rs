@@ -13,7 +13,7 @@ use std::process::Output;
 use watchbill::USAGE;
 
 const GH: &str = "git@github.com:example/brake-controller.git";
-const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
+const ROLES: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
 /// A repository with a GitHub `origin`, set up by `wb init --yes` and committed on `main`. `origin/HEAD`
 /// names `main`, as a clone has it. The branch of issue 54 is there, and `feature-x`, the branch of a
@@ -100,7 +100,7 @@ fn test_WB_TASK_17_an_issue_with_no_file_hands_out_the_tester_the_build_the_revi
 fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the_issue() {
     let folder = set_up();
     // The text of the fix holds no `{requirements}`: it answers findings.
-    for role in ["tester", "build", "review"] {
+    for role in ["tester", "coder", "reviewer"] {
         let said = ok(&run(&folder.path, &[role, "54", "--change", "34", "--round", "1"]));
         assert!(
             said.contains("the numbered requirements of plan 54"),
@@ -114,7 +114,7 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
 #[test]
 fn test_WB_TASK_17_with_no_file_an_option_for_the_requirements_wins() {
     let folder = set_up();
-    for role in ["tester", "build", "review"] {
+    for role in ["tester", "coder", "reviewer"] {
         let said = ok(&run(
             &folder.path,
             &[role, "54", "--change", "34", "--round", "1", "--requirements", "WB-X-1"],
@@ -135,7 +135,7 @@ fn test_WB_TASK_17_with_no_file_an_issue_that_is_no_name_of_a_file_is_handed_out
     let said = ok(&run(
         &folder.path,
         &[
-            "build",
+            "coder",
             "--plan",
             "a/b",
             "--branch",
@@ -195,7 +195,7 @@ fn test_WB_TASK_18_the_derivation_of_wb_prompt_refuses_the_key_breakdown_by_itse
     add_line(&folder.path, "breakdown: none\n");
     let root = folder.path.to_str().unwrap();
     let given = [("plan", "54".to_string()), ("branch", "plan-54".to_string())];
-    match watchbill::prompt::derive(root, "build", &given) {
+    match watchbill::prompt::derive(root, "coder", &given) {
         Err(watchbill::prompt::Derive::Refused(why)) => {
             let why = why.to_string();
             assert!(why.contains("breakdown") && why.contains("Remove the line"), "{}", why);
@@ -209,7 +209,7 @@ fn test_WB_TASK_18_the_derivation_of_wb_prompt_refuses_the_key_breakdown_by_itse
 #[test]
 fn test_WB_PROMPT_53_a_review_of_a_change_with_no_issue_is_handed_out() {
     let folder = set_up();
-    let said = ok(&run(&folder.path, &["review", "--change", "174", "--round", "1"]));
+    let said = ok(&run(&folder.path, &["reviewer", "--change", "174", "--round", "1"]));
     assert!(said.contains("reviewer of change 174, made for plan none."), "{}", said);
     assert!(
         said.contains("The requirements are what the description of change 174 says the change does."),
@@ -225,7 +225,7 @@ fn test_WB_PROMPT_53_a_review_of_a_change_with_no_issue_is_handed_out() {
 #[test]
 fn test_WB_PROMPT_53_the_stamp_of_a_review_or_a_fix_with_no_issue_has_an_empty_issue() {
     let folder = set_up();
-    for role in ["review", "fix"] {
+    for role in ["reviewer", "fixer"] {
         let stamp = ok(&run(
             &folder.path,
             &[role, "--change", "174", "--round", "1", "--stamp"],
@@ -249,7 +249,7 @@ fn test_WB_PROMPT_53_a_fix_of_a_change_with_no_issue_is_handed_out() {
     let folder = set_up();
     let said = ok(&run(
         &folder.path,
-        &["fix", "--change", "174", "--round", "1", "--branch", "feature-x"],
+        &["fixer", "--change", "174", "--round", "1", "--branch", "feature-x"],
     ));
     assert!(said.contains("fixer of change 174, made for plan none."), "{}", said);
     // The change is read as `wb` brings it in, by no address (#153).
@@ -262,7 +262,15 @@ fn test_WB_PROMPT_53_with_no_issue_an_option_for_the_requirements_wins() {
     let folder = set_up();
     let said = ok(&run(
         &folder.path,
-        &["review", "--change", "174", "--round", "1", "--requirements", "WB-X-1"],
+        &[
+            "reviewer",
+            "--change",
+            "174",
+            "--round",
+            "1",
+            "--requirements",
+            "WB-X-1",
+        ],
     ));
     assert!(said.contains("The requirements are WB-X-1."), "{}", said);
     assert!(!said.contains("says the change does"), "{}", said);
@@ -277,7 +285,7 @@ fn test_WB_PROMPT_54_with_no_issue_the_fix_takes_the_branch_given() {
     let stamp = ok(&run(
         &folder.path,
         &[
-            "fix",
+            "fixer",
             "--change",
             "174",
             "--round",
@@ -295,14 +303,14 @@ fn test_WB_PROMPT_54_with_no_issue_the_fix_takes_the_branch_checked_out_when_it_
     let folder = set_up();
     let stamp = ok(&run(
         &folder.path,
-        &["fix", "--change", "174", "--round", "1", "--stamp"],
+        &["fixer", "--change", "174", "--round", "1", "--stamp"],
     ));
     assert_eq!(field(&stamp, "branch"), Some("feature-x"), "{}", stamp);
 }
 
 fn refused_for_the_branch(folder: &Path, case: &str) {
     for extra in [&[][..], &["--parts"], &["--stamp"]] {
-        let mut args = vec!["fix", "--change", "174", "--round", "1"];
+        let mut args = vec!["fixer", "--change", "174", "--round", "1"];
         args.extend(extra);
         let found = run(folder, &args);
         assert_eq!(code(&found), Some(2), "{}: {}", case, text(&found.stderr));
@@ -331,7 +339,7 @@ fn test_WB_PROMPT_54_with_no_issue_the_fix_is_refused_with_2_when_the_branch_che
 #[test]
 fn test_WB_PROMPT_54_the_tester_and_the_build_with_no_issue_end_with_2_and_the_usage() {
     let folder = set_up();
-    for role in ["tester", "build"] {
+    for role in ["tester", "coder"] {
         for extra in [
             &[][..],
             &["--change", "174"],

@@ -27,9 +27,9 @@ interface: |
 changes: [src/issue.rs, tests/issue.rs]
 reads:
   tester: [src/lib.rs]
-  build: []
-  review: [README.md]
-  fix: []
+  coder: []
+  reviewer: [README.md]
+  fixer: []
 existing_tests_changed: []
 questions: []
 ";
@@ -253,12 +253,12 @@ fn test_WB_TASK_2_a_key_of_a_requirement_or_of_reads_is_held_to_the_form() {
         &folder,
         &GOOD.replace("    source: the goal\n", "    source: the goal\n    note: x\n"),
     );
-    let reads = refused(&folder, &GOOD.replace("  fix: []\n", "  fix: []\n  other: []\n"));
+    let reads = refused(&folder, &GOOD.replace("  fixer: []\n", "  fixer: []\n  other: []\n"));
     let order = refused(
         &folder,
         &GOOD.replace(
-            "  tester: [src/lib.rs]\n  build: []\n",
-            "  build: []\n  tester: [src/lib.rs]\n",
+            "  tester: [src/lib.rs]\n  coder: []\n",
+            "  coder: []\n  tester: [src/lib.rs]\n",
         ),
     );
 
@@ -306,7 +306,7 @@ fn test_WB_TASK_4_a_path_that_is_absolute_holds_dot_dot_or_lies_under_watchbill_
             &folder,
             &GOOD.replace("[src/issue.rs, tests/issue.rs]", &format!("[src/issue.rs, '{}']", bad)),
         );
-        let reads = refused(&folder, &GOOD.replace("build: []", &format!("build: ['{}']", bad)));
+        let reads = refused(&folder, &GOOD.replace("coder: []", &format!("coder: ['{}']", bad)));
 
         for err in [changes, reads] {
             assert!(err.contains(bad) && err.contains(why), "{}: {}", bad, err);
@@ -604,7 +604,7 @@ fn test_WB_TASK_4_a_path_that_names_the_root_is_refused() {
             &folder,
             &GOOD.replace("[src/issue.rs, tests/issue.rs]", &format!("[src/issue.rs, '{}']", bad)),
         );
-        let reads = refused(&folder, &GOOD.replace("build: []", &format!("build: ['{}']", bad)));
+        let reads = refused(&folder, &GOOD.replace("coder: []", &format!("coder: ['{}']", bad)));
 
         for err in [changes, reads] {
             assert!(

@@ -105,7 +105,7 @@ fn test_WB_REV_27_a_repository_pinned_to_the_installed_revision_is_the_same() {
     }
 }
 
-/// A pinned repository that changes `rules.yml` (its first line), `roles/build.md` (a line added at the end),
+/// A pinned repository that changes `rules.yml` (its first line), `roles/coder.md` (a line added at the end),
 /// adds `roles/extra.md` and removes `models.yml`.
 fn changed_repo() -> Folder {
     pinned_with(|watch| {
@@ -116,8 +116,8 @@ fn changed_repo() -> Folder {
             format!("# changed\n{}", rules.split_once('\n').unwrap().1),
         )
         .unwrap();
-        let build = read(&revision.join("roles/build.md"));
-        fs::write(revision.join("roles/build.md"), format!("{}A new last line.\n", build)).unwrap();
+        let build = read(&revision.join("roles/coder.md"));
+        fs::write(revision.join("roles/coder.md"), format!("{}A new last line.\n", build)).unwrap();
         fs::write(revision.join("roles/extra.md"), "Extra.\n").unwrap();
         fs::remove_file(revision.join("models.yml")).unwrap();
     })
@@ -125,10 +125,10 @@ fn changed_repo() -> Folder {
 
 fn expected_diff(repo: &Folder) -> String {
     let rules = lines_of(&share().join("revision/rules.yml"));
-    let build = lines_of(&share().join("revision/roles/build.md"));
+    let build = lines_of(&share().join("revision/roles/coder.md"));
     let n = build.len();
-    let mut out = String::from("removed: revision/models.yml\nchanged: revision/roles/build.md\nadded: revision/roles/extra.md\nchanged: revision/rules.yml\n\n");
-    out.push_str("--- a/revision/roles/build.md\n+++ b/revision/roles/build.md\n");
+    let mut out = String::from("removed: revision/models.yml\nchanged: revision/roles/coder.md\nadded: revision/roles/extra.md\nchanged: revision/rules.yml\n\n");
+    out.push_str("--- a/revision/roles/coder.md\n+++ b/revision/roles/coder.md\n");
     out.push_str(&format!("@@ -{},3 +{},4 @@\n", n - 2, n - 2));
     for line in &build[n - 3..] {
         out.push_str(&format!(" {}\n", line));
@@ -155,7 +155,7 @@ fn test_WB_REV_28_a_changed_added_and_removed_file_is_a_line_each_in_the_order_o
         head,
         [
             "removed: revision/models.yml",
-            "changed: revision/roles/build.md",
+            "changed: revision/roles/coder.md",
             "added: revision/roles/extra.md",
             "changed: revision/rules.yml"
         ]
@@ -173,9 +173,9 @@ fn test_WB_REV_28_the_unified_diff_of_a_changed_file_follows_the_lines_with_the_
     let run = from(&repo.path, PINNED, REVISION);
     assert_eq!(code(&run), Some(1));
     let out = text(&run.stdout);
-    assert!(out.starts_with("added: revision/models.yml\nchanged: revision/roles/build.md\nremoved: revision/roles/extra.md\nchanged: revision/rules.yml\n\n"), "{}", out);
+    assert!(out.starts_with("added: revision/models.yml\nchanged: revision/roles/coder.md\nremoved: revision/roles/extra.md\nchanged: revision/rules.yml\n\n"), "{}", out);
     assert!(
-        out.contains("--- a/revision/roles/build.md\n+++ b/revision/roles/build.md\n"),
+        out.contains("--- a/revision/roles/coder.md\n+++ b/revision/roles/coder.md\n"),
         "{}",
         out
     );
@@ -326,7 +326,7 @@ fn test_WB_REV_31_a_link_a_hidden_file_or_a_file_not_in_the_fixed_form_in_the_pi
 #[test]
 fn test_WB_REV_32_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_hunk_is_refused() {
     let repo = pinned_with(|watch| {
-        let file = watch.join("revision/roles/build.md");
+        let file = watch.join("revision/roles/coder.md");
         fs::write(&file, format!("{}\0 after a nul byte\n", read(&file))).unwrap();
     });
     let run = from(&repo.path, REVISION, PINNED);
@@ -334,7 +334,7 @@ fn test_WB_REV_32_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_
     let out = String::from_utf8_lossy(&run.stdout).to_string();
     assert!(
         out.starts_with(
-            "changed: revision/roles/build.md\n\n--- a/revision/roles/build.md\n+++ b/revision/roles/build.md\n@@ "
+            "changed: revision/roles/coder.md\n\n--- a/revision/roles/coder.md\n+++ b/revision/roles/coder.md\n@@ "
         ),
         "{}",
         out

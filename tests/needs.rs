@@ -23,9 +23,9 @@ interface: |
 changes: [src/brake.c, tests/test_brake.c]
 reads:
   tester: [include/brake.h]
-  build: [include/brake.h]
-  review: [docs/review.md]
-  fix: []
+  coder: [include/brake.h]
+  reviewer: [docs/reviewer.md]
+  fixer: []
 existing_tests_changed: []
 questions: []
 ";
@@ -134,7 +134,7 @@ fn test_WB_TASK_19_a_path_missing_from_the_build_s_reads_is_refused_with_the_rol
 
     let lines = misses(&err);
     assert_eq!(lines.len(), 1, "{}", err);
-    for what in ["build", "src/brake.c", "include/regs.h"] {
+    for what in ["coder", "src/brake.c", "include/regs.h"] {
         assert!(lines[0].contains(what), "{} is not named: {}", what, err);
     }
     assert!(!lines[0].contains("tester"), "{}", err);
@@ -160,7 +160,7 @@ fn test_WB_TASK_19_a_path_missing_from_both_lists_is_named_for_each_role() {
     assert!(
         lines
             .iter()
-            .any(|line| line.contains("build") && line.contains("src/brake.c") && line.contains("include/regs.h")),
+            .any(|line| line.contains("coder") && line.contains("src/brake.c") && line.contains("include/regs.h")),
         "{}",
         err
     );
@@ -210,7 +210,7 @@ fn test_WB_TASK_19_the_same_path_in_the_role_s_reads_is_accepted() {
     let folder = set_up();
     let file = ISSUE
         .replace("tester: [include/brake.h]", "tester: [include/brake.h, include/regs.h]")
-        .replace("build: [include/brake.h]", "build: [include/brake.h, include/regs.h]");
+        .replace("coder: [include/brake.h]", "coder: [include/brake.h, include/regs.h]");
     with_issue(&folder, &file);
     needs(
         &folder,
@@ -225,7 +225,7 @@ fn test_WB_TASK_19_a_path_under_a_folder_of_the_list_is_in_it() {
     let folder = set_up();
     let file = ISSUE
         .replace("tester: [include/brake.h]", "tester: [include/]")
-        .replace("build: [include/brake.h]", "build: [include]");
+        .replace("coder: [include/brake.h]", "coder: [include]");
     with_issue(&folder, &file);
     needs(&folder, "case {file} in src/brake.c) echo include/regs.h;; esac");
 
@@ -248,10 +248,10 @@ fn test_WB_TASK_19_a_printed_path_is_read_from_the_root_with_dot_and_dot_dot_wor
 #[test]
 fn test_WB_TASK_19_the_reads_of_the_review_and_the_fix_are_not_run() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("fix: []", "fix: [docs/fix.md]"));
+    with_issue(&folder, &ISSUE.replace("fixer: []", "fixer: [docs/fixer.md]"));
     needs(
         &folder,
-        "case {file} in docs/review.md|docs/fix.md) echo secret/key.h;; esac",
+        "case {file} in docs/reviewer.md|docs/fixer.md) echo secret/key.h;; esac",
     );
 
     checked(&folder);

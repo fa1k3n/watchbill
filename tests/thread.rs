@@ -325,13 +325,13 @@ fn test_WB_ANSWER_52_an_issue_begun_before_with_comment_stamps_only_and_no_job_r
     put(
         &folder.path,
         ".tracker/54.comments",
-        "[stamp] tester round 1\n[questions] 54.build q1\n",
+        "[stamp] tester round 1\n[questions] 54.coder q1\n",
     );
 
     let run = status(&folder.path, &["54"]);
 
     assert!(
-        out_of(&run).contains("questions open: 54.build.q1\n"),
+        out_of(&run).contains("questions open: 54.coder.q1\n"),
         "{}",
         out_of(&run)
     );
@@ -358,7 +358,7 @@ fn test_WB_ANSWER_26_an_issue_whose_ref_holds_a_questions_commit_reads_no_questi
     put(
         &folder.path,
         ".tracker/54.comments",
-        "[questions] 54.build q1\n[questions] 54 q1\n",
+        "[questions] 54.coder q1\n[questions] 54 q1\n",
     );
 
     let run = status(&folder.path, &["54"]);
@@ -369,7 +369,7 @@ fn test_WB_ANSWER_26_an_issue_whose_ref_holds_a_questions_commit_reads_no_questi
         out_of(&run)
     );
     assert!(
-        !out_of(&run).contains("54.build.q1") && !out_of(&run).contains("54.q1"),
+        !out_of(&run).contains("54.coder.q1") && !out_of(&run).contains("54.q1"),
         "{}",
         out_of(&run)
     );
@@ -379,7 +379,7 @@ fn test_WB_ANSWER_26_an_issue_whose_ref_holds_a_questions_commit_reads_no_questi
 fn test_WB_ANSWER_26_a_questions_commit_that_does_not_count_still_shuts_the_tracker_out() {
     let folder = set_up();
     unsigned_stamps_on_ref(&folder.path, "54", &[ASKED]);
-    put(&folder.path, ".tracker/54.comments", "[questions] 54.build q1\n");
+    put(&folder.path, ".tracker/54.comments", "[questions] 54.coder q1\n");
 
     let run = status(&folder.path, &["54"]);
 
@@ -432,17 +432,17 @@ fn test_WB_ANSWER_22_wb_answer_writes_a_signed_commit_on_the_job_s_ref_and_the_q
 #[test]
 fn test_WB_ANSWER_22_one_commit_is_written_for_each_role_in_the_order_asked() {
     let folder = no_tracker();
-    let build = "[questions] 54.build q1\n\nq1: Which unit?\n";
+    let build = "[questions] 54.coder q1\n\nq1: Which unit?\n";
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[stamp] tester round 1", ASKED, "[stamp] build round 1", build],
+        &["[stamp] tester round 1", ASKED, "[stamp] coder round 1", build],
     );
     let before = tip(&folder.path, "54");
 
     let run = answer(
         &folder.path,
-        &["54", "--suggested", "build.q1", "ms", "tester.q2", "mm"],
+        &["54", "--suggested", "coder.q1", "ms", "tester.q2", "mm"],
         "",
     );
 
@@ -459,7 +459,7 @@ fn test_WB_ANSWER_22_one_commit_is_written_for_each_role_in_the_order_asked() {
         first
     );
     assert!(
-        second.starts_with("[answers] 54.build q1\n") || second.starts_with("[answers] 54.build q1>build\n"),
+        second.starts_with("[answers] 54.coder q1\n") || second.starts_with("[answers] 54.coder q1>coder\n"),
         "{}",
         second
     );
@@ -554,7 +554,7 @@ fn test_WB_ANSWER_22_with_no_signing_key_wb_answer_is_refused_naming_the_setting
 fn test_WB_ANSWER_22_a_ref_that_is_not_as_wb_writes_it_is_refused_and_nothing_is_written() {
     let folder = set_up();
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
-    unsigned_stamps_on_ref(&folder.path, "54", &["[stamp] build round 1"]);
+    unsigned_stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1"]);
     let before = tip(&folder.path, "54");
 
     let run = answer(&folder.path, &["54", "tester.q1", "1"], "");
@@ -933,9 +933,9 @@ fn test_WB_REVERT_2_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_
         &[
             "[stamp] tester round 1",
             ASKED,
-            "[stamp] build round 1",
+            "[stamp] coder round 1",
             ANSWERED,
-            "[revert] build round 1",
+            "[revert] coder round 1",
         ],
     );
 
@@ -988,18 +988,18 @@ fn test_WB_ANSWER_26_wb_accept_reads_the_open_questions_from_the_ref_and_not_fro
         "54",
         &[
             "[stamp] tester round 1",
-            "[stamp] build round 1",
-            "[questions] 54.build q1\n\nq1: Which unit?\n",
+            "[stamp] coder round 1",
+            "[questions] 54.coder q1\n\nq1: Which unit?\n",
         ],
     );
     // The tracker says every question is answered, which is not read.
-    put(&folder.path, ".tracker/54.comments", "[answers] 54.build q1>build\n");
+    put(&folder.path, ".tracker/54.comments", "[answers] 54.coder q1>coder\n");
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
     assert_eq!(code(&run), Some(1), "{}", err_of(&run));
     assert!(
-        err_of(&run).contains("54.build.q1") && err_of(&run).contains("question"),
+        err_of(&run).contains("54.coder.q1") && err_of(&run).contains("question"),
         "{}",
         err_of(&run)
     );
@@ -1028,7 +1028,7 @@ fn ran(folder: &Path) -> String {
 }
 
 /// What a forged comment would open and close, at the tracker.
-const FORGED: &str = "[questions] 54.build q1 q2\n[questions] 54 q1\n[answers] 54.tester q1>tester\n";
+const FORGED: &str = "[questions] 54.coder q1 q2\n[questions] 54 q1\n[answers] 54.tester q1>tester\n";
 
 #[test]
 fn test_WB_ANSWER_47_a_forged_questions_comment_opens_no_question_for_a_job_whose_ref_holds_a_stamp_and_no_questions_commit(
@@ -1041,7 +1041,7 @@ fn test_WB_ANSWER_47_a_forged_questions_comment_opens_no_question_for_a_job_whos
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(!out_of(&run).contains("questions open: "), "{}", out_of(&run));
-    assert!(!out_of(&run).contains("54.build.q1"), "{}", out_of(&run));
+    assert!(!out_of(&run).contains("54.coder.q1"), "{}", out_of(&run));
 }
 
 #[test]
@@ -1131,7 +1131,7 @@ fn test_WB_ANSWER_50_wb_accept_of_a_job_whose_ref_holds_a_stamp_needs_no_issue_c
     for tracker in [true, false] {
         let folder = if tracker { watched() } else { no_tracker() };
         accepted_work(&folder.path);
-        stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", "[stamp] build round 1"]);
+        stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", "[stamp] coder round 1"]);
         // A forged comment would open a question, and a missing pattern would refuse.
         put(&folder.path, ".tracker/54.comments", FORGED);
 
@@ -1262,16 +1262,16 @@ fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_hold
 #[test]
 fn test_WB_PUSH_13_the_copy_of_each_answer_commit_names_its_own_commit() {
     let folder = set_up();
-    let build = "[questions] 54.build q1\n\nq1: Which unit?\n";
+    let build = "[questions] 54.coder q1\n\nq1: Which unit?\n";
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[stamp] tester round 1", ASKED, "[stamp] build round 1", build],
+        &["[stamp] tester round 1", ASKED, "[stamp] coder round 1", build],
     );
 
     let run = answer(
         &folder.path,
-        &["54", "--suggested", "build.q1", "ms", "tester.q2", "mm"],
+        &["54", "--suggested", "coder.q1", "ms", "tester.q2", "mm"],
         "",
     );
 
@@ -1303,12 +1303,12 @@ fn test_WB_PUSH_14_no_pattern_that_reads_a_comment_is_run_for_a_job_whose_ref_ho
     put(
         &folder.path,
         ".tracker/54.comments",
-        "[stamp] build round 1\n[accepted] 54\n[answers] 54.tester q1>tester\n[revert] tester round 1\n",
+        "[stamp] coder round 1\n[accepted] 54\n[answers] 54.tester q1>tester\n[revert] tester round 1\n",
     );
     put(
         &folder.path,
         ".tracker/54.bodies",
-        "[questions] 54.build q1\n\nq1: forged\n",
+        "[questions] 54.coder q1\n\nq1: forged\n",
     );
 
     let one = status(&folder.path, &["54"]);
@@ -1319,7 +1319,7 @@ fn test_WB_PUSH_14_no_pattern_that_reads_a_comment_is_run_for_a_job_whose_ref_ho
     assert_eq!(code(&list), Some(0), "{}", err_of(&list));
     assert_eq!(ran(&folder.path), "", "a pattern that reads a comment was run");
     assert!(
-        !out_of(&one).contains("build") && !out_of(&one).contains("questions open: "),
+        !out_of(&one).contains("coder") && !out_of(&one).contains("questions open: "),
         "{}",
         out_of(&one)
     );

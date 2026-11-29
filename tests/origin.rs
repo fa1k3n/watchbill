@@ -43,7 +43,7 @@ fn test_WB_CMD_45_start_list_prints_the_roles_one_to_a_line_and_nothing_else() {
     let run = wb(&folder.path, &["start", "--list"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(lines_of(&run), ["planner", "tester", "build", "review", "fix"]);
+    assert_eq!(lines_of(&run), ["planner", "tester", "coder", "reviewer", "fixer"]);
     assert_eq!(text(&run.stderr), "");
     assert_eq!(fs::read_dir(&folder.path).unwrap().count(), before);
 }
@@ -64,9 +64,9 @@ fn test_WB_CMD_46_start_list_with_v_or_verbose_names_the_view_or_the_tree_and_wh
         let want: [(&str, &str); 5] = [
             ("planner", "tree"),
             ("tester", "view"),
-            ("build", "view"),
-            ("review", "view"),
-            ("fix", "view"),
+            ("coder", "view"),
+            ("reviewer", "view"),
+            ("fixer", "view"),
         ];
         assert_eq!(rows.len(), 5, "{:?}", rows);
         for (row, (role, view)) in rows.iter().zip(want) {
@@ -115,9 +115,9 @@ fn test_WB_CMD_46_a_runner_with_start_alone_clears_the_four_roles_and_not_the_pl
     let want: Vec<(String, String)> = [
         ("planner", "not-cleared"),
         ("tester", "cleared"),
-        ("build", "cleared"),
-        ("review", "cleared"),
-        ("fix", "cleared"),
+        ("coder", "cleared"),
+        ("reviewer", "cleared"),
+        ("fixer", "cleared"),
     ]
     .iter()
     .map(|(role, word)| (role.to_string(), word.to_string()))
@@ -172,16 +172,16 @@ fn test_WB_CMD_47_start_list_names_the_roles_of_the_pinned_revision_an_older_one
     let manifest = folder.path.join(".watchbill/revision.sha256");
     let kept: String = read(&manifest)
         .lines()
-        .filter(|line| !line.ends_with("revision/roles/fix.md"))
+        .filter(|line| !line.ends_with("revision/roles/fixer.md"))
         .map(|line| format!("{}\n", line))
         .collect();
     fs::write(&manifest, kept).unwrap();
-    fs::remove_file(folder.path.join(".watchbill/revision/roles/fix.md")).unwrap();
+    fs::remove_file(folder.path.join(".watchbill/revision/roles/fixer.md")).unwrap();
 
     let run = wb(&folder.path, &["start", "--list"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(lines_of(&run), ["planner", "tester", "build", "review"]);
+    assert_eq!(lines_of(&run), ["planner", "tester", "coder", "reviewer"]);
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn test_WB_CMD_47_start_list_writes_nothing_under_the_repository() {
 fn test_WB_CMD_48_start_list_is_used_wrongly_with_a_role_another_word_or_an_option_it_does_not_take() {
     let folder = set_up();
     for (args, said) in [
-        (vec!["start", "--list", "build"], "is not taken with --list"),
+        (vec!["start", "--list", "coder"], "is not taken with --list"),
         (vec!["start", "--list", "--prompt"], "is not taken with --list"),
         (vec!["start", "--list", "--stamp"], "is not taken with --list"),
         (vec!["start", "--list", "-v", "-v"], "is given twice"),
@@ -307,12 +307,12 @@ fn test_WB_PROMPT_74_each_part_is_preceded_by_an_origin_line_with_the_hash_of_it
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put_committed(
         &folder.path,
-        ".watchbill/project/build.md",
+        ".watchbill/project/coder.md",
         "Builders: run make test.\n",
     );
 
-    let shown = wb(&folder.path, &prompt_args("build", "54", &["--show-origin"]), "");
-    let parts = wb(&folder.path, &prompt_args("build", "54", &["--parts"]), "");
+    let shown = wb(&folder.path, &prompt_args("coder", "54", &["--show-origin"]), "");
+    let parts = wb(&folder.path, &prompt_args("coder", "54", &["--parts"]), "");
 
     assert_eq!(code(&shown), Some(0), "{}", text(&shown.stderr));
     let (origins, _) = taken_apart(&text(&shown.stdout));
@@ -324,10 +324,10 @@ fn test_WB_PROMPT_74_each_part_is_preceded_by_an_origin_line_with_the_hash_of_it
     assert_eq!(
         kinds,
         [
-            ("revision", ".watchbill/revision/roles/build.md"),
+            ("revision", ".watchbill/revision/roles/coder.md"),
             ("plan", ".watchbill/plans/54.yml"),
             ("project", ".watchbill/project/all.md"),
-            ("project", ".watchbill/project/build.md"),
+            ("project", ".watchbill/project/coder.md"),
         ]
     );
     // The last field of each is the hash, the one of the same line of `--parts`.
@@ -383,10 +383,10 @@ fn test_WB_PROMPT_75_the_text_between_the_origin_lines_joined_is_the_prompt_with
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put_committed(
         &folder.path,
-        ".watchbill/project/review.md",
+        ".watchbill/project/reviewer.md",
         "Reviewers: read the diff.\n",
     );
-    for role in ["tester", "build", "review", "fix"] {
+    for role in ["tester", "coder", "reviewer", "fixer"] {
         let shown = wb(
             &folder.path,
             &prompt_args(role, "54", &["--show-origin", "--change", "9", "--round", "1"]),
@@ -409,10 +409,10 @@ fn test_WB_PROMPT_75_the_text_between_the_origin_lines_joined_is_the_prompt_with
 fn test_WB_PROMPT_75_parts_that_end_with_no_newline_still_join_to_the_prompt() {
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.");
-    put_committed(&folder.path, ".watchbill/project/build.md", "Builders: run make test.");
+    put_committed(&folder.path, ".watchbill/project/coder.md", "Builders: run make test.");
 
-    let shown = wb(&folder.path, &prompt_args("build", "54", &["--show-origin"]), "");
-    let plain = wb(&folder.path, &prompt_args("build", "54", &[]), "");
+    let shown = wb(&folder.path, &prompt_args("coder", "54", &["--show-origin"]), "");
+    let plain = wb(&folder.path, &prompt_args("coder", "54", &[]), "");
 
     assert_eq!(code(&shown), Some(0), "{}", text(&shown.stderr));
     let (_, joined) = taken_apart(&text(&shown.stdout));
@@ -427,7 +427,7 @@ fn test_WB_PROMPT_77_for_a_change_with_no_issue_the_issue_and_its_address_say_wh
         &folder.path,
         &[
             "prompt",
-            "review",
+            "reviewer",
             "--change",
             "9",
             "--round",
@@ -482,7 +482,7 @@ fn test_WB_PROMPT_77_the_branch_of_the_planner_is_from_the_pattern_alone() {
 fn test_WB_PROMPT_76_with_no_project_text_there_is_no_project_line_and_no_fixed_line() {
     let folder = set_up();
 
-    let run = wb(&folder.path, &prompt_args("build", "54", &["--show-origin"]), "");
+    let run = wb(&folder.path, &prompt_args("coder", "54", &["--show-origin"]), "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let (origins, joined) = taken_apart(&text(&run.stdout));
@@ -499,7 +499,7 @@ fn test_WB_PROMPT_76_the_fixed_line_has_an_origin_line_of_its_own_with_no_hash()
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
 
-    let run = wb(&folder.path, &prompt_args("build", "54", &["--show-origin"]), "");
+    let run = wb(&folder.path, &prompt_args("coder", "54", &["--show-origin"]), "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
@@ -516,12 +516,12 @@ fn test_WB_PROMPT_76_the_fixed_line_has_an_origin_line_of_its_own_with_no_hash()
 fn test_WB_PROMPT_77_a_placeholder_is_marked_after_the_line_of_its_part_and_what_wb_names_is_its_own_kind() {
     let folder = set_up();
     let (_place, organisation) = cleared(&folder.path);
-    put_committed(&folder.path, ".watchbill/project/build.md", "Branch is {branch}.\n");
+    put_committed(&folder.path, ".watchbill/project/coder.md", "Branch is {branch}.\n");
 
     let run = prompt_with(
         &folder.path,
         &organisation,
-        &prompt_args("build", "54", &["--show-origin"])[1..],
+        &prompt_args("coder", "54", &["--show-origin"])[1..],
     );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -574,17 +574,17 @@ fn test_WB_PROMPT_77_a_value_that_wb_works_out_is_marked_with_where_it_comes_fro
 #[test]
 fn test_WB_PROMPT_78_prompt_without_the_flag_prints_what_it_printed() {
     let folder = set_up();
-    let run = wb(&folder.path, &prompt_args("build", "54", &[]), "");
+    let run = wb(&folder.path, &prompt_args("coder", "54", &[]), "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
     for line in out.lines() {
         assert!(origin_of(line).is_none(), "{}", line);
     }
     let role =
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("share/watchbill/revision/roles/build.md"))
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("share/watchbill/revision/roles/coder.md"))
             .unwrap();
     assert!(out.starts_with(role.lines().next().unwrap()));
-    let parts = wb(&folder.path, &prompt_args("build", "54", &["--parts"]), "");
+    let parts = wb(&folder.path, &prompt_args("coder", "54", &["--parts"]), "");
     assert_eq!(text(&parts.stdout).lines().count(), 2);
 }
 
@@ -592,24 +592,24 @@ fn test_WB_PROMPT_78_prompt_without_the_flag_prints_what_it_printed() {
 fn test_WB_PROMPT_79_show_origin_refuses_as_prompt_does_and_is_used_wrongly_with_parts_or_stamp() {
     let folder = set_up();
     // A changed byte in the role's text: the check does not hold, nothing is printed.
-    let role = folder.path.join(".watchbill/revision/roles/build.md");
+    let role = folder.path.join(".watchbill/revision/roles/coder.md");
     let mut changed = fs::read(&role).unwrap();
     changed.push(b'x');
     fs::write(&role, changed).unwrap();
-    let run = wb(&folder.path, &prompt_args("build", "54", &["--show-origin"]), "");
+    let run = wb(&folder.path, &prompt_args("coder", "54", &["--show-origin"]), "");
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
     assert!(text(&run.stderr).contains("limit:"), "{}", text(&run.stderr));
 
     let folder = set_up();
     for other in ["--parts", "--stamp"] {
-        let run = wb(&folder.path, &prompt_args("build", "54", &["--show-origin", other]), "");
+        let run = wb(&folder.path, &prompt_args("coder", "54", &["--show-origin", other]), "");
         assert_eq!(code(&run), Some(2), "{}", other);
         assert_eq!(text(&run.stdout), "");
     }
     let run = wb(
         &folder.path,
-        &prompt_args("build", "54", &["--show-origin", "--show-origin"]),
+        &prompt_args("coder", "54", &["--show-origin", "--show-origin"]),
         "",
     );
     assert_eq!(code(&run), Some(2));
@@ -621,7 +621,7 @@ fn test_WB_PROMPT_79_a_project_file_that_is_not_as_head_has_it_is_refused() {
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
     put(&folder.path, ".watchbill/project/all.md", "Everyone: use ninja.\n");
 
-    let run = wb(&folder.path, &prompt_args("build", "54", &["--show-origin"]), "");
+    let run = wb(&folder.path, &prompt_args("coder", "54", &["--show-origin"]), "");
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");

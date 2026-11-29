@@ -7,13 +7,13 @@ models:
   tester:
     model: claude-sonnet-5-5
     effort: medium
-  build:
+  coder:
     model: claude-sonnet-5-5
     effort: medium
-  review:
+  reviewer:
     model: claude-opus-5-5
     effort: high
-  fix:
+  fixer:
     model: claude-sonnet-5-5
     effort: medium
 

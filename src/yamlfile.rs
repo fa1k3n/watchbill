@@ -861,6 +861,11 @@ impl Document {
         self.find(place).is_some()
     }
 
+    /// The value at a place, if it is there.
+    pub fn node(&self, place: &[Part]) -> Option<&Node> {
+        self.find(place).map(|(node, _)| node)
+    }
+
     /// The line a value at a place starts on, if it is there.
     pub fn line(&self, place: &[Part]) -> Option<usize> {
         self.find(place).map(|(node, _)| node.line)

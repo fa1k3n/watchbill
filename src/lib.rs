@@ -20,6 +20,7 @@ pub mod hooks;
 pub mod init;
 pub mod interrupt;
 pub mod issue;
+pub mod job;
 pub mod kept;
 pub mod layout;
 pub mod log;
@@ -57,10 +58,12 @@ pub const USAGE: &str = "usage:
   wb check [-v | --verbose] [-q | --quiet]
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
-  wb plan add [<name>] (-F <file> | -m <text>... | --from <adapter> <number>)
+  wb add (-F <file> | -m <text>... | --from <adapter> <number>) [--name <name>]
             [--source <address>] [--level <level>] [--hash-only] [-q | --quiet]
             -F is --file and -m is --message
-            or list [-q | --quiet]
+            or (-e | --edit) <job> [-q | --quiet]
+  wb rm <job> [-q | --quiet]
+  wb plan list [-q | --quiet]
             or show <name> [-q | --quiet]
             or edit <name> [-q | --quiet]
             or accept <name> [--no-commit | -n] [-q | --quiet]
@@ -156,41 +159,77 @@ pub const USAGE: &str = "usage:
             line that says there is nothing to do, and not what it says before
             it writes, a refusal, a difference of the check, or that nothing
             is committed
-  plan      the plans and their jobs, kept in git (docs/revision.md, point 15).
-            wb plan add takes a job in. Its text is given in one of three ways:
-            -F <file>, where -F - reads standard input, a pipe or a
-            here-document; -m <text>, which may be given more than once and is
-            joined and cleaned up of whitespace as git commit -m does it; or
-            --from <adapter> <number>, which runs the pattern issue_text of
-            watchbill.yml where its tracker: is the adapter, and names the plan
-            <adapter>/<number>. -F is --file and -m is --message, as in git. A
-            file is read only where it is a plain file of 1 MiB or less, and a
-            text that is empty or not UTF-8 is refused. The text is stored as a
-            git blob under its hash, and the name of the plan is the ref
-            refs/watchbill/<name>: a commit whose tree holds job.yml and the
-            text under sources/<hash>. job.yml holds the first name, every name
-            and, for each job, its hash, --source <address> or none, the level,
-            the git identity of the person and the time. With no name the plan
-            is named by the first 12 hex digits of the hash. A name may hold /
-            (github/54); a name that git check-ref-format refuses, such as one
-            with :, is refused. Other text under a name that is there adds a
-            job, as a new commit after the one before; the same text again
-            changes nothing; text that is already a job of a plan under another
-            name gives that plan this name too. Every name of the plan is moved
-            to its new commit together, or none is. --level <level> is a level
-            of the organisation's file no higher than the repository's, which is
-            taken when none is given. --hash-only keeps the hash and the source
-            and not the text, where the organisation's file allows it with jobs:
-            hash_only: allowed. It says what it will write first, asks nothing
-            of the network unless --from runs a pattern, and only queues: it
-            runs no prompt and starts no session. wb plan add ends with 0 when
+  add       take a job in: a text of what is to be built, kept in git
+            (docs/revision.md, point 15), as git add takes content in. Its text
+            is given in one of three ways: -F <file>, where -F - reads standard
+            input, a pipe or a here-document; -m <text>, which may be given more
+            than once and is joined and cleaned up of whitespace as git commit
+            -m does it; or --from <adapter> <number>, which runs the pattern
+            issue_text of watchbill.yml where its tracker: is the adapter, and
+            keeps the adapter and the number as the source. -F is --file and -m
+            is --message, as in git. A word on its own, as wb add 14, is used
+            wrongly: a number of the tracker is taken in with --from. A file is
+            read only where it is a plain file of 1 MiB or less, and a text that
+            is empty or not UTF-8 is refused. The text is stored as a git blob
+            under its hash, and the job is named by its hash: the ref
+            refs/watchbill/jobs/<hash>, a signed commit whose tree holds job.yml
+            and the text. job.yml holds the hash, --source <address> or none,
+            the level, the git identity of the person and the time. --name
+            <name> names the job by that name too, the ref
+            refs/watchbill/jobs/<name>. A name may hold /; a name that git
+            check-ref-format refuses, one that meets another as a folder, one
+            that is taken, and one of which a part between / is 7 or more hex
+            digits and nothing else, which would read as a hash, are refused,
+            as is a text whose hash meets a ref there as a folder. A job is
+            named by its name, its whole hash, or a prefix of 7 hex digits or
+            more that one job alone has, and shown by its name or its first 12
+            hex digits; a prefix that several jobs have is refused, and they are
+            listed. The same text again changes nothing and names the job; with
+            another --name it is refused. The text of a job taken out is
+            refused. --level <level> is a level of the organisation's file no
+            higher than the repository's, which is taken when none is given.
+            --hash-only keeps the hash and the source and not the text, where
+            the organisation's file allows it with jobs: hash_only: allowed. -e
+            <job> (--edit) opens the text of the job in the editor git would use
+            (GIT_EDITOR, core.editor, VISUAL, EDITOR), from a file in the git
+            folder, WB_JOB_EDIT, that it names first, never writes over, and
+            removes after. A changed text is a new job that
+            takes the old one's place, with its source and its level: its names
+            move to it, and the old job is taken out by a marker that names the
+            new. The old text stays in the history. Where nothing changed, or
+            the editor fails, nothing is written. Every commit of a job is
+            signed by the key git signs with, which .watchbill/signers of the
+            default branch holds with accept, and a job whose ref is not as wb
+            writes it is refused. The jobs are local: wb never pushes or fetches
+            refs/watchbill/jobs/. It says what it will write first, asks
+            nothing of the network unless --from runs a pattern, and only
+            queues: it runs no prompt and starts no session. Ends with 0 when
             the job is taken in or nothing changes, 1 when it is refused, 2 when
-            it was used wrongly or the repository is not set up. wb plan list
+            it was used wrongly or the repository is not set up. -q (--quiet)
+            leaves out the lines that confirm what was written and that say
+            there is nothing to do, and not what it says before it writes or a
+            refusal
+  rm        take a job out: a commit after the job's whose tree adds removed,
+            with the person's git identity and the time, signed as a commit of
+            wb add is, and every ref of the job moved to it in one transaction.
+            Nothing is rewritten, and its name and its hash stay taken: wb add
+            of its text is refused. The job is named as wb add -e names it. It
+            says what it will write first. A job taken out is not listed by wb
+            status. Ends with 0 when it is done, 1 when it is refused (no such
+            job, a prefix that several jobs have, a job taken out already), 2
+            when it was used wrongly or the repository is not set up. -q
+            (--quiet) leaves out the lines that confirm what was written
+  plan      the plans, kept in git (docs/revision.md, point 15). A plan of
+            0.12.0 is the ref refs/watchbill/<name>, a commit whose tree holds
+            job.yml and the text of each of its jobs under sources/<hash>. wb
+            plan add wrote it until 0.13.0, and is no longer known: wb add takes
+            a job in. The plans of 0.12.0 are read as they are. wb plan list
             prints each plan once, by its first name, one to a line, and nothing
-            else; a plan removed is not listed, and a ref under refs/watchbill/
-            that is not a plan is passed over and said on standard error. A plan
-            whose tip says removed, on a ref that is not as wb writes it, is
-            said on standard error as unknown. wb plan show <name> prints the
+            else; a plan removed is not listed, the jobs of wb add are left
+            out, and a ref under refs/watchbill/ that is not a plan is passed
+            over and said on standard error. A plan whose tip says removed, on
+            a ref that is not as wb writes it, is said on standard error as
+            unknown. wb plan show <name> prints the
             plan's names, each job with its hash, where it came from, whether
             its text is kept, its level, who added it and when, then the plan's
             file .watchbill/plans/<name>.yml, read where wb status reads it (the
@@ -379,7 +418,14 @@ pub const USAGE: &str = "usage:
             stage letter (P A T B R F), the letter of why a person must move (Q
             a question, N a needs_person, W an answer, P a plan's file to
             accept, L a plan to look at), the number and the branch; a plan that
-            could not be read is ** and its number. --porcelain prints the same
+            could not be read is ** and its number. The jobs that wb add took in
+            and no plan holds are listed after the plans under the heading Jobs
+            not planned, in the order they were added, each by its name or its
+            first 12 hex digits, and its source, in green where there is colour;
+            -s gives each one line, J, its name and its source. A job taken out
+            is not listed, and a job is not listed with <plan> or --stage. A job
+            whose ref is not as wb writes it is listed under Not read, by its
+            name or its first 12 hex digits. --porcelain prints the same
             with no colour, for a script; of --short and --porcelain the one
             given last wins, as in git. --color[=<when>], the flag of git diff
             and git log (always, never or auto, the default: only on a terminal;
@@ -398,10 +444,10 @@ pub const USAGE: &str = "usage:
             the tracker is not read. An acceptance that a job or a planner round
             after it voided puts the plan back to planned. For one plan it says
             job changed where issue_text, the pattern that read its newest job,
-            prints other text now: a person runs wb plan add again, and wb
-            status takes nothing in. A plan whose last session ended needing a
-            person, written as a signed commit on its ref, says needs a person:
-            <reason> on its line, and <plan> prints waits for: person
+            prints other text now: a person takes the new text in with wb add,
+            and wb status takes nothing in. A plan whose last session ended
+            needing a person, written as a signed commit on its ref, says needs
+            a person: <reason> on its line, and <plan> prints waits for: person
             (<reason>); it stays until the next start of any role on the plan,
             and a questions commit, an answers commit, a flag or a comment does
             not close it. <plan> prints that plan, in the flow or not, with its
@@ -765,7 +811,7 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
             out,
             err,
         ),
-        "plan" => run_plan(
+        "add" => run_add(
             &mut parser,
             None,
             Path::new(confidentiality::ORGANISATION_FILE),
@@ -773,6 +819,8 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
             out,
             err,
         ),
+        "rm" => run_rm(&mut parser, None, out, err),
+        "plan" => run_plan(&mut parser, None, out, err),
         "accept" => run_accept(&mut parser, out, err),
         "status" => run_status(&mut parser, out, err),
         "log" => run_log(&mut parser, out, err),
@@ -814,9 +862,9 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
 
 /// The commands of the layout that are built, each with an arm in `run`. A test holds that it is the
 /// layout without `layout::PLANNED`, so a piece that builds a command adds it here with its arm.
-pub const ARMS: [&str; 16] = [
-    "init", "check", "doctor", "upgrade", "plan", "accept", "start", "status", "view", "log", "answer", "revert",
-    "clean", "prompt", "revision", "compare",
+pub const ARMS: [&str; 18] = [
+    "init", "check", "doctor", "upgrade", "add", "rm", "plan", "accept", "start", "status", "view", "log", "answer",
+    "revert", "clean", "prompt", "revision", "compare",
 ];
 
 /// `wb help`, and `wb help <command>`. `--help` and `-h` are this command too, and read the words after them.
@@ -4040,31 +4088,16 @@ fn reach_list(endpoints: &[reach::Endpoint]) -> String {
     endpoints.iter().map(|endpoint| format!("{}\n", endpoint)).collect()
 }
 
-/// `wb plan`, with the words after `plan`, in the repository of `folder`, with the organisation's file at `organisation`
-/// and `input` as standard input. `run` gives the folder it runs in and the path fixed in `wb`; this is so that a test
-/// can give its own, as `prompt` does. A relative `-F` is read from `folder`.
-pub fn plan(
-    args: &[OsString],
-    folder: &Path,
-    organisation: &Path,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
+/// `wb plan`, with the words after `plan`, in the repository of `folder`. `run` gives the folder it runs in; this is so
+/// that a test can give its own, as `prompt` does.
+pub fn plan(args: &[OsString], folder: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     refusal::begin();
-    let code = run_plan(
-        &mut Parser::from_args(args.iter().cloned()),
-        Some(folder),
-        organisation,
-        input,
-        out,
-        err,
-    );
+    let code = run_plan(&mut Parser::from_args(args.iter().cloned()), Some(folder), out, err);
     refusal::ended(code, err)
 }
 
 /// The subcommands of `wb plan` (#290), in the order the usage gives them.
-const PLAN_SUBCOMMANDS: &str = "add, list, show, edit, accept, remove";
+const PLAN_SUBCOMMANDS: &str = "list, show, edit, accept, remove";
 
 /// `wb plan list`, `show`, `edit`, `accept` and `remove` (#290): the words after the subcommand, a name for all but
 /// `list`, and `--no-commit` for `accept`.
@@ -4135,14 +4168,7 @@ fn run_plan_of(
 }
 
 /// `wb plan <subcommand>` (#290): the subcommand is the word after `plan`.
-fn run_plan(
-    parser: &mut Parser,
-    folder: Option<&Path>,
-    organisation: &Path,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
+fn run_plan(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     // `-q` is taken before the subcommand too, as git takes an option before its arguments.
     let mut quiet: Option<&'static str> = None;
     let first = loop {
@@ -4156,28 +4182,22 @@ fn run_plan(
         }
     };
     match first {
-        Ok(Some(Word::Value(value))) if value == "add" => {}
+        // `wb plan add` took a job in until #364.
+        Ok(Some(Word::Value(value))) if value == "add" => used(
+            err,
+            "wb plan",
+            "wb plan add is no longer known: wb add takes a job in, as git add takes content in",
+        ),
         Ok(Some(Word::Value(value)))
             if ["list", "show", "edit", "accept", "remove"].contains(&value.to_string_lossy().as_ref()) =>
         {
             let sub = value.to_string_lossy().to_string();
-            return run_plan_of(&sub, quiet, parser, folder, out, err);
+            run_plan_of(&sub, quiet, parser, folder, out, err)
         }
-        Ok(None) => return used(err, "wb plan", &format!("a subcommand is needed: {}", PLAN_SUBCOMMANDS)),
+        Ok(None) => used(err, "wb plan", &format!("a subcommand is needed: {}", PLAN_SUBCOMMANDS)),
         Ok(Some(found)) => {
             let given = named(found, parser);
-            return used(
-                err,
-                "wb plan",
-                &format!(
-                    "'{}' is not a subcommand of plan: {}",
-                    given.escape_debug(),
-                    PLAN_SUBCOMMANDS
-                ),
-            );
-        }
-        Err(given) => {
-            return used(
+            used(
                 err,
                 "wb plan",
                 &format!(
@@ -4187,13 +4207,87 @@ fn run_plan(
                 ),
             )
         }
+        Err(given) => used(
+            err,
+            "wb plan",
+            &format!(
+                "'{}' is not a subcommand of plan: {}",
+                given.escape_debug(),
+                PLAN_SUBCOMMANDS
+            ),
+        ),
     }
-    let name = "wb plan add";
+}
+
+/// `wb add`, with the words after `add`, in the repository of `folder`, with the organisation's file at `organisation`
+/// and `input` as standard input. `run` gives the folder it runs in and the path fixed in `wb`; this is so that a test
+/// can give its own, as `plan` does. A relative `-F` is read from `folder`.
+pub fn add(
+    args: &[OsString],
+    folder: &Path,
+    organisation: &Path,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    refusal::begin();
+    let code = run_add(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        organisation,
+        input,
+        out,
+        err,
+    );
+    refusal::ended(code, err)
+}
+
+/// `wb rm`, with the words after `rm`, in the repository of `folder`, as `add` is for a test.
+pub fn rm(args: &[OsString], folder: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    refusal::begin();
+    let code = run_rm(&mut Parser::from_args(args.iter().cloned()), Some(folder), out, err);
+    refusal::ended(code, err)
+}
+
+/// The root of the repository of `folder` (or of the folder `wb` runs in) where Watchbill is set up there, or the 2 it
+/// ends with, said as `name`.
+fn set_up_root(name: &str, folder: Option<&Path>, err: &mut dyn Write) -> Result<String, i32> {
+    let root = root_for(name, folder, err)?;
+    if !Path::new(&root)
+        .join(init::CONFIG_FOLDER)
+        .join(init::CONFIG_FILE)
+        .is_file()
+    {
+        let _ = writeln!(
+            err,
+            "{}: {}/{} is not there. Watchbill is not set up in this repository: wb init sets it up.",
+            name,
+            init::CONFIG_FOLDER,
+            init::CONFIG_FILE
+        );
+        return Err(2);
+    }
+    Ok(root)
+}
+
+/// `wb add` (#364): a job taken in, by `-F`, `-m` or `--from`, or edited with `-e <job>`.
+fn run_add(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    organisation: &Path,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let name = "wb add";
     let ways = "the text is given by exactly one of -F <file>, -m <text> and --from <adapter> <number>";
-    let mut given: Option<String> = None;
+    let mut quiet: Option<&'static str> = None;
+    let mut given: Vec<String> = Vec::new();
+    let mut edit = false;
     let mut files: Vec<String> = Vec::new();
     let mut messages: Vec<String> = Vec::new();
     let mut froms: Vec<(String, String)> = Vec::new();
+    let mut job_name: Option<String> = None;
     let mut source: Option<String> = None;
     let mut level: Option<String> = None;
     let mut hash_only = false;
@@ -4215,6 +4309,14 @@ fn run_plan(
             Quiet::Not => {}
         }
         let taken: Result<(), String> = match found {
+            Word::Short('e') if !edit => {
+                edit = true;
+                Ok(())
+            }
+            Word::Long(option) if option == "edit" && !edit => {
+                edit = true;
+                Ok(())
+            }
             Word::Short('F') => wanted(parser, "-F").map(|value| files.push(value)),
             Word::Long(option) if option == "file" => wanted(parser, "--file").map(|value| files.push(value)),
             Word::Short('m') => wanted(parser, "-m").map(|value| messages.push(value)),
@@ -4226,6 +4328,9 @@ fn run_plan(
                 }
                 _ => Err("--from needs an adapter and a number: --from <adapter> <number>".to_string()),
             },
+            Word::Long(option) if option == "name" && job_name.is_none() => {
+                wanted(parser, "--name").map(|value| job_name = Some(value))
+            }
             Word::Long(option) if option == "source" && source.is_none() => {
                 wanted(parser, "--source").map(|value| source = Some(value))
             }
@@ -4236,8 +4341,8 @@ fn run_plan(
                 hash_only = true;
                 Ok(())
             }
-            Word::Value(value) if given.is_none() => {
-                given = Some(word(value.as_bytes()));
+            Word::Value(value) => {
+                given.push(word(value.as_bytes()));
                 Ok(())
             }
             found => Err(format!("'{}' is not known", named(found, parser).escape_debug())),
@@ -4246,9 +4351,58 @@ fn run_plan(
             return used(err, name, &why);
         }
     }
+    if edit {
+        let others = !files.is_empty()
+            || !messages.is_empty()
+            || !froms.is_empty()
+            || job_name.is_some()
+            || source.is_some()
+            || level.is_some()
+            || hash_only;
+        if others {
+            return used(
+                err,
+                "wb add -e",
+                "-e takes the job alone: its text comes from the editor, and its name, source and level stay",
+            );
+        }
+        let job = match given.as_slice() {
+            [one] => one.clone(),
+            [] => {
+                return used(
+                    err,
+                    "wb add -e",
+                    "the job is needed: its hash, a prefix of it, or its name",
+                )
+            }
+            _ => return used(err, "wb add -e", "one job is edited at a time"),
+        };
+        let root = match set_up_root("wb add -e", folder, err) {
+            Ok(root) => root,
+            Err(code) => return code,
+        };
+        return job::edit(&root, &job, out, err);
+    }
+    // A word on its own is no way of giving the text: a tracker's issue is taken in with --from.
+    if let Some(word) = given.first() {
+        return used(
+            err,
+            name,
+            &format!(
+                "'{}' is not taken: {}. A number of the tracker is taken in with --from <adapter> <number>, as wb add --from github {}",
+                word.escape_debug(),
+                ways,
+                if word.chars().all(|c| c.is_ascii_digit()) && !word.is_empty() {
+                    word.as_str()
+                } else {
+                    "14"
+                }
+            ),
+        );
+    }
     let text = match (files.len(), messages.is_empty(), froms.len()) {
-        (1, true, 0) => plan::Text::File(files.remove(0)),
-        (0, false, 0) => plan::Text::Messages(messages),
+        (1, true, 0) => job::Text::File(files.remove(0)),
+        (0, false, 0) => job::Text::Messages(messages),
         (0, true, 1) => {
             let (adapter, number) = froms.remove(0);
             if adapter.is_empty()
@@ -4275,48 +4429,73 @@ fn run_plan(
                     ),
                 );
             }
-            if given.is_some() {
-                return used(err, name, "--from names the plan <adapter>/<number>, and takes no name");
-            }
             if source.is_some() {
                 return used(err, name, "--from gives the source, and takes no --source");
             }
-            plan::Text::From(adapter, number)
+            job::Text::From(adapter, number)
         }
         _ => return used(err, name, ways),
     };
     if let Some(value) = &source {
-        if let Some(why) = plan::source_fault(value) {
+        if let Some(why) = job::source_fault(value) {
             return used(err, name, &format!("the --source {}", why));
         }
     }
-    let (root, base) = match folder {
-        Some(folder) => (init::repository_root_of(folder), folder.to_path_buf()),
-        None => (init::repository_root(None), std::env::current_dir().unwrap_or_default()),
+    let root = match set_up_root(name, folder, err) {
+        Ok(root) => root,
+        Err(code) => return code,
     };
-    let root = match root {
-        Err(why) => {
-            let _ = writeln!(err, "{}: {}.", name, why);
-            return 2;
-        }
-        Ok(None) => {
-            let _ = writeln!(
-                err,
-                "{}: this folder is not in a git repository. Watchbill is set up in one.",
-                name
-            );
-            return 2;
-        }
-        Ok(Some(root)) => root,
+    let base = match folder {
+        Some(folder) => folder.to_path_buf(),
+        None => std::env::current_dir().unwrap_or_default(),
     };
-    let add = plan::Add {
-        name: given,
+    let add = job::Add {
+        name: job_name,
         text,
         source,
         level,
         hash_only,
     };
-    plan::add(&root, &base, organisation, &add, input, out, err)
+    job::add(&root, &base, organisation, &add, input, out, err)
+}
+
+/// `wb rm <job>` (#364): a job taken out by a marker.
+fn run_rm(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let name = "wb rm";
+    let mut quiet: Option<&'static str> = None;
+    let mut given: Vec<String> = Vec::new();
+    loop {
+        let found = match next(parser) {
+            Ok(None) => break,
+            Ok(Some(found)) => found,
+            Err(refused) => return used(err, name, &format!("'{}' is not known", refused)),
+        };
+        match quiet_of(&found, &mut quiet) {
+            Quiet::Taken => continue,
+            Quiet::Twice(why) => return used(err, name, &why),
+            Quiet::Not => {}
+        }
+        match found {
+            Word::Value(value) => given.push(word(value.as_bytes())),
+            found => {
+                return used(
+                    err,
+                    name,
+                    &format!("'{}' is not known", named(found, parser).escape_debug()),
+                )
+            }
+        }
+    }
+    let job = match given.as_slice() {
+        [one] => one.clone(),
+        [] => return used(err, name, "the job is needed: its hash, a prefix of it, or its name"),
+        _ => return used(err, name, "one job is taken out at a time"),
+    };
+    let root = match set_up_root(name, folder, err) {
+        Ok(root) => root,
+        Err(code) => return code,
+    };
+    job::rm(&root, &job, out, err)
 }
 
 /// `wb accept <plan>`: accepts the work of an issue whose file is accepted (`finished::accept`); a file not accepted

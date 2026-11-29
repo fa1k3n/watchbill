@@ -211,7 +211,7 @@ fn test_WB_CMD_38_accept_n_passes_the_commit_checks_as_no_commit_does_and_no_oth
     assert_eq!(untimed(&long_out), untimed(&out_of(&short)));
 }
 
-/// A repository for `wb plan add`, in the test process, as `tests/plans.rs` makes it.
+/// A repository for `wb add`, in the test process, as `tests/plan.rs` makes it, and for a plan of 0.12.0.
 struct Bench {
     repo: Folder,
     org: PathBuf,
@@ -249,12 +249,12 @@ fn bench() -> Bench {
 }
 
 impl Bench {
-    /// `wb plan` with the words after `plan`, in the test process: its status, standard output and standard error.
-    fn plan(&self, args: &[&str]) -> (i32, String, String) {
+    /// `wb add` with the words after `add`, in the test process: its status, standard output and standard error.
+    fn add(&self, args: &[&str]) -> (i32, String, String) {
         let words: Vec<OsString> = args.iter().map(OsString::from).collect();
         let mut input = std::io::Cursor::new(Vec::new());
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let status = watchbill::plan(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
+        let status = watchbill::add(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
         (status, text(&out), text(&err))
     }
 
@@ -273,8 +273,7 @@ impl Bench {
 #[test]
 fn test_WB_CMD_38_plan_accept_n_does_what_no_commit_does() {
     let bench = bench();
-    let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(status, 0, "{}{}", out, err);
+    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
     let before = count(&bench.repo.path);
 
@@ -288,11 +287,12 @@ fn test_WB_CMD_38_plan_accept_n_does_what_no_commit_does() {
 // ---- WB-CMD-39: -q / --quiet is taken by every command, by one reading ----
 
 /// Each command with the words it needs, run in a folder that is no repository.
-const COMMANDS: [&[&str]; 20] = [
+const COMMANDS: [&[&str]; 21] = [
     &["init"],
     &["check"],
     &["upgrade"],
-    &["plan", "add", "-m", "x"],
+    &["add", "-m", "x"],
+    &["rm", "x"],
     &["plan", "list"],
     &["plan", "show", "54"],
     &["plan", "edit", "54"],
@@ -546,20 +546,20 @@ fn test_WB_CMD_40_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
 }
 
 #[test]
-fn test_WB_CMD_40_plan_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
+fn test_WB_CMD_40_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
 
-    let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold.", "-q"]);
+    let (status, out, err) = bench.add(&["--name", "54", "-m", "The brakes hold.", "-q"]);
 
     assert_eq!(status, 0, "{}{}", out, err);
     assert!(
-        out.contains("It writes:") && out.contains("the ref refs/watchbill/54 made at it"),
+        out.contains("It writes:") && out.contains("the ref refs/watchbill/jobs/54 made at it"),
         "{}",
         out
     );
     assert!(!out.contains("Wrote ") && !out.contains("the text is "), "{}", out);
-    assert!(!say(&bench.repo.path, &["rev-parse", "refs/watchbill/54"]).is_empty());
-    let (status, out, _) = bench.plan(&["add", "54", "-m", "The brakes hold.", "-q"]);
+    assert!(!say(&bench.repo.path, &["rev-parse", "refs/watchbill/jobs/54"]).is_empty());
+    let (status, out, _) = bench.add(&["--name", "54", "-m", "The brakes hold.", "-q"]);
     assert_eq!(status, 0);
     assert_eq!(out, "");
 }
@@ -567,8 +567,7 @@ fn test_WB_CMD_40_plan_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() 
 #[test]
 fn test_WB_CMD_40_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
-    let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(status, 0, "{}{}", out, err);
+    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
 
     let run = wb(&bench.repo.path, &["plan", "remove", "-q", "54"], "");
 
@@ -580,8 +579,7 @@ fn test_WB_CMD_40_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote
 #[test]
 fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
     let bench = bench();
-    let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(status, 0, "{}{}", out, err);
+    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
 
     let run = wb(&bench.repo.path, &["plan", "accept", "54", "-q"], "");
@@ -600,8 +598,7 @@ fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
 #[test]
 fn test_WB_CMD_41_where_nothing_only_informs_q_changes_nothing() {
     let bench = bench();
-    let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(status, 0, "{}{}", out, err);
+    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
     for words in [
         &["status"][..],
         &["plan", "list"][..],
@@ -640,7 +637,7 @@ fn help(command: &str) -> String {
 
 #[test]
 fn test_WB_CMD_42_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
-    assert_eq!(built().len(), 16);
+    assert_eq!(built().len(), 18);
     for command in built() {
         let words: Vec<String> = help(&command)
             .split(|c: char| c.is_whitespace() || "[]()|".contains(c))
@@ -835,8 +832,7 @@ fn test_WB_CMD_44_a_single_dash_word_is_completed_from_the_short_forms() {
 #[test]
 fn test_WB_CMD_39_q_before_the_role_or_the_subcommand_is_taken() {
     let bench = bench();
-    let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(status, 0, "{}{}", out, err);
+    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
 
     let before = wb(&bench.repo.path, &["start", "-q", "--list"], "");
     let after = wb(&bench.repo.path, &["start", "--list", "-q"], "");
@@ -976,8 +972,7 @@ fn editing(folder: &Path, editor: &str, args: &[&str]) -> Output {
 
 fn planned_bench() -> Bench {
     let bench = bench();
-    let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(status, 0, "{}{}", out, err);
+    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
     bench
 }

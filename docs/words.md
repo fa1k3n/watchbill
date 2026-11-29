@@ -12,7 +12,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Runner:** the tool and model a session runs with, named and cleared in the organisation's file. Its `start` is the command.
 - **Level:** how confidential code is. The organisation's to set.
 - **Classed code:** paths that need a person as verifier.
-- **Job:** a piece of text that `wb plan add` takes in (#234), stored in git under its hash, and named by its hash or by a name.
+- **Job:** a piece of text that `wb add` takes in (#364), stored in git under its hash, `refs/watchbill/jobs/<hash>`, and named by its hash, a prefix of 7 hex digits or more that one job alone has, or a name. Jobs are local, as git's index is: no command pushes or fetches them. `wb add -e` puts a new job in the place of one, and `wb rm` takes one out. Until 0.13.0 `wb plan add` took a job in (#234).
 - **Plan:** one job or more, under one name: its ref `refs/watchbill/<name>`. It is planned, accepted and started, and a start makes a session. `wb plan` lists, shows, edits, accepts and removes it (#290), and `wb status`, `wb log` and `wb answer` read its ref ([revision.md](revision.md), point 15).
 - **Plan's file:** `.watchbill/plans/<plan>.yml`, which the planner writes and a person accepts: the requirements, the interface, `changes` and each role's `reads`. Until 0.13.0 it was the issue's file, under `.watchbill/issues/` (#362).
 - **Issue:** the tracker's thing, and nothing else. A plan may come from one.
@@ -48,7 +48,8 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `compare a b` | `git diff a b` | revisions only |
 | `revision` | `git rev-parse HEAD` | |
 | `prompt` | `git cat-file -p` | fills the placeholders |
-| `plan add` | `git hash-object -w`, `git update-ref` | the text is a blob, the name a ref under `refs/watchbill/` |
+| `add` | `git add`, `git hash-object -w` | the text is a blob, the job a signed commit on `refs/watchbill/jobs/<hash>`, local; the same text again changes nothing; `-e` puts a new job in the place of one |
+| `rm` | `git rm` | a marker added, nothing rewritten; the name and the hash stay taken |
 | `plan list` | `git worktree list`, `git stash list` | one plan to a line, by its first name |
 | `plan show` | `git notes show`, `git stash show` | the jobs, the plan's file and its state |
 | `plan edit` | `git notes edit` | commits the edit alone; an acceptance before is void |
@@ -88,7 +89,7 @@ Only `run` is not built: it is planned for 0.13.0 (#183).
 
 `wb status` is made to look like `git status` (#284). It lists plans where git lists files.
 
-- **Headings:** by whose move it is next: "Plans waiting for you" and "Plans in the flow", as git has "Changes not staged for commit" and "Changes to be committed". A third heading, "Not read", lists a plan that could not be read. A heading with no plan is not printed. The headings and the hints are plain, as in git.
+- **Headings:** by whose move it is next: "Plans waiting for you" and "Plans in the flow", as git has "Changes not staged for commit" and "Changes to be committed". "Jobs not planned" lists the jobs that `wb add` took in and no plan holds, as git lists what was added, and `J` stands for each in the short form (#364). The last heading, "Not read", lists a plan or a job that could not be read. A heading with no plan is not printed. The headings and the hints are plain, as in git.
 - **Colour:** the first heading's lines red and the second's green, as git colours what is not staged and what is. Only on a terminal. `--color[=<when>]` is the flag of `git diff` and `git log` (`always`, `never` or `auto`, the default); alone it is `always`. `git status` has no `--color`.
 - **The stage:** a word on each line in the long form; in `-s` and `--porcelain` a letter (P A T B R F) in git's first column, and the letter of why a person must move in the second.
 - **Short and porcelain:** `-s` and `--short` print one line to a plan, as `git status -s`. `--porcelain` prints the same with no colour and no hint, for a script. Of the two, the one given last wins, as in git.

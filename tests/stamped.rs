@@ -2,7 +2,7 @@
 //!
 //! Each test makes its repository, its stand-ins and, where it signs, its own SSH keys, in folders of its own: `HOME`,
 //! `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` point at a home folder of the test, and no ssh agent is handed on, so no
-//! person's key, agent or git config is ever read or touched. `wb start`, `wb prompt` and `wb plan add`, which `wb` as a
+//! person's key, agent or git config is ever read or touched. `wb start`, `wb prompt` and `wb add`, which `wb` as a
 //! program runs only with the organisation's file of `/etc` and at a terminal, run in a child of this test binary with
 //! that same environment. The remote, where there is one, is a bare repository in a folder of the test: never the
 //! network. The patterns of `watchbill.yml` are stand-ins that write what they were given in a folder of the test.
@@ -128,7 +128,11 @@ fn a_helper_that_runs_wb_for_the_stamp_tests_and_checks_nothing() {
             let words: Vec<OsString> = words.iter().map(OsString::from).collect();
             let mut input = std::io::Cursor::new(Vec::new());
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let code = watchbill::plan(&words, &folder, &org, &mut input, &mut out, &mut err);
+            let code = if command == "add" {
+                watchbill::add(&words, &folder, &org, &mut input, &mut out, &mut err)
+            } else {
+                watchbill::plan(&words, &folder, &mut out, &mut err)
+            };
             Output {
                 status: std::process::ExitStatus::from_raw(code << 8),
                 stdout: out,
@@ -209,10 +213,10 @@ impl Bench {
         self.child_in(&self.repo.path, "prompt", args)
     }
 
-    /// `wb plan add 54 -m <text>`, which must end with 0.
+    /// The plan 54 of 0.12.0 with `text`, as `wb plan add 54 -m <text>` of 0.12.0 wrote it, which no command writes
+    /// since #364; git runs with the bench's environment.
     fn plan(&self, text: &str) {
-        let said = self.child_in(&self.repo.path, "plan", &["add", "54", "-m", text]);
-        assert_eq!(said.code, 0, "{}", said.err);
+        plan_named(self, "54", text);
     }
 
     /// What the stand-ins were run with, one line for each run, in order.
@@ -577,6 +581,35 @@ fn test_WB_BUILD_45_a_second_start_from_a_clone_that_did_not_fetch_the_first_is_
     // Neither the remote's ref nor the local one moved.
     assert_eq!(bench.git_in(&origin, &["rev-parse", JOB]).trim(), pushed);
     assert!(bench.on_ref().is_empty(), "{:?}", bench.on_ref());
+}
+
+// ---- WB-JOB-64: the push of a start takes no job with it (#364) ----
+
+#[test]
+fn test_WB_JOB_64_a_start_that_pushes_its_stamp_pushes_no_job_and_fetches_none() {
+    let bench = bench(false, true);
+    let origin = bench._origin.as_ref().unwrap().path.clone();
+    let added = bench.child_in(&bench.repo.path, "add", &["--name", "brakes", "-m", "The brakes hold."]);
+    ok(&added);
+    // A job's ref at origin that this repository does not hold, pushed there by a person by hand.
+    let theirs = format!("refs/watchbill/jobs/{}", "cafe".repeat(10));
+    bench.git(&["push", "-q", "origin", &format!("main:{}", theirs)]);
+    let jobs_here = bench.git(&["for-each-ref", "--format=%(refname)", "refs/watchbill/jobs/"]);
+
+    ok(&bench.start(&["tester", "54"]));
+
+    assert_eq!(bench.git_in(&origin, &["rev-parse", JOB]).trim(), bench.on_ref()[0]);
+    assert_eq!(
+        bench.git_in(
+            &origin,
+            &["for-each-ref", "--format=%(refname)", "refs/watchbill/jobs/"]
+        ),
+        format!("{}\n", theirs)
+    );
+    assert_eq!(
+        bench.git(&["for-each-ref", "--format=%(refname)", "refs/watchbill/jobs/"]),
+        jobs_here
+    );
 }
 
 #[test]
@@ -1849,10 +1882,11 @@ fn start_refused(bench: &Bench) {
     assert_eq!(bench.sessions(), sessions, "{:?}", bench.calls());
 }
 
-/// A plan of `name` with `text`, by `wb plan add`, which must end with 0.
+/// A plan of `name` with `text` of 0.12.0, as `wb plan add` of 0.12.0 wrote it (`common::plan_of_0_12`).
 fn plan_named(bench: &Bench, name: &str, text: &str) {
-    let said = bench.child_in(&bench.repo.path, "plan", &["add", name, "-m", text]);
-    assert_eq!(said.code, 0, "{}", said.err);
+    let vars = env_in(&bench.home.path);
+    let run = |words: &[&str], input: &[u8]| git_in_env(&bench.repo.path, &vars, words, input);
+    plan_of_0_12_by(&run, &bench.repo.path, name, text, "none");
 }
 
 #[test]
@@ -2045,20 +2079,9 @@ fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_pl
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
-    // It says how the commit is signed before it writes it (WB-JOB-14).
-    let added = bench.child_in(
-        &bench.repo.path,
-        "plan",
-        &["add", "54", "-m", "And they hold in the wet."],
-    );
-    assert_eq!(added.code, 0, "{}", added.err);
-    assert!(
-        added
-            .out
-            .contains("signed by ada@example.org, with the role accept in .watchbill/signers"),
-        "{}",
-        added.out
-    );
+    // A second job, as `wb plan add` of 0.12.0 wrote it; that `wb add` says how its commit is signed before it writes
+    // it is WB-JOB-14's, in tests/plan.rs.
+    bench.plan("And they hold in the wet.");
     ok(&bench.start(&["tester", "54"]));
     assert!(
         bench
@@ -2072,7 +2095,7 @@ fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_pl
 
     assert!(status.contains("  tested"), "{}", status);
     assert!(not_as_written(&bench).is_empty(), "{}", status);
-    // The commits of `wb plan add` are signed by Ada's key, as git checks them.
+    // The commits of the plan are signed by Ada's key, as git checks them.
     let allowed = bench.home.path.join("allowed");
     fs::write(&allowed, format!("ada@example.org {}\n", bench.public("ada"))).unwrap();
     let setting = format!("gpg.ssh.allowedSignersFile={}", allowed.display());
@@ -2111,41 +2134,31 @@ fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_pl
 }
 
 #[test]
-fn test_WB_BUILD_168_plan_add_and_remove_on_a_ref_not_as_wb_writes_it_are_refused_with_1_before_writing() {
+fn test_WB_BUILD_168_plan_remove_on_a_ref_not_as_wb_writes_it_is_refused_with_1_before_writing() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
     let before = bench.git(&["for-each-ref"]);
 
-    let added = bench.child_in(
-        &bench.repo.path,
-        "plan",
-        &["add", "54", "-m", "And they hold in the wet."],
-    );
+    // `wb plan add` writes on no plan's ref since #364; `wb add` writes a job's ref of its own.
     let removed = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
-    for said in [&added, &removed] {
-        assert_eq!(said.code, 1, "{}", said.err);
-        assert!(said.err.contains("is not as wb writes it"), "{}", said.err);
-        assert!(!said.out.contains("It writes:"), "{}", said.out);
-    }
+    assert_eq!(removed.code, 1, "{}", removed.err);
+    assert!(removed.err.contains("is not as wb writes it"), "{}", removed.err);
+    assert!(!removed.out.contains("It writes:"), "{}", removed.out);
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
 
 #[test]
-fn test_WB_BUILD_169_plan_add_and_remove_are_refused_with_1_before_writing_without_a_key_with_accept() {
+fn test_WB_BUILD_169_add_and_plan_remove_are_refused_with_1_before_writing_without_a_key_with_accept() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     bench.signers("ada", "start");
     let before = bench.git(&["for-each-ref"]);
 
-    let added = bench.child_in(
-        &bench.repo.path,
-        "plan",
-        &["add", "54", "-m", "And they hold in the wet."],
-    );
+    let added = bench.child_in(&bench.repo.path, "add", &["-m", "And they hold in the wet."]);
     let removed = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
-    let other = bench.child_in(&bench.repo.path, "plan", &["add", "55", "-m", "The doors close."]);
+    let other = bench.child_in(&bench.repo.path, "add", &["--name", "55", "-m", "The doors close."]);
 
     for said in [&added, &removed, &other] {
         assert_eq!(said.code, 1, "{}", said.err);
@@ -2160,18 +2173,18 @@ fn test_WB_BUILD_169_plan_add_and_remove_are_refused_with_1_before_writing_witho
 
     // With no signing key set, the setting is named.
     bench.git(&["config", "--unset", "user.signingkey"]);
-    let said = bench.child_in(&bench.repo.path, "plan", &["add", "55", "-m", "The doors close."]);
+    let said = bench.child_in(&bench.repo.path, "add", &["--name", "55", "-m", "The doors close."]);
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(said.err.contains("user.signingkey"), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
 
 #[test]
-fn test_WB_BUILD_169_with_no_list_plan_add_is_refused_with_1_naming_the_file_and_the_role_accept() {
+fn test_WB_BUILD_169_with_no_list_add_is_refused_with_1_naming_the_file_and_the_role_accept() {
     let bench = bench_listed(false, false, false);
     let before = bench.git(&["for-each-ref"]);
 
-    let said = bench.child_in(&bench.repo.path, "plan", &["add", "54", "-m", "The brakes hold."]);
+    let said = bench.child_in(&bench.repo.path, "add", &["--name", "54", "-m", "The brakes hold."]);
 
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(
@@ -2184,7 +2197,7 @@ fn test_WB_BUILD_169_with_no_list_plan_add_is_refused_with_1_naming_the_file_and
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_list_plan_add_and_remove_are_refused_with_1_and_write_nothing() {
+fn test_WB_TASK_56_with_no_list_add_and_plan_remove_are_refused_with_1_and_write_nothing() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     // The list gone from `main`.
@@ -2195,11 +2208,7 @@ fn test_WB_TASK_56_with_no_list_plan_add_and_remove_are_refused_with_1_and_write
     bench.git(&["checkout", "-q", "plan-54"]);
     let before = bench.git(&["for-each-ref"]);
 
-    let added = bench.child_in(
-        &bench.repo.path,
-        "plan",
-        &["add", "54", "-m", "And they hold in the wet."],
-    );
+    let added = bench.child_in(&bench.repo.path, "add", &["-m", "And they hold in the wet."]);
     let removed = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     for said in [&added, &removed] {

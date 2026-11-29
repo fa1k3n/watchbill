@@ -59,6 +59,12 @@ pub const FLOW: &str = "Plans in the flow";
 /// The most characters of a reason that a line says before it is cut (#311).
 const REASON_LIMIT: usize = 200;
 
+/// The heading of the jobs that `wb add` took in and no plan holds (#364).
+pub const JOBS: &str = "Jobs not planned";
+
+/// The letter of a job in no plan in the short and the porcelain forms (#364): a job has no stage.
+const JOB_LETTER: char = 'J';
+
 /// The last heading, for an issue that could not be read.
 pub const NOT_READ: &str = "Not read";
 
@@ -1185,7 +1191,18 @@ pub fn status(
     let wanted = |found: &Found| stage.is_none_or(|word| found.stage().is_some_and(|(shown, _)| shown == word));
     let jobs: Vec<&Found> = read.iter().filter(|found| wanted(found)).collect();
     let show_failed = stage.is_none_or(|word| word == NOT_READ_WORD);
-    let failed_code = if failed.is_empty() {
+    // The jobs that `wb add` took in and no plan holds (#364), in the list alone: a job has no stage. A ref of a job that
+    // could not be read is listed under Not read, as a plan is.
+    let (added, added_failed) = if only.is_none() {
+        crate::job::not_planned(root)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let added: Vec<crate::job::Listed> = if stage.is_none() { added } else { Vec::new() };
+    for (shown, why) in &added_failed {
+        let _ = writeln!(err, "wb status: the job {} was not read: {}", shown, issue::shown(why));
+    }
+    let failed_code = if failed.is_empty() && added_failed.is_empty() {
         0
     } else {
         // The issue is listed under Not read, and the rest is printed: not a refusal.
@@ -1205,8 +1222,15 @@ pub fn status(
         for (number, why) in &failed {
             let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
         }
+        for job in &added {
+            text.push_str(&if color {
+                format!("\x1b[32m{}\x1b[m  {} {}\n", JOB_LETTER, job.shown, job.source)
+            } else {
+                format!("{}  {} {}\n", JOB_LETTER, job.shown, job.source)
+            });
+        }
         if show_failed {
-            for (number, _) in &failed {
+            for (number, _) in failed.iter().chain(&added_failed) {
                 text.push_str(&if color {
                     format!("\x1b[31m**\x1b[m {}\n", number)
                 } else {
@@ -1265,6 +1289,25 @@ pub fn status(
         }
         sections.push(text);
     }
+    // The jobs in no plan (#364), coloured as git colours what was added, with their sources in a column.
+    if !added.is_empty() {
+        let width = added.iter().map(|job| job.shown.chars().count()).max().unwrap_or(0);
+        let mut text = format!("{}:\n", JOBS);
+        for job in &added {
+            let row = format!(
+                "{}{}  {}",
+                job.shown,
+                " ".repeat(width - job.shown.chars().count()),
+                job.source
+            );
+            if look.color {
+                text.push_str(&format!("\t\x1b[32m{}\x1b[m\n", row));
+            } else {
+                text.push_str(&format!("\t{}\n", row));
+            }
+        }
+        sections.push(text);
+    }
     // One issue: each acceptance that holds, by its object, and the merge that closed it (#282).
     if let (Some(_), None, Some(found)) = (only, stage, read.first()) {
         let mut lines: Vec<String> = found.acceptances.clone();
@@ -1312,10 +1355,15 @@ pub fn status(
             }
         }
     }
-    if show_failed && !failed.is_empty() {
+    if show_failed && !(failed.is_empty() && added_failed.is_empty()) {
         let lines: String = failed
             .iter()
             .map(|(number, why)| format!("  {}  {}\n", number, why))
+            .chain(
+                added_failed
+                    .iter()
+                    .map(|(shown, why)| format!("  {}  {}\n", shown, issue::shown(why))),
+            )
             .collect();
         sections.push(format!("{}:\n{}", NOT_READ, lines));
     }

@@ -28,10 +28,16 @@ fn sandbox(test: &str) -> bool {
     match watchbill::view::works(Path::new(watchbill::view::BWRAP)) {
         Ok(()) => true,
         Err(why) if std::env::var_os("WB_TEST_REQUIRE_SANDBOX").is_some_and(|value| value == "1") => {
-            panic!("{}: WB_TEST_REQUIRE_SANDBOX=1, and bubblewrap cannot make a sandbox here: {}", test, why)
+            panic!(
+                "{}: WB_TEST_REQUIRE_SANDBOX=1, and bubblewrap cannot make a sandbox here: {}",
+                test, why
+            )
         }
         Err(why) => {
-            eprintln!("{}: nothing checked, bubblewrap cannot make a sandbox here: {}", test, why);
+            eprintln!(
+                "{}: nothing checked, bubblewrap cannot make a sandbox here: {}",
+                test, why
+            );
             false
         }
     }
@@ -69,12 +75,22 @@ impl Server {
                 }
             }
         });
-        Server { port, got, stop, thread: Some(thread) }
+        Server {
+            port,
+            got,
+            stop,
+            thread: Some(thread),
+        }
     }
 
     /// The requests it read, each whole.
     fn got(&self) -> Vec<String> {
-        self.got.lock().unwrap().iter().map(|bytes| String::from_utf8_lossy(bytes).to_string()).collect()
+        self.got
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|bytes| String::from_utf8_lossy(bytes).to_string())
+            .collect()
     }
 
     fn count(&self) -> usize {
@@ -104,7 +120,11 @@ fn request_of(stream: &TcpStream) -> Vec<u8> {
         }
     }
     let head = String::from_utf8_lossy(&got).to_ascii_lowercase();
-    let length: usize = head.lines().find_map(|line| line.strip_prefix("content-length:")).and_then(|value| value.trim().parse().ok()).unwrap_or(0);
+    let length: usize = head
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length:"))
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(0);
     let mut body = vec![0u8; length];
     if stream.read_exact(&mut body).is_ok() {
         got.extend_from_slice(&body);
@@ -128,7 +148,10 @@ impl Running {
         let folder = folder_named("out");
         let endpoints: Vec<Endpoint> = reach.iter().map(|text| entry(text)).collect();
         let proxy = Proxy::start(&folder.path.join("net"), &endpoints, Some(&folder.path.join("refused"))).unwrap();
-        Running { folder, proxy: Some(proxy) }
+        Running {
+            folder,
+            proxy: Some(proxy),
+        }
     }
 
     fn connect(&self) -> UnixStream {
@@ -178,10 +201,12 @@ fn read_reach(line: &str) -> Result<Vec<String>, String> {
     let folder = folder_named("org");
     let path = folder.path.join("organisation.yml");
     fs::write(&path, format!("{}    {}\n", ORG, line)).unwrap();
-    watchbill::confidentiality::read(&path).map(|found| found.runners[0].reach.iter().map(|one| one.to_string()).collect()).map_err(|why| {
-        assert!(why.contains(path.to_str().unwrap()), "{}: {}", line, why);
-        why
-    })
+    watchbill::confidentiality::read(&path)
+        .map(|found| found.runners[0].reach.iter().map(|one| one.to_string()).collect())
+        .map_err(|why| {
+            assert!(why.contains(path.to_str().unwrap()), "{}: {}", line, why);
+            why
+        })
 }
 
 #[test]
@@ -190,7 +215,10 @@ fn test_WB_VIEW_153_an_entry_of_reach_may_be_http_with_a_host_and_a_port_and_is_
         read_reach("reach: [api.anthropic.com:443, 'http://localhost:11434', http://127.0.0.1:8080, 'http://[::1]:11434', 'http://LocalHost:9000']").unwrap(),
         ["api.anthropic.com:443", "http://localhost:11434", "http://127.0.0.1:8080", "http://[::1]:11434", "http://localhost:9000"]
     );
-    assert_eq!(read_reach("reach:\n      - http://localhost:11434\n").unwrap(), ["http://localhost:11434"]);
+    assert_eq!(
+        read_reach("reach:\n      - http://localhost:11434\n").unwrap(),
+        ["http://localhost:11434"]
+    );
     assert!(entry("http://localhost:11434").is_plain());
     assert!(!entry("localhost:11434").is_plain());
     assert_eq!(entry("http://localhost:11434").host(), "localhost");
@@ -248,11 +276,19 @@ fn test_WB_VIEW_154_a_plain_endpoint_is_taken_on_this_machine_alone() {
         "reach: ['http://localhost.example.org:11434']",
     ] {
         let why = read_reach(bad).expect_err(bad);
-        assert!(why.contains("localhost") && why.contains("127.0.0.1") && why.contains("[::1]"), "{}: {}", bad, why);
+        assert!(
+            why.contains("localhost") && why.contains("127.0.0.1") && why.contains("[::1]"),
+            "{}: {}",
+            bad,
+            why
+        );
         assert!(reach::entry(&bad[9..bad.len() - 2]).is_err(), "{}", bad);
     }
     // An endpoint by CONNECT is taken anywhere, as before.
-    assert_eq!(read_reach("reach: ['192.168.1.20:11434']").unwrap(), ["192.168.1.20:11434"]);
+    assert_eq!(
+        read_reach("reach: ['192.168.1.20:11434']").unwrap(),
+        ["192.168.1.20:11434"]
+    );
 }
 
 #[test]
@@ -298,11 +334,19 @@ fn test_WB_VIEW_155_a_name_of_a_plain_endpoint_is_compared_without_case_and_reac
     let port = server.port;
     let running = Running::new(&[&format!("http://localhost:{}", port)]);
 
-    let back = running.asked(format!("GET http://LocalHost:{port}/api/tags HTTP/1.0\r\nhost: localhost:{port}\r\n\r\n").as_bytes());
+    let back = running
+        .asked(format!("GET http://LocalHost:{port}/api/tags HTTP/1.0\r\nhost: localhost:{port}\r\n\r\n").as_bytes());
 
     // Where `localhost` leads to `::1` first and nothing listens there, the next address of loopback is tried.
-    assert!(back.starts_with("HTTP/1.1 200 OK\r\n") && back.ends_with("hello local"), "{}", back);
-    assert_eq!(server.got(), [format!("GET /api/tags HTTP/1.0\r\nhost: localhost:{port}\r\n\r\n")]);
+    assert!(
+        back.starts_with("HTTP/1.1 200 OK\r\n") && back.ends_with("hello local"),
+        "{}",
+        back
+    );
+    assert_eq!(
+        server.got(),
+        [format!("GET /api/tags HTTP/1.0\r\nhost: localhost:{port}\r\n\r\n")]
+    );
     assert_eq!(running.refused(), "");
 }
 
@@ -312,19 +356,34 @@ fn test_WB_VIEW_155_the_head_of_a_plain_request_is_read_under_the_same_limits() 
     let port = server.port;
     let running = Running::new(&[&format!("http://127.0.0.1:{}", port)]);
 
-    let long = format!("GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX: {}\r\n\r\n", "a".repeat(9000));
+    let long = format!(
+        "GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX: {}\r\n\r\n",
+        "a".repeat(9000)
+    );
     let back = running.asked(long.as_bytes());
     assert!(back.starts_with("HTTP/1.1 403 ") && back.contains("8 KiB"), "{}", back);
 
     // A head that does not end within ten seconds.
     let mut stream = running.connect();
-    write!(stream, "GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n").unwrap();
+    write!(
+        stream,
+        "GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+    )
+    .unwrap();
     let began = Instant::now();
     let mut back = Vec::new();
     let _ = stream.read_to_end(&mut back);
     let back = String::from_utf8_lossy(&back).to_string();
-    assert!(back.starts_with("HTTP/1.1 403 ") && back.contains("10 seconds"), "{}", back);
-    assert!(began.elapsed() >= Duration::from_secs(9) && began.elapsed() < Duration::from_secs(20), "{:?}", began.elapsed());
+    assert!(
+        back.starts_with("HTTP/1.1 403 ") && back.contains("10 seconds"),
+        "{}",
+        back
+    );
+    assert!(
+        began.elapsed() >= Duration::from_secs(9) && began.elapsed() < Duration::from_secs(20),
+        "{:?}",
+        began.elapsed()
+    );
     assert_eq!(server.count(), 0);
 }
 
@@ -340,9 +399,16 @@ fn test_WB_VIEW_156_connect_to_a_plain_endpoint_is_let_through() {
     let _ = stream.read_to_end(&mut back);
     let back = String::from_utf8_lossy(&back).to_string();
 
-    assert!(back.starts_with("HTTP/1.1 200 Connection established\r\n\r\nHTTP/1.1 200 OK\r\n"), "{}", back);
+    assert!(
+        back.starts_with("HTTP/1.1 200 Connection established\r\n\r\nHTTP/1.1 200 OK\r\n"),
+        "{}",
+        back
+    );
     assert!(back.ends_with("hello model"), "{}", back);
-    assert_eq!(server.got(), [format!("GET /api/tags HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")]);
+    assert_eq!(
+        server.got(),
+        [format!("GET /api/tags HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")]
+    );
     assert_eq!(running.refused(), "");
 }
 
@@ -351,9 +417,19 @@ fn test_WB_VIEW_156_connect_to_a_plain_endpoint_is_let_through() {
 /// Asks `running` for `request`, and holds that it is refused with `403` and a line `wb: …` that holds `says`.
 fn refused_with(running: &Running, request: &str, says: &str) {
     let back = running.asked(request.as_bytes());
-    assert!(back.starts_with("HTTP/1.1 403 Forbidden\r\n"), "{:?}: {}", request, back);
+    assert!(
+        back.starts_with("HTTP/1.1 403 Forbidden\r\n"),
+        "{:?}: {}",
+        request,
+        back
+    );
     let body = back.split_once("\r\n\r\n").map(|(_, body)| body).unwrap_or_default();
-    assert!(body.starts_with("wb: ") && body.ends_with('\n') && body.lines().count() == 1, "{:?}: {:?}", request, body);
+    assert!(
+        body.starts_with("wb: ") && body.ends_with('\n') && body.lines().count() == 1,
+        "{:?}: {:?}",
+        request,
+        body
+    );
     assert!(body.contains(says), "{:?}: {:?} does not say {:?}", request, body, says);
 }
 
@@ -363,10 +439,20 @@ fn test_WB_VIEW_157_a_plain_request_to_an_endpoint_marked_for_connect_alone_is_r
     let port = server.port;
     let mut running = Running::new(&[&format!("127.0.0.1:{}", port)]);
 
-    refused_with(&running, &format!("GET http://127.0.0.1:{port}/api/tags HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"), "CONNECT");
+    refused_with(
+        &running,
+        &format!("GET http://127.0.0.1:{port}/api/tags HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"),
+        "CONNECT",
+    );
 
     assert_eq!(server.count(), 0);
-    assert!(running.refused().starts_with(&format!("GET http://127.0.0.1:{port}/api/tags HTTP/1.1: ")), "{}", running.refused());
+    assert!(
+        running
+            .refused()
+            .starts_with(&format!("GET http://127.0.0.1:{port}/api/tags HTTP/1.1: ")),
+        "{}",
+        running.refused()
+    );
     assert_eq!(running.stop(), 1);
 }
 
@@ -377,8 +463,18 @@ fn test_WB_VIEW_157_a_plain_request_to_a_host_or_port_not_in_reach_is_refused() 
     let (port, elsewhere) = (server.port, other.port);
     let mut running = Running::new(&[&format!("http://127.0.0.1:{}", port)]);
 
-    for target in [format!("127.0.0.1:{elsewhere}"), format!("localhost:{port}"), format!("127.0.0.2:{port}"), format!("[::1]:{port}"), format!("api.example.org:{port}")] {
-        refused_with(&running, &format!("GET http://{target}/ HTTP/1.1\r\nHost: {target}\r\n\r\n"), "reach");
+    for target in [
+        format!("127.0.0.1:{elsewhere}"),
+        format!("localhost:{port}"),
+        format!("127.0.0.2:{port}"),
+        format!("[::1]:{port}"),
+        format!("api.example.org:{port}"),
+    ] {
+        refused_with(
+            &running,
+            &format!("GET http://{target}/ HTTP/1.1\r\nHost: {target}\r\n\r\n"),
+            "reach",
+        );
     }
 
     assert_eq!(server.count(), 0);
@@ -400,7 +496,10 @@ fn test_WB_VIEW_157_a_host_header_that_differs_from_the_target_is_refused() {
         ("Host: 127.0.0.1\r\n".to_string(), "Host"),
         (String::new(), "Host"),
         (format!("Host: 127.0.0.1:{port}\r\nHost: 127.0.0.1:{port}\r\n"), "Host"),
-        (format!("Host: 127.0.0.1:{port}\r\nhost: api.example.org:80\r\n"), "Host"),
+        (
+            format!("Host: 127.0.0.1:{port}\r\nhost: api.example.org:80\r\n"),
+            "Host",
+        ),
         (format!("X-A: 1\r\n Host: 127.0.0.1:{port}\r\n"), "folded"),
         (format!("Host: 127.0.0.1:{port}\r\nX-A 1\r\n"), "colon"),
         (format!("Host : 127.0.0.1:{port}\r\n"), "colon"),
@@ -434,7 +533,12 @@ fn test_WB_VIEW_157_a_request_not_in_absolute_form_with_a_port_and_a_path_is_ref
         format!("GET http://127.0.0.1:{port}/\x7f HTTP/1.1"),
     ] {
         let back = running.asked(format!("{line}\r\n{host}").as_bytes());
-        assert!(back.starts_with("HTTP/1.1 403 Forbidden\r\n") && back.contains("\r\n\r\nwb: "), "{:?}: {}", line, back);
+        assert!(
+            back.starts_with("HTTP/1.1 403 Forbidden\r\n") && back.contains("\r\n\r\nwb: "),
+            "{:?}: {}",
+            line,
+            back
+        );
     }
 
     assert_eq!(server.count(), 0);
@@ -456,9 +560,22 @@ struct Session {
 
 impl Session {
     fn new(body: &str) -> Session {
-        let session = Session { log: folder_named("log"), view: folder_named("view"), checkout: folder_named("checkout"), out: folder_named("out"), home: folder_named("home") };
+        let session = Session {
+            log: folder_named("log"),
+            view: folder_named("view"),
+            checkout: folder_named("checkout"),
+            out: folder_named("out"),
+            home: folder_named("home"),
+        };
         let path = session.log.path.join("session.sh");
-        fs::write(&path, format!("#!/bin/bash\n{}", body.replace("{log}", session.log.path.to_str().unwrap()))).unwrap();
+        fs::write(
+            &path,
+            format!(
+                "#!/bin/bash\n{}",
+                body.replace("{log}", session.log.path.to_str().unwrap())
+            ),
+        )
+        .unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         session
     }
@@ -468,7 +585,10 @@ impl Session {
         let endpoints: Vec<Endpoint> = reach.iter().map(|text| entry(text)).collect();
         let folder = self.out.path.join("net");
         let proxy = Proxy::start(&folder, &endpoints, Some(&self.log.path.join("refused"))).unwrap();
-        let net = Net { folder: folder.clone(), exe: PathBuf::from(env!("CARGO_BIN_EXE_wb")) };
+        let net = Net {
+            folder: folder.clone(),
+            exe: PathBuf::from(env!("CARGO_BIN_EXE_wb")),
+        };
         let words = [self.log.path.join("session.sh").to_str().unwrap().to_string()];
         let plan = watchbill::view::Plan {
             view: &self.view.path,
@@ -479,7 +599,17 @@ impl Session {
             new_session: true,
             words: &words,
         };
-        let status = watchbill::view::run_reaching(Path::new(watchbill::view::BWRAP), &plan, watchbill::view::Layout::Listed, Some(&self.out.path), Some(&net), None, "wb start build", &mut std::io::sink()).unwrap();
+        let status = watchbill::view::run_reaching(
+            Path::new(watchbill::view::BWRAP),
+            &plan,
+            watchbill::view::Layout::Listed,
+            Some(&self.out.path),
+            Some(&net),
+            None,
+            "wb start build",
+            &mut std::io::sink(),
+        )
+        .unwrap();
         let refused = proxy.stop();
         (status.code().unwrap_or(-1), refused)
     }
@@ -515,14 +645,28 @@ fn test_WB_VIEW_158_a_session_reaches_a_plain_endpoint_through_the_proxy_and_no_
     assert_eq!(session.left("direct"), "no\n");
     assert_eq!(session.left("status"), "HTTP/1.1 200 OK\n");
     assert_eq!(session.left("body"), "hello model\n");
-    assert_eq!(server.got(), [format!("GET /api/tags HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")]);
+    assert_eq!(
+        server.got(),
+        [format!("GET /api/tags HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")]
+    );
     assert_eq!(refused, 0);
     let env = session.left("env");
     for name in ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"] {
-        assert!(env.lines().any(|line| line == format!("{}=http://127.0.0.1:3128", name)), "{}: {}", name, env);
+        assert!(
+            env.lines()
+                .any(|line| line == format!("{}=http://127.0.0.1:3128", name)),
+            "{}: {}",
+            name,
+            env
+        );
     }
     for name in ["NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"] {
-        assert!(!env.lines().any(|line| line.starts_with(&format!("{}=", name))), "{}: {}", name, env);
+        assert!(
+            !env.lines().any(|line| line.starts_with(&format!("{}=", name))),
+            "{}: {}",
+            name,
+            env
+        );
     }
 }
 
@@ -533,16 +677,34 @@ fn test_WB_VIEW_160_the_readme_says_a_plain_endpoint_and_goose_local_has_its_rea
     let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
     let start = readme.find("## The view").unwrap();
     let view = &readme[start..start + readme[start..].find("### Seeing a view first").unwrap()];
-    for words in ["`http://<host>:<port>`", "not encrypted", "`localhost`, `127.0.0.1` or `[::1]`", "`https://`"] {
+    for words in [
+        "`http://<host>:<port>`",
+        "not encrypted",
+        "`localhost`, `127.0.0.1` or `[::1]`",
+        "`https://`",
+    ] {
         assert!(view.contains(words), "the view's section does not say {:?}", words);
     }
-    let start = readme.find("  goose-local:").expect("the README has no runner goose-local");
+    let start = readme
+        .find("  goose-local:")
+        .expect("the README has no runner goose-local");
     let runner = &readme[start..start + readme[start..].find("```").unwrap()];
     assert!(runner.contains("    reach: [http://localhost:11434]\n"), "{}", runner);
     // The runner's lines are read by the one loader as they are written.
     let folder = folder_named("org");
     let path = folder.path.join("organisation.yml");
-    fs::write(&path, format!("levels: [public, internal, confidential]\nrunners:\n{}", runner)).unwrap();
+    fs::write(
+        &path,
+        format!("levels: [public, internal, confidential]\nrunners:\n{}", runner),
+    )
+    .unwrap();
     let found = watchbill::confidentiality::read(&path).unwrap();
-    assert_eq!(found.runners[0].reach.iter().map(ToString::to_string).collect::<Vec<_>>(), ["http://localhost:11434"]);
+    assert_eq!(
+        found.runners[0]
+            .reach
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["http://localhost:11434"]
+    );
 }

@@ -30,14 +30,24 @@ fn set_up() -> Folder {
 }
 
 fn git_text(folder: &Path, args: &[&str]) -> String {
-    let run = Command::new("git").arg("-C").arg(folder).args(args).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
+    let run = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        .env_clear()
+        .envs(env())
+        .stderr(Stdio::null())
+        .output()
+        .expect("git could not be started");
     text(&run.stdout).trim().to_string()
 }
 
 /// The message of a commit, as `wb` reads it: what follows the headers.
 fn message_of(folder: &Path, commit: &str) -> String {
     let raw = git_text(folder, &["cat-file", "commit", commit]);
-    raw.split_once("\n\n").map(|(_, message)| message.to_string()).unwrap_or_default()
+    raw.split_once("\n\n")
+        .map(|(_, message)| message.to_string())
+        .unwrap_or_default()
 }
 
 /// What a session of the test is: the stamp's commit, the commit it was made from, and the commits taken back.
@@ -50,13 +60,30 @@ struct Session {
 /// A stamp of `role`, round 1, on the job's ref of `issue`, made from `HEAD`.
 fn stamp(folder: &Path, issue: &str, role: &str) -> (String, String) {
     let base = git_text(folder, &["rev-parse", "HEAD"]);
-    stamps_on_ref(folder, issue, &[&format!("[stamp] {} round 1\ntime: 2026-11-24T10:00:00Z\n", role)]);
-    (git_text(folder, &["rev-parse", &format!("refs/watchbill/{}", issue)]), base)
+    stamps_on_ref(
+        folder,
+        issue,
+        &[&format!("[stamp] {} round 1\ntime: 2026-11-24T10:00:00Z\n", role)],
+    );
+    (
+        git_text(folder, &["rev-parse", &format!("refs/watchbill/{}", issue)]),
+        base,
+    )
 }
 
 /// A note on `object` that names `stamp`, as `wb` writes one.
 fn note(folder: &Path, object: &str, stamp: &str, role: &str) {
-    git(folder, &["notes", &format!("--ref={}", NOTES), "add", "-m", &format!("stamp: {}\nrole: {}", stamp, role), object]);
+    git(
+        folder,
+        &[
+            "notes",
+            &format!("--ref={}", NOTES),
+            "add",
+            "-m",
+            &format!("stamp: {}\nrole: {}", stamp, role),
+            object,
+        ],
+    );
 }
 
 /// Commits on a branch of the issue, one for each subject, as a take-back leaves them, and a note on each that names
@@ -66,7 +93,10 @@ fn commits_with_notes(folder: &Path, issue: &str, stamp: &str, role: &str, subje
     git(folder, &["checkout", "-q", "-b", &format!("issue-{}-work", issue)]);
     let mut commits = Vec::new();
     for subject in subjects {
-        git(folder, &["commit", "-q", "--allow-empty", "--allow-empty-message", "-m", subject]);
+        git(
+            folder,
+            &["commit", "-q", "--allow-empty", "--allow-empty-message", "-m", subject],
+        );
         let commit = git_text(folder, &["rev-parse", "HEAD"]);
         note(folder, &commit, stamp, role);
         commits.push(commit);
@@ -79,7 +109,13 @@ fn commits_with_notes(folder: &Path, issue: &str, stamp: &str, role: &str, subje
 fn with_two_commits() -> (Folder, Session) {
     let folder = set_up();
     let (stamp, base) = stamp(&folder.path, "12", "tester");
-    let commits = commits_with_notes(&folder.path, "12", &stamp, "tester", &["Write the first test", "Write the second test"]);
+    let commits = commits_with_notes(
+        &folder.path,
+        "12",
+        &stamp,
+        "tester",
+        &["Write the first test", "Write the second test"],
+    );
     (folder, Session { stamp, base, commits })
 }
 
@@ -111,7 +147,9 @@ fn status_in(folder: &Path, state: &Path, hash: &str) -> (String, String, Option
 
 /// A folder of the lines of one start, as `wb start` leaves it, below `state`: the stamp's text and the outcome given.
 fn lines_of_start(state: &Path, stamp_text: &str, role: &str, issue: &str, outcome: &str) {
-    let lines = state.join("watchbill/sessions").join(format!("2026-11-24T100000Z-{}-{}", role, issue));
+    let lines = state
+        .join("watchbill/sessions")
+        .join(format!("2026-11-24T100000Z-{}-{}", role, issue));
     fs::create_dir_all(&lines).unwrap();
     fs::write(lines.join("stamp"), stamp_text).unwrap();
     fs::write(lines.join("outcome"), outcome).unwrap();
@@ -134,8 +172,14 @@ fn test_WB_STATUS_46_a_session_with_two_commits_prints_the_stamp_the_base_and_bo
     // The base on a line of its own, where a person or a script takes it.
     assert!(lines.contains(&format!("Base: {}", session.base).as_str()), "{}", out);
     // Both commits, the older first, and the last of them.
-    let first = lines.iter().position(|line| *line == format!("  {}  Write the first test", session.commits[0])).unwrap_or_else(|| panic!("{}", out));
-    let second = lines.iter().position(|line| *line == format!("  {}  Write the second test", session.commits[1])).unwrap_or_else(|| panic!("{}", out));
+    let first = lines
+        .iter()
+        .position(|line| *line == format!("  {}  Write the first test", session.commits[0]))
+        .unwrap_or_else(|| panic!("{}", out));
+    let second = lines
+        .iter()
+        .position(|line| *line == format!("  {}  Write the second test", session.commits[1]))
+        .unwrap_or_else(|| panic!("{}", out));
     assert_eq!(first + 1, second, "{}", out);
     assert!(lines.contains(&last(&session.commits[1]).as_str()), "{}", out);
     // Where the commits come from is said: a note is not signed.
@@ -148,16 +192,40 @@ fn test_WB_STATUS_46_a_commit_with_an_empty_subject_does_not_lose_the_place_or_c
     // either, and a reader that counts lines would take the next commit's header for a subject and end with 1.
     let folder = set_up();
     let (stamp, _) = stamp(&folder.path, "12", "tester");
-    let commits = commits_with_notes(&folder.path, "12", &stamp, "tester", &["", "Write the first test", "", "Write the second test", ""]);
+    let commits = commits_with_notes(
+        &folder.path,
+        "12",
+        &stamp,
+        "tester",
+        &["", "Write the first test", "", "Write the second test", ""],
+    );
     let (out, err, status) = status(&folder.path, &["--session", &stamp]);
     assert_eq!(status, Some(0), "{}", err);
     let lines: Vec<&str> = out.lines().collect();
-    let at = lines.iter().position(|line| *line == format!("  {}", commits[0])).unwrap_or_else(|| panic!("{}", out));
-    assert_eq!(lines[at + 1], format!("  {}  Write the first test", commits[1]), "{}", out);
+    let at = lines
+        .iter()
+        .position(|line| *line == format!("  {}", commits[0]))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert_eq!(
+        lines[at + 1],
+        format!("  {}  Write the first test", commits[1]),
+        "{}",
+        out
+    );
     assert_eq!(lines[at + 2], format!("  {}", commits[2]), "{}", out);
-    assert_eq!(lines[at + 3], format!("  {}  Write the second test", commits[3]), "{}", out);
+    assert_eq!(
+        lines[at + 3],
+        format!("  {}  Write the second test", commits[3]),
+        "{}",
+        out
+    );
     assert_eq!(lines[at + 4], format!("  {}", commits[4]), "{}", out);
-    assert!(out.lines().any(|line| line.starts_with(&format!("Last: {}", commits[4]))), "{}", out);
+    assert!(
+        out.lines()
+            .any(|line| line.starts_with(&format!("Last: {}", commits[4]))),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -176,7 +244,11 @@ fn test_WB_STATUS_46_a_prefix_of_12_digits_and_the_form_with_an_equals_sign_name
 fn test_WB_STATUS_46_a_commit_is_listed_only_where_a_note_names_this_stamp() {
     let (folder, session) = with_two_commits();
     // A second session of the same job, and a commit that its note names.
-    stamps_on_ref(&folder.path, "12", &["[stamp] build round 1\ntime: 2026-11-24T11:00:00Z\n"]);
+    stamps_on_ref(
+        &folder.path,
+        "12",
+        &["[stamp] build round 1\ntime: 2026-11-24T11:00:00Z\n"],
+    );
     let other = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
     let theirs = commits_with_notes(&folder.path, "12-b", &other, "build", &["Write the code"]);
     // A commit with no note at all.
@@ -185,7 +257,11 @@ fn test_WB_STATUS_46_a_commit_is_listed_only_where_a_note_names_this_stamp() {
     git(&folder.path, &["checkout", "-q", "-"]);
     let (out, err, status) = status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(0), "{}", err);
-    assert!(!out.contains(&theirs[0]) && !out.contains("Write the code") && !out.contains("Nobody's"), "{}", out);
+    assert!(
+        !out.contains(&theirs[0]) && !out.contains("Write the code") && !out.contains("Nobody's"),
+        "{}",
+        out
+    );
     let (out, _, _) = self::status(&folder.path, &["--session", &other]);
     assert!(out.contains(&last(&theirs[0])), "{}", out);
     assert!(!out.contains("Write the first test"), "{}", out);
@@ -199,7 +275,11 @@ fn test_WB_STATUS_46_an_object_that_a_note_names_and_that_is_no_commit_of_this_r
     note(&folder.path, &blob, &session.stamp, "tester");
     let (out, err, status) = status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(0), "{}", err);
-    assert!(out.contains("1 object named by a note is not a commit of this repository, and is left out"), "{}", out);
+    assert!(
+        out.contains("1 object named by a note is not a commit of this repository, and is left out"),
+        "{}",
+        out
+    );
     // The commits are as they were, and the blob is not one of them.
     assert!(!out.contains(&blob), "{}", out);
     assert!(out.contains(&last(&session.commits[1])), "{}", out);
@@ -211,7 +291,11 @@ fn test_WB_STATUS_46_a_session_that_a_revert_marker_took_back_says_so() {
     stamps_on_ref(&folder.path, "12", &["[revert] tester round 1\n"]);
     let (out, err, status) = status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(0), "{}", err);
-    assert!(out.lines().any(|line| line == "Taken back: by a [revert] marker"), "{}", out);
+    assert!(
+        out.lines().any(|line| line == "Taken back: by a [revert] marker"),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -224,11 +308,24 @@ fn test_WB_STATUS_46_a_listed_commit_that_does_not_descend_from_the_base_has_a_l
     let (out, err, status) = status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(0), "{}", err);
     let lines: Vec<&str> = out.lines().collect();
-    assert!(lines.contains(&format!("  {}  Not the session's", orphan).as_str()), "{}", out);
-    assert!(lines.contains(&format!("Not from Base: {}, a commit that does not descend from Base", orphan).as_str()), "{}", out);
+    assert!(
+        lines.contains(&format!("  {}  Not the session's", orphan).as_str()),
+        "{}",
+        out
+    );
+    assert!(
+        lines.contains(&format!("Not from Base: {}, a commit that does not descend from Base", orphan).as_str()),
+        "{}",
+        out
+    );
     // The commits that do descend from it have no such line, and nothing is decided: the status is 0 and `Last:` is the
     // newest listed.
-    assert_eq!(lines.iter().filter(|line| line.starts_with("Not from Base:")).count(), 1, "{}", out);
+    assert_eq!(
+        lines.iter().filter(|line| line.starts_with("Not from Base:")).count(),
+        1,
+        "{}",
+        out
+    );
     // And with only the commits of the session there is none.
     let (clean, _, _) = self::status(&folder.path, &["--session", &session.stamp[..12]]);
     assert_eq!(clean, out);
@@ -247,8 +344,15 @@ fn test_WB_STATUS_47_where_no_note_names_the_stamp_the_line_says_notes_are_not_s
     let (stamp, _) = stamp(&folder.path, "12", "tester");
     let (out, err, status) = status(&folder.path, &["--session", &stamp]);
     assert_eq!(status, Some(0), "{}", err);
-    let line = out.lines().find(|line| line.starts_with("Commits: none")).unwrap_or_else(|| panic!("{}", out));
-    assert!(line.contains("notes are not signed: a note removed or never fetched is not seen"), "{}", line);
+    let line = out
+        .lines()
+        .find(|line| line.starts_with("Commits: none"))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert!(
+        line.contains("notes are not signed: a note removed or never fetched is not seen"),
+        "{}",
+        line
+    );
 }
 
 // ---- WB-STATUS-47: a session with no commits ----
@@ -271,26 +375,54 @@ fn test_WB_STATUS_48_a_session_that_did_not_run_on_this_machine_is_not_known_to_
     let (folder, session) = with_two_commits();
     let (out, err, status) = status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(0), "{}", err);
-    assert!(out.lines().any(|line| line == "Ended: not known on this machine"), "{}", out);
+    assert!(
+        out.lines().any(|line| line == "Ended: not known on this machine"),
+        "{}",
+        out
+    );
     // Lines of a start of another stamp say nothing of this one.
     let state = folder_named("state");
-    lines_of_start(&state.path, "[stamp] tester round 1\ntime: 2000-01-01T00:00:00Z\n", "tester", "12", "outcome: ended\nstatus: 3\nseconds: 9\n");
+    lines_of_start(
+        &state.path,
+        "[stamp] tester round 1\ntime: 2000-01-01T00:00:00Z\n",
+        "tester",
+        "12",
+        "outcome: ended\nstatus: 3\nseconds: 9\n",
+    );
     let (out, _, status) = status_in(&folder.path, &state.path, &session.stamp);
     assert_eq!(status, Some(0));
-    assert!(out.lines().any(|line| line == "Ended: not known on this machine"), "{}", out);
+    assert!(
+        out.lines().any(|line| line == "Ended: not known on this machine"),
+        "{}",
+        out
+    );
 }
 
 #[test]
 fn test_WB_STATUS_48_a_session_that_ran_here_says_how_it_ended_from_the_lines_of_its_start() {
     let (folder, session) = with_two_commits();
     let state = folder_named("state");
-    lines_of_start(&state.path, &message_of(&folder.path, &session.stamp), "tester", "12", "outcome: ended\nstatus: 0\nseconds: 5\n");
+    lines_of_start(
+        &state.path,
+        &message_of(&folder.path, &session.stamp),
+        "tester",
+        "12",
+        "outcome: ended\nstatus: 0\nseconds: 5\n",
+    );
     let (out, err, status) = status_in(&folder.path, &state.path, &session.stamp);
     assert_eq!(status, Some(0), "{}", err);
     assert!(!out.contains("not known on this machine"), "{}", out);
-    let at = out.lines().position(|line| line.starts_with("Ended")).unwrap_or_else(|| panic!("{}", out));
+    let at = out
+        .lines()
+        .position(|line| line.starts_with("Ended"))
+        .unwrap_or_else(|| panic!("{}", out));
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(&lines[at + 1..at + 4], ["  outcome: ended", "  status: 0", "  seconds: 5"], "{}", out);
+    assert_eq!(
+        &lines[at + 1..at + 4],
+        ["  outcome: ended", "  status: 0", "  seconds: 5"],
+        "{}",
+        out
+    );
     assert!(lines[at].contains("diagnostics"), "{}", out);
     // The lines decide nothing: what the commits and the base are does not change with them.
     assert!(out.lines().any(|line| line == last(&session.commits[1])), "{}", out);
@@ -300,17 +432,34 @@ fn test_WB_STATUS_48_a_session_that_ran_here_says_how_it_ended_from_the_lines_of
 fn test_WB_STATUS_48_the_lines_of_a_start_whose_wb_was_cut_off_say_so() {
     let (folder, session) = with_two_commits();
     let state = folder_named("state");
-    lines_of_start(&state.path, &message_of(&folder.path, &session.stamp), "tester", "12", "outcome: running\npid: 4194304\n");
+    lines_of_start(
+        &state.path,
+        &message_of(&folder.path, &session.stamp),
+        "tester",
+        "12",
+        "outcome: running\npid: 4194304\n",
+    );
     let (out, err, status) = status_in(&folder.path, &state.path, &session.stamp);
     assert_eq!(status, Some(0), "{}", err);
-    assert!(out.lines().any(|line| line.starts_with("Ended: not known") && line.contains("cut off")), "{}", out);
+    assert!(
+        out.lines()
+            .any(|line| line.starts_with("Ended: not known") && line.contains("cut off")),
+        "{}",
+        out
+    );
 }
 
 #[test]
 fn test_WB_STATUS_48_the_lines_are_printed_with_their_control_characters_escaped() {
     let (folder, session) = with_two_commits();
     let state = folder_named("state");
-    lines_of_start(&state.path, &message_of(&folder.path, &session.stamp), "tester", "12", "outcome: refused\nmessage: a \u{1b}[31mred\u{1b}[0m word\n");
+    lines_of_start(
+        &state.path,
+        &message_of(&folder.path, &session.stamp),
+        "tester",
+        "12",
+        "outcome: refused\nmessage: a \u{1b}[31mred\u{1b}[0m word\n",
+    );
     let (out, _, status) = status_in(&folder.path, &state.path, &session.stamp);
     assert_eq!(status, Some(0));
     assert!(!out.contains('\u{1b}'), "{:?}", out);
@@ -322,11 +471,22 @@ fn test_WB_STATUS_48_the_lines_are_printed_with_their_control_characters_escaped
 #[test]
 fn test_WB_STATUS_49_a_prefix_of_fewer_than_12_digits_ends_with_2_and_prints_nothing() {
     let (folder, session) = with_two_commits();
-    for given in [&session.stamp[..11], &session.stamp[..4], "", "zzzzzzzzzzzz", "12abcdefghij"] {
+    for given in [
+        &session.stamp[..11],
+        &session.stamp[..4],
+        "",
+        "zzzzzzzzzzzz",
+        "12abcdefghij",
+    ] {
         let (out, err, status) = self::status(&folder.path, &["--session", given]);
         assert_eq!(status, Some(2), "{:?}: {}", given, err);
         assert_eq!(out, "", "{:?}", given);
-        assert!(err.contains("'--session' needs the hash of a stamp, 12 to 64 hex digits"), "{:?}: {}", given, err);
+        assert!(
+            err.contains("'--session' needs the hash of a stamp, 12 to 64 hex digits"),
+            "{:?}: {}",
+            given,
+            err
+        );
     }
 }
 
@@ -336,9 +496,18 @@ fn test_WB_STATUS_49_session_with_no_value_beside_an_issue_or_a_stage_or_twice_i
     let hash = session.stamp.as_str();
     let cases: Vec<(Vec<&str>, &str)> = vec![
         (vec!["--session"], "'--session' needs a hash"),
-        (vec!["12", "--session", hash], "'--session' takes no issue and no --stage"),
-        (vec!["--session", hash, "12"], "'--session' takes no issue and no --stage"),
-        (vec!["--session", hash, "--stage", "built"], "'--session' takes no issue and no --stage"),
+        (
+            vec!["12", "--session", hash],
+            "'--session' takes no issue and no --stage",
+        ),
+        (
+            vec!["--session", hash, "12"],
+            "'--session' takes no issue and no --stage",
+        ),
+        (
+            vec!["--session", hash, "--stage", "built"],
+            "'--session' takes no issue and no --stage",
+        ),
         (vec!["--session", hash, "--session", hash], "'--session' is given once"),
     ];
     for (args, said) in cases {
@@ -370,7 +539,11 @@ fn test_WB_STATUS_50_a_hash_longer_than_the_hash_of_an_object_names_nothing() {
     // name starts with them: it ends with 1, and prints nothing.
     let (folder, session) = with_two_commits();
     assert_eq!(session.stamp.len(), 40, "the test is of a SHA-1 repository");
-    for longer in [format!("{}0000", session.stamp), format!("{}{}", session.stamp, "0".repeat(24)), format!("{}{}", session.stamp, "f")] {
+    for longer in [
+        format!("{}0000", session.stamp),
+        format!("{}{}", session.stamp, "0".repeat(24)),
+        format!("{}{}", session.stamp, "f"),
+    ] {
         let (out, err, status) = self::status(&folder.path, &["--session", &longer]);
         assert_eq!(status, Some(1), "{}: {}", longer, err);
         assert_eq!(out, "", "{}", longer);
@@ -384,13 +557,23 @@ fn test_WB_STATUS_50_a_prefix_that_starts_two_objects_ends_with_1_and_says_it_is
     // A second object that starts as the stamp does: a file of the object store under the same first digits. Git lists
     // an object by its name when it is asked what a prefix may mean.
     let (dir, rest) = session.stamp.split_at(2);
-    let objects = PathBuf::from(git_text(&folder.path, &["rev-parse", "--absolute-git-dir"])).join("objects").join(dir);
+    let objects = PathBuf::from(git_text(&folder.path, &["rev-parse", "--absolute-git-dir"]))
+        .join("objects")
+        .join(dir);
     fs::create_dir_all(&objects).unwrap();
-    fs::write(objects.join(format!("{}{}", &rest[..10], "0".repeat(rest.len() - 10))), b"").unwrap();
+    fs::write(
+        objects.join(format!("{}{}", &rest[..10], "0".repeat(rest.len() - 10))),
+        b"",
+    )
+    .unwrap();
     let (out, err, status) = self::status(&folder.path, &["--session", &session.stamp[..12]]);
     assert_eq!(status, Some(1), "{}", err);
     assert_eq!(out, "");
-    assert!(err.contains(&format!("{} is not unique", &session.stamp[..12])), "{}", err);
+    assert!(
+        err.contains(&format!("{} is not unique", &session.stamp[..12])),
+        "{}",
+        err
+    );
     assert!(err.contains(&session.stamp), "{}", err);
     // The whole hash is not ambiguous.
     let (_, err, status) = self::status(&folder.path, &["--session", &session.stamp]);
@@ -404,7 +587,15 @@ fn test_WB_STATUS_50_what_is_not_a_stamp_that_counts_is_named_for_what_it_is_and
     stamps_on_ref(&folder.path, "12", &["[revert] tester round 1\n"]);
     let marker = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
     let tree = git_text(&folder.path, &["rev-parse", &format!("{}^{{tree}}", session.stamp)]);
-    for (hash, what) in [(&session.base, "is not on a job's ref (its message names no issue)"), (&session.commits[0], "is not on a job's ref (its message names no issue)"), (&marker, "is a marker"), (&tree, "is a tree, not a commit")] {
+    for (hash, what) in [
+        (&session.base, "is not on a job's ref (its message names no issue)"),
+        (
+            &session.commits[0],
+            "is not on a job's ref (its message names no issue)",
+        ),
+        (&marker, "is a marker"),
+        (&tree, "is a tree, not a commit"),
+    ] {
         let (out, err, status) = self::status(&folder.path, &["--session", hash]);
         assert_eq!(status, Some(1), "{}: {}", hash, err);
         assert_eq!(out, "", "{}", hash);
@@ -416,7 +607,11 @@ fn test_WB_STATUS_50_what_is_not_a_stamp_that_counts_is_named_for_what_it_is_and
 fn test_WB_STATUS_50_a_stamp_that_does_not_count_is_refused_with_why_and_a_note_makes_it_count_for_nothing() {
     let folder = set_up();
     // Unsigned: it counts for nothing, so nothing of it is printed, whatever notes name it.
-    unsigned_stamps_on_ref(&folder.path, "12", &["[stamp] tester round 1\ntime: 2026-11-24T10:00:00Z\n"]);
+    unsigned_stamps_on_ref(
+        &folder.path,
+        "12",
+        &["[stamp] tester round 1\ntime: 2026-11-24T10:00:00Z\n"],
+    );
     let stamp = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
     let commits = commits_with_notes(&folder.path, "12", &stamp, "tester", &["Write the first test"]);
     let (out, err, status) = self::status(&folder.path, &["--session", &stamp]);
@@ -430,7 +625,11 @@ fn test_WB_STATUS_50_a_stamp_that_does_not_count_is_refused_with_why_and_a_note_
 fn test_WB_STATUS_50_a_ref_that_is_not_as_wb_writes_it_shows_no_session() {
     let (folder, session) = with_two_commits();
     // A commit that nobody signed after the stamp: the ref is not as `wb` writes it, and nothing on it counts.
-    unsigned_stamps_on_ref(&folder.path, "12", &["[stamp] build round 1\ntime: 2026-11-24T11:00:00Z\n"]);
+    unsigned_stamps_on_ref(
+        &folder.path,
+        "12",
+        &["[stamp] build round 1\ntime: 2026-11-24T11:00:00Z\n"],
+    );
     let (out, err, status) = self::status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(1), "{}", err);
     assert_eq!(out, "");
@@ -446,7 +645,11 @@ fn test_WB_STATUS_50_a_hash_that_only_a_note_calls_a_stamp_shows_no_session() {
     let (out, err, status) = self::status(&folder.path, &["--session", &head]);
     assert_eq!(status, Some(1), "{}", err);
     assert_eq!(out, "");
-    assert!(err.contains("is not on a job's ref (its message names no issue)"), "{}", err);
+    assert!(
+        err.contains("is not on a job's ref (its message names no issue)"),
+        "{}",
+        err
+    );
 }
 
 // ---- WB-STATUS-51: it writes nothing and asks nothing of the network ----
@@ -473,16 +676,36 @@ fn tree(folder: &Path) -> Vec<(String, u64)> {
 fn test_WB_STATUS_51_it_writes_nothing() {
     let (folder, session) = with_two_commits();
     let state = folder_named("state");
-    lines_of_start(&state.path, &message_of(&folder.path, &session.stamp), "tester", "12", "outcome: ended\nstatus: 0\nseconds: 5\n");
+    lines_of_start(
+        &state.path,
+        &message_of(&folder.path, &session.stamp),
+        "tester",
+        "12",
+        "outcome: ended\nstatus: 0\nseconds: 5\n",
+    );
     // The whole of the repository, its refs and objects too, and the state folder.
-    let before = (tree(&folder.path), tree(&state.path), git_text(&folder.path, &["for-each-ref"]), git_text(&folder.path, &["reflog"]));
-    for (hash, wanted) in [(&session.stamp[..12], Some(0)), (&session.stamp[..], Some(0)), ("000000000000", Some(1))] {
+    let before = (
+        tree(&folder.path),
+        tree(&state.path),
+        git_text(&folder.path, &["for-each-ref"]),
+        git_text(&folder.path, &["reflog"]),
+    );
+    for (hash, wanted) in [
+        (&session.stamp[..12], Some(0)),
+        (&session.stamp[..], Some(0)),
+        ("000000000000", Some(1)),
+    ] {
         let (_, err, status) = status_in(&folder.path, &state.path, hash);
         assert_eq!(status, wanted, "{}: {}", hash, err);
     }
     let (_, _, status) = self::status(&folder.path, &["--session", "abc"]);
     assert_eq!(status, Some(2));
-    let after = (tree(&folder.path), tree(&state.path), git_text(&folder.path, &["for-each-ref"]), git_text(&folder.path, &["reflog"]));
+    let after = (
+        tree(&folder.path),
+        tree(&state.path),
+        git_text(&folder.path, &["for-each-ref"]),
+        git_text(&folder.path, &["reflog"]),
+    );
     assert!(before == after, "a file, a ref or a reflog entry was written");
 }
 
@@ -499,16 +722,35 @@ fn test_WB_STATUS_51_it_asks_nothing_of_the_network_and_gives_the_same_output_wi
     fs::write(&program, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", mark.display())).unwrap();
     fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     git(&folder.path, &["remote", "add", "origin", bare.to_str().unwrap()]);
-    git(&folder.path, &["config", "remote.origin.uploadpack", program.to_str().unwrap()]);
-    git(&folder.path, &["config", "remote.origin.receivepack", program.to_str().unwrap()]);
+    git(
+        &folder.path,
+        &["config", "remote.origin.uploadpack", program.to_str().unwrap()],
+    );
+    git(
+        &folder.path,
+        &["config", "remote.origin.receivepack", program.to_str().unwrap()],
+    );
     let (with, err, status) = self::status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(0), "{}", err);
     assert_eq!(without, with);
     assert!(!mark.exists(), "origin was asked something");
     // And the code names no way to the network.
     let source = fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/session_status.rs")).unwrap();
-    let code: String = source.lines().take_while(|line| !line.starts_with("#[cfg(test)]")).collect::<Vec<_>>().join("\n");
-    for word in ["TcpStream", "UdpSocket", "curl", "fetch\"", "ls-remote", "\"push\"", "\"pull\"", "ssh\""] {
+    let code: String = source
+        .lines()
+        .take_while(|line| !line.starts_with("#[cfg(test)]"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for word in [
+        "TcpStream",
+        "UdpSocket",
+        "curl",
+        "fetch\"",
+        "ls-remote",
+        "\"push\"",
+        "\"pull\"",
+        "ssh\"",
+    ] {
         assert!(!code.contains(word), "src/session_status.rs names {}", word);
     }
 }
@@ -517,7 +759,17 @@ fn test_WB_STATUS_51_it_asks_nothing_of_the_network_and_gives_the_same_output_wi
 fn test_WB_STATUS_51_the_git_it_runs_reads_no_replace_ref_and_no_lazy_fetch() {
     // Every git of the module goes through the helpers that turn replace refs, grafts and the lazy fetch off.
     let source = fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/session_status.rs")).unwrap();
-    let code: String = source.lines().take_while(|line| !line.starts_with("#[cfg(test)]")).collect::<Vec<_>>().join("\n");
-    assert!(!code.contains("Command::new"), "src/session_status.rs runs a process itself, not through signers::git");
-    assert!(code.contains("signers::git"), "src/session_status.rs reads git through signers::git");
+    let code: String = source
+        .lines()
+        .take_while(|line| !line.starts_with("#[cfg(test)]"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !code.contains("Command::new"),
+        "src/session_status.rs runs a process itself, not through signers::git"
+    );
+    assert!(
+        code.contains("signers::git"),
+        "src/session_status.rs reads git through signers::git"
+    );
 }

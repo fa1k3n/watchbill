@@ -30,8 +30,18 @@ const RECORD: &str = ".watchbill/issues/54.finished";
 const SIGNERS: &str = ".watchbill/signers";
 
 /// The options `wb prompt` of a role needs beside the issue.
-const REST: [&str; 10] =
-    ["--branch", "issue-54-work", "--issue_address", "tracker 54", "--change", "34", "--round", "1", "--change_address", "server 34"];
+const REST: [&str; 10] = [
+    "--branch",
+    "issue-54-work",
+    "--issue_address",
+    "tracker 54",
+    "--change",
+    "34",
+    "--round",
+    "1",
+    "--change_address",
+    "server 34",
+];
 
 const ORG: &str = "levels: [public, internal, confidential]
 runners:
@@ -51,8 +61,19 @@ struct Bench {
 
 /// The environment of a test: that of `common::env`, with the home, git's config and the ssh agent of the test's own.
 fn env_in(home: &Path) -> Vec<(String, String)> {
-    let own = ["HOME", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "SSH_AGENT_PID", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GNUPGHOME"];
-    let mut vars: Vec<(String, String)> = env().into_iter().filter(|(name, _)| !own.contains(&name.as_str())).collect();
+    let own = [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "SSH_AUTH_SOCK",
+        "SSH_AGENT_PID",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_NOSYSTEM",
+        "GNUPGHOME",
+    ];
+    let mut vars: Vec<(String, String)> = env()
+        .into_iter()
+        .filter(|(name, _)| !own.contains(&name.as_str()))
+        .collect();
     let at = |below: &str| home.join(below).display().to_string();
     vars.push(("HOME".to_string(), home.display().to_string()));
     vars.push(("XDG_CONFIG_HOME".to_string(), at(".config")));
@@ -64,7 +85,14 @@ fn env_in(home: &Path) -> Vec<(String, String)> {
 
 impl Bench {
     fn run(&self, program: &str, args: &[&str], dir: &Path) -> Output {
-        Command::new(program).args(args).current_dir(dir).env_clear().envs(env_in(&self.home.path)).stdin(Stdio::null()).output().expect("a program could not be started")
+        Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .stdin(Stdio::null())
+            .output()
+            .expect("a program could not be started")
     }
 
     /// `wb` as the program, in the repository.
@@ -90,7 +118,21 @@ impl Bench {
         fs::create_dir_all(&folder).unwrap();
         let path = folder.join(name);
         if !path.exists() {
-            let run = self.run("ssh-keygen", &["-q", "-t", "ed25519", "-N", "", "-C", name, "-f", path.to_str().unwrap()], &self.home.path);
+            let run = self.run(
+                "ssh-keygen",
+                &[
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    name,
+                    "-f",
+                    path.to_str().unwrap(),
+                ],
+                &self.home.path,
+            );
             assert!(run.status.success(), "ssh-keygen: {}", text(&run.stderr));
         }
         path
@@ -129,7 +171,10 @@ impl Bench {
 
     /// The refs under `prefix`, one to a line.
     fn refs(&self, prefix: &str) -> Vec<String> {
-        self.git(&["for-each-ref", "--format=%(refname)", prefix]).lines().map(str::to_string).collect()
+        self.git(&["for-each-ref", "--format=%(refname)", prefix])
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
 
     fn comments(&self, lines: &[&str]) {
@@ -143,7 +188,17 @@ impl Bench {
             let tree = self.git_input(&["mktree"], b"").trim().to_string();
             // Its job and its base, as `wb` writes them (#324): no plan here, and the commit `HEAD` is at.
             let base = format!("base: {}", self.head());
-            let mut args = vec!["commit-tree", "-S", "-m", line, "-m", "issue: 54\njob: none", "-m", &base, tree.as_str()];
+            let mut args = vec![
+                "commit-tree",
+                "-S",
+                "-m",
+                line,
+                "-m",
+                "issue: 54\njob: none",
+                "-m",
+                &base,
+                tree.as_str(),
+            ];
             if !parent.is_empty() {
                 args.push("-p");
                 args.push(&parent);
@@ -184,7 +239,10 @@ impl Bench {
 
     /// The tag of the acceptance of 54 as `.accepted` is now.
     fn tag(&self) -> String {
-        format!("refs/tags/watchbill/accept/54/{}", &hash_bytes(&fs::read(self.at(ACCEPTED)).unwrap())[..12])
+        format!(
+            "refs/tags/watchbill/accept/54/{}",
+            &hash_bytes(&fs::read(self.at(ACCEPTED)).unwrap())[..12]
+        )
     }
 
     /// The message of a tag, without its signature.
@@ -279,7 +337,10 @@ fn bench(signers: Option<&dyn Fn(&Bench) -> String>) -> Bench {
     }
     let run = bench.wb(&["init", "--yes"]);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let mut file = fs::OpenOptions::new().append(true).open(config(&bench.repo.path)).unwrap();
+    let mut file = fs::OpenOptions::new()
+        .append(true)
+        .open(config(&bench.repo.path))
+        .unwrap();
     file.write_all(PATTERNS.as_bytes()).unwrap();
     bench.put("src/brake.c", "int brake(void) { return 1; }\n");
     bench.put(".git/info/exclude", ".tracker/\n");
@@ -302,7 +363,9 @@ fn bench_with(lines: &dyn Fn(&Bench) -> String) -> Bench {
 
 /// A bench whose `.watchbill/signers` lets Ada accept, and start a session (#236).
 fn ada_accepts() -> Bench {
-    bench(Some(&|bench: &Bench| bench.line("ada@example.org", "accept,start", "ada")))
+    bench(Some(&|bench: &Bench| {
+        bench.line("ada@example.org", "accept,start", "ada")
+    }))
 }
 
 /// Job 54 accepted by Ada, signed, on its branch.
@@ -315,7 +378,11 @@ fn accepted() -> Bench {
 
 /// The paths, refs and commits a refusal must leave as they were.
 fn snapshot(bench: &Bench) -> (String, String, String) {
-    (bench.git(&["for-each-ref"]), bench.git(&["status", "--porcelain", "--ignored"]), bench.git(&["log", "--all", "--format=%H"]))
+    (
+        bench.git(&["for-each-ref"]),
+        bench.git(&["status", "--porcelain", "--ignored"]),
+        bench.git(&["log", "--all", "--format=%H"]),
+    )
 }
 
 /// Checks the tag with git's own `verify-tag`, against an allowed signers file of the key of `name`.
@@ -323,7 +390,10 @@ fn git_verifies(bench: &Bench, tag: &str, name: &str) -> bool {
     let allowed = bench.home.path.join("allowed");
     fs::write(&allowed, format!("ada@example.org {}\n", bench.public(name))).unwrap();
     let setting = format!("gpg.ssh.allowedSignersFile={}", allowed.display());
-    bench.git_run(&["-c", &setting, "verify-tag", tag.strip_prefix("refs/tags/").unwrap()]).status.success()
+    bench
+        .git_run(&["-c", &setting, "verify-tag", tag.strip_prefix("refs/tags/").unwrap()])
+        .status
+        .success()
 }
 
 fn err_of(run: &Output) -> String {
@@ -345,7 +415,10 @@ fn test_WB_TASK_31_plan_accept_makes_a_signed_tag_on_the_blob_of_the_issues_file
     let blob = bench.git(&["rev-parse", &format!("HEAD:{}", YML)]).trim().to_string();
     assert_eq!(bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim(), blob);
     assert_eq!(bench.git(&["cat-file", "-t", &blob]).trim(), "blob");
-    assert!(git_verifies(&bench, &tag, "ada"), "git verify-tag does not pass the tag");
+    assert!(
+        git_verifies(&bench, &tag, "ada"),
+        "git verify-tag does not pass the tag"
+    );
 }
 
 #[test]
@@ -354,7 +427,12 @@ fn test_WB_TASK_31_the_message_holds_the_files_sha256_the_job_the_identity_and_t
     let accepted = read(&bench.at(ACCEPTED));
     let line = |key: &str| accepted.lines().find(|line| line.starts_with(key)).unwrap().to_string();
     let file = hash_bytes(&fs::read(bench.at(YML)).unwrap());
-    let expected = format!("Accept the issue's file (54)\n\nsha256: {}\njob: none\n{}\n{}\n", file, line("by: "), line("time: "));
+    let expected = format!(
+        "Accept the issue's file (54)\n\nsha256: {}\njob: none\n{}\n{}\n",
+        file,
+        line("by: "),
+        line("time: ")
+    );
     assert_eq!(bench.message(&bench.tag()), expected);
     assert_eq!(line("by: "), "by: Ada Lovelace <ada@example.org>");
 }
@@ -368,7 +446,13 @@ fn test_WB_TASK_31_the_message_names_the_hash_of_each_source_of_the_plan() {
     bench.job();
     bench.accept();
     let job = bench.git(&["cat-file", "blob", "refs/watchbill/54:job.yml"]);
-    let hash = job.lines().find_map(|line| line.trim().strip_prefix("- hash: ")).unwrap().trim_matches('\'').trim_matches('"').to_string();
+    let hash = job
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("- hash: "))
+        .unwrap()
+        .trim_matches('\'')
+        .trim_matches('"')
+        .to_string();
     let message = bench.message(&bench.tag());
     assert!(message.contains(&format!("\njob: {}\n", hash)), "{}", message);
 }
@@ -380,7 +464,9 @@ fn test_WB_TASK_31_it_says_the_tag_before_it_makes_it_and_says_to_push_it() {
     let run = bench.accept();
     let out = out_of(&run);
     let tag = bench.tag();
-    let said = out.find(&format!("will make the signed tag {}", tag)).unwrap_or_else(|| panic!("{}", out));
+    let said = out
+        .find(&format!("will make the signed tag {}", tag))
+        .unwrap_or_else(|| panic!("{}", out));
     assert!(said < out.find("will write").unwrap(), "{}", out);
     assert!(out.contains(&format!("git push origin {}", tag)), "{}", out);
 }
@@ -400,7 +486,10 @@ fn test_WB_TASK_31_accept_of_the_work_makes_a_signed_tag_on_the_commit_its_recor
     assert_eq!(bench.refs("refs/tags/watchbill/finished/"), [tag.clone()]);
     assert_eq!(bench.git(&["cat-file", "-t", &tag]).trim(), "tag");
     assert_eq!(bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim(), work);
-    assert_eq!(bench.message(&tag), format!("Accept the work (54)\n\n{}", text(&record)));
+    assert_eq!(
+        bench.message(&tag),
+        format!("Accept the work (54)\n\n{}", text(&record))
+    );
     assert!(git_verifies(&bench, &tag, "ada"));
     assert!(bench.status().starts_with("Done:\n"), "{}", bench.status());
 }
@@ -456,8 +545,19 @@ fn test_WB_TASK_32_with_no_signing_key_accept_of_the_work_ends_with_1_and_writes
 fn test_WB_TASK_33_a_tag_signed_by_a_key_the_list_holds_with_accept_is_an_acceptance() {
     let bench = accepted();
     let status = bench.status();
-    assert!(status.starts_with("Jobs in the flow:\n\t54  issue-54-work  accepted"), "{}", status);
-    assert!(status.contains(&format!("{}: signed by ada@example.org, with the role accept in .watchbill/signers of main", bench.tag())), "{}", status);
+    assert!(
+        status.starts_with("Jobs in the flow:\n\t54  issue-54-work  accepted"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains(&format!(
+            "{}: signed by ada@example.org, with the role accept in .watchbill/signers of main",
+            bench.tag()
+        )),
+        "{}",
+        status
+    );
     let run = bench.prompt("tester");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
 }
@@ -469,7 +569,11 @@ fn test_WB_TASK_34_an_unsigned_tag_counts_for_nothing_and_status_says_it_is_unsi
     bench.tag_again(&tag, &["-a", "--no-sign"]);
     assert!(!bench.git(&["cat-file", "tag", &tag]).contains("SIGNATURE"));
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(status.contains(&format!("{}: unsigned", tag)), "{}", status);
     assert!(!status.contains("accepted: the issue's file"), "{}", status);
 }
@@ -481,8 +585,19 @@ fn test_WB_TASK_34_a_tag_signed_by_a_key_not_in_the_list_counts_for_nothing_and_
     let bob = bench.key("bob");
     bench.tag_again(&tag, &["-s", "-u", bob.to_str().unwrap()]);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
-    assert!(status.contains(&format!("{}: signed by a key that is not in .watchbill/signers of main", tag)), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains(&format!(
+            "{}: signed by a key that is not in .watchbill/signers of main",
+            tag
+        )),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -490,8 +605,19 @@ fn test_WB_TASK_34_a_tag_signed_by_a_key_without_accept_counts_for_nothing_and_s
     let bench = accepted();
     bench.signers_on_main(&bench.line("ada@example.org", "start,answer", "ada"));
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
-    assert!(status.contains(&format!("{}: signed by the key of ada@example.org, which .watchbill/signers of main holds without the role accept", bench.tag())), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains(&format!(
+            "{}: signed by the key of ada@example.org, which .watchbill/signers of main holds without the role accept",
+            bench.tag()
+        )),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -500,7 +626,11 @@ fn test_WB_TASK_34_an_acceptance_with_no_tag_counts_for_nothing_where_the_list_i
     let tag = bench.tag();
     bench.git(&["tag", "-d", tag.strip_prefix("refs/tags/").unwrap()]);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(status.contains(&format!("{} is not there", tag)), "{}", status);
 }
 
@@ -516,7 +646,11 @@ fn test_WB_TASK_34_a_work_accepted_with_an_unsigned_tag_is_not_done() {
     let tag = bench.refs("refs/tags/watchbill/finished/").pop().unwrap();
     bench.tag_again(&tag, &["-a", "--no-sign"]);
     let status = bench.status();
-    assert!(status.starts_with("Jobs in the flow:\n") && status.contains("  built"), "{}", status);
+    assert!(
+        status.starts_with("Jobs in the flow:\n") && status.contains("  built"),
+        "{}",
+        status
+    );
     assert!(status.contains(&format!("{}: unsigned", tag)), "{}", status);
 }
 
@@ -528,14 +662,26 @@ fn test_WB_TASK_34_text_after_a_marker_of_a_signature_in_the_message_makes_it_no
     let target = bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim().to_string();
     bench.tag_as(&tag, &["-s"], &message, &target);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
-    assert!(status.contains(&format!("{}: its message is not that of the acceptance", tag)), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains(&format!("{}: its message is not that of the acceptance", tag)),
+        "{}",
+        status
+    );
 }
 
 /// The words `wb status 54` says of the tag of the acceptance, which must count for nothing.
 fn void_by(bench: &Bench, words: &str) {
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(status.contains(&format!("{}: {}", bench.tag(), words)), "{}", status);
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
@@ -565,7 +711,12 @@ fn test_WB_TASK_34_a_signed_tag_whose_message_differs_by_a_line_counts_for_nothi
     let bench = accepted();
     let tag = bench.tag();
     let target = bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim().to_string();
-    bench.tag_as(&tag, &["-s"], &format!("{}more: a line\n", bench.message(&tag)), &target);
+    bench.tag_as(
+        &tag,
+        &["-s"],
+        &format!("{}more: a line\n", bench.message(&tag)),
+        &target,
+    );
     void_by(&bench, "its message is not that of the acceptance");
 }
 
@@ -598,7 +749,20 @@ fn test_WB_TASK_34_a_signature_in_another_namespace_than_git_does_not_check() {
     let file = bench.home.path.join("payload");
     fs::write(&file, &payload).unwrap();
     let key = bench.key("ada");
-    let run = bench.run("ssh-keygen", &["-q", "-Y", "sign", "-n", "file", "-f", key.to_str().unwrap(), file.to_str().unwrap()], &bench.home.path);
+    let run = bench.run(
+        "ssh-keygen",
+        &[
+            "-q",
+            "-Y",
+            "sign",
+            "-n",
+            "file",
+            "-f",
+            key.to_str().unwrap(),
+            file.to_str().unwrap(),
+        ],
+        &bench.home.path,
+    );
     assert!(run.status.success(), "{}", text(&run.stderr));
     let signature = read(&PathBuf::from(format!("{}.sig", file.display())));
     bench.put_tag(&tag, &format!("{}{}", payload, signature));
@@ -611,8 +775,16 @@ fn test_WB_TASK_36_a_list_on_main_with_a_comma_or_a_pattern_makes_every_acceptan
     let key = bench.public("ada");
     bench.signers_on_main(&format!("eve@example.org,ada@example.org roles=\"accept\" {}\n", key));
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
-    assert!(status.contains(".watchbill/signers of main cannot be read: line 1:"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains(".watchbill/signers of main cannot be read: line 1:"),
+        "{}",
+        status
+    );
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 
     let bench = bench_with(&|bench: &Bench| format!("ada@* roles=\"accept\" {}\n", bench.public("ada")));
@@ -620,7 +792,11 @@ fn test_WB_TASK_36_a_list_on_main_with_a_comma_or_a_pattern_makes_every_acceptan
     let before = snapshot(&bench);
     let run = bench.wb(&["plan", "accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains(".watchbill/signers of main cannot be read: line 1:"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains(".watchbill/signers of main cannot be read: line 1:"),
+        "{}",
+        err_of(&run)
+    );
     assert!(!bench.at(ACCEPTED).exists());
     assert_eq!(snapshot(&bench), before);
 }
@@ -628,18 +804,32 @@ fn test_WB_TASK_36_a_list_on_main_with_a_comma_or_a_pattern_makes_every_acceptan
 #[test]
 fn test_WB_TASK_34_one_identity_with_two_keys_signs_as_accept_only_with_the_key_that_holds_it() {
     let bench = bench_with(&|bench: &Bench| {
-        format!("{}{}", bench.line("ada@example.org", "start", "ada"), bench.line("ada@example.org", "accept", "ada-desk"))
+        format!(
+            "{}{}",
+            bench.line("ada@example.org", "start", "ada"),
+            bench.line("ada@example.org", "accept", "ada-desk")
+        )
     });
     bench.job();
     let before = snapshot(&bench);
     let run = bench.wb(&["plan", "accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("which .watchbill/signers of main holds without the role accept"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("which .watchbill/signers of main holds without the role accept"),
+        "{}",
+        err_of(&run)
+    );
     assert!(err_of(&run).contains("It is removed again"), "{}", err_of(&run));
     assert_eq!(snapshot(&bench), before);
     bench.sign_with("ada-desk");
     bench.accept();
-    assert!(bench.status().contains("signed by ada@example.org, with the role accept"), "{}", bench.status());
+    assert!(
+        bench
+            .status()
+            .contains("signed by ada@example.org, with the role accept"),
+        "{}",
+        bench.status()
+    );
 }
 
 #[test]
@@ -663,13 +853,22 @@ fn test_WB_TASK_35_prompt_of_a_later_role_refuses_with_1_for_a_tag_unsigned_or_s
         let run = bench.prompt(role);
         assert_eq!(code(&run), Some(1), "{}: {}", role, out_of(&run));
         assert!(out_of(&run).is_empty(), "{}", role);
-        assert!(err_of(&run).contains("unsigned") && err_of(&run).contains("No prompt is handed out"), "{}: {}", role, err_of(&run));
+        assert!(
+            err_of(&run).contains("unsigned") && err_of(&run).contains("No prompt is handed out"),
+            "{}: {}",
+            role,
+            err_of(&run)
+        );
     }
     let bench = accepted();
     bench.signers_on_main(&bench.line("bob@example.org", "accept", "bob"));
     let run = bench.prompt("tester");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("a key that is not in .watchbill/signers of main"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("a key that is not in .watchbill/signers of main"),
+        "{}",
+        err_of(&run)
+    );
 }
 
 #[test]
@@ -696,7 +895,11 @@ fn test_WB_TASK_36_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
     let before = snapshot(&bench);
     let run = bench.wb(&["plan", "accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("not in .watchbill/signers of main"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("not in .watchbill/signers of main"),
+        "{}",
+        err_of(&run)
+    );
     assert!(!bench.at(ACCEPTED).exists());
     assert_eq!(snapshot(&bench), before);
     assert!(bench.refs("refs/tags/").is_empty());
@@ -709,7 +912,11 @@ fn test_WB_TASK_36_a_tag_checks_by_the_list_of_the_default_branch_not_by_the_one
     bench.signers_on_main(&bench.line("bob@example.org", "accept", "bob"));
     assert!(read(&bench.at(SIGNERS)).contains("ada@example.org"));
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(status.contains("not in .watchbill/signers of main"), "{}", status);
 }
 
@@ -721,13 +928,21 @@ fn test_WB_TASK_36_check_passes_the_four_roles_and_refuses_a_role_it_does_not_kn
     bench.put(SIGNERS, &lines);
     let run = bench.wb(&["check"]);
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
-    assert!(out_of(&run).contains("The repository is at the revision it is pinned to"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("The repository is at the revision it is pinned to"),
+        "{}",
+        out_of(&run)
+    );
     lines.push_str(&bench.line("bob@example.org", "accept,deploy", "bob"));
     bench.put(SIGNERS, &lines);
     let run = bench.wb(&["check"]);
     assert_eq!(code(&run), Some(1), "{}", err_of(&run));
     let out = out_of(&run);
-    assert!(out.contains(".watchbill/signers: line 3: the role `deploy` is not known"), "{}", out);
+    assert!(
+        out.contains(".watchbill/signers: line 3: the role `deploy` is not known"),
+        "{}",
+        out
+    );
     assert!(!out.contains("line 2"), "{}", out);
 }
 
@@ -743,7 +958,12 @@ fn test_WB_TASK_36_check_names_a_line_that_is_not_a_key_of_the_list() {
     assert_eq!(code(&run), Some(1), "{}", err_of(&run));
     let out = out_of(&run);
     for line in ["line 2:", "line 3:", "line 4:"] {
-        assert!(out.contains(&format!(".watchbill/signers: {}", line)), "{}: {}", line, out);
+        assert!(
+            out.contains(&format!(".watchbill/signers: {}", line)),
+            "{}: {}",
+            line,
+            out
+        );
     }
     assert!(!out.contains("line 1:"), "{}", out);
 }
@@ -755,14 +975,26 @@ fn test_WB_TASK_36_a_replace_of_the_list_of_main_is_not_trusted() {
     // A replace ref swaps the blob of `main:.watchbill/signers` for a list that holds Ada; `main` itself does not.
     let other = bench.home.path.join("signers");
     fs::write(&other, bench.line("ada@example.org", "accept", "ada")).unwrap();
-    let new = bench.git(&["hash-object", "-w", other.to_str().unwrap()]).trim().to_string();
-    let old = bench.git(&["rev-parse", &format!("main:{}", SIGNERS)]).trim().to_string();
+    let new = bench
+        .git(&["hash-object", "-w", other.to_str().unwrap()])
+        .trim()
+        .to_string();
+    let old = bench
+        .git(&["rev-parse", &format!("main:{}", SIGNERS)])
+        .trim()
+        .to_string();
     bench.git(&["replace", &old, &new]);
-    assert!(bench.git(&["show", &format!("main:{}", SIGNERS)]).contains("ada@example.org"));
+    assert!(bench
+        .git(&["show", &format!("main:{}", SIGNERS)])
+        .contains("ada@example.org"));
     let before = snapshot(&bench);
     let run = bench.wb(&["plan", "accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("not in .watchbill/signers of main"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("not in .watchbill/signers of main"),
+        "{}",
+        err_of(&run)
+    );
     assert!(!bench.at(ACCEPTED).exists());
     assert_eq!(snapshot(&bench), before);
     assert!(bench.refs("refs/tags/").is_empty());
@@ -778,7 +1010,11 @@ fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_foll
     let edited_blob = bench.git(&["rev-parse", &format!("HEAD:{}", YML)]).trim().to_string();
     bench.git(&["replace", &edited_blob, &accepted_blob]);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(!status.contains("signed by ada@example.org"), "{}", status);
 }
 
@@ -812,7 +1048,13 @@ const NOTHING_COUNTS: &str = "no .watchbill/signers on main: nothing is signed, 
 /// An acceptance of 54 written by hand, as `wb plan accept` writes `.accepted`, with no tag, committed on the branch.
 fn accepted_by_hand(bench: &Bench) {
     let hash = hash_bytes(&fs::read(bench.at(YML)).unwrap());
-    bench.put(ACCEPTED, &format!("sha256: {}\nby: Ada Lovelace <ada@example.org>\ntime: 2026-11-25T10:00:00Z\n", hash));
+    bench.put(
+        ACCEPTED,
+        &format!(
+            "sha256: {}\nby: Ada Lovelace <ada@example.org>\ntime: 2026-11-25T10:00:00Z\n",
+            hash
+        ),
+    );
     bench.git(&["add", "--", ACCEPTED]);
     bench.git(&["commit", "-q", "-m", "The acceptance (54), by hand"]);
 }
@@ -872,7 +1114,11 @@ fn test_WB_TASK_57_an_accepted_written_by_hand_with_no_tag_counts_for_nothing_wi
     bench.job();
     accepted_by_hand(&bench);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(status.contains(NOTHING_COUNTS), "{}", status);
     assert!(!status.contains("accepted: the issue's file"), "{}", status);
     let run = bench.prompt("tester");
@@ -884,10 +1130,18 @@ fn test_WB_TASK_57_an_accepted_written_by_hand_with_no_tag_counts_for_nothing_wi
 #[test]
 fn test_WB_TASK_57_a_signed_acceptance_counts_for_nothing_once_the_list_is_gone_from_main() {
     let bench = accepted();
-    assert!(bench.status().starts_with("Jobs in the flow:\n") && bench.status().contains("  accepted"), "{}", bench.status());
+    assert!(
+        bench.status().starts_with("Jobs in the flow:\n") && bench.status().contains("  accepted"),
+        "{}",
+        bench.status()
+    );
     no_list_on_main(&bench);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(status.contains(NOTHING_COUNTS), "{}", status);
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
@@ -921,9 +1175,21 @@ fn test_WB_TASK_59_status_of_an_issue_says_the_line_once_for_an_acceptance_and_s
     bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
     let status = bench.status();
     assert_eq!(status.matches(NOTHING_COUNTS).count(), 1, "{}", status);
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
-    assert!(status.contains("[stamp] tester round 1  (on refs/watchbill/54, not counted"), "{}", status);
-    assert!(status.contains("[stamp] build round 1  (on refs/watchbill/54, not counted"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("[stamp] tester round 1  (on refs/watchbill/54, not counted"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("[stamp] build round 1  (on refs/watchbill/54, not counted"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -947,7 +1213,11 @@ fn test_WB_TASK_60_check_of_a_list_with_no_key_line_ends_with_1_naming_it() {
     let bench = bench_with(&no_key);
     let run = bench.wb(&["check"]);
     assert_eq!(code(&run), Some(1), "{}{}", out_of(&run), err_of(&run));
-    assert!(out_of(&run).contains(".watchbill/signers") && out_of(&run).contains("no key"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains(".watchbill/signers") && out_of(&run).contains("no key"),
+        "{}",
+        out_of(&run)
+    );
 }
 
 #[test]
@@ -960,7 +1230,11 @@ fn test_WB_TASK_56_a_list_with_no_key_line_on_main_is_missing_and_plan_accept_ma
     // Refused before any tag is made, not after one is made and removed again.
     assert!(!out_of(&run).contains("will make the signed tag"), "{}", out_of(&run));
     let err = err_of(&run);
-    assert!(err.contains(".watchbill/signers on main holds no key") && err.contains("roles=\"accept\""), "{}", err);
+    assert!(
+        err.contains(".watchbill/signers on main holds no key") && err.contains("roles=\"accept\""),
+        "{}",
+        err
+    );
     assert!(!bench.at(ACCEPTED).exists());
     assert_eq!(snapshot(&bench), before);
     assert!(bench.refs("refs/tags/").is_empty());
@@ -972,8 +1246,19 @@ fn test_WB_TASK_59_status_says_a_list_with_no_key_line_counts_nothing() {
     bench.job();
     accepted_by_hand(&bench);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
-    assert_eq!(status.matches(".watchbill/signers on main holds no key: nothing is signed, so nothing counts").count(), 1, "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert_eq!(
+        status
+            .matches(".watchbill/signers on main holds no key: nothing is signed, so nothing counts")
+            .count(),
+        1,
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -1011,7 +1296,11 @@ fn test_WB_TASK_38_an_edit_of_the_issues_file_after_its_tag_leaves_it_not_accept
     bench.put(YML, &edited);
     bench.git(&["commit", "-q", "-a", "-m", "An edit"]);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     let run = bench.prompt("tester");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     // The tag of the file as it was stays, and does not hold for the file as it is.
@@ -1031,8 +1320,17 @@ fn test_WB_TASK_39_plan_accept_posts_the_accepted_notice_by_issue_comment_after_
     assert!(posted.contains(&format!("sha256: {}\n", file)), "{}", posted);
     assert!(posted.contains(&format!("tag: {}\n", bench.tag())), "{}", posted);
     // It names the commit of the acceptance (#240).
-    assert_eq!(posted.lines().last(), Some(format!("commit: {}", bench.git(&["rev-parse", "HEAD"]).trim()).as_str()), "{}", posted);
-    assert!(out_of(&run).contains("will post on issue 54, by `issue_comment` of watchbill.yml:\n[accepted] 54\n"), "{}", out_of(&run));
+    assert_eq!(
+        posted.lines().last(),
+        Some(format!("commit: {}", bench.git(&["rev-parse", "HEAD"]).trim()).as_str()),
+        "{}",
+        posted
+    );
+    assert!(
+        out_of(&run).contains("will post on issue 54, by `issue_comment` of watchbill.yml:\n[accepted] 54\n"),
+        "{}",
+        out_of(&run)
+    );
 }
 
 #[test]
@@ -1041,11 +1339,19 @@ fn test_WB_TASK_39_an_accepted_comment_is_never_read_back() {
     let bench = accepted();
     let tag = bench.tag();
     let notice = read(&bench.at(".tracker/54.bodies"));
-    assert!(notice.starts_with("[accepted] 54\n") && notice.contains(&format!("tag: {}\n", tag)), "{}", notice);
+    assert!(
+        notice.starts_with("[accepted] 54\n") && notice.contains(&format!("tag: {}\n", tag)),
+        "{}",
+        notice
+    );
     assert!(read(&bench.at(".tracker/54.comments")).contains("[accepted] 54"));
     bench.git(&["tag", "-d", tag.strip_prefix("refs/tags/").unwrap()]);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert!(status.contains(&format!("{} is not there", tag)), "{}", status);
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
@@ -1057,13 +1363,20 @@ fn test_WB_TASK_40_the_accepted_file_is_written_beside_the_tag_and_is_still_read
     let bench = accepted();
     let tag = bench.tag();
     assert!(bench.at(ACCEPTED).is_file());
-    assert_eq!(bench.git(&["show", "--name-only", "--format=", "HEAD"]).trim(), ACCEPTED);
+    assert_eq!(
+        bench.git(&["show", "--name-only", "--format=", "HEAD"]).trim(),
+        ACCEPTED
+    );
     // With `.accepted` gone, the tag alone is no acceptance.
     bench.git(&["rm", "-q", "--", ACCEPTED]);
     bench.git(&["commit", "-q", "-m", "No acceptance"]);
     assert_eq!(bench.refs("refs/tags/watchbill/accept/"), [tag]);
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
 
@@ -1094,12 +1407,20 @@ fn plan_add(bench: &Bench, org: &Path, args: &[&str]) -> (i32, String) {
         .output()
         .expect("the test binary could not be started");
     let code = run.status.code().unwrap_or(-1);
-    (code, fs::read_to_string(&said).unwrap_or_else(|_| format!("the child said nothing: {}{}", text(&run.stdout), text(&run.stderr))))
+    (
+        code,
+        fs::read_to_string(&said)
+            .unwrap_or_else(|_| format!("the child said nothing: {}{}", text(&run.stdout), text(&run.stderr))),
+    )
 }
 
 #[test]
 fn test_WB_TASK_41_plan_add_runs_in_a_child_with_the_tests_own_home() {
-    if let (Ok(words), Ok(org), Ok(said)) = (std::env::var(CHILD_WORDS), std::env::var(CHILD_ORG), std::env::var(CHILD_SAID)) {
+    if let (Ok(words), Ok(org), Ok(said)) = (
+        std::env::var(CHILD_WORDS),
+        std::env::var(CHILD_ORG),
+        std::env::var(CHILD_SAID),
+    ) {
         // The child: one `wb plan add` in the folder it was started in, and its status as the status of the process.
         let words: Vec<OsString> = words.split('\u{1f}').map(OsString::from).collect();
         let mut input = std::io::Cursor::new(Vec::new());
@@ -1114,7 +1435,9 @@ fn test_WB_TASK_41_plan_add_runs_in_a_child_with_the_tests_own_home() {
     let org = with_level(&bench);
     let (code, said) = plan_add(&bench, &org, &["add", "54", "-m", "The brakes hold."]);
     assert_eq!(code, 0, "{}", said);
-    assert!(bench.git(&["cat-file", "blob", "refs/watchbill/54:job.yml"]).contains("Ada Lovelace"));
+    assert!(bench
+        .git(&["cat-file", "blob", "refs/watchbill/54:job.yml"])
+        .contains("Ada Lovelace"));
 }
 
 /// Sets the repository at the level `internal`, and gives the bench's home the organisation's file: its path.
@@ -1139,7 +1462,11 @@ fn taken_in_again() -> (Bench, PathBuf) {
     // A source of the acceptance's own second counts as after it (#290): the acceptance comes in the next second.
     std::thread::sleep(std::time::Duration::from_millis(1100));
     bench.accept();
-    assert!(bench.status().starts_with("Jobs in the flow:\n") && bench.status().contains("  accepted"), "{}", bench.status());
+    assert!(
+        bench.status().starts_with("Jobs in the flow:\n") && bench.status().contains("  accepted"),
+        "{}",
+        bench.status()
+    );
     let (code, said) = plan_add(&bench, &org, &["add", "54", "-m", "On a slope too."]);
     assert_eq!(code, 0, "{}", said);
     (bench, org)
@@ -1149,8 +1476,16 @@ fn taken_in_again() -> (Bench, PathBuf) {
 fn test_WB_TASK_41_after_wb_add_takes_in_changed_text_status_says_the_issue_is_not_accepted() {
     let (bench, _org) = taken_in_again();
     let status = bench.status();
-    assert!(status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"), "{}", status);
-    assert!(status.contains(&format!("{}: names the job", bench.tag())) && status.contains("and the job is now"), "{}", status);
+    assert!(
+        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains(&format!("{}: names the job", bench.tag())) && status.contains("and the job is now"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -1159,7 +1494,11 @@ fn test_WB_TASK_42_after_wb_add_takes_in_changed_text_prompt_of_a_later_role_ref
     let run = bench.prompt("tester");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(out_of(&run).is_empty());
-    assert!(err_of(&run).contains("names the job") && err_of(&run).contains("No prompt is handed out"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("names the job") && err_of(&run).contains("No prompt is handed out"),
+        "{}",
+        err_of(&run)
+    );
 }
 
 #[test]
@@ -1170,5 +1509,10 @@ fn test_WB_PUSH_13_the_accepted_notice_ends_with_the_hash_of_the_commit_of_the_a
     let posted = read(&bench.at(".tracker/54.bodies"));
     let head = bench.git(&["rev-parse", "HEAD"]).trim().to_string();
     assert!(posted.starts_with("[accepted] 54\n"), "{}", posted);
-    assert_eq!(posted.lines().last(), Some(format!("commit: {}", head).as_str()), "{}", posted);
+    assert_eq!(
+        posted.lines().last(),
+        Some(format!("commit: {}", head).as_str()),
+        "{}",
+        posted
+    );
 }

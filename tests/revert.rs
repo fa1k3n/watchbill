@@ -58,22 +58,55 @@ fn tracker(folder: &Path, name: &str) -> String {
 }
 
 fn git_text(folder: &Path, args: &[&str]) -> String {
-    let run = Command::new("git").arg("-C").arg(folder).args(args).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
+    let run = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        .env_clear()
+        .envs(env())
+        .stderr(Stdio::null())
+        .output()
+        .expect("git could not be started");
     text(&run.stdout)
 }
 
 /// What the repository holds: the branch, the commit and what git says of the files.
 fn held(folder: &Path) -> String {
-    format!("{}{}{}", git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"]), git_text(folder, &["rev-parse", "HEAD"]), git_text(folder, &["status", "--porcelain"]))
+    format!(
+        "{}{}{}",
+        git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        git_text(folder, &["rev-parse", "HEAD"]),
+        git_text(folder, &["status", "--porcelain"])
+    )
 }
 
 /// The round that `wb prompt review` works out for the issue, from what it says on standard error.
 fn round_of_review(folder: &Path) -> String {
     let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"]);
-    let run = wb(folder, &["prompt", "review", "174", "--change", "9", "--branch", branch.trim(), "--issue_address", "a", "--change_address", "b"], "");
+    let run = wb(
+        folder,
+        &[
+            "prompt",
+            "review",
+            "174",
+            "--change",
+            "9",
+            "--branch",
+            branch.trim(),
+            "--issue_address",
+            "a",
+            "--change_address",
+            "b",
+        ],
+        "",
+    );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
-    err.split("round ").nth(1).and_then(|rest| rest.split(' ').next()).unwrap_or_default().to_string()
+    err.split("round ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap_or_default()
+        .to_string()
 }
 
 fn revert_review(folder: &Path) -> Output {
@@ -85,16 +118,36 @@ fn revert_review(folder: &Path) -> Output {
 #[test]
 fn test_WB_REVERT_1_it_posts_the_marker_for_the_last_round() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] review round 1", "[stamp] fix round 1", "[stamp] review round 2"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] review round 1",
+            "[stamp] fix round 1",
+            "[stamp] review round 2",
+        ],
+    );
     let run = revert_review(&folder.path);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(tracker(&folder.path, "174.bodies").starts_with("[revert] review round 2\n"), "{}", tracker(&folder.path, "174.bodies"));
+    assert!(
+        tracker(&folder.path, "174.bodies").starts_with("[revert] review round 2\n"),
+        "{}",
+        tracker(&folder.path, "174.bodies")
+    );
 }
 
 #[test]
 fn test_WB_REVERT_1_round_names_an_earlier_round() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] review round 1", "[stamp] fix round 1", "[stamp] review round 2"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] review round 1",
+            "[stamp] fix round 1",
+            "[stamp] review round 2",
+        ],
+    );
     let run = wb(&folder.path, &["revert", "174", "review", "--round", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(tracker(&folder.path, "174.bodies").starts_with("[revert] review round 1\n"));
@@ -136,7 +189,21 @@ fn test_WB_REVERT_2_the_review_is_round_1_again_and_a_fix_follows_no_review() {
     let place = folder_named("organisation");
     let organisation = place.path.join("organisation.yml");
     fs::write(&organisation, ORGANISATION).unwrap();
-    let args = ["start", "fix", "174", "--runner", "claude-code", "--change", "9", "--branch", branch.trim(), "--issue_address", "a", "--change_address", "b"];
+    let args = [
+        "start",
+        "fix",
+        "174",
+        "--runner",
+        "claude-code",
+        "--change",
+        "9",
+        "--branch",
+        branch.trim(),
+        "--issue_address",
+        "a",
+        "--change_address",
+        "b",
+    ];
     let run = start_with(&folder.path, &organisation, false, &args);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("no review stamp"), "{}", text(&run.stderr));
@@ -145,7 +212,15 @@ fn test_WB_REVERT_2_the_review_is_round_1_again_and_a_fix_follows_no_review() {
 #[test]
 fn test_WB_REVERT_2_an_earlier_round_takes_the_later_rounds_and_the_fix_with_it() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] review round 1", "[stamp] fix round 1", "[stamp] review round 2"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] review round 1",
+            "[stamp] fix round 1",
+            "[stamp] review round 2",
+        ],
+    );
     let run = wb(&folder.path, &["revert", "174", "review", "--round", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(round_of_review(&folder.path), "1");
@@ -154,7 +229,16 @@ fn test_WB_REVERT_2_an_earlier_round_takes_the_later_rounds_and_the_fix_with_it(
 #[test]
 fn test_WB_REVERT_2_a_stamp_before_the_reverted_one_still_counts() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] review round 1", "[stamp] fix round 1", "[stamp] review round 2", "[revert] review round 2"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] review round 1",
+            "[stamp] fix round 1",
+            "[stamp] review round 2",
+            "[revert] review round 2",
+        ],
+    );
     assert_eq!(round_of_review(&folder.path), "2");
 }
 
@@ -174,7 +258,15 @@ fn test_WB_REVERT_2_a_question_after_the_reverted_stamp_is_no_longer_open_in_sta
 #[test]
 fn test_WB_REVERT_2_status_puts_the_issue_at_the_step_before() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] tester round 1", "[stamp] build round 1", "[stamp] review round 1"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] tester round 1",
+            "[stamp] build round 1",
+            "[stamp] review round 1",
+        ],
+    );
     let run = wb(&folder.path, &["status", "174", "--stage", "Reviewed"], "");
     assert!(text(&run.stdout).contains("174"), "{}", text(&run.stdout));
     assert_eq!(code(&revert_review(&folder.path)), Some(0));
@@ -227,7 +319,11 @@ fn test_WB_REVERT_9_a_role_the_revision_does_not_have_ends_with_2() {
     comments(&folder.path, "174", &["[stamp] review round 1"]);
     let run = wb(&folder.path, &["revert", "174", "captain"], "");
     assert_eq!(code(&run), Some(2));
-    assert!(text(&run.stderr).contains("captain") && !text(&run.stderr).contains("no command"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("captain") && !text(&run.stderr).contains("no command"),
+        "{}",
+        text(&run.stderr)
+    );
     assert_eq!(tracker(&folder.path, "174.bodies"), "");
 }
 
@@ -238,9 +334,18 @@ fn test_WB_REVERT_5_it_is_used_wrongly_with_no_role_or_an_unknown_option() {
     assert_eq!(code(&none), Some(2));
     assert!(!text(&none.stderr).contains("no command"), "{}", text(&none.stderr));
     assert_eq!(code(&wb(&folder.path, &["revert", "174"], "")), Some(2));
-    assert_eq!(code(&wb(&folder.path, &["revert", "174", "review", "--nope"], "")), Some(2));
-    assert_eq!(code(&wb(&folder.path, &["revert", "174", "review", "--round", "0"], "")), Some(2));
-    assert_eq!(code(&wb(&folder.path, &["revert", "174", "review", "--change", "9"], "")), Some(2));
+    assert_eq!(
+        code(&wb(&folder.path, &["revert", "174", "review", "--nope"], "")),
+        Some(2)
+    );
+    assert_eq!(
+        code(&wb(&folder.path, &["revert", "174", "review", "--round", "0"], "")),
+        Some(2)
+    );
+    assert_eq!(
+        code(&wb(&folder.path, &["revert", "174", "review", "--change", "9"], "")),
+        Some(2)
+    );
 }
 
 // ---- WB-REVERT-6: only the first line counts ----
@@ -249,7 +354,16 @@ fn test_WB_REVERT_5_it_is_used_wrongly_with_no_role_or_an_unknown_option() {
 fn test_WB_REVERT_6_a_marker_quoted_in_the_text_of_a_comment_counts_for_nothing() {
     let folder = set_up();
     // The first lines of the comments: a marker in the middle of a line, or after other characters.
-    comments(&folder.path, "174", &["[stamp] review round 1", "see [revert] review round 1", " [revert] review round 1", "> [revert] review round 1"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] review round 1",
+            "see [revert] review round 1",
+            " [revert] review round 1",
+            "> [revert] review round 1",
+        ],
+    );
     assert_eq!(round_of_review(&folder.path), "2");
     // The stamp is still there to take back, and the marker posted is the first and only one that counts.
     assert_eq!(code(&revert_review(&folder.path)), Some(0));
@@ -259,7 +373,11 @@ fn test_WB_REVERT_6_a_marker_quoted_in_the_text_of_a_comment_counts_for_nothing(
 #[test]
 fn test_WB_REVERT_6_a_comment_whose_first_line_is_a_marker_counts() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] review round 1", "[revert] review round 1"]);
+    comments(
+        &folder.path,
+        "174",
+        &["[stamp] review round 1", "[revert] review round 1"],
+    );
     assert_eq!(round_of_review(&folder.path), "1");
 }
 
@@ -281,11 +399,23 @@ fn test_WB_REVERT_7_change_posts_the_marker_on_the_change_by_change_comment() {
 #[test]
 fn test_WB_REVERT_8_it_says_what_it_will_post_and_by_which_pattern_before_posting() {
     let folder = set_up_with("cat > /dev/null; exit 3");
-    comments(&folder.path, "174", &["[stamp] review round 1", "[stamp] fix round 1", "[stamp] review round 2"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] review round 1",
+            "[stamp] fix round 1",
+            "[stamp] review round 2",
+        ],
+    );
     let run = revert_review(&folder.path);
     let said = text(&run.stderr);
     // The posting fails here, and what was to be posted was said all the same.
-    assert!(said.contains("will post") && said.contains("[revert] review round 2") && said.contains("`issue_comment`"), "{}", said);
+    assert!(
+        said.contains("will post") && said.contains("[revert] review round 2") && said.contains("`issue_comment`"),
+        "{}",
+        said
+    );
 }
 
 // ---- WB-REVERT-10: a later planner took the issue back ----
@@ -293,18 +423,42 @@ fn test_WB_REVERT_8_it_says_what_it_will_post_and_by_which_pattern_before_postin
 #[test]
 fn test_WB_REVERT_10_a_stamp_before_a_later_planner_is_refused_and_nothing_is_posted() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] planner round 1", "[stamp] tester round 1", "[stamp] build round 1", "[stamp] review round 1", "[stamp] planner round 2"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] planner round 1",
+            "[stamp] tester round 1",
+            "[stamp] build round 1",
+            "[stamp] review round 1",
+            "[stamp] planner round 2",
+        ],
+    );
     let run = revert_review(&folder.path);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let said = text(&run.stderr);
-    assert!(said.contains("later planner") && said.contains("took the issue back"), "{}", said);
+    assert!(
+        said.contains("later planner") && said.contains("took the issue back"),
+        "{}",
+        said
+    );
     assert_eq!(tracker(&folder.path, "174.bodies"), "");
 }
 
 #[test]
 fn test_WB_REVERT_10_a_stamp_after_the_last_planner_is_taken_back() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] planner round 1", "[stamp] review round 1", "[stamp] planner round 2", "[stamp] tester round 1", "[stamp] review round 2"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] planner round 1",
+            "[stamp] review round 1",
+            "[stamp] planner round 2",
+            "[stamp] tester round 1",
+            "[stamp] review round 2",
+        ],
+    );
     let run = wb(&folder.path, &["revert", "174", "review", "--round", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
 }
@@ -324,7 +478,15 @@ fn test_WB_REVERT_11_a_change_that_is_not_a_plain_name_ends_with_2() {
 #[test]
 fn test_WB_REVERT_12_a_marker_of_the_planner_posted_by_hand_counts_for_nothing() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] planner round 1", "[stamp] review round 1", "[revert] planner round 1"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] planner round 1",
+            "[stamp] review round 1",
+            "[revert] planner round 1",
+        ],
+    );
     assert_eq!(round_of_review(&folder.path), "2");
 }
 
@@ -333,9 +495,22 @@ fn test_WB_REVERT_12_a_marker_of_the_planner_posted_by_hand_counts_for_nothing()
 #[test]
 fn test_WB_REVERT_13_status_of_one_issue_marks_the_lines_that_were_taken_back() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] tester round 1", "[stamp] review round 1", "[revert] review round 1"]);
+    comments(
+        &folder.path,
+        "174",
+        &[
+            "[stamp] tester round 1",
+            "[stamp] review round 1",
+            "[revert] review round 1",
+        ],
+    );
     let out = text(&wb(&folder.path, &["status", "174"], "").stdout);
-    let line = |what: &str| out.lines().find(|line| line.contains(what)).unwrap_or_else(|| panic!("{}", out)).to_string();
+    let line = |what: &str| {
+        out.lines()
+            .find(|line| line.contains(what))
+            .unwrap_or_else(|| panic!("{}", out))
+            .to_string()
+    };
     assert!(line("[stamp] review round 1").contains("taken back"), "{}", out);
     assert!(!line("[stamp] tester round 1").contains("taken back"), "{}", out);
     assert!(!line("[revert] review round 1").contains("taken back"), "{}", out);
@@ -364,5 +539,10 @@ fn test_WB_PUSH_13_the_copy_of_a_marker_ends_with_the_hash_of_its_commit() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let posted = tracker(&folder.path, "174.bodies");
     let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/174"]);
-    assert_eq!(posted.lines().last(), Some(format!("commit: {}", tip.trim()).as_str()), "{}", posted);
+    assert_eq!(
+        posted.lines().last(),
+        Some(format!("commit: {}", tip.trim()).as_str()),
+        "{}",
+        posted
+    );
 }

@@ -86,8 +86,15 @@ fn refuse_name(base: &Path, path: &OsStr, name: &OsStr, is_folder: bool) -> Resu
     };
     let full = base.join(path);
     let looked = fs::symlink_metadata(&full);
-    if looked.as_ref().map(|meta| meta.file_type().is_symlink()).unwrap_or(false) {
-        return refuse(format!("{}: is a symbolic link; the revision holds only plain files", text));
+    if looked
+        .as_ref()
+        .map(|meta| meta.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return refuse(format!(
+            "{}: is a symbolic link; the revision holds only plain files",
+            text
+        ));
     }
     let mut place = (0, 0);
     if !is_folder {
@@ -122,9 +129,8 @@ fn refuse_name(base: &Path, path: &OsStr, name: &OsStr, is_folder: bool) -> Resu
 
 /// Lists one folder under `base` and checks what is in it, then goes into its folders in order.
 fn walk(base: &Path, folder: &OsStr, found: &mut Vec<(String, Place)>) -> Result<(), ManifestError> {
-    let cannot_list = |error: io::Error| {
-        ManifestError(format!("{}/: cannot be listed ({})", shown(folder), reason(&error)))
-    };
+    let cannot_list =
+        |error: io::Error| ManifestError(format!("{}/: cannot be listed ({})", shown(folder), reason(&error)));
     let mut folders: Vec<OsString> = Vec::new();
     let mut names: Vec<OsString> = Vec::new();
     for entry in fs::read_dir(base.join(folder)).map_err(cannot_list)? {
@@ -193,7 +199,10 @@ fn looked_at(base: &Path) -> Result<Vec<(String, Place)>, ManifestError> {
 }
 
 fn hex(data: &[u8]) -> String {
-    Sha256::digest(data).iter().map(|byte| format!("{:02x}", byte)).collect()
+    Sha256::digest(data)
+        .iter()
+        .map(|byte| format!("{:02x}", byte))
+        .collect()
 }
 
 /// The SHA-256 of one file, which is refused when it is not in the fixed form.
@@ -210,13 +219,22 @@ fn hash_file(base: &Path, path: &str, looked: Place) -> Result<String, ManifestE
     };
     if (opened.dev(), opened.ino()) != looked {
         // A link, or another file in its place: what is open is not what was looked at.
-        return refuse(format!("{}: is not the file that was looked at; it was changed while it was read", path));
+        return refuse(format!(
+            "{}: is not the file that was looked at; it was changed while it was read",
+            path
+        ));
     }
     // Read through the cap of the revision's files: the file may have grown since it was looked at.
     let mut data = Vec::new();
-    file.take(crate::bounded::REVISION_CAP + 1).read_to_end(&mut data).map_err(cannot)?;
+    file.take(crate::bounded::REVISION_CAP + 1)
+        .read_to_end(&mut data)
+        .map_err(cannot)?;
     if data.len() as u64 > crate::bounded::REVISION_CAP {
-        return refuse(format!("{}: is over {} MiB", path, crate::bounded::REVISION_CAP / (1024 * 1024)));
+        return refuse(format!(
+            "{}: is over {} MiB",
+            path,
+            crate::bounded::REVISION_CAP / (1024 * 1024)
+        ));
     }
     if std::str::from_utf8(&data).is_err() {
         return refuse(format!("{}: is not UTF-8", path));
@@ -263,14 +281,21 @@ pub fn revision_hash(base: impl AsRef<Path>) -> Result<String, ManifestError> {
 }
 
 fn is_hash(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// The versions of `revisions.txt` with the hash of each: lines of `<version>  <hash>`.
 pub fn released(path: impl AsRef<Path>) -> Result<Vec<(String, String)>, ManifestError> {
     let path = path.as_ref();
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let data = fs::read(path).map_err(|error| ManifestError(format!("{}: cannot be read ({})", name, reason(&error))))?;
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let data =
+        fs::read(path).map_err(|error| ManifestError(format!("{}: cannot be read ({})", name, reason(&error))))?;
     let text = match String::from_utf8(data) {
         Ok(text) => text,
         Err(_) => return refuse(format!("{}: is not UTF-8", name)),

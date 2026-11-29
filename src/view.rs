@@ -34,7 +34,12 @@ pub const BWRAP: &str = "/usr/bin/bwrap";
 /// The paths of the view of `role`: those of `changes`, then those of the role's `reads`, each once, as the
 /// issue's file writes them.
 pub fn paths(issue: &crate::issue::Issue, role: &str) -> Vec<String> {
-    let reads = issue.reads.iter().find(|(name, _)| name == role).map(|(_, list)| list.as_slice()).unwrap_or(&[]);
+    let reads = issue
+        .reads
+        .iter()
+        .find(|(name, _)| name == role)
+        .map(|(_, list)| list.as_slice())
+        .unwrap_or(&[]);
     let mut found: Vec<String> = Vec::new();
     for path in issue.changes.iter().chain(reads) {
         if !found.contains(path) {
@@ -103,7 +108,11 @@ pub fn local_changes_whole(root: &str, file: Option<&str>) -> Result<Vec<Local>,
 fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<Vec<String>, String> {
     let root_path = Path::new(root);
     let split = |output: Vec<u8>| -> Vec<String> {
-        output.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).to_string()).collect()
+        output
+            .split(|byte| *byte == 0)
+            .filter(|name| !name.is_empty())
+            .map(|name| String::from_utf8_lossy(name).to_string())
+            .collect()
     };
     let with = |first: &[&'static str], paths: Option<&[String]>| -> Result<Vec<u8>, String> {
         let mut command: Vec<&str> = vec!["--no-optional-locks", "--literal-pathspecs"];
@@ -116,9 +125,16 @@ fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<V
     };
     // Index and working tree against `HEAD`, both columns; a rename is two entries. Over the whole checkout, an
     // untracked file that is not ignored is named too, each file of a new folder on its own.
-    let untracked = if listed.is_some() { "--untracked-files=no" } else { "--untracked-files=all" };
+    let untracked = if listed.is_some() {
+        "--untracked-files=no"
+    } else {
+        "--untracked-files=all"
+    };
     let status = with(&["status", "--porcelain=v1", "-z", "--no-renames", untracked], listed)?;
-    let mut names: Vec<String> = split(status).into_iter().filter_map(|entry| entry.get(3..).map(str::to_string)).collect();
+    let mut names: Vec<String> = split(status)
+        .into_iter()
+        .filter_map(|entry| entry.get(3..).map(str::to_string))
+        .collect();
     // A file marked as unchanged is not looked at by status: compare it with `HEAD` here.
     let marked: Vec<(char, String)> = split(with(&["ls-files", "-v", "-z"], listed)?)
         .into_iter()
@@ -146,10 +162,16 @@ fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<V
                 }
                 Err(_) => None,
                 Ok(found) if found.file_type().is_symlink() => {
-                    let target = fs::read_link(&in_tree).map(|target| target.into_os_string().into_encoded_bytes()).unwrap_or_default();
-                    git(root_path, &["hash-object", "--stdin"], &[], Some(&target)).ok().map(|oid| line(&oid))
+                    let target = fs::read_link(&in_tree)
+                        .map(|target| target.into_os_string().into_encoded_bytes())
+                        .unwrap_or_default();
+                    git(root_path, &["hash-object", "--stdin"], &[], Some(&target))
+                        .ok()
+                        .map(|oid| line(&oid))
                 }
-                Ok(_) => git(root_path, &["hash-object", "--", path], &[], None).ok().map(|oid| line(&oid)),
+                Ok(_) => git(root_path, &["hash-object", "--", path], &[], None)
+                    .ok()
+                    .map(|oid| line(&oid)),
             };
             let same = match (&at_head, &now) {
                 (Some(meta), Some(now)) => meta.get(2) == Some(&now.as_str()),
@@ -173,7 +195,11 @@ fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<V
 pub fn local_message(found: &[Local], ignore: bool) -> String {
     let list = |changes: bool| -> String {
         let of: Vec<&Local> = found.iter().filter(|local| local.changes == changes).collect();
-        let mut named: Vec<String> = of.iter().take(SHOWN).map(|local| crate::issue::shown(&local.path)).collect();
+        let mut named: Vec<String> = of
+            .iter()
+            .take(SHOWN)
+            .map(|local| crate::issue::shown(&local.path))
+            .collect();
         if of.len() > SHOWN {
             named.push(format!("and {} more", of.len() - SHOWN));
         }
@@ -190,7 +216,9 @@ pub fn local_message(found: &[Local], ignore: bool) -> String {
         text.push_str(&format!("\n  reads: {}", reads));
     }
     if changes.is_empty() {
-        text.push_str("\nCommit or put the change away, or give --ignore-local to start without it: the session sees HEAD");
+        text.push_str(
+            "\nCommit or put the change away, or give --ignore-local to start without it: the session sees HEAD",
+        );
     } else if ignore {
         text.push_str("\nA local change under changes cannot be overridden, with --ignore-local or otherwise: the session's commits would not come back over it. Commit it or put it away");
     } else {
@@ -293,7 +321,11 @@ fn wait_bounded(mut child: std::process::Child, limit: std::time::Duration) -> s
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     };
-    Ok(std::process::Output { status, stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() })
+    Ok(std::process::Output {
+        status,
+        stdout: out.join().unwrap_or_default(),
+        stderr: err.join().unwrap_or_default(),
+    })
 }
 
 /// The git command of a run: the first word that is not an option (`-c` takes a word of its own).
@@ -310,7 +342,13 @@ fn command_of<'a>(args: &[&'a str]) -> &'a str {
 }
 
 /// `git` as `git` runs it, with `before` words after `git`, in `at` where there is a folder.
-fn run_git(at: Option<&Path>, before: &[OsString], args: &[&str], env: &[(&str, &Path)], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
+fn run_git(
+    at: Option<&Path>,
+    before: &[OsString],
+    args: &[&str],
+    env: &[(&str, &Path)],
+    input: Option<&[u8]>,
+) -> Result<Vec<u8>, String> {
     let ran = run_git_status(at, before, args, env, input)?;
     if ran.code == 0 {
         Ok(ran.stdout)
@@ -328,7 +366,13 @@ struct Ran {
 
 /// As `run_git`, with the exit status kept, so that a decision is made on the status and never on the words. The error
 /// is a git that could not be run, or was ended after its bound.
-fn run_git_status(at: Option<&Path>, before: &[OsString], args: &[&str], env: &[(&str, &Path)], input: Option<&[u8]>) -> Result<Ran, String> {
+fn run_git_status(
+    at: Option<&Path>,
+    before: &[OsString],
+    args: &[&str],
+    env: &[(&str, &Path)],
+    input: Option<&[u8]>,
+) -> Result<Ran, String> {
     let mut limit = BOUND.with(|bound| bound.get());
     // What is said where the deadline, and not the bound of the run, ended it.
     let mut by_deadline = None;
@@ -336,10 +380,18 @@ fn run_git_status(at: Option<&Path>, before: &[OsString], args: &[&str], env: &[
     if let Some((end, total, what)) = DEADLINE.with(|deadline| deadline.get()) {
         let left = end.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
-            return Err(format!("the {} took more than {} seconds in all, and was ended", what, total.as_secs()));
+            return Err(format!(
+                "the {} took more than {} seconds in all, and was ended",
+                what,
+                total.as_secs()
+            ));
         }
         if limit.map_or(true, |limit| left < limit) {
-            by_deadline = Some(format!("the {} took more than {} seconds in all, and was ended", what, total.as_secs()));
+            by_deadline = Some(format!(
+                "the {} took more than {} seconds in all, and was ended",
+                what,
+                total.as_secs()
+            ));
         }
         limit = Some(limit.map_or(left, |limit| limit.min(left)));
     }
@@ -354,14 +406,26 @@ fn run_git_status(at: Option<&Path>, before: &[OsString], args: &[&str], env: &[
         }
     }
     // A git run in the temporary store of `wb` is fully `wb`'s own: no setting of the system or of the person is read.
-    if at.is_some_and(|at| at.parent() == Some(std::env::temp_dir().as_path()) && at.file_name().is_some_and(|name| name.to_string_lossy().starts_with("wb-view-"))) {
-        command.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null");
+    if at.is_some_and(|at| {
+        at.parent() == Some(std::env::temp_dir().as_path())
+            && at
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("wb-view-"))
+    }) {
+        command
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null");
     }
     for (name, value) in env {
         command.env(name, value);
     }
-    command.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| format!("git could not be run: {}", error))?;
+    command
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("git could not be run: {}", error))?;
     let stdin = child.stdin.take();
     let output = std::thread::scope(|scope| {
         if let (Some(input), Some(mut stdin)) = (input, stdin) {
@@ -376,19 +440,47 @@ fn run_git_status(at: Option<&Path>, before: &[OsString], args: &[&str], env: &[
     })
     .map_err(|error| {
         if error.kind() == std::io::ErrorKind::TimedOut {
-            by_deadline.unwrap_or_else(|| format!("`git {}` took more than {} seconds and was ended", command_of(args), limit.map_or(0, |limit| limit.as_secs())))
+            by_deadline.unwrap_or_else(|| {
+                format!(
+                    "`git {}` took more than {} seconds and was ended",
+                    command_of(args),
+                    limit.map_or(0, |limit| limit.as_secs())
+                )
+            })
         } else {
             format!("git could not be waited for: {}", error)
         }
     })?;
     if output.status.success() {
-        return Ok(Ran { code: 0, stdout: output.stdout, said: String::new() });
+        return Ok(Ran {
+            code: 0,
+            stdout: output.stdout,
+            said: String::new(),
+        });
     }
     let said = String::from_utf8_lossy(&output.stderr);
-    let first = said.lines().find(|line| !line.trim().is_empty()).unwrap_or("").trim().to_string();
+    let first = said
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string();
     let code = output.status.code().unwrap_or(-1);
-    let said = format!("`git {}` ended with {}{}", command_of(args), code, if first.is_empty() { String::new() } else { format!(": {}", first) });
-    Ok(Ran { code, stdout: output.stdout, said })
+    let said = format!(
+        "`git {}` ended with {}{}",
+        command_of(args),
+        code,
+        if first.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", first)
+        }
+    );
+    Ok(Ran {
+        code,
+        stdout: output.stdout,
+        said,
+    })
 }
 
 fn line(bytes: &[u8]) -> String {
@@ -399,7 +491,11 @@ fn line(bytes: &[u8]) -> String {
 fn new_folder(below: &Path, base: &str) -> Result<PathBuf, String> {
     fs::create_dir_all(below).map_err(|error| format!("{} could not be made: {}", below.display(), error))?;
     for number in 1..10_000 {
-        let folder = if number == 1 { below.join(base) } else { below.join(format!("{}-{}", base, number)) };
+        let folder = if number == 1 {
+            below.join(base)
+        } else {
+            below.join(format!("{}-{}", base, number))
+        };
         match fs::DirBuilder::new().mode(0o700).create(&folder) {
             Ok(()) => return Ok(folder),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -459,16 +555,26 @@ pub fn branch_of(root: &str) -> Result<(String, String), String> {
 /// The ref of the branch named `name`, as `refs/heads/<name>`, where git takes it as the name of a branch.
 fn branch_ref(root: &str, name: &str) -> Result<String, String> {
     let full = format!("refs/heads/{}", name);
-    let fine = !name.starts_with('-') && run_git_status(Some(Path::new(root)), &[], &["check-ref-format", &full], &[], None)?.code == 0;
+    let fine = !name.starts_with('-')
+        && run_git_status(Some(Path::new(root)), &[], &["check-ref-format", &full], &[], None)?.code == 0;
     if !fine {
-        return Err(format!("the branch '{}' that the commits of the view go back onto is not a name git takes for a branch", name.escape_debug()));
+        return Err(format!(
+            "the branch '{}' that the commits of the view go back onto is not a name git takes for a branch",
+            name.escape_debug()
+        ));
     }
     Ok(full)
 }
 
 /// The commit the branch `branch` (`refs/heads/<name>`) of the checkout names, or none where it is not there.
 fn tip_of(root: &str, branch: &str) -> Result<Option<String>, String> {
-    let ran = run_git_status(Some(Path::new(root)), &[], &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", branch)], &[], None)?;
+    let ran = run_git_status(
+        Some(Path::new(root)),
+        &[],
+        &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", branch)],
+        &[],
+        None,
+    )?;
     match ran.code {
         0 => Ok(Some(line(&ran.stdout))),
         1 => Ok(None),
@@ -491,7 +597,10 @@ fn checked_out_elsewhere(root: &str, branch: &str) -> Result<Option<String>, Str
     let listed = git(Path::new(root), &["worktree", "list", "--porcelain", "-z"], &[], None)?;
     let here = fs::canonicalize(root).ok();
     let mut tree: Option<String> = None;
-    for entry in listed.split(|byte| *byte == 0).map(|entry| String::from_utf8_lossy(entry).to_string()) {
+    for entry in listed
+        .split(|byte| *byte == 0)
+        .map(|entry| String::from_utf8_lossy(entry).to_string())
+    {
         if let Some(path) = entry.strip_prefix("worktree ") {
             tree = Some(path.to_string());
         } else if entry.strip_prefix("branch ") == Some(branch) {
@@ -522,9 +631,15 @@ pub enum OnBranch {
 /// How the checkout at `root` stands to `stamped` (`OnBranch`). A checkout on no branch, or a name git does not take,
 /// is `Fine` here: the view refuses it, as before. Reads only.
 pub fn on_branch(root: &str, stamped: &str) -> OnBranch {
-    let (Ok(Some(checked)), Ok(full)) = (checked_out(root), branch_ref(root, stamped)) else { return OnBranch::Fine };
-    let Ok(Some(head)) = tip_of(root, "HEAD") else { return OnBranch::Fine };
-    let Ok(tip) = tip_of(root, &full) else { return OnBranch::Fine };
+    let (Ok(Some(checked)), Ok(full)) = (checked_out(root), branch_ref(root, stamped)) else {
+        return OnBranch::Fine;
+    };
+    let Ok(Some(head)) = tip_of(root, "HEAD") else {
+        return OnBranch::Fine;
+    };
+    let Ok(tip) = tip_of(root, &full) else {
+        return OnBranch::Fine;
+    };
     let name = checked.strip_prefix("refs/heads/").unwrap_or(&checked).to_string();
     let (shown, branch) = (crate::issue::shown(stamped), crate::issue::shown(&name));
     if let Some(tip) = &tip {
@@ -546,7 +661,10 @@ pub fn on_branch(root: &str, stamped: &str) -> OnBranch {
     }
     // The default branch is where a planner starts, before the stamp's branch is there.
     let default = crate::status::default_branch(root).map(|full| {
-        let short = full.strip_prefix("refs/remotes/origin/").or_else(|| full.strip_prefix("refs/heads/")).unwrap_or(&full);
+        let short = full
+            .strip_prefix("refs/remotes/origin/")
+            .or_else(|| full.strip_prefix("refs/heads/"))
+            .unwrap_or(&full);
         short.to_string()
     });
     if tip.is_none() && default.as_deref() == Some(name.as_str()) {
@@ -565,7 +683,10 @@ pub fn on_branch(root: &str, stamped: &str) -> OnBranch {
             branch, shown
         ),
     };
-    OnBranch::Guard(format!("{}. The commits would go onto {}, and {} would not move. Check out {}, or give --ignore-branch to go on", why, shown, branch, shown))
+    OnBranch::Guard(format!(
+        "{}. The commits would go onto {}, and {} would not move. Check out {}, or give --ignore-branch to go on",
+        why, shown, branch, shown
+    ))
 }
 
 /// Makes the view of `paths` from `HEAD` of the checkout at `root`, in a new folder below `below` named `base`.
@@ -579,7 +700,13 @@ pub fn make(root: &str, paths: &[String], below: &Path, base: &str) -> Result<Vi
 /// stamp's branch, which need not be the one checked out, nor be there yet. The view's own branch has its name.
 /// Besides the view, the commit of that branch as the view is made, or none where it is not there: the take-back
 /// at the end of the session finds it so, or takes nothing.
-pub fn make_onto(root: &str, paths: &[String], below: &Path, base: &str, onto: Option<&str>) -> Result<(View, Option<String>), String> {
+pub fn make_onto(
+    root: &str,
+    paths: &[String],
+    below: &Path,
+    base: &str,
+    onto: Option<&str>,
+) -> Result<(View, Option<String>), String> {
     make_of(root, Some(paths), below, base, onto).map(|(view, _, at)| (view, at))
 }
 
@@ -599,7 +726,12 @@ pub fn make_whole(root: &str, below: &Path, base: &str) -> Result<(View, Size), 
 }
 
 /// The same, with its commits to go back onto the branch `onto`, as `make_onto` says, and the commit of that branch.
-pub fn make_whole_onto(root: &str, below: &Path, base: &str, onto: Option<&str>) -> Result<(View, Size, Option<String>), String> {
+pub fn make_whole_onto(
+    root: &str,
+    below: &Path,
+    base: &str,
+    onto: Option<&str>,
+) -> Result<(View, Size, Option<String>), String> {
     let (view, size, at) = make_of(root, None, below, base, onto)?;
     match bind_points(&view.folder) {
         Ok(()) => Ok((view, size, at)),
@@ -616,9 +748,17 @@ fn bind_points(folder: &Path) -> Result<(), String> {
         let path = folder.join(name);
         match fs::symlink_metadata(&path) {
             Ok(found) if found.is_dir() => {}
-            Ok(_) => return Err(format!("{} of HEAD is not a folder, and the sandbox binds a folder there", name)),
+            Ok(_) => {
+                return Err(format!(
+                    "{} of HEAD is not a folder, and the sandbox binds a folder there",
+                    name
+                ))
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                fs::DirBuilder::new().mode(0o700).create(&path).map_err(|error| format!("{} could not be made: {}", name, error))?;
+                fs::DirBuilder::new()
+                    .mode(0o700)
+                    .create(&path)
+                    .map_err(|error| format!("{} could not be made: {}", name, error))?;
             }
             Err(error) => return Err(format!("{} could not be looked at: {}", name, error)),
         }
@@ -627,7 +767,13 @@ fn bind_points(folder: &Path) -> Result<(), String> {
 }
 
 /// The work of `make` and `make_whole`: the listed paths, or every file of `HEAD` where `paths` is none.
-fn make_of(root: &str, paths: Option<&[String]>, below: &Path, base: &str, onto: Option<&str>) -> Result<(View, Size, Option<String>), String> {
+fn make_of(
+    root: &str,
+    paths: Option<&[String]>,
+    below: &Path,
+    base: &str,
+    onto: Option<&str>,
+) -> Result<(View, Size, Option<String>), String> {
     let (checked, head) = branch_of(root)?;
     let branch = match onto {
         Some(name) => branch_ref(root, name)?,
@@ -636,7 +782,16 @@ fn make_of(root: &str, paths: Option<&[String]>, below: &Path, base: &str, onto:
     let at = tip_of(root, &branch)?;
     let folder = new_folder(below, base)?;
     match fill(Path::new(root), paths, &folder, &branch, &head) {
-        Ok((commit, size)) => Ok((View { folder, base: commit, head, branch }, size, at)),
+        Ok((commit, size)) => Ok((
+            View {
+                folder,
+                base: commit,
+                head,
+                branch,
+            },
+            size,
+            at,
+        )),
         Err(why) => {
             let _ = remove(&folder);
             Err(format!("the view could not be made: {}", why))
@@ -660,7 +815,14 @@ fn git_command(at: &Path, args: &[&str]) -> Command {
 /// at `folder`, as one pack streamed from one git to the other: a whole tree is never held in `wb`'s memory, and no
 /// delta is looked for.
 fn copy_objects(root: &Path, blobs: &[u8], folder: &Path) -> Result<(), String> {
-    let first = |bytes: &[u8]| String::from_utf8_lossy(bytes).lines().find(|line| !line.trim().is_empty()).unwrap_or("").trim().to_string();
+    let first = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes)
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
     let mut packer = git_command(root, &["pack-objects", "--stdout", "-q", "--window=0"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -668,7 +830,11 @@ fn copy_objects(root: &Path, blobs: &[u8], folder: &Path) -> Result<(), String> 
         .spawn()
         .map_err(|error| format!("git could not be run: {}", error))?;
     let packed = packer.stdout.take().ok_or("git gave no pipe")?;
-    let indexer = git_command(folder, &["index-pack", "--stdin"]).stdin(Stdio::from(packed)).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
+    let indexer = git_command(folder, &["index-pack", "--stdin"])
+        .stdin(Stdio::from(packed))
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn();
     let indexer = match indexer {
         Ok(indexer) => indexer,
         Err(error) => {
@@ -684,29 +850,52 @@ fn copy_objects(root: &Path, blobs: &[u8], folder: &Path) -> Result<(), String> 
         });
         let indexed = scope.spawn(move || indexer.wait_with_output());
         let packed = packer.wait_with_output();
-        (packed, indexed.join().unwrap_or_else(|_| Err(std::io::Error::other("the wait for git failed"))))
+        (
+            packed,
+            indexed
+                .join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("the wait for git failed"))),
+        )
     });
     let packed = packed.map_err(|error| format!("git could not be waited for: {}", error))?;
     let indexed = indexed.map_err(|error| format!("git could not be waited for: {}", error))?;
     if !packed.status.success() {
-        return Err(format!("`git pack-objects` ended with {}: {}", packed.status.code().unwrap_or(-1), first(&packed.stderr)));
+        return Err(format!(
+            "`git pack-objects` ended with {}: {}",
+            packed.status.code().unwrap_or(-1),
+            first(&packed.stderr)
+        ));
     }
     if !indexed.status.success() {
-        return Err(format!("`git index-pack` ended with {}: {}", indexed.status.code().unwrap_or(-1), first(&indexed.stderr)));
+        return Err(format!(
+            "`git index-pack` ended with {}: {}",
+            indexed.status.code().unwrap_or(-1),
+            first(&indexed.stderr)
+        ));
     }
     Ok(())
 }
 
 /// The work of `make` once the folder is there: a repository with the listed files of `HEAD`, or all of them, and
 /// one commit. The result is the commit, and the files and bytes of the view.
-fn fill(root: &Path, paths: Option<&[String]>, folder: &Path, branch: &str, head: &str) -> Result<(String, Size), String> {
+fn fill(
+    root: &Path,
+    paths: Option<&[String]>,
+    folder: &Path,
+    branch: &str,
+    head: &str,
+) -> Result<(String, Size), String> {
     let short = branch.strip_prefix("refs/heads/").unwrap_or(branch);
     let literal = [("GIT_LITERAL_PATHSPECS", Path::new("1"))];
     // The entries of `HEAD` below each path, or all of them, as `ls-tree` gives them with their sizes; a submodule
     // is left out.
     let listed = match paths {
         Some(paths) => {
-            let wanted: Vec<String> = paths.iter().map(|path| parts(path).join("/")).filter(|path| !path.is_empty()).collect();
+            let wanted: Vec<String> = paths
+                .iter()
+                .map(|path| parts(path).join("/"))
+                .filter(|path| !path.is_empty())
+                .collect();
             let mut args = vec!["ls-tree", "-r", "-z", "-l", "--full-tree", head, "--"];
             args.extend(wanted.iter().map(String::as_str));
             if wanted.is_empty() {
@@ -721,10 +910,14 @@ fn fill(root: &Path, paths: Option<&[String]>, folder: &Path, branch: &str, head
     let mut blobs: Vec<u8> = Vec::new();
     let mut size = Size { files: 0, bytes: 0 };
     for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
-        let Some(tab) = entry.iter().position(|byte| *byte == b'\t') else { continue };
+        let Some(tab) = entry.iter().position(|byte| *byte == b'\t') else {
+            continue;
+        };
         let meta = String::from_utf8_lossy(&entry[..tab]);
         let words: Vec<&str> = meta.split_whitespace().collect();
-        let [mode, kind, object, bytes] = words.as_slice() else { continue };
+        let [mode, kind, object, bytes] = words.as_slice() else {
+            continue;
+        };
         if *kind != "blob" {
             continue;
         }
@@ -737,7 +930,12 @@ fn fill(root: &Path, paths: Option<&[String]>, folder: &Path, branch: &str, head
         size.bytes += bytes.parse::<u64>().unwrap_or(0);
     }
     let at = folder.to_str().ok_or("the folder of the view is not UTF-8 text")?;
-    git(root, &["init", "-q", "--template=", &format!("--initial-branch={}", short), at], &[], None)?;
+    git(
+        root,
+        &["init", "-q", "--template=", &format!("--initial-branch={}", short), at],
+        &[],
+        None,
+    )?;
     // The session commits as the person: the identity of the checkout, where it has one.
     for key in ["user.name", "user.email"] {
         if let Ok(value) = git(root, &["config", "--get", key], &[], None) {
@@ -751,7 +949,12 @@ fn fill(root: &Path, paths: Option<&[String]>, folder: &Path, branch: &str, head
         } else {
             copy_objects(root, &blobs, folder)?;
         }
-        git(folder, &["update-index", "--add", "-z", "--index-info"], &[], Some(&entries))?;
+        git(
+            folder,
+            &["update-index", "--add", "-z", "--index-info"],
+            &[],
+            Some(&entries),
+        )?;
         git(folder, &["checkout-index", "--all", "--force"], &[], None)?;
     }
     let tree = line(&git(folder, &["write-tree"], &[], None)?);
@@ -765,7 +968,12 @@ fn fill(root: &Path, paths: Option<&[String]>, folder: &Path, branch: &str, head
         Some(_) => b"The view: the paths of the issue's file for this role, as they are in HEAD of the checkout.\n",
         None => b"The view: every file of HEAD of the checkout.\n",
     };
-    let commit = line(&git(folder, &["commit-tree", "--no-gpg-sign", &tree], &who, Some(message))?);
+    let commit = line(&git(
+        folder,
+        &["commit-tree", "--no-gpg-sign", &tree],
+        &who,
+        Some(message),
+    )?);
     git(folder, &["update-ref", branch, &commit], &[], None)?;
     Ok((commit, size))
 }
@@ -836,7 +1044,15 @@ fn system() -> Vec<OsString> {
 
 /// The namespaces of the sandbox: all of them, the network's among them (#195). With a network of its own the sandbox
 /// has only its own loopback, and its abstract sockets are its own.
-const UNSHARE: [&str; 7] = ["--unshare-user", "--unshare-ipc", "--unshare-pid", "--unshare-net", "--unshare-uts", "--unshare-cgroup-try", "--die-with-parent"];
+const UNSHARE: [&str; 7] = [
+    "--unshare-user",
+    "--unshare-ipc",
+    "--unshare-pid",
+    "--unshare-net",
+    "--unshare-uts",
+    "--unshare-cgroup-try",
+    "--die-with-parent",
+];
 
 /// The words bubblewrap is given for a session in a view of the paths of an issue's file.
 pub fn arguments(plan: &Plan) -> Vec<OsString> {
@@ -918,7 +1134,12 @@ pub fn arguments_out(plan: &Plan, layout: Layout, out: Option<&Path>) -> Vec<OsS
 /// read-only at `reach::NET_FOLDER`, the program of `wb` at `reach::FORWARDER`, run first, and the proxy named in the
 /// variables `reach::GIVEN`. With none, those variables are taken out, and the session reaches no network. The
 /// variables `reach::AROUND` are taken out either way.
-pub fn arguments_reaching(plan: &Plan, layout: Layout, out: Option<&Path>, net: Option<&crate::reach::Net>) -> Vec<OsString> {
+pub fn arguments_reaching(
+    plan: &Plan,
+    layout: Layout,
+    out: Option<&Path>,
+    net: Option<&crate::reach::Net>,
+) -> Vec<OsString> {
     use crate::reach;
     let mut words: Vec<OsString> = UNSHARE.iter().map(OsString::from).collect();
     if plan.new_session {
@@ -943,8 +1164,13 @@ pub fn arguments_reaching(plan: &Plan, layout: Layout, out: Option<&Path>, net: 
         add(&[how.as_ref(), path.as_os_str(), path.as_os_str()]);
     }
     // The organisation's own folder, where `wb` reads its file, and the folder of the file given, when another.
-    let fixed = Path::new(crate::confidentiality::ORGANISATION_FILE).parent().filter(|folder| folder.is_dir());
-    for folder in [fixed, plan.organisation.filter(|folder| Some(*folder) != fixed)].into_iter().flatten() {
+    let fixed = Path::new(crate::confidentiality::ORGANISATION_FILE)
+        .parent()
+        .filter(|folder| folder.is_dir());
+    for folder in [fixed, plan.organisation.filter(|folder| Some(*folder) != fixed)]
+        .into_iter()
+        .flatten()
+    {
         add(&["--tmpfs".as_ref(), folder.as_os_str()]);
     }
     // What the session writes for `wb` (#151), in `/run` of the sandbox's own, before the view and away from it.
@@ -961,7 +1187,11 @@ pub fn arguments_reaching(plan: &Plan, layout: Layout, out: Option<&Path>, net: 
         add(&["--ro-bind".as_ref(), net.folder.as_os_str(), reach::NET_FOLDER.as_ref()]);
         add(&["--ro-bind".as_ref(), net.exe.as_os_str(), reach::FORWARDER.as_ref()]);
     }
-    let tree = if layout == Layout::Survey { "--ro-bind" } else { "--bind" };
+    let tree = if layout == Layout::Survey {
+        "--ro-bind"
+    } else {
+        "--bind"
+    };
     add(&[tree.as_ref(), plan.view.as_os_str(), plan.checkout.as_os_str()]);
     let inside: &[(&str, &str)] = match layout {
         Layout::Listed => &[],
@@ -985,7 +1215,9 @@ pub fn arguments_reaching(plan: &Plan, layout: Layout, out: Option<&Path>, net: 
 /// injection of input into its terminal (`TIOCSTI`), as `dev.tty.legacy_tiocsti = 0` says. Elsewhere a session
 /// could type into the person's shell after it ends, and it is given no controlling terminal.
 pub fn new_session() -> bool {
-    fs::read_to_string("/proc/sys/dev/tty/legacy_tiocsti").map(|text| text.trim() != "0").unwrap_or(true)
+    fs::read_to_string("/proc/sys/dev/tty/legacy_tiocsti")
+        .map(|text| text.trim() != "0")
+        .unwrap_or(true)
 }
 
 /// Whether bubblewrap at `bwrap` can make a sandbox on this machine: it is there, and runs `/usr/bin/true` in
@@ -999,18 +1231,35 @@ pub fn works(bwrap: &Path) -> Result<(), String> {
     }
     let mut command = Command::new(bwrap);
     command.args(UNSHARE).args(system()).args(["--", "/usr/bin/true"]);
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-    let output = command.output().map_err(|error| format!("{} could not be run: {}", bwrap.display(), error))?;
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let output = command
+        .output()
+        .map_err(|error| format!("{} could not be run: {}", bwrap.display(), error))?;
     if output.status.success() {
         return Ok(());
     }
     let said = String::from_utf8_lossy(&output.stderr);
-    let first = said.lines().find(|line| !line.trim().is_empty()).unwrap_or("it said nothing").trim().to_string();
+    let first = said
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("it said nothing")
+        .trim()
+        .to_string();
     let off = match fs::read_to_string("/proc/sys/user/max_user_namespaces") {
-        Ok(text) if text.trim() == "0" => " User namespaces are off on this machine: /proc/sys/user/max_user_namespaces is 0.",
+        Ok(text) if text.trim() == "0" => {
+            " User namespaces are off on this machine: /proc/sys/user/max_user_namespaces is 0."
+        }
         _ => " Unprivileged user namespaces may be off on this machine.",
     };
-    Err(format!("bubblewrap ({}) could not make a sandbox here: {}.{} Every session that wb start starts runs in a view", bwrap.display(), first.trim_end_matches('.'), off))
+    Err(format!(
+        "bubblewrap ({}) could not make a sandbox here: {}.{} Every session that wb start starts runs in a view",
+        bwrap.display(),
+        first.trim_end_matches('.'),
+        off
+    ))
 }
 
 /// Runs the session in its view, in bubblewrap at `bwrap`, in the foreground, with the person's standard
@@ -1032,18 +1281,39 @@ pub fn run_saying(bwrap: &Path, plan: &Plan, name: &str, err: &mut dyn Write) ->
 }
 
 /// The same, in a view laid out as `layout` (#202).
-pub fn run_in(bwrap: &Path, plan: &Plan, layout: Layout, name: &str, err: &mut dyn Write) -> Result<ExitStatus, String> {
+pub fn run_in(
+    bwrap: &Path,
+    plan: &Plan,
+    layout: Layout,
+    name: &str,
+    err: &mut dyn Write,
+) -> Result<ExitStatus, String> {
     run_out(bwrap, plan, layout, None, name, err)
 }
 
 /// The same, with `out` bound at `OUT_FOLDER` (#151).
-pub fn run_out(bwrap: &Path, plan: &Plan, layout: Layout, out: Option<&Path>, name: &str, err: &mut dyn Write) -> Result<ExitStatus, String> {
+pub fn run_out(
+    bwrap: &Path,
+    plan: &Plan,
+    layout: Layout,
+    out: Option<&Path>,
+    name: &str,
+    err: &mut dyn Write,
+) -> Result<ExitStatus, String> {
     run_watched(bwrap, plan, layout, out, None, name, err)
 }
 
 /// The same, with the session watched by `watch` while `wb` waits for it (#267): a quiet is said on `err`, and past
 /// `max_minutes` the session is sent the termination, and killed after the grace.
-pub fn run_watched(bwrap: &Path, plan: &Plan, layout: Layout, out: Option<&Path>, watch: Option<&mut crate::watchdog::Watchdog>, name: &str, err: &mut dyn Write) -> Result<ExitStatus, String> {
+pub fn run_watched(
+    bwrap: &Path,
+    plan: &Plan,
+    layout: Layout,
+    out: Option<&Path>,
+    watch: Option<&mut crate::watchdog::Watchdog>,
+    name: &str,
+    err: &mut dyn Write,
+) -> Result<ExitStatus, String> {
     run_reaching(bwrap, plan, layout, out, None, watch, name, err)
 }
 
@@ -1063,7 +1333,8 @@ pub fn run_reaching(
     use std::os::fd::AsRawFd;
     use std::os::unix::process::{CommandExt, ExitStatusExt};
     let held = crate::interrupt::hold();
-    let (reader, writer) = std::io::pipe().map_err(|error| format!("the session could not be started: no pipe: {}", error))?;
+    let (reader, writer) =
+        std::io::pipe().map_err(|error| format!("the session could not be started: no pipe: {}", error))?;
     let info = writer.as_raw_fd();
     // The signals the session gets back: those that were not ignored when `wb` started.
     let back: Vec<&str> = crate::interrupt::NAMED
@@ -1076,13 +1347,23 @@ pub fn run_reaching(
     let ignore = back.is_empty() || Path::new(ENV).is_file();
     if ignore && !back.is_empty() {
         let at = words.len() - plan.words.len();
-        words.splice(at..at, [OsString::from(ENV), OsString::from(format!("--default-signal={}", back.join(","))), OsString::from("--")]);
+        words.splice(
+            at..at,
+            [
+                OsString::from(ENV),
+                OsString::from(format!("--default-signal={}", back.join(","))),
+                OsString::from("--"),
+            ],
+        );
     }
     words.splice(0..0, [OsString::from("--info-fd"), OsString::from(info.to_string())]);
     let mut command = Command::new(bwrap);
     command.args(words).current_dir(plan.checkout);
     without_logins(&mut command);
-    command.stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+    command
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit());
     // Only `signal(2)` and `fcntl(2)` run between fork and exec.
     unsafe {
         command.pre_exec(move || crate::interrupt::before_bubblewrap(info, ignore));
@@ -1092,7 +1373,13 @@ pub fn run_reaching(
     }
     let spawned = command.spawn();
     drop(writer);
-    let mut child = spawned.map_err(|error| format!("the session could not be started: {} could not be run: {}", bwrap.display(), error))?;
+    let mut child = spawned.map_err(|error| {
+        format!(
+            "the session could not be started: {} could not be run: {}",
+            bwrap.display(),
+            error
+        )
+    })?;
     let session = session_of(reader, child.id());
     match &session {
         Some(fd) => held.session_held(fd),
@@ -1134,7 +1421,12 @@ pub fn run_reaching(
 /// Waits for bubblewrap as the watchdog (#267): it looks at the view now and then, says a quiet on `err`, and past
 /// `max_minutes` says the limit, sends the termination on to the session as a termination of `wb` is (#221), and after
 /// the grace kills the session and bubblewrap.
-fn wait_watched(child: &mut std::process::Child, watch: &mut crate::watchdog::Watchdog, name: &str, err: &mut dyn Write) -> std::io::Result<ExitStatus> {
+fn wait_watched(
+    child: &mut std::process::Child,
+    watch: &mut crate::watchdog::Watchdog,
+    name: &str,
+    err: &mut dyn Write,
+) -> std::io::Result<ExitStatus> {
     use crate::watchdog::Event;
     let mut kill_at: Option<std::time::Instant> = None;
     loop {
@@ -1185,13 +1477,22 @@ fn wait_watched(child: &mut std::process::Child, watch: &mut crate::watchdog::Wa
 /// error where a time is after now.
 pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<Option<u64>, String> {
     let _bound = bounded(test_seconds("WB_TEST_RUN_BOUND").unwrap_or(std::time::Duration::from_secs(3)));
-    let _deadline = deadline(test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE), "read of the view");
+    let _deadline = deadline(
+        test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE),
+        "read of the view",
+    );
     let head = head_of(&view.folder.join(".git"))?;
     let mut newest: Option<u64> = None;
     if head != view.base {
-        let size: u64 = line(&on_view(root, view, &["cat-file", "-s", &head], None)?).parse().map_err(|_| format!("the size of the commit {} is not a number", short(&head)))?;
+        let size: u64 = line(&on_view(root, view, &["cat-file", "-s", &head], None)?)
+            .parse()
+            .map_err(|_| format!("the size of the commit {} is not a number", short(&head)))?;
         if size > 64 * 1024 {
-            return Err(format!("the commit {} is of {} bytes, and is not read", short(&head), size));
+            return Err(format!(
+                "the commit {} is of {} bytes, and is not read",
+                short(&head),
+                size
+            ));
         }
         let bytes = on_view(root, view, &["cat-file", "commit", &head], None)?;
         let header = &bytes[..bytes.windows(2).position(|two| two == b"\n\n").unwrap_or(bytes.len())];
@@ -1203,11 +1504,17 @@ pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<Option<u
         newest = Some(committed);
     }
     let files = crate::watchdog::newest_within(&view.folder, paths)?;
-    if let Some(seconds) = files.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map(|since| since.as_secs()) {
+    if let Some(seconds) = files
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_secs())
+    {
         newest = Some(newest.map_or(seconds, |before| before.max(seconds)));
     }
     // A time after now is one a session wrote, not when it worked: the quiet is not read from it.
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_secs()).unwrap_or(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs())
+        .unwrap_or(0);
     if newest.is_some_and(|newest| newest > now) {
         return Err("a time in the view is after now".to_string());
     }
@@ -1287,7 +1594,10 @@ fn session_of(reader: std::io::PipeReader, bwrap: u32) -> Option<std::os::fd::Ow
 /// The number after `"child-pid":` in bubblewrap's info, when it is a process other than the first.
 fn child_pid(info: &[u8]) -> Option<i32> {
     let text = std::str::from_utf8(info).ok()?;
-    let rest = text[text.find("\"child-pid\"")? + "\"child-pid\"".len()..].trim_start().strip_prefix(':')?.trim_start();
+    let rest = text[text.find("\"child-pid\"")? + "\"child-pid\"".len()..]
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start();
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     if digits.is_empty() || digits.len() > 10 {
         return None;
@@ -1400,20 +1710,35 @@ pub(crate) fn head_of(git_dir: &Path) -> Result<String, String> {
     let head = small_file(&git_dir.join("HEAD")).ok_or_else(none)?;
     let head = head.trim_end();
     let Some(name) = head.strip_prefix("ref: ") else {
-        return if is_object(head) { Ok(head.to_string()) } else { Err(none()) };
+        return if is_object(head) {
+            Ok(head.to_string())
+        } else {
+            Err(none())
+        };
     };
-    let plain = name.starts_with("refs/heads/") && name.split('/').all(|part| !part.is_empty() && !part.starts_with('.') && !part.contains(".."));
+    let plain = name.starts_with("refs/heads/")
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.') && !part.contains(".."));
     if !plain {
         return Err(none());
     }
     if let Some(loose) = small_file(&git_dir.join(name)) {
         let loose = loose.trim();
-        return if is_object(loose) { Ok(loose.to_string()) } else { Err(none()) };
+        return if is_object(loose) {
+            Ok(loose.to_string())
+        } else {
+            Err(none())
+        };
     }
     let packed = small_file(&git_dir.join("packed-refs")).unwrap_or_default();
     packed
         .lines()
-        .find_map(|line| line.split_once(' ').filter(|(_, found)| *found == name).map(|(object, _)| object.to_string()))
+        .find_map(|line| {
+            line.split_once(' ')
+                .filter(|(_, found)| *found == name)
+                .map(|(object, _)| object.to_string())
+        })
         .filter(|object| is_object(object))
         .ok_or_else(none)
 }
@@ -1427,7 +1752,12 @@ struct Change {
 
 /// What a commit of the view changes, against its parent.
 fn changes_of(store: &Path, parent: &str, commit: &str) -> Result<Vec<Change>, String> {
-    let raw = git(store, &["diff-tree", "-r", "-z", "--no-renames", "--raw", parent, commit], &[], None)?;
+    let raw = git(
+        store,
+        &["diff-tree", "-r", "-z", "--no-renames", "--raw", parent, commit],
+        &[],
+        None,
+    )?;
     let mut found = Vec::new();
     let mut fields = raw.split(|byte| *byte == 0).filter(|field| !field.is_empty());
     while let (Some(head), Some(path)) = (fields.next(), fields.next()) {
@@ -1436,8 +1766,13 @@ fn changes_of(store: &Path, parent: &str, commit: &str) -> Result<Vec<Change>, S
         let [_, mode, _, object, _] = words.as_slice() else {
             return Err(format!("git said a change of {} in a form not known: {}", commit, head));
         };
-        let path = String::from_utf8(path.to_vec()).map_err(|_| format!("a path of the commit {} is not UTF-8 text", commit))?;
-        found.push(Change { mode: mode.to_string(), object: object.to_string(), path });
+        let path = String::from_utf8(path.to_vec())
+            .map_err(|_| format!("a path of the commit {} is not UTF-8 text", commit))?;
+        found.push(Change {
+            mode: mode.to_string(),
+            object: object.to_string(),
+            path,
+        });
     }
     Ok(found)
 }
@@ -1459,7 +1794,13 @@ fn ntfs_tail(rest: &str) -> bool {
 /// of the first kind are taken.
 fn ntfs_short(lower: &str, dot: &str, prefix: &str) -> bool {
     let bytes = lower.as_bytes();
-    if lower.len() >= 8 && dot.len() >= 6 && lower.is_char_boundary(6) && lower[..6] == dot[..6] && bytes[6] == b'~' && (b'1'..=b'4').contains(&bytes[7]) {
+    if lower.len() >= 8
+        && dot.len() >= 6
+        && lower.is_char_boundary(6)
+        && lower[..6] == dot[..6]
+        && bytes[6] == b'~'
+        && (b'1'..=b'4').contains(&bytes[7])
+    {
         return lower.is_char_boundary(8) && ntfs_tail(&lower[8..]);
     }
     let prefix = prefix.as_bytes();
@@ -1489,12 +1830,20 @@ fn ntfs_short(lower: &str, dot: &str, prefix: &str) -> bool {
 /// it (trailing dots and spaces, a stream after a colon), or as its short name. `short` is the prefix of the
 /// fall-back short names, or none where only the name itself counts.
 fn is_dot(name: &str, dot: &str, short: Option<&str>) -> bool {
-    let plain: String = name.chars().filter(|c| !hfs_ignorable(*c)).collect::<String>().to_ascii_lowercase();
+    let plain: String = name
+        .chars()
+        .filter(|c| !hfs_ignorable(*c))
+        .collect::<String>()
+        .to_ascii_lowercase();
     if plain.strip_prefix('.') == Some(dot) {
         return true;
     }
     let lower = name.to_ascii_lowercase();
-    if lower.strip_prefix('.').and_then(|rest| rest.strip_prefix(dot)).is_some_and(ntfs_tail) {
+    if lower
+        .strip_prefix('.')
+        .and_then(|rest| rest.strip_prefix(dot))
+        .is_some_and(ntfs_tail)
+    {
         return true;
     }
     short.is_some_and(|prefix| ntfs_short(&lower, dot, prefix))
@@ -1539,10 +1888,22 @@ pub fn covered(root: &str, head: &str, changes: &[String]) -> Result<Vec<Covered
         }
         let wanted = names.join("/");
         let args = ["ls-tree", "-z", "--full-tree", head, "--", wanted.as_str()];
-        let listed = git(Path::new(root), &args, &[("GIT_LITERAL_PATHSPECS", Path::new("1"))], None)?;
+        let listed = git(
+            Path::new(root),
+            &args,
+            &[("GIT_LITERAL_PATHSPECS", Path::new("1"))],
+            None,
+        )?;
         let text = String::from_utf8_lossy(&listed);
-        let there = text.split('\0').find_map(|line| line.split_once('\t').filter(|(_, path)| *path == wanted).map(|(meta, _)| meta.split(' ').nth(1) == Some("tree")));
-        found.push(Covered { parts: names, folder: there.unwrap_or_else(|| entry.ends_with('/')) });
+        let there = text.split('\0').find_map(|line| {
+            line.split_once('\t')
+                .filter(|(_, path)| *path == wanted)
+                .map(|(meta, _)| meta.split(' ').nth(1) == Some("tree"))
+        });
+        found.push(Covered {
+            parts: names,
+            folder: there.unwrap_or_else(|| entry.ends_with('/')),
+        });
     }
     Ok(found)
 }
@@ -1556,9 +1917,13 @@ fn tree_fault(bytes: &[u8], width: usize) -> Option<String> {
     let mut last: Option<Vec<u8>> = None;
     let mut rest = bytes;
     while !rest.is_empty() {
-        let Some(space) = rest.iter().position(|byte| *byte == b' ') else { return Some("an entry is cut short".to_string()) };
+        let Some(space) = rest.iter().position(|byte| *byte == b' ') else {
+            return Some("an entry is cut short".to_string());
+        };
         let (mode, after) = (&rest[..space], &rest[space + 1..]);
-        let Some(nul) = after.iter().position(|byte| *byte == 0) else { return Some("an entry is cut short".to_string()) };
+        let Some(nul) = after.iter().position(|byte| *byte == 0) else {
+            return Some("an entry is cut short".to_string());
+        };
         let (name, after) = (&after[..nul], &after[nul + 1..]);
         if after.len() < width {
             return Some("an entry is cut short".to_string());
@@ -1566,18 +1931,31 @@ fn tree_fault(bytes: &[u8], width: usize) -> Option<String> {
         rest = &after[width..];
         let folder = mode == b"40000";
         if ![&b"100644"[..], b"100755", b"120000", b"40000", b"160000"].contains(&mode) {
-            return Some(format!("the mode {} of {} is one git rewrites", String::from_utf8_lossy(mode), crate::issue::shown(&String::from_utf8_lossy(name))));
+            return Some(format!(
+                "the mode {} of {} is one git rewrites",
+                String::from_utf8_lossy(mode),
+                crate::issue::shown(&String::from_utf8_lossy(name))
+            ));
         }
         if name.is_empty() || name.contains(&b'/') {
-            return Some(format!("{} is not a name of a tree's entry", crate::issue::shown(&String::from_utf8_lossy(name))));
+            return Some(format!(
+                "{} is not a name of a tree's entry",
+                crate::issue::shown(&String::from_utf8_lossy(name))
+            ));
         }
         if !names.insert(name.to_vec()) {
-            return Some(format!("the name {} is there twice", crate::issue::shown(&String::from_utf8_lossy(name))));
+            return Some(format!(
+                "the name {} is there twice",
+                crate::issue::shown(&String::from_utf8_lossy(name))
+            ));
         }
         let mut key = name.to_vec();
         key.push(if folder { b'/' } else { 0 });
         if last.as_ref().is_some_and(|before| *before >= key) {
-            return Some(format!("{} is not in the order git sorts the entries", crate::issue::shown(&String::from_utf8_lossy(name))));
+            return Some(format!(
+                "{} is not in the order git sorts the entries",
+                crate::issue::shown(&String::from_utf8_lossy(name))
+            ));
         }
         last = Some(key);
     }
@@ -1589,12 +1967,30 @@ fn tree_fault(bytes: &[u8], width: usize) -> Option<String> {
 /// it the commit `wb` puts together from the changes would not be the one the session made, and `diff-tree`
 /// does not always show it.
 fn not_standard(store: &Path, parent: &str, commit: &str) -> Result<Option<String>, String> {
-    let listed = git(store, &["rev-list", "--objects", commit, &format!("^{}", parent)], &[], None)?;
-    let names: Vec<u8> = String::from_utf8_lossy(&listed).lines().filter_map(|line| line.split(' ').next()).flat_map(|id| format!("{}\n", id).into_bytes()).collect();
-    let kinds = git(store, &["cat-file", "--batch-check=%(objectname) %(objecttype)"], &[], Some(&names))?;
+    let listed = git(
+        store,
+        &["rev-list", "--objects", commit, &format!("^{}", parent)],
+        &[],
+        None,
+    )?;
+    let names: Vec<u8> = String::from_utf8_lossy(&listed)
+        .lines()
+        .filter_map(|line| line.split(' ').next())
+        .flat_map(|id| format!("{}\n", id).into_bytes())
+        .collect();
+    let kinds = git(
+        store,
+        &["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+        &[],
+        Some(&names),
+    )?;
     let trees: Vec<u8> = String::from_utf8_lossy(&kinds)
         .lines()
-        .filter_map(|line| line.split_once(' ').filter(|(_, kind)| *kind == "tree").map(|(id, _)| format!("{}\n", id)))
+        .filter_map(|line| {
+            line.split_once(' ')
+                .filter(|(_, kind)| *kind == "tree")
+                .map(|(id, _)| format!("{}\n", id))
+        })
         .flat_map(String::into_bytes)
         .collect();
     if trees.is_empty() {
@@ -1604,13 +2000,25 @@ fn not_standard(store: &Path, parent: &str, commit: &str) -> Result<Option<Strin
     let all = git(store, &["cat-file", "--batch"], &[], Some(&trees))?;
     let mut rest = all.as_slice();
     while !rest.is_empty() {
-        let end = rest.iter().position(|byte| *byte == b'\n').ok_or("git said a tree in a form not known")?;
+        let end = rest
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .ok_or("git said a tree in a form not known")?;
         let head = String::from_utf8_lossy(&rest[..end]).to_string();
         let words: Vec<&str> = head.split(' ').collect();
-        let size: usize = words.get(2).and_then(|size| size.parse().ok()).ok_or("git said a tree in a form not known")?;
-        let body = rest.get(end + 1..end + 1 + size).ok_or("git said a tree in a form not known")?;
+        let size: usize = words
+            .get(2)
+            .and_then(|size| size.parse().ok())
+            .ok_or("git said a tree in a form not known")?;
+        let body = rest
+            .get(end + 1..end + 1 + size)
+            .ok_or("git said a tree in a form not known")?;
         if let Some(fault) = tree_fault(body, width) {
-            return Ok(Some(format!("a tree of it, {}, is not in the form git writes: {}", short(words[0]), fault)));
+            return Ok(Some(format!(
+                "a tree of it, {}, is not in the form git writes: {}",
+                short(words[0]),
+                fault
+            )));
         }
         rest = rest.get(end + 2 + size..).unwrap_or_default();
     }
@@ -1642,10 +2050,17 @@ fn not_allowed(path: &str, mode: &str, rule: &Rule, build_files: &[String]) -> O
     let found = parts(path);
     if let Rule::IssueFile(file) = rule {
         if found != parts(file) {
-            return Some(format!("{} is not {}, the one file the planner's work comes back as", crate::issue::shown(path), file));
+            return Some(format!(
+                "{} is not {}, the one file the planner's work comes back as",
+                crate::issue::shown(path),
+                file
+            ));
         }
         if mode == "000000" {
-            return Some(format!("{} is deleted, and the planner's work comes back only as that file, written", crate::issue::shown(path)));
+            return Some(format!(
+                "{} is deleted, and the planner's work comes back only as that file, written",
+                crate::issue::shown(path)
+            ));
         }
         if mode != "100644" {
             return Some(format!("{} comes back only as a plain file", crate::issue::shown(path)));
@@ -1654,15 +2069,25 @@ fn not_allowed(path: &str, mode: &str, rule: &Rule, build_files: &[String]) -> O
         return Some(format!("{} is under .watchbill/", crate::issue::shown(path)));
     }
     if let Some(build) = build_files.iter().find(|build| crate::starter::meet(path, build)) {
-        return Some(format!("{} is under `build_files` of watchbill.yml: {}", crate::issue::shown(path), build));
+        return Some(format!(
+            "{} is under `build_files` of watchbill.yml: {}",
+            crate::issue::shown(path),
+            build
+        ));
     }
     if let Some(why) = refused_by_git(path, mode) {
-        return Some(format!("{} is a path git does not take: {}", crate::issue::shown(path), why));
+        return Some(format!(
+            "{} is a path git does not take: {}",
+            crate::issue::shown(path),
+            why
+        ));
     }
     let Rule::Changes(changes) = rule else { return None };
     let inside = changes.iter().any(|entry| {
         let n = entry.parts.len();
-        found.len() >= n && found[..n].iter().zip(&entry.parts).all(|(a, b)| a == b) && (entry.folder || found.len() == n)
+        found.len() >= n
+            && found[..n].iter().zip(&entry.parts).all(|(a, b)| a == b)
+            && (entry.folder || found.len() == n)
     });
     if !inside {
         return Some(format!("{} is outside `changes`", crate::issue::shown(path)));
@@ -1686,7 +2111,12 @@ fn untracked_in_checkout(root: &str, head: &str, path: &str) -> Result<Option<St
         };
         if in_the_way {
             let shown = parts[..=index].join("/");
-            let listed = git(Path::new(root), &["ls-tree", "-z", "--full-tree", head, "--", &shown], &[("GIT_LITERAL_PATHSPECS", Path::new("1"))], None)?;
+            let listed = git(
+                Path::new(root),
+                &["ls-tree", "-z", "--full-tree", head, "--", &shown],
+                &[("GIT_LITERAL_PATHSPECS", Path::new("1"))],
+                None,
+            )?;
             return Ok(listed.is_empty().then_some(shown));
         }
     }
@@ -1707,12 +2137,26 @@ impl Raw {
 
 fn raw_of(store: &Path, commit: &str) -> Result<Raw, String> {
     let bytes = git(store, &["cat-file", "commit", commit], &[], None)?;
-    let split = bytes.windows(2).position(|two| two == b"\n\n").map(|at| at + 2).unwrap_or(bytes.len());
+    let split = bytes
+        .windows(2)
+        .position(|two| two == b"\n\n")
+        .map(|at| at + 2)
+        .unwrap_or(bytes.len());
     let head = String::from_utf8_lossy(&bytes[..split]);
-    let author = head.lines().find_map(|line| line.strip_prefix("author ")).ok_or_else(|| format!("the commit {} has no author", commit))?;
-    let (name, rest) = author.split_once(" <").ok_or_else(|| format!("the author of {} is not in its form", commit))?;
-    let (email, date) = rest.split_once("> ").ok_or_else(|| format!("the author of {} is not in its form", commit))?;
-    Ok(Raw { author: (name.to_string(), email.to_string(), date.to_string()), message: bytes[split..].to_vec() })
+    let author = head
+        .lines()
+        .find_map(|line| line.strip_prefix("author "))
+        .ok_or_else(|| format!("the commit {} has no author", commit))?;
+    let (name, rest) = author
+        .split_once(" <")
+        .ok_or_else(|| format!("the author of {} is not in its form", commit))?;
+    let (email, date) = rest
+        .split_once("> ")
+        .ok_or_else(|| format!("the author of {} is not in its form", commit))?;
+    Ok(Raw {
+        author: (name.to_string(), email.to_string(), date.to_string()),
+        message: bytes[split..].to_vec(),
+    })
 }
 
 /// A short name of a commit, as a person reads it.
@@ -1726,8 +2170,26 @@ pub(crate) fn short(commit: &str) -> &str {
 /// the commit of the view's branch when the view was made, or none where it was not there, as `make_onto` gave it:
 /// the branch is found so, or nothing is taken (#296).
 #[allow(clippy::too_many_arguments)]
-pub fn take_back(name: &str, root: &str, view: &View, at: Option<&str>, allowed: &Allowed, build_files: &[String], list: Option<&Path>, err: &mut dyn Write) -> Back {
-    take_back_in(name, root, view, allowed, build_files, list, Taken::AtTheEnd(at.map(str::to_string)), err)
+pub fn take_back(
+    name: &str,
+    root: &str,
+    view: &View,
+    at: Option<&str>,
+    allowed: &Allowed,
+    build_files: &[String],
+    list: Option<&Path>,
+    err: &mut dyn Write,
+) -> Back {
+    take_back_in(
+        name,
+        root,
+        view,
+        allowed,
+        build_files,
+        list,
+        Taken::AtTheEnd(at.map(str::to_string)),
+        err,
+    )
 }
 
 /// When a take-back is made, and what it finds the branch at.
@@ -1762,21 +2224,68 @@ const TAKE_BACK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(3
 /// the checkout's `HEAD` need not be the commit the view was made from. It may be a descendant of it whose changes
 /// touch none of the paths that a commit of the view changes; the commits then go on top of it. The branch must be
 /// the view's. Every git run ends within a bound, for a view is hostile.
-pub fn take_back_later(name: &str, root: &str, view: &View, changes: &[String], build_files: &[String], expected: usize, list: Option<&Path>, err: &mut dyn Write) -> Back {
-    take_back_later_of(name, root, view, &Allowed::Changes(changes.to_vec()), build_files, expected, &[], list, err)
+pub fn take_back_later(
+    name: &str,
+    root: &str,
+    view: &View,
+    changes: &[String],
+    build_files: &[String],
+    expected: usize,
+    list: Option<&Path>,
+    err: &mut dyn Write,
+) -> Back {
+    take_back_later_of(
+        name,
+        root,
+        view,
+        &Allowed::Changes(changes.to_vec()),
+        build_files,
+        expected,
+        &[],
+        list,
+        err,
+    )
 }
 
 /// The same, with what may come back as `allowed` (#202), and the commits of the view that an earlier take-back put on
 /// the branch, which are not taken again (#277).
 #[allow(clippy::too_many_arguments)]
-pub fn take_back_later_of(name: &str, root: &str, view: &View, allowed: &Allowed, build_files: &[String], expected: usize, already: &[String], list: Option<&Path>, err: &mut dyn Write) -> Back {
+pub fn take_back_later_of(
+    name: &str,
+    root: &str,
+    view: &View,
+    allowed: &Allowed,
+    build_files: &[String],
+    expected: usize,
+    already: &[String],
+    list: Option<&Path>,
+    err: &mut dyn Write,
+) -> Back {
     let _bound = bounded(std::time::Duration::from_secs(60));
     let _deadline = deadline(TAKE_BACK_DEADLINE, "take-back");
-    take_back_in(name, root, view, allowed, build_files, list, Taken::Later(expected, already.to_vec()), err)
+    take_back_in(
+        name,
+        root,
+        view,
+        allowed,
+        build_files,
+        list,
+        Taken::Later(expected, already.to_vec()),
+        err,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
-fn take_back_in(name: &str, root: &str, view: &View, allowed: &Allowed, build_files: &[String], list: Option<&Path>, taken: Taken, err: &mut dyn Write) -> Back {
+fn take_back_in(
+    name: &str,
+    root: &str,
+    view: &View,
+    allowed: &Allowed,
+    build_files: &[String],
+    list: Option<&Path>,
+    taken: Taken,
+    err: &mut dyn Write,
+) -> Back {
     let mut back = Back::default();
     let store = match Store::new(view) {
         Ok(store) => store,
@@ -1792,12 +2301,17 @@ fn take_back_in(name: &str, root: &str, view: &View, allowed: &Allowed, build_fi
         // What the planner leaves beside its issue's file can never come back: it stays in the view, and goes with
         // it (#295).
         Ok(found) => match allowed {
-            Allowed::IssueFile(file) => back.uncommitted = found.into_iter().filter(|path| parts(path) == parts(file)).collect(),
+            Allowed::IssueFile(file) => {
+                back.uncommitted = found.into_iter().filter(|path| parts(path) == parts(file)).collect()
+            }
             _ => back.uncommitted = found,
         },
         Err(why) => {
             if back.failed.is_none() {
-                back.failed = Some(format!("what is left uncommitted in the view could not be read: {}", why));
+                back.failed = Some(format!(
+                    "what is left uncommitted in the view could not be read: {}",
+                    why
+                ));
             }
         }
     }
@@ -1813,11 +2327,19 @@ pub fn work_left(root: &str, view: &View, taken: &[String]) -> Result<Left, Stri
     // Every git run here ends after 3 seconds: a view is hostile, and git may wait for ever on what it holds. All of
     // them end within one deadline for the view (#265).
     let _bound = bounded(test_seconds("WB_TEST_RUN_BOUND").unwrap_or(std::time::Duration::from_secs(3)));
-    let _deadline = deadline(test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE), "read of the view");
+    let _deadline = deadline(
+        test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE),
+        "read of the view",
+    );
     let objects = view.folder.join(".git").join("objects");
     match fs::symlink_metadata(&objects) {
         Ok(found) if found.is_dir() => {}
-        _ => return Err(format!("{} is not the folder it was made as, and nothing of the view is read through it", objects.display())),
+        _ => {
+            return Err(format!(
+                "{} is not the folder it was made as, and nothing of the view is read through it",
+                objects.display()
+            ))
+        }
     }
     let head = head_of(&view.folder.join(".git"))?;
     // The commits are read through the checkout's own repository, with the view's objects as alternates: nothing is
@@ -1829,23 +2351,40 @@ pub fn work_left(root: &str, view: &View, taken: &[String]) -> Result<Left, Stri
         ("GIT_CONFIG_GLOBAL", Path::new("/dev/null")),
         ("GIT_ATTR_NOSYSTEM", Path::new("1")),
     ];
-    let before = [OsString::from("--no-replace-objects"), OsString::from(format!("--git-dir={}", gitdir))];
+    let before = [
+        OsString::from("--no-replace-objects"),
+        OsString::from(format!("--git-dir={}", gitdir)),
+    ];
     let on = |args: &[&str]| run_git(None, &before, args, &env, None);
     let mut commits: Vec<(String, String)> = Vec::new();
     let mut more = 0;
     if head != view.base {
         // Git ends with 1 where the commit is not an ancestor; any other end (128 for an object it cannot read, a
         // time-out) is said as what it is.
-        let ran = run_git_status(None, &before, &["merge-base", "--is-ancestor", &view.base, &head], &env, None)?;
+        let ran = run_git_status(
+            None,
+            &before,
+            &["merge-base", "--is-ancestor", &view.base, &head],
+            &env,
+            None,
+        )?;
         match ran.code {
             0 => {}
-            1 => return Err(format!("the view's HEAD, {}, does not come from the commit the view was made with", short(&head))),
+            1 => {
+                return Err(format!(
+                    "the view's HEAD, {}, does not come from the commit the view was made with",
+                    short(&head)
+                ))
+            }
             _ => return Err(ran.said),
         }
         let range = format!("{}..{}", view.base, head);
         let listed = on(&["rev-list", "--first-parent", "--reverse", &range])?;
         let listed = String::from_utf8_lossy(&listed);
-        let all: Vec<&str> = listed.lines().filter(|commit| is_object(commit) && !taken.iter().any(|done| done == commit)).collect();
+        let all: Vec<&str> = listed
+            .lines()
+            .filter(|commit| is_object(commit) && !taken.iter().any(|done| done == commit))
+            .collect();
         more = all.len().saturating_sub(MOST_COMMITS);
         for commit in all.into_iter().take(MOST_COMMITS) {
             commits.push((commit.to_string(), subject_capped(&on, commit)?));
@@ -1854,7 +2393,11 @@ pub fn work_left(root: &str, view: &View, taken: &[String]) -> Result<Left, Stri
     let store = Store::new(view)?;
     let mut notes = Vec::new();
     let uncommitted = uncommitted(root, &store.path, &view.folder, &view.head, &mut notes)?;
-    Ok(Left { commits, more, uncommitted })
+    Ok(Left {
+        commits,
+        more,
+        uncommitted,
+    })
 }
 
 /// A time in whole seconds that a test sets by the variable `name`, so that a test does not race a bound of `wb`
@@ -1862,7 +2405,12 @@ pub fn work_left(root: &str, view: &View, taken: &[String]) -> Result<Left, Stri
 /// RPM builds `wb`, has no code that reads it, so no value changes `wb` as installed.
 #[cfg(debug_assertions)]
 fn test_seconds(name: &str) -> Option<std::time::Duration> {
-    std::env::var(name).ok()?.parse().ok().filter(|seconds| *seconds > 0).map(std::time::Duration::from_secs)
+    std::env::var(name)
+        .ok()?
+        .parse()
+        .ok()
+        .filter(|seconds| *seconds > 0)
+        .map(std::time::Duration::from_secs)
 }
 
 #[cfg(not(debug_assertions))]
@@ -1893,7 +2441,12 @@ fn on_view(root: &str, view: &View, args: &[&str], input: Option<&[u8]>) -> Resu
     let objects = view.folder.join(".git").join("objects");
     match fs::symlink_metadata(&objects) {
         Ok(found) if found.is_dir() => {}
-        _ => return Err(format!("{} is not the folder it was made as, and nothing of the view is read through it", objects.display())),
+        _ => {
+            return Err(format!(
+                "{} is not the folder it was made as, and nothing of the view is read through it",
+                objects.display()
+            ))
+        }
     }
     let gitdir = line(&git(Path::new(root), &["rev-parse", "--absolute-git-dir"], &[], None)?);
     let env = [
@@ -1902,7 +2455,10 @@ fn on_view(root: &str, view: &View, args: &[&str], input: Option<&[u8]>) -> Resu
         ("GIT_CONFIG_GLOBAL", Path::new("/dev/null")),
         ("GIT_ATTR_NOSYSTEM", Path::new("1")),
     ];
-    let before = [OsString::from("--no-replace-objects"), OsString::from(format!("--git-dir={}", gitdir))];
+    let before = [
+        OsString::from("--no-replace-objects"),
+        OsString::from(format!("--git-dir={}", gitdir)),
+    ];
     run_git(None, &before, args, &env, input)
 }
 
@@ -1910,12 +2466,25 @@ fn on_view(root: &str, view: &View, args: &[&str], input: Option<&[u8]>) -> Resu
 /// object git would wait for fails here, within 3 seconds per run, and not later in the take (#223).
 pub fn objects_readable(root: &str, view: &View) -> Result<(), String> {
     let _bound = bounded(test_seconds("WB_TEST_RUN_BOUND").unwrap_or(std::time::Duration::from_secs(3)));
-    let _deadline = deadline(test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE), "read of the view");
+    let _deadline = deadline(
+        test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE),
+        "read of the view",
+    );
     let head = head_of(&view.folder.join(".git"))?;
     if head == view.base {
         return Ok(());
     }
-    let listed = on_view(root, view, &["rev-list", "--objects", "--first-parent", &format!("{}..{}", view.base, head)], None)?;
+    let listed = on_view(
+        root,
+        view,
+        &[
+            "rev-list",
+            "--objects",
+            "--first-parent",
+            &format!("{}..{}", view.base, head),
+        ],
+        None,
+    )?;
     let names: Vec<u8> = String::from_utf8_lossy(&listed)
         .lines()
         .filter_map(|entry| entry.split(' ').next().filter(|name| is_object(name)))
@@ -1925,7 +2494,10 @@ pub fn objects_readable(root: &str, view: &View) -> Result<(), String> {
     // the checkout holds too is checked from the view's copy, which is the one the take reads (#265).
     let store = Store::new(view)?;
     let checked = git(&store.path, &["cat-file", "--batch-check"], &[], Some(&names))?;
-    if String::from_utf8_lossy(&checked).lines().any(|entry| entry.ends_with(" missing")) {
+    if String::from_utf8_lossy(&checked)
+        .lines()
+        .any(|entry| entry.ends_with(" missing"))
+    {
         return Err("an object of the view's commits is missing".to_string());
     }
     Ok(())
@@ -1934,13 +2506,25 @@ pub fn objects_readable(root: &str, view: &View) -> Result<(), String> {
 /// The subject of a commit of a view, read with a cap: a message over 64 KiB is not read, and a subject is cut at
 /// 200 characters.
 fn subject_capped(on: &dyn Fn(&[&str]) -> Result<Vec<u8>, String>, commit: &str) -> Result<String, String> {
-    let size: u64 = line(&on(&["cat-file", "-s", commit])?).parse().map_err(|_| format!("the size of the commit {} is not a number", short(commit)))?;
+    let size: u64 = line(&on(&["cat-file", "-s", commit])?)
+        .parse()
+        .map_err(|_| format!("the size of the commit {} is not a number", short(commit)))?;
     if size > 64 * 1024 {
         return Ok(format!("(a commit of {} bytes, not read)", size));
     }
     let bytes = on(&["cat-file", "commit", commit])?;
-    let split = bytes.windows(2).position(|two| two == b"\n\n").map(|at| at + 2).unwrap_or(bytes.len());
-    let first = String::from_utf8_lossy(&bytes[split..]).lines().next().unwrap_or("").chars().take(200).collect::<String>();
+    let split = bytes
+        .windows(2)
+        .position(|two| two == b"\n\n")
+        .map(|at| at + 2)
+        .unwrap_or(bytes.len());
+    let first = String::from_utf8_lossy(&bytes[split..])
+        .lines()
+        .next()
+        .unwrap_or("")
+        .chars()
+        .take(200)
+        .collect::<String>();
     Ok(crate::issue::shown(&first))
 }
 
@@ -1956,11 +2540,22 @@ impl Store {
         for folder in [&git_dir, &objects] {
             match fs::symlink_metadata(folder) {
                 Ok(found) if found.is_dir() => {}
-                _ => return Err(format!("{} is not the folder it was made as, and nothing of the view is read through it", folder.display())),
+                _ => {
+                    return Err(format!(
+                        "{} is not the folder it was made as, and nothing of the view is read through it",
+                        folder.display()
+                    ))
+                }
             }
         }
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.subsec_nanos()).unwrap_or(0);
-        let path = new_folder(&std::env::temp_dir(), &format!("wb-view-{}-{}", std::process::id(), nanos))?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.subsec_nanos())
+            .unwrap_or(0);
+        let path = new_folder(
+            &std::env::temp_dir(),
+            &format!("wb-view-{}-{}", std::process::id(), nanos),
+        )?;
         let store = Store { path };
         git(&store.path, &["init", "-q", "--bare", "--template=", "."], &[], None)?;
         let alternates = store.path.join("objects/info");
@@ -1979,7 +2574,15 @@ impl Drop for Store {
 
 /// Takes the commits of the view back onto the branch, as far as they keep to the lists. The error is why none
 /// could be taken.
-fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files: &[String], taken: &Taken, back: &mut Back) -> Result<(), String> {
+fn commits(
+    root: &str,
+    view: &View,
+    store: &Path,
+    allowed: &Allowed,
+    build_files: &[String],
+    taken: &Taken,
+    back: &mut Back,
+) -> Result<(), String> {
     let later = taken.later();
     let head = head_of(&view.folder.join(".git"))?;
     if head == view.base {
@@ -1994,9 +2597,23 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
         Taken::Later(..) => tip_of(root, &view.branch)?,
     };
     let onto = expected.clone().unwrap_or_else(|| view.head.clone());
-    if onto != view.head && git(Path::new(root), &["merge-base", "--is-ancestor", &view.head, &onto], &[], None).is_err() {
+    if onto != view.head
+        && git(
+            Path::new(root),
+            &["merge-base", "--is-ancestor", &view.head, &onto],
+            &[],
+            None,
+        )
+        .is_err()
+    {
         // Behind the commit the view was made from, or gone apart from it: said as what it is (#298).
-        let behind = git(Path::new(root), &["merge-base", "--is-ancestor", &onto, &view.head], &[], None).is_ok();
+        let behind = git(
+            Path::new(root),
+            &["merge-base", "--is-ancestor", &onto, &view.head],
+            &[],
+            None,
+        )
+        .is_ok();
         let how = if behind { "is behind" } else { "has gone apart from" };
         return Err(format!(
             "the branch {} is at {}, which {} {}, the commit the view was made from, so nothing is taken back",
@@ -2008,7 +2625,10 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
     }
     let moved;
     let (view, origin) = if onto != view.head {
-        moved = View { head: onto, ..view.clone() };
+        moved = View {
+            head: onto,
+            ..view.clone()
+        };
         (&moved, Some(view.head.clone()))
     } else {
         (view, None)
@@ -2019,9 +2639,23 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
         Allowed::Whole => Rule::Whole,
     };
     if git(store, &["merge-base", "--is-ancestor", &view.base, &head], &[], None).is_err() {
-        return Err(format!("the view's HEAD, {}, does not come from the commit the view was made with", short(&head)));
+        return Err(format!(
+            "the view's HEAD, {}, does not come from the commit the view was made with",
+            short(&head)
+        ));
     }
-    let listed = git(store, &["rev-list", "--first-parent", "--reverse", "--parents", &format!("{}..{}", view.base, head)], &[], None)?;
+    let listed = git(
+        store,
+        &[
+            "rev-list",
+            "--first-parent",
+            "--reverse",
+            "--parents",
+            &format!("{}..{}", view.base, head),
+        ],
+        &[],
+        None,
+    )?;
     let listed = String::from_utf8_lossy(&listed).to_string();
     // The commits that an earlier take-back put on the branch come first, in a row, and are not taken again (#277).
     let mut parent = view.base.clone();
@@ -2039,7 +2673,10 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
     if let Some(said) = later {
         let found = listed.lines().count() - skipped;
         if found != said {
-            return Err(format!("the view holds {} commits now, and {} were said, so nothing is taken back", found, said));
+            return Err(format!(
+                "the view holds {} commits now, and {} were said, so nothing is taken back",
+                found, said
+            ));
         }
     }
     // Each commit of the view, its parent and what it changes, until one is refused.
@@ -2058,14 +2695,25 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
             Some(format!("its parent is not {}", short(&parent)))
         } else {
             let found = changes_of(store, &parent, &commit)?;
-            let mut faults: Vec<String> = found.iter().filter_map(|change| not_allowed(&change.path, &change.mode, &rule, build_files)).collect();
-            faults.extend(found.iter().filter(|change| change.mode == "160000").map(|change| format!("{} is a submodule", crate::issue::shown(&change.path))));
+            let mut faults: Vec<String> = found
+                .iter()
+                .filter_map(|change| not_allowed(&change.path, &change.mode, &rule, build_files))
+                .collect();
+            faults.extend(
+                found
+                    .iter()
+                    .filter(|change| change.mode == "160000")
+                    .map(|change| format!("{} is a submodule", crate::issue::shown(&change.path))),
+            );
             // A path that the checkout holds untracked, ignored or not, would be written over by the fast-forward without
             // a word (#202): it is refused, whatever may come back.
             if faults.is_empty() {
                 for change in found.iter().filter(|change| change.mode != "000000") {
                     if let Some(found) = untracked_in_checkout(root, &view.head, &change.path)? {
-                        faults.push(format!("{} is in the checkout and not tracked there, and would be written over", crate::issue::shown(&found)));
+                        faults.push(format!(
+                            "{} is in the checkout and not tracked there, and would be written over",
+                            crate::issue::shown(&found)
+                        ));
                     }
                 }
             }
@@ -2091,14 +2739,21 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
     if let Some(origin) = origin.filter(|origin| *origin != view.head) {
         let theirs = changes_of(Path::new(root), &origin, &view.head)?;
         let meets = |one: &str, other: &str| {
-            one == other || one.strip_prefix(other).is_some_and(|rest| rest.starts_with('/')) || other.strip_prefix(one).is_some_and(|rest| rest.starts_with('/'))
+            one == other
+                || one.strip_prefix(other).is_some_and(|rest| rest.starts_with('/'))
+                || other.strip_prefix(one).is_some_and(|rest| rest.starts_with('/'))
         };
-        let touched = wanted
-            .iter()
-            .flat_map(|(_, _, found)| found.iter())
-            .find_map(|change| theirs.iter().find(|their| meets(&their.path, &change.path)).map(|their| their.path.clone()));
+        let touched = wanted.iter().flat_map(|(_, _, found)| found.iter()).find_map(|change| {
+            theirs
+                .iter()
+                .find(|their| meets(&their.path, &change.path))
+                .map(|their| their.path.clone())
+        });
         if let Some(path) = touched {
-            back.after.splice(0..0, wanted.iter().map(|(commit, raw, _)| (commit.clone(), raw.subject())));
+            back.after.splice(
+                0..0,
+                wanted.iter().map(|(commit, raw, _)| (commit.clone(), raw.subject())),
+            );
             return Err(format!(
                 "the branch {} has moved on from {} to {}, and a commit there changes {}, which a commit of the view changes too, so nothing is taken back",
                 view.branch_name(),
@@ -2111,14 +2766,25 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
     // The branch is where it was found, or nothing is taken: made, moved or deleted since, it is not written over.
     // One that another worktree has checked out is not moved under its files.
     let not_taken = |back: &mut Back| {
-        back.after.splice(0..0, wanted.iter().map(|(commit, raw, _)| (commit.clone(), raw.subject())));
+        back.after.splice(
+            0..0,
+            wanted.iter().map(|(commit, raw, _)| (commit.clone(), raw.subject())),
+        );
     };
-    let since = if later.is_some() { "since the take-back began" } else { "since the view was made" };
+    let since = if later.is_some() {
+        "since the take-back began"
+    } else {
+        "since the view was made"
+    };
     let now = match tip_of(root, &view.branch) {
         Ok(now) => now,
         Err(why) => {
             not_taken(back);
-            return Err(format!("the branch {} could not be read, so nothing is taken back: {}", view.branch_name(), why));
+            return Err(format!(
+                "the branch {} could not be read, so nothing is taken back: {}",
+                view.branch_name(),
+                why
+            ));
         }
     };
     if now != expected {
@@ -2129,13 +2795,20 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
             (Some(was), Some(now)) => format!("has moved from {} to {} {}", short(was), short(now), since),
             (None, None) => String::new(),
         };
-        return Err(format!("the branch {} {}, so nothing is taken back", view.branch_name(), how));
+        return Err(format!(
+            "the branch {} {}, so nothing is taken back",
+            view.branch_name(),
+            how
+        ));
     }
     let here = match checked_out(root) {
         Ok(found) => found.as_deref() == Some(view.branch.as_str()),
         Err(why) => {
             not_taken(back);
-            return Err(format!("the branch checked out could not be read, so nothing is taken back: {}", why));
+            return Err(format!(
+                "the branch checked out could not be read, so nothing is taken back: {}",
+                why
+            ));
         }
     };
     if !here {
@@ -2151,7 +2824,10 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
             }
             Err(why) => {
                 not_taken(back);
-                return Err(format!("the worktrees of the repository could not be read, so nothing is taken back: {}", why));
+                return Err(format!(
+                    "the worktrees of the repository could not be read, so nothing is taken back: {}",
+                    why
+                ));
             }
         }
     }
@@ -2173,13 +2849,22 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
     git(root, &["read-tree", &view.head], &env, None)?;
     let zero = "0".repeat(view.head.len());
     let mut tip = view.head.clone();
-    let mut before = line(&git(root, &["rev-parse", &format!("{}^{{tree}}", view.head)], &[], None)?);
+    let mut before = line(&git(
+        root,
+        &["rev-parse", &format!("{}^{{tree}}", view.head)],
+        &[],
+        None,
+    )?);
     let mut made: Vec<(String, String)> = Vec::new();
     let mut from: Vec<String> = Vec::new();
     for (index, (commit, raw, found)) in wanted.iter().enumerate() {
         let mut info: Vec<u8> = Vec::new();
         for change in found {
-            let line = if change.mode == "000000" { format!("0 {}\t{}", zero, change.path) } else { format!("{} {}\t{}", change.mode, change.object, change.path) };
+            let line = if change.mode == "000000" {
+                format!("0 {}\t{}", zero, change.path)
+            } else {
+                format!("{} {}\t{}", change.mode, change.object, change.path)
+            };
             info.extend_from_slice(line.as_bytes());
             info.push(0);
         }
@@ -2190,25 +2875,46 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
         // view holds fewer paths than the checkout's, so the changes are compared, not the trees.
         let put = changes_of(root, &before, &tree)?;
         let key = |change: &Change| (change.path.clone(), change.mode.clone(), change.object.clone());
-        let (mut put, mut made_in_view): (Vec<_>, Vec<_>) = (put.iter().map(key).collect(), found.iter().map(key).collect());
+        let (mut put, mut made_in_view): (Vec<_>, Vec<_>) =
+            (put.iter().map(key).collect(), found.iter().map(key).collect());
         put.sort();
         made_in_view.sort();
         if put != made_in_view {
-            let mut after: Vec<(String, String)> = wanted[index + 1..].iter().map(|(commit, raw, _)| (commit.clone(), raw.subject())).collect();
+            let mut after: Vec<(String, String)> = wanted[index + 1..]
+                .iter()
+                .map(|(commit, raw, _)| (commit.clone(), raw.subject()))
+                .collect();
             if let Some((earlier, subject, _)) = back.refused.take() {
                 after.push((earlier, subject));
             }
             after.append(&mut back.after);
             back.after = after;
-            let first = put.iter().chain(&made_in_view).find(|one| !(put.contains(one) && made_in_view.contains(one)));
-            let at = first.map(|(path, _, _)| format!(": at {}", crate::issue::shown(path))).unwrap_or_default();
-            let why = format!("the commit that would be put on the branch differs from the one made in the view{}", at);
+            let first = put
+                .iter()
+                .chain(&made_in_view)
+                .find(|one| !(put.contains(one) && made_in_view.contains(one)));
+            let at = first
+                .map(|(path, _, _)| format!(": at {}", crate::issue::shown(path)))
+                .unwrap_or_default();
+            let why = format!(
+                "the commit that would be put on the branch differs from the one made in the view{}",
+                at
+            );
             back.refused = Some((commit.clone(), raw.subject(), why));
             break;
         }
         let (author, email, date) = &raw.author;
-        let who = [("GIT_AUTHOR_NAME", Path::new(author)), ("GIT_AUTHOR_EMAIL", Path::new(email)), ("GIT_AUTHOR_DATE", Path::new(date))];
-        tip = line(&git(root, &["commit-tree", &tree, "-p", &tip], &who, Some(&raw.message))?);
+        let who = [
+            ("GIT_AUTHOR_NAME", Path::new(author)),
+            ("GIT_AUTHOR_EMAIL", Path::new(email)),
+            ("GIT_AUTHOR_DATE", Path::new(date)),
+        ];
+        tip = line(&git(
+            root,
+            &["commit-tree", &tree, "-p", &tip],
+            &who,
+            Some(&raw.message),
+        )?);
         before = tree;
         made.push((tip.clone(), raw.subject()));
         from.push(commit.clone());
@@ -2219,7 +2925,13 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
     // The branch checked out is read again just before the move (#298): one changed since is not moved under.
     let still = checked_out(&root.to_string_lossy()).map(|found| found.as_deref() == Some(view.branch.as_str()));
     if still != Ok(here) {
-        back.after.splice(0..0, wanted.iter().take(made.len()).map(|(commit, raw, _)| (commit.clone(), raw.subject())));
+        back.after.splice(
+            0..0,
+            wanted
+                .iter()
+                .take(made.len())
+                .map(|(commit, raw, _)| (commit.clone(), raw.subject())),
+        );
         return Err(format!(
             "the branch checked out changed while the commits were taken, so they were made, up to {}, and not put on {}",
             tip,
@@ -2230,7 +2942,13 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
         // On the branch checked out, by a fast-forward of the checkout: git refuses it where a change of the working
         // tree would be lost.
         if let Err(why) = git(root, &["merge", "--ff-only", "-q", &tip], &[], None) {
-            back.after.splice(0..0, wanted.iter().take(made.len()).map(|(commit, raw, _)| (commit.clone(), raw.subject())));
+            back.after.splice(
+                0..0,
+                wanted
+                    .iter()
+                    .take(made.len())
+                    .map(|(commit, raw, _)| (commit.clone(), raw.subject())),
+            );
             return Err(format!(
                 "the commits were made, up to {}, and could not be put on {}: {}. Put them there with `git merge --ff-only {}`",
                 tip,
@@ -2243,8 +2961,19 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
         // On a branch that is not checked out (#296), by its ref alone, with the value it was found with: git refuses
         // it where the branch was changed since. The branch checked out, the index and the working tree are not touched.
         let old = expected.clone().unwrap_or_else(|| zero.clone());
-        if let Err(why) = git(root, &["update-ref", "-m", "wb: take-back", &view.branch, &tip, &old], &[], None) {
-            back.after.splice(0..0, wanted.iter().take(made.len()).map(|(commit, raw, _)| (commit.clone(), raw.subject())));
+        if let Err(why) = git(
+            root,
+            &["update-ref", "-m", "wb: take-back", &view.branch, &tip, &old],
+            &[],
+            None,
+        ) {
+            back.after.splice(
+                0..0,
+                wanted
+                    .iter()
+                    .take(made.len())
+                    .map(|(commit, raw, _)| (commit.clone(), raw.subject())),
+            );
             return Err(format!(
                 "the commits were made, up to {}, and could not be put on {}: {}. Put them there with `git update-ref {} {} {}`",
                 tip,
@@ -2257,9 +2986,17 @@ fn commits(root: &str, view: &View, store: &Path, allowed: &Allowed, build_files
         }
         let how = match &expected {
             Some(was) => format!("only its ref was moved, from {} to {}", short(was), short(&tip)),
-            None => format!("it was not there, and only its ref was made, at {}, on top of {}, the commit the view was made from", short(&tip), short(&view.head)),
+            None => format!(
+                "it was not there, and only its ref was made, at {}, on top of {}, the commit the view was made from",
+                short(&tip),
+                short(&view.head)
+            ),
         };
-        back.notes.push(format!("{} is not checked out: {}; the branch checked out, the index and the working tree are as they were", view.branch_name(), how));
+        back.notes.push(format!(
+            "{} is not checked out: {}; the branch checked out, the index and the working tree are as they were",
+            view.branch_name(),
+            how
+        ));
     }
     back.taken = made;
     back.from = from;
@@ -2276,12 +3013,20 @@ fn rules(root: &str, store: &Path, head: &str, notes: &mut Vec<String>) -> Resul
     let listed = git(root, &["ls-tree", "-r", "-z", "--full-tree", head], &[], None)?;
     for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
         let text = String::from_utf8_lossy(entry);
-        let Some((meta, path)) = text.split_once('\t') else { continue };
+        let Some((meta, path)) = text.split_once('\t') else {
+            continue;
+        };
         let words: Vec<&str> = meta.split(' ').collect();
-        let [mode, kind, object] = words.as_slice() else { continue };
+        let [mode, kind, object] = words.as_slice() else {
+            continue;
+        };
         let found = parts(path);
         // A link is not read as a `.gitignore`, as git does not.
-        if *kind != "blob" || *mode == "120000" || found.last() != Some(&".gitignore") || found.iter().any(|part| *part == ".git" || *part == "..") {
+        if *kind != "blob"
+            || *mode == "120000"
+            || found.last() != Some(&".gitignore")
+            || found.iter().any(|part| *part == ".git" || *part == "..")
+        {
             continue;
         }
         let blob = git(root, &["cat-file", "blob", object], &[], None)?;
@@ -2292,18 +3037,28 @@ fn rules(root: &str, store: &Path, head: &str, notes: &mut Vec<String>) -> Resul
         fs::write(&at, blob).map_err(|error| error.to_string())?;
     }
     let exclude = line(&git(root, &["rev-parse", "--git-path", "info/exclude"], &[], None)?);
-    let exclude = if Path::new(&exclude).is_absolute() { PathBuf::from(exclude) } else { root.join(exclude) };
+    let exclude = if Path::new(&exclude).is_absolute() {
+        PathBuf::from(exclude)
+    } else {
+        root.join(exclude)
+    };
     let info = store.join("info");
     fs::create_dir_all(&info).map_err(|error| error.to_string())?;
     let said = exclude.display();
     let text = match fs::symlink_metadata(&exclude) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => {
-            notes.push(format!("the checkout's {} was not read, and its rules are not applied: {}", said, error));
+            notes.push(format!(
+                "the checkout's {} was not read, and its rules are not applied: {}",
+                said, error
+            ));
             String::new()
         }
         Ok(found) if found.file_type().is_symlink() => {
-            notes.push(format!("the checkout's {} was not read, and its rules are not applied: it is a link", said));
+            notes.push(format!(
+                "the checkout's {} was not read, and its rules are not applied: it is a link",
+                said
+            ));
             String::new()
         }
         Ok(found) if !found.is_file() || found.len() > 64 * 1024 * 1024 => {
@@ -2314,7 +3069,10 @@ fn rules(root: &str, store: &Path, head: &str, notes: &mut Vec<String>) -> Resul
             .map_err(|fault| fault.to_string())
             .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_string()))
             .unwrap_or_else(|error| {
-                notes.push(format!("the checkout's {} was not read, and its rules are not applied: {}", said, error));
+                notes.push(format!(
+                    "the checkout's {} was not read, and its rules are not applied: {}",
+                    said, error
+                ));
                 String::new()
             }),
     };
@@ -2337,7 +3095,10 @@ fn ignored(store: &Path, tree: &Path, paths: &[String]) -> Result<Vec<String>, S
         ("XDG_CONFIG_HOME", nowhere.as_path()),
         ("HOME", nowhere.as_path()),
     ];
-    let input: Vec<u8> = paths.iter().flat_map(|path| path.bytes().chain(std::iter::once(0))).collect();
+    let input: Vec<u8> = paths
+        .iter()
+        .flat_map(|path| path.bytes().chain(std::iter::once(0)))
+        .collect();
     let args = ["check-ignore", "--no-index", "-z", "--stdin"];
     let ran = run_git_status(Some(tree), &[], &args, &env, Some(&input))?;
     let found = match ran.code {
@@ -2346,12 +3107,22 @@ fn ignored(store: &Path, tree: &Path, paths: &[String]) -> Result<Vec<String>, S
         1 => Vec::new(),
         _ => return Err(ran.said),
     };
-    Ok(found.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(|path| String::from_utf8_lossy(path).to_string()).collect())
+    Ok(found
+        .split(|byte| *byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(|path| String::from_utf8_lossy(path).to_string())
+        .collect())
 }
 
 /// The paths of the view that differ from its `HEAD`, or are not in it and not ignored by the rules of the
 /// checkout (`head` is the commit of the checkout the view was made from): work not committed.
-fn uncommitted(root: &str, store: &Path, view: &Path, head_of_checkout: &str, notes: &mut Vec<String>) -> Result<Vec<String>, String> {
+fn uncommitted(
+    root: &str,
+    store: &Path,
+    view: &Path,
+    head_of_checkout: &str,
+    notes: &mut Vec<String>,
+) -> Result<Vec<String>, String> {
     let head = head_of(&view.join(".git"))?;
     let index = store.join("index-of-the-view");
     // No config of the person is read, so no filter driver or textconv can be defined for the view's files, and the
@@ -2363,7 +3134,14 @@ fn uncommitted(root: &str, store: &Path, view: &Path, head_of_checkout: &str, no
         ("GIT_CONFIG_GLOBAL", Path::new("/dev/null")),
         ("GIT_ATTR_NOSYSTEM", Path::new("1")),
     ];
-    let quiet = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.attributesFile=/dev/null"];
+    let quiet = [
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.untrackedCache=false",
+        "-c",
+        "core.attributesFile=/dev/null",
+    ];
     let with = |more: &[&str]| -> Vec<String> { quiet.iter().chain(more).map(|word| word.to_string()).collect() };
     let run = |more: &[&str]| -> Result<Vec<u8>, String> {
         let words = with(more);
@@ -2374,7 +3152,11 @@ fn uncommitted(root: &str, store: &Path, view: &Path, head_of_checkout: &str, no
     // `--refresh` ends with 1 where a file needs it; what differs is read next.
     let _ = run(&["update-index", "-q", "--refresh"]);
     let names = |listed: Vec<u8>| -> Vec<String> {
-        listed.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(|path| String::from_utf8_lossy(path).to_string()).collect()
+        listed
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+            .map(|path| String::from_utf8_lossy(path).to_string())
+            .collect()
     };
     let changed = names(run(&["diff-files", "--name-only", "-z"])?);
     // No `--exclude-standard`: the view's own `.gitignore` is the session's, and is not read.
@@ -2390,7 +3172,11 @@ fn uncommitted(root: &str, store: &Path, view: &Path, head_of_checkout: &str, no
 
 /// Paths as `wb` says them, each with its control characters escaped (#167), joined by commas.
 fn shown_all(paths: &[String]) -> String {
-    paths.iter().map(|path| crate::issue::shown(path)).collect::<Vec<_>>().join(", ")
+    paths
+        .iter()
+        .map(|path| crate::issue::shown(path))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// How many paths left uncommitted are named on the terminal; the whole list is in the file `back`.
@@ -2403,16 +3189,40 @@ fn said(name: &str, view: &View, back: Back, list: Option<&Path>, err: &mut dyn 
         let _ = writeln!(err, "{}: {}", name, note);
     }
     for (commit, subject) in &back.taken {
-        let _ = writeln!(err, "{}: taken onto {}: {} {}", name, view.branch_name(), short(commit), subject);
+        let _ = writeln!(
+            err,
+            "{}: taken onto {}: {} {}",
+            name,
+            view.branch_name(),
+            short(commit),
+            subject
+        );
     }
     if let Some((commit, subject, why)) = &back.refused {
-        crate::refusal::limit(err, name, format_args!("refused, and not taken: the commit {} \"{}\" of the view: {}", short(commit), subject, why));
+        crate::refusal::limit(
+            err,
+            name,
+            format_args!(
+                "refused, and not taken: the commit {} \"{}\" of the view: {}",
+                short(commit),
+                subject,
+                why
+            ),
+        );
     }
     for (commit, subject) in &back.after {
-        let _ = writeln!(err, "{}: not taken: the commit {} \"{}\" of the view", name, short(commit), subject);
+        let _ = writeln!(
+            err,
+            "{}: not taken: the commit {} \"{}\" of the view",
+            name,
+            short(commit),
+            subject
+        );
     }
     if back.uncommitted.len() > SHOWN {
-        let place = list.map(|file| file.display().to_string()).unwrap_or_else(|| "the file `back` of the session's folder".to_string());
+        let place = list
+            .map(|file| file.display().to_string())
+            .unwrap_or_else(|| "the file `back` of the session's folder".to_string());
         crate::refusal::limit(
             err,
             name,
@@ -2425,7 +3235,14 @@ fn said(name: &str, view: &View, back: Back, list: Option<&Path>, err: &mut dyn 
             ),
         );
     } else if !back.uncommitted.is_empty() {
-        crate::refusal::limit(err, name, format_args!("left uncommitted in the view, and not taken: {}", shown_all(&back.uncommitted)));
+        crate::refusal::limit(
+            err,
+            name,
+            format_args!(
+                "left uncommitted in the view, and not taken: {}",
+                shown_all(&back.uncommitted)
+            ),
+        );
     }
     if let Some(why) = &back.failed {
         crate::refusal::limit(err, name, crate::issue::shown(why));
@@ -2440,18 +3257,36 @@ pub fn tidy(name: &str, view: &View, back: &Back, err: &mut dyn Write) -> Option
         match remove(&view.folder) {
             Ok(()) => return None,
             Err(error) => {
-                let _ = writeln!(err, "{}: the view {} could not be removed: {}", name, view.folder.display(), error);
+                let _ = writeln!(
+                    err,
+                    "{}: the view {} could not be removed: {}",
+                    name,
+                    view.folder.display(),
+                    error
+                );
                 return Some(view.folder.clone());
             }
         }
     }
-    let _ = writeln!(err, "{}: the view is kept, with what was not taken back: {}", name, view.folder.display());
+    let _ = writeln!(
+        err,
+        "{}: the view is kept, with what was not taken back: {}",
+        name,
+        view.folder.display()
+    );
     Some(view.folder.clone())
 }
 
 /// Whether `commit` is a commit of the repository at `root`: a view made from another repository is not this one's (#176).
 pub fn in_repository(root: &str, commit: &str) -> bool {
-    is_object(commit) && git(Path::new(root), &["cat-file", "-e", &format!("{}^{{commit}}", commit)], &[], None).is_ok()
+    is_object(commit)
+        && git(
+            Path::new(root),
+            &["cat-file", "-e", &format!("{}^{{commit}}", commit)],
+            &[],
+            None,
+        )
+        .is_ok()
 }
 
 /// Removes a view that no session ran in.
@@ -2471,7 +3306,12 @@ fn head_entries(root: &str, paths: &[String], recursive: bool) -> Result<Vec<(St
     }
     args.extend(["HEAD", "--"]);
     args.extend(paths.iter().map(String::as_str));
-    let listed = git(Path::new(root), &args, &[("GIT_LITERAL_PATHSPECS", Path::new("1"))], None)?;
+    let listed = git(
+        Path::new(root),
+        &args,
+        &[("GIT_LITERAL_PATHSPECS", Path::new("1"))],
+        None,
+    )?;
     Ok(listed
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
@@ -2501,8 +3341,16 @@ pub enum Folder {
 pub fn by_folder(root: &str, paths: &[String], folder: &str, inside: bool) -> Result<Folder, String> {
     let all = head_entries(root, &[], true)?;
     let at = parts(folder);
-    let wanted: Vec<Vec<&str>> = paths.iter().map(|path| parts(path)).filter(|found| !found.is_empty()).collect();
-    let in_view = |found: &[&str]| wanted.iter().any(|entry| found.len() >= entry.len() && found[..entry.len()] == entry[..]);
+    let wanted: Vec<Vec<&str>> = paths
+        .iter()
+        .map(|path| parts(path))
+        .filter(|found| !found.is_empty())
+        .collect();
+    let in_view = |found: &[&str]| {
+        wanted
+            .iter()
+            .any(|entry| found.len() >= entry.len() && found[..entry.len()] == entry[..])
+    };
     let mut seen = at.is_empty();
     let mut files: Vec<String> = Vec::new();
     let mut folders: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -2529,7 +3377,10 @@ pub fn by_folder(root: &str, paths: &[String], folder: &str, inside: bool) -> Re
         return Ok(Folder::Missing);
     }
     files.sort();
-    let mut text: String = files.iter().map(|file| format!("{}\n", crate::issue::shown(file))).collect();
+    let mut text: String = files
+        .iter()
+        .map(|file| format!("{}\n", crate::issue::shown(file)))
+        .collect();
     for (below, count) in folders {
         text.push_str(&format!("{}\t{}/\n", count, crate::issue::shown(&below)));
     }
@@ -2555,15 +3406,33 @@ pub fn facts(root: &str, path: &str) -> Result<Facts, String> {
         .map(|(_, mode, kind)| (mode, kind));
     let mut ignored = None;
     if at_head.is_none() && refused_by_git(&path, "100644").is_none() {
-        let args = ["--no-optional-locks", "-c", "core.excludesFile=/dev/null", "check-ignore", "--no-index", "-v", "-z", "--stdin"];
+        let args = [
+            "--no-optional-locks",
+            "-c",
+            "core.excludesFile=/dev/null",
+            "check-ignore",
+            "--no-index",
+            "-v",
+            "-z",
+            "--stdin",
+        ];
         let input: Vec<u8> = path.bytes().chain(std::iter::once(0)).collect();
         let ran = run_git_status(Some(Path::new(root)), &[], &args, &[], Some(&input))?;
         match ran.code {
             0 => {
-                let fields: Vec<String> = ran.stdout.split(|byte| *byte == 0).map(|field| String::from_utf8_lossy(field).to_string()).collect();
+                let fields: Vec<String> = ran
+                    .stdout
+                    .split(|byte| *byte == 0)
+                    .map(|field| String::from_utf8_lossy(field).to_string())
+                    .collect();
                 if let [source, number, pattern, ..] = fields.as_slice() {
                     if !pattern.starts_with('!') {
-                        ignored = Some(format!("{}, line {}: {}", crate::issue::shown(source), number, crate::issue::shown(pattern)));
+                        ignored = Some(format!(
+                            "{}, line {}: {}",
+                            crate::issue::shown(source),
+                            number,
+                            crate::issue::shown(pattern)
+                        ));
                     }
                 }
             }
@@ -2588,38 +3457,80 @@ pub enum Verdict {
 /// not in `HEAD` is a folder where it ends with `/` (#192). The reasons are taken in a fixed order: under
 /// `.watchbill/`, a path git does not take, listed and not in `HEAD`, a submodule, ignored, not in `HEAD`,
 /// under `build_files`, not listed.
-pub fn judge(root: &str, used: &crate::issue::Used, role: &str, facts: &Facts, build_files: &[String]) -> Result<Verdict, String> {
+pub fn judge(
+    root: &str,
+    used: &crate::issue::Used,
+    role: &str,
+    facts: &Facts,
+    build_files: &[String],
+) -> Result<Verdict, String> {
     let path = facts.path.as_str();
     let found = parts(path);
     let reads = format!("reads.{}", role);
     if found.first() == Some(&".watchbill") {
         return Ok(Verdict::Out("under .watchbill/, which no view holds".to_string()));
     }
-    let mode = facts.at_head.as_ref().map(|(mode, _)| mode.as_str()).unwrap_or("100644");
+    let mode = facts
+        .at_head
+        .as_ref()
+        .map(|(mode, _)| mode.as_str())
+        .unwrap_or("100644");
     if let Some(why) = refused_by_git(path, mode) {
         return Ok(Verdict::Out(format!("a path git does not take: {}", why)));
     }
-    let lists = std::iter::once(("changes".to_string(), &used.issue.changes))
-        .chain(used.issue.reads.iter().filter(|(name, _)| name == role).map(|(_, list)| (reads.clone(), list)));
+    let lists = std::iter::once(("changes".to_string(), &used.issue.changes)).chain(
+        used.issue
+            .reads
+            .iter()
+            .filter(|(name, _)| name == role)
+            .map(|(_, list)| (reads.clone(), list)),
+    );
     let mut below: Vec<String> = Vec::new();
     for (list, entries) in lists {
         for entry in entries {
-            let Some(covered) = covered(root, "HEAD", std::slice::from_ref(entry))?.into_iter().next() else { continue };
+            let Some(covered) = covered(root, "HEAD", std::slice::from_ref(entry))?.into_iter().next() else {
+                continue;
+            };
             let n = covered.parts.len();
-            let holds = found.len() >= n && found[..n].iter().zip(&covered.parts).all(|(a, b)| a == b) && (covered.folder || found.len() == n);
+            let holds = found.len() >= n
+                && found[..n].iter().zip(&covered.parts).all(|(a, b)| a == b)
+                && (covered.folder || found.len() == n);
             if !holds {
                 if n > found.len() && covered.parts[..found.len()].iter().zip(&found).all(|(a, b)| a == b) {
                     below.push(crate::issue::shown(entry));
                 }
                 continue;
             }
-            let line = used.listed.iter().find(|listed| listed.list == list && listed.path == *entry).map(|listed| listed.line).unwrap_or(0);
-            let at = format!("{}, line {} of {}: {}", list, line, used.path, crate::issue::shown(entry));
+            let line = used
+                .listed
+                .iter()
+                .find(|listed| listed.list == list && listed.path == *entry)
+                .map(|listed| listed.line)
+                .unwrap_or(0);
+            let at = format!(
+                "{}, line {} of {}: {}",
+                list,
+                line,
+                used.path,
+                crate::issue::shown(entry)
+            );
             return Ok(match &facts.at_head {
-                None if list == "changes" => Verdict::Out(format!("not in HEAD, and the view is made from HEAD; it is listed in {}. A session may make it", at)),
-                None => Verdict::Out(format!("not in HEAD, and the view is made from HEAD; it is listed in {}", at)),
-                Some((_, kind)) if kind == "commit" => Verdict::Out(format!("a submodule, which no view holds; it is listed in {}", at)),
-                Some(_) => Verdict::In { list, line, entry: crate::issue::shown(entry) },
+                None if list == "changes" => Verdict::Out(format!(
+                    "not in HEAD, and the view is made from HEAD; it is listed in {}. A session may make it",
+                    at
+                )),
+                None => Verdict::Out(format!(
+                    "not in HEAD, and the view is made from HEAD; it is listed in {}",
+                    at
+                )),
+                Some((_, kind)) if kind == "commit" => {
+                    Verdict::Out(format!("a submodule, which no view holds; it is listed in {}", at))
+                }
+                Some(_) => Verdict::In {
+                    list,
+                    line,
+                    entry: crate::issue::shown(entry),
+                },
             });
         }
     }
@@ -2645,7 +3556,11 @@ pub fn judge(root: &str, used: &crate::issue::Used, role: &str, facts: &Facts, b
     if more > 0 {
         below.push(format!("and {} more", more));
     }
-    Ok(Verdict::Out(format!("{}; the view holds paths below it: {}", unlisted, below.join(", "))))
+    Ok(Verdict::Out(format!(
+        "{}; the view holds paths below it: {}",
+        unlisted,
+        below.join(", ")
+    )))
 }
 
 #[cfg(test)]
@@ -2656,14 +3571,26 @@ mod tests {
     #[allow(non_snake_case)]
     fn test_WB_VIEW_72_a_deadline_inside_another_keeps_the_earlier_and_restores_it_when_dropped() {
         let outer = deadline(std::time::Duration::from_secs(300), "take-back");
-        let held = || DEADLINE.with(|deadline| deadline.get()).map(|(_, total, what)| (total.as_secs(), what));
+        let held = || {
+            DEADLINE
+                .with(|deadline| deadline.get())
+                .map(|(_, total, what)| (total.as_secs(), what))
+        };
         {
             let _inner = deadline(std::time::Duration::from_secs(20), "read of the view");
             assert_eq!(held(), Some((20, "read of the view")));
             let _longer = deadline(std::time::Duration::from_secs(100), "later");
-            assert_eq!(held(), Some((20, "read of the view")), "a later deadline took the place of an earlier one");
+            assert_eq!(
+                held(),
+                Some((20, "read of the view")),
+                "a later deadline took the place of an earlier one"
+            );
         }
-        assert_eq!(held(), Some((300, "take-back")), "the deadline of the take-back was not held again");
+        assert_eq!(
+            held(),
+            Some((300, "take-back")),
+            "the deadline of the take-back was not held again"
+        );
         drop(outer);
         assert_eq!(held(), None);
     }
@@ -2673,8 +3600,11 @@ mod tests {
     fn test_WB_PUSH_12_no_variable_of_a_login_of_the_code_host_is_handed_into_the_sandbox() {
         let mut command = Command::new("/usr/bin/bwrap");
         without_logins(&mut command);
-        let removed: Vec<String> =
-            command.get_envs().filter(|(_, value)| value.is_none()).map(|(name, _)| name.to_string_lossy().to_string()).collect();
+        let removed: Vec<String> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_string_lossy().to_string())
+            .collect();
         for name in [
             "GH_TOKEN",
             "GITHUB_TOKEN",
@@ -2689,7 +3619,12 @@ mod tests {
             "SSH_AUTH_SOCK",
             "SSH_ASKPASS",
         ] {
-            assert!(removed.iter().any(|one| one == name), "{} is handed in: {:?}", name, removed);
+            assert!(
+                removed.iter().any(|one| one == name),
+                "{} is handed in: {:?}",
+                name,
+                removed
+            );
         }
     }
 
@@ -2697,7 +3632,11 @@ mod tests {
     fn removed() -> Vec<String> {
         let mut command = Command::new("/usr/bin/bwrap");
         without_logins(&mut command);
-        command.get_envs().filter(|(_, value)| value.is_none()).map(|(name, _)| name.to_string_lossy().to_string()).collect()
+        command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_string_lossy().to_string())
+            .collect()
     }
 
     #[test]
@@ -2705,7 +3644,12 @@ mod tests {
     fn test_WB_PUSH_12_glab_s_other_name_of_its_token_and_its_certificate_s_password_are_not_handed_in() {
         let removed = removed();
         for name in ["OAUTH_TOKEN", "GLAB_CLIENT_CERT_PASSWORD"] {
-            assert!(removed.iter().any(|one| one == name), "{} is handed in: {:?}", name, removed);
+            assert!(
+                removed.iter().any(|one| one == name),
+                "{} is handed in: {:?}",
+                name,
+                removed
+            );
         }
     }
 
@@ -2713,8 +3657,19 @@ mod tests {
     #[allow(non_snake_case)]
     fn test_WB_PUSH_12_the_secrets_gitlab_ci_hands_a_job_are_not_handed_in() {
         let removed = removed();
-        for name in ["CI_JOB_TOKEN", "CI_REGISTRY_PASSWORD", "CI_DEPENDENCY_PROXY_PASSWORD", "CI_JOB_JWT", "CI_JOB_JWT_V2"] {
-            assert!(removed.iter().any(|one| one == name), "{} is handed in: {:?}", name, removed);
+        for name in [
+            "CI_JOB_TOKEN",
+            "CI_REGISTRY_PASSWORD",
+            "CI_DEPENDENCY_PROXY_PASSWORD",
+            "CI_JOB_JWT",
+            "CI_JOB_JWT_V2",
+        ] {
+            assert!(
+                removed.iter().any(|one| one == name),
+                "{} is handed in: {:?}",
+                name,
+                removed
+            );
         }
     }
 
@@ -2723,7 +3678,11 @@ mod tests {
     fn test_WB_PUSH_12_the_address_of_the_session_bus_is_not_handed_in() {
         // The bus leads to the keyring that `gh` keeps its login in by default.
         let removed = removed();
-        assert!(removed.iter().any(|one| one == "DBUS_SESSION_BUS_ADDRESS"), "{:?}", removed);
+        assert!(
+            removed.iter().any(|one| one == "DBUS_SESSION_BUS_ADDRESS"),
+            "{:?}",
+            removed
+        );
     }
 
     #[test]
@@ -2739,19 +3698,31 @@ mod tests {
             new_session: false,
             words: &words,
         };
-        let words: Vec<String> =
-            arguments_out(&plan, Layout::Listed, Some(Path::new("/state/watchbill/out/1"))).iter().map(|word| word.to_string_lossy().to_string()).collect();
+        let words: Vec<String> = arguments_out(&plan, Layout::Listed, Some(Path::new("/state/watchbill/out/1")))
+            .iter()
+            .map(|word| word.to_string_lossy().to_string())
+            .collect();
         let find = |pair: [&str; 3]| words.windows(3).position(|three| three == pair);
         find(["--bind", "/var/views/1", "/work/brakes"]).expect("the view is not bound");
-        let out = find(["--bind", "/state/watchbill/out/1", OUT_FOLDER]).expect("the folder of the description is not bound");
+        let out =
+            find(["--bind", "/state/watchbill/out/1", OUT_FOLDER]).expect("the folder of the description is not bound");
         // In the sandbox's own `/run`, made empty before it.
-        let run = words.windows(2).position(|two| two == ["--tmpfs", "/run"]).expect("/run is not the sandbox's own");
+        let run = words
+            .windows(2)
+            .position(|two| two == ["--tmpfs", "/run"])
+            .expect("/run is not the sandbox's own");
         assert!(run < out, "{:?}", words);
         assert_eq!(DESCRIPTION, "/run/watchbill/description");
         assert!(DESCRIPTION.starts_with(&format!("{}/", OUT_FOLDER)));
         // Without it, the words are those of `arguments_in`.
-        let none: Vec<String> = arguments_out(&plan, Layout::Listed, None).iter().map(|word| word.to_string_lossy().to_string()).collect();
-        let before: Vec<String> = arguments_in(&plan, Layout::Listed).iter().map(|word| word.to_string_lossy().to_string()).collect();
+        let none: Vec<String> = arguments_out(&plan, Layout::Listed, None)
+            .iter()
+            .map(|word| word.to_string_lossy().to_string())
+            .collect();
+        let before: Vec<String> = arguments_in(&plan, Layout::Listed)
+            .iter()
+            .map(|word| word.to_string_lossy().to_string())
+            .collect();
         assert_eq!(none, before);
     }
 }

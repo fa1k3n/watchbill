@@ -14,31 +14,97 @@ pub const GROUPS: [&str; 5] = ["set up", "work", "see", "take back", "plumbing"]
 
 /// The commands of the layout, in the order of `wb help` within each group.
 pub const COMMANDS: [Command; 17] = [
-    Command { name: "init", group: "set up", summary: "set Watchbill up in this repository" },
-    Command { name: "check", group: "set up", summary: "say whether the repository is at its revision" },
-    Command { name: "doctor", group: "set up", summary: "say what on this machine Watchbill needs" },
-    Command { name: "upgrade", group: "set up", summary: "pin the repository to the installed revision" },
-    Command { name: "plan", group: "work", summary: "take a plan in, and list, show, edit, accept or remove it" },
-    Command { name: "accept", group: "work", summary: "accept the file of an issue" },
-    Command { name: "start", group: "work", summary: "start a session of one role" },
-    Command { name: "run", group: "work", summary: "run the whole flow of an issue" },
-    Command { name: "status", group: "see", summary: "list the issues in the flow and where each stands" },
-    Command { name: "view", group: "see", summary: "show what a session of a role sees, and whether a file is in it" },
-    Command { name: "log", group: "see", summary: "show what was done to an issue" },
-    Command { name: "answer", group: "see", summary: "answer the open questions of an issue" },
-    Command { name: "revert", group: "take back", summary: "take an issue back to before a step" },
-    Command { name: "clean", group: "take back", summary: "remove what a finished session left" },
-    Command { name: "prompt", group: "plumbing", summary: "print the prompt of a role" },
-    Command { name: "revision", group: "plumbing", summary: "print the version, the revision and its manifest" },
-    Command { name: "compare", group: "plumbing", summary: "compare two revisions or two runs" },
+    Command {
+        name: "init",
+        group: "set up",
+        summary: "set Watchbill up in this repository",
+    },
+    Command {
+        name: "check",
+        group: "set up",
+        summary: "say whether the repository is at its revision",
+    },
+    Command {
+        name: "doctor",
+        group: "set up",
+        summary: "say what on this machine Watchbill needs",
+    },
+    Command {
+        name: "upgrade",
+        group: "set up",
+        summary: "pin the repository to the installed revision",
+    },
+    Command {
+        name: "plan",
+        group: "work",
+        summary: "take a plan in, and list, show, edit, accept or remove it",
+    },
+    Command {
+        name: "accept",
+        group: "work",
+        summary: "accept the file of an issue",
+    },
+    Command {
+        name: "start",
+        group: "work",
+        summary: "start a session of one role",
+    },
+    Command {
+        name: "run",
+        group: "work",
+        summary: "run the whole flow of an issue",
+    },
+    Command {
+        name: "status",
+        group: "see",
+        summary: "list the issues in the flow and where each stands",
+    },
+    Command {
+        name: "view",
+        group: "see",
+        summary: "show what a session of a role sees, and whether a file is in it",
+    },
+    Command {
+        name: "log",
+        group: "see",
+        summary: "show what was done to an issue",
+    },
+    Command {
+        name: "answer",
+        group: "see",
+        summary: "answer the open questions of an issue",
+    },
+    Command {
+        name: "revert",
+        group: "take back",
+        summary: "take an issue back to before a step",
+    },
+    Command {
+        name: "clean",
+        group: "take back",
+        summary: "remove what a finished session left",
+    },
+    Command {
+        name: "prompt",
+        group: "plumbing",
+        summary: "print the prompt of a role",
+    },
+    Command {
+        name: "revision",
+        group: "plumbing",
+        summary: "print the version, the revision and its manifest",
+    },
+    Command {
+        name: "compare",
+        group: "plumbing",
+        summary: "compare two revisions or two runs",
+    },
 ];
 
 /// The commands not built yet: the command, the release it is planned for and the issue that builds it.
 /// The piece that builds one removes its row, and adds its arm to the dispatch in `src/lib.rs`. After 0.0.9 the
 /// releases are 0.10.0, 0.11.0, 0.12.0, 0.13.0 and 1.0.0, as the owner named them; `run` moved to 0.13.0.
-pub const PLANNED: [(&str, &str, u32); 1] = [
-    ("run", "0.13.0", 183),
-];
+pub const PLANNED: [(&str, &str, u32); 1] = [("run", "0.13.0", 183)];
 
 /// Whether the layout has this command.
 pub fn is_command(name: &str) -> bool {
@@ -74,7 +140,10 @@ pub fn help() -> String {
 /// has its usage lines and its paragraph from `usage`; a planned one says what it is planned for.
 pub fn help_of(name: &str, usage: &str) -> Option<String> {
     if name == "help" {
-        return Some("usage:\n  wb help [<command>]\n\n  help      print the commands by group, or what one command does\n".to_string());
+        return Some(
+            "usage:\n  wb help [<command>]\n\n  help      print the commands by group, or what one command does\n"
+                .to_string(),
+        );
     }
     let command = COMMANDS.iter().find(|command| command.name == name)?;
     if let Some(line) = planned(name) {

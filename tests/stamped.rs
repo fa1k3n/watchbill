@@ -24,7 +24,16 @@ const SIGNERS: &str = ".watchbill/signers";
 const JOB: &str = "refs/watchbill/54";
 
 /// The options `wb prompt` of a role needs beside the issue.
-const REST: [&str; 8] = ["--branch", "issue-54", "--issue_address", "tracker 54", "--change", "34", "--change_address", "server 34"];
+const REST: [&str; 8] = [
+    "--branch",
+    "issue-54",
+    "--issue_address",
+    "tracker 54",
+    "--change",
+    "34",
+    "--change_address",
+    "server 34",
+];
 
 /// The organisation's file: `stand-in` has `start`, with the folder of the stand-ins bound writable.
 const ORG: &str = "levels: [public, internal, confidential]
@@ -52,8 +61,19 @@ struct Bench {
 
 /// The environment of a test: that of `common::env`, with the home, git's config and the ssh agent of the test's own.
 fn env_in(home: &Path) -> Vec<(String, String)> {
-    let own = ["HOME", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "SSH_AGENT_PID", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GNUPGHOME"];
-    let mut vars: Vec<(String, String)> = env().into_iter().filter(|(name, _)| !own.contains(&name.as_str())).collect();
+    let own = [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "SSH_AUTH_SOCK",
+        "SSH_AGENT_PID",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_NOSYSTEM",
+        "GNUPGHOME",
+    ];
+    let mut vars: Vec<(String, String)> = env()
+        .into_iter()
+        .filter(|(name, _)| !own.contains(&name.as_str()))
+        .collect();
     let at = |below: &str| home.join(below).display().to_string();
     vars.push(("HOME".to_string(), home.display().to_string()));
     vars.push(("XDG_CONFIG_HOME".to_string(), at(".config")));
@@ -79,7 +99,12 @@ const CHILD_TEST: &str = "a_helper_that_runs_wb_for_the_stamp_tests_and_checks_n
 /// output, a line `--`, standard error), and its status as the status of the process. Run alone, it checks nothing.
 #[test]
 fn a_helper_that_runs_wb_for_the_stamp_tests_and_checks_nothing() {
-    let (Ok(command), Ok(words), Ok(org), Ok(said)) = (std::env::var(CHILD_COMMAND), std::env::var(CHILD_WORDS), std::env::var(CHILD_ORG), std::env::var(CHILD_SAID)) else {
+    let (Ok(command), Ok(words), Ok(org), Ok(said)) = (
+        std::env::var(CHILD_COMMAND),
+        std::env::var(CHILD_WORDS),
+        std::env::var(CHILD_ORG),
+        std::env::var(CHILD_SAID),
+    ) else {
         return;
     };
     let words: Vec<String> = words.split('\u{1f}').map(str::to_string).collect();
@@ -88,7 +113,9 @@ fn a_helper_that_runs_wb_for_the_stamp_tests_and_checks_nothing() {
     let run = match command.as_str() {
         "start" => {
             let state = folder_named("state");
-            let args: Vec<&str> = std::iter::once("start").chain(words.iter().map(String::as_str)).collect();
+            let args: Vec<&str> = std::iter::once("start")
+                .chain(words.iter().map(String::as_str))
+                .collect();
             start_in(&folder, &org, true, Some(&state.path), &args)
         }
         "prompt" => {
@@ -101,7 +128,11 @@ fn a_helper_that_runs_wb_for_the_stamp_tests_and_checks_nothing() {
             let mut input = std::io::Cursor::new(Vec::new());
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let code = watchbill::plan(&words, &folder, &org, &mut input, &mut out, &mut err);
-            Output { status: std::process::ExitStatus::from_raw(code << 8), stdout: out, stderr: err }
+            Output {
+                status: std::process::ExitStatus::from_raw(code << 8),
+                stdout: out,
+                stderr: err,
+            }
         }
     };
     fs::write(said, format!("{}--\n{}", text(&run.stdout), text(&run.stderr))).unwrap();
@@ -117,7 +148,14 @@ struct Said {
 
 impl Bench {
     fn run_in(&self, program: &str, args: &[&str], dir: &Path) -> Output {
-        Command::new(program).args(args).current_dir(dir).env_clear().envs(env_in(&self.home.path)).stdin(Stdio::null()).output().expect("a program could not be started")
+        Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .stdin(Stdio::null())
+            .output()
+            .expect("a program could not be started")
     }
 
     /// git in `dir`, which must end with 0; what it printed.
@@ -152,9 +190,14 @@ impl Bench {
             .stdin(Stdio::null())
             .output()
             .expect("the test binary could not be started");
-        let written = fs::read_to_string(&said).unwrap_or_else(|_| format!("--\nthe child said nothing: {}{}", text(&run.stdout), text(&run.stderr)));
+        let written = fs::read_to_string(&said)
+            .unwrap_or_else(|_| format!("--\nthe child said nothing: {}{}", text(&run.stdout), text(&run.stderr)));
         let (out, err) = written.split_once("--\n").unwrap_or(("", &written));
-        Said { code: run.status.code().unwrap_or(-1), out: out.to_string(), err: err.to_string() }
+        Said {
+            code: run.status.code().unwrap_or(-1),
+            out: out.to_string(),
+            err: err.to_string(),
+        }
     }
 
     fn start(&self, args: &[&str]) -> Said {
@@ -173,7 +216,11 @@ impl Bench {
 
     /// What the stand-ins were run with, one line for each run, in order.
     fn calls(&self) -> Vec<String> {
-        fs::read_to_string(self.log.path.join("calls")).unwrap_or_default().lines().map(str::to_string).collect()
+        fs::read_to_string(self.log.path.join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
 
     fn sessions(&self) -> usize {
@@ -186,7 +233,11 @@ impl Bench {
 
     /// The comments on issue 54, as `issue_comments` prints them.
     fn comments(&self, lines: &[&str]) {
-        fs::write(self.log.path.join("comments-issue-54"), lines.iter().map(|line| format!("{}\n", line)).collect::<String>()).unwrap();
+        fs::write(
+            self.log.path.join("comments-issue-54"),
+            lines.iter().map(|line| format!("{}\n", line)).collect::<String>(),
+        )
+        .unwrap();
     }
 
     /// The commits of the job's ref, newest first.
@@ -197,7 +248,10 @@ impl Bench {
 
     /// The message of a commit.
     fn message(&self, commit: &str) -> String {
-        self.git(&["cat-file", "commit", commit]).split_once("\n\n").map(|(_, message)| message.to_string()).unwrap_or_default()
+        self.git(&["cat-file", "commit", commit])
+            .split_once("\n\n")
+            .map(|(_, message)| message.to_string())
+            .unwrap_or_default()
     }
 
     fn head(&self) -> String {
@@ -210,7 +264,21 @@ impl Bench {
         fs::create_dir_all(&folder).unwrap();
         let path = folder.join(name);
         if !path.exists() {
-            let run = self.run_in("ssh-keygen", &["-q", "-t", "ed25519", "-N", "", "-C", name, "-f", path.to_str().unwrap()], &self.home.path);
+            let run = self.run_in(
+                "ssh-keygen",
+                &[
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    name,
+                    "-f",
+                    path.to_str().unwrap(),
+                ],
+                &self.home.path,
+            );
             assert!(run.status.success(), "ssh-keygen: {}", text(&run.stderr));
         }
         path
@@ -233,7 +301,11 @@ impl Bench {
     /// Commits `.watchbill/signers` on `main` with the line of `name` and `roles`, and comes back to `issue-54`.
     fn signers(&self, name: &str, roles: &str) {
         self.git(&["checkout", "-q", "main"]);
-        put(&self.repo.path, SIGNERS, &format!("{}@example.org roles=\"{}\" {}\n", name, roles, self.public(name)));
+        put(
+            &self.repo.path,
+            SIGNERS,
+            &format!("{}@example.org roles=\"{}\" {}\n", name, roles, self.public(name)),
+        );
         self.git(&["add", "--", SIGNERS]);
         self.git(&["commit", "-q", "-m", "The project's keys"]);
         self.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
@@ -243,7 +315,13 @@ impl Bench {
 
     /// An issue's file of 54, accepted and committed with its acceptance on `issue-54`.
     fn issue_file(&self) {
-        put(&self.repo.path, YML, &BARE_ISSUE.replace("{issue}", "54").replace("  tester: []", "  tester: [src/brake.c]"));
+        put(
+            &self.repo.path,
+            YML,
+            &BARE_ISSUE
+                .replace("{issue}", "54")
+                .replace("  tester: []", "  tester: [src/brake.c]"),
+        );
         let run = self.wb(&["plan", "accept", "--no-commit", "54"]);
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
         self.git(&["add", "--", ".watchbill/issues"]);
@@ -275,29 +353,66 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
     fs::write(home.path.join(".gitconfig"), "").unwrap();
     let l = log.path.to_str().unwrap().to_string();
     let l = l.as_str();
-    script(&log.path.join("post.sh"), &format!("echo \"post $1 $2\" >> {l}/calls\ncat > {l}/posted-$1-$2\nexit 0\n"));
-    script(&log.path.join("comments.sh"), &format!("echo \"comments $1 $2\" >> {l}/calls\ncat {l}/comments-$1-$2 2>/dev/null\nexit 0\n"));
-    script(&log.path.join("text.sh"), &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"));
-    script(&log.path.join("bodies.sh"), &format!("echo \"bodies $1\" >> {l}/calls\nexit 0\n"));
-    script(&log.path.join("start.sh"), &format!("echo start >> {l}/calls\nexit 0\n"));
+    script(
+        &log.path.join("post.sh"),
+        &format!("echo \"post $1 $2\" >> {l}/calls\ncat > {l}/posted-$1-$2\nexit 0\n"),
+    );
+    script(
+        &log.path.join("comments.sh"),
+        &format!("echo \"comments $1 $2\" >> {l}/calls\ncat {l}/comments-$1-$2 2>/dev/null\nexit 0\n"),
+    );
+    script(
+        &log.path.join("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"),
+    );
+    script(
+        &log.path.join("bodies.sh"),
+        &format!("echo \"bodies $1\" >> {l}/calls\nexit 0\n"),
+    );
+    script(
+        &log.path.join("start.sh"),
+        &format!("echo start >> {l}/calls\nexit 0\n"),
+    );
     let org_folder = folder_named("org");
     let org = org_folder.path.join("organisation.yml");
     fs::write(&org, ORG.replace("{log}", l)).unwrap();
-    let bench = Bench { repo, log, home, org, _org: org_folder, _origin: None };
-    for (key, value) in [("user.name", "Ada Lovelace"), ("user.email", "ada@example.org"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false")] {
+    let bench = Bench {
+        repo,
+        log,
+        home,
+        org,
+        _org: org_folder,
+        _origin: None,
+    };
+    for (key, value) in [
+        ("user.name", "Ada Lovelace"),
+        ("user.email", "ada@example.org"),
+        ("commit.gpgsign", "false"),
+        ("tag.gpgsign", "false"),
+    ] {
         bench.git(&["config", key, value]);
     }
     let run = bench.wb(&["init", "--yes"]);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let mut yml = read(&config(&bench.repo.path));
-    yml.push_str(&format!("issue_text: '{}/text.sh {{issue}}'\nissue_comment_bodies: '{}/bodies.sh {{issue}}'\nconfidentiality: public\n", l, l));
+    yml.push_str(&format!(
+        "issue_text: '{}/text.sh {{issue}}'\nissue_comment_bodies: '{}/bodies.sh {{issue}}'\nconfidentiality: public\n",
+        l, l
+    ));
     if tracker {
-        yml.push_str(&format!("issue_comment: '{}/post.sh issue {{issue}}'\nissue_comments: '{}/comments.sh issue {{issue}}'\n", l, l));
+        yml.push_str(&format!(
+            "issue_comment: '{}/post.sh issue {{issue}}'\nissue_comments: '{}/comments.sh issue {{issue}}'\n",
+            l, l
+        ));
     }
     fs::write(config(&bench.repo.path), yml).unwrap();
     put(&bench.repo.path, "src/brake.c", "int brake(void) { return 1; }\n");
     if listed {
-        put(&bench.repo.path, SIGNERS, &format!("ada@example.org roles=\"accept,start\" {}\n", bench.public("ada")));
+        put(
+            &bench.repo.path,
+            SIGNERS,
+            &format!("ada@example.org roles=\"accept,start\" {}\n", bench.public("ada")),
+        );
     }
     bench.sign_with("ada");
     bench.git(&["add", "--", ".watchbill", "src/brake.c"]);
@@ -307,7 +422,11 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
     bench.git(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
     bench.git(&["checkout", "-q", "-b", "issue-54"]);
     if !listed {
-        put(&bench.repo.path, SIGNERS, &format!("ada@example.org roles=\"accept,start\" {}\n", bench.public("ada")));
+        put(
+            &bench.repo.path,
+            SIGNERS,
+            &format!("ada@example.org roles=\"accept,start\" {}\n", bench.public("ada")),
+        );
         bench.git(&["add", "--", SIGNERS]);
         bench.git(&["commit", "-q", "-m", "The project's keys, on the branch alone"]);
     }
@@ -318,14 +437,20 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
     bench.git_in(&origin.path, &["init", "-q", "--bare"]);
     bench.git(&["remote", "add", "origin", origin.path.to_str().unwrap()]);
     bench.git(&["push", "-q", "origin", "main", "issue-54"]);
-    Bench { _origin: Some(origin), ..bench }
+    Bench {
+        _origin: Some(origin),
+        ..bench
+    }
 }
 
 /// The hash of the text of a source, as `wb plan add` stores it.
 fn blob(bench: &Bench, text: &str) -> String {
     let path = bench.home.path.join("source");
     fs::write(&path, text).unwrap();
-    bench.git(&["hash-object", "-t", "blob", path.to_str().unwrap()]).trim().to_string()
+    bench
+        .git(&["hash-object", "-t", "blob", path.to_str().unwrap()])
+        .trim()
+        .to_string()
 }
 
 fn ok(said: &Said) {
@@ -347,8 +472,16 @@ fn test_WB_BUILD_43_a_start_writes_one_commit_on_the_jobs_ref_with_the_stamp_job
     assert_eq!(commits.len(), 2, "{:?}", commits);
     assert_eq!(bench.git(&["rev-parse", &format!("{}^", commits[0])]).trim(), plan);
     let message = bench.message(&commits[0]);
-    assert!(message.starts_with("[stamp] tester round 1\nrole: tester\n"), "{}", message);
-    assert!(message.contains(&format!("\njob: {}\n", blob(&bench, "The brakes hold.\n"))), "{}", message);
+    assert!(
+        message.starts_with("[stamp] tester round 1\nrole: tester\n"),
+        "{}",
+        message
+    );
+    assert!(
+        message.contains(&format!("\njob: {}\n", blob(&bench, "The brakes hold.\n"))),
+        "{}",
+        message
+    );
     assert!(message.contains(&format!("\nbase: {}\n", base)), "{}", message);
     assert_eq!(bench.sessions(), 1);
 }
@@ -362,7 +495,11 @@ fn test_WB_BUILD_43_a_second_start_names_the_first_stamp_before_it() {
     let commits = bench.on_ref();
     assert_eq!(commits.len(), 2, "{:?}", commits);
     assert_eq!(bench.git(&["rev-parse", &format!("{}^", commits[0])]).trim(), first);
-    assert!(bench.message(&commits[0]).contains("\njob: none\n"), "{}", bench.message(&commits[0]));
+    assert!(
+        bench.message(&commits[0]).contains("\njob: none\n"),
+        "{}",
+        bench.message(&commits[0])
+    );
 }
 
 // ---- WB-BUILD-44: the tree of a stamp holds the job's tree, the view's list and the issue's file ----
@@ -381,8 +518,17 @@ fn test_WB_BUILD_44_the_stamps_tree_holds_the_jobs_tree_the_views_list_and_the_i
     let names: Vec<&str> = tree.lines().collect();
     let source = format!("sources/{}", blob(&bench, "The brakes hold.\n"));
     assert_eq!(names, ["issue.yml", "job.yml", source.as_str(), "view"], "{}", tree);
-    assert_eq!(bench.git(&["cat-file", "blob", &format!("{}:issue.yml", JOB)]), read(&bench.repo.path.join(YML)));
-    assert!(bench.git(&["cat-file", "blob", &format!("{}:view", JOB)]).contains("src/brake.c"), "{}", bench.git(&["cat-file", "blob", &format!("{}:view", JOB)]));
+    assert_eq!(
+        bench.git(&["cat-file", "blob", &format!("{}:issue.yml", JOB)]),
+        read(&bench.repo.path.join(YML))
+    );
+    assert!(
+        bench
+            .git(&["cat-file", "blob", &format!("{}:view", JOB)])
+            .contains("src/brake.c"),
+        "{}",
+        bench.git(&["cat-file", "blob", &format!("{}:view", JOB)])
+    );
 }
 
 // ---- WB-BUILD-45: the push is the lock ----
@@ -393,10 +539,26 @@ fn test_WB_BUILD_45_a_second_start_from_a_clone_that_did_not_fetch_the_first_is_
     let origin = bench._origin.as_ref().unwrap().path.clone();
     let other = folder_named("other");
     let clone = other.path.join("brake-controller");
-    bench.git_in(&other.path, &["clone", "-q", "-b", "issue-54", origin.to_str().unwrap(), clone.to_str().unwrap()]);
+    bench.git_in(
+        &other.path,
+        &[
+            "clone",
+            "-q",
+            "-b",
+            "issue-54",
+            origin.to_str().unwrap(),
+            clone.to_str().unwrap(),
+        ],
+    );
     // The clone signs its stamp with Ada's key, which the list holds with `start` (#323).
     let key = bench.key("ada");
-    for (key, value) in [("user.name", "Grace Hopper"), ("user.email", "grace@example.org"), ("commit.gpgsign", "false"), ("gpg.format", "ssh"), ("user.signingkey", key.to_str().unwrap())] {
+    for (key, value) in [
+        ("user.name", "Grace Hopper"),
+        ("user.email", "grace@example.org"),
+        ("commit.gpgsign", "false"),
+        ("gpg.format", "ssh"),
+        ("user.signingkey", key.to_str().unwrap()),
+    ] {
         bench.git_in(&clone, &["config", key, value]);
     }
 
@@ -423,8 +585,14 @@ fn test_WB_BUILD_45_a_start_pushes_its_stamp_to_origin_before_the_session() {
     let said = bench.start(&["tester", "54"]);
     ok(&said);
     assert_eq!(bench.git_in(&origin, &["rev-parse", JOB]).trim(), bench.on_ref()[0]);
-    let pushed = said.err.find("pushed it to origin").unwrap_or_else(|| panic!("{}", said.err));
-    let started = said.err.find("starts tester on the runner").unwrap_or_else(|| panic!("{}", said.err));
+    let pushed = said
+        .err
+        .find("pushed it to origin")
+        .unwrap_or_else(|| panic!("{}", said.err));
+    let started = said
+        .err
+        .find("starts tester on the runner")
+        .unwrap_or_else(|| panic!("{}", said.err));
     assert!(pushed < started, "{}", said.err);
 }
 
@@ -436,8 +604,16 @@ fn test_WB_BUILD_46_with_no_remote_the_stamp_is_local_the_start_goes_on_and_says
     let said = bench.start(&["tester", "54"]);
     ok(&said);
     assert_eq!(bench.on_ref().len(), 1);
-    assert!(said.err.contains("there is no remote origin, so the stamp"), "{}", said.err);
-    assert!(said.err.contains(&format!("is on the local {} alone", JOB)), "{}", said.err);
+    assert!(
+        said.err.contains("there is no remote origin, so the stamp"),
+        "{}",
+        said.err
+    );
+    assert!(
+        said.err.contains(&format!("is on the local {} alone", JOB)),
+        "{}",
+        said.err
+    );
     assert_eq!(bench.sessions(), 1);
 }
 
@@ -449,10 +625,31 @@ fn test_WB_BUILD_47_two_stamps_of_the_tester_give_round_2_with_no_tracker_set_up
     ok(&bench.start(&["tester", "54"]));
     let second = bench.start(&["tester", "54"]);
     ok(&second);
-    assert!(bench.message(&bench.on_ref()[0]).starts_with("[stamp] tester round 2\n"), "{}", bench.message(&bench.on_ref()[0]));
-    assert!(second.err.contains(&format!("round 2 (1 tester stamp on {})", JOB)), "{}", second.err);
-    assert!(second.err.contains("so no copy of the stamp is posted"), "{}", second.err);
-    assert!(!bench.calls().iter().any(|call| call.starts_with("post ") || call.starts_with("comments ")), "{:?}", bench.calls());
+    assert!(
+        bench
+            .message(&bench.on_ref()[0])
+            .starts_with("[stamp] tester round 2\n"),
+        "{}",
+        bench.message(&bench.on_ref()[0])
+    );
+    assert!(
+        second.err.contains(&format!("round 2 (1 tester stamp on {})", JOB)),
+        "{}",
+        second.err
+    );
+    assert!(
+        second.err.contains("so no copy of the stamp is posted"),
+        "{}",
+        second.err
+    );
+    assert!(
+        !bench
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("post ") || call.starts_with("comments ")),
+        "{:?}",
+        bench.calls()
+    );
 }
 
 // ---- WB-BUILD-48: a stamp that does not check is not a stamp ----
@@ -462,7 +659,14 @@ fn test_WB_BUILD_48_an_unsigned_stamp_commit_is_not_counted_and_status_says_so()
     let bench = bench(false, false);
     bench.signers("ada", "start");
     bench.sign_with("ada");
-    unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] tester round 1\nrole: tester\n", "[stamp] review round 1\nrole: review\n"]);
+    unsigned_stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[
+            "[stamp] tester round 1\nrole: tester\n",
+            "[stamp] review round 1\nrole: review\n",
+        ],
+    );
     let before = bench.git(&["for-each-ref"]);
 
     let said = bench.start(&["tester", "54"]);
@@ -473,9 +677,21 @@ fn test_WB_BUILD_48_an_unsigned_stamp_commit_is_not_counted_and_status_says_so()
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert_eq!(bench.sessions(), 0, "{:?}", bench.calls());
     let status = bench.status();
-    assert!(!status.contains("  tested") && !status.contains("  reviewed"), "{}", status);
-    assert!(status.starts_with("Not read:\n  54  ") && status.contains("and unsigned"), "{}", status);
-    assert!(status.contains("[stamp] tester round 1  (on refs/watchbill/54, not counted: unsigned"), "{}", status);
+    assert!(
+        !status.contains("  tested") && !status.contains("  reviewed"),
+        "{}",
+        status
+    );
+    assert!(
+        status.starts_with("Not read:\n  54  ") && status.contains("and unsigned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("[stamp] tester round 1  (on refs/watchbill/54, not counted: unsigned"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -485,7 +701,10 @@ fn test_WB_BUILD_48_a_stamp_signed_by_a_key_not_in_the_list_with_start_is_not_co
     // Bob's key is in no list; Ada signs the next start.
     bench.sign_with("bob");
     let tree = bench.git(&["write-tree"]).trim().to_string();
-    let forged = bench.git(&["commit-tree", "-S", "-m", "[stamp] tester round 1", &tree]).trim().to_string();
+    let forged = bench
+        .git(&["commit-tree", "-S", "-m", "[stamp] tester round 1", &tree])
+        .trim()
+        .to_string();
     bench.git(&["update-ref", JOB, &forged]);
     bench.sign_with("ada");
     let before = bench.git(&["for-each-ref"]);
@@ -495,12 +714,29 @@ fn test_WB_BUILD_48_a_stamp_signed_by_a_key_not_in_the_list_with_start_is_not_co
     // Since #327 a commit signed by a key not in the list makes the job's ref not as `wb` writes it: the start is
     // refused, and writes nothing.
     assert_eq!(said.code, 1, "{}", said.err);
-    assert!(said.err.contains("is not as wb writes it") && said.err.contains("signed by a key that is not in"), "{}", said.err);
+    assert!(
+        said.err.contains("is not as wb writes it") && said.err.contains("signed by a key that is not in"),
+        "{}",
+        said.err
+    );
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert_eq!(bench.sessions(), 0, "{:?}", bench.calls());
     assert!(!bench.status().contains("  tested"), "{}", bench.status());
-    assert!(bench.status().starts_with("Not read:\n  54  ") && bench.status().contains("signed by a key that is not in .watchbill/signers of origin/main"), "{}", bench.status());
-    assert!(bench.status().contains("not counted: signed by a key that is not in .watchbill/signers of origin/main"), "{}", bench.status());
+    assert!(
+        bench.status().starts_with("Not read:\n  54  ")
+            && bench
+                .status()
+                .contains("signed by a key that is not in .watchbill/signers of origin/main"),
+        "{}",
+        bench.status()
+    );
+    assert!(
+        bench
+            .status()
+            .contains("not counted: signed by a key that is not in .watchbill/signers of origin/main"),
+        "{}",
+        bench.status()
+    );
 }
 
 // ---- WB-BUILD-49: the comment is a copy, never read back ----
@@ -522,19 +758,38 @@ fn test_WB_PUSH_13_the_copy_of_a_stamp_ends_with_the_hash_of_its_commit() {
     let bench = bench(true, false);
     ok(&bench.start(&["tester", "54"]));
     let posted = bench.posted().expect("no copy was posted");
-    assert_eq!(posted.lines().last(), Some(format!("commit: {}", bench.on_ref()[0]).as_str()), "{}", posted);
+    assert_eq!(
+        posted.lines().last(),
+        Some(format!("commit: {}", bench.on_ref()[0]).as_str()),
+        "{}",
+        posted
+    );
 }
 
 #[test]
 fn test_WB_BUILD_49_a_forged_stamp_comment_changes_no_round() {
     let bench = bench(true, false);
-    bench.comments(&["[stamp] tester round 1", "[stamp] tester round 2", "[stamp] review round 1"]);
+    bench.comments(&[
+        "[stamp] tester round 1",
+        "[stamp] tester round 2",
+        "[stamp] review round 1",
+    ]);
 
     let said = bench.start(&["tester", "54"]);
 
     ok(&said);
-    assert!(bench.message(&bench.on_ref()[0]).starts_with("[stamp] tester round 1\n"), "{}", bench.message(&bench.on_ref()[0]));
-    assert!(!bench.calls().iter().any(|call| call.starts_with("comments ")), "{:?}", bench.calls());
+    assert!(
+        bench
+            .message(&bench.on_ref()[0])
+            .starts_with("[stamp] tester round 1\n"),
+        "{}",
+        bench.message(&bench.on_ref()[0])
+    );
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("comments ")),
+        "{:?}",
+        bench.calls()
+    );
     assert!(!bench.status().contains("  reviewed"), "{}", bench.status());
 }
 
@@ -554,10 +809,18 @@ fn test_WB_BUILD_50_with_the_list_the_stamp_is_signed_by_the_starters_key_and_co
     let setting = format!("gpg.ssh.allowedSignersFile={}", allowed.display());
     let verified = bench.run_in("git", &["-c", &setting, "verify-commit", &commit], &bench.repo.path);
     assert!(verified.status.success(), "{}", text(&verified.stderr));
-    assert!(bench.status().contains("[stamp] tester round 1  (on refs/watchbill/54, signed by ada@example.org)"), "{}", bench.status());
+    assert!(
+        bench
+            .status()
+            .contains("[stamp] tester round 1  (on refs/watchbill/54, signed by ada@example.org)"),
+        "{}",
+        bench.status()
+    );
     let second = bench.start(&["tester", "54"]);
     ok(&second);
-    assert!(bench.message(&bench.on_ref()[0]).starts_with("[stamp] tester round 2\n"));
+    assert!(bench
+        .message(&bench.on_ref()[0])
+        .starts_with("[stamp] tester round 2\n"));
 }
 
 // ---- WB-TASK-56, WB-TASK-58 and WB-TASK-59: with no list, no stamp is written and none counts (#323) ----
@@ -571,11 +834,22 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
     let said = bench.start(&["tester", "54"]);
 
     assert_eq!(said.code, 1, "{}", said.err);
-    assert!(said.err.contains("no .watchbill/signers on origin/main"), "{}", said.err);
+    assert!(
+        said.err.contains("no .watchbill/signers on origin/main"),
+        "{}",
+        said.err
+    );
     assert!(said.err.contains("roles=\"start\""), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert!(bench.on_ref().is_empty(), "{:?}", bench.on_ref());
-    assert!(bench.calls().iter().all(|call| !call.starts_with("post ") && call != "start"), "{:?}", bench.calls());
+    assert!(
+        bench
+            .calls()
+            .iter()
+            .all(|call| !call.starts_with("post ") && call != "start"),
+        "{:?}",
+        bench.calls()
+    );
 
     // With the list in no tree at all, the check of `wb check` refuses it first, naming the list.
     bench.git(&["rm", "-q", "--", SIGNERS]);
@@ -585,7 +859,14 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(said.err.contains("missing: .watchbill/signers"), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
-    assert!(bench.calls().iter().all(|call| !call.starts_with("post ") && call != "start"), "{:?}", bench.calls());
+    assert!(
+        bench
+            .calls()
+            .iter()
+            .all(|call| !call.starts_with("post ") && call != "start"),
+        "{:?}",
+        bench.calls()
+    );
 }
 
 #[test]
@@ -597,7 +878,11 @@ fn test_WB_TASK_56_with_no_list_revert_of_an_issue_is_refused_with_1_and_writes_
     let run = bench.wb(&["revert", "54", "review"]);
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("no .watchbill/signers on origin/main"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("no .watchbill/signers on origin/main"),
+        "{}",
+        text(&run.stderr)
+    );
     assert!(text(&run.stderr).contains("roles=\"start\""), "{}", text(&run.stderr));
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert!(bench.posted().is_none());
@@ -608,22 +893,54 @@ fn test_WB_TASK_58_with_no_list_a_stamp_commit_signed_or_not_counts_for_nothing(
     let bench = bench_listed(false, false, false);
     // One stamp signed by Ada's key, which no list holds, and one unsigned after it.
     let tree = bench.git(&["write-tree"]).trim().to_string();
-    let signed = bench.git(&["commit-tree", "-S", "-m", "[stamp] tester round 1\nissue: 54\nrole: tester", &tree]).trim().to_string();
+    let signed = bench
+        .git(&[
+            "commit-tree",
+            "-S",
+            "-m",
+            "[stamp] tester round 1\nissue: 54\nrole: tester",
+            &tree,
+        ])
+        .trim()
+        .to_string();
     bench.git(&["update-ref", JOB, &signed]);
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] review round 1\nrole: review\n"]);
 
     let status = bench.status();
-    assert!(!status.contains("  tested") && !status.contains("  reviewed"), "{}", status);
-    assert!(status.contains("[stamp] tester round 1  (on refs/watchbill/54, not counted"), "{}", status);
-    assert!(status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted"), "{}", status);
-    assert_eq!(status.matches("no .watchbill/signers on origin/main: nothing is signed, so nothing counts").count(), 1, "{}", status);
+    assert!(
+        !status.contains("  tested") && !status.contains("  reviewed"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("[stamp] tester round 1  (on refs/watchbill/54, not counted"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted"),
+        "{}",
+        status
+    );
+    assert_eq!(
+        status
+            .matches("no .watchbill/signers on origin/main: nothing is signed, so nothing counts")
+            .count(),
+        1,
+        "{}",
+        status
+    );
 
     // No round and no next role comes from them: a fix finds no review stamp.
     let mut args = vec!["fix", "54"];
     args.extend(REST);
     let said = bench.prompt(&args);
     assert_eq!(said.code, 1, "{}", said.err);
-    assert!(said.err.contains("no review stamp on refs/watchbill/54"), "{}", said.err);
+    assert!(
+        said.err.contains("no review stamp on refs/watchbill/54"),
+        "{}",
+        said.err
+    );
 }
 
 #[test]
@@ -639,8 +956,16 @@ fn test_WB_TASK_58_with_no_list_a_marker_takes_nothing_back() {
     bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
     bench.git(&["checkout", "-q", "issue-54"]);
     let status = bench.status();
-    assert!(status.contains("[revert] review round 1  (on refs/watchbill/54, not counted"), "{}", status);
-    assert!(status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted"), "{}", status);
+    assert!(
+        status.contains("[revert] review round 1  (on refs/watchbill/54, not counted"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted"),
+        "{}",
+        status
+    );
 }
 
 // ---- WB-BUILD-52 and WB-BUILD-53: refused before anything is written ----
@@ -657,7 +982,14 @@ fn test_WB_BUILD_52_with_the_list_and_no_signing_key_the_start_is_refused_with_1
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(said.err.contains("user.signingkey"), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
-    assert!(bench.calls().iter().all(|call| !call.starts_with("post ") && call != "start"), "{:?}", bench.calls());
+    assert!(
+        bench
+            .calls()
+            .iter()
+            .all(|call| !call.starts_with("post ") && call != "start"),
+        "{:?}",
+        bench.calls()
+    );
 }
 
 #[test]
@@ -669,15 +1001,30 @@ fn test_WB_BUILD_53_with_the_list_and_a_key_not_in_it_with_start_the_start_is_re
     bench.sign_with("ada");
     let said = bench.start(&["tester", "54"]);
     assert_eq!(said.code, 1, "{}", said.err);
-    assert!(said.err.contains(&bench.public("ada")) && said.err.contains("without the role start"), "{}", said.err);
+    assert!(
+        said.err.contains(&bench.public("ada")) && said.err.contains("without the role start"),
+        "{}",
+        said.err
+    );
 
     bench.sign_with("bob");
     let said = bench.start(&["tester", "54"]);
     assert_eq!(said.code, 1, "{}", said.err);
-    assert!(said.err.contains(&bench.public("bob")) && said.err.contains("is not in .watchbill/signers"), "{}", said.err);
+    assert!(
+        said.err.contains(&bench.public("bob")) && said.err.contains("is not in .watchbill/signers"),
+        "{}",
+        said.err
+    );
 
     assert_eq!(bench.git(&["for-each-ref"]), before);
-    assert!(bench.calls().iter().all(|call| !call.starts_with("post ") && call != "start"), "{:?}", bench.calls());
+    assert!(
+        bench
+            .calls()
+            .iter()
+            .all(|call| !call.starts_with("post ") && call != "start"),
+        "{:?}",
+        bench.calls()
+    );
 }
 
 // ---- WB-PROMPT-58 and WB-PROMPT-59: `job:` and `base:` ----
@@ -694,7 +1041,12 @@ fn test_WB_PROMPT_58_stamp_prints_the_job_none_without_a_plan_and_its_hash_with_
     bench.plan("The brakes hold.");
     let said = bench.prompt(&args);
     ok(&said);
-    assert!(said.out.contains(&format!("\njob: {}\n", blob(&bench, "The brakes hold.\n"))), "{}", said.out);
+    assert!(
+        said.out
+            .contains(&format!("\njob: {}\n", blob(&bench, "The brakes hold.\n"))),
+        "{}",
+        said.out
+    );
 }
 
 #[test]
@@ -704,7 +1056,11 @@ fn test_WB_PROMPT_59_stamp_prints_the_base_the_commit_of_head() {
     args.extend(REST);
     let said = bench.prompt(&args);
     ok(&said);
-    assert!(said.out.contains(&format!("\nbase: {}\n", bench.head())), "{}", said.out);
+    assert!(
+        said.out.contains(&format!("\nbase: {}\n", bench.head())),
+        "{}",
+        said.out
+    );
     let job = said.out.find("\njob: ").unwrap();
     let base = said.out.find("\nbase: ").unwrap();
     let part = said.out.find("\npart: ").unwrap_or(said.out.len());
@@ -717,7 +1073,11 @@ fn test_WB_PROMPT_59_stamp_prints_the_base_the_commit_of_head() {
 fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_for_prompt_of_an_issue_with_no_plan() {
     let bench = bench(false, false);
     bench.issue_file();
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] planner round 2\nrole: planner\ntime: 2999-01-01T00:00:00Z\n"]);
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &["[stamp] planner round 2\nrole: planner\ntime: 2999-01-01T00:00:00Z\n"],
+    );
 
     let mut args = vec!["build", "54", "--round", "1"];
     args.extend(REST);
@@ -737,37 +1097,69 @@ fn test_WB_BUILD_48_a_signed_stamp_of_another_issue_under_an_unsigned_child_is_n
     bench.sign_with("ada");
     // Ada's own review stamp of issue 99, signed, on its job's ref.
     let tree = bench.git(&["write-tree"]).trim().to_string();
-    let stamp = bench.git(&["commit-tree", "-S", "-m", "[stamp] review round 1\nrole: review\nissue: 99", &tree]).trim().to_string();
+    let stamp = bench
+        .git(&[
+            "commit-tree",
+            "-S",
+            "-m",
+            "[stamp] review round 1\nrole: review\nissue: 99",
+            &tree,
+        ])
+        .trim()
+        .to_string();
     bench.git(&["update-ref", "refs/watchbill/99", &stamp]);
     // Someone with no key points 54 at an unsigned child of it.
-    let child = bench.git(&["commit-tree", "--no-gpg-sign", "-p", &stamp, "-m", "a commit", &tree]).trim().to_string();
+    let child = bench
+        .git(&["commit-tree", "--no-gpg-sign", "-p", &stamp, "-m", "a commit", &tree])
+        .trim()
+        .to_string();
     bench.git(&["update-ref", JOB, &child]);
 
     let status = bench.status();
     assert!(!status.contains("  reviewed"), "{}", status);
-    assert!(status.starts_with("Not read:\n  54  ") && status.contains("not as wb writes it"), "{}", status);
-    assert!(status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted: a stamp of another job"), "{}", status);
+    assert!(
+        status.starts_with("Not read:\n  54  ") && status.contains("not as wb writes it"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted: a stamp of another job"),
+        "{}",
+        status
+    );
 
     let mut args = vec!["fix", "54"];
     args.extend(REST);
     let said = bench.prompt(&args);
     assert_eq!(said.code, 1, "{}", said.err);
     // Since the review of #328 a prompt of an issue whose job's ref is not as `wb` writes it is refused first.
-    assert!(said.err.contains("refs/watchbill/54 is not as wb writes it") && said.err.contains("No prompt is handed out"), "{}", said.err);
+    assert!(
+        said.err.contains("refs/watchbill/54 is not as wb writes it") && said.err.contains("No prompt is handed out"),
+        "{}",
+        said.err
+    );
     assert!(said.out.is_empty(), "{}", said.out);
 }
 
 #[test]
 fn test_WB_BUILD_48_the_marker_of_wb_revert_names_its_issue_and_job() {
     let bench = bench(false, false);
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] review round 1\nrole: review\nissue: 54\n"]);
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &["[stamp] review round 1\nrole: review\nissue: 54\n"],
+    );
 
     let run = bench.wb(&["revert", "54", "review"]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let marker = bench.message(&bench.on_ref()[0]);
     assert!(marker.starts_with("[revert] review round 1\n"), "{}", marker);
-    assert!(marker.contains("\nissue: 54\n") && marker.contains("\njob: none\n"), "{}", marker);
+    assert!(
+        marker.contains("\nissue: 54\n") && marker.contains("\njob: none\n"),
+        "{}",
+        marker
+    );
 }
 
 // ---- WB-BUILD-46: a remote that is not `origin` (the review of PR #322) ----
@@ -783,7 +1175,11 @@ fn test_WB_BUILD_46_with_remotes_and_none_named_origin_the_start_is_refused_with
     let said = bench.start(&["tester", "54"]);
 
     assert_eq!(said.code, 1, "{}", said.err);
-    assert!(said.err.contains("origin") && said.err.contains("upstream"), "{}", said.err);
+    assert!(
+        said.err.contains("origin") && said.err.contains("upstream"),
+        "{}",
+        said.err
+    );
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert_eq!(bench.sessions(), 0, "{:?}", bench.calls());
 }
@@ -816,14 +1212,27 @@ fn raw_commit(bench: &Bench, tree: &str, parents: &[&str], message: &str, signed
 
 /// The tip of the job's ref of 54, or empty.
 fn tip_of(bench: &Bench) -> String {
-    text(&bench.run_in("git", &["rev-parse", "--verify", "-q", JOB], &bench.repo.path).stdout).trim().to_string()
+    text(
+        &bench
+            .run_in("git", &["rev-parse", "--verify", "-q", JOB], &bench.repo.path)
+            .stdout,
+    )
+    .trim()
+    .to_string()
 }
 
 /// A signed commit on the job's ref of 54 with `message` as it is, after the tip of the ref, with the tree of the tip.
 /// The ref is moved to it. Ada's key signs it, and `.watchbill/signers` holds her line with `start`.
 fn raw_stamp(bench: &Bench, message: &str) -> String {
     let tip = tip_of(bench);
-    let tree = if tip.is_empty() { bench.git(&["mktree"]).trim().to_string() } else { bench.git(&["rev-parse", &format!("{}^{{tree}}", tip)]).trim().to_string() };
+    let tree = if tip.is_empty() {
+        bench.git(&["mktree"]).trim().to_string()
+    } else {
+        bench
+            .git(&["rev-parse", &format!("{}^{{tree}}", tip)])
+            .trim()
+            .to_string()
+    };
     let parents: Vec<&str> = if tip.is_empty() { vec![] } else { vec![tip.as_str()] };
     let commit = raw_commit(bench, &tree, &parents, message, true);
     bench.git(&["update-ref", JOB, &commit]);
@@ -838,14 +1247,25 @@ fn listed() -> Bench {
 
 /// The line of `wb status 54` that holds `first`.
 fn status_of(bench: &Bench, first: &str) -> String {
-    bench.status().lines().find(|line| line.contains(first)).unwrap_or_default().to_string()
+    bench
+        .status()
+        .lines()
+        .find(|line| line.contains(first))
+        .unwrap_or_default()
+        .to_string()
 }
 
 #[test]
 fn test_WB_BUILD_161_a_stamp_with_a_space_after_its_issue_is_not_counted_and_the_text_is_not_a_riddle() {
     let bench = listed();
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54 \njob: none\nbase: {}\n", base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54 \njob: none\nbase: {}\n",
+            base
+        ),
+    );
 
     let line = status_of(&bench, "[stamp] tester round 1");
 
@@ -853,20 +1273,46 @@ fn test_WB_BUILD_161_a_stamp_with_a_space_after_its_issue_is_not_counted_and_the
     assert!(!line.contains("names issue 54, not 54"), "{}", line);
     assert!(line.contains("issue: 54"), "{}", line);
     ok(&bench.start(&["tester", "54"]));
-    assert!(bench.message(&bench.on_ref()[0]).starts_with("[stamp] tester round 1\n"), "{}", bench.message(&bench.on_ref()[0]));
+    assert!(
+        bench
+            .message(&bench.on_ref()[0])
+            .starts_with("[stamp] tester round 1\n"),
+        "{}",
+        bench.message(&bench.on_ref()[0])
+    );
 }
 
 #[test]
 fn test_WB_BUILD_161_a_stamp_with_two_issue_lines_is_not_counted() {
     let bench = listed();
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 99\nissue: 54\njob: none\nbase: {}\n", base));
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\nissue: 54\njob: none\nbase: {}\n", base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 99\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
 
     let status = bench.status();
 
-    assert!(status_of(&bench, "[stamp] tester round 1").contains("not counted:"), "{}", status);
-    assert!(status_of(&bench, "[stamp] review round 1").contains("not counted:"), "{}", status);
+    assert!(
+        status_of(&bench, "[stamp] tester round 1").contains("not counted:"),
+        "{}",
+        status
+    );
+    assert!(
+        status_of(&bench, "[stamp] review round 1").contains("not counted:"),
+        "{}",
+        status
+    );
     assert!(!status.contains("  reviewed"), "{}", status);
 }
 
@@ -875,15 +1321,33 @@ fn test_WB_BUILD_162_a_stamp_commit_over_64_kib_is_not_counted_and_status_names_
     let bench = listed();
     let base = bench.head();
     let padding = "x".repeat(70 * 1024);
-    let commit = raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n\n{}\n", base, padding));
+    let commit = raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n\n{}\n",
+            base, padding
+        ),
+    );
 
     let status = bench.status();
 
-    assert!(status.starts_with("Not read:\n  54  ") && status.contains(&format!("{} is larger than 64 KiB (", commit)), "{}", status);
+    assert!(
+        status.starts_with("Not read:\n  54  ") && status.contains(&format!("{} is larger than 64 KiB (", commit)),
+        "{}",
+        status
+    );
     assert!(status.contains("so it is not read"), "{}", status);
     // The line of the commit that says it is not counted (the reason above it names the commit too).
-    let line = status.lines().find(|line| line.contains(&commit) && line.contains("not counted:")).unwrap_or_default().to_string();
-    assert!(line.contains("(on refs/watchbill/54, not counted: larger than 64 KiB ("), "{}", bench.status());
+    let line = status
+        .lines()
+        .find(|line| line.contains(&commit) && line.contains("not counted:"))
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        line.contains("(on refs/watchbill/54, not counted: larger than 64 KiB ("),
+        "{}",
+        bench.status()
+    );
     assert!(line.contains("so it is not read)"), "{}", line);
 }
 
@@ -892,31 +1356,73 @@ fn test_WB_BUILD_163_a_stamp_whose_base_is_no_commit_of_this_repository_is_not_c
     let bench = listed();
     let blob = blob(&bench, "not a commit\n");
     // A commit this repository does not have, a blob it has, a base that is no hash, and none.
-    let bases = ["base: 1234567890123456789012345678901234567890\n".to_string(), format!("base: {}\n", blob), "base: not-a-hash\n".to_string(), String::new()];
+    let bases = [
+        "base: 1234567890123456789012345678901234567890\n".to_string(),
+        format!("base: {}\n", blob),
+        "base: not-a-hash\n".to_string(),
+        String::new(),
+    ];
     for (round, base) in bases.iter().enumerate() {
-        raw_stamp(&bench, &format!("[stamp] tester round {}\nrole: tester\nissue: 54\njob: none\n{}", round + 1, base));
+        raw_stamp(
+            &bench,
+            &format!(
+                "[stamp] tester round {}\nrole: tester\nissue: 54\njob: none\n{}",
+                round + 1,
+                base
+            ),
+        );
     }
 
     let status = bench.status();
 
     for round in 1..=4 {
         let line = status_of(&bench, &format!("[stamp] tester round {}", round));
-        assert!(line.contains("not counted: a stamp of another repository"), "{}", status);
+        assert!(
+            line.contains("not counted: a stamp of another repository"),
+            "{}",
+            status
+        );
         assert!(line.contains("base"), "{}", line);
     }
     ok(&bench.start(&["tester", "54"]));
-    assert!(bench.message(&bench.on_ref()[0]).starts_with("[stamp] tester round 1\n"), "{}", bench.message(&bench.on_ref()[0]));
+    assert!(
+        bench
+            .message(&bench.on_ref()[0])
+            .starts_with("[stamp] tester round 1\n"),
+        "{}",
+        bench.message(&bench.on_ref()[0])
+    );
 }
 
 #[test]
 fn test_WB_BUILD_163_a_stamp_with_two_base_lines_is_not_counted_and_one_with_this_repositorys_commit_is() {
     let bench = listed();
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\nbase: {}\n", base, base));
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\nbase: {}\n",
+            base, base
+        ),
+    );
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
 
-    assert!(status_of(&bench, "[stamp] tester round 1").contains("not counted: a stamp of another repository"), "{}", bench.status());
-    assert!(status_of(&bench, "[stamp] review round 1").contains("signed by"), "{}", bench.status());
+    assert!(
+        status_of(&bench, "[stamp] tester round 1").contains("not counted: a stamp of another repository"),
+        "{}",
+        bench.status()
+    );
+    assert!(
+        status_of(&bench, "[stamp] review round 1").contains("signed by"),
+        "{}",
+        bench.status()
+    );
 }
 
 #[test]
@@ -929,19 +1435,38 @@ fn test_WB_BUILD_163_the_marker_of_wb_revert_holds_the_base_and_counts() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let marker = bench.message(&bench.on_ref()[0]);
-    assert!(marker.starts_with("[revert] tester round 1\n") && marker.contains(&format!("\nbase: {}\n", base)), "{}", marker);
-    assert!(bench.status().contains("taken back by a [revert] marker"), "{}", bench.status());
+    assert!(
+        marker.starts_with("[revert] tester round 1\n") && marker.contains(&format!("\nbase: {}\n", base)),
+        "{}",
+        marker
+    );
+    assert!(
+        bench.status().contains("taken back by a [revert] marker"),
+        "{}",
+        bench.status()
+    );
 }
 
 #[test]
 fn test_WB_BUILD_164_a_stamp_of_a_job_this_repository_has_no_plan_for_is_not_counted_as_one_of_another() {
     let bench = listed();
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: {}\nbase: {}\n", blob(&bench, "A plan of another repository.\n"), base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: {}\nbase: {}\n",
+            blob(&bench, "A plan of another repository.\n"),
+            base
+        ),
+    );
 
     let line = status_of(&bench, "[stamp] tester round 1");
 
-    assert!(line.contains("not counted: a stamp of another repository"), "{}", bench.status());
+    assert!(
+        line.contains("not counted: a stamp of another repository"),
+        "{}",
+        bench.status()
+    );
     assert!(line.contains("job"), "{}", line);
 }
 
@@ -950,13 +1475,34 @@ fn test_WB_BUILD_164_a_stamp_with_job_none_where_this_repository_has_a_plan_is_n
     let bench = listed();
     bench.plan("The brakes hold.");
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n", base));
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n", blob(&bench, "The brakes hold.\n"), base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n",
+            blob(&bench, "The brakes hold.\n"),
+            base
+        ),
+    );
 
     let status = bench.status();
 
-    assert!(status_of(&bench, "[stamp] tester round 1").contains("not counted: a stamp of another repository"), "{}", status);
-    assert!(status_of(&bench, "[stamp] review round 1").contains("signed by"), "{}", status);
+    assert!(
+        status_of(&bench, "[stamp] tester round 1").contains("not counted: a stamp of another repository"),
+        "{}",
+        status
+    );
+    assert!(
+        status_of(&bench, "[stamp] review round 1").contains("signed by"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -977,7 +1523,13 @@ fn test_WB_BUILD_164_the_stamp_of_a_start_after_a_plan_names_its_job_and_counts(
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
     ok(&bench.start(&["tester", "54"]));
-    assert!(bench.message(&bench.on_ref()[0]).starts_with("[stamp] tester round 2\n"), "{}", bench.message(&bench.on_ref()[0]));
+    assert!(
+        bench
+            .message(&bench.on_ref()[0])
+            .starts_with("[stamp] tester round 2\n"),
+        "{}",
+        bench.message(&bench.on_ref()[0])
+    );
 }
 
 /// A signed stamp of 54 with `job: none` on a chain of its own, which the repository's own ref does not hold: what a
@@ -985,17 +1537,24 @@ fn test_WB_BUILD_164_the_stamp_of_a_start_after_a_plan_names_its_job_and_counts(
 fn foreign_stamp(bench: &Bench) -> String {
     let empty = bench.git(&["mktree"]).trim().to_string();
     let root = raw_commit(bench, &empty, &[], "A commit of another repository\n", false);
-    let message = format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", bench.head());
+    let message = format!(
+        "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+        bench.head()
+    );
     raw_commit(bench, &empty, &[root.as_str()], &message, true)
 }
 
 #[test]
-fn test_WB_BUILD_164_a_signed_job_none_stamp_spliced_in_by_an_unsigned_merge_is_not_counted_where_the_tip_holds_a_plan() {
+fn test_WB_BUILD_164_a_signed_job_none_stamp_spliced_in_by_an_unsigned_merge_is_not_counted_where_the_tip_holds_a_plan()
+{
     let bench = listed();
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
     let old = tip_of(&bench);
-    let tree = bench.git(&["rev-parse", &format!("{}^{{tree}}", old)]).trim().to_string();
+    let tree = bench
+        .git(&["rev-parse", &format!("{}^{{tree}}", old)])
+        .trim()
+        .to_string();
     let foreign = foreign_stamp(&bench);
     let merge = raw_commit(&bench, &tree, &[foreign.as_str(), old.as_str()], "Merge\n", false);
     bench.git(&["update-ref", JOB, &merge]);
@@ -1003,8 +1562,16 @@ fn test_WB_BUILD_164_a_signed_job_none_stamp_spliced_in_by_an_unsigned_merge_is_
     let status = bench.status();
 
     assert!(!status.contains("  reviewed"), "{}", status);
-    assert!(status.starts_with("Not read:\n  54  ") && status.contains("not as wb writes it"), "{}", status);
-    assert!(status_of(&bench, "[stamp] review round 1").contains("not counted: a stamp of another repository"), "{}", status);
+    assert!(
+        status.starts_with("Not read:\n  54  ") && status.contains("not as wb writes it"),
+        "{}",
+        status
+    );
+    assert!(
+        status_of(&bench, "[stamp] review round 1").contains("not counted: a stamp of another repository"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -1012,7 +1579,10 @@ fn test_WB_BUILD_164_the_same_stamp_under_one_unsigned_commit_with_the_plan_on_t
     let bench = listed();
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
-    let tree = bench.git(&["rev-parse", &format!("{}^{{tree}}", tip_of(&bench))]).trim().to_string();
+    let tree = bench
+        .git(&["rev-parse", &format!("{}^{{tree}}", tip_of(&bench))])
+        .trim()
+        .to_string();
     let foreign = foreign_stamp(&bench);
     let top = raw_commit(&bench, &tree, &[foreign.as_str()], "A commit with no stamp\n", false);
     bench.git(&["update-ref", JOB, &top]);
@@ -1020,8 +1590,16 @@ fn test_WB_BUILD_164_the_same_stamp_under_one_unsigned_commit_with_the_plan_on_t
     let status = bench.status();
 
     assert!(!status.contains("  reviewed"), "{}", status);
-    assert!(status.starts_with("Not read:\n  54  ") && status.contains("not as wb writes it"), "{}", status);
-    assert!(status_of(&bench, "[stamp] review round 1").contains("not counted: a stamp of another repository"), "{}", status);
+    assert!(
+        status.starts_with("Not read:\n  54  ") && status.contains("not as wb writes it"),
+        "{}",
+        status
+    );
+    assert!(
+        status_of(&bench, "[stamp] review round 1").contains("not counted: a stamp of another repository"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -1029,9 +1607,20 @@ fn test_WB_BUILD_164_the_jobs_of_a_stamp_are_a_prefix_of_the_sources_at_the_tip_
     let bench = listed();
     bench.plan("The brakes hold.");
     bench.plan("And they hold in the wet.");
-    let (first, second) = (blob(&bench, "The brakes hold.\n"), blob(&bench, "And they hold in the wet.\n"));
+    let (first, second) = (
+        blob(&bench, "The brakes hold.\n"),
+        blob(&bench, "And they hold in the wet.\n"),
+    );
     let base = bench.head();
-    let stamp = |round: u32, jobs: &str| raw_stamp(&bench, &format!("[stamp] tester round {}\nrole: tester\nissue: 54\n{}base: {}\n", round, jobs, base));
+    let stamp = |round: u32, jobs: &str| {
+        raw_stamp(
+            &bench,
+            &format!(
+                "[stamp] tester round {}\nrole: tester\nissue: 54\n{}base: {}\n",
+                round, jobs, base
+            ),
+        )
+    };
     stamp(1, &format!("job: {}\n", first));
     stamp(2, &format!("job: {}\njob: {}\n", first, second));
     stamp(3, &format!("job: {}\n", second));
@@ -1054,13 +1643,34 @@ fn test_WB_BUILD_164_where_the_plan_is_removed_only_job_none_counts() {
     let base = bench.head();
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
     assert_eq!(said.code, 0, "{}", said.err);
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: {}\nbase: {}\n", blob(&bench, "The brakes hold.\n"), base));
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: {}\nbase: {}\n",
+            blob(&bench, "The brakes hold.\n"),
+            base
+        ),
+    );
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
 
     let status = bench.status();
 
-    assert!(status_of(&bench, "[stamp] tester round 1").contains("not counted: a stamp of another repository"), "{}", status);
-    assert!(status_of(&bench, "[stamp] review round 1").contains("signed by"), "{}", status);
+    assert!(
+        status_of(&bench, "[stamp] tester round 1").contains("not counted: a stamp of another repository"),
+        "{}",
+        status
+    );
+    assert!(
+        status_of(&bench, "[stamp] review round 1").contains("signed by"),
+        "{}",
+        status
+    );
 }
 
 // ---- WB-BUILD-163: no commit at HEAD, no stamp (the review of #326) ----
@@ -1100,15 +1710,36 @@ fn test_WB_BUILD_163_a_revert_with_no_commit_at_head_is_refused_with_1_and_write
 fn test_WB_BUILD_165_a_stamp_of_another_repository_is_one_line_that_names_the_line_that_fails() {
     let bench = listed();
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n", "1".repeat(40)));
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n", "2".repeat(40), base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n",
+            "1".repeat(40)
+        ),
+    );
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n",
+            "2".repeat(40),
+            base
+        ),
+    );
 
     let status = bench.status();
 
     let tester = status_of(&bench, "[stamp] tester round 1");
     let review = status_of(&bench, "[stamp] review round 1");
-    assert!(tester.contains("not counted: a stamp of another repository") && tester.contains("base"), "{}", status);
-    assert!(review.contains("not counted: a stamp of another repository") && review.contains("`job:`"), "{}", status);
+    assert!(
+        tester.contains("not counted: a stamp of another repository") && tester.contains("base"),
+        "{}",
+        status
+    );
+    assert!(
+        review.contains("not counted: a stamp of another repository") && review.contains("`job:`"),
+        "{}",
+        status
+    );
     assert!(!tester.contains("`job:`") && !review.contains("its base"), "{}", status);
     // One line each: the text of the reason holds no line break.
     assert_eq!(status.matches("a stamp of another repository").count(), 2, "{}", status);
@@ -1121,11 +1752,21 @@ fn test_WB_BUILD_163_a_base_that_is_a_tag_object_is_not_counted() {
     let bench = listed();
     bench.git(&["tag", "-a", "-m", "A tag", "tagged", "HEAD"]);
     let tag = bench.git(&["rev-parse", "refs/tags/tagged"]).trim().to_string();
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n", tag));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n",
+            tag
+        ),
+    );
 
     let line = status_of(&bench, "[stamp] tester round 1");
 
-    assert!(line.contains("not counted: a stamp of another repository") && line.contains("base"), "{}", bench.status());
+    assert!(
+        line.contains("not counted: a stamp of another repository") && line.contains("base"),
+        "{}",
+        bench.status()
+    );
 }
 
 // ---- WB-BUILD-166 to WB-BUILD-170: the job's ref as `wb` writes it (#327) ----
@@ -1151,7 +1792,12 @@ fn git_input(bench: &Bench, args: &[&str], input: &[u8]) -> String {
 
 /// The lines of `wb status 54` that say the job's ref is not as `wb` writes it.
 fn not_as_written(bench: &Bench) -> Vec<String> {
-    bench.status().lines().filter(|line| line.contains("is not as wb writes it")).map(str::to_string).collect()
+    bench
+        .status()
+        .lines()
+        .filter(|line| line.contains("is not as wb writes it"))
+        .map(str::to_string)
+        .collect()
 }
 
 /// `wb start tester 54` refused with 1 because the job's ref is not as `wb` writes it, with nothing written: no ref
@@ -1177,17 +1823,42 @@ fn test_WB_BUILD_166_a_signed_stamp_spliced_in_by_a_signed_merge_counts_for_noth
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let old = tip_of(&bench);
-    let tree = bench.git(&["rev-parse", &format!("{}^{{tree}}", old)]).trim().to_string();
+    let tree = bench
+        .git(&["rev-parse", &format!("{}^{{tree}}", old)])
+        .trim()
+        .to_string();
     let base = bench.head();
     // Every commit signed by a key with `start`: a stamp on a chain of its own, and a merge of it that is a stamp too.
     let empty = bench.git(&["mktree"]).trim().to_string();
-    let other = raw_commit(&bench, &empty, &[], &format!("[stamp] build round 1\nrole: build\nissue: 54\njob: none\nbase: {}\n", base), true);
-    let merge = raw_commit(&bench, &tree, &[old.as_str(), other.as_str()], &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", base), true);
+    let other = raw_commit(
+        &bench,
+        &empty,
+        &[],
+        &format!(
+            "[stamp] build round 1\nrole: build\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+        true,
+    );
+    let merge = raw_commit(
+        &bench,
+        &tree,
+        &[old.as_str(), other.as_str()],
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+        true,
+    );
     bench.git(&["update-ref", JOB, &merge]);
 
     let status = bench.status();
 
-    assert!(!status.contains("  tested") && !status.contains("  built") && !status.contains("  reviewed"), "{}", status);
+    assert!(
+        !status.contains("  tested") && !status.contains("  built") && !status.contains("  reviewed"),
+        "{}",
+        status
+    );
     let lines = not_as_written(&bench);
     assert_eq!(lines.len(), 1, "{}", status);
     assert!(lines[0].contains(&merge) && lines[0].contains("merge"), "{}", lines[0]);
@@ -1198,7 +1869,14 @@ fn test_WB_BUILD_166_a_signed_stamp_spliced_in_by_a_signed_merge_counts_for_noth
 fn test_WB_BUILD_166_an_unsigned_commit_on_top_of_signed_stamps_counts_for_nothing_and_start_and_revert_are_refused() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
-    unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] review round 1\nrole: review\n", "[stamp] fix round 1\nrole: fix\n"]);
+    unsigned_stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[
+            "[stamp] review round 1\nrole: review\n",
+            "[stamp] fix round 1\nrole: fix\n",
+        ],
+    );
     let commits = bench.on_ref();
     let (newest, first_bad) = (commits[0].clone(), commits[1].clone());
 
@@ -1208,12 +1886,20 @@ fn test_WB_BUILD_166_an_unsigned_commit_on_top_of_signed_stamps_counts_for_nothi
     // One line, naming the first commit that is not as `wb` writes it.
     let lines = not_as_written(&bench);
     assert_eq!(lines.len(), 1, "{}", status);
-    assert!(lines[0].contains(&first_bad) && lines[0].contains("unsigned"), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&first_bad) && lines[0].contains("unsigned"),
+        "{}",
+        lines[0]
+    );
     assert!(!lines[0].contains(&newest), "{}", lines[0]);
     start_refused(&bench);
     let run = bench.wb(&["revert", "54", "tester"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("is not as wb writes it"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("is not as wb writes it"),
+        "{}",
+        text(&run.stderr)
+    );
     assert_eq!(tip_of(&bench), newest);
 }
 
@@ -1226,14 +1912,33 @@ fn test_WB_BUILD_166_an_unsigned_tip_that_sets_the_plan_lets_no_stamp_count() {
     let job = blob(&bench, "The brakes hold.\n");
     let base = bench.head();
     // A signed stamp that names that job, and an unsigned commit on top whose tree holds the plan.
-    let stamp = raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n", job, base));
-    let tree = bench.git(&["rev-parse", "refs/watchbill/other^{tree}"]).trim().to_string();
-    let top = raw_commit(&bench, &tree, &[stamp.as_str()], &format!("plan add 54\n\nsource {}\n", job), false);
+    let stamp = raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n",
+            job, base
+        ),
+    );
+    let tree = bench
+        .git(&["rev-parse", "refs/watchbill/other^{tree}"])
+        .trim()
+        .to_string();
+    let top = raw_commit(
+        &bench,
+        &tree,
+        &[stamp.as_str()],
+        &format!("plan add 54\n\nsource {}\n", job),
+        false,
+    );
     bench.git(&["update-ref", JOB, &top]);
 
     let status = bench.status();
 
-    assert!(!status.contains("  tested") && !status.contains("  reviewed"), "{}", status);
+    assert!(
+        !status.contains("  tested") && !status.contains("  reviewed"),
+        "{}",
+        status
+    );
     let lines = not_as_written(&bench);
     assert_eq!(lines.len(), 1, "{}", status);
     assert!(lines[0].contains(&top) && lines[0].contains("unsigned"), "{}", lines[0]);
@@ -1245,9 +1950,19 @@ fn test_WB_BUILD_166_an_unsigned_tip_with_a_removed_plan_lets_no_stamp_count() {
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
     let base = bench.head();
-    let stamp = raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", base));
+    let stamp = raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
     // An unsigned commit on top whose tree holds the marker of a plan removed.
-    let marker = git_input(&bench, &["hash-object", "-w", "--stdin"], b"by: Ada Lovelace <ada@example.org>\ntime: 2026-11-25T10:00:00Z\n");
+    let marker = git_input(
+        &bench,
+        &["hash-object", "-w", "--stdin"],
+        b"by: Ada Lovelace <ada@example.org>\ntime: 2026-11-25T10:00:00Z\n",
+    );
     let mut entries = bench.git(&["ls-tree", &format!("{}^{{tree}}", stamp)]);
     entries.push_str(&format!("100644 blob {}\tremoved\n", marker));
     let tree = git_input(&bench, &["mktree"], entries.as_bytes());
@@ -1256,7 +1971,11 @@ fn test_WB_BUILD_166_an_unsigned_tip_with_a_removed_plan_lets_no_stamp_count() {
 
     let status = bench.status();
 
-    assert!(!status.contains("  tested") && !status.contains("  reviewed"), "{}", status);
+    assert!(
+        !status.contains("  tested") && !status.contains("  reviewed"),
+        "{}",
+        status
+    );
     let lines = not_as_written(&bench);
     assert_eq!(lines.len(), 1, "{}", status);
     assert!(lines[0].contains(&top), "{}", lines[0]);
@@ -1276,7 +1995,11 @@ fn test_WB_BUILD_169_a_plan_commit_signed_by_a_key_without_accept_makes_the_ref_
     assert!(!status.contains("  tested"), "{}", status);
     let lines = not_as_written(&bench);
     assert_eq!(lines.len(), 1, "{}", status);
-    assert!(lines[0].contains(&plan) && lines[0].contains("without the role accept"), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&plan) && lines[0].contains("without the role accept"),
+        "{}",
+        lines[0]
+    );
     start_refused(&bench);
 }
 
@@ -1286,11 +2009,27 @@ fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_pl
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
     // It says how the commit is signed before it writes it (WB-JOB-14).
-    let added = bench.child_in(&bench.repo.path, "plan", &["add", "54", "-m", "And they hold in the wet."]);
+    let added = bench.child_in(
+        &bench.repo.path,
+        "plan",
+        &["add", "54", "-m", "And they hold in the wet."],
+    );
     assert_eq!(added.code, 0, "{}", added.err);
-    assert!(added.out.contains("signed by ada@example.org, with the role accept in .watchbill/signers"), "{}", added.out);
+    assert!(
+        added
+            .out
+            .contains("signed by ada@example.org, with the role accept in .watchbill/signers"),
+        "{}",
+        added.out
+    );
     ok(&bench.start(&["tester", "54"]));
-    assert!(bench.message(&bench.on_ref()[0]).starts_with("[stamp] tester round 2\n"), "{}", bench.message(&bench.on_ref()[0]));
+    assert!(
+        bench
+            .message(&bench.on_ref()[0])
+            .starts_with("[stamp] tester round 2\n"),
+        "{}",
+        bench.message(&bench.on_ref()[0])
+    );
 
     let status = bench.status();
 
@@ -1302,7 +2041,11 @@ fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_pl
     let setting = format!("gpg.ssh.allowedSignersFile={}", allowed.display());
     let commits = bench.on_ref();
     for plan in [&commits[1], &commits[3]] {
-        assert!(bench.message(plan).starts_with("plan add 54\n"), "{}", bench.message(plan));
+        assert!(
+            bench.message(plan).starts_with("plan add 54\n"),
+            "{}",
+            bench.message(plan)
+        );
         let verified = bench.run_in("git", &["-c", &setting, "verify-commit", plan], &bench.repo.path);
         assert!(verified.status.success(), "{}", text(&verified.stderr));
     }
@@ -1310,14 +2053,23 @@ fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_pl
     // do (WB-BUILD-164), so the new stamp is round 1 again, and counts.
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
     assert_eq!(said.code, 0, "{}", said.err);
-    assert!(said.out.contains("signed by ada@example.org, with the role accept in .watchbill/signers"), "{}", said.out);
+    assert!(
+        said.out
+            .contains("signed by ada@example.org, with the role accept in .watchbill/signers"),
+        "{}",
+        said.out
+    );
     let removed = bench.on_ref()[0].clone();
     let verified = bench.run_in("git", &["-c", &setting, "verify-commit", &removed], &bench.repo.path);
     assert!(verified.status.success(), "{}", text(&verified.stderr));
     ok(&bench.start(&["tester", "54"]));
     let status = bench.status();
     assert!(not_as_written(&bench).is_empty(), "{}", status);
-    assert!(status.contains("[stamp] tester round 1  (on refs/watchbill/54, signed by ada@example.org)"), "{}", status);
+    assert!(
+        status.contains("[stamp] tester round 1  (on refs/watchbill/54, signed by ada@example.org)"),
+        "{}",
+        status
+    );
     assert!(status.contains("  tested"), "{}", status);
 }
 
@@ -1328,7 +2080,11 @@ fn test_WB_BUILD_168_plan_add_and_remove_on_a_ref_not_as_wb_writes_it_are_refuse
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] review round 1\nrole: review\n"]);
     let before = bench.git(&["for-each-ref"]);
 
-    let added = bench.child_in(&bench.repo.path, "plan", &["add", "54", "-m", "And they hold in the wet."]);
+    let added = bench.child_in(
+        &bench.repo.path,
+        "plan",
+        &["add", "54", "-m", "And they hold in the wet."],
+    );
     let removed = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     for said in [&added, &removed] {
@@ -1346,13 +2102,21 @@ fn test_WB_BUILD_169_plan_add_and_remove_are_refused_with_1_before_writing_witho
     bench.signers("ada", "start");
     let before = bench.git(&["for-each-ref"]);
 
-    let added = bench.child_in(&bench.repo.path, "plan", &["add", "54", "-m", "And they hold in the wet."]);
+    let added = bench.child_in(
+        &bench.repo.path,
+        "plan",
+        &["add", "54", "-m", "And they hold in the wet."],
+    );
     let removed = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
     let other = bench.child_in(&bench.repo.path, "plan", &["add", "55", "-m", "The doors close."]);
 
     for said in [&added, &removed, &other] {
         assert_eq!(said.code, 1, "{}", said.err);
-        assert!(said.err.contains(&bench.public("ada")) && said.err.contains("without the role accept"), "{}", said.err);
+        assert!(
+            said.err.contains(&bench.public("ada")) && said.err.contains("without the role accept"),
+            "{}",
+            said.err
+        );
         assert!(!said.out.contains("It writes:"), "{}", said.out);
     }
     assert_eq!(bench.git(&["for-each-ref"]), before);
@@ -1373,7 +2137,11 @@ fn test_WB_BUILD_169_with_no_list_plan_add_is_refused_with_1_naming_the_file_and
     let said = bench.child_in(&bench.repo.path, "plan", &["add", "54", "-m", "The brakes hold."]);
 
     assert_eq!(said.code, 1, "{}", said.err);
-    assert!(said.err.contains("no .watchbill/signers on origin/main"), "{}", said.err);
+    assert!(
+        said.err.contains("no .watchbill/signers on origin/main"),
+        "{}",
+        said.err
+    );
     assert!(said.err.contains("roles=\"accept\""), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
@@ -1390,12 +2158,20 @@ fn test_WB_TASK_56_with_no_list_plan_add_and_remove_are_refused_with_1_and_write
     bench.git(&["checkout", "-q", "issue-54"]);
     let before = bench.git(&["for-each-ref"]);
 
-    let added = bench.child_in(&bench.repo.path, "plan", &["add", "54", "-m", "And they hold in the wet."]);
+    let added = bench.child_in(
+        &bench.repo.path,
+        "plan",
+        &["add", "54", "-m", "And they hold in the wet."],
+    );
     let removed = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     for said in [&added, &removed] {
         assert_eq!(said.code, 1, "{}", said.err);
-        assert!(said.err.contains("no .watchbill/signers on origin/main") && said.err.contains("roles=\"accept\""), "{}", said.err);
+        assert!(
+            said.err.contains("no .watchbill/signers on origin/main") && said.err.contains("roles=\"accept\""),
+            "{}",
+            said.err
+        );
         assert!(!said.out.contains("It writes:"), "{}", said.out);
     }
     assert_eq!(bench.git(&["for-each-ref"]), before);
@@ -1412,7 +2188,10 @@ fn test_WB_BUILD_170_plan_show_says_the_ref_is_not_as_wb_writes_it() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    let lines: Vec<&str> = out.lines().filter(|line| line.contains("is not as wb writes it")).collect();
+    let lines: Vec<&str> = out
+        .lines()
+        .filter(|line| line.contains("is not as wb writes it"))
+        .collect();
     assert_eq!(lines.len(), 1, "{}", out);
     assert!(lines[0].contains(&top), "{}", out);
 }
@@ -1438,7 +2217,10 @@ fn tree_with(bench: &Bench, commit: &str, name: &str, text: &[u8]) -> String {
 
 /// The tree of `commit`.
 fn tree_of(bench: &Bench, commit: &str) -> String {
-    bench.git(&["rev-parse", &format!("{}^{{tree}}", commit)]).trim().to_string()
+    bench
+        .git(&["rev-parse", &format!("{}^{{tree}}", commit)])
+        .trim()
+        .to_string()
 }
 
 #[test]
@@ -1446,7 +2228,11 @@ fn test_WB_BUILD_168_a_bad_ref_voids_the_acceptance_a_planner_round_voided_and_p
     let bench = bench(false, false);
     bench.issue_file();
     // A signed planner round after the acceptance voids it.
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] planner round 1\nrole: planner\ntime: 2999-01-01T00:00:00Z\n"]);
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &["[stamp] planner round 1\nrole: planner\ntime: 2999-01-01T00:00:00Z\n"],
+    );
     let mut with_round = vec!["build", "54", "--round", "1"];
     with_round.extend(REST);
     let mut without = vec!["build", "54"];
@@ -1462,7 +2248,11 @@ fn test_WB_BUILD_168_a_bad_ref_voids_the_acceptance_a_planner_round_voided_and_p
         let said = bench.prompt(args);
         assert_eq!(said.code, 1, "{}", said.err);
         assert!(said.out.is_empty(), "{}", said.out);
-        assert!(said.err.contains("is not as wb writes it") && said.err.contains(&top), "{}", said.err);
+        assert!(
+            said.err.contains("is not as wb writes it") && said.err.contains(&top),
+            "{}",
+            said.err
+        );
     }
     let status = bench.status();
     assert!(!status.contains("  accepted"), "{}", status);
@@ -1481,7 +2271,11 @@ fn test_WB_BUILD_168_plan_accept_on_a_bad_ref_is_refused_with_1_and_writes_nothi
     let run = bench.wb(&["plan", "accept", "--no-commit", "54"]);
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("is not as wb writes it"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("is not as wb writes it"),
+        "{}",
+        text(&run.stderr)
+    );
     assert!(!bench.repo.path.join(".watchbill/issues/54.accepted").exists());
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
@@ -1493,13 +2287,31 @@ fn test_WB_BUILD_166_a_signed_stamp_whose_tree_marks_the_plan_removed_makes_the_
     ok(&bench.start(&["tester", "54"]));
     let tip = tip_of(&bench);
     // A stamp signed by a key with `start`, whose tree adds the marker of `wb plan remove`.
-    let tree = tree_with(&bench, &tip, "removed", b"by: Ada Lovelace <ada@example.org>\ntime: 2026-11-26T10:00:00Z\n");
-    let stamp = raw_commit(&bench, &tree, &[tip.as_str()], &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", bench.head()), true);
+    let tree = tree_with(
+        &bench,
+        &tip,
+        "removed",
+        b"by: Ada Lovelace <ada@example.org>\ntime: 2026-11-26T10:00:00Z\n",
+    );
+    let stamp = raw_commit(
+        &bench,
+        &tree,
+        &[tip.as_str()],
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            bench.head()
+        ),
+        true,
+    );
     bench.git(&["update-ref", JOB, &stamp]);
 
     let status = bench.status();
 
-    assert!(!status.contains("  tested") && !status.contains("  reviewed"), "{}", status);
+    assert!(
+        !status.contains("  tested") && !status.contains("  reviewed"),
+        "{}",
+        status
+    );
     let lines = not_as_written(&bench);
     assert_eq!(lines.len(), 1, "{}", status);
     assert!(lines[0].contains(&stamp) && lines[0].contains("tree"), "{}", lines[0]);
@@ -1513,7 +2325,16 @@ fn test_WB_BUILD_166_a_signed_marker_whose_tree_is_not_its_parents_makes_the_ref
     ok(&bench.start(&["tester", "54"]));
     let tip = tip_of(&bench);
     let tree = tree_with(&bench, &tip, "extra", b"more\n");
-    let marker = raw_commit(&bench, &tree, &[tip.as_str()], &format!("[revert] tester round 2\nissue: 54\njob: none\nbase: {}\n", bench.head()), true);
+    let marker = raw_commit(
+        &bench,
+        &tree,
+        &[tip.as_str()],
+        &format!(
+            "[revert] tester round 2\nissue: 54\njob: none\nbase: {}\n",
+            bench.head()
+        ),
+        true,
+    );
     bench.git(&["update-ref", JOB, &marker]);
 
     let lines = not_as_written(&bench);
@@ -1530,8 +2351,26 @@ fn test_WB_BUILD_167_a_side_chain_is_named_by_its_merge_and_the_commit_before_it
     let (a2, a1) = (bench.on_ref()[0].clone(), bench.on_ref()[1].clone());
     let base = bench.head();
     // An unsigned side commit after a1, and a signed merge of a2 and it.
-    let side = raw_commit(&bench, &tree_of(&bench, &a1), &[a1.as_str()], &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", base), false);
-    let merge = raw_commit(&bench, &tree_of(&bench, &a2), &[a2.as_str(), side.as_str()], &format!("[stamp] build round 1\nrole: build\nissue: 54\njob: none\nbase: {}\n", base), true);
+    let side = raw_commit(
+        &bench,
+        &tree_of(&bench, &a1),
+        &[a1.as_str()],
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+        false,
+    );
+    let merge = raw_commit(
+        &bench,
+        &tree_of(&bench, &a2),
+        &[a2.as_str(), side.as_str()],
+        &format!(
+            "[stamp] build round 1\nrole: build\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+        true,
+    );
     bench.git(&["update-ref", JOB, &merge]);
 
     let lines = not_as_written(&bench);
@@ -1542,7 +2381,11 @@ fn test_WB_BUILD_167_a_side_chain_is_named_by_its_merge_and_the_commit_before_it
     bench.git(&["update-ref", JOB, &format!("{}^", merge)]);
     let status = bench.status();
     assert!(not_as_written(&bench).is_empty(), "{}", status);
-    assert!(status.contains("[stamp] tester round 2  (on refs/watchbill/54, signed by ada@example.org)"), "{}", status);
+    assert!(
+        status.contains("[stamp] tester round 2  (on refs/watchbill/54, signed by ada@example.org)"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -1552,7 +2395,16 @@ fn test_WB_BUILD_167_a_side_chain_with_its_own_root_is_named_by_its_merge() {
     let tip = tip_of(&bench);
     let empty = bench.git(&["mktree"]).trim().to_string();
     let root = raw_commit(&bench, &empty, &[], "A commit of another chain\n", false);
-    let merge = raw_commit(&bench, &tree_of(&bench, &tip), &[tip.as_str(), root.as_str()], &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", bench.head()), true);
+    let merge = raw_commit(
+        &bench,
+        &tree_of(&bench, &tip),
+        &[tip.as_str(), root.as_str()],
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            bench.head()
+        ),
+        true,
+    );
     bench.git(&["update-ref", JOB, &merge]);
 
     let lines = not_as_written(&bench);
@@ -1576,9 +2428,17 @@ fn test_WB_BUILD_166_a_graft_of_this_machine_hides_no_stamp() {
 
     let status = bench.status();
 
-    assert!(status.contains("[stamp] tester round 1  (on refs/watchbill/54, signed by ada@example.org)"), "{}", status);
+    assert!(
+        status.contains("[stamp] tester round 1  (on refs/watchbill/54, signed by ada@example.org)"),
+        "{}",
+        status
+    );
     ok(&bench.start(&["tester", "54"]));
-    assert!(bench.message(&tip_of(&bench)).starts_with("[stamp] tester round 3\n"), "{}", bench.message(&tip_of(&bench)));
+    assert!(
+        bench.message(&tip_of(&bench)).starts_with("[stamp] tester round 3\n"),
+        "{}",
+        bench.message(&tip_of(&bench))
+    );
 }
 
 #[test]
@@ -1626,13 +2486,23 @@ fn test_WB_BUILD_166_a_signed_commit_of_another_kind_makes_the_ref_not_as_wb_wri
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let tip = tip_of(&bench);
-    let other = raw_commit(&bench, &tree_of(&bench, &tip), &[tip.as_str()], "A note on the ref\n", true);
+    let other = raw_commit(
+        &bench,
+        &tree_of(&bench, &tip),
+        &[tip.as_str()],
+        "A note on the ref\n",
+        true,
+    );
     bench.git(&["update-ref", JOB, &other]);
 
     let lines = not_as_written(&bench);
 
     assert_eq!(lines.len(), 1, "{}", bench.status());
-    assert!(lines[0].contains(&other) && lines[0].contains("neither a stamp"), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&other) && lines[0].contains("neither a stamp"),
+        "{}",
+        lines[0]
+    );
     assert!(!bench.status().contains("  tested"), "{}", bench.status());
 }
 
@@ -1641,12 +2511,23 @@ fn test_WB_BUILD_166_a_commit_over_64_kib_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let padding = "x".repeat(70 * 1024);
-    let big = raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n\n{}\n", bench.head(), padding));
+    let big = raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n\n{}\n",
+            bench.head(),
+            padding
+        ),
+    );
 
     let lines = not_as_written(&bench);
 
     assert_eq!(lines.len(), 1, "{}", bench.status());
-    assert!(lines[0].contains(&big) && lines[0].contains("larger than 64 KiB"), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&big) && lines[0].contains("larger than 64 KiB"),
+        "{}",
+        lines[0]
+    );
     assert!(!bench.status().contains("  tested"), "{}", bench.status());
 }
 
@@ -1660,7 +2541,11 @@ fn test_WB_BUILD_166_a_stamp_signed_by_a_key_with_accept_alone_makes_the_ref_not
     let lines = not_as_written(&bench);
 
     assert_eq!(lines.len(), 1, "{}", bench.status());
-    assert!(lines[0].contains(&stamp) && lines[0].contains("without the role start"), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&stamp) && lines[0].contains("without the role start"),
+        "{}",
+        lines[0]
+    );
 }
 
 #[test]
@@ -1670,16 +2555,31 @@ fn test_WB_BUILD_166_an_octopus_merge_makes_the_ref_not_as_wb_writes_it() {
     let tip = tip_of(&bench);
     let base = bench.head();
     let empty = bench.git(&["mktree"]).trim().to_string();
-    let stamp = |role: &str| format!("[stamp] {} round 1\nrole: {}\nissue: 54\njob: none\nbase: {}\n", role, role, base);
+    let stamp = |role: &str| {
+        format!(
+            "[stamp] {} round 1\nrole: {}\nissue: 54\njob: none\nbase: {}\n",
+            role, role, base
+        )
+    };
     let one = raw_commit(&bench, &empty, &[], &stamp("build"), true);
     let two = raw_commit(&bench, &empty, &[], &stamp("review"), true);
-    let octopus = raw_commit(&bench, &tree_of(&bench, &tip), &[tip.as_str(), one.as_str(), two.as_str()], &stamp("fix"), true);
+    let octopus = raw_commit(
+        &bench,
+        &tree_of(&bench, &tip),
+        &[tip.as_str(), one.as_str(), two.as_str()],
+        &stamp("fix"),
+        true,
+    );
     bench.git(&["update-ref", JOB, &octopus]);
 
     let lines = not_as_written(&bench);
 
     assert_eq!(lines.len(), 1, "{}", bench.status());
-    assert!(lines[0].contains(&octopus) && lines[0].contains("merge of 3 commits"), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&octopus) && lines[0].contains("merge of 3 commits"),
+        "{}",
+        lines[0]
+    );
 }
 
 #[test]
@@ -1698,14 +2598,33 @@ fn test_WB_JOB_46_plan_remove_says_how_many_rounds_of_each_role_stop_counting_be
     ok(&bench.start(&["tester", "54"]));
     ok(&bench.start(&["tester", "54"]));
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n", blob(&bench, "The brakes hold.\n"), base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n",
+            blob(&bench, "The brakes hold.\n"),
+            base
+        ),
+    );
 
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     assert_eq!(said.code, 0, "{}", said.err);
-    let line = said.out.lines().find(|line| line.contains("stop counting")).unwrap_or_else(|| panic!("{}", said.out));
-    assert!(line.contains("refs/watchbill/54") && line.contains("tester 2") && line.contains("review 1"), "{}", said.out);
-    assert!(said.out.find("stop counting").unwrap() < said.out.find("Wrote ").unwrap(), "{}", said.out);
+    let line = said
+        .out
+        .lines()
+        .find(|line| line.contains("stop counting"))
+        .unwrap_or_else(|| panic!("{}", said.out));
+    assert!(
+        line.contains("refs/watchbill/54") && line.contains("tester 2") && line.contains("review 1"),
+        "{}",
+        said.out
+    );
+    assert!(
+        said.out.find("stop counting").unwrap() < said.out.find("Wrote ").unwrap(),
+        "{}",
+        said.out
+    );
 }
 
 #[test]
@@ -1716,7 +2635,11 @@ fn test_WB_JOB_46_plan_remove_of_a_plan_with_no_round_says_that_none_is_counted(
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     assert_eq!(said.code, 0, "{}", said.err);
-    let line = said.out.lines().find(|line| line.contains("refs/watchbill/54") && line.contains("no round")).unwrap_or_default();
+    let line = said
+        .out
+        .lines()
+        .find(|line| line.contains("refs/watchbill/54") && line.contains("no round"))
+        .unwrap_or_default();
     assert!(!line.is_empty(), "{}", said.out);
 }
 
@@ -1730,15 +2653,30 @@ fn test_WB_JOB_47_status_names_a_stamp_of_the_plan_removed_and_a_foreign_stamp_k
     assert_eq!(said.code, 0, "{}", said.err);
     let short = bench.git(&["rev-parse", "--short", &tip_of(&bench)]).trim().to_string();
     // A signed stamp whose `job:` line names no plan this ref ever held.
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n", blob(&bench, "A plan of another repository.\n"), base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: {}\nbase: {}\n",
+            blob(&bench, "A plan of another repository.\n"),
+            base
+        ),
+    );
 
     let status = bench.status();
 
     let own = status_of(&bench, "[stamp] tester round 1");
-    assert!(own.contains(&format!("not counted: made under the plan removed in {}", short)), "{}", status);
+    assert!(
+        own.contains(&format!("not counted: made under the plan removed in {}", short)),
+        "{}",
+        status
+    );
     assert!(!own.contains("another repository"), "{}", status);
     let foreign = status_of(&bench, "[stamp] review round 1");
-    assert!(foreign.contains("not counted: a stamp of another repository"), "{}", status);
+    assert!(
+        foreign.contains("not counted: a stamp of another repository"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -1749,8 +2687,17 @@ fn test_WB_JOB_48_on_a_bad_ref_list_and_show_do_not_believe_the_tip_s_removed() 
     assert_eq!(said.code, 0, "{}", said.err);
     // An unsigned commit on top keeps the marker in its tree, and makes the ref not as wb writes it.
     let tip = tip_of(&bench);
-    let tree = bench.git(&["rev-parse", &format!("{}^{{tree}}", tip)]).trim().to_string();
-    let top = raw_commit(&bench, &tree, &[tip.as_str()], "[stamp] review round 1\nrole: review\n", false);
+    let tree = bench
+        .git(&["rev-parse", &format!("{}^{{tree}}", tip)])
+        .trim()
+        .to_string();
+    let top = raw_commit(
+        &bench,
+        &tree,
+        &[tip.as_str()],
+        "[stamp] review round 1\nrole: review\n",
+        false,
+    );
     bench.git(&["update-ref", JOB, &top]);
 
     let list = bench.wb(&["plan", "list"]);
@@ -1759,11 +2706,24 @@ fn test_WB_JOB_48_on_a_bad_ref_list_and_show_do_not_believe_the_tip_s_removed() 
     assert_eq!(code(&list), Some(0), "{}", text(&list.stderr));
     assert_eq!(text(&list.stdout), "");
     let said = text(&list.stderr);
-    assert!(said.contains("refs/watchbill/54") && said.contains("is not as wb writes it") && said.contains("unknown"), "{}", said);
+    assert!(
+        said.contains("refs/watchbill/54") && said.contains("is not as wb writes it") && said.contains("unknown"),
+        "{}",
+        said
+    );
     let out = text(&show.stdout);
     assert_eq!(code(&show), Some(0), "{}{}", out, text(&show.stderr));
-    assert!(out.contains("is not as wb writes it") && out.contains("state: unknown"), "{}", out);
-    assert!(!out.contains("was removed") && !text(&show.stderr).contains("was removed"), "{}{}", out, text(&show.stderr));
+    assert!(
+        out.contains("is not as wb writes it") && out.contains("state: unknown"),
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("was removed") && !text(&show.stderr).contains("was removed"),
+        "{}{}",
+        out,
+        text(&show.stderr)
+    );
 }
 
 #[test]
@@ -1782,7 +2742,11 @@ fn test_WB_JOB_47_on_a_bad_ref_no_stamp_is_said_to_be_made_under_a_plan_removed(
     ok(&bench.start(&["tester", "54"]));
     // An unsigned commit that only adds the marker on top of the live plan: wb did not write it.
     let tip = tip_of(&bench);
-    let marker = git_input(&bench, &["hash-object", "-w", "--stdin"], b"by: Ada Lovelace <ada@example.org>\ntime: 2026-11-25T10:00:00Z\n");
+    let marker = git_input(
+        &bench,
+        &["hash-object", "-w", "--stdin"],
+        b"by: Ada Lovelace <ada@example.org>\ntime: 2026-11-25T10:00:00Z\n",
+    );
     let mut entries = bench.git(&["ls-tree", &format!("{}^{{tree}}", tip)]);
     entries.push_str(&format!("100644 blob {}\tremoved\n", marker));
     let tree = git_input(&bench, &["mktree"], entries.as_bytes());
@@ -1792,7 +2756,11 @@ fn test_WB_JOB_47_on_a_bad_ref_no_stamp_is_said_to_be_made_under_a_plan_removed(
     let status = bench.status();
 
     assert!(!status.contains("made under the plan removed"), "{}", status);
-    assert!(status.starts_with("Not read:\n  54  ") && status.contains("Nothing on it counts"), "{}", status);
+    assert!(
+        status.starts_with("Not read:\n  54  ") && status.contains("Nothing on it counts"),
+        "{}",
+        status
+    );
     let line = status_of(&bench, "[stamp] tester round 1");
     assert!(line.contains("nothing on the ref counts"), "{}", status);
     assert_eq!(not_as_written(&bench).len(), 1, "{}", status);
@@ -1805,12 +2773,23 @@ fn test_WB_JOB_47_a_stamp_after_the_removing_commit_keeps_the_line_of_another_re
     let base = bench.head();
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
     assert_eq!(said.code, 0, "{}", said.err);
-    raw_stamp(&bench, &format!("[stamp] tester round 1\nrole: tester\nissue: 54\njob: {}\nbase: {}\n", blob(&bench, "The brakes hold.\n"), base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: {}\nbase: {}\n",
+            blob(&bench, "The brakes hold.\n"),
+            base
+        ),
+    );
 
     let status = bench.status();
 
     let line = status_of(&bench, "[stamp] tester round 1");
-    assert!(line.contains("not counted: a stamp of another repository"), "{}", status);
+    assert!(
+        line.contains("not counted: a stamp of another repository"),
+        "{}",
+        status
+    );
     assert!(!status.contains("made under the plan removed"), "{}", status);
 }
 
@@ -1825,10 +2804,26 @@ fn test_WB_JOB_46_plan_remove_names_the_rounds_made_before_the_plan_that_count_a
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     assert_eq!(said.code, 0, "{}", said.err);
-    let again = said.out.lines().find(|line| line.contains("count again")).unwrap_or_else(|| panic!("{}", said.out));
-    assert!(again.contains("refs/watchbill/54") && again.contains("tester 1"), "{}", said.out);
-    assert!(said.out.find("count again").unwrap() < said.out.find("Wrote ").unwrap(), "{}", said.out);
-    let stop = said.out.lines().find(|line| line.contains("stop counting")).unwrap_or_else(|| panic!("{}", said.out));
+    let again = said
+        .out
+        .lines()
+        .find(|line| line.contains("count again"))
+        .unwrap_or_else(|| panic!("{}", said.out));
+    assert!(
+        again.contains("refs/watchbill/54") && again.contains("tester 1"),
+        "{}",
+        said.out
+    );
+    assert!(
+        said.out.find("count again").unwrap() < said.out.find("Wrote ").unwrap(),
+        "{}",
+        said.out
+    );
+    let stop = said
+        .out
+        .lines()
+        .find(|line| line.contains("stop counting"))
+        .unwrap_or_else(|| panic!("{}", said.out));
     assert!(stop.contains("tester 1"), "{}", said.out);
 }
 
@@ -1842,9 +2837,17 @@ fn test_WB_JOB_46_a_plan_with_two_names_says_the_rounds_of_each_ref() {
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     assert_eq!(said.code, 0, "{}", said.err);
-    let first = said.out.lines().find(|line| line.contains("stop counting") && line.contains("refs/watchbill/54")).unwrap_or_default();
+    let first = said
+        .out
+        .lines()
+        .find(|line| line.contains("stop counting") && line.contains("refs/watchbill/54"))
+        .unwrap_or_default();
     assert!(first.contains("tester 1"), "{}", said.out);
-    let second = said.out.lines().find(|line| line.contains("refs/watchbill/other") && line.contains("no round")).unwrap_or_default();
+    let second = said
+        .out
+        .lines()
+        .find(|line| line.contains("refs/watchbill/other") && line.contains("no round"))
+        .unwrap_or_default();
     assert!(!second.is_empty(), "{}", said.out);
 }
 
@@ -1854,8 +2857,16 @@ fn test_WB_JOB_46_a_ledger_that_cannot_be_read_ends_plan_remove_with_1_and_write
     bench.plan("The brakes hold.");
     let tip = tip_of(&bench);
     // A commit whose parent is an object this repository does not have.
-    let commit = format!("tree {}\nparent {}\nauthor A <a@example.org> 1 +0000\ncommitter A <a@example.org> 1 +0000\n\nplan add 54\n", tree_of(&bench, &tip), "1".repeat(40));
-    let broken = git_input(&bench, &["hash-object", "-t", "commit", "-w", "--literally", "--stdin"], commit.as_bytes());
+    let commit = format!(
+        "tree {}\nparent {}\nauthor A <a@example.org> 1 +0000\ncommitter A <a@example.org> 1 +0000\n\nplan add 54\n",
+        tree_of(&bench, &tip),
+        "1".repeat(40)
+    );
+    let broken = git_input(
+        &bench,
+        &["hash-object", "-t", "commit", "-w", "--literally", "--stdin"],
+        commit.as_bytes(),
+    );
     bench.git(&["update-ref", JOB, &broken]);
     let before = bench.git(&["for-each-ref"]);
 
@@ -1871,21 +2882,43 @@ fn test_WB_JOB_45_the_help_and_the_page_of_plan_say_unknown_the_line_of_list_and
     let help = watchbill::layout::help_of("plan", watchbill::USAGE).unwrap();
     let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
     let page = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/man/wb-plan.1"));
-    let page = page.replace("\\-", "-").split_whitespace().collect::<Vec<_>>().join(" ");
+    let page = page
+        .replace("\\-", "-")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     for text in [&help, &page] {
         assert!(text.contains("state: unknown"), "{}", text);
-        assert!(text.contains("ends with 0 as it does for a bad ref with a live plan"), "{}", text);
+        assert!(
+            text.contains("ends with 0 as it does for a bad ref with a live plan"),
+            "{}",
+            text
+        );
         assert!(text.contains("is said on standard error as unknown"), "{}", text);
-        assert!(text.contains("which rounds stop counting and which count again"), "{}", text);
+        assert!(
+            text.contains("which rounds stop counting and which count again"),
+            "{}",
+            text
+        );
     }
 }
 
 #[test]
 fn test_WB_JOB_48_the_readme_does_not_say_always_where_a_merge_may_name_a_side_chain() {
     let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
-    assert!(!readme.contains("is always the last that is as `wb` writes it"), "README.md");
-    assert!(readme.contains("Where a merge's first parent is a side chain, the line of first parents runs along that chain"), "README.md");
-    assert!(readme.contains("move the ref back to the last commit of the ref's own line"), "README.md");
+    assert!(
+        !readme.contains("is always the last that is as `wb` writes it"),
+        "README.md"
+    );
+    assert!(
+        readme
+            .contains("Where a merge's first parent is a side chain, the line of first parents runs along that chain"),
+        "README.md"
+    );
+    assert!(
+        readme.contains("move the ref back to the last commit of the ref's own line"),
+        "README.md"
+    );
 }
 
 #[test]
@@ -1893,11 +2926,25 @@ fn test_WB_JOB_46_plan_remove_names_a_job_none_stamp_placed_after_the_plan_that_
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     let base = bench.head();
-    raw_stamp(&bench, &format!("[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n", base));
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] review round 1\nrole: review\nissue: 54\njob: none\nbase: {}\n",
+            base
+        ),
+    );
 
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
 
     assert_eq!(said.code, 0, "{}", said.err);
-    let again = said.out.lines().find(|line| line.contains("count again")).unwrap_or_else(|| panic!("{}", said.out));
-    assert!(again.contains("refs/watchbill/54") && again.contains("review 1"), "{}", said.out);
+    let again = said
+        .out
+        .lines()
+        .find(|line| line.contains("count again"))
+        .unwrap_or_else(|| panic!("{}", said.out));
+    assert!(
+        again.contains("refs/watchbill/54") && again.contains("review 1"),
+        "{}",
+        said.out
+    );
 }

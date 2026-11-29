@@ -14,7 +14,14 @@ use std::path::Path;
 const ISSUES: [&str; 2] = ["54", "T-1"];
 
 /// The words that say where the work is: the prompt of a build or a review holds them.
-const WHERE: [&str; 6] = ["--checkout", "/work/brakes", "--branch", "issue-1", "--issue_address", "tracker T-1"];
+const WHERE: [&str; 6] = [
+    "--checkout",
+    "/work/brakes",
+    "--branch",
+    "issue-1",
+    "--issue_address",
+    "tracker T-1",
+];
 
 fn set_up() -> Folder {
     let folder = repository(None);
@@ -50,8 +57,17 @@ fn test_WB_CMD_46_start_list_with_v_or_verbose_names_the_view_or_the_tree_and_wh
         let run = start_with(&folder.path, &organisation, false, &["start", "--list", flag]);
 
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        let rows: Vec<Vec<String>> = lines_of(&run).iter().map(|line| line.split_whitespace().map(String::from).collect()).collect();
-        let want: [(&str, &str); 5] = [("planner", "tree"), ("tester", "view"), ("build", "view"), ("review", "view"), ("fix", "view")];
+        let rows: Vec<Vec<String>> = lines_of(&run)
+            .iter()
+            .map(|line| line.split_whitespace().map(String::from).collect())
+            .collect();
+        let want: [(&str, &str); 5] = [
+            ("planner", "tree"),
+            ("tester", "view"),
+            ("build", "view"),
+            ("review", "view"),
+            ("fix", "view"),
+        ];
         assert_eq!(rows.len(), 5, "{:?}", rows);
         for (row, (role, view)) in rows.iter().zip(want) {
             assert_eq!(row.len(), 3, "{:?}", row);
@@ -96,10 +112,16 @@ const PLANNER: &str = "    planner:\n      up_to: public\n      model: claude-op
 #[test]
 fn test_WB_CMD_46_a_runner_with_start_alone_clears_the_four_roles_and_not_the_planner() {
     let found = cleared_words(START, "public");
-    let want: Vec<(String, String)> = [("planner", "not-cleared"), ("tester", "cleared"), ("build", "cleared"), ("review", "cleared"), ("fix", "cleared")]
-        .iter()
-        .map(|(role, word)| (role.to_string(), word.to_string()))
-        .collect();
+    let want: Vec<(String, String)> = [
+        ("planner", "not-cleared"),
+        ("tester", "cleared"),
+        ("build", "cleared"),
+        ("review", "cleared"),
+        ("fix", "cleared"),
+    ]
+    .iter()
+    .map(|(role, word)| (role.to_string(), word.to_string()))
+    .collect();
     assert_eq!(found, want);
 }
 
@@ -130,7 +152,12 @@ fn test_WB_CMD_46_a_level_above_the_planners_up_to_leaves_the_planner_not_cleare
 fn test_WB_CMD_46_with_no_organisation_file_no_role_is_cleared() {
     let folder = set_up();
     let place = folder_named("nothing");
-    let run = start_with(&folder.path, &place.path.join("organisation.yml"), false, &["start", "--list", "-v"]);
+    let run = start_with(
+        &folder.path,
+        &place.path.join("organisation.yml"),
+        false,
+        &["start", "--list", "-v"],
+    );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     for line in lines_of(&run) {
@@ -143,7 +170,11 @@ fn test_WB_CMD_47_start_list_names_the_roles_of_the_pinned_revision_an_older_one
     let folder = set_up();
     // A revision that has no fix: its manifest has no line for it and its folder has no file.
     let manifest = folder.path.join(".watchbill/revision.sha256");
-    let kept: String = read(&manifest).lines().filter(|line| !line.ends_with("revision/roles/fix.md")).map(|line| format!("{}\n", line)).collect();
+    let kept: String = read(&manifest)
+        .lines()
+        .filter(|line| !line.ends_with("revision/roles/fix.md"))
+        .map(|line| format!("{}\n", line))
+        .collect();
     fs::write(&manifest, kept).unwrap();
     fs::remove_file(folder.path.join(".watchbill/revision/roles/fix.md")).unwrap();
 
@@ -157,7 +188,11 @@ fn test_WB_CMD_47_start_list_names_the_roles_of_the_pinned_revision_an_older_one
 fn test_WB_CMD_47_start_list_writes_nothing_under_the_repository() {
     let folder = set_up();
     let snapshot = |at: &Path| -> Vec<String> {
-        let run = std::process::Command::new("find").arg(at).args(["-type", "f", "-not", "-path", "*/.git/*"]).output().unwrap();
+        let run = std::process::Command::new("find")
+            .arg(at)
+            .args(["-type", "f", "-not", "-path", "*/.git/*"])
+            .output()
+            .unwrap();
         let mut found: Vec<String> = text(&run.stdout).lines().map(String::from).collect();
         found.sort();
         found
@@ -198,7 +233,10 @@ fn test_WB_CMD_48_start_list_in_a_folder_that_is_not_set_up_ends_with_2_and_prin
 
 #[test]
 fn test_WB_CMD_49_the_usage_and_the_help_name_list_verbose_and_show_origin() {
-    for words in [watchbill::USAGE.to_string(), text(&wb(&folder().path, &["help", "start"], "").stdout)] {
+    for words in [
+        watchbill::USAGE.to_string(),
+        text(&wb(&folder().path, &["help", "start"], "").stdout),
+    ] {
         assert!(words.contains("--list"), "{}", words);
         assert!(words.contains("--verbose"), "{}", words);
     }
@@ -214,14 +252,21 @@ fn test_WB_CMD_50_the_man_pages_and_the_completion_name_the_flags() {
     let prompt = fs::read_to_string(root.join("packaging/man/wb-prompt.1")).unwrap();
     let completion = fs::read_to_string(root.join("packaging/wb.bash")).unwrap();
     for flag in ["\\-\\-list", "\\-\\-verbose"] {
-        assert!(start.lines().any(|line| line.starts_with(".B ") && line.contains(flag)), "{}", flag);
+        assert!(
+            start.lines().any(|line| line.starts_with(".B ") && line.contains(flag)),
+            "{}",
+            flag
+        );
     }
     assert!(prompt.contains(".B \\-\\-show\\-origin"));
     for name in ["_wb_flags_start=", "_wb_flags_prompt="] {
         let line = completion.lines().find(|line| line.starts_with(name)).unwrap();
         assert!(line.contains("--show-origin"), "{}", line);
     }
-    let line = completion.lines().find(|line| line.starts_with("_wb_flags_start=")).unwrap();
+    let line = completion
+        .lines()
+        .find(|line| line.starts_with("_wb_flags_start="))
+        .unwrap();
     assert!(line.contains("--list") && line.contains("--verbose"), "{}", line);
 }
 
@@ -231,7 +276,9 @@ fn origin_of(line: &str) -> Option<Vec<String>> {
     let fields: Vec<String> = rest.split("  ").map(String::from).collect();
     let kind = fields[0].as_str();
     let known = ["revision", "project", "issue", "wb"].contains(&kind)
-        || (kind.starts_with('{') && kind.ends_with('}') && watchbill::prompt::PLACEHOLDERS.contains(&&kind[1..kind.len() - 1]));
+        || (kind.starts_with('{')
+            && kind.ends_with('}')
+            && watchbill::prompt::PLACEHOLDERS.contains(&&kind[1..kind.len() - 1]));
     known.then_some(fields)
 }
 
@@ -258,14 +305,22 @@ fn prompt_args<'a>(role: &'a str, issue: &'a str, extra: &[&'a str]) -> Vec<&'a 
 fn test_WB_PROMPT_74_each_part_is_preceded_by_an_origin_line_with_the_hash_of_its_part_line() {
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
-    put_committed(&folder.path, ".watchbill/project/build.md", "Builders: run make test.\n");
+    put_committed(
+        &folder.path,
+        ".watchbill/project/build.md",
+        "Builders: run make test.\n",
+    );
 
     let shown = wb(&folder.path, &prompt_args("build", "54", &["--show-origin"]), "");
     let parts = wb(&folder.path, &prompt_args("build", "54", &["--parts"]), "");
 
     assert_eq!(code(&shown), Some(0), "{}", text(&shown.stderr));
     let (origins, _) = taken_apart(&text(&shown.stdout));
-    let kinds: Vec<(&str, &str)> = origins.iter().filter(|fields| !fields[0].starts_with('{') && fields[0] != "wb").map(|fields| (fields[0].as_str(), fields[1].as_str())).collect();
+    let kinds: Vec<(&str, &str)> = origins
+        .iter()
+        .filter(|fields| !fields[0].starts_with('{') && fields[0] != "wb")
+        .map(|fields| (fields[0].as_str(), fields[1].as_str()))
+        .collect();
     assert_eq!(
         kinds,
         [
@@ -276,8 +331,14 @@ fn test_WB_PROMPT_74_each_part_is_preceded_by_an_origin_line_with_the_hash_of_it
         ]
     );
     // The last field of each is the hash, the one of the same line of `--parts`.
-    let part_lines: Vec<(String, String)> =
-        text(&parts.stdout).lines().map(|line| line.split_once("  ").map(|(hash, path)| (hash.to_string(), path.to_string())).unwrap()).collect();
+    let part_lines: Vec<(String, String)> = text(&parts.stdout)
+        .lines()
+        .map(|line| {
+            line.split_once("  ")
+                .map(|(hash, path)| (hash.to_string(), path.to_string()))
+                .unwrap()
+        })
+        .collect();
     let parts_seen: Vec<(String, String)> = origins
         .iter()
         .filter(|fields| !fields[0].starts_with('{') && fields[0] != "wb")
@@ -285,7 +346,13 @@ fn test_WB_PROMPT_74_each_part_is_preceded_by_an_origin_line_with_the_hash_of_it
         .collect();
     assert_eq!(parts_seen, part_lines);
     // Each part's source: the project's text is as `HEAD` has it.
-    assert!(origins.iter().any(|fields| fields[0] == "project" && fields[2] == "(HEAD)"), "{:?}", origins);
+    assert!(
+        origins
+            .iter()
+            .any(|fields| fields[0] == "project" && fields[2] == "(HEAD)"),
+        "{:?}",
+        origins
+    );
 }
 
 #[test]
@@ -297,9 +364,16 @@ fn test_WB_PROMPT_74_the_hash_of_an_origin_line_is_that_of_the_part_line_of_the_
 
     assert_eq!(code(&shown), Some(0), "{}", text(&shown.stderr));
     let (origins, _) = taken_apart(&text(&shown.stdout));
-    let stamped: Vec<String> = text(&stamp.stdout).lines().filter_map(|line| line.strip_prefix("part: ")).map(String::from).collect();
-    let shown: Vec<String> =
-        origins.iter().filter(|fields| !fields[0].starts_with('{') && fields[0] != "wb").map(|fields| format!("{}  {}", fields.last().unwrap(), fields[1])).collect();
+    let stamped: Vec<String> = text(&stamp.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("part: "))
+        .map(String::from)
+        .collect();
+    let shown: Vec<String> = origins
+        .iter()
+        .filter(|fields| !fields[0].starts_with('{') && fields[0] != "wb")
+        .map(|fields| format!("{}  {}", fields.last().unwrap(), fields[1]))
+        .collect();
     assert_eq!(shown, stamped);
 }
 
@@ -307,10 +381,22 @@ fn test_WB_PROMPT_74_the_hash_of_an_origin_line_is_that_of_the_part_line_of_the_
 fn test_WB_PROMPT_75_the_text_between_the_origin_lines_joined_is_the_prompt_without_the_flag() {
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "Everyone: use make.\n");
-    put_committed(&folder.path, ".watchbill/project/review.md", "Reviewers: read the diff.\n");
+    put_committed(
+        &folder.path,
+        ".watchbill/project/review.md",
+        "Reviewers: read the diff.\n",
+    );
     for role in ["tester", "build", "review", "fix"] {
-        let shown = wb(&folder.path, &prompt_args(role, "54", &["--show-origin", "--change", "9", "--round", "1"]), "");
-        let plain = wb(&folder.path, &prompt_args(role, "54", &["--change", "9", "--round", "1"]), "");
+        let shown = wb(
+            &folder.path,
+            &prompt_args(role, "54", &["--show-origin", "--change", "9", "--round", "1"]),
+            "",
+        );
+        let plain = wb(
+            &folder.path,
+            &prompt_args(role, "54", &["--change", "9", "--round", "1"]),
+            "",
+        );
 
         assert_eq!(code(&shown), Some(0), "{}: {}", role, text(&shown.stderr));
         let (origins, joined) = taken_apart(&text(&shown.stdout));
@@ -337,7 +423,23 @@ fn test_WB_PROMPT_75_parts_that_end_with_no_newline_still_join_to_the_prompt() {
 #[test]
 fn test_WB_PROMPT_77_for_a_change_with_no_issue_the_issue_and_its_address_say_what_wb_filled_them_with() {
     let folder = set_up();
-    let run = wb(&folder.path, &["prompt", "review", "--change", "9", "--round", "1", "--branch", "b", "--checkout", "/w", "--show-origin"], "");
+    let run = wb(
+        &folder.path,
+        &[
+            "prompt",
+            "review",
+            "--change",
+            "9",
+            "--round",
+            "1",
+            "--branch",
+            "b",
+            "--checkout",
+            "/w",
+            "--show-origin",
+        ],
+        "",
+    );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
@@ -351,11 +453,29 @@ fn test_WB_PROMPT_77_for_a_change_with_no_issue_the_issue_and_its_address_say_wh
 fn test_WB_PROMPT_77_the_branch_of_the_planner_is_from_the_pattern_alone() {
     let folder = set_up();
     let (_place, organisation) = cleared(&folder.path);
-    let run = prompt_with(&folder.path, &organisation, &["planner", "54", "--runner", "claude-code", "--checkout", "/w", "--issue_address", "a", "--show-origin"]);
+    let run = prompt_with(
+        &folder.path,
+        &organisation,
+        &[
+            "planner",
+            "54",
+            "--runner",
+            "claude-code",
+            "--checkout",
+            "/w",
+            "--issue_address",
+            "a",
+            "--show-origin",
+        ],
+    );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("# {branch}  the pattern branch of watchbill.yml (HEAD)\n"), "{}", out);
+    assert!(
+        out.contains("# {branch}  the pattern branch of watchbill.yml (HEAD)\n"),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -366,7 +486,11 @@ fn test_WB_PROMPT_76_with_no_project_text_there_is_no_project_line_and_no_fixed_
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let (origins, joined) = taken_apart(&text(&run.stdout));
-    assert!(origins.iter().all(|fields| fields[0] != "project" && fields[0] != "wb"), "{:?}", origins);
+    assert!(
+        origins.iter().all(|fields| fields[0] != "project" && fields[0] != "wb"),
+        "{:?}",
+        origins
+    );
     assert!(!joined.contains(watchbill::prompt::FIXED_LINE));
 }
 
@@ -394,14 +518,22 @@ fn test_WB_PROMPT_77_a_placeholder_is_marked_after_the_line_of_its_part_and_what
     let (_place, organisation) = cleared(&folder.path);
     put_committed(&folder.path, ".watchbill/project/build.md", "Branch is {branch}.\n");
 
-    let run = prompt_with(&folder.path, &organisation, &prompt_args("build", "54", &["--show-origin"])[1..]);
+    let run = prompt_with(
+        &folder.path,
+        &organisation,
+        &prompt_args("build", "54", &["--show-origin"])[1..],
+    );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
     let lines: Vec<&str> = out.lines().collect();
     let first = lines.iter().position(|line| line.starts_with("# revision  ")).unwrap();
     // The marks of the role's text stand right after its line, one for each placeholder it holds, in the order of the list.
-    let marks: Vec<&str> = lines[first + 1..].iter().take_while(|line| origin_of(line).is_some()).copied().collect();
+    let marks: Vec<&str> = lines[first + 1..]
+        .iter()
+        .take_while(|line| origin_of(line).is_some())
+        .copied()
+        .collect();
     assert!(marks.contains(&"# {issue}  given on the command line"), "{:?}", marks);
     assert!(marks.contains(&"# {brought}  named by wb"), "{:?}", marks);
     assert!(marks.contains(&"# {description}  named by wb"), "{:?}", marks);
@@ -424,11 +556,19 @@ fn test_WB_PROMPT_77_a_value_that_wb_works_out_is_marked_with_where_it_comes_fro
 
     // The pattern, the checkout and the classed lists are not given: their marks say where they come from.
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let shown = wb(&folder.path, &["prompt", "tester", "54", "--branch", "issue-1", "--show-origin"], "");
+    let shown = wb(
+        &folder.path,
+        &["prompt", "tester", "54", "--branch", "issue-1", "--show-origin"],
+        "",
+    );
     assert_eq!(code(&shown), Some(0), "{}", text(&shown.stderr));
     let out = text(&shown.stdout);
     assert!(out.contains("# {checkout}  the root of the repository\n"), "{}", out);
-    assert!(out.contains("# {requirements}  the issue's file .watchbill/issues/54.yml\n"), "{}", out);
+    assert!(
+        out.contains("# {requirements}  the issue's file .watchbill/issues/54.yml\n"),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -440,7 +580,9 @@ fn test_WB_PROMPT_78_prompt_without_the_flag_prints_what_it_printed() {
     for line in out.lines() {
         assert!(origin_of(line).is_none(), "{}", line);
     }
-    let role = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("share/watchbill/revision/roles/build.md")).unwrap();
+    let role =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("share/watchbill/revision/roles/build.md"))
+            .unwrap();
     assert!(out.starts_with(role.lines().next().unwrap()));
     let parts = wb(&folder.path, &prompt_args("build", "54", &["--parts"]), "");
     assert_eq!(text(&parts.stdout).lines().count(), 2);
@@ -465,7 +607,11 @@ fn test_WB_PROMPT_79_show_origin_refuses_as_prompt_does_and_is_used_wrongly_with
         assert_eq!(code(&run), Some(2), "{}", other);
         assert_eq!(text(&run.stdout), "");
     }
-    let run = wb(&folder.path, &prompt_args("build", "54", &["--show-origin", "--show-origin"]), "");
+    let run = wb(
+        &folder.path,
+        &prompt_args("build", "54", &["--show-origin", "--show-origin"]),
+        "",
+    );
     assert_eq!(code(&run), Some(2));
 }
 
@@ -486,17 +632,78 @@ fn test_WB_PROMPT_79_a_project_file_that_is_not_as_head_has_it_is_refused() {
 fn test_WB_PROMPT_79_the_planner_is_shown_for_a_cleared_runner_and_start_prompt_shows_the_same() {
     let folder = set_up();
     let (_place, organisation) = cleared(&folder.path);
-    let shown = prompt_with(&folder.path, &organisation, &["planner", "54", "--runner", "claude-code", "--checkout", "/w", "--branch", "b", "--issue_address", "a", "--show-origin"]);
+    let shown = prompt_with(
+        &folder.path,
+        &organisation,
+        &[
+            "planner",
+            "54",
+            "--runner",
+            "claude-code",
+            "--checkout",
+            "/w",
+            "--branch",
+            "b",
+            "--issue_address",
+            "a",
+            "--show-origin",
+        ],
+    );
     assert_eq!(code(&shown), Some(0), "{}", text(&shown.stderr));
     let (origins, joined) = taken_apart(&text(&shown.stdout));
     assert_eq!(origins[0][0], "revision");
     assert_eq!(origins[0][1], ".watchbill/revision/roles/planner.md");
-    let plain = prompt_with(&folder.path, &organisation, &["planner", "54", "--runner", "claude-code", "--checkout", "/w", "--branch", "b", "--issue_address", "a"]);
+    let plain = prompt_with(
+        &folder.path,
+        &organisation,
+        &[
+            "planner",
+            "54",
+            "--runner",
+            "claude-code",
+            "--checkout",
+            "/w",
+            "--branch",
+            "b",
+            "--issue_address",
+            "a",
+        ],
+    );
     assert_eq!(joined, text(&plain.stdout));
 
     // `wb start <role> --show-origin` does what `wb prompt --show-origin` does, and starts nothing.
-    let started = start_with(&folder.path, &organisation, false, &["start", "tester", "54", "--checkout", "/w", "--branch", "b", "--issue_address", "a", "--show-origin"]);
-    let direct = prompt_with(&folder.path, &organisation, &["tester", "54", "--checkout", "/w", "--branch", "b", "--issue_address", "a", "--show-origin"]);
+    let started = start_with(
+        &folder.path,
+        &organisation,
+        false,
+        &[
+            "start",
+            "tester",
+            "54",
+            "--checkout",
+            "/w",
+            "--branch",
+            "b",
+            "--issue_address",
+            "a",
+            "--show-origin",
+        ],
+    );
+    let direct = prompt_with(
+        &folder.path,
+        &organisation,
+        &[
+            "tester",
+            "54",
+            "--checkout",
+            "/w",
+            "--branch",
+            "b",
+            "--issue_address",
+            "a",
+            "--show-origin",
+        ],
+    );
     assert_eq!(code(&started), Some(0), "{}", text(&started.stderr));
     assert_eq!(text(&started.stdout), text(&direct.stdout));
 }

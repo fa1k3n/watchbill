@@ -88,7 +88,11 @@ fn test_WB_INIT_39_dash_dash_alone_does_as_no_command() {
     let run = wb(&folder.path, &["--"], "");
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), text(&wb(&folder.path, &["help"], "").stdout));
-    assert!(text(&run.stdout).starts_with("usage: wb <command>"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).starts_with("usage: wb <command>"),
+        "{}",
+        text(&run.stdout)
+    );
     assert_eq!(text(&run.stderr), "");
 }
 
@@ -103,7 +107,10 @@ fn test_WB_INIT_39_dash_dash_after_revision_does_as_revision() {
 
     let run = wb(&folder.path, &["revision", "--", "--x"], "");
     assert_eq!(code(&run), Some(2));
-    assert_eq!(text(&run.stderr), format!("wb revision: '--x' is not known\n\n{}", USAGE));
+    assert_eq!(
+        text(&run.stderr),
+        format!("wb revision: '--x' is not known\n\n{}", USAGE)
+    );
 }
 
 // WB-INIT-40: short options written together.
@@ -164,7 +171,10 @@ fn test_WB_INIT_41_revision_refuses_an_option_with_its_value() {
     let run = wb(&folder.path, &["revision", "--all=yes"], "");
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
-    assert_eq!(text(&run.stderr), format!("wb revision: '--all=yes' is not known\n\n{}", USAGE));
+    assert_eq!(
+        text(&run.stderr),
+        format!("wb revision: '--all=yes' is not known\n\n{}", USAGE)
+    );
 }
 
 // WB-INIT-42: an option that is not known is named alone.
@@ -215,7 +225,10 @@ fn test_WB_INIT_42_revision_names_an_option_written_with_others_alone() {
     let run = wb(&folder.path, &["revision", "-ab"], "");
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
-    assert_eq!(text(&run.stderr), format!("wb revision: '-a' is not known\n\n{}", USAGE));
+    assert_eq!(
+        text(&run.stderr),
+        format!("wb revision: '-a' is not known\n\n{}", USAGE)
+    );
 }
 
 #[test]
@@ -229,5 +242,8 @@ fn test_WB_INIT_41_an_unknown_short_option_is_named_with_its_value() {
 
     let run = wb(&folder.path, &["revision", "-y=x"], "");
     assert_eq!(code(&run), Some(2));
-    assert_eq!(text(&run.stderr), format!("wb revision: '-y=x' is not known\n\n{}", USAGE));
+    assert_eq!(
+        text(&run.stderr),
+        format!("wb revision: '-y=x' is not known\n\n{}", USAGE)
+    );
 }

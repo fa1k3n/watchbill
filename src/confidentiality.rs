@@ -12,7 +12,17 @@ use crate::yamlfile::{self, Document, Part, YamlError};
 /// The organisation's file. It is laid out by the organisation's own means, outside every repository.
 pub const ORGANISATION_FILE: &str = "/etc/watchbill/organisation.yml";
 
-const RUNNER_FIELDS: [&str; 9] = ["tools", "model", "agreement", "up_to", "local", "planner", "start", "binds", "reach"];
+const RUNNER_FIELDS: [&str; 9] = [
+    "tools",
+    "model",
+    "agreement",
+    "up_to",
+    "local",
+    "planner",
+    "start",
+    "binds",
+    "reach",
+];
 const RUNNER_NEEDS: [&str; 4] = ["tools", "model", "agreement", "up_to"];
 const PLANNER_FIELDS: [&str; 3] = ["up_to", "model", "effort"];
 
@@ -96,7 +106,11 @@ fn with(place: &[Part], part: impl Into<Part>) -> Vec<Part> {
 fn level(doc: &Document, place: &[Part], levels: &[String]) -> Result<String, YamlError> {
     let level = doc.text(place)?;
     if !levels.contains(&level) {
-        return Err(doc.fail(place, &format!("`{}` is not one of the levels: {}", level, levels.join(", ")), false));
+        return Err(doc.fail(
+            place,
+            &format!("`{}` is not one of the levels: {}", level, levels.join(", ")),
+            false,
+        ));
     }
     Ok(level)
 }
@@ -109,7 +123,11 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
     let model = doc.text(&with(&place, "model"))?;
     let agreement = doc.text(&with(&place, "agreement"))?;
     let up_to = level(doc, &with(&place, "up_to"), levels)?;
-    let local = if doc.has(&with(&place, "local")) { doc.truth(&with(&place, "local"))? } else { false };
+    let local = if doc.has(&with(&place, "local")) {
+        doc.truth(&with(&place, "local"))?
+    } else {
+        false
+    };
     let mut planner = None;
     let inner = with(&place, "planner");
     if doc.has(&inner) {
@@ -146,7 +164,11 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
                 false,
             ));
         }
-        planner = Some(Planner { up_to: cleared, model, effort });
+        planner = Some(Planner {
+            up_to: cleared,
+            model,
+            effort,
+        });
     }
     let mut start = None;
     let words = with(&place, "start");
@@ -163,7 +185,18 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
     if doc.has(&list) {
         reach = read_reach(doc, &list)?;
     }
-    Ok(Runner { name: name.to_string(), tools, model, agreement, up_to, local, planner, start, binds, reach })
+    Ok(Runner {
+        name: name.to_string(),
+        tools,
+        model,
+        agreement,
+        up_to,
+        local,
+        planner,
+        start,
+        binds,
+        reach,
+    })
 }
 
 /// A runner's `reach` (#195): a list of texts, each `<host>:<port>` or `http://<host>:<port>` (`reach::entry`, #336),
@@ -173,9 +206,22 @@ fn read_reach(doc: &Document, place: &[Part]) -> Result<Vec<crate::reach::Endpoi
     let mut reach: Vec<crate::reach::Endpoint> = Vec::new();
     for (index, text) in texts.iter().enumerate() {
         let here = with(place, index);
-        let endpoint = crate::reach::entry(text).map_err(|why| doc.fail(&here, &format!("the endpoint '{}' of `reach` {}", text.escape_debug(), why), false))?;
+        let endpoint = crate::reach::entry(text).map_err(|why| {
+            doc.fail(
+                &here,
+                &format!("the endpoint '{}' of `reach` {}", text.escape_debug(), why),
+                false,
+            )
+        })?;
         if reach.iter().any(|one| one.same_place(&endpoint)) {
-            return Err(doc.fail(&here, &format!("the endpoint {} is written twice in `reach`; each is written once", endpoint), false));
+            return Err(doc.fail(
+                &here,
+                &format!(
+                    "the endpoint {} is written twice in `reach`; each is written once",
+                    endpoint
+                ),
+                false,
+            ));
         }
         reach.push(endpoint);
     }
@@ -214,14 +260,20 @@ fn read_binds(doc: &Document, place: &[Part]) -> Result<Vec<Bind>, YamlError> {
 
 /// What is wrong with the path of a bind, if anything.
 fn bind_fault(path: &str) -> Option<&'static str> {
-    if path.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}') {
+    if path
+        .chars()
+        .any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
+    {
         return Some("holds a control character or a line break");
     }
     let rest = match (path.strip_prefix("~/"), path.strip_prefix('/')) {
         (Some(rest), _) | (None, Some(rest)) => rest,
         _ => return Some("is not a path from the root, `/…`, or from the home folder, `~/…`"),
     };
-    let parts: Vec<&str> = rest.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
+    let parts: Vec<&str> = rest
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
     if parts.contains(&"..") {
         return Some("holds `..`");
     }
@@ -241,8 +293,15 @@ fn read_start(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> 
         if word.is_empty() {
             return Err(doc.fail(&here, "a word of `start` is empty", false));
         }
-        if word.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}') {
-            return Err(doc.fail(&here, "a word of `start` holds a control character or a line break", false));
+        if word
+            .chars()
+            .any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
+        {
+            return Err(doc.fail(
+                &here,
+                "a word of `start` holds a control character or a line break",
+                false,
+            ));
         }
         for name in crate::prompt::placeholder_names(word) {
             if !START_PLACEHOLDERS.contains(&name) {
@@ -255,7 +314,10 @@ fn read_start(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> 
             if index == 0 {
                 return Err(doc.fail(
                     &here,
-                    &format!("the first word of `start` is the program, and holds no placeholder, such as {{{}}}", name),
+                    &format!(
+                        "the first word of `start` is the program, and holds no placeholder, such as {{{}}}",
+                        name
+                    ),
                     false,
                 ));
             }
@@ -301,8 +363,16 @@ fn read_document(doc: &Document) -> Result<Organisation, YamlError> {
         let name = doc.text(&place)?;
         if !runners.iter().any(|runner| runner.name == name) {
             let names: Vec<&str> = runners.iter().map(|runner| runner.name.as_str()).collect();
-            let have = if names.is_empty() { "it names none".to_string() } else { format!("its runners are: {}", names.join(", ")) };
-            return Err(doc.fail(&place, &format!("the default `{}` is not a runner of this file; {}", name, have), false));
+            let have = if names.is_empty() {
+                "it names none".to_string()
+            } else {
+                format!("its runners are: {}", names.join(", "))
+            };
+            return Err(doc.fail(
+                &place,
+                &format!("the default `{}` is not a runner of this file; {}", name, have),
+                false,
+            ));
         }
         default = Some(name);
     }
@@ -320,7 +390,12 @@ fn read_document(doc: &Document) -> Result<Organisation, YamlError> {
             other => return Err(doc.fail(&place, &format!("`{}` is not `allowed` or `refused`", other), false)),
         };
     }
-    Ok(Organisation { levels, runners, default, hash_only })
+    Ok(Organisation {
+        levels,
+        runners,
+        default,
+        hash_only,
+    })
 }
 
 /// The level of the repository at `root`: the line `confidentiality:` of `.watchbill/watchbill.yml`, and
@@ -350,7 +425,11 @@ pub fn repository_level(root: &Path, organisation: &Organisation) -> Result<Stri
         return Err(doc
             .fail(
                 &place,
-                &format!("the level `{}` is not one of the organisation's levels: {}", level, organisation.levels.join(", ")),
+                &format!(
+                    "the level `{}` is not one of the organisation's levels: {}",
+                    level,
+                    organisation.levels.join(", ")
+                ),
                 false,
             )
             .to_string());
@@ -375,8 +454,17 @@ pub fn clear_planner(organisation: &Path, root: &Path, runner: &str) -> Result<C
     let shown = organisation.display();
     let Some(named) = found.runners.iter().find(|one| one.name == runner) else {
         let names: Vec<&str> = found.runners.iter().map(|one| one.name.as_str()).collect();
-        let have = if names.is_empty() { "It names none.".to_string() } else { format!("Its runners are: {}.", names.join(", ")) };
-        return Err(format!("the organisation's file {} names no runner '{}'. {}", shown, runner.escape_debug(), have));
+        let have = if names.is_empty() {
+            "It names none.".to_string()
+        } else {
+            format!("Its runners are: {}.", names.join(", "))
+        };
+        return Err(format!(
+            "the organisation's file {} names no runner '{}'. {}",
+            shown,
+            runner.escape_debug(),
+            have
+        ));
     };
     let Some(planner) = &named.planner else {
         return Err(format!(
@@ -390,5 +478,9 @@ pub fn clear_planner(organisation: &Path, root: &Path, runner: &str) -> Result<C
             level, shown, runner, planner.up_to
         ));
     }
-    Ok(Cleared { level, model: planner.model.clone(), effort: planner.effort.clone() })
+    Ok(Cleared {
+        level,
+        model: planner.model.clone(),
+        effort: planner.effort.clone(),
+    })
 }

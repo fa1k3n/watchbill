@@ -18,7 +18,10 @@ pub mod finished;
 pub mod hooks;
 pub mod init;
 pub mod interrupt;
+pub mod issue;
 pub mod kept;
+pub mod layout;
+pub mod log;
 pub mod manifest;
 pub mod notes;
 pub mod plan;
@@ -28,13 +31,10 @@ pub mod reach;
 pub mod refusal;
 pub mod revert;
 pub mod rules;
-pub mod issue;
-pub mod layout;
-pub mod log;
 pub mod session_status;
 pub mod sessions;
-pub mod stamps;
 pub mod signers;
+pub mod stamps;
 pub mod starter;
 pub mod status;
 pub mod style;
@@ -540,9 +540,14 @@ pub fn guarded(body: impl FnOnce() -> i32, err: &mut dyn Write) -> i32 {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
         Ok(code) => code,
         // In a test build a 1 neither said nor marked (#180) ends the program with no status, so no test passes it.
-        Err(payload) if cfg!(debug_assertions) && payload.downcast_ref::<&str>() == Some(&refusal::FAULT) => std::process::abort(),
+        Err(payload) if cfg!(debug_assertions) && payload.downcast_ref::<&str>() == Some(&refusal::FAULT) => {
+            std::process::abort()
+        }
         Err(_) => {
-            let _ = writeln!(err, "wb: an internal error. This is a fault in wb, not in what it was given.");
+            let _ = writeln!(
+                err,
+                "wb: an internal error. This is a fault in wb, not in what it was given."
+            );
             // not a refusal: a fault in wb itself, after the command; `refusal::ended` is not reached.
             1
         }
@@ -705,7 +710,13 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
             };
             run_init(&mut parser, None, &machine, input, out, err)
         }
-        "check" => run_check(&mut parser, None, Path::new(confidentiality::ORGANISATION_FILE), out, err),
+        "check" => run_check(
+            &mut parser,
+            None,
+            Path::new(confidentiality::ORGANISATION_FILE),
+            out,
+            err,
+        ),
         "doctor" => {
             let home = home_folder();
             let path = std::env::var_os("PATH");
@@ -719,12 +730,31 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
             run_doctor(&mut parser, None, &host, out, err)
         }
         "upgrade" => run_upgrade(&mut parser, out, err),
-        "prompt" => run_prompt(&mut parser, None, Path::new(confidentiality::ORGANISATION_FILE), out, err),
-        "plan" => run_plan(&mut parser, None, Path::new(confidentiality::ORGANISATION_FILE), input, out, err),
+        "prompt" => run_prompt(
+            &mut parser,
+            None,
+            Path::new(confidentiality::ORGANISATION_FILE),
+            out,
+            err,
+        ),
+        "plan" => run_plan(
+            &mut parser,
+            None,
+            Path::new(confidentiality::ORGANISATION_FILE),
+            input,
+            out,
+            err,
+        ),
         "accept" => run_accept(&mut parser, out, err),
         "status" => run_status(&mut parser, out, err),
         "log" => run_log(&mut parser, out, err),
-        "view" => run_view(&mut parser, None, Path::new(confidentiality::ORGANISATION_FILE), out, err),
+        "view" => run_view(
+            &mut parser,
+            None,
+            Path::new(confidentiality::ORGANISATION_FILE),
+            out,
+            err,
+        ),
         "revert" => run_revert(&mut parser, err),
         "clean" => run_clean(&mut parser, out, err),
         "answer" => run_answer(&mut parser, input, out, err),
@@ -756,8 +786,10 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
 
 /// The commands of the layout that are built, each with an arm in `run`. A test holds that it is the
 /// layout without `layout::PLANNED`, so a piece that builds a command adds it here with its arm.
-pub const ARMS: [&str; 16] =
-    ["init", "check", "doctor", "upgrade", "plan", "accept", "start", "status", "view", "log", "answer", "revert", "clean", "prompt", "revision", "compare"];
+pub const ARMS: [&str; 16] = [
+    "init", "check", "doctor", "upgrade", "plan", "accept", "start", "status", "view", "log", "answer", "revert",
+    "clean", "prompt", "revision", "compare",
+];
 
 /// `wb help`, and `wb help <command>`. `--help` and `-h` are this command too, and read the words after them.
 /// A word after the command is refused with 2.
@@ -775,11 +807,23 @@ fn run_help(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i3
         Ok(None) => {}
         Ok(Some(found)) => {
             let extra = named(found, parser);
-            let _ = write!(err, "wb help: no word is taken after '{}': '{}'\n\n{}", name, extra, layout::help());
+            let _ = write!(
+                err,
+                "wb help: no word is taken after '{}': '{}'\n\n{}",
+                name,
+                extra,
+                layout::help()
+            );
             return 2;
         }
         Err(refused) => {
-            let _ = write!(err, "wb help: no word is taken after '{}': '{}'\n\n{}", name, refused, layout::help());
+            let _ = write!(
+                err,
+                "wb help: no word is taken after '{}': '{}'\n\n{}",
+                name,
+                refused,
+                layout::help()
+            );
             return 2;
         }
     }
@@ -798,14 +842,35 @@ fn run_help(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i3
 /// `wb init`, with the words after `init`, in the repository of `folder`, on the machine `machine` says: `run` gives the
 /// folder it runs in and what is fixed in `wb`; this is so that a test can give its own organisation's file, state
 /// folder and bubblewrap (#289), as `start_on` does.
-pub fn init_on(args: &[OsString], folder: &Path, machine: &Machine, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn init_on(
+    args: &[OsString],
+    folder: &Path,
+    machine: &Machine,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     refusal::begin();
-    let code = run_init(&mut Parser::from_args(args.iter().cloned()), Some(folder), machine, input, out, err);
+    let code = run_init(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        machine,
+        input,
+        out,
+        err,
+    );
     refusal::ended(code, err)
 }
 
 /// `wb init [--yes]`, or `wb init --survey [--runner <name>]` (#289).
-fn run_init(parser: &mut Parser, folder: Option<&Path>, machine: &Machine, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_init(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    machine: &Machine,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let mut yes = false;
     let mut survey = false;
     let mut runner: Option<String> = None;
@@ -813,30 +878,31 @@ fn run_init(parser: &mut Parser, folder: Option<&Path>, machine: &Machine, input
     loop {
         let refused = match next(parser) {
             Ok(None) => break,
-            Ok(Some(found)) => match quiet_of(&found, &mut quiet) {
-                Quiet::Taken => continue,
-                Quiet::Twice(why) => return used(err, "wb init", &why),
-                Quiet::Not => match found {
-                    Word::Short('y') => {
-                        yes = true;
-                        continue;
-                    }
-                    Word::Long(option) if option == "yes" => {
-                        yes = true;
-                        continue;
-                    }
-                    Word::Long(option) if option == "survey" => {
-                        if survey {
-                            return used(err, "wb init", "'--survey' is given twice");
+            Ok(Some(found)) => {
+                match quiet_of(&found, &mut quiet) {
+                    Quiet::Taken => continue,
+                    Quiet::Twice(why) => return used(err, "wb init", &why),
+                    Quiet::Not => match found {
+                        Word::Short('y') => {
+                            yes = true;
+                            continue;
                         }
-                        survey = true;
-                        continue;
-                    }
-                    Word::Long(option) if option == "runner" => {
-                        if runner.is_some() {
-                            return used(err, "wb init", "'--runner' is given twice");
+                        Word::Long(option) if option == "yes" => {
+                            yes = true;
+                            continue;
                         }
-                        match parser.value() {
+                        Word::Long(option) if option == "survey" => {
+                            if survey {
+                                return used(err, "wb init", "'--survey' is given twice");
+                            }
+                            survey = true;
+                            continue;
+                        }
+                        Word::Long(option) if option == "runner" => {
+                            if runner.is_some() {
+                                return used(err, "wb init", "'--runner' is given twice");
+                            }
+                            match parser.value() {
                             Ok(value) => match value.into_string() {
                                 Ok(name) if !name.is_empty() && !name.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}') && name.trim() == name => {
                                     runner = Some(name);
@@ -846,17 +912,22 @@ fn run_init(parser: &mut Parser, folder: Option<&Path>, machine: &Machine, input
                             },
                             Err(_) => return used(err, "wb init", "--runner takes the name of a runner"),
                         }
-                    }
-                    found => named(found, parser),
-                },
-            },
+                        }
+                        found => named(found, parser),
+                    },
+                }
+            }
             Err(refused) => refused,
         };
         let _ = write!(err, "wb init: '{}' is not known\n\n{}", refused, USAGE);
         return 2;
     }
     if survey && yes {
-        return used(err, "wb init", "--survey asks nothing and writes only the draft, and is not taken with --yes");
+        return used(
+            err,
+            "wb init",
+            "--survey asks nothing and writes only the draft, and is not taken with --yes",
+        );
     }
     if runner.is_some() && !survey {
         return used(err, "wb init", "--runner is taken only with --survey");
@@ -871,13 +942,28 @@ fn run_init(parser: &mut Parser, folder: Option<&Path>, machine: &Machine, input
     };
     let root = match found {
         Err(why) => return crate::refusal::limit(err, "wb init", format_args!("{}. Nothing written.", why)),
-        Ok(None) => return crate::refusal::limit(err, "wb init", format_args!("this folder is not in a git repository. Watchbill is set up in one.")),
+        Ok(None) => {
+            return crate::refusal::limit(
+                err,
+                "wb init",
+                format_args!("this folder is not in a git repository. Watchbill is set up in one."),
+            )
+        }
         Ok(Some(root)) => root,
     };
     if survey {
         return survey::survey(&root, runner.as_deref(), machine, out, err);
     }
-    let code = init::init(&root, VERSION, Path::new(manifest::PACKAGE_FOLDER), yes, input, out, err, None);
+    let code = init::init(
+        &root,
+        VERSION,
+        Path::new(manifest::PACKAGE_FOLDER),
+        yes,
+        input,
+        out,
+        err,
+        None,
+    );
     // Where no runner is local, the survey cannot run: said as git says an identity that is not set (#289).
     if code == 0 {
         survey::warn("wb init", machine.organisation, err);
@@ -887,14 +973,32 @@ fn run_init(parser: &mut Parser, folder: Option<&Path>, machine: &Machine, input
 
 /// `wb check`, with the words after `check`, in the repository of `folder`, with the organisation's file at
 /// `organisation`: `run` gives the folder it runs in and the path fixed in `wb`, so that a test can give its own (#289).
-pub fn check_on(args: &[OsString], folder: &Path, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn check_on(
+    args: &[OsString],
+    folder: &Path,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     refusal::begin();
-    let code = run_check(&mut Parser::from_args(args.iter().cloned()), Some(folder), organisation, out, err);
+    let code = run_check(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        organisation,
+        out,
+        err,
+    );
     refusal::ended(code, err)
 }
 
 /// `wb check`: the repository against its pinned revision and the installed `wb`. It writes nothing.
-fn run_check(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_check(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let mut quiet: Option<&'static str> = None;
     loop {
         let refused = match next(parser) {
@@ -919,7 +1023,10 @@ fn run_check(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, ou
             2
         }
         Ok(None) => {
-            let _ = writeln!(err, "wb check: this folder is not in a git repository. Watchbill is set up in one.");
+            let _ = writeln!(
+                err,
+                "wb check: this folder is not in a git repository. Watchbill is set up in one."
+            );
             2
         }
         Ok(Some(root)) => {
@@ -937,12 +1044,24 @@ fn run_check(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, ou
 /// folder it runs in and what is fixed in `wb`; this is so that a test can give its own, as `view_command` does.
 pub fn doctor(args: &[OsString], folder: &Path, host: &doctor::Host, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     refusal::begin();
-    let code = run_doctor(&mut Parser::from_args(args.iter().cloned()), Some(folder), host, out, err);
+    let code = run_doctor(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        host,
+        out,
+        err,
+    );
     refusal::ended(code, err)
 }
 
 /// `wb doctor`: what this machine needs, one line to a check. It reads only (#178).
-fn run_doctor(parser: &mut Parser, folder: Option<&Path>, host: &doctor::Host, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_doctor(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    host: &doctor::Host,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let mut quiet: Option<&'static str> = None;
     loop {
         let refused = match next(parser) {
@@ -1000,7 +1119,10 @@ fn run_upgrade(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) ->
             2
         }
         Ok(None) => {
-            let _ = writeln!(err, "wb upgrade: this folder is not in a git repository. Watchbill is set up in one, by wb init.");
+            let _ = writeln!(
+                err,
+                "wb upgrade: this folder is not in a git repository. Watchbill is set up in one, by wb init."
+            );
             2
         }
         Ok(Some(root)) => {
@@ -1016,7 +1138,13 @@ fn run_upgrade(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) ->
 /// The variables `GIT_*` of this process are not handed to git here: `folder` alone says the repository.
 pub fn prompt(args: &[OsString], folder: &Path, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     refusal::begin();
-    let code = run_prompt(&mut Parser::from_args(args.iter().cloned()), Some(folder), organisation, out, err);
+    let code = run_prompt(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        organisation,
+        out,
+        err,
+    );
     refusal::ended(code, err)
 }
 
@@ -1035,7 +1163,13 @@ pub fn start(
     err: &mut dyn Write,
 ) -> i32 {
     let home = home_folder();
-    let machine = Machine { organisation, terminal, state, sandbox: Path::new(view::BWRAP), home: home.as_deref() };
+    let machine = Machine {
+        organisation,
+        terminal,
+        state,
+        sandbox: Path::new(view::BWRAP),
+        home: home.as_deref(),
+    };
     start_on(args, folder, &machine, out, err)
 }
 
@@ -1057,7 +1191,9 @@ pub struct Machine<'a> {
 
 /// The home folder of the person who runs `wb`: `$HOME` when it is an absolute path.
 fn home_folder() -> Option<std::path::PathBuf> {
-    std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|path| path.is_absolute())
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
 }
 
 /// `wb start <role>`, as `start` runs it, on the machine `machine` says.
@@ -1070,17 +1206,32 @@ pub fn start_on(args: &[OsString], folder: &Path, machine: &Machine, out: &mut d
 fn start_words(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut parser = Parser::from_args(args.iter().cloned());
     match next(&mut parser) {
-        Ok(Some(Word::Value(value))) if value.to_str() == Some("start") => run_start_word(&mut parser, Some(folder), machine, out, err),
-        Ok(Some(Word::Value(value))) if value.to_str().is_some_and(|role| STARTED.contains(&role)) => old_form(args, err),
+        Ok(Some(Word::Value(value))) if value.to_str() == Some("start") => {
+            run_start_word(&mut parser, Some(folder), machine, out, err)
+        }
+        Ok(Some(Word::Value(value))) if value.to_str().is_some_and(|role| STARTED.contains(&role)) => {
+            old_form(args, err)
+        }
         _ => {
-            let _ = write!(err, "wb: no command '{}'\n\n{}", word(args.first().map(|arg| arg.as_bytes()).unwrap_or_default()), USAGE);
+            let _ = write!(
+                err,
+                "wb: no command '{}'\n\n{}",
+                word(args.first().map(|arg| arg.as_bytes()).unwrap_or_default()),
+                USAGE
+            );
             2
         }
     }
 }
 
 /// `wb start <role> …`: the word after `start` is the role, or the start is refused with 2, naming the roles.
-fn run_start_word(parser: &mut Parser, folder: Option<&Path>, machine: &Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_start_word(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    machine: &Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let roles = STARTED.join(", ");
     // `-q` is taken before the role too, as git takes an option before its arguments.
     let mut quiet: Option<&'static str> = None;
@@ -1095,8 +1246,12 @@ fn run_start_word(parser: &mut Parser, folder: Option<&Path>, machine: &Machine,
         }
     };
     match first {
-        Ok(Some(Word::Long(option))) if option == "list" => run_list((true, false), quiet, parser, folder, machine, out, err),
-        Ok(Some(Word::Long(option))) if option == "verbose" => run_list((false, true), quiet, parser, folder, machine, out, err),
+        Ok(Some(Word::Long(option))) if option == "list" => {
+            run_list((true, false), quiet, parser, folder, machine, out, err)
+        }
+        Ok(Some(Word::Long(option))) if option == "verbose" => {
+            run_list((false, true), quiet, parser, folder, machine, out, err)
+        }
         Ok(Some(Word::Short('v'))) => run_list((false, true), quiet, parser, folder, machine, out, err),
         Ok(Some(Word::Value(value))) if value.to_str().is_some_and(|role| STARTED.contains(&role)) => {
             let role = word(value.as_bytes());
@@ -1105,9 +1260,17 @@ fn run_start_word(parser: &mut Parser, folder: Option<&Path>, machine: &Machine,
         Ok(None) => used(err, "wb start", &format!("a role is needed: {}", roles)),
         Ok(Some(found)) => {
             let given = named(found, parser);
-            used(err, "wb start", &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles))
+            used(
+                err,
+                "wb start",
+                &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles),
+            )
         }
-        Err(given) => used(err, "wb start", &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles)),
+        Err(given) => used(
+            err,
+            "wb start",
+            &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles),
+        ),
     }
 }
 
@@ -1117,14 +1280,28 @@ fn run_start_word(parser: &mut Parser, folder: Option<&Path>, machine: &Machine,
 /// clears a runner for it (`cleared`, else `not-cleared`): for the planner one runner with both `start` and `planner`
 /// up to the level of the repository, as `wb start planner` needs, for the others a runner with `start`. It reads the manifest and the organisation's file, writes
 /// nothing and asks nothing of the network. `given` is what the first word was: (`--list`, `--verbose`).
-fn run_list(given: (bool, bool), mut quiet: Option<&'static str>, parser: &mut Parser, folder: Option<&Path>, machine: &Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_list(
+    given: (bool, bool),
+    mut quiet: Option<&'static str>,
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    machine: &Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let name = "wb start";
     let (mut list, mut verbose) = given;
     loop {
         let found = match next(parser) {
             Ok(None) => break,
             Ok(Some(found)) => found,
-            Err(given) => return used(err, name, &format!("'{}' is not taken with --list", given.escape_debug())),
+            Err(given) => {
+                return used(
+                    err,
+                    name,
+                    &format!("'{}' is not taken with --list", given.escape_debug()),
+                )
+            }
         };
         // `-q` is taken with `--list` and changes nothing: the roles are what a script reads.
         match quiet_of(&found, &mut quiet) {
@@ -1148,7 +1325,11 @@ fn run_list(given: (bool, bool), mut quiet: Option<&'static str>, parser: &mut P
             }
             found => {
                 let given = named(found, parser);
-                return used(err, name, &format!("'{}' is not taken with --list", given.escape_debug()));
+                return used(
+                    err,
+                    name,
+                    &format!("'{}' is not taken with --list", given.escape_debug()),
+                );
             }
         }
     }
@@ -1165,7 +1346,11 @@ fn run_list(given: (bool, bool), mut quiet: Option<&'static str>, parser: &mut P
             return 2;
         }
         Ok(None) => {
-            let _ = writeln!(err, "{}: this folder is not in a git repository. Watchbill is set up in one.", name);
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
             return 2;
         }
         Ok(Some(root)) => root,
@@ -1177,10 +1362,20 @@ fn run_list(given: (bool, bool), mut quiet: Option<&'static str>, parser: &mut P
             return 2;
         }
     };
-    let roles: Vec<&str> = STARTED.iter().copied().filter(|role| have.iter().any(|one| one == role)).collect();
+    let roles: Vec<&str> = STARTED
+        .iter()
+        .copied()
+        .filter(|role| have.iter().any(|one| one == role))
+        .collect();
     // The organisation's file is read for `-v` alone. One that is not there, or does not hold, clears no runner.
-    let organisation = if verbose { confidentiality::read(machine.organisation).ok() } else { None };
-    let level = organisation.as_ref().and_then(|found| confidentiality::repository_level(Path::new(&root), found).ok());
+    let organisation = if verbose {
+        confidentiality::read(machine.organisation).ok()
+    } else {
+        None
+    };
+    let level = organisation
+        .as_ref()
+        .and_then(|found| confidentiality::repository_level(Path::new(&root), found).ok());
     let width = roles.iter().map(|role| role.len()).max().unwrap_or(0);
     let mut lines = String::new();
     for role in roles {
@@ -1199,7 +1394,13 @@ fn run_list(given: (bool, bool), mut quiet: Option<&'static str>, parser: &mut P
                 _ => runner.start.is_some(),
             })
         });
-        lines.push_str(&format!("{:width$} {} {}\n", role, view, if cleared { "cleared" } else { "not-cleared" }, width = width));
+        lines.push_str(&format!(
+            "{:width$} {} {}\n",
+            role,
+            view,
+            if cleared { "cleared" } else { "not-cleared" },
+            width = width
+        ));
     }
     let _ = out.write_all(lines.as_bytes());
     0
@@ -1219,7 +1420,12 @@ fn quoted(word: &str) -> String {
 /// as they were given.
 fn old_form(args: &[OsString], err: &mut dyn Write) -> i32 {
     let words: Vec<String> = args.iter().map(|arg| quoted(&word(arg.as_bytes()))).collect();
-    let _ = writeln!(err, "wb: {} is not a command any more: use: wb start {}", words[0], words.join(" "));
+    let _ = writeln!(
+        err,
+        "wb: {} is not a command any more: use: wb start {}",
+        words[0],
+        words.join(" ")
+    );
     2
 }
 
@@ -1234,7 +1440,10 @@ fn used(err: &mut dyn Write, name: &str, why: &str) -> i32 {
 
 /// The value of a placeholder among the values of a prompt.
 fn value_of<'a>(values: &'a [(&'static str, String)], name: &str) -> Option<&'a str> {
-    values.iter().find(|(given, _)| *given == name).map(|(_, value)| value.as_str())
+    values
+        .iter()
+        .find(|(given, _)| *given == name)
+        .map(|(_, value)| value.as_str())
 }
 
 /// What `wb prompt <role> …` or `wb start <role> …` was given.
@@ -1282,12 +1491,19 @@ impl Words {
 /// Reads the words of `wb prompt`, where the first word is the role, or of `wb start <role>`, where `role` is given
 /// and `--prompt` is taken too. What `wb prompt` refuses as used wrongly is refused here, in its order, with
 /// its words after `name`. The status of a refusal is the error.
-fn read_words(parser: &mut Parser, mut quiet: Option<&'static str>, name: &str, role: Option<&str>, err: &mut dyn Write) -> Result<Words, i32> {
+fn read_words(
+    parser: &mut Parser,
+    mut quiet: Option<&'static str>,
+    name: &str,
+    role: Option<&str>,
+    err: &mut dyn Write,
+) -> Result<Words, i32> {
     let starter = role.is_some();
     let mut role: Option<String> = role.map(str::to_string);
     let mut issue_word: Option<String> = None;
     let mut values: Vec<(&'static str, String)> = Vec::new();
-    let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) = (false, false, false, false, false, false);
+    let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
+        (false, false, false, false, false, false);
     let (mut ignore_branch, mut no_push, mut show_origin) = (false, false, false);
     let mut runner: Option<String> = None;
     loop {
@@ -1302,7 +1518,18 @@ fn read_words(parser: &mut Parser, mut quiet: Option<&'static str>, name: &str, 
             Quiet::Not => {}
         }
         match found {
-            Word::Long(option) if option == "parts" || option == "stamp" || option == "show-origin" || (starter && (option == "prompt" || option == "ignore-local" || option == "ignore-kept" || option == "ignore-branch" || option == "take-back" || option == "no-push")) => {
+            Word::Long(option)
+                if option == "parts"
+                    || option == "stamp"
+                    || option == "show-origin"
+                    || (starter
+                        && (option == "prompt"
+                            || option == "ignore-local"
+                            || option == "ignore-kept"
+                            || option == "ignore-branch"
+                            || option == "take-back"
+                            || option == "no-push")) =>
+            {
                 let flag = match option.as_str() {
                     "parts" => &mut parts,
                     "stamp" => &mut stamp,
@@ -1349,7 +1576,11 @@ fn read_words(parser: &mut Parser, mut quiet: Option<&'static str>, name: &str, 
                     Err(_) => return Err(used(err, name, &format!("'--{}' needs a value", option))),
                 };
                 let Ok(value) = value.into_string() else {
-                    return Err(used(err, name, &format!("the value of '--{}' is not UTF-8 text", option)));
+                    return Err(used(
+                        err,
+                        name,
+                        &format!("the value of '--{}' is not UTF-8 text", option),
+                    ));
                 };
                 if value.is_empty() {
                     return Err(used(err, name, &format!("the value of '--{}' is empty", option)));
@@ -1375,7 +1606,11 @@ fn read_words(parser: &mut Parser, mut quiet: Option<&'static str>, name: &str, 
     }
     if show_origin && (stamp || parts) {
         let other = if stamp { "--stamp" } else { "--parts" };
-        return Err(used(err, name, &format!("'--show-origin' and '{}' are not used together", other)));
+        return Err(used(
+            err,
+            name,
+            &format!("'--show-origin' and '{}' are not used together", other),
+        ));
     }
     // A session that `wb start <role>` starts takes the organisation's default runner, when none is given (#84).
     let prints = !starter || print || stamp || parts || show_origin;
@@ -1399,7 +1634,14 @@ fn read_words(parser: &mut Parser, mut quiet: Option<&'static str>, name: &str, 
     // work for an issue, and are used wrongly without one.
     let has_issue = values.iter().any(|(given, _)| *given == "issue");
     if !has_issue && (role == "tester" || role == "build") {
-        return Err(used(err, name, &format!("the {} is handed out for an issue: give it as the word after the role, or as '--issue'", role)));
+        return Err(used(
+            err,
+            name,
+            &format!(
+                "the {} is handed out for an issue: give it as the word after the role, or as '--issue'",
+                role
+            ),
+        ));
     }
     // A stamp printed, or posted by `wb start <role>`, holds each value as one line.
     if stamp || !prints {
@@ -1407,7 +1649,20 @@ fn read_words(parser: &mut Parser, mut quiet: Option<&'static str>, name: &str, 
             return Err(used(err, name, &why));
         }
     }
-    Ok(Words { role, values, parts, stamp, show_origin, print, runner, ignore_local, ignore_kept, take_back, ignore_branch, no_push })
+    Ok(Words {
+        role,
+        values,
+        parts,
+        stamp,
+        show_origin,
+        print,
+        runner,
+        ignore_local,
+        ignore_kept,
+        take_back,
+        ignore_branch,
+        no_push,
+    })
 }
 
 /// A prompt handed out: the values it was filled with, what was put together, and what was read for it.
@@ -1434,7 +1689,14 @@ struct Handed {
 /// worked out from the patterns (#84), and the prompt put together. `starting` is `wb start <role>` that starts a
 /// session: it always needs the round, and a pattern it needs that is not there is refused. What is
 /// refused is said after `name`, and its status is the error.
-fn hand_out(name: &str, words: &Words, folder: Option<&Path>, organisation: &Path, starting: bool, err: &mut dyn Write) -> Result<Handed, i32> {
+fn hand_out(
+    name: &str,
+    words: &Words,
+    folder: Option<&Path>,
+    organisation: &Path,
+    starting: bool,
+    err: &mut dyn Write,
+) -> Result<Handed, i32> {
     let role = words.role.as_str();
     let found_root = match folder {
         None => init::repository_root(None),
@@ -1446,7 +1708,11 @@ fn hand_out(name: &str, words: &Words, folder: Option<&Path>, organisation: &Pat
             return Err(2);
         }
         Ok(None) => {
-            let _ = writeln!(err, "{}: this folder is not in a git repository. Watchbill is set up in one.", name);
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
             return Err(2);
         }
         Ok(Some(root)) => root,
@@ -1482,7 +1748,11 @@ fn hand_out(name: &str, words: &Words, folder: Option<&Path>, organisation: &Pat
     // The planner goes only to a runner the organisation cleared for it, up to the repository's level (#93).
     let mut cleared = None;
     if role == "planner" {
-        match confidentiality::clear_planner(organisation, Path::new(&root), words.runner.as_deref().unwrap_or_default()) {
+        match confidentiality::clear_planner(
+            organisation,
+            Path::new(&root),
+            words.runner.as_deref().unwrap_or_default(),
+        ) {
             Ok(found) => cleared = Some(found),
             Err(why) => return Err(refused(err, &why)),
         }
@@ -1579,7 +1849,11 @@ fn hand_out(name: &str, words: &Words, folder: Option<&Path>, organisation: &Pat
         }
     }
     let text = file.as_ref().map(|file| file.text(role));
-    let extra = file.as_ref().zip(text.as_deref()).map(|(file, text)| prompt::Extra { path: &file.path, hash: &file.hash, text });
+    let extra = file.as_ref().zip(text.as_deref()).map(|(file, text)| prompt::Extra {
+        path: &file.path,
+        hash: &file.hash,
+        text,
+    });
     let found = match prompt::assemble_with(Path::new(&root), role, &filled, extra.as_ref()) {
         Ok(found) => found,
         Err(why) => return Err(refused(err, &why)),
@@ -1594,12 +1868,30 @@ fn hand_out(name: &str, words: &Words, folder: Option<&Path>, organisation: &Pat
         Some(level)
     };
     // The job and the base the stamp names (#236): read with no replace ref, as what counts is read.
-    let job = value_of(&values, "issue").map(|issue| plan::source_hashes(&root, issue)).unwrap_or_default();
+    let job = value_of(&values, "issue")
+        .map(|issue| plan::source_hashes(&root, issue))
+        .unwrap_or_default();
     let base = signers::git(&root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None)
         .map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
         .unwrap_or_default();
-    let ran = if words.stamp || starting { ran_of(organisation, words.runner.as_deref()) } else { Ok(UNKNOWN.to_string()) };
-    Ok(Handed { root, values, found, cleared, file, requirements_given, stamps: worked.stamps, level, job, base, ran })
+    let ran = if words.stamp || starting {
+        ran_of(organisation, words.runner.as_deref())
+    } else {
+        Ok(UNKNOWN.to_string())
+    };
+    Ok(Handed {
+        root,
+        values,
+        found,
+        cleared,
+        file,
+        requirements_given,
+        stamps: worked.stamps,
+        level,
+        job,
+        base,
+        ran,
+    })
 }
 
 /// What the stamp's `ran:` says where the runner's `model` line is not known (#336).
@@ -1609,9 +1901,15 @@ const UNKNOWN: &str = "unknown";
 /// given, or the file is not there, does not hold, or names no such runner. A line a stamp cannot hold as one line is
 /// refused, with why.
 fn ran_of(organisation: &Path, runner: Option<&str>) -> Result<String, String> {
-    let Some(runner) = runner else { return Ok(UNKNOWN.to_string()) };
-    let Ok(found) = confidentiality::read(organisation) else { return Ok(UNKNOWN.to_string()) };
-    let Some(chosen) = found.runners.iter().find(|one| one.name == runner) else { return Ok(UNKNOWN.to_string()) };
+    let Some(runner) = runner else {
+        return Ok(UNKNOWN.to_string());
+    };
+    let Ok(found) = confidentiality::read(organisation) else {
+        return Ok(UNKNOWN.to_string());
+    };
+    let Some(chosen) = found.runners.iter().find(|one| one.name == runner) else {
+        return Ok(UNKNOWN.to_string());
+    };
     if !one_line(&chosen.model) {
         return Err(format!(
             "the `model` line of the runner '{}' in the organisation's file {} holds a control character or a line break, or white space at its start or end, and a stamp holds it on `ran:` as one line",
@@ -1626,10 +1924,17 @@ fn ran_of(organisation: &Path, runner: Option<&str>) -> Result<String, String> {
 /// the others the model table's.
 fn model_of(role: &str, cleared: Option<&confidentiality::Cleared>) -> Result<rules::Model, String> {
     if let Some(cleared) = cleared {
-        return Ok(rules::Model { model: cleared.model.clone(), effort: cleared.effort.clone() });
+        return Ok(rules::Model {
+            model: cleared.model.clone(),
+            effort: cleared.effort.clone(),
+        });
     }
     let rules = rules::load_revision().map_err(|why| why.to_string())?;
-    rules.models.get(role).cloned().ok_or_else(|| format!("the model table has no row for '{}'", role))
+    rules
+        .models
+        .get(role)
+        .cloned()
+        .ok_or_else(|| format!("the model table has no row for '{}'", role))
 }
 
 /// The seconds since 1970 by the clock of this machine. A clock that fails, or is before 1970, gives no
@@ -1643,7 +1948,14 @@ fn now() -> Result<u64, String> {
 
 /// The stamp of what is handed out (`docs/revision.md`, point 12), as `wb prompt --stamp` prints it, with the
 /// time `seconds`, as `now` gives it.
-fn stamp_of(role: &str, handed: &Handed, runner: &str, local: Option<usize>, kept: Option<usize>, seconds: Result<u64, String>) -> Result<String, String> {
+fn stamp_of(
+    role: &str,
+    handed: &Handed,
+    runner: &str,
+    local: Option<usize>,
+    kept: Option<usize>,
+    seconds: Result<u64, String>,
+) -> Result<String, String> {
     let model = model_of(role, handed.cleared.as_ref())?;
     let ran = handed.ran.clone()?;
     let revision = manifest::revision_hash(manifest::PACKAGE_FOLDER).map_err(|why| why.to_string())?;
@@ -1666,7 +1978,11 @@ fn stamp_of(role: &str, handed: &Handed, runner: &str, local: Option<usize>, kep
         job: &handed.job,
         base: &handed.base,
     };
-    let given: Vec<(&str, &str)> = handed.values.iter().map(|(name, value)| (*name, value.as_str())).collect();
+    let given: Vec<(&str, &str)> = handed
+        .values
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
     Ok(prompt::stamp(&said, &given, &handed.found))
 }
 
@@ -1690,7 +2006,11 @@ pub(crate) fn outside_the_sandbox(program: &str, binds: &[(std::path::PathBuf, b
     if !program.starts_with('/') {
         return None;
     }
-    let held: Vec<String> = view::SYSTEM.iter().map(|folder| folder.to_string()).chain(binds.iter().map(|(path, _)| path.display().to_string())).collect();
+    let held: Vec<String> = view::SYSTEM
+        .iter()
+        .map(|folder| folder.to_string())
+        .chain(binds.iter().map(|(path, _)| path.display().to_string()))
+        .collect();
     let inside = |path: &str| {
         let parts = starter::parts(path);
         held.iter().any(|folder| {
@@ -1698,7 +2018,9 @@ pub(crate) fn outside_the_sandbox(program: &str, binds: &[(std::path::PathBuf, b
             !folder.is_empty() && parts.len() >= folder.len() && parts[..folder.len()] == folder[..]
         })
     };
-    let real = std::fs::canonicalize(program).map(|path| path.display().to_string()).unwrap_or_else(|_| program.to_string());
+    let real = std::fs::canonicalize(program)
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|_| program.to_string());
     (!inside(program) || !inside(&real)).then(|| {
         format!(
             "the runner's program {} lies outside what the sandbox holds ({} and the runner's `binds`), so no session can be started with it",
@@ -1752,14 +2074,26 @@ fn view_hash(role: &str, file: Option<&issue::Used>) -> String {
 /// Prints what was handed out, as `wb prompt` prints it: the stamp, the parts, or the text.
 fn print(name: &str, words: &Words, handed: &Handed, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if words.stamp {
-        match stamp_of(&words.role, handed, words.runner.as_deref().unwrap_or_default(), None, None, now()) {
+        match stamp_of(
+            &words.role,
+            handed,
+            words.runner.as_deref().unwrap_or_default(),
+            None,
+            None,
+            now(),
+        ) {
             Ok(text) => {
                 let _ = out.write_all(text.as_bytes());
             }
             Err(why) => return refusal::limit(err, name, why),
         }
     } else if words.parts {
-        let mut lines: String = handed.found.parts.iter().map(|part| format!("{}  {}\n", part.hash, part.path)).collect();
+        let mut lines: String = handed
+            .found
+            .parts
+            .iter()
+            .map(|part| format!("{}  {}\n", part.hash, part.path))
+            .collect();
         if let (Some(cleared), Some(runner)) = (&handed.cleared, &words.runner) {
             lines.push_str(&format!("level: {}\nrunner: {}\n", cleared.level, runner));
         }
@@ -1817,7 +2151,11 @@ fn show_origin(words: &Words, handed: &Handed) -> String {
             None => shown.push_str("# wb  the line between the revision's text and the project's\n"),
         }
         for name in &segment.used {
-            shown.push_str(&format!("# {{{}}}  {}\n", name, placeholder_source(name, words, handed)));
+            shown.push_str(&format!(
+                "# {{{}}}  {}\n",
+                name,
+                placeholder_source(name, words, handed)
+            ));
         }
         shown.push_str(&segment.text);
     }
@@ -1829,7 +2167,13 @@ fn show_origin(words: &Words, handed: &Handed) -> String {
 /// of each of its parts. Nothing is printed unless the check of `wb check` holds and the prompt can be put
 /// together. The planner is handed out only to a runner the organisation's file clears for it (#93). It
 /// writes nothing.
-fn run_prompt(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_prompt(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let name = "wb prompt";
     let words = match read_words(parser, None, name, None, err) {
         Ok(words) => words,
@@ -1871,7 +2215,12 @@ impl Write for Kept<'_> {
 fn refusal_in(name: &str, said: &[u8]) -> String {
     let said = String::from_utf8_lossy(said);
     let start = format!("{}: ", name);
-    said.lines().filter_map(|line| line.strip_prefix(&start)).last().or_else(|| said.lines().next()).unwrap_or_default().to_string()
+    said.lines()
+        .filter_map(|line| line.strip_prefix(&start))
+        .last()
+        .or_else(|| said.lines().next())
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// `wb start <role> [<issue>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
@@ -1884,7 +2233,15 @@ fn refusal_in(name: &str, said: &[u8]) -> String {
 ///
 /// From the checks on, each start leaves its lines in a new folder below `state` (#124): the stamp, posted
 /// or as it would have been, the outcome (`sessions`), and for a view `view` and `back`.
-fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folder: Option<&Path>, machine: &Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_start(
+    role: &str,
+    quiet: Option<&'static str>,
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    machine: &Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let (organisation, terminal, state) = (machine.organisation, machine.terminal, machine.state);
     let name = format!("wb start {}", role);
     let name = name.as_str();
@@ -1906,14 +2263,21 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         return used(err, name, "'--description' is taken only with --prompt, --stamp or --parts: the file of the change's description is named by wb");
     }
     // So are the folder of what `wb` brings in, and the files it posts from (#153).
-    if let Some(given) = prompt::NAMED_BY_WB.iter().find(|placeholder| words.get(placeholder).is_some()) {
+    if let Some(given) = prompt::NAMED_BY_WB
+        .iter()
+        .find(|placeholder| words.get(placeholder).is_some())
+    {
         let why = format!("'--{}' is taken only with --prompt, --stamp or --parts: the files a session reads and writes are named by wb", given);
         return used(err, name, &why);
     }
     // The stamp's first line is read back by the next start: the round is a whole number.
     if let Some(round) = words.get("round") {
         if !is_round(round) {
-            return used(err, name, "the value of '--round' is a whole number from 1, written without a leading zero");
+            return used(
+                err,
+                name,
+                "the value of '--round' is a whole number from 1, written without a leading zero",
+            );
         }
     }
     // The issue, or the change of a review or a fix with no issue, fills the pattern that posts the stamp.
@@ -1954,14 +2318,25 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     let seconds = now();
     let mut lines = sessions::Lines::new(name, state, seconds.clone(), role, words.get("issue"));
     // 1. Everything `wb prompt` checks. What it refuses is said as `wb prompt` says it, and kept for the lines.
-    let mut kept = Kept { inner: err, kept: Vec::new() };
+    let mut kept = Kept {
+        inner: err,
+        kept: Vec::new(),
+    };
     let handed = hand_out(name, &words, folder, organisation, true, &mut kept);
     let said = kept.kept;
     let handed = match handed {
         Ok(handed) => handed,
         Err(status) => {
             let message = refusal_in(name, &said);
-            lines.close(None, sessions::Outcome::Refused { check: "prompt", status, message }, err);
+            lines.close(
+                None,
+                sessions::Outcome::Refused {
+                    check: "prompt",
+                    status,
+                    message,
+                },
+                err,
+            );
             return status;
         }
     };
@@ -1970,7 +2345,9 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     // the start at the view's check, below.
     let local = local_of(role, &handed, root);
     let ignored = match &local {
-        Some(Ok(found)) if words.ignore_local && !found.is_empty() && found.iter().all(|local| !local.changes) => Some(found.len()),
+        Some(Ok(found)) if words.ignore_local && !found.is_empty() && found.iter().all(|local| !local.changes) => {
+            Some(found.len())
+        }
         _ => None,
     };
     // The views of this issue kept with work not taken back (#222), from any role: they stop the start, below, unless
@@ -1981,22 +2358,35 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     };
     // `--ignore-kept` runs no git on any view: it counts them, for the stamp.
     let kept_ignored = match (words.get("issue"), state) {
-        (Some(issue), Some(state)) if words.ignore_kept => Some(kept::count(root, state, issue)).filter(|count| *count > 0),
+        (Some(issue), Some(state)) if words.ignore_kept => {
+            Some(kept::count(root, state, issue)).filter(|count| *count > 0)
+        }
         _ => None,
     };
     // The stamp, as it will be posted; made now, so that a start refused before it is posted leaves it.
     let round = value_of(&handed.values, "round").map(str::to_string);
     let stamp = match &round {
-        Some(round) => stamp_of(role, &handed, &runner, ignored, kept_ignored, seconds).map(|stamp| format!("[stamp] {} round {}\n{}", role, round, stamp)),
+        Some(round) => stamp_of(role, &handed, &runner, ignored, kept_ignored, seconds)
+            .map(|stamp| format!("[stamp] {} round {}\n{}", role, round, stamp)),
         None => Err("no round was given or worked out. Give --round".to_string()),
     };
     // A refusal at a check of the start, said and kept in the lines.
     let said = |lines: &mut sessions::Lines, err: &mut dyn Write, check: &'static str, message: String| {
         let code = refusal::say(err, name, &message);
-        lines.close(stamp.as_deref().ok(), sessions::Outcome::Refused { check, status: code, message }, err);
+        lines.close(
+            stamp.as_deref().ok(),
+            sessions::Outcome::Refused {
+                check,
+                status: code,
+                message,
+            },
+            err,
+        );
         code
     };
-    let refused = |lines: &mut sessions::Lines, err: &mut dyn Write, check: &'static str, why: &str| said(lines, err, check, refusal::limit_text(why));
+    let refused = |lines: &mut sessions::Lines, err: &mut dyn Write, check: &'static str, why: &str| {
+        said(lines, err, check, refusal::limit_text(why))
+    };
     // 1a. The stamp of an issue is a commit on its job's ref (#236): git must sign it with a key that `.watchbill/signers`
     // of the default branch holds with `start`, and with no list the start is refused (#323). Before anything is written.
     // A review or a fix of a change with no issue has no job: its stamp is posted on the change, as before.
@@ -2005,7 +2395,14 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         None => None,
         Some(_) => match stamps::ready(root) {
             Ok(signing) => Some(signing),
-            Err(why) => return refused(&mut lines, err, "sign", &format!("{}. Nothing is written, and no session is started", why)),
+            Err(why) => {
+                return refused(
+                    &mut lines,
+                    err,
+                    "sign",
+                    &format!("{}. Nothing is written, and no session is started", why),
+                )
+            }
         },
     };
     // A job's ref that is not as `wb` writes it (#327): nothing on it counts, and no stamp is written after it until a
@@ -2013,14 +2410,26 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     if let Some(issue) = &job {
         match stamps::not_as_written(root, issue) {
             Ok(None) => {}
-            Ok(Some(why)) | Err(why) => return refused(&mut lines, err, "sign", &format!("{}. Nothing is written, and no session is started", why)),
+            Ok(Some(why)) | Err(why) => {
+                return refused(
+                    &mut lines,
+                    err,
+                    "sign",
+                    &format!("{}. Nothing is written, and no session is started", why),
+                )
+            }
         }
     }
     // 1b. A view kept with work not taken back (#222): what a session left there is not on the branch, and the next
     // session would not see it. Before anything is posted. Only `--ignore-kept` passes it.
     if !kept_views.is_empty() && kept_ignored.is_none() {
         let issue = words.get("issue").unwrap_or_default();
-        return said(&mut lines, err, "kept", refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)));
+        return said(
+            &mut lines,
+            err,
+            "kept",
+            refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)),
+        );
     }
     // 1c. The branch checked out (#296, #298): the commits come back onto the stamp's branch, whichever is checked
     // out. Where that branch is there, the view is its tree or nothing: a checkout whose `HEAD` is not its commit is a
@@ -2031,7 +2440,9 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
             view::OnBranch::Fine => {}
             view::OnBranch::Limit(why) => return refused(&mut lines, err, "branch", &why),
             view::OnBranch::Guard(_) if words.ignore_branch => {}
-            view::OnBranch::Guard(why) => return said(&mut lines, err, "branch", refusal::guard_text("--ignore-branch", why)),
+            view::OnBranch::Guard(why) => {
+                return said(&mut lines, err, "branch", refusal::guard_text("--ignore-branch", why))
+            }
         }
     }
     // 2. The rule table: a fix follows a review. The number of rounds is no rule for a person (#84).
@@ -2044,7 +2455,11 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
                 Err(why) => return refused(&mut lines, err, "rule", &why),
             },
             (None, None) => {
-                let (key, word) = if alone { ("change_comments", "change") } else { ("issue_comments", "issue") };
+                let (key, word) = if alone {
+                    ("change_comments", "change")
+                } else {
+                    ("issue_comments", "issue")
+                };
                 let line = match prompt::pattern_of(root, key) {
                     Ok(Some(line)) => line,
                     Ok(None) => {
@@ -2107,7 +2522,11 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         Err(why) => return refused(&mut lines, err, "start", &why),
     };
     let filled = starter::fill(start, &model.model, &model.effort, &handed.found.text);
-    if let Some((index, _)) = filled.iter().enumerate().find(|(_, word)| word.len() + 1 > starter::LONGEST_WORD) {
+    if let Some((index, _)) = filled
+        .iter()
+        .enumerate()
+        .find(|(_, word)| word.len() + 1 > starter::LONGEST_WORD)
+    {
         let why = format!(
             "word {} of the runner's `start` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
             index,
@@ -2165,11 +2584,22 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     // every file of `HEAD`. A local change to a file of it stops the start (#172) before its binds, the sandbox and
     // the view itself are made sure of; none of it is posted.
     match &local {
-        Some(Err(why)) => return refused(&mut lines, err, "local", &format!("the local changes to the view could not be looked at: {}", why)),
+        Some(Err(why)) => {
+            return refused(
+                &mut lines,
+                err,
+                "local",
+                &format!("the local changes to the view could not be looked at: {}", why),
+            )
+        }
         Some(Ok(found)) if !found.is_empty() && ignored.is_none() => {
             // Only a change under `reads` is passed, by `--ignore-local`: a change under `changes` is a limit.
             let message = view::local_message(found, words.ignore_local);
-            let message = if found.iter().any(|local| local.changes) { refusal::limit_text(message) } else { refusal::guard_text("--ignore-local", message) };
+            let message = if found.iter().any(|local| local.changes) {
+                refusal::limit_text(message)
+            } else {
+                refusal::guard_text("--ignore-local", message)
+            };
             return said(&mut lines, err, "local", message);
         }
         _ => {}
@@ -2182,7 +2612,15 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     };
     // The commits come back onto the stamp's branch (#296), or onto the branch checked out where it names none.
     let onto = value_of(&handed.values, "branch");
-    let prepared = match prepare_view(root, role, words.get("issue"), paths.as_deref(), onto, &chosen.binds, machine) {
+    let prepared = match prepare_view(
+        root,
+        role,
+        words.get("issue"),
+        paths.as_deref(),
+        onto,
+        &chosen.binds,
+        machine,
+    ) {
         Ok(found) => found,
         Err(why) => return refused(&mut lines, err, "view", &why),
     };
@@ -2194,9 +2632,17 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     };
     // A program named by its path lies under what the sandbox holds, as it is there: the system's folders and the
     // runner's binds, once they are made sure of (#202).
-    if let Some(why) = filled.first().and_then(|program| outside_the_sandbox(program, &prepared.binds)) {
+    if let Some(why) = filled
+        .first()
+        .and_then(|program| outside_the_sandbox(program, &prepared.binds))
+    {
         discard(&prepared);
-        let why = format!("{}. Bind it in `binds` of the runner '{}' in the organisation's file {}", why, runner, organisation.display());
+        let why = format!(
+            "{}. Bind it in `binds` of the runner '{}' in the organisation's file {}",
+            why,
+            runner,
+            organisation.display()
+        );
         return refused(&mut lines, err, "start", &why);
     }
     // The planner has no login (#295): its issue, and the questions and answers under it, are read here, as the
@@ -2250,7 +2696,11 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         discard(&prepared);
         let message = refusal::limit_text(why);
         let code = refusal::say(err, name, &message);
-        lines.close(stamp.as_deref().ok(), sessions::Outcome::NotPosted { status: code, message }, err);
+        lines.close(
+            stamp.as_deref().ok(),
+            sessions::Outcome::NotPosted { status: code, message },
+            err,
+        );
         code
     };
     // The stamp of an issue is a commit on its job's ref (#236), and the comment only a copy of it, posted where a
@@ -2289,7 +2739,10 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         lines.write("folder", &text, err);
     }
     if let (Some(Ok(found)), Some(_)) = (&local, ignored) {
-        let named: String = found.iter().map(|local| format!("{}\n", issue::shown(&local.path))).collect();
+        let named: String = found
+            .iter()
+            .map(|local| format!("{}\n", issue::shown(&local.path)))
+            .collect();
         lines.write("local", &named, err);
     }
     // The way out of the view (#195), for a runner with `reach`: the proxy listens before the stamp is posted, so that a
@@ -2298,7 +2751,9 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         None
     } else {
         let folder = prepared.out.join(reach::SOCKET_FOLDER);
-        let started = reach::program().and_then(|exe| reach::Proxy::start(&folder, &chosen.reach, lines.file("refused").as_deref()).map(|proxy| (proxy, exe)));
+        let started = reach::program().and_then(|exe| {
+            reach::Proxy::start(&folder, &chosen.reach, lines.file("refused").as_deref()).map(|proxy| (proxy, exe))
+        });
         match started {
             Ok((proxy, exe)) => Some((proxy, reach::Net { folder, exe })),
             Err(why) => return not_posted(&mut lines, err, &why),
@@ -2312,8 +2767,18 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     let mut stamp_commit: Option<String> = None;
     if let (Some(issue), Some(signing)) = (&job, &signing) {
         let view_list = paths.as_ref().map(|paths| view::list(paths));
-        let file = handed.file.as_ref().and_then(|_| signers::git(root, &["cat-file", "blob", &format!("HEAD:{}", issue_file_of(issue))], None).ok());
-        let held = stamps::Held::Stamp { view: view_list.as_deref(), issue: file.as_deref() };
+        let file = handed.file.as_ref().and_then(|_| {
+            signers::git(
+                root,
+                &["cat-file", "blob", &format!("HEAD:{}", issue_file_of(issue))],
+                None,
+            )
+            .ok()
+        });
+        let held = stamps::Held::Stamp {
+            view: view_list.as_deref(),
+            issue: file.as_deref(),
+        };
         match stamps::write(name, root, issue, stamp, &held, signing, err) {
             Ok((commit, local)) => {
                 if !local {
@@ -2332,7 +2797,13 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     }
     let posted = match &line {
         None => {
-            let _ = writeln!(err, "{}: watchbill.yml has no `{}`, so no copy of the stamp is posted: the stamp is the commit on {}.", name, post, stamps::full(&on));
+            let _ = writeln!(
+                err,
+                "{}: watchbill.yml has no `{}`, so no copy of the stamp is posted: the stamp is the commit on {}.",
+                name,
+                post,
+                stamps::full(&on)
+            );
             Ok(Vec::new())
         }
         Some(line) => {
@@ -2341,8 +2812,17 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
                 Some(commit) => stamps::with_commit(stamp, commit),
                 None => stamp.clone(),
             };
-            let _ = write!(err, "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}", name, word, on, post, copy);
-            starter::run(root, post, &line.replace(&format!("{{{}}}", word), &on), Some(copy.as_bytes()))
+            let _ = write!(
+                err,
+                "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}",
+                name, word, on, post, copy
+            );
+            starter::run(
+                root,
+                post,
+                &line.replace(&format!("{{{}}}", word), &on),
+                Some(copy.as_bytes()),
+            )
         }
     };
     match posted {
@@ -2351,8 +2831,14 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         }
         Err(why) => {
             discard(&prepared);
-            let held = pushed_stamp.as_deref().map(|said| format!(" {}", said)).unwrap_or_default();
-            let message = refusal::limit_text(format!("{}. The stamp may not be posted, and no session is started.{}", why, held));
+            let held = pushed_stamp
+                .as_deref()
+                .map(|said| format!(" {}", said))
+                .unwrap_or_default();
+            let message = refusal::limit_text(format!(
+                "{}. The stamp may not be posted, and no session is started.{}",
+                why, held
+            ));
             let code = refusal::say(err, name, &message);
             lines.close(None, sessions::Outcome::NotPosted { status: code, message }, err);
             return code;
@@ -2362,10 +2848,19 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     // folders of the organisation's file are covered in the sandbox, as `view::arguments_out` covers them.
     let named = {
         let path = std::env::var_os("PATH");
-        let fixed = Path::new(confidentiality::ORGANISATION_FILE).parent().filter(|folder| folder.is_dir());
+        let fixed = Path::new(confidentiality::ORGANISATION_FILE)
+            .parent()
+            .filter(|folder| folder.is_dir());
         let given = organisation.parent().filter(|folder| folder.is_dir());
         let covered: Vec<std::path::PathBuf> = [fixed, given].into_iter().flatten().map(Path::to_path_buf).collect();
-        let sandbox = hooks::Sandbox { checkout: Path::new(root), view: &prepared.view.folder, home: machine.home, binds: &prepared.binds, covered: &covered, path: path.as_deref() };
+        let sandbox = hooks::Sandbox {
+            checkout: Path::new(root),
+            view: &prepared.view.folder,
+            home: machine.home,
+            binds: &prepared.binds,
+            covered: &covered,
+            path: path.as_deref(),
+        };
         hooks::said(filled.first().map(String::as_str).unwrap_or_default(), root, &sandbox)
     };
     let began = std::time::Instant::now();
@@ -2373,7 +2868,13 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     let _held = interrupt::hold();
     // A view of the whole tree (#202) is said: what it holds, and for a role with no issue's file what it is not.
     if let Some(size) = &prepared.size {
-        refusal::inform(err, format_args!("{}: the view holds the whole tree of HEAD: {} files, {} bytes", name, size.files, size.bytes));
+        refusal::inform(
+            err,
+            format_args!(
+                "{}: the view holds the whole tree of HEAD: {} files, {} bytes",
+                name, size.files, size.bytes
+            ),
+        );
         if layout == view::Layout::Whole {
             let _ = writeln!(
                 err,
@@ -2397,10 +2898,20 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     }
     // What the session reaches (#195), said before it starts.
     if chosen.reach.is_empty() {
-        let _ = writeln!(err, "{}: the session reaches no network: the runner '{}' has no reach", name, runner);
+        let _ = writeln!(
+            err,
+            "{}: the session reaches no network: the runner '{}' has no reach",
+            name, runner
+        );
     } else {
         let all: Vec<String> = chosen.reach.iter().map(ToString::to_string).collect();
-        let _ = writeln!(err, "{}: the session reaches only {}, through wb's proxy (reach of the runner '{}')", name, all.join(", "), runner);
+        let _ = writeln!(
+            err,
+            "{}: the session reaches only {}, through wb's proxy (reach of the runner '{}')",
+            name,
+            all.join(", "),
+            runner
+        );
     }
     // What ran (#336), said where it is not the stamp's model: the runner's `model` line, on `ran:` of the stamp.
     if chosen.model != model.model {
@@ -2433,12 +2944,26 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         words: &filled,
     };
     // The `wb` that waits is the watchdog (#267): what the view holds now is where its quiet starts from.
-    let mut watch = watchdog::Watchdog::new(limits, &prepared.view.folder, paths.as_deref().unwrap_or(&[]), lines.folder());
+    let mut watch = watchdog::Watchdog::new(
+        limits,
+        &prepared.view.folder,
+        paths.as_deref().unwrap_or(&[]),
+        lines.folder(),
+    );
     let (proxy, net) = match net {
         Some((proxy, net)) => (Some(proxy), Some(net)),
         None => (None, None),
     };
-    let ran = view::run_reaching(machine.sandbox, &plan, layout, Some(&prepared.out), net.as_ref(), Some(&mut watch), name, err);
+    let ran = view::run_reaching(
+        machine.sandbox,
+        &plan,
+        layout,
+        Some(&prepared.out),
+        net.as_ref(),
+        Some(&mut watch),
+        name,
+        err,
+    );
     // The proxy ends with the session (#195), before anything is taken back, and its refusals are said once.
     if let Some(count) = proxy.map(reach::Proxy::stop).filter(|count| *count > 0) {
         let named = match lines.file("refused").filter(|file| file.is_file()) {
@@ -2462,10 +2987,21 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
             push::remove_out(&prepared.out);
             let message = refusal::limit_text(&why);
             let code = refusal::say(err, name, &message);
-            let back = view::Back { failed: Some(why), ..Default::default() };
+            let back = view::Back {
+                failed: Some(why),
+                ..Default::default()
+            };
             let kept = view::tidy(name, &prepared.view, &back, err);
             lines.write("back", &back.text(kept.as_deref()), err);
-            lines.close(None, sessions::Outcome::Refused { check: "start", status: code, message }, err);
+            lines.close(
+                None,
+                sessions::Outcome::Refused {
+                    check: "start",
+                    status: code,
+                    message,
+                },
+                err,
+            );
             return code;
         }
     };
@@ -2489,7 +3025,16 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     // What the session committed in its view comes back onto the branch, as far as it keeps to what may come back.
     let allowed = allowed_of(role, handed.file.as_ref(), words.get("issue"));
     let list = lines.file("back");
-    let back = view::take_back(name, root, &prepared.view, prepared.at.as_deref(), &allowed, &prepared.build_files, list.as_deref(), err);
+    let back = view::take_back(
+        name,
+        root,
+        &prepared.view,
+        prepared.at.as_deref(),
+        &allowed,
+        &prepared.build_files,
+        list.as_deref(),
+        err,
+    );
     let kept = view::tidy(name, &prepared.view, &back, err);
     lines.write("back", &back.text(kept.as_deref()), err);
     if back.refused_any() {
@@ -2502,7 +3047,13 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
     push::remove_out(&prepared.out);
     // How to look at what was taken (#159): the commits keep who wrote them, the tests, the checks.
     for (commit, _) in &back.taken {
-        refusal::inform(err, format_args!("{}: to see what the commit changes, run:\n  git show --stat {}", name, commit));
+        refusal::inform(
+            err,
+            format_args!(
+                "{}: to see what the commit changes, run:\n  git show --stat {}",
+                name, commit
+            ),
+        );
     }
     // The push and the change (#151): by `wb`, as the person, outside the sandbox, or said where `wb` does not push.
     let ended = push::Ended {
@@ -2531,7 +3082,9 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
             name,
             root,
             role,
-            stamp: stamp_commit.as_deref().ok_or("the stamp of a change with no issue is a comment, not a commit, so there is no commit to name"),
+            stamp: stamp_commit
+                .as_deref()
+                .ok_or("the stamp of a change with no issue is a comment, not a commit, so there is no commit to name"),
             taken: &taken,
             held: notes_held(words.no_push, pushed.lines.as_deref()),
         },
@@ -2545,9 +3098,18 @@ fn run_start(role: &str, quiet: Option<&'static str>, parser: &mut Parser, folde
         // The planner posts nothing (#295): its new questions, written in full in the issue's file, are posted here.
         // They are read from the last commit taken back, not from the working tree, which need not hold it (#296).
         // They are written as a commit on the job's ref after the stamp, and the copy is posted (#238).
-        if let (true, Some(issue), Some((commit, _)), Some(signing)) = (role == "planner", value_of(&handed.values, "issue"), back.taken.last(), signing.as_ref()) {
+        if let (true, Some(issue), Some((commit, _)), Some(signing)) = (
+            role == "planner",
+            value_of(&handed.values, "issue"),
+            back.taken.last(),
+            signing.as_ref(),
+        ) {
             if let Err(why) = brought::post_questions(name, root, issue, commit, signing, err) {
-                refusal::limit(err, name, format_args!("the questions of the issue's file are not posted: {}", why));
+                refusal::limit(
+                    err,
+                    name,
+                    format_args!("the questions of the issue's file are not posted: {}", why),
+                );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;
             }
@@ -2607,13 +3169,36 @@ fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -
 /// issue, through the checks of the end of a session (`view::take_back_later`), and starts and posts nothing. What it
 /// will take is said first. Ends with 0 when all of the view was taken and it is removed, 1 when anything was refused
 /// or left, 2 when it is used wrongly.
-fn run_take_back(name: &str, role: &str, words: &Words, folder: Option<&Path>, state: Option<&Path>, err: &mut dyn Write) -> i32 {
-    let others = words.print || words.stamp || words.parts || words.runner.is_some() || words.ignore_local || words.ignore_kept || words.ignore_branch || words.no_push || words.values.iter().any(|(given, _)| *given != "issue");
+fn run_take_back(
+    name: &str,
+    role: &str,
+    words: &Words,
+    folder: Option<&Path>,
+    state: Option<&Path>,
+    err: &mut dyn Write,
+) -> i32 {
+    let others = words.print
+        || words.stamp
+        || words.parts
+        || words.runner.is_some()
+        || words.ignore_local
+        || words.ignore_kept
+        || words.ignore_branch
+        || words.no_push
+        || words.values.iter().any(|(given, _)| *given != "issue");
     if others {
-        return used(err, name, "'--take-back' is used with the role and the issue alone: it starts and posts nothing");
+        return used(
+            err,
+            name,
+            "'--take-back' is used with the role and the issue alone: it starts and posts nothing",
+        );
     }
     let Some(issue) = words.get("issue") else {
-        return used(err, name, "'--take-back' needs the issue: give it as the word after the role, or as '--issue'");
+        return used(
+            err,
+            name,
+            "'--take-back' needs the issue: give it as the word after the role, or as '--issue'",
+        );
     };
     if !prompt::is_plain_name(issue) {
         return used(err, name, &prompt::not_plain("issue"));
@@ -2628,7 +3213,11 @@ fn run_take_back(name: &str, role: &str, words: &Words, folder: Option<&Path>, s
             return 2;
         }
         Ok(None) => {
-            let _ = writeln!(err, "{}: this folder is not in a git repository. Watchbill is set up in one.", name);
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
             return 2;
         }
         Ok(Some(root)) => root,
@@ -2652,8 +3241,13 @@ fn run_take_back(name: &str, role: &str, words: &Words, folder: Option<&Path>, s
             Err(why) => return refuse(err, &why),
         }
     };
-    let stamp_text = crate::bounded::read_plain(&kept.session.join("stamp"), crate::bounded::TEXT_CAP).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-    let stamped = stamp_text.as_deref().and_then(|text| text.lines().find_map(|line| line.strip_prefix("view: ").map(str::to_string)));
+    let stamp_text = crate::bounded::read_plain(&kept.session.join("stamp"), crate::bounded::TEXT_CAP)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+    let stamped = stamp_text.as_deref().and_then(|text| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("view: ").map(str::to_string))
+    });
     let now = view_hash(role, file.as_ref());
     match stamped {
         Some(stamped) if stamped == now => {}
@@ -2679,20 +3273,55 @@ fn run_take_back(name: &str, role: &str, words: &Words, folder: Option<&Path>, s
     let taken = kept::taken_of(&kept.session);
     let (commits, more, left) = match view::work_left(&root, &kept.view, &taken) {
         Ok(found) => (found.commits, found.more, found.uncommitted),
-        Err(why) => return refuse(err, &format!("the view {} was not read, and nothing is taken back: {}", shown_view, issue::shown(&why))),
+        Err(why) => {
+            return refuse(
+                err,
+                &format!(
+                    "the view {} was not read, and nothing is taken back: {}",
+                    shown_view,
+                    issue::shown(&why)
+                ),
+            )
+        }
     };
     // The count is the one `work_left` made: the commits named and the ones more.
     let total = commits.len() + more;
     match view::objects_readable(&root, &kept.view) {
         Ok(()) => {}
-        Err(why) => return refuse(err, &format!("the view {} was not read, and nothing is taken back: {}", shown_view, issue::shown(&why))),
+        Err(why) => {
+            return refuse(
+                err,
+                &format!(
+                    "the view {} was not read, and nothing is taken back: {}",
+                    shown_view,
+                    issue::shown(&why)
+                ),
+            )
+        }
     };
-    let _ = writeln!(err, "{}: will take back {}, kept by the {} round {}, onto {}:", name, shown_view, issue::shown(role), kept.round, kept.view.branch_name());
+    let _ = writeln!(
+        err,
+        "{}: will take back {}, kept by the {} round {}, onto {}:",
+        name,
+        shown_view,
+        issue::shown(role),
+        kept.round,
+        kept.view.branch_name()
+    );
     for (commit, subject) in &commits {
         let _ = writeln!(err, "{}:   {} {}", name, view::short(commit), subject);
     }
     if commits.is_empty() {
-        let _ = writeln!(err, "{}:   no commit{}", name, if taken.is_empty() { "" } else { ": every commit of the view was taken before" });
+        let _ = writeln!(
+            err,
+            "{}:   no commit{}",
+            name,
+            if taken.is_empty() {
+                ""
+            } else {
+                ": every commit of the view was taken before"
+            }
+        );
     }
     if total > commits.len() {
         let _ = writeln!(err, "{}:   and {} more", name, total - commits.len());
@@ -2701,26 +3330,59 @@ fn run_take_back(name: &str, role: &str, words: &Words, folder: Option<&Path>, s
         let _ = writeln!(err, "{}:   uncommitted, and not taken: {}", name, issue::shown(path));
     }
     let list = kept.session.join("back");
-    let back = view::take_back_later_of(name, &root, &kept.view, &allowed, &build_files, total, &taken, Some(&list), err);
+    let back = view::take_back_later_of(
+        name,
+        &root,
+        &kept.view,
+        &allowed,
+        &build_files,
+        total,
+        &taken,
+        Some(&list),
+        err,
+    );
     let still = view::tidy(name, &kept.view, &back, err);
     let written = sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())));
     if let Err(error) = &written {
-        let held = if back.taken.is_empty() { "" } else { "the commits are on the branch, but " };
-        refusal::limit(err, name, format_args!("{}the lines of this take-back could not be written in {}: {}", held, kept.session.display(), error));
+        let held = if back.taken.is_empty() {
+            ""
+        } else {
+            "the commits are on the branch, but "
+        };
+        refusal::limit(
+            err,
+            name,
+            format_args!(
+                "{}the lines of this take-back could not be written in {}: {}",
+                held,
+                kept.session.display(),
+                error
+            ),
+        );
     }
     for (commit, _) in &back.taken {
-        refusal::inform(err, format_args!("{}: to see what the commit changes, run:\n  git show --stat {}", name, commit));
+        refusal::inform(
+            err,
+            format_args!(
+                "{}: to see what the commit changes, run:\n  git show --stat {}",
+                name, commit
+            ),
+        );
     }
     // A note on each commit taken back, naming the stamp that the kept session wrote (#237): the commit of the job's ref
     // whose message is the text of the session's `stamp`. Where none is found, no note is written.
     let taken_now: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
-    let stamp_commit = stamp_text.as_deref().and_then(|text| stamps::commit_of(&root, issue, text));
+    let stamp_commit = stamp_text
+        .as_deref()
+        .and_then(|text| stamps::commit_of(&root, issue, text));
     let noted = notes::after(
         &notes::Session {
             name,
             root: &root,
             role,
-            stamp: stamp_commit.as_deref().ok_or("no stamp on the job's ref has the text of the kept session's stamp, so there is no commit to name"),
+            stamp: stamp_commit.as_deref().ok_or(
+                "no stamp on the job's ref has the text of the kept session's stamp, so there is no commit to name",
+            ),
             taken: &taken_now,
             held: Some("wb pushes at the end of a session, and --take-back is not one"),
         },
@@ -2728,7 +3390,11 @@ fn run_take_back(name: &str, role: &str, words: &Words, folder: Option<&Path>, s
     );
     if !back.taken.is_empty() {
         // A take-back is not the end of a session (#151): the person, who is there, pushes.
-        let _ = writeln!(err, "{}: nothing is pushed: wb pushes at the end of a session, and --take-back is not one.", name);
+        let _ = writeln!(
+            err,
+            "{}: nothing is pushed: wb pushes at the end of a session, and --take-back is not one.",
+            name
+        );
         push::say_commands(name, role, &root, kept.view.branch_name(), err);
     }
     if back.all_taken() && written.is_ok() && noted == 0 {
@@ -2755,7 +3421,11 @@ struct Prepared {
 /// The runner's `binds` as paths from the root, each with whether it is writable (#126): one in the home folder needs
 /// `HOME`, and none holds or lies in the checkout, the folder of the organisation's file, the state folder or a login
 /// of the code host (#151). The error says why not.
-pub(crate) fn resolve_binds(root: &str, binds: &[confidentiality::Bind], machine: &Machine) -> Result<Vec<(std::path::PathBuf, bool)>, String> {
+pub(crate) fn resolve_binds(
+    root: &str,
+    binds: &[confidentiality::Bind],
+    machine: &Machine,
+) -> Result<Vec<(std::path::PathBuf, bool)>, String> {
     let mut resolved = Vec::new();
     for bind in binds {
         let path = match (bind.path.strip_prefix("~/"), machine.home) {
@@ -2772,11 +3442,18 @@ pub(crate) fn resolve_binds(root: &str, binds: &[confidentiality::Bind], machine
         resolved.push((path, bind.writable));
     }
     let mut kept: Vec<(std::path::PathBuf, &str)> = vec![(std::path::PathBuf::from(root), "the checkout")];
-    if let Some(folder) = machine.organisation.parent().filter(|folder| !folder.as_os_str().is_empty()) {
+    if let Some(folder) = machine
+        .organisation
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+    {
         kept.push((folder.to_path_buf(), "the folder of the organisation's file"));
     }
     if let Some(state) = machine.state {
-        kept.push((state.join("watchbill"), "the state folder of Watchbill, which holds the views"));
+        kept.push((
+            state.join("watchbill"),
+            "the state folder of Watchbill, which holds the views",
+        ));
     }
     let forms = |path: &Path| -> Vec<String> {
         let mut found = vec![path.display().to_string()];
@@ -2787,7 +3464,9 @@ pub(crate) fn resolve_binds(root: &str, binds: &[confidentiality::Bind], machine
     };
     for (path, _) in &resolved {
         for (other, what) in &kept {
-            let meets = forms(path).iter().any(|one| forms(other).iter().any(|two| starter::meet(one, two)));
+            let meets = forms(path)
+                .iter()
+                .any(|one| forms(other).iter().any(|two| starter::meet(one, two)));
             if meets {
                 return Err(format!(
                     "the runner's bind {} holds or lies in {}, {}, which a view never shows. Take it out of `binds` in the organisation's file {}",
@@ -2845,7 +3524,14 @@ fn prepare_view(
             return Err(why);
         }
     };
-    Ok(Prepared { view: made, binds: resolved, build_files, size, at, out })
+    Ok(Prepared {
+        view: made,
+        binds: resolved,
+        build_files,
+        size,
+        at,
+        out,
+    })
 }
 
 /// The endpoints of `reach`, one to a line, as the file `reach` of the lines holds them, or `none` (#195).
@@ -2859,9 +3545,23 @@ fn reach_list(endpoints: &[reach::Endpoint]) -> String {
 /// `wb plan`, with the words after `plan`, in the repository of `folder`, with the organisation's file at `organisation`
 /// and `input` as standard input. `run` gives the folder it runs in and the path fixed in `wb`; this is so that a test
 /// can give its own, as `prompt` does. A relative `-F` is read from `folder`.
-pub fn plan(args: &[OsString], folder: &Path, organisation: &Path, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn plan(
+    args: &[OsString],
+    folder: &Path,
+    organisation: &Path,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     refusal::begin();
-    let code = run_plan(&mut Parser::from_args(args.iter().cloned()), Some(folder), organisation, input, out, err);
+    let code = run_plan(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        organisation,
+        input,
+        out,
+        err,
+    );
     refusal::ended(code, err)
 }
 
@@ -2870,7 +3570,14 @@ const PLAN_SUBCOMMANDS: &str = "add, list, show, edit, accept, remove";
 
 /// `wb plan list`, `show`, `edit`, `accept` and `remove` (#290): the words after the subcommand, a name for all but
 /// `list`, and `--no-commit` for `accept`.
-fn run_plan_of(sub: &str, mut quiet: Option<&'static str>, parser: &mut Parser, folder: Option<&Path>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_plan_of(
+    sub: &str,
+    mut quiet: Option<&'static str>,
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let name = format!("wb plan {}", sub);
     let mut given: Option<String> = None;
     let mut commit = true;
@@ -2889,7 +3596,13 @@ fn run_plan_of(sub: &str, mut quiet: Option<&'static str>, parser: &mut Parser, 
             Word::Long(option) if option == "no-commit" && sub == "accept" && commit => commit = false,
             Word::Short('n') if sub == "accept" && commit => commit = false,
             Word::Value(value) if sub != "list" && given.is_none() => given = Some(word(value.as_bytes())),
-            found => return used(err, &name, &format!("'{}' is not known", named(found, parser).escape_debug())),
+            found => {
+                return used(
+                    err,
+                    &name,
+                    &format!("'{}' is not known", named(found, parser).escape_debug()),
+                )
+            }
         }
     }
     if sub != "list" && given.is_none() {
@@ -2899,8 +3612,18 @@ fn run_plan_of(sub: &str, mut quiet: Option<&'static str>, parser: &mut Parser, 
         Ok(root) => root,
         Err(code) => return code,
     };
-    if !Path::new(&root).join(init::CONFIG_FOLDER).join(init::CONFIG_FILE).is_file() {
-        let _ = writeln!(err, "{}: {}/{} is not there. Watchbill is not set up in this repository: wb init sets it up.", name, init::CONFIG_FOLDER, init::CONFIG_FILE);
+    if !Path::new(&root)
+        .join(init::CONFIG_FOLDER)
+        .join(init::CONFIG_FILE)
+        .is_file()
+    {
+        let _ = writeln!(
+            err,
+            "{}: {}/{} is not there. Watchbill is not set up in this repository: wb init sets it up.",
+            name,
+            init::CONFIG_FOLDER,
+            init::CONFIG_FILE
+        );
         return 2;
     }
     let plan_name = given.unwrap_or_default();
@@ -2914,7 +3637,14 @@ fn run_plan_of(sub: &str, mut quiet: Option<&'static str>, parser: &mut Parser, 
 }
 
 /// `wb plan <subcommand>` (#290): the subcommand is the word after `plan`.
-fn run_plan(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_plan(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    organisation: &Path,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     // `-q` is taken before the subcommand too, as git takes an option before its arguments.
     let mut quiet: Option<&'static str> = None;
     let first = loop {
@@ -2929,16 +3659,36 @@ fn run_plan(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, inp
     };
     match first {
         Ok(Some(Word::Value(value))) if value == "add" => {}
-        Ok(Some(Word::Value(value))) if ["list", "show", "edit", "accept", "remove"].contains(&value.to_string_lossy().as_ref()) => {
+        Ok(Some(Word::Value(value)))
+            if ["list", "show", "edit", "accept", "remove"].contains(&value.to_string_lossy().as_ref()) =>
+        {
             let sub = value.to_string_lossy().to_string();
             return run_plan_of(&sub, quiet, parser, folder, out, err);
         }
         Ok(None) => return used(err, "wb plan", &format!("a subcommand is needed: {}", PLAN_SUBCOMMANDS)),
         Ok(Some(found)) => {
             let given = named(found, parser);
-            return used(err, "wb plan", &format!("'{}' is not a subcommand of plan: {}", given.escape_debug(), PLAN_SUBCOMMANDS));
+            return used(
+                err,
+                "wb plan",
+                &format!(
+                    "'{}' is not a subcommand of plan: {}",
+                    given.escape_debug(),
+                    PLAN_SUBCOMMANDS
+                ),
+            );
         }
-        Err(given) => return used(err, "wb plan", &format!("'{}' is not a subcommand of plan: {}", given.escape_debug(), PLAN_SUBCOMMANDS)),
+        Err(given) => {
+            return used(
+                err,
+                "wb plan",
+                &format!(
+                    "'{}' is not a subcommand of plan: {}",
+                    given.escape_debug(),
+                    PLAN_SUBCOMMANDS
+                ),
+            )
+        }
     }
     let name = "wb plan add";
     let ways = "the text is given by exactly one of -F <file>, -m <text> and --from <adapter> <number>";
@@ -2950,7 +3700,10 @@ fn run_plan(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, inp
     let mut level: Option<String> = None;
     let mut hash_only = false;
     let wanted = |parser: &mut Parser, flag: &str| -> Result<String, String> {
-        parser.value().map(|value| word(value.as_bytes())).map_err(|_| format!("{} needs a value", flag))
+        parser
+            .value()
+            .map(|value| word(value.as_bytes()))
+            .map_err(|_| format!("{} needs a value", flag))
     };
     loop {
         let found = match next(parser) {
@@ -2975,8 +3728,12 @@ fn run_plan(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, inp
                 }
                 _ => Err("--from needs an adapter and a number: --from <adapter> <number>".to_string()),
             },
-            Word::Long(option) if option == "source" && source.is_none() => wanted(parser, "--source").map(|value| source = Some(value)),
-            Word::Long(option) if option == "level" && level.is_none() => wanted(parser, "--level").map(|value| level = Some(value)),
+            Word::Long(option) if option == "source" && source.is_none() => {
+                wanted(parser, "--source").map(|value| source = Some(value))
+            }
+            Word::Long(option) if option == "level" && level.is_none() => {
+                wanted(parser, "--level").map(|value| level = Some(value))
+            }
             Word::Long(option) if option == "hash-only" && !hash_only => {
                 hash_only = true;
                 Ok(())
@@ -2996,11 +3753,29 @@ fn run_plan(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, inp
         (0, false, 0) => plan::Text::Messages(messages),
         (0, true, 1) => {
             let (adapter, number) = froms.remove(0);
-            if adapter.is_empty() || !adapter.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-                return used(err, name, &format!("'{}' is not an adapter: an adapter is letters, digits, '-' and '_'", adapter.escape_debug()));
+            if adapter.is_empty()
+                || !adapter
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                return used(
+                    err,
+                    name,
+                    &format!(
+                        "'{}' is not an adapter: an adapter is letters, digits, '-' and '_'",
+                        adapter.escape_debug()
+                    ),
+                );
             }
             if number.is_empty() || number.len() > 20 || !number.chars().all(|c| c.is_ascii_digit()) {
-                return used(err, name, &format!("'{}' is not a number of the tracker: a number is digits", number.escape_debug()));
+                return used(
+                    err,
+                    name,
+                    &format!(
+                        "'{}' is not a number of the tracker: a number is digits",
+                        number.escape_debug()
+                    ),
+                );
             }
             if given.is_some() {
                 return used(err, name, "--from names the job <adapter>/<number>, and takes no name");
@@ -3027,12 +3802,22 @@ fn run_plan(parser: &mut Parser, folder: Option<&Path>, organisation: &Path, inp
             return 2;
         }
         Ok(None) => {
-            let _ = writeln!(err, "{}: this folder is not in a git repository. Watchbill is set up in one.", name);
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
             return 2;
         }
         Ok(Some(root)) => root,
     };
-    let add = plan::Add { name: given, text, source, level, hash_only };
+    let add = plan::Add {
+        name: given,
+        text,
+        source,
+        level,
+        hash_only,
+    };
     plan::add(&root, &base, organisation, &add, input, out, err)
 }
 
@@ -3081,7 +3866,13 @@ fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
         return used(err, "an issue is needed".to_string());
     };
     if !issue::is_name(&issue) {
-        return used(err, format!("'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'", issue));
+        return used(
+            err,
+            format!(
+                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                issue
+            ),
+        );
     }
     match init::repository_root(None) {
         Err(why) => {
@@ -3089,7 +3880,10 @@ fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
             2
         }
         Ok(None) => {
-            let _ = writeln!(err, "wb accept: this folder is not in a git repository. Watchbill is set up in one.");
+            let _ = writeln!(
+                err,
+                "wb accept: this folder is not in a git repository. Watchbill is set up in one."
+            );
             2
         }
         Ok(Some(root)) => {
@@ -3160,21 +3954,36 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
                 Ok(()) => last = Some(status::Form::Short),
                 Err(why) => return used(err, why),
             },
-            Word::Long(option) if option == "porcelain" && porcelain => return used(err, "'--porcelain' is given once".to_string()),
+            Word::Long(option) if option == "porcelain" && porcelain => {
+                return used(err, "'--porcelain' is given once".to_string())
+            }
             Word::Long(option) if option == "porcelain" => {
                 porcelain = true;
                 last = Some(status::Form::Porcelain);
             }
-            Word::Long(option) if option == "color" && color.is_some() => return used(err, "'--color' is given once".to_string()),
+            Word::Long(option) if option == "color" && color.is_some() => {
+                return used(err, "'--color' is given once".to_string())
+            }
             Word::Long(option) if option == "color" => {
                 // As git's `--color[=<when>]`: alone it is `always`.
-                let when = parser.optional_value().map(|value| word(value.as_bytes())).unwrap_or_else(|| "always".to_string());
+                let when = parser
+                    .optional_value()
+                    .map(|value| word(value.as_bytes()))
+                    .unwrap_or_else(|| "always".to_string());
                 if !["always", "never", "auto"].contains(&when.as_str()) {
-                    return used(err, format!("'--color={}' is not known: the value is always, never or auto", when.escape_debug()));
+                    return used(
+                        err,
+                        format!(
+                            "'--color={}' is not known: the value is always, never or auto",
+                            when.escape_debug()
+                        ),
+                    );
                 }
                 color = Some(when);
             }
-            Word::Long(option) if option == "session" && session.is_some() => return used(err, "'--session' is given once".to_string()),
+            Word::Long(option) if option == "session" && session.is_some() => {
+                return used(err, "'--session' is given once".to_string())
+            }
             Word::Long(option) if option == "session" => {
                 let Ok(value) = parser.value() else {
                     return used(err, "'--session' needs a hash".to_string());
@@ -3192,7 +4001,16 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
                 let given = word(value.as_bytes());
                 match status::stage_word_of(&given) {
                     Some(word) => stage = Some(word),
-                    None => return used(err, format!("'{}' is not a stage word of `wb status`: {}", given.escape_debug(), status::stage_words().join(", "))),
+                    None => {
+                        return used(
+                            err,
+                            format!(
+                                "'{}' is not a stage word of `wb status`: {}",
+                                given.escape_debug(),
+                                status::stage_words().join(", ")
+                            ),
+                        )
+                    }
                 }
             }
             found => {
@@ -3205,7 +4023,10 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
         return used(err, "'--session' takes no issue and no --stage".to_string());
     }
     if session.is_some() && (short.is_some() || porcelain || color.is_some()) {
-        return used(err, "'--session' takes no --short, no --porcelain and no --color".to_string());
+        return used(
+            err,
+            "'--session' takes no --short, no --porcelain and no --color".to_string(),
+        );
     }
     // Whether the lines are coloured (#284): as git, only on a terminal for `auto`, which is the default; never in the porcelain form.
     let form = last.unwrap_or(status::Form::Long);
@@ -3217,10 +4038,19 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
             std::io::stdout().is_terminal() && std::env::var_os("TERM").is_none_or(|term| term != "dumb")
         }
     };
-    let look = status::Look { form, color: colored && form != status::Form::Porcelain };
+    let look = status::Look {
+        form,
+        color: colored && form != status::Form::Porcelain,
+    };
     if let Some(issue) = &issue {
         if !issue::is_name(issue) {
-            return used(err, format!("'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'", issue.escape_debug()));
+            return used(
+                err,
+                format!(
+                    "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                    issue.escape_debug()
+                ),
+            );
         }
     }
     match init::repository_root(None) {
@@ -3229,7 +4059,10 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
             2
         }
         Ok(None) => {
-            let _ = writeln!(err, "wb status: this folder is not in a git repository. Watchbill is set up in one.");
+            let _ = writeln!(
+                err,
+                "wb status: this folder is not in a git repository. Watchbill is set up in one."
+            );
             2
         }
         Ok(Some(root)) => match &session {
@@ -3238,7 +4071,15 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
                 Ok(_guard) => session_status::run(&root, hash, sessions::state_folder().as_deref(), out, err),
                 Err(code) => code,
             },
-            None => status::status(&root, issue.as_deref(), stage, look, sessions::state_folder().as_deref(), out, err),
+            None => status::status(
+                &root,
+                issue.as_deref(),
+                stage,
+                look,
+                sessions::state_folder().as_deref(),
+                out,
+                err,
+            ),
         },
     }
 }
@@ -3262,10 +4103,30 @@ fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32
         }
         match found {
             Word::Value(value) if issue.is_none() => issue = Some(word(value.as_bytes())),
-            Word::Value(value) => return used(err, name, &format!("one issue is taken, and '{}' is a second", word(value.as_bytes()).escape_debug())),
-            Word::Long(option) if option == "oneline" && oneline => return used(err, name, "'--oneline' is given twice"),
+            Word::Value(value) => {
+                return used(
+                    err,
+                    name,
+                    &format!(
+                        "one issue is taken, and '{}' is a second",
+                        word(value.as_bytes()).escape_debug()
+                    ),
+                )
+            }
+            Word::Long(option) if option == "oneline" && oneline => {
+                return used(err, name, "'--oneline' is given twice")
+            }
             Word::Long(option) if option == "oneline" => match parser.optional_value() {
-                Some(value) => return used(err, name, &format!("'--oneline={}' is not known: it takes no value", word(value.as_bytes()).escape_debug())),
+                Some(value) => {
+                    return used(
+                        err,
+                        name,
+                        &format!(
+                            "'--oneline={}' is not known: it takes no value",
+                            word(value.as_bytes()).escape_debug()
+                        ),
+                    )
+                }
                 None => oneline = true,
             },
             found => {
@@ -3278,7 +4139,14 @@ fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32
         return used(err, name, "an issue is needed");
     };
     if !issue::is_name(&issue) {
-        return used(err, name, &format!("'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'", issue.escape_debug()));
+        return used(
+            err,
+            name,
+            &format!(
+                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                issue.escape_debug()
+            ),
+        );
     }
     match init::repository_root(None) {
         Err(why) => {
@@ -3286,7 +4154,11 @@ fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32
             2
         }
         Ok(None) => {
-            let _ = writeln!(err, "{}: this folder is not in a git repository. Watchbill is set up in one.", name);
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
             2
         }
         Ok(Some(root)) => match status::read_only_as(name, &root, err) {
@@ -3308,7 +4180,11 @@ fn root_for(name: &str, folder: Option<&Path>, err: &mut dyn Write) -> Result<St
             Err(2)
         }
         Ok(None) => {
-            let _ = writeln!(err, "{}: this folder is not in a git repository. Watchbill is set up in one.", name);
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
             Err(2)
         }
         Ok(Some(root)) => Ok(root),
@@ -3322,7 +4198,9 @@ fn run_view_kept(folder: Option<&Path>, verbose: bool, out: &mut dyn Write, err:
         Ok(root) => root,
         Err(code) => return code,
     };
-    let Some(state) = sessions::state_folder() else { return 0 };
+    let Some(state) = sessions::state_folder() else {
+        return 0;
+    };
     for entry in kept::entries(&root, &state).iter().filter(|entry| !entry.runs) {
         let _ = writeln!(out, "{}", entry.line());
         if verbose {
@@ -3376,7 +4254,9 @@ fn run_clean(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i
         Ok(root) => root,
         Err(code) => return code,
     };
-    let Some(state) = sessions::state_folder() else { return 0 };
+    let Some(state) = sessions::state_folder() else {
+        return 0;
+    };
     let entries = kept::entries(&root, &state);
     let say = if dry { "Would remove" } else { "Removing" };
     // What is to be removed, and the lines that say so first.
@@ -3384,16 +4264,38 @@ fn run_clean(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i
     let mut lines: Vec<String> = Vec::new();
     match &view {
         Some(given) => {
-            let found = entries.iter().find(|entry| entry.folder.as_os_str() == given.as_str() || entry.folder.file_name().is_some_and(|last| last == given.as_str()));
+            let found = entries.iter().find(|entry| {
+                entry.folder.as_os_str() == given.as_str()
+                    || entry.folder.file_name().is_some_and(|last| last == given.as_str())
+            });
             let Some(entry) = found else {
-                return refusal::limit(err, name, format_args!("'{}' is not a view kept on this machine for this repository; `wb view --kept` lists them.", issue::shown(given)));
+                return refusal::limit(
+                    err,
+                    name,
+                    format_args!(
+                        "'{}' is not a view kept on this machine for this repository; `wb view --kept` lists them.",
+                        issue::shown(given)
+                    ),
+                );
             };
             if let Some(why) = kept::not_removable_named(entry) {
-                return refusal::limit(err, name, format_args!("{} is not removed: {}.", issue::shown(&entry.folder.display().to_string()), issue::shown(&why)));
+                return refusal::limit(
+                    err,
+                    name,
+                    format_args!(
+                        "{} is not removed: {}.",
+                        issue::shown(&entry.folder.display().to_string()),
+                        issue::shown(&why)
+                    ),
+                );
             }
             let left = entry.left();
             let folder = issue::shown(&entry.folder.display().to_string());
-            lines.push(if left.is_empty() { format!("{} {}", say, folder) } else { format!("{} {}: {}", say, folder, left) });
+            lines.push(if left.is_empty() {
+                format!("{} {}", say, folder)
+            } else {
+                format!("{} {}: {}", say, folder, left)
+            });
             lines.extend(entry.lost());
             chosen.push(entry);
         }
@@ -3401,7 +4303,14 @@ fn run_clean(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i
             for entry in entries.iter().filter(|entry| !entry.runs) {
                 let folder = issue::shown(&entry.folder.display().to_string());
                 if kept::removable(entry) {
-                    lines.push(if entry.merged { format!("{} {}: its job is done, and what it holds is in the default branch", say, folder) } else { format!("{} {}", say, folder) });
+                    lines.push(if entry.merged {
+                        format!(
+                            "{} {}: its job is done, and what it holds is in the default branch",
+                            say, folder
+                        )
+                    } else {
+                        format!("{} {}", say, folder)
+                    });
                     chosen.push(entry);
                 } else if !refusal::quiet() {
                     // A view that is kept is said as it was, unless `-q` was given (#285): it only informs.
@@ -3420,7 +4329,15 @@ fn run_clean(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i
     let mut code = 0;
     for entry in chosen {
         if let Err(error) = view::remove(&entry.folder) {
-            code = refusal::limit(err, name, format_args!("{} could not be removed: {}.", issue::shown(&entry.folder.display().to_string()), error));
+            code = refusal::limit(
+                err,
+                name,
+                format_args!(
+                    "{} could not be removed: {}.",
+                    issue::shown(&entry.folder.display().to_string()),
+                    error
+                ),
+            );
         }
     }
     code
@@ -3429,16 +4346,34 @@ fn run_clean(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i
 /// `wb view`, with the words after `view`, in the repository of `folder`, with the organisation's file at
 /// `organisation`: `run` gives the folder it runs in and the path fixed in `wb`; this is so that a test can give
 /// its own, as `prompt` does.
-pub fn view_command(args: &[OsString], folder: &Path, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn view_command(
+    args: &[OsString],
+    folder: &Path,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     refusal::begin();
-    let code = run_view(&mut Parser::from_args(args.iter().cloned()), Some(folder), organisation, out, err);
+    let code = run_view(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        organisation,
+        out,
+        err,
+    );
     refusal::ended(code, err)
 }
 
 /// `wb view <issue> <role> [--in | --out]` and `wb view <issue> <path>` (#173): what a session of a role will see,
 /// and for one path whether it is in the view of each role, and why. It only reads: it makes no view, runs no
 /// pattern, writes nothing and asks nothing of the network.
-fn run_view(parser: &mut Parser, folder: Option<&Path>, _organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_view(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    _organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let name = "wb view";
     let mut words: Vec<String> = Vec::new();
     let (mut inside, mut outside, mut kept, mut verbose) = (false, false, false, false);
@@ -3503,11 +4438,27 @@ fn run_view(parser: &mut Parser, folder: Option<&Path>, _organisation: &Path, ou
     let (issue, second, folder_given) = match words.as_slice() {
         [issue, second] => (issue, second, None),
         [issue, second, folder] if inside || outside => (issue, second, Some(folder.as_str())),
-        [_, _, third] => return used(err, name, &format!("'{}' is not known: a folder goes with '--in' or '--out'", third.escape_debug())),
+        [_, _, third] => {
+            return used(
+                err,
+                name,
+                &format!(
+                    "'{}' is not known: a folder goes with '--in' or '--out'",
+                    third.escape_debug()
+                ),
+            )
+        }
         _ => return used(err, name, "an issue and a role or a path are needed"),
     };
     if !issue::is_name(issue) {
-        return used(err, name, &format!("'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'", issue.escape_debug()));
+        return used(
+            err,
+            name,
+            &format!(
+                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                issue.escape_debug()
+            ),
+        );
     }
     let role = STARTED.contains(&second.as_str()).then_some(second.as_str());
     if role.is_none() {
@@ -3547,7 +4498,11 @@ fn run_view(parser: &mut Parser, folder: Option<&Path>, _organisation: &Path, ou
             return 2;
         }
         Ok(None) => {
-            let _ = writeln!(err, "{}: this folder is not in a git repository. Watchbill is set up in one.", name);
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
             return 2;
         }
         Ok(Some(root)) => root,
@@ -3592,12 +4547,20 @@ fn run_view(parser: &mut Parser, folder: Option<&Path>, _organisation: &Path, ou
             );
             return refused(err, &why);
         }
-        Err(why) => return refused(err, &why.replace(not_started, "wb start refuses it, so no session of it runs.")),
+        Err(why) => {
+            return refused(
+                err,
+                &why.replace(not_started, "wb start refuses it, so no session of it runs."),
+            )
+        }
     };
     // A planner round after the acceptance is not read here: `wb view` runs no pattern (WB-VIEW-31); `wb start` and
     // `wb prompt` hold it (#290).
     if let Err(why) = issue::committed(Path::new(&root), issue) {
-        return refused(err, &why.replace(not_started, "wb start refuses it, so no session of it runs."));
+        return refused(
+            err,
+            &why.replace(not_started, "wb start refuses it, so no session of it runs."),
+        );
     }
     let Some(role) = role else {
         // `wb view <issue> <path>`: for each role with a view, in or out, and why.
@@ -3615,7 +4578,10 @@ fn run_view(parser: &mut Parser, folder: Option<&Path>, _organisation: &Path, ou
             match view::judge(&root, &file, role, &facts, &build_files) {
                 Ok(view::Verdict::In { list, line, entry }) => {
                     any = true;
-                    text.push_str(&format!("{}: in: {}, line {} of {}: {}\n", role, list, line, file.path, entry));
+                    text.push_str(&format!(
+                        "{}: in: {}, line {} of {}: {}\n",
+                        role, list, line, file.path, entry
+                    ));
                 }
                 Ok(view::Verdict::Out(why)) => text.push_str(&format!("{}: out: {}\n", role, why)),
                 Err(why) => return refused(err, &why),
@@ -3639,11 +4605,22 @@ fn run_view(parser: &mut Parser, folder: Option<&Path>, _organisation: &Path, ou
             let _ = out.write_all(text.as_bytes());
             0
         }
-        Ok(view::Folder::Missing) => refused(err, &format!("'{}' is not in HEAD, so it is not a folder to look into.", issue::shown(&at))),
+        Ok(view::Folder::Missing) => refused(
+            err,
+            &format!(
+                "'{}' is not in HEAD, so it is not a folder to look into.",
+                issue::shown(&at)
+            ),
+        ),
         Ok(view::Folder::File) => used(
             err,
             name,
-            &format!("'{}' is a file, not a folder. Use `wb view {} {}` to see whether it is in a view.", issue::shown(&at), issue, issue::shown(&at)),
+            &format!(
+                "'{}' is a file, not a folder. Use `wb view {} {}` to see whether it is in a view.",
+                issue::shown(&at),
+                issue,
+                issue::shown(&at)
+            ),
         ),
         Err(why) => refused(err, &why),
     }
@@ -3738,10 +4715,16 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
         (None, []) => return used(err, "an issue is needed, or --change and a change".to_string()),
     };
     if show && suggested {
-        return used(err, "--show reads the questions and answers none, so it takes no --suggested".to_string());
+        return used(
+            err,
+            "--show reads the questions and answers none, so it takes no --suggested".to_string(),
+        );
     }
     if show && !rest.is_empty() {
-        return used(err, "--show reads the questions and answers none, so it takes no question and answer".to_string());
+        return used(
+            err,
+            "--show reads the questions and answers none, so it takes no question and answer".to_string(),
+        );
     }
     if rest.len() % 2 == 1 {
         let why = match rest.len() {
@@ -3755,7 +4738,10 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
         if pair[1].chars().any(char::is_control) {
             return used(err, "an answer is one line, with no control character".to_string());
         }
-        if pairs.iter().any(|(known, _)| answer::whole_name(&on_value, known) == answer::whole_name(&on_value, &pair[0])) {
+        if pairs
+            .iter()
+            .any(|(known, _)| answer::whole_name(&on_value, known) == answer::whole_name(&on_value, &pair[0]))
+        {
             return used(err, format!("the question '{}' is named twice", pair[0].escape_debug()));
         }
         pairs.push((pair[0].clone(), pair[1].clone()));
@@ -3767,7 +4753,13 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
         (false, _, false) => answer::Asked::Pairs(pairs),
     };
     if change.is_none() && !issue::is_name(&on_value) {
-        return used(err, format!("'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'", on_value.escape_debug()));
+        return used(
+            err,
+            format!(
+                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                on_value.escape_debug()
+            ),
+        );
     }
     if change.is_some() && !prompt::is_plain_name(&on_value) {
         return used(err, format!("'{}' is not a change: a change is letters, digits, '.', '_' and '-', and does not start with '.' or '-'", on_value.escape_debug()));
@@ -3782,12 +4774,18 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
             2
         }
         Ok(None) => {
-            let _ = writeln!(err, "wb answer: this folder is not in a git repository. Watchbill is set up in one.");
+            let _ = writeln!(
+                err,
+                "wb answer: this folder is not in a git repository. Watchbill is set up in one."
+            );
             2
         }
         Ok(Some(root)) => {
             if bounded::is_absent(&Path::new(&root).join(init::CONFIG_FOLDER).join(init::CONFIG_FILE)) {
-                let _ = writeln!(err, "wb answer: .watchbill/watchbill.yml is not there. Watchbill is not set up in this repository.");
+                let _ = writeln!(
+                    err,
+                    "wb answer: .watchbill/watchbill.yml is not there. Watchbill is not set up in this repository."
+                );
                 return 2;
             }
             answer::answer(&root, on, &asked, input, out, err)
@@ -3829,7 +4827,15 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
                 let given = word(value.as_bytes());
                 match given.parse::<u64>() {
                     Ok(n) if n >= 1 && given.chars().all(|c| c.is_ascii_digit()) => round = Some(n),
-                    _ => return used(err, format!("the value of '--round' is a whole number from 1, not '{}'", given.escape_debug())),
+                    _ => {
+                        return used(
+                            err,
+                            format!(
+                                "the value of '--round' is a whole number from 1, not '{}'",
+                                given.escape_debug()
+                            ),
+                        )
+                    }
                 }
             }
             found => {
@@ -3842,14 +4848,32 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
         (Some(_), [role]) => (None, role.clone()),
         (Some(_), _) => return used(err, "a change is reverted with a role and no issue".to_string()),
         (None, [issue, role]) => (Some(issue.clone()), role.clone()),
-        (None, _) => return used(err, "an issue and a role are needed, or --change and a role".to_string()),
+        (None, _) => {
+            return used(
+                err,
+                "an issue and a role are needed, or --change and a role".to_string(),
+            )
+        }
     };
     if !STARTED.contains(&role.as_str()) {
-        return used(err, format!("'{}' is not a role of the revision: {}", role.escape_debug(), STARTED.join(", ")));
+        return used(
+            err,
+            format!(
+                "'{}' is not a role of the revision: {}",
+                role.escape_debug(),
+                STARTED.join(", ")
+            ),
+        );
     }
     if let Some(issue) = &issue {
         if !issue::is_name(issue) {
-            return used(err, format!("'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'", issue.escape_debug()));
+            return used(
+                err,
+                format!(
+                    "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                    issue.escape_debug()
+                ),
+            );
         }
     }
     if let Some(change) = &change {
@@ -3860,7 +4884,12 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
     let on = match (&issue, &change) {
         (Some(issue), _) => revert::On::Issue(issue),
         (None, Some(change)) => revert::On::Change(change),
-        (None, None) => return used(err, "an issue and a role are needed, or --change and a role".to_string()),
+        (None, None) => {
+            return used(
+                err,
+                "an issue and a role are needed, or --change and a role".to_string(),
+            )
+        }
     };
     match init::repository_root(None) {
         Err(why) => {
@@ -3868,12 +4897,18 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
             2
         }
         Ok(None) => {
-            let _ = writeln!(err, "wb revert: this folder is not in a git repository. Watchbill is set up in one.");
+            let _ = writeln!(
+                err,
+                "wb revert: this folder is not in a git repository. Watchbill is set up in one."
+            );
             2
         }
         Ok(Some(root)) => {
             if bounded::is_absent(&Path::new(&root).join(init::CONFIG_FOLDER).join(init::CONFIG_FILE)) {
-                let _ = writeln!(err, "wb revert: .watchbill/watchbill.yml is not there. Watchbill is not set up in this repository.");
+                let _ = writeln!(
+                    err,
+                    "wb revert: .watchbill/watchbill.yml is not there. Watchbill is not set up in this repository."
+                );
                 return 2;
             }
             revert::revert(&root, on, &role, round, err)
@@ -3884,13 +4919,17 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
 /// Whether a stamp can hold a value as one plain line: it holds no control character, no line or
 /// paragraph separator, and no white space at its start or end.
 fn one_line(value: &str) -> bool {
-    let broken = value.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}');
+    let broken = value
+        .chars()
+        .any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}');
     !broken && value.trim() == value
 }
 
 /// The name of the first value that a stamp cannot hold as one plain line, or `None`.
 fn stamp_fault_in(values: &[(&'static str, String)]) -> Option<&'static str> {
-    values.iter().find_map(|(name, value)| (prompt::STAMPED.contains(name) && !one_line(value)).then_some(*name))
+    values
+        .iter()
+        .find_map(|(name, value)| (prompt::STAMPED.contains(name) && !one_line(value)).then_some(*name))
 }
 
 /// One field of a stamp stays one line, and one that a comment may trim. The fault is said by name.
@@ -3928,11 +4967,15 @@ fn run_revision(parser: &mut Parser, base: &Path, out: &mut dyn Write, err: &mut
         return 2;
     }
     match manifest::manifest(base) {
-        Err(why) => {
-            crate::refusal::limit(err, "wb revision", format_args!("{}", why))
-        }
+        Err(why) => crate::refusal::limit(err, "wb revision", format_args!("{}", why)),
         Ok(text) => {
-            let _ = write!(out, "watchbill {}\nrevision {}\n\n{}", VERSION, manifest::hash_of(&text), text);
+            let _ = write!(
+                out,
+                "watchbill {}\nrevision {}\n\n{}",
+                VERSION,
+                manifest::hash_of(&text),
+                text
+            );
             0
         }
     }

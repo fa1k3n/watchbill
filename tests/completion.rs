@@ -20,7 +20,11 @@ fn completion() -> String {
 fn words_of(text: &str, name: &str) -> BTreeSet<String> {
     let start = format!("{}=\"", name);
     match text.lines().find(|line| line.starts_with(&start)) {
-        Some(line) => line[start.len()..].trim_end_matches('"').split_whitespace().map(String::from).collect(),
+        Some(line) => line[start.len()..]
+            .trim_end_matches('"')
+            .split_whitespace()
+            .map(String::from)
+            .collect(),
         None => BTreeSet::new(),
     }
 }
@@ -68,7 +72,12 @@ fn test_WB_CMD_16_each_built_command_is_in_the_completion_and_no_other_command()
 #[test]
 fn test_WB_CMD_16_the_completion_is_for_wb_and_watchbill() {
     let text = completion();
-    assert!(text.lines().any(|line| line.starts_with("complete ") && line.ends_with(" wb watchbill")), "{}", text);
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("complete ") && line.ends_with(" wb watchbill")),
+        "{}",
+        text
+    );
 }
 
 #[test]
@@ -108,7 +117,10 @@ fn test_WB_CMD_18_each_role_of_the_revision_is_in_the_completion_and_no_other() 
 #[test]
 fn test_WB_CMD_18_the_issues_are_the_files_of_the_checkout_under_watchbill_issues() {
     let text = completion();
-    assert!(text.contains(".watchbill/issues/"), "the completion does not look in .watchbill/issues/");
+    assert!(
+        text.contains(".watchbill/issues/"),
+        "the completion does not look in .watchbill/issues/"
+    );
     assert!(text.contains("git rev-parse --show-toplevel"));
 }
 
@@ -117,11 +129,15 @@ fn test_WB_PKG_22_the_spec_installs_the_completion_and_a_link_for_watchbill() {
     let spec = fs::read_to_string(root().join("packaging/watchbill.spec")).unwrap();
     let folder = "/usr/share/bash-completion/completions";
     assert!(
-        spec.lines().any(|line| line.starts_with("install ") && line.contains("packaging/wb.bash") && line.contains(&format!("{}/wb", folder))),
+        spec.lines().any(|line| line.starts_with("install ")
+            && line.contains("packaging/wb.bash")
+            && line.contains(&format!("{}/wb", folder))),
         "the spec does not install packaging/wb.bash as {}/wb",
         folder
     );
-    assert!(spec.lines().any(|line| line.starts_with("ln -s wb ") && line.ends_with(&format!("{}/watchbill", folder))));
+    assert!(spec
+        .lines()
+        .any(|line| line.starts_with("ln -s wb ") && line.ends_with(&format!("{}/watchbill", folder))));
     for line in [
         "%dir /usr/share/bash-completion".to_string(),
         format!("%dir {}", folder),
@@ -130,7 +146,10 @@ fn test_WB_PKG_22_the_spec_installs_the_completion_and_a_link_for_watchbill() {
     ] {
         assert!(spec.lines().any(|found| found == line), "%files lacks {}", line);
     }
-    assert!(!spec.contains("Requires:       bash-completion"), "the package must not require bash-completion");
+    assert!(
+        !spec.contains("Requires:       bash-completion"),
+        "the package must not require bash-completion"
+    );
 }
 
 /// The word list of each `compgen -W` of the completion: the text of its quoted argument.
@@ -140,7 +159,9 @@ fn word_lists(text: &str) -> Vec<String> {
         let mut rest = line;
         while let Some(at) = rest.find("compgen -W ") {
             rest = &rest[at + "compgen -W ".len()..];
-            let body = rest.strip_prefix('"').expect("a word list of compgen -W is not in double quotes");
+            let body = rest
+                .strip_prefix('"')
+                .expect("a word list of compgen -W is not in double quotes");
             let end = body.find("\" --").expect("a word list of compgen -W has no end");
             found.push(body[..end].to_string());
             rest = &body[end..];
@@ -162,9 +183,18 @@ fn test_WB_CMD_20_no_word_list_of_compgen_is_made_by_a_command_or_holds_a_name_f
         for variable in fixed {
             left = left.replace(variable, "");
         }
-        assert!(!left.contains('$') && !left.contains('`') && !left.contains('\\') && !left.contains('('), "compgen -W \"{}\"", list);
+        assert!(
+            !left.contains('$') && !left.contains('`') && !left.contains('\\') && !left.contains('('),
+            "compgen -W \"{}\"",
+            list
+        );
     }
-    assert!(!text.lines().any(|line| !line.trim_start().starts_with('#') && line.contains("eval ")), "the file uses eval");
+    assert!(
+        !text
+            .lines()
+            .any(|line| !line.trim_start().starts_with('#') && line.contains("eval ")),
+        "the file uses eval"
+    );
 }
 
 #[test]
@@ -174,7 +204,10 @@ fn test_WB_CMD_21_the_stage_words_of_the_completion_are_the_stage_words_of_wb_st
     assert_eq!(headings.len(), 7);
     // `_wb_stages=(planned accepted ... "not read")`: words in double quotes, or bare.
     let text = completion();
-    let line = text.lines().find(|line| line.starts_with("_wb_stages=(")).expect("no _wb_stages");
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("_wb_stages=("))
+        .expect("no _wb_stages");
     let inside = line.strip_prefix("_wb_stages=(").unwrap().strip_suffix(')').unwrap();
     let mut found = BTreeSet::new();
     for (i, part) in inside.split('"').enumerate() {

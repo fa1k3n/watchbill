@@ -93,7 +93,9 @@ impl Question {
 
     /// Its role, or `planner` for a name with no role.
     pub fn role(&self) -> String {
-        self.prefix.split_once('.').map_or("planner".to_string(), |(_, role)| role.to_string())
+        self.prefix
+            .split_once('.')
+            .map_or("planner".to_string(), |(_, role)| role.to_string())
     }
 }
 
@@ -110,14 +112,20 @@ fn role_of_choice(text: &str) -> Option<String> {
 /// The number of a word `q<n>`, written with a comma or a full stop after it or without.
 fn number_of(word: &str) -> Option<u64> {
     let digits = word.trim_end_matches([',', '.', ';']).strip_prefix('q')?;
-    (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then(|| digits.parse().ok()).flatten()
+    (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+        .then(|| digits.parse().ok())
+        .flatten()
 }
 
 /// Whether a word is the issue, or the issue and a role, `<issue>.<role>`.
 fn is_prefix(issue: &str, word: &str) -> bool {
     match word.strip_prefix(issue) {
         Some("") => true,
-        Some(rest) => rest.strip_prefix('.').is_some_and(|role| !role.is_empty() && role.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') && number_of(role).is_none()),
+        Some(rest) => rest.strip_prefix('.').is_some_and(|role| {
+            !role.is_empty()
+                && role.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                && number_of(role).is_none()
+        }),
         None => false,
     }
 }
@@ -131,10 +139,15 @@ fn split_name(issue: &str, name: &str) -> Option<(String, u64)> {
 
 /// The names a first line `[questions] …` or `[answers] …` gives, after `start`: the prefix and each `q<n>`.
 fn names_after(issue: &str, start: &str, line: &str) -> Vec<String> {
-    let Some(rest) = line.strip_prefix(start) else { return Vec::new() };
+    let Some(rest) = line.strip_prefix(start) else {
+        return Vec::new();
+    };
     let mut words = rest.split_whitespace();
     match words.next() {
-        Some(prefix) if is_prefix(issue, prefix) => words.filter_map(|word| number_of(word.split('>').next().unwrap_or_default())).map(|n| format!("{}.q{}", prefix, n)).collect(),
+        Some(prefix) if is_prefix(issue, prefix) => words
+            .filter_map(|word| number_of(word.split('>').next().unwrap_or_default()))
+            .map(|n| format!("{}.q{}", prefix, n))
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -142,12 +155,16 @@ fn names_after(issue: &str, start: &str, line: &str) -> Vec<String> {
 /// The question and the role that each word `q<n>>role` of a first line `[answers] …` gives: no role for a word
 /// of 0.10.0, `q<n>` alone.
 fn roles_after(issue: &str, line: &str) -> Vec<(String, Option<String>)> {
-    let Some(rest) = line.strip_prefix("[answers] ") else { return Vec::new() };
+    let Some(rest) = line.strip_prefix("[answers] ") else {
+        return Vec::new();
+    };
     let mut words = rest.split_whitespace();
     match words.next() {
         Some(prefix) if is_prefix(issue, prefix) => words
             .filter_map(|word| {
-                let (name, role) = word.split_once('>').map_or((word, None), |(name, role)| (name, Some(role)));
+                let (name, role) = word
+                    .split_once('>')
+                    .map_or((word, None), |(name, role)| (name, Some(role)));
                 let role = role.filter(|role| ROLES.contains(role));
                 number_of(name).map(|n| (format!("{}.q{}", prefix, n), role.map(str::to_string)))
             })
@@ -160,12 +177,17 @@ fn roles_after(issue: &str, line: &str) -> Vec<(String, Option<String>)> {
 /// `[answers] …` that has one, from the lines that still count. A `[stamp] <role>` after it clears it (the role has
 /// acted since); `person` has no stamp.
 pub fn waits_for(issue: &str, lines: &[String]) -> Option<(String, String)> {
-    let (at, role, name) = lines
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(at, line)| roles_after(issue, line).into_iter().rev().find_map(|(name, role)| role.map(|role| (at, role, name))))?;
-    let stamped = lines[at + 1..].iter().any(|line| line.strip_prefix("[stamp] ").and_then(|rest| rest.split_whitespace().next()) == Some(role.as_str()));
+    let (at, role, name) = lines.iter().enumerate().rev().find_map(|(at, line)| {
+        roles_after(issue, line)
+            .into_iter()
+            .rev()
+            .find_map(|(name, role)| role.map(|role| (at, role, name)))
+    })?;
+    let stamped = lines[at + 1..].iter().any(|line| {
+        line.strip_prefix("[stamp] ")
+            .and_then(|rest| rest.split_whitespace().next())
+            == Some(role.as_str())
+    });
     (!stamped).then_some((role, name))
 }
 
@@ -177,7 +199,12 @@ pub fn waiting(issue: &str, lines: &[String]) -> Vec<(String, String)> {
     for (at, line) in lines.iter().enumerate() {
         for (name, role) in roles_after(issue, line) {
             let Some(role) = role else { continue };
-            let stamped = lines[at + 1..].iter().any(|later| later.strip_prefix("[stamp] ").and_then(|rest| rest.split_whitespace().next()) == Some(role.as_str()));
+            let stamped = lines[at + 1..].iter().any(|later| {
+                later
+                    .strip_prefix("[stamp] ")
+                    .and_then(|rest| rest.split_whitespace().next())
+                    == Some(role.as_str())
+            });
             if !stamped {
                 found.push((role, name));
             }
@@ -194,7 +221,12 @@ pub fn asked_names(issue: &str, lines: &[String]) -> Vec<String> {
         let found = if line.starts_with("[questions] ") {
             names_after(issue, "[questions] ", line)
         } else if let Some(rest) = line.strip_prefix("[question] ") {
-            rest.split_whitespace().next().filter(|name| split_name(issue, name).is_some()).map(str::to_string).into_iter().collect()
+            rest.split_whitespace()
+                .next()
+                .filter(|name| split_name(issue, name).is_some())
+                .map(str::to_string)
+                .into_iter()
+                .collect()
         } else {
             Vec::new()
         };
@@ -231,18 +263,30 @@ pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
             }
         } else if line.starts_with("[answers] ") {
             for name in names_after(issue, "[answers] ", line) {
-                asked.iter_mut().filter(|(known, _)| *known == name).for_each(|(_, open)| *open = false);
+                asked
+                    .iter_mut()
+                    .filter(|(known, _)| *known == name)
+                    .for_each(|(_, open)| *open = false);
             }
         } else if let Some(rest) = line.strip_prefix("[answer] ") {
             let mut words = rest.split_whitespace();
             match (words.next(), words.next(), words.next()) {
-                (Some(name), Some("suggested"), None) if name == issue => asked.iter_mut().for_each(|(_, open)| *open = false),
-                (Some(name), _, _) => asked.iter_mut().filter(|(known, _)| known == name).for_each(|(_, open)| *open = false),
+                (Some(name), Some("suggested"), None) if name == issue => {
+                    asked.iter_mut().for_each(|(_, open)| *open = false)
+                }
+                (Some(name), _, _) => asked
+                    .iter_mut()
+                    .filter(|(known, _)| known == name)
+                    .for_each(|(_, open)| *open = false),
                 _ => {}
             }
         }
     }
-    asked.into_iter().filter(|(_, open)| *open).map(|(name, _)| name).collect()
+    asked
+        .into_iter()
+        .filter(|(_, open)| *open)
+        .map(|(name, _)| name)
+        .collect()
 }
 
 /// The comments that `issue_comment_bodies` printed: each body followed by a NUL byte. One line break straight
@@ -252,7 +296,13 @@ pub fn split_bodies(printed: &[u8]) -> Vec<String> {
     let parts: Vec<&[u8]> = printed.split(|byte| *byte == 0).collect();
     let last = parts.len() - 1;
     for (at, part) in parts.into_iter().enumerate() {
-        let part = if at > 0 { part.strip_prefix(b"\r\n").or_else(|| part.strip_prefix(b"\n")).unwrap_or(part) } else { part };
+        let part = if at > 0 {
+            part.strip_prefix(b"\r\n")
+                .or_else(|| part.strip_prefix(b"\n"))
+                .unwrap_or(part)
+        } else {
+            part
+        };
         // What follows the last NUL is a body only when the pattern printed no NUL after it.
         if at == last && part.is_empty() {
             continue;
@@ -264,7 +314,11 @@ pub fn split_bodies(printed: &[u8]) -> Vec<String> {
 
 /// The first line of a body, as `issue_comments` prints it.
 fn first_line(body: &str) -> String {
-    body.split('\n').next().unwrap_or_default().trim_end_matches('\r').to_string()
+    body.split('\n')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches('\r')
+        .to_string()
 }
 
 /// The lines of a question as they are shown: the folding of the tracker left out, no blank line at the start or
@@ -274,13 +328,18 @@ fn shown_lines(lines: &[&str]) -> Vec<String> {
     for line in lines {
         let line = line.trim_end_matches('\r').trim_end();
         let bare = line.trim();
-        if bare == "<details>" || bare == "</details>" || (bare.starts_with("<summary") && bare.ends_with("</summary>")) {
+        if bare == "<details>" || bare == "</details>" || (bare.starts_with("<summary") && bare.ends_with("</summary>"))
+        {
             continue;
         }
         if bare.is_empty() && kept.last().map_or(true, |last| last.is_empty()) {
             continue;
         }
-        kept.push(if bare.is_empty() { String::new() } else { line.to_string() });
+        kept.push(if bare.is_empty() {
+            String::new()
+        } else {
+            line.to_string()
+        });
     }
     while kept.last().is_some_and(|last| last.is_empty()) {
         kept.pop();
@@ -328,10 +387,25 @@ fn read_parts(prefix: &str, number: u64, short: String, lines: Vec<String>) -> Q
             let n: u64 = digits.parse().ok()?;
             return choices.contains(&n).then_some(Suggestion::Choice(n));
         }
-        let words = text.rsplit_once(", because").map_or(text.as_str(), |(words, _)| words).trim().trim_end_matches('.').trim();
+        let words = text
+            .rsplit_once(", because")
+            .map_or(text.as_str(), |(words, _)| words)
+            .trim()
+            .trim_end_matches('.')
+            .trim();
         (!words.is_empty()).then(|| Suggestion::Words(words.to_string()))
     });
-    Question { prefix: prefix.to_string(), number, short, lines, choices, suggested, changes_file, roles, comment_roled: false }
+    Question {
+        prefix: prefix.to_string(),
+        number,
+        short,
+        lines,
+        choices,
+        suggested,
+        changes_file,
+        roles,
+        comment_roled: false,
+    }
 }
 
 /// The questions of one comment, in the order its first line names them. A comment of another form, or of
@@ -341,7 +415,9 @@ fn questions_of(issue: &str, body: &str) -> Vec<Question> {
     let lines: Vec<&str> = body.split('\n').skip(1).collect();
     if let Some(rest) = first.strip_prefix("[question] ") {
         let name = rest.split_whitespace().next().unwrap_or_default();
-        let Some((prefix, number)) = split_name(issue, name) else { return Vec::new() };
+        let Some((prefix, number)) = split_name(issue, name) else {
+            return Vec::new();
+        };
         let shown = shown_lines(&lines);
         return vec![read_parts(&prefix, number, String::new(), shown)];
     }
@@ -349,12 +425,22 @@ fn questions_of(issue: &str, body: &str) -> Vec<Question> {
         return Vec::new();
     }
     let names = names_after(issue, "[questions] ", &first);
-    let Some(prefix) = first["[questions] ".len()..].split_whitespace().next().map(str::to_string) else { return Vec::new() };
-    let numbers: Vec<u64> = names.iter().filter_map(|name| split_name(issue, name).map(|(_, n)| n)).collect();
+    let Some(prefix) = first["[questions] ".len()..]
+        .split_whitespace()
+        .next()
+        .map(str::to_string)
+    else {
+        return Vec::new();
+    };
+    let numbers: Vec<u64> = names
+        .iter()
+        .filter_map(|name| split_name(issue, name).map(|(_, n)| n))
+        .collect();
     // Each question's lines: from its line `q<n>: …` up to the line of the next question named.
     let starts = |line: &str| -> Option<(u64, String)> {
         let (head, rest) = line.split_once(':')?;
-        let n = number_of(head).filter(|n| numbers.contains(n) && head.trim() == head && !head.ends_with([',', '.', ';']))?;
+        let n = number_of(head)
+            .filter(|n| numbers.contains(n) && head.trim() == head && !head.ends_with([',', '.', ';']))?;
         Some((n, rest.trim().to_string()))
     };
     let mut found: Vec<(u64, String, Vec<&str>)> = Vec::new();
@@ -385,8 +471,11 @@ fn questions_of(issue: &str, body: &str) -> Vec<Question> {
 pub fn open_questions(issue: &str, bodies: &[String]) -> Vec<Question> {
     let firsts: Vec<String> = bodies.iter().map(|body| first_line(body)).collect();
     let gone = starter::taken_back(&firsts.join("\n"));
-    let kept: Vec<usize> = (0..bodies.len()).filter(|at| !gone.get(*at).copied().unwrap_or(false)).collect();
-    let counted: Vec<String> = starter::counted(&kept.iter().map(|at| firsts[*at].clone()).collect::<Vec<_>>().join("\n"));
+    let kept: Vec<usize> = (0..bodies.len())
+        .filter(|at| !gone.get(*at).copied().unwrap_or(false))
+        .collect();
+    let counted: Vec<String> =
+        starter::counted(&kept.iter().map(|at| firsts[*at].clone()).collect::<Vec<_>>().join("\n"));
     let open = open_names(issue, &counted);
     let mut found: Vec<Question> = Vec::new();
     for at in kept {
@@ -405,7 +494,13 @@ pub fn open_questions(issue: &str, bodies: &[String]) -> Vec<Question> {
 fn take(question: &Question, typed: &str) -> Result<(String, Option<String>), String> {
     let typed = typed.trim();
     let line = |answer: &str| format!("q{}: {}", question.number, answer);
-    let role_of = |n: u64| question.roles.iter().find(|(choice, _)| *choice == n).map(|(_, role)| role.clone());
+    let role_of = |n: u64| {
+        question
+            .roles
+            .iter()
+            .find(|(choice, _)| *choice == n)
+            .map(|(_, role)| role.clone())
+    };
     if typed.is_empty() {
         return match &question.suggested {
             Some(Suggestion::Choice(n)) => Ok((line(&n.to_string()), role_of(*n))),
@@ -419,8 +514,17 @@ fn take(question: &Question, typed: &str) -> Result<(String, Option<String>), St
             return Ok((line(typed), role_of(n)));
         }
         let choices: Vec<String> = question.choices.iter().map(u64::to_string).collect();
-        let which = if choices.is_empty() { "it has none".to_string() } else { choices.join(", ") };
-        return Err(format!("{} is not one of the choices of {} ({}).", typed, question.name(), which));
+        let which = if choices.is_empty() {
+            "it has none".to_string()
+        } else {
+            choices.join(", ")
+        };
+        return Err(format!(
+            "{} is not one of the choices of {} ({}).",
+            typed,
+            question.name(),
+            which
+        ));
     }
     if typed.chars().any(char::is_control) {
         return Err("An answer is one line, with no control character.".to_string());
@@ -438,7 +542,12 @@ fn ask_line(input: &mut dyn BufRead, out: &mut dyn Write, prompt: &str) -> Optio
             let _ = writeln!(out);
             None
         }
-        Ok(_) => Some(String::from_utf8_lossy(&typed).trim_end_matches('\n').trim_end_matches('\r').to_string()),
+        Ok(_) => Some(
+            String::from_utf8_lossy(&typed)
+                .trim_end_matches('\n')
+                .trim_end_matches('\r')
+                .to_string(),
+        ),
     }
 }
 
@@ -456,7 +565,13 @@ fn changes_file(question: &Question, role: &Option<String>) -> bool {
 fn show(question: &Question, at: usize, of: usize) -> String {
     let mut text = match question.short.is_empty() {
         true => format!("\n{} ({} of {})\n", question.name(), at, of),
-        false => format!("\n{} ({} of {}): {}\n", question.name(), at, of, issue::shown(&question.short)),
+        false => format!(
+            "\n{} ({} of {}): {}\n",
+            question.name(),
+            at,
+            of,
+            issue::shown(&question.short)
+        ),
     };
     if !question.lines.is_empty() {
         text.push('\n');
@@ -470,12 +585,22 @@ fn show(question: &Question, at: usize, of: usize) -> String {
     }
     let choices: Vec<String> = question.choices.iter().map(u64::to_string).collect();
     let how = match (&question.suggested, choices.is_empty()) {
-        (Some(Suggestion::Choice(n)), _) => format!("Enter takes the suggestion, {}. A number takes that choice ({}). Other text is the answer in words.", n, choices.join(", ")),
-        (Some(Suggestion::Words(words)), true) => format!("Enter takes the suggestion, \"{}\". Other text is the answer in words.", issue::shown(words)),
+        (Some(Suggestion::Choice(n)), _) => format!(
+            "Enter takes the suggestion, {}. A number takes that choice ({}). Other text is the answer in words.",
+            n,
+            choices.join(", ")
+        ),
+        (Some(Suggestion::Words(words)), true) => format!(
+            "Enter takes the suggestion, \"{}\". Other text is the answer in words.",
+            issue::shown(words)
+        ),
         (Some(Suggestion::Words(words)), false) => {
             format!("Enter takes the suggestion, \"{}\". A number takes that choice ({}). Other text is the answer in words.", issue::shown(words), choices.join(", "))
         }
-        (None, false) => format!("There is no suggestion. A number takes that choice ({}). Other text is the answer in words.", choices.join(", ")),
+        (None, false) => format!(
+            "There is no suggestion. A number takes that choice ({}). Other text is the answer in words.",
+            choices.join(", ")
+        ),
         (None, true) => "There is no suggestion and no choice. Write the answer in words.".to_string(),
     };
     text.push_str(&format!("\n{}\n", how));
@@ -497,14 +622,24 @@ pub fn whole_name(on: &str, word: &str) -> String {
 /// The question a word names among the open ones.
 fn named<'a>(on: &str, questions: &'a [Question], word: &str) -> Result<&'a Question, String> {
     let whole = whole_name(on, word);
-    questions.iter().find(|question| question.name() == whole).ok_or_else(|| format!("there is no open question {} on {}", issue::shown(&whole), on))
+    questions
+        .iter()
+        .find(|question| question.name() == whole)
+        .ok_or_else(|| format!("there is no open question {} on {}", issue::shown(&whole), on))
 }
 
 /// `wb answer` in the repository at `root`: 0 the answers are posted, or there was no open question; 1 it was
 /// refused, the input ended before every question was answered, or a pattern failed. What it shows and asks goes
 /// to `out`; what it will post, and what it did, to `err`. It never returns 2: a question named twice, by one word or
 /// by two (`whole_name`), is refused with 2 and the usage by `run_answer` before anything is read.
-pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn answer(
+    root: &str,
+    on: On,
+    asked: &Asked,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let (word, value, read, post) = match on {
         On::Issue(issue) => ("issue", issue, "issue_comment_bodies", "issue_comment"),
         On::Change(change) => ("change", change, "change_comment_bodies", "change_comment"),
@@ -533,14 +668,28 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
             if *asked != Asked::Show {
                 match crate::stamps::ready_for_answer(root) {
                     Ok(made) => signing = Some(made),
-                    Err(why) => return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written and nothing is posted.", why)),
+                    Err(why) => {
+                        return crate::refusal::limit(
+                            err,
+                            "wb answer",
+                            format_args!("{}. Nothing is written and nothing is posted.", why),
+                        )
+                    }
                 }
             }
             if let Some(why) = &ledger.broken {
-                return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written and nothing is posted.", why));
+                return crate::refusal::limit(
+                    err,
+                    "wb answer",
+                    format_args!("{}. Nothing is written and nothing is posted.", why),
+                );
             }
             if let Some(why) = &ledger.missing {
-                return crate::refusal::limit(err, "wb answer", format_args!("{}, so no question or answer on {} counts.", why, ledger.full));
+                return crate::refusal::limit(
+                    err,
+                    "wb answer",
+                    format_args!("{}, so no question or answer on {} counts.", why, ledger.full),
+                );
             }
             if *asked != Asked::Show {
                 match prompt::pattern_of(root, post) {
@@ -550,7 +699,13 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
             }
             let questions = open_questions(value, &ledger.comments());
             if questions.is_empty() {
-                crate::refusal::inform(err, format_args!("wb answer: there is no open question on {} {} (from {}). Nothing is posted.", word, value, ledger.full));
+                crate::refusal::inform(
+                    err,
+                    format_args!(
+                        "wb answer: there is no open question on {} {} (from {}). Nothing is posted.",
+                        word, value, ledger.full
+                    ),
+                );
                 return 0;
             }
             questions
@@ -560,12 +715,25 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
             let keys: &[&str] = if *asked == Asked::Show { &[read] } else { &[read, post] };
             for &key in keys {
                 match prompt::pattern_of(root, key) {
-                    Ok(Some(line)) if prompt::is_plain_name(value) => commands.push(line.replace(&format!("{{{}}}", word), value)),
+                    Ok(Some(line)) if prompt::is_plain_name(value) => {
+                        commands.push(line.replace(&format!("{{{}}}", word), value))
+                    }
                     Ok(Some(_)) => {
-                        return crate::refusal::limit(err, "wb answer", format_args!("'{}' is not a plain name that fills `{}`.", value.escape_debug(), key));
+                        return crate::refusal::limit(
+                            err,
+                            "wb answer",
+                            format_args!("'{}' is not a plain name that fills `{}`.", value.escape_debug(), key),
+                        );
                     }
                     Ok(None) => {
-                        return crate::refusal::limit(err, "wb answer", format_args!("watchbill.yml has no `{}`. Add the line (see the README). Nothing is posted.", key));
+                        return crate::refusal::limit(
+                            err,
+                            "wb answer",
+                            format_args!(
+                                "watchbill.yml has no `{}`. Add the line (see the README). Nothing is posted.",
+                                key
+                            ),
+                        );
                     }
                     Err(why) => {
                         return crate::refusal::limit(err, "wb answer", format_args!("{}", why));
@@ -587,14 +755,24 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
         }
     };
     if *asked == Asked::Show {
-        let shown: Vec<String> = questions.iter().enumerate().map(|(at, question)| show(question, at + 1, questions.len())).collect();
+        let shown: Vec<String> = questions
+            .iter()
+            .enumerate()
+            .map(|(at, question)| show(question, at + 1, questions.len()))
+            .collect();
         let _ = out.write_all(shown.concat().trim_start_matches('\n').as_bytes());
         return 0;
     }
     // Each question answered, with its line `q<n>: …`, in the order asked.
     let mut answered: Vec<(&Question, String, Option<String>)> = Vec::new();
     // Where it is not given, the role that acts on a question whose choices name roles is the one that asked.
-    let settled = |question: &Question, role: Option<String>| if question.roled() { Some(role.unwrap_or_else(|| question.role())) } else { None };
+    let settled = |question: &Question, role: Option<String>| {
+        if question.roled() {
+            Some(role.unwrap_or_else(|| question.role()))
+        } else {
+            None
+        }
+    };
     match asked {
         Asked::Pairs(pairs) | Asked::Suggested(pairs) => {
             // `run_answer` has refused a question named twice, before anything was read.
@@ -623,13 +801,24 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
                         None => match take(question, "") {
                             Ok((line, role)) => answered.push((question, line, settled(question, role))),
                             Err(_) => {
-                                let _ = writeln!(err, "wb answer: {} has no suggested answer, and is not answered.", question.name());
+                                let _ = writeln!(
+                                    err,
+                                    "wb answer: {} has no suggested answer, and is not answered.",
+                                    question.name()
+                                );
                             }
                         },
                     }
                 }
                 if answered.is_empty() {
-                    return crate::refusal::limit(err, "wb answer", format_args!("no open question on {} {} has a suggested answer. Nothing is posted.", word, value));
+                    return crate::refusal::limit(
+                        err,
+                        "wb answer",
+                        format_args!(
+                            "no open question on {} {} has a suggested answer. Nothing is posted.",
+                            word, value
+                        ),
+                    );
                 }
             } else {
                 answered = taken;
@@ -637,7 +826,14 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
         }
         Asked::Show => unreachable!("--show returned above"),
         Asked::Each => {
-            let _ = writeln!(out, "{} open question{} on {} {}.", questions.len(), if questions.len() == 1 { "" } else { "s" }, word, value);
+            let _ = writeln!(
+                out,
+                "{} open question{} on {} {}.",
+                questions.len(),
+                if questions.len() == 1 { "" } else { "s" },
+                word,
+                value
+            );
             for (at, question) in questions.iter().enumerate() {
                 let _ = out.write_all(show(question, at + 1, questions.len()).as_bytes());
                 let ended = |out: &mut dyn Write, err: &mut dyn Write, answered: usize| {
@@ -653,15 +849,25 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
                     1
                 };
                 loop {
-                    let Some(typed) = ask_line(input, out, &format!("{}> ", question.name())) else { return ended(out, err, answered.len()) };
+                    let Some(typed) = ask_line(input, out, &format!("{}> ", question.name())) else {
+                        return ended(out, err, answered.len());
+                    };
                     match take(question, &typed) {
                         Ok((line, mut role)) => {
                             // A choice with no role, and words, leave it to the person who answers.
                             while question.roled() && role.is_none() {
                                 let asking = question.role();
                                 let roles = ROLES.join(", ");
-                                let prompt = format!("{}: which role acts on it? Enter takes {}. The roles: {}.\n{} role> ", question.name(), asking, roles, question.name());
-                                let Some(typed) = ask_line(input, out, &prompt) else { return ended(out, err, answered.len()) };
+                                let prompt = format!(
+                                    "{}: which role acts on it? Enter takes {}. The roles: {}.\n{} role> ",
+                                    question.name(),
+                                    asking,
+                                    roles,
+                                    question.name()
+                                );
+                                let Some(typed) = ask_line(input, out, &prompt) else {
+                                    return ended(out, err, answered.len());
+                                };
                                 let typed = typed.trim();
                                 if typed.is_empty() {
                                     role = Some(asking);
@@ -693,7 +899,16 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
     let texts: Vec<String> = comments
         .iter()
         .map(|(prefix, kept)| {
-            let names: Vec<String> = kept.iter().map(|(question, _, role)| format!("q{}{}", question.number, role.as_ref().map_or(String::new(), |role| format!(">{}", role)))).collect();
+            let names: Vec<String> = kept
+                .iter()
+                .map(|(question, _, role)| {
+                    format!(
+                        "q{}{}",
+                        question.number,
+                        role.as_ref().map_or(String::new(), |role| format!(">{}", role))
+                    )
+                })
+                .collect();
             let lines: String = kept.iter().map(|(_, line, _)| format!("{}\n", line)).collect();
             format!("[answers] {} {}\n{}", prefix, names.join(" "), lines)
         })
@@ -705,36 +920,80 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
             err,
             "wb answer: will write on issue {}, as {} on {} signed with the role answer, {}:\n",
             value,
-            if texts.len() == 1 { "one commit".to_string() } else { format!("{} commits, one per role,", texts.len()) },
+            if texts.len() == 1 {
+                "one commit".to_string()
+            } else {
+                format!("{} commits, one per role,", texts.len())
+            },
             ledger.full,
-            if texts.len() == 1 { "the answers" } else { "the answers of each" }
+            if texts.len() == 1 {
+                "the answers"
+            } else {
+                "the answers of each"
+            }
         );
         for text in &texts {
-            let _ = write!(err, "\n{}", text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n"));
+            let _ = write!(
+                err,
+                "\n{}",
+                text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
+            );
         }
         let _ = writeln!(err);
         // A ref that stopped being as `wb` writes it while the answers were typed: nothing is written on it.
         match crate::stamps::not_as_written(root, value) {
             Ok(None) => {}
-            Ok(Some(why)) | Err(why) => return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written and nothing is posted.", why)),
+            Ok(Some(why)) | Err(why) => {
+                return crate::refusal::limit(
+                    err,
+                    "wb answer",
+                    format_args!("{}. Nothing is written and nothing is posted.", why),
+                )
+            }
         }
         let mut messages: Vec<String> = Vec::new();
         for text in &texts {
             match crate::stamps::thread_message(root, value, text) {
                 Ok(message) => messages.push(message),
-                Err(why) => return crate::refusal::limit(err, "wb answer", format_args!("the answers are not written: {}. Nothing is written and nothing is posted.", why)),
+                Err(why) => {
+                    return crate::refusal::limit(
+                        err,
+                        "wb answer",
+                        format_args!(
+                            "the answers are not written: {}. Nothing is written and nothing is posted.",
+                            why
+                        ),
+                    )
+                }
             }
         }
         let mut written: Vec<String> = Vec::new();
         for (at, message) in messages.iter().enumerate() {
-            match crate::stamps::write("wb answer", root, value, message, &crate::stamps::Held::Answers, signing, err) {
+            match crate::stamps::write(
+                "wb answer",
+                root,
+                value,
+                message,
+                &crate::stamps::Held::Answers,
+                signing,
+                err,
+            ) {
                 Ok((commit, _)) => written.push(commit),
                 Err(why) => {
                     let done = match at {
                         0 => "No answer commit was written".to_string(),
-                        n => format!("The first {} of {} answer commits were written: {}", n, messages.len(), written.join(", ")),
+                        n => format!(
+                            "The first {} of {} answer commits were written: {}",
+                            n,
+                            messages.len(),
+                            written.join(", ")
+                        ),
                     };
-                    return crate::refusal::limit(err, "wb answer", format_args!("{}. {}; nothing is posted.", why, done));
+                    return crate::refusal::limit(
+                        err,
+                        "wb answer",
+                        format_args!("{}. {}; nothing is posted.", why, done),
+                    );
                 }
             }
         }
@@ -743,11 +1002,19 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
                 let _ = writeln!(err, "wb answer: watchbill.yml has no `{}`, so no copy of the answers is posted: they are the commits on {}.", post, ledger.full);
             }
             Some(line) => {
-                let _ = writeln!(err, "wb answer: will post on {} {}, by `{}` of watchbill.yml, a copy of each commit:", word, value, post);
+                let _ = writeln!(
+                    err,
+                    "wb answer: will post on {} {}, by `{}` of watchbill.yml, a copy of each commit:",
+                    word, value, post
+                );
                 for (text, commit) in texts.iter().zip(&written) {
                     // Each copy names the commit it copies (#240), and is said as it will be posted.
                     let copy = crate::stamps::with_commit(text, commit);
-                    let _ = write!(err, "\n{}", copy.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n"));
+                    let _ = write!(
+                        err,
+                        "\n{}",
+                        copy.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
+                    );
                     match starter::run(root, post, line, Some(copy.as_bytes())) {
                         Ok(said) => {
                             let _ = err.write_all(&said);
@@ -765,9 +1032,24 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
             }
         }
     } else {
-        let _ = write!(err, "wb answer: will post on {} {}, by `{}` of watchbill.yml, {}:\n", word, value, post, if texts.len() == 1 { "one comment".to_string() } else { format!("{} comments, one per role", texts.len()) });
+        let _ = write!(
+            err,
+            "wb answer: will post on {} {}, by `{}` of watchbill.yml, {}:\n",
+            word,
+            value,
+            post,
+            if texts.len() == 1 {
+                "one comment".to_string()
+            } else {
+                format!("{} comments, one per role", texts.len())
+            }
+        );
         for text in &texts {
-            let _ = write!(err, "\n{}", text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n"));
+            let _ = write!(
+                err,
+                "\n{}",
+                text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
+            );
         }
         let _ = writeln!(err);
         for (at, text) in texts.iter().enumerate() {
@@ -780,7 +1062,11 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
                         0 => "No comment was posted".to_string(),
                         n => format!("The first {} of {} comments were posted", n, texts.len()),
                     };
-                    return crate::refusal::limit(err, "wb answer", format_args!("{}. {}; this one may not be.", why, posted));
+                    return crate::refusal::limit(
+                        err,
+                        "wb answer",
+                        format_args!("{}. {}; this one may not be.", why, posted),
+                    );
                 }
             }
         }
@@ -788,14 +1074,22 @@ pub fn answer(root: &str, on: On, asked: &Asked, input: &mut dyn BufRead, out: &
     }
     // An answer that changes the issue's file is taken by a person, never by `wb`.
     for (_, kept) in &comments {
-        let changing: Vec<String> = kept.iter().filter(|(question, _, role)| changes_file(question, role)).map(|(question, _, _)| question.name()).collect();
+        let changing: Vec<String> = kept
+            .iter()
+            .filter(|(question, _, role)| changes_file(question, role))
+            .map(|(question, _, _)| question.name())
+            .collect();
         if changing.is_empty() {
             continue;
         }
         let role = kept[0].0.role();
         let file = format!("{}/{}.yml", issue::FOLDER, value);
         // The command that accepts it: `wb plan accept` where a plan of the name is there (#290).
-        let accepting = if crate::plan::is_plan(root, value) { "wb plan accept" } else { "wb accept" };
+        let accepting = if crate::plan::is_plan(root, value) {
+            "wb plan accept"
+        } else {
+            "wb accept"
+        };
         let said = match (on, role.as_str()) {
             (On::Change(_), _) => format!(
                 "the answer to {} changes the issue's file, and change {} has no issue: change its description, which is its spec, before the role is started again. wb answer does not change it.",

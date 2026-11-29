@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 
 /// The stand-in that posts: each comment is kept whole in a file of its own, `.tracker/posted-<on>-<n>`, and
 /// it says on standard error that it posted.
-const POST: &str = "n=$(ls .tracker | grep -c \"^posted-$1-\")\ncat > \".tracker/posted-$1-$n\"\necho \"POSTED $1\" >&2\n";
+const POST: &str =
+    "n=$(ls .tracker | grep -c \"^posted-$1-\")\ncat > \".tracker/posted-$1-$n\"\necho \"POSTED $1\" >&2\n";
 
 /// A repository set up by `wb init --yes`, with the stand-in patterns and a folder `.tracker/` that git ignores.
 fn set_up() -> Folder {
@@ -174,8 +175,16 @@ fn test_WB_ANSWER_1_the_questions_are_shown_one_at_a_time_in_the_order_they_were
     let run = answer(&folder.path, &["175"], "\n\n\n");
     let out = text(&run.stdout);
     let at = |what: &str| out.find(what).unwrap_or_else(|| panic!("{}: {}", what, out));
-    assert!(at("Which name does the event use") < at("How is an event with no source read?"), "{}", out);
-    assert!(at("How is an event with no source read?") < at("Is a clause with no test"), "{}", out);
+    assert!(
+        at("Which name does the event use") < at("How is an event with no source read?"),
+        "{}",
+        out
+    );
+    assert!(
+        at("How is an event with no source read?") < at("Is a clause with no test"),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -198,7 +207,10 @@ fn test_WB_ANSWER_2_enter_takes_the_suggestion_a_number_that_choice_and_other_te
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         posted(&folder.path, "175"),
-        ["[answers] 175 q1 q2\nq1: 1\nq2: 1\n", "[answers] 175.tester q1\nq1: only for the first command\n"]
+        [
+            "[answers] 175 q1 q2\nq1: 1\nq2: 1\n",
+            "[answers] 175.tester q1\nq1: only for the first command\n"
+        ]
     );
 }
 
@@ -208,7 +220,10 @@ fn test_WB_ANSWER_2_text_that_starts_with_a_number_is_words() {
     bodies(&folder.path, "175", &[TESTER]);
     let run = answer(&folder.path, &["175"], "2, but only for the first command\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175.tester q1\nq1: 2, but only for the first command\n"]);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175.tester q1\nq1: 2, but only for the first command\n"]
+    );
 }
 
 // ---- WB-ANSWER-3: a number that is not a choice is asked again ----
@@ -233,10 +248,14 @@ fn test_WB_ANSWER_4_it_says_what_it_will_post_before_it_posts() {
     let run = answer(&folder.path, &["175"], "\n\n\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
-    let said = err.find("[answers] 175 q1 q2\nq1: 1\nq2: 2\n").unwrap_or_else(|| panic!("{}", err));
+    let said = err
+        .find("[answers] 175 q1 q2\nq1: 1\nq2: 2\n")
+        .unwrap_or_else(|| panic!("{}", err));
     let first = err.find("POSTED 175").unwrap_or_else(|| panic!("{}", err));
     assert!(said < first, "{}", err);
-    let said = err.find("[answers] 175.tester q1\nq1: 1\n").unwrap_or_else(|| panic!("{}", err));
+    let said = err
+        .find("[answers] 175.tester q1\nq1: 1\n")
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(said < err.rfind("POSTED 175").unwrap(), "{}", err);
     assert!(err.contains("issue_comment"), "{}", err);
 }
@@ -294,10 +313,17 @@ fn test_WB_ANSWER_5_ctrl_c_posts_nothing() {
     stdin.flush().unwrap();
     let waited = Instant::now();
     while !String::from_utf8_lossy(&shown.lock().unwrap()).contains("Is a clause with no test") {
-        assert!(waited.elapsed() < Duration::from_secs(20), "the third question was not shown: {}", String::from_utf8_lossy(&shown.lock().unwrap()));
+        assert!(
+            waited.elapsed() < Duration::from_secs(20),
+            "the third question was not shown: {}",
+            String::from_utf8_lossy(&shown.lock().unwrap())
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
-    let killed = Command::new("kill").args(["-INT", &child.id().to_string()]).status().unwrap();
+    let killed = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
     assert!(killed.success());
     let status = child.wait().unwrap();
     drop(stdin);
@@ -316,9 +342,19 @@ fn test_WB_ANSWER_6_suggested_takes_every_suggestion_and_names_the_questions_wit
     bodies(&folder.path, "175", &[PLANNER, none, TESTER]);
     let run = answer(&folder.path, &["175", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1 q2\nq1: 1\nq2: 2\n", "[answers] 175.tester q1\nq1: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        [
+            "[answers] 175 q1 q2\nq1: 1\nq2: 2\n",
+            "[answers] 175.tester q1\nq1: 1\n"
+        ]
+    );
     let err = text(&run.stderr);
-    assert!(err.contains("175.build.q1") && err.contains("no suggested answer"), "{}", err);
+    assert!(
+        err.contains("175.build.q1") && err.contains("no suggested answer"),
+        "{}",
+        err
+    );
     assert!(!err.contains("175.tester.q1 has no"), "{}", err);
 }
 
@@ -329,7 +365,10 @@ fn test_WB_ANSWER_6_a_suggestion_in_words_is_posted_in_words() {
     bodies(&folder.path, "175", &[words]);
     let run = answer(&folder.path, &["175", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175.review q1\nq1: the file is not there\n"]);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175.review q1\nq1: the file is not there\n"]
+    );
 }
 
 // ---- WB-ANSWER-7: one question answered without asking ----
@@ -340,7 +379,11 @@ fn test_WB_ANSWER_7_one_question_is_answered_without_asking() {
     let run = answer(&folder.path, &["175", "tester.q1", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(posted(&folder.path, "175"), ["[answers] 175.tester q1\nq1: 2\n"]);
-    assert!(!text(&run.stdout).contains("Which name does the event use"), "{}", text(&run.stdout));
+    assert!(
+        !text(&run.stdout).contains("Which name does the event use"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -348,7 +391,10 @@ fn test_WB_ANSWER_7_a_question_of_the_planner_is_named_by_its_number() {
     let folder = two_roles();
     let run = answer(&folder.path, &["175", "q2", "as from the branch, for now"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q2\nq2: as from the branch, for now\n"]);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175 q2\nq2: as from the branch, for now\n"]
+    );
 }
 
 #[test]
@@ -372,7 +418,9 @@ fn test_WB_ANSWER_8_after_posting_it_says_the_issue_s_file_is_to_be_changed_and_
     let run = answer(&folder.path, &["175"], "\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
-    let said = err.find("changes the issue's file").unwrap_or_else(|| panic!("{}", err));
+    let said = err
+        .find("changes the issue's file")
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(err.find("POSTED 175").unwrap() < said, "{}", err);
     let after = &err[said..];
     assert!(after.contains(".watchbill/issues/175.yml"), "{}", err);
@@ -436,15 +484,30 @@ fn test_WB_ANSWER_15_a_question_of_revision_0_0_8_is_shown_and_answered() {
     let run = answer(&folder.path, &["175"], "\n1\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("What is unclear: which name and values does the event use?"), "{}", out);
-    assert!(out.contains("Why it matters: without a test, nothing fails."), "{}", out);
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1\nq1: 1\n", "[answers] 175.tester q8\nq8: 1\n"]);
+    assert!(
+        out.contains("What is unclear: which name and values does the event use?"),
+        "{}",
+        out
+    );
+    assert!(
+        out.contains("Why it matters: without a test, nothing fails."),
+        "{}",
+        out
+    );
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175 q1\nq1: 1\n", "[answers] 175.tester q8\nq8: 1\n"]
+    );
 }
 
 #[test]
 fn test_WB_ANSWER_15_an_answer_of_revision_0_0_8_closes_its_question() {
     let folder = set_up();
-    bodies(&folder.path, "175", &[OLD_PLANNER, OLD_TESTER, "[answer] 175.tester.q8 1"]);
+    bodies(
+        &folder.path,
+        "175",
+        &[OLD_PLANNER, OLD_TESTER, "[answer] 175.tester.q8 1"],
+    );
     let run = answer(&folder.path, &["175", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1\nq1: 1\n"]);
@@ -458,17 +521,34 @@ fn test_WB_ANSWER_17_a_question_taken_back_by_a_marker_is_not_shown() {
     bodies(&folder.path, "175", &[STAMP, TESTER, "[revert] tester round 1\n"]);
     let run = answer(&folder.path, &["175"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(!text(&run.stdout).contains("Is a clause with no test"), "{}", text(&run.stdout));
+    assert!(
+        !text(&run.stdout).contains("Is a clause with no test"),
+        "{}",
+        text(&run.stdout)
+    );
     assert!(posted(&folder.path, "175").is_empty());
 }
 
 #[test]
 fn test_WB_ANSWER_17_an_answer_taken_back_by_a_marker_leaves_its_question_open() {
     let folder = set_up();
-    bodies(&folder.path, "175", &[TESTER, STAMP, "[answers] 175.tester q1\nq1: 2\n", "[revert] tester round 1\n"]);
+    bodies(
+        &folder.path,
+        "175",
+        &[
+            TESTER,
+            STAMP,
+            "[answers] 175.tester q1\nq1: 2\n",
+            "[revert] tester round 1\n",
+        ],
+    );
     let run = answer(&folder.path, &["175"], "\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("Is a clause with no test"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("Is a clause with no test"),
+        "{}",
+        text(&run.stdout)
+    );
     assert_eq!(posted(&folder.path, "175"), ["[answers] 175.tester q1\nq1: 1\n"]);
 }
 
@@ -478,12 +558,21 @@ fn test_WB_ANSWER_17_an_answer_taken_back_by_a_marker_leaves_its_question_open()
 fn test_WB_ANSWER_18_without_issue_comment_bodies_or_issue_comment_it_ends_with_1_and_posts_nothing() {
     for key in ["issue_comment_bodies", "issue_comment"] {
         let folder = two_roles();
-        let kept: String = read(&config(&folder.path)).lines().filter(|line| !line.starts_with(&format!("{}:", key))).map(|line| format!("{}\n", line)).collect();
+        let kept: String = read(&config(&folder.path))
+            .lines()
+            .filter(|line| !line.starts_with(&format!("{}:", key)))
+            .map(|line| format!("{}\n", line))
+            .collect();
         fs::write(config(&folder.path), kept).unwrap();
         commit_config(&folder.path);
         let run = answer(&folder.path, &["175", "--suggested"], "");
         assert_eq!(code(&run), Some(1), "{}: {}", key, text(&run.stderr));
-        assert!(text(&run.stderr).contains(&format!("`{}`", key)), "{}: {}", key, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains(&format!("`{}`", key)),
+            "{}: {}",
+            key,
+            text(&run.stderr)
+        );
         assert!(posted(&folder.path, "175").is_empty(), "{}", key);
     }
 }
@@ -493,7 +582,11 @@ fn test_WB_ANSWER_18_a_failing_pattern_ends_with_1_and_posts_nothing() {
     let folder = two_roles();
     let run = answer(&folder.path, &["176", "--suggested"], "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("issue_comment_bodies"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("issue_comment_bodies"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 // ---- WB-ANSWER-19: used wrongly ----
@@ -514,7 +607,12 @@ fn test_WB_ANSWER_19_it_used_wrongly_ends_with_2_and_posts_nothing() {
     ] {
         let run = answer(&folder.path, &args, "\n\n\n");
         assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
-        assert!(text(&run.stderr).starts_with("wb answer: "), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).starts_with("wb answer: "),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
         assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
     }
 }
@@ -556,11 +654,19 @@ fn test_WB_ANSWER_29_show_prints_each_open_question_in_full_and_posts_nothing() 
     ] {
         assert!(out.contains(part), "{}: {}", part, out);
     }
-    assert!(out.find("175.q1").unwrap() < out.find("175.tester.q1").unwrap(), "{}", out);
+    assert!(
+        out.find("175.q1").unwrap() < out.find("175.tester.q1").unwrap(),
+        "{}",
+        out
+    );
     assert!(out.contains("changes the issue's file: yes"), "{}", out);
     assert!(out.contains("changes the issue's file: no"), "{}", out);
     assert!(!out.contains("> "), "it asks nothing: {}", out);
-    assert!(out.contains("\n\n175.tester.q1"), "the questions are apart by an empty line: {}", out);
+    assert!(
+        out.contains("\n\n175.tester.q1"),
+        "the questions are apart by an empty line: {}",
+        out
+    );
     assert!(!out.contains("\n\n\n"), "and by no more than one: {}", out);
     assert!(posted(&folder.path, "175").is_empty());
 }
@@ -568,7 +674,11 @@ fn test_WB_ANSWER_29_show_prints_each_open_question_in_full_and_posts_nothing() 
 #[test]
 fn test_WB_ANSWER_30_show_prints_only_the_open_questions() {
     let folder = two_roles();
-    bodies(&folder.path, "175", &[PLANNER, STAMP, TESTER, "[answers] 175 q1 q2\nq1: 1\nq2: 1\n"]);
+    bodies(
+        &folder.path,
+        "175",
+        &[PLANNER, STAMP, TESTER, "[answers] 175 q1 q2\nq1: 1\nq2: 1\n"],
+    );
     let run = answer(&folder.path, &["175", "--show"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
@@ -591,11 +701,25 @@ fn test_WB_ANSWER_31_show_says_so_and_ends_with_0_when_no_question_is_open() {
 #[test]
 fn test_WB_ANSWER_32_show_with_suggested_or_an_answer_ends_with_2() {
     let folder = two_roles();
-    for args in [vec!["175", "--show", "--suggested"], vec!["175", "--show", "tester.q1", "2"], vec!["175", "tester.q1", "2", "--show"]] {
+    for args in [
+        vec!["175", "--show", "--suggested"],
+        vec!["175", "--show", "tester.q1", "2"],
+        vec!["175", "tester.q1", "2", "--show"],
+    ] {
         let run = answer(&folder.path, &args, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
-        assert!(text(&run.stderr).starts_with("wb answer: "), "{:?}: {}", args, text(&run.stderr));
-        assert!(!text(&run.stderr).contains("is not known"), "--show is a known option: {:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).starts_with("wb answer: "),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
+        assert!(
+            !text(&run.stderr).contains("is not known"),
+            "--show is a known option: {:?}: {}",
+            args,
+            text(&run.stderr)
+        );
         assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
     }
 }
@@ -607,7 +731,11 @@ fn test_WB_ANSWER_33_show_with_change_prints_the_open_questions_of_the_change() 
     let run = answer(&folder.path, &["--show", "--change", "9"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("Is a clause with no test the tester may write left without one?"), "{}", out);
+    assert!(
+        out.contains("Is a clause with no test the tester may write left without one?"),
+        "{}",
+        out
+    );
     assert!(posted(&folder.path, "change-9").is_empty());
 }
 
@@ -616,7 +744,12 @@ fn test_WB_ANSWER_34_show_needs_no_post_pattern() {
     let folder = set_up();
     bodies(&folder.path, "175", &[PLANNER, STAMP, TESTER]);
     let file = config(&folder.path);
-    let kept: String = fs::read_to_string(&file).unwrap().lines().filter(|line| !line.starts_with("issue_comment:")).map(|line| format!("{}\n", line)).collect();
+    let kept: String = fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.starts_with("issue_comment:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
     fs::write(&file, kept).unwrap();
     git(&folder.path, &["add", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "No post pattern"]);
@@ -624,7 +757,12 @@ fn test_WB_ANSWER_34_show_needs_no_post_pattern() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(text(&run.stdout).contains("175.tester.q1"), "{}", text(&run.stdout));
     let asked = answer(&folder.path, &["175"], "\n\n\n");
-    assert_eq!(code(&asked), Some(1), "answering still needs it: {}", text(&asked.stderr));
+    assert_eq!(
+        code(&asked),
+        Some(1),
+        "answering still needs it: {}",
+        text(&asked.stderr)
+    );
 }
 
 // ---- WB-ANSWER-35 to 38: several answers in one call (#181) ----
@@ -634,8 +772,15 @@ fn test_WB_ANSWER_35_two_pairs_of_two_roles_post_two_comments() {
     let folder = two_roles();
     let run = answer(&folder.path, &["175", "q1", "2", "tester.q1", "as it is"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1\nq1: 2\n", "[answers] 175.tester q1\nq1: as it is\n"]);
-    assert!(!text(&run.stdout).contains("Which name does the event use"), "{}", text(&run.stdout));
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175 q1\nq1: 2\n", "[answers] 175.tester q1\nq1: as it is\n"]
+    );
+    assert!(
+        !text(&run.stdout).contains("Which name does the event use"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -651,7 +796,13 @@ fn test_WB_ANSWER_36_suggested_with_one_pair_takes_the_suggestion_of_every_other
     let folder = two_roles();
     let run = answer(&folder.path, &["175", "--suggested", "q1", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1 q2\nq1: 2\nq2: 2\n", "[answers] 175.tester q1\nq1: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        [
+            "[answers] 175 q1 q2\nq1: 2\nq2: 2\n",
+            "[answers] 175.tester q1\nq1: 1\n"
+        ]
+    );
 }
 
 #[test]
@@ -664,7 +815,12 @@ fn test_WB_ANSWER_37_a_wrong_pair_posts_nothing() {
     ] {
         let run = answer(&folder.path, &args, "");
         assert_eq!(code(&run), Some(1), "{:?}: {}", args, text(&run.stderr));
-        assert!(text(&run.stderr).starts_with("wb answer: "), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).starts_with("wb answer: "),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
         assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
     }
 }
@@ -684,9 +840,24 @@ fn test_WB_ANSWER_38_a_question_named_twice_ends_with_2_and_posts_nothing() {
     ] {
         let run = answer(&folder.path, &args, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
-        assert!(text(&run.stderr).contains("named twice"), "{:?}: {}", args, text(&run.stderr));
-        assert!(text(&run.stderr).contains("usage:"), "{:?}: {}", args, text(&run.stderr));
-        assert!(text(&run.stderr).starts_with("wb answer: "), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("named twice"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
+        assert!(
+            text(&run.stderr).contains("usage:"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
+        assert!(
+            text(&run.stderr).starts_with("wb answer: "),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
         assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
     }
 }
@@ -739,7 +910,10 @@ fn test_WB_ANSWER_39_several_pairs_give_each_its_role_in_one_line() {
     let folder = roled();
     let run = answer(&folder.path, &["54", "build.q3", "2", "build.q4", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>person q4>build\nq3: 2\nq4: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>person q4>build\nq3: 2\nq4: 1\n"]
+    );
 }
 
 #[test]
@@ -747,7 +921,10 @@ fn test_WB_ANSWER_39_the_questions_one_by_one_take_the_role_of_the_choice_withou
     let folder = roled();
     let run = answer(&folder.path, &["54"], "1\n1\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]
+    );
     assert!(!text(&run.stdout).contains("which role acts"), "{}", text(&run.stdout));
 }
 
@@ -756,16 +933,26 @@ fn test_WB_ANSWER_39_suggested_takes_the_role_of_the_suggested_choice() {
     let folder = roled();
     let run = answer(&folder.path, &["54", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]
+    );
 }
 
 #[test]
 fn test_WB_ANSWER_40_an_answer_in_words_asks_which_role_acts_and_enter_takes_the_asking_role() {
     let folder = roled();
-    let run = answer(&folder.path, &["54"], "Narrow it, but only for the first command\n\n1\n");
+    let run = answer(
+        &folder.path,
+        &["54"],
+        "Narrow it, but only for the first command\n\n1\n",
+    );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(text(&run.stdout).contains("which role acts"), "{}", text(&run.stdout));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>build q4>build\nq3: Narrow it, but only for the first command\nq4: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>build q4>build\nq3: Narrow it, but only for the first command\nq4: 1\n"]
+    );
 }
 
 #[test]
@@ -773,8 +960,15 @@ fn test_WB_ANSWER_40_the_role_that_is_typed_is_taken_and_a_word_that_is_no_role_
     let folder = roled();
     let run = answer(&folder.path, &["54"], "In words\nnobody\ntester\n1\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("nobody is not a role"), "{}", text(&run.stdout));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>tester q4>build\nq3: In words\nq4: 1\n"]);
+    assert!(
+        text(&run.stdout).contains("nobody is not a role"),
+        "{}",
+        text(&run.stdout)
+    );
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>tester q4>build\nq3: In words\nq4: 1\n"]
+    );
 }
 
 #[test]
@@ -782,7 +976,10 @@ fn test_WB_ANSWER_40_a_choice_with_no_role_asks_which_role_acts() {
     let folder = roled();
     let run = answer(&folder.path, &["54"], "1\n2\nreview\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>tester q4>review\nq3: 1\nq4: 2\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>tester q4>review\nq3: 1\nq4: 2\n"]
+    );
 }
 
 #[test]
@@ -790,7 +987,10 @@ fn test_WB_ANSWER_40_a_pair_in_words_or_with_a_choice_of_no_role_takes_the_askin
     let folder = roled();
     let run = answer(&folder.path, &["54", "build.q3", "words of mine", "build.q4", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>build q4>build\nq3: words of mine\nq4: 2\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>build q4>build\nq3: words of mine\nq4: 2\n"]
+    );
 }
 
 #[test]
@@ -799,7 +999,9 @@ fn test_WB_ANSWER_41_a_person_answer_says_the_file_is_to_be_changed_and_accepted
     let run = answer(&folder.path, &["54", "build.q3", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
-    let said = err.find("changes the issue's file").unwrap_or_else(|| panic!("{}", err));
+    let said = err
+        .find("changes the issue's file")
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(err.find("POSTED 54").unwrap() < said, "{}", err);
     assert!(err[said..].contains("wb accept 54"), "{}", err);
 }
@@ -810,7 +1012,11 @@ fn test_WB_ANSWER_41_an_answer_to_another_role_says_nothing_of_the_file() {
     let run = answer(&folder.path, &["54", "build.q3", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(!text(&run.stderr).contains("wb accept"), "{}", text(&run.stderr));
-    assert!(!text(&run.stderr).contains("changes the issue's file"), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stderr).contains("changes the issue's file"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -837,7 +1043,11 @@ fn test_WB_ANSWER_42_a_question_of_0_10_0_is_answered_with_no_role_and_none_aske
 fn test_WB_ANSWER_44_an_answer_that_names_a_role_closes_its_question() {
     let folder = set_up();
     let tester = ROLED.replace("54.build", "54.tester");
-    bodies(&folder.path, "54", &[&tester, "[answers] 54.tester q3>tester q4>build\nq3: 1\nq4: 1\n"]);
+    bodies(
+        &folder.path,
+        "54",
+        &[&tester, "[answers] 54.tester q3>tester q4>build\nq3: 1\nq4: 1\n"],
+    );
     let run = answer(&folder.path, &["54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("no open question"), "{}", text(&run.stderr));
@@ -852,11 +1062,17 @@ fn test_WB_ANSWER_45_a_word_in_brackets_that_is_no_role_is_a_choice_with_no_role
     // A pair takes the asking role for it.
     let run = answer(&folder.path, &["54", "build.q3", "1", "build.q4", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>tester q4>build\nq3: 1\nq4: 1\n"]
+    );
     // One by one, the person is asked.
     let folder = set_up();
     bodies(&folder.path, "54", &[&other]);
     let run = answer(&folder.path, &["54"], "1\n1\nreview\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "54"), ["[answers] 54.build q3>tester q4>review\nq3: 1\nq4: 1\n"]);
+    assert_eq!(
+        posted(&folder.path, "54"),
+        ["[answers] 54.build q3>tester q4>review\nq3: 1\nq4: 1\n"]
+    );
 }

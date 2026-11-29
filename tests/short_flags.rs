@@ -57,7 +57,15 @@ fn err_of(run: &Output) -> String {
 }
 
 fn say(folder: &Path, args: &[&str]) -> String {
-    let run = Command::new("git").arg("-C").arg(folder).args(args).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
+    let run = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        .env_clear()
+        .envs(env())
+        .stderr(Stdio::null())
+        .output()
+        .expect("git could not be started");
     text(&run.stdout)
 }
 
@@ -117,8 +125,20 @@ fn test_WB_CMD_37_upgrade_n_does_what_dry_run_does() {
     assert_eq!(code(&long), Some(0), "{}", err_of(&long));
     assert_eq!(code(&short), Some(0), "{}", err_of(&short));
     assert_eq!(out_of(&short), out_of(&long));
-    assert!(out_of(&short).split_whitespace().collect::<Vec<_>>().join(" ").contains("add .watchbill/revision/roles/fix.md"), "{}", out_of(&short));
-    assert!(out_of(&short).contains("--dry-run: Nothing written."), "{}", out_of(&short));
+    assert!(
+        out_of(&short)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("add .watchbill/revision/roles/fix.md"),
+        "{}",
+        out_of(&short)
+    );
+    assert!(
+        out_of(&short).contains("--dry-run: Nothing written."),
+        "{}",
+        out_of(&short)
+    );
     assert!(!folder.path.join(".watchbill/revision/roles/fix.md").exists());
     assert_eq!(files(&folder.path), before);
 }
@@ -127,7 +147,11 @@ fn test_WB_CMD_37_upgrade_n_does_what_dry_run_does() {
 fn test_WB_CMD_37_upgrade_n_and_dry_run_together_are_given_twice() {
     let folder = upgradable();
 
-    for args in [&["upgrade", "-n", "--dry-run"][..], &["upgrade", "--dry-run", "-n"][..], &["upgrade", "-n", "-n"][..]] {
+    for args in [
+        &["upgrade", "-n", "--dry-run"][..],
+        &["upgrade", "--dry-run", "-n"][..],
+        &["upgrade", "-n", "-n"][..],
+    ] {
         let run = wb(&folder.path, args, "");
         assert_eq!(code(&run), Some(2), "{:?}", args);
         assert!(err_of(&run).contains("is given twice"), "{:?}: {}", args, err_of(&run));
@@ -169,10 +193,20 @@ fn test_WB_CMD_38_accept_n_passes_the_commit_checks_as_no_commit_does_and_no_oth
     // The time of the acceptance is the one thing that differs between two runs, and with it the name of its tag.
     let tag = "refs/tags/watchbill/accept/54/";
     let untagged = |line: &str| match line.find(tag) {
-        Some(at) => format!("{}{}", &line[..at + tag.len()], &line[(at + tag.len() + 12).min(line.len())..]),
+        Some(at) => format!(
+            "{}{}",
+            &line[..at + tag.len()],
+            &line[(at + tag.len() + 12).min(line.len())..]
+        ),
         None => line.to_string(),
     };
-    let untimed = |out: &str| out.lines().filter(|line| !line.starts_with("time: ")).map(untagged).collect::<Vec<_>>().join("\n");
+    let untimed = |out: &str| {
+        out.lines()
+            .filter(|line| !line.starts_with("time: "))
+            .map(untagged)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     assert_eq!(code(&long), code(&short));
     assert_eq!(untimed(&long_out), untimed(&out_of(&short)));
 }
@@ -198,13 +232,20 @@ fn bench() -> Bench {
     git(&repo.path, &["commit", "-q", "-m", "Watchbill"]);
     git(&repo.path, &["branch", "-M", "main"]);
     git(&repo.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&repo.path, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    git(
+        &repo.path,
+        &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
     let org_folder = folder_named("org");
     let org = org_folder.path.join("organisation.yml");
     fs::write(&org, ORG).unwrap();
-    Bench { repo, org, _org_folder: org_folder }
+    Bench {
+        repo,
+        org,
+        _org_folder: org_folder,
+    }
 }
 
 impl Bench {
@@ -279,7 +320,12 @@ fn test_WB_CMD_39_each_command_takes_q_and_quiet() {
             args.push(flag);
             let run = wb(&folder.path, &args, "");
             let said = err_of(&run);
-            assert!(!said.contains("is not known") && !said.contains("is not taken") && !said.contains("not a role"), "{:?}: {}", args, said);
+            assert!(
+                !said.contains("is not known") && !said.contains("is not taken") && !said.contains("not a role"),
+                "{:?}: {}",
+                args,
+                said
+            );
             assert!(!said.contains("a fault in wb"), "{:?}: {}", args, said);
             // Used rightly, or refused for another reason: not a word of the command line that was wrong.
             assert!(matches!(code(&run), Some(0..=2)), "{:?}", args);
@@ -291,12 +337,21 @@ fn test_WB_CMD_39_each_command_takes_q_and_quiet() {
 fn test_WB_CMD_39_q_given_twice_or_with_a_value_ends_with_2_and_the_usage() {
     let folder = folder();
     for words in COMMANDS {
-        for twice in [["-q", "-q"], ["-q", "--quiet"], ["--quiet", "-q"], ["--quiet", "--quiet"]] {
+        for twice in [
+            ["-q", "-q"],
+            ["-q", "--quiet"],
+            ["--quiet", "-q"],
+            ["--quiet", "--quiet"],
+        ] {
             let mut args: Vec<&str> = words.to_vec();
             args.extend(twice);
             let run = wb(&folder.path, &args, "");
             assert_eq!(code(&run), Some(2), "{:?}", args);
-            let said = if twice[0] == twice[1] { format!("'{}' is given twice", twice[0]) } else { "'-q' and '--quiet' are both given".to_string() };
+            let said = if twice[0] == twice[1] {
+                format!("'{}' is given twice", twice[0])
+            } else {
+                "'-q' and '--quiet' are both given".to_string()
+            };
             assert!(err_of(&run).contains(&said), "{:?}: {}", args, err_of(&run));
             assert!(err_of(&run).contains("usage:"), "{:?}", args);
         }
@@ -323,7 +378,10 @@ fn test_WB_CMD_39_q_stands_with_the_other_flags_in_any_place() {
 fn test_WB_CMD_39_the_short_form_is_read_once_in_the_source() {
     // One parser of -q for all commands: the word is matched in one place of `src/lib.rs`.
     let source = fs::read_to_string(root().join("src/lib.rs")).unwrap();
-    let places = source.lines().filter(|line| line.contains("Word::Short('q')") || line.contains("option == \"quiet\"")).count();
+    let places = source
+        .lines()
+        .filter(|line| line.contains("Word::Short('q')") || line.contains("option == \"quiet\""))
+        .count();
     assert!(places <= 2, "{} places read -q", places);
     assert!(places >= 1);
 }
@@ -340,9 +398,17 @@ fn test_WB_CMD_40_init_q_leaves_out_what_it_wrote_and_says_what_it_will_write() 
 
     assert_eq!(code(&plain), Some(0));
     assert_eq!(code(&quiet), Some(0), "{}", err_of(&quiet));
-    assert!(out_of(&plain).contains("Wrote ") && out_of(&plain).contains("Keep them under version control"), "{}", out_of(&plain));
+    assert!(
+        out_of(&plain).contains("Wrote ") && out_of(&plain).contains("Keep them under version control"),
+        "{}",
+        out_of(&plain)
+    );
     assert!(out_of(&quiet).contains("About to write"), "{}", out_of(&quiet));
-    assert!(!out_of(&quiet).contains("Wrote ") && out_of(&quiet).contains("Keep them under version control"), "{}", out_of(&quiet));
+    assert!(
+        !out_of(&quiet).contains("Wrote ") && out_of(&quiet).contains("Keep them under version control"),
+        "{}",
+        out_of(&quiet)
+    );
     assert!(config(&again.path).exists());
 }
 
@@ -369,9 +435,26 @@ fn test_WB_CMD_40_upgrade_q_says_each_write_first_and_leaves_out_what_follows() 
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     let out = out_of(&run);
-    assert!(out.contains("It writes these, in this order:") && out.split_whitespace().collect::<Vec<_>>().join(" ").contains("add .watchbill/revision/roles/fix.md"), "{}", out);
-    assert!(!out.contains("Written.") && !out.contains("The check of wb check"), "{}", out);
-    assert!(out.contains("Nothing is committed.") && out.contains("(#186)") && out.contains("git add --all"), "{}", out);
+    assert!(
+        out.contains("It writes these, in this order:")
+            && out
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains("add .watchbill/revision/roles/fix.md"),
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("Written.") && !out.contains("The check of wb check"),
+        "{}",
+        out
+    );
+    assert!(
+        out.contains("Nothing is committed.") && out.contains("(#186)") && out.contains("git add --all"),
+        "{}",
+        out
+    );
     assert!(folder.path.join(".watchbill/revision/roles/fix.md").exists());
 }
 
@@ -390,7 +473,11 @@ fn test_WB_CMD_40_upgrade_q_leaves_out_nothing_to_do() {
 #[test]
 fn test_WB_CMD_40_a_refusal_is_said_with_q() {
     let folder = upgradable();
-    put(&folder.path, ".watchbill/revision/models.yml", "changed, not committed\n");
+    put(
+        &folder.path,
+        ".watchbill/revision/models.yml",
+        "changed, not committed\n",
+    );
 
     let run = wb(&folder.path, &["upgrade", "-q"], "");
 
@@ -398,7 +485,11 @@ fn test_WB_CMD_40_a_refusal_is_said_with_q() {
     assert!(err_of(&run).contains("wb upgrade: limit: "), "{}", err_of(&run));
     let outside = wb(&self::folder().path, &["check", "-q"], "");
     assert_eq!(code(&outside), Some(2));
-    assert!(err_of(&outside).contains("not in a git repository"), "{}", err_of(&outside));
+    assert!(
+        err_of(&outside).contains("not in a git repository"),
+        "{}",
+        err_of(&outside)
+    );
 }
 
 #[test]
@@ -409,11 +500,22 @@ fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
-    assert!(out.contains("will write .watchbill/issues/54.accepted") && out.contains("will commit"), "{}", out);
-    assert!(!out.contains("is accepted.") && !out.contains("committed .watchbill"), "{}", out);
+    assert!(
+        out.contains("will write .watchbill/issues/54.accepted") && out.contains("will commit"),
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("is accepted.") && !out.contains("committed .watchbill"),
+        "{}",
+        out
+    );
     assert!(out.contains("wb pushes nothing. Push the branch"), "{}", out);
     assert!(folder.path.join(ACCEPTED).exists());
-    assert_eq!(say(&folder.path, &["log", "-1", "--format=%s"]), "Accept the issue's file (54)\n");
+    assert_eq!(
+        say(&folder.path, &["log", "-1", "--format=%s"]),
+        "Accept the issue's file (54)\n"
+    );
 }
 
 #[test]
@@ -424,7 +526,11 @@ fn test_WB_CMD_40_accept_n_q_keeps_the_command_to_commit_the_acceptance() {
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(out_of(&run).contains("will write"), "{}", out_of(&run));
-    assert!(out_of(&run).contains("commit the acceptance alone") && out_of(&run).contains("git commit"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("commit the acceptance alone") && out_of(&run).contains("git commit"),
+        "{}",
+        out_of(&run)
+    );
     assert!(!out_of(&run).contains("is accepted."), "{}", out_of(&run));
 }
 
@@ -446,7 +552,11 @@ fn test_WB_CMD_40_plan_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() 
     let (status, out, err) = bench.plan(&["add", "54", "-m", "The brakes hold.", "-q"]);
 
     assert_eq!(status, 0, "{}{}", out, err);
-    assert!(out.contains("It writes:") && out.contains("the ref refs/watchbill/54 made at it"), "{}", out);
+    assert!(
+        out.contains("It writes:") && out.contains("the ref refs/watchbill/54 made at it"),
+        "{}",
+        out
+    );
     assert!(!out.contains("Wrote ") && !out.contains("the text is "), "{}", out);
     assert!(!say(&bench.repo.path, &["rev-parse", "refs/watchbill/54"]).is_empty());
     let (status, out, _) = bench.plan(&["add", "54", "-m", "The brakes hold.", "-q"]);
@@ -478,7 +588,11 @@ fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(out_of(&run).contains("wb plan accept: will write"), "{}", out_of(&run));
-    assert!(!out_of(&run).contains("is accepted.") && !out_of(&run).contains("committed .watchbill"), "{}", out_of(&run));
+    assert!(
+        !out_of(&run).contains("is accepted.") && !out_of(&run).contains("committed .watchbill"),
+        "{}",
+        out_of(&run)
+    );
 }
 
 // ---- WB-CMD-41: where a command prints nothing that only informs, -q changes nothing ----
@@ -528,7 +642,10 @@ fn help(command: &str) -> String {
 fn test_WB_CMD_42_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
     assert_eq!(built().len(), 16);
     for command in built() {
-        let words: Vec<String> = help(&command).split(|c: char| c.is_whitespace() || "[]()|".contains(c)).map(String::from).collect();
+        let words: Vec<String> = help(&command)
+            .split(|c: char| c.is_whitespace() || "[]()|".contains(c))
+            .map(String::from)
+            .collect();
         assert!(words.iter().any(|word| word == "-q"), "{}", command);
         assert!(words.iter().any(|word| word == "--quiet"), "{}", command);
     }
@@ -537,19 +654,32 @@ fn test_WB_CMD_42_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
 #[test]
 fn test_WB_CMD_42_the_usage_names_n_for_dry_run_and_no_commit() {
     for command in WITH_N {
-        let words: Vec<String> = help(command).split(|c: char| c.is_whitespace() || "[]()|".contains(c)).map(String::from).collect();
+        let words: Vec<String> = help(command)
+            .split(|c: char| c.is_whitespace() || "[]()|".contains(c))
+            .map(String::from)
+            .collect();
         assert!(words.iter().any(|word| word == "-n"), "{}: {}", command, help(command));
     }
     assert!(help("upgrade").contains("[--dry-run | -n]"), "{}", help("upgrade"));
     assert!(help("accept").contains("[--no-commit | -n]"), "{}", help("accept"));
-    assert!(help("plan").contains("accept <name> [--no-commit | -n]"), "{}", help("plan"));
+    assert!(
+        help("plan").contains("accept <name> [--no-commit | -n]"),
+        "{}",
+        help("plan")
+    );
     assert!(help("clean").contains("[--dry-run | -n]"), "{}", help("clean"));
 }
 
 #[test]
 fn test_WB_CMD_42_each_command_says_in_its_paragraph_what_q_leaves_out() {
     for command in built() {
-        let paragraph = help(&command).split("\n\n").nth(1).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        let paragraph = help(&command)
+            .split("\n\n")
+            .nth(1)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         assert!(paragraph.contains("-q (--quiet)"), "{}: {}", command, paragraph);
     }
 }
@@ -564,15 +694,37 @@ fn test_WB_CMD_43_each_man_page_names_q_and_quiet_and_n_where_the_usage_does() {
     for command in built() {
         let text = fs::read_to_string(root().join(format!("packaging/man/wb-{}.1", command))).unwrap();
         // The option line is `.B \-q, \-\-quiet`: the short form as a word of its own, not inside the long one.
-        assert!(text.lines().any(|line| line == ".B \\-q, \\-\\-quiet"), "wb-{}.1", command);
+        assert!(
+            text.lines().any(|line| line == ".B \\-q, \\-\\-quiet"),
+            "wb-{}.1",
+            command
+        );
         let synopsis = section(&text, "SYNOPSIS").join(" ");
-        assert!(words_of_roff(&synopsis).contains(&"-q".to_string()), "wb-{}.1: {}", command, synopsis);
+        assert!(
+            words_of_roff(&synopsis).contains(&"-q".to_string()),
+            "wb-{}.1: {}",
+            command,
+            synopsis
+        );
     }
-    for (command, long) in [("upgrade", "--dry-run"), ("accept", "--no-commit"), ("plan", "--no-commit")] {
+    for (command, long) in [
+        ("upgrade", "--dry-run"),
+        ("accept", "--no-commit"),
+        ("plan", "--no-commit"),
+    ] {
         let text = fs::read_to_string(root().join(format!("packaging/man/wb-{}.1", command))).unwrap();
         let line = format!(".B {}, \\-n", roff(long));
-        assert!(text.lines().any(|found| found == line), "wb-{}.1 lacks {}", command, line);
-        assert!(words_of_roff(&section(&text, "SYNOPSIS").join(" ")).contains(&"-n".to_string()), "wb-{}.1", command);
+        assert!(
+            text.lines().any(|found| found == line),
+            "wb-{}.1 lacks {}",
+            command,
+            line
+        );
+        assert!(
+            words_of_roff(&section(&text, "SYNOPSIS").join(" ")).contains(&"-n".to_string()),
+            "wb-{}.1",
+            command
+        );
     }
 }
 
@@ -592,8 +744,16 @@ fn section(text: &str, name: &str) -> Vec<String> {
 
 /// The words of a text of roff, with the escapes out and the brackets and bars apart: `\-q` is the word `-q`.
 fn words_of_roff(text: &str) -> Vec<String> {
-    let plain = text.replace("\\&", "").replace("\\fB", " ").replace("\\fR", " ").replace("\\-", "-");
-    plain.split(|c: char| c.is_whitespace() || "[]()|,".contains(c)).filter(|word| !word.is_empty()).map(String::from).collect()
+    let plain = text
+        .replace("\\&", "")
+        .replace("\\fB", " ")
+        .replace("\\fR", " ")
+        .replace("\\-", "-");
+    plain
+        .split(|c: char| c.is_whitespace() || "[]()|,".contains(c))
+        .filter(|word| !word.is_empty())
+        .map(String::from)
+        .collect()
 }
 
 fn completion() -> String {
@@ -603,7 +763,11 @@ fn completion() -> String {
 fn words_of(text: &str, name: &str) -> BTreeSet<String> {
     let start = format!("{}=\"", name);
     match text.lines().find(|line| line.starts_with(&start)) {
-        Some(line) => line[start.len()..].trim_end_matches('"').split_whitespace().map(String::from).collect(),
+        Some(line) => line[start.len()..]
+            .trim_end_matches('"')
+            .split_whitespace()
+            .map(String::from)
+            .collect(),
         None => BTreeSet::new(),
     }
 }
@@ -637,7 +801,11 @@ fn usage_shorts(command: &str) -> BTreeSet<String> {
 fn test_WB_CMD_44_the_completion_offers_quiet_for_each_command() {
     let text = completion();
     for command in built() {
-        assert!(words_of(&text, &format!("_wb_flags_{}", command)).contains("--quiet"), "{}", command);
+        assert!(
+            words_of(&text, &format!("_wb_flags_{}", command)).contains("--quiet"),
+            "{}",
+            command
+        );
     }
 }
 
@@ -655,7 +823,10 @@ fn test_WB_CMD_44_the_completion_offers_the_short_forms_the_usage_names_and_no_o
 #[test]
 fn test_WB_CMD_44_a_single_dash_word_is_completed_from_the_short_forms() {
     let text = completion();
-    assert!(text.contains("_wb_short_$command"), "the completion does not read the short forms of the command");
+    assert!(
+        text.contains("_wb_short_$command"),
+        "the completion does not read the short forms of the command"
+    );
     assert!(text.lines().any(|line| line.contains("$cur == -*")), "{}", text);
 }
 
@@ -671,7 +842,11 @@ fn test_WB_CMD_39_q_before_the_role_or_the_subcommand_is_taken() {
     let after = wb(&bench.repo.path, &["start", "--list", "-q"], "");
     assert_eq!(code(&before), Some(0), "{}", err_of(&before));
     assert_eq!(out_of(&before), out_of(&after));
-    assert!(out_of(&before).lines().any(|line| line == "build"), "{}", out_of(&before));
+    assert!(
+        out_of(&before).lines().any(|line| line == "build"),
+        "{}",
+        out_of(&before)
+    );
 
     let plain = wb(&bench.repo.path, &["plan", "list"], "");
     let early = wb(&bench.repo.path, &["plan", "-q", "list"], "");
@@ -680,13 +855,21 @@ fn test_WB_CMD_39_q_before_the_role_or_the_subcommand_is_taken() {
 
     // A role given after -q is the role: the start goes on to its own checks, and none of them is about -q.
     let run = wb(&bench.repo.path, &["start", "-q", "build", "54"], "");
-    assert!(!err_of(&run).contains("not a role") && !err_of(&run).contains("'-q'"), "{}", err_of(&run));
+    assert!(
+        !err_of(&run).contains("not a role") && !err_of(&run).contains("'-q'"),
+        "{}",
+        err_of(&run)
+    );
     let twice = wb(&bench.repo.path, &["start", "-q", "build", "54", "-q"], "");
     assert_eq!(code(&twice), Some(2));
     assert!(err_of(&twice).contains("'-q' is given twice"), "{}", err_of(&twice));
     let twice = wb(&bench.repo.path, &["plan", "-q", "list", "--quiet"], "");
     assert_eq!(code(&twice), Some(2));
-    assert!(err_of(&twice).contains("'-q' and '--quiet' are both given"), "{}", err_of(&twice));
+    assert!(
+        err_of(&twice).contains("'-q' and '--quiet' are both given"),
+        "{}",
+        err_of(&twice)
+    );
 }
 
 // ---- WB-CMD-38: a repeated --no-commit or -n of wb accept ends with 2, as in the others ----
@@ -694,7 +877,11 @@ fn test_WB_CMD_39_q_before_the_role_or_the_subcommand_is_taken() {
 #[test]
 fn test_WB_CMD_38_accept_refuses_a_repeated_no_commit_or_n() {
     let folder = on_the_branch();
-    for args in [&["accept", "-n", "-n", "54"][..], &["accept", "--no-commit", "-n", "54"][..], &["accept", "--no-commit", "--no-commit", "54"][..]] {
+    for args in [
+        &["accept", "-n", "-n", "54"][..],
+        &["accept", "--no-commit", "-n", "54"][..],
+        &["accept", "--no-commit", "--no-commit", "54"][..],
+    ] {
         let run = wb(&folder.path, args, "");
         assert_eq!(code(&run), Some(2), "{:?}", args);
         assert!(err_of(&run).contains("is given twice"), "{:?}: {}", args, err_of(&run));
@@ -723,7 +910,8 @@ changes the issue's file: no
 /// A set-up repository with stand-in patterns that post into `.tracker/`, and one open question on issue 175.
 fn asked() -> Folder {
     let folder = set_up();
-    let patterns = "issue_comment_bodies: \"cat .tracker/{issue}.bodies\"\nissue_comment: \"sh .tracker/post.sh {issue}\"\n";
+    let patterns =
+        "issue_comment_bodies: \"cat .tracker/{issue}.bodies\"\nissue_comment: \"sh .tracker/post.sh {issue}\"\n";
     let mut yml = read(&config(&folder.path));
     yml.push_str(patterns);
     fs::write(config(&folder.path), yml).unwrap();
@@ -759,14 +947,21 @@ fn test_WB_CMD_40_answer_q_leaves_out_that_there_is_no_open_question() {
     let plain = wb(&folder.path, &["answer", "175"], "");
     let quiet = wb(&folder.path, &["answer", "175", "-q"], "");
 
-    assert!(err_of(&plain).contains("there is no open question"), "{}", err_of(&plain));
+    assert!(
+        err_of(&plain).contains("there is no open question"),
+        "{}",
+        err_of(&plain)
+    );
     assert_eq!(code(&quiet), Some(0));
     assert_eq!(err_of(&quiet), "");
 }
 
 /// `wb` with the editor `editor` (run by the shell with the file as its argument, as git runs it).
 fn editing(folder: &Path, editor: &str, args: &[&str]) -> Output {
-    let base: Vec<(String, String)> = env().into_iter().filter(|(name, _)| name != "VISUAL" && name != "EDITOR").collect();
+    let base: Vec<(String, String)> = env()
+        .into_iter()
+        .filter(|(name, _)| name != "VISUAL" && name != "EDITOR")
+        .collect();
     Command::new(env!("CARGO_BIN_EXE_wb"))
         .args(args)
         .current_dir(folder)
@@ -825,7 +1020,11 @@ fn test_WB_CMD_40_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() 
     let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", "54", "-q"]);
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
-    assert!(out_of(&run).contains("acceptance") && out_of(&run).contains("no longer"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("acceptance") && out_of(&run).contains("no longer"),
+        "{}",
+        out_of(&run)
+    );
     assert!(!out_of(&run).contains("committed .watchbill"), "{}", out_of(&run));
 }
 
@@ -833,7 +1032,10 @@ fn test_WB_CMD_40_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() 
 fn test_WB_CMD_40_revert_says_nothing_that_only_confirms() {
     // The closing line says that the commits stay and that taking them back is git's: a person has to know it.
     let source = fs::read_to_string(root().join("src/revert.rs")).unwrap();
-    assert!(!source.contains("refusal::inform"), "wb revert says nothing that only confirms");
+    assert!(
+        !source.contains("refusal::inform"),
+        "wb revert says nothing that only confirms"
+    );
     assert!(source.contains("Taking commits back is git's"));
 }
 

@@ -66,7 +66,11 @@ fn host_port_path(text: &str) -> Option<Remote> {
     if path.is_empty() || path.contains('\n') {
         return None;
     }
-    Some(Remote { host: host.to_lowercase(), port: port.to_string(), path: clean(path) })
+    Some(Remote {
+        host: host.to_lowercase(),
+        port: port.to_string(),
+        path: clean(path),
+    })
 }
 
 /// A letter of the pattern `[a-z]` of Python with its flag for case. Beyond ASCII it takes four, found
@@ -81,7 +85,9 @@ fn full_form(text: &str) -> Option<Remote> {
     let scheme = &text[..colon];
     let after = text[colon..].strip_prefix("://")?;
     let mut chars = scheme.chars();
-    if !is_scheme_letter(chars.next()?) || !chars.all(|c| is_scheme_letter(c) || c.is_ascii_digit() || "+.-".contains(c)) {
+    if !is_scheme_letter(chars.next()?)
+        || !chars.all(|c| is_scheme_letter(c) || c.is_ascii_digit() || "+.-".contains(c))
+    {
         return None;
     }
     // A user name ends at the first `@`, when no `/` comes before it. Without it is the other way to read it.
@@ -98,14 +104,22 @@ fn full_form(text: &str) -> Option<Remote> {
 /// `[user@]host:path`
 fn short_form(text: &str) -> Option<Remote> {
     let run = text.find(['@', '/', ':']).unwrap_or(text.len());
-    let after = if run > 0 && text[run..].starts_with('@') { &text[run + 1..] } else { text };
+    let after = if run > 0 && text[run..].starts_with('@') {
+        &text[run + 1..]
+    } else {
+        text
+    };
     let host_end = after.find(['/', ':', '@']).unwrap_or(after.len());
     let (host, rest) = after.split_at(host_end);
     let path = rest.strip_prefix(':')?;
     if host.is_empty() || path.is_empty() || path.starts_with('/') || path.contains('\n') {
         return None;
     }
-    Some(Remote { host: host.to_lowercase(), port: String::new(), path: clean(path) })
+    Some(Remote {
+        host: host.to_lowercase(),
+        port: String::new(),
+        path: clean(path),
+    })
 }
 
 fn clean(path: &str) -> String {
@@ -143,7 +157,12 @@ pub fn git_server_of(remote: Option<&Remote>) -> &'static str {
 
 /// `My Project` -> `my-project`: a name that is safe as a folder and in an address.
 pub fn project_name(folder: &str) -> String {
-    let base = folder.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_lowercase();
+    let base = folder
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .to_lowercase();
     let mut name = String::new();
     let mut in_run = false;
     for c in base.chars() {
@@ -156,7 +175,11 @@ pub fn project_name(folder: &str) -> String {
         }
     }
     let name = name.trim_matches(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit()));
-    if name.is_empty() { "project".to_string() } else { name.to_string() }
+    if name.is_empty() {
+        "project".to_string()
+    } else {
+        name.to_string()
+    }
 }
 
 /// The names of the files in a folder. A name that is not UTF-8 is not counted.
@@ -215,20 +238,40 @@ fn has(root: &Path, path: &str) -> bool {
 /// The CI drivers, each with the files or folders it is known by that were found, in the order of the drivers.
 /// A driver none of whose files was found is left out.
 fn drivers(root: &Path) -> Vec<(&'static str, Vec<&'static str>)> {
-    let workflows = files_in(&root.join(".github").join("workflows")).iter().any(|name| name.ends_with(".yml") || name.ends_with(".yaml"));
+    let workflows = files_in(&root.join(".github").join("workflows"))
+        .iter()
+        .any(|name| name.ends_with(".yml") || name.ends_with(".yaml"));
     let drivers: [(&str, Vec<(&str, bool)>); 7] = [
         ("github-actions", vec![(".github/workflows", workflows)]),
         ("gitlab-ci", vec![(".gitlab-ci.yml", has(root, ".gitlab-ci.yml"))]),
         ("jenkins", vec![("Jenkinsfile", has(root, "Jenkinsfile"))]),
-        ("azure-pipelines", vec![("azure-pipelines.yml", has(root, "azure-pipelines.yml"))]),
-        ("bitbucket-pipelines", vec![("bitbucket-pipelines.yml", has(root, "bitbucket-pipelines.yml"))]),
+        (
+            "azure-pipelines",
+            vec![("azure-pipelines.yml", has(root, "azure-pipelines.yml"))],
+        ),
+        (
+            "bitbucket-pipelines",
+            vec![("bitbucket-pipelines.yml", has(root, "bitbucket-pipelines.yml"))],
+        ),
         // The driver is known by its file, and the folder that holds it is its own.
         ("circleci", vec![(".circleci", has(root, ".circleci/config.yml"))]),
-        ("zuul", vec![(".zuul.yaml", has(root, ".zuul.yaml")), ("zuul.d", has(root, "zuul.d"))]),
+        (
+            "zuul",
+            vec![(".zuul.yaml", has(root, ".zuul.yaml")), ("zuul.d", has(root, "zuul.d"))],
+        ),
     ];
     drivers
         .into_iter()
-        .map(|(name, files)| (name, files.into_iter().filter(|(_, found)| *found).map(|(path, _)| path).collect::<Vec<_>>()))
+        .map(|(name, files)| {
+            (
+                name,
+                files
+                    .into_iter()
+                    .filter(|(_, found)| *found)
+                    .map(|(path, _)| path)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .filter(|(_, found)| !found.is_empty())
         .collect()
 }
@@ -241,13 +284,21 @@ fn ci_of(root: &Path) -> String {
 /// The files and folders of every CI driver found in the repository at `root` (#125), in the order of the
 /// drivers, as paths from its root. `wb init` proposes them as `build_files`.
 pub fn ci_files(root: &Path) -> Vec<String> {
-    drivers(root).into_iter().flat_map(|(_, found)| found).map(str::to_string).collect()
+    drivers(root)
+        .into_iter()
+        .flat_map(|(_, found)| found)
+        .map(str::to_string)
+        .collect()
 }
 
 /// Runs `git` with the given words, with standard error thrown away. `None` when it could not be started.
 pub fn git_output(args: &[&str], env: Option<&[(String, String)]>) -> Option<std::process::Output> {
     let mut command = Command::new("git");
-    command.args(args).stdin(Stdio::inherit()).stdout(Stdio::piped()).stderr(Stdio::null());
+    command
+        .args(args)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     if let Some(env) = env {
         command.env_clear().envs(env.iter().map(|(name, value)| (name, value)));
     }
@@ -270,7 +321,11 @@ fn origin(root: &str, env: Option<&[(String, String)]>) -> Result<String, String
 pub fn origin_host(root: &str, env: Option<&[(String, String)]>) -> String {
     let remote = origin(root, env).ok().and_then(|address| parse_remote(&address));
     remote
-        .filter(|r| r.port.is_empty() && !r.host.is_empty() && r.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c)))
+        .filter(|r| {
+            r.port.is_empty()
+                && !r.host.is_empty()
+                && r.host.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))
+        })
         .map_or(String::new(), |r| r.host)
 }
 
@@ -282,9 +337,17 @@ pub fn detect(root: &str, env: Option<&[(String, String)]>) -> Result<Setup, Str
     Ok(Setup {
         project: project_name(root),
         git_server: git_server.to_string(),
-        repository: remote.as_ref().filter(|r| !r.path.is_empty()).map_or(NONE.to_string(), |r| r.path.clone()),
+        repository: remote
+            .as_ref()
+            .filter(|r| !r.path.is_empty())
+            .map_or(NONE.to_string(), |r| r.path.clone()),
         // The tracker of a code host is the likely one; any other is the team's to name.
-        tracker: if git_server == "github" || git_server == "gitlab" { git_server } else { NONE }.to_string(),
+        tracker: if git_server == "github" || git_server == "gitlab" {
+            git_server
+        } else {
+            NONE
+        }
+        .to_string(),
         requirements: requirements_of(path),
         ci: ci_of(path),
     })

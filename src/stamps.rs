@@ -132,7 +132,10 @@ pub fn with_commit(text: &str, commit: &str) -> String {
 pub fn copy_of(message: &str) -> String {
     let mut lines = message.split('\n');
     let first = lines.next().unwrap_or("");
-    let rest: Vec<&str> = lines.skip_while(|line| !line.trim_end_matches('\r').is_empty()).skip(1).collect();
+    let rest: Vec<&str> = lines
+        .skip_while(|line| !line.trim_end_matches('\r').is_empty())
+        .skip(1)
+        .collect();
     let mut text = format!("{}\n{}", first, rest.join("\n"));
     if !text.ends_with('\n') {
         text.push('\n');
@@ -180,7 +183,11 @@ pub struct Ledger {
 impl Ledger {
     /// The first lines of the commits that count, one to a line, in the order they were written.
     pub fn lines(&self) -> String {
-        self.entries.iter().filter(|entry| entry.counts.is_ok()).map(|entry| format!("{}\n", entry.first)).collect()
+        self.entries
+            .iter()
+            .filter(|entry| entry.counts.is_ok())
+            .map(|entry| format!("{}\n", entry.first))
+            .collect()
     }
 
     /// The role and the round of each stamp that counts, with what a marker took back left out (`starter::counted`).
@@ -191,18 +198,31 @@ impl Ledger {
     /// The role and the round of each stamp that does not count while the plan is there and counts again where it is
     /// removed (#329).
     pub fn counting_again(&self) -> Vec<(String, u64)> {
-        let lines: String = self.entries.iter().filter(|entry| entry.again && entry.counts.is_err()).map(|entry| format!("{}\n", entry.first)).collect();
+        let lines: String = self
+            .entries
+            .iter()
+            .filter(|entry| entry.again && entry.counts.is_err())
+            .map(|entry| format!("{}\n", entry.first))
+            .collect();
         crate::starter::stamps_in(&lines)
     }
 
     /// The stamps as the round is worked out from them: on the ref, and printed by no pattern.
     pub fn as_stamps(&self) -> crate::starter::Stamps {
-        crate::starter::Stamps { on: self.full.clone(), key: String::new(), found: self.stamps() }
+        crate::starter::Stamps {
+            on: self.full.clone(),
+            key: String::new(),
+            found: self.stamps(),
+        }
     }
 
     /// The whole messages of the stamps and markers that count, in order: what the times of the planner's stamps are read from.
     pub fn bodies(&self) -> Vec<String> {
-        self.entries.iter().filter(|entry| entry.counts.is_ok() && matches!(entry.kind, Kind::Stamp | Kind::Marker)).map(|entry| entry.message.clone()).collect()
+        self.entries
+            .iter()
+            .filter(|entry| entry.counts.is_ok() && matches!(entry.kind, Kind::Stamp | Kind::Marker))
+            .map(|entry| entry.message.clone())
+            .collect()
     }
 
     /// Whether the job is read from its ref alone (#333, #238): the ref holds a commit of `wb`, a stamp, a marker, the
@@ -223,7 +243,13 @@ impl Ledger {
         self.entries
             .iter()
             .filter(|entry| entry.counts.is_ok() && entry.kind != Kind::NeedsPerson)
-            .map(|entry| if matches!(entry.kind, Kind::Questions | Kind::Answers) { copy_of(&entry.message) } else { entry.message.clone() })
+            .map(|entry| {
+                if matches!(entry.kind, Kind::Questions | Kind::Answers) {
+                    copy_of(&entry.message)
+                } else {
+                    entry.message.clone()
+                }
+            })
             .collect()
     }
 
@@ -233,7 +259,12 @@ impl Ledger {
         let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
         let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
         let gone = crate::starter::taken_back(&firsts);
-        counting.iter().zip(gone).filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Questions | Kind::Answers)).map(|(entry, _)| copy_of(&entry.message)).collect()
+        counting
+            .iter()
+            .zip(gone)
+            .filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Questions | Kind::Answers))
+            .map(|(entry, _)| copy_of(&entry.message))
+            .collect()
     }
 
     /// What a person is waited for, as the newest of the stamps and the needs_person commits that count says (#311): the
@@ -243,9 +274,19 @@ impl Ledger {
         let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
         let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
         let gone = crate::starter::taken_back(&firsts);
-        let newest = counting.iter().zip(gone).filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Stamp | Kind::NeedsPerson)).map(|(entry, _)| entry).last()?;
+        let newest = counting
+            .iter()
+            .zip(gone)
+            .filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Stamp | Kind::NeedsPerson))
+            .map(|(entry, _)| entry)
+            .last()?;
         if newest.kind == Kind::NeedsPerson {
-            Some(copy_of(&newest.message).split_once('\n').map(|(_, reason)| reason.to_string()).unwrap_or_default())
+            Some(
+                copy_of(&newest.message)
+                    .split_once('\n')
+                    .map(|(_, reason)| reason.to_string())
+                    .unwrap_or_default(),
+            )
         } else {
             None
         }
@@ -265,12 +306,23 @@ impl Ledger {
         for entry in &self.entries {
             let shown = crate::issue::shown(&entry.first);
             let line = match &entry.counts {
-                Err(why) => format!("{}  (on {}, not counted: {})", shown, self.full, crate::issue::shown(why)),
-                Ok(_) if counting.next().unwrap_or(false) => format!("{}  (on {}, taken back by a [revert] marker)", shown, self.full),
+                Err(why) => format!(
+                    "{}  (on {}, not counted: {})",
+                    shown,
+                    self.full,
+                    crate::issue::shown(why)
+                ),
+                Ok(_) if counting.next().unwrap_or(false) => {
+                    format!("{}  (on {}, taken back by a [revert] marker)", shown, self.full)
+                }
                 Ok(by) => format!("{}  (on {}, signed by {})", shown, self.full, crate::issue::shown(by)),
             };
             // What ran (#336), for a stamp that counts and has the line; a stamp made before has none.
-            let ran = entry.message.lines().find_map(|line| line.strip_prefix("ran: ")).filter(|_| entry.counts.is_ok() && entry.kind == Kind::Stamp);
+            let ran = entry
+                .message
+                .lines()
+                .find_map(|line| line.strip_prefix("ran: "))
+                .filter(|_| entry.counts.is_ok() && entry.kind == Kind::Stamp);
             let line = match ran {
                 Some(ran) => format!("{}  ran: {}", line, crate::issue::shown(ran)),
                 None => line,
@@ -314,14 +366,25 @@ fn objects(root: &str, commits: &[String]) -> Result<Vec<(String, Result<Vec<u8>
     let printed = signers::git(root, &["cat-file", "--batch"], Some(input.as_bytes()))?;
     let mut at = 0;
     while at < printed.len() {
-        let end = printed[at..].iter().position(|byte| *byte == b'\n').map(|end| at + end).ok_or("git cat-file printed what is not an object")?;
+        let end = printed[at..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map(|end| at + end)
+            .ok_or("git cat-file printed what is not an object")?;
         let head = String::from_utf8_lossy(&printed[at..end]).to_string();
         let words: Vec<&str> = head.split(' ').collect();
         let [object, "commit", size] = words.as_slice() else {
-            return Err(format!("git cat-file printed {} where a commit was asked for", crate::issue::shown(&head)));
+            return Err(format!(
+                "git cat-file printed {} where a commit was asked for",
+                crate::issue::shown(&head)
+            ));
         };
-        let size: usize = size.parse().map_err(|_| "git cat-file printed a size that is not a number".to_string())?;
-        let body = printed.get(end + 1..end + 1 + size).ok_or("git cat-file printed less than the size it gave")?;
+        let size: usize = size
+            .parse()
+            .map_err(|_| "git cat-file printed a size that is not a number".to_string())?;
+        let body = printed
+            .get(end + 1..end + 1 + size)
+            .ok_or("git cat-file printed less than the size it gave")?;
         found.push((object.to_string(), Ok(body.to_vec())));
         at = end + 1 + size + 1;
     }
@@ -361,15 +424,30 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         Keys::Missing(why) => Some(why.clone()),
         _ => None,
     };
-    let mut ledger = Ledger { full: full.clone(), entries: Vec::new(), missing, broken: None, plan_commit: false };
+    let mut ledger = Ledger {
+        full: full.clone(),
+        entries: Vec::new(),
+        missing,
+        broken: None,
+        plan_commit: false,
+    };
     let Ok(object) = git_line(root, &["rev-parse", "--verify", "-q", &full], None) else {
         return Ok(ledger);
     };
-    let said = |what: String| format!("{} is not as wb writes it: {}. Nothing on it counts until a person repairs the ref (see the README)", full, what);
+    let said = |what: String| {
+        format!(
+            "{} is not as wb writes it: {}. Nothing on it counts until a person repairs the ref (see the README)",
+            full, what
+        )
+    };
     // The ref names a commit, as `wb` writes it: never a tag, a tree or a blob (the review of #328).
     let kind = git_line(root, &["cat-file", "-t", &object], None)?;
     if kind != "commit" {
-        ledger.broken = Some(said(format!("it names the {} {}, not a commit", crate::issue::shown(&kind), object)));
+        ledger.broken = Some(said(format!(
+            "it names the {} {}, not a commit",
+            crate::issue::shown(&kind),
+            object
+        )));
         return Ok(ledger);
     }
     let tip = object;
@@ -390,15 +468,24 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         .lines()
         .filter_map(|line| {
             let mut words = line.split(' ').map(str::to_string);
-            words.next().filter(|commit| !commit.is_empty()).map(|commit| (commit, words.collect()))
+            words
+                .next()
+                .filter(|commit| !commit.is_empty())
+                .map(|commit| (commit, words.collect()))
         })
         .collect();
     if walked.len() > MOST {
-        return Err(format!("{} holds more than {} commits, and no more are read", full, MOST));
+        return Err(format!(
+            "{} holds more than {} commits, and no more are read",
+            full, MOST
+        ));
     }
     walked.reverse();
     let commits: Vec<String> = walked.iter().map(|(commit, _)| commit.clone()).collect();
-    let parents_of: std::collections::HashMap<&str, &[String]> = walked.iter().map(|(commit, parents)| (commit.as_str(), parents.as_slice())).collect();
+    let parents_of: std::collections::HashMap<&str, &[String]> = walked
+        .iter()
+        .map(|(commit, parents)| (commit.as_str(), parents.as_slice()))
+        .collect();
     let mut read = objects(root, &commits)?;
     // In the order of the ref, oldest first.
     read.sort_by_key(|(object, _)| commits.iter().position(|commit| commit == object));
@@ -415,7 +502,11 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
     // against, so that a signed stamp brought onto the ref from elsewhere is held to this repository's job.
     let sources = crate::plan::source_hashes_at(root, &tip);
     // Where the tip holds a plan removed: the commit that removed it and the sources it had (#329).
-    let removed = if sources.is_empty() { crate::plan::removed_plan(root, &tip) } else { None };
+    let removed = if sources.is_empty() {
+        crate::plan::removed_plan(root, &tip)
+    } else {
+        None
+    };
     let checking = matches!(keys, Keys::List(_));
     // Why each commit is not as `wb` writes it, where it is not (#327).
     let mut faults: std::collections::HashMap<String, String> = std::collections::HashMap::new();
@@ -434,15 +525,34 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         let raw = match raw {
             Ok(raw) => raw,
             Err(size) => {
-                note(&commit, format!("is larger than 64 KiB ({} bytes), so it is not read", size));
+                note(
+                    &commit,
+                    format!("is larger than 64 KiB ({} bytes), so it is not read", size),
+                );
                 let first = format!("commit {}", commit);
                 let counts = Err(format!("larger than 64 KiB ({} bytes), so it is not read", size));
-                ledger.entries.push(Entry { commit, kind: Kind::Unread, first, message: String::new(), counts, again: false });
+                ledger.entries.push(Entry {
+                    commit,
+                    kind: Kind::Unread,
+                    first,
+                    message: String::new(),
+                    counts,
+                    again: false,
+                });
                 continue;
             }
         };
-        let message = raw.windows(2).position(|pair| pair == b"\n\n").map(|split| String::from_utf8_lossy(&raw[split + 2..]).to_string()).unwrap_or_default();
-        let first = message.split('\n').next().unwrap_or("").trim_end_matches('\r').to_string();
+        let message = raw
+            .windows(2)
+            .position(|pair| pair == b"\n\n")
+            .map(|split| String::from_utf8_lossy(&raw[split + 2..]).to_string())
+            .unwrap_or_default();
+        let first = message
+            .split('\n')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('\r')
+            .to_string();
         // The role the commit needs: `start` for a stamp, a marker or the questions of a session, `answer` for an answer,
         // `accept` for a commit of `wb plan` (#327, #238).
         let kind = kind_of(&first);
@@ -452,7 +562,10 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             Some(Kind::NeedsPerson) => ("a needs_person commit", Some("start")),
             Some(Kind::Answers) => ("an answer commit", Some("answer")),
             _ if is_plan_commit(&first) => ("a commit of wb plan", Some("accept")),
-            _ => ("neither a stamp, a marker of wb revert, a commit of wb plan, a questions commit nor an answer commit", None),
+            _ => (
+                "neither a stamp, a marker of wb revert, a commit of wb plan, a questions commit nor an answer commit",
+                None,
+            ),
         };
         let verdict = match (&keys, role) {
             (Keys::List(list), Some(role)) => Some(signed_as(&raw, role, list)),
@@ -497,7 +610,13 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         };
         let signed_ok = signed.is_ok();
         // The label of a plan removed goes only to a stamp before the commit that removed it.
-        let label = if after_removal { None } else { removed.as_ref().map(|(_, short, before)| (short.clone(), before.clone())) };
+        let label = if after_removal {
+            None
+        } else {
+            removed
+                .as_ref()
+                .map(|(_, short, before)| (short.clone(), before.clone()))
+        };
         // The header alone names the issue, the job and the base of a commit of questions or answers.
         let held = held_lines(&message, kind);
         let counts = signed.and_then(|by| {
@@ -505,14 +624,28 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             of_this_repository(root, &held, &sources, label.as_ref())?;
             Ok(by)
         });
-        let again = counts.is_err() && signed_ok && of_this_issue(&held, name).is_ok() && of_this_repository(root, &held, &[], None).is_ok();
-        ledger.entries.push(Entry { commit, kind, first, message, counts, again });
+        let again = counts.is_err()
+            && signed_ok
+            && of_this_issue(&held, name).is_ok()
+            && of_this_repository(root, &held, &[], None).is_ok();
+        ledger.entries.push(Entry {
+            commit,
+            kind,
+            first,
+            message,
+            counts,
+            again,
+        });
     }
     // The first commit that is not as `wb` writes it, on the line of first parents from the oldest (the review of #328):
     // a merge is one in itself, so a side chain is named by its merge, and the commit before the one named is always
     // the last that is as `wb` writes it, which the README's repair moves the ref back to.
     let mut line = vec![tip.clone()];
-    while let Some(parent) = line.last().and_then(|commit| parents_of.get(commit.as_str())).and_then(|parents| parents.first()) {
+    while let Some(parent) = line
+        .last()
+        .and_then(|commit| parents_of.get(commit.as_str()))
+        .and_then(|parents| parents.first())
+    {
         if line.len() > MOST {
             break;
         }
@@ -521,14 +654,21 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
     let first_bad = line.iter().rev().find_map(|commit| {
         let parents = parents_of.get(commit.as_str()).map_or(0, |parents| parents.len());
         if parents > 1 {
-            Some((commit.clone(), format!("is a merge of {} commits, and wb writes one line of commits", parents)))
+            Some((
+                commit.clone(),
+                format!("is a merge of {} commits, and wb writes one line of commits", parents),
+            ))
         } else {
             faults.get(commit).map(|why| (commit.clone(), why.clone()))
         }
     });
     if let Some((commit, why)) = first_bad {
         // A stamp is not said to be made under a plan removed where the commit that removed it may not be wb's (#329).
-        for entry in ledger.entries.iter_mut().filter(|entry| entry.counts.is_ok() || entry.counts.as_ref().is_err_and(|why| why.starts_with(MADE_UNDER))) {
+        for entry in ledger
+            .entries
+            .iter_mut()
+            .filter(|entry| entry.counts.is_ok() || entry.counts.as_ref().is_err_and(|why| why.starts_with(MADE_UNDER)))
+        {
             entry.counts = Err("nothing on the ref counts, as the line below says".to_string());
         }
         ledger.broken = Some(said(format!("its commit {} {}", commit, crate::issue::shown(&why))));
@@ -544,7 +684,9 @@ pub(crate) fn needs_person_role<'a>(first: &'a str, issue: &str) -> Option<Optio
     if rest.is_empty() {
         return Some(None);
     }
-    rest.strip_prefix('.').filter(|role| crate::issue::ROLES.contains(role)).map(Some)
+    rest.strip_prefix('.')
+        .filter(|role| crate::issue::ROLES.contains(role))
+        .map(Some)
 }
 
 /// Whether `first` is a first line that `wb start` writes for a needs_person on the ref of `issue` (`needs_person_role`).
@@ -559,9 +701,18 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
     let listed = |tree: Option<&str>| -> Result<Vec<String>, String> {
         let Some(tree) = tree else { return Ok(Vec::new()) };
         let printed = signers::git(root, &["ls-tree", "-z", tree], None)?;
-        Ok(printed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()).map(|entry| String::from_utf8_lossy(entry).to_string()).collect())
+        Ok(printed
+            .split(|byte| *byte == 0)
+            .filter(|entry| !entry.is_empty())
+            .map(|entry| String::from_utf8_lossy(entry).to_string())
+            .collect())
     };
-    let name_of = |entry: &str| entry.split_once('\t').map(|(_, name)| name.to_string()).unwrap_or_default();
+    let name_of = |entry: &str| {
+        entry
+            .split_once('\t')
+            .map(|(_, name)| name.to_string())
+            .unwrap_or_default()
+    };
     let own = |entry: &String| [VIEW_ENTRY, ISSUE_ENTRY].contains(&name_of(entry).as_str());
     let (mine, before) = (listed(Some(tree))?, listed(parent)?);
     let same = match kind {
@@ -572,21 +723,41 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
         Kind::Stamp | Kind::Unread => None,
     };
     if let Some(whose) = same {
-        return if mine == before { Ok(()) } else { Err(format!("its tree is not the tree of the commit before it, as {} is", whose)) };
+        return if mine == before {
+            Ok(())
+        } else {
+            Err(format!(
+                "its tree is not the tree of the commit before it, as {} is",
+                whose
+            ))
+        };
     }
-    if mine.iter().filter(|entry| own(entry)).any(|entry| !entry.starts_with("100644 blob ")) {
-        return Err(format!("its tree holds {} or {} as other than a plain file", VIEW_ENTRY, ISSUE_ENTRY));
+    if mine
+        .iter()
+        .filter(|entry| own(entry))
+        .any(|entry| !entry.starts_with("100644 blob "))
+    {
+        return Err(format!(
+            "its tree holds {} or {} as other than a plain file",
+            VIEW_ENTRY, ISSUE_ENTRY
+        ));
     }
     let kept = |entries: &[String]| -> Vec<String> { entries.iter().filter(|entry| !own(entry)).cloned().collect() };
     if kept(&mine) != kept(&before) {
-        return Err(format!("its tree changes more than {} and {} of the tree of the commit before it, as a stamp's does not", VIEW_ENTRY, ISSUE_ENTRY));
+        return Err(format!(
+            "its tree changes more than {} and {} of the tree of the commit before it, as a stamp's does not",
+            VIEW_ENTRY, ISSUE_ENTRY
+        ));
     }
     Ok(())
 }
 
 /// Whether a first line is that of a commit of `wb plan`: `plan add <name>` or `plan remove <name>`.
 pub fn is_plan_commit(first: &str) -> bool {
-    first.strip_prefix("plan add ").or_else(|| first.strip_prefix("plan remove ")).is_some_and(|name| !name.is_empty())
+    first
+        .strip_prefix("plan add ")
+        .or_else(|| first.strip_prefix("plan remove "))
+        .is_some_and(|name| !name.is_empty())
 }
 
 /// Whether the commit `raw` is signed by a key of `list` with `role`: by whom, or why not, in words.
@@ -594,11 +765,21 @@ fn signed_as(raw: &[u8], role: &str, list: &signers::List) -> Result<String, Str
     match signers::verify_commit(raw, role, list) {
         Ok(Verdict::Good(identity)) => Ok(identity),
         Ok(Verdict::Unsigned) => Err(format!("unsigned, and {} of {} is there", signers::PATH, list.on)),
-        Ok(Verdict::NotListed) => Err(format!("signed by a key that is not in {} of {}", signers::PATH, list.on)),
-        Ok(Verdict::WithoutRole(identity)) => {
-            Err(format!("signed by the key of {}, which {} of {} holds without the role {}", crate::issue::shown(&identity), signers::PATH, list.on, role))
+        Ok(Verdict::NotListed) => Err(format!(
+            "signed by a key that is not in {} of {}",
+            signers::PATH,
+            list.on
+        )),
+        Ok(Verdict::WithoutRole(identity)) => Err(format!(
+            "signed by the key of {}, which {} of {} holds without the role {}",
+            crate::issue::shown(&identity),
+            signers::PATH,
+            list.on,
+            role
+        )),
+        Ok(Verdict::Broken) => {
+            Err("its signature does not check: what was signed is not what the commit holds".to_string())
         }
-        Ok(Verdict::Broken) => Err("its signature does not check: what was signed is not what the commit holds".to_string()),
         Err(why) => Err(format!("its signature could not be checked: {}", why)),
     }
 }
@@ -615,11 +796,24 @@ fn of_this_issue(message: &str, name: &str) -> Result<(), String> {
     let named: Vec<&str> = message.lines().filter_map(|held| held.strip_prefix("issue:")).collect();
     let shown_name = crate::issue::shown(name);
     match named.as_slice() {
-        [] => Err(format!("a stamp of another job: it names no issue, and this is the ref of {}", shown_name)),
+        [] => Err(format!(
+            "a stamp of another job: it names no issue, and this is the ref of {}",
+            shown_name
+        )),
         [one] if *one == format!(" {}", name) => Ok(()),
-        [one] if one.trim() == name => Err(format!("a stamp with no clear issue: its line is not exactly `{}` (no space around the number)", issue_line(name))),
-        [one] => Err(format!("a stamp of another job: it names issue {}, not {}", crate::issue::shown(one.trim()), shown_name)),
-        _ => Err(format!("a stamp with no clear issue: it holds more than one line `issue:`, and only `{}` is one of this ref", issue_line(name))),
+        [one] if one.trim() == name => Err(format!(
+            "a stamp with no clear issue: its line is not exactly `{}` (no space around the number)",
+            issue_line(name)
+        )),
+        [one] => Err(format!(
+            "a stamp of another job: it names issue {}, not {}",
+            crate::issue::shown(one.trim()),
+            shown_name
+        )),
+        _ => Err(format!(
+            "a stamp with no clear issue: it holds more than one line `issue:`, and only `{}` is one of this ref",
+            issue_line(name)
+        )),
     }
 }
 
@@ -627,7 +821,12 @@ fn of_this_issue(message: &str, name: &str) -> Result<(), String> {
 /// repository has, and its `job:` lines are `job: none` where the tip of the ref holds no plan (or a removed one), and
 /// else a non-empty prefix, in order, of the tip's `sources`: a later `wb plan add` only adds a source at the end, so
 /// the stamps before it stay counted. A genuine stamp of another repository, put on this ref, fails one of the two.
-fn of_this_repository(root: &str, message: &str, sources: &[String], removed: Option<&(String, Vec<String>)>) -> Result<(), String> {
+fn of_this_repository(
+    root: &str,
+    message: &str,
+    sources: &[String],
+    removed: Option<&(String, Vec<String>)>,
+) -> Result<(), String> {
     const OTHER: &str = "a stamp of another repository";
     let bases: Vec<&str> = message.lines().filter_map(|held| held.strip_prefix("base:")).collect();
     let base = match bases.as_slice() {
@@ -635,20 +834,44 @@ fn of_this_repository(root: &str, message: &str, sources: &[String], removed: Op
         [] => return Err(format!("{}: it holds no line `base:`", OTHER)),
         _ => return Err(format!("{}: it holds more than one line `base:`", OTHER)),
     };
-    let hash = !base.is_empty() && matches!(base.len(), 40 | 64) && base.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    let hash = !base.is_empty()
+        && matches!(base.len(), 40 | 64)
+        && base
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
     if !hash || git_line(root, &["cat-file", "-t", base], None).map_or(true, |kind| kind != "commit") {
-        return Err(format!("{}: its base {} is not a commit of this repository", OTHER, crate::issue::shown(base)));
+        return Err(format!(
+            "{}: its base {} is not a commit of this repository",
+            OTHER,
+            crate::issue::shown(base)
+        ));
     }
-    let held: Vec<&str> = message.lines().filter_map(|line| line.strip_prefix("job:")).map(|rest| rest.strip_prefix(' ').unwrap_or(rest)).collect();
-    let fits = if sources.is_empty() { held == ["none"] } else { !held.is_empty() && held.len() <= sources.len() && held.iter().zip(sources).all(|(held, source)| *held == source.as_str()) };
+    let held: Vec<&str> = message
+        .lines()
+        .filter_map(|line| line.strip_prefix("job:"))
+        .map(|rest| rest.strip_prefix(' ').unwrap_or(rest))
+        .collect();
+    let fits = if sources.is_empty() {
+        held == ["none"]
+    } else {
+        !held.is_empty()
+            && held.len() <= sources.len()
+            && held.iter().zip(sources).all(|(held, source)| *held == source.as_str())
+    };
     if !fits {
         // Lines that are a start of the sources of the plan removed on this ref are that plan's own stamps (#329).
         if let Some((short, before)) = removed {
-            if !held.is_empty() && held.len() <= before.len() && held.iter().zip(before).all(|(held, source)| *held == source.as_str()) {
+            if !held.is_empty()
+                && held.len() <= before.len()
+                && held.iter().zip(before).all(|(held, source)| *held == source.as_str())
+            {
                 return Err(format!("{}{}", MADE_UNDER, short));
             }
         }
-        return Err(format!("{}: its lines `job:` are not those of the job this repository holds on its ref", OTHER));
+        return Err(format!(
+            "{}: its lines `job:` are not those of the job this repository holds on its ref",
+            OTHER
+        ));
     }
     Ok(())
 }
@@ -656,8 +879,14 @@ fn of_this_repository(root: &str, message: &str, sources: &[String], removed: Op
 /// The line `base:` that a stamp or a marker holds: the commit `HEAD` is at, read with no replace ref; empty where there
 /// is none, and then no stamp counts.
 pub fn base_line(root: &str) -> String {
-    let base = signers::git(root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None).map(|printed| String::from_utf8_lossy(&printed).trim().to_string()).unwrap_or_default();
-    if base.is_empty() { "base:\n".to_string() } else { format!("base: {}\n", base) }
+    let base = signers::git(root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None)
+        .map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
+        .unwrap_or_default();
+    if base.is_empty() {
+        "base:\n".to_string()
+    } else {
+        format!("base: {}\n", base)
+    }
 }
 
 /// The message of a commit of questions or of answers (#238), made of the form of its copy: the first line of `copy`, the
@@ -666,8 +895,19 @@ pub fn base_line(root: &str) -> String {
 pub fn thread_message(root: &str, job: &str, copy: &str) -> Result<String, String> {
     let (first, rest) = copy.split_once('\n').unwrap_or((copy, ""));
     let jobs = crate::plan::source_hashes(root, job);
-    let job_lines: String = if jobs.is_empty() { "job: none\n".to_string() } else { jobs.iter().map(|hash| format!("job: {}\n", hash)).collect() };
-    let message = format!("{}\n{}\n{}{}\n{}", first, issue_line(job), job_lines, base_line(root), rest);
+    let job_lines: String = if jobs.is_empty() {
+        "job: none\n".to_string()
+    } else {
+        jobs.iter().map(|hash| format!("job: {}\n", hash)).collect()
+    };
+    let message = format!(
+        "{}\n{}\n{}{}\n{}",
+        first,
+        issue_line(job),
+        job_lines,
+        base_line(root),
+        rest
+    );
     if message.contains('\0') {
         return Err("it holds a NUL byte".to_string());
     }
@@ -712,7 +952,10 @@ fn ready_as(root: &str, role: &'static str, (noun, with_article, what): (&str, &
     // The commit names the commit of `HEAD` it is made from (`base:`), and none counts without one (WB-BUILD-163): where
     // there is none, it is refused before anything is written.
     if signers::git(root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None).is_err() {
-        return Err(format!("there is no commit at HEAD to base the {} on, and {} with no base counts for nothing", noun, with_article));
+        return Err(format!(
+            "there is no commit at HEAD to base the {} on, and {} with no base counts for nothing",
+            noun, with_article
+        ));
     }
     let remotes = remotes(root)?;
     if !remotes.is_empty() && !remotes.iter().any(|remote| remote == "origin") {
@@ -751,13 +994,22 @@ fn tip(root: &str, full: &str) -> Result<Option<String>, String> {
     if git_line(root, &["rev-parse", "--verify", "-q", full], None).is_err() {
         return Ok(None);
     }
-    git_line(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)], None).map(Some).map_err(|_| format!("{} is not a commit", full))
+    git_line(
+        root,
+        &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)],
+        None,
+    )
+    .map(Some)
+    .map_err(|_| format!("{} is not a commit", full))
 }
 
 /// What a commit for the job's ref holds.
 pub enum Held<'a> {
     /// A stamp: the job's tree, with the view's list and the issue's file where there are.
-    Stamp { view: Option<&'a str>, issue: Option<&'a [u8]> },
+    Stamp {
+        view: Option<&'a str>,
+        issue: Option<&'a [u8]>,
+    },
     /// A marker of `wb revert`: the tree of the commit before, as it is.
     Marker,
     /// The questions of a session (#238): the tree of the commit before, as it is.
@@ -783,13 +1035,31 @@ impl Held<'_> {
 /// Says on `err`, after `name`, what `make` will write: the commit and how it is signed, and where it goes.
 pub fn say(name: &str, root: &str, job: &str, held: &Held, signing: &Signing, err: &mut dyn Write) {
     let full = full(job);
-    let how = format!("signed by {}, with the role {} in {}", crate::issue::shown(&signing.identity), signing.role, signers::PATH);
+    let how = format!(
+        "signed by {}, with the role {} in {}",
+        crate::issue::shown(&signing.identity),
+        signing.role,
+        signers::PATH
+    );
     let after = match tip(root, &full) {
         Ok(Some(commit)) => format!("after {}", commit),
         _ => "the first on it".to_string(),
     };
-    let then = if has_origin(root) { "and push it to origin with no force" } else { "and keep it on the local ref: there is no remote" };
-    let _ = writeln!(err, "{}: will write the {} as a commit on {}, {}, {}, {}", name, held.word(), full, after, how, then);
+    let then = if has_origin(root) {
+        "and push it to origin with no force"
+    } else {
+        "and keep it on the local ref: there is no remote"
+    };
+    let _ = writeln!(
+        err,
+        "{}: will write the {} as a commit on {}, {}, {}, {}",
+        name,
+        held.word(),
+        full,
+        after,
+        how,
+        then
+    );
 }
 
 /// Makes the commit of `message` for the job's ref of `job`: for a stamp, its tree is the tree of the commit before,
@@ -799,11 +1069,17 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
     let full = full(job);
     let old = tip(root, &full)?;
     let tree = match (held, &old) {
-        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson, Some(commit)) => git_line(root, &["rev-parse", "--verify", "-q", &format!("{}^{{tree}}", commit)], None)?,
+        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson, Some(commit)) => git_line(
+            root,
+            &["rev-parse", "--verify", "-q", &format!("{}^{{tree}}", commit)],
+            None,
+        )?,
         (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson, None) => crate::plan::mktree(root, &[])?,
         (Held::Stamp { view, issue }, _) => {
             let mut top = match &old {
-                Some(commit) => crate::plan::entries(root, &format!("{}^{{tree}}", commit), &[VIEW_ENTRY, ISSUE_ENTRY])?,
+                Some(commit) => {
+                    crate::plan::entries(root, &format!("{}^{{tree}}", commit), &[VIEW_ENTRY, ISSUE_ENTRY])?
+                }
                 None => Vec::new(),
             };
             for (entry, bytes) in [(VIEW_ENTRY, view.map(str::as_bytes)), (ISSUE_ENTRY, *issue)] {
@@ -824,18 +1100,36 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
     // Every stamp and marker names its issue (the review of #322), whatever the prompt holds.
     let message = with_issue(message, job);
     let word = held.word();
-    let commit = git_line(root, &args, Some(message.as_bytes())).map_err(|why| format!("the commit of the {} could not be made: {}", word, why))?;
+    let commit = git_line(root, &args, Some(message.as_bytes()))
+        .map_err(|why| format!("the commit of the {} could not be made: {}", word, why))?;
     let list = &signing.list;
     let raw = signers::git(root, &["cat-file", "commit", &commit], None)?;
     match signers::verify_commit(&raw, signing.role, list) {
         Ok(Verdict::Good(_)) => {}
         Ok(Verdict::Unsigned) => return Err(format!("git made the commit of the {} unsigned", word)),
-        Ok(_) => return Err(format!("the commit of the {} does not check against {} of {}", word, signers::PATH, list.on)),
+        Ok(_) => {
+            return Err(format!(
+                "the commit of the {} does not check against {} of {}",
+                word,
+                signers::PATH,
+                list.on
+            ))
+        }
         Err(why) => return Err(format!("the signature of the {} could not be checked: {}", word, why)),
     }
     let moved = match &old {
         Some(commit) => {
-            let at = git_line(root, &["for-each-ref", "--points-at", commit, "--format=%(refname)", crate::plan::PREFIX], None)?;
+            let at = git_line(
+                root,
+                &[
+                    "for-each-ref",
+                    "--points-at",
+                    commit,
+                    "--format=%(refname)",
+                    crate::plan::PREFIX,
+                ],
+                None,
+            )?;
             let mut moved: Vec<String> = at.lines().map(str::to_string).collect();
             if !moved.contains(&full) {
                 moved.push(full.clone());
@@ -844,7 +1138,12 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
         }
         None => vec![full.clone()],
     };
-    Ok(Made { full, commit, old, moved })
+    Ok(Made {
+        full,
+        commit,
+        old,
+        moved,
+    })
 }
 
 /// How the push of a stamp went.
@@ -861,7 +1160,14 @@ pub enum Pushed {
 
 /// The remotes of the repository at `root`, as `git remote` prints them.
 pub fn remotes(root: &str) -> Result<Vec<String>, String> {
-    git_line(root, &["remote"], None).map(|printed| printed.lines().map(str::trim).filter(|name| !name.is_empty()).map(str::to_string).collect())
+    git_line(root, &["remote"], None).map(|printed| {
+        printed
+            .lines()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .collect()
+    })
 }
 
 /// Whether the repository at `root` has a remote `origin`.
@@ -873,7 +1179,11 @@ pub fn has_origin(root: &str) -> bool {
 /// person, outside any sandbox. Where there is no remote at all, nothing is pushed; where there are remotes and none
 /// is `origin`, the push fails (`ready` refuses that before anything is written).
 pub fn push(root: &str, made: &Made) -> Pushed {
-    let specs: Vec<String> = made.moved.iter().map(|full| format!("{}:{}", made.commit, full)).collect();
+    let specs: Vec<String> = made
+        .moved
+        .iter()
+        .map(|full| format!("{}:{}", made.commit, full))
+        .collect();
     push_refs(root, &specs)
 }
 
@@ -882,16 +1192,26 @@ pub fn push(root: &str, made: &Made) -> Pushed {
 pub fn push_refs(root: &str, specs: &[String]) -> Pushed {
     match remotes(root) {
         Ok(remotes) if remotes.is_empty() => return Pushed::Local,
-        Ok(remotes) if !remotes.iter().any(|remote| remote == "origin") => return Pushed::Failed("there is no remote origin to push to".to_string()),
+        Ok(remotes) if !remotes.iter().any(|remote| remote == "origin") => {
+            return Pushed::Failed("there is no remote origin to push to".to_string())
+        }
         Ok(_) => {}
         Err(why) => return Pushed::Failed(why),
     }
     let mut command = Command::new("git");
-    command.arg("-C").arg(root).args(["push", "--porcelain", "--atomic", "origin"]);
+    command
+        .arg("-C")
+        .arg(root)
+        .args(["push", "--porcelain", "--atomic", "origin"]);
     for spec in specs {
         command.arg(spec);
     }
-    let output = match command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).output() {
+    let output = match command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+    {
         Ok(output) => output,
         Err(error) => return Pushed::Failed(format!("git could not be run: {}", error)),
     };
@@ -899,13 +1219,29 @@ pub fn push_refs(root: &str, specs: &[String]) -> Pushed {
         return Pushed::Remote;
     }
     let printed = String::from_utf8_lossy(&output.stdout).to_string();
-    let said: String = String::from_utf8_lossy(&output.stderr).lines().map(str::trim).filter(|line| !line.is_empty()).map(crate::issue::shown).collect::<Vec<_>>().join("; ");
-    let lost = printed.lines().any(|line| line.starts_with('!') && (line.contains("(non-fast-forward)") || line.contains("(fetch first)")));
-    let words = if said.is_empty() { printed.lines().map(crate::issue::shown).collect::<Vec<_>>().join("; ") } else { said };
+    let said: String = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(crate::issue::shown)
+        .collect::<Vec<_>>()
+        .join("; ");
+    let lost = printed
+        .lines()
+        .any(|line| line.starts_with('!') && (line.contains("(non-fast-forward)") || line.contains("(fetch first)")));
+    let words = if said.is_empty() {
+        printed.lines().map(crate::issue::shown).collect::<Vec<_>>().join("; ")
+    } else {
+        said
+    };
     if lost {
         Pushed::Lost(words)
     } else {
-        Pushed::Failed(if words.is_empty() { "git push failed".to_string() } else { words })
+        Pushed::Failed(if words.is_empty() {
+            "git push failed".to_string()
+        } else {
+            words
+        })
     }
 }
 
@@ -931,7 +1267,14 @@ pub fn record(root: &str, made: &Made) -> Result<(), String> {
 /// note names a commit found so, never one that only claims to be a session's.
 pub fn commit_of(root: &str, name: &str, text: &str) -> Option<String> {
     let ledger = read(root, name).ok()?;
-    ledger.entries.iter().rev().find(|entry| entry.counts.is_ok() && entry.first.starts_with("[stamp] ") && entry.message.trim_end() == text.trim_end()).map(|entry| entry.commit.clone())
+    ledger
+        .entries
+        .iter()
+        .rev()
+        .find(|entry| {
+            entry.counts.is_ok() && entry.first.starts_with("[stamp] ") && entry.message.trim_end() == text.trim_end()
+        })
+        .map(|entry| entry.commit.clone())
 }
 
 /// What a start says where a later step failed after origin took its stamp `commit` (the review of #322): the stamp holds
@@ -968,13 +1311,33 @@ fn questions_not_pushed(made: &Made, other: &str, said: &str, behind: bool) -> S
 /// Writes the commit of `message` on the job's ref of `job`, as `make` makes it, pushes it, and moves the local refs
 /// (WB-BUILD-43 to 46): the commit, and whether it is only local, where it went on; else why not, with nothing moved
 /// and nothing to follow from it. What it does is said on `err` after `name`.
-pub fn write(name: &str, root: &str, job: &str, message: &str, held: &Held, signing: &Signing, err: &mut dyn Write) -> Result<(String, bool), String> {
+pub fn write(
+    name: &str,
+    root: &str,
+    job: &str,
+    message: &str,
+    held: &Held,
+    signing: &Signing,
+    err: &mut dyn Write,
+) -> Result<(String, bool), String> {
     let (word, nothing, other) = match held {
         Held::Stamp { .. } => ("stamp", "Nothing is started", "another start went first"),
         Held::Marker => ("marker", "Nothing is posted", "another start or marker went first"),
-        Held::Questions => ("questions commit", "The questions are not written", "another start or answer went first"),
-        Held::Answers => ("answer commit", "No more answers are written and nothing is posted", "another start or answer went first"),
-        Held::NeedsPerson => ("needs_person commit", "The needs_person is not written on the ref", "another start or answer went first"),
+        Held::Questions => (
+            "questions commit",
+            "The questions are not written",
+            "another start or answer went first",
+        ),
+        Held::Answers => (
+            "answer commit",
+            "No more answers are written and nothing is posted",
+            "another start or answer went first",
+        ),
+        Held::NeedsPerson => (
+            "needs_person commit",
+            "The needs_person is not written on the ref",
+            "another start or answer went first",
+        ),
     };
     say(name, root, job, held, signing, err);
     let made = make(root, job, message, held, signing)?;
@@ -996,13 +1359,21 @@ pub fn write(name: &str, root: &str, job: &str, message: &str, held: &Held, sign
             (false, Held::Stamp { .. }) => format!(" {}", round_held(job, &made.commit, message)),
             _ => String::new(),
         };
-        format!("{} could not be moved to {}: {}. {}.{}", made.full, made.commit, why, nothing, held)
+        format!(
+            "{} could not be moved to {}: {}. {}.{}",
+            made.full, made.commit, why, nothing, held
+        )
     })?;
     if local {
         let _ = writeln!(err, "{}: there is no remote origin, so the {} {} is on the local {} alone, and no start elsewhere is locked out by it", name, word, made.commit, made.full);
     } else {
-        crate::refusal::inform(err, format_args!("{}: wrote the {} {} on {}, and pushed it to origin", name, word, made.commit, made.full));
+        crate::refusal::inform(
+            err,
+            format_args!(
+                "{}: wrote the {} {} on {}, and pushed it to origin",
+                name, word, made.commit, made.full
+            ),
+        );
     }
     Ok((made.commit, local))
 }
-

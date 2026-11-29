@@ -126,7 +126,9 @@ fn on_path(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
     std::env::split_paths(path.unwrap_or_default())
         .filter(|folder| folder.is_absolute())
         .map(|folder| folder.join(name))
-        .find(|candidate| std::fs::metadata(candidate).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0))
+        .find(|candidate| {
+            std::fs::metadata(candidate).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        })
 }
 
 /// `wb doctor`, in the repository at `root`, on the machine `host` says. Gives the status.
@@ -144,7 +146,10 @@ pub fn doctor(root: &str, host: &Host, out: &mut dyn Write, err: &mut dyn Write)
     if differs {
         let _ = writeln!(err, "{}", starter::drift_line("wb doctor"));
     }
-    let mut report = Report { lines: Vec::new(), faults: 0 };
+    let mut report = Report {
+        lines: Vec::new(),
+        faults: 0,
+    };
     sandbox(&mut report, host);
     git(&mut report, host);
     tools(&mut report, root, host);
@@ -159,7 +164,12 @@ pub fn doctor(root: &str, host: &Host, out: &mut dyn Write, err: &mut dyn Write)
         let _ = writeln!(out, "{}", line);
     }
     if report.faults > 0 {
-        let _ = writeln!(err, "wb doctor: {} {} wrong.", report.faults, if report.faults == 1 { "check is" } else { "checks are" });
+        let _ = writeln!(
+            err,
+            "wb doctor: {} {} wrong.",
+            report.faults,
+            if report.faults == 1 { "check is" } else { "checks are" }
+        );
         crate::refusal::answer();
         return 1;
     }
@@ -176,7 +186,10 @@ fn sandbox(report: &mut Report, host: &Host) {
     }
     report.ok("bubblewrap", &format!("{} is there", host.sandbox.display()));
     match view::works(host.sandbox) {
-        Ok(()) => report.ok("user namespaces", "bubblewrap makes a sandbox here, with a network of its own"),
+        Ok(()) => report.ok(
+            "user namespaces",
+            "bubblewrap makes a sandbox here, with a network of its own",
+        ),
         Err(why) => report.fault("user namespaces", &flat(&why)),
     }
 }
@@ -185,7 +198,10 @@ fn sandbox(report: &mut Report, host: &Host) {
 fn git(report: &mut Report, host: &Host) {
     match on_path("git", host.path) {
         Some(found) => report.ok("git", &format!("{}", found.display())),
-        None => report.fault("git", "there is no git on PATH, and wb reads and writes the repository through it. Install the package git"),
+        None => report.fault(
+            "git",
+            "there is no git on PATH, and wb reads and writes the repository through it. Install the package git",
+        ),
     }
 }
 
@@ -202,7 +218,12 @@ pub fn programs_of(line: &str) -> Vec<String> {
     let mut sep = ' ';
     let mut quote: Option<char> = None;
     let mut chars = line.chars().peekable();
-    let flush = |word: &mut String, plain: &mut bool, open: &mut bool, start: &mut bool, sep: &mut char, words: &mut Vec<(String, bool, bool, char)>| {
+    let flush = |word: &mut String,
+                 plain: &mut bool,
+                 open: &mut bool,
+                 start: &mut bool,
+                 sep: &mut char,
+                 words: &mut Vec<(String, bool, bool, char)>| {
         if *open {
             words.push((std::mem::take(word), *start, *plain, *sep));
             *start = false;
@@ -237,7 +258,10 @@ pub fn programs_of(line: &str) -> Vec<String> {
                     // The word after a redirection is a file.
                     chars.next_if(|next| *next == c || *next == '&');
                     while chars.next_if(|next| *next == ' ').is_some() {}
-                    while chars.next_if(|next| !matches!(next, ' ' | '\t' | '|' | '&' | ';' | '\n' | '(' | ')')).is_some() {}
+                    while chars
+                        .next_if(|next| !matches!(next, ' ' | '\t' | '|' | '&' | ';' | '\n' | '(' | ')'))
+                        .is_some()
+                    {}
                 }
                 '$' | '`' | '\\' | '*' | '?' | '[' | '{' | '}' | '~' | '!' | '#' => {
                     plain = false;
@@ -292,7 +316,9 @@ pub fn programs_of(line: &str) -> Vec<String> {
         if !plain || hooks::BUILTINS.contains(&word.as_str()) || word.is_empty() {
             continue;
         }
-        let name = word.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-' | '/'));
+        let name = word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-' | '/'));
         if name && !found.contains(&word) {
             found.push(word);
         }
@@ -317,7 +343,10 @@ fn tools(report: &mut Report, root: &str, host: &Host) {
     let settings = match starter::settings(root) {
         Ok(settings) => settings,
         Err(why) => {
-            report.fault("tools", &format!("watchbill.yml was not read: {}", why.lines().next().unwrap_or_default()));
+            report.fault(
+                "tools",
+                &format!("watchbill.yml was not read: {}", why.lines().next().unwrap_or_default()),
+            );
             return;
         }
     };
@@ -342,16 +371,33 @@ fn tools(report: &mut Report, root: &str, host: &Host) {
     for (program, keys) in calls {
         let named = keys.join(", ");
         let found = if program.contains('/') {
-            let path = if program.starts_with('/') { PathBuf::from(&program) } else { Path::new(root).join(&program) };
+            let path = if program.starts_with('/') {
+                PathBuf::from(&program)
+            } else {
+                Path::new(root).join(&program)
+            };
             path.is_file().then_some(path)
         } else {
             on_path(&program, host.path)
         };
         match found {
-            Some(path) => report.ok("tools", &format!("{} at {}, called by {}", program, path.display(), named)),
+            Some(path) => report.ok(
+                "tools",
+                &format!("{} at {}, called by {}", program, path.display(), named),
+            ),
             None => {
-                let where_ = if program.contains('/') { "is not there" } else { "is on no folder of PATH" };
-                report.fault("tools", &format!("{}, called by {}, {}. Install it, or change the pattern", program, named, where_));
+                let where_ = if program.contains('/') {
+                    "is not there"
+                } else {
+                    "is on no folder of PATH"
+                };
+                report.fault(
+                    "tools",
+                    &format!(
+                        "{}, called by {}, {}. Install it, or change the pattern",
+                        program, named, where_
+                    ),
+                );
             }
         }
     }
@@ -361,12 +407,18 @@ fn tools(report: &mut Report, root: &str, host: &Host) {
 fn organisation(report: &mut Report, host: &Host) -> Result<Organisation, String> {
     match confidentiality::read(host.organisation) {
         Ok(organisation) => {
-            report.ok("organisation", &format!("{} is there and reads", host.organisation.display()));
+            report.ok(
+                "organisation",
+                &format!("{} is there and reads", host.organisation.display()),
+            );
             Ok(organisation)
         }
         Err(why) => {
             let one = why.split_whitespace().collect::<Vec<_>>().join(" ");
-            report.fault("organisation", &format!("{}. The organisation's own means lay it out", one.trim_end_matches('.')));
+            report.fault(
+                "organisation",
+                &format!("{}. The organisation's own means lay it out", one.trim_end_matches('.')),
+            );
             Err(one)
         }
     }
@@ -415,17 +467,27 @@ fn binds(report: &mut Report, host: &Host, runner: Option<&Runner>) -> Vec<(Path
     match &runner.start {
         None => report.warning(
             "default runner",
-            &format!("the runner {} has no `start`, so wb start starts nothing on it; its program is not looked at", runner.name),
+            &format!(
+                "the runner {} has no `start`, so wb start starts nothing on it; its program is not looked at",
+                runner.name
+            ),
         ),
         Some(start) => {
             let program = start.first().map(String::as_str).unwrap_or_default();
             if let Some(why) = crate::outside_the_sandbox(program, &resolved) {
-                report.say_shown(Kind::Fault, "default runner", &format!("{}: {}", issue::shown(&runner.name), why));
+                report.say_shown(
+                    Kind::Fault,
+                    "default runner",
+                    &format!("{}: {}", issue::shown(&runner.name), why),
+                );
             } else if program.starts_with('/') {
                 if Path::new(program).is_file() {
                     report.ok("default runner", &format!("{} starts {}", runner.name, program));
                 } else {
-                    report.fault("default runner", &format!("the program {} of the runner {} is not there", program, runner.name));
+                    report.fault(
+                        "default runner",
+                        &format!("the program {} of the runner {} is not there", program, runner.name),
+                    );
                 }
             } else {
                 match on_path(program, host.path) {
@@ -452,7 +514,13 @@ fn binds(report: &mut Report, host: &Host, runner: Option<&Runner>) -> Vec<(Path
                 ),
             );
         } else if std::fs::metadata(path).is_err() {
-            report.fault("binds", &format!("the bind {} is not there. Make it, or take it out of `binds` in the organisation's file", path.display()));
+            report.fault(
+                "binds",
+                &format!(
+                    "the bind {} is not there. Make it, or take it out of `binds` in the organisation's file",
+                    path.display()
+                ),
+            );
         } else {
             report.ok("binds", &format!("{} is there", path.display()));
         }
@@ -468,16 +536,31 @@ fn hooks_of(report: &mut Report, root: &str, host: &Host, runner: Option<&Runner
         return;
     };
     let Some(program) = runner.start.as_ref().and_then(|start| start.first()) else {
-        report.warning("hooks", "not looked at: the runner has no `start`, and its program is not known");
+        report.warning(
+            "hooks",
+            "not looked at: the runner has no `start`, and its program is not known",
+        );
         return;
     };
-    let fixed = Path::new(confidentiality::ORGANISATION_FILE).parent().filter(|folder| folder.is_dir());
+    let fixed = Path::new(confidentiality::ORGANISATION_FILE)
+        .parent()
+        .filter(|folder| folder.is_dir());
     let given = host.organisation.parent().filter(|folder| folder.is_dir());
     let covered: Vec<PathBuf> = [fixed, given].into_iter().flatten().map(Path::to_path_buf).collect();
-    let sandbox = hooks::Sandbox { checkout: Path::new(root), view: Path::new(root), home: host.home, binds, covered: &covered, path: host.path };
+    let sandbox = hooks::Sandbox {
+        checkout: Path::new(root),
+        view: Path::new(root),
+        home: host.home,
+        binds,
+        covered: &covered,
+        path: host.path,
+    };
     let lines = hooks::said(program, root, &sandbox);
     if lines.is_empty() {
-        report.ok("hooks", "no hook of the runner's settings names a program the sandbox does not hold");
+        report.ok(
+            "hooks",
+            "no hook of the runner's settings names a program the sandbox does not hold",
+        );
     }
     for line in lines {
         if line.contains(hooks::FAILS) || line.contains("more hooks that") {
@@ -521,7 +604,10 @@ fn reach(report: &mut Report, runner: Option<&Runner>) {
                 &format!("{} is on this machine: a session in a view reaches the service there, through wb's proxy, and wb cannot tell whether it has a login", endpoint),
             );
         } else {
-            report.ok("reach", &format!("a session in a view reaches {}, through wb's proxy", endpoint));
+            report.ok(
+                "reach",
+                &format!("a session in a view reaches {}, through wb's proxy", endpoint),
+            );
         }
     }
 }
@@ -531,7 +617,10 @@ fn needs(report: &mut Report, root: &str) {
     let settings = match starter::settings(root) {
         Ok(settings) => settings,
         Err(why) => {
-            report.fault("needs", &format!("watchbill.yml was not read: {}", why.lines().next().unwrap_or_default()));
+            report.fault(
+                "needs",
+                &format!("watchbill.yml was not read: {}", why.lines().next().unwrap_or_default()),
+            );
             return;
         }
     };
@@ -568,9 +657,17 @@ fn listening(text: &str, six: bool) -> Vec<Socket> {
         if fields.get(3) != Some(&LISTEN) {
             continue;
         }
-        let Some((address, port)) = fields.get(1).and_then(|local| local.split_once(':')) else { continue };
-        let Ok(port) = u16::from_str_radix(port, 16) else { continue };
-        let group = |at: usize| u32::from_str_radix(address.get(at * 8..at * 8 + 8)?, 16).ok().map(u32::to_ne_bytes);
+        let Some((address, port)) = fields.get(1).and_then(|local| local.split_once(':')) else {
+            continue;
+        };
+        let Ok(port) = u16::from_str_radix(port, 16) else {
+            continue;
+        };
+        let group = |at: usize| {
+            u32::from_str_radix(address.get(at * 8..at * 8 + 8)?, 16)
+                .ok()
+                .map(u32::to_ne_bytes)
+        };
         let (shown, loopback, any) = if six && address.len() == 32 {
             let mut bytes = [0u8; 16];
             let mut bad = false;
@@ -585,7 +682,11 @@ fn listening(text: &str, six: bool) -> Vec<Socket> {
             }
             let ip = Ipv6Addr::from(bytes);
             match ip.to_ipv4_mapped() {
-                Some(mapped) => (format!("{}:{}", mapped, port), mapped.is_loopback(), mapped.is_unspecified()),
+                Some(mapped) => (
+                    format!("{}:{}", mapped, port),
+                    mapped.is_loopback(),
+                    mapped.is_unspecified(),
+                ),
                 None => (format!("[{}]:{}", ip, port), ip.is_loopback(), ip.is_unspecified()),
             }
         } else if !six && address.len() == 8 {
@@ -617,13 +718,18 @@ fn ports(report: &mut Report, host: &Host, runner: Option<&Runner>) {
         let path = host.net.join(name);
         let read = bounded::open_plain(&path).and_then(|(file, _)| {
             let mut bytes = Vec::new();
-            file.take(CAP + 1).read_to_end(&mut bytes).map_err(bounded::Fault::from)?;
+            file.take(CAP + 1)
+                .read_to_end(&mut bytes)
+                .map_err(bounded::Fault::from)?;
             Ok(bytes)
         });
         let mut bytes = match read {
             Ok(bytes) => bytes,
             Err(why) => {
-                report.warning("ports", &format!("{} was not read ({}), so its ports are not named", path.display(), why));
+                report.warning(
+                    "ports",
+                    &format!("{} was not read ({}), so its ports are not named", path.display(), why),
+                );
                 continue;
             }
         };
@@ -633,7 +739,10 @@ fn ports(report: &mut Report, host: &Host, runner: Option<&Runner>) {
             if let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n') {
                 bytes.truncate(end + 1);
             }
-            report.warning("ports", &format!("{} is over 1 MiB, and no more of it is read", path.display()));
+            report.warning(
+                "ports",
+                &format!("{} is over 1 MiB, and no more of it is read", path.display()),
+            );
         }
         sockets.extend(listening(&String::from_utf8_lossy(&bytes), six));
     }
@@ -655,6 +764,9 @@ fn ports(report: &mut Report, host: &Host, runner: Option<&Runner>) {
         }
     }
     if sockets.len() > NAMED {
-        report.warning("ports", &format!("and {} more ports are listening", sockets.len() - NAMED));
+        report.warning(
+            "ports",
+            &format!("and {} more ports are listening", sockets.len() - NAMED),
+        );
     }
 }

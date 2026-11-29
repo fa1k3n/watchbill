@@ -63,14 +63,24 @@ fn bench() -> Bench {
     fs::create_dir_all(home.path.join(".claude")).unwrap();
     fs::write(net.path.join("tcp"), HEADER).unwrap();
     fs::write(net.path.join("tcp6"), HEADER).unwrap();
-    fs::write(org.path.join("organisation.yml"), ORG.replace("{tools}", tools.path.to_str().unwrap())).unwrap();
+    fs::write(
+        org.path.join("organisation.yml"),
+        ORG.replace("{tools}", tools.path.to_str().unwrap()),
+    )
+    .unwrap();
     git(&repo.path, &["config", "user.name", "Ada Lovelace"]);
     git(&repo.path, &["config", "user.email", "ada@example.org"]);
     git(&repo.path, &["config", "commit.gpgsign", "false"]);
     let run = wb(&repo.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     commit_config(&repo.path);
-    Bench { repo, tools, org, home, net }
+    Bench {
+        repo,
+        tools,
+        org,
+        home,
+        net,
+    }
 }
 
 impl Bench {
@@ -94,9 +104,19 @@ impl Bench {
     fn doctor_with(&self, args: &[&str], path: &Path, organisation: &Path, sandbox: &Path) -> Output {
         let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let host = Host { organisation, sandbox, home: Some(&self.home.path), path: Some(path.as_os_str()), net: &self.net.path };
+        let host = Host {
+            organisation,
+            sandbox,
+            home: Some(&self.home.path),
+            path: Some(path.as_os_str()),
+            net: &self.net.path,
+        };
         let status = watchbill::doctor(&args, &self.repo.path, &host, &mut out, &mut err);
-        Output { status: std::process::ExitStatus::from_raw(status << 8), stdout: out, stderr: err }
+        Output {
+            status: std::process::ExitStatus::from_raw(status << 8),
+            stdout: out,
+            stderr: err,
+        }
     }
 
     fn doctor(&self) -> Output {
@@ -105,7 +125,8 @@ impl Bench {
 }
 
 /// The first line of `/proc/net/tcp`.
-const HEADER: &str = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
+const HEADER: &str =
+    "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
 
 /// A line of `/proc/net/tcp` for a socket in `state` at `address` (as the kernel writes it).
 fn socket(address: &str, state: &str) -> String {
@@ -115,7 +136,11 @@ fn socket(address: &str, state: &str) -> String {
 /// The lines of the output that say the check `name`.
 fn lines_of(run: &Output, name: &str) -> Vec<String> {
     let marker = format!(": {}: ", name);
-    text(&run.stdout).lines().filter(|line| line.contains(&marker)).map(str::to_string).collect()
+    text(&run.stdout)
+        .lines()
+        .filter(|line| line.contains(&marker))
+        .map(str::to_string)
+        .collect()
 }
 
 /// The one line of the check `name`.
@@ -132,7 +157,12 @@ fn status_of(line: &str) -> &str {
 fn all_hold(run: &Output) {
     let out = text(&run.stdout);
     assert_eq!(code(run), Some(0), "{}\n{}", out, text(&run.stderr));
-    assert!(out.lines().all(|line| line.starts_with("ok: ") || line.starts_with("warning: ")), "{}", out);
+    assert!(
+        out.lines()
+            .all(|line| line.starts_with("ok: ") || line.starts_with("warning: ")),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -142,14 +172,27 @@ fn test_WB_CMD_51_q_leaves_out_the_ok_lines_and_keeps_a_warning_and_a_fault() {
 
     let run = bench.doctor_with(&["-q"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
     let long = bench.doctor_with(&["--quiet"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
-    let twice = bench.doctor_with(&["-q", "--quiet"], &bench.tools.path, &bench.organisation(), &bench.bwrap());
+    let twice = bench.doctor_with(
+        &["-q", "--quiet"],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.bwrap(),
+    );
 
     let out = text(&run.stdout);
     assert_eq!(code(&run), Some(1), "{}", out);
-    assert!(out.lines().all(|line| !line.starts_with("ok: ")) && out.contains("fault: tools: nowhere-wb-tool"), "{}", out);
+    assert!(
+        out.lines().all(|line| !line.starts_with("ok: ")) && out.contains("fault: tools: nowhere-wb-tool"),
+        "{}",
+        out
+    );
     assert_eq!(text(&long.stdout), out);
     assert_eq!(code(&twice), Some(2), "{}", text(&twice.stderr));
-    assert!(text(&twice.stderr).contains("'-q' and '--quiet' are both given"), "{}", text(&twice.stderr));
+    assert!(
+        text(&twice.stderr).contains("'-q' and '--quiet' are both given"),
+        "{}",
+        text(&twice.stderr)
+    );
 }
 
 #[test]
@@ -160,7 +203,17 @@ fn test_WB_CMD_51_it_ends_with_0_when_all_holds_and_says_one_line_to_a_check() {
 
     all_hold(&run);
     let out = text(&run.stdout);
-    for name in ["bubblewrap", "user namespaces", "git", "organisation", "default runner", "binds", "hooks", "needs", "ports"] {
+    for name in [
+        "bubblewrap",
+        "user namespaces",
+        "git",
+        "organisation",
+        "default runner",
+        "binds",
+        "hooks",
+        "needs",
+        "ports",
+    ] {
         assert!(!lines_of(&run, name).is_empty(), "{}: {}", name, out);
     }
     assert_eq!(text(&run.stderr), "");
@@ -182,7 +235,11 @@ fn test_WB_CMD_51_it_ends_with_1_when_a_check_is_a_fault_and_goes_on_to_the_othe
 #[test]
 fn test_WB_CMD_51_a_warning_is_not_a_fault() {
     let bench = bench();
-    fs::write(bench.net.path.join("tcp"), format!("{}{}", HEADER, socket("0100007F:1F90", "0A"))).unwrap();
+    fs::write(
+        bench.net.path.join("tcp"),
+        format!("{}{}", HEADER, socket("0100007F:1F90", "0A")),
+    )
+    .unwrap();
 
     let run = bench.doctor();
 
@@ -208,7 +265,11 @@ fn test_WB_CMD_51_outside_a_repository_and_where_not_set_up_it_ends_with_2() {
     let folder = folder();
     let run = wb(&folder.path, &["doctor"], "");
     assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("not in a git repository"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("not in a git repository"),
+        "{}",
+        text(&run.stderr)
+    );
     assert_eq!(text(&run.stdout), "");
 
     let repo = repository(None);
@@ -225,31 +286,56 @@ fn test_WB_CMD_51_the_program_runs_the_command() {
     let run = wb(&bench.repo.path, &["doctor"], "");
 
     assert!(matches!(code(&run), Some(0) | Some(1)), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).lines().any(|line| line.contains(": bubblewrap: ")), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).lines().any(|line| line.contains(": bubblewrap: ")),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
 fn test_WB_CMD_52_bubblewrap_that_is_not_there_is_a_fault_that_names_the_package() {
     let bench = bench();
 
-    let run = bench.doctor_with(&[], &bench.tools.path, &bench.organisation(), &bench.tools.path.join("no-bwrap"));
+    let run = bench.doctor_with(
+        &[],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.tools.path.join("no-bwrap"),
+    );
 
     assert_eq!(code(&run), Some(1));
     let line = line_of(&run, "bubblewrap");
-    assert!(line.starts_with("fault: ") && line.contains("bubblewrap") && line.contains("Install"), "{}", line);
+    assert!(
+        line.starts_with("fault: ") && line.contains("bubblewrap") && line.contains("Install"),
+        "{}",
+        line
+    );
 }
 
 #[test]
 fn test_WB_CMD_52_user_namespaces_that_are_off_are_a_fault_with_what_bubblewrap_said() {
     let bench = bench();
-    script(&bench.tools.path.join("bwrap-off"), "echo 'bwrap: No permissions to create new namespace' >&2\nexit 1\n");
+    script(
+        &bench.tools.path.join("bwrap-off"),
+        "echo 'bwrap: No permissions to create new namespace' >&2\nexit 1\n",
+    );
 
-    let run = bench.doctor_with(&[], &bench.tools.path, &bench.organisation(), &bench.tools.path.join("bwrap-off"));
+    let run = bench.doctor_with(
+        &[],
+        &bench.tools.path,
+        &bench.organisation(),
+        &bench.tools.path.join("bwrap-off"),
+    );
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(status_of(&line_of(&run, "bubblewrap")), "ok");
     let line = line_of(&run, "user namespaces");
-    assert!(line.starts_with("fault: ") && line.contains("No permissions to create new namespace"), "{}", line);
+    assert!(
+        line.starts_with("fault: ") && line.contains("No permissions to create new namespace"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -283,13 +369,31 @@ fn test_WB_CMD_53_a_tool_a_pattern_calls_that_is_not_on_the_path_is_a_fault_nami
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     let lines = lines_of(&run, "tools");
-    let gh = lines.iter().find(|line| line.contains(": gh ")).unwrap_or_else(|| panic!("{:?}", lines));
-    assert!(gh.starts_with("ok: ") && gh.contains("issue_comment") && gh.contains("issue_comments"), "{}", gh);
-    let jq = lines.iter().find(|line| line.contains(": jq ")).unwrap_or_else(|| panic!("{:?}", lines));
-    assert!(jq.starts_with("ok: ") && jq.contains("issue_comments") && jq.contains("change_text"), "{}", jq);
+    let gh = lines
+        .iter()
+        .find(|line| line.contains(": gh "))
+        .unwrap_or_else(|| panic!("{:?}", lines));
+    assert!(
+        gh.starts_with("ok: ") && gh.contains("issue_comment") && gh.contains("issue_comments"),
+        "{}",
+        gh
+    );
+    let jq = lines
+        .iter()
+        .find(|line| line.contains(": jq "))
+        .unwrap_or_else(|| panic!("{:?}", lines));
+    assert!(
+        jq.starts_with("ok: ") && jq.contains("issue_comments") && jq.contains("change_text"),
+        "{}",
+        jq
+    );
     let lost: Vec<&String> = lines.iter().filter(|line| line.contains("nowhere-wb-tool")).collect();
     assert_eq!(lost.len(), 1, "{:?}", lines);
-    assert!(lost[0].starts_with("fault: ") && lost[0].contains("change_comment") && lost[0].contains("change_text"), "{}", lost[0]);
+    assert!(
+        lost[0].starts_with("fault: ") && lost[0].contains("change_comment") && lost[0].contains("change_text"),
+        "{}",
+        lost[0]
+    );
 }
 
 #[test]
@@ -301,7 +405,11 @@ fn test_WB_CMD_53_what_is_in_quotes_or_cannot_be_told_is_not_taken_for_a_tool() 
 
     all_hold(&run);
     let said = lines_of(&run, "tools").join("\n");
-    assert!(!said.contains("nowhere") && !said.contains("split") && !said.contains("$TOOL"), "{}", said);
+    assert!(
+        !said.contains("nowhere") && !said.contains("split") && !said.contains("$TOOL"),
+        "{}",
+        said
+    );
 }
 
 #[test]
@@ -334,7 +442,11 @@ fn test_WB_CMD_54_no_organisation_file_is_a_fault_and_a_file_that_does_not_read_
     let run = bench.doctor();
     assert_eq!(code(&run), Some(1));
     let line = line_of(&run, "organisation");
-    assert!(line.starts_with("fault: ") && line.contains("organisation.yml"), "{}", line);
+    assert!(
+        line.starts_with("fault: ") && line.contains("organisation.yml"),
+        "{}",
+        line
+    );
 
     fs::write(bench.organisation(), "levels: [public]\nrunners: nonsense\n").unwrap();
     let run = bench.doctor();
@@ -353,9 +465,18 @@ fn test_WB_CMD_54_a_file_without_a_default_runner_is_a_warning_and_the_runner_ch
 
     all_hold(&run);
     let line = line_of(&run, "default runner");
-    assert!(line.starts_with("warning: ") && line.contains("--runner") && line.contains("not looked at"), "{}", line);
+    assert!(
+        line.starts_with("warning: ") && line.contains("--runner") && line.contains("not looked at"),
+        "{}",
+        line
+    );
     for name in ["binds", "hooks"] {
-        assert!(lines_of(&run, name).iter().all(|line| line.contains("not looked at")), "{}: {:?}", name, lines_of(&run, name));
+        assert!(
+            lines_of(&run, name).iter().all(|line| line.contains("not looked at")),
+            "{}: {:?}",
+            name,
+            lines_of(&run, name)
+        );
     }
 }
 
@@ -381,7 +502,11 @@ fn test_WB_CMD_54_a_start_program_that_is_not_on_the_path_is_a_fault() {
 
     assert_eq!(code(&run), Some(1));
     let line = line_of(&run, "default runner");
-    assert!(line.starts_with("fault: ") && line.contains("session") && line.contains("PATH"), "{}", line);
+    assert!(
+        line.starts_with("fault: ") && line.contains("session") && line.contains("PATH"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -396,7 +521,11 @@ fn test_WB_CMD_54_a_start_program_outside_what_the_sandbox_holds_is_a_fault() {
 
     assert_eq!(code(&run), Some(1));
     let line = line_of(&run, "default runner");
-    assert!(line.starts_with("fault: ") && line.contains("outside what the sandbox holds"), "{}", line);
+    assert!(
+        line.starts_with("fault: ") && line.contains("outside what the sandbox holds"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -406,7 +535,11 @@ fn test_WB_CMD_54_a_good_default_runner_is_ok_and_names_the_runner() {
     let run = bench.doctor();
 
     let line = line_of(&run, "default runner");
-    assert!(line.starts_with("ok: ") && line.contains("stand-in") && line.contains("session"), "{}", line);
+    assert!(
+        line.starts_with("ok: ") && line.contains("stand-in") && line.contains("session"),
+        "{}",
+        line
+    );
     assert_eq!(status_of(&line_of(&run, "organisation")), "ok");
 }
 
@@ -418,8 +551,15 @@ fn test_WB_CMD_55_a_bind_that_is_not_there_is_a_fault_naming_it() {
     let run = bench.doctor();
 
     assert_eq!(code(&run), Some(1));
-    let line = lines_of(&run, "binds").into_iter().find(|line| line.starts_with("fault: ")).unwrap();
-    assert!(line.contains(&bench.home.path.join(".claude").display().to_string()) && line.contains("not there"), "{}", line);
+    let line = lines_of(&run, "binds")
+        .into_iter()
+        .find(|line| line.starts_with("fault: "))
+        .unwrap();
+    assert!(
+        line.contains(&bench.home.path.join(".claude").display().to_string()) && line.contains("not there"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -432,7 +572,10 @@ fn test_WB_CMD_55_a_bind_that_holds_a_login_of_the_code_host_is_a_fault() {
     let run = bench.doctor();
 
     assert_eq!(code(&run), Some(1));
-    let line = lines_of(&run, "binds").into_iter().find(|line| line.starts_with("fault: ")).unwrap();
+    let line = lines_of(&run, "binds")
+        .into_iter()
+        .find(|line| line.starts_with("fault: "))
+        .unwrap();
     assert!(line.contains(".config/gh") && line.contains("login"), "{}", line);
 }
 
@@ -443,7 +586,11 @@ fn test_WB_CMD_55_binds_that_are_there_are_ok() {
     let run = bench.doctor();
 
     let lines = lines_of(&run, "binds");
-    assert!(!lines.is_empty() && lines.iter().all(|line| line.starts_with("ok: ")), "{:?}", lines);
+    assert!(
+        !lines.is_empty() && lines.iter().all(|line| line.starts_with("ok: ")),
+        "{:?}",
+        lines
+    );
 }
 
 /// The person's settings of the runner, `~/.claude/settings.json`, with a hook of `command`; the runner's program
@@ -452,7 +599,10 @@ fn with_hook(bench: &Bench, command: &str) {
     script(&bench.tools.path.join("claude"), "exit 0\n");
     let org = read(&bench.organisation()).replace("'session'", "'claude'");
     fs::write(bench.organisation(), org).unwrap();
-    let json = format!("{{\"hooks\": {{\"Stop\": [{{\"hooks\": [{{\"type\": \"command\", \"command\": \"{}\"}}]}}]}}}}", command);
+    let json = format!(
+        "{{\"hooks\": {{\"Stop\": [{{\"hooks\": [{{\"type\": \"command\", \"command\": \"{}\"}}]}}]}}}}",
+        command
+    );
     fs::write(bench.home.path.join(".claude/settings.json"), json).unwrap();
 }
 
@@ -463,7 +613,10 @@ fn test_WB_CMD_56_a_backslash_in_a_hook_command_is_shown_escaped_once() {
 
     let run = bench.doctor();
 
-    let line = lines_of(&run, "hooks").into_iter().find(|line| line.starts_with("fault: ")).unwrap_or_else(|| panic!("{}", text(&run.stdout)));
+    let line = lines_of(&run, "hooks")
+        .into_iter()
+        .find(|line| line.starts_with("fault: "))
+        .unwrap_or_else(|| panic!("{}", text(&run.stdout)));
     assert!(line.contains("b\\\\c") && !line.contains("\\\\\\"), "{}", line);
 }
 
@@ -475,8 +628,17 @@ fn test_WB_CMD_56_a_hook_whose_program_the_sandbox_does_not_hold_is_a_fault_nami
     let run = bench.doctor();
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    let line = lines_of(&run, "hooks").into_iter().find(|line| line.starts_with("fault: ")).unwrap_or_else(|| panic!("{}", text(&run.stdout)));
-    assert!(line.contains("/nonexistent-wb-test/recorder hook") && line.contains("Stop") && line.contains("will fail in the view"), "{}", line);
+    let line = lines_of(&run, "hooks")
+        .into_iter()
+        .find(|line| line.starts_with("fault: "))
+        .unwrap_or_else(|| panic!("{}", text(&run.stdout)));
+    assert!(
+        line.contains("/nonexistent-wb-test/recorder hook")
+            && line.contains("Stop")
+            && line.contains("will fail in the view"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -495,7 +657,10 @@ fn test_WB_CMD_56_a_hook_whose_program_the_sandbox_holds_is_ok() {
 fn test_WB_CMD_57_the_needs_command_is_run_once_and_a_good_one_is_ok() {
     let bench = bench();
     let log = bench.tools.path.join("needs.log");
-    script(&bench.tools.path.join("needs.sh"), &format!("echo \"$1\" >> {}\nexit 0\n", log.display()));
+    script(
+        &bench.tools.path.join("needs.sh"),
+        &format!("echo \"$1\" >> {}\nexit 0\n", log.display()),
+    );
     bench.add(&format!("needs: '{}/needs.sh {{file}}'\n", bench.tools.path.display()));
 
     let run = bench.doctor();
@@ -515,7 +680,11 @@ fn test_WB_CMD_57_a_needs_command_that_ends_with_anything_but_0_is_a_warning() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stdout));
     let line = line_of(&run, "needs");
-    assert!(line.starts_with("warning: ") && line.contains("ended with 3"), "{}", line);
+    assert!(
+        line.starts_with("warning: ") && line.contains("ended with 3"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -531,8 +700,19 @@ fn test_WB_CMD_57_no_needs_is_an_ok_line_and_nothing_is_run() {
 #[test]
 fn test_WB_CMD_58_each_listening_port_is_named_and_one_that_reach_does_not_name_is_not_reached() {
     let bench = bench();
-    let tcp = format!("{}{}{}{}", HEADER, socket("0100007F:1F90", "0A"), socket("00000000:0016", "0A"), socket("0100007F:C350", "01"));
-    let tcp6 = format!("{}{}{}", HEADER, socket("00000000000000000000000001000000:0050", "0A"), socket("00000000000000000000000000000000:0277", "0A"));
+    let tcp = format!(
+        "{}{}{}{}",
+        HEADER,
+        socket("0100007F:1F90", "0A"),
+        socket("00000000:0016", "0A"),
+        socket("0100007F:C350", "01")
+    );
+    let tcp6 = format!(
+        "{}{}{}",
+        HEADER,
+        socket("00000000000000000000000001000000:0050", "0A"),
+        socket("00000000000000000000000000000000:0277", "0A")
+    );
     fs::write(bench.net.path.join("tcp"), tcp).unwrap();
     fs::write(bench.net.path.join("tcp6"), tcp6).unwrap();
 
@@ -543,13 +723,23 @@ fn test_WB_CMD_58_each_listening_port_is_named_and_one_that_reach_does_not_name_
     assert_eq!(lines.len(), 4, "{:?}", lines);
     // The runner has no `reach` (#195): a session in a view reaches none of them.
     assert!(lines.iter().all(|line| line.starts_with("ok: ")), "{:?}", lines);
-    let find = |address: &str| lines.iter().find(|line| line.contains(&format!(": ports: {} ", address))).unwrap_or_else(|| panic!("{}: {:?}", address, lines)).clone();
+    let find = |address: &str| {
+        lines
+            .iter()
+            .find(|line| line.contains(&format!(": ports: {} ", address)))
+            .unwrap_or_else(|| panic!("{}: {:?}", address, lines))
+            .clone()
+    };
     assert!(find("127.0.0.1:8080").contains("loopback"));
     assert!(find("0.0.0.0:22").contains("every address"));
     assert!(find("[::1]:80").contains("loopback"));
     assert!(find("[::]:631").contains("every address"));
     for line in &lines {
-        assert!(line.contains("a session in a view does not reach it") && line.contains("a network of its own"), "{}", line);
+        assert!(
+            line.contains("a session in a view does not reach it") && line.contains("a network of its own"),
+            "{}",
+            line
+        );
     }
     // A socket that is not listening (state 01) is none.
     assert!(!lines.iter().any(|line| line.contains(":50000")), "{:?}", lines);
@@ -580,9 +770,23 @@ fn test_WB_CMD_58_a_port_that_listens_twice_is_named_once_and_twenty_are_named_a
 
     all_hold(&run);
     let lines = lines_of(&run, "ports");
-    assert_eq!(lines.iter().filter(|line| line.contains("127.0.0.1:1000")).count(), 1, "{:?}", lines);
-    assert_eq!(lines.iter().filter(|line| line.contains(" listens ")).count(), 20, "{:?}", lines);
-    assert!(lines.iter().any(|line| line.contains("and 6 more ports")), "{:?}", lines);
+    assert_eq!(
+        lines.iter().filter(|line| line.contains("127.0.0.1:1000")).count(),
+        1,
+        "{:?}",
+        lines
+    );
+    assert_eq!(
+        lines.iter().filter(|line| line.contains(" listens ")).count(),
+        20,
+        "{:?}",
+        lines
+    );
+    assert!(
+        lines.iter().any(|line| line.contains("and 6 more ports")),
+        "{:?}",
+        lines
+    );
 }
 
 #[test]
@@ -600,7 +804,13 @@ fn test_WB_CMD_58_a_listing_over_the_cap_is_read_no_further_and_says_so() {
 
     all_hold(&run);
     let lines = lines_of(&run, "ports");
-    assert!(lines.iter().any(|line| line.starts_with("warning: ") && line.contains("tcp") && line.contains("over 1 MiB")), "{:?}", lines);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("warning: ") && line.contains("tcp") && line.contains("over 1 MiB")),
+        "{:?}",
+        lines
+    );
 }
 
 #[test]
@@ -611,7 +821,9 @@ fn test_WB_CMD_58_a_listing_that_is_not_there_is_said_as_a_warning() {
     let run = bench.doctor();
 
     all_hold(&run);
-    assert!(lines_of(&run, "ports").iter().any(|line| line.starts_with("warning: ") && line.contains("tcp6") && line.contains("not read")));
+    assert!(lines_of(&run, "ports")
+        .iter()
+        .any(|line| line.starts_with("warning: ") && line.contains("tcp6") && line.contains("not read")));
 }
 
 /// Every plain file under a folder, with its bytes, sorted by path.
@@ -622,7 +834,10 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
             if path.is_dir() {
                 walk(base, &path, found);
             } else {
-                found.push((path.strip_prefix(base).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap()));
+                found.push((
+                    path.strip_prefix(base).unwrap().to_str().unwrap().to_string(),
+                    fs::read(&path).unwrap(),
+                ));
             }
         }
     }
@@ -635,12 +850,22 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn test_WB_CMD_59_it_writes_nothing() {
     let bench = bench();
-    let before = (snapshot(&bench.repo.path), snapshot(&bench.home.path), snapshot(&bench.org.path), snapshot(&bench.net.path));
+    let before = (
+        snapshot(&bench.repo.path),
+        snapshot(&bench.home.path),
+        snapshot(&bench.org.path),
+        snapshot(&bench.net.path),
+    );
 
     let run = bench.doctor();
 
     assert!(matches!(code(&run), Some(0) | Some(1)));
-    let after = (snapshot(&bench.repo.path), snapshot(&bench.home.path), snapshot(&bench.org.path), snapshot(&bench.net.path));
+    let after = (
+        snapshot(&bench.repo.path),
+        snapshot(&bench.home.path),
+        snapshot(&bench.org.path),
+        snapshot(&bench.net.path),
+    );
     assert!(before == after, "doctor wrote a file");
 }
 
@@ -648,8 +873,14 @@ fn test_WB_CMD_59_it_writes_nothing() {
 fn test_WB_CMD_59_it_runs_no_pattern_but_needs_and_reads_the_file_as_head_has_it() {
     let bench = bench();
     let log = bench.tools.path.join("calls.log");
-    script(&bench.tools.path.join("post.sh"), &format!("echo post >> {}\nexit 0\n", log.display()));
-    bench.add(&format!("issue_comment: '{}/post.sh {{issue}}'\n", bench.tools.path.display()));
+    script(
+        &bench.tools.path.join("post.sh"),
+        &format!("echo post >> {}\nexit 0\n", log.display()),
+    );
+    bench.add(&format!(
+        "issue_comment: '{}/post.sh {{issue}}'\n",
+        bench.tools.path.display()
+    ));
     // A pattern changed in the working tree alone is not run, and not looked at.
     let mut yml = read(&config(&bench.repo.path));
     yml.push_str("needs: 'nowhere-wb-tool {file}'\n");
@@ -666,7 +897,18 @@ fn test_WB_CMD_59_it_runs_no_pattern_but_needs_and_reads_the_file_as_head_has_it
 fn test_WB_CMD_59_it_asks_nothing_of_the_network() {
     let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/doctor.rs")).unwrap();
 
-    for word in ["TcpStream", "TcpListener", "UdpSocket", "ToSocketAddrs", "Command::new", "std::process", "\"curl\"", "\"gh\"", "\"glab\"", "\"ssh\""] {
+    for word in [
+        "TcpStream",
+        "TcpListener",
+        "UdpSocket",
+        "ToSocketAddrs",
+        "Command::new",
+        "std::process",
+        "\"curl\"",
+        "\"gh\"",
+        "\"glab\"",
+        "\"ssh\"",
+    ] {
         assert!(!source.contains(word), "src/doctor.rs names {}", word);
     }
 }
@@ -682,10 +924,18 @@ fn test_WB_CMD_60_the_usage_and_the_help_name_the_command_and_it_takes_q() {
     assert!(out.starts_with("usage:\n  wb doctor [-q | --quiet]\n"), "{}", out);
     assert!(out.contains("ports"), "{}", out);
     let help = text(&wb(&folder.path, &["help"], "").stdout);
-    assert!(help.contains("doctor    say what on this machine Watchbill needs\n"), "{}", help);
+    assert!(
+        help.contains("doctor    say what on this machine Watchbill needs\n"),
+        "{}",
+        help
+    );
     assert!(!help.contains("doctor (planned"), "{}", help);
     let usage = text(&wb(&folder.path, &["nonsense"], "").stderr);
-    assert!(usage.lines().any(|line| line == "  wb doctor [-q | --quiet]"), "{}", usage);
+    assert!(
+        usage.lines().any(|line| line == "  wb doctor [-q | --quiet]"),
+        "{}",
+        usage
+    );
 }
 
 #[test]
@@ -696,11 +946,21 @@ fn test_WB_CMD_60_the_page_the_completion_the_readme_and_the_words_name_it() {
     let wb_1 = fs::read_to_string(root.join("packaging/man/wb.1")).unwrap();
     assert!(wb_1.contains(".BR wb\\-doctor (1)"), "{}", wb_1);
     let spec = fs::read_to_string(root.join("packaging/watchbill.spec")).unwrap();
-    assert!(spec.contains("packaging/man/wb-doctor.1"), "the spec does not install the page");
+    assert!(
+        spec.contains("packaging/man/wb-doctor.1"),
+        "the spec does not install the page"
+    );
     let completion = fs::read_to_string(root.join("packaging/wb.bash")).unwrap();
-    assert!(completion.contains("_wb_commands=\"init check doctor upgrade"), "{}", completion);
+    assert!(
+        completion.contains("_wb_commands=\"init check doctor upgrade"),
+        "{}",
+        completion
+    );
     let readme = fs::read_to_string(root.join("README.md")).unwrap();
-    assert!(readme.contains("`wb doctor`") && !readme.contains("`doctor` (planned"), "README.md");
+    assert!(
+        readme.contains("`wb doctor`") && !readme.contains("`doctor` (planned"),
+        "README.md"
+    );
     let words = fs::read_to_string(root.join("docs/words.md")).unwrap();
     assert!(!words.contains("`doctor` (planned"), "docs/words.md");
 }
@@ -722,7 +982,11 @@ fn test_WB_VIEW_152_the_sandbox_is_said_to_have_a_network_of_its_own() {
     let run = bench.doctor();
 
     let line = line_of(&run, "user namespaces");
-    assert!(line.starts_with("ok: ") && line.contains("a network of its own"), "{}", line);
+    assert!(
+        line.starts_with("ok: ") && line.contains("a network of its own"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -733,7 +997,14 @@ fn test_WB_VIEW_152_a_runner_with_no_reach_is_a_warning_that_it_reaches_no_netwo
 
     all_hold(&run);
     let line = line_of(&run, "reach");
-    assert!(line.starts_with("warning: ") && line.contains("stand-in") && line.contains("no `reach`") && line.contains("no network"), "{}", line);
+    assert!(
+        line.starts_with("warning: ")
+            && line.contains("stand-in")
+            && line.contains("no `reach`")
+            && line.contains("no network"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -746,11 +1017,28 @@ fn test_WB_VIEW_152_each_endpoint_is_said_and_one_on_this_machine_is_a_warning()
     all_hold(&run);
     let lines = lines_of(&run, "reach");
     assert_eq!(lines.len(), 4, "{:?}", lines);
-    let find = |endpoint: &str| lines.iter().find(|line| line.contains(endpoint)).unwrap_or_else(|| panic!("{}: {:?}", endpoint, lines)).clone();
-    assert!(find("api.example.org:443").starts_with("ok: ") && find("api.example.org:443").contains("through wb's proxy"), "{:?}", lines);
+    let find = |endpoint: &str| {
+        lines
+            .iter()
+            .find(|line| line.contains(endpoint))
+            .unwrap_or_else(|| panic!("{}: {:?}", endpoint, lines))
+            .clone()
+    };
+    assert!(
+        find("api.example.org:443").starts_with("ok: ") && find("api.example.org:443").contains("through wb's proxy"),
+        "{:?}",
+        lines
+    );
     for endpoint in ["localhost:11434", "127.0.0.1:8080", "[::1]:8443"] {
         let line = find(endpoint);
-        assert!(line.starts_with("warning: ") && line.contains("this machine") && line.contains("cannot tell") && line.contains("login"), "{}", line);
+        assert!(
+            line.starts_with("warning: ")
+                && line.contains("this machine")
+                && line.contains("cannot tell")
+                && line.contains("login"),
+            "{}",
+            line
+        );
     }
 }
 
@@ -763,42 +1051,80 @@ fn test_WB_VIEW_152_with_no_default_runner_reach_is_not_looked_at() {
     let run = bench.doctor();
 
     let line = line_of(&run, "reach");
-    assert!(line.starts_with("warning: ") && line.contains("not looked at"), "{}", line);
+    assert!(
+        line.starts_with("warning: ") && line.contains("not looked at"),
+        "{}",
+        line
+    );
 }
 
 #[test]
 fn test_WB_VIEW_152_a_port_whose_number_reach_names_is_a_warning_whatever_the_host() {
     let bench = bench();
     bench.reach("[model.example.org:8080]");
-    let tcp = format!("{}{}{}", HEADER, socket("0100007F:1F90", "0A"), socket("00000000:0016", "0A"));
+    let tcp = format!(
+        "{}{}{}",
+        HEADER,
+        socket("0100007F:1F90", "0A"),
+        socket("00000000:0016", "0A")
+    );
     fs::write(bench.net.path.join("tcp"), tcp).unwrap();
 
     let run = bench.doctor();
 
     all_hold(&run);
     let lines = lines_of(&run, "ports");
-    let reached = lines.iter().find(|line| line.contains("127.0.0.1:8080")).unwrap().clone();
-    assert!(reached.starts_with("warning: ") && reached.contains("model.example.org:8080") && reached.contains("cannot tell"), "{}", reached);
+    let reached = lines
+        .iter()
+        .find(|line| line.contains("127.0.0.1:8080"))
+        .unwrap()
+        .clone();
+    assert!(
+        reached.starts_with("warning: ")
+            && reached.contains("model.example.org:8080")
+            && reached.contains("cannot tell"),
+        "{}",
+        reached
+    );
     let other = lines.iter().find(|line| line.contains("0.0.0.0:22")).unwrap().clone();
-    assert!(other.starts_with("ok: ") && other.contains("does not reach it"), "{}", other);
+    assert!(
+        other.starts_with("ok: ") && other.contains("does not reach it"),
+        "{}",
+        other
+    );
 }
 
 #[test]
 fn test_WB_VIEW_152_the_readme_says_what_the_network_of_a_view_holds() {
     let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
-    let start = readme.find("### What still leaks").expect("the README has no section on what still leaks");
+    let start = readme
+        .find("### What still leaks")
+        .expect("the README has no section on what still leaks");
     let leaks = &readme[start..];
     let leaks = &leaks[..leaks[4..].find("\n#").map(|end| end + 4).unwrap_or(leaks.len())];
     assert!(!leaks.contains("The network is the machine's"), "{}", leaks);
-    assert!(!readme.contains("until #195") && !readme.contains("#195, planned"), "the README still says #195 is to come");
+    assert!(
+        !readme.contains("until #195") && !readme.contains("#195, planned"),
+        "the README still says #195 is to come"
+    );
     let start = readme.find("## The view").unwrap();
     let view = &readme[start..start + readme[start..].find("### Seeing a view first").unwrap()];
-    for words in ["`reach`", "--unshare-net", "CONNECT", "HTTPS_PROXY", "refused", "no network"] {
+    for words in [
+        "`reach`",
+        "--unshare-net",
+        "CONNECT",
+        "HTTPS_PROXY",
+        "refused",
+        "no network",
+    ] {
         assert!(view.contains(words), "the view's section does not say {:?}", words);
     }
     let start = readme.find("## Checking the machine").unwrap();
     let doctor = &readme[start..start + readme[start..].find("## Upgrading it").unwrap()];
-    assert!(doctor.contains("**reach**"), "the section of wb doctor does not say reach");
+    assert!(
+        doctor.contains("**reach**"),
+        "the section of wb doctor does not say reach"
+    );
 }
 
 // ---- WB-VIEW-154 and 159: a plain endpoint (#336) ----
@@ -817,8 +1143,20 @@ fn test_WB_VIEW_154_a_plain_endpoint_off_this_machine_makes_the_organisation_s_f
 
         assert_eq!(code(&run), Some(1), "{}: {}", bad, text(&run.stdout));
         let line = line_of(&run, "organisation");
-        assert!(line.starts_with("fault: ") && line.contains(&format!("runners.stand-in.{}", place)) && line.contains("http://"), "{}: {}", bad, line);
-        assert!(line.contains("localhost") && line.contains("127.0.0.1") && line.contains("[::1]"), "{}: {}", bad, line);
+        assert!(
+            line.starts_with("fault: ")
+                && line.contains(&format!("runners.stand-in.{}", place))
+                && line.contains("http://"),
+            "{}: {}",
+            bad,
+            line
+        );
+        assert!(
+            line.contains("localhost") && line.contains("127.0.0.1") && line.contains("[::1]"),
+            "{}: {}",
+            bad,
+            line
+        );
     }
 }
 
@@ -833,16 +1171,26 @@ fn test_WB_VIEW_159_a_plain_endpoint_is_a_warning_that_what_passes_to_it_is_not_
     let lines = lines_of(&run, "reach");
     assert_eq!(lines.len(), 4, "{:?}", lines);
     for endpoint in ["http://localhost:11434", "http://[::1]:8080"] {
-        let line = lines.iter().find(|line| line.contains(endpoint)).unwrap_or_else(|| panic!("{}: {:?}", endpoint, lines));
+        let line = lines
+            .iter()
+            .find(|line| line.contains(endpoint))
+            .unwrap_or_else(|| panic!("{}: {:?}", endpoint, lines));
         assert!(
-            line.starts_with("warning: ") && line.contains("not encrypted") && line.contains("this machine") && line.contains("cannot tell") && line.contains("login"),
+            line.starts_with("warning: ")
+                && line.contains("not encrypted")
+                && line.contains("this machine")
+                && line.contains("cannot tell")
+                && line.contains("login"),
             "{}",
             line
         );
     }
     // An endpoint by CONNECT is not said to be plain.
     for endpoint in ["api.example.org:443", "127.0.0.1:8443"] {
-        let line = lines.iter().find(|line| line.contains(endpoint)).unwrap_or_else(|| panic!("{}: {:?}", endpoint, lines));
+        let line = lines
+            .iter()
+            .find(|line| line.contains(endpoint))
+            .unwrap_or_else(|| panic!("{}: {:?}", endpoint, lines));
         assert!(!line.contains("not encrypted") && !line.contains("http://"), "{}", line);
     }
 }

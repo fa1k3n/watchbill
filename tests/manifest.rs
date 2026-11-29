@@ -44,7 +44,10 @@ fn read_bytes(path: impl AsRef<Path>) -> Vec<u8> {
 }
 
 fn sha256_hex(data: &[u8]) -> String {
-    Sha256::digest(data).iter().map(|byte| format!("{:02x}", byte)).collect()
+    Sha256::digest(data)
+        .iter()
+        .map(|byte| format!("{:02x}", byte))
+        .collect()
 }
 
 /// A folder made for one test, with the files the test puts in it.
@@ -54,7 +57,9 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        Scratch { folder: common::folder() }
+        Scratch {
+            folder: common::folder(),
+        }
     }
 
     fn path(&self) -> &Path {
@@ -96,11 +101,16 @@ fn chmod(path: &Path, mode: u32) -> Restore {
 
 /// Root enters and reads whatever the mode is, so a test of a mode cannot be run as root.
 fn is_root(scratch: &Scratch) -> bool {
-    fs::metadata(scratch.path()).map(|meta| meta.uid() == 0).unwrap_or(false)
+    fs::metadata(scratch.path())
+        .map(|meta| meta.uid() == 0)
+        .unwrap_or(false)
 }
 
 fn mkfifo(path: &Path) {
-    let status = Command::new("mkfifo").arg(path).status().expect("mkfifo could not be started");
+    let status = Command::new("mkfifo")
+        .arg(path)
+        .status()
+        .expect("mkfifo could not be started");
     assert!(status.success());
 }
 
@@ -110,7 +120,9 @@ fn within<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::spawn(move || {
         let _ = sender.send(work());
     });
-    receiver.recv_timeout(Duration::from_secs(20)).expect("it did not end: a file that is no plain file was waited on")
+    receiver
+        .recv_timeout(Duration::from_secs(20))
+        .expect("it did not end: a file that is no plain file was waited on")
 }
 
 /// Every path below the folder, with the bytes of each file.
@@ -173,14 +185,28 @@ fn test_WB_REV_2_the_paths_are_sorted_by_path_with_capitals_first() {
         .iter()
         .map(|line| line.split_once("  ").unwrap().1.to_string())
         .collect();
-    assert_eq!(paths, ["revision/B.md", "revision/a.md", "revision/sub/c.yml", "revision/sub/d.md"]);
+    assert_eq!(
+        paths,
+        [
+            "revision/B.md",
+            "revision/a.md",
+            "revision/sub/c.yml",
+            "revision/sub/d.md"
+        ]
+    );
 }
 
 #[test]
 fn test_WB_REV_2_the_order_does_not_follow_the_order_the_file_system_gives() {
     // The files are made backwards, and the order they were made in is the one a file system may give.
     let scratch = Scratch::new();
-    for path in ["revision/z.md", "revision/sub/y.md", "revision/sub/B.md", "revision/a.md", "revision/B.md"] {
+    for path in [
+        "revision/z.md",
+        "revision/sub/y.md",
+        "revision/sub/B.md",
+        "revision/a.md",
+        "revision/B.md",
+    ] {
         scratch.put(path, b"one\n");
     }
     let paths: Vec<String> = lines_of(&scratch.manifest().unwrap())
@@ -189,10 +215,22 @@ fn test_WB_REV_2_the_order_does_not_follow_the_order_the_file_system_gives() {
         .collect();
     assert_eq!(
         paths,
-        ["revision/B.md", "revision/a.md", "revision/sub/B.md", "revision/sub/y.md", "revision/z.md"]
+        [
+            "revision/B.md",
+            "revision/a.md",
+            "revision/sub/B.md",
+            "revision/sub/y.md",
+            "revision/z.md"
+        ]
     );
     let again = Scratch::new();
-    for path in ["revision/B.md", "revision/a.md", "revision/sub/B.md", "revision/sub/y.md", "revision/z.md"] {
+    for path in [
+        "revision/B.md",
+        "revision/a.md",
+        "revision/sub/B.md",
+        "revision/sub/y.md",
+        "revision/z.md",
+    ] {
         again.put(path, b"one\n");
     }
     assert_eq!(again.manifest().unwrap(), scratch.manifest().unwrap());
@@ -218,7 +256,10 @@ fn test_WB_REV_2_the_manifest_ends_with_one_line_break_and_has_no_other_empty_li
 fn test_WB_REV_3_the_hash_of_the_revision_is_the_sha256_of_the_manifest() {
     let expected = sha256_hex(&read_bytes(fixtures().join("small.sha256")));
     assert_eq!(manifest::revision_hash(small()).unwrap(), expected);
-    assert_eq!(expected, "15eb321a06cfdecea8ed004c5e6697de33f28fb8e27097671c75262e7caa8b6f");
+    assert_eq!(
+        expected,
+        "15eb321a06cfdecea8ed004c5e6697de33f28fb8e27097671c75262e7caa8b6f"
+    );
 }
 
 #[test]
@@ -438,7 +479,11 @@ fn test_WB_REV_18_a_symbolic_link_to_a_file_is_refused_by_name() {
     let scratch = Scratch::new();
     scratch.put("outside.md", b"one\n");
     scratch.put("revision/ok.md", b"one\n");
-    std::os::unix::fs::symlink(scratch.path().join("outside.md"), scratch.path().join("revision/link.md")).unwrap();
+    std::os::unix::fs::symlink(
+        scratch.path().join("outside.md"),
+        scratch.path().join("revision/link.md"),
+    )
+    .unwrap();
     assert!(scratch.refused().contains("revision/link.md"));
 }
 
@@ -536,7 +581,9 @@ fn uncovered(paths: &[&str], patterns: &[String]) -> Vec<String> {
 
 fn committed_paths() -> Vec<String> {
     let text = String::from_utf8(read_bytes(package().join("revision.sha256"))).unwrap();
-    text.lines().map(|line| line.split_once("  ").unwrap().1.to_string()).collect()
+    text.lines()
+        .map(|line| line.split_once("  ").unwrap().1.to_string())
+        .collect()
 }
 
 #[test]
@@ -549,13 +596,19 @@ fn test_WB_REV_22_every_path_of_the_committed_manifest_is_among_the_files_the_sp
 
 #[test]
 fn test_WB_REV_22_the_manifest_and_revisions_txt_are_among_the_files_the_spec_installs() {
-    assert_eq!(uncovered(&["revision.sha256", "revisions.txt"], &patterns()), Vec::<String>::new());
+    assert_eq!(
+        uncovered(&["revision.sha256", "revisions.txt"], &patterns()),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn test_WB_REV_22_a_file_in_a_new_folder_or_of_a_new_type_is_found() {
     let paths = ["revision/lenses/one.md", "revision/roles/x.txt", "revision/roles/a.md"];
-    assert_eq!(uncovered(&paths, &patterns()), ["revision/lenses/one.md", "revision/roles/x.txt"]);
+    assert_eq!(
+        uncovered(&paths, &patterns()),
+        ["revision/lenses/one.md", "revision/roles/x.txt"]
+    );
 }
 
 // ---- TestCommitted
@@ -638,9 +691,17 @@ fn prompt_problems(folder: &Path, named: &[String]) -> Vec<(&'static str, String
         .filter(|name| name != "placeholders.md")
         .collect();
     found.sort();
-    let mut problems: Vec<(&'static str, String)> =
-        found.iter().filter(|name| !named.contains(name)).map(|name| ("no role names it", name.clone())).collect();
-    problems.extend(named.iter().filter(|name| !found.contains(name)).map(|name| ("no file", name.clone())));
+    let mut problems: Vec<(&'static str, String)> = found
+        .iter()
+        .filter(|name| !named.contains(name))
+        .map(|name| ("no role names it", name.clone()))
+        .collect();
+    problems.extend(
+        named
+            .iter()
+            .filter(|name| !found.contains(name))
+            .map(|name| ("no file", name.clone())),
+    );
     problems
 }
 
@@ -706,7 +767,11 @@ fn test_WB_REV_7_the_file_of_the_placeholders_is_there_and_no_role_names_it() {
 
 fn wrong_hashes(entries: &[(String, String)], version: &str, digest: &str) -> Vec<(String, String)> {
     // The entries that name the version with another hash than the computed one.
-    entries.iter().filter(|(v, d)| v == version && d != digest).cloned().collect()
+    entries
+        .iter()
+        .filter(|(v, d)| v == version && d != digest)
+        .cloned()
+        .collect()
 }
 
 fn pair(version: &str, digest: &str) -> (String, String) {
@@ -726,7 +791,10 @@ fn released_refusal(data: &[u8]) -> String {
 #[test]
 fn test_WB_REV_8_the_current_version_does_not_stand_with_another_hash() {
     let entries = manifest::released(package().join(manifest::RELEASED_FILE)).unwrap();
-    assert_eq!(wrong_hashes(&entries, VERSION, &manifest::revision_hash(package()).unwrap()), vec![]);
+    assert_eq!(
+        wrong_hashes(&entries, VERSION, &manifest::revision_hash(package()).unwrap()),
+        vec![]
+    );
 }
 
 #[test]
@@ -734,7 +802,13 @@ fn test_WB_REV_8_the_current_version_stands_in_revisions_txt_with_the_computed_h
     // A new version whose line was left out would pass the test above; this one does not.
     let entries = manifest::released(package().join(manifest::RELEASED_FILE)).unwrap();
     let digest = manifest::revision_hash(package()).unwrap();
-    assert!(entries.contains(&pair(VERSION, &digest)), "{} {} is not in revisions.txt: {:?}", VERSION, digest, entries);
+    assert!(
+        entries.contains(&pair(VERSION, &digest)),
+        "{} {} is not in revisions.txt: {:?}",
+        VERSION,
+        digest,
+        entries
+    );
 }
 
 #[test]
@@ -791,7 +865,10 @@ fn test_WB_REV_19_revisions_txt_that_is_not_utf8_is_refused_and_named() {
 #[test]
 fn test_WB_REV_19_a_good_revisions_txt_with_two_versions_is_read() {
     let scratch = Scratch::new();
-    scratch.put("revisions.txt", format!("0.0.1  {}\n0.0.2  {}\n", "a".repeat(64), "b".repeat(64)).as_bytes());
+    scratch.put(
+        "revisions.txt",
+        format!("0.0.1  {}\n0.0.2  {}\n", "a".repeat(64), "b".repeat(64)).as_bytes(),
+    );
     assert_eq!(
         released_of(&scratch).unwrap(),
         vec![pair("0.0.1", &"a".repeat(64)), pair("0.0.2", &"b".repeat(64))]
@@ -838,13 +915,20 @@ fn test_WB_REV_9_the_hash_it_prints_is_the_sha256_of_the_manifest_it_prints() {
 #[test]
 fn test_WB_REV_9_the_hash_it_prints_is_the_same_in_another_folder() {
     let (one, other) = (Scratch::new(), Scratch::new());
-    assert_eq!(run_wb(one.path(), &["revision"]).stdout, run_wb(other.path(), &["revision"]).stdout);
+    assert_eq!(
+        run_wb(one.path(), &["revision"]).stdout,
+        run_wb(other.path(), &["revision"]).stdout
+    );
 }
 
 #[test]
 fn test_WB_REV_10_wb_revision_writes_nothing() {
     let scratch = Scratch::new();
-    let watched = [scratch.path().to_path_buf(), root().join("src"), root().join("requirements")];
+    let watched = [
+        scratch.path().to_path_buf(),
+        root().join("src"),
+        root().join("requirements"),
+    ];
     let before: Vec<_> = watched.iter().map(|folder| snapshot(folder)).collect();
     let done = run_wb(scratch.path(), &["revision"]);
     assert_eq!(done.status.code(), Some(0), "{}", common::text(&done.stderr));
@@ -1037,7 +1121,10 @@ fn named_files(text: &str) -> Vec<String> {
 
 /// What a text names that is neither at the root of the repository nor under `revision/`.
 fn named_but_missing(text: &str, root: &Path, revision: &Path) -> Vec<String> {
-    named_files(text).into_iter().filter(|name| !root.join(name).is_file() && !revision.join(name).is_file()).collect()
+    named_files(text)
+        .into_iter()
+        .filter(|name| !root.join(name).is_file() && !revision.join(name).is_file())
+        .collect()
 }
 
 #[test]
@@ -1045,7 +1132,8 @@ fn test_WB_REV_26_a_name_that_is_not_in_the_repository_is_caught() {
     let scratch = Scratch::new();
     scratch.put("src/rules.rs", b"");
     scratch.put("revision/roles/fix.md", b"");
-    let text = "# Read by watchbill/rules.py, or src/rules.rs, \"roles/fix.md\", roles/gone.md.\nversion 0.0.1, e.g. this.\n";
+    let text =
+        "# Read by watchbill/rules.py, or src/rules.rs, \"roles/fix.md\", roles/gone.md.\nversion 0.0.1, e.g. this.\n";
     assert_eq!(
         named_but_missing(text, scratch.path(), &scratch.path().join("revision")),
         vec!["watchbill/rules.py".to_string(), "roles/gone.md".to_string()]
@@ -1057,7 +1145,10 @@ fn test_WB_REV_26_a_text_that_names_only_files_that_are_there_is_not_caught() {
     let scratch = Scratch::new();
     scratch.put("src/rules.rs", b"");
     let text = "Read by src/rules.rs.\n";
-    assert_eq!(named_but_missing(text, scratch.path(), &scratch.path().join("revision")), Vec::<String>::new());
+    assert_eq!(
+        named_but_missing(text, scratch.path(), &scratch.path().join("revision")),
+        Vec::<String>::new()
+    );
     assert_eq!(named_files(text), vec!["src/rules.rs".to_string()]);
 }
 

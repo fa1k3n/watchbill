@@ -55,7 +55,12 @@ fn test_WB_PIN_1_the_files_of_the_revision_are_written_byte_for_byte() {
     assert_eq!(all_files(&folder.path.join(".watchbill/revision")), theirs);
     for path in theirs {
         let mine = fs::read(folder.path.join(".watchbill/revision").join(&path)).unwrap();
-        assert_eq!(mine, fs::read(package().join("revision").join(&path)).unwrap(), "{}", path);
+        assert_eq!(
+            mine,
+            fs::read(package().join("revision").join(&path)).unwrap(),
+            "{}",
+            path
+        );
     }
 }
 
@@ -76,14 +81,23 @@ fn test_WB_PIN_3_the_hash_of_the_revision_is_the_line_revision_of_the_file() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let printed = text(&wb(&folder.path, &["revision"], "").stdout);
-    let hash = printed.lines().find_map(|line| line.strip_prefix("revision ")).unwrap().to_string();
+    let hash = printed
+        .lines()
+        .find_map(|line| line.strip_prefix("revision "))
+        .unwrap()
+        .to_string();
     assert_eq!(hash.len(), 64);
     assert!(read(&config(&folder.path)).contains(&format!("\nrevision: {}\n", watchbill::init::yaml_value(&hash))));
 }
 
 #[test]
 fn test_WB_PIN_4_a_file_that_is_there_stops_everything_and_is_named() {
-    for target in ["revision/rules.yml", "revision/roles/build.md", "revision.sha256", "watchbill.yml"] {
+    for target in [
+        "revision/rules.yml",
+        "revision/roles/build.md",
+        "revision.sha256",
+        "watchbill.yml",
+    ] {
         let folder = repository(None);
         put(&folder.path, &format!(".watchbill/{}", target), "mine\n");
 
@@ -91,8 +105,18 @@ fn test_WB_PIN_4_a_file_that_is_there_stops_everything_and_is_named() {
 
         assert_eq!(code(&run), Some(1), "{}", target);
         let file = real(&folder.path).join(".watchbill").join(target);
-        assert!(text(&run.stderr).contains(file.to_str().unwrap()), "{}: {}", target, text(&run.stderr));
-        assert_eq!(all_files(&folder.path.join(".watchbill")), vec![target.to_string()], "{}", target);
+        assert!(
+            text(&run.stderr).contains(file.to_str().unwrap()),
+            "{}: {}",
+            target,
+            text(&run.stderr)
+        );
+        assert_eq!(
+            all_files(&folder.path.join(".watchbill")),
+            vec![target.to_string()],
+            "{}",
+            target
+        );
         assert_eq!(read(&folder.path.join(".watchbill").join(target)), "mine\n");
     }
 }
@@ -134,7 +158,9 @@ fn test_WB_PIN_5_every_file_is_named_before_it_is_asked_whether_it_is_ok() {
         named.push(root.join("revision").join(path));
     }
     for file in named {
-        let at = out.find(file.to_str().unwrap()).unwrap_or_else(|| panic!("{} is not named", file.display()));
+        let at = out
+            .find(file.to_str().unwrap())
+            .unwrap_or_else(|| panic!("{} is not named", file.display()));
         assert!(at < ok, "{} is named after the question", file.display());
     }
 }
@@ -175,9 +201,18 @@ fn refused_at(prepare: impl Fn(&Path, &Path), way: &str) -> Folder {
 
     assert_eq!(code(&run), Some(1), "{}: {}", way, text(&run.stderr));
     let named = real(&folder.path).join(".watchbill").join(way);
-    assert!(text(&run.stderr).contains(named.to_str().unwrap()), "{}: {}", way, text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains(named.to_str().unwrap()),
+        "{}: {}",
+        way,
+        text(&run.stderr)
+    );
     assert!(text(&run.stderr).contains("Nothing written."), "{}", text(&run.stderr));
-    assert!(all_files(&outside.path).is_empty(), "{}: something was written outside", way);
+    assert!(
+        all_files(&outside.path).is_empty(),
+        "{}: something was written outside",
+        way
+    );
     assert!(!folder.path.join(".watchbill/watchbill.yml").exists(), "{}", way);
     // `outside` is removed here, with its folder: nothing is read of it past this point.
     drop(outside);
@@ -191,7 +226,10 @@ fn link(to: &Path, at: &Path) {
 
 #[test]
 fn test_WB_PIN_7_a_link_to_a_folder_under_revision_is_refused_before_it_asks() {
-    refused_at(|repo, outside| link(outside, &repo.join(".watchbill/revision/roles")), "revision/roles");
+    refused_at(
+        |repo, outside| link(outside, &repo.join(".watchbill/revision/roles")),
+        "revision/roles",
+    );
 }
 
 #[test]
@@ -217,7 +255,11 @@ fn test_WB_PIN_7_a_file_where_a_folder_goes_is_refused_before_it_asks() {
         let run = wb(&folder.path, &["init"], "");
 
         assert_eq!(code(&run), Some(1), "{}", way);
-        assert!(text(&run.stderr).contains(real(&folder.path).join(way).to_str().unwrap()), "{}", way);
+        assert!(
+            text(&run.stderr).contains(real(&folder.path).join(way).to_str().unwrap()),
+            "{}",
+            way
+        );
         assert!(!text(&run.stdout).contains("project:"), "{}: it asked", way);
         assert_eq!(read(&folder.path.join(way)), "mine\n");
     }
@@ -234,7 +276,11 @@ fn test_WB_PIN_7_a_link_where_a_folder_goes_is_named_as_a_link() {
     let out = text(&run.stderr);
     let named = real(&folder.path).join(".watchbill/revision/roles");
     assert_eq!(code(&run), Some(1), "{}", out);
-    assert!(out.contains(&format!("{} is a link", named.to_str().unwrap())), "{}", out);
+    assert!(
+        out.contains(&format!("{} is a link", named.to_str().unwrap())),
+        "{}",
+        out
+    );
     assert!(out.contains("Nothing written."), "{}", out);
     assert!(all_files(&outside.path).is_empty());
     assert!(!folder.path.join(".watchbill/watchbill.yml").exists());
@@ -252,7 +298,11 @@ fn test_WB_PIN_7_a_link_for_revision_to_a_folder_with_its_files_is_named_as_a_li
     let out = text(&run.stderr);
     let named = real(&folder.path).join(".watchbill/revision");
     assert_eq!(code(&run), Some(1), "{}", out);
-    assert!(out.contains(&format!("{} is a link", named.to_str().unwrap())), "{}", out);
+    assert!(
+        out.contains(&format!("{} is a link", named.to_str().unwrap())),
+        "{}",
+        out
+    );
     assert_eq!(all_files(&outside.path), vec!["models.yml".to_string()]);
 }
 
@@ -266,7 +316,11 @@ fn test_WB_PIN_7_a_file_where_a_folder_goes_is_named_as_not_a_folder() {
     let out = text(&run.stderr);
     let named = real(&folder.path).join(".watchbill/revision/roles");
     assert_eq!(code(&run), Some(1), "{}", out);
-    assert!(out.contains(&format!("{} is not a folder", named.to_str().unwrap())), "{}", out);
+    assert!(
+        out.contains(&format!("{} is not a folder", named.to_str().unwrap())),
+        "{}",
+        out
+    );
     assert!(out.contains("Nothing written."), "{}", out);
     assert_eq!(read(&named), "mine\n");
     assert!(!folder.path.join(".watchbill/watchbill.yml").exists());
@@ -275,10 +329,19 @@ fn test_WB_PIN_7_a_file_where_a_folder_goes_is_named_as_not_a_folder() {
 #[test]
 fn test_WB_PIN_8_a_revision_that_is_there_is_refused_as_a_file_a_link_a_folder_and_an_empty_folder() {
     refused_at(|repo, _| put(repo, ".watchbill/revision", "mine\n"), "revision");
-    refused_at(|repo, outside| link(outside, &repo.join(".watchbill/revision")), "revision");
+    refused_at(
+        |repo, outside| link(outside, &repo.join(".watchbill/revision")),
+        "revision",
+    );
     let stale = refused_at(|repo, _| put(repo, ".watchbill/revision/stale.md", "old\n"), "revision");
-    assert_eq!(all_files(&stale.path.join(".watchbill")), vec!["revision/stale.md".to_string()]);
-    refused_at(|repo, _| fs::create_dir_all(repo.join(".watchbill/revision")).unwrap(), "revision");
+    assert_eq!(
+        all_files(&stale.path.join(".watchbill")),
+        vec!["revision/stale.md".to_string()]
+    );
+    refused_at(
+        |repo, _| fs::create_dir_all(repo.join(".watchbill/revision")).unwrap(),
+        "revision",
+    );
 }
 
 #[test]
@@ -288,7 +351,11 @@ fn test_WB_PIN_9_a_write_that_fails_part_way_removes_what_it_made_and_keeps_what
     // A limit on the size of a file, which holds as root too: no file of the revision of 512 bytes
     // or more can be written, and an ignored signal makes the write fail and not end the program.
     let run = Command::new("sh")
-        .args(["-c", "ulimit -f 1; trap '' XFSZ; exec \"$0\" init --yes", env!("CARGO_BIN_EXE_wb")])
+        .args([
+            "-c",
+            "ulimit -f 1; trap '' XFSZ; exec \"$0\" init --yes",
+            env!("CARGO_BIN_EXE_wb"),
+        ])
         .current_dir(&folder.path)
         .env_clear()
         .envs(env())
@@ -297,6 +364,9 @@ fn test_WB_PIN_9_a_write_that_fails_part_way_removes_what_it_made_and_keeps_what
 
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     assert!(text(&run.stderr).contains("cannot write"), "{}", text(&run.stderr));
-    assert_eq!(all_files(&folder.path.join(".watchbill")), vec!["project/notes.md".to_string()]);
+    assert_eq!(
+        all_files(&folder.path.join(".watchbill")),
+        vec!["project/notes.md".to_string()]
+    );
     assert!(!folder.path.join(".watchbill/revision").exists());
 }

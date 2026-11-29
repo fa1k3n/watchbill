@@ -32,8 +32,18 @@ const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
 const YML: &str = ".watchbill/issues/54.yml";
 const ACCEPTED: &str = ".watchbill/issues/54.accepted";
 
-const REST: [&str; 10] =
-    ["--branch", "issue-54", "--issue_address", "tracker 54", "--change", "34", "--round", "1", "--change_address", "server 34"];
+const REST: [&str; 10] = [
+    "--branch",
+    "issue-54",
+    "--issue_address",
+    "tracker 54",
+    "--change",
+    "34",
+    "--round",
+    "1",
+    "--change_address",
+    "server 34",
+];
 
 fn set_up() -> Folder {
     let folder = repository(None);
@@ -84,7 +94,11 @@ fn test_WB_TASK_13_a_file_and_an_acceptance_that_are_committed_hand_out_the_prom
         let run = prompt(&folder.path, role, &[]);
         assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
         // The text of the fix holds no requirements, so only the others show them.
-        assert!(role == "fix" || text(&run.stdout).contains("54.1: The tool reads the file."), "{}", role);
+        assert!(
+            role == "fix" || text(&run.stdout).contains("54.1: The tool reads the file."),
+            "{}",
+            role
+        );
         assert!(text(&run.stdout).contains("fn read(path: &str) -> String"), "{}", role);
     }
 }
@@ -115,7 +129,10 @@ fn test_WB_TASK_13_a_file_that_is_not_committed_is_refused_with_its_name() {
 fn test_WB_TASK_13_nothing_is_committed_when_the_repository_has_no_commit_yet() {
     let folder = set_up();
     put(&folder.path, YML, GOOD);
-    assert_eq!(code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")), Some(0));
+    assert_eq!(
+        code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
+        Some(0)
+    );
     refused(&prompt(&folder.path, "build", &[]), YML);
 }
 
@@ -150,7 +167,11 @@ fn test_WB_TASK_13_a_checkout_that_git_calls_clean_is_not_refused_for_its_line_e
     commit(&folder.path, &[ACCEPTED]);
     std::fs::remove_file(folder.path.join(ACCEPTED)).unwrap();
     git(&folder.path, &["checkout", "--", ACCEPTED]);
-    let status = std::process::Command::new("git").args(["status", "--porcelain"]).current_dir(&folder.path).output().unwrap();
+    let status = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(&folder.path)
+        .output()
+        .unwrap();
     assert_eq!(text(&status.stdout), "", "git calls the checkout clean");
     for role in ROLES {
         let run = prompt(&folder.path, role, &[]);
@@ -204,10 +225,21 @@ fn test_WB_TASK_17_an_issue_with_no_file_is_handed_out_to_each_role_and_no_file_
             assert_eq!(code(&run), Some(0), "{} {:?}: {}", role, extra, text(&run.stderr));
             // No part of the issue's file is printed, whatever the role: its headings are only in that part (#227).
             for heading in ["## The interface", "## What you may change and read"] {
-                assert!(!text(&run.stdout).contains(heading), "{} {:?}: {}", role, extra, heading);
+                assert!(
+                    !text(&run.stdout).contains(heading),
+                    "{} {:?}: {}",
+                    role,
+                    extra,
+                    heading
+                );
             }
             // The review's text names the issue's file as a file of the process, and says it is no finding (#227).
-            assert!(role == "review" && extra.is_empty() || !text(&run.stdout).contains(YML), "{} {:?}", role, extra);
+            assert!(
+                role == "review" && extra.is_empty() || !text(&run.stdout).contains(YML),
+                "{} {:?}",
+                role,
+                extra
+            );
             assert_eq!(text(&run.stderr), "", "{} {:?}", role, extra);
         }
     }
@@ -264,9 +296,17 @@ fn test_WB_TASK_16_wb_accept_says_that_the_acceptance_is_committed_alone_with_th
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let said = text(&run.stdout);
     assert!(said.contains("alone"), "{}", said);
-    assert!(said.contains(&format!("git add {} && git commit", ACCEPTED)), "{}", said);
+    assert!(
+        said.contains(&format!("git add {} && git commit", ACCEPTED)),
+        "{}",
+        said
+    );
     assert!(said.contains(&format!("-- {}", ACCEPTED)), "{}", said);
-    assert!(said.find("is accepted").unwrap() < said.find("alone").unwrap(), "{}", said);
+    assert!(
+        said.find("is accepted").unwrap() < said.find("alone").unwrap(),
+        "{}",
+        said
+    );
 }
 
 #[test]
@@ -281,7 +321,11 @@ fn test_WB_TASK_18_wb_check_refuses_breakdown_none_and_any_other_value() {
     let run = wb(&folder.path, &["check"], "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     let said = text(&run.stdout) + &text(&run.stderr);
-    assert!(said.contains("breakdown: none") && said.contains("Remove the line"), "{}", said);
+    assert!(
+        said.contains("breakdown: none") && said.contains("Remove the line"),
+        "{}",
+        said
+    );
     let mut other = read(&config(&folder.path)).replace("breakdown: none", "breakdown: sometimes");
     other.push('\n');
     put(&folder.path, ".watchbill/watchbill.yml", &other);
@@ -296,9 +340,16 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
     let root = folder.path.to_str().unwrap();
     let given = [("issue", "54".to_string()), ("branch", "issue-54".to_string())];
     let values = watchbill::prompt::derive(root, "build", &given).ok().expect("derive");
-    let found = values.iter().find(|(name, _)| *name == "requirements").map(|(_, value)| value.as_str());
+    let found = values
+        .iter()
+        .find(|(name, _)| *name == "requirements")
+        .map(|(_, value)| value.as_str());
     assert_eq!(found, Some("the numbered requirements of issue 54"));
-    let given = [("issue", "54".to_string()), ("branch", "issue-54".to_string()), ("requirements", "R".to_string())];
+    let given = [
+        ("issue", "54".to_string()),
+        ("branch", "issue-54".to_string()),
+        ("requirements", "R".to_string()),
+    ];
     let values = watchbill::prompt::derive(root, "build", &given).ok().expect("derive");
     assert_eq!(values.iter().filter(|(name, _)| *name == "requirements").count(), 1);
     assert!(values.contains(&("requirements", "R".to_string())));
@@ -312,6 +363,10 @@ fn test_WB_BUILD_38_wb_start_breakdown_is_not_a_role_and_ends_with_2() {
     let run = wb(&folder.path, &["start", "breakdown", "54"], "");
     assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
     let said = text(&run.stderr);
-    assert!(said.contains("'breakdown' is not a role of the revision: planner"), "{}", said);
+    assert!(
+        said.contains("'breakdown' is not a role of the revision: planner"),
+        "{}",
+        said
+    );
     assert_eq!(text(&run.stdout), "");
 }

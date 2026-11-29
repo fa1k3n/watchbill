@@ -83,12 +83,21 @@ fn bench() -> Bench {
     let home = folder_named("home");
     let state = folder_named("state");
     let l = log.path.to_str().unwrap();
-    script(&log.path.join("post.sh"), &format!("echo \"post $1 $2\" >> {l}/calls\ncat > {l}/posted-$1-$2\nexit 0\n"));
-    script(&log.path.join("comments.sh"), &format!("cat {l}/comments-$1-$2 2>/dev/null\nexit 0\n"));
+    script(
+        &log.path.join("post.sh"),
+        &format!("echo \"post $1 $2\" >> {l}/calls\ncat > {l}/posted-$1-$2\nexit 0\n"),
+    );
+    script(
+        &log.path.join("comments.sh"),
+        &format!("cat {l}/comments-$1-$2 2>/dev/null\nexit 0\n"),
+    );
     script(&log.path.join("text.sh"), "echo \"The text of issue $1.\"\nexit 0\n");
     script(&log.path.join("address.sh"), "echo \"The text of issue $1.\"\nexit 0\n");
     script(&log.path.join("bodies.sh"), "exit 0\n");
-    script(&log.path.join("ctext.sh"), "echo \"The description of change $1.\"\nexit 0\n");
+    script(
+        &log.path.join("ctext.sh"),
+        "echo \"The description of change $1.\"\nexit 0\n",
+    );
     script(&log.path.join("cbodies.sh"), "exit 0\n");
     script(&log.path.join("changes.sh"), "echo 174\nexit 0\n");
     script(&log.path.join("ssh.sh"), "exit 1\n");
@@ -125,7 +134,10 @@ fn bench() -> Bench {
     git(&repo.path, &["commit", "-q", "-m", "Watchbill and the code"]);
     git(&repo.path, &["branch", "-M", "main"]);
     git(&repo.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&repo.path, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    git(
+        &repo.path,
+        &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
     git(&repo.path, &["branch", "issue-99"]);
@@ -140,7 +152,13 @@ fn bench() -> Bench {
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();
     // The stand-in for bubblewrap: it runs the session on the host, in the checkout.
     script(&log.path.join("bwrap"), "while [ $# -gt 0 ]; do\n  case \"$1\" in\n    --) shift; break ;;\n    *) shift ;;\n  esac\ndone\nexec \"$@\"\n");
-    Bench { repo, log, org, home, state }
+    Bench {
+        repo,
+        log,
+        org,
+        home,
+        state,
+    }
 }
 
 impl Bench {
@@ -153,7 +171,10 @@ impl Bench {
     }
 
     fn started(&self) -> bool {
-        fs::read_to_string(self.at("calls")).unwrap_or_default().lines().any(|call| call == "start")
+        fs::read_to_string(self.at("calls"))
+            .unwrap_or_default()
+            .lines()
+            .any(|call| call == "start")
     }
 
     /// The person's settings, `~/.claude/settings.json`.
@@ -183,7 +204,11 @@ impl Bench {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let status = watchbill::start_on(&args, &self.repo.path, &machine, &mut out, &mut err);
-        Output { status: std::process::ExitStatus::from_raw(status << 8), stdout: out, stderr: err }
+        Output {
+            status: std::process::ExitStatus::from_raw(status << 8),
+            stdout: out,
+            stderr: err,
+        }
     }
 }
 
@@ -197,7 +222,10 @@ fn settings(command: &str, events: &[&str]) -> String {
         .iter()
         .map(|event| format!("    \"{}\": [{{\"matcher\": \"\", \"hooks\": [{{\"type\": \"command\", \"command\": \"{}\", \"timeout\": 30}}]}}]", event, command.replace('\\', "\\\\").replace('"', "\\\"")))
         .collect();
-    format!("{{\n  \"model\": \"opus\",\n  \"hooks\": {{\n{}\n  }}\n}}\n", each.join(",\n"))
+    format!(
+        "{{\n  \"model\": \"opus\",\n  \"hooks\": {{\n{}\n  }}\n}}\n",
+        each.join(",\n")
+    )
 }
 
 const FAILS: &str = "will fail in the view: ";
@@ -219,14 +247,32 @@ fn test_WB_VIEW_135_a_hook_whose_program_the_sandbox_does_not_hold_is_named_befo
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
     let err = said(&run);
-    let line = err.lines().find(|line| line.contains(FAILS)).unwrap_or_else(|| panic!("no hook named: {}", err));
+    let line = err
+        .lines()
+        .find(|line| line.contains(FAILS))
+        .unwrap_or_else(|| panic!("no hook named: {}", err));
     assert!(line.starts_with("wb start build: "), "{}", line);
-    assert!(line.contains("~/.claude/settings.json") && line.contains("PreToolUse, Stop") && line.contains(&command), "{}", line);
+    assert!(
+        line.contains("~/.claude/settings.json") && line.contains("PreToolUse, Stop") && line.contains(&command),
+        "{}",
+        line
+    );
     assert!(line.contains(&recorder.display().to_string()), "{}", line);
-    let after = err.lines().find(|line| line.contains(ALL_THE_SAME)).unwrap_or_else(|| panic!("{}", err));
-    assert!(after.contains("binds") && after.contains("'claude-code'") && after.contains(&bench.organisation().display().to_string()), "{}", after);
+    let after = err
+        .lines()
+        .find(|line| line.contains(ALL_THE_SAME))
+        .unwrap_or_else(|| panic!("{}", err));
+    assert!(
+        after.contains("binds")
+            && after.contains("'claude-code'")
+            && after.contains(&bench.organisation().display().to_string()),
+        "{}",
+        after
+    );
     let named = err.find(FAILS).unwrap();
-    let starts = err.find("starts build on the runner").unwrap_or_else(|| panic!("{}", err));
+    let starts = err
+        .find("starts build on the runner")
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(named < starts && err.find(ALL_THE_SAME).unwrap() < starts, "{}", err);
 }
 
@@ -240,26 +286,50 @@ fn test_WB_VIEW_135_a_hook_whose_program_the_sandbox_holds_is_not_named() {
     );
     bench.user_settings(&json);
     bench.commit(".claude/hooks/ok.sh", "#!/bin/sh\nexit 0\n");
-    fs::set_permissions(bench.repo.path.join(".claude/hooks/ok.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(
+        bench.repo.path.join(".claude/hooks/ok.sh"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
     git(&bench.repo.path, &["add", "--chmod=+x", "--", ".claude/hooks/ok.sh"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "Executable"]);
-    bench.commit(".claude/settings.json", &settings("\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ok.sh", &["Stop"]));
+    bench.commit(
+        ".claude/settings.json",
+        &settings("\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ok.sh", &["Stop"]),
+    );
 
     let run = bench.start(&["start", "build", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
-    assert!(!said(&run).contains(FAILS) && !said(&run).contains(ALL_THE_SAME), "{}", said(&run));
+    assert!(
+        !said(&run).contains(FAILS) && !said(&run).contains(ALL_THE_SAME),
+        "{}",
+        said(&run)
+    );
 }
 
 #[test]
 fn test_WB_VIEW_135_the_project_s_settings_and_local_settings_of_head_are_read() {
     let bench = bench();
-    bench.commit(".claude/settings.json", &settings("/nonexistent-wb-test/recorder hook", &["SessionStart"]));
-    bench.commit(".claude/settings.local.json", &settings("/nonexistent-wb-test/local hook", &["SessionEnd"]));
+    bench.commit(
+        ".claude/settings.json",
+        &settings("/nonexistent-wb-test/recorder hook", &["SessionStart"]),
+    );
+    bench.commit(
+        ".claude/settings.local.json",
+        &settings("/nonexistent-wb-test/local hook", &["SessionEnd"]),
+    );
     // The working tree is not read: a hook written there and not committed is not named.
-    fs::write(bench.repo.path.join(".claude/settings.json"), settings("/nonexistent-wb-test/uncommitted", &["Stop"])).unwrap();
-    git(&bench.repo.path, &["update-index", "--assume-unchanged", ".claude/settings.json"]);
+    fs::write(
+        bench.repo.path.join(".claude/settings.json"),
+        settings("/nonexistent-wb-test/uncommitted", &["Stop"]),
+    )
+    .unwrap();
+    git(
+        &bench.repo.path,
+        &["update-index", "--assume-unchanged", ".claude/settings.json"],
+    );
 
     let run = bench.start(&["start", "build", "99", "--ignore-local"]);
 
@@ -267,8 +337,18 @@ fn test_WB_VIEW_135_the_project_s_settings_and_local_settings_of_head_are_read()
     let err = said(&run);
     let lines: Vec<&str> = err.lines().filter(|line| line.contains(FAILS)).collect();
     assert_eq!(lines.len(), 2, "{}", err);
-    assert!(lines[0].contains(".claude/settings.json") && lines[0].contains("SessionStart") && lines[0].contains("/nonexistent-wb-test/recorder hook"), "{}", err);
-    assert!(lines[1].contains(".claude/settings.local.json") && lines[1].contains("SessionEnd"), "{}", err);
+    assert!(
+        lines[0].contains(".claude/settings.json")
+            && lines[0].contains("SessionStart")
+            && lines[0].contains("/nonexistent-wb-test/recorder hook"),
+        "{}",
+        err
+    );
+    assert!(
+        lines[1].contains(".claude/settings.local.json") && lines[1].contains("SessionEnd"),
+        "{}",
+        err
+    );
     assert!(!err.contains("uncommitted"), "{}", err);
 }
 
@@ -283,7 +363,11 @@ fn test_WB_VIEW_135_a_runner_whose_program_is_not_claude_has_no_settings_read() 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
     let err = said(&run);
-    assert!(!err.contains(FAILS) && !err.contains(ALL_THE_SAME) && !err.contains("settings.json"), "{}", err);
+    assert!(
+        !err.contains(FAILS) && !err.contains(ALL_THE_SAME) && !err.contains("settings.json"),
+        "{}",
+        err
+    );
 }
 
 // ---- WB-VIEW-136: what a program the sandbox holds is ----
@@ -306,8 +390,21 @@ fn place() -> Place {
         fs::create_dir_all(&path).unwrap();
         path
     };
-    let (bound, free, checkout, view, home) = (made("bound"), made("free"), made("checkout"), made("view"), made("home"));
-    Place { bound, free, checkout, view, home, _all: all }
+    let (bound, free, checkout, view, home) = (
+        made("bound"),
+        made("free"),
+        made("checkout"),
+        made("view"),
+        made("home"),
+    );
+    Place {
+        bound,
+        free,
+        checkout,
+        view,
+        home,
+        _all: all,
+    }
 }
 
 impl Place {
@@ -319,7 +416,14 @@ impl Place {
     fn unheld_covering(&self, command: &str, binds: &[PathBuf], path: &str, covered: &[PathBuf]) -> Option<String> {
         let binds: Vec<(PathBuf, bool)> = binds.iter().map(|bind| (bind.clone(), false)).collect();
         let path = std::ffi::OsString::from(path);
-        let sandbox = Sandbox { checkout: &self.checkout, view: &self.view, home: Some(&self.home), binds: &binds, covered, path: Some(&path) };
+        let sandbox = Sandbox {
+            checkout: &self.checkout,
+            view: &self.view,
+            home: Some(&self.home),
+            binds: &binds,
+            covered,
+            path: Some(&path),
+        };
         unheld(command, &sandbox)
     }
 }
@@ -329,13 +433,28 @@ fn test_WB_VIEW_136_a_first_word_over_4096_bytes_cannot_be_told_and_a_long_comma
     let p = place();
     let binds = [p.bound.clone()];
     let began = std::time::Instant::now();
-    let why = p.unheld(&"$CLAUDE_PROJECT_DIR".repeat(55_000), &binds, "/usr/bin").expect("a first word over 4096 bytes is named");
+    let why = p
+        .unheld(&"$CLAUDE_PROJECT_DIR".repeat(55_000), &binds, "/usr/bin")
+        .expect("a first word over 4096 bytes is named");
     assert!(why.contains("cannot tell its program"), "{}", why);
-    let why = p.unheld(&"a".repeat(5000), &binds, "/usr/bin").expect("a first word over 4096 bytes is named");
+    let why = p
+        .unheld(&"a".repeat(5000), &binds, "/usr/bin")
+        .expect("a first word over 4096 bytes is named");
     assert!(why.contains("cannot tell its program"), "{}", why);
-    assert_eq!(p.unheld(&format!("/usr/bin/true{}", " $CLAUDE_PROJECT_DIR".repeat(50_000)), &binds, "/usr/bin"), None);
+    assert_eq!(
+        p.unheld(
+            &format!("/usr/bin/true{}", " $CLAUDE_PROJECT_DIR".repeat(50_000)),
+            &binds,
+            "/usr/bin"
+        ),
+        None
+    );
     let seconds = began.elapsed().as_secs_f64();
-    assert!(seconds < 1.0, "the reading of three commands of about 1 MiB took {} seconds", seconds);
+    assert!(
+        seconds < 1.0,
+        "the reading of three commands of about 1 MiB took {} seconds",
+        seconds
+    );
 }
 
 #[test]
@@ -347,10 +466,25 @@ fn test_WB_VIEW_136_a_bind_that_is_a_link_is_followed_as_bubblewrap_binds_it() {
     let file = p.bound.join("rec-link");
     let folder = p.home.join("tools");
 
-    assert_eq!(p.unheld(&format!("{} hook", file.display()), &[file.clone()], "/usr/bin"), None, "a bind of a link to a program holds the program");
-    assert_eq!(p.unheld("~/tools/rec hook", &[folder.clone()], "/usr/bin"), None, "a bind of a link to a folder holds the folder");
-    assert_eq!(p.unheld("rec hook", &[folder.clone()], &folder.display().to_string()), None);
-    assert!(p.unheld(&format!("{} hook", file.display()), &[p.bound.clone()], "/usr/bin").is_some(), "a link below a bind is followed in the sandbox");
+    assert_eq!(
+        p.unheld(&format!("{} hook", file.display()), &[file.clone()], "/usr/bin"),
+        None,
+        "a bind of a link to a program holds the program"
+    );
+    assert_eq!(
+        p.unheld("~/tools/rec hook", &[folder.clone()], "/usr/bin"),
+        None,
+        "a bind of a link to a folder holds the folder"
+    );
+    assert_eq!(
+        p.unheld("rec hook", &[folder.clone()], &folder.display().to_string()),
+        None
+    );
+    assert!(
+        p.unheld(&format!("{} hook", file.display()), &[p.bound.clone()], "/usr/bin")
+            .is_some(),
+        "a link below a bind is followed in the sandbox"
+    );
 }
 
 #[test]
@@ -358,9 +492,24 @@ fn test_WB_VIEW_136_the_folder_of_the_organisation_s_file_is_not_held() {
     let p = place();
     script(&p.bound.join("org/rec"), "exit 0\n");
     let covered = [p.bound.join("org")];
-    let why = p.unheld_covering(&format!("{}/org/rec", p.bound.display()), &[p.bound.clone()], "/usr/bin", &covered).expect("a program the sandbox covers is named");
+    let why = p
+        .unheld_covering(
+            &format!("{}/org/rec", p.bound.display()),
+            &[p.bound.clone()],
+            "/usr/bin",
+            &covered,
+        )
+        .expect("a program the sandbox covers is named");
     assert!(why.contains("organisation"), "{}", why);
-    assert_eq!(p.unheld_covering(&format!("{}/org/rec", p.bound.display()), &[p.bound.clone()], "/usr/bin", &[]), None);
+    assert_eq!(
+        p.unheld_covering(
+            &format!("{}/org/rec", p.bound.display()),
+            &[p.bound.clone()],
+            "/usr/bin",
+            &[]
+        ),
+        None
+    );
 }
 
 #[test]
@@ -372,12 +521,24 @@ fn test_WB_VIEW_136_a_bare_word_is_looked_for_on_the_folders_of_path_as_the_sand
     let path = format!("relative:{}:{}:/usr/bin", p.free.display(), p.bound.display());
     let binds = [p.bound.clone()];
 
-    let why = p.unheld("rec hook --event", &binds, &path).expect("a program in a folder the sandbox does not hold is named");
+    let why = p
+        .unheld("rec hook --event", &binds, &path)
+        .expect("a program in a folder the sandbox does not hold is named");
     assert!(why.contains(&p.free.join("rec").display().to_string()), "{}", why);
-    assert_eq!(p.unheld("both hook", &binds, &path), None, "the sandbox finds it in the bound folder, after the free one");
+    assert_eq!(
+        p.unheld("both hook", &binds, &path),
+        None,
+        "the sandbox finds it in the bound folder, after the free one"
+    );
     assert_eq!(p.unheld("sh -c 'exit 0'", &binds, &path), None);
-    let why = p.unheld("wb-test-no-such-program", &binds, &path).expect("a program on no folder is named");
-    assert!(why.contains("wb-test-no-such-program") && why.contains("on no folder of PATH"), "{}", why);
+    let why = p
+        .unheld("wb-test-no-such-program", &binds, &path)
+        .expect("a program on no folder is named");
+    assert!(
+        why.contains("wb-test-no-such-program") && why.contains("on no folder of PATH"),
+        "{}",
+        why
+    );
     // A relative folder of `PATH` is not looked in.
     script(&p.checkout.join("relative/rel"), "exit 0\n");
     script(&p.view.join("relative/rel"), "exit 0\n");
@@ -396,17 +557,33 @@ fn test_WB_VIEW_136_a_path_is_held_under_the_system_or_a_bind_as_written_and_as_
     let path = "/usr/bin";
 
     assert_eq!(p.unheld("/usr/bin/env -S x", &binds, path), None);
-    assert_eq!(p.unheld(&format!("{}/rec --flag", p.bound.display()), &binds, path), None);
-    assert_eq!(p.unheld(&format!("'{}/rec' --flag", p.bound.display()), &binds, path), None);
+    assert_eq!(
+        p.unheld(&format!("{}/rec --flag", p.bound.display()), &binds, path),
+        None
+    );
+    assert_eq!(
+        p.unheld(&format!("'{}/rec' --flag", p.bound.display()), &binds, path),
+        None
+    );
     let free = p.free.join("rec").display().to_string();
     let why = p.unheld(&format!("{} hook", free), &binds, path).unwrap();
-    assert!(why.contains(&free) && why.contains("lies outside what the sandbox holds"), "{}", why);
-    let why = p.unheld(&format!("{}/missing", p.bound.display()), &binds, path).unwrap();
+    assert!(
+        why.contains(&free) && why.contains("lies outside what the sandbox holds"),
+        "{}",
+        why
+    );
+    let why = p
+        .unheld(&format!("{}/missing", p.bound.display()), &binds, path)
+        .unwrap();
     assert!(why.contains("is not there"), "{}", why);
     let why = p.unheld(&format!("{}/plain", p.bound.display()), &binds, path).unwrap();
     assert!(why.contains("is not an executable file"), "{}", why);
     let why = p.unheld(&format!("{}/link", p.bound.display()), &binds, path).unwrap();
-    assert!(why.contains(&free), "a link out of a bind is named by where it leads: {}", why);
+    assert!(
+        why.contains(&free),
+        "a link out of a bind is named by where it leads: {}",
+        why
+    );
     assert_eq!(p.unheld("~/bin/x", &[p.home.join("bin")], path), None);
     assert!(p.unheld("~/bin/x", &binds, path).is_some());
 }
@@ -420,14 +597,32 @@ fn test_WB_VIEW_136_a_path_in_the_checkout_is_held_only_where_the_view_holds_it(
     fs::write(p.view.join("hooks/plain.sh"), "exit 0\n").unwrap();
     let binds = [p.bound.clone()];
 
-    for command in ["$CLAUDE_PROJECT_DIR/hooks/ok.sh", "\"${CLAUDE_PROJECT_DIR}\"/hooks/ok.sh arg", "\"$CLAUDE_PROJECT_DIR/hooks/ok.sh\"", "./hooks/ok.sh", "hooks/ok.sh"] {
+    for command in [
+        "$CLAUDE_PROJECT_DIR/hooks/ok.sh",
+        "\"${CLAUDE_PROJECT_DIR}\"/hooks/ok.sh arg",
+        "\"$CLAUDE_PROJECT_DIR/hooks/ok.sh\"",
+        "./hooks/ok.sh",
+        "hooks/ok.sh",
+    ] {
         assert_eq!(p.unheld(command, &binds, "/usr/bin"), None, "{}", command);
     }
-    let why = p.unheld("$CLAUDE_PROJECT_DIR/hooks/gone.sh", &binds, "/usr/bin").unwrap();
-    assert!(why.contains("hooks/gone.sh") && why.contains("is in the checkout"), "{}", why);
-    assert!(p.unheld("$CLAUDE_PROJECT_DIR/hooks/plain.sh", &binds, "/usr/bin").is_some());
+    let why = p
+        .unheld("$CLAUDE_PROJECT_DIR/hooks/gone.sh", &binds, "/usr/bin")
+        .unwrap();
+    assert!(
+        why.contains("hooks/gone.sh") && why.contains("is in the checkout"),
+        "{}",
+        why
+    );
+    assert!(p
+        .unheld("$CLAUDE_PROJECT_DIR/hooks/plain.sh", &binds, "/usr/bin")
+        .is_some());
     let checkout = format!("{}/hooks/ok.sh", p.checkout.display());
-    assert_eq!(p.unheld(&checkout, &binds, "/usr/bin"), None, "an absolute path in the checkout is looked for in the view");
+    assert_eq!(
+        p.unheld(&checkout, &binds, "/usr/bin"),
+        None,
+        "an absolute path in the checkout is looked for in the view"
+    );
 }
 
 #[test]
@@ -437,8 +632,29 @@ fn test_WB_VIEW_136_a_builtin_is_held_and_a_word_that_cannot_be_told_is_named() 
     for command in ["exit 0", "echo hi >&2", ":", "true", "  printf '%s' x", "test -f x"] {
         assert_eq!(p.unheld(command, &binds, "/usr/bin"), None, "{}", command);
     }
-    for command in ["$HOME/bin/rec", "`which rec`", "$(which rec)", "A=1 rec", "\"unclosed", "'unclosed", "exec rec", "eval rec", "source x", ". x", "command rec", "(rec)", "{ rec; }", "", "   ", "~other/rec", "re*c", "\\rec"] {
-        let why = p.unheld(command, &binds, "/usr/bin").unwrap_or_else(|| panic!("{:?} was held", command));
+    for command in [
+        "$HOME/bin/rec",
+        "`which rec`",
+        "$(which rec)",
+        "A=1 rec",
+        "\"unclosed",
+        "'unclosed",
+        "exec rec",
+        "eval rec",
+        "source x",
+        ". x",
+        "command rec",
+        "(rec)",
+        "{ rec; }",
+        "",
+        "   ",
+        "~other/rec",
+        "re*c",
+        "\\rec",
+    ] {
+        let why = p
+            .unheld(command, &binds, "/usr/bin")
+            .unwrap_or_else(|| panic!("{:?} was held", command));
         assert!(why.contains("cannot tell its program"), "{:?}: {}", command, why);
     }
 }
@@ -452,7 +668,9 @@ const CHILD_OUT: &str = "WB_HOOKS_OUT";
 /// settings as the case of `WB_HOOKS_CHILD` makes them, and writes what the start said, its status and its time.
 #[test]
 fn a_helper_that_starts_on_hostile_settings_and_checks_nothing() {
-    let (Some(case), Some(out)) = (std::env::var_os(CHILD), std::env::var_os(CHILD_OUT)) else { return };
+    let (Some(case), Some(out)) = (std::env::var_os(CHILD), std::env::var_os(CHILD_OUT)) else {
+        return;
+    };
     let out = PathBuf::from(out);
     let bench = bench();
     let settings = bench.home.path.join(".claude/settings.json");
@@ -473,13 +691,21 @@ fn a_helper_that_starts_on_hostile_settings_and_checks_nothing() {
 
 #[test]
 fn test_WB_VIEW_137_a_fifo_a_link_and_a_file_over_the_cap_are_named_as_not_read_within_seconds() {
-    for (case, why) in [("fifo", "not a plain file"), ("zero", "not a plain file"), ("big", "over 1 MiB")] {
+    for (case, why) in [
+        ("fifo", "not a plain file"),
+        ("zero", "not a plain file"),
+        ("big", "over 1 MiB"),
+    ] {
         let out = folder_named(format!("child-{}", case));
         let mut child = Command::new("prlimit")
             .arg("--as=2147483648")
             .arg("--")
             .arg(std::env::current_exe().unwrap())
-            .args(["--exact", "a_helper_that_starts_on_hostile_settings_and_checks_nothing", "--test-threads=1"])
+            .args([
+                "--exact",
+                "a_helper_that_starts_on_hostile_settings_and_checks_nothing",
+                "--test-threads=1",
+            ])
             .env(CHILD, case)
             .env(CHILD_OUT, &out.path)
             .stdin(std::process::Stdio::null())
@@ -507,14 +733,27 @@ fn test_WB_VIEW_137_a_fifo_a_link_and_a_file_over_the_cap_are_named_as_not_read_
         assert_eq!(read(&out.path.join("started")), "true", "{}: {}", case, err);
         let seconds: u64 = read(&out.path.join("seconds")).parse().unwrap();
         assert!(seconds < 20, "{}: the start took {} seconds", case, seconds);
-        let line = err.lines().find(|line| line.contains("~/.claude/settings.json was not read")).unwrap_or_else(|| panic!("{}: {}", case, err));
-        assert!(line.contains(why) && line.contains("its hooks are not looked at"), "{}: {}", case, line);
+        let line = err
+            .lines()
+            .find(|line| line.contains("~/.claude/settings.json was not read"))
+            .unwrap_or_else(|| panic!("{}: {}", case, err));
+        assert!(
+            line.contains(why) && line.contains("its hooks are not looked at"),
+            "{}: {}",
+            case,
+            line
+        );
     }
 }
 
 #[test]
 fn test_WB_VIEW_137_settings_the_loader_refuses_are_named_as_not_read_and_the_session_starts() {
-    for json in ["{\"hooks\": {}, \"hooks\": {}}", "{\n\t\"hooks\": {}\n}", "{\"hooks\": [", "\u{0}\u{1}"] {
+    for json in [
+        "{\"hooks\": {}, \"hooks\": {}}",
+        "{\n\t\"hooks\": {}\n}",
+        "{\"hooks\": [",
+        "\u{0}\u{1}",
+    ] {
         let bench = bench();
         bench.user_settings(json);
 
@@ -523,7 +762,14 @@ fn test_WB_VIEW_137_settings_the_loader_refuses_are_named_as_not_read_and_the_se
         assert_eq!(code(&run), Some(0), "{:?}: {}", json, said(&run));
         assert!(bench.started());
         let err = said(&run);
-        assert!(err.lines().any(|line| line.contains("~/.claude/settings.json was not read") && line.contains("its hooks are not looked at")), "{:?}: {}", json, err);
+        assert!(
+            err.lines()
+                .any(|line| line.contains("~/.claude/settings.json was not read")
+                    && line.contains("its hooks are not looked at")),
+            "{:?}: {}",
+            json,
+            err
+        );
     }
 }
 
@@ -545,15 +791,24 @@ fn test_WB_VIEW_137_a_link_or_a_file_over_the_cap_in_head_is_named_as_not_read()
     std::os::unix::fs::symlink("/dev/zero", bench.repo.path.join(".claude/settings.json")).unwrap();
     git(&bench.repo.path, &["add", "--", ".claude/settings.json"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "A link"]);
-    bench.commit(".claude/settings.local.json", &format!("{{\"model\": \"{}\"}}", "x".repeat(2 * 1024 * 1024)));
+    bench.commit(
+        ".claude/settings.local.json",
+        &format!("{{\"model\": \"{}\"}}", "x".repeat(2 * 1024 * 1024)),
+    );
 
     let run = bench.start(&["start", "build", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
-    let link = err.lines().find(|line| line.contains(".claude/settings.json of HEAD was not read")).unwrap_or_else(|| panic!("{}", err));
+    let link = err
+        .lines()
+        .find(|line| line.contains(".claude/settings.json of HEAD was not read"))
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(link.contains("not a plain file"), "{}", link);
-    let big = err.lines().find(|line| line.contains(".claude/settings.local.json of HEAD was not read")).unwrap_or_else(|| panic!("{}", err));
+    let big = err
+        .lines()
+        .find(|line| line.contains(".claude/settings.local.json of HEAD was not read"))
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(big.contains("over 1 MiB"), "{}", big);
 }
 
@@ -570,7 +825,10 @@ fn test_WB_VIEW_138_the_person_s_settings_that_no_bind_holds_are_said_not_to_run
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
-    let line = err.lines().find(|line| line.contains("~/.claude/settings.json is not in the runner's `binds`")).unwrap_or_else(|| panic!("{}", err));
+    let line = err
+        .lines()
+        .find(|line| line.contains("~/.claude/settings.json is not in the runner's `binds`"))
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(line.contains("none of its 2 hooks runs in the view"), "{}", line);
 }
 
@@ -584,7 +842,10 @@ fn test_WB_VIEW_138_the_project_s_settings_of_head_that_the_view_does_not_hold_a
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
-    let line = err.lines().find(|line| line.contains(".claude/settings.json of HEAD is not in the view")).unwrap_or_else(|| panic!("{}", err));
+    let line = err
+        .lines()
+        .find(|line| line.contains(".claude/settings.json of HEAD is not in the view"))
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(line.contains("none of its 1 hooks runs in the view"), "{}", line);
 }
 
@@ -601,7 +862,12 @@ fn listing(folder: &Path) -> Vec<String> {
             if meta.is_dir() {
                 left.push(path.clone());
             }
-            found.push(format!("{} {} {:?}", path.display(), meta.len(), meta.modified().unwrap()));
+            found.push(format!(
+                "{} {} {:?}",
+                path.display(),
+                meta.len(),
+                meta.modified().unwrap()
+            ));
         }
     }
     found.sort();
@@ -612,20 +878,54 @@ fn listing(folder: &Path) -> Vec<String> {
 fn test_WB_VIEW_139_the_check_writes_nothing_and_the_status_is_the_session_s() {
     let bench = bench();
     bench.user_settings(&settings("/nonexistent-wb-test/recorder hook", &["Stop"]));
-    bench.commit(".claude/settings.json", &settings("/nonexistent-wb-test/project hook", &["Stop"]));
+    bench.commit(
+        ".claude/settings.json",
+        &settings("/nonexistent-wb-test/project hook", &["Stop"]),
+    );
     let home = listing(&bench.home.path);
-    let head = Command::new("git").arg("-C").arg(&bench.repo.path).args(["rev-parse", "HEAD"]).output().unwrap().stdout;
-    let before = Command::new("git").arg("-C").arg(&bench.repo.path).args(["status", "--porcelain", "--ignored"]).output().unwrap().stdout;
+    let head = Command::new("git")
+        .arg("-C")
+        .arg(&bench.repo.path)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap()
+        .stdout;
+    let before = Command::new("git")
+        .arg("-C")
+        .arg(&bench.repo.path)
+        .args(["status", "--porcelain", "--ignored"])
+        .output()
+        .unwrap()
+        .stdout;
     fs::write(bench.at("session.status"), "3").unwrap();
 
     let run = bench.start(&["start", "build", "99"]);
 
     assert_eq!(code(&run), Some(1), "{}", said(&run));
-    assert!(said(&run).contains(FAILS) && said(&run).contains("the session did not end with 0"), "{}", said(&run));
+    assert!(
+        said(&run).contains(FAILS) && said(&run).contains("the session did not end with 0"),
+        "{}",
+        said(&run)
+    );
     assert_eq!(listing(&bench.home.path), home);
-    let status = Command::new("git").arg("-C").arg(&bench.repo.path).args(["status", "--porcelain", "--ignored"]).output().unwrap().stdout;
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(&bench.repo.path)
+        .args(["status", "--porcelain", "--ignored"])
+        .output()
+        .unwrap()
+        .stdout;
     assert_eq!(text(&status), text(&before));
-    assert_eq!(Command::new("git").arg("-C").arg(&bench.repo.path).args(["rev-parse", "HEAD"]).output().unwrap().stdout, head);
+    assert_eq!(
+        Command::new("git")
+            .arg("-C")
+            .arg(&bench.repo.path)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap()
+            .stdout,
+        head
+    );
 }
 
 // ---- WB-VIEW-140: what is said ----
@@ -643,17 +943,38 @@ fn test_WB_VIEW_140_a_command_is_named_once_for_a_file_with_its_events_in_order(
     let err = said(&run);
     let lines: Vec<&str> = err.lines().filter(|line| line.contains(FAILS)).collect();
     assert_eq!(lines.len(), 2, "{}", err);
-    assert!(lines[0].contains("`/nonexistent-wb-test/a`") && lines[0].contains("(Stop, PreToolUse)"), "{}", err);
-    assert!(lines[1].contains("`/nonexistent-wb-test/b`") && lines[1].contains("(PreToolUse)"), "{}", err);
+    assert!(
+        lines[0].contains("`/nonexistent-wb-test/a`") && lines[0].contains("(Stop, PreToolUse)"),
+        "{}",
+        err
+    );
+    assert!(
+        lines[1].contains("`/nonexistent-wb-test/b`") && lines[1].contains("(PreToolUse)"),
+        "{}",
+        err
+    );
     assert_eq!(err.matches(ALL_THE_SAME).count(), 1, "{}", err);
 }
 
 #[test]
 fn test_WB_VIEW_140_more_than_20_commands_are_said_as_20_and_a_count_and_a_long_command_is_cut() {
     let bench = bench();
-    let mut hooks: Vec<String> = (0..25).map(|n| format!("{{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/h{}\"}}", n)).collect();
-    hooks[0] = format!("{{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/long\\u001b[31m {}\"}}", "y".repeat(400));
-    bench.user_settings(&format!("{{\"hooks\": {{\"Stop\": [{{\"hooks\": [{}]}}]}}}}", hooks.join(", ")));
+    let mut hooks: Vec<String> = (0..25)
+        .map(|n| {
+            format!(
+                "{{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/h{}\"}}",
+                n
+            )
+        })
+        .collect();
+    hooks[0] = format!(
+        "{{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/long\\u001b[31m {}\"}}",
+        "y".repeat(400)
+    );
+    bench.user_settings(&format!(
+        "{{\"hooks\": {{\"Stop\": [{{\"hooks\": [{}]}}]}}}}",
+        hooks.join(", ")
+    ));
 
     let run = bench.start(&["start", "build", "99"]);
 
@@ -661,22 +982,39 @@ fn test_WB_VIEW_140_more_than_20_commands_are_said_as_20_and_a_count_and_a_long_
     let err = said(&run);
     let lines: Vec<&str> = err.lines().filter(|line| line.contains(FAILS)).collect();
     assert_eq!(lines.len(), 20, "{}", err);
-    assert!(err.lines().any(|line| line.ends_with("and 5 more hooks that will fail in the view")), "{}", err);
+    assert!(
+        err.lines()
+            .any(|line| line.ends_with("and 5 more hooks that will fail in the view")),
+        "{}",
+        err
+    );
     assert!(!err.contains('\u{1b}') && lines[0].contains("\\u{1b}"), "{}", lines[0]);
-    assert!(lines[0].contains(&format!("{}…`", "y".repeat(10))) && !lines[0].contains(&"y".repeat(200)), "{}", lines[0]);
+    assert!(
+        lines[0].contains(&format!("{}…`", "y".repeat(10))) && !lines[0].contains(&"y".repeat(200)),
+        "{}",
+        lines[0]
+    );
 }
 
 #[test]
 fn test_WB_VIEW_140_hooks_not_in_the_form_read_are_said_so_and_other_types_are_not_looked_at() {
     let bench = bench();
     bench.user_settings("{\"hooks\": [\"/nonexistent-wb-test/a\"]}");
-    bench.commit(".claude/settings.json", "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"prompt\", \"prompt\": \"Is it done?\"}]}]}}");
+    bench.commit(
+        ".claude/settings.json",
+        "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"prompt\", \"prompt\": \"Is it done?\"}]}]}}",
+    );
 
     let run = bench.start(&["start", "build", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
-    assert!(err.lines().any(|line| line.contains("the hooks of ~/.claude/settings.json are not in the form wb reads")), "{}", err);
+    assert!(
+        err.lines()
+            .any(|line| line.contains("the hooks of ~/.claude/settings.json are not in the form wb reads")),
+        "{}",
+        err
+    );
     assert!(!err.contains(FAILS), "{}", err);
 }
 
@@ -685,11 +1023,27 @@ fn test_WB_VIEW_140_hooks_not_in_the_form_read_are_said_so_and_other_types_are_n
 #[test]
 fn test_WB_VIEW_141_the_readme_says_how_a_runner_s_hooks_work_in_a_view() {
     let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
-    let start = readme.find("### A runner's hooks").expect("the README has no section on a runner's hooks");
+    let start = readme
+        .find("### A runner's hooks")
+        .expect("the README has no section on a runner's hooks");
     let section = &readme[start..];
     let section = &section[..section[4..].find("\n#").map(|end| end + 4).unwrap_or(section.len())];
-    for words in ["`binds`", "read-only", "writable", "the session's claim", "cannot be bound", "outside the checkout", "the session starts all the same", "network"] {
-        assert!(section.contains(words), "the section does not say {:?}:\n{}", words, section);
+    for words in [
+        "`binds`",
+        "read-only",
+        "writable",
+        "the session's claim",
+        "cannot be bound",
+        "outside the checkout",
+        "the session starts all the same",
+        "network",
+    ] {
+        assert!(
+            section.contains(words),
+            "the section does not say {:?}:\n{}",
+            words,
+            section
+        );
     }
     let lower = readme.to_lowercase();
     for name in ["howl", "handover ledger", "handover-ledger"] {
@@ -712,8 +1066,17 @@ fn test_WB_VIEW_142_a_program_in_the_checkout_that_the_view_does_not_hold_is_sai
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
-    let line = err.lines().find(|line| line.contains(FAILS)).unwrap_or_else(|| panic!("{}", err));
-    assert!(line.contains("tools/rec.sh") && line.contains("is in the checkout") && line.contains("installed outside the checkout"), "{}", line);
+    let line = err
+        .lines()
+        .find(|line| line.contains(FAILS))
+        .unwrap_or_else(|| panic!("{}", err));
+    assert!(
+        line.contains("tools/rec.sh")
+            && line.contains("is in the checkout")
+            && line.contains("installed outside the checkout"),
+        "{}",
+        line
+    );
 }
 
 // ---- the review of #317 ----
@@ -732,7 +1095,11 @@ fn test_WB_VIEW_140_every_part_from_a_settings_file_is_said_escaped() {
     let err = said(&run);
     assert!(err.contains(FAILS), "{}", err);
     assert!(!err.contains('\u{1b}'), "a raw ESC reached standard error: {}", err);
-    assert!(!err.lines().any(|line| line.starts_with("wb start build: forged")), "a forged line reached standard error: {}", err);
+    assert!(
+        !err.lines().any(|line| line.starts_with("wb start build: forged")),
+        "a forged line reached standard error: {}",
+        err
+    );
     assert!(err.contains("\\n") && err.contains("\\u{1b}"), "{}", err);
 
     // The loader's message, where it names a key of the file.
@@ -742,7 +1109,11 @@ fn test_WB_VIEW_140_every_part_from_a_settings_file_is_said_escaped() {
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
     assert!(err.contains("was not read"), "{}", err);
-    assert!(!err.contains('\u{1b}') && !err.lines().any(|line| line.starts_with("forged")), "{}", err);
+    assert!(
+        !err.contains('\u{1b}') && !err.lines().any(|line| line.starts_with("forged")),
+        "{}",
+        err
+    );
 }
 
 #[test]
@@ -750,24 +1121,47 @@ fn test_WB_VIEW_138_a_project_settings_file_of_the_working_tree_not_as_head_has_
     let bench = bench();
     bench.commit(".gitignore", ".claude/settings.local.json\n");
     bench.commit(".claude/settings.json", &settings("/usr/bin/true", &["Stop"]));
-    put(&bench.repo.path, ".claude/settings.local.json", &settings("/nonexistent-wb-test/local", &["Stop"]));
+    put(
+        &bench.repo.path,
+        ".claude/settings.local.json",
+        &settings("/nonexistent-wb-test/local", &["Stop"]),
+    );
 
     let run = bench.start(&["start", "build", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
     let err = said(&run);
-    let line = err.lines().find(|line| line.contains(".claude/settings.local.json of the working tree")).unwrap_or_else(|| panic!("{}", err));
-    assert!(line.contains("not as HEAD has it") && line.contains("none of its hooks runs in the view"), "{}", line);
-    assert!(!err.contains(".claude/settings.json of the working tree"), "the file as HEAD has it is not named: {}", err);
-    assert!(!err.contains("/nonexistent-wb-test/local"), "the file of the working tree is not read: {}", err);
+    let line = err
+        .lines()
+        .find(|line| line.contains(".claude/settings.local.json of the working tree"))
+        .unwrap_or_else(|| panic!("{}", err));
+    assert!(
+        line.contains("not as HEAD has it") && line.contains("none of its hooks runs in the view"),
+        "{}",
+        line
+    );
+    assert!(
+        !err.contains(".claude/settings.json of the working tree"),
+        "the file as HEAD has it is not named: {}",
+        err
+    );
+    assert!(
+        !err.contains("/nonexistent-wb-test/local"),
+        "the file of the working tree is not read: {}",
+        err
+    );
 }
 
 #[test]
 fn test_WB_VIEW_137_a_claude_folder_that_is_a_link_is_named_as_not_read() {
     let bench = bench();
     let elsewhere = folder_named("dotfiles");
-    fs::write(elsewhere.path.join("settings.json"), settings("/nonexistent-wb-test/recorder", &["Stop"])).unwrap();
+    fs::write(
+        elsewhere.path.join("settings.json"),
+        settings("/nonexistent-wb-test/recorder", &["Stop"]),
+    )
+    .unwrap();
     fs::remove_dir(bench.home.path.join(".claude")).unwrap();
     std::os::unix::fs::symlink(&elsewhere.path, bench.home.path.join(".claude")).unwrap();
 
@@ -775,6 +1169,9 @@ fn test_WB_VIEW_137_a_claude_folder_that_is_a_link_is_named_as_not_read() {
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
-    let line = err.lines().find(|line| line.contains("~/.claude/settings.json was not read")).unwrap_or_else(|| panic!("{}", err));
+    let line = err
+        .lines()
+        .find(|line| line.contains("~/.claude/settings.json was not read"))
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(line.contains("~/.claude is not a plain folder"), "{}", line);
 }

@@ -161,7 +161,9 @@ fn roles(root: &Path) -> Result<Vec<(String, String)>, PromptError> {
     let mut found = Vec::new();
     for line in manifest.text.lines() {
         if let Some((hash, path)) = line.split_once("  ") {
-            let role = path.strip_prefix("revision/roles/").and_then(|name| name.strip_suffix(".md"));
+            let role = path
+                .strip_prefix("revision/roles/")
+                .and_then(|name| name.strip_suffix(".md"));
             if let Some(role) = role.filter(|role| !role.contains('/') && !role.is_empty()) {
                 if format!("{}.md", role) != PLACEHOLDERS_FILE {
                     found.push((role.to_string(), hash.to_string()));
@@ -186,7 +188,9 @@ fn placeholders(text: &str) -> Vec<(usize, usize, &str)> {
     let mut at = 0;
     while let Some(open) = text[at..].find('{').map(|n| n + at) {
         let rest = &text[open + 1..];
-        let name_len = rest.find(|c: char| !(c.is_ascii_lowercase() || c == '_')).unwrap_or(rest.len());
+        let name_len = rest
+            .find(|c: char| !(c.is_ascii_lowercase() || c == '_'))
+            .unwrap_or(rest.len());
         let name = &rest[..name_len];
         let named = name.starts_with(|c: char| c.is_ascii_lowercase());
         let dollar = text[..open].ends_with('$');
@@ -210,13 +214,21 @@ pub(crate) fn placeholder_names(text: &str) -> Vec<&str> {
 pub fn used_by(root: &Path, role: &str) -> Vec<&'static str> {
     let mut texts = Vec::new();
     let mut paths = vec![format!("{}/{}.md", ROLES_FOLDER, role)];
-    paths.extend(project_names(role).into_iter().map(|name| format!("{}/{}.md", PROJECT_FOLDER, name)));
+    paths.extend(
+        project_names(role)
+            .into_iter()
+            .map(|name| format!("{}/{}.md", PROJECT_FOLDER, name)),
+    );
     for path in paths {
         if let Ok(Some(part)) = read_part(root, path) {
             texts.push(part.text);
         }
     }
-    PLACEHOLDERS.iter().copied().filter(|name| texts.iter().any(|text| placeholder_names(text).contains(name))).collect()
+    PLACEHOLDERS
+        .iter()
+        .copied()
+        .filter(|name| texts.iter().any(|text| placeholder_names(text).contains(name)))
+        .collect()
 }
 
 /// A file of the project's text as the prompt takes it (#211): the file of `HEAD`, only while the working tree has
@@ -243,7 +255,11 @@ fn read_project_part(root: &Path, path: String) -> Result<Option<Read>, PromptEr
         return Ok(None);
     };
     match String::from_utf8(bytes) {
-        Ok(text) => Ok(Some(Read { hash: hash_of(&text), path, text })),
+        Ok(text) => Ok(Some(Read {
+            hash: hash_of(&text),
+            path,
+            text,
+        })),
         Err(_) => refuse(format!("{} is not UTF-8 text", path)),
     }
 }
@@ -284,7 +300,11 @@ fn read_part(root: &Path, path: String) -> Result<Option<Read>, PromptError> {
         Err(fault) => return refuse(format!("{} cannot be read: {}", path, fault)),
     };
     match String::from_utf8(bytes) {
-        Ok(text) => Ok(Some(Read { hash: hash_of(&text), path, text })),
+        Ok(text) => Ok(Some(Read {
+            hash: hash_of(&text),
+            path,
+            text,
+        })),
         Err(_) => refuse(format!("{} is not UTF-8 text", path)),
     }
 }
@@ -317,7 +337,11 @@ pub fn assemble_with(
         Some((_, hash)) => hash.clone(),
         None => {
             let names: Vec<&str> = have.iter().map(|(name, _)| name.as_str()).collect();
-            return refuse(format!("the revision has no role '{}'. Its roles are: {}", role, names.join(", ")));
+            return refuse(format!(
+                "the revision has no role '{}'. Its roles are: {}",
+                role,
+                names.join(", ")
+            ));
         }
     };
     let role_path = format!("{}/{}.md", ROLES_FOLDER, role);
@@ -392,7 +416,11 @@ pub fn assemble_with(
     let used = PLACEHOLDERS
         .iter()
         .copied()
-        .filter(|name| parts.iter().any(|part| placeholders(&part.text).iter().any(|(_, _, found)| found == name)))
+        .filter(|name| {
+            parts
+                .iter()
+                .any(|part| placeholders(&part.text).iter().any(|(_, _, found)| found == name))
+        })
         .collect();
     let mut segments = Vec::new();
     for (at, (kind, index, start)) in starts.iter().enumerate() {
@@ -400,22 +428,60 @@ pub fn assemble_with(
         let (part, held) = match (*kind, index) {
             ("issue", _) => {
                 let extra = extra.expect("a stretch of the issue's file is made only with one");
-                (Some(Part { path: extra.path.to_string(), hash: extra.hash.to_string() }), Vec::new())
+                (
+                    Some(Part {
+                        path: extra.path.to_string(),
+                        hash: extra.hash.to_string(),
+                    }),
+                    Vec::new(),
+                )
             }
             (_, Some(n)) => {
                 let read = &parts[*n];
-                let held: Vec<&'static str> = PLACEHOLDERS.iter().copied().filter(|name| placeholder_names(&read.text).contains(name)).collect();
-                (Some(Part { path: read.path.clone(), hash: read.hash.clone() }), held)
+                let held: Vec<&'static str> = PLACEHOLDERS
+                    .iter()
+                    .copied()
+                    .filter(|name| placeholder_names(&read.text).contains(name))
+                    .collect();
+                (
+                    Some(Part {
+                        path: read.path.clone(),
+                        hash: read.hash.clone(),
+                    }),
+                    held,
+                )
             }
             _ => (None, Vec::new()),
         };
-        segments.push(Segment { kind, part, text: text[*start..end].to_string(), used: held });
+        segments.push(Segment {
+            kind,
+            part,
+            text: text[*start..end].to_string(),
+            used: held,
+        });
     }
-    let mut parts: Vec<Part> = parts.into_iter().map(|part| Part { path: part.path, hash: part.hash }).collect();
+    let mut parts: Vec<Part> = parts
+        .into_iter()
+        .map(|part| Part {
+            path: part.path,
+            hash: part.hash,
+        })
+        .collect();
     if let Some(extra) = extra {
-        parts.insert(1, Part { path: extra.path.to_string(), hash: extra.hash.to_string() });
+        parts.insert(
+            1,
+            Part {
+                path: extra.path.to_string(),
+                hash: extra.hash.to_string(),
+            },
+        );
     }
-    Ok(Prompt { text, parts, used, segments })
+    Ok(Prompt {
+        text,
+        parts,
+        used,
+        segments,
+    })
 }
 
 /// The placeholders of a text that the revision does not know, each as the words that refuse it, with
@@ -426,7 +492,13 @@ pub fn unknown_in(path: &str, text: &str) -> Vec<String> {
         .filter(|(_, _, name)| !PLACEHOLDERS.contains(name))
         .map(|(start, _, name)| {
             let line = text[..start].matches('\n').count() + 1;
-            format!("{}: line {}: the placeholder {{{}}} is not known. The known ones are {}", path, line, name, known())
+            format!(
+                "{}: line {}: the placeholder {{{}}} is not known. The known ones are {}",
+                path,
+                line,
+                name,
+                known()
+            )
         })
         .collect()
 }
@@ -438,7 +510,12 @@ pub fn unknown_in(path: &str, text: &str) -> Vec<String> {
 pub fn unknown_in_project(root: &Path) -> Vec<String> {
     let mut names = vec!["all".to_string(), "style".to_string()];
     if let Ok(found) = roles(root) {
-        names.extend(found.into_iter().map(|(role, _)| role).filter(|role| role != "all" && role != "style"));
+        names.extend(
+            found
+                .into_iter()
+                .map(|(role, _)| role)
+                .filter(|role| role != "all" && role != "style"),
+        );
     }
     let mut found = Vec::new();
     for name in names {
@@ -458,7 +535,11 @@ pub fn unknown_in_project(root: &Path) -> Vec<String> {
 }
 
 fn known() -> String {
-    PLACEHOLDERS.iter().map(|name| format!("{{{}}}", name)).collect::<Vec<_>>().join(", ")
+    PLACEHOLDERS
+        .iter()
+        .map(|name| format!("{{{}}}", name))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// A text with each placeholder replaced by its value, in one pass over the text: what is put in is
@@ -470,7 +551,11 @@ fn fill(text: &str, values: &[(&str, &str)]) -> String {
     let mut at = 0;
     for (start, end, name) in placeholders(text) {
         out.push_str(&text[at..start]);
-        let value = values.iter().find(|(given, _)| *given == name).map(|(_, value)| *value).unwrap_or("");
+        let value = values
+            .iter()
+            .find(|(given, _)| *given == name)
+            .map(|(_, value)| *value)
+            .unwrap_or("");
         let line_start = text[..start].rfind('\n').map(|n| n + 1).unwrap_or(0);
         let indent = &text[line_start..start];
         if matches!(name, "classed" | "classed_touched") && !indent.is_empty() && indent.chars().all(|c| c == ' ') {
@@ -491,7 +576,11 @@ pub fn require_role(root: &Path, role: &str) -> Result<(), PromptError> {
         return Ok(());
     }
     let names: Vec<&str> = have.iter().map(|(name, _)| name.as_str()).collect();
-    refuse(format!("the revision has no role '{}'. Its roles are: {}", role, names.join(", ")))
+    refuse(format!(
+        "the revision has no role '{}'. Its roles are: {}",
+        role,
+        names.join(", ")
+    ))
 }
 
 /// The text `requirements` has until the planner of an issue gives the IDs (#64).
@@ -521,9 +610,14 @@ fn change_branch(root: &str, change: &str) -> Result<String, String> {
         if !run.status.success() {
             return None;
         }
-        String::from_utf8(run.stdout).ok().map(|text| text.trim_end_matches('\n').to_string())
+        String::from_utf8(run.stdout)
+            .ok()
+            .map(|text| text.trim_end_matches('\n').to_string())
     };
-    let lead = format!("with no issue, the branch of change {} is the branch checked out", change);
+    let lead = format!(
+        "with no issue, the branch of change {} is the branch checked out",
+        change
+    );
     let Some(head) = ask("HEAD") else {
         return Err(format!("{}, and no branch is checked out. Give --branch", lead));
     };
@@ -534,7 +628,10 @@ fn change_branch(root: &str, change: &str) -> Result<String, String> {
         ));
     };
     if main.strip_prefix("origin/") == Some(head.as_str()) {
-        return Err(format!("{}, and {} is the branch that origin/HEAD names, where changes go. Give --branch", lead, head));
+        return Err(format!(
+            "{}, and {} is the branch that origin/HEAD names, where changes go. Give --branch",
+            lead, head
+        ));
     }
     Ok(head)
 }
@@ -548,7 +645,10 @@ fn local_branches(root: &str) -> Result<Vec<String>, PromptError> {
     let Ok(text) = String::from_utf8(run.stdout) else {
         return refuse("a name of a local branch is not UTF-8 text".to_string());
     };
-    Ok(text.lines().map(|line| line.strip_prefix("refs/heads/").unwrap_or(line).to_string()).collect())
+    Ok(text
+        .lines()
+        .map(|line| line.strip_prefix("refs/heads/").unwrap_or(line).to_string())
+        .collect())
 }
 
 /// Whether a value may fill a pattern: letters, digits, `.`, `_` and `-`, and as one name for git and
@@ -578,7 +678,11 @@ fn old_words(document: &crate::yamlfile::Document) -> Result<(), PromptError> {
     }
     for key in PATTERNS {
         let place = [crate::yamlfile::Part::from(key)];
-        if document.text(&place).map(|text| text.contains("{task}")).unwrap_or(false) {
+        if document
+            .text(&place)
+            .map(|text| text.contains("{task}"))
+            .unwrap_or(false)
+        {
             let why = "the pattern holds `{task}`, the word for the issue before revision 0.0.6; write `{issue}` in its place";
             return refuse(document.fail(&place, why, false).to_string());
         }
@@ -608,11 +712,7 @@ impl From<PromptError> for Derive {
 /// role takes the one local branch that starts with it and a `-`, or is the pattern. None, or more
 /// than one, is refused with the names found. A review or a fix of a change with no issue (#116) takes
 /// the branch checked out, when it can be the change's, and is used wrongly otherwise.
-pub fn derive(
-    root: &str,
-    role: &str,
-    given: &[(&'static str, String)],
-) -> Result<Vec<(&'static str, String)>, Derive> {
+pub fn derive(root: &str, role: &str, given: &[(&'static str, String)]) -> Result<Vec<(&'static str, String)>, Derive> {
     derive_with(root, role, given, Need::default()).map(|(values, _)| values)
 }
 
@@ -651,7 +751,10 @@ pub fn pattern_of(root: &str, key: &str) -> Result<Option<String>, PromptError> 
     if !document.has(&place) {
         return Ok(None);
     }
-    document.text(&place).map(Some).map_err(|why| PromptError(why.to_string()))
+    document
+        .text(&place)
+        .map(Some)
+        .map_err(|why| PromptError(why.to_string()))
 }
 
 /// As `derive`, and with what `need` asks worked out from the patterns of `watchbill.yml` that ask the
@@ -674,7 +777,10 @@ pub fn derive_with(
     };
     let has = |values: &[(&'static str, String)], name: &str| values.iter().any(|(given, _)| *given == name);
     let get = |values: &[(&'static str, String)], name: &str| {
-        values.iter().find(|(given, _)| *given == name).map(|(_, value)| value.clone())
+        values
+            .iter()
+            .find(|(given, _)| *given == name)
+            .map(|(_, value)| value.clone())
     };
     // The file is read first, so that the words from before the issue are refused whatever is given (#78).
     let document = crate::starter::settings(root).map_err(PromptError)?;
@@ -685,7 +791,10 @@ pub fn derive_with(
         if !document.has(&place) {
             return Ok(None);
         }
-        document.text(&place).map(Some).map_err(|why| PromptError(why.to_string()))
+        document
+            .text(&place)
+            .map(Some)
+            .map_err(|why| PromptError(why.to_string()))
     };
     let issue = get(&values, "issue");
     let change = get(&values, "change");
@@ -876,7 +985,10 @@ pub fn derive_with(
         }
         if !has(&values, "classed_touched") {
             let branch = get(&values, "branch");
-            values.push(("classed_touched", touched_text(root, &list, branch.as_deref(), get(&values, "issue").as_deref())));
+            values.push((
+                "classed_touched",
+                touched_text(root, &list, branch.as_deref(), get(&values, "issue").as_deref()),
+            ));
         }
     }
     Ok((values, worked))
@@ -909,9 +1021,12 @@ pub fn touched_text(root: &str, list: &Option<Vec<String>>, branch: Option<&str>
         return told("no default branch to compare with".to_string());
     };
     let git = |args: &[&str]| crate::status::git(root, args);
-    let tip = [format!("refs/heads/{}", branch), format!("refs/remotes/origin/{}", branch)]
-        .into_iter()
-        .find(|full| git(&["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)]).is_some());
+    let tip = [
+        format!("refs/heads/{}", branch),
+        format!("refs/remotes/origin/{}", branch),
+    ]
+    .into_iter()
+    .find(|full| git(&["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)]).is_some());
     let Some(tip) = tip else {
         return told(format!("the branch {} is not there", branch));
     };
@@ -919,11 +1034,31 @@ pub fn touched_text(root: &str, list: &Option<Vec<String>>, branch: Option<&str>
         return told(format!("the branch {} has no merge base with {}", branch, default));
     };
     let base = String::from_utf8_lossy(&base).trim().to_string();
-    let Some(names) = git(&["diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", &base, &tip]) else {
+    let Some(names) = git(&[
+        "diff",
+        "--no-ext-diff",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        &base,
+        &tip,
+    ]) else {
         return told("git gave no diff".to_string());
     };
-    let changed: Vec<String> = names.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).to_string()).collect();
-    let own: Vec<String> = issue.map(|issue| vec![format!(".watchbill/issues/{}.yml", issue), format!(".watchbill/issues/{}.accepted", issue), crate::finished::path_of(issue)]).unwrap_or_default();
+    let changed: Vec<String> = names
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).to_string())
+        .collect();
+    let own: Vec<String> = issue
+        .map(|issue| {
+            vec![
+                format!(".watchbill/issues/{}.yml", issue),
+                format!(".watchbill/issues/{}.accepted", issue),
+                crate::finished::path_of(issue),
+            ]
+        })
+        .unwrap_or_default();
     let hit: Vec<&str> = changed
         .iter()
         .filter(|path| !own.contains(path))
@@ -1012,7 +1147,14 @@ pub fn with_issue_text(stamp: &str, hash: &str) -> String {
 /// `none`. Only the stamp of a start has it: `--stamp` starts no session.
 pub fn with_reach(stamp: &str, reach: &[crate::reach::Endpoint]) -> String {
     let all: Vec<String> = reach.iter().map(ToString::to_string).collect();
-    let line = format!("reach: {}\n", if all.is_empty() { "none".to_string() } else { all.join(" ") });
+    let line = format!(
+        "reach: {}\n",
+        if all.is_empty() {
+            "none".to_string()
+        } else {
+            all.join(" ")
+        }
+    );
     match stamp.find("\npart: ") {
         Some(at) => format!("{}{}{}", &stamp[..at + 1], line, &stamp[at + 1..]),
         None => format!("{}{}", stamp, line),
@@ -1029,7 +1171,11 @@ pub fn stamp(said: &Stamp, values: &[(&str, &str)], prompt: &Prompt) -> String {
         if name != "round" && !prompt.used.contains(&name) {
             return "";
         }
-        values.iter().find(|(given, _)| *given == name).map(|(_, value)| *value).unwrap_or("")
+        values
+            .iter()
+            .find(|(given, _)| *given == name)
+            .map(|(_, value)| *value)
+            .unwrap_or("")
     };
     let mut lines: Vec<(&str, &str)> = vec![
         ("role", said.role),
@@ -1074,7 +1220,11 @@ pub fn stamp(said: &Stamp, values: &[(&str, &str)], prompt: &Prompt) -> String {
     for job in said.job {
         text.push_str(&format!("job: {}\n", job));
     }
-    text.push_str(&if said.base.is_empty() { "base:\n".to_string() } else { format!("base: {}\n", said.base) });
+    text.push_str(&if said.base.is_empty() {
+        "base:\n".to_string()
+    } else {
+        format!("base: {}\n", said.base)
+    });
     for part in &prompt.parts {
         text.push_str(&format!("part: {}  {}\n", part.hash, part.path));
     }

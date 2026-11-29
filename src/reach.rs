@@ -117,7 +117,10 @@ impl Endpoint {
 
     /// The host as it is resolved: an IPv6 address without its brackets.
     fn bare(&self) -> &str {
-        self.host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')).unwrap_or(&self.host)
+        self.host
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+            .unwrap_or(&self.host)
     }
 
     /// Whether the host is this machine as it is written: `localhost`, or a loopback or unspecified address.
@@ -127,7 +130,13 @@ impl Endpoint {
         }
         match self.bare().parse::<IpAddr>() {
             Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_unspecified(),
-            Ok(IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unspecified() || ip.to_ipv4_mapped().is_some_and(|four| four.is_loopback() || four.is_unspecified()),
+            Ok(IpAddr::V6(ip)) => {
+                ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip
+                        .to_ipv4_mapped()
+                        .is_some_and(|four| four.is_loopback() || four.is_unspecified())
+            }
             Err(_) => false,
         }
     }
@@ -148,7 +157,8 @@ pub fn entry(text: &str) -> Result<Endpoint, String> {
         if rest.contains(['/', '?', '#', '@']) {
             return Err("is not `http://<host>:<port>`: a plain endpoint has no user, and nothing after the port, no `/`, path, query or fragment".to_string());
         }
-        let mut found = endpoint(rest).map_err(|why| why.replacen("is not `<host>:<port>`", "is not `http://<host>:<port>`", 1))?;
+        let mut found =
+            endpoint(rest).map_err(|why| why.replacen("is not `<host>:<port>`", "is not `http://<host>:<port>`", 1))?;
         if !PLAIN_HOSTS.contains(&found.host.as_str()) {
             return Err(format!(
                 "is plain HTTP to {}, and plain HTTP is taken to this machine alone: the host is `localhost`, `127.0.0.1` or `[::1]`. An endpoint elsewhere is written `<host>:<port>`, and takes CONNECT",
@@ -170,8 +180,12 @@ pub fn entry(text: &str) -> Result<Endpoint, String> {
 /// Reads `<host>:<port>` as an endpoint (#195). The error says why it is not one.
 pub fn endpoint(text: &str) -> Result<Endpoint, String> {
     let (host, port) = if let Some(rest) = text.strip_prefix('[') {
-        let (inside, port) = rest.split_once("]:").ok_or("is not `<host>:<port>`: an IPv6 address is in brackets, followed by `:` and the port")?;
-        let ip: Ipv6Addr = inside.parse().map_err(|_| "is not `<host>:<port>`: what is in brackets is not an IPv6 address")?;
+        let (inside, port) = rest
+            .split_once("]:")
+            .ok_or("is not `<host>:<port>`: an IPv6 address is in brackets, followed by `:` and the port")?;
+        let ip: Ipv6Addr = inside
+            .parse()
+            .map_err(|_| "is not `<host>:<port>`: what is in brackets is not an IPv6 address")?;
         (format!("[{}]", ip), port)
     } else {
         let (host, port) = text.rsplit_once(':').ok_or("is not `<host>:<port>`: it has no port")?;
@@ -180,12 +194,22 @@ pub fn endpoint(text: &str) -> Result<Endpoint, String> {
         }
         (host_of(host)?, port)
     };
-    let digits = !port.is_empty() && port.len() <= 5 && port.bytes().all(|byte| byte.is_ascii_digit()) && !port.starts_with('0');
+    let digits =
+        !port.is_empty() && port.len() <= 5 && port.bytes().all(|byte| byte.is_ascii_digit()) && !port.starts_with('0');
     let port: u16 = match port.parse() {
         Ok(port) if digits && port > 0 => port,
-        _ => return Err("is not `<host>:<port>`: the port is a number from 1 to 65535, with no sign and no leading zero".to_string()),
+        _ => {
+            return Err(
+                "is not `<host>:<port>`: the port is a number from 1 to 65535, with no sign and no leading zero"
+                    .to_string(),
+            )
+        }
     };
-    Ok(Endpoint { host, port, plain: false })
+    Ok(Endpoint {
+        host,
+        port,
+        plain: false,
+    })
 }
 
 /// A name or an IPv4 address, as it is kept.
@@ -237,9 +261,17 @@ pub fn program() -> Result<PathBuf, String> {
     if let Some(given) = GIVEN_PROGRAM.get() {
         return Ok(given.clone());
     }
-    let found = std::env::current_exe().map_err(|error| format!("the program of wb could not be found, and it is the way out of the view: {}", error))?;
+    let found = std::env::current_exe().map_err(|error| {
+        format!(
+            "the program of wb could not be found, and it is the way out of the view: {}",
+            error
+        )
+    })?;
     if !found.is_file() {
-        return Err(format!("the program of wb, {}, is not there any more, and it is the way out of the view. Run wb start again", found.display()));
+        return Err(format!(
+            "the program of wb, {}, is not there any more, and it is the way out of the view. Run wb start again",
+            found.display()
+        ));
     }
     Ok(found)
 }
@@ -282,17 +314,28 @@ impl Shared {
     }
 
     fn hold(&self, id: u64, open: Open) {
-        self.open.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(id, open);
+        self.open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(id, open);
     }
 
     fn far(&self, id: u64, far: &TcpStream) {
-        if let Some(open) = self.open.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get_mut(&id) {
+        if let Some(open) = self
+            .open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_mut(&id)
+        {
             open.far = far.try_clone().ok();
         }
     }
 
     fn release(&self, id: u64) {
-        self.open.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&id);
+        self.open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&id);
         self.count.fetch_sub(1, Ordering::SeqCst);
     }
 }
@@ -310,16 +353,27 @@ impl Proxy {
     pub fn start(folder: &Path, reach: &[Endpoint], refused: Option<&Path>) -> Result<Proxy, String> {
         use std::os::fd::AsRawFd;
         use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(folder)
-            .map_err(|error| format!("the folder of the proxy {} could not be made: {}", folder.display(), error))?;
+        std::fs::DirBuilder::new().mode(0o700).create(folder).map_err(|error| {
+            format!(
+                "the folder of the proxy {} could not be made: {}",
+                folder.display(),
+                error
+            )
+        })?;
         // The path of a socket is short (108 bytes): it is bound through the folder held open.
-        let held = std::fs::File::open(folder).map_err(|error| format!("the folder of the proxy {} could not be opened: {}", folder.display(), error))?;
+        let held = std::fs::File::open(folder).map_err(|error| {
+            format!(
+                "the folder of the proxy {} could not be opened: {}",
+                folder.display(),
+                error
+            )
+        })?;
         let listener = UnixListener::bind(format!("/proc/self/fd/{}/{}", held.as_raw_fd(), SOCKET_NAME))
             .map_err(|error| format!("the proxy could not listen in {}: {}", folder.display(), error))?;
         drop(held);
-        listener.set_nonblocking(true).map_err(|error| format!("the proxy could not listen in {}: {}", folder.display(), error))?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|error| format!("the proxy could not listen in {}: {}", folder.display(), error))?;
         let shared = Arc::new(Shared {
             reach: reach.to_vec(),
             file: refused.map(Path::to_path_buf),
@@ -335,7 +389,11 @@ impl Proxy {
             .stack_size(STACK)
             .spawn(move || accepting(listener, inner))
             .map_err(|error| format!("the proxy could not be started: {}", error))?;
-        Ok(Proxy { shared, accept: Some(accept), socket: folder.join(SOCKET_NAME) })
+        Ok(Proxy {
+            shared,
+            accept: Some(accept),
+            socket: folder.join(SOCKET_NAME),
+        })
     }
 
     /// Ends the proxy: it takes no more connections, shuts each open one down both ways, waits two seconds at most for
@@ -350,7 +408,13 @@ impl Proxy {
         if let Some(accept) = self.accept.take() {
             let _ = accept.join();
         }
-        for open in self.shared.open.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).values() {
+        for open in self
+            .shared
+            .open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .values()
+        {
             let _ = open.near.shutdown(Shutdown::Both);
             if let Some(far) = &open.far {
                 let _ = far.shutdown(Shutdown::Both);
@@ -411,7 +475,12 @@ fn accepting(listener: UnixListener, shared: Arc<Shared>) {
 /// The answer to a request not let through: the status, and one line that says why.
 fn answer(near: &UnixStream, status: &str, why: &str) {
     let body = format!("wb: {}\n", why);
-    let text = format!("HTTP/1.1 {}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", status, body.len(), body);
+    let text = format!(
+        "HTTP/1.1 {}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        status,
+        body.len(),
+        body
+    );
     let mut near = near;
     let _ = near.write_all(text.as_bytes());
     let _ = near.shutdown(Shutdown::Both);
@@ -441,7 +510,12 @@ fn read_head(near: &mut UnixStream) -> Result<(Vec<u8>, Vec<u8>), (Vec<u8>, &'st
             Ok(0) => return Err((got, "the request ended before its head did")),
             Ok(count) => got.extend_from_slice(&buffer[..count]),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
                 return Err((got, "the request was not read whole within 10 seconds"))
             }
             Err(_) => return Err((got, "the request ended before its head did")),
@@ -469,10 +543,16 @@ fn serve(mut near: UnixStream, id: u64, shared: &Shared) {
     };
     let line = first_line(&head);
     // The words of the whole request line: what is shown is cut, and a long path is not.
-    let whole = String::from_utf8_lossy(head.split(|byte| *byte == b'\n').next().unwrap_or_default()).trim_end_matches('\r').to_string();
+    let whole = String::from_utf8_lossy(head.split(|byte| *byte == b'\n').next().unwrap_or_default())
+        .trim_end_matches('\r')
+        .to_string();
     let words: Vec<&str> = whole.split(' ').collect();
     let (method, target) = match words.as_slice() {
-        [method, target, version] if !method.is_empty() && !target.is_empty() && (*version == "HTTP/1.1" || *version == "HTTP/1.0") => (*method, *target),
+        [method, target, version]
+            if !method.is_empty() && !target.is_empty() && (*version == "HTTP/1.1" || *version == "HTTP/1.0") =>
+        {
+            (*method, *target)
+        }
         _ => {
             let why = "the request is not an HTTP request";
             shared.refuse(&line, why);
@@ -482,13 +562,19 @@ fn serve(mut near: UnixStream, id: u64, shared: &Shared) {
     };
     // Plain HTTP (#336): a request in absolute form to a plain endpoint, sent on in origin form.
     let (wanted, sent) = if method == "CONNECT" {
-        let found = endpoint(target).ok().and_then(|asked| shared.reach.iter().find(|one| one.same_place(&asked)).cloned());
+        let found = endpoint(target)
+            .ok()
+            .and_then(|asked| shared.reach.iter().find(|one| one.same_place(&asked)).cloned());
         match found {
             Some(found) => (found, None),
             None => {
                 let why = "it is not in `reach` of the runner, and a session in a view reaches nothing else";
                 shared.refuse(&line, why);
-                answer(&near, "403 Forbidden", &format!("{} {}", target, why.trim_start_matches("it ")));
+                answer(
+                    &near,
+                    "403 Forbidden",
+                    &format!("{} {}", target, why.trim_start_matches("it ")),
+                );
                 return;
             }
         }
@@ -497,7 +583,11 @@ fn serve(mut near: UnixStream, id: u64, shared: &Shared) {
             Ok((found, sent)) => (found, Some(sent)),
             Err(why) => {
                 // Each says what is let through, and then why this is not.
-                let why = if why == NOT_ABSOLUTE { why } else { format!("{}: {}", NOT_ABSOLUTE, why) };
+                let why = if why == NOT_ABSOLUTE {
+                    why
+                } else {
+                    format!("{}: {}", NOT_ABSOLUTE, why)
+                };
                 shared.refuse(&line, &why);
                 answer(&near, "403 Forbidden", &why);
                 return;
@@ -507,7 +597,11 @@ fn serve(mut near: UnixStream, id: u64, shared: &Shared) {
     let far = match connect(&wanted) {
         Ok(far) => far,
         Err(error) => {
-            answer(&near, "502 Bad Gateway", &format!("{} could not be reached: {}", wanted, error));
+            answer(
+                &near,
+                "502 Bad Gateway",
+                &format!("{} could not be reached: {}", wanted, error),
+            );
             return;
         }
     };
@@ -550,7 +644,10 @@ fn plain_request(head: &[u8], reach: &[Endpoint]) -> Result<(Endpoint, Vec<u8>),
     let not_http = || "the request is not an HTTP request".to_string();
     let end = head.windows(2).position(|two| two == b"\r\n").ok_or_else(not_http)?;
     let (first, others) = (&head[..end], &head[end + 2..]);
-    let first = std::str::from_utf8(first).ok().filter(|text| text.is_ascii()).ok_or("the request line is not in ASCII")?;
+    let first = std::str::from_utf8(first)
+        .ok()
+        .filter(|text| text.is_ascii())
+        .ok_or("the request line is not in ASCII")?;
     let [method, target, version] = first.split(' ').collect::<Vec<&str>>()[..] else {
         return Err(not_http());
     };
@@ -561,7 +658,9 @@ fn plain_request(head: &[u8], reach: &[Endpoint]) -> Result<(Endpoint, Vec<u8>),
         return Err("the request's method is not a word of capital letters".to_string());
     }
     let after = target.strip_prefix(PLAIN).ok_or(NOT_ABSOLUTE)?;
-    let slash = after.find('/').ok_or_else(|| format!("the target has no path: {}", ABSOLUTE))?;
+    let slash = after
+        .find('/')
+        .ok_or_else(|| format!("the target has no path: {}", ABSOLUTE))?;
     let (authority, path) = after.split_at(slash);
     if authority.contains('@') {
         return Err(format!("the target names a user: {}", ABSOLUTE));
@@ -569,11 +668,18 @@ fn plain_request(head: &[u8], reach: &[Endpoint]) -> Result<(Endpoint, Vec<u8>),
     if path.bytes().any(|byte| byte <= b' ' || byte == 0x7f || byte == b'#') {
         return Err("the target's path has a fragment, white space or a control character".to_string());
     }
-    let asked = endpoint(authority).map_err(|why| format!("the target {}", why.replacen("is not `<host>:<port>`", "is not `http://<host>:<port>/<path>`", 1)))?;
-    let found = reach
-        .iter()
-        .find(|one| one.same_place(&asked))
-        .ok_or_else(|| format!("{} is not in `reach` of the runner, and a session in a view reaches nothing else", asked))?;
+    let asked = endpoint(authority).map_err(|why| {
+        format!(
+            "the target {}",
+            why.replacen("is not `<host>:<port>`", "is not `http://<host>:<port>/<path>`", 1)
+        )
+    })?;
+    let found = reach.iter().find(|one| one.same_place(&asked)).ok_or_else(|| {
+        format!(
+            "{} is not in `reach` of the runner, and a session in a view reaches nothing else",
+            asked
+        )
+    })?;
     if !found.plain {
         return Err(format!("{} takes CONNECT alone: it is not marked plain (`http://`) in `reach` of the runner, so plain HTTP is not let through to it", found));
     }
@@ -584,7 +690,10 @@ fn plain_request(head: &[u8], reach: &[Endpoint]) -> Result<(Endpoint, Vec<u8>),
     let mut lines = others.strip_suffix(b"\r\n").ok_or_else(not_http)?;
     let mut hosts: Vec<&[u8]> = Vec::new();
     while !lines.is_empty() {
-        let end = lines.windows(2).position(|two| two == b"\r\n").ok_or("a line of the head does not end with CRLF")?;
+        let end = lines
+            .windows(2)
+            .position(|two| two == b"\r\n")
+            .ok_or("a line of the head does not end with CRLF")?;
         let line = &lines[..end];
         lines = &lines[end + 2..];
         if line.contains(&b'\r') || line.contains(&b'\n') {
@@ -593,7 +702,10 @@ fn plain_request(head: &[u8], reach: &[Endpoint]) -> Result<(Endpoint, Vec<u8>),
         if line.first().is_some_and(|byte| *byte == b' ' || *byte == b'\t') {
             return Err("a line of the head is folded: it starts with white space".to_string());
         }
-        let colon = line.iter().position(|byte| *byte == b':').ok_or("a line of the head has no colon")?;
+        let colon = line
+            .iter()
+            .position(|byte| *byte == b':')
+            .ok_or("a line of the head has no colon")?;
         let name = &line[..colon];
         if name.is_empty() || name.iter().any(|byte| *byte <= b' ' || *byte == 0x7f) {
             return Err("a line of the head has white space or nothing before its colon".to_string());
@@ -610,7 +722,13 @@ fn plain_request(head: &[u8], reach: &[Endpoint]) -> Result<(Endpoint, Vec<u8>),
     let host = host.trim_matches(|c| c == ' ' || c == '\t');
     match endpoint(host) {
         Ok(named) if named.same_place(&asked) => {}
-        _ => return Err(format!("the `Host:` header, {}, is not the target's host and port, {}", crate::issue::shown(host), asked)),
+        _ => {
+            return Err(format!(
+                "the `Host:` header, {}, is not the target's host and port, {}",
+                crate::issue::shown(host),
+                asked
+            ))
+        }
     }
     let mut sent = format!("{} {} {}\r\n", method, path, version).into_bytes();
     sent.extend_from_slice(others);
@@ -620,7 +738,11 @@ fn plain_request(head: &[u8], reach: &[Endpoint]) -> Result<(Endpoint, Vec<u8>),
 /// A connection to an endpoint, resolved here, outside the sandbox, within `CONNECT_WITHIN` for each address. A plain
 /// endpoint is connected to only at a loopback address (#336).
 fn connect(wanted: &Endpoint) -> std::io::Result<TcpStream> {
-    let none = if wanted.plain { "the name leads to no loopback address" } else { "the name leads to no address" };
+    let none = if wanted.plain {
+        "the name leads to no loopback address"
+    } else {
+        "the name leads to no address"
+    };
     let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, none);
     for address in (wanted.bare(), wanted.port).to_socket_addrs()? {
         if wanted.plain && !address.ip().is_loopback() {
@@ -689,7 +811,11 @@ pub fn forward(args: &[OsString]) -> i32 {
         }
         [dashes, program, words @ ..] if dashes == "--" => run_through(program, words),
         _ => {
-            let _ = writeln!(std::io::stderr(), "wb: {} is the way out of a view, and is run by wb start alone", FORWARDER);
+            let _ = writeln!(
+                std::io::stderr(),
+                "wb: {} is the way out of a view, and is run by wb start alone",
+                FORWARDER
+            );
             2
         }
     }
@@ -704,20 +830,38 @@ fn run_through(program: &OsString, words: &[OsString]) -> i32 {
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, PORT)) {
         Ok(listener) => listener,
         Err(error) => {
-            let _ = writeln!(err, "wb: the session is not started: the way out of the view could not listen on 127.0.0.1:{}: {}", PORT, error);
+            let _ = writeln!(
+                err,
+                "wb: the session is not started: the way out of the view could not listen on 127.0.0.1:{}: {}",
+                PORT, error
+            );
             // not a refusal: the status of the session in the sandbox, which `wb start` says as a session's end.
             return 1;
         }
     };
     let socket: OwnedFd = listener.into();
-    let copy = Command::new(FORWARDER).arg(LISTENING).stdin(Stdio::from(socket)).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let copy = Command::new(FORWARDER)
+        .arg(LISTENING)
+        .stdin(Stdio::from(socket))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
     if let Err(error) = copy {
-        let _ = writeln!(err, "wb: the session is not started: the way out of the view could not be started: {}", error);
+        let _ = writeln!(
+            err,
+            "wb: the session is not started: the way out of the view could not be started: {}",
+            error
+        );
         // not a refusal: the status of the session in the sandbox, which `wb start` says as a session's end.
         return 1;
     }
     let error = Command::new(program).args(words).exec();
-    let _ = writeln!(err, "wb: the session could not be started: {}: {}", program.to_string_lossy(), error);
+    let _ = writeln!(
+        err,
+        "wb: the session could not be started: {}: {}",
+        program.to_string_lossy(),
+        error
+    );
     // not a refusal: the status of the session in the sandbox, which `wb start` says as a session's end.
     1
 }

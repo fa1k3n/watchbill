@@ -62,7 +62,10 @@ pub fn after(session: &Session, err: &mut dyn Write) -> i32 {
     let stamp = match session.stamp {
         Ok(stamp) => stamp,
         Err(why) => {
-            crate::refusal::inform(err, format_args!("{}: no note is written on the commits taken back: {}", name, why));
+            crate::refusal::inform(
+                err,
+                format_args!("{}: no note is written on the commits taken back: {}", name, why),
+            );
             return 0;
         }
     };
@@ -81,10 +84,18 @@ pub fn after(session: &Session, err: &mut dyn Write) -> i32 {
     let mut code = 0;
     let mut written = 0;
     for commit in session.taken {
-        match signers::git(session.root, &["notes", &ref_arg, "add", "-F", "-", commit], Some(body.as_bytes())) {
+        match signers::git(
+            session.root,
+            &["notes", &ref_arg, "add", "-F", "-", commit],
+            Some(body.as_bytes()),
+        ) {
             Ok(_) => written += 1,
             Err(why) => {
-                let held = if written == 0 { String::new() } else { format!(" The {} written before it stay.", written) };
+                let held = if written == 0 {
+                    String::new()
+                } else {
+                    format!(" The {} written before it stay.", written)
+                };
                 code = crate::refusal::limit(
                     err,
                     name,
@@ -108,13 +119,22 @@ pub fn after(session: &Session, err: &mut dyn Write) -> i32 {
         );
         return code;
     }
-    let _ = writeln!(err, "{}: will push the notes to origin, as the person, with no force:\n  git push origin {}", name, spec());
+    let _ = writeln!(
+        err,
+        "{}: will push the notes to origin, as the person, with no force:\n  git push origin {}",
+        name,
+        spec()
+    );
     match stamps::push_refs(session.root, &[spec()]) {
         Pushed::Remote => {
             crate::refusal::inform(err, format_args!("{}: pushed {} to origin", name, REF));
         }
         Pushed::Local => {
-            let _ = writeln!(err, "{}: there is no remote origin, so the notes are on the local {} alone", name, REF);
+            let _ = writeln!(
+                err,
+                "{}: there is no remote origin, so the notes are on the local {} alone",
+                name, REF
+            );
         }
         Pushed::Lost(said) => {
             code = crate::refusal::limit(

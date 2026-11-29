@@ -12,7 +12,12 @@ use std::path::PathBuf;
 const ROLES: [&str; 5] = ["planner", "tester", "build", "review", "fix"];
 
 // The four parts of a prompt, as the headings that start them, in order.
-const PARTS: [&str; 4] = ["## What you produce", "## What you read", "## What you never do", "## How you end"];
+const PARTS: [&str; 4] = [
+    "## What you produce",
+    "## What you read",
+    "## What you never do",
+    "## How you end",
+];
 
 // Names of products and of words that belong to one product. The adapters carry those.
 // A list cannot be complete: it holds the common ones, and a reader looks for the rest.
@@ -102,7 +107,10 @@ fn fields(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     for line in text.split('\n') {
         if let Some(rest) = line.strip_prefix("- `") {
-            let name: String = rest.chars().take_while(|c| c.is_ascii_lowercase() || *c == '_').collect();
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+                .collect();
             if !name.is_empty() && rest[name.len()..].starts_with("`: ") {
                 found.push(name);
             }
@@ -139,7 +147,10 @@ fn listed() -> Vec<String> {
     let mut found = Vec::new();
     for line in text.split('\n') {
         if let Some(rest) = line.strip_prefix("- `{") {
-            let name: String = rest.chars().take_while(|c| c.is_ascii_lowercase() || *c == '_').collect();
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+                .collect();
             if !name.is_empty() && rest[name.len()..].starts_with("}`") {
                 found.push(format!("{{{}}}", name));
             }
@@ -169,7 +180,11 @@ fn test_WB_ROLE_47_no_other_role_has_a_prompt_file() {
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     found.sort();
-    let mut expected: Vec<String> = ROLES.iter().chain(["placeholders"].iter()).map(|role| format!("{}.md", role)).collect();
+    let mut expected: Vec<String> = ROLES
+        .iter()
+        .chain(["placeholders"].iter())
+        .map(|role| format!("{}.md", role))
+        .collect();
     expected.sort();
     assert_eq!(found, expected);
 }
@@ -177,8 +192,11 @@ fn test_WB_ROLE_47_no_other_role_has_a_prompt_file() {
 #[test]
 fn test_WB_ROLE_2_each_prompt_has_the_four_parts_in_order() {
     for role in ROLES {
-        let headings: Vec<String> =
-            prompt(role).split('\n').filter(|line| line.starts_with("## ")).map(String::from).collect();
+        let headings: Vec<String> = prompt(role)
+            .split('\n')
+            .filter(|line| line.starts_with("## "))
+            .map(String::from)
+            .collect();
         assert_eq!(headings, PARTS, "{}", role);
     }
 }
@@ -249,7 +267,11 @@ fn test_WB_ROLE_15_every_role_opens_no_file_outside_its_list_and_asks_first() {
                  is already a leak. If you need another, stop before you open it and say which and why under `needs_person`.";
     for role in ROLES {
         assert!(part(role, "## What you read").contains(bound), "{}", role);
-        assert!(has_phrase(&part(role, "## What you never do"), "never open"), "{}", role);
+        assert!(
+            has_phrase(&part(role, "## What you never do"), "never open"),
+            "{}",
+            role
+        );
     }
 }
 
@@ -270,7 +292,11 @@ fn test_WB_ROLE_15_no_role_reads_whatever_it_finds_it_needs() {
 fn test_WB_ROLE_3_the_placeholders_are_one_list_in_a_file() {
     let names = listed();
     assert!(!names.is_empty());
-    assert_eq!(names.len(), sorted_set(names.clone()).len(), "a placeholder stands twice");
+    assert_eq!(
+        names.len(),
+        sorted_set(names.clone()).len(),
+        "a placeholder stands twice"
+    );
     // Every placeholder the file shows is a point of the list: none is only named in passing.
     let text = String::from_utf8(raw("placeholders.md")).unwrap();
     assert_eq!(sorted_set(placeholders(&text)), sorted_set(names));
@@ -295,7 +321,10 @@ fn test_WB_ROLE_5_every_placeholder_on_the_list_is_used_by_a_prompt() {
     }
     // The addresses are for the project's own text: no role prompt names a program of the tracker (#153).
     let for_the_project = ["{issue_address}", "{change_address}"];
-    let unused: Vec<String> = listed().into_iter().filter(|name| !used.contains(name) && !for_the_project.contains(&name.as_str())).collect();
+    let unused: Vec<String> = listed()
+        .into_iter()
+        .filter(|name| !used.contains(name) && !for_the_project.contains(&name.as_str()))
+        .collect();
     assert!(unused.is_empty(), "{:?}", unused);
 }
 
@@ -327,7 +356,12 @@ fn test_WB_ROLE_7_every_prompt_is_utf8_with_lf_and_ends_with_one_line_break() {
 fn test_WB_ROLE_17_the_list_holds_the_checkout_the_branch_and_the_two_addresses() {
     let names = listed();
     for name in ["{checkout}", "{branch}", "{issue_address}", "{change_address}"] {
-        assert!(names.contains(&name.to_string()), "{} is not on the list: {:?}", name, names);
+        assert!(
+            names.contains(&name.to_string()),
+            "{} is not on the list: {:?}",
+            name,
+            names
+        );
     }
 }
 
@@ -337,10 +371,20 @@ fn test_WB_ROLE_17_the_list_holds_the_checkout_the_branch_and_the_two_addresses(
 fn test_WB_ROLE_58_the_list_holds_the_issue_and_its_address_and_not_the_task() {
     let names = listed();
     for name in ["{issue}", "{issue_address}"] {
-        assert!(names.contains(&name.to_string()), "{} is not on the list: {:?}", name, names);
+        assert!(
+            names.contains(&name.to_string()),
+            "{} is not on the list: {:?}",
+            name,
+            names
+        );
     }
     for name in ["{task}", "{task_address}"] {
-        assert!(!names.contains(&name.to_string()), "{} is on the list: {:?}", name, names);
+        assert!(
+            !names.contains(&name.to_string()),
+            "{} is on the list: {:?}",
+            name,
+            names
+        );
     }
 }
 
@@ -363,9 +407,17 @@ fn test_WB_ROLE_18_every_prompt_names_its_checkout_its_branch_and_where_its_issu
     for role in ROLES {
         // Said before the first part, where the role is named.
         let opening = split_parts(&prompt(role)).remove(0);
-        assert!(opening.contains("You work in the checkout {checkout}, on the branch {branch}."), "{}", role);
+        assert!(
+            opening.contains("You work in the checkout {checkout}, on the branch {branch}."),
+            "{}",
+            role
+        );
         // The planner reads the issue as the program brought it in (#295), the other roles at its address.
-        let read = if role == "planner" { "The issue {issue}, as a person wrote it, in `.watchbill/issue/{issue}.md`," } else { "The issue {issue}, as a person wrote it, in `{brought}/issue.text`," };
+        let read = if role == "planner" {
+            "The issue {issue}, as a person wrote it, in `.watchbill/issue/{issue}.md`,"
+        } else {
+            "The issue {issue}, as a person wrote it, in `{brought}/issue.text`,"
+        };
         assert!(part(role, "## What you read").contains(read), "{}", role);
     }
 }
@@ -373,7 +425,11 @@ fn test_WB_ROLE_18_every_prompt_names_its_checkout_its_branch_and_where_its_issu
 #[test]
 fn test_WB_ROLE_19_review_and_fix_name_where_the_change_is_read_and_posted() {
     for role in ["review", "fix"] {
-        assert!(part(role, "## What you read").contains("in `{brought}/change.diff`"), "{}", role);
+        assert!(
+            part(role, "## What you read").contains("in `{brought}/change.diff`"),
+            "{}",
+            role
+        );
     }
 }
 
@@ -381,9 +437,16 @@ fn test_WB_ROLE_19_review_and_fix_name_where_the_change_is_read_and_posted() {
 fn test_WB_ROLE_20_every_prompt_takes_pushing_and_posting_from_the_project_text() {
     for role in ROLES {
         let body = part(role, "## What you read");
-        let point = body.split('\n').find(|line| line.starts_with("- The project's own text, where it follows this prompt:"));
+        let point = body
+            .split('\n')
+            .find(|line| line.starts_with("- The project's own text, where it follows this prompt:"));
         let point = point.unwrap_or_else(|| panic!("{}: no point for the project's own text", role));
-        assert!(point.contains("how work is pushed and posted here"), "{}: {}", role, point);
+        assert!(
+            point.contains("how work is pushed and posted here"),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
@@ -391,7 +454,8 @@ fn test_WB_ROLE_20_every_prompt_takes_pushing_and_posting_from_the_project_text(
 
 #[test]
 fn test_WB_ROLE_21_every_prompt_says_a_search_opens_every_file_it_reads() {
-    let search = "A search (a grep, a find with content, a tool that reads files to answer) opens every file it reads. \
+    let search =
+        "A search (a grep, a find with content, a tool that reads files to answer) opens every file it reads. \
                   Keep it to the files you may read.";
     for role in ROLES {
         assert!(part(role, "## What you read").contains(search), "{}", role);
@@ -404,7 +468,11 @@ fn test_WB_ROLE_21_every_prompt_says_a_search_opens_every_file_it_reads() {
 fn test_WB_ROLE_22_every_prompt_says_a_last_message_without_its_fields_is_refused_and_asked_for_again() {
     for role in ROLES {
         let body = part(role, "## How you end");
-        assert!(body.contains("A last message without these fields is refused, and you are asked for it again."), "{}", role);
+        assert!(
+            body.contains("A last message without these fields is refused, and you are asked for it again."),
+            "{}",
+            role
+        );
     }
 }
 
@@ -413,9 +481,21 @@ fn test_WB_ROLE_22_every_prompt_says_a_last_message_without_its_fields_is_refuse
 #[test]
 fn test_WB_ROLE_23_the_tester_writes_a_guard_runs_it_and_sees_it_pass() {
     let body = part("tester", "## What you produce");
-    assert!(body.contains("- Every new test but a guard fails when you run it now"), "{}", body);
-    assert!(body.contains("A test of a clause that holds already before the change"), "{}", body);
-    assert!(body.contains("It is a guard: write it, run it and see it pass."), "{}", body);
+    assert!(
+        body.contains("- Every new test but a guard fails when you run it now"),
+        "{}",
+        body
+    );
+    assert!(
+        body.contains("A test of a clause that holds already before the change"),
+        "{}",
+        body
+    );
+    assert!(
+        body.contains("It is a guard: write it, run it and see it pass."),
+        "{}",
+        body
+    );
 }
 
 #[test]
@@ -428,7 +508,11 @@ fn test_WB_ROLE_24_the_last_message_of_the_tester_lists_the_guards_after_red() {
 #[test]
 fn test_WB_ROLE_25_the_builder_keeps_the_guards_passing_before_and_after() {
     let opening = split_parts(&prompt("build")).remove(0);
-    assert!(opening.contains("guards, tests of what holds already, which pass before your change and after it"), "{}", opening);
+    assert!(
+        opening.contains("guards, tests of what holds already, which pass before your change and after it"),
+        "{}",
+        opening
+    );
 }
 
 // What a role reads is cut where the work needs it (#47).
@@ -436,28 +520,46 @@ fn test_WB_ROLE_25_the_builder_keeps_the_guards_passing_before_and_after() {
 #[test]
 fn test_WB_ROLE_26_the_tester_reads_the_interface_the_issue_names_and_not_the_file() {
     let body = part("tester", "## What you read");
-    assert!(body.contains("the interface of the thing under test that the issue names"), "{}", body);
-    assert!(body.contains("Where it shares a file with the body, read only the interface and not the file."), "{}", body);
+    assert!(
+        body.contains("the interface of the thing under test that the issue names"),
+        "{}",
+        body
+    );
+    assert!(
+        body.contains("Where it shares a file with the body, read only the interface and not the file."),
+        "{}",
+        body
+    );
 }
 
 #[test]
 fn test_WB_ROLE_27_every_role_that_reads_tests_reads_their_helpers() {
     for role in ROLES {
-        assert!(part(role, "## What you read").contains("the helpers those tests use"), "{}", role);
+        assert!(
+            part(role, "## What you read").contains("the helpers those tests use"),
+            "{}",
+            role
+        );
     }
 }
 
 #[test]
 fn test_WB_ROLE_28_a_helper_is_part_of_the_test_it_serves() {
     for role in ["tester", "build", "fix"] {
-        assert!(part(role, "## What you never do").contains("A helper a test uses is part of that test."), "{}", role);
+        assert!(
+            part(role, "## What you never do").contains("A helper a test uses is part of that test."),
+            "{}",
+            role
+        );
     }
 }
 
 #[test]
 fn test_WB_ROLE_29_the_reviewer_reads_what_the_changed_code_calls() {
     let body = part("review", "## What you read");
-    let point = body.split('\n').find(|line| line.starts_with("- What the changed code calls"));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- What the changed code calls"));
     let point = point.unwrap_or_else(|| panic!("no point for what the changed code calls: {}", body));
     assert!(point.contains("nothing of how it was made"), "{}", point);
 }
@@ -467,18 +569,30 @@ fn test_WB_ROLE_29_the_reviewer_reads_what_the_changed_code_calls() {
 #[test]
 fn test_WB_ROLE_30_the_tester_asks_for_the_cases_a_requirement_does_not_name() {
     let body = part("tester", "## What you never do");
-    let point = body.split('\n').find(|line| line.starts_with("- You never guess the cases of a requirement."));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- You never guess the cases of a requirement."));
     let point = point.unwrap_or_else(|| panic!("no point for the cases: {}", body));
     assert!(point.contains("\"the same as\" or \"any\""), "{}", point);
-    assert!(point.contains("ask which cases there are under `needs_person`"), "{}", point);
+    assert!(
+        point.contains("ask which cases there are under `needs_person`"),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_31_the_tester_holds_a_message_to_no_words_of_its_own() {
     let body = part("tester", "## What you never do");
-    let point = body.split('\n').find(|line| line.starts_with("- You never hold a message to words of your own."));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- You never hold a message to words of your own."));
     let point = point.unwrap_or_else(|| panic!("no point for the words of a message: {}", body));
-    assert!(point.contains("does not give its words, and does not say that any words do"), "{}", point);
+    assert!(
+        point.contains("does not give its words, and does not say that any words do"),
+        "{}",
+        point
+    );
     assert!(point.contains("`needs_person`"), "{}", point);
 }
 
@@ -489,7 +603,8 @@ fn test_WB_ROLE_32_round_2_reviews_a_requirement_added_since_round_1_as_round_1_
     let body = part("review", "## What you produce");
     let round_2 = body.split_once("In round 2,").expect("round 2").1;
     assert!(
-        round_2.contains("- A requirement added to the change since round 1 is reviewed as in round 1, clause by clause."),
+        round_2
+            .contains("- A requirement added to the change since round 1 is reviewed as in round 1, clause by clause."),
         "{}",
         round_2
     );
@@ -498,10 +613,16 @@ fn test_WB_ROLE_32_round_2_reviews_a_requirement_added_since_round_1_as_round_1_
 #[test]
 fn test_WB_ROLE_33_a_fix_after_the_last_round_is_allowed_and_checked_by_a_person() {
     let body = part("fix", "## What you produce");
-    let point = body.split('\n').find(|line| line.starts_with("- After the last round,"));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- After the last round,"));
     let point = point.unwrap_or_else(|| panic!("no point for after the last round: {}", body));
     assert!(point.contains("only where a person has allowed it"), "{}", point);
-    assert!(point.contains("that person checks it with the test that shows it"), "{}", point);
+    assert!(
+        point.contains("that person checks it with the test that shows it"),
+        "{}",
+        point
+    );
     assert!(point.contains("It is not a round of review."), "{}", point);
 }
 
@@ -510,9 +631,15 @@ fn test_WB_ROLE_33_a_fix_after_the_last_round_is_allowed_and_checked_by_a_person
 #[test]
 fn test_WB_ROLE_34_the_tester_runs_the_checks_of_the_project_after_its_commit() {
     let body = part("tester", "## What you produce");
-    let point = body.split('\n').find(|line| line.starts_with("- After the commit, run what the project runs before a change is handed over"));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- After the commit, run what the project runs before a change is handed over"));
     let point = point.unwrap_or_else(|| panic!("no point for the checks of the project: {}", body));
-    assert!(point.contains("report under `checks` what fails for a reason other than the missing code"), "{}", point);
+    assert!(
+        point.contains("report under `checks` what fails for a reason other than the missing code"),
+        "{}",
+        point
+    );
 }
 
 #[test]
@@ -527,7 +654,8 @@ fn field_line(role: &str, name: &str) -> String {
     let body = part(role, "## How you end");
     let start = format!("- `{}`: ", name);
     let line = body.split('\n').find(|line| line.starts_with(&start));
-    line.unwrap_or_else(|| panic!("{}: no field {}", role, name)).to_string()
+    line.unwrap_or_else(|| panic!("{}: no field {}", role, name))
+        .to_string()
 }
 
 // The red of a file of tests that does not load yet (#60).
@@ -535,15 +663,27 @@ fn field_line(role: &str, name: &str) -> String {
 #[test]
 fn test_WB_ROLE_39_a_file_that_does_not_load_for_the_name_the_issue_asks_for_is_red_for_every_test_in_it() {
     let body = part("tester", "## What you produce");
-    assert!(body.contains("A file of tests that does not load, because a name it calls is missing,"), "{}", body);
+    assert!(
+        body.contains("A file of tests that does not load, because a name it calls is missing,"),
+        "{}",
+        body
+    );
     assert!(body.contains("is red for every test in it"), "{}", body);
-    assert!(body.contains("when the missing name is the one the issue asks for and nothing else is missing"), "{}", body);
+    assert!(
+        body.contains("when the missing name is the one the issue asks for and nothing else is missing"),
+        "{}",
+        body
+    );
 }
 
 #[test]
 fn test_WB_ROLE_39_the_tester_stops_when_each_test_was_seen_to_fail_on_its_own_or_with_its_file() {
     let body = part("tester", "## How you end");
-    assert!(body.contains("you have seen each of them fail, on its own or with the file it is in (or pass, for a guard)"), "{}", body);
+    assert!(
+        body.contains("you have seen each of them fail, on its own or with the file it is in (or pass, for a guard)"),
+        "{}",
+        body
+    );
 }
 
 #[test]
@@ -557,20 +697,36 @@ fn test_WB_ROLE_40_the_tester_names_the_missing_names_under_red() {
 #[test]
 fn test_WB_ROLE_41_the_tester_also_runs_each_test_against_a_stand_in_that_gives_a_wrong_answer() {
     let body = part("tester", "## What you produce");
-    let point = body.split('\n').find(|line| line.starts_with("- Such a red rests on one reason for the whole file."));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- Such a red rests on one reason for the whole file."));
     let point = point.unwrap_or_else(|| panic!("no point for the stand-in: {}", body));
     assert!(point.contains("Where the language allows it,"), "{}", point);
-    assert!(point.contains("against a stand-in that gives a wrong answer"), "{}", point);
-    assert!(point.contains("in a scratch copy of the checkout that you never commit"), "{}", point);
+    assert!(
+        point.contains("against a stand-in that gives a wrong answer"),
+        "{}",
+        point
+    );
+    assert!(
+        point.contains("in a scratch copy of the checkout that you never commit"),
+        "{}",
+        point
+    );
     assert!(point.contains("say so under `red`"), "{}", point);
-    assert!(point.contains("Leave this out where the project's own text says not to"), "{}", point);
+    assert!(
+        point.contains("Leave this out where the project's own text says not to"),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_41_the_stand_in_is_never_committed() {
     // The tester still writes no stand-in for the code that it commits.
     let body = part("tester", "## What you never do");
-    let point = body.split('\n').find(|line| line.starts_with("- You never write the code that makes your tests pass"));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- You never write the code that makes your tests pass"));
     let point = point.unwrap_or_else(|| panic!("no point for the code: {}", body));
     assert!(point.contains("and no stand-in for it that you commit"), "{}", point);
 }
@@ -579,7 +735,9 @@ fn test_WB_ROLE_41_the_stand_in_is_never_committed() {
 fn test_WB_ROLE_42_the_reviewer_sees_each_test_fail_on_its_own_where_the_red_was_for_a_whole_file() {
     let body = part("review", "## What you produce");
     let round_1 = body.split_once("In round 2,").expect("round 2").0;
-    let point = round_1.split('\n').find(|line| line.contains("red before the code was for the whole file"));
+    let point = round_1
+        .split('\n')
+        .find(|line| line.contains("red before the code was for the whole file"));
     let point = point.unwrap_or_else(|| panic!("no point for a red of a whole file: {}", round_1));
     assert!(point.contains("see each of those tests fail on its own"), "{}", point);
     assert!(point.contains("Break the code"), "{}", point);
@@ -590,7 +748,9 @@ fn test_WB_ROLE_42_the_reviewer_sees_each_test_fail_on_its_own_where_the_red_was
 #[test]
 fn test_WB_ROLE_42_the_reviewer_breaks_code_only_in_a_scratch_copy() {
     let body = part("review", "## What you never do");
-    let point = body.split('\n').find(|line| line.starts_with("- You never fix anything:"));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- You never fix anything:"));
     let point = point.unwrap_or_else(|| panic!("no point for fixing: {}", body));
     assert!(point.contains("no edit to the change and no commit"), "{}", point);
     assert!(point.contains("scratch copy"), "{}", point);
@@ -601,17 +761,29 @@ fn test_WB_ROLE_42_the_reviewer_breaks_code_only_in_a_scratch_copy() {
 /// The point of the tester's part on what it produces that is about a guard the issue names.
 fn named_guard_point() -> String {
     let body = part("tester", "## What you produce");
-    let point = body.split('\n').find(|line| line.starts_with("- Where the issue names an existing test as the guard of a clause,"));
-    point.unwrap_or_else(|| panic!("no point for a guard the issue names: {}", body)).to_string()
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- Where the issue names an existing test as the guard of a clause,"));
+    point
+        .unwrap_or_else(|| panic!("no point for a guard the issue names: {}", body))
+        .to_string()
 }
 
 #[test]
 fn test_WB_ROLE_43_a_guard_the_issue_names_is_run_as_it_is_and_listed_by_its_name() {
     let point = named_guard_point();
     assert!(point.contains("that test is the guard"), "{}", point);
-    assert!(point.contains("Run it as it is and list it under `guards` by its name."), "{}", point);
+    assert!(
+        point.contains("Run it as it is and list it under `guards` by its name."),
+        "{}",
+        point
+    );
     let guards = field_line("tester", "guards");
-    assert!(guards.contains("An existing test the issue names is listed by its name."), "{}", guards);
+    assert!(
+        guards.contains("An existing test the issue names is listed by its name."),
+        "{}",
+        guards
+    );
 }
 
 #[test]
@@ -623,14 +795,20 @@ fn test_WB_ROLE_44_the_tester_writes_no_copy_of_a_guard_the_issue_names() {
 #[test]
 fn test_WB_ROLE_45_where_a_named_guard_does_not_cover_the_clause_the_tester_says_so_under_untested() {
     let point = named_guard_point();
-    assert!(point.contains("Where you think it does not cover the clause, say so under `untested`."), "{}", point);
+    assert!(
+        point.contains("Where you think it does not cover the clause, say so under `untested`."),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_46_a_new_test_that_repeats_an_existing_one_is_a_note() {
     let body = part("review", "## What you produce");
     let round_1 = body.split_once("In round 2,").expect("round 2").0;
-    let point = round_1.split('\n').find(|line| line.contains("new test that repeats an existing one"));
+    let point = round_1
+        .split('\n')
+        .find(|line| line.contains("new test that repeats an existing one"));
     let point = point.unwrap_or_else(|| panic!("no point for a repeated test: {}", round_1));
     assert!(point.contains("is a `note`"), "{}", point);
 }
@@ -640,8 +818,13 @@ fn test_WB_ROLE_46_a_new_test_that_repeats_an_existing_one_is_a_note() {
 /// The text of how a role ends after the list of its fields.
 fn after_fields(role: &str) -> String {
     let body = part(role, "## How you end");
-    let start = body.find("- `needs_person`: ").unwrap_or_else(|| panic!("{}: no field needs_person", role));
-    body[start..].split_once('\n').map(|(_, rest)| rest.to_string()).unwrap_or_default()
+    let start = body
+        .find("- `needs_person`: ")
+        .unwrap_or_else(|| panic!("{}: no field needs_person", role));
+    body[start..]
+        .split_once('\n')
+        .map(|(_, rest)| rest.to_string())
+        .unwrap_or_default()
 }
 
 #[test]
@@ -649,7 +832,12 @@ fn test_WB_ROLE_36_model_and_effort_are_what_the_session_says_of_itself() {
     for role in ROLES {
         for name in ["model", "effort"] {
             let line = field_line(role, name);
-            assert!(line.contains(": what your session says of itself, or `unknown`."), "{}: {}", role, line);
+            assert!(
+                line.contains(": what your session says of itself, or `unknown`."),
+                "{}: {}",
+                role,
+                line
+            );
         }
     }
 }
@@ -673,7 +861,12 @@ fn test_WB_ROLE_38_the_session_reads_its_stamp_and_says_where_its_own_word_diffe
     // No stamp is in a view (#295, #153): a person holds the word of each role against it.
     for role in ROLES {
         let text = after_fields(role);
-        assert!(text.contains("A person holds them against the stamp."), "{}: {}", role, text);
+        assert!(
+            text.contains("A person holds them against the stamp."),
+            "{}: {}",
+            role,
+            text
+        );
     }
 }
 
@@ -683,27 +876,53 @@ fn test_WB_ROLE_38_the_session_reads_its_stamp_and_says_where_its_own_word_diffe
 fn planner_point(heading: &str, start: &str) -> String {
     let body = part("planner", heading);
     let point = body.split('\n').find(|line| line.starts_with(start));
-    point.unwrap_or_else(|| panic!("no point that starts with {:?}: {}", start, body)).to_string()
+    point
+        .unwrap_or_else(|| panic!("no point that starts with {:?}: {}", start, body))
+        .to_string()
 }
 
 #[test]
 fn test_WB_ROLE_48_the_planner_reads_the_issue_in_the_file_the_program_brought_in_and_the_code_in_the_checkout() {
-    let issue = planner_point("## What you read", "- The issue {issue}, as a person wrote it, in `.watchbill/issue/{issue}.md`,");
-    assert!(issue.contains("the questions and the answers from the commits of the job's ref"), "{}", issue);
+    let issue = planner_point(
+        "## What you read",
+        "- The issue {issue}, as a person wrote it, in `.watchbill/issue/{issue}.md`,",
+    );
+    assert!(
+        issue.contains("the questions and the answers from the commits of the job's ref"),
+        "{}",
+        issue
+    );
     let code = planner_point("## What you read", "- The code in {checkout}:");
-    for what in ["the source", "the tests and the helpers those tests use", "the settings of the project's checks"] {
+    for what in [
+        "the source",
+        "the tests and the helpers those tests use",
+        "the settings of the project's checks",
+    ] {
         assert!(code.contains(what), "{}: {}", what, code);
     }
-    assert!(code.contains("You are the one role that reads the code without a list"), "{}", code);
+    assert!(
+        code.contains("You are the one role that reads the code without a list"),
+        "{}",
+        code
+    );
 }
 
 #[test]
 fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
     let body = part("planner", "## What you produce");
-    let point = planner_point("## What you produce", "- The issue's file, `.watchbill/issues/{issue}.yml`,");
+    let point = planner_point(
+        "## What you produce",
+        "- The issue's file, `.watchbill/issues/{issue}.yml`,",
+    );
     assert!(point.contains("every key there and in this order"), "{}", point);
     // The form, as a block of YAML, with each key at the start of a line in the order the program holds it to.
-    let form = body.split_once("```yaml\n").expect("the form").1.split_once("```").expect("the end of the form").0;
+    let form = body
+        .split_once("```yaml\n")
+        .expect("the form")
+        .1
+        .split_once("```")
+        .expect("the end of the form")
+        .0;
     let keys: Vec<&str> = form
         .split('\n')
         .filter(|line| !line.starts_with(' ') && line.contains(':'))
@@ -711,34 +930,82 @@ fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
         .collect();
     assert_eq!(
         keys,
-        ["issue", "from", "requirements", "interface", "changes", "reads", "existing_tests_changed", "questions"],
+        [
+            "issue",
+            "from",
+            "requirements",
+            "interface",
+            "changes",
+            "reads",
+            "existing_tests_changed",
+            "questions"
+        ],
         "{}",
         form
     );
     assert!(form.starts_with("issue: '{issue}'\n"), "{}", form);
-    for line in ["  - id:", "    text:", "    source:", "    guard:", "  tester:", "  build:", "  review:", "  fix:"] {
-        assert!(form.split('\n').any(|each| each.starts_with(line)), "{}: {}", line, form);
+    for line in [
+        "  - id:",
+        "    text:",
+        "    source:",
+        "    guard:",
+        "  tester:",
+        "  build:",
+        "  review:",
+        "  fix:",
+    ] {
+        assert!(
+            form.split('\n').any(|each| each.starts_with(line)),
+            "{}: {}",
+            line,
+            form
+        );
     }
 }
 
 #[test]
 fn test_WB_ROLE_50_the_planner_commits_the_file_alone_on_the_branch() {
-    let point = planner_point("## What you produce", "- Commit the file alone, on the branch {branch},");
-    assert!(point.contains("The commit holds that file and nothing else."), "{}", point);
+    let point = planner_point(
+        "## What you produce",
+        "- Commit the file alone, on the branch {branch},",
+    );
+    assert!(
+        point.contains("The commit holds that file and nothing else."),
+        "{}",
+        point
+    );
     let end = part("planner", "## How you end");
-    assert!(end.contains("Stop when the issue's file is committed alone on {branch}"), "{}", end);
+    assert!(
+        end.contains("Stop when the issue's file is committed alone on {branch}"),
+        "{}",
+        end
+    );
 }
 
 #[test]
 fn test_WB_ROLE_51_the_planner_never_changes_the_issue_the_code_or_a_test() {
-    let point = planner_point("## What you never do", "- You never change the issue, the code or a test.");
-    assert!(point.contains("not its text, its title or what is written under it"), "{}", point);
-    assert!(point.contains("A helper a test uses is part of that test."), "{}", point);
+    let point = planner_point(
+        "## What you never do",
+        "- You never change the issue, the code or a test.",
+    );
+    assert!(
+        point.contains("not its text, its title or what is written under it"),
+        "{}",
+        point
+    );
+    assert!(
+        point.contains("A helper a test uses is part of that test."),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_52_the_planner_puts_what_the_issue_leaves_open_under_questions_and_does_not_answer_it() {
-    let point = planner_point("## What you produce", "- What the issue leaves open goes under `questions`");
+    let point = planner_point(
+        "## What you produce",
+        "- What the issue leaves open goes under `questions`",
+    );
     assert!(point.contains("You do not answer it"), "{}", point);
     assert!(point.contains("A person answers"), "{}", point);
     let never = planner_point("## What you never do", "- You never answer what the issue leaves open.");
@@ -748,14 +1015,26 @@ fn test_WB_ROLE_52_the_planner_puts_what_the_issue_leaves_open_under_questions_a
 #[test]
 fn test_WB_ROLE_53_the_planner_finds_the_guards_among_the_existing_tests() {
     let point = planner_point("## What you produce", "- Find the guards among the existing tests.");
-    assert!(point.contains("name that test under `guard` of the requirement"), "{}", point);
-    assert!(point.contains("Name no test you have not found in the code."), "{}", point);
+    assert!(
+        point.contains("name that test under `guard` of the requirement"),
+        "{}",
+        point
+    );
+    assert!(
+        point.contains("Name no test you have not found in the code."),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_54_the_planner_lists_for_each_role_what_it_may_read_as_narrow_as_the_work_allows() {
     let point = planner_point("## What you produce", "- `reads`: for each role,");
-    assert!(point.contains("what it may read beside the paths of `changes`"), "{}", point);
+    assert!(
+        point.contains("what it may read beside the paths of `changes`"),
+        "{}",
+        point
+    );
     assert!(point.contains("as narrow as the work allows"), "{}", point);
 }
 
@@ -767,14 +1046,25 @@ fn test_WB_ROLE_55_the_planner_reads_the_settings_of_the_checks_so_that_what_a_c
 }
 
 #[test]
-fn test_WB_ROLE_56_the_first_line_of_the_planner_says_the_program_cleared_the_runner_and_the_session_does_not_judge_it() {
+fn test_WB_ROLE_56_the_first_line_of_the_planner_says_the_program_cleared_the_runner_and_the_session_does_not_judge_it()
+{
     let text = prompt("planner");
     let first: Vec<&str> = text.split('\n').take(2).collect();
     assert_eq!(first.get(1).copied(), Some(""), "{:?}", first);
     let line = first.first().copied().unwrap_or_default();
-    assert!(line.starts_with("You read more of the code than any other role, and all that you read goes to the model that answers you."), "{:?}", first);
+    assert!(
+        line.starts_with(
+            "You read more of the code than any other role, and all that you read goes to the model that answers you."
+        ),
+        "{:?}",
+        first
+    );
     assert!(line.contains("The program handed you this prompt only after the organisation's file cleared your runner for the planner at this repository's level; your stamp names the runner, the model and the effort."), "{:?}", first);
-    assert!(line.contains("Do not judge the clearance yourself, and do not stop for it."), "{:?}", first);
+    assert!(
+        line.contains("Do not judge the clearance yourself, and do not stop for it."),
+        "{:?}",
+        first
+    );
 }
 
 #[test]
@@ -790,9 +1080,26 @@ fn test_WB_ROLE_93_no_role_text_asks_the_session_to_check_a_clearance_of_its_run
 #[test]
 fn test_WB_ROLE_57_the_last_message_of_the_planner_has_its_fields_in_order() {
     let found = fields(&part("planner", "## How you end"));
-    assert_eq!(found, ["model", "effort", "file", "requirements", "questions", "asked", "needs_person"], "{:?}", found);
+    assert_eq!(
+        found,
+        [
+            "model",
+            "effort",
+            "file",
+            "requirements",
+            "questions",
+            "asked",
+            "needs_person"
+        ],
+        "{:?}",
+        found
+    );
     let requirements = field_line("planner", "requirements");
-    assert!(requirements.contains("how many requirements the file holds"), "{}", requirements);
+    assert!(
+        requirements.contains("how many requirements the file holds"),
+        "{}",
+        requirements
+    );
     let questions = field_line("planner", "questions");
     assert!(questions.contains("how many questions the file holds"), "{}", questions);
     let file = field_line("planner", "file");
@@ -805,8 +1112,15 @@ fn test_WB_ROLE_57_the_last_message_of_the_planner_has_its_fields_in_order() {
 fn test_WB_ROLE_68_a_finding_of_the_review_starts_with_its_number_and_its_level() {
     let body = part("review", "## What you produce");
     let round_1 = body.split_once("In round 2,").expect("round 2").0;
-    assert!(round_1.contains("starts with its number and its level: `<n>. must` or `<n>. note`"), "{}", round_1);
-    assert!(!prompt("review").contains("F1"), "the review still numbers its findings F1");
+    assert!(
+        round_1.contains("starts with its number and its level: `<n>. must` or `<n>. note`"),
+        "{}",
+        round_1
+    );
+    assert!(
+        !prompt("review").contains("F1"),
+        "the review still numbers its findings F1"
+    );
     let findings = field_line("review", "findings");
     assert!(findings.contains("`<n>. must` or `<n>. note`"), "{}", findings);
 }
@@ -814,7 +1128,11 @@ fn test_WB_ROLE_68_a_finding_of_the_review_starts_with_its_number_and_its_level(
 #[test]
 fn test_WB_ROLE_68_the_fix_reads_a_finding_by_its_number_and_its_level() {
     let body = part("fix", "## What you produce");
-    assert!(body.contains("A finding starts with its number and its level: `<n>. must` or `<n>. note`."), "{}", body);
+    assert!(
+        body.contains("A finding starts with its number and its level: `<n>. must` or `<n>. note`."),
+        "{}",
+        body
+    );
 }
 
 // The planner asks its questions on the issue, and a second session folds the answers in (#95). From
@@ -822,7 +1140,10 @@ fn test_WB_ROLE_68_the_fix_reads_a_finding_by_its_number_and_its_level() {
 
 #[test]
 fn test_WB_ROLE_62_a_second_fresh_session_folds_the_answers_into_the_file_and_commits_it_alone() {
-    let point = planner_point("## What you produce", "- A second session, a fresh one, folds the answers in.");
+    let point = planner_point(
+        "## What you produce",
+        "- A second session, a fresh one, folds the answers in.",
+    );
     for what in [
         "you read the questions and answers in `.watchbill/issue/{issue}.questions`",
         "take each answer of a person as part of the issue",
@@ -842,7 +1163,11 @@ fn test_WB_ROLE_63_the_last_message_of_the_planner_names_the_comments_it_posted(
     assert_eq!(found[at - 1], "questions", "{:?}", found);
     // The program posts the planner's questions (#295): the field names the new ones.
     let asked = field_line("planner", "asked");
-    assert!(asked.contains("the new questions of the file") && asked.contains("which the program records"), "{}", asked);
+    assert!(
+        asked.contains("the new questions of the file") && asked.contains("which the program records"),
+        "{}",
+        asked
+    );
     let questions = field_line("planner", "questions");
     assert!(questions.contains("open"), "{}", questions);
 }
@@ -853,7 +1178,10 @@ fn test_WB_ROLE_63_the_last_message_of_the_planner_names_the_comments_it_posted(
 /// The line of a part of a role's prompt that starts with "Stop when".
 fn stop_line(role: &str) -> String {
     let body = part(role, "## How you end");
-    let stop = body.split('\n').find(|line| line.starts_with("Stop when")).map(String::from);
+    let stop = body
+        .split('\n')
+        .find(|line| line.starts_with("Stop when"))
+        .map(String::from);
     stop.unwrap_or_else(|| panic!("{}: no line that starts with Stop when", role))
 }
 
@@ -862,18 +1190,35 @@ fn stop_line(role: &str) -> String {
 #[test]
 fn test_WB_ROLE_102_the_planner_commits_on_the_branch_and_pushes_nothing() {
     let body = part("planner", "## What you produce");
-    let point = body.split('\n').find(|line| line.contains("You push nothing and open no change: a person pushes the branch."));
+    let point = body
+        .split('\n')
+        .find(|line| line.contains("You push nothing and open no change: a person pushes the branch."));
     let point = point.unwrap_or_else(|| panic!("no point says that a person pushes: {}", body));
-    assert!(point.to_lowercase().contains("commit") && point.contains("{branch}"), "{}", point);
+    assert!(
+        point.to_lowercase().contains("commit") && point.contains("{branch}"),
+        "{}",
+        point
+    );
     let never = part("planner", "## What you never do");
-    assert!(never.contains("- You never push, and never open a change."), "{}", never);
+    assert!(
+        never.contains("- You never push, and never open a change."),
+        "{}",
+        never
+    );
     let stop = stop_line("planner");
     assert!(stop.contains("committed alone on {branch}"), "{}", stop);
     assert!(!stop.contains("push"), "{}", stop);
     for line in prompt("planner").split('\n') {
         let lower = line.to_lowercase();
-        let allowed = ["how work is pushed and posted here", "you push nothing", "you never push", "a person pushes"];
-        let rest = allowed.iter().fold(lower.clone(), |text, phrase| text.replace(phrase, ""));
+        let allowed = [
+            "how work is pushed and posted here",
+            "you push nothing",
+            "you never push",
+            "a person pushes",
+        ];
+        let rest = allowed
+            .iter()
+            .fold(lower.clone(), |text, phrase| text.replace(phrase, ""));
         assert!(!rest.contains("push"), "{}", line);
     }
 }
@@ -892,12 +1237,24 @@ const COMMITTERS: [&str; 3] = ["tester", "build", "fix"];
 fn test_WB_ROLE_88_the_tester_the_build_and_the_fix_commit_on_the_branch_and_push_nothing() {
     for role in COMMITTERS {
         let body = part(role, "## What you produce");
-        let point = body.split('\n').find(|line| line.contains("You push nothing and open no change: the program pushes the branch after your session"));
+        let point = body.split('\n').find(|line| {
+            line.contains("You push nothing and open no change: the program pushes the branch after your session")
+        });
         let point = point.unwrap_or_else(|| panic!("{}: no point says that the program pushes: {}", role, body));
-        assert!(point.to_lowercase().contains("commit") && point.contains("{branch}"), "{}: {}", role, point);
+        assert!(
+            point.to_lowercase().contains("commit") && point.contains("{branch}"),
+            "{}: {}",
+            role,
+            point
+        );
         assert!(!point.contains("a person pushes"), "{}: {}", role, point);
         let never = part(role, "## What you never do");
-        assert!(never.contains("- You never push, and never open a change. The program does, after your session."), "{}: {}", role, never);
+        assert!(
+            never.contains("- You never push, and never open a change. The program does, after your session."),
+            "{}: {}",
+            role,
+            never
+        );
         let stop = stop_line(role);
         assert!(stop.contains("committed on {branch}"), "{}: {}", role, stop);
         assert!(!stop.contains("push"), "{}: {}", role, stop);
@@ -910,8 +1267,15 @@ fn test_WB_ROLE_88_the_tester_the_build_and_the_fix_are_not_told_to_push_anywher
         for line in prompt(role).split('\n') {
             let lower = line.to_lowercase();
             // What the project's own text says about pushing is read (WB-ROLE-20), and the program pushes (#151).
-            let allowed = ["how work is pushed and posted here", "you push nothing", "you never push", "the program pushes"];
-            let rest = allowed.iter().fold(lower.clone(), |text, phrase| text.replace(phrase, ""));
+            let allowed = [
+                "how work is pushed and posted here",
+                "you push nothing",
+                "you never push",
+                "the program pushes",
+            ];
+            let rest = allowed
+                .iter()
+                .fold(lower.clone(), |text, phrase| text.replace(phrase, ""));
             assert!(!rest.contains("push"), "{}: {}", role, line);
         }
     }
@@ -924,7 +1288,12 @@ fn test_WB_ROLE_89_the_last_message_names_the_last_commit_made() {
         assert!(found.iter().any(|name| name == "committed"), "{}: {:?}", role, found);
         assert!(!found.iter().any(|name| name == "pushed"), "{}: {:?}", role, found);
         let committed = field_line(role, "committed");
-        assert!(committed.contains("your last commit") || committed.contains("the commit of your tests"), "{}: {}", role, committed);
+        assert!(
+            committed.contains("your last commit") || committed.contains("the commit of your tests"),
+            "{}: {}",
+            role,
+            committed
+        );
         assert!(committed.contains("on {branch}"), "{}: {}", role, committed);
     }
     let found = fields(&part("build", "## How you end"));
@@ -946,8 +1315,16 @@ fn test_WB_ROLE_90_the_build_writes_the_description_of_the_change_to_its_file() 
 #[test]
 fn test_WB_ROLE_65_a_requirement_is_what_the_change_must_do_and_a_test_or_a_reading_of_the_code_can_show() {
     let point = planner_point("## What you produce", "- A requirement is what the change must do,");
-    assert!(point.contains("and that a test or a reading of the code can show"), "{}", point);
-    assert!(point.contains("A clause that no test can show stays a requirement and says so in its text"), "{}", point);
+    assert!(
+        point.contains("and that a test or a reading of the code can show"),
+        "{}",
+        point
+    );
+    assert!(
+        point.contains("A clause that no test can show stays a requirement and says so in its text"),
+        "{}",
+        point
+    );
     assert!(point.contains("so that the review knows to read for it"), "{}", point);
 }
 
@@ -962,14 +1339,26 @@ fn test_WB_ROLE_65_how_an_existing_test_changes_goes_under_existing_tests_change
 #[test]
 fn test_WB_ROLE_78_the_planner_s_lists_must_pass_the_check_of_needs() {
     let point = planner_point("## What you produce", "- Your lists must pass the check of `needs`.");
-    assert!(point.contains("`wb accept` runs it for each path of `changes` and of the tester's and the build's `reads`"), "{}", point);
-    assert!(point.contains("in neither that role's `reads` nor `changes`"), "{}", point);
+    assert!(
+        point.contains("`wb accept` runs it for each path of `changes` and of the tester's and the build's `reads`"),
+        "{}",
+        point
+    );
+    assert!(
+        point.contains("in neither that role's `reads` nor `changes`"),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_78_the_planner_runs_the_command_itself_before_it_commits_the_issue_s_file() {
     let point = planner_point("## What you produce", "- Your lists must pass the check of `needs`.");
-    assert!(point.contains("Run the command yourself, for each of those paths, before you commit the issue's file"), "{}", point);
+    assert!(
+        point.contains("Run the command yourself, for each of those paths, before you commit the issue's file"),
+        "{}",
+        point
+    );
     let read = planner_point("## What you read", "- The settings of Watchbill in `.watchbill/`");
     assert!(read.contains("`needs`") && read.contains("`build_files`"), "{}", read);
 }
@@ -986,16 +1375,26 @@ fn test_WB_ROLE_77_no_role_file_holds_the_draft_line() {
     for name in names {
         let text = String::from_utf8(raw(&name)).unwrap();
         assert!(!text.contains(DRAFT), "{}", name);
-        assert!(!text.to_lowercase().contains("has not yet run on a project"), "{}", name);
+        assert!(
+            !text.to_lowercase().contains("has not yet run on a project"),
+            "{}",
+            name
+        );
     }
 }
 
 #[test]
 fn test_WB_ROLE_67_where_the_address_shows_no_description_the_review_says_so_as_a_finding() {
     let body = part("review", "## What you read");
-    let point = body.split('\n').find(|line| line.starts_with("- Then its description, in `{brought}/change.text`, and its commit messages,"));
+    let point = body
+        .split('\n')
+        .find(|line| line.starts_with("- Then its description, in `{brought}/change.text`, and its commit messages,"));
     let point = point.unwrap_or_else(|| panic!("no point for the description: {}", body));
-    assert!(point.contains("Where `{brought}/change.text` is empty, say so as a finding"), "{}", point);
+    assert!(
+        point.contains("Where `{brought}/change.text` is empty, say so as a finding"),
+        "{}",
+        point
+    );
     assert!(point.contains("do not judge the change as if it had none"), "{}", point);
 }
 
@@ -1012,18 +1411,43 @@ fn read_point(role: &str, lead: &str) -> String {
 fn test_WB_ROLE_75_the_review_and_the_fix_say_that_with_no_issue_the_change_s_description_is_the_spec() {
     for role in ["review", "fix"] {
         let point = read_point(role, "- Where the issue is none,");
-        assert!(point.contains("the change was made with no issue, and its description, in `{brought}/change.text`, is the spec"), "{}: {}", role, point);
-        assert!(point.contains("read it wherever this prompt says the issue"), "{}: {}", role, point);
-        assert!(point.contains("your questions and answers are those on the change"), "{}: {}", role, point);
+        assert!(
+            point.contains(
+                "the change was made with no issue, and its description, in `{brought}/change.text`, is the spec"
+            ),
+            "{}: {}",
+            role,
+            point
+        );
+        assert!(
+            point.contains("read it wherever this prompt says the issue"),
+            "{}: {}",
+            role,
+            point
+        );
+        assert!(
+            point.contains("your questions and answers are those on the change"),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
 #[test]
 fn test_WB_ROLE_75_the_review_says_an_empty_description_in_a_finding_and_the_fix_under_seen() {
     let review = read_point("review", "- Where the issue is none,");
-    assert!(review.contains("Where the description is empty, there is no spec: say so as a finding"), "{}", review);
+    assert!(
+        review.contains("Where the description is empty, there is no spec: say so as a finding"),
+        "{}",
+        review
+    );
     let fix = read_point("fix", "- Where the issue is none,");
-    assert!(fix.contains("Where the description is empty, there is no spec: say so under `seen`"), "{}", fix);
+    assert!(
+        fix.contains("Where the description is empty, there is no spec: say so under `seen`"),
+        "{}",
+        fix
+    );
     let seen = part("fix", "## How you end");
     assert!(seen.contains("- `seen`:"), "{}", seen);
 }
@@ -1033,7 +1457,12 @@ fn test_WB_ROLE_79_the_tester_and_the_build_say_that_with_no_file_they_work_from
     for role in ["tester", "build"] {
         let point = read_point(role, "- Where no part of the issue's file follows this text,");
         assert!(point.contains("the issue has no file"), "{}: {}", role, point);
-        assert!(point.contains("you work from the issue's own numbered items: they are the requirements"), "{}: {}", role, point);
+        assert!(
+            point.contains("you work from the issue's own numbered items: they are the requirements"),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
@@ -1078,8 +1507,16 @@ fn questions_of(role: &str) -> String {
 fn questions_form(role: &str) -> String {
     let text = prompt(role);
     let start = format!("```text\n[questions] {} q1 q2\n", questions_of(role));
-    let (_, rest) = text.split_once(&start).unwrap_or_else(|| panic!("{}: no block that starts with {:?}", role, start));
-    format!("[questions] {} q1 q2\n{}", questions_of(role), rest.split_once("```").unwrap_or_else(|| panic!("{}: the block does not end", role)).0)
+    let (_, rest) = text
+        .split_once(&start)
+        .unwrap_or_else(|| panic!("{}: no block that starts with {:?}", role, start));
+    format!(
+        "[questions] {} q1 q2\n{}",
+        questions_of(role),
+        rest.split_once("```")
+            .unwrap_or_else(|| panic!("{}: the block does not end", role))
+            .0
+    )
 }
 
 #[test]
@@ -1098,7 +1535,11 @@ fn test_WB_ANSWER_43_the_program_posts_the_planner_s_questions_in_one_comment_wh
     let point = planner_point("## What you produce", "- You post nothing on the issue.");
     assert!(point.contains("After your session the program records the new questions as a commit on the job's ref and, where the tracker is set up, posts a copy of it on the issue, in one comment."), "{}", point);
     assert!(point.contains("The first line of the comment is `[questions] {issue}` and the name of each question it holds, as `[questions] {issue} q1 q2`."), "{}", point);
-    assert!(point.contains("a question named `{issue}.q<n>` under `questions` is `q<n>` in the comment"), "{}", point);
+    assert!(
+        point.contains("a question named `{issue}.q<n>` under `questions` is `q<n>` in the comment"),
+        "{}",
+        point
+    );
 }
 
 #[test]
@@ -1110,7 +1551,14 @@ fn test_WB_ANSWER_43_each_question_is_one_line_and_the_rest_is_folded_under_deta
         let lines: Vec<&str> = form.split('\n').collect();
         assert_eq!(lines[1], "q1: <what is unclear>", "{}: {}", role, form);
         assert_eq!(lines[2], "<details>", "{}: {}", role, form);
-        for line in ["Why it matters: <one or two sentences>", "1. (<role>) <the first choice>", "2. (<role>) <the second choice>", "Suggested: 1, because <the reason>", "</details>", "q2: <what is unclear>"] {
+        for line in [
+            "Why it matters: <one or two sentences>",
+            "1. (<role>) <the first choice>",
+            "2. (<role>) <the second choice>",
+            "Suggested: 1, because <the reason>",
+            "</details>",
+            "q2: <what is unclear>",
+        ] {
             assert!(lines.contains(&line), "{}: {}: {}", role, line, form);
         }
         // The details end before the next question starts.
@@ -1125,8 +1573,17 @@ fn test_WB_ROLE_99_the_form_of_a_question_has_a_role_on_each_choice_and_no_line_
     for role in ROLES {
         let form = questions_form(role);
         assert!(!form.contains("changes the issue's file"), "{}: {}", role, form);
-        let choices: Vec<&str> = form.split('\n').filter(|line| line.starts_with(|c: char| c.is_ascii_digit())).collect();
-        assert_eq!(choices, ["1. (<role>) <the first choice>", "2. (<role>) <the second choice>"], "{}: {}", role, form);
+        let choices: Vec<&str> = form
+            .split('\n')
+            .filter(|line| line.starts_with(|c: char| c.is_ascii_digit()))
+            .collect();
+        assert_eq!(
+            choices,
+            ["1. (<role>) <the first choice>", "2. (<role>) <the second choice>"],
+            "{}: {}",
+            role,
+            form
+        );
         assert!(!prompt(role).contains("changes the issue's file:"), "{}", role);
     }
 }
@@ -1135,16 +1592,32 @@ fn test_WB_ROLE_99_the_form_of_a_question_has_a_role_on_each_choice_and_no_line_
 fn test_WB_ROLE_98_each_choice_starts_with_the_role_that_acts_on_it_in_brackets() {
     for role in ROLES {
         let point = line_of(role, "  - The choices, numbered from 1, where there are any.");
-        assert!(point.contains("Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.`"), "{}: {}", role, point);
+        assert!(
+            point.contains(
+                "Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.`"
+            ),
+            "{}: {}",
+            role,
+            point
+        );
         assert!(point.contains("The words are the roles of the revision (`planner`, `tester`, `build`, `review`, `fix`) and `person` for a person's own step"), "{}: {}", role, point);
     }
     for role in ASKERS {
         let point = line_of(role, "  - The choices, numbered from 1, where there are any.");
-        assert!(point.contains("A choice that changes the issue's file is `(person)`."), "{}: {}", role, point);
+        assert!(
+            point.contains("A choice that changes the issue's file is `(person)`."),
+            "{}: {}",
+            role,
+            point
+        );
     }
     // A second planner folds every answer of the planner into the file.
     let point = line_of("planner", "  - The choices, numbered from 1, where there are any.");
-    assert!(point.contains("Each is `(planner)`, as a second planner folds every answer into the issue's file"), "{}", point);
+    assert!(
+        point.contains("Each is `(planner)`, as a second planner folds every answer into the issue's file"),
+        "{}",
+        point
+    );
 }
 
 #[test]
@@ -1166,7 +1639,13 @@ fn test_WB_ANSWER_10_the_number_of_a_question_counts_on_within_the_role_from_the
 fn test_WB_ROLE_83_a_question_is_never_posted_twice() {
     // No role posts; the program posts the questions (#295, #153).
     for role in ROLES {
-        assert!(prompt(role).contains("The program records no question twice: a question that stands already is not recorded again."), "{}", role);
+        assert!(
+            prompt(role).contains(
+                "The program records no question twice: a question that stands already is not recorded again."
+            ),
+            "{}",
+            role
+        );
     }
 }
 
@@ -1188,7 +1667,12 @@ fn answering_point(role: &str) -> String {
 fn test_WB_ROLE_84_a_person_answers_with_wb_answer_in_one_comment_a_line_for_each_question() {
     for role in ROLES {
         let point = answering_point(role);
-        assert!(point.contains("then one line for each: `q1: 2`, or `q1: <words>`."), "{}: {}", role, point);
+        assert!(
+            point.contains("then one line for each: `q1: 2`, or `q1: <words>`."),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
@@ -1203,14 +1687,22 @@ fn test_WB_ROLE_84_an_answer_counts_only_as_a_signed_commit_of_wb_answer() {
 
 /// The point that says what an answer does.
 fn answer_point(role: &str) -> String {
-    line_of(role, "- An answer that changes what the issue's file says is not yours to take")
+    line_of(
+        role,
+        "- An answer that changes what the issue's file says is not yours to take",
+    )
 }
 
 #[test]
 fn test_WB_ROLE_71_an_answer_that_changes_the_issue_s_file_is_not_taken_by_the_role() {
     for role in ASKERS {
         let point = answer_point(role);
-        assert!(point.contains("A person changes the file and accepts it again, and your role is started again."), "{}: {}", role, point);
+        assert!(
+            point.contains("A person changes the file and accepts it again, and your role is started again."),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
@@ -1218,15 +1710,30 @@ fn test_WB_ROLE_71_an_answer_that_changes_the_issue_s_file_is_not_taken_by_the_r
 fn test_WB_ROLE_80_any_other_answer_is_taken_by_the_next_session_of_the_role() {
     for role in ASKERS {
         let point = answer_point(role);
-        assert!(point.contains("Any other answer is taken by the next session of your role, which reads the issue with its comments."), "{}: {}", role, point);
+        assert!(
+            point.contains(
+                "Any other answer is taken by the next session of your role, which reads the issue with its comments."
+            ),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
 #[test]
 fn test_WB_ROLE_80_the_four_read_the_issue_with_its_comments() {
     for role in ASKERS {
-        let point = read_point(role, "- The issue {issue}, as a person wrote it, in `{brought}/issue.text`,");
-        assert!(point.contains("the questions of your role and the answers of a person to them, in `{brought}/questions`"), "{}: {}", role, point);
+        let point = read_point(
+            role,
+            "- The issue {issue}, as a person wrote it, in `{brought}/issue.text`,",
+        );
+        assert!(
+            point.contains("the questions of your role and the answers of a person to them, in `{brought}/questions`"),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
@@ -1235,7 +1742,13 @@ fn test_WB_ROLE_72_the_last_messages_of_the_four_end_with_needs_person_and_then_
     for role in ASKERS {
         let found = fields(&part(role, "## How you end"));
         assert!(found.len() >= 2, "{}: {:?}", role, found);
-        assert_eq!(found[found.len() - 2..], ["needs_person", "asked"], "{}: {:?}", role, found);
+        assert_eq!(
+            found[found.len() - 2..],
+            ["needs_person", "asked"],
+            "{}: {:?}",
+            role,
+            found
+        );
         let asked = field_line(role, "asked");
         assert!(asked.contains("the names of the new questions you wrote to {questions}, which the program records after your session, or `none`."), "{}: {}", role, asked);
     }
@@ -1262,8 +1775,18 @@ fn test_WB_ROLE_100_a_question_holds_what_is_unclear_why_it_matters_the_choices_
 fn test_WB_ROLE_101_a_question_is_never_edited_once_posted() {
     for role in ROLES {
         let point = line_of(role, "- A question is never edited once posted,");
-        assert!(point.contains("so that a number always means what it meant when the person answered."), "{}: {}", role, point);
-        assert!(point.contains("A question that has to change is posted again as a new question, with the next number."), "{}: {}", role, point);
+        assert!(
+            point.contains("so that a number always means what it meant when the person answered."),
+            "{}: {}",
+            role,
+            point
+        );
+        assert!(
+            point.contains("A question that has to change is posted again as a new question, with the next number."),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
@@ -1285,14 +1808,24 @@ fn test_WB_ROLE_85_an_answer_is_read_by_number_or_in_words() {
 fn test_WB_ROLE_85_a_number_that_is_not_a_choice_leaves_the_question_open() {
     for role in ROLES {
         let point = line_of(role, "  - In words:");
-        assert!(point.contains("A number that is not one of the question's choices is no answer, and the question stays open."), "{}: {}", role, point);
+        assert!(
+            point.contains(
+                "A number that is not one of the question's choices is no answer, and the question stays open."
+            ),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
 #[test]
 fn test_WB_ROLE_86_the_forms_of_revision_0_0_8_are_still_read_and_not_posted() {
     for role in ROLES {
-        let point = line_of(role, "- An issue begun under revision 0.0.8 holds the forms of that revision.");
+        let point = line_of(
+            role,
+            "- An issue begun under revision 0.0.8 holds the forms of that revision.",
+        );
         let question = format!("`[question] {}<n>`", question_name(role));
         let answer = format!("`[answer] {}<n>`", question_name(role));
         for what in [
@@ -1312,13 +1845,29 @@ fn test_WB_ROLE_76_every_role_gives_its_model_and_effort_from_its_stamp() {
     for role in ROLES {
         let text = after_fields(role);
         // The stamp is a signed commit on the job's ref (#236, #338), not a comment.
-        assert!(text.contains("Your model and effort are in your stamp: a signed commit on `refs/watchbill/<issue>`"), "{}: {}", role, text);
+        assert!(
+            text.contains("Your model and effort are in your stamp: a signed commit on `refs/watchbill/<issue>`"),
+            "{}: {}",
+            role,
+            text
+        );
         // A review or a fix of a change with no issue has its stamp as a comment on the change (#338).
         let alone = role == "review" || role == "fix";
-        assert_eq!(text.contains("or, for a change with no issue, a comment on the change"), alone, "{}: {}", role, text);
+        assert_eq!(
+            text.contains("or, for a change with no issue, a comment on the change"),
+            alone,
+            "{}: {}",
+            role,
+            text
+        );
         // No stamp is brought into a view (#295, #153): each role gives its own word.
         assert!(text.contains("That stamp is not in your view"), "{}: {}", role, text);
-        assert!(text.contains("give `model` and `effort` in your last message as your session says of itself"), "{}: {}", role, text);
+        assert!(
+            text.contains("give `model` and `effort` in your last message as your session says of itself"),
+            "{}: {}",
+            role,
+            text
+        );
     }
 }
 
@@ -1336,7 +1885,11 @@ fn test_WB_ROLE_92_the_planner_says_a_new_folder_in_changes_ends_with_a_slash_an
             && lower.contains("ends with `/`")
             && lower.contains("a file never does")
     });
-    assert!(found, "no point says that a new folder in `changes` ends with `/` and a file never does: {}", body);
+    assert!(
+        found,
+        "no point says that a new folder in `changes` ends with `/` and a file never does: {}",
+        body
+    );
 }
 
 // ---- the review and classed code (#227) ----
@@ -1345,8 +1898,15 @@ fn test_WB_ROLE_92_the_planner_says_a_new_folder_in_changes_ends_with_a_slash_an
 fn test_WB_ROLE_94_the_review_is_told_the_classed_paths_and_those_the_change_touches_by_the_program() {
     let text = prompt("review");
     assert!(text.contains("{classed}"), "the review does not use {{classed}}");
-    assert!(text.contains("{classed_touched}"), "the review does not use {{classed_touched}}");
-    assert!(text.contains("Say first whether the change touches classed code"), "{}", text);
+    assert!(
+        text.contains("{classed_touched}"),
+        "the review does not use {{classed_touched}}"
+    );
+    assert!(
+        text.contains("Say first whether the change touches classed code"),
+        "{}",
+        text
+    );
 }
 
 #[test]
@@ -1354,22 +1914,42 @@ fn test_WB_ROLE_95_the_review_names_the_issues_file_and_its_acceptance_as_the_pr
     let text = prompt("review");
     assert!(text.contains(".watchbill/issues/{issue}.yml"), "{}", text);
     assert!(text.contains(".watchbill/issues/{issue}.accepted"), "{}", text);
-    assert!(text.contains("They are not part of what the issue asks and are not a finding."), "{}", text);
-    assert!(text.contains("A change to the issue's file after the acceptance is a finding"), "{}", text);
+    assert!(
+        text.contains("They are not part of what the issue asks and are not a finding."),
+        "{}",
+        text
+    );
+    assert!(
+        text.contains("A change to the issue's file after the acceptance is a finding"),
+        "{}",
+        text
+    );
 }
 
 #[test]
 fn test_WB_ROLE_96_the_review_does_not_ask_the_session_to_find_which_code_is_classed() {
     let text = prompt("review");
-    assert!(!text.contains("where the project says which code is classed"), "{}", text);
+    assert!(
+        !text.contains("where the project says which code is classed"),
+        "{}",
+        text
+    );
     assert!(!text.contains("If you cannot tell, say that you cannot."), "{}", text);
-    assert!(text.contains("Never say that the classed code cannot be told where the program gave the paths."), "{}", text);
+    assert!(
+        text.contains("Never say that the classed code cannot be told where the program gave the paths."),
+        "{}",
+        text
+    );
 }
 
 #[test]
 fn test_WB_ROLE_97_no_other_role_speaks_of_classed_code() {
     for role in ["planner", "tester", "build", "fix"] {
-        assert!(!prompt(role).to_lowercase().contains("classed"), "{} speaks of classed code", role);
+        assert!(
+            !prompt(role).to_lowercase().contains("classed"),
+            "{} speaks of classed code",
+            role
+        );
     }
 }
 
@@ -1390,15 +1970,28 @@ fn test_WB_ROLE_105_the_planner_has_no_login_needs_none_and_posts_nothing() {
     let point = planner_point("## What you read", "- The issue {issue}, as a person wrote it,");
     assert!(point.contains("You have no login to the tracker and need none: you run no program of the tracker, and you post nothing on it."), "{}", point);
     let produce = planner_point("## What you produce", "- You post nothing on the issue.");
-    assert!(produce.contains("Each question goes in full into the issue's file, under `questions`"), "{}", produce);
+    assert!(
+        produce.contains("Each question goes in full into the issue's file, under `questions`"),
+        "{}",
+        produce
+    );
 }
 
 #[test]
 fn test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form_shown() {
     let body = part("planner", "## What you produce");
-    let form = body.split_once("```yaml\n").expect("the form").1.split_once("```").expect("the end of the form").0;
+    let form = body
+        .split_once("```yaml\n")
+        .expect("the form")
+        .1
+        .split_once("```")
+        .expect("the end of the form")
+        .0;
     let lines: Vec<&str> = form.split('\n').collect();
-    let at = lines.iter().position(|line| *line == "questions:").unwrap_or_else(|| panic!("{}", form));
+    let at = lines
+        .iter()
+        .position(|line| *line == "questions:")
+        .unwrap_or_else(|| panic!("{}", form));
     let question: Vec<&str> = lines[at + 1..].iter().map(|line| line.trim_end()).collect();
     for line in [
         "  - |",
@@ -1411,27 +2004,45 @@ fn test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form
         assert!(question.contains(&line), "{}: {}", line, form);
     }
     let point = planner_point("## What you produce", "- You post nothing on the issue.");
-    assert!(point.contains("After your session the program records the new questions as a commit on the job's ref"), "{}", point);
+    assert!(
+        point.contains("After your session the program records the new questions as a commit on the job's ref"),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_107_the_planner_s_view_is_writable_but_for_watchbill_and_only_its_file_comes_back() {
     let point = planner_point("## What you read", "- Your view of the checkout is writable,");
-    assert!(point.contains("but for `.watchbill/` other than `.watchbill/issues/`"), "{}", point);
+    assert!(
+        point.contains("but for `.watchbill/` other than `.watchbill/issues/`"),
+        "{}",
+        point
+    );
     assert!(point.contains("only your issue's file comes back"), "{}", point);
 }
 
 #[test]
 fn test_WB_ROLE_108_the_program_puts_the_commit_on_the_branch_and_makes_it_where_it_is_not_there() {
-    let point = planner_point("## What you produce", "- Commit the file alone, on the branch {branch},");
-    assert!(point.contains("the program puts your commit on {branch}, and makes that branch where it is not there"), "{}", point);
+    let point = planner_point(
+        "## What you produce",
+        "- Commit the file alone, on the branch {branch},",
+    );
+    assert!(
+        point.contains("the program puts your commit on {branch}, and makes that branch where it is not there"),
+        "{}",
+        point
+    );
 }
 
 #[test]
 fn test_WB_ROLE_109_from_is_the_sha256_of_the_issue_s_text_the_program_brought_in() {
     let body = part("planner", "## What you produce");
     let form = body.split_once("```yaml\n").expect("the form").1;
-    let from = form.split('\n').find(|line| line.starts_with("from:")).unwrap_or_else(|| panic!("{}", form));
+    let from = form
+        .split('\n')
+        .find(|line| line.starts_with("from:"))
+        .unwrap_or_else(|| panic!("{}", form));
     assert!(from.contains("the SHA-256 of .watchbill/issue/{issue}.md"), "{}", from);
 }
 
@@ -1463,11 +2074,31 @@ fn test_WB_ROLE_111_the_four_prompts_say_the_session_has_no_login_needs_none_and
 fn test_WB_ROLE_112_the_four_read_the_issue_and_their_questions_as_the_program_brought_them_in() {
     for role in ASKERS {
         let body = part(role, "## What you read");
-        assert!(body.contains("- The issue {issue}, as a person wrote it, in `{brought}/issue.text`,"), "{}: {}", role, body);
+        assert!(
+            body.contains("- The issue {issue}, as a person wrote it, in `{brought}/issue.text`,"),
+            "{}: {}",
+            role,
+            body
+        );
         assert!(body.contains("in `{brought}/questions`"), "{}: {}", role, body);
-        assert!(body.contains("It brought them in, read-only, outside the checkout."), "{}: {}", role, body);
-        assert!(body.contains("the questions and the answers from the commits of the job's ref"), "{}: {}", role, body);
-        assert!(body.contains("Before your session the program read the issue from the tracker"), "{}: {}", role, body);
+        assert!(
+            body.contains("It brought them in, read-only, outside the checkout."),
+            "{}: {}",
+            role,
+            body
+        );
+        assert!(
+            body.contains("the questions and the answers from the commits of the job's ref"),
+            "{}: {}",
+            role,
+            body
+        );
+        assert!(
+            body.contains("Before your session the program read the issue from the tracker"),
+            "{}: {}",
+            role,
+            body
+        );
     }
 }
 
@@ -1475,7 +2106,11 @@ fn test_WB_ROLE_112_the_four_read_the_issue_and_their_questions_as_the_program_b
 fn test_WB_ROLE_113_the_review_and_the_fix_read_the_change_as_the_program_brought_it_in() {
     for role in ["review", "fix"] {
         let body = part(role, "## What you read");
-        for file in ["`{brought}/change.text`", "`{brought}/change.comments`", "`{brought}/change.diff`"] {
+        for file in [
+            "`{brought}/change.text`",
+            "`{brought}/change.comments`",
+            "`{brought}/change.diff`",
+        ] {
             assert!(body.contains(file), "{}: {}: {}", role, file, body);
         }
     }
@@ -1486,22 +2121,45 @@ fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_progr
     for role in ASKERS {
         let point = asking_point(role);
         assert!(point.contains("You post nothing: you write each question in full to the file {questions}, its first line `q<n>: <what is unclear>`, then the rest of it."), "{}: {}", role, point);
-        assert!(point.contains("The program records the questions after your session"), "{}: {}", role, point);
-        assert!(point.contains("The program records no question twice: a question that stands already is not recorded again."), "{}: {}", role, point);
+        assert!(
+            point.contains("The program records the questions after your session"),
+            "{}: {}",
+            role,
+            point
+        );
+        assert!(
+            point.contains(
+                "The program records no question twice: a question that stands already is not recorded again."
+            ),
+            "{}: {}",
+            role,
+            point
+        );
         assert!(prompt(role).contains("- The program makes that comment from your file: the first line of each question is its line, and the rest of it goes under `<details>`, as you wrote it."), "{}", role);
     }
 }
 
 #[test]
 fn test_WB_ROLE_115_the_review_writes_its_findings_and_the_fix_its_answers_to_a_file_the_program_posts_on_the_change() {
-    for (role, first) in [("review", "`[review] {issue} round {round}`"), ("fix", "`[fix] {issue} round {round}`")] {
+    for (role, first) in [
+        ("review", "`[review] {issue} round {round}`"),
+        ("fix", "`[fix] {issue} round {round}`"),
+    ] {
         let body = part(role, "## What you produce");
         assert!(body.contains("to the file {change_comment}"), "{}: {}", role, body);
         assert!(body.contains("After your session the program posts that file on the change, as one comment whose first line it writes:"), "{}: {}", role, body);
         assert!(body.contains(first), "{}: {}", role, body);
         let end = part(role, "## How you end");
-        let stop = end.split('\n').find(|line| line.starts_with("Stop when")).unwrap_or_else(|| panic!("{}: {}", role, end));
-        assert!(stop.contains("{change_comment}") && !stop.contains("posted"), "{}: {}", role, stop);
+        let stop = end
+            .split('\n')
+            .find(|line| line.starts_with("Stop when"))
+            .unwrap_or_else(|| panic!("{}: {}", role, end));
+        assert!(
+            stop.contains("{change_comment}") && !stop.contains("posted"),
+            "{}: {}",
+            role,
+            stop
+        );
     }
 }
 
@@ -1523,8 +2181,18 @@ fn test_WB_ROLE_117_the_four_give_their_model_and_effort_as_their_session_says_o
     for role in ASKERS {
         let text = after_fields(role);
         assert!(text.contains("That stamp is not in your view"), "{}: {}", role, text);
-        assert!(text.contains("give `model` and `effort` in your last message as your session says of itself"), "{}: {}", role, text);
-        assert!(!text.contains("Read the stamp of your own session on the issue"), "{}: {}", role, text);
+        assert!(
+            text.contains("give `model` and `effort` in your last message as your session says of itself"),
+            "{}: {}",
+            role,
+            text
+        );
+        assert!(
+            !text.contains("Read the stamp of your own session on the issue"),
+            "{}: {}",
+            role,
+            text
+        );
     }
 }
 
@@ -1532,10 +2200,20 @@ fn test_WB_ROLE_117_the_four_give_their_model_and_effort_as_their_session_says_o
 fn test_WB_ROLE_118_the_list_names_the_folder_brought_in_and_the_files_the_session_writes() {
     let names = listed();
     for name in ["{brought}", "{questions}", "{change_comment}", "{needs_person}"] {
-        assert!(names.contains(&name.to_string()), "{} is not on the list: {:?}", name, names);
+        assert!(
+            names.contains(&name.to_string()),
+            "{} is not on the list: {:?}",
+            name,
+            names
+        );
     }
     let text = String::from_utf8(raw("placeholders.md")).unwrap();
-    for path in ["`/run/watchbill/in`", "`/run/watchbill/questions`", "`/run/watchbill/change_comment`", "`/run/watchbill/needs_person`"] {
+    for path in [
+        "`/run/watchbill/in`",
+        "`/run/watchbill/questions`",
+        "`/run/watchbill/change_comment`",
+        "`/run/watchbill/needs_person`",
+    ] {
         assert!(text.contains(path), "{}: {}", path, text);
     }
 }

@@ -204,10 +204,20 @@ impl Bench {
         let written = fs::read_to_string(&said)
             .unwrap_or_else(|_| format!("--\nthe child said nothing: {}{}", text(&run.stdout), text(&run.stderr)));
         let (out, err) = written.split_once("--\n").unwrap_or(("", &written));
+        // Where the child did not end with 0, what the test binary itself printed is said too: a panic is there.
+        let mut err = err.to_string();
+        if !run.status.success() {
+            err.push_str(&format!(
+                "\n(the child ended with {:?}: {}{})",
+                run.status.code(),
+                text(&run.stdout),
+                text(&run.stderr)
+            ));
+        }
         Said {
             code: run.status.code().unwrap_or(-1),
             out: out.to_string(),
-            err: err.to_string(),
+            err,
         }
     }
 
@@ -1062,9 +1072,19 @@ fn test_WB_BUILD_174_start_planner_gives_the_planner_every_job_and_its_push_take
     let said = bench.start(&["planner", "fixes"]);
 
     ok(&said);
-    let brought = fs::read_to_string(bench.log.path.join("brought")).unwrap_or_default();
-    assert!(brought.contains(ONE), "{}", brought);
-    assert!(brought.contains("The text of issue 14."), "{}", brought);
+    // What the planner was brought is in its view, which only a sandbox that bubblewrap makes puts where its session
+    // runs; under the stand-in for it, the stamp's lines `job:` below say what it read.
+    match watchbill::view::works(Path::new(watchbill::view::BWRAP)) {
+        Ok(()) => {
+            let brought = fs::read_to_string(bench.log.path.join("brought")).unwrap_or_default();
+            assert!(brought.contains(ONE), "{}", brought);
+            assert!(brought.contains("The text of issue 14."), "{}", brought);
+        }
+        Err(why) => eprintln!(
+            "what the planner was brought is not read: bubblewrap cannot make a sandbox here: {}",
+            why
+        ),
+    }
     let stamp = bench.tip("fixes");
     assert_eq!(bench.git(&["rev-parse", &format!("{}^", stamp)]).trim(), plan);
     let message = bench.message(&stamp);

@@ -180,7 +180,7 @@ const USAGE: &str = "usage:
             of its text is refused. The job is named as wb add -e names it. A
             job in a plan is taken out of the plan too, by a signed commit on
             the plan's ref in the same transaction, until the plan's work
-            starts, and the last job of a plan is not taken out. It says what it
+            starts, and the last job of a plan stays in it. It says what it
             will write first. A job taken out is not listed by wb status. Ends
             with 0 when it is done, 1 when it is refused (no such job, a prefix
             that several jobs have, a job taken out already, a job of a plan
@@ -210,7 +210,7 @@ const USAGE: &str = "usage:
             by a signed commit on the plan's ref, until the plan's work starts:
             its branch holds a commit the default branch does not, or this
             machine keeps a view of it with work not taken back; the last job of
-            a plan is not taken out. wb plan list prints each plan once, by its
+            a plan stays in it. wb plan list prints each plan once, by its
             name, one to a line, and nothing else; a plan removed is not listed,
             and a ref under refs/watchbill/plans/ that is not a plan is passed
             over and said on standard error. A plan whose tip says removed, on a

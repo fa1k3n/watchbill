@@ -280,6 +280,19 @@ The exit status:
 - **1**: a check is a fault, and each is on standard output.
 - **2**: `wb doctor` was used wrongly (a word it does not know, or `-q` given twice), the folder is not in a git repository, or Watchbill is not set up.
 
+## Working on a remote machine
+
+Many teams work on a machine other than their own: a development server over SSH, often through VS Code's Remote-SSH, a dev container, or WSL. `wb` runs where the repository is, so it is installed and run there, as at any terminal of that machine. VS Code's terminal on a remote machine is a terminal of that machine.
+
+- **What the machine needs.** The RPM of `wb`, `git`, and user namespaces for bubblewrap. `wb doctor` says whether each is there. A plain Enterprise Linux 9 or Fedora machine over SSH has them.
+- **A dev container** often does not allow user namespaces, and then no view can be made and no session starts: `wb doctor` gives a fault. A container that allows them is needed: rootless Podman does, and Docker does with a profile that allows them.
+- **Signing.** The key that signs your commits is often on your own machine. Over SSH, git on the remote machine can sign through a forwarded agent (`ForwardAgent yes` for that host in `~/.ssh/config`). Anyone with root on that machine can use a forwarded agent while you are connected. On a machine you share, a key of its own there, named in `.watchbill/signers` with the roles it needs, is the safer choice.
+- **A session never reaches your agent**, forwarded or not. In a view, `/tmp`, `/run` and your home are new and empty, so the agent's socket is not there; the network is cut but for `reach`; and a runner's bind of a folder that holds the agent's socket or a login is refused. A session cannot sign as you.
+- **A session outlives a dropped connection only in `tmux`.** `wb start` runs a session in the foreground. Where the SSH connection drops, the terminal goes and the session with it. Start `tmux` on the remote machine first, and the session goes on; `tmux attach` finds it again. Sessions out of sight by default are #140.
+- **A machine in a cloud is not on the premises.** A model on it is not local in the sense of classed code, whatever a file on that machine says. `wb` cannot tell where a machine stands; the organisation's file says it, and the organisation answers for it.
+
+What `wb` checks of a remote machine beyond `wb doctor` today, and the test that no view reaches an agent, are #421.
+
 ## Upgrading it
 
 `wb upgrade` pins a repository to the installed revision, in one command (#174). Run it anywhere inside the repository, after the new package is installed. It asks nothing of the network and commits nothing.

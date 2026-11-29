@@ -3,17 +3,20 @@
 wb\-doctor \- say what on this machine Watchbill needs
 .SH SYNOPSIS
 .nf
-\fBwb\fR doctor [\-q | \-\-quiet]
+\fBwb\fR doctor [\-\-color[=<when>]] [\-q | \-\-quiet]
 .fi
 .SH DESCRIPTION
 .PP
-Say what on this machine Watchbill needs, one line to a check, each ok, warning or fault: bubblewrap and user namespaces, git, the tools the patterns of watchbill.yml call, the organisation's file and its default runner, each bind of that runner, each hook of the runner's settings whose program the sandbox does not hold, each endpoint of the runner's reach, the command needs run once, and the ports that listen on this machine. A session in a view has a network of its own and reaches only the endpoints of reach, through the proxy of wb: an endpoint on this machine, and a port whose number reach names, are warnings, as wb cannot tell whether it has a login. A plain endpoint, http://<host>:<port> on this machine, is a warning that what passes to it is not encrypted. A runner with no reach is a warning: a session on it reaches no network. It reads only and asks nothing of the network. Ends with 0 when no check is a fault, 1 when one is. \-q (\-\-quiet) leaves out the ok lines, and not a warning or a fault.
+Say what on this machine Watchbill needs, one line to a check, each ok, warning or fault: bubblewrap and user namespaces, git, the tools the patterns of watchbill.yml call, the organisation's file and its default runner, each bind of that runner, each hook of the runner's settings whose program the sandbox does not hold, each endpoint of the runner's reach, the command needs run once, and the ports that listen on this machine. A session in a view has a network of its own and reaches only the endpoints of reach, through the proxy of wb: an endpoint on this machine, and a port whose number reach names, are warnings, as wb cannot tell whether it has a login. A plain endpoint, http://<host>:<port> on this machine, is a warning that what passes to it is not encrypted. A runner with no reach is a warning: a session on it reaches no network. It reads only and asks nothing of the network. Ends with 0 when no check is a fault, 1 when one is. \-q (\-\-quiet) leaves out the ok lines, and not a warning or a fault. \-\-color[=<when>], as of wb status (always, never or auto, the default: only on a terminal, with NO_COLOR not set and TERM not dumb), colours the word ok green, warning yellow and fault red, and the closing line red; the rest of each line is as before.
 .PP
 Each line is ok: <check>: <what holds>, warning: <check>: <what to know> or fault: <check>: <what is wrong and what to do>, on standard output. The ports are read from /proc/net/tcp and /proc/net/tcp6 through a cap of 1 MiB, each as address:port, and each is named. No name of reach is resolved. No more than 20 are named, and the rest are counted. Where the organisation's file has no default runner, the program, the binds, the hooks and the reach of a runner are not looked at. The command needs of watchbill.yml is the one command it runs, once, for watchbill.yml; where it ends with anything but 0 that is a warning, as it is for the language of the team and may refuse this file. The file is read as HEAD has it.
 .SH OPTIONS
 .TP
 .B \-q, \-\-quiet
 Leave out the ok lines; never a warning or a fault.
+.TP
+.B \-\-color
+Colour the first word of each line and the closing line: \-\-color=always, \-\-color=never or \-\-color=auto (the default: only on a terminal, with NO_COLOR not set or empty and TERM not dumb); alone it is always. Given once.
 .SH EXIT STATUS
 .TP
 .B 0

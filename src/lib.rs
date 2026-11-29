@@ -53,7 +53,7 @@ pub const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]
   wb check [-v | --verbose] [-q | --quiet]
-  wb doctor [-q | --quiet]
+  wb doctor [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb plan add [<name>] (-F <file> | -m <text>... | --from <adapter> <number>)
             [--source <address>] [--level <level>] [--hash-only] [-q | --quiet]
@@ -129,7 +129,11 @@ pub const USAGE: &str = "usage:
             it has a login. A runner with no reach is a warning: a session on
             it reaches no network. It reads only and asks nothing of the
             network. Ends with 0 when no check is a fault, 1 when one
-            is. -q (--quiet) leaves out the ok lines, and not a warning or a fault
+            is. -q (--quiet) leaves out the ok lines, and not a warning or a
+            fault. --color[=<when>], as of wb status (always, never or auto,
+            the default: only on a terminal, with NO_COLOR not set and TERM not
+            dumb), colours the word ok green, warning yellow and fault red, and
+            the closing line red; the rest of each line is as before
   upgrade   pin the repository to the installed revision: copy its files over
             .watchbill/revision/, removing those it does not have, and its
             manifest to .watchbill/revision.sha256, set the lines watchbill:
@@ -1088,13 +1092,27 @@ fn run_doctor(
     err: &mut dyn Write,
 ) -> i32 {
     let mut quiet: Option<&'static str> = None;
+    // `--color[=<when>]` as `wb status` takes it (#354), given once.
+    let mut color: Option<String> = None;
     loop {
         let refused = match next(parser) {
             Ok(None) => break,
             Ok(Some(found)) => match quiet_of(&found, &mut quiet) {
                 Quiet::Taken => continue,
                 Quiet::Twice(why) => return used(err, "wb doctor", &why),
-                Quiet::Not => named(found, parser),
+                Quiet::Not => match found {
+                    Word::Long(option) if option == "color" && color.is_some() => {
+                        return used(err, "wb doctor", "'--color' is given once")
+                    }
+                    Word::Long(option) if option == "color" => match color_value(parser) {
+                        Ok(when) => {
+                            color = Some(when);
+                            continue;
+                        }
+                        Err(why) => return used(err, "wb doctor", &why),
+                    },
+                    found => named(found, parser),
+                },
             },
             Err(refused) => refused,
         };
@@ -1102,7 +1120,7 @@ fn run_doctor(
     }
     match root_for("wb doctor", folder, err) {
         Err(code) => code,
-        Ok(root) => doctor::doctor(&root, host, out, err),
+        Ok(root) => doctor::doctor(&root, host, color_is_wanted(color.as_deref()), out, err),
     }
 }
 
@@ -3952,6 +3970,50 @@ fn given_once(given: &mut Option<&'static str>, form: &'static str) -> Result<()
     }
 }
 
+/// The value of `--color[=<when>]`, as git's (#284, #354): alone it is `always`; `always`, `never` and `auto` are known.
+/// `wb status` and `wb doctor` take the flag alike, through this.
+fn color_value(parser: &mut Parser) -> Result<String, String> {
+    let when = parser
+        .optional_value()
+        .map(|value| word(value.as_bytes()))
+        .unwrap_or_else(|| "always".to_string());
+    if ["always", "never", "auto"].contains(&when.as_str()) {
+        Ok(when)
+    } else {
+        Err(format!(
+            "'--color={}' is not known: the value is always, never or auto",
+            when.escape_debug()
+        ))
+    }
+}
+
+/// Whether the colour is on for `--color=<when>` (#284, #354). `always` and `never` are what they say. `auto` is on
+/// only where standard output is a terminal, `NO_COLOR` is not set or is empty, and `TERM` is not `dumb`. It is a
+/// function of what it is given, so that a test gives its own.
+pub fn colour_is_on(
+    when: &str,
+    terminal: bool,
+    no_color: Option<&std::ffi::OsStr>,
+    term: Option<&std::ffi::OsStr>,
+) -> bool {
+    match when {
+        "always" => true,
+        "never" => false,
+        _ => terminal && no_color.is_none_or(|set| set.is_empty()) && term.is_none_or(|term| term != "dumb"),
+    }
+}
+
+/// `colour_is_on` for this process: standard output, `NO_COLOR` and `TERM` as they are. No `--color` is `auto`.
+fn color_is_wanted(when: Option<&str>) -> bool {
+    use std::io::IsTerminal;
+    colour_is_on(
+        when.unwrap_or("auto"),
+        std::io::stdout().is_terminal(),
+        std::env::var_os("NO_COLOR").as_deref(),
+        std::env::var_os("TERM").as_deref(),
+    )
+}
+
 /// `wb status [<plan>] [--stage <word>] [-s | --porcelain] [--color[=<when>]]` (#139, #284): where each job stands, as
 /// `git status` says it, and `wb status --session <hash>` (#239): what one session was given, how it ended and what came
 /// back. It only reads.
@@ -4001,23 +4063,10 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
             Word::Long(option) if option == "color" && color.is_some() => {
                 return used(err, "'--color' is given once".to_string())
             }
-            Word::Long(option) if option == "color" => {
-                // As git's `--color[=<when>]`: alone it is `always`.
-                let when = parser
-                    .optional_value()
-                    .map(|value| word(value.as_bytes()))
-                    .unwrap_or_else(|| "always".to_string());
-                if !["always", "never", "auto"].contains(&when.as_str()) {
-                    return used(
-                        err,
-                        format!(
-                            "'--color={}' is not known: the value is always, never or auto",
-                            when.escape_debug()
-                        ),
-                    );
-                }
-                color = Some(when);
-            }
+            Word::Long(option) if option == "color" => match color_value(parser) {
+                Ok(when) => color = Some(when),
+                Err(why) => return used(err, why),
+            },
             Word::Long(option) if option == "session" && session.is_some() => {
                 return used(err, "'--session' is given once".to_string())
             }
@@ -4067,14 +4116,7 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     // Whether the lines are coloured (#284): as git, only on a terminal for `auto`, which is the default; never in the porcelain form.
     let form = last.unwrap_or(status::Form::Long);
-    let colored = match color.as_deref() {
-        Some("always") => true,
-        Some("never") => false,
-        _ => {
-            use std::io::IsTerminal;
-            std::io::stdout().is_terminal() && std::env::var_os("TERM").is_none_or(|term| term != "dumb")
-        }
-    };
+    let colored = color_is_wanted(color.as_deref());
     let look = status::Look {
         form,
         color: colored && form != status::Form::Porcelain,

@@ -506,6 +506,47 @@ fn test_WB_JOB_54_a_name_taken_or_not_a_plain_name_ends_with_1_and_writes_nothin
     assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(OTHER)]));
 }
 
+#[test]
+fn test_WB_JOB_54_a_hash_that_meets_a_ref_there_as_a_folder_ends_with_1_before_it_says_what_it_writes() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    let other = bench.hash_of(OTHER);
+    // A ref that is a folder of the hash of OTHER, put there by hand: git cannot hold both.
+    let commit = bench.commit_of("brakes");
+    bench.git(&["update-ref", &format!("{}{}/x", JOBS, other), &commit]);
+    let before = bench.all_refs();
+    bench.editor(&format!("printf '{}' > \"$1\"\n", OTHER.replace('\n', "\\n")));
+
+    let added = bench.add(&["-m", OTHER.trim_end()], "");
+    let edited = bench.wb(&["add", "-e", "brakes"]);
+
+    for (said, command) in [(&added, "wb add"), (&edited, "wb add -e")] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(said.err.contains(&format!("{}: limit: ", command)), "{}", said.err);
+        assert!(said.err.contains("as a folder"), "{}", said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert_eq!(bench.all_refs(), before);
+    assert!(!bench.git_ok(&["cat-file", "-e", &other]), "the blob was written");
+}
+
+#[test]
+fn test_WB_JOB_54_a_name_is_said_in_a_refusal_with_its_control_and_bidi_characters_escaped() {
+    let bench = bench();
+    let name = "a\u{202e}b";
+    bench.added(TEXT, &["--name", name]);
+
+    for said in [
+        bench.add(&["-m", OTHER.trim_end(), "--name", name], ""),
+        bench.add(&["-m", TEXT.trim_end(), "--name", "c\u{202e}d"], ""),
+        bench.add(&["-m", OTHER.trim_end(), "--name", "a\u{202e}b/c"], ""),
+    ] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(!said.err.contains('\u{202e}'), "{:?}", said.err);
+        assert!(said.err.contains("\\u{202e}"), "{:?}", said.err);
+    }
+}
+
 // ---- WB-JOB-55: a job is found by its hash or a prefix of 7 or more, and shown by its first 12 ----
 
 #[test]
@@ -580,6 +621,27 @@ fn test_WB_JOB_57_a_name_of_7_or_more_hex_digits_and_nothing_else_ends_with_1() 
     // Six are fewer than a prefix that names a job.
     ok(&bench.add(&["-m", TEXT.trim_end(), "--name", "abcdef"], ""));
     assert!(bench.refs().contains(&format!("{}abcdef\n", JOBS)), "{}", bench.refs());
+}
+
+#[test]
+fn test_WB_JOB_57_a_part_of_a_name_of_7_or_more_hex_digits_and_nothing_else_ends_with_1_and_writes_nothing() {
+    let bench = bench();
+    let other = bench.hash_of(OTHER);
+
+    for name in [
+        format!("{}/x", other),
+        "brakes/abcdef1".to_string(),
+        "a/1234567/b".to_string(),
+    ] {
+        let said = bench.add(&["-m", TEXT.trim_end(), "--name", &name], "");
+        refused(&bench, &said, "wb add", "");
+        assert!(said.err.contains("hex digits"), "{}: {}", name, said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]));
+    // The text whose hash the first would have held is taken in, as its own job.
+    ok(&bench.add(&["-m", OTHER.trim_end()], ""));
+    assert_eq!(bench.refs(), format!("{}{}\n", JOBS, other));
 }
 
 // ---- WB-JOB-58 and 59: a number alone, and wb plan add ----
@@ -670,6 +732,13 @@ fn test_WB_JOB_61_edit_of_a_named_job_moves_the_name_to_the_new_text_and_takes_t
     let said = bench.wb(&["add", "-e", "brakes"]);
 
     ok(&said);
+    // It says first the file it makes to edit the text in, and that it removes it after.
+    let first = said.out.lines().next().unwrap_or_default();
+    assert!(
+        first.contains(".git/WB_JOB_EDIT") && first.contains("removes it after"),
+        "{}",
+        said.out
+    );
     let edited = format!("{}{}", TEXT, MORE);
     let new = bench.hash_of(&edited);
     let new_commit = bench.commit_of("brakes");
@@ -825,6 +894,33 @@ fn test_WB_JOB_62_rm_and_edit_of_a_job_whose_ref_is_not_as_wb_writes_it_end_with
     assert_eq!(again.code, 1, "{}{}", again.out, again.err);
     assert!(again.err.contains("is not as wb writes it"), "{}", again.err);
     assert_eq!(bench.all_refs(), before);
+}
+
+#[test]
+fn test_WB_JOB_62_a_symbolic_ref_among_the_jobs_is_not_as_wb_writes_it_listed_under_not_read_and_refused() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    let hash = bench.hash_of(TEXT);
+    bench.git(&["symbolic-ref", &format!("{}sym", JOBS), &format!("{}{}", JOBS, hash)]);
+    bench.editor("echo more >> \"$1\"\n");
+    let before = bench.all_refs();
+
+    for said in [
+        bench.wb(&["rm", "sym"]),
+        bench.wb(&["rm", &hash]),
+        bench.wb(&["add", "-e", "sym"]),
+        bench.wb(&["add", "-e", &hash[..7]]),
+    ] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(said.err.contains("symbolic ref"), "{}", said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert_eq!(bench.all_refs(), before);
+    let status = bench.wb(&["status"]);
+    assert_eq!(status.code, 1, "{}{}", status.out, status.err);
+    assert!(status.out.contains("Not read:\n"), "{}", status.out);
+    assert!(status.out.contains("  sym  "), "{}", status.out);
+    assert!(!status.out.contains("Jobs not planned"), "{}", status.out);
 }
 
 // ---- WB-JOB-63: wb status lists the jobs in no plan ----

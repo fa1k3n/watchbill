@@ -138,8 +138,8 @@ fn on_path(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
         })
 }
 
-/// `wb doctor`, in the repository at `root`, on the machine `host` says, coloured where `color` (#354). Gives the status.
-pub fn doctor(root: &str, host: &Host, color: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// `wb doctor`, in the repository at `root`, on the machine `host` says, coloured where `color` says, for standard output and for standard error each on its own (#354). Gives the status.
+pub fn doctor(root: &str, host: &Host, color: (bool, bool), out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (_guard, differs) = match starter::read_only(root) {
         Ok(read) => read,
         Err(not) => {
@@ -156,7 +156,7 @@ pub fn doctor(root: &str, host: &Host, color: bool, out: &mut dyn Write, err: &m
     let mut report = Report {
         lines: Vec::new(),
         faults: 0,
-        color,
+        color: color.0,
     };
     sandbox(&mut report, host);
     git(&mut report, host);
@@ -177,7 +177,7 @@ pub fn doctor(root: &str, host: &Host, color: bool, out: &mut dyn Write, err: &m
             report.faults,
             if report.faults == 1 { "check is" } else { "checks are" }
         );
-        let _ = if color {
+        let _ = if color.1 {
             writeln!(err, "\x1b[31m{}\x1b[m", closing)
         } else {
             writeln!(err, "{}", closing)

@@ -1429,7 +1429,11 @@ sys.stdout.buffer.write(out)
         .arg(folder)
         .arg(shell)
         .env_clear()
-        .envs(env().into_iter().filter(|(name, _)| name != "NO_COLOR" && name != "TERM"))
+        .envs(
+            env()
+                .into_iter()
+                .filter(|(name, _)| name != "NO_COLOR" && name != "TERM"),
+        )
         .env("TERM", "xterm")
         .envs(vars.iter().copied())
         .output()
@@ -1462,13 +1466,26 @@ fn test_WB_CMD_87_the_program_reads_no_color_on_a_terminal_and_empty_is_not_set(
 #[test]
 fn test_WB_CMD_87_the_program_reads_no_color_for_wb_status_too() {
     let bench = bench();
-    let run = wb(&bench.repo.path, &["plan", "add", "job", "-m", "a job"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // A plan in the flow: its branch holds a commit that the default branch does not.
+    let back = text(
+        &std::process::Command::new("git")
+            .arg("-C")
+            .arg(&bench.repo.path)
+            .args(["rev-parse", "--abbrev-ref", "HEAD"])
+            .output()
+            .unwrap()
+            .stdout,
+    );
+    git(&bench.repo.path, &["checkout", "-q", "-b", "plan-175-work"]);
+    fs::write(bench.repo.path.join("work.txt"), "work\n").unwrap();
+    git(&bench.repo.path, &["add", "work.txt"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "Work"]);
+    git(&bench.repo.path, &["checkout", "-q", back.trim()]);
     let status = format!("{} status", wb_path());
     let coloured = on_a_terminal(&bench.repo.path, &status, &[]);
     assert!(coloured.contains("\x1b["), "{:?}", coloured);
     let plain = on_a_terminal(&bench.repo.path, &status, &[("NO_COLOR", "1")]);
-    assert!(plain.contains("job") && !plain.contains('\x1b'), "{:?}", plain);
+    assert!(plain.contains("175") && !plain.contains('\x1b'), "{:?}", plain);
 }
 
 #[test]
@@ -1481,7 +1498,11 @@ fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal(
     let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
     assert!(seen.contains("\x1b[31mfault\x1b[m: "), "{:?}", seen);
     let closing = read(&err);
-    assert!(closing.contains("wb doctor: ") && !closing.contains('\x1b'), "{:?}", closing);
+    assert!(
+        closing.contains("wb doctor: ") && !closing.contains('\x1b'),
+        "{:?}",
+        closing
+    );
     // Standard output to a file: the lines there are plain, and the closing line on the terminal is red.
     let shell = format!("{} doctor >'{}'", wb_path(), out.display());
     let seen = on_a_terminal(&bench.repo.path, &shell, &[]);

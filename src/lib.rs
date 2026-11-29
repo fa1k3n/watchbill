@@ -130,9 +130,9 @@ pub const USAGE: &str = "usage:
             it reaches no network. It reads only and asks nothing of the
             network. Ends with 0 when no check is a fault, 1 when one
             is. -q (--quiet) leaves out the ok lines, and not a warning or a
-            fault. --color[=<when>], as of wb status (always, never or auto,
-            the default: only on a terminal, with NO_COLOR not set and TERM not
-            dumb), colours the word ok green, warning yellow and fault red, and
+            fault. --color[=<when>], as wb status takes it (always, never or
+            auto, the default: only on a terminal, with NO_COLOR not set or
+            empty and TERM not dumb), colours the word ok green, warning yellow and fault red, and
             the closing line red; the rest of each line is as before
   upgrade   pin the repository to the installed revision: copy its files over
             .watchbill/revision/, removing those it does not have, and its
@@ -1120,7 +1120,16 @@ fn run_doctor(
     }
     match root_for("wb doctor", folder, err) {
         Err(code) => code,
-        Ok(root) => doctor::doctor(&root, host, color_is_wanted(color.as_deref()), out, err),
+        Ok(root) => doctor::doctor(
+            &root,
+            host,
+            (
+                color_is_wanted(color.as_deref(), false),
+                color_is_wanted(color.as_deref(), true),
+            ),
+            out,
+            err,
+        ),
     }
 }
 
@@ -3990,7 +3999,7 @@ fn color_value(parser: &mut Parser) -> Result<String, String> {
 /// Whether the colour is on for `--color=<when>` (#284, #354). `always` and `never` are what they say. `auto` is on
 /// only where standard output is a terminal, `NO_COLOR` is not set or is empty, and `TERM` is not `dumb`. It is a
 /// function of what it is given, so that a test gives its own.
-pub fn colour_is_on(
+pub fn color_is_on(
     when: &str,
     terminal: bool,
     no_color: Option<&std::ffi::OsStr>,
@@ -4003,12 +4012,17 @@ pub fn colour_is_on(
     }
 }
 
-/// `colour_is_on` for this process: standard output, `NO_COLOR` and `TERM` as they are. No `--color` is `auto`.
-fn color_is_wanted(when: Option<&str>) -> bool {
+/// `color_is_on` for this process: `NO_COLOR` and `TERM` as they are, and whether standard output (or, where `err`,
+/// standard error) is a terminal, as git decides for each stream on its own. No `--color` is `auto`.
+fn color_is_wanted(when: Option<&str>, err: bool) -> bool {
     use std::io::IsTerminal;
-    colour_is_on(
+    color_is_on(
         when.unwrap_or("auto"),
-        std::io::stdout().is_terminal(),
+        if err {
+            std::io::stderr().is_terminal()
+        } else {
+            std::io::stdout().is_terminal()
+        },
         std::env::var_os("NO_COLOR").as_deref(),
         std::env::var_os("TERM").as_deref(),
     )
@@ -4116,7 +4130,7 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     // Whether the lines are coloured (#284): as git, only on a terminal for `auto`, which is the default; never in the porcelain form.
     let form = last.unwrap_or(status::Form::Long);
-    let colored = color_is_wanted(color.as_deref());
+    let colored = color_is_wanted(color.as_deref(), false);
     let look = status::Look {
         form,
         color: colored && form != status::Form::Porcelain,

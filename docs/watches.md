@@ -5,7 +5,8 @@ The work of Watchbill is released in two places, each with its own milestones: `
 **Only a major release is named.** It is a promise: what it writes and reads stays so for every release of that major. Releases before 1.0, and minor and patch releases after it, go by their versions: `wb` 0.13.0 with the extension 0.1.0. The owner decided this on 2026-11-29 (#450), in place of a name for each minor release (#434).
 
 - **1.0 is eight bells**: on a ship, the eighth bell ends the watch.
-- **Each later major is named by the owner when it is planned**, a name of its own. 2.0 has none yet.
+- **2.0 is dead reckoning**: knowing where the ship is from what was recorded on the way, as another machine knows a job's history from its records (#414). The owner named it on 2026-11-29.
+- **Each later major is named by the owner when it is planned**, a name of its own.
 
 ## What every release holds before it is released
 

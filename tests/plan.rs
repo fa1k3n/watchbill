@@ -1,8 +1,10 @@
-//! `wb plan add` (#234, docs/revision.md point 15): a job is taken in. Its text is a blob in git under the hash of its
-//! content, and its name is a ref, `refs/watchbill/<name>`, that points at a commit whose tree holds `job.yml` and the
-//! text of each source. A plan may have several sources (#290, the owner's decision 1).
+//! `wb add` (#364, docs/revision.md point 15), which `wb plan add` was until 0.13.0 (#234, #290): a job is taken in. Its
+//! text is a blob in git under the hash of its content, and its name is its hash, a ref, `refs/watchbill/jobs/<hash>`,
+//! and `refs/watchbill/jobs/<name>` too where `--name` gives one, that points at a commit whose tree holds `job.yml` and
+//! the text. The rows of `wb plan add` are held by `wb add`, as #364 moved them; the plans of 0.12.0 are read as they
+//! are, and a test makes one as `wb plan add` of 0.12.0 wrote it (`common::plan_of_0_12`).
 //!
-//! The command is run in the test process, through `watchbill::plan`, with the organisation's file of the test. The
+//! The command is run in the test process, through `watchbill::add`, with the organisation's file of the test. The
 //! patterns of `watchbill.yml` are stand-ins that write what they were given in a folder of the test, and `origin` is an
 //! address that only `ssh.sh` serves, which writes `network`: nothing reaches the network. `wb init` and `wb upgrade`
 //! are run as the program.
@@ -50,13 +52,13 @@ impl Bench {
             .collect()
     }
 
-    /// `wb plan` with the words after `plan`, and `typed` on standard input.
-    fn plan(&self, args: &[&str], typed: &str) -> Ran {
+    /// `wb add` with the words after `add`, and `typed` on standard input.
+    fn add(&self, args: &[&str], typed: &str) -> Ran {
         let words: Vec<OsString> = args.iter().map(OsString::from).collect();
         let mut input = std::io::Cursor::new(typed.as_bytes().to_vec());
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = watchbill::plan(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
+        let code = watchbill::add(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
         Ran {
             code,
             out: text(&out),
@@ -125,12 +127,20 @@ impl Bench {
             .to_string()
     }
 
-    /// `job.yml` of the job a ref names.
+    /// `job.yml` of the job a ref under `refs/watchbill/jobs/` names.
     fn job_yml(&self, name: &str) -> String {
-        self.git(&["cat-file", "blob", &format!("refs/watchbill/{}:job.yml", name)])
+        self.git(&["cat-file", "blob", &format!("refs/watchbill/jobs/{}:job.yml", name)])
     }
 
+    /// The commit of the job a ref under `refs/watchbill/jobs/` names.
     fn commit_of(&self, name: &str) -> String {
+        self.git(&["rev-parse", &format!("refs/watchbill/jobs/{}", name)])
+            .trim()
+            .to_string()
+    }
+
+    /// The commit of the plan of 0.12.0 of a name.
+    fn plan_commit_of(&self, name: &str) -> String {
         self.git(&["rev-parse", &format!("refs/watchbill/{}", name)])
             .trim()
             .to_string()
@@ -219,7 +229,7 @@ fn bench_with(extra: &str) -> Bench {
     fs::write(config(&repo.path), yml).unwrap();
     git(&repo.path, &["add", "--", ".watchbill"]);
     git(&repo.path, &["commit", "-q", "-m", "Watchbill"]);
-    // Since #327 a commit of `wb plan add` is signed by a key that `.watchbill/signers` of the default branch holds
+    // Since #327 a commit of `wb add` is signed by a key that `.watchbill/signers` of the default branch holds
     // with `accept`: Ada's key of the test, and her line.
     signing(&repo.path);
     let org_folder = folder_named("org");
@@ -244,7 +254,7 @@ fn ok(ran: &Ran) {
 /// Refused with 1, as a limit, and nothing under `refs/watchbill/`.
 fn refused(bench: &Bench, ran: &Ran) {
     assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
-    assert!(ran.err.contains("wb plan add: limit: "), "{}", ran.err);
+    assert!(ran.err.contains("wb add: limit: "), "{}", ran.err);
     assert_eq!(bench.refs(), "", "a ref was written");
 }
 
@@ -254,7 +264,7 @@ fn refused(bench: &Bench, ran: &Ran) {
 fn test_WB_JOB_1_the_text_on_standard_input_is_stored_as_a_blob_under_its_hash() {
     let bench = bench();
 
-    let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
+    let ran = bench.add(&["-F", "-"], TEXT);
 
     ok(&ran);
     let hash = bench.hash_of(TEXT);
@@ -268,33 +278,41 @@ fn test_WB_JOB_1_the_text_on_standard_input_is_stored_as_a_blob_under_its_hash()
 fn test_WB_JOB_2_the_ref_points_at_a_commit_whose_tree_holds_job_yml_and_the_text() {
     let bench = bench();
 
-    ok(&bench.plan(&["add", "97", "-F", "-"], TEXT));
+    ok(&bench.add(&["--name", "97", "-F", "-"], TEXT));
 
     let hash = bench.hash_of(TEXT);
-    assert_eq!(bench.git(&["cat-file", "-t", "refs/watchbill/97"]).trim(), "commit");
     assert_eq!(
-        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]),
-        format!("job.yml\nsources/{}\n", hash)
+        bench.git(&["cat-file", "-t", "refs/watchbill/jobs/97"]).trim(),
+        "commit"
     );
+    assert_eq!(bench.commit_of("97"), bench.commit_of(&hash));
     assert_eq!(
-        bench
-            .git(&["rev-parse", &format!("refs/watchbill/97:sources/{}", hash)])
-            .trim(),
-        hash
+        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/jobs/97"]),
+        "job.yml\ntext\n"
     );
+    assert_eq!(bench.git(&["rev-parse", "refs/watchbill/jobs/97:text"]).trim(), hash);
     // The first commit on the ref names none before it.
-    assert_eq!(bench.git(&["rev-list", "--count", "refs/watchbill/97"]).trim(), "1");
+    assert_eq!(
+        bench.git(&["rev-list", "--count", "refs/watchbill/jobs/97"]).trim(),
+        "1"
+    );
 }
 
 #[test]
 fn test_WB_JOB_2_a_name_with_a_slash_is_stored_under_its_ref() {
     let bench = bench();
 
-    ok(&bench.plan(&["add", "github/54", "-F", "-"], TEXT));
+    ok(&bench.add(&["--name", "github/54", "-F", "-"], TEXT));
 
-    assert_eq!(bench.refs(), "refs/watchbill/github/54\n");
+    let hash = bench.hash_of(TEXT);
+    assert_eq!(
+        bench.refs(),
+        format!("refs/watchbill/jobs/{}\nrefs/watchbill/jobs/github/54\n", hash)
+    );
     assert!(
-        bench.job_yml("github/54").contains("name: github/54\n"),
+        bench
+            .job_yml("github/54")
+            .contains(&format!("hash: {}\n", watchbill::init::yaml_value(&hash))),
         "{}",
         bench.job_yml("github/54")
     );
@@ -306,9 +324,9 @@ fn test_WB_JOB_2_a_name_with_a_slash_is_stored_under_its_ref() {
 fn test_WB_JOB_3_job_yml_holds_the_name_and_for_the_source_its_hash_address_level_person_and_time() {
     let bench = bench();
 
-    ok(&bench.plan(
+    ok(&bench.add(
         &[
-            "add",
+            "--name",
             "97",
             "-F",
             "-",
@@ -320,7 +338,8 @@ fn test_WB_JOB_3_job_yml_holds_the_name_and_for_the_source_its_hash_address_leve
 
     let yml = bench.job_yml("97");
     let hash = bench.hash_of(TEXT);
-    assert!(yml.contains("name: 97\n") || yml.contains("name: '97'\n"), "{}", yml);
+    // The name is the ref; job.yml holds the job.
+    assert_eq!(bench.commit_of("97"), bench.commit_of(&hash));
     assert!(
         yml.contains(&format!("hash: {}\n", hash)) || yml.contains(&format!("hash: '{}'\n", hash)),
         "{}",
@@ -350,7 +369,7 @@ fn test_WB_JOB_3_job_yml_holds_the_name_and_for_the_source_its_hash_address_leve
 fn test_WB_JOB_3_with_no_source_given_the_source_is_none() {
     let bench = bench();
 
-    ok(&bench.plan(&["add", "97", "-m", "Brakes."], ""));
+    ok(&bench.add(&["--name", "97", "-m", "Brakes."], ""));
 
     assert!(
         bench.job_yml("97").contains("source: none\n"),
@@ -367,14 +386,19 @@ fn test_WB_JOB_4_a_file_and_a_message_give_the_same_hash_as_standard_input() {
     let file = bench.log.path.join("job.txt");
     fs::write(&file, TEXT).unwrap();
 
-    ok(&bench.plan(&["add", "by-pipe", "-F", "-"], TEXT));
-    ok(&bench.plan(&["add", "by-file", "-F", file.to_str().unwrap()], ""));
-    ok(&bench.plan(&["add", "by-message", "-m", TEXT.trim_end()], ""));
+    let by_pipe = bench.add(&["-F", "-"], TEXT);
+    let by_file = bench.add(&["-F", file.to_str().unwrap()], "");
+    let by_message = bench.add(&["-m", TEXT.trim_end()], "");
 
     let hash = bench.hash_of(TEXT);
-    for name in ["by-pipe", "by-file", "by-message"] {
-        assert!(bench.job_yml(name).contains(&hash), "{}: {}", name, bench.job_yml(name));
+    // One job of the one hash: the file and the message are the text taken in by the pipe.
+    ok(&by_pipe);
+    for ran in [&by_file, &by_message] {
+        ok(ran);
+        assert!(ran.out.contains(&format!("its hash is {}", hash)), "{}", ran.out);
+        assert!(ran.out.contains("already"), "{}", ran.out);
     }
+    assert_eq!(bench.refs(), format!("refs/watchbill/jobs/{}\n", hash));
 }
 
 #[test]
@@ -382,7 +406,7 @@ fn test_WB_JOB_4_a_file_is_read_from_the_folder_wb_runs_in() {
     let bench = bench();
     fs::write(bench.repo.path.join("job.txt"), TEXT).unwrap();
 
-    ok(&bench.plan(&["add", "97", "--file=job.txt"], ""));
+    ok(&bench.add(&["--file=job.txt"], ""));
 
     assert_eq!(bench.git(&["cat-file", "-p", &bench.hash_of(TEXT)]), TEXT);
 }
@@ -432,12 +456,12 @@ fn test_WB_JOB_4_a_fifo_a_device_or_a_folder_as_the_file_is_refused_with_1_and_n
         "/dev/null",
         folder.to_str().unwrap(),
     ] {
-        let run = wb_child(&bench.repo.path, &["plan", "add", "97", "-F", path], Stdio::null(), 20);
+        let run = wb_child(&bench.repo.path, &["add", "-F", path], Stdio::null(), 20);
 
         assert_eq!(code(&run), Some(1), "{}: {}", path, text(&run.stderr));
         let err = text(&run.stderr);
         assert!(
-            err.contains("wb plan add: limit: ") && err.contains("not a plain file") && err.contains("-F -"),
+            err.contains("wb add: limit: ") && err.contains("not a plain file") && err.contains("-F -"),
             "{}: {}",
             path,
             err
@@ -468,14 +492,14 @@ fn test_WB_JOB_4_a_text_that_is_empty_not_utf_8_or_over_1_mib_is_refused_with_1(
     ];
 
     for (words, input, said) in cases {
-        let mut args = vec!["plan", "add", "97"];
+        let mut args = vec!["add"];
         args.extend(&words);
         let run = wb_child(&bench.repo.path, &args, input, 20);
 
         assert_eq!(code(&run), Some(1), "{:?}: {}", words, text(&run.stderr));
         let err = text(&run.stderr);
         assert!(
-            err.contains("wb plan add: limit: ") && err.contains(said),
+            err.contains("wb add: limit: ") && err.contains(said),
             "{:?}: {}",
             words,
             err
@@ -493,16 +517,16 @@ fn test_WB_JOB_5_none_or_two_of_the_ways_of_giving_the_text_end_with_2_and_write
     fs::write(&file, TEXT).unwrap();
     let file = file.to_str().unwrap();
     let cases: [&[&str]; 6] = [
-        &["add", "97"],
-        &["add", "97", "-F", "-", "-m", "Brakes."],
-        &["add", "97", "-F", file, "--from", "github", "54"],
-        &["add", "-m", "Brakes.", "--from", "github", "54"],
-        &["add", "97", "-F", file, "-F", "-"],
-        &["add", "97", "--from", "github", "54", "--from", "github", "55"],
+        &["--name", "97"],
+        &["--name", "97", "-F", "-", "-m", "Brakes."],
+        &["--name", "97", "-F", file, "--from", "github", "54"],
+        &["-m", "Brakes.", "--from", "github", "54"],
+        &["--name", "97", "-F", file, "-F", "-"],
+        &["--name", "97", "--from", "github", "54", "--from", "github", "55"],
     ];
 
     for args in cases {
-        let ran = bench.plan(args, TEXT);
+        let ran = bench.add(args, TEXT);
         assert_eq!(ran.code, 2, "{:?}: {}{}", args, ran.out, ran.err);
         assert!(
             ran.err.contains("-F") && ran.err.contains("-m") && ran.err.contains("--from"),
@@ -515,74 +539,19 @@ fn test_WB_JOB_5_none_or_two_of_the_ways_of_giving_the_text_end_with_2_and_write
     assert_eq!(bench.calls(), Vec::<String>::new());
 }
 
-// ---- WB-JOB-6: no name, the first 12 hex digits of the hash ----
-
-#[test]
-fn test_WB_JOB_6_with_no_name_the_ref_is_named_by_the_first_12_hex_digits_of_the_hash() {
-    let bench = bench();
-
-    ok(&bench.plan(&["add", "-F", "-"], TEXT));
-
-    let hash = bench.hash_of(TEXT);
-    assert_eq!(bench.refs(), format!("refs/watchbill/{}\n", &hash[..12]));
-}
-
 // ---- WB-JOB-7: the same text under the same name again ----
 
 #[test]
 fn test_WB_JOB_7_the_same_text_under_the_same_name_again_writes_no_commit_and_ends_with_0() {
     let bench = bench();
-    ok(&bench.plan(&["add", "97", "-F", "-"], TEXT));
+    ok(&bench.add(&["--name", "97", "-F", "-"], TEXT));
     let first = bench.commit_of("97");
 
-    let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
+    let ran = bench.add(&["--name", "97", "-F", "-"], TEXT);
 
     ok(&ran);
     assert_eq!(bench.commit_of("97"), first);
     assert!(ran.out.contains("Nothing written"), "{}", ran.out);
-}
-
-// ---- WB-JOB-8 and 9: other text under a name taken adds a source ----
-
-#[test]
-fn test_WB_JOB_8_other_text_under_a_name_taken_adds_a_source_as_a_new_commit_after_the_one_before() {
-    let bench = bench();
-    let other = "The brakes are tested at 80 km/h.\n";
-    ok(&bench.plan(&["add", "97", "-F", "-"], TEXT));
-    let first = bench.commit_of("97");
-
-    ok(&bench.plan(&["add", "97", "-F", "-"], other));
-
-    let second = bench.commit_of("97");
-    assert_ne!(second, first);
-    assert_eq!(bench.git(&["rev-parse", &format!("{}^", second)]).trim(), first);
-    let (one, two) = (bench.hash_of(TEXT), bench.hash_of(other));
-    let mut sources = [format!("sources/{}", one), format!("sources/{}", two)];
-    sources.sort();
-    assert_eq!(
-        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]),
-        format!("job.yml\n{}\n{}\n", sources[0], sources[1])
-    );
-    let yml = bench.job_yml("97");
-    assert!(yml.contains(&one) && yml.contains(&two), "{}", yml);
-    assert!(
-        yml.find(&one).unwrap() < yml.find(&two).unwrap(),
-        "the sources are not in the order they were added: {}",
-        yml
-    );
-}
-
-#[test]
-fn test_WB_JOB_9_other_text_under_a_name_taken_says_the_sources_there_and_the_one_added() {
-    let bench = bench();
-    let other = "The brakes are tested at 80 km/h.\n";
-    ok(&bench.plan(&["add", "97", "-F", "-"], TEXT));
-
-    let ran = bench.plan(&["add", "97", "-F", "-"], other);
-
-    ok(&ran);
-    assert!(ran.out.contains(&bench.hash_of(TEXT)), "{}", ran.out);
-    assert!(ran.out.contains(&bench.hash_of(other)), "{}", ran.out);
 }
 
 // ---- WB-JOB-10: a name git refuses ----
@@ -606,7 +575,7 @@ fn test_WB_JOB_10_a_name_git_refuses_ends_with_1_names_the_rule_and_writes_nothi
         "a\\b",
         ".hidden",
     ] {
-        let ran = bench.plan(&["add", name, "-F", "-"], TEXT);
+        let ran = bench.add(&["--name", name, "-F", "-"], TEXT);
         refused(&bench, &ran);
         assert!(ran.err.contains("check-ref-format"), "{}: {}", name, ran.err);
     }
@@ -619,13 +588,15 @@ fn test_WB_JOB_10_a_name_git_refuses_ends_with_1_names_the_rule_and_writes_nothi
 #[test]
 fn test_WB_JOB_10_a_name_that_meets_a_name_taken_as_a_folder_is_refused() {
     let bench = bench();
-    ok(&bench.plan(&["add", "github", "-m", "One."], ""));
+    ok(&bench.add(&["--name", "github", "-m", "One."], ""));
+    let before = bench.refs();
 
-    let ran = bench.plan(&["add", "github/54", "-m", "Two."], "");
+    let ran = bench.add(&["--name", "github/54", "-m", "Two."], "");
 
     assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
     assert!(ran.err.contains("limit: "), "{}", ran.err);
-    assert_eq!(bench.refs(), "refs/watchbill/github\n");
+    assert_eq!(bench.refs(), before);
+    assert!(before.contains("refs/watchbill/jobs/github\n"), "{}", before);
 }
 
 // ---- WB-JOB-11: the level ----
@@ -634,7 +605,7 @@ fn test_WB_JOB_10_a_name_that_meets_a_name_taken_as_a_folder_is_refused() {
 fn test_WB_JOB_11_a_level_above_the_repositorys_ends_with_1_and_writes_nothing() {
     let bench = bench();
 
-    let ran = bench.plan(&["add", "97", "-F", "-", "--level", "confidential"], TEXT);
+    let ran = bench.add(&["--name", "97", "-F", "-", "--level", "confidential"], TEXT);
 
     refused(&bench, &ran);
     assert!(
@@ -652,7 +623,7 @@ fn test_WB_JOB_11_a_level_above_the_repositorys_ends_with_1_and_writes_nothing()
 fn test_WB_JOB_11_a_level_not_on_the_organisations_list_ends_with_1() {
     let bench = bench();
 
-    let ran = bench.plan(&["add", "97", "-F", "-", "--level", "secret"], TEXT);
+    let ran = bench.add(&["--name", "97", "-F", "-", "--level", "secret"], TEXT);
 
     refused(&bench, &ran);
     assert!(ran.err.contains("secret"), "{}", ran.err);
@@ -662,7 +633,7 @@ fn test_WB_JOB_11_a_level_not_on_the_organisations_list_ends_with_1() {
 fn test_WB_JOB_11_a_level_at_or_below_the_repositorys_is_written() {
     let bench = bench();
 
-    ok(&bench.plan(&["add", "97", "-F", "-", "--level", "public"], TEXT));
+    ok(&bench.add(&["--name", "97", "-F", "-", "--level", "public"], TEXT));
 
     assert!(
         bench.job_yml("97").contains("level: public\n"),
@@ -676,7 +647,7 @@ fn test_WB_JOB_11_with_no_organisations_file_it_ends_with_1_and_names_the_file()
     let bench = bench();
     fs::remove_file(&bench.org).unwrap();
 
-    let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
+    let ran = bench.add(&["--name", "97", "-F", "-"], TEXT);
 
     refused(&bench, &ran);
     assert!(ran.err.contains(bench.org.to_str().unwrap()), "{}", ran.err);
@@ -689,7 +660,7 @@ fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writ
     for extra in ["", "jobs:\n  hash_only: refused\n"] {
         let bench = bench_with(extra);
 
-        let ran = bench.plan(&["add", "97", "-F", "-", "--hash-only"], TEXT);
+        let ran = bench.add(&["--name", "97", "-F", "-", "--hash-only"], TEXT);
 
         refused(&bench, &ran);
         assert!(ran.err.contains("hash_only"), "{}", ran.err);
@@ -704,9 +675,9 @@ fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writ
 fn test_WB_JOB_13_hash_only_with_the_leave_writes_no_blob_and_job_yml_holds_the_hash_and_the_source() {
     let bench = bench_with("jobs:\n  hash_only: allowed\n");
 
-    ok(&bench.plan(
+    ok(&bench.add(
         &[
-            "add",
+            "--name",
             "97",
             "-F",
             "-",
@@ -723,7 +694,7 @@ fn test_WB_JOB_13_hash_only_with_the_leave_writes_no_blob_and_job_yml_holds_the_
         "the blob of the text was written"
     );
     assert_eq!(
-        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]),
+        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/jobs/97"]),
         "job.yml\n"
     );
     let yml = bench.job_yml("97");
@@ -746,7 +717,7 @@ fn test_WB_JOB_13_hash_only_with_the_leave_writes_no_blob_and_job_yml_holds_the_
 fn test_WB_JOB_14_it_says_the_blob_the_job_yml_and_the_ref_before_it_writes_them() {
     let bench = bench();
 
-    let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
+    let ran = bench.add(&["--name", "97", "-F", "-"], TEXT);
 
     ok(&ran);
     let hash = bench.hash_of(TEXT);
@@ -754,7 +725,7 @@ fn test_WB_JOB_14_it_says_the_blob_the_job_yml_and_the_ref_before_it_writes_them
     let yml = ran.out.find("job.yml:").unwrap_or_else(|| panic!("{}", ran.out));
     let wrote = ran
         .out
-        .find("Wrote refs/watchbill/97")
+        .find("Wrote refs/watchbill/jobs/97")
         .unwrap_or_else(|| panic!("{}", ran.out));
     assert!(said < wrote && yml < wrote, "{}", ran.out);
     assert!(ran.out.contains(&bench.commit_of("97")), "{}", ran.out);
@@ -764,15 +735,15 @@ fn test_WB_JOB_14_it_says_the_blob_the_job_yml_and_the_ref_before_it_writes_them
 fn test_WB_JOB_14_a_write_that_fails_was_said_first_and_ends_with_1() {
     let bench = bench();
     // A lock of the ref that git keeps: `update-ref` cannot take it.
-    let refs = bench.repo.path.join(".git/refs/watchbill");
+    let refs = bench.repo.path.join(".git/refs/watchbill/jobs");
     fs::create_dir_all(&refs).unwrap();
     fs::write(refs.join("97.lock"), "").unwrap();
 
-    let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
+    let ran = bench.add(&["--name", "97", "-F", "-"], TEXT);
 
     assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
     assert!(ran.err.contains("limit: "), "{}", ran.err);
-    assert!(ran.out.contains("refs/watchbill/97"), "{}", ran.out);
+    assert!(ran.out.contains("refs/watchbill/jobs/97"), "{}", ran.out);
     assert_eq!(bench.refs(), "");
 }
 
@@ -782,8 +753,8 @@ fn test_WB_JOB_14_a_write_that_fails_was_said_first_and_ends_with_1() {
 fn test_WB_JOB_15_it_asks_nothing_of_the_network_and_runs_no_pattern() {
     let bench = bench();
 
-    ok(&bench.plan(&["add", "97", "-F", "-"], TEXT));
-    ok(&bench.plan(&["add", "97", "-m", "More."], ""));
+    ok(&bench.add(&["--name", "97", "-F", "-"], TEXT));
+    ok(&bench.add(&["-m", "More."], ""));
 
     assert!(!bench.at("network").exists(), "git asked origin");
     assert_eq!(bench.calls(), Vec::<String>::new());
@@ -793,7 +764,7 @@ fn test_WB_JOB_15_it_asks_nothing_of_the_network_and_runs_no_pattern() {
 fn test_WB_JOB_16_it_only_queues_the_job_no_prompt_is_run_and_no_session_started() {
     let bench = bench();
 
-    let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
+    let ran = bench.add(&["--name", "97", "-F", "-"], TEXT);
 
     ok(&ran);
     assert!(!bench.calls().iter().any(|call| call == "start"), "{:?}", bench.calls());
@@ -911,23 +882,23 @@ fn test_WB_JOB_19_upgrade_leaves_the_fetch_line_where_it_is_there() {
 // ---- WB-JOB-20: wb help plan ----
 
 #[test]
-fn test_WB_JOB_20_help_plan_says_what_add_takes_how_it_names_a_job_its_options_and_its_statuses() {
+fn test_WB_JOB_20_help_add_says_what_add_takes_how_it_names_a_job_its_options_and_its_statuses() {
     let folder = folder();
 
-    let run = wb(&folder.path, &["help", "plan"], "");
+    let run = wb(&folder.path, &["help", "add"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let help = text(&run.stdout);
     for word in [
-        "wb plan add",
+        "wb add",
         "-F <file>",
         "-m <text>",
         "--from <adapter> <number>",
         "--source",
         "--level",
         "--hash-only",
-        "refs/watchbill/",
-        "12 hex digits",
+        "refs/watchbill/jobs/",
+        "12",
         "Ends with 0",
         "1 when",
         "2 when",
@@ -968,7 +939,10 @@ fn test_WB_JOB_45_help_plan_says_each_subcommand_and_its_statuses() {
 fn test_WB_JOB_21_messages_are_joined_as_git_joins_them_each_a_paragraph() {
     let bench = bench();
 
-    ok(&bench.plan(&["add", "97", "-m", "The brakes hold.", "-m", "They are tested."], ""));
+    ok(&bench.add(
+        &["--name", "97", "-m", "The brakes hold.", "-m", "They are tested."],
+        "",
+    ));
 
     let joined = "The brakes hold.\n\nThey are tested.\n";
     assert_eq!(bench.git(&["cat-file", "-p", &bench.hash_of(joined)]), joined);
@@ -1011,104 +985,15 @@ fn test_WB_JOB_21_messages_are_cleaned_up_as_git_commit_cleans_them() {
     child.stdin.take().unwrap().write_all(built.as_bytes()).unwrap();
     let expected = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
     assert_eq!(expected, "  The brakes hold.\n\nThey are tested.\n\nAt 80 km/h.\n");
-    let mut args = vec!["add", "97"];
+    let mut args = vec!["--name", "97"];
     for message in &messages {
         args.push("-m");
         args.push(message);
     }
 
-    ok(&bench.plan(&args, ""));
+    ok(&bench.add(&args, ""));
 
     assert_eq!(bench.git(&["cat-file", "-p", &bench.hash_of(&expected)]), expected);
-}
-
-// ---- WB-JOB-22: one text under two names is one job ----
-
-#[test]
-fn test_WB_JOB_22_the_same_text_under_a_second_name_is_one_job_with_two_names() {
-    let bench = bench();
-    ok(&bench.plan(&["add", "github/54", "-F", "-"], TEXT));
-
-    let ran = bench.plan(&["add", "gitlab/54", "-F", "-"], TEXT);
-
-    ok(&ran);
-    assert_eq!(bench.commit_of("gitlab/54"), bench.commit_of("github/54"));
-    assert!(ran.out.contains("github/54"), "{}", ran.out);
-    // The ref that is there is moved, and the new one is made: each is said as what it is, first and when written.
-    let commit = bench.commit_of("github/54");
-    assert!(
-        ran.out
-            .contains("  the ref refs/watchbill/github/54 moved to it from that commit\n"),
-        "{}",
-        ran.out
-    );
-    assert!(
-        ran.out.contains("  the ref refs/watchbill/gitlab/54 made at it\n"),
-        "{}",
-        ran.out
-    );
-    assert!(
-        ran.out.contains(&format!(
-            "Wrote refs/watchbill/github/54: moved to commit {}.\n",
-            commit
-        )),
-        "{}",
-        ran.out
-    );
-    assert!(
-        ran.out
-            .contains(&format!("Wrote refs/watchbill/gitlab/54: made at commit {}.\n", commit)),
-        "{}",
-        ran.out
-    );
-    assert!(!ran.out.contains("gitlab/54 moved"), "{}", ran.out);
-    // job.yml keeps the first name and lists both.
-    let yml = bench.job_yml("gitlab/54");
-    assert!(
-        yml.contains("name: github/54\nnames:\n  - github/54\n  - gitlab/54\n"),
-        "{}",
-        yml
-    );
-    assert_eq!(yml.matches("hash: ").count(), 1, "{}", yml);
-}
-
-#[test]
-fn test_WB_JOB_22_a_source_added_under_the_second_name_moves_every_name_of_the_job() {
-    let bench = bench();
-    let other = "The brakes are tested at 80 km/h.\n";
-    ok(&bench.plan(&["add", "github/54", "-F", "-"], TEXT));
-    ok(&bench.plan(&["add", "gitlab/54", "-F", "-"], TEXT));
-    let before = bench.commit_of("github/54");
-
-    ok(&bench.plan(&["add", "gitlab/54", "-F", "-"], other));
-
-    let after = bench.commit_of("github/54");
-    assert_ne!(after, before);
-    assert_eq!(bench.commit_of("gitlab/54"), after);
-    assert_eq!(bench.git(&["rev-parse", &format!("{}^", after)]).trim(), before);
-    for name in ["github/54", "gitlab/54"] {
-        let yml = bench.job_yml(name);
-        assert!(
-            yml.contains(&bench.hash_of(TEXT)) && yml.contains(&bench.hash_of(other)),
-            "{}: {}",
-            name,
-            yml
-        );
-        assert!(yml.contains("name: github/54\n"), "{}: {}", name, yml);
-    }
-}
-
-#[test]
-fn test_WB_JOB_22_a_ref_under_refs_watchbill_that_is_not_a_job_is_passed_over_and_said_once() {
-    let bench = bench();
-    let head = bench.git(&["rev-parse", "HEAD"]).trim().to_string();
-    git(&bench.repo.path, &["update-ref", "refs/watchbill/not-a-job", &head]);
-
-    let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
-
-    ok(&ran);
-    assert_eq!(ran.err.matches("refs/watchbill/not-a-job").count(), 1, "{}", ran.err);
-    assert_eq!(bench.refs(), "refs/watchbill/97\nrefs/watchbill/not-a-job\n");
 }
 
 // ---- WB-JOB-23 and 24: --from ----
@@ -1117,12 +1002,12 @@ fn test_WB_JOB_22_a_ref_under_refs_watchbill_that_is_not_a_job_is_passed_over_an
 fn test_WB_JOB_23_from_with_no_adapter_set_up_ends_with_2_and_says_to_pipe_the_text_in() {
     let bench = bench();
 
-    let ran = bench.plan(&["add", "--from", "jira", "54"], "");
+    let ran = bench.add(&["--from", "jira", "54"], "");
 
     assert_eq!(ran.code, 2, "{}{}", ran.out, ran.err);
     assert!(ran.err.contains("-F -"), "{}", ran.err);
     bench.set("issue_text", "");
-    let ran = bench.plan(&["add", "--from", "github", "54"], "");
+    let ran = bench.add(&["--from", "github", "54"], "");
     assert_eq!(ran.code, 2, "{}{}", ran.out, ran.err);
     assert!(ran.err.contains("-F -"), "{}", ran.err);
     assert_eq!(bench.refs(), "");
@@ -1130,34 +1015,37 @@ fn test_WB_JOB_23_from_with_no_adapter_set_up_ends_with_2_and_says_to_pipe_the_t
 }
 
 #[test]
-fn test_WB_JOB_24_from_takes_the_text_by_issue_text_and_names_the_job_adapter_slash_number() {
+fn test_WB_JOB_24_from_takes_the_text_by_issue_text_and_keeps_the_adapter_and_the_number_as_the_source() {
     let bench = bench();
 
-    let ran = bench.plan(&["add", "--from", "github", "54"], "");
+    let ran = bench.add(&["--from", "github", "54"], "");
 
     ok(&ran);
     assert_eq!(bench.calls(), ["text 54"]);
-    assert_eq!(bench.refs(), "refs/watchbill/github/54\n");
     let printed = "The text of issue 54.\n";
-    assert_eq!(bench.git(&["cat-file", "-p", &bench.hash_of(printed)]), printed);
-    let yml = bench.job_yml("github/54");
+    let hash = bench.hash_of(printed);
+    // Named by its hash, as #364 has it, and no longer <adapter>/<number>.
+    assert_eq!(bench.refs(), format!("refs/watchbill/jobs/{}\n", hash));
+    assert_eq!(bench.git(&["cat-file", "-p", &hash]), printed);
+    let yml = bench.job_yml(&hash);
     assert!(
-        yml.contains("text.sh 54"),
-        "the source is not the command that read it: {}",
+        yml.contains("source: 'github 54'\n"),
+        "the source is not the adapter and the number: {}",
         yml
     );
 }
 
 #[test]
-fn test_WB_JOB_24_from_with_a_number_that_is_not_one_or_with_a_name_ends_with_2() {
+fn test_WB_JOB_24_from_with_a_number_that_is_not_one_a_word_on_its_own_or_a_source_ends_with_2() {
     let bench = bench();
 
     for args in [
-        &["add", "--from", "github", "5x"][..],
-        &["add", "--from", "github"][..],
-        &["add", "54", "--from", "github", "54"][..],
+        &["--from", "github", "5x"][..],
+        &["--from", "github"][..],
+        &["54", "--from", "github", "54"][..],
+        &["--from", "github", "54", "--source", "https://tracker.example.org/54"][..],
     ] {
-        let ran = bench.plan(args, "");
+        let ran = bench.add(args, "");
         assert_eq!(ran.code, 2, "{:?}: {}{}", args, ran.out, ran.err);
     }
     assert_eq!(bench.calls(), Vec::<String>::new());
@@ -1176,7 +1064,7 @@ fn test_WB_JOB_25_the_key_jobs_of_the_organisations_file_is_held_to_its_form() {
     ] {
         let bench = bench_with(extra);
 
-        let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
+        let ran = bench.add(&["--name", "97", "-F", "-"], TEXT);
 
         refused(&bench, &ran);
         assert!(ran.err.contains("jobs"), "{}: {}", extra, ran.err);
@@ -1205,26 +1093,12 @@ fn test_WB_JOB_26_plan_with_no_subcommand_or_one_not_known_ends_with_2_naming_ea
         assert_eq!(code(&run), Some(2), "{:?}", args);
         assert_eq!(text(&run.stdout), "", "{:?}", args);
         assert!(
-            text(&run.stderr).contains("add, list, show, edit, accept, remove"),
+            text(&run.stderr).contains("list, show, edit, accept, remove"),
             "{:?}: {}",
             args,
             text(&run.stderr)
         );
     }
-}
-
-#[test]
-fn test_WB_JOB_26_there_is_no_command_add() {
-    let folder = folder();
-
-    let run = wb(&folder.path, &["add", "-m", "Brakes."], "");
-
-    assert_eq!(code(&run), Some(2));
-    assert!(
-        text(&run.stderr).starts_with("wb: no command 'add'\n"),
-        "{}",
-        text(&run.stderr)
-    );
 }
 
 // ---- WB-VIEW-38 and 40 (#237): the fetch line of the notes that name the commits of a session ----
@@ -1430,7 +1304,7 @@ fn test_WB_VIEW_40_upgrade_leaves_the_fetch_line_of_the_notes_where_it_is_there(
     );
 }
 
-// ---- WB-STATUS-52: a source that changed since wb plan add is said, and nothing is taken in ----
+// ---- WB-STATUS-52: a source that changed since wb plan add of 0.12.0 is said, and nothing is taken in ----
 
 /// What `wb status <name>` printed, and what it ended with.
 fn status_of(bench: &Bench, name: &str) -> (String, i32) {
@@ -1450,21 +1324,18 @@ fn change_text(bench: &Bench) {
     );
 }
 
-/// The text of issue 54 as `issue_text` prints it, taken in as the job `54` with the command that read it as its source,
-/// which is how a person who pipes the text in names it.
+/// The text of issue 54 as `issue_text` prints it, taken in as the plan `54` of 0.12.0 with the command that read it as
+/// its source, which is how a person who piped the text in named it.
 fn taken_in(bench: &Bench) {
     let command = format!("{} 54", bench.at("text.sh").display());
-    ok(&bench.plan(
-        &["add", "54", "-F", "-", "--source", &command],
-        "The text of issue 54.\n",
-    ));
+    plan_of_0_12_from(&bench.repo.path, "54", "The text of issue 54.", &command);
 }
 
 #[test]
 fn test_WB_STATUS_52_status_says_a_source_read_by_issue_text_has_changed_and_takes_nothing_in() {
     let bench = bench();
     taken_in(&bench);
-    let before = (bench.refs(), bench.commit_of("54"), bench.git(&["for-each-ref"]));
+    let before = (bench.refs(), bench.plan_commit_of("54"), bench.git(&["for-each-ref"]));
     change_text(&bench);
 
     let (shown, status) = status_of(&bench, "54");
@@ -1476,9 +1347,9 @@ fn test_WB_STATUS_52_status_says_a_source_read_by_issue_text_has_changed_and_tak
         "{}",
         shown
     );
-    assert!(shown.contains("wb plan add"), "{}", shown);
+    assert!(shown.contains("wb add"), "{}", shown);
     assert_eq!(
-        (bench.refs(), bench.commit_of("54"), bench.git(&["for-each-ref"])),
+        (bench.refs(), bench.plan_commit_of("54"), bench.git(&["for-each-ref"])),
         before,
         "status took something in"
     );
@@ -1487,7 +1358,9 @@ fn test_WB_STATUS_52_status_says_a_source_read_by_issue_text_has_changed_and_tak
 #[test]
 fn test_WB_STATUS_52_a_job_taken_in_by_from_is_looked_at_under_the_tracker_and_the_number() {
     let bench = bench();
-    ok(&bench.plan(&["add", "--from", "github", "54"], ""));
+    // As `wb plan add --from github 54` of 0.12.0 took it in: named <tracker>/<number>, with the command as its source.
+    let command = format!("{} 54", bench.at("text.sh").display());
+    plan_of_0_12_from(&bench.repo.path, "github/54", "The text of issue 54.", &command);
     change_text(&bench);
 
     let (shown, status) = status_of(&bench, "54");
@@ -1525,10 +1398,7 @@ fn test_WB_STATUS_52_with_no_issue_text_nothing_is_said_and_nothing_is_run() {
 #[test]
 fn test_WB_STATUS_52_a_source_that_issue_text_did_not_read_is_not_run_or_said_to_have_changed() {
     let bench = bench();
-    ok(&bench.plan(
-        &["add", "54", "-F", "-", "--source", "https://tracker.example/54"],
-        TEXT,
-    ));
+    plan_of_0_12_from(&bench.repo.path, "54", TEXT, "https://tracker.example/54");
     change_text(&bench);
 
     let (shown, status) = status_of(&bench, "54");

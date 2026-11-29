@@ -13,7 +13,6 @@
 mod common;
 
 use common::*;
-use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -440,9 +439,8 @@ fn test_WB_TASK_31_the_message_holds_the_files_sha256_the_job_the_identity_and_t
 #[test]
 fn test_WB_TASK_31_the_message_names_the_hash_of_each_source_of_the_plan() {
     let bench = ada_accepts();
-    let org = with_level(&bench);
-    let added = plan_add(&bench, &org, &["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(added.0, 0, "{}", added.1);
+    with_level(&bench);
+    plan_add(&bench, &["add", "54", "-m", "The brakes hold."]);
     bench.job();
     bench.accept();
     let job = bench.git(&["cat-file", "blob", "refs/watchbill/54:job.yml"]);
@@ -1378,62 +1376,16 @@ fn test_WB_TASK_40_the_accepted_file_is_written_beside_the_tag_and_is_still_read
 
 // ---- WB-TASK-41 and WB-TASK-42: text taken in after the acceptance ----
 
-/// The variables that make this test binary, run as a child, the runner of one `wb plan add` (`plan_add`).
-const CHILD_WORDS: &str = "WB_SIGNED_CHILD_WORDS";
-const CHILD_ORG: &str = "WB_SIGNED_CHILD_ORG";
-const CHILD_SAID: &str = "WB_SIGNED_CHILD_SAID";
-
-/// The test that this binary runs as a child to run `wb plan add`.
-const CHILD_TEST: &str = "test_WB_TASK_41_plan_add_runs_in_a_child_with_the_tests_own_home";
-
-/// `wb plan add` through `watchbill::plan`, with the organisation's file at `org`, which `wb` as a program never takes
-/// (#93). It runs in a child of this test binary, with the environment of the bench (`env_in`), so that git reads the
+/// A plan of 0.12.0, as `wb plan add <name> -m <text>` of 0.12.0 wrote it, which no command writes since #364: the words
+/// are `add`, the name, `-m` and the text. git runs with the environment of the bench (`env_in`), so that it reads the
 /// bench's home and never the person's.
-fn plan_add(bench: &Bench, org: &Path, args: &[&str]) -> (i32, String) {
-    let said = bench.home.path.join("plan-add-said");
-    let run = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", CHILD_TEST, "--test-threads=1", "--quiet"])
-        .current_dir(&bench.repo.path)
-        .env_clear()
-        .envs(env_in(&bench.home.path))
-        .env(CHILD_WORDS, args.join("\u{1f}"))
-        .env(CHILD_ORG, org)
-        .env(CHILD_SAID, &said)
-        .stdin(Stdio::null())
-        .output()
-        .expect("the test binary could not be started");
-    let code = run.status.code().unwrap_or(-1);
-    (
-        code,
-        fs::read_to_string(&said)
-            .unwrap_or_else(|_| format!("the child said nothing: {}{}", text(&run.stdout), text(&run.stderr))),
-    )
-}
-
-#[test]
-fn test_WB_TASK_41_plan_add_runs_in_a_child_with_the_tests_own_home() {
-    if let (Ok(words), Ok(org), Ok(said)) = (
-        std::env::var(CHILD_WORDS),
-        std::env::var(CHILD_ORG),
-        std::env::var(CHILD_SAID),
-    ) {
-        // The child: one `wb plan add` in the folder it was started in, and its status as the status of the process.
-        let words: Vec<OsString> = words.split('\u{1f}').map(OsString::from).collect();
-        let mut input = std::io::Cursor::new(Vec::new());
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let folder = std::env::current_dir().unwrap();
-        let code = watchbill::plan(&words, &folder, Path::new(&org), &mut input, &mut out, &mut err);
-        fs::write(said, format!("{}{}", text(&out), text(&err))).unwrap();
-        std::process::exit(code);
-    }
-    // The parent: the plan is taken in, as the bench's identity, in a child whose home is the bench's.
-    let bench = ada_accepts();
-    let org = with_level(&bench);
-    let (code, said) = plan_add(&bench, &org, &["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(code, 0, "{}", said);
-    assert!(bench
-        .git(&["cat-file", "blob", "refs/watchbill/54:job.yml"])
-        .contains("Ada Lovelace"));
+fn plan_add(bench: &Bench, args: &[&str]) {
+    let [_, name, _, message] = args else {
+        panic!("not a plan of 0.12.0: {:?}", args);
+    };
+    let vars = env_in(&bench.home.path);
+    let run = |words: &[&str], input: &[u8]| git_in_env(&bench.repo.path, &vars, words, input);
+    plan_of_0_12_by(&run, &bench.repo.path, name, message, "none");
 }
 
 /// Sets the repository at the level `internal`, and gives the bench's home the organisation's file: its path.
@@ -1452,8 +1404,7 @@ fn with_level(bench: &Bench) -> PathBuf {
 fn taken_in_again() -> (Bench, PathBuf) {
     let bench = ada_accepts();
     let org = with_level(&bench);
-    let (code, said) = plan_add(&bench, &org, &["add", "54", "-m", "The brakes hold."]);
-    assert_eq!(code, 0, "{}", said);
+    plan_add(&bench, &["add", "54", "-m", "The brakes hold."]);
     bench.job();
     // A source of the acceptance's own second counts as after it (#290): the acceptance comes in the next second.
     std::thread::sleep(std::time::Duration::from_millis(1100));
@@ -1463,8 +1414,7 @@ fn taken_in_again() -> (Bench, PathBuf) {
         "{}",
         bench.status()
     );
-    let (code, said) = plan_add(&bench, &org, &["add", "54", "-m", "On a slope too."]);
-    assert_eq!(code, 0, "{}", said);
+    plan_add(&bench, &["add", "54", "-m", "On a slope too."]);
     (bench, org)
 }
 

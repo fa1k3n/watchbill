@@ -6512,20 +6512,15 @@ fn test_WB_BUILD_135_the_issue_s_text_is_brought_into_the_view_as_issue_text_pri
     assert!(!bench.repo.path.join(".watchbill/issue").exists());
 }
 
-/// `wb plan add` with the words after `plan`, in the test process, with the organisation's file of the bench.
+/// A plan of 0.12.0, as `wb plan add <name> -m <text> [--source <address>]` of 0.12.0 wrote it, which no command
+/// writes since #364 (`common::plan_of_0_12`).
 fn plan_add(bench: &Bench, args: &[&str]) {
-    let words: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
-    let mut input = std::io::Cursor::new(Vec::new());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = watchbill::plan(
-        &words,
-        &bench.repo.path,
-        &bench.organisation(),
-        &mut input,
-        &mut out,
-        &mut err,
-    );
-    assert_eq!(code, 0, "{}{}", text(&out), text(&err));
+    let (name, message, source) = match args {
+        [_, name, _, message] => (name, message, "none"),
+        [_, name, _, message, _, source] => (name, message, *source),
+        _ => panic!("not a plan of 0.12.0: {:?}", args),
+    };
+    plan_of_0_12_from(&bench.repo.path, name, message, source);
 }
 
 #[test]

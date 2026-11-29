@@ -529,7 +529,14 @@ fn test_WB_STATUS_5_one_issue_prints_its_heading_and_its_line_and_what_they_were
     assert_eq!(status, Some(0));
     assert!(out.starts_with("Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  issue-176-work  built, 1 question open\n"), "{}", out);
     assert!(out.contains("\nquestions open: 176.build.q1\n"), "{}", out);
-    assert!(!out.contains("177"), "{}", out);
+    // 177 is not listed: no word of the output names it as an issue, a question or its branch. The characters 177
+    // alone are not looked for, since a hash or a time may hold them (#426).
+    assert!(
+        !out.split_whitespace()
+            .any(|word| word == "177" || word.starts_with("177.") || word.contains("-177-")),
+        "{}",
+        out
+    );
     for line in [
         "[stamp] tester round 1",
         "[stamp] build round 1",

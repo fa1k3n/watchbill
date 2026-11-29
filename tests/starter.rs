@@ -1470,7 +1470,7 @@ fn without_commit(posted: &[u8]) -> Vec<u8> {
     let whole = String::from_utf8_lossy(posted).to_string();
     let at = whole.trim_end_matches('\n').rfind('\n').map(|at| at + 1).unwrap_or(0);
     assert!(whole[at..].starts_with("commit: "), "{}", whole);
-    whole[..at].as_bytes().to_vec()
+    whole.as_bytes()[..at].to_vec()
 }
 
 #[test]

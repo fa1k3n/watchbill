@@ -410,7 +410,7 @@ fn out_of(run: &Output) -> String {
 fn test_WB_TASK_31_plan_accept_makes_a_signed_tag_on_the_blob_of_the_issues_file_named_by_its_acceptance() {
     let bench = accepted();
     let tag = bench.tag();
-    assert_eq!(bench.refs("refs/tags/watchbill/"), [tag.clone()]);
+    assert_eq!(bench.refs("refs/tags/watchbill/"), std::slice::from_ref(&tag));
     assert_eq!(bench.git(&["cat-file", "-t", &tag]).trim(), "tag");
     let blob = bench.git(&["rev-parse", &format!("HEAD:{}", YML)]).trim().to_string();
     assert_eq!(bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim(), blob);
@@ -483,7 +483,7 @@ fn test_WB_TASK_31_accept_of_the_work_makes_a_signed_tag_on_the_commit_its_recor
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let record = fs::read(bench.at(RECORD)).unwrap();
     let tag = format!("refs/tags/watchbill/finished/54/{}", &hash_bytes(&record)[..12]);
-    assert_eq!(bench.refs("refs/tags/watchbill/finished/"), [tag.clone()]);
+    assert_eq!(bench.refs("refs/tags/watchbill/finished/"), std::slice::from_ref(&tag));
     assert_eq!(bench.git(&["cat-file", "-t", &tag]).trim(), "tag");
     assert_eq!(bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim(), work);
     assert_eq!(

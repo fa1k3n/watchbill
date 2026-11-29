@@ -92,7 +92,7 @@ fn comments(folder: &Path, issue: &str, lines: &[&str]) {
             .iter()
             .any(|start| line.starts_with(start))
     };
-    if !lines.iter().any(|line| asks(line)) {
+    if !lines.iter().any(asks) {
         stamps_from_lines(folder, issue, lines, &[]);
     }
 }

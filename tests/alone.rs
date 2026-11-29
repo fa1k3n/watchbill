@@ -17,7 +17,7 @@ const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
 
 /// A repository with a GitHub `origin`, set up by `wb init --yes` and committed on `main`. `origin/HEAD`
 /// names `main`, as a clone has it. The branch of issue 54 is there, and `feature-x`, the branch of a
-/// change with no issue, is checked out. No issue has a file.
+/// change with no plan, is checked out. No issue has a file.
 fn set_up() -> Folder {
     let folder = repository(Some(GH));
     git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
@@ -76,7 +76,7 @@ fn test_WB_TASK_17_an_issue_with_no_file_hands_out_the_tester_the_build_the_revi
         let base = [role, "54", "--change", "34", "--round", "1"];
         let said = ok(&run(&folder.path, &base));
         assert!(said.contains("54"), "{}: {}", role, said);
-        // No part of an issue's file is in it.
+        // No part of a plan's file is in it.
         assert!(!said.contains("## The interface"), "{}: {}", role, said);
         let mut parts = base.to_vec();
         parts.push("--parts");
@@ -91,7 +91,7 @@ fn test_WB_TASK_17_an_issue_with_no_file_hands_out_the_tester_the_build_the_revi
         let mut stamp = base.to_vec();
         stamp.push("--stamp");
         let stamp = ok(&run(&folder.path, &stamp));
-        assert_eq!(field(&stamp, "issue"), Some("54"), "{}: {}", role, stamp);
+        assert_eq!(field(&stamp, "plan"), Some("54"), "{}: {}", role, stamp);
         assert_eq!(field(&stamp, "branch"), Some("plan-54"), "{}: {}", role, stamp);
     }
 }
@@ -103,7 +103,7 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
     for role in ["tester", "build", "review"] {
         let said = ok(&run(&folder.path, &[role, "54", "--change", "34", "--round", "1"]));
         assert!(
-            said.contains("the numbered requirements of issue 54"),
+            said.contains("the numbered requirements of plan 54"),
             "{}: {}",
             role,
             said
@@ -121,7 +121,7 @@ fn test_WB_TASK_17_with_no_file_an_option_for_the_requirements_wins() {
         ));
         assert!(said.contains("WB-X-1"), "{}: {}", role, said);
         assert!(
-            !said.contains("the numbered requirements of issue 54"),
+            !said.contains("the numbered requirements of plan 54"),
             "{}: {}",
             role,
             said
@@ -194,7 +194,7 @@ fn test_WB_TASK_18_the_derivation_of_wb_prompt_refuses_the_key_breakdown_by_itse
     let folder = set_up();
     add_line(&folder.path, "breakdown: none\n");
     let root = folder.path.to_str().unwrap();
-    let given = [("issue", "54".to_string()), ("branch", "plan-54".to_string())];
+    let given = [("plan", "54".to_string()), ("branch", "plan-54".to_string())];
     match watchbill::prompt::derive(root, "build", &given) {
         Err(watchbill::prompt::Derive::Refused(why)) => {
             let why = why.to_string();
@@ -204,17 +204,13 @@ fn test_WB_TASK_18_the_derivation_of_wb_prompt_refuses_the_key_breakdown_by_itse
     }
 }
 
-// ---- WB-PROMPT-53: a review or a fix of a change with no issue ----
+// ---- WB-PROMPT-53: a review or a fix of a change with no plan ----
 
 #[test]
 fn test_WB_PROMPT_53_a_review_of_a_change_with_no_issue_is_handed_out() {
     let folder = set_up();
     let said = ok(&run(&folder.path, &["review", "--change", "174", "--round", "1"]));
-    assert!(
-        said.contains("reviewer of change 174, made for issue none."),
-        "{}",
-        said
-    );
+    assert!(said.contains("reviewer of change 174, made for plan none."), "{}", said);
     assert!(
         said.contains("The requirements are what the description of change 174 says the change does."),
         "{}",
@@ -223,7 +219,7 @@ fn test_WB_PROMPT_53_a_review_of_a_change_with_no_issue_is_handed_out() {
     // The change is read as `wb` brings it in, by no address (#153).
     assert!(said.contains("/run/watchbill/in/change.text"), "{}", said);
     assert!(said.contains("on the branch feature-x."), "{}", said);
-    assert!(!said.contains("{issue"), "{}", said);
+    assert!(!said.contains("{plan"), "{}", said);
 }
 
 #[test]
@@ -235,8 +231,8 @@ fn test_WB_PROMPT_53_the_stamp_of_a_review_or_a_fix_with_no_issue_has_an_empty_i
             &[role, "--change", "174", "--round", "1", "--stamp"],
         ));
         assert_eq!(field(&stamp, "role"), Some(role), "{}", stamp);
-        assert_eq!(field(&stamp, "issue"), Some(""), "{}", stamp);
-        assert!(stamp.lines().any(|line| line == "issue:"), "{}", stamp);
+        assert_eq!(field(&stamp, "plan"), Some(""), "{}", stamp);
+        assert!(stamp.lines().any(|line| line == "plan:"), "{}", stamp);
         assert_eq!(field(&stamp, "change"), Some("174"), "{}", stamp);
         assert_eq!(field(&stamp, "round"), Some("1"), "{}", stamp);
         assert_eq!(
@@ -255,10 +251,10 @@ fn test_WB_PROMPT_53_a_fix_of_a_change_with_no_issue_is_handed_out() {
         &folder.path,
         &["fix", "--change", "174", "--round", "1", "--branch", "feature-x"],
     ));
-    assert!(said.contains("fixer of change 174, made for issue none."), "{}", said);
+    assert!(said.contains("fixer of change 174, made for plan none."), "{}", said);
     // The change is read as `wb` brings it in, by no address (#153).
     assert!(said.contains("/run/watchbill/in/change.text"), "{}", said);
-    assert!(!said.contains("{issue"), "{}", said);
+    assert!(!said.contains("{plan"), "{}", said);
 }
 
 #[test]
@@ -272,7 +268,7 @@ fn test_WB_PROMPT_53_with_no_issue_an_option_for_the_requirements_wins() {
     assert!(!said.contains("says the change does"), "{}", said);
 }
 
-// ---- WB-PROMPT-54: the branch of a change with no issue, and the tester and the build ----
+// ---- WB-PROMPT-54: the branch of a change with no plan, and the tester and the build ----
 
 #[test]
 fn test_WB_PROMPT_54_with_no_issue_the_fix_takes_the_branch_given() {

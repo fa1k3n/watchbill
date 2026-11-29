@@ -336,7 +336,7 @@ impl Stamps {
 }
 
 /// Why a fix is refused when there is no review stamp: the rule table's order, a fix follows a review.
-/// `key` is empty where the stamps were read from the job's ref (#236), and no pattern printed them.
+/// `key` is empty where the stamps were read from the plan's ref (#236), and no pattern printed them.
 pub fn no_review(on: &str, key: &str) -> String {
     let from = if key.is_empty() {
         String::new()
@@ -528,7 +528,7 @@ pub(crate) fn meet(one: &str, other: &str) -> bool {
 }
 
 /// Refuses classed code (#84): a path of `changes` that meets a classed path, or, where `changes` is not known
-/// (no issue's file), any classed path at all. With no `classed` in `watchbill.yml`, every path is classed:
+/// (no plan's file), any classed path at all. With no `classed` in `watchbill.yml`, every path is classed:
 /// where a class is not given, the most restrictive applies. A session sees the whole checkout until #65.
 pub fn class(root: &str, changes: Option<&[String]>) -> Result<(), String> {
     let classed = classed(root)?;
@@ -536,18 +536,18 @@ pub fn class(root: &str, changes: Option<&[String]>) -> Result<(), String> {
     match (changes, classed) {
         (None, Some(list)) if list.is_empty() => Ok(()),
         (None, None) => Err(format!(
-            "watchbill.yml says no `classed`, so every path is classed, and with no issue's file the paths the session may change are not known. {}. Write the classed paths as `classed: [<paths>]`, or `classed: []` when no code is classed.",
+            "watchbill.yml says no `classed`, so every path is classed, and with no plan's file the paths the session may change are not known. {}. Write the classed paths as `classed: [<paths>]`, or `classed: []` when no code is classed.",
             until
         )),
         (None, Some(list)) => Err(format!(
-            "with no issue's file the paths the session may change are not known, and `classed` of watchbill.yml names {}. {}. The role is started here only with an issue's file, or with `classed: []`.",
+            "with no plan's file the paths the session may change are not known, and `classed` of watchbill.yml names {}. {}. The role is started here only with a plan's file, or with `classed: []`.",
             list.join(", "),
             until
         )),
         (Some(changes), None) => match changes.first() {
             None => Ok(()),
             Some(_) => Err(format!(
-                "watchbill.yml says no `classed`, so every path is classed, and the issue's `changes` hold {}. {}. Write the classed paths as `classed: [<paths>]`, or `classed: []` when no code is classed.",
+                "watchbill.yml says no `classed`, so every path is classed, and the plan's `changes` hold {}. {}. Write the classed paths as `classed: [<paths>]`, or `classed: []` when no code is classed.",
                 changes.join(", "),
                 until
             )),
@@ -557,7 +557,7 @@ pub fn class(root: &str, changes: Option<&[String]>) -> Result<(), String> {
             if hit.is_empty() {
                 return Ok(());
             }
-            Err(format!("the issue's `changes` hold classed code: {} (`classed` of watchbill.yml: {}). {}.", hit.join(", "), list.join(", "), until))
+            Err(format!("the plan's `changes` hold classed code: {} (`classed` of watchbill.yml: {}). {}.", hit.join(", "), list.join(", "), until))
         }
     }
 }

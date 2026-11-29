@@ -1,7 +1,7 @@
 //! `wb status --session <hash>` (#239; `docs/revision.md`, point 15): what one session was given, how it ended and what
 //! came back, from git alone, offline. It only reads: it writes nothing, and asks nothing of the network.
 //!
-//! `<hash>` names the commit of a stamp on a job's ref (#236), in full or as a unique start of 12 to 64 hex digits, and
+//! `<hash>` names the commit of a stamp on a plan's ref (#236), in full or as a unique start of 12 to 64 hex digits, and
 //! only a stamp that counts: signed with `start` by a key of `.watchbill/signers`, of this issue and repository, on a
 //! ref that is as `wb` writes it (`stamps::read`, #327). A stamp that does not count is refused with why, and none of it
 //! is printed. What the stamp holds, its lines and its base, is what `stamps::read` found; nothing else is trusted.
@@ -46,7 +46,7 @@ const SUBJECT_CAP: usize = 200;
 
 /// What `--session` is given where it is used wrongly: its words.
 pub const NEEDS: &str =
-    "'--session' needs the hash of a stamp, 12 to 64 hex digits (a stamp's commit on a job's ref, or the start of it)";
+    "'--session' needs the hash of a stamp, 12 to 64 hex digits (a stamp's commit on a plan's ref, or the start of it)";
 
 /// Whether `given` is as `--session` is given: 12 to 64 hex digits is a hash, anything else is used wrongly. More
 /// than 64 hex digits is a hash that names nothing, so it is for `run` to say.
@@ -127,7 +127,7 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
             );
         }
     };
-    // What it is: a commit that a job's ref holds, as a stamp that counts.
+    // What it is: a commit that a plan's ref holds, as a stamp that counts.
     let kind = match signers::git(root, &["cat-file", "-t", &stamp], None) {
         Ok(kind) => String::from_utf8_lossy(&kind).trim().to_string(),
         Err(why) => return refusal::limit(err, name, format_args!("{} could not be read: {}", stamp, shown(&why))),
@@ -136,7 +136,7 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
         return none(
             err,
             format!(
-                "{} is a {}, not a commit: a stamp is a commit of a job's ref.",
+                "{} is a {}, not a commit: a stamp is a commit of a plan's ref.",
                 stamp,
                 shown(&kind)
             ),
@@ -144,17 +144,17 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
     }
     let message = match message_of(root, &stamp) {
         Ok(message) => message,
-        Err(why) => return none(err, format!("{} is not on a job's ref ({}).", stamp, why)),
+        Err(why) => return none(err, format!("{} is not on a plan's ref ({}).", stamp, why)),
     };
     let Some(issue) = message
         .lines()
-        .find_map(|line| line.strip_prefix("issue: "))
+        .find_map(|line| crate::stamps::named_by(line).and_then(|(_, rest)| rest.strip_prefix(' ')))
         .filter(|issue| crate::issue::is_name(issue))
         .map(str::to_string)
     else {
         return none(
             err,
-            format!("{} is not on a job's ref (its message names no issue).", stamp),
+            format!("{} is not on a plan's ref (its message names no plan).", stamp),
         );
     };
     let ledger = match stamps::read(root, &issue) {
@@ -163,14 +163,14 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
             return refusal::limit(
                 err,
                 name,
-                format_args!("the job's ref of {} cannot be read: {}", shown(&issue), shown(&why)),
+                format_args!("the plan's ref of {} cannot be read: {}", shown(&issue), shown(&why)),
             )
         }
     };
     let Some(at) = ledger.entries.iter().position(|entry| entry.commit == stamp) else {
         return none(
             err,
-            format!("{} is not on a job's ref ({} does not hold it).", stamp, ledger.full),
+            format!("{} is not on a plan's ref ({} does not hold it).", stamp, ledger.full),
         );
     };
     let entry = &ledger.entries[at];
@@ -327,7 +327,7 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
     0
 }
 
-/// The lines of the sessions of a job, for `wb status <issue>` (#284): each stamp that counts on the job's ref, oldest
+/// The lines of the sessions of a job, for `wb status <plan>` (#284): each stamp that counts on the plan's ref, oldest
 /// first, with its role and round, its time and the start of its hash; below it how it ended and what came back, from the
 /// lines its start left on this machine (diagnostics, nothing is decided from them; a note, which is not signed, is not read).
 pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<String> {

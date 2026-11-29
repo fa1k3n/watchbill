@@ -262,7 +262,7 @@ fn test_WB_ROLE_14_the_last_message_of_every_role_starts_with_model_and_effort()
 
 #[test]
 fn test_WB_ROLE_15_every_role_opens_no_file_outside_its_list_and_asks_first() {
-    let bound = "You do not open a file outside those listed here. The files of an issue are a bound and not a hint: \
+    let bound = "You do not open a file outside those listed here. The files of a plan are a bound and not a hint: \
                  a file may be closed to you for a reason you cannot see, and to read it first and say so afterwards \
                  is already a leak. If you need another, stop before you open it and say which and why under `needs_person`.";
     for role in ROLES {
@@ -414,9 +414,9 @@ fn test_WB_ROLE_18_every_prompt_names_its_checkout_its_branch_and_where_its_issu
         );
         // The planner reads the issue as the program brought it in (#295), the other roles at its address.
         let read = if role == "planner" {
-            "The issue {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`,"
+            "The issue of plan {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`,"
         } else {
-            "The issue {plan}, as a person wrote it, in `{brought}/issue.text`,"
+            "The issue of plan {plan}, as a person wrote it, in `{brought}/issue.text`,"
         };
         assert!(part(role, "## What you read").contains(read), "{}", role);
     }
@@ -848,9 +848,9 @@ fn test_WB_ROLE_37_the_stamp_on_the_jobs_ref_says_what_the_session_was_handed_ou
         let text = after_fields(role);
         // The review and the fix may have no issue: their stamp is then a comment on the change (#338).
         let opening = if role == "review" || role == "fix" {
-            "The stamp, on the job's ref or on the change, says what you were handed out as, and it is what counts."
+            "The stamp, on the plan's ref or on the change, says what you were handed out as, and it is what counts."
         } else {
-            "The stamp on the job's ref says what you were handed out as, and it is what counts."
+            "The stamp on the plan's ref says what you were handed out as, and it is what counts."
         };
         assert!(text.contains(opening), "{}: {}", role, text);
     }
@@ -870,7 +870,7 @@ fn test_WB_ROLE_38_the_session_reads_its_stamp_and_says_where_its_own_word_diffe
     }
 }
 
-// The planner: it reads the issue and the code, and writes the issue's file (#75).
+// The planner: it reads the issue and the code, and writes the plan's file (#75).
 
 /// The point of a part of the planner's prompt that starts with `start`.
 fn planner_point(heading: &str, start: &str) -> String {
@@ -885,10 +885,10 @@ fn planner_point(heading: &str, start: &str) -> String {
 fn test_WB_ROLE_48_the_planner_reads_the_issue_in_the_file_the_program_brought_in_and_the_code_in_the_checkout() {
     let issue = planner_point(
         "## What you read",
-        "- The issue {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`,",
+        "- The issue of plan {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`,",
     );
     assert!(
-        issue.contains("the questions and the answers from the commits of the job's ref"),
+        issue.contains("the questions and the answers from the commits of the plan's ref"),
         "{}",
         issue
     );
@@ -912,7 +912,7 @@ fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
     let body = part("planner", "## What you produce");
     let point = planner_point(
         "## What you produce",
-        "- The issue's file, `.watchbill/plans/{plan}.yml`,",
+        "- The plan's file, `.watchbill/plans/{plan}.yml`,",
     );
     assert!(point.contains("every key there and in this order"), "{}", point);
     // The form, as a block of YAML, with each key at the start of a line in the order the program holds it to.
@@ -976,7 +976,7 @@ fn test_WB_ROLE_50_the_planner_commits_the_file_alone_on_the_branch() {
     );
     let end = part("planner", "## How you end");
     assert!(
-        end.contains("Stop when the issue's file is committed alone on {branch}"),
+        end.contains("Stop when the plan's file is committed alone on {branch}"),
         "{}",
         end
     );
@@ -1042,7 +1042,7 @@ fn test_WB_ROLE_54_the_planner_lists_for_each_role_what_it_may_read_as_narrow_as
 fn test_WB_ROLE_55_the_planner_reads_the_settings_of_the_checks_so_that_what_a_check_needs_is_in_the_issue() {
     let point = planner_point("## What you produce", "- Read the settings of the project's checks,");
     assert!(point.contains("such as a built page or a generated file"), "{}", point);
-    assert!(point.contains("is in the issue"), "{}", point);
+    assert!(point.contains("is in the plan's file"), "{}", point);
 }
 
 #[test]
@@ -1304,7 +1304,7 @@ fn test_WB_ROLE_89_the_last_message_names_the_last_commit_made() {
 fn test_WB_ROLE_90_the_build_writes_the_description_of_the_change_to_its_file() {
     let body = part("build", "## What you produce");
     assert!(
-        body.contains("- The description of the change, written to the file {description}: it names the issue {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect."),
+        body.contains("- The description of the change, written to the file {description}: it names the plan {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect."),
         "{}",
         body
     );
@@ -1355,7 +1355,7 @@ fn test_WB_ROLE_78_the_planner_s_lists_must_pass_the_check_of_needs() {
 fn test_WB_ROLE_78_the_planner_runs_the_command_itself_before_it_commits_the_issue_s_file() {
     let point = planner_point("## What you produce", "- Your lists must pass the check of `needs`.");
     assert!(
-        point.contains("Run the command yourself, for each of those paths, before you commit the issue's file"),
+        point.contains("Run the command yourself, for each of those paths, before you commit the plan's file"),
         "{}",
         point
     );
@@ -1410,10 +1410,10 @@ fn read_point(role: &str, lead: &str) -> String {
 #[test]
 fn test_WB_ROLE_75_the_review_and_the_fix_say_that_with_no_issue_the_change_s_description_is_the_spec() {
     for role in ["review", "fix"] {
-        let point = read_point(role, "- Where the issue is none,");
+        let point = read_point(role, "- Where the plan is none,");
         assert!(
             point.contains(
-                "the change was made with no issue, and its description, in `{brought}/change.text`, is the spec"
+                "the change was made with no plan, and its description, in `{brought}/change.text`, is the spec"
             ),
             "{}: {}",
             role,
@@ -1436,13 +1436,13 @@ fn test_WB_ROLE_75_the_review_and_the_fix_say_that_with_no_issue_the_change_s_de
 
 #[test]
 fn test_WB_ROLE_75_the_review_says_an_empty_description_in_a_finding_and_the_fix_under_seen() {
-    let review = read_point("review", "- Where the issue is none,");
+    let review = read_point("review", "- Where the plan is none,");
     assert!(
         review.contains("Where the description is empty, there is no spec: say so as a finding"),
         "{}",
         review
     );
-    let fix = read_point("fix", "- Where the issue is none,");
+    let fix = read_point("fix", "- Where the plan is none,");
     assert!(
         fix.contains("Where the description is empty, there is no spec: say so under `seen`"),
         "{}",
@@ -1455,8 +1455,8 @@ fn test_WB_ROLE_75_the_review_says_an_empty_description_in_a_finding_and_the_fix
 #[test]
 fn test_WB_ROLE_79_the_tester_and_the_build_say_that_with_no_file_they_work_from_the_issue_s_numbered_items() {
     for role in ["tester", "build"] {
-        let point = read_point(role, "- Where no part of the issue's file follows this text,");
-        assert!(point.contains("the issue has no file"), "{}: {}", role, point);
+        let point = read_point(role, "- Where no part of the plan's file follows this text,");
+        assert!(point.contains("the plan has no file"), "{}: {}", role, point);
         assert!(
             point.contains("you work from the issue's own numbered items: they are the requirements"),
             "{}: {}",
@@ -1526,14 +1526,21 @@ fn test_WB_ANSWER_43_the_four_post_their_questions_in_one_comment_whose_first_li
         let first = format!("The first line of the comment is `[questions] {}` and the name of each question it holds, as `[questions] {} q1 q2`.", questions_of(role), questions_of(role));
         assert!(point.contains(&first), "{}: {}", role, point);
         // The program records them after the session (#153, #238).
-        assert!(point.contains("The program records the questions after your session: for an issue as a signed commit on the job's ref"), "{}: {}", role, point);
+        assert!(
+            point.contains(
+                "The program records the questions after your session: for a plan as a signed commit on the plan's ref"
+            ),
+            "{}: {}",
+            role,
+            point
+        );
     }
 }
 
 #[test]
 fn test_WB_ANSWER_43_the_program_posts_the_planner_s_questions_in_one_comment_whose_first_line_names_them() {
     let point = planner_point("## What you produce", "- You post nothing on the issue.");
-    assert!(point.contains("After your session the program records the new questions as a commit on the job's ref and, where the tracker is set up, posts a copy of it on the issue, in one comment."), "{}", point);
+    assert!(point.contains("After your session the program records the new questions as a commit on the plan's ref and, where the tracker is set up, posts a copy of it on the issue, in one comment."), "{}", point);
     assert!(point.contains("The first line of the comment is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`."), "{}", point);
     assert!(
         point.contains("a question named `{plan}.q<n>` under `questions` is `q<n>` in the comment"),
@@ -1572,7 +1579,7 @@ fn test_WB_ANSWER_43_each_question_is_one_line_and_the_rest_is_folded_under_deta
 fn test_WB_ROLE_99_the_form_of_a_question_has_a_role_on_each_choice_and_no_line_on_the_issue_s_file() {
     for role in ROLES {
         let form = questions_form(role);
-        assert!(!form.contains("changes the issue's file"), "{}: {}", role, form);
+        assert!(!form.contains("changes the plan's file"), "{}: {}", role, form);
         let choices: Vec<&str> = form
             .split('\n')
             .filter(|line| line.starts_with(|c: char| c.is_ascii_digit()))
@@ -1584,7 +1591,7 @@ fn test_WB_ROLE_99_the_form_of_a_question_has_a_role_on_each_choice_and_no_line_
             role,
             form
         );
-        assert!(!prompt(role).contains("changes the issue's file:"), "{}", role);
+        assert!(!prompt(role).contains("changes the plan's file:"), "{}", role);
     }
 }
 
@@ -1605,7 +1612,7 @@ fn test_WB_ROLE_98_each_choice_starts_with_the_role_that_acts_on_it_in_brackets(
     for role in ASKERS {
         let point = line_of(role, "  - The choices, numbered from 1, where there are any.");
         assert!(
-            point.contains("A choice that changes the issue's file is `(person)`."),
+            point.contains("A choice that changes the plan's file is `(person)`."),
             "{}: {}",
             role,
             point
@@ -1614,7 +1621,7 @@ fn test_WB_ROLE_98_each_choice_starts_with_the_role_that_acts_on_it_in_brackets(
     // A second planner folds every answer of the planner into the file.
     let point = line_of("planner", "  - The choices, numbered from 1, where there are any.");
     assert!(
-        point.contains("Each is `(planner)`, as a second planner folds every answer into the issue's file"),
+        point.contains("Each is `(planner)`, as a second planner folds every answer into the plan's file"),
         "{}",
         point
     );
@@ -1625,7 +1632,7 @@ fn test_WB_ANSWER_10_the_number_of_a_question_counts_on_within_the_role_from_the
     for role in ROLES {
         let text = prompt(role);
         let counts = format!(
-            "`<n>` counts on from the highest number of the {}'s questions already on the issue, in `[questions] {}` and `[question] {}<n>` comments,",
+            "`<n>` counts on from the highest number of the {}'s questions already on the plan, in `[questions] {}` and `[question] {}<n>` comments,",
             role,
             questions_of(role),
             question_name(role)
@@ -1653,13 +1660,13 @@ fn test_WB_ROLE_83_a_question_is_never_posted_twice() {
 fn test_WB_ROLE_82_with_no_issue_the_review_and_the_fix_post_their_questions_on_the_change() {
     for role in ["review", "fix"] {
         let point = asking_point(role);
-        assert!(point.contains("Where the issue is none, they are posted on the change, and `{change}` stands in place of `{plan}` in each name."), "{}: {}", role, point);
+        assert!(point.contains("Where the plan is none, they are posted on the change, and `{change}` stands in place of `{plan}` in each name."), "{}: {}", role, point);
     }
 }
 
 /// The point that says how a person answers.
 fn answering_point(role: &str) -> String {
-    let lead = format!("- A person answers with `wb answer`, which, for a job on the ref, writes the answers as a commit on the job's ref and, where the tracker is set up, posts a copy of it, and otherwise posts them as a comment. The comment, or the copy, is one comment whose first line is `[answers] {}` and the names of the questions it answers,", questions_of(role));
+    let lead = format!("- A person answers with `wb answer`, which, for a plan on the ref, writes the answers as a commit on the plan's ref and, where the tracker is set up, posts a copy of it, and otherwise posts them as a comment. The comment, or the copy, is one comment whose first line is `[answers] {}` and the names of the questions it answers,", questions_of(role));
     line_of(role, &lead)
 }
 
@@ -1680,8 +1687,8 @@ fn test_WB_ROLE_84_a_person_answers_with_wb_answer_in_one_comment_a_line_for_eac
 fn test_WB_ROLE_84_an_answer_counts_only_as_a_signed_commit_of_wb_answer() {
     for role in ROLES {
         let point = answering_point(role);
-        assert!(point.contains("For a job on the ref, an answer counts only as a commit of `wb answer`, signed with the role `answer`, and a comment at the tracker, whatever its first line, is not one."), "{}: {}", role, point);
-        assert!(point.contains("For a job begun before, and for a change with no issue, an answer counts only from a person, and a comment that starts with `[question]` or `[questions]` is never an answer."), "{}: {}", role, point);
+        assert!(point.contains("For a plan on the ref, an answer counts only as a commit of `wb answer`, signed with the role `answer`, and a comment at the tracker, whatever its first line, is not one."), "{}: {}", role, point);
+        assert!(point.contains("For a plan begun before, and for a change with no plan, an answer counts only from a person, and a comment that starts with `[question]` or `[questions]` is never an answer."), "{}: {}", role, point);
     }
 }
 
@@ -1689,7 +1696,7 @@ fn test_WB_ROLE_84_an_answer_counts_only_as_a_signed_commit_of_wb_answer() {
 fn answer_point(role: &str) -> String {
     line_of(
         role,
-        "- An answer that changes what the issue's file says is not yours to take",
+        "- An answer that changes what the plan's file says is not yours to take",
     )
 }
 
@@ -1726,7 +1733,7 @@ fn test_WB_ROLE_80_the_four_read_the_issue_with_its_comments() {
     for role in ASKERS {
         let point = read_point(
             role,
-            "- The issue {plan}, as a person wrote it, in `{brought}/issue.text`,",
+            "- The issue of plan {plan}, as a person wrote it, in `{brought}/issue.text`,",
         );
         assert!(
             point.contains("the questions of your role and the answers of a person to them, in `{brought}/questions`"),
@@ -1824,7 +1831,7 @@ fn test_WB_ROLE_86_the_forms_of_revision_0_0_8_are_still_read_and_not_posted() {
     for role in ROLES {
         let point = line_of(
             role,
-            "- An issue begun under revision 0.0.8 holds the forms of that revision.",
+            "- A plan begun under revision 0.0.8 holds the forms of that revision.",
         );
         let question = format!("`[question] {}<n>`", question_name(role));
         let answer = format!("`[answer] {}<n>`", question_name(role));
@@ -1844,17 +1851,17 @@ fn test_WB_ROLE_86_the_forms_of_revision_0_0_8_are_still_read_and_not_posted() {
 fn test_WB_ROLE_76_every_role_gives_its_model_and_effort_from_its_stamp() {
     for role in ROLES {
         let text = after_fields(role);
-        // The stamp is a signed commit on the job's ref (#236, #338), not a comment.
+        // The stamp is a signed commit on the plan's ref (#236, #338), not a comment.
         assert!(
-            text.contains("Your model and effort are in your stamp: a signed commit on `refs/watchbill/<issue>`"),
+            text.contains("Your model and effort are in your stamp: a signed commit on `refs/watchbill/<plan>`"),
             "{}: {}",
             role,
             text
         );
-        // A review or a fix of a change with no issue has its stamp as a comment on the change (#338).
+        // A review or a fix of a change with no plan has its stamp as a comment on the change (#338).
         let alone = role == "review" || role == "fix";
         assert_eq!(
-            text.contains("or, for a change with no issue, a comment on the change"),
+            text.contains("or, for a change with no plan, a comment on the change"),
             alone,
             "{}: {}",
             role,
@@ -1920,7 +1927,7 @@ fn test_WB_ROLE_95_the_review_names_the_issues_file_and_its_acceptance_as_the_pr
         text
     );
     assert!(
-        text.contains("A change to the issue's file after the acceptance is a finding"),
+        text.contains("A change to the plan's file after the acceptance is a finding"),
         "{}",
         text
     );
@@ -1967,11 +1974,11 @@ fn test_WB_ROLE_104_the_planner_s_prompt_holds_no_issue_address_and_names_no_pro
 
 #[test]
 fn test_WB_ROLE_105_the_planner_has_no_login_needs_none_and_posts_nothing() {
-    let point = planner_point("## What you read", "- The issue {plan}, as a person wrote it,");
+    let point = planner_point("## What you read", "- The issue of plan {plan}, as a person wrote it,");
     assert!(point.contains("You have no login to the tracker and need none: you run no program of the tracker, and you post nothing on it."), "{}", point);
     let produce = planner_point("## What you produce", "- You post nothing on the issue.");
     assert!(
-        produce.contains("Each question goes in full into the issue's file, under `questions`"),
+        produce.contains("Each question goes in full into the plan's file, under `questions`"),
         "{}",
         produce
     );
@@ -2005,7 +2012,7 @@ fn test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form
     }
     let point = planner_point("## What you produce", "- You post nothing on the issue.");
     assert!(
-        point.contains("After your session the program records the new questions as a commit on the job's ref"),
+        point.contains("After your session the program records the new questions as a commit on the plan's ref"),
         "{}",
         point
     );
@@ -2019,7 +2026,7 @@ fn test_WB_ROLE_107_the_planner_s_view_is_writable_but_for_watchbill_and_only_it
         "{}",
         point
     );
-    assert!(point.contains("only your issue's file comes back"), "{}", point);
+    assert!(point.contains("only your plan's file comes back"), "{}", point);
 }
 
 #[test]
@@ -2075,7 +2082,7 @@ fn test_WB_ROLE_112_the_four_read_the_issue_and_their_questions_as_the_program_b
     for role in ASKERS {
         let body = part(role, "## What you read");
         assert!(
-            body.contains("- The issue {plan}, as a person wrote it, in `{brought}/issue.text`,"),
+            body.contains("- The issue of plan {plan}, as a person wrote it, in `{brought}/issue.text`,"),
             "{}: {}",
             role,
             body
@@ -2088,7 +2095,7 @@ fn test_WB_ROLE_112_the_four_read_the_issue_and_their_questions_as_the_program_b
             body
         );
         assert!(
-            body.contains("the questions and the answers from the commits of the job's ref"),
+            body.contains("the questions and the answers from the commits of the plan's ref"),
             "{}: {}",
             role,
             body

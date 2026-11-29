@@ -1,4 +1,4 @@
-//! A stamp is a signed commit on the job's ref, and its push is the lock (#236; `docs/revision.md`, points 12 and 15).
+//! A stamp is a signed commit on the plan's ref, and its push is the lock (#236; `docs/revision.md`, points 12 and 15).
 //!
 //! Each test makes its repository, its stand-ins and, where it signs, its own SSH keys, in folders of its own: `HOME`,
 //! `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` point at a home folder of the test, and no ssh agent is handed on, so no
@@ -228,19 +228,19 @@ impl Bench {
     }
 
     fn posted(&self) -> Option<String> {
-        fs::read_to_string(self.log.path.join("posted-plan-54")).ok()
+        fs::read_to_string(self.log.path.join("posted-issue-54")).ok()
     }
 
     /// The comments on issue 54, as `issue_comments` prints them.
     fn comments(&self, lines: &[&str]) {
         fs::write(
-            self.log.path.join("comments-plan-54"),
+            self.log.path.join("comments-issue-54"),
             lines.iter().map(|line| format!("{}\n", line)).collect::<String>(),
         )
         .unwrap();
     }
 
-    /// The commits of the job's ref, newest first.
+    /// The commits of the plan's ref, newest first.
     fn on_ref(&self) -> Vec<String> {
         let run = self.run_in("git", &["rev-list", "--first-parent", JOB], &self.repo.path);
         text(&run.stdout).lines().map(str::to_string).collect()
@@ -313,7 +313,7 @@ impl Bench {
         self.git(&["merge", "-q", "--ff-only", "main"]);
     }
 
-    /// An issue's file of 54, accepted and committed with its acceptance on `plan-54`.
+    /// A plan's file of 54, accepted and committed with its acceptance on `plan-54`.
     fn issue_file(&self) {
         put(
             &self.repo.path,
@@ -325,7 +325,7 @@ impl Bench {
         let run = self.wb(&["plan", "accept", "--no-commit", "54"]);
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
         self.git(&["add", "--", ".watchbill/plans"]);
-        self.git(&["commit", "-q", "-m", "The issue's file"]);
+        self.git(&["commit", "-q", "-m", "The plan's file"]);
     }
 
     /// `wb status 54`: what it printed.
@@ -457,7 +457,7 @@ fn ok(said: &Said) {
     assert_eq!(said.code, 0, "{}", said.err);
 }
 
-// ---- WB-BUILD-43: the stamp is a commit on the job's ref, after the one before ----
+// ---- WB-BUILD-43: the stamp is a commit on the plan's ref, after the one before ----
 
 #[test]
 fn test_WB_BUILD_43_a_start_writes_one_commit_on_the_jobs_ref_with_the_stamp_job_and_base_after_the_plan() {
@@ -502,7 +502,7 @@ fn test_WB_BUILD_43_a_second_start_names_the_first_stamp_before_it() {
     );
 }
 
-// ---- WB-BUILD-44: the tree of a stamp holds the job's tree, the view's list and the issue's file ----
+// ---- WB-BUILD-44: the tree of a stamp holds the job's tree, the view's list and the plan's file ----
 
 #[test]
 fn test_WB_BUILD_44_the_stamps_tree_holds_the_jobs_tree_the_views_list_and_the_issues_file() {
@@ -671,7 +671,7 @@ fn test_WB_BUILD_48_an_unsigned_stamp_commit_is_not_counted_and_status_says_so()
 
     let said = bench.start(&["tester", "54"]);
 
-    // Since #327 an unsigned commit makes the job's ref not as `wb` writes it: the start is refused, and writes nothing.
+    // Since #327 an unsigned commit makes the plan's ref not as `wb` writes it: the start is refused, and writes nothing.
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(said.err.contains("is not as wb writes it"), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
@@ -711,7 +711,7 @@ fn test_WB_BUILD_48_a_stamp_signed_by_a_key_not_in_the_list_with_start_is_not_co
 
     let said = bench.start(&["tester", "54"]);
 
-    // Since #327 a commit signed by a key not in the list makes the job's ref not as `wb` writes it: the start is
+    // Since #327 a commit signed by a key not in the list makes the plan's ref not as `wb` writes it: the start is
     // refused, and writes nothing.
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(
@@ -1067,7 +1067,7 @@ fn test_WB_PROMPT_59_stamp_prints_the_base_the_commit_of_head() {
     assert!(job < base && base < part, "{}", said.out);
 }
 
-// ---- WB-JOB-42: a planner round after the acceptance, read from the job's ref ----
+// ---- WB-JOB-42: a planner round after the acceptance, read from the plan's ref ----
 
 #[test]
 fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_for_prompt_of_an_issue_with_no_plan() {
@@ -1123,7 +1123,7 @@ fn test_WB_BUILD_48_a_signed_stamp_of_another_issue_under_an_unsigned_child_is_n
         status
     );
     assert!(
-        status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted: a stamp of another job"),
+        status.contains("[stamp] review round 1  (on refs/watchbill/54, not counted: a stamp of another plan"),
         "{}",
         status
     );
@@ -1156,7 +1156,7 @@ fn test_WB_BUILD_48_the_marker_of_wb_revert_names_its_issue_and_job() {
     let marker = bench.message(&bench.on_ref()[0]);
     assert!(marker.starts_with("[revert] review round 1\n"), "{}", marker);
     assert!(
-        marker.contains("\nissue: 54\n") && marker.contains("\njob: none\n"),
+        marker.contains("\nplan: 54\n") && marker.contains("\njob: none\n"),
         "{}",
         marker
     );
@@ -1210,7 +1210,7 @@ fn raw_commit(bench: &Bench, tree: &str, parents: &[&str], message: &str, signed
     text(&run.stdout).trim().to_string()
 }
 
-/// The tip of the job's ref of 54, or empty.
+/// The tip of the plan's ref of 54, or empty.
 fn tip_of(bench: &Bench) -> String {
     text(
         &bench
@@ -1221,7 +1221,7 @@ fn tip_of(bench: &Bench) -> String {
     .to_string()
 }
 
-/// A signed commit on the job's ref of 54 with `message` as it is, after the tip of the ref, with the tree of the tip.
+/// A signed commit on the plan's ref of 54 with `message` as it is, after the tip of the ref, with the tree of the tip.
 /// The ref is moved to it. Ada's key signs it, and `.watchbill/signers` holds her line with `start`.
 fn raw_stamp(bench: &Bench, message: &str) -> String {
     let tip = tip_of(bench);
@@ -1270,7 +1270,7 @@ fn test_WB_BUILD_161_a_stamp_with_a_space_after_its_issue_is_not_counted_and_the
     let line = status_of(&bench, "[stamp] tester round 1");
 
     assert!(line.contains("not counted:"), "{}", bench.status());
-    assert!(!line.contains("names issue 54, not 54"), "{}", line);
+    assert!(!line.contains("names plan 54, not 54"), "{}", line);
     assert!(line.contains("issue: 54"), "{}", line);
     ok(&bench.start(&["tester", "54"]));
     assert!(
@@ -1769,7 +1769,7 @@ fn test_WB_BUILD_163_a_base_that_is_a_tag_object_is_not_counted() {
     );
 }
 
-// ---- WB-BUILD-166 to WB-BUILD-170: the job's ref as `wb` writes it (#327) ----
+// ---- WB-BUILD-166 to WB-BUILD-170: the plan's ref as `wb` writes it (#327) ----
 
 /// git in the repository with `input` on standard input, which must end with 0; what it printed, trimmed.
 fn git_input(bench: &Bench, args: &[&str], input: &[u8]) -> String {
@@ -1790,7 +1790,7 @@ fn git_input(bench: &Bench, args: &[&str], input: &[u8]) -> String {
     text(&run.stdout).trim().to_string()
 }
 
-/// The lines of `wb status 54` that say the job's ref is not as `wb` writes it.
+/// The lines of `wb status 54` that say the plan's ref is not as `wb` writes it.
 fn not_as_written(bench: &Bench) -> Vec<String> {
     bench
         .status()
@@ -1800,7 +1800,7 @@ fn not_as_written(bench: &Bench) -> Vec<String> {
         .collect()
 }
 
-/// `wb start tester 54` refused with 1 because the job's ref is not as `wb` writes it, with nothing written: no ref
+/// `wb start tester 54` refused with 1 because the plan's ref is not as `wb` writes it, with nothing written: no ref
 /// moves and no session starts.
 fn start_refused(bench: &Bench) {
     let before = bench.git(&["for-each-ref"]);
@@ -2200,7 +2200,7 @@ fn test_WB_BUILD_170_plan_show_says_the_ref_is_not_as_wb_writes_it() {
 fn test_WB_BUILD_170_the_readme_says_what_the_ref_as_wb_writes_it_is_and_how_a_person_repairs_it() {
     let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
     assert!(readme.contains("as `wb` writes it"), "README.md");
-    assert!(readme.contains("Repairing the job's ref"), "README.md");
+    assert!(readme.contains("Repairing the plan's ref"), "README.md");
     assert!(readme.contains("git push --force-with-lease origin"), "README.md");
     assert!(readme.contains("holds no plan, or a removed one,"), "README.md");
 }
@@ -2729,7 +2729,7 @@ fn test_WB_JOB_48_on_a_bad_ref_list_and_show_do_not_believe_the_tip_s_removed() 
 #[test]
 fn test_WB_JOB_48_the_readme_says_to_look_at_the_merges_other_parents_before_moving_the_ref() {
     let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
-    assert!(readme.contains("git log --graph refs/watchbill/<issue>"), "README.md");
+    assert!(readme.contains("git log --graph refs/watchbill/<plan>"), "README.md");
     assert!(readme.contains("other parents"), "README.md");
 }
 

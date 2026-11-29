@@ -495,6 +495,37 @@ fn put_back(done: Vec<Done>) {
     }
 }
 
+/// The most entries of the old folder of plans that are named: a folder larger than this is not read further.
+const MOST_OLD_PLANS: usize = 10_000;
+
+/// Each entry under the folder of plans of before revision 0.13.0 in the working tree at `root` (#362), as a path from
+/// the root, in order: the folder itself where it is a link or not a folder, which is never followed. None where it is
+/// not there.
+fn old_plans(root: &str) -> Vec<String> {
+    let folder = Path::new(root).join(crate::issue::OLD_FOLDER);
+    match fs::symlink_metadata(&folder) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return vec![crate::issue::OLD_FOLDER.to_string()],
+        Err(_) => return Vec::new(),
+    }
+    let Ok(entries) = fs::read_dir(&folder) else {
+        return vec![crate::issue::OLD_FOLDER.to_string()];
+    };
+    let mut found: Vec<String> = entries
+        .take(MOST_OLD_PLANS)
+        .filter_map(Result::ok)
+        .map(|entry| {
+            format!(
+                "{}/{}",
+                crate::issue::OLD_FOLDER,
+                crate::word(entry.file_name().as_bytes())
+            )
+        })
+        .collect();
+    found.sort();
+    found
+}
+
 fn refused(err: &mut dyn Write, why: &str) -> i32 {
     crate::refusal::limit(err, "wb upgrade", format_args!("{}. Nothing written.", why))
 }
@@ -591,6 +622,17 @@ pub fn upgrade(
         }
     }
     let pinned_hash = document.text(&[Part::from("revision")]).ok();
+    // The plans in the folder of before revision 0.13.0 (#362) are named, each with the command that moves it, and
+    // none is moved: a plan's files are on its branch, which wb upgrade does not touch.
+    for path in old_plans(root) {
+        let _ = writeln!(
+            err,
+            "wb upgrade: {} is under {}/, where plans were before revision 0.13.0, and wb reads no plan there. wb upgrade moves none: move it on its branch with `{}`.",
+            path,
+            crate::issue::OLD_FOLDER,
+            crate::issue::move_command(&path)
+        );
+    }
 
     // What there is to write.
     let steps = match file_steps(&base, &pin.files) {

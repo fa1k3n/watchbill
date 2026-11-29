@@ -39,7 +39,7 @@ runners:
     binds: [{writable: '{log}'}]
 ";
 
-/// The issue's file of issue 54.
+/// The plan's file of issue 54.
 const ISSUE_54: &str = "issue: '54'
 from: 3f0c1d9e
 requirements: []
@@ -157,7 +157,7 @@ fn bench_with(limits: &str) -> Bench {
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
+    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     let text = ORG.replace("{log}", l);
     fs::write(org.path.join("organisation.yml"), text).unwrap();
     Bench {
@@ -869,7 +869,7 @@ fn test_WB_BUILD_160_the_readme_and_the_pages_say_the_watchdog() {
     assert!(status.contains("running:"), "wb-status.1");
 }
 
-// ---- WB-STATUS-85 to 88: `wb status <issue>` shows a session that runs ----
+// ---- WB-STATUS-85 to 88: `wb status <plan>` shows a session that runs ----
 
 /// A process that is a `wb` to `wb` (`wb`, by the name of its program) and waits.
 fn running_wb() -> (Folder, std::process::Child) {

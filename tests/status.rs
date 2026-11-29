@@ -97,7 +97,7 @@ fn comments(folder: &Path, issue: &str, lines: &[&str]) {
     }
 }
 
-/// Makes the branch `issue-<issue>-work` with the issue's file, and its acceptance when `accepted`, and goes
+/// Makes the branch `issue-<issue>-work` with the plan's file, and its acceptance when `accepted`, and goes
 /// back to the branch it was on.
 fn branch(folder: &Path, issue: &str, accepted: bool) {
     let back = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
@@ -127,7 +127,7 @@ fn branch(folder: &Path, issue: &str, accepted: bool) {
     let mut add = vec!["add", "--"];
     add.extend(added.iter().map(String::as_str));
     git(folder, &add);
-    git(folder, &["commit", "-q", "-m", "The issue's file"]);
+    git(folder, &["commit", "-q", "-m", "The plan's file"]);
     git(folder, &["checkout", "-q", &back]);
     at_origin(folder, &name);
 }
@@ -162,7 +162,7 @@ fn at_every_step() -> Folder {
     folder
 }
 
-/// The names of the open questions of an issue, as `wb status <issue>` says them, or none.
+/// The names of the open questions of an issue, as `wb status <plan>` says them, or none.
 fn open_names(folder: &Path, issue: &str) -> String {
     let (out, _) = stdout(folder, &["status", issue]);
     out.lines()
@@ -181,11 +181,11 @@ fn test_WB_STATUS_2_each_issue_is_under_the_last_step_it_has_done() {
     let folder = at_every_step();
     let (out, status) = stdout(&folder.path, &["status"]);
     assert_eq!(status, Some(0));
-    let expected = "Jobs waiting for you:
+    let expected = "Plans waiting for you:
   (use \"wb plan accept <name>...\" to accept the plan)
 \t2  plan-2-work  planned
 
-Jobs in the flow:
+Plans in the flow:
 \t3  plan-3-work  accepted
 \t4  plan-4-work  tested
 \t5  plan-5-work  built
@@ -199,7 +199,7 @@ Jobs in the flow:
 fn test_WB_STATUS_11_a_heading_with_no_issue_is_not_printed() {
     let folder = at_every_step();
     let (out, _) = stdout(&folder.path, &["status", "--stage", "fixed"]);
-    assert_eq!(out, "Jobs in the flow:\n\t7  plan-7-work  fixed\n");
+    assert_eq!(out, "Plans in the flow:\n\t7  plan-7-work  fixed\n");
     let folder = set_up();
     open(&folder.path, &["1"]);
     comments(&folder.path, "1", &[]);
@@ -298,7 +298,7 @@ fn test_WB_STATUS_2_an_issue_file_that_is_not_accepted_as_it_stands_is_planned_o
     let (out, _) = stdout(&folder.path, &["status"]);
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t3  plan-3-work  planned\n"
+        "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t3  plan-3-work  planned\n"
     );
 }
 
@@ -317,7 +317,7 @@ fn test_WB_STATUS_2_the_last_stamp_decides_between_reviewed_and_fixed() {
     );
     branch(&folder.path, "8", true);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Jobs in the flow:\n\t8  plan-8-work  reviewed\n");
+    assert_eq!(out, "Plans in the flow:\n\t8  plan-8-work  reviewed\n");
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn test_WB_STATUS_18_the_files_are_read_from_the_origin_branch_when_there_is_no_
     let (out, _) = stdout(&folder.path, &["status"]);
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t9  plan-9-work  planned\n"
+        "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t9  plan-9-work  planned\n"
     );
 }
 
@@ -354,7 +354,7 @@ fn test_WB_STATUS_18_an_acceptance_that_is_written_and_not_committed_gives_plann
     let (out, _) = stdout(&folder.path, &["status"]);
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t2  plan-2-work  planned\n"
+        "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t2  plan-2-work  planned\n"
     );
 }
 
@@ -382,7 +382,7 @@ fn test_WB_STATUS_9_questions_open_is_printed_after_the_steps() {
     // 177 is not broken down and has no line; 176 waits for a person, and its open question is named by `wb status 176`.
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  plan-176-work  accepted, 1 question open\n\nJobs in the flow:\n\t175  plan-175-work  built\n"
+        "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  accepted, 1 question open\n\nPlans in the flow:\n\t175  plan-175-work  built\n"
     );
     assert_eq!(open_names(&folder.path, "176"), "176.build.q2");
 }
@@ -391,15 +391,15 @@ fn test_WB_STATUS_9_questions_open_is_printed_after_the_steps() {
 fn test_WB_STATUS_22_an_issue_with_an_open_question_stays_under_its_step() {
     let folder = set_up();
     open(&folder.path, &["176"]);
-    // The job's ref holds a stamp (#333), so its question is a commit on the ref too, and not a comment.
+    // The plan's ref holds a stamp (#333), so its question is a commit on the ref too, and not a comment.
     comments(&folder.path, "176", &["[stamp] build round 1"]);
     stamps_on_ref(&folder.path, "176", &["[questions] 176.build q1\n\nq1: Which one?\n"]);
     branch(&folder.path, "176", true);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert!(out.starts_with("Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n"), "{}", out);
+    assert!(out.starts_with("Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n"), "{}", out);
     assert_eq!(open_names(&folder.path, "176"), "176.build.q1");
     let (out, _) = stdout(&folder.path, &["status", "--stage", "built"]);
-    assert_eq!(out, "Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n");
+    assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n");
 }
 
 #[test]
@@ -408,7 +408,7 @@ fn test_WB_STATUS_9_the_open_questions_of_an_issue_are_named_in_the_order_they_w
     open(&folder.path, &["176"]);
     comments(&folder.path, "176", &["[question] 176.q1", "[question] 176.q2"]);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  plan-176-work  2 questions open\n");
+    assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  2 questions open\n");
     assert_eq!(open_names(&folder.path, "176"), "176.q1, 176.q2");
 }
 
@@ -507,7 +507,7 @@ fn test_WB_STATUS_4_a_branch_of_another_issue_whose_number_starts_the_same_is_no
     comments(&folder.path, "12", &[]);
     branch(&folder.path, "12", true);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Jobs in the flow:\n\t12  plan-12-work  accepted\n");
+    assert_eq!(out, "Plans in the flow:\n\t12  plan-12-work  accepted\n");
 }
 
 #[test]
@@ -527,7 +527,7 @@ fn test_WB_STATUS_5_one_issue_prints_its_heading_and_its_line_and_what_they_were
     branch(&folder.path, "176", true);
     let (out, status) = stdout(&folder.path, &["status", "176"]);
     assert_eq!(status, Some(0));
-    assert!(out.starts_with("Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n"), "{}", out);
+    assert!(out.starts_with("Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n"), "{}", out);
     assert!(out.contains("\nquestions open: 176.build.q1\n"), "{}", out);
     // 177 is not listed: no word of the output names it as an issue, a question or its branch. The characters 177
     // alone are not looked for, since a hash or a time may hold them (#426).
@@ -560,7 +560,7 @@ fn test_WB_STATUS_24_one_issue_prints_the_heading_worked_out_from_and_its_lines_
     // Since #323 a stamp counts only signed by a key of `.watchbill/signers`, and the line says by whom.
     assert!(
         out.starts_with(
-            "Jobs in the flow:\n\t1  plan-1-work  tested\n\nSessions:\n  tester round 1, 2000-01-01T00:00:00Z, "
+            "Plans in the flow:\n\t1  plan-1-work  tested\n\nSessions:\n  tester round 1, 2000-01-01T00:00:00Z, "
         ),
         "{}",
         out
@@ -577,11 +577,11 @@ fn test_WB_STATUS_6_stage_prints_only_that_heading_matched_without_regard_to_cas
     // Only the jobs of that stage word, whatever the case of the word.
     let (out, status) = stdout(&folder.path, &["status", "--stage", "ACCEPTED"]);
     assert_eq!(status, Some(0));
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  accepted\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  accepted\n");
     let (out, _) = stdout(&folder.path, &["status", "--stage", "planned"]);
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t2  plan-2-work  planned\n"
+        "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t2  plan-2-work  planned\n"
     );
 }
 
@@ -637,7 +637,7 @@ fn test_WB_STATUS_7_a_pattern_that_fails_for_one_issue_lists_it_under_not_read_a
     assert_eq!(code(&run), Some(1));
     let out = text(&run.stdout);
     assert!(
-        out.starts_with("Jobs in the flow:\n\t1  plan-1-work  accepted\n"),
+        out.starts_with("Plans in the flow:\n\t1  plan-1-work  accepted\n"),
         "{}",
         out
     );
@@ -752,7 +752,7 @@ fn test_WB_STATUS_26_without_issue_comments_it_says_so_once_on_standard_error() 
     assert_eq!(code(&run), Some(0));
     assert_eq!(
         text(&run.stdout),
-        "Jobs in the flow:\n\t1  plan-1-work  accepted\n\t2  plan-2-work  accepted\n\t3  plan-3-work  accepted\n"
+        "Plans in the flow:\n\t1  plan-1-work  accepted\n\t2  plan-2-work  accepted\n\t3  plan-3-work  accepted\n"
     );
     let said = text(&run.stderr);
     assert_eq!(said.lines().count(), 1, "{}", said);
@@ -790,7 +790,7 @@ fn test_WB_STATUS_31_stamps_before_the_last_planner_stamp_no_longer_decide_the_s
     branch(&folder.path, "2", false);
     branch(&folder.path, "3", true);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t2  plan-2-work  planned\n\nJobs in the flow:\n\t1  plan-1-work  accepted\n\t3  plan-3-work  built\n");
+    assert_eq!(out, "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t2  plan-2-work  planned\n\nPlans in the flow:\n\t1  plan-1-work  accepted\n\t3  plan-3-work  built\n");
 }
 
 // ---- The questions folded into one comment per session, and the answers in one (#145) ----
@@ -920,7 +920,7 @@ fn test_WB_STATUS_32_an_issue_is_listed_when_its_branch_holds_a_commit_the_defau
     git(&folder.path, &["branch", "plan-2-work"]);
     let (out, status) = stdout(&folder.path, &["status"]);
     assert_eq!(status, Some(0));
-    assert_eq!(out, "Jobs in the flow:\n\t1  plan-1-work  accepted\n");
+    assert_eq!(out, "Plans in the flow:\n\t1  plan-1-work  accepted\n");
 }
 
 #[test]
@@ -943,7 +943,7 @@ fn test_WB_STATUS_32_an_issue_that_is_merged_or_deleted_is_not_listed_with_its_f
     assert!(folder.path.join(".watchbill/plans/42.yml").exists());
     let (out, status) = stdout(&folder.path, &["status"]);
     assert_eq!(status, Some(0));
-    assert_eq!(out, "Jobs in the flow:\n\t43  plan-43-work  fixed\n");
+    assert_eq!(out, "Plans in the flow:\n\t43  plan-43-work  fixed\n");
 }
 
 #[test]
@@ -966,7 +966,7 @@ fn test_WB_STATUS_34_an_issue_whose_branch_holds_no_issue_file_has_no_line_in_th
     // Asked by name it is read, as a job of an agent's move with no stage word.
     let (out, _) = stdout(&folder.path, &["status", "5"]);
     assert!(
-        out.starts_with("Jobs in the flow:\n\t5  plan-5-work\n\nWorked out from:\n"),
+        out.starts_with("Plans in the flow:\n\t5  plan-5-work\n\nWorked out from:\n"),
         "{}",
         out
     );
@@ -986,9 +986,9 @@ fn test_WB_STATUS_35_one_issue_that_is_not_in_the_flow_is_read_and_said_not_to_b
     git(&folder.path, &["update-ref", "-d", "refs/remotes/origin/plan-41-work"]);
     let (out, status) = stdout(&folder.path, &["status", "41"]);
     assert_eq!(status, Some(0));
-    assert!(out.starts_with("Jobs in the flow:\n\t41  fixed\n\n"), "{}", out);
+    assert!(out.starts_with("Plans in the flow:\n\t41  fixed\n\n"), "{}", out);
     assert!(
-        out.contains("\nWorked out from:\n  not in the flow: no branch of the issue holds a commit that "),
+        out.contains("\nWorked out from:\n  not in the flow: no branch of the plan holds a commit that "),
         "{}",
         out
     );
@@ -1005,7 +1005,7 @@ fn test_WB_STATUS_36_a_line_is_the_number_and_the_branch_and_no_title() {
     comments(&folder.path, "129", &[]);
     branch(&folder.path, "129", true);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Jobs in the flow:\n\t129  plan-129-work  accepted\n");
+    assert_eq!(out, "Plans in the flow:\n\t129  plan-129-work  accepted\n");
 }
 
 #[test]
@@ -1022,7 +1022,7 @@ fn test_WB_STATUS_37_one_issue_prints_the_first_line_of_issue_address_as_its_tit
     let (out, status) = stdout(&folder.path, &["status", "5"]);
     assert_eq!(status, Some(0));
     assert!(
-        out.starts_with("Jobs in the flow:\n\t5  plan-5-work  Bell \\u{7} and \\u{1b}[31mred\n"),
+        out.starts_with("Plans in the flow:\n\t5  plan-5-work  Bell \\u{7} and \\u{1b}[31mred\n"),
         "{}",
         out
     );
@@ -1147,7 +1147,7 @@ change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch\
     );
     // A job whose ref holds a stamp (1 and 2) is read from its ref, and the tracker is not (#333): only 3 is read.
     assert_eq!(calls(&folder.path, "issue_comments"), ["3"]);
-    // Since #236 the planner's stamps and their times are read from the job's ref: no whole comment is read.
+    // Since #236 the planner's stamps and their times are read from the plan's ref: no whole comment is read.
     assert!(
         calls(&folder.path, "issue_comment_bodies").is_empty(),
         "{:?}",
@@ -1203,7 +1203,7 @@ fn test_WB_STATUS_40_a_local_branch_ahead_of_origin_shows_how_many_commits_are_n
     git(&folder.path, &["update-ref", "-d", "refs/remotes/origin/plan-4-work"]);
     let (out, status) = stdout(&folder.path, &["status"]);
     assert_eq!(status, Some(0));
-    assert_eq!(out, "Jobs in the flow:\n\t1  plan-1-work  accepted, 2 not pushed\n\t2  plan-2-work  accepted\n\t3  plan-3-work  accepted\n\t4  plan-4-work  accepted, 1 not pushed\n");
+    assert_eq!(out, "Plans in the flow:\n\t1  plan-1-work  accepted, 2 not pushed\n\t2  plan-2-work  accepted\n\t3  plan-3-work  accepted\n\t4  plan-4-work  accepted, 1 not pushed\n");
 }
 
 #[test]
@@ -1234,7 +1234,7 @@ fn test_WB_STATUS_42_the_line_shows_the_change_that_change_of_branch_prints() {
     let out = text(&run.stdout);
     // 131 has no file for its `change_of_branch`: it is not read.
     assert_eq!(code(&run), Some(1));
-    assert!(out.starts_with("Jobs in the flow:\n\t129  plan-129-work  #178  accepted, 1 not pushed\n\t130  plan-130-work        accepted\n"), "{}", out);
+    assert!(out.starts_with("Plans in the flow:\n\t129  plan-129-work  #178  accepted, 1 not pushed\n\t130  plan-130-work        accepted\n"), "{}", out);
     assert!(
         out.contains("\nNot read:\n  131  `change_of_branch` of watchbill.yml ended with 1\n"),
         "{}",
@@ -1250,12 +1250,12 @@ fn test_WB_STATUS_42_an_open_change_does_not_decide_the_step() {
     comments(&folder.path, "3", &["[stamp] build round 1"]);
     branch(&folder.path, "3", true);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  #7  built\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  #7  built\n");
 }
 
 // ---- An issue that is done under squash merges (#155, the owner's decision of 2026-11-20) ----
 
-/// Squash-merges the issue's branch into the checked-out default branch, and keeps the branch.
+/// Squash-merges the plan's branch into the checked-out default branch, and keeps the branch.
 fn squash(folder: &Path, issue: &str) {
     git(folder, &["merge", "-q", "--squash", &format!("plan-{}-work", issue)]);
     git(
@@ -1280,7 +1280,7 @@ fn test_WB_STATUS_32_a_branch_whose_whole_change_is_a_squash_commit_on_the_defau
     assert_eq!(status, Some(0));
     assert_eq!(
         out,
-        "Jobs in the flow:\n\t42  plan-42-work  accepted\n\t43  plan-43-work  accepted\n"
+        "Plans in the flow:\n\t42  plan-42-work  accepted\n\t43  plan-43-work  accepted\n"
     );
 }
 
@@ -1295,7 +1295,7 @@ fn test_WB_STATUS_32_a_squash_with_another_diff_than_the_branchs_is_not_found_an
     git(&folder.path, &["add", "--", "extra.txt"]);
     git(&folder.path, &["commit", "-q", "-m", "Issue 41 (#41)"]);
     let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Jobs in the flow:\n\t41  plan-41-work  accepted\n");
+    assert_eq!(out, "Plans in the flow:\n\t41  plan-41-work  accepted\n");
 }
 
 #[test]
@@ -1324,7 +1324,7 @@ fn test_WB_STATUS_32_a_local_branch_whose_upstream_is_gone_is_done() {
     assert_eq!(status, Some(0));
     assert_eq!(
         out,
-        "Jobs in the flow:\n\t6  plan-6-work  accepted\n\t7  plan-7-work  accepted\n"
+        "Plans in the flow:\n\t6  plan-6-work  accepted\n\t7  plan-7-work  accepted\n"
     );
 }
 
@@ -1610,7 +1610,7 @@ fn test_WB_STATUS_79_a_build_round_that_brought_nothing_back_leaves_the_issue_at
     session(&state.path, "build", "3", 1, ENDED, Some(NOTHING));
     let (out, status) = status_in(&folder.path, &state.path, &[]);
     assert_eq!(status, Some(0));
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  tested\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  tested\n");
 }
 
 #[test]
@@ -1626,7 +1626,7 @@ fn test_WB_STATUS_79_a_tester_round_that_brought_nothing_back_leaves_the_issue_a
         Some("failed: the branch moved\nview: kept /somewhere\n"),
     );
     let (out, _) = status_in(&folder.path, &state.path, &[]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  accepted\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  accepted\n");
 }
 
 #[test]
@@ -1635,7 +1635,7 @@ fn test_WB_STATUS_80_a_build_round_that_brought_a_commit_back_is_built() {
     session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
     session(&state.path, "build", "3", 1, ENDED, Some(TAKEN));
     let (out, _) = status_in(&folder.path, &state.path, &[]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  built\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  built\n");
 }
 
 #[test]
@@ -1651,7 +1651,7 @@ fn test_WB_STATUS_80_a_take_back_later_that_took_a_commit_counts_for_its_round()
         Some("not taken: 1a2b3c4 Build it\nview: kept /somewhere\ntake-back\ntaken: 5d6e7f8 Build it\nview: removed\n"),
     );
     let (out, _) = status_in(&folder.path, &state.path, &[]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  built\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  built\n");
 }
 
 #[test]
@@ -1659,7 +1659,7 @@ fn test_WB_STATUS_81_a_round_with_no_record_on_this_machine_counts_by_its_stamp(
     let (folder, state) = stamped_3();
     // No folder of a start at all.
     let (out, _) = status_in(&folder.path, &state.path, &[]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  built\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  built\n");
     // A folder with no `back`.
     session(
         &state.path,
@@ -1670,7 +1670,7 @@ fn test_WB_STATUS_81_a_round_with_no_record_on_this_machine_counts_by_its_stamp(
         None,
     );
     let (out, _) = status_in(&folder.path, &state.path, &[]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  built\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  built\n");
     // A session that still runs: its process is one that is read as `wb` (a copy of `sleep` named `wb`).
     let program = state.path.join("wb");
     let mut running = stand_in("/usr/bin/sleep", &program, &["60"]);
@@ -1687,7 +1687,7 @@ fn test_WB_STATUS_81_a_round_with_no_record_on_this_machine_counts_by_its_stamp(
     let (out, _) = status_in(&folder.path, &state.path, &[]);
     let _ = running.kill();
     let _ = running.wait();
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  built\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  built\n");
 }
 
 #[test]
@@ -1696,7 +1696,7 @@ fn test_WB_STATUS_81_a_start_of_another_issue_or_another_round_says_nothing_of_t
     session(&state.path, "build", "33", 1, ENDED, Some(NOTHING));
     session(&state.path, "build", "3", 2, ENDED, Some(NOTHING));
     let (out, _) = status_in(&folder.path, &state.path, &[]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  built\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  built\n");
 }
 
 #[test]
@@ -1706,7 +1706,7 @@ fn test_WB_STATUS_82_one_issue_says_the_round_that_brought_nothing_back() {
     session(&state.path, "build", "3", 1, ENDED, Some(NOTHING));
     let (out, _) = status_in(&folder.path, &state.path, &["3"]);
     assert!(
-        out.starts_with("Jobs in the flow:\n\t3  plan-3-work  tested\n"),
+        out.starts_with("Plans in the flow:\n\t3  plan-3-work  tested\n"),
         "{}",
         out
     );
@@ -1765,7 +1765,7 @@ fn test_WB_STATUS_84_a_review_round_is_not_held_to_a_commit() {
     session(&state.path, "build", "3", 1, ENDED, Some(TAKEN));
     session(&state.path, "review", "3", 1, ENDED, Some(NOTHING));
     let (out, _) = status_in(&folder.path, &state.path, &[]);
-    assert_eq!(out, "Jobs in the flow:\n\t3  plan-3-work  reviewed\n");
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  reviewed\n");
     let (out, _) = status_in(&folder.path, &state.path, &["3"]);
     assert!(!out.contains("no commit came back"), "{}", out);
 }
@@ -1899,8 +1899,8 @@ fn mock_up() -> Folder {
     folder
 }
 
-const WAITING: &str = "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n  (use \"wb answer <issue>...\" to answer its questions)\n\t184  plan-184-work  planned\n\t176  plan-176-work  built, 1 question open\n";
-const FLOW: &str = "Jobs in the flow:\n\t175  plan-175-work  accepted\n\t183  plan-183-work  tested\n\t179  plan-179-work  built\n\t177  plan-177-work  reviewed\n";
+const WAITING: &str = "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n  (use \"wb answer <plan>...\" to answer its questions)\n\t184  plan-184-work  planned\n\t176  plan-176-work  built, 1 question open\n";
+const FLOW: &str = "Plans in the flow:\n\t175  plan-175-work  accepted\n\t183  plan-183-work  tested\n\t179  plan-179-work  built\n\t177  plan-177-work  reviewed\n";
 
 #[test]
 fn test_WB_STATUS_103_jobs_are_under_the_heading_of_whose_move_it_is() {
@@ -1921,7 +1921,7 @@ fn test_WB_STATUS_103_a_heading_with_no_job_is_not_printed() {
     let (out, _) = said(&folder.path, &[]);
     assert_eq!(
         out,
-        "Jobs in the flow:\n\t3  plan-3-work  accepted\n\t4  plan-4-work  tested\n"
+        "Plans in the flow:\n\t3  plan-3-work  accepted\n\t4  plan-4-work  tested\n"
     );
     let folder = set_up();
     open(&folder.path, &["3"]);
@@ -1930,7 +1930,7 @@ fn test_WB_STATUS_103_a_heading_with_no_job_is_not_printed() {
     let (out, _) = said(&folder.path, &[]);
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t3  plan-3-work  planned\n"
+        "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t3  plan-3-work  planned\n"
     );
 }
 
@@ -1947,7 +1947,7 @@ fn test_WB_STATUS_104_each_line_ends_with_the_stage_word_and_no_letter_stands_fo
         ("6", "reviewed"),
         ("7", "fixed"),
     ] {
-        let line = format!("\t{}  issue-{}-work  {}\n", issue, issue, word);
+        let line = format!("\t{}  plan-{}-work  {}\n", issue, issue, word);
         assert!(out.contains(&line), "{:?} not in {}", line, out);
     }
     // The old words of the steps are no heading any more.
@@ -1984,7 +1984,7 @@ fn test_WB_STATUS_105_a_job_not_broken_down_that_waits_for_a_person_is_listed_wi
     open(&folder.path, &["178"]);
     comments(&folder.path, "178", &["[question] 178.q1", "[question] 178.q2"]);
     let (out, _) = said(&folder.path, &[]);
-    assert_eq!(out, "Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t178  plan-178-work  2 questions open\n");
+    assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t178  plan-178-work  2 questions open\n");
 }
 
 #[test]
@@ -1994,7 +1994,7 @@ fn test_WB_STATUS_106_the_hints_are_in_gits_form_and_only_for_what_a_job_of_the_
     comments(&folder.path, "5", &["[question] 5.q1"]);
     let (out, _) = said(&folder.path, &[]);
     assert!(
-        out.contains("\n  (use \"wb answer <issue>...\" to answer its questions)\n"),
+        out.contains("\n  (use \"wb answer <plan>...\" to answer its questions)\n"),
         "{}",
         out
     );
@@ -2009,7 +2009,7 @@ fn test_WB_STATUS_106_the_hints_are_in_gits_form_and_only_for_what_a_job_of_the_
             line
         );
     }
-    let flow = out.split("Jobs in the flow:").nth(1).unwrap();
+    let flow = out.split("Plans in the flow:").nth(1).unwrap();
     assert!(!flow.contains("(use"), "{}", out);
 }
 
@@ -2076,7 +2076,7 @@ fn test_WB_STATUS_108_colour_is_red_for_waiting_and_green_for_the_flow_as_git_co
     }
     assert_eq!(out, want);
     // The headings and the hints are not coloured: whose move it is is said by the heading too.
-    assert!(out.contains("Jobs waiting for you:\n  (use "), "{:?}", out);
+    assert!(out.contains("Plans waiting for you:\n  (use "), "{:?}", out);
 }
 
 #[test]
@@ -2174,7 +2174,7 @@ fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_
     let folder = mock_up();
     let (out, status) = said(&folder.path, &["179"]);
     assert_eq!(status, Some(0));
-    assert!(out.contains("\naccepted: the issue's file "), "{}", out);
+    assert!(out.contains("\naccepted: the plan's file "), "{}", out);
     let tip = git_text(&folder.path, &["rev-list", "--reverse", "refs/watchbill/179"]);
     let stamps: Vec<&str> = tip.lines().collect();
     let first: String = stamps[stamps.len() - 2].chars().take(12).collect();
@@ -2224,9 +2224,7 @@ fn test_WB_STATUS_112_a_note_that_names_a_stamp_changes_nothing_of_what_its_sess
         .next()
         .unwrap()
         .to_string();
-    let head = git_text(&folder.path, &["rev-parse", "plan-3-work"])
-        .trim()
-        .to_string();
+    let head = git_text(&folder.path, &["rev-parse", "plan-3-work"]).trim().to_string();
     git(
         &folder.path,
         &[
@@ -2280,9 +2278,9 @@ fn test_WB_STATUS_114_stage_is_matched_on_the_stage_words_without_regard_to_case
     assert_eq!(status, Some(0));
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n\nJobs in the flow:\n\t179  plan-179-work  built\n"
+        "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n\nPlans in the flow:\n\t179  plan-179-work  built\n"
     );
-    assert_eq!(said(&folder.path, &["--stage", "planned"]).0, "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t184  plan-184-work  planned\n");
+    assert_eq!(said(&folder.path, &["--stage", "planned"]).0, "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t184  plan-184-work  planned\n");
     let run = run_status(&folder.path, &["--stage"]);
     assert_eq!(code(&run), Some(2));
     assert!(
@@ -2321,7 +2319,7 @@ fn test_WB_STATUS_115_the_columns_are_as_wide_as_the_widest_across_both_headings
     assert_eq!(status, Some(0));
     assert_eq!(
         out,
-        "Jobs waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t10  plan-10-work        planned\n\nJobs in the flow:\n\t9   plan-9-work   #178  accepted\n"
+        "Plans waiting for you:\n  (use \"wb plan accept <name>...\" to accept the plan)\n\t10  plan-10-work        planned\n\nPlans in the flow:\n\t9   plan-9-work   #178  accepted\n"
     );
 }
 
@@ -2334,7 +2332,7 @@ fn test_WB_STATUS_116_a_job_that_could_not_be_read_is_under_not_read_and_in_shor
     branch(&folder.path, "3", true);
     let run = run_status(&folder.path, &[]);
     assert_eq!(code(&run), Some(1));
-    assert_eq!(text(&run.stdout), "Jobs in the flow:\n\t3  plan-3-work  accepted\n\nNot read:\n  2  `issue_comments` of watchbill.yml ended with 1\n");
+    assert_eq!(text(&run.stdout), "Plans in the flow:\n\t3  plan-3-work  accepted\n\nNot read:\n  2  `issue_comments` of watchbill.yml ended with 1\n");
     for flag in ["-s", "--porcelain"] {
         let run = run_status(&folder.path, &[flag]);
         assert_eq!(code(&run), Some(1), "{}", flag);
@@ -2351,11 +2349,11 @@ fn test_WB_STATUS_117_one_issue_prints_its_job_under_its_heading_with_the_hints_
     put(&folder.path, ".tracker/175.address", "Another\n");
     let (out, status) = said(&folder.path, &["176"]);
     assert_eq!(status, Some(0));
-    assert!(out.starts_with("Jobs waiting for you:\n  (use \"wb answer <issue>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open  Which one\n\n"), "{}", out);
+    assert!(out.starts_with("Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open  Which one\n\n"), "{}", out);
     assert!(out.contains("\nWorked out from:\n"), "{}", out);
     let (out, _) = said(&folder.path, &["175"]);
     assert!(
-        out.starts_with("Jobs in the flow:\n\t175  plan-175-work  accepted  Another\n\n"),
+        out.starts_with("Plans in the flow:\n\t175  plan-175-work  accepted  Another\n\n"),
         "{}",
         out
     );
@@ -2400,8 +2398,8 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
         "{}",
         out
     );
-    assert!(out.starts_with("Jobs waiting for you:\n"), "{}", out);
-    assert!(!out.contains("Jobs in the flow"), "{}", out);
+    assert!(out.starts_with("Plans waiting for you:\n"), "{}", out);
+    assert!(!out.contains("Plans in the flow"), "{}", out);
     assert_eq!(
         said(&folder.path, &["-s"]).0,
         "BN 54 plan-54-work\nBN 55 plan-55-work\nAW 56 plan-56-work\n"
@@ -2452,13 +2450,13 @@ fn test_WB_STATUS_119_the_usage_the_manual_and_the_completion_name_the_new_flags
 fn test_WB_STATUS_120_the_readme_says_the_hints_the_setting_and_the_forms() {
     let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
     for needle in [
-        "Jobs waiting for you",
-        "Jobs in the flow",
+        "Plans waiting for you",
+        "Plans in the flow",
         "status_hints",
         "--porcelain",
         "--short",
         "--color",
-        "(use \"wb answer <issue>...\" to answer its questions)",
+        "(use \"wb answer <plan>...\" to answer its questions)",
     ] {
         assert!(readme.contains(needle), "the README lacks {}", needle);
     }
@@ -2477,7 +2475,7 @@ fn test_WB_STATUS_120_the_readme_says_the_hints_the_setting_and_the_forms() {
     );
 }
 
-/// The job 7 with a branch in the flow and no issue's file, begun by `wb start`: the ref holds a planner's stamp.
+/// The job 7 with a branch in the flow and no plan's file, begun by `wb start`: the ref holds a planner's stamp.
 fn started_without_file() -> Folder {
     let folder = set_up();
     open(&folder.path, &["7"]);
@@ -2485,16 +2483,13 @@ fn started_without_file() -> Folder {
     folder
 }
 
-const ONLY_ONE_BRANCH: &str = "Jobs waiting for you:\n\t7  plan-7-work  no issue's file yet\n";
+const ONLY_ONE_BRANCH: &str = "Plans waiting for you:\n\t7  plan-7-work  no plan's file yet\n";
 
 #[test]
 fn test_WB_STATUS_105_a_job_started_with_no_issue_file_is_listed_for_a_person_to_look_at() {
     let folder = started_without_file();
     assert_eq!(said(&folder.path, &[]), (ONLY_ONE_BRANCH.to_string(), Some(0)));
-    assert_eq!(
-        said(&folder.path, &["-s"]),
-        (" L 7 plan-7-work\n".to_string(), Some(0))
-    );
+    assert_eq!(said(&folder.path, &["-s"]), (" L 7 plan-7-work\n".to_string(), Some(0)));
     assert_eq!(
         said(&folder.path, &["--porcelain"]),
         (" L 7 plan-7-work\n".to_string(), Some(0))
@@ -2507,7 +2502,7 @@ fn test_WB_STATUS_105_a_job_with_a_commit_not_pushed_and_no_issue_file_is_listed
     open(&folder.path, &["7"]);
     comments(&folder.path, "7", &[]);
     commit_on(&folder.path, "plan-7-work", "a.txt");
-    let want = "Jobs waiting for you:\n\t7  plan-7-work  no issue's file yet, 1 not pushed\n";
+    let want = "Plans waiting for you:\n\t7  plan-7-work  no plan's file yet, 1 not pushed\n";
     assert_eq!(said(&folder.path, &[]), (want.to_string(), Some(0)));
     assert_eq!(said(&folder.path, &["-s"]).0, " L 7 plan-7-work\n");
     assert_eq!(said(&folder.path, &["--porcelain"]).0, " L 7 plan-7-work\n");
@@ -2540,7 +2535,7 @@ fn test_WB_STATUS_116_a_job_whose_ref_is_broken_is_under_not_read_with_its_reaso
         );
         assert!(!out.contains('\u{1b}'), "{:?}", out);
         assert!(
-            text(&run.stderr).contains("issue 7 was not read") && text(&run.stderr).contains("not as wb writes it"),
+            text(&run.stderr).contains("plan 7 was not read") && text(&run.stderr).contains("not as wb writes it"),
             "{:?}: {}",
             args,
             text(&run.stderr)
@@ -2548,7 +2543,7 @@ fn test_WB_STATUS_116_a_job_whose_ref_is_broken_is_under_not_read_with_its_reaso
     }
 }
 
-/// Job 7 with an accepted issue's file and a ref that an unsigned stamp breaks, or one that a forged needs_person breaks.
+/// Job 7 with an accepted plan's file and a ref that an unsigned stamp breaks, or one that a forged needs_person breaks.
 fn broken_7(kind: usize) -> Folder {
     let folder = set_up();
     open(&folder.path, &["7"]);
@@ -2607,7 +2602,7 @@ fn test_WB_STATUS_116_a_job_asked_for_by_name_whose_ref_is_broken_is_not_read_as
                 out
             );
             assert!(
-                text(&run.stderr).contains("issue 7 was not read") && text(&run.stderr).contains("not as wb writes it"),
+                text(&run.stderr).contains("plan 7 was not read") && text(&run.stderr).contains("not as wb writes it"),
                 "{} {:?}: {}",
                 kind,
                 args,
@@ -2628,7 +2623,7 @@ fn test_WB_STATUS_116_with_stage_a_job_that_is_not_read_still_says_why_on_standa
         let run = run_status(&folder.path, args);
         assert_eq!(code(&run), Some(1), "{:?}", args);
         assert!(
-            text(&run.stderr).contains("issue 7 was not read") && text(&run.stderr).contains("not as wb writes it"),
+            text(&run.stderr).contains("plan 7 was not read") && text(&run.stderr).contains("not as wb writes it"),
             "{:?}: {}",
             args,
             text(&run.stderr)

@@ -71,7 +71,7 @@ fn test_WB_CONF_18_a_runner_cleared_for_the_planner_up_to_the_repository_s_level
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(
-        text(&run.stdout).contains("You are the planner of issue 42."),
+        text(&run.stdout).contains("You are the planner of plan 42."),
         "{}",
         text(&run.stdout)
     );

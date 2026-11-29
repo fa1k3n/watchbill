@@ -57,7 +57,7 @@ fn git_text(folder: &Path, args: &[&str]) -> String {
 fn comments(folder: &Path, issue: &str, lines: &[&str]) {
     let all: String = lines.iter().map(|line| format!("{}\n", line)).collect();
     put(folder, &format!(".tracker/{}.comments", issue), &all);
-    // Since #236 the stamps and the markers are commits on the job's ref, and `wb` reads no `[stamp]` comment.
+    // Since #236 the stamps and the markers are commits on the plan's ref, and `wb` reads no `[stamp]` comment.
     stamps_from_lines(folder, issue, lines, &[]);
 }
 
@@ -69,12 +69,12 @@ fn head(folder: &Path) -> String {
     git_text(folder, &["rev-parse", "HEAD"]).trim().to_string()
 }
 
-/// Job 54: on its branch, the issue's file accepted and committed, and a commit of work. The checkout stays there.
+/// Job 54: on its branch, the plan's file accepted and committed, and a commit of work. The checkout stays there.
 fn job(folder: &Path, stamps: &[&str]) {
     git(folder, &["checkout", "-q", "-b", "plan-54-work"]);
     put(folder, ".watchbill/plans/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
     git(folder, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(folder, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(folder, &["commit", "-q", "-m", "The plan's file (54)"]);
     let run = wb(folder, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     put(folder, "src/work.c", "int work;\n");
@@ -204,7 +204,7 @@ fn test_WB_TASK_45_before_any_role_committed_it_ends_with_1_and_writes_nothing()
 fn test_WB_TASK_46_with_an_open_question_it_ends_with_1_naming_it() {
     let folder = set_up();
     job(&folder.path, &[BUILT[0], BUILT[1]]);
-    // The job's ref holds stamps (#333), so the question is a commit on it.
+    // The plan's ref holds stamps (#333), so the question is a commit on it.
     stamps_on_ref(&folder.path, "54", &["[questions] 54.build q1\n\nq1: Which unit?\n"]);
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
@@ -293,7 +293,7 @@ fn test_WB_TASK_49_off_the_branch_of_the_issue_or_with_no_issue_comments_it_ends
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(
-        err_of(&run).contains("not on the branch of the issue"),
+        err_of(&run).contains("not on the branch of the plan"),
         "{}",
         err_of(&run)
     );
@@ -359,12 +359,12 @@ fn test_WB_TASK_52_a_commit_after_the_record_voids_it() {
     git(&folder.path, &["commit", "-q", "-m", "More"]);
     let list = out_of(&wb(&folder.path, &["status"], ""));
     assert!(
-        list.starts_with("Jobs in the flow:\n\t54  plan-54-work  built") && list.lines().count() == 2,
+        list.starts_with("Plans in the flow:\n\t54  plan-54-work  built") && list.lines().count() == 2,
         "{}",
         list
     );
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
-    assert!(one.starts_with("Jobs in the flow:\n"), "{}", one);
+    assert!(one.starts_with("Plans in the flow:\n"), "{}", one);
     assert!(!one.contains("accepted: the work"), "{}", one);
     // It can be accepted again: the record is void, but it is there, and is never written over.
     assert_eq!(code(&wb(&folder.path, &["accept", "54"], "")), Some(1));
@@ -381,7 +381,7 @@ fn test_WB_TASK_53_wb_accept_of_a_file_not_accepted_ends_with_2_naming_wb_plan_a
         &BARE_ISSUE.replace("{issue}", "54"),
     );
     git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(2), "{}", out_of(&run));
     assert!(err_of(&run).contains("wb plan accept 54"), "{}", err_of(&run));
@@ -497,7 +497,7 @@ fn test_WB_STATUS_92_wb_status_of_a_job_prints_one_line_for_each_acceptance_by_i
         .collect();
     assert!(
         one.contains(&format!(
-            "accepted: the issue's file {} (Ada Lovelace <ada@example.org>, 20",
+            "accepted: the plan's file {} (Ada Lovelace <ada@example.org>, 20",
             hash
         )),
         "{}",
@@ -508,7 +508,7 @@ fn test_WB_STATUS_92_wb_status_of_a_job_prints_one_line_for_each_acceptance_by_i
     let both = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert_eq!(both.matches("accepted: ").count(), 2, "{}", both);
     assert!(
-        both.contains(&format!("accepted: the issue's file {} (", hash)),
+        both.contains(&format!("accepted: the plan's file {} (", hash)),
         "{}",
         both
     );
@@ -550,7 +550,7 @@ fn test_WB_STATUS_96_with_no_branch_of_the_issue_left_a_file_on_the_default_bran
     issues_ready(&folder.path, &["54"]);
     comments(&folder.path, "54", &BUILT);
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-    assert!(out.starts_with("Jobs in the flow:\n\t54  built\n"), "{}", out);
+    assert!(out.starts_with("Plans in the flow:\n\t54  built\n"), "{}", out);
     assert!(!out.contains("merged:"), "{}", out);
 }
 
@@ -740,12 +740,12 @@ fn test_WB_TASK_52_new_work_on_a_branch_of_the_issue_after_the_record_was_merged
     git(&folder.path, &["checkout", "-q", &main]);
     let list = out_of(&wb(&folder.path, &["status"], ""));
     assert!(
-        list.starts_with("Jobs in the flow:\n\t54  plan-54-work  built"),
+        list.starts_with("Plans in the flow:\n\t54  plan-54-work  built"),
         "{}",
         list
     );
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
-    assert!(one.starts_with("Jobs in the flow:\n"), "{}", one);
+    assert!(one.starts_with("Plans in the flow:\n"), "{}", one);
     let run = wb(&folder.path, &["revert", "54", "build"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
 }

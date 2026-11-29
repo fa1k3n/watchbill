@@ -80,10 +80,21 @@ fn test_WB_TASK_70_a_plan_is_read_from_watchbill_plans_and_accepted_there() {
         &[".watchbill/plans/54.yml", ".watchbill/plans/54.accepted"],
         "The plan of 54 and its acceptance",
     );
-    let parts = wb(&folder.path, &["prompt", "build", "54", "--branch", "plan-54", "--parts"], "");
+    let parts = wb(
+        &folder.path,
+        &["prompt", "build", "54", "--branch", "plan-54", "--parts"],
+        "",
+    );
     assert_eq!(code(&parts), Some(0), "{}", both(&parts));
-    let line = format!("{}  .watchbill/plans/54.yml", watchbill::manifest::hash_bytes(bare().as_bytes()));
-    assert!(text(&parts.stdout).lines().any(|held| held == line), "{}", text(&parts.stdout));
+    let line = format!(
+        "{}  .watchbill/plans/54.yml",
+        watchbill::manifest::hash_bytes(bare().as_bytes())
+    );
+    assert!(
+        text(&parts.stdout).lines().any(|held| held == line),
+        "{}",
+        text(&parts.stdout)
+    );
 }
 
 #[test]
@@ -95,13 +106,21 @@ fn test_WB_TASK_71_a_plan_under_watchbill_issues_is_refused_by_name_with_the_git
     let run = wb(&folder.path, &["plan", "accept", "--no-commit", "54"], "");
 
     assert_eq!(code(&run), Some(1), "{}", both(&run));
-    assert!(text(&run.stderr).contains(".watchbill/issues/54.yml"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains(".watchbill/issues/54.yml"),
+        "{}",
+        text(&run.stderr)
+    );
     assert!(text(&run.stderr).contains(mv), "{}", text(&run.stderr));
     assert!(!folder.path.join(".watchbill/issues/54.accepted").exists());
     assert!(!folder.path.join(".watchbill/plans").exists());
 
     // A prompt of the plan is refused the same way, with its file committed where it was.
-    commit(&folder.path, &[".watchbill/issues/54.yml"], "The plan of 54 in the old folder");
+    commit(
+        &folder.path,
+        &[".watchbill/issues/54.yml"],
+        "The plan of 54 in the old folder",
+    );
     let prompt = wb(&folder.path, &["prompt", "build", "54", "--branch", "plan-54"], "");
     assert_eq!(code(&prompt), Some(1), "{}", both(&prompt));
     assert!(text(&prompt.stdout).is_empty(), "{}", text(&prompt.stdout));
@@ -113,7 +132,11 @@ fn test_WB_TASK_72_a_stamp_names_its_plan_on_the_line_plan() {
     let folder = set_up();
     commit_config(&folder.path);
 
-    let run = wb(&folder.path, &["prompt", "build", "54", "--branch", "plan-54", "--stamp"], "");
+    let run = wb(
+        &folder.path,
+        &["prompt", "build", "54", "--branch", "plan-54", "--stamp"],
+        "",
+    );
 
     assert_eq!(code(&run), Some(0), "{}", both(&run));
     let stamp = text(&run.stdout);
@@ -175,14 +198,26 @@ fn test_WB_PROMPT_89_wb_prompt_takes_plan_and_ends_with_2_given_issue() {
     let folder = set_up();
     commit_config(&folder.path);
 
-    let run = wb(&folder.path, &["prompt", "tester", "--plan", "54", "--branch", "plan-54"], "");
+    let run = wb(
+        &folder.path,
+        &["prompt", "tester", "--plan", "54", "--branch", "plan-54"],
+        "",
+    );
     assert_eq!(code(&run), Some(0), "{}", both(&run));
     assert!(text(&run.stdout).contains("54"), "{}", text(&run.stdout));
 
-    let run = wb(&folder.path, &["prompt", "tester", "--issue", "54", "--branch", "plan-54"], "");
+    let run = wb(
+        &folder.path,
+        &["prompt", "tester", "--issue", "54", "--branch", "plan-54"],
+        "",
+    );
     assert_eq!(code(&run), Some(2), "{}", both(&run));
     assert!(text(&run.stdout).is_empty(), "{}", text(&run.stdout));
-    assert!(text(&run.stderr).contains("'--issue' is not known"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("'--issue' is not known"),
+        "{}",
+        text(&run.stderr)
+    );
     assert!(text(&run.stderr).contains("usage:"), "{}", text(&run.stderr));
 }
 
@@ -196,7 +231,9 @@ fn test_WB_CONF_37_the_pattern_branch_with_plan_names_the_branch_of_the_plan() {
 
     assert_eq!(code(&run), Some(0), "{}", both(&run));
     assert!(
-        text(&run.stdout).lines().any(|line| line == "branch: plan-54-the-words"),
+        text(&run.stdout)
+            .lines()
+            .any(|line| line == "branch: plan-54-the-words"),
         "{}",
         text(&run.stdout)
     );
@@ -259,9 +296,9 @@ fn test_WB_CMD_89_the_usage_of_every_command_says_plan_and_never_issue() {
     let folder = folder();
     let help = wb(&folder.path, &["--help"], "");
     assert_eq!(code(&help), Some(0), "{}", both(&help));
-    let usage = text(&help.stdout);
-    assert!(!usage.contains("<issue>"), "{}", usage);
+    assert!(!both(&help).contains("<issue>"), "{}", both(&help));
     for command in ["accept", "start", "status", "view", "log", "answer", "revert", "prompt"] {
+        let usage = text(&wb(&folder.path, &["help", command], "").stdout);
         let line = usage
             .lines()
             .find(|line| line.starts_with(&format!("  wb {} ", command)))

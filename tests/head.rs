@@ -142,7 +142,7 @@ fn commands() -> Vec<(&'static str, Command)> {
             start_with(&b.repo.path, &b.org, true, &["start", "review", "54"])
         }),
         ("wb answer", |b| wb(&b.repo.path, &["answer", "54", "--suggested"], "")),
-        // Since #236 the stamp a marker takes back is a commit on the job's ref; the marker's copy is posted by `issue_comment`.
+        // Since #236 the stamp a marker takes back is a commit on the plan's ref; the marker's copy is posted by `issue_comment`.
         ("wb revert", |b| {
             stamps_on_ref(&b.repo.path, "54", &["[stamp] review round 1"]);
             wb(&b.repo.path, &["revert", "54", "review"], "")
@@ -493,7 +493,7 @@ fn test_WB_BUILD_59_wb_status_takes_the_branch_pattern_from_head_not_the_working
     let bench = bench();
     git(&bench.repo.path, &["checkout", "-q", "-b", "plan-77"]);
     put(&bench.repo.path, "a.txt", "a\n");
-    // The issue's file is on the branch: a job not broken down has no line in the list (#284).
+    // The plan's file is on the branch: a job not broken down has no line in the list (#284).
     put(&bench.repo.path, ".watchbill/plans/77.yml", "issue: '77'\n");
     git(&bench.repo.path, &["add", "--", "a.txt", ".watchbill/plans/77.yml"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "Work"]);

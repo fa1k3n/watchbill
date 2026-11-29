@@ -4,16 +4,16 @@
 //! view (#222). Where the person is to move it says what to do, in git's form, unless `status_hints: false` is written in
 //! `watchbill.yml`.
 //!
-//! The issues in the flow are those whose branch, by the pattern `branch`, local or at `origin`, holds a commit
+//! The plans in the flow are those whose branch, by the pattern `branch`, local or at `origin`, holds a commit
 //! that the default branch of `origin` does not. They are found with git alone, from the refs as they are:
 //! nothing is fetched. An issue that is done is not listed: its branch is merged into the default branch or
 //! deleted, or (as the owner squash-merges) its whole change is one commit on the default branch, by
-//! `git patch-id --stable`, or its upstream at `origin` is gone. `wb status <issue>` reads it all the same, and
+//! `git patch-id --stable`, or its upstream at `origin` is gone. `wb status <plan>` reads it all the same, and
 //! says that it is not in the flow.
 //!
 //! What it reads besides: the comments of each issue from `issue_comments`, the open change of its branch from
-//! `change_of_branch`, the title of one issue from `issue_address`, and the issue's file and its acceptance from
-//! the branch of the issue with `git show`, never by switching branches.
+//! `change_of_branch`, the title of one issue from `issue_address`, and the plan's file and its acceptance from
+//! the branch of the plan with `git show`, never by switching branches.
 //!
 //! `issue_comments` prints only the first line of each comment and no author. An answer therefore cannot be told
 //! from a person's: until the program reads who wrote a comment (#83), every `[answers]` and `[answer]` line counts
@@ -47,14 +47,14 @@ const STAGES: [(&str, &str, char); 6] = [
     ("Fixed", "fixed", 'F'),
 ];
 
-/// The heading of a job that is done (#282): printed for `wb status <issue>` alone, never in the list, and not a stage.
+/// The heading of a job that is done (#282): printed for `wb status <plan>` alone, never in the list, and not a stage.
 pub const DONE: &str = "Done";
 
 /// The heading of the jobs whose next move is a person's (#284).
-pub const WAITING: &str = "Jobs waiting for you";
+pub const WAITING: &str = "Plans waiting for you";
 
 /// The heading of the jobs whose next move is an agent's (#284).
-pub const FLOW: &str = "Jobs in the flow";
+pub const FLOW: &str = "Plans in the flow";
 
 /// The most characters of a reason that a line says before it is cut (#311).
 const REASON_LIMIT: usize = 200;
@@ -99,7 +99,7 @@ struct Found {
     changes: Vec<String>,
     /// How many commits of the local branch the branch at `origin` does not hold.
     unpushed: u64,
-    /// The title, for `wb status <issue>` alone.
+    /// The title, for `wb status <plan>` alone.
     title: Option<String>,
     step: &'static str,
     questions: Vec<String>,
@@ -107,7 +107,7 @@ struct Found {
     waits: Option<(String, String)>,
     /// The reason of a needs_person that no stamp has come after, as one line, escaped and cut (#311).
     person: Option<String>,
-    /// The lines it was worked out from, for `wb status <issue>`.
+    /// The lines it was worked out from, for `wb status <plan>`.
     from: Vec<String>,
     /// The rounds that are known to have brought nothing back (#300), as the role and the number.
     empty: Vec<(String, u64)>,
@@ -122,12 +122,12 @@ struct Found {
     tracker_unread: bool,
     /// Whether the questions are read from the ref and one is open: an answer at the tracker is not read (#238).
     tracker_not_read: bool,
-    /// The stamps and markers of the job's ref, for the sessions of `wb status <issue>` (#284).
+    /// The stamps and markers of the plan's ref, for the sessions of `wb status <plan>` (#284).
     ledger: Option<crate::stamps::Ledger>,
-    /// Whether anything of `wb` is on the job's ref: a stamp, a marker or a commit of questions or of needs_person, counted
-    /// or not (#284). A job so begun has entered, with or without an issue's file.
+    /// Whether anything of `wb` is on the plan's ref: a stamp, a marker or a commit of questions or of needs_person, counted
+    /// or not (#284). A job so begun has entered, with or without a plan's file.
     started: bool,
-    /// Why the job's ref is not as `wb` writes it, where it is not: nothing on it counts (#284).
+    /// Why the plan's ref is not as `wb` writes it, where it is not: nothing on it counts (#284).
     broken: Option<String>,
 }
 
@@ -155,7 +155,7 @@ impl Found {
         } else if self.step == "Planned" {
             Some('P')
         } else if self.step == "Not planned" && (self.started || self.unpushed > 0) {
-            // No issue's file yet, but `wb` has begun the job or work is not pushed: a person must look (#284).
+            // No plan's file yet, but `wb` has begun the job or work is not pushed: a person must look (#284).
             Some('L')
         } else {
             None
@@ -182,7 +182,7 @@ impl Found {
             parts.push(format!("waits for person ({})", issue::shown(name)));
         }
         if self.person_move() == Some('L') {
-            parts.push("no issue's file yet".to_string());
+            parts.push("no plan's file yet".to_string());
         }
         if self.unpushed > 0 {
             parts.push(format!("{} not pushed", self.unpushed));
@@ -201,7 +201,7 @@ impl Found {
 
 /// How a job is done (#282).
 struct Closed {
-    /// The line that says it, for `wb status <issue>`.
+    /// The line that says it, for `wb status <plan>`.
     line: String,
     /// The sentence that says it, for a refusal.
     said: String,
@@ -351,7 +351,7 @@ fn upstream_gone(root: &str) -> Option<Vec<String>> {
 /// the branches of an issue that are done (their upstream is gone, or their whole change is on the default
 /// branch). `Err` when git could not list the refs.
 pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<String>, String> {
-    let fail = || "git could not list the branches, so no issue is read".to_string();
+    let fail = || "git could not list the branches, so no plan is read".to_string();
     let listed = git(
         root,
         &[
@@ -388,22 +388,22 @@ fn ahead(root: &str, local: &str, other: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// Whether a branch is the issue's: it is the pattern `branch` with the issue filled, or starts with it and a `-`.
+/// Whether a branch is the plan's: it is the pattern `branch` with the plan filled, or starts with it and a `-`.
 pub(crate) fn is_of(pattern: &str, issue: &str, name: &str) -> bool {
-    let start = pattern.replace("{issue}", issue);
-    pattern.contains("{issue}") && (name == start || name.starts_with(&format!("{}-", start)))
+    let start = pattern.replace(issue::PLAN_WORD, issue);
+    pattern.contains(issue::PLAN_WORD) && (name == start || name.starts_with(&format!("{}-", start)))
 }
 
-/// The issue that a branch is of, by the pattern: what stands where `{issue}` stands, up to the digits' end.
+/// The plan that a branch is of, by the pattern: what stands where `{plan}` stands, up to the digits' end.
 fn issue_of(pattern: &str, name: &str) -> Option<String> {
-    let (before, _) = pattern.split_once("{issue}")?;
+    let (before, _) = pattern.split_once(issue::PLAN_WORD)?;
     let rest = name.strip_prefix(before)?;
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     let after = &rest[digits.len()..];
     (!digits.is_empty() && (after.is_empty() || after.starts_with('-'))).then_some(digits)
 }
 
-/// The issue's file and, where its acceptance holds, the text of the acceptance, on the first branch of the issue that
+/// The plan's file and, where its acceptance holds, the text of the acceptance, on the first branch of the issue that
 /// has them.
 fn on_branches(
     root: &str,
@@ -419,10 +419,7 @@ fn on_branches(
         .filter(|branch| is_of(pattern, number, &branch.name))
         .collect();
     if mine.is_empty() {
-        from.push(format!(
-            "no branch of the issue, from the pattern `branch`: {}",
-            pattern
-        ));
+        from.push(format!("no branch of the plan, from the pattern `branch`: {}", pattern));
     }
     let mut has_file = false;
     // The project's keys, read once, where an acceptance is found to hold by its hash (#235).
@@ -430,6 +427,16 @@ fn on_branches(
     for branch in mine {
         let Some(bytes) = git(root, &["show", &format!("{}:{}", branch.full, file)]) else {
             from.push(format!("{}: no {}", branch.full, file));
+            // A plan in the folder of before revision 0.13.0 is named, and not read (#362).
+            let old = format!("{}/{}.yml", issue::OLD_FOLDER, number);
+            if git(root, &["cat-file", "-e", &format!("{}:{}", branch.full, old)]).is_some() {
+                from.push(format!(
+                    "{}: {} is in the folder of before revision 0.13.0, and is not read: `{}`",
+                    branch.full,
+                    old,
+                    issue::move_command(&old)
+                ));
+            }
             continue;
         };
         has_file = true;
@@ -461,7 +468,7 @@ fn on_branches(
     (has_file, None)
 }
 
-/// Whether the acceptance `body` of the issue's file `bytes` of `number` counts by its signature (#235): it does where
+/// Whether the acceptance `body` of the plan's file `bytes` of `number` counts by its signature (#235): it does where
 /// its signed tag checks, and never where `.watchbill/signers` is missing (#323).
 fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str) -> bool {
     !matches!(
@@ -470,7 +477,7 @@ fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str) -> bool {
     )
 }
 
-/// Where `wb status` reads the issue's file of `number` (#290, for `wb plan show`): the first branch of the issue, by
+/// Where `wb status` reads the plan's file of `number` (#290, for `wb plan show`): the first branch of the issue, by
 /// `pattern`, local before `origin`, whose acceptance holds for its file, else the first that holds the file. Its ref,
 /// the file, and the text of the acceptance on it, where there is one.
 pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(String, Vec<u8>, Option<String>)> {
@@ -501,7 +508,7 @@ pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(
 }
 
 /// Whether the acceptance `body` of the issue `number` is void (#290): a source of its plan added after it, or, where
-/// `planner` says a `[stamp] planner` counts on the job's ref, one whose time is not before it (#236). What decided it is
+/// `planner` says a `[stamp] planner` counts on the plan's ref, one whose time is not before it (#236). What decided it is
 /// said in `from`.
 fn voided(
     root: &str,
@@ -510,7 +517,7 @@ fn voided(
     ledger: &crate::stamps::Ledger,
     from: &mut Vec<String>,
 ) -> Result<bool, String> {
-    // On a job's ref that is not as `wb` writes it, a planner round cannot be told, so the acceptance counts as void
+    // On a plan's ref that is not as `wb` writes it, a planner round cannot be told, so the acceptance counts as void
     // (the review of #328); the line of the ledger names the commit.
     if ledger.broken.is_some() {
         from.push(format!(
@@ -522,7 +529,7 @@ fn voided(
     let planner = ledger.has_planner();
     if crate::plan::sources_after_acceptance(root, number, body) {
         from.push(format!(
-            "{}{}: a source added after the acceptance",
+            "{}{}: a job added after the acceptance",
             crate::plan::PREFIX,
             number
         ));
@@ -540,11 +547,11 @@ fn value_of<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|line| line.strip_prefix(key))
 }
 
-/// The line `accepted: the issue's file ...` of an acceptance that holds, by its object (#282).
+/// The line `accepted: the plan's file ...` of an acceptance that holds, by its object (#282).
 fn file_line(body: &str) -> String {
     let hash: String = value_of(body, "sha256: ").unwrap_or("").chars().take(12).collect();
     format!(
-        "accepted: the issue's file {} ({}, {})",
+        "accepted: the plan's file {} ({}, {})",
         issue::shown(&hash),
         issue::shown(value_of(body, "by: ").unwrap_or("")),
         issue::shown(value_of(body, "time: ").unwrap_or(""))
@@ -558,7 +565,7 @@ fn short_ref(full: &str) -> &str {
         .unwrap_or(full)
 }
 
-/// Whether the default branch holds the issue's file and an acceptance that holds for it.
+/// Whether the default branch holds the plan's file and an acceptance that holds for it.
 fn default_holds(root: &str, default: &str, number: &str) -> bool {
     let file = format!("{}/{}.yml", issue::FOLDER, number);
     let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
@@ -575,7 +582,7 @@ fn default_holds(root: &str, default: &str, number: &str) -> bool {
 }
 
 /// How a job is closed, from git alone (#282): the record of the acceptance of its work holds on a branch of the issue,
-/// or no branch of the issue is in the flow and the default branch holds the issue's file with its acceptance. The
+/// or no branch of the plan is in the flow and the default branch holds the plan's file with its acceptance. The
 /// record is read on every branch of the issue, a local one before one at `origin`. A record counts only where its
 /// signed tag checks against `.watchbill/signers` of the default branch (#235, #323); why one does not is said in `from`.
 fn closing(
@@ -689,7 +696,7 @@ pub(crate) fn done_of(root: &str, number: &str) -> Option<String> {
     let pattern = prompt::pattern_of(root, "branch")
         .ok()
         .flatten()
-        .unwrap_or_else(|| "issue-{issue}".to_string());
+        .unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
     let default = default_branch(root)?;
     let flow = in_flow(root, &default, &pattern).ok()?;
     closing(
@@ -738,7 +745,7 @@ pub(crate) struct Inspected {
 /// Reads the job `number` as `wb status` does, for `wb accept`: `Err` says why it cannot be read.
 pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>) -> Result<Inspected, String> {
     let get = |key: &str| prompt::pattern_of(root, key).map_err(|why| why.to_string());
-    let branch = get("branch")?.unwrap_or_else(|| "issue-{issue}".to_string());
+    let branch = get("branch")?.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
     let comments = get("issue_comments")?;
     let patterns = Patterns {
         branch,
@@ -786,7 +793,7 @@ fn read_issue(
     let (comments, pattern) = (patterns.comments.as_deref(), patterns.branch.as_str());
     let mut from = Vec::new();
     let mut lines = Vec::new();
-    // The stamps are the commits on the job's ref that count (#236), with what a marker took back left out; a `[stamp]`
+    // The stamps are the commits on the plan's ref that count (#236), with what a marker took back left out; a `[stamp]`
     // comment is a copy, and decides nothing.
     let ledger = crate::stamps::read(root, number)?;
     // Where the ref holds a stamp (#333) or a questions commit (#238), the questions and the answers are on the ref too,
@@ -825,7 +832,7 @@ fn read_issue(
         .filter(|_| accepted)
         .map(|body| file_line(body))
         .collect();
-    // The branch that is shown: the first of the issue's branches in the flow, a local one before one at `origin`.
+    // The branch that is shown: the first of the plan's branches in the flow, a local one before one at `origin`.
     let shown = all
         .iter()
         .find(|branch| is_of(pattern, number, &branch.name) && flow.contains(&branch.full));
@@ -834,7 +841,7 @@ fn read_issue(
     match shown {
         None => {
             not_in_flow = Some(format!(
-                "not in the flow: no branch of the issue holds a commit that {} does not",
+                "not in the flow: no branch of the plan holds a commit that {} does not",
                 default
             ))
         }
@@ -915,7 +922,7 @@ fn read_issue(
         _ if file => "Planned",
         _ => "Not planned",
     };
-    // The stamps and the markers on the job's ref, each with whether it counts (#236); of the comments, the questions and
+    // The stamps and the markers on the plan's ref, each with whether it counts (#236); of the comments, the questions and
     // the answers. A `[stamp]` or `[revert]` comment is a copy posted out, and is not read.
     from.extend(ledger.said());
     let gone = starter::taken_back(&lines.join("\n"));
@@ -938,7 +945,7 @@ fn read_issue(
     }
     let questions = answer::open_names(number, &counted);
     let waits = answer::waits_for(number, &counted);
-    // Only the job's ref says it, never a comment; a job that is done waits for no one (#311).
+    // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person = ledger
         .person()
         .filter(|_| closed.is_none())
@@ -1073,7 +1080,7 @@ pub fn status(
         address,
     ) {
         (Ok(branch), Ok(comments), Ok(change_of_branch), Ok(issue_address)) => Patterns {
-            branch: branch.unwrap_or_else(|| "issue-{issue}".to_string()),
+            branch: branch.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
             comments,
             change_of_branch,
             issue_address,
@@ -1084,7 +1091,7 @@ pub fn status(
         }
     };
     let Some(default) = default_branch(root) else {
-        let _ = writeln!(err, "wb status: no default branch was found: not refs/remotes/origin/HEAD, nor main nor master, at origin or here. The issues in the flow are those whose branch holds a commit that it does not.");
+        let _ = writeln!(err, "wb status: no default branch was found: not refs/remotes/origin/HEAD, nor main nor master, at origin or here. The plans in the flow are those whose branch holds a commit that it does not.");
         return 2;
     };
     let all = branches(root);
@@ -1154,17 +1161,17 @@ pub fn status(
     // Without `issue_comments`, a job whose ref holds no stamp has no question or answer read (#333): said once. A job
     // whose ref holds a stamp is read from its ref, and there is nothing to say of it.
     if patterns.comments.is_none() && read.iter().any(|found| found.tracker_unread) {
-        let _ = writeln!(err, "wb status: watchbill.yml has no `issue_comments`, so no question or answer is read from the tracker for a job whose ref holds no stamp; the questions and answers of a job whose ref holds a stamp are read from its ref.");
+        let _ = writeln!(err, "wb status: watchbill.yml has no `issue_comments`, so no question or answer is read from the tracker for a plan whose ref holds no stamp; the questions and answers of a plan whose ref holds a stamp are read from its ref.");
     }
-    // An open question that is read from the job's ref: an answer typed at the tracker is not read (#238).
+    // An open question that is read from the plan's ref: an answer typed at the tracker is not read (#238).
     for found in read
         .iter()
         .filter(|found| found.tracker_not_read && (only.is_some() || found.closed.is_none()))
     {
         let shown = issue::shown(&found.number);
-        let _ = writeln!(err, "wb status: issue {} has an open question: an answer typed at the tracker is not read, and is given with `wb answer {}`.", shown, shown);
+        let _ = writeln!(err, "wb status: plan {} has an open question: an answer typed at the tracker is not read, and is given with `wb answer {}`.", shown, shown);
     }
-    // A job that is done is not listed (#282): only `wb status <issue>`, asked by name, says it. A job not broken down has
+    // A job that is done is not listed (#282): only `wb status <plan>`, asked by name, says it. A job not broken down has
     // no line, unless a person's move is open on it (#284).
     if only.is_none() {
         read.retain(|found| found.listed());
@@ -1190,7 +1197,7 @@ pub fn status(
             text.push_str(&short_line(found, color));
         }
         for (number, why) in &failed {
-            let _ = writeln!(err, "wb status: issue {} was not read: {}", number, why);
+            let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
         }
         if show_failed {
             for (number, _) in &failed {
@@ -1206,7 +1213,7 @@ pub fn status(
         return failed_code;
     }
     for (number, why) in &failed {
-        let _ = writeln!(err, "wb status: issue {} was not read: {}", number, why);
+        let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
     }
     let mut sections: Vec<String> = Vec::new();
     // By stage, then by number: the jobs with no stage first (#284).
@@ -1239,7 +1246,7 @@ pub fn status(
                 text.push_str("  (use \"wb plan accept <name>...\" to accept the plan)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {
-                text.push_str("  (use \"wb answer <issue>...\" to answer its questions)\n");
+                text.push_str("  (use \"wb answer <plan>...\" to answer its questions)\n");
             }
         }
         for found in here {
@@ -1266,7 +1273,7 @@ pub fn status(
             sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
         }
     }
-    // One issue: each session, from its stamp on the job's ref and the lines of its start on this machine (#284).
+    // One issue: each session, from its stamp on the plan's ref and the lines of its start on this machine (#284).
     if let (
         Some(_),
         None,
@@ -1292,7 +1299,7 @@ pub fn status(
             Err(why) => {
                 let _ = writeln!(
                     err,
-                    "wb status: the source of {} was not looked at: {}",
+                    "wb status: the newest job of {} was not looked at: {}",
                     issue::shown(number),
                     issue::shown(&why)
                 );
@@ -1417,7 +1424,7 @@ fn kept_count(root: &str, only: Option<&str>, state: Option<&std::path::Path>, e
     if count > 0 {
         let _ = writeln!(
             err,
-            "wb status: {} kept {} with work not taken back on this machine. `wb status <issue>` names them.",
+            "wb status: {} kept {} with work not taken back on this machine. `wb status <plan>` names them.",
             count,
             if count == 1 { "view" } else { "views" }
         );

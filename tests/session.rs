@@ -1,5 +1,5 @@
 //! `wb status --session <hash>` (#239): what one session was given, how it ended and what came back, from git alone,
-//! offline. The stamp is a commit on the job's ref (#236), the commits taken back carry a note naming it (#237), and
+//! offline. The stamp is a commit on the plan's ref (#236), the commits taken back carry a note naming it (#237), and
 //! the lines of a start are on the machine where it ran (#124). Run as a person runs it, in a repository made for the
 //! test; the stamps are written as the tests of the ref write them (`stamps_on_ref`), the notes with `git notes`.
 
@@ -57,7 +57,7 @@ struct Session {
     commits: Vec<String>,
 }
 
-/// A stamp of `role`, round 1, on the job's ref of `issue`, made from `HEAD`.
+/// A stamp of `role`, round 1, on the plan's ref of `issue`, made from `HEAD`.
 fn stamp(folder: &Path, issue: &str, role: &str) -> (String, String) {
     let base = git_text(folder, &["rev-parse", "HEAD"]);
     stamps_on_ref(
@@ -498,15 +498,15 @@ fn test_WB_STATUS_49_session_with_no_value_beside_an_issue_or_a_stage_or_twice_i
         (vec!["--session"], "'--session' needs a hash"),
         (
             vec!["12", "--session", hash],
-            "'--session' takes no issue and no --stage",
+            "'--session' takes no plan and no --stage",
         ),
         (
             vec!["--session", hash, "12"],
-            "'--session' takes no issue and no --stage",
+            "'--session' takes no plan and no --stage",
         ),
         (
             vec!["--session", hash, "--stage", "built"],
-            "'--session' takes no issue and no --stage",
+            "'--session' takes no plan and no --stage",
         ),
         (vec!["--session", hash, "--session", hash], "'--session' is given once"),
     ];
@@ -588,10 +588,10 @@ fn test_WB_STATUS_50_what_is_not_a_stamp_that_counts_is_named_for_what_it_is_and
     let marker = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
     let tree = git_text(&folder.path, &["rev-parse", &format!("{}^{{tree}}", session.stamp)]);
     for (hash, what) in [
-        (&session.base, "is not on a job's ref (its message names no issue)"),
+        (&session.base, "is not on a plan's ref (its message names no plan)"),
         (
             &session.commits[0],
-            "is not on a job's ref (its message names no issue)",
+            "is not on a plan's ref (its message names no plan)",
         ),
         (&marker, "is a marker"),
         (&tree, "is a tree, not a commit"),
@@ -646,7 +646,7 @@ fn test_WB_STATUS_50_a_hash_that_only_a_note_calls_a_stamp_shows_no_session() {
     assert_eq!(status, Some(1), "{}", err);
     assert_eq!(out, "");
     assert!(
-        err.contains("is not on a job's ref (its message names no issue)"),
+        err.contains("is not on a plan's ref (its message names no plan)"),
         "{}",
         err
     );

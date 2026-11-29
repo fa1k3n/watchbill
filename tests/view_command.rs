@@ -40,7 +40,7 @@ runners:
     start: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
 ";
 
-/// The issue's file of issue 54: it may change `src/brake.c`, `tests/test_brake.c` and `src/new.c`, which is
+/// The plan's file of issue 54: it may change `src/brake.c`, `tests/test_brake.c` and `src/new.c`, which is
 /// not there yet; the tester and the build read `src/brake.h` and the folder `include`, the tester also
 /// `tests/helper.c`.
 const ISSUE_54: &str = "issue: '54'
@@ -148,7 +148,7 @@ fn bench() -> Bench {
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
+    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();
     // `wb init` and `wb accept` above leave nothing in the log; what is there after is `wb view`'s.
     let _ = fs::remove_file(log.path.join("calls"));
@@ -849,7 +849,7 @@ fn test_WB_PROMPT_63_with_no_organisation_s_file_and_no_level_the_stamp_says_not
 #[test]
 fn test_WB_PROMPT_72_the_stamp_of_a_session_in_a_view_of_the_whole_tree_holds_the_level_after_the_view_line() {
     let bench = bench();
-    // A review of a change with no issue and a role with no issue's file run in a view of every file of
+    // A review of a change with no plan and a role with no plan's file run in a view of every file of
     // HEAD (#202), and their stamps say the level as every other does.
     for words in [
         &["review", "--change", "174", "--stamp"][..],
@@ -938,7 +938,7 @@ fn test_WB_VIEW_86_an_issue_with_no_file_ends_with_1_saying_the_role_would_run_i
 #[test]
 fn test_WB_VIEW_87_an_issue_s_file_not_accepted_or_not_committed_ends_with_1() {
     let bench = bench();
-    // Not committed: a new issue's file, accepted and left in the working tree.
+    // Not committed: a new plan's file, accepted and left in the working tree.
     put(
         &bench.repo.path,
         ".watchbill/plans/55.yml",

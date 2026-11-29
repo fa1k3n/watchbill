@@ -7,7 +7,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-/// The most a file of text (`watchbill.yml`, a part of the project's text, an issue's file) is read.
+/// The most a file of text (`watchbill.yml`, a part of the project's text, a plan's file) is read.
 pub const TEXT_CAP: u64 = 1024 * 1024;
 
 /// The most a file of the revision is read.

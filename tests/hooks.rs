@@ -47,7 +47,7 @@ runners:
     binds: [{writable: '{log}'}, '~/.claude']
 ";
 
-/// The issue's file of issue 54: it may change `src/brake.c`; the build reads `src/brake.h`.
+/// The plan's file of issue 54: it may change `src/brake.c`; the build reads `src/brake.h`.
 const ISSUE_54: &str = "issue: '54'
 from: 3f0c1d9e
 requirements: []
@@ -64,7 +64,7 @@ questions: []
 ";
 
 /// A repository set up by `wb init --yes`, with the patterns stand-ins, the code committed, the accepted file of
-/// issue 54 on the branch `plan-54`, and the branch `plan-99`, with no issue's file, checked out; the folder of the
+/// issue 54 on the branch `plan-54`, and the branch `plan-99`, with no plan's file, checked out; the folder of the
 /// stand-ins, the organisation's file, a home folder and the state folder.
 struct Bench {
     repo: Folder,
@@ -146,7 +146,7 @@ fn bench() -> Bench {
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
+    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     git(&repo.path, &["checkout", "-q", "plan-99"]);
     fs::create_dir_all(home.path.join(".claude")).unwrap();
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();

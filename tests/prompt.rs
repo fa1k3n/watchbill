@@ -15,7 +15,7 @@ use std::process::Command;
 use watchbill::prompt::{assemble, FIXED_LINE};
 
 const VALUES: [(&str, &str); 15] = [
-    ("issue", "T-1 brake light"),
+    ("plan", "T-1 brake light"),
     ("change", "42"),
     ("requirements", "WB-X-1, WB-X-2"),
     ("round", "1"),
@@ -197,7 +197,7 @@ fn test_WB_PROMPT_3_text_that_is_no_placeholder_is_left_as_it_is() {
 fn test_WB_PROMPT_4_a_value_that_is_filled_in_is_not_read_for_placeholders() {
     let folder = set_up();
     let mut values = vec![
-        ("issue", "fix {change} and {nothing}"),
+        ("plan", "fix {change} and {nothing}"),
         ("change", "42"),
         ("requirements", "R-{plan}"),
         ("round", "2"),
@@ -207,7 +207,7 @@ fn test_WB_PROMPT_4_a_value_that_is_filled_in_is_not_read_for_placeholders() {
     let prompt = assemble(&folder.path, "build", &values).unwrap();
 
     assert!(
-        prompt.text.contains("builder of issue fix {change} and {nothing}."),
+        prompt.text.contains("builder of plan fix {change} and {nothing}."),
         "{}",
         prompt.text
     );

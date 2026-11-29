@@ -6,7 +6,7 @@
 //! tree, to say what does not hold before it is merged.
 //!
 //! A person's acceptance is a tag signed with an SSH key, on one exact object: the blob of the
-//! issue's file for `wb plan accept`, the commit that `.finished` names for `wb accept`. `wb` checks the signature
+//! plan's file for `wb plan accept`, the commit that `.finished` names for `wb accept`. `wb` checks the signature
 //! itself, with `ssh-keygen -Y find-principals` and `ssh-keygen -Y verify`, against files of git's form made from the
 //! list in a folder of its own under `$TMPDIR`, removed after: no setting of git decides what is trusted. A signature
 //! that does not check counts for nothing.
@@ -26,7 +26,7 @@ pub const ROLES: [&str; 4] = ["accept", "start", "handover", "answer"];
 /// The most the list may be.
 pub const CAP: u64 = 64 * 1024;
 
-/// Where the tags of the acceptances of the issues' files are.
+/// Where the tags of the acceptances of the plans' files are.
 pub const ACCEPT_TAGS: &str = "refs/tags/watchbill/accept/";
 
 /// Where the tags of the acceptances of the work are.
@@ -252,7 +252,7 @@ pub struct List {
 /// What `wb` checks a signature against.
 pub enum Keys {
     /// No list on the default branch, or no default branch (#323): nothing is signed, so nothing that needs a signature
-    /// counts, and every command that would make one refuses. The words say which, as `wb status <issue>` says it.
+    /// counts, and every command that would make one refuses. The words say which, as `wb status <plan>` says it.
     Missing(String),
     List(List),
     /// A list that cannot be read: no signature counts.
@@ -662,8 +662,10 @@ fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
         .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
 }
 
-/// The message of the tag of the acceptance of an issue's file: its SHA-256, a line `job:` for each hash of the job
-/// (`none` where there is no plan), and the identity and the time of the acceptance `body`.
+/// The message of the tag of the acceptance of a plan's file: its SHA-256, a line `job:` for each hash of the plan's
+/// jobs (`none` where there is none), and the identity and the time of the acceptance `body`. Its first line keeps the
+/// words of before revision 0.13.0, `Accept the issue's file`: the message is checked whole against the signed tag, so
+/// an acceptance made before #362 still counts.
 pub fn file_message(name: &str, body: &str, jobs: &[String]) -> String {
     let mut message = format!(
         "Accept the issue's file ({})\n\nsha256: {}\n",
@@ -689,7 +691,7 @@ pub fn work_message(name: &str, body: &str) -> String {
     format!("Accept the work ({})\n\n{}", name, body)
 }
 
-/// The hashes of a job that a message of the tag of an issue's file names.
+/// The hashes of a job that a message of the tag of a plan's file names.
 fn jobs_in(message: &str) -> Vec<&str> {
     message.lines().filter_map(|line| line.strip_prefix("job: ")).collect()
 }
@@ -914,7 +916,7 @@ fn checked(root: &str, keys: &Keys, tag: &str, kind: &str, target: &str, message
                             .join(", ")
                     };
                     return void(format!(
-                        "names the job {}, and the job is now {}: text was taken in after the acceptance",
+                        "names the jobs {}, and the plan's jobs are now {}: text was taken in after the acceptance",
                         shown(&then),
                         shown(&now)
                     ));
@@ -932,7 +934,7 @@ fn checked(root: &str, keys: &Keys, tag: &str, kind: &str, target: &str, message
     }
 }
 
-/// The signature of the acceptance `body` (the text of `.accepted`) of the issue's file of `name`, whose bytes are
+/// The signature of the acceptance `body` (the text of `.accepted`) of the plan's file of `name`, whose bytes are
 /// `bytes`, against `keys`.
 pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str) -> Signed {
     if let Keys::Missing(why) = keys {
@@ -942,7 +944,7 @@ pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str
         Ok(blob) => blob,
         Err(why) => {
             return Signed::Void(format!(
-                "git could not give the blob of the issue's file ({}), so the acceptance counts for nothing",
+                "git could not give the blob of the plan's file ({}), so the acceptance counts for nothing",
                 why
             ))
         }

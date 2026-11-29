@@ -1,4 +1,4 @@
-//! `wb accept` commits the acceptance itself, alone, on the issue's branch (#157), run as a person runs it,
+//! `wb accept` commits the acceptance itself, alone, on the plan's branch (#157), run as a person runs it,
 //! in a repository made for the test.
 
 // A test is named after the requirement it covers, and the ID has capitals.
@@ -31,7 +31,7 @@ questions: []
 
 const YML: &str = ".watchbill/plans/54.yml";
 const ACCEPTED: &str = ".watchbill/plans/54.accepted";
-const MESSAGE: &str = "Accept the issue's file (54)";
+const MESSAGE: &str = "Accept the plan's file (54)";
 
 /// What git says, as the repository's own git, with its output.
 fn say(folder: &Path, args: &[&str]) -> String {
@@ -47,7 +47,7 @@ fn say(folder: &Path, args: &[&str]) -> String {
     text(&run.stdout)
 }
 
-/// A repository set up by `wb init --yes`, on the branch `plan-54`, with the issue's file committed alone.
+/// A repository set up by `wb init --yes`, on the branch `plan-54`, with the plan's file committed alone.
 fn on_the_branch() -> Folder {
     let folder = repository(None);
     git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
@@ -62,7 +62,7 @@ fn on_the_branch() -> Folder {
     git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
     put(&folder.path, YML, GOOD);
     git(&folder.path, &["add", "--", YML]);
-    git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
     folder
 }
 

@@ -10,7 +10,7 @@ Where an assignment may run. The levels and the runners are the organisation's; 
 | WB-CONF-4 | The level of a repository shall be the line `confidentiality:` of `.watchbill/watchbill.yml`, and the most restrictive level where the line is missing. Issue: #11. | T | Implemented |
 | WB-CONF-5 | A repository whose level is not on the organisation's list shall be refused by name. Issue: #11. | T | Implemented |
 | WB-CONF-6 | Levels or runners written in a repository's settings shall be refused. Issue: #11. | T | Implemented |
-| WB-CONF-7 | The level of an assignment shall be the higher of the level of its issue and the level of the repository. Issue: #11. | T | Draft |
+| WB-CONF-7 | The level of an assignment shall be the higher of the level of its plan and the level of the repository. Issue: #11. | T | Draft |
 | WB-CONF-8 | `wb prompt` shall take the runner as `--runner <name>` and refuse when none is named. Issue: #11. | T | Draft |
 | WB-CONF-9 | `wb prompt` shall print nothing on standard output, name the level and the runner on standard error and end with 1 when the runner is not cleared for the level of the assignment. Issue: #11. | T | Draft |
 | WB-CONF-10 | A runner or a level that the organisation's file does not name shall be refused, with the names it has. Issue: #11. | T | Implemented |
@@ -34,9 +34,9 @@ Where an assignment may run. The levels and the runners are the organisation's; 
 | WB-CONF-28 | Where the check holds, `.watchbill/project/style.md` is neither in the working tree nor in `HEAD`, and no runner of the organisation's file has `local: true`, `wb check` shall say the warning of `wb init` on standard error and end with 0. Issue: #289. | T | Implemented |
 | WB-CONF-29 | `wb check` shall not say the warning where `.watchbill/project/style.md` is there, or a runner has `local: true`. Issue: #289. | T | Implemented |
 | WB-CONF-30 | `wb prompt` shall take `.watchbill/project/style.md` as `HEAD` has it (#211) into the prompt of every role, after `all.md` and before `<role>.md`, and refuse with 1 one that is not as `HEAD` has it; `wb check` shall judge its placeholders as it judges those of `all.md`. Issue: #289. | T | Implemented |
-| WB-CONF-37 | The pattern `branch` with `{job}` shall name the plan's branch. Issue: #362. | T | Draft |
-| WB-CONF-38 | `wb init` shall write the pattern `branch` as `job-{job}`. Issue: #362. | T | Draft |
-| WB-CONF-39 | The pattern `branch` holding `{issue}` shall be refused by name. Issue: #362. | T | Draft |
+| WB-CONF-37 | The pattern `branch` with `{plan}` shall name the plan's branch. Issue: #362. | T | Implemented |
+| WB-CONF-38 | `wb init` shall write the pattern `branch` as `plan-{plan}`. Issue: #362. | T | Implemented |
+| WB-CONF-39 | The pattern `branch` holding `{issue}` shall be refused by name. Issue: #362. | T | Implemented |
 | WB-CONF-55 | A runner shall name its provider as `provider:` in the organisation's file; the stamp's `ran:` shall be `<provider> <model>`; and `wb log` shall show what ran on the line of the model, with what was asked beside it where they differ, and a `ran:` of an older stamp as it is. Issue: #339. | T | Draft |
 | WB-CONF-56 | Where `--runner` is not given, `wb start` shall use the runner named by `watchbill.runner` of git's config, before the organisation's `default`, and `--runner` shall win over it. Issue: #374. | T | Draft |
 | WB-CONF-57 | A `watchbill.runner` that names no runner of the organisation's file shall be refused with 1, naming the setting and where git found it. Issue: #374. | T | Draft |

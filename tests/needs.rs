@@ -1,4 +1,4 @@
-//! `wb accept` checks the lists of an issue's file (#125): each file the tester and the build see has every
+//! `wb accept` checks the lists of a plan's file (#125): each file the tester and the build see has every
 //! file it needs to build in that role's view, by the project's own command `needs`, and no path of
 //! `changes` is a file of the build, by `build_files`. Run as a person runs it, in a repository made for the test.
 

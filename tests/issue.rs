@@ -1,4 +1,4 @@
-//! The issue's file and `wb accept <issue>`, run as a person runs it, in a repository made for the test.
+//! The plan's file and `wb accept <issue>`, run as a person runs it, in a repository made for the test.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
@@ -167,7 +167,7 @@ fn test_WB_TASK_1_the_usage_names_accept() {
     let run = wb(&folder().path, &["help", "accept"], "");
 
     assert!(
-        text(&run.stdout).contains("  wb accept <issue> [--no-commit | -n] [-q | --quiet]\n"),
+        text(&run.stdout).contains("  wb accept <plan> [--no-commit | -n] [-q | --quiet]\n"),
         "{}",
         text(&run.stdout)
     );

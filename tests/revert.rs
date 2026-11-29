@@ -49,7 +49,7 @@ fn set_up() -> Folder {
 fn comments(folder: &Path, issue: &str, lines: &[&str]) {
     let all: String = lines.iter().map(|line| format!("{}\n", line)).collect();
     put(folder, &format!(".tracker/{}.comments", issue), &all);
-    // Since #236 the stamps and the markers are commits on the job's ref, and `wb` reads no `[stamp]` comment.
+    // Since #236 the stamps and the markers are commits on the plan's ref, and `wb` reads no `[stamp]` comment.
     stamps_from_lines(folder, issue, lines, &[]);
 }
 
@@ -245,7 +245,7 @@ fn test_WB_REVERT_2_a_stamp_before_the_reverted_one_still_counts() {
 #[test]
 fn test_WB_REVERT_2_a_question_after_the_reverted_stamp_is_no_longer_open_in_status() {
     let folder = set_up();
-    // The job's ref holds a stamp (#333), so the question is a commit on it too.
+    // The plan's ref holds a stamp (#333), so the question is a commit on it too.
     comments(&folder.path, "174", &["[stamp] review round 1"]);
     stamps_on_ref(&folder.path, "174", &["[questions] 174.review q1\n\nq1: Which one?\n"]);
     let before = text(&wb(&folder.path, &["status", "174"], "").stdout);
@@ -381,7 +381,7 @@ fn test_WB_REVERT_6_a_comment_whose_first_line_is_a_marker_counts() {
     assert_eq!(round_of_review(&folder.path), "1");
 }
 
-// ---- WB-REVERT-7: a change with no issue ----
+// ---- WB-REVERT-7: a change with no plan ----
 
 #[test]
 fn test_WB_REVERT_7_change_posts_the_marker_on_the_change_by_change_comment() {
@@ -418,7 +418,7 @@ fn test_WB_REVERT_8_it_says_what_it_will_post_and_by_which_pattern_before_postin
     );
 }
 
-// ---- WB-REVERT-10: a later planner took the issue back ----
+// ---- WB-REVERT-10: a later planner took the plan back ----
 
 #[test]
 fn test_WB_REVERT_10_a_stamp_before_a_later_planner_is_refused_and_nothing_is_posted() {
@@ -438,7 +438,7 @@ fn test_WB_REVERT_10_a_stamp_before_a_later_planner_is_refused_and_nothing_is_po
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let said = text(&run.stderr);
     assert!(
-        said.contains("later planner") && said.contains("took the issue back"),
+        said.contains("later planner") && said.contains("took the plan back"),
         "{}",
         said
     );

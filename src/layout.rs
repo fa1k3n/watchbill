@@ -37,12 +37,12 @@ pub const COMMANDS: [Command; 17] = [
     Command {
         name: "plan",
         group: "work",
-        summary: "take a plan in, and list, show, edit, accept or remove it",
+        summary: "take a job in, and list, show, edit, accept or remove a plan",
     },
     Command {
         name: "accept",
         group: "work",
-        summary: "accept the file of an issue",
+        summary: "accept the work of a plan",
     },
     Command {
         name: "start",
@@ -52,12 +52,12 @@ pub const COMMANDS: [Command; 17] = [
     Command {
         name: "run",
         group: "work",
-        summary: "run the whole flow of an issue",
+        summary: "run the whole flow of a plan",
     },
     Command {
         name: "status",
         group: "see",
-        summary: "list the issues in the flow and where each stands",
+        summary: "list the plans in the flow and where each stands",
     },
     Command {
         name: "view",
@@ -67,17 +67,17 @@ pub const COMMANDS: [Command; 17] = [
     Command {
         name: "log",
         group: "see",
-        summary: "show what was done to an issue",
+        summary: "show what was done to a plan",
     },
     Command {
         name: "answer",
         group: "see",
-        summary: "answer the open questions of an issue",
+        summary: "answer the open questions of a plan",
     },
     Command {
         name: "revert",
         group: "take back",
-        summary: "take an issue back to before a step",
+        summary: "take a plan back to before a step",
     },
     Command {
         name: "clean",

@@ -275,7 +275,7 @@ fn origin_of(line: &str) -> Option<Vec<String>> {
     let rest = line.strip_prefix("# ")?;
     let fields: Vec<String> = rest.split("  ").map(String::from).collect();
     let kind = fields[0].as_str();
-    let known = ["revision", "project", "issue", "wb"].contains(&kind)
+    let known = ["revision", "project", "plan", "wb"].contains(&kind)
         || (kind.starts_with('{')
             && kind.ends_with('}')
             && watchbill::prompt::PLACEHOLDERS.contains(&&kind[1..kind.len() - 1]));
@@ -325,7 +325,7 @@ fn test_WB_PROMPT_74_each_part_is_preceded_by_an_origin_line_with_the_hash_of_it
         kinds,
         [
             ("revision", ".watchbill/revision/roles/build.md"),
-            ("issue", ".watchbill/plans/54.yml"),
+            ("plan", ".watchbill/plans/54.yml"),
             ("project", ".watchbill/project/all.md"),
             ("project", ".watchbill/project/build.md"),
         ]
@@ -443,7 +443,7 @@ fn test_WB_PROMPT_77_for_a_change_with_no_issue_the_issue_and_its_address_say_wh
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("# {plan}  none: the change has no issue\n"), "{}", out);
+    assert!(out.contains("# {plan}  none: the change has no plan\n"), "{}", out);
     assert!(out.contains("# {change}  given on the command line\n"), "{}", out);
     assert!(!out.contains("the command line\n# {plan}"), "{}", out);
     assert!(!out.contains("# {plan}  the command line"), "{}", out);
@@ -565,7 +565,7 @@ fn test_WB_PROMPT_77_a_value_that_wb_works_out_is_marked_with_where_it_comes_fro
     let out = text(&shown.stdout);
     assert!(out.contains("# {checkout}  the root of the repository\n"), "{}", out);
     assert!(
-        out.contains("# {requirements}  the issue's file .watchbill/plans/54.yml\n"),
+        out.contains("# {requirements}  the plan's file .watchbill/plans/54.yml\n"),
         "{}",
         out
     );

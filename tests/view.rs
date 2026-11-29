@@ -74,7 +74,7 @@ runners:
     binds: [{writable: '{log}'}, '{ro}', '~/.runner']
 ";
 
-/// The issue's file of issue 54: it may change `src/brake.c`, `tests/test_brake.c` and `src/new.c`, which is
+/// The plan's file of issue 54: it may change `src/brake.c`, `tests/test_brake.c` and `src/new.c`, which is
 /// not there yet; the tester and the build read `src/brake.h` and the folder `include`.
 const ISSUE_54: &str = "issue: '54'
 from: 3f0c1d9e
@@ -101,7 +101,7 @@ fn bench() -> Bench {
     bench_for(ISSUE_54)
 }
 
-/// The same, with `issue_54` as the text of the issue's file of 54.
+/// The same, with `issue_54` as the text of the plan's file of 54.
 fn bench_for(issue_54: &str) -> Bench {
     let repo = repository(Some("ssh://example.invalid/brakes/controller.git"));
     // The stamp is pushed before the session (#236): to a bare repository of the test, never the network.
@@ -201,7 +201,7 @@ fn bench_for(issue_54: &str) -> Bench {
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
+    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     put(&ro.path, "kept.txt", "read me\n");
     put(&home.path, "secret.txt", "the home's own\n");
     put(&home.path, ".runner/settings", "the runner's own\n");
@@ -248,7 +248,7 @@ impl Bench {
     }
 
     fn posted(&self) -> String {
-        self.left("posted-plan-54")
+        self.left("posted-issue-54")
     }
 
     /// The session: a script run in the view, after it notes that it started. `{log}` is the log folder.
@@ -803,10 +803,7 @@ fn test_WB_VIEW_6_commits_inside_the_list_are_put_on_the_branch_in_order_with_th
         log,
         "Ada Lovelace <ada@example.org>|Second: a new file\n\nWith a body.\n|\nGrace Hopper <grace@example.org>|First: brake returns 2\n|\n"
     );
-    assert_eq!(
-        bench.git_text(&["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
-        "plan-54"
-    );
+    assert_eq!(bench.git_text(&["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "plan-54");
     assert_eq!(
         read(&bench.repo.path.join("src/brake.c")),
         "int brake(void) { return 2; }\n"
@@ -1019,9 +1016,7 @@ fn test_WB_VIEW_14_after_the_commits_are_taken_back_the_push_command_is_said_and
     ok(&run);
     let err = text_of(&run.stderr);
     let taken = err.find("taken onto plan-54").unwrap_or_else(|| panic!("{}", err));
-    let push = err
-        .find("git push origin plan-54")
-        .unwrap_or_else(|| panic!("{}", err));
+    let push = err.find("git push origin plan-54").unwrap_or_else(|| panic!("{}", err));
     assert!(taken < push, "{}", err);
     // Not run: nothing reached the remote, and no branch of it was made.
     assert!(!bench.at("network").exists());
@@ -1053,9 +1048,7 @@ fn test_WB_VIEW_15_after_a_build_the_command_that_opens_the_change_as_a_draft_is
 
     ok(&run);
     let err = text_of(&run.stderr);
-    let push = err
-        .find("git push origin plan-54")
-        .unwrap_or_else(|| panic!("{}", err));
+    let push = err.find("git push origin plan-54").unwrap_or_else(|| panic!("{}", err));
     let draft = err
         .find("draft-stand-in --head plan-54")
         .unwrap_or_else(|| panic!("{}", err));
@@ -1573,7 +1566,7 @@ fn test_WB_BUILD_30_a_file_that_is_not_of_the_view_is_no_local_change_and_neithe
         "{}",
         err
     );
-    // A role with no issue's file runs in a view of the whole tree (#202): its guard is the whole tree, and `--ignore-local` passes it.
+    // A role with no plan's file runs in a view of the whole tree (#202): its guard is the whole tree, and `--ignore-local` passes it.
     put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
     // On the branch of issue 99, which the commits come back onto (#296).
     git(&bench.repo.path, &["checkout", "-q", "plan-99"]);
@@ -4794,7 +4787,7 @@ fn test_WB_BUILD_79_take_back_with_no_kept_view_of_the_role_and_issue_ends_with_
     let run = take_back(&bench, &[]);
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stderr).contains("no kept view of the tester for issue 54"),
+        text_of(&run.stderr).contains("no kept view of the tester for plan 54"),
         "{}",
         text_of(&run.stderr)
     );
@@ -4866,7 +4859,7 @@ fn test_WB_BUILD_80_take_back_with_other_options_of_start_or_with_no_issue_ends_
         let run = take_back(&bench, more);
         assert_eq!(code(&run), Some(2), "{:?}: {}", more, text_of(&run.stderr));
         assert!(
-            text_of(&run.stderr).contains("used with the role and the issue alone"),
+            text_of(&run.stderr).contains("used with the role and the plan alone"),
             "{:?}: {}",
             more,
             text_of(&run.stderr)
@@ -4882,19 +4875,19 @@ fn test_WB_BUILD_80_take_back_with_other_options_of_start_or_with_no_issue_ends_
     let run = bench.start(&["start", "review", "--change", "5", "--take-back"]);
     assert_eq!(code(&run), Some(2), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stderr).contains("used with the role and the issue alone"),
+        text_of(&run.stderr).contains("used with the role and the plan alone"),
         "{}",
         text_of(&run.stderr)
     );
     let run = bench.start(&["start", "tester", "--take-back"]);
     assert_eq!(code(&run), Some(2), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stderr).contains("the tester is handed out for an issue"),
+        text_of(&run.stderr).contains("the tester is handed out for a plan"),
         "{}",
         text_of(&run.stderr)
     );
     assert!(folder.exists());
-    assert_eq!(subjects(&bench, 1), vec!["The issue's file of 54"]);
+    assert_eq!(subjects(&bench, 1), vec!["The plan's file of 54"]);
 }
 
 #[test]
@@ -4988,7 +4981,7 @@ fn test_WB_VIEW_47_a_commit_that_touches_a_build_file_or_another_path_is_refused
         commit_in(&folder, path, text, "Odd");
         let run = take_back(&bench, &[]);
         assert_eq!(code(&run), Some(1), "{}: {}", path, text_of(&run.stderr));
-        assert_eq!(subjects(&bench, 1), vec!["The issue's file of 54"], "{}", path);
+        assert_eq!(subjects(&bench, 1), vec!["The plan's file of 54"], "{}", path);
         assert!(folder.exists());
     }
 }
@@ -5036,10 +5029,7 @@ fn test_WB_VIEW_114_a_kept_view_is_taken_back_onto_its_stamp_s_branch_whichever_
     let other = bench.head();
     let run = take_back(&bench, &[]);
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
-    assert_eq!(
-        bench.git_text(&["log", "-1", "--format=%s", "plan-54"]).trim(),
-        "Tests"
-    );
+    assert_eq!(bench.git_text(&["log", "-1", "--format=%s", "plan-54"]).trim(), "Tests");
     assert_eq!(bench.git_text(&["rev-parse", "plan-54~1"]).trim(), other);
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/other");
     assert_eq!(bench.head(), other);
@@ -5085,7 +5075,7 @@ fn test_WB_VIEW_52_a_fifo_for_an_object_of_the_view_ends_a_take_back_within_a_bo
     fifo_for_head(&folder);
     let run = take_back_bounded(&bench, 20).expect("the take-back did not end in 20 seconds");
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
-    assert_eq!(subjects(&bench, 1), vec!["The issue's file of 54"]);
+    assert_eq!(subjects(&bench, 1), vec!["The plan's file of 54"]);
     assert!(folder.exists());
     let prefix = format!("wb-view-{}-", std::process::id());
     // Other tests of this process make and remove stores of their own at the same time, under the same name and
@@ -5180,7 +5170,7 @@ fn test_WB_VIEW_54_a_session_that_still_runs_is_not_taken_back() {
     child.wait().unwrap();
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     assert!(text_of(&run.stderr).contains("still runs"), "{}", text_of(&run.stderr));
-    assert_eq!(subjects(&bench, 1), vec!["The issue's file of 54"]);
+    assert_eq!(subjects(&bench, 1), vec!["The plan's file of 54"]);
     assert!(folder.exists());
 }
 
@@ -5250,7 +5240,7 @@ fn test_WB_VIEW_55_a_fifo_for_a_blob_of_the_view_ends_a_take_back_within_10_seco
         began.elapsed()
     );
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
-    assert_eq!(subjects(&bench, 1), vec!["The issue's file of 54"]);
+    assert_eq!(subjects(&bench, 1), vec!["The plan's file of 54"]);
     assert!(folder.exists());
 }
 
@@ -5322,7 +5312,7 @@ fn test_WB_BUILD_83_take_back_takes_nothing_when_the_count_found_at_the_take_dif
         &mut err,
     );
     assert!(back.failed.is_some() && back.taken.is_empty(), "{}", text_of(&err));
-    assert_eq!(subjects(&bench, 1), vec!["The issue's file of 54"]);
+    assert_eq!(subjects(&bench, 1), vec!["The plan's file of 54"]);
     assert!(folder.exists());
 }
 
@@ -5617,7 +5607,7 @@ fn test_WB_VIEW_70_a_fifo_for_a_blob_that_the_checkout_also_holds_ends_a_take_ba
         began.elapsed()
     );
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
-    assert_eq!(subjects(&bench, 1), vec!["The issue's file of 54"]);
+    assert_eq!(subjects(&bench, 1), vec!["The plan's file of 54"]);
     assert!(folder.exists());
 }
 
@@ -5700,7 +5690,7 @@ fn pass_through(bench: &Bench) -> PathBuf {
     stand_in
 }
 
-/// The bench with the branch of issue 99, which has no issue's file, checked out.
+/// The bench with the branch of issue 99, which has no plan's file, checked out.
 fn on_99() -> Bench {
     let bench = bench();
     git(&bench.repo.path, &["checkout", "-q", "plan-99"]);
@@ -5865,10 +5855,7 @@ fn test_WB_VIEW_76_the_planner_s_commit_of_its_issue_s_file_comes_back_onto_the_
 
     ok(&run);
     assert_eq!(subjects(&bench, 1), vec!["The issue file of 99"]);
-    assert_eq!(
-        bench.git_text(&["show", "HEAD:.watchbill/plans/99.yml"]),
-        "issue: 99\n"
-    );
+    assert_eq!(bench.git_text(&["show", "HEAD:.watchbill/plans/99.yml"]), "issue: 99\n");
     assert_eq!(bench.git_text(&["rev-parse", "HEAD~1"]).trim(), before);
     assert_eq!(
         bench.git_text(&["show", "--name-only", "--format=", "HEAD"]),
@@ -5887,7 +5874,7 @@ fn test_WB_VIEW_77_a_commit_of_the_planner_that_changes_any_other_path_is_refuse
     if !sandbox("test_WB_VIEW_77") {
         return;
     }
-    // One commit that changes the issue's file and, by git's plumbing, a file of the code.
+    // One commit that changes the plan's file and, by git's plumbing, a file of the code.
     let bench = on_99();
     let before = bench.head();
     bench.session(
@@ -5899,7 +5886,7 @@ fn test_WB_VIEW_77_a_commit_of_the_planner_that_changes_any_other_path_is_refuse
     assert!(text_of(&run.stderr).contains("src/brake.c"), "{}", text_of(&run.stderr));
     assert_eq!(bench.head(), before);
 
-    // The issue's file first, then the file of another issue: the first comes back, the second is refused.
+    // The plan's file first, then the file of another issue: the first comes back, the second is refused.
     let bench = on_99();
     let before = bench.head();
     bench.session(
@@ -6015,7 +6002,7 @@ fn test_WB_VIEW_79_the_stamp_of_a_planner_that_ignored_local_changes_says_how_ma
     put(&bench.repo.path, "src/secret.c", "changed here\n");
     put(&bench.repo.path, "notes.txt", "mine\n");
     ok(&bench.start(&["start", "planner", "99", "--ignore-local"]));
-    let posted = bench.left("posted-plan-99");
+    let posted = bench.left("posted-issue-99");
     assert_eq!(line_of(&posted, "local").as_deref(), Some("ignored 2"), "{}", posted);
 }
 
@@ -6336,7 +6323,7 @@ fn test_WB_VIEW_92_a_commit_that_adds_a_path_untracked_in_the_checkout_is_refuse
 
 #[test]
 fn test_WB_VIEW_93_take_back_refuses_where_the_stamp_s_view_and_head_differ() {
-    // The stamp says no list, and HEAD's issue's file gives one.
+    // The stamp says no list, and HEAD's plan's file gives one.
     let bench = bench();
     let before = bench.head();
     let (folder, session) = kept_tester(&bench);
@@ -6348,7 +6335,7 @@ fn test_WB_VIEW_93_take_back_refuses_where_the_stamp_s_view_and_head_differ() {
     assert_eq!(bench.head(), before);
     assert!(folder.exists());
 
-    // The issue's file is taken out of HEAD after the view was made: the rule its session ran under is not known.
+    // The plan's file is taken out of HEAD after the view was made: the rule its session ran under is not known.
     let bench = self::bench();
     let (folder, _) = kept_tester(&bench);
     commit_in(&folder, "src/brake.c", "int brake(void) { return 8; }\n", "Tests");
@@ -6393,7 +6380,7 @@ fn test_WB_PROMPT_72_the_posted_stamp_of_a_role_with_no_issue_s_file_holds_the_l
     }
     let bench = on_99();
     ok(&bench.start(&["start", "build", "99"]));
-    let posted = bench.left("posted-plan-99");
+    let posted = bench.left("posted-issue-99");
     assert_eq!(line_of(&posted, "level").as_deref(), Some("public"), "{}", posted);
 }
 
@@ -6423,7 +6410,7 @@ fn refused_before_posting(bench: &Bench, run: &Output, named: &[&str]) {
     assert!(bench.below("views").is_empty(), "{:?}", bench.below("views"));
 }
 
-/// The issue's file of 54 as a planner writes it with two questions, each in full (#295).
+/// The plan's file of 54 as a planner writes it with two questions, each in full (#295).
 const TWO_QUESTIONS: &str = "issue: '54'
 from: 3f0c1d9e
 requirements: []
@@ -6482,7 +6469,7 @@ Suggested: 2, because the issue speaks of a deadline.
 </details>
 ";
 
-/// A session of the planner of 54 that writes `file` as the issue's file and commits it alone, then runs `after`.
+/// A session of the planner of 54 that writes `file` as the plan's file and commits it alone, then runs `after`.
 fn planner_writes_then(bench: &Bench, file: &str, after: &str) {
     bench.session(&format!(
         "cat > .watchbill/plans/54.yml <<'YML'\n{}YML\ngit add .watchbill/plans/54.yml && git commit -q -m 'The issue file of 54'\n{}",
@@ -6490,7 +6477,7 @@ fn planner_writes_then(bench: &Bench, file: &str, after: &str) {
     ));
 }
 
-/// A session of the planner of 54 that writes `file` as the issue's file and commits it alone.
+/// A session of the planner of 54 that writes `file` as the plan's file and commits it alone.
 fn planner_writes(bench: &Bench, file: &str) {
     planner_writes_then(bench, file, "");
 }
@@ -6568,7 +6555,7 @@ fn test_WB_JOB_44_the_planner_of_a_plan_reads_every_source_of_it_and_no_issue_te
     let first = seen.find("Brakes: the front one.\n").expect(&seen);
     let second = seen.find("And the rear one.\n").expect(&seen);
     assert!(first < second, "{}", seen);
-    assert!(seen.starts_with("--- source 1: "), "{}", seen);
+    assert!(seen.starts_with("--- job 1: "), "{}", seen);
     assert!(seen.contains(", from https://example.invalid/54#2 ---\n"), "{}", seen);
     assert!(
         !bench.calls().iter().any(|call| call == "text 54"),
@@ -6600,7 +6587,7 @@ fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_at_the_gate_and_
     next_second();
     plan_accept_again(&bench);
 
-    // A planner round whose session leaves the issue's file as it was; the tracker then holds its stamp.
+    // A planner round whose session leaves the plan's file as it was; the tracker then holds its stamp.
     bench.session("true\n");
     ok(&bench.start(&["start", "planner", "54"]));
     let stamp = bench.posted();
@@ -6610,7 +6597,7 @@ fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_at_the_gate_and_
         stamp
     );
     fs::write(
-        bench.at("comments-plan-54"),
+        bench.at("comments-issue-54"),
         format!("{}\n", stamp.lines().next().unwrap()),
     )
     .unwrap();
@@ -6813,7 +6800,7 @@ fn test_WB_BUILD_139_the_new_questions_of_the_file_are_posted_in_one_comment_by_
         )
     );
 
-    // A question that stands on the job's ref already is not posted again (#238): the tracker is not read for it.
+    // A question that stands on the plan's ref already is not posted again (#238): the tracker is not read for it.
     let bench = crate::bench();
     stamps_on_ref(
         &bench.repo.path,
@@ -6894,11 +6881,11 @@ fn test_WB_BUILD_142_questions_that_cannot_be_posted_end_with_1_as_a_limit_sayin
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     let err = text_of(&run.stderr);
     assert!(err.contains("limit:") && err.contains("not posted"), "{}", err);
-    // The issue's file came back all the same.
+    // The plan's file came back all the same.
     assert_eq!(subjects(&bench, 1), vec!["The issue file of 54"]);
 }
 
-/// The messages of the commits of the job's ref of 54, oldest first: what follows the header of each commit.
+/// The messages of the commits of the plan's ref of 54, oldest first: what follows the header of each commit.
 fn ref_messages(bench: &Bench) -> Vec<String> {
     let commits = bench.git_text(&["rev-list", "--reverse", "refs/watchbill/54"]);
     commits
@@ -6946,7 +6933,7 @@ fn test_WB_ANSWER_21_the_planner_s_questions_are_a_commit_on_the_job_s_ref_after
     assert_eq!(messages.len(), 2, "{:?}", messages);
     assert!(messages[0].starts_with("[stamp] planner round 1\n"), "{}", messages[0]);
     assert!(
-        messages[1].starts_with("[questions] 54 q1 q2\nissue: 54\njob: none\nbase: "),
+        messages[1].starts_with("[questions] 54 q1 q2\nplan: 54\njob: none\nbase: "),
         "{}",
         messages[1]
     );
@@ -6991,7 +6978,7 @@ fn test_WB_ANSWER_21_the_questions_of_another_role_are_a_commit_named_for_the_ro
     assert_eq!(messages.len(), 2, "{:?}", messages);
     assert!(messages[0].starts_with("[stamp] tester round 1\n"), "{}", messages[0]);
     assert!(
-        messages[1].starts_with("[questions] 54.tester q1 q2\nissue: 54\n"),
+        messages[1].starts_with("[questions] 54.tester q1 q2\nplan: 54\n"),
         "{}",
         messages[1]
     );
@@ -7320,7 +7307,7 @@ fn test_WB_VIEW_96_a_path_the_planner_left_uncommitted_beside_its_file_is_not_sa
     );
     assert!(bench.below("views").is_empty(), "{:?}", bench.below("views"));
 
-    // Its issue's file, left uncommitted, is said, and keeps the view.
+    // Its plan's file, left uncommitted, is said, and keeps the view.
     let bench = on_99();
     bench.session("echo lock > Cargo.lock\nprintf 'issue: 99\\n' > .watchbill/plans/99.yml\n");
     let run = bench.start(&["start", "planner", "99"]);
@@ -7378,7 +7365,7 @@ fn test_WB_BUILD_144_the_issue_s_text_arrives_whole_byte_for_byte_whatever_the_c
         assert!(bench.started(), "{}: {}", case, text_of(&run.stderr));
         assert_eq!(brought, text.to_vec(), "{}", case);
         assert_eq!(
-            line_of(&bench.left("posted-plan-99"), "issue_text"),
+            line_of(&bench.left("posted-issue-99"), "issue_text"),
             Some(sha256_bytes(text)),
             "{}",
             case
@@ -7410,7 +7397,7 @@ fn test_WB_BUILD_147_without_issue_text_the_planner_is_refused_naming_it_and_wb_
     );
 }
 
-/// The issue's file of 54 with one question whose line holds `odd`, as YAML writes it in double quotes.
+/// The plan's file of 54 with one question whose line holds `odd`, as YAML writes it in double quotes.
 fn odd_question(odd: &str) -> String {
     TWO_QUESTIONS.split_once("questions:\n").unwrap().0.to_string()
         + &format!("questions:\n  - \"54.q1: Which {} brake?\"\n", odd)
@@ -7450,7 +7437,7 @@ fn test_WB_BUILD_146_the_questions_are_read_from_the_commit_taken_back_not_the_w
     // The checkout's working tree holds the older file, with no question.
     git(&bench.repo.path, &["reset", "-q", "--hard", "HEAD~1"]);
     let mut err = Vec::new();
-    // The questions are written as a commit on the job's ref (#238), signed as a start signs.
+    // The questions are written as a commit on the plan's ref (#238), signed as a start signs.
     let signing = watchbill::stamps::ready(&bench.root()).expect("the bench signs as the starter");
 
     let posted =
@@ -7477,7 +7464,7 @@ fn on_main() -> Bench {
     bench
 }
 
-/// A planner of 7 that commits its issue's file in the view and notes the view's branch: in bubblewrap the
+/// A planner of 7 that commits its plan's file in the view and notes the view's branch: in bubblewrap the
 /// session is in the view, and under the stand-in `pass_through` the view is `$VIEW`. `before` runs first, in the
 /// checkout under the stand-in.
 fn planner_7(bench: &Bench, before: &str) {
@@ -7508,10 +7495,7 @@ fn test_WB_VIEW_110_with_main_checked_out_the_planner_s_commit_makes_the_issue_s
         "The issue file of 7"
     );
     assert_eq!(bench.git_text(&["rev-parse", "plan-7~1"]).trim(), main);
-    assert_eq!(
-        bench.git_text(&["show", "plan-7:.watchbill/plans/7.yml"]),
-        "issue: 7\n"
-    );
+    assert_eq!(bench.git_text(&["show", "plan-7:.watchbill/plans/7.yml"]), "issue: 7\n");
     assert_eq!(bench.head(), main);
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
     assert_eq!(tree_of(&bench), tree);
@@ -7523,7 +7507,7 @@ fn test_WB_VIEW_110_with_main_checked_out_the_planner_s_commit_makes_the_issue_s
     let status = wb_state(&bench, &["status", "7"]);
     let out = text_of(&status.stdout);
     assert!(
-        out.contains("  planned") && !out.contains("Jobs in the flow"),
+        out.contains("  planned") && !out.contains("Plans in the flow"),
         "{}{}",
         out,
         text_of(&status.stderr)
@@ -7675,7 +7659,7 @@ fn test_WB_VIEW_115_the_view_s_branch_has_the_name_of_the_stamp_s_branch() {
     ok(&bench.start_by(&pass_through(&bench), &["start", "planner", "7"]));
     assert_eq!(bench.left("branch"), "refs/heads/plan-7\n");
     assert_eq!(
-        line_of(&bench.left("posted-plan-7"), "branch").as_deref(),
+        line_of(&bench.left("posted-issue-7"), "branch").as_deref(),
         Some("plan-7")
     );
 }
@@ -7724,7 +7708,7 @@ fn test_WB_BUILD_150_a_checkout_on_another_branch_is_refused_as_a_guard_naming_i
     );
     assert!(labelled_line(&err, "wb start build", "limit").is_none(), "{}", err);
 
-    // On the issue's branch, or on the default branch, there is no such guard.
+    // On the plan's branch, or on the default branch, there is no such guard.
     for (branch, words) in [
         ("plan-54", ["start", "build", "54"]),
         ("main", ["start", "planner", "7"]),
@@ -7823,7 +7807,7 @@ fn test_WB_BUILD_150_on_main_with_the_issue_s_branch_there_at_the_same_commit_th
 #[test]
 fn test_WB_VIEW_117_a_take_back_onto_a_branch_behind_the_commit_the_view_was_made_from_says_it_is_behind() {
     let bench = bench();
-    // A commit after the issue's file, so that the branch set one back still holds it.
+    // A commit after the plan's file, so that the branch set one back still holds it.
     put(&bench.repo.path, "docs/note.txt", "a note\n");
     git(&bench.repo.path, &["add", "--", "docs/note.txt"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "A note"]);
@@ -8099,9 +8083,9 @@ fn refs_of(origin: &Folder) -> String {
         .collect()
 }
 
-/// A review stamp on issue 54: since #236 a commit on the job's ref, and the comment a copy that `wb` never reads.
+/// A review stamp on issue 54: since #236 a commit on the plan's ref, and the comment a copy that `wb` never reads.
 fn review_stamp(bench: &Bench) {
-    fs::write(bench.at("comments-plan-54"), "[stamp] review round 1\n").unwrap();
+    fs::write(bench.at("comments-issue-54"), "[stamp] review round 1\n").unwrap();
     stamps_on_ref(&bench.repo.path, "54", &["[stamp] review round 1"]);
 }
 
@@ -8174,7 +8158,7 @@ fn test_WB_PUSH_2_a_branch_at_origin_that_has_moved_on_is_never_forced() {
         return;
     }
     let (bench, origin) = pushing();
-    // `origin` holds the issue's branch at a commit the checkout's branch does not hold.
+    // `origin` holds the plan's branch at a commit the checkout's branch does not hold.
     let tree = bench.git_text(&["rev-parse", "main^{tree}"]).trim().to_string();
     let main = bench.git_text(&["rev-parse", "main"]).trim().to_string();
     let other = bench
@@ -8492,9 +8476,7 @@ fn test_WB_PUSH_10_no_push_says_the_commands_and_runs_neither() {
         "{}",
         err
     );
-    let push = err
-        .find("git push origin plan-54")
-        .unwrap_or_else(|| panic!("{}", err));
+    let push = err.find("git push origin plan-54").unwrap_or_else(|| panic!("{}", err));
     let draft = err
         .find(&format!("{}/draft.sh plan-54", bench.log.path.display()))
         .unwrap_or_else(|| panic!("{}", err));
@@ -8820,7 +8802,7 @@ fn test_WB_PUSH_20_take_back_pushes_nothing_and_says_the_commands() {
     let run = take_back(&bench, &["--no-push"]);
     assert_eq!(code(&run), Some(2), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stderr).contains("'--take-back' is used with the role and the issue alone"),
+        text_of(&run.stderr).contains("'--take-back' is used with the role and the plan alone"),
         "{}",
         text_of(&run.stderr)
     );
@@ -9140,7 +9122,7 @@ fn test_WB_PUSH_25_the_questions_written_are_posted_once_in_one_comment_after_th
     );
     assert!(text_of(&run.stderr).contains(&said), "{}", text_of(&run.stderr));
 
-    // A question that stands on the job's ref already is not posted again (#238).
+    // A question that stands on the plan's ref already is not posted again (#238).
     let bench = crate::bench();
     stamps_on_ref(
         &bench.repo.path,
@@ -9340,7 +9322,7 @@ fn test_WB_STATUS_125_a_needs_person_is_a_signed_commit_on_the_job_s_ref_after_t
     assert_eq!(messages.len(), 2, "{:?}", messages);
     assert!(messages[0].starts_with("[stamp] build round 1\n"), "{}", messages[0]);
     assert!(
-        messages[1].starts_with("[needs_person] 54.build\nissue: 54\njob: none\nbase: "),
+        messages[1].starts_with("[needs_person] 54.build\nplan: 54\njob: none\nbase: "),
         "{}",
         messages[1]
     );
@@ -9403,7 +9385,7 @@ fn test_WB_STATUS_125_the_planner_s_needs_person_is_named_by_the_issue_alone() {
     let messages = ref_messages(&bench);
     assert_eq!(messages.len(), 2, "{:?}", messages);
     assert!(
-        messages[1].starts_with("[needs_person] 54\nissue: 54\n"),
+        messages[1].starts_with("[needs_person] 54\nplan: 54\n"),
         "{}",
         messages[1]
     );
@@ -9439,7 +9421,7 @@ fn test_WB_STATUS_125_a_commit_that_cannot_be_written_is_a_limit_with_the_text_w
     assert!(labelled_line(&err, "wb start build", "limit").is_some(), "{}", err);
     // The limit holds the text whole, after `It reads:`; the text of the comment that is posted is not the limit's.
     assert!(
-        err.contains("is not written on the job's ref:"),
+        err.contains("is not written on the plan's ref:"),
         "{}",
         &err[..err.len().min(2000)]
     );
@@ -9719,7 +9701,7 @@ fn test_WB_PUSH_26_a_fix_of_a_change_with_no_issue_that_commits_says_why_its_ans
         .find(|line| line.contains("is not posted"))
         .unwrap_or_else(|| panic!("{}", err));
     assert!(
-        held.contains("there is no issue") && !held.contains("was not pushed"),
+        held.contains("there is no plan") && !held.contains("was not pushed"),
         "{}",
         held
     );
@@ -10168,7 +10150,7 @@ fn test_WB_VIEW_38_and_39_a_clone_that_fetched_with_the_lines_wb_init_wrote_find
             Some(format!("stamp: {}\nrole: build\n", stamp))
         );
     }
-    // And the stamp the notes name is there, signed, on the job's ref.
+    // And the stamp the notes name is there, signed, on the plan's ref.
     assert_eq!(git_in(&clone.path, &["rev-parse", "refs/watchbill/54"]).1.trim(), stamp);
 }
 
@@ -10406,7 +10388,7 @@ fn test_WB_ANSWER_47_the_questions_commit_of_a_session_runs_no_issue_comments_fo
     }
     let bench = bench();
     // The tracker holds the question open, as an older job's would, and is not read to say so.
-    fs::write(bench.at("comments-plan-54"), "[questions] 54.tester q1\n").unwrap();
+    fs::write(bench.at("comments-issue-54"), "[questions] 54.tester q1\n").unwrap();
     writing_session(&bench, "questions", TESTER_QUESTIONS, 0);
 
     let run = bench.start(&["start", "tester", "54"]);
@@ -10501,7 +10483,7 @@ fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_ru
     let run = wb(&bench.repo.path, &["status", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stdout).starts_with("Jobs in the flow:\n\t54  ") && text_of(&run.stdout).contains("  built"),
+        text_of(&run.stdout).starts_with("Plans in the flow:\n\t54  ") && text_of(&run.stdout).contains("  built"),
         "{}",
         text_of(&run.stdout)
     );
@@ -10554,7 +10536,7 @@ fn test_WB_ANSWER_52_a_job_begun_before_is_brought_the_questions_of_the_tracker_
 // ---- #333, the review of #334 ----
 
 /// What the tracker holds of a job begun before: the build asked two questions, one is answered for the build to take up
-/// and the other is open; no stamp is on the job's ref.
+/// and the other is open; no stamp is on the plan's ref.
 const BEGUN_BEFORE: &str = "[stamp] build round 1\0\n[questions] 54.build q1 q2\nq1: Which unit?\nq2: Which brake?\0\n[answers] 54.build q2>build\nq2: 1\0\n";
 
 #[test]

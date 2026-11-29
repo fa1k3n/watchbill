@@ -17,5 +17,5 @@ What `wb upgrade` writes to pin a repository to the installed revision.
 | WB-UPGRADE-11 | `wb upgrade` shall commit nothing, and say the command that commits its change. Issue: #174. | T | Implemented |
 | WB-UPGRADE-12 | `wb upgrade` in a repository with no `watchbill.yml` shall end with 2, naming `wb init`. Issue: #174. | T | Implemented |
 | WB-UPGRADE-13 | `wb upgrade` shall add the pattern `issue_text` where `watchbill.yml` has none, as `wb init` writes it, and say so before it writes. Issue: #295. | T | Implemented |
-| WB-UPGRADE-14 | `wb upgrade` shall name each file under `.watchbill/issues/` and move none. Issue: #362. | T | Draft |
-| WB-UPGRADE-16 | `wb upgrade` shall add `.watchbill/issues/` to `.gitignore`, saying so first, and write over no line that is there. Issue: #404. | T | Draft |
+| WB-UPGRADE-14 | `wb upgrade` shall name each file under `.watchbill/issues/` and move none. Issue: #362. | T | Implemented |
+| WB-UPGRADE-16 | `wb upgrade` shall add `.watchbill/plans/` to `.gitignore`, saying so first, and write over no line that is there. Issue: #404. | T | Draft |

@@ -1,5 +1,5 @@
 //! `wb log <issue>` (#177; `docs/revision.md`, point 15): the history of an issue in the flow, as `git log` prints a
-//! branch's, from the job's ref and git alone, offline. It only reads: it writes nothing, and asks nothing of the
+//! branch's, from the plan's ref and git alone, offline. It only reads: it writes nothing, and asks nothing of the
 //! network or of a tracker.
 //!
 //! One entry for each commit of `refs/watchbill/<issue>` that counts (`stamps::read`, #327): a stamp, a marker of
@@ -167,7 +167,7 @@ pub fn run(
             return refusal::limit(
                 err,
                 name,
-                format_args!("the job's ref of {} cannot be read: {}", shown(issue), shown(&why)),
+                format_args!("the plan's ref of {} cannot be read: {}", shown(issue), shown(&why)),
             )
         }
     };
@@ -180,7 +180,7 @@ pub fn run(
     if ledger.entries.is_empty() {
         let _ = writeln!(
             err,
-            "{}: {} holds no commit of wb: nothing has been done to {} that the job's ref says",
+            "{}: {} holds no commit of wb: nothing has been done to {} that the plan's ref says",
             name,
             ledger.full,
             shown(issue)

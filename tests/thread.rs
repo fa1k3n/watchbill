@@ -1,4 +1,4 @@
-//! Questions and answers are commits on the job's ref, with a copy posted out (#238; `docs/revision.md`, point 15).
+//! Questions and answers are commits on the plan's ref, with a copy posted out (#238; `docs/revision.md`, point 15).
 //!
 //! A question commit is written by `wb start` after a session, signed by the starter (the role `start`); an answer
 //! commit is written by `wb answer`, signed by the person (the role `answer`). Both hold the tree of the commit before
@@ -138,7 +138,7 @@ fn err_of(run: &Output) -> String {
     text(&run.stderr)
 }
 
-// ---- WB-STATUS-43: the open questions are read from the job's ref, with no tracker ----
+// ---- WB-STATUS-43: the open questions are read from the plan's ref, with no tracker ----
 
 #[test]
 fn test_WB_STATUS_43_status_shows_the_open_questions_of_the_job_s_ref_with_no_tracker_set_up() {
@@ -227,7 +227,7 @@ fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_it
     let run = status(&folder.path, &[]);
 
     assert!(
-        err_of(&run).contains("issue 54 has an open question") && err_of(&run).contains("not read"),
+        err_of(&run).contains("plan 54 has an open question") && err_of(&run).contains("not read"),
         "{}",
         err_of(&run)
     );
@@ -410,7 +410,7 @@ fn test_WB_ANSWER_22_wb_answer_writes_a_signed_commit_on_the_job_s_ref_and_the_q
     );
     let message = message_of(&folder.path, &now);
     assert!(
-        message.starts_with("[answers] 54.tester q1>tester q2>tester\nissue: 54\n"),
+        message.starts_with("[answers] 54.tester q1>tester q2>tester\nplan: 54\n"),
         "{}",
         message
     );
@@ -870,7 +870,7 @@ fn test_WB_ANSWER_21_a_questions_commit_of_another_job_put_under_this_ref_counts
 
     let out = out_of(&status(&folder.path, &["54"]));
 
-    assert!(out.contains("not counted: a stamp of another job"), "{}", out);
+    assert!(out.contains("not counted: a stamp of another plan"), "{}", out);
     assert!(!out.contains("questions open: "), "{}", out);
 }
 
@@ -977,7 +977,7 @@ fn test_WB_ANSWER_26_wb_accept_reads_the_open_questions_from_the_ref_and_not_fro
         &BARE_ISSUE.replace("{issue}", "54"),
     );
     git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
     let run = wb(&folder.path, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     put(&folder.path, "src/work.c", "int work;\n");
@@ -1113,12 +1113,12 @@ fn test_WB_ANSWER_48_wb_answer_of_a_job_with_no_stamp_and_no_job_ref_still_needs
     assert!(err_of(&run).contains("no `issue_comment_bodies`"), "{}", err_of(&run));
 }
 
-/// A branch `plan-54-work` with the issue's file accepted and one commit of work, as `wb accept` needs.
+/// A branch `plan-54-work` with the plan's file accepted and one commit of work, as `wb accept` needs.
 fn accepted_work(folder: &Path) {
     git(folder, &["checkout", "-q", "-b", "plan-54-work"]);
     put(folder, ".watchbill/plans/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
     git(folder, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(folder, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(folder, &["commit", "-q", "-m", "The plan's file (54)"]);
     let run = wb(folder, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     put(folder, "src/work.c", "int work;\n");
@@ -1164,7 +1164,7 @@ fn test_WB_ANSWER_51_status_gives_a_job_whose_ref_holds_a_stamp_its_stage_with_n
         &BARE_ISSUE.replace("{issue}", "54"),
     );
     git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
     git(
         &folder.path,
         &["update-ref", "refs/remotes/origin/plan-54-work", "HEAD"],
@@ -1174,7 +1174,7 @@ fn test_WB_ANSWER_51_status_gives_a_job_whose_ref_holds_a_stamp_its_stage_with_n
     let run = status(&folder.path, &[]);
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("Jobs waiting for you:\n"), "{}", out_of(&run));
+    assert!(out_of(&run).contains("Plans waiting for you:\n"), "{}", out_of(&run));
     assert!(!err_of(&run).contains("issue_comments"), "{}", err_of(&run));
 }
 

@@ -24,23 +24,23 @@ const USAGE: &str = "usage:
             or edit <name> [-q | --quiet]
             or accept <name> [--no-commit | -n] [-q | --quiet]
             or remove <name> [-q | --quiet]
-  wb accept <issue> [--no-commit | -n] [-q | --quiet]
-  wb start <role> [<issue>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
+  wb accept <plan> [--no-commit | -n] [-q | --quiet]
+  wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
             [--ignore-branch] [--no-push] [-q | --quiet] [the options of prompt]
-            or <role> <issue> --take-back
+            or <role> <plan> --take-back
             or --list [-v | --verbose]
-  wb status [<issue>] [--stage <word>] [-s | --short | --porcelain]
+  wb status [<plan>] [--stage <word>] [-s | --short | --porcelain]
             [--color[=<when>]] [-q | --quiet]
             or --session <hash> [-q | --quiet]
-  wb view <issue> (<role> [--in | --out] | <path>) [-q | --quiet]
+  wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]
             or --kept [-v | --verbose]
-  wb log <issue> [--oneline] [-q | --quiet]
-  wb answer (<issue> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
+  wb log <plan> [--oneline] [-q | --quiet]
+  wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
-  wb revert (<issue> | --change <n>) <role> [--round <n>] [-q | --quiet]
+  wb revert (<plan> | --change <n>) <role> [--round <n>] [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
             [-q | --quiet]
-  wb prompt <role> [<issue>] [--issue <text>] [--change <text>]
+  wb prompt <role> [<plan>] [--plan <text>] [--change <text>]
             [--requirements <text>] [--round <text>] [--checkout <text>]
             [--branch <text>] [--issue_address <text>]
             [--change_address <text>] [--classed <text>]
@@ -105,85 +105,82 @@ const USAGE: &str = "usage:
             line that says there is nothing to do, and not what it says before
             it writes, a refusal, a difference of the check, or that nothing
             is committed
-  plan      the plans of the jobs, kept in git (docs/revision.md, point 15).
-            wb plan add takes a job in. Its text is given in one of three
-            ways: -F <file>, where -F - reads standard input, a pipe or a
+  plan      the plans and their jobs, kept in git (docs/revision.md, point 15).
+            wb plan add takes a job in. Its text is given in one of three ways:
+            -F <file>, where -F - reads standard input, a pipe or a
             here-document; -m <text>, which may be given more than once and is
             joined and cleaned up of whitespace as git commit -m does it; or
             --from <adapter> <number>, which runs the pattern issue_text of
-            watchbill.yml where its tracker: is the adapter, and names the job
+            watchbill.yml where its tracker: is the adapter, and names the plan
             <adapter>/<number>. -F is --file and -m is --message, as in git. A
             file is read only where it is a plain file of 1 MiB or less, and a
-            text that is empty or not UTF-8 is refused. The text is stored as
-            a git blob under its hash, and the name of the job is the ref
+            text that is empty or not UTF-8 is refused. The text is stored as a
+            git blob under its hash, and the name of the plan is the ref
             refs/watchbill/<name>: a commit whose tree holds job.yml and the
-            text under sources/<hash>. job.yml holds the first name, every
-            name and, for each source, its hash, --source <address> or none,
-            the level, the git identity of the person and the time. With no
-            name the job is named by the first 12 hex digits of the hash. A
-            name may hold / (github/54); a name that git check-ref-format
-            refuses, such as one with :, is refused. Other text under a name
-            that is there adds a source, as a new commit after the one before;
-            the same text again changes nothing; text that is already a job
-            under another name gives that job this name too. Every name of the
-            job is moved to its new commit together, or none is. --level
-            <level> is a level of the organisation's file no higher than the
-            repository's, which is taken when none is given. --hash-only keeps
-            the hash and the source and not the text, where the organisation's
-            file allows it with jobs: hash_only: allowed. It says what it will
-            write first, asks nothing of the network unless --from runs a
-            pattern, and only queues: it runs no prompt and starts no session.
-            wb plan add ends with 0 when the job is taken in or nothing
-            changes, 1 when it is refused, 2 when it was used wrongly or the
-            repository is not set up. wb plan list prints each plan once, by
-            its first name, one to a line, and nothing else; a plan removed is
-            not listed, and a ref under refs/watchbill/ that is not a job is
-            passed over and said on standard error. A plan whose tip says
-            removed, on a ref that is not as wb writes it, is said on standard
-            error as unknown. wb plan show <name> prints
-            the plan's names, each source with its hash, where it came from,
-            whether its text is kept, its level, who added it and when, then
-            the issue's file .watchbill/plans/<name>.yml, read where wb
-            status reads it (the issue's branch, else the working tree), and
-            says which, and its state: not planned, not accepted, not accepted
-            (edited after the acceptance), not accepted (a source added after
-            the acceptance), not accepted (planned again after the
-            acceptance), or accepted by whom and when; the planner's stamps
-            are read from the job's ref. Where the tip of a ref that is not as
-            wb writes it says the plan is removed, it prints the plan's name,
-            the line that names the first commit that is not as wb writes it,
-            and state: unknown, and ends with 0 as it does for a bad ref with
-            a live plan. A source or a [stamp] planner of the same second as
-            the acceptance or later voids it,
-            and no prompt of the issue is handed out until wb plan accept
-            again; a stamp that a [revert] took back counts for nothing. wb
-            plan edit <name> opens the issue's file in the editor git would
-            use (GIT_EDITOR, core.editor, VISUAL, EDITOR), on the issue's
-            branch, from the file as HEAD has it, and commits it alone with
-            the message Edit the issue's file (<name>); where nothing changed
-            it commits nothing, and where the editor fails, the file no longer
-            holds its form or names another issue, it commits nothing and
-            leaves the edit. wb plan accept <name> [--no-commit | -n] accepts
-            the issue's file, also one with no plan, as above. wb plan remove
-            <name> adds a commit with the marker removed after the plan's, moves
-            every name of it there, and rewrites nothing; the name stays taken.
-            It says first, for each ref it moves, which rounds stop counting
-            and which count again.
-            It is refused while a branch of any of its names holds work the
-            default branch does not, or this machine keeps a view of it with
-            work not taken back. A name with / has no issue's file until point
-            15, and show, edit and remove of a name that is no plan are refused.
-            Ends with 0 when it is done or nothing changes, 1 when it is
-            refused, 2 when it was used wrongly or the repository is not set up.
-            -q (--quiet) leaves out the lines that confirm what a subcommand
+            text under sources/<hash>. job.yml holds the first name, every name
+            and, for each job, its hash, --source <address> or none, the level,
+            the git identity of the person and the time. With no name the plan
+            is named by the first 12 hex digits of the hash. A name may hold /
+            (github/54); a name that git check-ref-format refuses, such as one
+            with :, is refused. Other text under a name that is there adds a
+            job, as a new commit after the one before; the same text again
+            changes nothing; text that is already a job of a plan under another
+            name gives that plan this name too. Every name of the plan is moved
+            to its new commit together, or none is. --level <level> is a level
+            of the organisation's file no higher than the repository's, which is
+            taken when none is given. --hash-only keeps the hash and the source
+            and not the text, where the organisation's file allows it with jobs:
+            hash_only: allowed. It says what it will write first, asks nothing
+            of the network unless --from runs a pattern, and only queues: it
+            runs no prompt and starts no session. wb plan add ends with 0 when
+            the job is taken in or nothing changes, 1 when it is refused, 2 when
+            it was used wrongly or the repository is not set up. wb plan list
+            prints each plan once, by its first name, one to a line, and nothing
+            else; a plan removed is not listed, and a ref under refs/watchbill/
+            that is not a plan is passed over and said on standard error. A plan
+            whose tip says removed, on a ref that is not as wb writes it, is
+            said on standard error as unknown. wb plan show <name> prints the
+            plan's names, each job with its hash, where it came from, whether
+            its text is kept, its level, who added it and when, then the plan's
+            file .watchbill/plans/<name>.yml, read where wb status reads it (the
+            plan's branch, else the working tree), and says which, and its
+            state: not planned, not accepted, not accepted (edited after the
+            acceptance), not accepted (a job added after the acceptance), not
+            accepted (planned again after the acceptance), or accepted by whom
+            and when; the planner's stamps are read from the plan's ref. Where
+            the tip of a ref that is not as wb writes it says the plan is
+            removed, it prints the plan's name, the line that names the first
+            commit that is not as wb writes it, and state: unknown, and ends
+            with 0 as it does for a bad ref with a live plan. A job or a [stamp]
+            planner of the same second as the acceptance or later voids it, and
+            no prompt of the plan is handed out until wb plan accept again; a
+            stamp that a [revert] took back counts for nothing. wb plan edit
+            <name> opens the plan's file in the editor git would use
+            (GIT_EDITOR, core.editor, VISUAL, EDITOR), on the plan's branch,
+            from the file as HEAD has it, and commits it alone with the message
+            Edit the plan's file (<name>); where nothing changed it commits
+            nothing, and where the editor fails, the file no longer holds its
+            form or names another plan, it commits nothing and leaves the edit.
+            wb plan accept <name> [--no-commit | -n] accepts the plan's file,
+            also one with no job taken in, as above. wb plan remove <name> adds
+            a commit with the marker removed after the plan's, moves every name
+            of it there, and rewrites nothing; the name stays taken. It says
+            first, for each ref it moves, which rounds stop counting and which
+            count again. It is refused while a branch of any of its names holds
+            work the default branch does not, or this machine keeps a view of it
+            with work not taken back. A name with / has no plan's file until
+            point 15, and show, edit and remove of a name that is no plan are
+            refused. Ends with 0 when it is done or nothing changes, 1 when it
+            is refused, 2 when it was used wrongly or the repository is not set
+            up. -q (--quiet) leaves out the lines that confirm what a subcommand
             wrote and the lines that say there is nothing to do, and not what it
             says before it writes, a refusal, that an acceptance holds no
             longer, or what list and show print
   prompt    print the prompt of a role on standard output and nothing else: the
             role's text of the pinned revision with each placeholder filled
-            from the option of its name, such as --issue for {issue}, then the
-            project's own text. The issue is the word after the role, or
-            --issue. What no option gives is taken from the repository and
+            from the option of its name, such as --plan for {plan}, then the
+            project's own text. The plan is the word after the role, or
+            --plan. What no option gives is taken from the repository and
             watchbill.yml: the checkout, the branch, the two addresses and
             the requirements; an option always wins. It runs the check of wb
             check first and prints nothing when that fails. --parts prints
@@ -191,10 +188,10 @@ const USAGE: &str = "usage:
             prints, in place of the text.
             --stamp prints, in place of the text, what the assignment is: the
             role, its model and effort, the runner, the version and revision,
-            the issue, the change, the round, the branch, the checkout, the
+            the plan, the change, the round, the branch, the checkout, the
             time, and each part as --parts gives it. Not with --parts.
             --show-origin prints the whole prompt as it is, and before each
-            part a line that says its kind (revision, issue, project), its
+            part a line that says its kind (revision, plan, project), its
             path, where it was read from and its hash, the hash of its part
             line of the stamp. Below that line stands one line for each
             placeholder the part holds, and where its value came from. Not
@@ -210,27 +207,27 @@ const USAGE: &str = "usage:
             (--quiet) is taken and changes nothing: what it prints is what a
             script reads
   start     start a session of one role, planner, tester, build, review or
-            fix: the role is the word after start. The issue is needed by
+            fix: the role is the word after start. The plan is needed by
             all but the review and the fix, which may be given --change
-            and no issue. It checks what prompt checks, that a fix
+            and no plan. It checks what prompt checks, that a fix
             follows a review, that no classed code is in its way (classed: of
             watchbill.yml), that the runner has start in the organisation's
             file, and that standard input and output are a terminal; then
-            write the stamp of an issue as a commit on refs/watchbill/<issue>,
+            write the stamp of a plan as a commit on refs/watchbill/<plan>,
             signed by a key of .watchbill/signers with start (refused where
             the default branch has no list, or one with no key line), and push
             it to origin with no force: a push refused as not a
             fast-forward ends with 1 and starts nothing, and with no origin
             the stamp stays local, said. Its copy is posted by
             issue_comment of watchbill.yml where it is there (a review or a
-            fix of a change with no issue posts the stamp by change_comment),
+            fix of a change with no plan posts the stamp by change_comment),
             and the runner's start is run in the root of the checkout. The
             runner is --runner, or the organisation's default. The round is
-            worked out from the stamp commits on the job's ref (from
-            change_comments for a change with no issue), the change from
+            worked out from the stamp commits on the plan's ref (from
+            change_comments for a change with no plan), the change from
             change_of_branch; --round and --change win. --prompt, --stamp and
             --parts print as prompt does, and post and start nothing. A view
-            of the issue kept with work not taken back, from any role, stops the
+            of the plan kept with work not taken back, from any role, stops the
             start with 1 before anything is posted; --ignore-kept goes on
             without it, and the stamp says so. The commits of the session come
             back onto the branch of the stamp, made where it is not there.
@@ -238,16 +235,16 @@ const USAGE: &str = "usage:
             1 before anything is posted. A checkout on another branch, but
             the default branch before the branch of the stamp is there, stops
             the start with 1 before anything is posted, and --ignore-branch
-            goes on. After the tester, the build or the fix of an issue whose
+            goes on. After the tester, the build or the fix of a plan whose
             commits all came back, and whose session ended with 0, it pushes
             the branch to origin with git, never with force, and after a build
             with no change open it opens one as a draft by draft_change, with
             the description the session wrote; without change_of_branch and
             draft_change, or with --no-push, it says the commands and runs
             neither. --take-back, given with the role
-            and the issue alone, starts and posts nothing: it says what it will
+            and the plan alone, starts and posts nothing: it says what it will
             take, then takes back the commits of the newest view of that role
-            and issue that was kept, through the checks of the end of a
+            and plan that was kept, through the checks of the end of a
             session; 0 when all of it is taken and the view removed, 1 when
             anything is refused or left. --list, given alone, prints the
             roles of the pinned revision that start starts, one to a line and
@@ -275,97 +272,97 @@ const USAGE: &str = "usage:
             revision is not found or it was used wrongly. Writes nothing. -q
             (--quiet) is taken and changes nothing: what it prints is what a
             script reads
-  accept    accept the work of an issue. The issue's file
-            .watchbill/plans/<issue>.yml is accepted by wb plan accept, which
+  accept    accept the work of a plan. The plan's file
+            .watchbill/plans/<plan>.yml is accepted by wb plan accept, which
             does this: read it, hold it to its form, refuse it while it holds a
             question, say what will be written, and write
-            .watchbill/plans/<issue>.accepted with the SHA-256 of the file, the
+            .watchbill/plans/<plan>.accepted with the SHA-256 of the file, the
             git user.name and user.email, and the time in UTC. An acceptance
             that is there is never written over. Then commit it alone, on the
-            issue's branch, with nothing else: it refuses first when the
-            checkout is not on that branch or the issue's file is not committed
-            as it is. --no-commit (-n) only writes it and says the commit. Where
-            the issue's file is not accepted, a plan or not, wb accept ends with
-            2 and names wb plan accept <name>. Where it is accepted as it
-            stands, it accepts the work: it says first accepting the work
+            plan's branch, with nothing else: it refuses first when the checkout
+            is not on that branch or the plan's file is not committed as it is.
+            --no-commit (-n) only writes it and says the commit. Where the
+            plan's file is not accepted, with jobs taken in or not, wb accept
+            ends with 2 and names wb plan accept <name>. Where it is accepted as
+            it stands, it accepts the work: it says first accepting the work
             <commit> (not run: <roles>), then writes
-            .watchbill/plans/<issue>.finished with the head commit of the
-            branch, who and when, and commits it alone. It ends with 1 when no
-            role has committed work, a question is open, a view is kept with
-            work not taken back, or the change touches classed code, which needs
-            a person as verifier. A later commit on the branch voids it. The job
-            is then done. Ends with 0 when it is accepted, 1 when it is refused,
-            2 when it was used wrongly or the repository is not set up. -q
-            (--quiet) leaves out the check of the lists and the lines that
-            confirm the write and the commit, and not what it will write or
-            commit, the command to commit or push, or a refusal
-  status    list the jobs in the flow as git status lists files, under two
-            headings by whose move it is next: Jobs waiting for you (a question
+            .watchbill/plans/<plan>.finished with the head commit of the branch,
+            who and when, and commits it alone. It ends with 1 when no role has
+            committed work, a question is open, a view is kept with work not
+            taken back, or the change touches classed code, which needs a person
+            as verifier. A later commit on the branch voids it. The plan is then
+            done. Ends with 0 when it is accepted, 1 when it is refused, 2 when
+            it was used wrongly or the repository is not set up. -q (--quiet)
+            leaves out the check of the lists and the lines that confirm the
+            write and the commit, and not what it will write or commit, the
+            command to commit or push, or a refusal
+  status    list the plans in the flow as git status lists files, under two
+            headings by whose move it is next: Plans waiting for you (a question
             is open, a session ended needing a person, an answer waits for a
-            person, or the plan is to be accepted) and Jobs in the flow (an
-            agent's move). Jobs are in the order of their stage, then of their
-            number. A line is the number, the branch, the open change as #<n>
-            (change_of_branch) and a text: the stage word (planned, accepted,
-            tested, built, reviewed, fixed), how many questions are open, the
-            reason of a needs_person, and how many commits are not pushed. A job
-            with no issue's file has no line, unless a person's move is open on
-            it, or wb has begun it, or commits are not pushed: it then waits
-            under the first heading with no stage word. Hint lines in git's
-            form, as (use \"wb answer <issue>...\" to answer its questions),
-            come under the first heading, and under a kept view of one issue,
-            unless status_hints: false is written in watchbill.yml. -s (--short)
-            prints one line for each job, as git status -s does: the stage
-            letter (P A T B R F), the letter of why a person must move (Q a
-            question, N a needs_person, W an answer, P a plan to accept, L a job
-            to look at), the number and the branch; a job that could not be read
-            is ** and its number. --porcelain prints the same with no colour,
-            for a script; of --short and --porcelain the one given last wins, as
-            in git. --color[=<when>], the flag of git diff and git log (always,
-            never or auto, the default: only on a terminal; the colour settings
-            of git are not read) colours the lines under the first heading red
-            and those under the second green, as git colours what is not staged
-            and what is. An issue is in the flow when its branch, local or at
-            origin, holds a commit that the default branch of origin does not:
-            git alone says which, and fetches nothing. The stamps are the
-            commits on the job's ref that count. The questions and answers of a
-            job whose ref holds a stamp, a commit of wb plan or a questions
-            commit are read from the ref alone, from the first of them on, and
-            no issue_comments is run for it, so a project with no issue_comments
-            reads it; those of a job begun before, whose ref holds none of them,
-            come from issue_comments. For an open question read from the ref it
-            says on standard error that an answer typed at the tracker is not
-            read. An acceptance that a source or a planner round after it voided
-            puts the job back to planned. For one issue it says source changed
-            where issue_text, the pattern that read the newest source of its
-            plan, prints other text now: a person runs wb plan add again, and wb
-            status takes nothing in. A job whose last session ended needing a
+            person, or the plan's file is to be accepted) and Plans in the flow
+            (an agent's move). Plans are in the order of their stage, then of
+            their number. A line is the number, the branch, the open change as
+            #<n> (change_of_branch) and a text: the stage word (planned,
+            accepted, tested, built, reviewed, fixed), how many questions are
+            open, the reason of a needs_person, and how many commits are not
+            pushed. A plan with no plan's file has no line, unless a person's
+            move is open on it, or wb has begun it, or commits are not pushed:
+            it then waits under the first heading with no stage word. Hint lines
+            in git's form, as (use \"wb answer <plan>...\" to answer its
+            questions), come under the first heading, and under a kept view of
+            one plan, unless status_hints: false is written in watchbill.yml. -s
+            (--short) prints one line for each plan, as git status -s does: the
+            stage letter (P A T B R F), the letter of why a person must move (Q
+            a question, N a needs_person, W an answer, P a plan's file to
+            accept, L a plan to look at), the number and the branch; a plan that
+            could not be read is ** and its number. --porcelain prints the same
+            with no colour, for a script; of --short and --porcelain the one
+            given last wins, as in git. --color[=<when>], the flag of git diff
+            and git log (always, never or auto, the default: only on a terminal;
+            the colour settings of git are not read) colours the lines under the
+            first heading red and those under the second green, as git colours
+            what is not staged and what is. A plan is in the flow when its
+            branch, local or at origin, holds a commit that the default branch
+            of origin does not: git alone says which, and fetches nothing. The
+            stamps are the commits on the plan's ref that count. The questions
+            and answers of a plan whose ref holds a stamp, a commit of wb plan
+            or a questions commit are read from the ref alone, from the first of
+            them on, and no issue_comments is run for it, so a project with no
+            issue_comments reads it; those of a plan begun before, whose ref
+            holds none of them, come from issue_comments. For an open question
+            read from the ref it says on standard error that an answer typed at
+            the tracker is not read. An acceptance that a job or a planner round
+            after it voided puts the plan back to planned. For one plan it says
+            job changed where issue_text, the pattern that read its newest job,
+            prints other text now: a person runs wb plan add again, and wb
+            status takes nothing in. A plan whose last session ended needing a
             person, written as a signed commit on its ref, says needs a person:
-            <reason> on its line, and <issue> prints waits for: person
-            (<reason>); it stays until the next start of any role on the issue,
+            <reason> on its line, and <plan> prints waits for: person
+            (<reason>); it stays until the next start of any role on the plan,
             and a questions commit, an answers commit, a flag or a comment does
-            not close it. <issue> prints that issue, in the flow or not, with
-            its title (issue_address), each session (its stamp, how it ended,
-            what came back) and what it was worked out from; --stage <word>
-            prints the jobs of that stage word only (or not read), whatever its
-            case. A job whose work is accepted, or whose change is merged, is
-            done: it is not listed, and <issue> prints Done and what closed it,
-            and a line accepted: for each acceptance, by its object. For one
-            issue it also prints a line kept: <role> round <n>, <k> commits not
-            taken, <folder> for each view kept with work not taken back, and cut
-            off: <role> round <n>, <folder> for each session whose wb ended
-            before it did. With no issue it says on standard error how many such
-            views are kept on this machine. A view of over 200 commits is said
-            as the first 200 and 'and <k> more', and each view is read within 20
-            seconds. Ends with 0 when every issue could be read, 1 when a
-            pattern failed for one (it is listed under Not read), 2 when it was
-            used wrongly or the repository is not set up. Writes nothing but a
+            not close it. <plan> prints that plan, in the flow or not, with its
+            title (issue_address), each session (its stamp, how it ended, what
+            came back) and what it was worked out from; --stage <word> prints
+            the plans of that stage word only (or not read), whatever its case.
+            A plan whose work is accepted, or whose change is merged, is done:
+            it is not listed, and <plan> prints Done and what closed it, and a
+            line accepted: for each acceptance, by its object. For one plan it
+            also prints a line kept: <role> round <n>, <k> commits not taken,
+            <folder> for each view kept with work not taken back, and cut off:
+            <role> round <n>, <folder> for each session whose wb ended before it
+            did. With no plan it says on standard error how many such views are
+            kept on this machine. A view of over 200 commits is said as the
+            first 200 and 'and <k> more', and each view is read within 20
+            seconds. Ends with 0 when every plan could be read, 1 when a pattern
+            failed for one (it is listed under Not read), 2 when it was used
+            wrongly or the repository is not set up. Writes nothing but a
             temporary repository in $TMPDIR, removed after, where it reads a
-            kept view. --session <hash>, with no issue and no --stage, prints
-            one session from git alone: the lines of its stamp, Base: the commit
-            it was made from, the commits that a note names for it, newest last,
+            kept view. --session <hash>, with no plan and no --stage, prints one
+            session from git alone: the lines of its stamp, Base: the commit it
+            was made from, the commits that a note names for it, newest last,
             Last: the newest of them, and Ended: how its start ended where this
             machine holds the lines of the start, else 'not known on this
-            machine'. <hash> is the commit of a stamp that counts, on a job's
+            machine'. <hash> is the commit of a stamp that counts, on a plan's
             ref, or a unique start of it of 12 or more hex digits. A note is not
             signed and counts for nothing: it is only where the commits are
             found. A hash that names no stamp that counts, or not one only, ends
@@ -373,33 +370,33 @@ const USAGE: &str = "usage:
             nothing and asks nothing of the network. -q (--quiet) is taken and
             changes nothing: what it prints is what a script reads
   view      show what a session of a role will see, before it starts. wb view
-            <issue> <role> prints the paths of its view, one to a line, the
+            <plan> <role> prints the paths of its view, one to a line, the
             list the start makes the view from, and nothing else. --in
             [<folder>] prints what of HEAD the view holds in the folder (the
             root when none is given), one level deep: each file in it, and
             <count><tab><folder>/ for each folder below it. --out prints the
             same for what the view leaves out. A folder is a path from the
             root, with or without a closing /. The level and the line view:
-            are in wb prompt <role> <issue> --stamp.
+            are in wb prompt <role> <plan> --stamp.
             wb view --kept takes no other word but -v. It lists the views
             kept on this machine for this repository whose session does not
-            run, one to a line: the folder, the role, round <n>, issue
-            <issue>, and <k> commits not taken <m> paths uncommitted, or not
+            run, one to a line: the folder, the role, round <n>, plan
+            <plan>, and <k> commits not taken <m> paths uncommitted, or not
             read where git could not read the view. -v (--verbose) adds below
             each line why it was kept, each commit not taken, each path left
             uncommitted, and why a view was not read. It writes nothing.
-            wb view <issue> <path> says for each role whether the path, from
+            wb view <plan> <path> says for each role whether the path, from
             the root, is in its view: in, with the list and the line of the
-            issue's file that hold it, or out, and why. A path named as a role
+            plan's file that hold it, or out, and why. A path named as a role
             is written ./<path>. Ends with 0 when the path is in the view of a
             role or the view is shown, 1 when it is in none, the folder is not
-            in HEAD or the issue has no accepted, committed file, 2 when it
+            in HEAD or the plan has no accepted, committed file, 2 when it
             was used wrongly (a file given as the folder too) or the
             repository is not set up. Writes nothing. -q (--quiet) is taken
             and changes nothing: what it prints is what a script reads
-  log       show what was done to an issue, as git log shows a branch, from
-            the job's ref and git alone: wb log <issue> prints one entry for
-            each commit of refs/watchbill/<issue> that counts, oldest first. A
+  log       show what was done to a plan, as git log shows a branch, from
+            the plan's ref and git alone: wb log <plan> prints one entry for
+            each commit of refs/watchbill/<plan> that counts, oldest first. A
             stamp says its role, round, model, effort, revision and time, who
             signed it, and, where this machine holds the lines of its start,
             how the session ended, else 'not known on this machine'; the
@@ -409,26 +406,26 @@ const USAGE: &str = "usage:
             needs_person commit are entries that name which, or the reason; a
             [revert] marker says what it took back, and a stamp it took back
             stays and says so. A commit that does not
-            count is no entry: it is said on standard error, and a job's ref
+            count is no entry: it is said on standard error, and a plan's ref
             that is not as wb writes it prints nothing and says so, as wb
             status does. --oneline gives one line to each entry. Ends with 0
-            when the history is printed, 1 when the issue has none or a commit
+            when the history is printed, 1 when the plan has none or a commit
             did not count, 2 when it was used wrongly or the repository is not
             set up. It only reads: it writes nothing and asks nothing of the
             network or of a tracker. -q (--quiet) is taken and changes
             nothing: what it prints is what a script reads
-  revert    take an issue back to before a step, deleting nothing:
-            wb revert <issue> <role> [--round <n>] writes one marker whose
+  revert    take a plan back to before a step, deleting nothing:
+            wb revert <plan> <role> [--round <n>] writes one marker whose
             first line is [revert] <role> round <n>, for the last stamp of the
-            role, or round <n>, as a commit on refs/watchbill/<issue>, signed
+            role, or round <n>, as a commit on refs/watchbill/<plan>, signed
             and pushed to origin as a stamp is, and posts its copy by
             issue_comment of watchbill.yml where it is there. From that stamp
             up to the marker no stamp, question or answer counts, for wb start
             <role>, wb prompt and wb status. wb revert --change <n> <role>
-            posts it on a change with no issue, by change_comment.
-            The branch, the issue's file and its acceptance, and the change are
+            posts it on a change with no plan, by change_comment.
+            The branch, the plan's file and its acceptance, and the change are
             not touched: taking commits back is git's. The planner is taken
-            back with git, not by a marker. A job that is done is refused. Ends
+            back with git, not by a marker. A plan that is done is refused. Ends
             with 0 when the marker is written, 1 when it was refused or its
             writing failed, 2 when it was used wrongly or the repository is not
             set up. -q (--quiet) is taken and changes nothing: what it says,
@@ -436,7 +433,7 @@ const USAGE: &str = "usage:
   clean     remove the views kept on this machine for this repository that
             have nothing left in them: those whose session ended and that hold
             no commit not taken back (a commit a take-back took is taken) and
-            no path left uncommitted, and those of a job that is done whose
+            no path left uncommitted, and those of a plan that is done whose
             commits are all in the default branch. It says first, on standard
             output, Removing <folder> for each view it will remove and Keeping
             <folder>: <what is left> for each it keeps, then removes.
@@ -452,8 +449,8 @@ const USAGE: &str = "usage:
             used wrongly or this folder is not in a git repository. -q (--quiet)
             leaves out the Keeping lines, and not Removing or Would remove,
             which it says before it removes
-  answer    answer the open questions of an issue: wb answer <issue> reads
-            the questions from the job's ref where it holds a stamp, a
+  answer    answer the open questions of a plan: wb answer <plan> reads
+            the questions from the plan's ref where it holds a stamp, a
             commit of wb plan or a questions commit (none is open before
             the first questions commit), else the whole comments by
             issue_comment_bodies of
@@ -461,12 +458,12 @@ const USAGE: &str = "usage:
             and asks: Enter takes the suggestion, a number takes that choice,
             other text is the answer in words; a number that is not a choice
             is asked again. Then it says what it will write or post. For a
-            job whose ref holds a stamp, a commit of wb plan or a questions
-            commit it writes one commit per role on refs/watchbill/<issue>,
+            plan whose ref holds a stamp, a commit of wb plan or a questions
+            commit it writes one commit per role on refs/watchbill/<plan>,
             signed with a key of .watchbill/signers that holds the role
             answer, pushes it, and posts a copy by issue_comment where that
             is set up, and needs neither issue_comment_bodies nor
-            issue_comment; for a job begun before, whose ref holds none of
+            issue_comment; for a plan begun before, whose ref holds none of
             them, it posts one [answers] comment per role by issue_comment.
             Nothing is written or posted before every question is answered,
             and nothing after Ctrl-C. --suggested takes every
@@ -480,9 +477,9 @@ const USAGE: &str = "usage:
             One comment or commit per role is written, or none when a pair is wrong
             (a question not open, a number not a choice: 1); a question
             named twice ends with 2. --change <n> answers on a change
-            with no issue, by
+            with no plan, by
             change_comment_bodies and change_comment. It never changes the
-            issue's file: where an answer does, it says so. Ends with 0 when
+            plan's file: where an answer does, it says so. Ends with 0 when
             the answers are posted or written or no question is open, 1 when
             it was refused (also where the ref is not as wb writes it, or no
             key holds the role answer), the input ended, a pattern failed or a

@@ -1,14 +1,14 @@
-//! The final acceptance (#282): `wb accept <name>` where the issue's file is accepted accepts the work. A person says
+//! The final acceptance (#282): `wb accept <name>` where the plan's file is accepted accepts the work. A person says
 //! that the work is as wanted, at any stage after a role has committed; the job is then done.
 //!
-//! The record is `.watchbill/issues/<issue>.finished`, beside `.accepted`, committed alone on the issue's branch. It
+//! The record is `.watchbill/issues/<issue>.finished`, beside `.accepted`, committed alone on the plan's branch. It
 //! names the head commit of the branch, who accepted and when, and the roles that did not run. It holds while the tip
 //! of the branch is the one commit that added it, whose parent is the commit it names: a later commit voids it. A
 //! signed tag beside it is #235's.
 //!
 //! The command refuses where a limit is not passed: an open question, a kept view holding work, no role that has
 //! committed work, a change that touches classed code (a person is the verifier, `classed_code.verifier` of the rule
-//! table), a checkout off the branch of the issue.
+//! table), a checkout off the branch of the plan.
 
 use std::fs;
 use std::io::Write;
@@ -89,7 +89,7 @@ fn commit_message(issue: &str) -> String {
     format!("Accept the work ({})", issue)
 }
 
-/// `wb accept <issue>` where the issue's file is accepted: 0 the work is accepted, 1 it is refused, 2 Watchbill is not
+/// `wb accept <issue>` where the plan's file is accepted: 0 the work is accepted, 1 it is refused, 2 Watchbill is not
 /// set up here. It says first which acceptance it writes, and never writes over a record.
 pub fn accept(
     root: &str,
@@ -114,6 +114,9 @@ pub fn accept(
     }
     if let Err(why) = crate::starter::held(root) {
         return crate::refusal::limit(err, NAME, format_args!("{}. Nothing read, nothing written.", why));
+    }
+    if let Some(why) = issue::old_place(base, issue) {
+        return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why));
     }
     let path = path_of(issue);
     let record = base.join(&path);
@@ -146,7 +149,7 @@ pub fn accept(
             err,
             NAME,
             format_args!(
-                "{} Nothing written. The work is accepted on the branch of the issue.",
+                "{} Nothing written. The work is accepted on the branch of the plan.",
                 why
             ),
         );
@@ -190,7 +193,7 @@ pub fn accept(
             err,
             NAME,
             format_args!(
-                "no role has committed work on the branch {} (no tester, build or fix stamp counts for issue {}), so there is no work to accept. Nothing written.",
+                "no role has committed work on the branch {} (no tester, build or fix stamp counts for plan {}), so there is no work to accept. Nothing written.",
                 issue::shown(&branch),
                 issue::shown(issue)
             ),
@@ -206,7 +209,7 @@ pub fn accept(
             err,
             NAME,
             format_args!(
-                "issue {} has a question that no answer has closed. Nothing written. Answer them first:{}",
+                "plan {} has a question that no answer has closed. Nothing written. Answer them first:{}",
                 issue::shown(issue),
                 said
             ),
@@ -345,7 +348,7 @@ pub fn accept(
     }
     crate::refusal::inform(
         out,
-        format_args!("{}: the work of issue {} is accepted.", NAME, issue::shown(issue)),
+        format_args!("{}: the work of plan {} is accepted.", NAME, issue::shown(issue)),
     );
     if let Some((made, _)) = &tag {
         // Said with `-q` too: only the person can push it.

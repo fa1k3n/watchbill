@@ -293,14 +293,14 @@ fn test_WB_TASK_17_with_no_file_the_prompt_is_handed_out_and_a_file_of_another_i
     // before that test_WB_PROMPT_28. Since #116 an issue with no file is handed out again.
     let folder = set_up();
     let said = ok(&prompt(&folder.path, "build", &[]));
-    assert!(said.contains("the numbered requirements of issue 54"), "{}", said);
+    assert!(said.contains("the numbered requirements of plan 54"), "{}", said);
     assert!(!said.contains("## The interface"), "{}", said);
     // A file for issue 54 is no part of the prompt of issue 55.
     let other = accepted_with(GOOD);
     let mut args = vec!["prompt", "build", "55"];
     args.extend(REST);
     let said = ok(&wb(&other.path, &args, ""));
-    assert!(said.contains("the numbered requirements of issue 55"), "{}", said);
+    assert!(said.contains("the numbered requirements of plan 55"), "{}", said);
     assert!(
         !said.contains("fn read(path: &str) -> String") && !said.contains("54.1"),
         "{}",
@@ -315,7 +315,7 @@ fn test_WB_PROMPT_25_a_file_with_no_requirement_says_so_where_the_requirements_s
         "requirements: []\n",
     ));
     let said = ok(&prompt(&folder.path, "build", &[]));
-    assert!(said.contains("the issue's file holds no requirement"), "{}", said);
+    assert!(said.contains("the plan's file holds no requirement"), "{}", said);
     assert!(!said.contains("{requirements}"));
 }
 

@@ -1,4 +1,4 @@
-//! `wb log <issue>` (#177): the history of an issue in the flow, from the job's ref and git alone. Each step is a
+//! `wb log <issue>` (#177): the history of an issue in the flow, from the plan's ref and git alone. Each step is a
 //! commit of `refs/watchbill/<issue>` that counts (#236, #238, #327): a stamp, a marker of `wb revert`, a commit of
 //! questions or of answers. The commits taken back are named by notes (#237), which are not signed, and the outcome
 //! of a session is read from the lines of its start on this machine (#124). Run as a person runs it, in a repository
@@ -399,7 +399,7 @@ fn test_WB_STATUS_99_a_stamp_of_another_issue_is_no_entry_the_others_are_printed
     for commit in &commits {
         assert!(out.contains(commit.as_str()), "{} is not printed: {}", commit, out);
     }
-    assert!(err.contains(&format!("{} on refs/watchbill/12 is not counted, and is no entry: a stamp of another job: it names issue 99, not 12", strange)), "{}", err);
+    assert!(err.contains(&format!("{} on refs/watchbill/12 is not counted, and is no entry: a stamp of another plan: it names plan 99, not 12", strange)), "{}", err);
     assert!(!err.contains("not as wb writes it"), "{}", err);
 }
 
@@ -909,6 +909,6 @@ fn test_WB_STATUS_102_the_help_of_log_gives_its_usage_and_it_is_no_longer_planne
     let run = wb(&folder.path, &["help", "log"], "");
     assert_eq!(code(&run), Some(0));
     let out = text(&run.stdout);
-    assert!(out.contains("wb log <issue> [--oneline]"), "{}", out);
+    assert!(out.contains("wb log <plan> [--oneline]"), "{}", out);
     assert!(!out.contains("planned"), "{}", out);
 }

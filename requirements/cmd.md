@@ -21,9 +21,9 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-15 | The usage that `wb` prints on a wrong word shall list the built commands in the order of `wb help`. Issue: #208. | T | Implemented |
 | WB-CMD-16 | The bash completion of `wb` and `watchbill` shall offer the built commands of the one list, and no other, after `wb`. Issue: #220. | T | Implemented |
 | WB-CMD-17 | The completion shall offer, for each command, the flags `USAGE` names for it, and no other. Issue: #220. | T | Implemented |
-| WB-CMD-18 | The completion shall offer the roles of the revision where a role goes, and the numbers of the files in `.watchbill/issues/` of the checkout where an issue goes. Issue: #220. | T | Implemented |
+| WB-CMD-18 | The completion shall offer the roles of the revision where a role goes, and the numbers of the files in `.watchbill/plans/` of the checkout where a plan goes. Issue: #220. | T | Implemented |
 | WB-CMD-19 | The completion shall run no `wb` and no pattern, ask nothing of the network, and write nothing. Issue: #220. | I | Implemented |
-| WB-CMD-20 | No word list that the completion gives to `compgen -W` shall be made by a command or hold a name read from disk: it shall be made of the fixed lists of the file, the flags of a command of those, and literal words; names of issues and paths shall be matched in bash. Issue: #220. | T | Implemented |
+| WB-CMD-20 | No word list that the completion gives to `compgen -W` shall be made by a command or hold a name read from disk: it shall be made of the fixed lists of the file, the flags of a command of those, and literal words; names of plans and paths shall be matched in bash. Issue: #220. | T | Implemented |
 | WB-CMD-21 | The words the completion offers after `--stage` shall be the stage words of `wb status`: the six stage words and `not read` (`stage_words()`; before #284 the headings `STEPS`, `QUESTIONS`, `PERSON` and `NOT_READ`). Issue: #220, #284. | T | Implemented |
 | WB-CMD-22 | Each built command shall have a man page of section 1 in `packaging/man/`, `wb-<command>.1`, with its name and a line of NAME, that names every flag `wb help <command>` names for it, and no page shall be there for a command that is not built. Issue: #182. | T | Implemented |
 | WB-CMD-23 | The page `wb.1` shall name each built command and no other, each as a reference to its page. Issue: #182. | T | Implemented |
@@ -38,7 +38,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-32 | A command that posts shall check every part before its first post: `wb answer` given an answer for each of two roles, one of them wrong, shall post none and say it as a limit. Issue: #180. | T | Implemented |
 | WB-CMD-33 | The README shall state the rules of the layout: each refusal a limit or a guard, a guard named by its flag, no general `--force`, the plumbing's fixed output, a command that posts refuses all when one part is wrong, no `wb config`, and no auto-accept flag. Issue: #180. | I | Implemented |
 | WB-CMD-34 | Every command's status shall pass one place, `refusal::ended`, which in a test build (debug assertions) shall fail a command that ends with 1 with neither a refusal written by `refusal` nor a mark of an answer (`refusal::answer`): it says so on standard error, and the program ends with no status (abort). Issue: #180. | T | Implemented |
-| WB-CMD-35 | `wb accept` that cannot make the commit at all (no pattern `branch` with `{issue}`, a pattern that failed, git not run) shall refuse with a limit, `limit:`, that names `--no-commit`, which skips the commit. Issue: #180. | T | Implemented |
+| WB-CMD-35 | `wb accept` that cannot make the commit at all (no pattern `branch` with `{plan}`, a pattern that failed, git not run) shall refuse with a limit, `limit:`, that names `--no-commit`, which skips the commit. Issue: #180. | T | Implemented |
 | WB-CMD-36 | `docs/words.md` shall define a limit and a guard as the README does: a fault `wb` cannot go past is a limit, the three flags that pass a guard are named, and after `--no-commit` the limit that the acceptance be committed (#97) still holds. Issue: #180. | I | Implemented |
 | WB-CMD-37 | `wb upgrade` shall take `-n` as `--dry-run`: it says the same and writes nothing, and `-n` with `--dry-run`, or twice, ends with 2 as `--dry-run` twice does. Issue: #285. | T | Implemented |
 | WB-CMD-38 | `wb accept` and `wb plan accept` shall take `-n` as `--no-commit`: the same checks passed and no other, the acceptance written and no commit made. `--no-commit` or `-n` given twice to `wb accept` shall end with 2, as it does in `wb upgrade` and `wb plan accept`. Issue: #285. | T | Implemented |
@@ -75,7 +75,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-86 | `wb doctor --color=never`, and `wb doctor` with output to a pipe, shall print the plain text of before #354, byte for byte. Issue: #354. | T | Draft |
 | WB-CMD-87 | `NO_COLOR` set shall turn `--color=auto` off. Issue: #354. | T | Draft |
 | WB-CMD-88 | `--color` given twice, or with a value not known, shall end with 2. Issue: #354. | T | Draft |
-| WB-CMD-89 | The usage of every command shall say `<job>`, never `<issue>`. Issue: #362. | T | Draft |
+| WB-CMD-89 | The usage of every command shall say `<plan>`, never `<issue>`. Issue: #362. | T | Implemented |
 | WB-CMD-90 | A command that is not built yet shall say so on standard error, naming the issue that builds it and no release. It replaces WB-CMD-3. Issue: #384. | T | Draft |
 | WB-CMD-91 | The README, `docs/words.md`, the man pages and `wb help` shall name no release that a piece or a command is planned for. It replaces WB-CMD-61. Issue: #384. | T | Draft |
 | WB-CMD-92 | `wb doctor` shall give a `fault:` for a runner with no `reach`, naming both lines to add, and end with 1. Issue: #398. | T | Draft |

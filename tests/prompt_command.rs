@@ -47,7 +47,7 @@ fn filled(role: &str, values: &[(&str, &str)]) -> String {
         .replace("{questions}", "/run/watchbill/questions")
         .replace("{change_comment}", "/run/watchbill/change_comment")
         .replace("{needs_person}", "/run/watchbill/needs_person");
-    // The four roles after the planner get the part of the issue's file after their text (#97).
+    // The four roles after the planner get the part of the plan's file after their text (#97).
     if ["tester", "build", "review", "fix"].contains(&role) {
         text = format!("{}\n{}", text, BARE_PART);
     }
@@ -76,7 +76,7 @@ const ALL: [&str; 16] = [
     "server 34",
 ];
 const ALL_VALUES: [(&str, &str); 8] = [
-    ("issue", "T-1"),
+    ("plan", "T-1"),
     ("change", "34"),
     ("requirements", "WB-X-1"),
     ("round", "1"),
@@ -174,7 +174,7 @@ fn test_WB_PROMPT_10_a_fresh_repository_prints_the_build_prompt_with_the_issue_f
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         text(&run.stdout),
-        filled_where("build", &[("issue", "12"), ("requirements", "WB-X-1")])
+        filled_where("build", &[("plan", "12"), ("requirements", "WB-X-1")])
     );
     assert_eq!(text(&run.stderr), "");
 }
@@ -196,7 +196,7 @@ fn test_WB_PROMPT_10_with_project_text_the_output_is_the_three_parts_in_order() 
     );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let role = filled_where("build", &[("issue", "T-1"), ("requirements", "WB-X-1")]);
+    let role = filled_where("build", &[("plan", "T-1"), ("requirements", "WB-X-1")]);
     assert_eq!(
         text(&run.stdout),
         format!(
@@ -219,7 +219,7 @@ fn test_WB_PROMPT_10_an_option_may_come_before_the_role() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         text(&run.stdout),
-        filled_where("tester", &[("issue", "7"), ("requirements", "R")])
+        filled_where("tester", &[("plan", "7"), ("requirements", "R")])
     );
 }
 
@@ -403,7 +403,7 @@ fn test_WB_PROMPT_14_a_placeholder_the_prompt_uses_with_no_option_is_refused_by_
 #[test]
 fn test_WB_PROMPT_14_an_issue_and_a_branch_alone_are_refused_for_a_placeholder_that_is_used() {
     // Was test_WB_PROMPT_14_no_option_at_all_is_refused_for_a_placeholder_that_is_used. Since #116 the
-    // build with no issue is used wrongly; with one, this repository has no pattern for its address.
+    // build with no plan is used wrongly; with one, this repository has no pattern for its address.
     let folder = set_up();
     // No role's text names an address since #153: the project's own text of the build does here.
     put_committed(
@@ -570,7 +570,7 @@ fn test_WB_PROMPT_11_parts_prints_one_line_per_part_and_sha256sum_passes_at_the_
 fn test_WB_PROMPT_11_with_no_project_text_parts_prints_the_line_of_the_role_and_of_the_issues_file() {
     let folder = set_up();
 
-    // The tester with no issue is used wrongly (#116): refused, nothing printed.
+    // The tester with no plan is used wrongly (#116): refused, nothing printed.
     let run = wb(&folder.path, &["prompt", "tester", "--parts"], "");
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
@@ -579,7 +579,7 @@ fn test_WB_PROMPT_11_with_no_project_text_parts_prints_the_line_of_the_role_and_
     args.extend(ALL);
     let run = wb(&folder.path, &args, "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    // The role's text, then the issue's file (#97): no role is handed out without one.
+    // The role's text, then the plan's file (#97): no role is handed out without one.
     assert_eq!(text(&run.stdout).lines().count(), 2);
 }
 
@@ -610,7 +610,7 @@ fn test_WB_PROMPT_16_a_value_that_starts_with_a_dash_or_holds_a_line_break_arriv
         assert_eq!(code(&run), Some(0), "{:?}: {}", args, text(&run.stderr));
         assert_eq!(
             text(&run.stdout),
-            filled_where("build", &[("issue", issue), ("requirements", requirements)]),
+            filled_where("build", &[("plan", issue), ("requirements", requirements)]),
             "{:?}",
             args
         );
@@ -622,7 +622,7 @@ fn test_WB_PROMPT_16_a_value_that_starts_with_a_dash_or_holds_a_line_break_arriv
         let run = wb(&folder.path, &args, "");
 
         assert_eq!(code(&run), Some(0), "{:?}: {}", args, text(&run.stderr));
-        let whole = filled_where("build", &[("issue", issue), ("requirements", "R")]);
+        let whole = filled_where("build", &[("plan", issue), ("requirements", "R")]);
         let expected = whole.strip_suffix(&format!("\n{}", BARE_PART)).unwrap();
         assert_eq!(text(&run.stdout), expected, "{:?}", args);
     }
@@ -643,7 +643,7 @@ fn test_WB_PROMPT_17_a_run_changes_nothing_under_the_repository() {
             with_where(&["prompt", "build", "--parts", "--plan", "1", "--requirements", "R"]),
             0,
         ),
-        // The build with no issue is used wrongly since #116.
+        // The build with no plan is used wrongly since #116.
         (vec!["prompt", "build"], 2),
         (vec!["prompt", "nobody"], 1),
     ] {
@@ -705,8 +705,8 @@ fn test_WB_PROMPT_18_an_option_of_where_the_work_is_is_taken_and_filled_in() {
 
 // The line `ran:` follows `model:` (#336).
 const STAMP_NAMES: [&str; 14] = [
-    "role", "model", "ran", "effort", "runner", "version", "revision", "issue", "change", "round", "branch",
-    "checkout", "time", "view",
+    "role", "model", "ran", "effort", "runner", "version", "revision", "plan", "change", "round", "branch", "checkout",
+    "time", "view",
 ];
 
 const ROLES: [&str; 4] = ["build", "fix", "review", "tester"];
@@ -809,7 +809,7 @@ fn test_WB_PROMPT_19_a_stamp_is_the_thirteen_lines_in_order_and_the_parts_for_ea
         assert_eq!(value(&found, "role"), role);
         // A value the prompt does not hold is written empty: it was not handed out.
         let role_text = fs::read_to_string(package().join("revision/roles").join(format!("{}.md", role))).unwrap();
-        for name in ["issue", "change", "round", "branch", "checkout"] {
+        for name in ["plan", "change", "round", "branch", "checkout"] {
             let given = ALL_VALUES.iter().find(|(n, _)| *n == name).unwrap().1;
             // The round is written where it is given, whatever the text holds (#136).
             let expected = if name == "round" || role_text.contains(&format!("{{{}}}", name)) {
@@ -898,7 +898,7 @@ fn test_WB_PROMPT_14_a_stamp_is_refused_for_a_placeholder_the_prompt_uses_with_n
         "Read the issue at {issue_address}.\n",
     );
 
-    // Since #116 the build with no issue is used wrongly, so the issue is given and the address is not.
+    // Since #116 the build with no plan is used wrongly, so the issue is given and the address is not.
     let run = stamp_of(&folder.path, "build", &["1", "--branch", "b"]);
 
     assert_eq!(code(&run), Some(1));
@@ -963,7 +963,7 @@ fn test_WB_PROMPT_21_the_part_lines_are_the_lines_of_parts_in_order() {
 fn test_WB_PROMPT_22_a_stamped_value_with_a_line_break_is_refused_by_name_with_2() {
     let folder = set_up();
 
-    for name in ["issue", "change", "round", "branch", "checkout"] {
+    for name in ["plan", "change", "round", "branch", "checkout"] {
         for bad in [
             "a\nb",
             "a\rb",
@@ -1198,12 +1198,12 @@ const ISSUE_ADDRESS: &str =
     "gh issue view 54 --repo example/brake-controller; gh issue view 54 --repo example/brake-controller --comments";
 const CHANGE_ADDRESS: &str =
     "gh pr view 168 --repo example/brake-controller; gh pr view 168 --repo example/brake-controller --comments";
-const REQUIREMENTS: &str = "none: the issue's file holds no requirement";
+const REQUIREMENTS: &str = "none: the plan's file holds no requirement";
 
 /// The values of `wb prompt review 54 --change 168 --round 1` with one local branch `plan-54-serve`.
 fn derived(folder: &Path) -> Vec<(&'static str, String)> {
     vec![
-        ("issue", "54".to_string()),
+        ("plan", "54".to_string()),
         ("change", "168".to_string()),
         ("round", "1".to_string()),
         ("requirements", REQUIREMENTS.to_string()),
@@ -1228,7 +1228,7 @@ fn test_WB_PROMPT_31_the_issue_is_the_word_after_the_role_and_the_tester_needs_n
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let values = vec![
-        ("issue", "54".to_string()),
+        ("plan", "54".to_string()),
         ("requirements", REQUIREMENTS.to_string()),
         ("checkout", root_of(&folder.path)),
         ("branch", "plan-54".to_string()),
@@ -1398,7 +1398,7 @@ fn test_WB_PROMPT_25_requirements_with_no_option_are_those_of_the_issues_file() 
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(
-        text(&run.stdout).contains("the requirements none: the issue's file holds no requirement"),
+        text(&run.stdout).contains("the requirements none: the plan's file holds no requirement"),
         "{}",
         text(&run.stdout)
     );
@@ -1501,7 +1501,7 @@ fn test_WB_PROMPT_37_a_watchbill_yml_with_no_patterns_needs_the_options_as_befor
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let values = vec![
-        ("issue", "54".to_string()),
+        ("plan", "54".to_string()),
         ("requirements", REQUIREMENTS.to_string()),
         ("checkout", root_of(&folder.path)),
         ("branch", "b-1".to_string()),
@@ -1538,7 +1538,7 @@ fn test_WB_PROMPT_38_the_stamp_holds_the_derived_values() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let found = fields(&text(&run.stdout));
-    assert_eq!(value(&found, "issue"), "54");
+    assert_eq!(value(&found, "plan"), "54");
     assert_eq!(value(&found, "change"), "168");
     assert_eq!(value(&found, "round"), "1");
     assert_eq!(value(&found, "branch"), "plan-54-serve");
@@ -1651,7 +1651,7 @@ fn test_WB_PROMPT_39_plain_values_are_filled_and_a_value_that_fills_no_pattern_i
         "",
     );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("issue a..b"), "{}", text(&run.stdout));
+    assert!(text(&run.stdout).contains("plan a..b"), "{}", text(&run.stdout));
 }
 
 #[test]
@@ -1675,7 +1675,7 @@ fn test_WB_PROMPT_31_the_usage_names_the_issue_word() {
     let run = wb(&folder().path, &["help", "prompt"], "");
 
     assert!(
-        text(&run.stdout).contains("wb prompt <role> [<issue>]"),
+        text(&run.stdout).contains("wb prompt <role> [<plan>]"),
         "{}",
         text(&run.stdout)
     );
@@ -1709,7 +1709,7 @@ fn test_WB_PROMPT_45_the_options_task_and_task_address_are_not_known_and_end_wit
 fn test_WB_PROMPT_45_the_usage_names_no_task_option() {
     assert!(!USAGE.contains("--task"), "{}", USAGE);
     assert!(
-        USAGE.contains("[--issue <text>]") && USAGE.contains("[--issue_address <text>]"),
+        USAGE.contains("[--plan <text>]") && USAGE.contains("[--issue_address <text>]"),
         "{}",
         USAGE
     );
@@ -1848,7 +1848,7 @@ fn test_WB_PROMPT_52_the_planner_is_handed_out_with_no_file_of_the_issue_to_a_cl
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(
-        text(&run.stdout).contains("You are the planner of issue 77."),
+        text(&run.stdout).contains("You are the planner of plan 77."),
         "{}",
         text(&run.stdout)
     );
@@ -2089,7 +2089,7 @@ fn test_WB_PROMPT_68_classed_touched_says_it_cannot_be_told_and_why_where_the_di
     git(&folder.path, &["commit", "-q", "-m", "No file of T-1"]);
     let run = wb(&folder.path, &review_words(), "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    // The review as before, without the parts that come of the issue's file: the interface and the lists.
+    // The review as before, without the parts that come of the plan's file: the interface and the lists.
     let told = "cannot be told: no default branch to compare with";
     let printed = text(&run.stdout);
     assert!(
@@ -2126,7 +2126,7 @@ fn test_WB_PROMPT_69_the_two_placeholders_are_on_the_list_and_wb_check_takes_the
 #[test]
 fn test_WB_PROMPT_67_only_the_files_of_this_issue_are_left_out_of_classed_touched() {
     // With no `classed` every path is classed. The files of issue 1 are on its branch by design and are left
-    // out; those of issue 9 are not, and a folder of the same name deeper down is not the issue's file.
+    // out; those of issue 9 are not, and a folder of the same name deeper down is not the plan's file.
     let folder = classed_repository(
         None,
         &[
@@ -2146,7 +2146,7 @@ fn test_WB_PROMPT_67_only_the_files_of_this_issue_are_left_out_of_classed_touche
             ".watchbill/plans/1.accepted",
         ],
     );
-    git(&folder.path, &["commit", "-q", "-m", "The issue's files go"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's files go"]);
     let mut words = review_words();
     let at = words.iter().position(|word| *word == "T-1").unwrap();
     words[at] = "1";

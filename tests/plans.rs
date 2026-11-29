@@ -1,5 +1,5 @@
 //! `wb plan list`, `show`, `edit`, `accept` and `remove` (#290): a plan is managed as git manages a remote or a note.
-//! A plan is a job of `wb plan add` (#234), the ref `refs/watchbill/<name>`; its issue's file is
+//! A plan is a job of `wb plan add` (#234), the ref `refs/watchbill/<name>`; its plan's file is
 //! `.watchbill/plans/<name>.yml`, accepted as point 13 has it, and its acceptance is void after a source added or a
 //! planner round after it.
 //!
@@ -170,19 +170,19 @@ impl Bench {
         fs::write(self.at("54.comments"), firsts).unwrap();
         let whole: String = bodies.iter().map(|body| format!("{}\0", body)).collect();
         fs::write(self.at("54.bodies"), whole).unwrap();
-        // Since #236 the stamps are commits on the job's ref, after the plan's, and `wb` reads no `[stamp]` comment.
+        // Since #236 the stamps are commits on the plan's ref, after the plan's, and `wb` reads no `[stamp]` comment.
         let lines: Vec<&str> = bodies.iter().map(|body| body.lines().next().unwrap_or("")).collect();
         stamps_from_lines(&self.repo.path, "54", &lines, bodies);
     }
 
-    /// The branch `plan-54` from `main` with the issue's file committed alone, checked out. A planner's round lasts
+    /// The branch `plan-54` from `main` with the plan's file committed alone, checked out. A planner's round lasts
     /// more than a second, and a source of the acceptance's own second voids it: the round starts in the next second.
     fn planned(&self) {
         next_second();
         git(&self.repo.path, &["checkout", "-q", "-b", "plan-54", "main"]);
         put(&self.repo.path, YML, &BARE_ISSUE.replace("{issue}", "54"));
         git(&self.repo.path, &["add", "--", YML]);
-        git(&self.repo.path, &["commit", "-q", "-m", "The issue's file (54)"]);
+        git(&self.repo.path, &["commit", "-q", "-m", "The plan's file (54)"]);
         git(&self.repo.path, &["update-ref", "refs/remotes/origin/plan-54", "HEAD"]);
     }
 
@@ -329,15 +329,15 @@ fn test_WB_JOB_29_show_lists_every_name_and_each_source_with_its_hash_and_where_
     let shown = bench.show("54");
 
     assert!(shown.starts_with("plan 54\nnames: 54, other\n"), "{}", shown);
-    let sources: Vec<&str> = shown.lines().filter(|line| line.starts_with("source ")).collect();
+    let sources: Vec<&str> = shown.lines().filter(|line| line.starts_with("job ")).collect();
     assert_eq!(sources.len(), 2, "{}", shown);
     assert!(
-        sources[0].starts_with("source 1: ") && sources[0].contains("from https://example.invalid/issues/54"),
+        sources[0].starts_with("job 1: ") && sources[0].contains("from https://example.invalid/issues/54"),
         "{}",
         shown
     );
     assert!(
-        sources[1].starts_with("source 2: ") && sources[1].contains("from none"),
+        sources[1].starts_with("job 2: ") && sources[1].contains("from none"),
         "{}",
         shown
     );
@@ -358,7 +358,7 @@ fn test_WB_JOB_29_show_lists_every_name_and_each_source_with_its_hash_and_where_
     );
 }
 
-// ---- WB-JOB-30: wb plan show says the issue's file and its state ----
+// ---- WB-JOB-30: wb plan show says the plan's file and its state ----
 
 #[test]
 fn test_WB_JOB_30_show_before_the_planner_after_it_and_after_the_acceptance() {
@@ -373,9 +373,7 @@ fn test_WB_JOB_30_show_before_the_planner_after_it_and_after_the_acceptance() {
     bench.planned();
     let shown = bench.show("54");
     assert!(
-        shown.contains(
-            "\nissue's file: .watchbill/plans/54.yml, read from refs/heads/plan-54\nstate: not accepted\n\n"
-        ),
+        shown.contains("\nplan's file: .watchbill/plans/54.yml, read from refs/heads/plan-54\nstate: not accepted\n\n"),
         "{}",
         shown
     );
@@ -407,12 +405,12 @@ fn test_WB_JOB_30_show_reads_the_issue_s_file_where_wb_status_does_on_the_issue_
     let shown = bench.show("54");
 
     assert!(
-        shown.contains("\nissue's file: .watchbill/plans/54.yml, read from refs/heads/plan-54\n"),
+        shown.contains("\nplan's file: .watchbill/plans/54.yml, read from refs/heads/plan-54\n"),
         "{}",
         shown
     );
     assert!(bench.state("54").starts_with("state: accepted by "), "{}", shown);
-    assert!(text(&bench.wb(&["status"]).stdout).starts_with("Jobs in the flow:\n\t54  plan-54"));
+    assert!(text(&bench.wb(&["status"]).stdout).starts_with("Plans in the flow:\n\t54  plan-54"));
 }
 
 #[test]
@@ -424,7 +422,7 @@ fn test_WB_JOB_30_show_with_no_branch_of_the_plan_reads_the_working_tree_and_say
     let shown = bench.show("54");
 
     assert!(
-        shown.contains("\nissue's file: .watchbill/plans/54.yml, read from the working tree\nstate: not accepted\n"),
+        shown.contains("\nplan's file: .watchbill/plans/54.yml, read from the working tree\nstate: not accepted\n"),
         "{}",
         shown
     );
@@ -475,7 +473,7 @@ fn test_WB_JOB_32_edit_opens_the_editor_git_would_use_and_commits_the_edit_alone
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     assert_eq!(read(&bench.at("editors")), "b\n");
     assert_eq!(bench.count(), before + 1);
-    assert_eq!(bench.git(&["log", "-1", "--format=%s"]), "Edit the issue's file (54)\n");
+    assert_eq!(bench.git(&["log", "-1", "--format=%s"]), "Edit the plan's file (54)\n");
     assert_eq!(
         bench.git(&["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]),
         format!("{}\n", YML)
@@ -647,7 +645,7 @@ fn test_WB_JOB_35_an_edit_of_a_file_not_accepted_says_nothing_of_an_acceptance()
     assert!(!text(&run.stdout).contains("acceptance"), "{}", text(&run.stdout));
 }
 
-// ---- WB-JOB-36: wb plan accept is the acceptance of the issue's file ----
+// ---- WB-JOB-36: wb plan accept is the acceptance of the plan's file ----
 
 #[test]
 fn test_WB_JOB_36_plan_accept_writes_and_commits_what_wb_accept_wrote() {
@@ -668,7 +666,7 @@ fn test_WB_JOB_36_plan_accept_writes_and_commits_what_wb_accept_wrote() {
     assert_eq!(bench.count(), before + 1);
     assert_eq!(
         bench.git(&["log", "-1", "--format=%s"]),
-        "Accept the issue's file (54)\n"
+        "Accept the plan's file (54)\n"
     );
     assert_eq!(
         bench.git(&["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]),
@@ -724,7 +722,7 @@ fn sha256_of(path: &Path) -> String {
     text(&run.stdout).split_whitespace().next().unwrap().to_string()
 }
 
-// ---- WB-JOB-37: a plan whose name is not an issue's name has no issue's file ----
+// ---- WB-JOB-37: a plan whose name is not a plan's name has no plan's file ----
 
 #[test]
 fn test_WB_JOB_37_a_plan_named_with_a_slash_has_no_issue_s_file_and_edit_and_accept_end_with_1() {
@@ -732,14 +730,14 @@ fn test_WB_JOB_37_a_plan_named_with_a_slash_has_no_issue_s_file_and_edit_and_acc
     bench.added(&["add", "github/55", "-m", "The lights blink."]);
 
     let shown = bench.show("github/55");
-    assert!(shown.contains("\nissue's file: none"), "{}", shown);
+    assert!(shown.contains("\nplan's file: none"), "{}", shown);
     assert!(shown.contains("\nstate: not planned"), "{}", shown);
 
     for args in [&["plan", "accept", "github/55"][..], &["plan", "edit", "github/55"][..]] {
         let run = wb_editing(&bench.repo.path, args, &[("EDITOR", "true")]);
         assert_eq!(code(&run), Some(1), "{:?}: {}", args, text(&run.stderr));
         assert!(
-            text(&run.stderr).contains("issue's name"),
+            text(&run.stderr).contains("plan's name"),
             "{:?}: {}",
             args,
             text(&run.stderr)
@@ -845,7 +843,7 @@ fn test_WB_JOB_40_add_under_a_removed_plan_s_name_ends_with_1_and_its_text_is_no
     assert!(job.contains("names:\n  - fresh\nsources:"), "{}", job);
 }
 
-// ---- WB-JOB-41: a source added after the acceptance voids it ----
+// ---- WB-JOB-41: a job added after the acceptance voids it ----
 
 #[test]
 fn test_WB_JOB_41_a_source_added_after_the_acceptance_voids_it_in_show_status_and_the_gate() {
@@ -857,7 +855,7 @@ fn test_WB_JOB_41_a_source_added_after_the_acceptance_voids_it_in_show_status_an
     assert!(bench.state("54").starts_with("state: accepted by "));
     let run = bench.wb(&["status"]);
     assert!(
-        text(&run.stdout).starts_with("Jobs in the flow:\n\t54  plan-54"),
+        text(&run.stdout).starts_with("Plans in the flow:\n\t54  plan-54"),
         "{}",
         text(&run.stdout)
     );
@@ -867,11 +865,11 @@ fn test_WB_JOB_41_a_source_added_after_the_acceptance_voids_it_in_show_status_an
 
     assert_eq!(
         bench.state("54"),
-        "state: not accepted (a source added after the acceptance)"
+        "state: not accepted (a job added after the acceptance)"
     );
     let run = bench.wb(&["status"]);
     assert!(
-        text(&run.stdout).starts_with("Jobs waiting for you:\n")
+        text(&run.stdout).starts_with("Plans waiting for you:\n")
             && text(&run.stdout).contains("\t54  plan-54")
             && text(&run.stdout).contains("  planned"),
         "{}",
@@ -879,11 +877,7 @@ fn test_WB_JOB_41_a_source_added_after_the_acceptance_voids_it_in_show_status_an
     );
     let run = bench.wb(&["view", "54", "tester", "--in"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(
-        text(&run.stderr).contains("a source added after"),
-        "{}",
-        text(&run.stderr)
-    );
+    assert!(text(&run.stderr).contains("a job added after"), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("wb plan accept 54"), "{}", text(&run.stderr));
 }
 
@@ -900,11 +894,11 @@ fn test_WB_JOB_41_a_source_added_in_the_same_second_as_the_acceptance_voids_it()
 
     assert_eq!(
         bench.state("54"),
-        "state: not accepted (a source added after the acceptance)"
+        "state: not accepted (a job added after the acceptance)"
     );
     let run = bench.wb(&["status"]);
     assert!(
-        text(&run.stdout).starts_with("Jobs waiting for you:\n")
+        text(&run.stdout).starts_with("Plans waiting for you:\n")
             && text(&run.stdout).contains("\t54  plan-54")
             && text(&run.stdout).contains("  planned"),
         "{}",
@@ -923,7 +917,7 @@ fn test_WB_JOB_42_a_planner_stamp_after_the_acceptance_voids_it_and_accepting_ag
     bench.comments(&["[stamp] planner round 1\nrole: planner\ntime: 2000-01-01T00:00:00Z\n"]);
     bench.accept();
     assert!(bench.state("54").starts_with("state: accepted by "));
-    assert!(text(&bench.wb(&["status"]).stdout).starts_with("Jobs in the flow:\n\t54  plan-54"));
+    assert!(text(&bench.wb(&["status"]).stdout).starts_with("Plans in the flow:\n\t54  plan-54"));
 
     // A second round, which changed nothing: its stamp is of this second, the same as or after the acceptance.
     bench.comments(&[
@@ -937,7 +931,7 @@ fn test_WB_JOB_42_a_planner_stamp_after_the_acceptance_voids_it_and_accepting_ag
     );
     let run = bench.wb(&["status"]);
     assert!(
-        text(&run.stdout).starts_with("Jobs waiting for you:\n")
+        text(&run.stdout).starts_with("Plans waiting for you:\n")
             && text(&run.stdout).contains("\t54  plan-54")
             && text(&run.stdout).contains("  planned"),
         "{}",
@@ -955,7 +949,7 @@ fn test_WB_JOB_42_a_planner_stamp_after_the_acceptance_voids_it_and_accepting_ag
         "{}",
         bench.show("54")
     );
-    assert!(text(&bench.wb(&["status"]).stdout).starts_with("Jobs in the flow:\n\t54  plan-54"));
+    assert!(text(&bench.wb(&["status"]).stdout).starts_with("Plans in the flow:\n\t54  plan-54"));
 }
 
 #[test]
@@ -980,7 +974,7 @@ fn test_WB_JOB_42_a_planner_stamp_taken_back_by_a_revert_voids_nothing_in_show_o
     );
     let run = bench.wb(&["status"]);
     assert!(
-        text(&run.stdout).starts_with("Jobs in the flow:\n\t54  plan-54"),
+        text(&run.stdout).starts_with("Plans in the flow:\n\t54  plan-54"),
         "{}",
         text(&run.stdout)
     );

@@ -215,11 +215,11 @@ fn test_WB_STATUS_45_status_says_where_it_sees_an_open_question_that_an_answer_a
 #[test]
 fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_its_ref_and_for_no_other() {
     let folder = set_up();
-    git(&folder.path, &["checkout", "-q", "-b", "issue-54-work"]);
+    git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
     git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Work"]);
     git(
         &folder.path,
-        &["update-ref", "refs/remotes/origin/issue-54-work", "HEAD"],
+        &["update-ref", "refs/remotes/origin/plan-54-work", "HEAD"],
     );
     git(&folder.path, &["checkout", "-q", "main"]);
     stamps_on_ref(&folder.path, "54", &[ASKED]);
@@ -232,7 +232,7 @@ fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_it
         err_of(&run)
     );
     assert!(
-        out_of(&run).contains("\t54  issue-54-work  2 questions open\n"),
+        out_of(&run).contains("\t54  plan-54-work  2 questions open\n"),
         "{}",
         out_of(&run)
     );
@@ -970,13 +970,13 @@ fn test_WB_REVERT_2_wb_revert_writes_a_marker_that_takes_back_the_questions_of_t
 #[test]
 fn test_WB_ANSWER_26_wb_accept_reads_the_open_questions_from_the_ref_and_not_from_the_tracker() {
     let folder = set_up();
-    git(&folder.path, &["checkout", "-q", "-b", "issue-54-work"]);
+    git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
     put(
         &folder.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &BARE_ISSUE.replace("{issue}", "54"),
     );
-    git(&folder.path, &["add", "--", ".watchbill/issues/54.yml"]);
+    git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
     git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
     let run = wb(&folder.path, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
@@ -1113,11 +1113,11 @@ fn test_WB_ANSWER_48_wb_answer_of_a_job_with_no_stamp_and_no_job_ref_still_needs
     assert!(err_of(&run).contains("no `issue_comment_bodies`"), "{}", err_of(&run));
 }
 
-/// A branch `issue-54-work` with the issue's file accepted and one commit of work, as `wb accept` needs.
+/// A branch `plan-54-work` with the issue's file accepted and one commit of work, as `wb accept` needs.
 fn accepted_work(folder: &Path) {
-    git(folder, &["checkout", "-q", "-b", "issue-54-work"]);
-    put(folder, ".watchbill/issues/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
-    git(folder, &["add", "--", ".watchbill/issues/54.yml"]);
+    git(folder, &["checkout", "-q", "-b", "plan-54-work"]);
+    put(folder, ".watchbill/plans/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
+    git(folder, &["add", "--", ".watchbill/plans/54.yml"]);
     git(folder, &["commit", "-q", "-m", "The issue's file (54)"]);
     let run = wb(folder, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
@@ -1157,17 +1157,17 @@ fn test_WB_ANSWER_50_wb_accept_of_a_job_with_no_stamp_on_its_ref_and_no_issue_co
 fn test_WB_ANSWER_51_status_gives_a_job_whose_ref_holds_a_stamp_its_stage_with_no_tracker_pattern_and_says_nothing_of_one(
 ) {
     let folder = no_tracker();
-    git(&folder.path, &["checkout", "-q", "-b", "issue-54-work"]);
+    git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
     put(
         &folder.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &BARE_ISSUE.replace("{issue}", "54"),
     );
-    git(&folder.path, &["add", "--", ".watchbill/issues/54.yml"]);
+    git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
     git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
     git(
         &folder.path,
-        &["update-ref", "refs/remotes/origin/issue-54-work", "HEAD"],
+        &["update-ref", "refs/remotes/origin/plan-54-work", "HEAD"],
     );
     stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
 
@@ -1181,11 +1181,11 @@ fn test_WB_ANSWER_51_status_gives_a_job_whose_ref_holds_a_stamp_its_stage_with_n
 #[test]
 fn test_WB_ANSWER_51_status_says_once_that_a_job_with_no_stamp_on_its_ref_is_read_with_no_tracker() {
     let folder = no_tracker();
-    git(&folder.path, &["checkout", "-q", "-b", "issue-54-work"]);
+    git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
     git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Work"]);
     git(
         &folder.path,
-        &["update-ref", "refs/remotes/origin/issue-54-work", "HEAD"],
+        &["update-ref", "refs/remotes/origin/plan-54-work", "HEAD"],
     );
 
     let run = status(&folder.path, &[]);

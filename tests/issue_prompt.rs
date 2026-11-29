@@ -39,7 +39,7 @@ const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
 /// The options a role needs beside the issue: where the work is, and for the review and the fix a change and a round.
 const REST: [&str; 10] = [
     "--branch",
-    "issue-54",
+    "plan-54",
     "--issue_address",
     "tracker 54",
     "--change",
@@ -64,13 +64,13 @@ fn set_up() -> Folder {
 /// A repository with the file of issue 54, accepted.
 fn accepted_with(file: &str) -> Folder {
     let folder = set_up();
-    put(&folder.path, ".watchbill/issues/54.yml", file);
+    put(&folder.path, ".watchbill/plans/54.yml", file);
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     // The file and its acceptance are committed, as no role is handed out without (#97).
     git(
         &folder.path,
-        &["add", "--", ".watchbill/issues/54.yml", ".watchbill/issues/54.accepted"],
+        &["add", "--", ".watchbill/plans/54.yml", ".watchbill/plans/54.accepted"],
     );
     git(&folder.path, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"]);
     folder
@@ -185,7 +185,7 @@ fn test_WB_PROMPT_26_each_role_is_given_its_own_list_of_what_it_may_read_and_no_
 #[test]
 fn test_WB_PROMPT_30_parts_and_stamp_name_the_issue_file_and_its_hash_after_the_role() {
     let folder = accepted_with(GOOD);
-    let line = format!("{}  .watchbill/issues/54.yml", hash_bytes(GOOD.as_bytes()));
+    let line = format!("{}  .watchbill/plans/54.yml", hash_bytes(GOOD.as_bytes()));
     let parts = ok(&prompt(&folder.path, "build", &["--parts"]));
     let lines: Vec<&str> = parts.lines().collect();
     assert_eq!(lines.len(), 2, "{}", parts);
@@ -217,7 +217,7 @@ fn test_WB_PROMPT_41_an_option_for_the_requirements_wins_and_the_stamp_says_so()
 #[test]
 fn test_WB_PROMPT_27_a_file_that_is_not_accepted_hands_out_nothing_and_ends_with_1() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/issues/54.yml", GOOD);
+    put(&folder.path, ".watchbill/plans/54.yml", GOOD);
     let before = snapshot(&folder.path);
     for role in ROLES {
         for extra in [&[][..], &["--parts"], &["--stamp"]] {
@@ -237,7 +237,7 @@ fn test_WB_PROMPT_27_a_file_changed_after_its_acceptance_hands_out_nothing_and_e
     let folder = accepted_with(GOOD);
     put(
         &folder.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &GOOD.replace("reads the file", "reads a file"),
     );
     for role in ROLES {
@@ -253,12 +253,12 @@ fn test_WB_PROMPT_27_a_file_changed_after_its_acceptance_hands_out_nothing_and_e
 fn test_WB_PROMPT_27_a_file_with_a_fault_of_form_and_a_hand_written_acceptance_is_refused() {
     let folder = set_up();
     let broken = GOOD.replace("interface:", "intreface:");
-    put(&folder.path, ".watchbill/issues/54.yml", &broken);
+    put(&folder.path, ".watchbill/plans/54.yml", &broken);
     let body = format!(
         "sha256: {}\nby: x <y>\ntime: 2026-11-18T10:00:00Z\n",
         hash_bytes(broken.as_bytes())
     );
-    put(&folder.path, ".watchbill/issues/54.accepted", &body);
+    put(&folder.path, ".watchbill/plans/54.accepted", &body);
     // Since #323 an acceptance counts only by its signed tag: the hand-written one is signed, so the form is reached.
     sign_acceptance(&folder.path, "54");
     let run = prompt(&folder.path, "build", &[]);
@@ -402,7 +402,7 @@ fn test_WB_PROMPT_44_an_issue_file_over_one_mebibyte_is_refused_with_a_message()
     let folder = set_up();
     let mut big = GOOD.to_string();
     big.push_str(&format!("# {}\n", "x".repeat(1024 * 1024)));
-    put(&folder.path, ".watchbill/issues/54.yml", &big);
+    put(&folder.path, ".watchbill/plans/54.yml", &big);
     let before = snapshot(&folder.path);
     for extra in [&[][..], &["--parts"]] {
         let run = prompt(&folder.path, "build", extra);

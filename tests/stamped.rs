@@ -19,14 +19,14 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-const YML: &str = ".watchbill/issues/54.yml";
+const YML: &str = ".watchbill/plans/54.yml";
 const SIGNERS: &str = ".watchbill/signers";
 const JOB: &str = "refs/watchbill/54";
 
 /// The options `wb prompt` of a role needs beside the issue.
 const REST: [&str; 8] = [
     "--branch",
-    "issue-54",
+    "plan-54",
     "--issue_address",
     "tracker 54",
     "--change",
@@ -228,13 +228,13 @@ impl Bench {
     }
 
     fn posted(&self) -> Option<String> {
-        fs::read_to_string(self.log.path.join("posted-issue-54")).ok()
+        fs::read_to_string(self.log.path.join("posted-plan-54")).ok()
     }
 
     /// The comments on issue 54, as `issue_comments` prints them.
     fn comments(&self, lines: &[&str]) {
         fs::write(
-            self.log.path.join("comments-issue-54"),
+            self.log.path.join("comments-plan-54"),
             lines.iter().map(|line| format!("{}\n", line)).collect::<String>(),
         )
         .unwrap();
@@ -298,7 +298,7 @@ impl Bench {
         self.git(&["config", "user.signingkey", key.to_str().unwrap()]);
     }
 
-    /// Commits `.watchbill/signers` on `main` with the line of `name` and `roles`, and comes back to `issue-54`.
+    /// Commits `.watchbill/signers` on `main` with the line of `name` and `roles`, and comes back to `plan-54`.
     fn signers(&self, name: &str, roles: &str) {
         self.git(&["checkout", "-q", "main"]);
         put(
@@ -309,11 +309,11 @@ impl Bench {
         self.git(&["add", "--", SIGNERS]);
         self.git(&["commit", "-q", "-m", "The project's keys"]);
         self.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-        self.git(&["checkout", "-q", "issue-54"]);
+        self.git(&["checkout", "-q", "plan-54"]);
         self.git(&["merge", "-q", "--ff-only", "main"]);
     }
 
-    /// An issue's file of 54, accepted and committed with its acceptance on `issue-54`.
+    /// An issue's file of 54, accepted and committed with its acceptance on `plan-54`.
     fn issue_file(&self) {
         put(
             &self.repo.path,
@@ -324,7 +324,7 @@ impl Bench {
         );
         let run = self.wb(&["plan", "accept", "--no-commit", "54"]);
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        self.git(&["add", "--", ".watchbill/issues"]);
+        self.git(&["add", "--", ".watchbill/plans"]);
         self.git(&["commit", "-q", "-m", "The issue's file"]);
     }
 
@@ -337,7 +337,7 @@ impl Bench {
 
 /// A repository set up by `wb init --yes` (which writes `classed: []`), with the level `public`, the patterns of the
 /// issue's text and its whole comments as stand-ins, and `tracker` the stamp's copy and the comments too; committed on
-/// `main`, with `origin/HEAD` naming `main`, and the branch `issue-54` checked out. `origin` is a bare repository of the
+/// `main`, with `origin/HEAD` naming `main`, and the branch `plan-54` checked out. `origin` is a bare repository of the
 /// test where `remote` is true, and there is none where it is false. Since #323 nothing that needs a signature counts
 /// without `.watchbill/signers`: `main` holds Ada's line, with `accept` and `start`, and git signs with her key.
 fn bench(tracker: bool, remote: bool) -> Bench {
@@ -345,7 +345,7 @@ fn bench(tracker: bool, remote: bool) -> Bench {
 }
 
 /// As `bench`, with no `.watchbill/signers` on `main` where `listed` is false: the list with Ada's line is then on the
-/// branch `issue-54` alone, where it is not trusted, so that `wb check` of the checkout holds. Git signs with Ada's key.
+/// branch `plan-54` alone, where it is not trusted, so that `wb check` of the checkout holds. Git signs with Ada's key.
 fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
     let repo = repository(None);
     let log = folder_named("log");
@@ -420,7 +420,7 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
     bench.git(&["branch", "-M", "main"]);
     bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
     bench.git(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
-    bench.git(&["checkout", "-q", "-b", "issue-54"]);
+    bench.git(&["checkout", "-q", "-b", "plan-54"]);
     if !listed {
         put(
             &bench.repo.path,
@@ -436,7 +436,7 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
     let origin = folder_named("origin.git");
     bench.git_in(&origin.path, &["init", "-q", "--bare"]);
     bench.git(&["remote", "add", "origin", origin.path.to_str().unwrap()]);
-    bench.git(&["push", "-q", "origin", "main", "issue-54"]);
+    bench.git(&["push", "-q", "origin", "main", "plan-54"]);
     Bench {
         _origin: Some(origin),
         ..bench
@@ -545,7 +545,7 @@ fn test_WB_BUILD_45_a_second_start_from_a_clone_that_did_not_fetch_the_first_is_
             "clone",
             "-q",
             "-b",
-            "issue-54",
+            "plan-54",
             origin.to_str().unwrap(),
             clone.to_str().unwrap(),
         ],
@@ -954,7 +954,7 @@ fn test_WB_TASK_58_with_no_list_a_marker_takes_nothing_back() {
     bench.git(&["rm", "-q", "--", SIGNERS]);
     bench.git(&["commit", "-q", "-m", "No keys"]);
     bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    bench.git(&["checkout", "-q", "issue-54"]);
+    bench.git(&["checkout", "-q", "plan-54"]);
     let status = bench.status();
     assert!(
         status.contains("[revert] review round 1  (on refs/watchbill/54, not counted"),
@@ -2155,7 +2155,7 @@ fn test_WB_TASK_56_with_no_list_plan_add_and_remove_are_refused_with_1_and_write
     bench.git(&["rm", "-q", "--", SIGNERS]);
     bench.git(&["commit", "-q", "-m", "No keys"]);
     bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    bench.git(&["checkout", "-q", "issue-54"]);
+    bench.git(&["checkout", "-q", "plan-54"]);
     let before = bench.git(&["for-each-ref"]);
 
     let added = bench.child_in(
@@ -2276,7 +2276,7 @@ fn test_WB_BUILD_168_plan_accept_on_a_bad_ref_is_refused_with_1_and_writes_nothi
         "{}",
         text(&run.stderr)
     );
-    assert!(!bench.repo.path.join(".watchbill/issues/54.accepted").exists());
+    assert!(!bench.repo.path.join(".watchbill/plans/54.accepted").exists());
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
 

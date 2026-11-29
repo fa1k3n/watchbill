@@ -799,7 +799,7 @@ fn test_WB_JOB_16_it_only_queues_the_job_no_prompt_is_run_and_no_session_started
     assert!(!bench.calls().iter().any(|call| call == "start"), "{:?}", bench.calls());
     // The prompt of no role is printed.
     assert!(
-        !ran.out.contains("{issue}") && !ran.out.contains("# The planner"),
+        !ran.out.contains("{plan}") && !ran.out.contains("# The planner"),
         "{}",
         ran.out
     );

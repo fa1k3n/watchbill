@@ -18,7 +18,7 @@ const WHERE: [&str; 6] = [
     "--checkout",
     "/work/brakes",
     "--branch",
-    "issue-1",
+    "plan-1",
     "--issue_address",
     "tracker T-1",
 ];
@@ -325,7 +325,7 @@ fn test_WB_PROMPT_74_each_part_is_preceded_by_an_origin_line_with_the_hash_of_it
         kinds,
         [
             ("revision", ".watchbill/revision/roles/build.md"),
-            ("issue", ".watchbill/issues/54.yml"),
+            ("issue", ".watchbill/plans/54.yml"),
             ("project", ".watchbill/project/all.md"),
             ("project", ".watchbill/project/build.md"),
         ]
@@ -443,10 +443,10 @@ fn test_WB_PROMPT_77_for_a_change_with_no_issue_the_issue_and_its_address_say_wh
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("# {issue}  none: the change has no issue\n"), "{}", out);
+    assert!(out.contains("# {plan}  none: the change has no issue\n"), "{}", out);
     assert!(out.contains("# {change}  given on the command line\n"), "{}", out);
-    assert!(!out.contains("the command line\n# {issue}"), "{}", out);
-    assert!(!out.contains("# {issue}  the command line"), "{}", out);
+    assert!(!out.contains("the command line\n# {plan}"), "{}", out);
+    assert!(!out.contains("# {plan}  the command line"), "{}", out);
 }
 
 #[test]
@@ -534,7 +534,7 @@ fn test_WB_PROMPT_77_a_placeholder_is_marked_after_the_line_of_its_part_and_what
         .take_while(|line| origin_of(line).is_some())
         .copied()
         .collect();
-    assert!(marks.contains(&"# {issue}  given on the command line"), "{:?}", marks);
+    assert!(marks.contains(&"# {plan}  given on the command line"), "{:?}", marks);
     assert!(marks.contains(&"# {brought}  named by wb"), "{:?}", marks);
     assert!(marks.contains(&"# {description}  named by wb"), "{:?}", marks);
     assert!(marks.contains(&"# {branch}  given on the command line"), "{:?}", marks);
@@ -552,20 +552,20 @@ fn test_WB_PROMPT_77_a_placeholder_is_marked_after_the_line_of_its_part_and_what
 fn test_WB_PROMPT_77_a_value_that_wb_works_out_is_marked_with_where_it_comes_from() {
     let folder = set_up();
 
-    let run = wb(&folder.path, &["prompt", "tester", "54", "--branch", "issue-1"], "");
+    let run = wb(&folder.path, &["prompt", "tester", "54", "--branch", "plan-1"], "");
 
     // The pattern, the checkout and the classed lists are not given: their marks say where they come from.
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let shown = wb(
         &folder.path,
-        &["prompt", "tester", "54", "--branch", "issue-1", "--show-origin"],
+        &["prompt", "tester", "54", "--branch", "plan-1", "--show-origin"],
         "",
     );
     assert_eq!(code(&shown), Some(0), "{}", text(&shown.stderr));
     let out = text(&shown.stdout);
     assert!(out.contains("# {checkout}  the root of the repository\n"), "{}", out);
     assert!(
-        out.contains("# {requirements}  the issue's file .watchbill/issues/54.yml\n"),
+        out.contains("# {requirements}  the issue's file .watchbill/plans/54.yml\n"),
         "{}",
         out
     );

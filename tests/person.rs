@@ -173,7 +173,7 @@ fn test_WB_STATUS_122_a_needs_person_after_that_stamp_opens_a_new_one_and_the_ol
 
 /// A branch of issue 54 that holds a commit `main` does not, so that the issue is in the flow.
 fn in_flow(folder: &Folder) {
-    git(&folder.path, &["checkout", "-q", "-b", "issue-54-work"]);
+    git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
     put(&folder.path, "work.txt", "work\n");
     git(&folder.path, &["add", "--", "work.txt"]);
     git(&folder.path, &["commit", "-q", "-m", "Work"]);
@@ -191,7 +191,7 @@ fn test_WB_STATUS_118_the_list_puts_the_job_under_the_heading_for_a_person_with_
     assert_eq!(
         out,
         format!(
-            "Jobs waiting for you:\n\t54  issue-54-work  built, 1 not pushed, needs a person: {}\n",
+            "Jobs waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person: {}\n",
             REASON
         )
     );
@@ -208,7 +208,7 @@ fn test_WB_STATUS_118_the_stage_word_takes_the_job_and_the_heading_of_before_is_
         assert_eq!(
             out_of(&run),
             format!(
-                "Jobs waiting for you:\n\t54  issue-54-work  built, 1 not pushed, needs a person: {}\n",
+                "Jobs waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person: {}\n",
                 REASON
             ),
             "{}: {}",
@@ -225,7 +225,7 @@ fn test_WB_STATUS_118_the_stage_word_takes_the_job_and_the_heading_of_before_is_
     in_flow(&quiet);
     stamps_on_ref(&quiet.path, "54", &["[stamp] build round 1"]);
     let out = out_of(&status(&quiet, &[]));
-    assert_eq!(out, "Jobs in the flow:\n\t54  issue-54-work  built, 1 not pushed\n");
+    assert_eq!(out, "Jobs in the flow:\n\t54  plan-54-work  built, 1 not pushed\n");
 }
 
 #[test]
@@ -303,7 +303,7 @@ fn test_WB_STATUS_118_an_empty_reason_says_needs_a_person_alone_with_no_trailing
 
     assert_eq!(
         out,
-        "Jobs waiting for you:\n\t54  issue-54-work  built, 1 not pushed, needs a person\n"
+        "Jobs waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person\n"
     );
     // For the one issue it still says it waits.
     assert!(out_of(&status(&folder, &["54"])).contains("waits for: person ()\n"));

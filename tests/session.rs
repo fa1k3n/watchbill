@@ -90,7 +90,7 @@ fn note(folder: &Path, object: &str, stamp: &str, role: &str) {
 /// `stamp`. The checkout goes back to the branch it was on.
 fn commits_with_notes(folder: &Path, issue: &str, stamp: &str, role: &str, subjects: &[&str]) -> Vec<String> {
     let back = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"]);
-    git(folder, &["checkout", "-q", "-b", &format!("issue-{}-work", issue)]);
+    git(folder, &["checkout", "-q", "-b", &format!("plan-{}-work", issue)]);
     let mut commits = Vec::new();
     for subject in subjects {
         git(
@@ -165,7 +165,7 @@ fn test_WB_STATUS_46_a_session_with_two_commits_prints_the_stamp_the_base_and_bo
     let lines: Vec<&str> = out.lines().collect();
     // The stamp's lines, as the commit holds them.
     assert!(lines.contains(&"  [stamp] tester round 1"), "{}", out);
-    assert!(lines.contains(&"  issue: 12"), "{}", out);
+    assert!(lines.contains(&"  plan: 12"), "{}", out);
     assert!(lines.contains(&format!("  base: {}", session.base).as_str()), "{}", out);
     assert!(out.contains(&session.stamp), "{}", out);
     assert!(out.contains("refs/watchbill/12"), "{}", out);
@@ -252,7 +252,7 @@ fn test_WB_STATUS_46_a_commit_is_listed_only_where_a_note_names_this_stamp() {
     let other = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
     let theirs = commits_with_notes(&folder.path, "12-b", &other, "build", &["Write the code"]);
     // A commit with no note at all.
-    git(&folder.path, &["checkout", "-q", "issue-12-b-work"]);
+    git(&folder.path, &["checkout", "-q", "plan-12-b-work"]);
     git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Nobody's"]);
     git(&folder.path, &["checkout", "-q", "-"]);
     let (out, err, status) = status(&folder.path, &["--session", &session.stamp]);

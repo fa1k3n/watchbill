@@ -143,7 +143,7 @@ const USAGE: &str = "usage:
             error as unknown. wb plan show <name> prints
             the plan's names, each source with its hash, where it came from,
             whether its text is kept, its level, who added it and when, then
-            the issue's file .watchbill/issues/<name>.yml, read where wb
+            the issue's file .watchbill/plans/<name>.yml, read where wb
             status reads it (the issue's branch, else the working tree), and
             says which, and its state: not planned, not accepted, not accepted
             (edited after the acceptance), not accepted (a source added after
@@ -276,10 +276,10 @@ const USAGE: &str = "usage:
             (--quiet) is taken and changes nothing: what it prints is what a
             script reads
   accept    accept the work of an issue. The issue's file
-            .watchbill/issues/<issue>.yml is accepted by wb plan accept, which
+            .watchbill/plans/<issue>.yml is accepted by wb plan accept, which
             does this: read it, hold it to its form, refuse it while it holds a
             question, say what will be written, and write
-            .watchbill/issues/<issue>.accepted with the SHA-256 of the file, the
+            .watchbill/plans/<issue>.accepted with the SHA-256 of the file, the
             git user.name and user.email, and the time in UTC. An acceptance
             that is there is never written over. Then commit it alone, on the
             issue's branch, with nothing else: it refuses first when the
@@ -289,7 +289,7 @@ const USAGE: &str = "usage:
             2 and names wb plan accept <name>. Where it is accepted as it
             stands, it accepts the work: it says first accepting the work
             <commit> (not run: <roles>), then writes
-            .watchbill/issues/<issue>.finished with the head commit of the
+            .watchbill/plans/<issue>.finished with the head commit of the
             branch, who and when, and commits it alone. It ends with 1 when no
             role has committed work, a question is open, a view is kept with
             work not taken back, or the change touches classed code, which needs

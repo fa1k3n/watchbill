@@ -56,7 +56,7 @@ questions: []
 ";
 
 /// A repository set up by `wb init --yes`, with the patterns stand-ins, the code committed, and the accepted file of
-/// issue 54 committed on the branch `issue-54`, which is checked out; the organisation's file, and the state folder.
+/// issue 54 committed on the branch `plan-54`, which is checked out; the organisation's file, and the state folder.
 struct Bench {
     repo: Folder,
     log: Folder,
@@ -152,11 +152,11 @@ fn bench_with(limits: &str) -> Bench {
     );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
-    git(&repo.path, &["checkout", "-q", "-b", "issue-54"]);
-    put(&repo.path, ".watchbill/issues/54.yml", ISSUE_54);
+    git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
+    put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&repo.path, &["add", "--", ".watchbill/issues"]);
+    git(&repo.path, &["add", "--", ".watchbill/plans"]);
     git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
     let text = ORG.replace("{log}", l);
     fs::write(org.path.join("organisation.yml"), text).unwrap();
@@ -273,7 +273,7 @@ struct Watched {
     back: String,
     /// The file `quiet` of the lines of the start.
     quiet: String,
-    /// The subjects of the branch `issue-54`, newest first.
+    /// The subjects of the branch `plan-54`, newest first.
     subjects: String,
     /// How long `wb` ran.
     took: std::time::Duration,
@@ -359,7 +359,7 @@ fn watched(session: &str, limits: &str, vars: &[(&str, &str)], seconds: u64) -> 
     let subjects = Command::new("git")
         .arg("-C")
         .arg(&repo)
-        .args(["log", "--format=%s", "issue-54"])
+        .args(["log", "--format=%s", "plan-54"])
         .env_clear()
         .envs(env())
         .output()

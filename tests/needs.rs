@@ -54,11 +54,11 @@ fn needs(folder: &Folder, command: &str) {
 }
 
 fn with_issue(folder: &Folder, issue_file: &str) {
-    put(&folder.path, ".watchbill/issues/54.yml", issue_file);
+    put(&folder.path, ".watchbill/plans/54.yml", issue_file);
 }
 
 fn accepted(folder: &Folder) -> std::path::PathBuf {
-    folder.path.join(".watchbill/issues/54.accepted")
+    folder.path.join(".watchbill/plans/54.accepted")
 }
 
 /// Every plain file under a folder, with its bytes, sorted by path.

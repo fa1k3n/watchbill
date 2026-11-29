@@ -389,7 +389,7 @@ fn small_checkout(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
     git(&tree, &["commit", "-q", "-m", "first"]);
     fs::write(tree.join("untracked.txt"), "u\n").unwrap();
     fs::write(tree.join("ignored.txt"), "i\n").unwrap();
-    let inner = tree.join("worktrees/issue-8");
+    let inner = tree.join("worktrees/plan-8");
     fs::create_dir_all(inner.join("target")).unwrap();
     fs::write(inner.join("target/big.bin"), "b\n").unwrap();
     fs::write(inner.join("inner.txt"), "x\n").unwrap();
@@ -447,7 +447,7 @@ fn test_WB_PKG_15_rpm_sh_leaves_a_folder_that_git_lists_out_of_the_tarball_and_n
     );
     let line = err
         .lines()
-        .find(|l| l.contains("worktrees/issue-8/"))
+        .find(|l| l.contains("worktrees/plan-8/"))
         .expect("the folder is not named");
     assert!(line.contains("1 folder"), "no count: {}", line);
 }

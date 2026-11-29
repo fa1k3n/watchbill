@@ -370,7 +370,7 @@ fn test_WB_ROLE_17_the_list_holds_the_checkout_the_branch_and_the_two_addresses(
 #[test]
 fn test_WB_ROLE_58_the_list_holds_the_issue_and_its_address_and_not_the_task() {
     let names = listed();
-    for name in ["{issue}", "{issue_address}"] {
+    for name in ["{plan}", "{issue_address}"] {
         assert!(
             names.contains(&name.to_string()),
             "{} is not on the list: {:?}",
@@ -414,9 +414,9 @@ fn test_WB_ROLE_18_every_prompt_names_its_checkout_its_branch_and_where_its_issu
         );
         // The planner reads the issue as the program brought it in (#295), the other roles at its address.
         let read = if role == "planner" {
-            "The issue {issue}, as a person wrote it, in `.watchbill/issue/{issue}.md`,"
+            "The issue {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`,"
         } else {
-            "The issue {issue}, as a person wrote it, in `{brought}/issue.text`,"
+            "The issue {plan}, as a person wrote it, in `{brought}/issue.text`,"
         };
         assert!(part(role, "## What you read").contains(read), "{}", role);
     }
@@ -885,7 +885,7 @@ fn planner_point(heading: &str, start: &str) -> String {
 fn test_WB_ROLE_48_the_planner_reads_the_issue_in_the_file_the_program_brought_in_and_the_code_in_the_checkout() {
     let issue = planner_point(
         "## What you read",
-        "- The issue {issue}, as a person wrote it, in `.watchbill/issue/{issue}.md`,",
+        "- The issue {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`,",
     );
     assert!(
         issue.contains("the questions and the answers from the commits of the job's ref"),
@@ -912,7 +912,7 @@ fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
     let body = part("planner", "## What you produce");
     let point = planner_point(
         "## What you produce",
-        "- The issue's file, `.watchbill/issues/{issue}.yml`,",
+        "- The issue's file, `.watchbill/plans/{plan}.yml`,",
     );
     assert!(point.contains("every key there and in this order"), "{}", point);
     // The form, as a block of YAML, with each key at the start of a line in the order the program holds it to.
@@ -943,7 +943,7 @@ fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
         "{}",
         form
     );
-    assert!(form.starts_with("issue: '{issue}'\n"), "{}", form);
+    assert!(form.starts_with("issue: '{plan}'\n"), "{}", form);
     for line in [
         "  - id:",
         "    text:",
@@ -1145,7 +1145,7 @@ fn test_WB_ROLE_62_a_second_fresh_session_folds_the_answers_into_the_file_and_co
         "- A second session, a fresh one, folds the answers in.",
     );
     for what in [
-        "you read the questions and answers in `.watchbill/issue/{issue}.questions`",
+        "you read the questions and answers in `.watchbill/issue/{plan}.questions`",
         "take each answer of a person as part of the issue",
         "in the requirements, `changes`, `reads` or `existing_tests_changed`",
         "remove the question answered",
@@ -1304,7 +1304,7 @@ fn test_WB_ROLE_89_the_last_message_names_the_last_commit_made() {
 fn test_WB_ROLE_90_the_build_writes_the_description_of_the_change_to_its_file() {
     let body = part("build", "## What you produce");
     assert!(
-        body.contains("- The description of the change, written to the file {description}: it names the issue {issue}, the requirements {requirements}, and anything in the change that a reviewer would not expect."),
+        body.contains("- The description of the change, written to the file {description}: it names the issue {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect."),
         "{}",
         body
     );
@@ -1471,13 +1471,13 @@ fn test_WB_ROLE_79_the_tester_and_the_build_say_that_with_no_file_they_work_from
 // The roles after the planner, which ask what only a person can settle under `needs_person`.
 const ASKERS: [&str; 4] = ["tester", "build", "review", "fix"];
 
-/// The name of a question of the role, up to its number: `{issue}.q` for the planner (#95),
-/// `{issue}.<role>.q` for the others.
+/// The name of a question of the role, up to its number: `{plan}.q` for the planner (#95),
+/// `{plan}.<role>.q` for the others.
 fn question_name(role: &str) -> String {
     if role == "planner" {
-        "{issue}.q".to_string()
+        "{plan}.q".to_string()
     } else {
-        format!("{{issue}}.{}.q", role)
+        format!("{{plan}}.{}.q", role)
     }
 }
 
@@ -1493,13 +1493,13 @@ fn asking_point(role: &str) -> String {
     line_of(role, "- The program records the questions after your session:")
 }
 
-/// The first words of a role's comments of questions and answers: `{issue}` for the planner, which keeps the
-/// names #95 gave its questions, and `{issue}.<role>` for the others (#145).
+/// The first words of a role's comments of questions and answers: `{plan}` for the planner, which keeps the
+/// names #95 gave its questions, and `{plan}.<role>` for the others (#145).
 fn questions_of(role: &str) -> String {
     if role == "planner" {
-        "{issue}".to_string()
+        "{plan}".to_string()
     } else {
-        format!("{{issue}}.{}", role)
+        format!("{{plan}}.{}", role)
     }
 }
 
@@ -1534,9 +1534,9 @@ fn test_WB_ANSWER_43_the_four_post_their_questions_in_one_comment_whose_first_li
 fn test_WB_ANSWER_43_the_program_posts_the_planner_s_questions_in_one_comment_whose_first_line_names_them() {
     let point = planner_point("## What you produce", "- You post nothing on the issue.");
     assert!(point.contains("After your session the program records the new questions as a commit on the job's ref and, where the tracker is set up, posts a copy of it on the issue, in one comment."), "{}", point);
-    assert!(point.contains("The first line of the comment is `[questions] {issue}` and the name of each question it holds, as `[questions] {issue} q1 q2`."), "{}", point);
+    assert!(point.contains("The first line of the comment is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`."), "{}", point);
     assert!(
-        point.contains("a question named `{issue}.q<n>` under `questions` is `q<n>` in the comment"),
+        point.contains("a question named `{plan}.q<n>` under `questions` is `q<n>` in the comment"),
         "{}",
         point
     );
@@ -1653,7 +1653,7 @@ fn test_WB_ROLE_83_a_question_is_never_posted_twice() {
 fn test_WB_ROLE_82_with_no_issue_the_review_and_the_fix_post_their_questions_on_the_change() {
     for role in ["review", "fix"] {
         let point = asking_point(role);
-        assert!(point.contains("Where the issue is none, they are posted on the change, and `{change}` stands in place of `{issue}` in each name."), "{}: {}", role, point);
+        assert!(point.contains("Where the issue is none, they are posted on the change, and `{change}` stands in place of `{plan}` in each name."), "{}: {}", role, point);
     }
 }
 
@@ -1726,7 +1726,7 @@ fn test_WB_ROLE_80_the_four_read_the_issue_with_its_comments() {
     for role in ASKERS {
         let point = read_point(
             role,
-            "- The issue {issue}, as a person wrote it, in `{brought}/issue.text`,",
+            "- The issue {plan}, as a person wrote it, in `{brought}/issue.text`,",
         );
         assert!(
             point.contains("the questions of your role and the answers of a person to them, in `{brought}/questions`"),
@@ -1833,7 +1833,7 @@ fn test_WB_ROLE_86_the_forms_of_revision_0_0_8_are_still_read_and_not_posted() {
             question.as_str(),
             answer.as_str(),
             "several in one comment, each on a line of its own",
-            "`[answer] {issue} suggested`, which takes the suggested answer of every question posted before it that has no answer yet",
+            "`[answer] {plan} suggested`, which takes the suggested answer of every question posted before it that has no answer yet",
         ] {
             assert!(point.contains(what), "{}: {}: {}", role, what, point);
         }
@@ -1912,8 +1912,8 @@ fn test_WB_ROLE_94_the_review_is_told_the_classed_paths_and_those_the_change_tou
 #[test]
 fn test_WB_ROLE_95_the_review_names_the_issues_file_and_its_acceptance_as_the_process_own_files_and_no_finding() {
     let text = prompt("review");
-    assert!(text.contains(".watchbill/issues/{issue}.yml"), "{}", text);
-    assert!(text.contains(".watchbill/issues/{issue}.accepted"), "{}", text);
+    assert!(text.contains(".watchbill/plans/{plan}.yml"), "{}", text);
+    assert!(text.contains(".watchbill/plans/{plan}.accepted"), "{}", text);
     assert!(
         text.contains("They are not part of what the issue asks and are not a finding."),
         "{}",
@@ -1967,7 +1967,7 @@ fn test_WB_ROLE_104_the_planner_s_prompt_holds_no_issue_address_and_names_no_pro
 
 #[test]
 fn test_WB_ROLE_105_the_planner_has_no_login_needs_none_and_posts_nothing() {
-    let point = planner_point("## What you read", "- The issue {issue}, as a person wrote it,");
+    let point = planner_point("## What you read", "- The issue {plan}, as a person wrote it,");
     assert!(point.contains("You have no login to the tracker and need none: you run no program of the tracker, and you post nothing on it."), "{}", point);
     let produce = planner_point("## What you produce", "- You post nothing on the issue.");
     assert!(
@@ -1995,7 +1995,7 @@ fn test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form
     let question: Vec<&str> = lines[at + 1..].iter().map(|line| line.trim_end()).collect();
     for line in [
         "  - |",
-        "    {issue}.q1: <what is unclear>",
+        "    {plan}.q1: <what is unclear>",
         "    Why it matters: <one or two sentences>",
         "    1. (<role>) <the first choice>",
         "    2. (<role>) <the second choice>",
@@ -2015,7 +2015,7 @@ fn test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form
 fn test_WB_ROLE_107_the_planner_s_view_is_writable_but_for_watchbill_and_only_its_file_comes_back() {
     let point = planner_point("## What you read", "- Your view of the checkout is writable,");
     assert!(
-        point.contains("but for `.watchbill/` other than `.watchbill/issues/`"),
+        point.contains("but for `.watchbill/` other than `.watchbill/plans/`"),
         "{}",
         point
     );
@@ -2043,7 +2043,7 @@ fn test_WB_ROLE_109_from_is_the_sha256_of_the_issue_s_text_the_program_brought_i
         .split('\n')
         .find(|line| line.starts_with("from:"))
         .unwrap_or_else(|| panic!("{}", form));
-    assert!(from.contains("the SHA-256 of .watchbill/issue/{issue}.md"), "{}", from);
+    assert!(from.contains("the SHA-256 of .watchbill/issue/{plan}.md"), "{}", from);
 }
 
 // A session in a view holds no login (#153): `wb` brings in what it reads, and posts what it writes.
@@ -2075,7 +2075,7 @@ fn test_WB_ROLE_112_the_four_read_the_issue_and_their_questions_as_the_program_b
     for role in ASKERS {
         let body = part(role, "## What you read");
         assert!(
-            body.contains("- The issue {issue}, as a person wrote it, in `{brought}/issue.text`,"),
+            body.contains("- The issue {plan}, as a person wrote it, in `{brought}/issue.text`,"),
             "{}: {}",
             role,
             body
@@ -2142,8 +2142,8 @@ fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_progr
 #[test]
 fn test_WB_ROLE_115_the_review_writes_its_findings_and_the_fix_its_answers_to_a_file_the_program_posts_on_the_change() {
     for (role, first) in [
-        ("review", "`[review] {issue} round {round}`"),
-        ("fix", "`[fix] {issue} round {round}`"),
+        ("review", "`[review] {plan} round {round}`"),
+        ("fix", "`[fix] {plan} round {round}`"),
     ] {
         let body = part(role, "## What you produce");
         assert!(body.contains("to the file {change_comment}"), "{}: {}", role, body);

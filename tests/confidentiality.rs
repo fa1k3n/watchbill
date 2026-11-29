@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use watchbill::USAGE;
 
-const REST: [&str; 4] = ["--branch", "issue-42", "--issue_address", "tracker 42"];
+const REST: [&str; 4] = ["--branch", "plan-42", "--issue_address", "tracker 42"];
 
 /// A repository set up by `wb init --yes`.
 fn set_up() -> Folder {
@@ -371,7 +371,7 @@ fn test_WB_CONF_21_the_four_other_roles_take_a_runner_without_a_check_and_the_st
     issues_ready(&folder.path, &["54"]);
     let rest = [
         "--branch",
-        "issue-54",
+        "plan-54",
         "--issue_address",
         "tracker 54",
         "--change",

@@ -24,15 +24,15 @@ const PATTERNS: &str = "issue_comments: \"cat .tracker/{issue}.comments\"
 issue_comment: \"tee -a .tracker/{issue}.bodies | head -n 1 >> .tracker/{issue}.comments\"
 ";
 
-const YML: &str = ".watchbill/issues/54.yml";
-const ACCEPTED: &str = ".watchbill/issues/54.accepted";
-const RECORD: &str = ".watchbill/issues/54.finished";
+const YML: &str = ".watchbill/plans/54.yml";
+const ACCEPTED: &str = ".watchbill/plans/54.accepted";
+const RECORD: &str = ".watchbill/plans/54.finished";
 const SIGNERS: &str = ".watchbill/signers";
 
 /// The options `wb prompt` of a role needs beside the issue.
 const REST: [&str; 10] = [
     "--branch",
-    "issue-54-work",
+    "plan-54-work",
     "--issue_address",
     "tracker 54",
     "--change",
@@ -224,7 +224,7 @@ impl Bench {
 
     /// The branch of job 54, from `main`, with its issue's file committed. The checkout stays there.
     fn job(&self) {
-        self.git(&["checkout", "-q", "-b", "issue-54-work", "main"]);
+        self.git(&["checkout", "-q", "-b", "plan-54-work", "main"]);
         self.put(YML, &BARE_ISSUE.replace("{issue}", "54"));
         self.git(&["add", "--", YML]);
         self.git(&["commit", "-q", "-m", "The issue's file (54)"]);
@@ -546,7 +546,7 @@ fn test_WB_TASK_33_a_tag_signed_by_a_key_the_list_holds_with_accept_is_an_accept
     let bench = accepted();
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs in the flow:\n\t54  issue-54-work  accepted"),
+        status.starts_with("Jobs in the flow:\n\t54  plan-54-work  accepted"),
         "{}",
         status
     );
@@ -1163,7 +1163,7 @@ fn test_WB_TASK_58_a_finished_with_no_list_counts_for_nothing_and_the_job_is_not
     assert!(status.contains(NOTHING_COUNTS), "{}", status);
     // The list of the issues in the flow lists it again.
     let all = text(&bench.wb(&["status"]).stdout);
-    assert!(all.contains("\t54  issue-54-work"), "{}", all);
+    assert!(all.contains("\t54  plan-54-work"), "{}", all);
 }
 
 #[test]

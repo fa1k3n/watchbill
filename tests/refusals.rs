@@ -141,7 +141,7 @@ fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
     let folder = set_up();
     put(
         &folder.path,
-        ".watchbill/issues/175.yml",
+        ".watchbill/plans/175.yml",
         &BARE_ISSUE
             .replace("{issue}", "175")
             .replace("questions: []\n", "questions:\n  - Which name?\n  - Which value?\n"),
@@ -166,7 +166,7 @@ fn not_on_the_branch() -> Folder {
     let folder = set_up();
     put(
         &folder.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &BARE_ISSUE.replace("{issue}", "54"),
     );
     folder
@@ -196,7 +196,7 @@ fn test_WB_CMD_29_no_commit_passes_the_guard_of_wb_accept() {
         "{}",
         text(&run.stderr)
     );
-    assert!(folder.path.join(".watchbill/issues/54.accepted").is_file());
+    assert!(folder.path.join(".watchbill/plans/54.accepted").is_file());
 }
 
 #[test]

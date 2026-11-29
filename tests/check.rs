@@ -651,7 +651,7 @@ fn test_WB_CHECK_13_project_text_with_a_known_placeholder_passes() {
     put(
         &folder.path,
         ".watchbill/project/all.md",
-        "Work on {issue} in {branch}.\n",
+        "Work on {plan} in {branch}.\n",
     );
     put(
         &folder.path,
@@ -670,7 +670,7 @@ fn test_WB_CHECK_13_a_placeholder_the_revision_does_not_know_names_the_file_the_
     put(
         &folder.path,
         ".watchbill/project/all.md",
-        "First line.\nWork on {issue}.\nThen {task} too.\n",
+        "First line.\nWork on {plan}.\nThen {task} too.\n",
     );
 
     let run = wb(&folder.path, &["check"], "");
@@ -680,7 +680,7 @@ fn test_WB_CHECK_13_a_placeholder_the_revision_does_not_know_names_the_file_the_
     assert!(out.contains(".watchbill/project/all.md"), "{}", out);
     assert!(out.contains("line 3"), "{}", out);
     assert!(out.contains("{task}"), "{}", out);
-    assert!(out.contains("The known ones are {issue}"), "{}", out);
+    assert!(out.contains("The known ones are {plan}"), "{}", out);
 }
 
 #[test]
@@ -730,7 +730,7 @@ fn test_WB_CHECK_14_wb_prompt_refuses_the_text_that_wb_check_refuses() {
         &[
             "prompt",
             "build",
-            "--issue",
+            "--plan",
             "1",
             "--requirements",
             "R",
@@ -763,7 +763,7 @@ fn test_WB_CHECK_14_wb_prompt_refuses_the_text_that_wb_check_refuses() {
 #[test]
 fn test_WB_CHECK_14_the_same_text_with_a_known_placeholder_passes_both() {
     let folder = set_up();
-    put_committed(&folder.path, ".watchbill/project/all.md", "Use {issue}.\n");
+    put_committed(&folder.path, ".watchbill/project/all.md", "Use {plan}.\n");
 
     let check = wb(&folder.path, &["check"], "");
     let prompt = wb(
@@ -771,7 +771,7 @@ fn test_WB_CHECK_14_the_same_text_with_a_known_placeholder_passes_both() {
         &[
             "prompt",
             "build",
-            "--issue",
+            "--plan",
             "1",
             "--requirements",
             "R",

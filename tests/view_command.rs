@@ -63,7 +63,7 @@ const BUILD_LIST: &str = "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.
 
 /// A repository set up by `wb init --yes`, with stand-ins for the patterns that note each call, `build_files:
 /// [build]`, the level `public`, a `.gitignore` that ignores `*.o`, the code committed, and the accepted file of
-/// issue 54 committed on the branch `issue-54`, which is checked out.
+/// issue 54 committed on the branch `plan-54`, which is checked out.
 fn bench() -> Bench {
     let repo = repository(Some("ssh://example.invalid/brakes/controller.git"));
     // The stamp is pushed before the session (#236): to a bare repository of the test, never the network.
@@ -143,11 +143,11 @@ fn bench() -> Bench {
     );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
-    git(&repo.path, &["checkout", "-q", "-b", "issue-54"]);
-    put(&repo.path, ".watchbill/issues/54.yml", ISSUE_54);
+    git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
+    put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&repo.path, &["add", "--", ".watchbill/issues"]);
+    git(&repo.path, &["add", "--", ".watchbill/plans"]);
     git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();
     // `wb init` and `wb accept` above leave nothing in the log; what is there after is `wb view`'s.
@@ -374,11 +374,11 @@ fn test_WB_VIEW_43_in_a_folder_prints_the_files_of_the_view_in_it_and_a_count_fo
         "changes: [src/brake.c, tests/test_brake.c, src/new.c]",
         "changes: [src/brake.c, docs]",
     );
-    put(&bench.repo.path, ".watchbill/issues/54.yml", &file);
-    fs::remove_file(bench.repo.path.join(".watchbill/issues/54.accepted")).unwrap();
+    put(&bench.repo.path, ".watchbill/plans/54.yml", &file);
+    fs::remove_file(bench.repo.path.join(".watchbill/plans/54.accepted")).unwrap();
     let run = wb(&bench.repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&bench.repo.path, &["add", "--", ".watchbill/issues"]);
+    git(&bench.repo.path, &["add", "--", ".watchbill/plans"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "A folder in changes"]);
     assert_eq!(
         text(&bench.view(&["54", "build", "--in", "docs"]).stdout),
@@ -547,7 +547,7 @@ fn test_WB_VIEW_27_a_path_of_changes_is_in_for_every_role_naming_changes_and_its
     for role in ["tester", "build", "review", "fix"] {
         assert_eq!(
             Bench::line_of(&out, role),
-            format!("{}: in: changes, line 6 of .watchbill/issues/54.yml: src/brake.c", role)
+            format!("{}: in: changes, line 6 of .watchbill/plans/54.yml: src/brake.c", role)
         );
     }
 }
@@ -561,7 +561,7 @@ fn test_WB_VIEW_27_a_path_only_in_the_tester_s_reads_is_in_for_the_tester_and_ou
     let out = text(&run.stdout);
     assert_eq!(
         Bench::line_of(&out, "tester"),
-        "tester: in: reads.tester, line 8 of .watchbill/issues/54.yml: tests/helper.c"
+        "tester: in: reads.tester, line 8 of .watchbill/plans/54.yml: tests/helper.c"
     );
     for role in ["build", "review", "fix"] {
         let line = Bench::line_of(&out, role);
@@ -580,7 +580,7 @@ fn test_WB_VIEW_27_a_file_under_a_folder_of_reads_names_the_folder() {
     let out = text(&run.stdout);
     assert_eq!(
         Bench::line_of(&out, "build"),
-        "build: in: reads.build, line 9 of .watchbill/issues/54.yml: include"
+        "build: in: reads.build, line 9 of .watchbill/plans/54.yml: include"
     );
     assert!(Bench::line_of(&out, "review").starts_with("review: out: "), "{}", out);
     // The folder itself, written with a `/` or with `./`.
@@ -650,7 +650,7 @@ fn test_WB_VIEW_28_a_path_of_changes_not_in_head_is_out_naming_its_list_and_line
     assert_eq!(code(&run), Some(1));
     let line = Bench::line_of(&text(&run.stdout), "build");
     assert!(line.starts_with("build: out: not in HEAD"), "{}", line);
-    assert!(line.contains("changes, line 6 of .watchbill/issues/54.yml"), "{}", line);
+    assert!(line.contains("changes, line 6 of .watchbill/plans/54.yml"), "{}", line);
 }
 
 #[test]
@@ -941,7 +941,7 @@ fn test_WB_VIEW_87_an_issue_s_file_not_accepted_or_not_committed_ends_with_1() {
     // Not committed: a new issue's file, accepted and left in the working tree.
     put(
         &bench.repo.path,
-        ".watchbill/issues/55.yml",
+        ".watchbill/plans/55.yml",
         &ISSUE_54.replace("'54'", "'55'"),
     );
     let run = wb(&bench.repo.path, &["plan", "accept", "55", "--no-commit"], "");
@@ -956,7 +956,7 @@ fn test_WB_VIEW_87_an_issue_s_file_not_accepted_or_not_committed_ends_with_1() {
     // Not accepted: the file changed after its acceptance.
     put(
         &bench.repo.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &format!("{}# changed\n", ISSUE_54),
     );
     let run = bench.view(&["54", "build"]);
@@ -976,10 +976,10 @@ fn test_WB_VIEW_85_the_planner_runs_in_a_writable_view_of_the_whole_tree_with_wa
     let err = text(&run.stderr);
     assert!(
         err.contains("a view of every file of HEAD, writable,")
-            && err.contains(".watchbill/ read-only but for .watchbill/issues/"),
+            && err.contains(".watchbill/ read-only but for .watchbill/plans/"),
         "{}",
         err
     );
-    assert!(!err.contains("only .watchbill/issues/ is writable"), "{}", err);
+    assert!(!err.contains("only .watchbill/plans/ is writable"), "{}", err);
     assert!(!err.contains("without a view"), "{}", err);
 }

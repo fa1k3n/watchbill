@@ -244,13 +244,13 @@ pub fn issues_ready(folder: &Path, issues: &[&str]) {
     for issue in issues {
         put(
             folder,
-            &format!(".watchbill/issues/{}.yml", issue),
+            &format!(".watchbill/plans/{}.yml", issue),
             &BARE_ISSUE.replace("{issue}", issue),
         );
         let run = wb(folder, &["plan", "accept", "--no-commit", "--", issue], "");
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        added.push(format!(".watchbill/issues/{}.yml", issue));
-        added.push(format!(".watchbill/issues/{}.accepted", issue));
+        added.push(format!(".watchbill/plans/{}.yml", issue));
+        added.push(format!(".watchbill/plans/{}.accepted", issue));
     }
     let mut add = vec!["add", "--"];
     add.extend(added.iter().map(|path| path.as_str()));
@@ -495,9 +495,11 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
         } else {
             format!("{}\n", message)
         };
-        // Every stamp and marker names its issue, as `wb` writes it: a commit counts only on the ref of its issue.
-        let named = format!("issue: {}", issue);
-        if !as_given && !body.lines().any(|line| line == named) {
+        // Every stamp and marker names its plan, as `wb` writes it since #362: a commit counts only on the ref of its
+        // plan. A message that names it already, as `plan:` or as `issue:` of the stamps before #362, is left as it is.
+        let named = format!("plan: {}", issue);
+        let old = format!("issue: {}", issue);
+        if !as_given && !body.lines().any(|line| line == named || line == old) {
             let (first, rest) = body.split_once('\n').unwrap_or((body.as_str(), ""));
             body = format!("{}\n{}\n{}", first, named, rest);
         }
@@ -865,14 +867,14 @@ pub fn signing_as(folder: &Path, roles: &str) {
     }
 }
 
-/// The signed tag of the acceptance `.watchbill/issues/<issue>.accepted` that a test wrote by hand, as `wb plan accept`
+/// The signed tag of the acceptance `.watchbill/plans/<issue>.accepted` that a test wrote by hand, as `wb plan accept`
 /// makes it for an issue with no plan (#235): on the blob of the issue's file, signed with the key git signs with
 /// (`signing`, which this runs first). Since #323 an acceptance with no tag counts for nothing.
 pub fn sign_acceptance(folder: &Path, issue: &str) {
     signing(folder);
     let file =
-        fs::read(folder.join(format!(".watchbill/issues/{}.yml", issue))).expect("the issue's file could not be read");
-    let body = read(&folder.join(format!(".watchbill/issues/{}.accepted", issue)));
+        fs::read(folder.join(format!(".watchbill/plans/{}.yml", issue))).expect("the issue's file could not be read");
+    let body = read(&folder.join(format!(".watchbill/plans/{}.accepted", issue)));
     let blob = String::from_utf8_lossy(
         &git_with(folder, &["hash-object", "-w", "--no-filters", "--stdin"], &[], &file).stdout,
     )

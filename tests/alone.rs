@@ -35,7 +35,7 @@ fn set_up() -> Folder {
     );
     // No role is handed out without `.watchbill/signers` (#323).
     signing(&folder.path);
-    git(&folder.path, &["branch", "issue-54"]);
+    git(&folder.path, &["branch", "plan-54"]);
     git(&folder.path, &["checkout", "-q", "-b", "feature-x"]);
     folder
 }
@@ -92,7 +92,7 @@ fn test_WB_TASK_17_an_issue_with_no_file_hands_out_the_tester_the_build_the_revi
         stamp.push("--stamp");
         let stamp = ok(&run(&folder.path, &stamp));
         assert_eq!(field(&stamp, "issue"), Some("54"), "{}: {}", role, stamp);
-        assert_eq!(field(&stamp, "branch"), Some("issue-54"), "{}: {}", role, stamp);
+        assert_eq!(field(&stamp, "branch"), Some("plan-54"), "{}: {}", role, stamp);
     }
 }
 
@@ -136,10 +136,10 @@ fn test_WB_TASK_17_with_no_file_an_issue_that_is_no_name_of_a_file_is_handed_out
         &folder.path,
         &[
             "build",
-            "--issue",
+            "--plan",
             "a/b",
             "--branch",
-            "issue-54",
+            "plan-54",
             "--issue_address",
             "tracker",
         ],
@@ -194,7 +194,7 @@ fn test_WB_TASK_18_the_derivation_of_wb_prompt_refuses_the_key_breakdown_by_itse
     let folder = set_up();
     add_line(&folder.path, "breakdown: none\n");
     let root = folder.path.to_str().unwrap();
-    let given = [("issue", "54".to_string()), ("branch", "issue-54".to_string())];
+    let given = [("issue", "54".to_string()), ("branch", "plan-54".to_string())];
     match watchbill::prompt::derive(root, "build", &given) {
         Err(watchbill::prompt::Derive::Refused(why)) => {
             let why = why.to_string();

@@ -116,7 +116,7 @@ fn note(folder: &Path, object: &str, stamp: &str, role: &str) {
 /// Commits on a branch of the issue, one for each subject, as a take-back leaves them, each with a note naming `stamp`.
 fn commits_with_notes(folder: &Path, issue: &str, stamp: &str, role: &str, subjects: &[&str]) -> Vec<String> {
     let back = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"]);
-    git(folder, &["checkout", "-q", "-b", &format!("issue-{}-work", issue)]);
+    git(folder, &["checkout", "-q", "-b", &format!("plan-{}-work", issue)]);
     let mut commits = Vec::new();
     for subject in subjects {
         git(folder, &["commit", "-q", "--allow-empty", "-m", subject]);

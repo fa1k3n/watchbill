@@ -834,7 +834,7 @@ fn test_WB_VIEW_130_dry_run_with_a_name_says_what_the_view_holds_and_removes_not
 #[test]
 fn test_WB_VIEW_131_it_removes_no_checkout_no_branch_and_no_lines_of_a_session() {
     let bench = bench();
-    git(&bench.repo.path, &["branch", "issue-54"]);
+    git(&bench.repo.path, &["branch", "plan-54"]);
     let (gone, session) = done(&bench, "2026-11-22T100000Z-build-54");
     let (kept, kept_session) = keep(
         &bench,

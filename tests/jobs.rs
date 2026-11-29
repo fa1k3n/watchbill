@@ -897,6 +897,50 @@ fn test_WB_JOB_62_rm_and_edit_of_a_job_whose_ref_is_not_as_wb_writes_it_end_with
 }
 
 #[test]
+fn test_WB_JOB_62_a_dangling_symbolic_ref_among_the_jobs_is_refused_before_it_says_what_it_writes_and_no_ref_is_written(
+) {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    // Two symbolic refs whose targets are missing: one among the jobs, one a branch.
+    let dangle = format!("{}dangle", JOBS);
+    let branch = format!("{}branch", JOBS);
+    bench.git(&["symbolic-ref", &dangle, &format!("{}nothing", JOBS)]);
+    bench.git(&["symbolic-ref", &branch, "refs/heads/nothing"]);
+    bench.editor("echo more >> \"$1\"\n");
+    let before = bench.all_refs();
+
+    for said in [
+        bench.add(&["-m", OTHER.trim_end(), "--name", "dangle"], ""),
+        bench.add(&["-m", MORE.trim_end(), "--name", "branch"], ""),
+        bench.wb(&["rm", "dangle"]),
+        bench.wb(&["add", "-e", "branch"]),
+    ] {
+        assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+        assert!(said.err.contains("symbolic ref"), "{}", said.err);
+        assert!(!said.out.contains("It writes:"), "{}", said.out);
+    }
+    assert_eq!(bench.all_refs(), before);
+    for missing in [format!("{}nothing", JOBS), "refs/heads/nothing".to_string()] {
+        assert!(
+            !bench.git_ok(&["rev-parse", "--verify", "-q", &missing]),
+            "{} was written",
+            missing
+        );
+    }
+    assert_eq!(bench.git(&["symbolic-ref", &dangle]).trim(), format!("{}nothing", JOBS));
+    assert_eq!(bench.git(&["symbolic-ref", &branch]).trim(), "refs/heads/nothing");
+    // wb status lists both under Not read, though git lists neither.
+    let status = bench.wb(&["status"]);
+    assert_eq!(status.code, 1, "{}{}", status.out, status.err);
+    assert!(status.out.contains("Not read:\n"), "{}", status.out);
+    assert!(
+        status.out.contains("  dangle  ") && status.out.contains("  branch  "),
+        "{}",
+        status.out
+    );
+}
+
+#[test]
 fn test_WB_JOB_62_a_symbolic_ref_among_the_jobs_is_not_as_wb_writes_it_listed_under_not_read_and_refused() {
     let bench = bench();
     bench.added(TEXT, &[]);

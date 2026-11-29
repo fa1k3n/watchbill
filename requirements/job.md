@@ -52,3 +52,31 @@ What `wb plan add` takes in and how a job is kept in git: its text a blob under 
 | WB-JOB-46 | `wb plan remove <name>` shall say, among what it will write and before it writes, for each ref it moves, how many rounds of each role stop counting, or that no round is counted, and which rounds, made before the plan was added, count again. Issue: #329. | T | Implemented |
 | WB-JOB-47 | `wb status <issue>` shall say, on a ref as `wb` writes it, of a stamp before the commit that removed the plan, whose lines `job:` are a non-empty prefix of the sources of that plan, where the tip holds the plan removed, `not counted: made under the plan removed in <short commit>`; a stamp whose lines name no plan the ref held keeps `a stamp of another repository`. Issue: #329. | T | Implemented |
 | WB-JOB-48 | Where the job's ref is not as `wb` writes it, `wb plan list` and `wb plan show` shall not believe the tip's `removed`: `list` says on standard error that the ref is not as `wb` writes it and the plan is unknown, and `show` prints the plan's name, that line and `state: unknown`, and ends with 0; and the README's repair shall say to look at the merge's other parents (`git log --graph refs/watchbill/<issue>`) before moving the ref. Issue: #329. | T | Implemented |
+| WB-JOB-53 | `wb add -F <file>`, `wb add -m <text>` and `wb add --from <adapter> <number>` shall each take one job in, its text a blob, named by its hash. Issue: #364. | T | Draft |
+| WB-JOB-54 | `wb add --name <name>` shall name the job by that name as well as by its hash. Issue: #364. | T | Draft |
+| WB-JOB-55 | A job shall be found by its full hash or by a prefix of 7 hex digits or more that one job alone has, and shown by its first 12. Issue: #364. | T | Draft |
+| WB-JOB-56 | A prefix that two jobs share shall end with 1 and list them. Issue: #364. | T | Draft |
+| WB-JOB-57 | A `--name` of 7 or more hex digits and nothing else shall end with 1. Issue: #364. | T | Draft |
+| WB-JOB-58 | `wb add <number>` shall end with 2 and name `--from`. Issue: #364. | T | Draft |
+| WB-JOB-59 | `wb plan add` shall end with 2 and name `wb add`. Issue: #364. | T | Draft |
+| WB-JOB-60 | `wb add` of a text that is a job already shall change nothing and name that job. Issue: #364. | T | Draft |
+| WB-JOB-61 | `wb add -e <job>` shall move a name to the new text; for a job named by its hash, give the new hash and mark the old removed, naming the new; with the text unchanged, write nothing. Issue: #364. | T | Draft |
+| WB-JOB-62 | `wb rm <job>` shall take the job out by a marker, after which `wb status` lists it no more and `wb add` of its text ends with 1. Issue: #364. | T | Draft |
+| WB-JOB-63 | `wb status` shall list each job in no plan under the heading "Jobs not planned", and `-s` shall give one line to it. Issue: #364. | T | Draft |
+| WB-JOB-64 | No command of `wb` shall push or fetch `refs/watchbill/jobs/`. Issue: #364. | T | Draft |
+| WB-JOB-65 | `wb plan -b <name> <job>...` shall make the plan of those jobs locally, and start nothing and push nothing. Issue: #365. | T | Draft |
+| WB-JOB-66 | `wb plan <job>...` with no name shall name the plan by its hash. Issue: #365. | T | Draft |
+| WB-JOB-67 | `wb plan -a` shall take every job in no plan, in the order they were added, and leave out a job in a plan. Issue: #365. | T | Draft |
+| WB-JOB-68 | `wb plan -a` with a job named shall end with 2. Issue: #365. | T | Draft |
+| WB-JOB-69 | `wb plan -a` with no job in no plan shall end with 1 and say `nothing to plan`. Issue: #365. | T | Draft |
+| WB-JOB-70 | `wb plan` with neither `-a` nor a job shall end with 2. Issue: #365. | T | Draft |
+| WB-JOB-71 | A plan named `list`, `show`, `edit` or `remove` shall be refused with 1. Issue: #365. | T | Draft |
+| WB-JOB-72 | A job in a plan that is not removed shall be refused with 1 when named for another, naming its plan. Issue: #365. | T | Draft |
+| WB-JOB-73 | `wb rm` and `wb add -e` of a job whose plan's work has started shall end with 1. Issue: #365. | T | Draft |
+| WB-JOB-74 | `wb upgrade` shall replace the old fetch line with `+refs/watchbill/plans/*:refs/watchbill/plans/*`, saying so first. Issue: #365. | T | Draft |
+| WB-JOB-75 | A ref of 0.12.0 shall be listed under "Not read", and `wb upgrade` shall name it and change nothing. Issue: #365. | T | Draft |
+| WB-JOB-76 | `wb add -n` shall say the job's name, its level and each thing that decided it, and whether the text is a job already, and write nothing. Issue: #422. | T | Draft |
+| WB-JOB-77 | `wb plan -n` shall say the plan's name, its jobs in order, its level and the runners its planner may run on, and write nothing. Issue: #422. | T | Draft |
+| WB-JOB-78 | `wb add -n` and `wb plan -n` shall end with 0 where the command would go through, and with 1 and the reason where it would be refused. Issue: #422. | T | Draft |
+| WB-JOB-79 | Neither `wb add -n` nor `wb plan -n` shall write a ref, an object or a file. Issue: #422. | T | Draft |
+| WB-JOB-81 | `wb add --from <adapter>` with no `issue_text` shall name `issue_text` alone, and where `watchbill:` is older than the package, name `wb upgrade`. Issue: #397. | T | Draft |

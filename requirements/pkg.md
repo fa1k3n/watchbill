@@ -34,3 +34,4 @@ How `wb` is installed and what it needs. What the package carries of the revisio
 | WB-PKG-28 | The `.deb` shall depend on `git`, `bubblewrap` and `openssh-client`, and on no crate. Issue: #375. | T | Draft |
 | WB-PKG-29 | Two builds of the `.deb` from one commit into the same folder shall give the same package. Issue: #375. | T | Draft |
 | WB-PKG-30 | A pushed tag of a version shall put the `.deb` of each named release on its release, in `SHA256SUMS`. Issue: #375. | D | Draft |
+| WB-PKG-31 | `wb --version` shall name the version, the commit and the build it was made in. Issue: #410. | T | Draft |

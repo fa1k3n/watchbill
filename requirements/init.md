@@ -79,3 +79,4 @@ What `wb init` does today: it sets Watchbill up in a git repository. What it wri
 | WB-INIT-73 | `wb init --survey` shall make nothing in the working tree before the session, and write nothing and end with 1 where the session does not end with 0, or leaves no `.watchbill/project/style.md` that is a plain UTF-8 file. Issue: #289. | T | Implemented |
 | WB-INIT-74 | `wb init --survey` shall end with 2 and the usage where it is given with `--yes`, and where `--runner` is given without `--survey`; and with 2 where the repository is not set up. Issue: #289. | T | Implemented |
 | WB-INIT-75 | `wb init --survey` shall fill `{model}` and `{effort}` of the runner's `start` from its `planner`, and refuse with 1 a `start` that holds either where the runner has no `planner`. Issue: #289. | T | Implemented |
+| WB-INIT-76 | `wb init` shall write `.watchbill/issues/` into `.gitignore`, and write over no line that is there. Issue: #404. | T | Draft |

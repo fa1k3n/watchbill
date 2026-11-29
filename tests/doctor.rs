@@ -1338,17 +1338,17 @@ fn test_WB_CMD_87_no_color_set_turns_auto_off_and_so_does_term_dumb_and_a_pipe()
     let set = Some(OsStr::new("1"));
     let term = Some(OsStr::new("xterm"));
     // On a terminal, with the variables as they are.
-    assert!(watchbill::colour_is_on("auto", true, None, term));
-    assert!(watchbill::colour_is_on("auto", true, Some(OsStr::new("")), term));
-    assert!(watchbill::colour_is_on("auto", true, None, None));
+    assert!(watchbill::color_is_on("auto", true, None, term));
+    assert!(watchbill::color_is_on("auto", true, Some(OsStr::new("")), term));
+    assert!(watchbill::color_is_on("auto", true, None, None));
     // NO_COLOR set, however short, turns auto off; TERM=dumb and a pipe do too.
-    assert!(!watchbill::colour_is_on("auto", true, set, term));
-    assert!(!watchbill::colour_is_on("auto", true, Some(OsStr::new("0")), term));
-    assert!(!watchbill::colour_is_on("auto", true, None, Some(OsStr::new("dumb"))));
-    assert!(!watchbill::colour_is_on("auto", false, None, term));
+    assert!(!watchbill::color_is_on("auto", true, set, term));
+    assert!(!watchbill::color_is_on("auto", true, Some(OsStr::new("0")), term));
+    assert!(!watchbill::color_is_on("auto", true, None, Some(OsStr::new("dumb"))));
+    assert!(!watchbill::color_is_on("auto", false, None, term));
     // never is never; always is always, whatever the rest says.
-    assert!(!watchbill::colour_is_on("never", true, None, term));
-    assert!(watchbill::colour_is_on("always", false, set, Some(OsStr::new("dumb"))));
+    assert!(!watchbill::color_is_on("never", true, None, term));
+    assert!(watchbill::color_is_on("always", false, set, Some(OsStr::new("dumb"))));
 }
 
 #[test]
@@ -1400,4 +1400,103 @@ fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
     let readme = fs::read_to_string(root.join("README.md")).unwrap();
     let section = readme.split("## Checking the machine").nth(1).unwrap_or("");
     assert!(section.contains("--color"), "README.md");
+}
+
+// ---- the colour as the process reads it: standard output and standard error each on their own (#354) ----
+
+/// Runs `shell` in `folder` with a pseudo-terminal as its standard input, output and error (Python's `pty`), with
+/// `TERM=xterm`, the variables given, and no `NO_COLOR` but what is given. Gives what was written to the terminal.
+fn on_a_terminal(folder: &Path, shell: &str, vars: &[(&str, &str)]) -> String {
+    const SCRIPT: &str = "import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.chdir(sys.argv[1])
+    os.execv('/bin/sh', ['sh', '-c', sys.argv[2]])
+out = b''
+while True:
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+os.waitpid(pid, 0)
+sys.stdout.buffer.write(out)
+";
+    let run = std::process::Command::new("python3")
+        .args(["-I", "-c", SCRIPT])
+        .arg(folder)
+        .arg(shell)
+        .env_clear()
+        .envs(env().into_iter().filter(|(name, _)| name != "NO_COLOR" && name != "TERM"))
+        .env("TERM", "xterm")
+        .envs(vars.iter().copied())
+        .output()
+        .expect("python3 could not be started");
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    text(&run.stdout)
+}
+
+fn wb_path() -> String {
+    format!("'{}'", env!("CARGO_BIN_EXE_wb"))
+}
+
+#[test]
+fn test_WB_CMD_87_the_program_reads_no_color_on_a_terminal_and_empty_is_not_set() {
+    let bench = bench();
+    let doctor = format!("{} doctor 2>&1", wb_path());
+    let coloured = on_a_terminal(&bench.repo.path, &doctor, &[]);
+    assert!(coloured.contains("\x1b[3"), "{:?}", coloured);
+    let plain = on_a_terminal(&bench.repo.path, &doctor, &[("NO_COLOR", "1")]);
+    assert!(!plain.contains('\x1b') && plain.contains("fault: "), "{:?}", plain);
+    let empty = on_a_terminal(&bench.repo.path, &doctor, &[("NO_COLOR", "")]);
+    assert!(empty.contains("\x1b[3"), "{:?}", empty);
+    let dumb = on_a_terminal(&bench.repo.path, &doctor, &[("TERM", "dumb")]);
+    assert!(!dumb.contains('\x1b'), "{:?}", dumb);
+    // --color=always is on whatever NO_COLOR says.
+    let always = format!("{} doctor --color=always 2>&1", wb_path());
+    assert!(on_a_terminal(&bench.repo.path, &always, &[("NO_COLOR", "1")]).contains("\x1b[3"));
+}
+
+#[test]
+fn test_WB_CMD_87_the_program_reads_no_color_for_wb_status_too() {
+    let bench = bench();
+    let run = wb(&bench.repo.path, &["plan", "add", "job", "-m", "a job"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let status = format!("{} status", wb_path());
+    let coloured = on_a_terminal(&bench.repo.path, &status, &[]);
+    assert!(coloured.contains("\x1b["), "{:?}", coloured);
+    let plain = on_a_terminal(&bench.repo.path, &status, &[("NO_COLOR", "1")]);
+    assert!(plain.contains("job") && !plain.contains('\x1b'), "{:?}", plain);
+}
+
+#[test]
+fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal() {
+    let bench = bench();
+    let out = bench.repo.path.join("out.txt");
+    let err = bench.repo.path.join("err.txt");
+    // Standard error to a file: the closing line there is plain, and the lines on the terminal are coloured.
+    let shell = format!("{} doctor 2>'{}'", wb_path(), err.display());
+    let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
+    assert!(seen.contains("\x1b[31mfault\x1b[m: "), "{:?}", seen);
+    let closing = read(&err);
+    assert!(closing.contains("wb doctor: ") && !closing.contains('\x1b'), "{:?}", closing);
+    // Standard output to a file: the lines there are plain, and the closing line on the terminal is red.
+    let shell = format!("{} doctor >'{}'", wb_path(), out.display());
+    let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
+    assert!(seen.contains("\x1b[31mwb doctor: "), "{:?}", seen);
+    assert!(!read(&out).contains('\x1b'), "{:?}", read(&out));
+    // --color=always colours both streams, and --color=never neither.
+    let shell = format!(
+        "{} doctor --color=always >'{}' 2>'{}'",
+        wb_path(),
+        out.display(),
+        err.display()
+    );
+    on_a_terminal(&bench.repo.path, &shell, &[]);
+    assert!(read(&out).contains("\x1b[31mfault"), "{:?}", read(&out));
+    assert!(read(&err).starts_with("\x1b[31mwb doctor: "), "{:?}", read(&err));
+    let shell = format!("{} doctor --color=never", wb_path());
+    assert!(!on_a_terminal(&bench.repo.path, &shell, &[]).contains('\x1b'));
 }

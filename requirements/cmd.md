@@ -73,7 +73,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-84 | `wb doctor --format` shall take `json` alone, and end with 2 for any other value. Issue: #379. | T | Draft |
 | WB-CMD-85 | `wb doctor --color=always` shall colour `ok`, `warning` and `fault`, each as git colours its output. Issue: #354. | T | Implemented |
 | WB-CMD-86 | `wb doctor --color=never`, and `wb doctor` with output to a pipe, shall print the plain text of before #354, byte for byte. Issue: #354. | T | Implemented |
-| WB-CMD-87 | `NO_COLOR` set shall turn `--color=auto` off. Issue: #354. | T | Implemented |
+| WB-CMD-87 | `NO_COLOR` set and not empty shall turn `--color=auto` off, in `wb doctor` and in `wb status`. Issue: #354. | T | Implemented |
 | WB-CMD-88 | `--color` given twice, or with a value not known, shall end with 2. Issue: #354. | T | Implemented |
 | WB-CMD-89 | The usage of every command shall say `<plan>`, never `<issue>`. Issue: #362. | T | Implemented |
 | WB-CMD-90 | A command that is not built yet shall say so on standard error, naming the issue that builds it and no release. It replaces WB-CMD-3. Issue: #384. | T | Draft |

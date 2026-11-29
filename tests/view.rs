@@ -10844,7 +10844,8 @@ fn test_WB_ROLE_132_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is
     assert_eq!(code(&run), Some(1));
     let err = text_of(&run.stderr);
     assert!(
-        err.contains("wb start fixer: limit: the fixer's round 1 is refused: 54.review.f2 has neither a fixup"),
+        err.contains("wb start fixer: limit: refused, and not taken: the commit ")
+            && err.contains("the fixer's round 1 is refused: 54.review.f2 has neither a fixup"),
         "{}",
         err
     );
@@ -10857,9 +10858,10 @@ fn test_WB_ROLE_132_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is
     fixing(&bench, TWO_FINDINGS, FIXUP_1, answers);
     ok(&bench.start(&["start", "fixer", "54"]));
     assert_ne!(refs_of(&origin), "");
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/54"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
-        format!("[fixer] 54 round 1\n{}", answers)
+        format!("[fixer] 54 round 1\n{}commit: {}\n", answers, tip)
     );
 }
 
@@ -10934,7 +10936,7 @@ fn test_WB_ROLE_133_a_fixup_beyond_its_finding_s_files_is_named_in_the_fixer_s_a
     let posted = bench.left("posted-change-174");
     let lines: Vec<&str> = posted.lines().collect();
     assert_eq!(lines[..2], ["[fixer] 54 round 1", "54.review.f1: fixed"], "{}", posted);
-    let beyond = lines.last().unwrap();
+    let beyond = lines[lines.len() - 2];
     assert!(
         beyond.starts_with("beyond: 54.review.f1 ") && beyond.ends_with(" src/new.c"),
         "{}",
@@ -10946,4 +10948,91 @@ fn test_WB_ROLE_133_a_fixup_beyond_its_finding_s_files_is_named_in_the_fixer_s_a
         "{}",
         text_of(&run.stderr)
     );
+}
+
+/// The tip of `name` in the bench's repository.
+fn tip_of(bench: &Bench, name: &str) -> String {
+    git_text(&bench.repo.path, &["rev-parse", name]).unwrap()
+}
+
+#[test]
+fn test_WB_ROLE_132_a_refused_fixer_s_round_leaves_the_branch_as_it_was_and_its_view_kept() {
+    if !sandbox("test_WB_ROLE_132") {
+        return;
+    }
+    let (bench, origin) = pushing();
+    fixing(&bench, TWO_FINDINGS, FIXUP_1, "54.review.f1: fixed by its fixup\n");
+    let before = tip_of(&bench, "plan-54");
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    assert_eq!(code(&run), Some(1));
+    // Nothing of the round is on the branch, so the next session cannot push it: the view keeps it.
+    assert_eq!(tip_of(&bench, "plan-54"), before);
+    assert_eq!(refs_of(&origin), "");
+    let err = text_of(&run.stderr);
+    assert!(err.contains("the view is kept"), "{}", err);
+    let next = bench.start(&["start", "fixer", "54"]);
+    assert_eq!(code(&next), Some(1));
+    assert!(
+        text_of(&next.stderr).contains("--ignore-kept"),
+        "{}",
+        text_of(&next.stderr)
+    );
+    assert_eq!(tip_of(&bench, "plan-54"), before);
+}
+
+#[test]
+fn test_WB_ROLE_132_the_take_back_of_a_fixer_s_view_is_checked_as_the_end_of_its_session_is() {
+    if !sandbox("test_WB_ROLE_132") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    fixing(&bench, TWO_FINDINGS, FIXUP_1, "54.review.f1: fixed by its fixup\n");
+    let before = tip_of(&bench, "plan-54");
+    assert_eq!(code(&bench.start(&["start", "fixer", "54"])), Some(1));
+
+    let run = bench.start(&["start", "fixer", "54", "--take-back"]);
+
+    assert_eq!(code(&run), Some(1));
+    let err = text_of(&run.stderr);
+    assert!(err.contains("54.review.f2 has neither a fixup"), "{}", err);
+    assert!(!err.contains("git push"), "{}", err);
+    assert_eq!(tip_of(&bench, "plan-54"), before);
+}
+
+#[test]
+fn test_WB_ROLE_133_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_plan_s_ref() {
+    if !sandbox("test_WB_ROLE_133") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    let answers = "54.review.f1: fixed\n54.review.f2: reason: the header src/brake.h says it.\n";
+    fixing(
+        &bench,
+        TWO_FINDINGS,
+        "echo 'int brake(void) { return 2; }' > src/brake.c && echo 'int x;' > src/new.c && git add src/new.c && git commit -q -a -m 'fixup: 54.review.f1'",
+        answers,
+    );
+    ok(&bench.start(&["start", "fixer", "54"]));
+    let tip = tip_of(&bench, "refs/watchbill/54");
+    let message = git_text(&bench.repo.path, &["log", "-1", "--format=%B", &tip]).unwrap();
+    assert!(message.starts_with("[fixer] 54 round 1\nplan: 54\n"), "{}", message);
+    assert!(
+        message.contains("\n54.review.f2: reason: the header src/brake.h says it.\n"),
+        "{}",
+        message
+    );
+    assert!(
+        message
+            .lines()
+            .any(|line| line.starts_with("beyond: 54.review.f1 ") && line.ends_with(" src/new.c")),
+        "{}",
+        message
+    );
+    let signed = git_text(&bench.repo.path, &["log", "-1", "--format=%G?", &tip]).unwrap();
+    assert_ne!(signed.trim(), "N", "{}", message);
+    // The plan's ref is still as wb writes it, and its status reads the round.
+    let status = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
+    assert!(!status.contains("not as wb writes it"), "{}", status);
 }

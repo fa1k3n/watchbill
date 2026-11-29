@@ -8,14 +8,14 @@ use watchbill::findings::*;
 
 #[test]
 fn test_WB_ROLE_131_each_finding_is_named_plan_review_f_n() {
-    let text = "1. must src/a.c:3 returns 0.\nmore of it\n2. note tests/a.rs is slow.\n3. open still open\nNot a finding.\n10. must: last\n";
+    let text = "1. must src/a.c:3 returns 0.\n   more of it\n2. note tests/a.rs is slow.\n3. open still open\nNot a finding.\n10. must: last\n";
     let found = findings_in(text);
     let names: Vec<String> = found.iter().map(|finding| finding.name("209")).collect();
     assert_eq!(
         names,
         ["209.review.f1", "209.review.f2", "209.review.f3", "209.review.f10"]
     );
-    assert_eq!(found[0].text, "1. must src/a.c:3 returns 0.\nmore of it\n");
+    assert_eq!(found[0].text, "1. must src/a.c:3 returns 0.\n   more of it\n");
     assert_eq!(reviewer_line("209", "1", text), "[reviewer] 209 round 1 f1 f2 f3 f10");
     for not in ["1. fixed", "01. must", "1.must", " 1. must", "1. mustard", "x. must"] {
         assert!(findings_in(not).is_empty(), "{}", not);
@@ -129,4 +129,61 @@ fn test_WB_ROLE_133_a_path_is_named_only_whole() {
     assert!(!names_path("see src/a.cc", "src/a.c"));
     assert!(!names_path("see xsrc/a.c", "src/a.c"));
     assert!(!names_path("see src/a.c/b", "src/a.c"));
+}
+
+// ---- The review of #438: where a finding ends, and an empty fixup ----
+
+#[test]
+fn test_WB_ROLE_132_a_finding_ends_at_the_next_numbered_line_of_any_kind() {
+    let text = "1. fixed ok\n2. open src/a.c still wrong\n3. dismissed tests/guard.rs is right as it is\n";
+    let found = findings_in(text);
+    assert_eq!(found.len(), 1, "{:?}", found);
+    assert_eq!(found[0].number, 2);
+    assert_eq!(found[0].text, "2. open src/a.c still wrong\n");
+    let tests = vec!["tests/guard.rs".to_string()];
+    let commits = vec![Commit {
+        commit: "f".repeat(40),
+        subject: "fixup: 9.review.f2".to_string(),
+        files: vec!["src/a.c".to_string(), "tests/guard.rs".to_string()],
+    }];
+    let refused = check("9", &found, None, &commits, &tests).unwrap_err();
+    assert!(refused[0].contains("changes the test tests/guard.rs"), "{:?}", refused);
+}
+
+#[test]
+fn test_WB_ROLE_132_text_after_the_last_finding_is_not_part_of_it() {
+    let text = "1. must src/a.c:3 returns 0.\n   It should return 1, as\n   tests/a.rs says.\n\n   More of it, indented.\n\nWhat I ran: cargo test (tests/guard.rs).\n";
+    let found = findings_in(text);
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0].text,
+        "1. must src/a.c:3 returns 0.\n   It should return 1, as\n   tests/a.rs says.\n\n   More of it, indented.\n"
+    );
+    assert!(!names_path(&found[0].text, "tests/guard.rs"));
+    // An unindented line, or a heading, ends it too.
+    for text in [
+        "1. must src/a.c bad\nWhat I ran: tests/guard.rs\n",
+        "1. must src/a.c bad\n## Run\n  tests/guard.rs\n",
+    ] {
+        let found = findings_in(text);
+        assert_eq!(found[0].text, "1. must src/a.c bad\n", "{}", text);
+    }
+}
+
+#[test]
+fn test_WB_ROLE_132_an_empty_fixup_does_not_answer_its_finding() {
+    let findings = findings_in("1. must src/a.c bad\n");
+    let commits = vec![Commit {
+        commit: "e".repeat(40),
+        subject: "fixup: 9.review.f1".to_string(),
+        files: Vec::new(),
+    }];
+    let refused = check("9", &findings, None, &commits, &[]).unwrap_err();
+    assert!(
+        refused
+            .iter()
+            .any(|why| why.starts_with("9.review.f1 has neither a fixup")),
+        "{:?}",
+        refused
+    );
 }

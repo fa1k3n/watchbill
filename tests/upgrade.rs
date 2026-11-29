@@ -771,16 +771,20 @@ fn test_WB_ROLE_128_wb_upgrade_says_what_it_renames_first_and_dry_run_writes_not
                 .unwrap_or_else(|| panic!("{} is not in {}", wanted, out))
         })
         .collect();
-    let first_write = lines
-        .iter()
-        .position(|line| {
-            line.starts_with("  remove  ")
-                || line.starts_with("  add     ")
-                || line.starts_with("  change  ")
-                || line.starts_with("  set     ")
-        })
-        .unwrap();
-    assert!(at.iter().all(|at| *at < first_write), "{}", out);
+    // Each is said in the order it is written (the review of #438): the roles and the project's text before the files
+    // of the revision, and the roles of `session_limits` with the other lines of watchbill.yml, which is written last.
+    let is_step = |line: &&str| {
+        line.starts_with("  remove  ") || line.starts_with("  add     ") || line.starts_with("  change  ")
+    };
+    let first_step = lines.iter().position(|line| is_step(line)).unwrap();
+    let last_step = lines.iter().rposition(|line| is_step(line)).unwrap();
+    let first_set = lines.iter().position(|line| line.starts_with("  set     ")).unwrap();
+    for at in [at[0], at[1], at[2], at[5]] {
+        assert!(at < first_step, "{}", out);
+    }
+    for at in [at[3], at[4]] {
+        assert!(last_step < at && at < first_set, "{}", out);
+    }
     assert_eq!(snapshot(&folder.path), before);
 }
 

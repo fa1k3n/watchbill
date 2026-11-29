@@ -52,7 +52,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]
-  wb check [-q | --quiet]
+  wb check [-v | --verbose] [-q | --quiet]
   wb doctor [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb plan add [<name>] (-F <file> | -m <text>... | --from <adapter> <number>)
@@ -112,8 +112,10 @@ pub const USAGE: &str = "usage:
             manifest against the revision line of watchbill.yml, and that
             revision against the installed wb, and the project text for a
             placeholder the revision does not know. Ends with 0 when all of it
-            holds, 1 when something differs. Writes nothing. -q (--quiet)
-            leaves out the line that says all holds, and no difference
+            holds, and says nothing then; -v (--verbose) says one line. Ends
+            with 1 when something differs, and says each difference. Writes
+            nothing. -q (--quiet) leaves out the line -v says, and no
+            difference
   doctor    say what on this machine Watchbill needs, one line to a check, each
             ok, warning or fault: bubblewrap and user namespaces, git, the
             tools the patterns of watchbill.yml call, the organisation's file
@@ -1000,14 +1002,33 @@ fn run_check(
     err: &mut dyn Write,
 ) -> i32 {
     let mut quiet: Option<&'static str> = None;
+    // `-v` or `--verbose`, as it was typed: where all holds, the one line that says so (#355).
+    let mut verbose: Option<&'static str> = None;
     loop {
         let refused = match next(parser) {
             Ok(None) => break,
-            Ok(Some(found)) => match quiet_of(&found, &mut quiet) {
-                Quiet::Taken => continue,
-                Quiet::Twice(why) => return used(err, "wb check", &why),
-                Quiet::Not => named(found, parser),
-            },
+            Ok(Some(found)) => {
+                let form = match &found {
+                    Word::Short('v') => Some("-v"),
+                    Word::Long(option) if option == "verbose" => Some("--verbose"),
+                    _ => None,
+                };
+                if let Some(form) = form {
+                    match verbose {
+                        Some(first) if first == form => {
+                            return used(err, "wb check", &format!("'{}' is given twice", form))
+                        }
+                        Some(_) => return used(err, "wb check", "'-v' and '--verbose' are both given"),
+                        None => verbose = Some(form),
+                    }
+                    continue;
+                }
+                match quiet_of(&found, &mut quiet) {
+                    Quiet::Taken => continue,
+                    Quiet::Twice(why) => return used(err, "wb check", &why),
+                    Quiet::Not => named(found, parser),
+                }
+            }
             Err(refused) => refused,
         };
         let _ = write!(err, "wb check: '{}' is not known\n\n{}", refused, USAGE);
@@ -1030,7 +1051,14 @@ fn run_check(
             2
         }
         Ok(Some(root)) => {
-            let code = check::check(&root, VERSION, Path::new(manifest::PACKAGE_FOLDER), out, err);
+            let code = check::check(
+                &root,
+                VERSION,
+                Path::new(manifest::PACKAGE_FOLDER),
+                verbose.is_some(),
+                out,
+                err,
+            );
             // Where it holds, the warning of `wb init` is said again while there is no draft of the code style (#289).
             if code == 0 && survey::style_is_there(&root).is_none() {
                 survey::warn("wb check", organisation, err);
@@ -1734,7 +1762,14 @@ fn hand_out(
     }
     // What `wb check` says is for standard error here: standard output holds the prompt or nothing.
     let (mut said, mut why) = (Vec::new(), Vec::new());
-    let status = check::check(&root, VERSION, Path::new(manifest::PACKAGE_FOLDER), &mut said, &mut why);
+    let status = check::check(
+        &root,
+        VERSION,
+        Path::new(manifest::PACKAGE_FOLDER),
+        false,
+        &mut said,
+        &mut why,
+    );
     if status != 0 {
         refusal::limit(err, name, "nothing printed, the check of `wb check` does not hold.");
         let _ = err.write_all(&said);

@@ -1339,9 +1339,17 @@ fn test_WB_BUILD_161_a_stamp_with_both_a_plan_and_an_issue_line_is_not_counted()
 
     for first in ["[stamp] tester round 1", "[stamp] review round 1"] {
         let line = status_of(&bench, first);
-        assert!(line.contains("not counted:") && line.contains("no clear plan"), "{}", status);
+        assert!(
+            line.contains("not counted:") && line.contains("no clear plan"),
+            "{}",
+            status
+        );
     }
-    assert!(!status.contains("  tested") && !status.contains("  reviewed"), "{}", status);
+    assert!(
+        !status.contains("  tested") && !status.contains("  reviewed"),
+        "{}",
+        status
+    );
 }
 
 #[test]

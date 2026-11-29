@@ -593,7 +593,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
                 (Some(Err(why)), Some(_)) => note(&commit, format!("is {}, and {}", what, why)),
                 _ => {}
             }
-            // A needs_person is written by `wb start` with the first line `[needs_person] <issue>` or `[needs_person] <issue>.<role>`,
+            // A needs_person is written by `wb start` with the first line `[needs_person] <plan>` or `[needs_person] <plan>.<role>`,
             // the role one of the roles that start a session; another first line is not as `wb` writes it (#311).
             if kind == Some(Kind::NeedsPerson) && !is_needs_person_line(&first, name) {
                 note(&commit, format!("is a needs_person commit, and its first line is not `[needs_person] {0}` or `[needs_person] {0}.<role>`", crate::issue::shown(name)));
@@ -692,8 +692,8 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
     Ok(ledger)
 }
 
-/// The role of a first line that `wb start` writes for a needs_person on the ref of `issue`: `[needs_person] <issue>`
-/// for the planner (`Some(None)`), `[needs_person] <issue>.<role>` for a role of `ROLES` (`Some(Some(role))`) (#311). The
+/// The role of a first line that `wb start` writes for a needs_person on the ref of `issue`: `[needs_person] <plan>`
+/// for the planner (`Some(None)`), `[needs_person] <plan>.<role>` for a role of `ROLES` (`Some(Some(role))`) (#311). The
 /// name of the issue is taken whole first, as it may hold a dot. `None` where the line is neither.
 pub(crate) fn needs_person_role<'a>(first: &'a str, issue: &str) -> Option<Option<&'a str>> {
     let rest = first.strip_prefix("[needs_person] ")?.strip_prefix(issue)?;

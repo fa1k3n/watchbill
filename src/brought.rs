@@ -3,16 +3,16 @@
 //! the session `wb` posts the planner's questions from the plan's file that came back.
 //!
 //! - **The issue's text** is what `issue_text` prints, the issue's text alone, whole and byte for byte:
-//!   `.watchbill/issue/<issue>.md`. Nothing is cut from it (the second look at #297): no rule can tell the end of an
+//!   `.watchbill/issue/<plan>.md`. Nothing is cut from it (the second look at #297): no rule can tell the end of an
 //!   issue's text from a tracker's lines around a comment. Its SHA-256 goes in the stamp, as
 //!   `issue_text:`, and the planner writes it under `from`.
-//! - **Its questions and answers** are the comments whose first line is `[questions] <issue>` or `[answers] <issue>`,
-//!   or a form of revision 0.0.8, whole and in order: `.watchbill/issue/<issue>.questions`. A stamp and any other
+//! - **Its questions and answers** are the comments whose first line is `[questions] <plan>` or `[answers] <plan>`,
+//!   or a form of revision 0.0.8, whole and in order: `.watchbill/issue/<plan>.questions`. A stamp and any other
 //!   comment are not brought in.
 //! - Both are read through the cap of a text file (#261), and are read-only in the sandbox: they lie under
 //!   `.watchbill/`. They are never taken back.
 //! - **The questions** of the plan's file, each written in full, are posted after the session in one comment
-//!   `[questions] <issue> q1 q2 …`, by `issue_comment`, but for those the issue holds already. The file is read from
+//!   `[questions] <plan> q1 q2 …`, by `issue_comment`, but for those the issue holds already. The file is read from
 //!   the last commit taken back. A question that holds a character a prompt never holds (`issue::is_unsafe`) is
 //!   refused, and nothing is posted: what the session wrote never reaches the terminal or the tracker raw.
 
@@ -53,9 +53,9 @@ fn pattern(root: &str, key: &str) -> Result<String, String> {
     }
 }
 
-/// Whether the first line of a comment is a question or an answer of the planner of `issue`: `[questions] <issue>`
-/// or `[answers] <issue>` with the names after it, or `[question] <issue>.q<n>`, `[answer] <issue>.q<n>` and
-/// `[answer] <issue> suggested` of revision 0.0.8.
+/// Whether the first line of a comment is a question or an answer of the planner of `issue`: `[questions] <plan>`
+/// or `[answers] <plan>` with the names after it, or `[question] <plan>.q<n>`, `[answer] <plan>.q<n>` and
+/// `[answer] <plan> suggested` of revision 0.0.8.
 fn asked_or_answered(issue: &str, first: &str) -> bool {
     asked_or_answered_by(issue, issue, first)
 }
@@ -244,7 +244,7 @@ struct Question {
     rest: String,
 }
 
-/// A question of the plan's file of `issue`: its first line `<issue>.q<n>: <what is unclear>`, then the rest.
+/// A question of the plan's file of `issue`: its first line `<plan>.q<n>: <what is unclear>`, then the rest.
 fn question_of(issue: &str, text: &str) -> Result<Question, String> {
     question_led(&format!("{}.", issue), "of the plan's file", text)
 }

@@ -111,7 +111,7 @@ pub fn is_command(name: &str) -> bool {
     COMMANDS.iter().any(|command| command.name == name)
 }
 
-/// What a planned command says: `wb <name> is planned for <release> (#<issue>)`, or none when it is built.
+/// What a planned command says: `wb <name> is planned for <release> (#<plan>)`, or none when it is built.
 pub fn planned(name: &str) -> Option<String> {
     PLANNED
         .iter()

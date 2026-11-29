@@ -1,7 +1,7 @@
 //! The final acceptance (#282): `wb accept <name>` where the plan's file is accepted accepts the work. A person says
 //! that the work is as wanted, at any stage after a role has committed; the job is then done.
 //!
-//! The record is `.watchbill/issues/<issue>.finished`, beside `.accepted`, committed alone on the plan's branch. It
+//! The record is `.watchbill/plans/<plan>.finished`, beside `.accepted`, committed alone on the plan's branch. It
 //! names the head commit of the branch, who accepted and when, and the roles that did not run. It holds while the tip
 //! of the branch is the one commit that added it, whose parent is the commit it names: a later commit voids it. A
 //! signed tag beside it is #235's.
@@ -89,7 +89,7 @@ fn commit_message(issue: &str) -> String {
     format!("Accept the work ({})", issue)
 }
 
-/// `wb accept <issue>` where the plan's file is accepted: 0 the work is accepted, 1 it is refused, 2 Watchbill is not
+/// `wb accept <plan>` where the plan's file is accepted: 0 the work is accepted, 1 it is refused, 2 Watchbill is not
 /// set up here. It says first which acceptance it writes, and never writes over a record.
 pub fn accept(
     root: &str,

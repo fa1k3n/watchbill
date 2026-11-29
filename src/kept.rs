@@ -174,7 +174,7 @@ fn sessions(state: &Path, issue: Option<&str>) -> Vec<Session> {
     names.reverse();
     let mut found = Vec::new();
     for name in names {
-        // `<time>-<role>-<issue>`: the time is written `2026-11-22T100000Z`, so it ends at the first `Z-`.
+        // `<time>-<role>-<plan>`: the time is written `2026-11-22T100000Z`, so it ends at the first `Z-`.
         let Some((_time, after)) = name.split_once("Z-") else {
             continue;
         };
@@ -427,7 +427,7 @@ pub fn count(root: &str, state: &Path, issue: &str) -> usize {
     kept_all(root, state, Some(issue), false).len()
 }
 
-/// The same for every issue (`wb status` with no issue counts them).
+/// The same for every issue (`wb status` with no plan counts them).
 pub fn scan_all(root: &str, state: &Path) -> Vec<Kept> {
     kept_all(root, state, None, true)
 }

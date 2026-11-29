@@ -2031,7 +2031,7 @@ fn not_standard(store: &Path, parent: &str, commit: &str) -> Result<Option<Strin
 #[derive(Clone, Debug, PartialEq)]
 pub enum Allowed {
     Changes(Vec<String>),
-    /// `.watchbill/plans/<issue>.yml`, as a plain file.
+    /// `.watchbill/plans/<plan>.yml`, as a plain file.
     IssueFile(String),
     Whole,
 }
@@ -2220,7 +2220,7 @@ impl Taken {
 /// The time a whole take-back may take, besides the 60 seconds of each git run.
 const TAKE_BACK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
 
-/// The same for a view kept after its session (#223), by a person who runs `wb start <role> <issue> --take-back`:
+/// The same for a view kept after its session (#223), by a person who runs `wb start <role> <plan> --take-back`:
 /// the checkout's `HEAD` need not be the commit the view was made from. It may be a descendant of it whose changes
 /// touch none of the paths that a commit of the view changes; the commits then go on top of it. The branch must be
 /// the view's. Every git run ends within a bound, for a view is hostile.
@@ -3324,7 +3324,7 @@ fn head_entries(root: &str, paths: &[String], recursive: bool) -> Result<Vec<(St
         .collect())
 }
 
-/// What `wb view <issue> <role> --in [<folder>]` and `--out [<folder>]` find for a folder of `HEAD` (#209).
+/// What `wb view <plan> <role> --in [<folder>]` and `--out [<folder>]` find for a folder of `HEAD` (#209).
 pub enum Folder {
     /// The folder is not in `HEAD`, or is a submodule, which holds no files of `HEAD`'s.
     Missing,
@@ -3387,7 +3387,7 @@ pub fn by_folder(root: &str, paths: &[String], folder: &str, inside: bool) -> Re
     Ok(Folder::Listed(text))
 }
 
-/// What the checkout says of one path, for `wb view <issue> <path>`: the path as its parts from the root, what
+/// What the checkout says of one path, for `wb view <plan> <path>`: the path as its parts from the root, what
 /// `HEAD` has there (its mode and kind), and, for a path not in `HEAD`, the rule of the checkout that ignores it.
 pub struct Facts {
     pub path: String,

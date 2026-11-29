@@ -18,7 +18,7 @@
 //! `issue_comments` prints only the first line of each comment and no author. An answer therefore cannot be told
 //! from a person's: until the program reads who wrote a comment (#83), every `[answers]` and `[answer]` line counts
 //! as a person's. A line that starts with `[question]` or `[questions]` is never an answer. The questions and the
-//! answers are read from first lines alone (`answer::open_names`, #145): `[questions] <issue>.<role> q1 q2` names
+//! answers are read from first lines alone (`answer::open_names`, #145): `[questions] <plan>.<role> q1 q2` names
 //! every question of its comment, as `[answers]` names every answer. A choice number that is not one of the
 //! choices is not seen.
 
@@ -93,7 +93,7 @@ pub struct Look {
 /// An issue as it was read.
 struct Found {
     number: String,
-    /// The branch of the issue in the flow that is shown on its line, or `None` when it is not in the flow.
+    /// The branch of the plan in the flow that is shown on its line, or `None` when it is not in the flow.
     branch: Option<String>,
     /// The open changes of that branch.
     changes: Vec<String>,
@@ -581,7 +581,7 @@ fn default_holds(root: &str, default: &str, number: &str) -> bool {
         && signed_holds(root, number, &bytes, &body)
 }
 
-/// How a job is closed, from git alone (#282): the record of the acceptance of its work holds on a branch of the issue,
+/// How a job is closed, from git alone (#282): the record of the acceptance of its work holds on a branch of the plan,
 /// or no branch of the plan is in the flow and the default branch holds the plan's file with its acceptance. The
 /// record is read on every branch of the issue, a local one before one at `origin`. A record counts only where its
 /// signed tag checks against `.watchbill/signers` of the default branch (#235, #323); why one does not is said in `from`.
@@ -1040,7 +1040,7 @@ pub(crate) fn read_only_as(name: &str, root: &str, err: &mut dyn Write) -> Resul
     }
 }
 
-/// `wb status [<issue>] [--stage <word>]` in the repository at `root`: 0 every issue could be read, 1 a
+/// `wb status [<plan>] [--stage <word>]` in the repository at `root`: 0 every issue could be read, 1 a
 /// pattern failed, 2 the repository is not set up or has no default branch. `stage`, when given, is a word that
 /// `stage_word_of` knows. `look` says the form and the colour (#284).
 pub fn status(
@@ -1066,6 +1066,10 @@ pub fn status(
             return 1;
         }
     };
+    // A `branch` that holds `{issue}` (or `{task}`) is a limit, 1, as for `wb prompt` and `wb start` (#362).
+    if let Some(why) = prompt::branch_refusal(root) {
+        return crate::refusal::limit(err, "wb status", format_args!("{}. Nothing read.", why));
+    }
     let pattern = |key: &str| prompt::pattern_of(root, key);
     // `issue_address` is read for one issue only: the list never runs it.
     let address = if only.is_some() {

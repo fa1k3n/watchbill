@@ -1459,7 +1459,7 @@ struct Words {
     ignore_local: bool,
     /// `--ignore-kept` of `wb start <role>`: a view kept with work not taken back does not stop the start (#222).
     ignore_kept: bool,
-    /// `--take-back` of `wb start <role> <issue>`: take back the kept view of that role and issue (#223).
+    /// `--take-back` of `wb start <role> <plan>`: take back the kept view of that role and issue (#223).
     take_back: bool,
     /// `--ignore-branch` of `wb start <role>`: a checkout on a branch that is neither the stamp's nor the default
     /// branch does not stop the start (#296).
@@ -2220,7 +2220,7 @@ fn refusal_in(name: &str, said: &[u8]) -> String {
         .to_string()
 }
 
-/// `wb start <role> [<issue>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
+/// `wb start <role> [<plan>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
 /// table lets the role start, that no classed code is in its way, that the runner has `start`, and that it
 /// runs at a terminal, and for an issue with an accepted file that its view can be made (#126); then the stamp
 /// is posted by `issue_comment` (or `change_comment`), and the session is started by the runner's `start`, in
@@ -2277,7 +2277,7 @@ fn run_start(
             );
         }
     }
-    // The issue, or the change of a review or a fix with no issue, fills the pattern that posts the stamp.
+    // The issue, or the change of a review or a fix with no plan, fills the pattern that posts the stamp.
     let alone = words.alone();
     let (post, word, on) = match (words.get("plan"), words.get("change")) {
         (Some(issue), _) => ("issue_comment", "issue", issue.to_string()),
@@ -3167,7 +3167,7 @@ fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -
     })
 }
 
-/// `wb start <role> <issue> --take-back` (#223): takes back the commits of the newest kept view of that role and
+/// `wb start <role> <plan> --take-back` (#223): takes back the commits of the newest kept view of that role and
 /// issue, through the checks of the end of a session (`view::take_back_later`), and starts and posts nothing. What it
 /// will take is said first. Ends with 0 when all of the view was taken and it is removed, 1 when anything was refused
 /// or left, 2 when it is used wrongly.
@@ -3823,7 +3823,7 @@ fn run_plan(
     plan::add(&root, &base, organisation, &add, input, out, err)
 }
 
-/// `wb accept <issue>`: accepts the work of an issue whose file is accepted (`finished::accept`); a file not accepted
+/// `wb accept <plan>`: accepts the work of an issue whose file is accepted (`finished::accept`); a file not accepted
 /// ends with 2, naming `wb plan accept` (#282).
 fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
@@ -3917,7 +3917,7 @@ fn given_once(given: &mut Option<&'static str>, form: &'static str) -> Result<()
     }
 }
 
-/// `wb status [<issue>] [--stage <word>] [-s | --porcelain] [--color[=<when>]]` (#139, #284): where each job stands, as
+/// `wb status [<plan>] [--stage <word>] [-s | --porcelain] [--color[=<when>]]` (#139, #284): where each job stands, as
 /// `git status` says it, and `wb status --session <hash>` (#239): what one session was given, how it ended and what came
 /// back. It only reads.
 fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -4086,7 +4086,7 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
 }
 
-/// `wb log <issue> [--oneline]` (#177): what was done to an issue, from the plan's ref and git alone. It only reads.
+/// `wb log <plan> [--oneline]` (#177): what was done to an issue, from the plan's ref and git alone. It only reads.
 fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let name = "wb log";
     let mut issue: Option<String> = None;
@@ -4366,7 +4366,7 @@ pub fn view_command(
     refusal::ended(code, err)
 }
 
-/// `wb view <issue> <role> [--in | --out]` and `wb view <issue> <path>` (#173): what a session of a role will see,
+/// `wb view <plan> <role> [--in | --out]` and `wb view <plan> <path>` (#173): what a session of a role will see,
 /// and for one path whether it is in the view of each role, and why. It only reads: it makes no view, runs no
 /// pattern, writes nothing and asks nothing of the network.
 fn run_view(
@@ -4565,7 +4565,7 @@ fn run_view(
         );
     }
     let Some(role) = role else {
-        // `wb view <issue> <path>`: for each role with a view, in or out, and why.
+        // `wb view <plan> <path>`: for each role with a view, in or out, and why.
         let build_files = match issue::build_files_of(&settings) {
             Ok(found) => found.unwrap_or_default(),
             Err(why) => return refused(err, &why),
@@ -4598,7 +4598,7 @@ fn run_view(
     };
     let paths = view::paths(&file.issue, role);
     if !inside && !outside {
-        // Only the paths: why a file is in or out is `wb view <issue> <path>`, the level and `view:` are in the stamp.
+        // Only the paths: why a file is in or out is `wb view <plan> <path>`, the level and `view:` are in the stamp.
         let _ = out.write_all(view::list(&paths).as_bytes());
         return 0;
     }
@@ -4646,7 +4646,7 @@ fn level_of(root: &str, settings: &yamlfile::Document, organisation: &Path) -> R
     ))
 }
 
-/// `wb answer <issue> [--show | [--suggested] [<question> <answer>]...]` and `wb answer --change <n> […]` (#145).
+/// `wb answer <plan> [--show | [--suggested] [<question> <answer>]...]` and `wb answer --change <n> […]` (#145).
 /// The level the stamp holds for a session in a view (#209), and why where it is not the level the repository
 /// gives. Where the organisation's file can be read, the rule decides: a `watchbill.yml` that gives no level
 /// that holds (a level not on the list, or `levels` or `runners`) is the organisation's most restrictive level,
@@ -4675,7 +4675,7 @@ fn stamp_level(root: &str, organisation: &Path) -> (String, Option<String>) {
     }
 }
 
-/// `wb answer <issue> [--show | --suggested | <question> <answer>]` and `wb answer --change <n> […]` (#145).
+/// `wb answer <plan> [--show | --suggested | <question> <answer>]` and `wb answer --change <n> […]` (#145).
 fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
         let _ = write!(err, "wb answer: {}\n\n{}", why, USAGE);
@@ -4795,7 +4795,7 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
     }
 }
 
-/// `wb revert <issue> <role> [--round <n>]` and `wb revert --change <n> <role> [--round <n>]` (#142).
+/// `wb revert <plan> <role> [--round <n>]` and `wb revert --change <n> <role> [--round <n>]` (#142).
 fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
         let _ = write!(err, "wb revert: {}\n\n{}", why, USAGE);

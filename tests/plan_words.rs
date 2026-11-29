@@ -303,7 +303,12 @@ fn test_WB_CONF_39_wb_status_refuses_the_pattern_branch_holding_issue_with_1_and
         assert!(text(&run.stdout).is_empty(), "{:?}: {}", args, text(&run.stdout));
         let err = text(&run.stderr);
         assert!(err.starts_with("wb status: limit: "), "{:?}: {}", args, err);
-        assert!(err.contains("`{issue}`") && err.contains("`{plan}`"), "{:?}: {}", args, err);
+        assert!(
+            err.contains("`{issue}`") && err.contains("`{plan}`"),
+            "{:?}: {}",
+            args,
+            err
+        );
     }
 }
 

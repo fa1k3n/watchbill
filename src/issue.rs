@@ -1,5 +1,5 @@
-//! The plan's file and its acceptance (`docs/revision.md`, point 13): `.watchbill/issues/<issue>.yml`
-//! read through the one loader and held to its form, and `wb accept <issue>`.
+//! The plan's file and its acceptance (`docs/revision.md`, point 13): `.watchbill/plans/<plan>.yml`
+//! read through the one loader and held to its form, and `wb accept <plan>`.
 
 use crate::bounded::read_plain;
 use crate::yamlfile::{load, Document, Part, Value, YamlError};
@@ -36,7 +36,17 @@ pub fn old_files(root: &Path, plan: &str) -> Vec<String> {
         .collect()
 }
 
-/// The command that moves a file of `OLD_FOLDER` to `FOLDER`, as a refusal and `wb upgrade` say it (#362).
+/// Whether `path` is a file of a plan under `OLD_FOLDER` whose name is plain: `<plan>.<ending>`, `<plan>` a plan's name
+/// and the ending one of `ENDINGS`. Only such a path is put in a command to paste (the review of #432).
+pub fn plain_old_file(path: &str) -> bool {
+    path.strip_prefix(OLD_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(plan, ending)| is_name(plan) && ENDINGS.contains(&ending))
+}
+
+/// The command that moves a file of `OLD_FOLDER` to `FOLDER`, as a refusal and `wb upgrade` say it (#362). It is given
+/// only for a path that `plain_old_file` holds.
 pub fn move_command(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
     format!("mkdir -p {} && git mv {} {}/{}", FOLDER, path, FOLDER, name)
@@ -412,7 +422,7 @@ pub struct Used {
     pub accepted_time: String,
 }
 
-/// The most a plan's file may be: it is read whole, and a file larger than an issue needs is refused.
+/// The most a plan's file may be: it is read whole, and a file larger than a plan needs is refused.
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
 /// A character that a value in a prompt never holds: a control character (a line break and a tab
@@ -807,7 +817,7 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
     })
 }
 
-/// `wb plan accept <issue>` in the repository at `root`, with every line said under the command `name`: 0 it is accepted,
+/// `wb plan accept <plan>` in the repository at `root`, with every line said under the command `name`: 0 it is accepted,
 /// 1 it is refused, 2 Watchbill is not set up here. It says what it will write before it writes, and never writes over
 /// an acceptance. With `commit` it also commits the acceptance alone, on the plan's branch (#157), and refuses before
 /// it writes when the checkout is not on that branch or the plan's file is not as `HEAD` has it. Without `commit`

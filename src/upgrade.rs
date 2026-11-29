@@ -624,13 +624,19 @@ pub fn upgrade(
     let pinned_hash = document.text(&[Part::from("revision")]).ok();
     // The plans in the folder of before revision 0.13.0 (#362) are named, each with the command that moves it, and
     // none is moved: a plan's files are on its branch, which wb upgrade does not touch.
+    // A name is shown escaped, and given a command to paste only where it is a plan's plain name with one of its endings
+    // (the review of #432): anyone who can push a file there writes its name.
     for path in old_plans(root) {
+        let how = match crate::issue::plain_old_file(&path) {
+            true => format!("`{}`", crate::issue::move_command(&path)),
+            false => "`git mv`, to a name of letters, digits, '.', '_' and '-'".to_string(),
+        };
         let _ = writeln!(
             err,
-            "wb upgrade: {} is under {}/, where plans were before revision 0.13.0, and wb reads no plan there. wb upgrade moves none: move it on its branch with `{}`.",
-            path,
+            "wb upgrade: {} is under {}/, where plans were before revision 0.13.0, and wb reads no plan there. wb upgrade moves none: move it on its branch with {}.",
+            crate::issue::shown(&path),
             crate::issue::OLD_FOLDER,
-            crate::issue::move_command(&path)
+            how
         );
     }
 

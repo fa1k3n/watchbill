@@ -1,13 +1,13 @@
 //! `wb answer` (#145): the open questions of an issue, shown in full in the terminal one at a time, and the
 //! answers posted in one comment per role.
 //!
-//! - **A question** is asked in one comment per session, whose first line is `[questions] <issue>.<role> q1 q2 …`
-//!   (`[questions] <issue> …` for the planner, whose questions are `<issue>.q<n>`, #95). Each question is then
+//! - **A question** is asked in one comment per session, whose first line is `[questions] <plan>.<role> q1 q2 …`
+//!   (`[questions] <plan> …` for the planner, whose questions are `<plan>.q<n>`, #95). Each question is then
 //!   a line `q<n>: <what is unclear>`, with the rest below it: why it matters, the choices numbered from 1, a line
 //!   `Suggested: …` and a line `changes the plan's file: yes` or `no`. A question of revision 0.0.8 is a comment
 //!   of its own whose first line is `[question] <name>`, and is read the same way.
-//! - **An answer** is a comment whose first line is `[answers] <issue>.<role> q1 q2 …`, then a line `q<n>: <answer>`
-//!   for each. The lines of revision 0.0.8, `[answer] <name> …` and `[answer] <issue> suggested`, are read too.
+//! - **An answer** is a comment whose first line is `[answers] <plan>.<role> q1 q2 …`, then a line `q<n>: <answer>`
+//!   for each. The lines of revision 0.0.8, `[answer] <name> …` and `[answer] <plan> suggested`, are read too.
 //! - **The role that acts** (#226): from revision 0.11.0 each choice starts with a role in brackets, `1. (tester) …`,
 //!   and the first line of an answer names it after each question: `[answers] 54.build q3>tester q4>person`. An answer
 //!   in words, or a choice with no role, asks which role acts (the asking role by Enter); a pair and `--suggested`
@@ -62,7 +62,7 @@ pub enum Suggestion {
 /// A question as it stands on the issue.
 #[derive(Clone, Debug)]
 pub struct Question {
-    /// The part of its name before `q<n>`: `<issue>` for the planner, `<issue>.<role>` for the others.
+    /// The part of its name before `q<n>`: `<plan>` for the planner, `<plan>.<role>` for the others.
     pub prefix: String,
     pub number: u64,
     /// What is unclear, from its line `q<n>: …`; empty for a question of revision 0.0.8.
@@ -117,7 +117,7 @@ fn number_of(word: &str) -> Option<u64> {
         .flatten()
 }
 
-/// Whether a word is the issue, or the issue and a role, `<issue>.<role>`.
+/// Whether a word is the issue, or the issue and a role, `<plan>.<role>`.
 fn is_prefix(issue: &str, word: &str) -> bool {
     match word.strip_prefix(issue) {
         Some("") => true,
@@ -130,7 +130,7 @@ fn is_prefix(issue: &str, word: &str) -> bool {
     }
 }
 
-/// The prefix and the number of a whole name `<issue>.q<n>` or `<issue>.<role>.q<n>`.
+/// The prefix and the number of a whole name `<plan>.q<n>` or `<plan>.<role>.q<n>`.
 fn split_name(issue: &str, name: &str) -> Option<(String, u64)> {
     let (prefix, last) = name.rsplit_once('.')?;
     let number = number_of(last).filter(|_| !last.ends_with([',', '.', ';']))?;
@@ -242,7 +242,7 @@ pub fn asked_names(issue: &str, lines: &[String]) -> Vec<String> {
 /// The names of the open questions of `issue`, in the order they were asked, from the first lines of its comments
 /// that still count, one to a line (`starter::counted`). A question is asked by `[questions] <prefix> q1 …` or
 /// `[question] <name>`. It is closed by `[answers] <prefix> q1 …`, by `[answer] <name> …`, and by an
-/// `[answer] <issue> suggested` after it. A line that starts with `[question]` or `[questions]` is never an answer.
+/// `[answer] <plan> suggested` after it. A line that starts with `[question]` or `[questions]` is never an answer.
 pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
     let mut asked: Vec<(String, bool)> = Vec::new();
     let ask = |asked: &mut Vec<(String, bool)>, name: String| {

@@ -1275,7 +1275,7 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: &[u8], body: Option<&str
 /// Whether the newest source of the plan of `issue` has changed since `wb plan add` took it in (#240): the line that says
 /// so, or `None`. Only a source that `issue_text` of `watchbill.yml` read is looked at: its source is that pattern with
 /// the issue filled, as `--from` writes it, or as a person who pipes the text in gives it with `--source`. The plan is
-/// the one named `issue`, or `<tracker>/<issue>` as `--from` names it. The pattern is run as `wb plan add --from` runs it,
+/// the one named `issue`, or `<tracker>/<plan>` as `--from` names it. The pattern is run as `wb plan add --from` runs it,
 /// through the cap of a text file, and its text is hashed as a blob; nothing is written, and nothing is taken in.
 pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, String> {
     if !crate::prompt::is_plain_name(issue) {

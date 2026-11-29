@@ -696,6 +696,14 @@ fn old_words(document: &crate::yamlfile::Document) -> Result<(), PromptError> {
     crate::issue::no_breakdown(document).map_err(PromptError)
 }
 
+/// Why the pattern `branch` of `watchbill.yml` at `root` is refused for a word from before (`branch_words`), or none:
+/// also none where the file cannot be read, which the caller says in its own way. For `wb status`, which ends with 1
+/// and the label of a limit for it, as `wb prompt` and `wb start` do (the review of #432).
+pub fn branch_refusal(root: &str) -> Option<String> {
+    let document = crate::starter::settings(root).ok()?;
+    branch_words(&document).err().map(|why| why.to_string())
+}
+
 /// Refuses the pattern `branch` where it holds a word from before (#78, #362): `{task}`, and `{issue}`, which it held
 /// for the plan until revision 0.13.0. Each is named, with `{plan}` to write in its place.
 fn branch_words(document: &crate::yamlfile::Document) -> Result<(), PromptError> {
@@ -954,7 +962,7 @@ pub fn derive_with(
             }
         }
     }
-    // The change: the one open change from the branch of the plan (#84). A change with no issue is given.
+    // The change: the one open change from the branch of the plan (#84). A change with no plan is given.
     if let (true, false, Some(_)) = (need.change, has(&values, "change"), &issue) {
         let branch = get(&values, "branch");
         match (pattern("change_of_branch")?, branch) {
@@ -1040,7 +1048,7 @@ fn classed_text(list: &Option<Vec<String>>) -> String {
 /// What `{classed_touched}` is filled with (#227): the paths of the change, from the diff of its branch against
 /// the merge base with the default branch, that meet a classed path, one to a line, or `none`. With
 /// `classed: []` nothing is asked of the repository. The plan's file and its acceptance are on every branch of
-/// the issue by design, and are left out; those of another issue are not, and with no issue nothing is left out.
+/// the issue by design, and are left out; those of another issue are not, and with no plan nothing is left out.
 /// Where the diff cannot be had, the words say that and why.
 pub fn touched_text(root: &str, list: &Option<Vec<String>>, branch: Option<&str>, issue: Option<&str>) -> String {
     if matches!(list, Some(paths) if paths.is_empty()) {

@@ -2164,6 +2164,11 @@ pub(crate) fn short(commit: &str) -> &str {
     &commit[..commit.len().min(12)]
 }
 
+/// A check of the commits a take-back would put on the branch, before any is (#406, the review of #438): each the
+/// commit of the view, its subject and the paths it changes. Where it refuses, nothing is taken, the first commit is
+/// refused with its words, and the view is kept.
+pub type Vet<'a> = dyn Fn(&[(String, String, Vec<String>)]) -> Result<(), String> + 'a;
+
 /// Takes the work of the session back from `view` to the checkout at `root`: each commit, in order, while it
 /// keeps to what is `allowed`, then the paths left uncommitted. A commit that does not is refused, and none after it is
 /// taken. What is said goes to `err`, after `name`; `list` is where the whole list of paths left is written. `at` is
@@ -2178,6 +2183,7 @@ pub fn take_back(
     allowed: &Allowed,
     build_files: &[String],
     list: Option<&Path>,
+    vet: Option<&Vet>,
     err: &mut dyn Write,
 ) -> Back {
     take_back_in(
@@ -2188,6 +2194,7 @@ pub fn take_back(
         build_files,
         list,
         Taken::AtTheEnd(at.map(str::to_string)),
+        vet,
         err,
     )
 }
@@ -2243,6 +2250,7 @@ pub fn take_back_later(
         expected,
         &[],
         list,
+        None,
         err,
     )
 }
@@ -2259,6 +2267,7 @@ pub fn take_back_later_of(
     expected: usize,
     already: &[String],
     list: Option<&Path>,
+    vet: Option<&Vet>,
     err: &mut dyn Write,
 ) -> Back {
     let _bound = bounded(std::time::Duration::from_secs(60));
@@ -2271,6 +2280,7 @@ pub fn take_back_later_of(
         build_files,
         list,
         Taken::Later(expected, already.to_vec()),
+        vet,
         err,
     )
 }
@@ -2284,6 +2294,7 @@ fn take_back_in(
     build_files: &[String],
     list: Option<&Path>,
     taken: Taken,
+    vet: Option<&Vet>,
     err: &mut dyn Write,
 ) -> Back {
     let mut back = Back::default();
@@ -2294,7 +2305,7 @@ fn take_back_in(
             return said(name, view, back, list, err);
         }
     };
-    if let Err(why) = commits(root, view, &store.path, allowed, build_files, &taken, &mut back) {
+    if let Err(why) = commits(root, view, &store.path, allowed, build_files, &taken, vet, &mut back) {
         back.failed = Some(why);
     }
     match uncommitted(root, &store.path, &view.folder, &view.head, &mut back.notes) {
@@ -2581,6 +2592,7 @@ fn commits(
     allowed: &Allowed,
     build_files: &[String],
     taken: &Taken,
+    vet: Option<&Vet>,
     back: &mut Back,
 ) -> Result<(), String> {
     let later = taken.later();
@@ -2734,6 +2746,35 @@ fn commits(
     }
     if wanted.is_empty() {
         return Ok(());
+    }
+    // The check of the role's commits (#406): where it refuses, none is taken, and the first is refused with its words.
+    if let Some(vet) = vet {
+        let seen: Vec<(String, String, Vec<String>)> = wanted
+            .iter()
+            .map(|(commit, raw, found)| {
+                (
+                    commit.clone(),
+                    raw.subject(),
+                    found.iter().map(|change| change.path.clone()).collect(),
+                )
+            })
+            .collect();
+        if let Err(why) = vet(&seen) {
+            let mut later_ones: Vec<(String, String)> = wanted
+                .iter()
+                .skip(1)
+                .map(|(commit, raw, _)| (commit.clone(), raw.subject()))
+                .collect();
+            // A commit the rules refused already comes after them, not taken either.
+            if let Some((commit, subject, _)) = back.refused.take() {
+                later_ones.push((commit, subject));
+            }
+            later_ones.append(&mut back.after);
+            back.after = later_ones;
+            let (commit, raw, _) = &wanted[0];
+            back.refused = Some((commit.clone(), raw.subject(), why));
+            return Ok(());
+        }
     }
     // The branch moved on since the view was made: what it changed must not meet what the commits change.
     if let Some(origin) = origin.filter(|origin| *origin != view.head) {

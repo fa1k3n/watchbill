@@ -579,6 +579,13 @@ fn needed(root: &str, key: &str, role: &str) -> Result<String, String> {
     }
 }
 
+/// The findings of round `round` on `on`, the plan or the change, read from the comments of `change` as `bring_in_for`
+/// reads them for the fixer: what a take-back of the fixer's view checks its commits against (the review of #438).
+pub fn findings_of(root: &str, on: &str, change: &str, round: &str) -> Result<Vec<crate::findings::Finding>, String> {
+    let bodies = answer::split_bodies(&read_by(root, "change_comment_bodies", "fixer", "change", change)?);
+    Ok(crate::findings::of_round(&bodies, on, round))
+}
+
 /// Runs the pattern `key` with `{word}` filled with `value`, as the person, through the cap of a text file.
 fn read_by(root: &str, key: &str, role: &str, word: &str, value: &str) -> Result<Vec<u8>, String> {
     let line = needed(root, key, role)?;
@@ -1058,7 +1065,27 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
     } else {
         format!("[{}] {} round {}", role, on, round)
     };
-    let comment = format!("{}\n{}", first, with_end(text));
+    let mut comment = format!("{}\n{}", first, with_end(text));
+    // A fixer's answers of a plan are a signed commit on the plan's ref first (#406, the review of #438), as the
+    // questions of a session are (#238): the comment on the change is its copy, and names it.
+    if let (true, Some(issue), Some(signing)) = (role == "fixer", ended.session.issue, ended.signing) {
+        let ledger = crate::stamps::read(ended.root, issue).map_err(Held::Failed)?;
+        if let Some(why) = &ledger.broken {
+            return Err(Held::Failed(why.clone()));
+        }
+        let message = crate::stamps::thread_message(ended.root, issue, &comment).map_err(Held::Failed)?;
+        let (commit, _) = crate::stamps::write(
+            ended.name,
+            ended.root,
+            issue,
+            &message,
+            &crate::stamps::Held::Fixer,
+            signing,
+            err,
+        )
+        .map_err(Held::Failed)?;
+        comment = crate::stamps::with_commit(&comment, &commit);
+    }
     let change_on = On {
         word: "change",
         value: change,

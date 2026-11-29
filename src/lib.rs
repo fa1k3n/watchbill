@@ -279,13 +279,16 @@ pub const USAGE: &str = "usage:
             1 before anything is posted. A checkout on another branch, but
             the default branch before the branch of the stamp is there, stops
             the start with 1 before anything is posted, and --ignore-branch
-            goes on. After the fixer, every commit that came back is a fixup
-            of a finding of its round, fixup: <plan>.review.f<n>, every
-            finding has a fixup or a reason, <plan>.review.f<n>: reason:
-            <words>, in its answers, and no fixup changes a test its finding
-            does not name; else the round is refused with 1, nothing is
-            pushed and its answers are not posted. A file of a fixup that its
-            finding does not name is named in its answers. After the tester,
+            goes on. After the fixer, before any of its commits comes back,
+            and at a take-back of its view: every commit is a fixup of a
+            finding of its round, fixup: <plan>.review.f<n>, every finding
+            has a fixup that changes a file or a reason, <plan>.review.f<n>:
+            reason: <words>, in its answers, and no fixup changes a test its
+            finding does not name; else the round is refused with 1, nothing
+            comes back, the view is kept, nothing is pushed and its answers
+            are not posted. A file of a fixup that its finding does not name
+            is named in its answers, which for a plan are a signed commit on
+            refs/watchbill/<plan>, and the comment its copy. After the tester,
             the coder or the fixer of a plan whose commits all came back, and
             whose session ended with 0, it pushes the branch to origin with
             git, never with force, and after a coder with no change open it
@@ -3095,6 +3098,26 @@ fn run_start(
         code = 1;
     }
     let ended_well = status.success() && limit.is_none();
+    // What the session wrote for `wb` (#151), read before its folder goes, and before the take-back: the fixer's answers
+    // are part of the check of its round.
+    let description = push::read_description(&prepared.out);
+    let mut written = brought::read_written(&prepared.out);
+    // The fixer's commits are checked before any is put on the branch (#406, the review of #438): where the round does
+    // not hold, none comes back, the view is kept, and the next start is stopped by it.
+    let on_of_round = value_of(&handed.values, "plan")
+        .or(value_of(&handed.values, "change"))
+        .unwrap_or_default()
+        .to_string();
+    let answers_of_round: Option<String> = written.change_comment.as_ref().ok().and_then(|text| text.clone());
+    let fixer_vet = fixer_vet(
+        root,
+        &on_of_round,
+        job.as_deref(),
+        value_of(&handed.values, "round").unwrap_or("1"),
+        &of_round,
+        answers_of_round.as_deref(),
+    );
+    let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
     // What the session committed in its view comes back onto the branch, as far as it keeps to what may come back.
     let allowed = allowed_of(role, handed.file.as_ref(), words.get("plan"));
     let list = lines.file("back");
@@ -3106,6 +3129,7 @@ fn run_start(
         &allowed,
         &prepared.build_files,
         list.as_deref(),
+        vet,
         err,
     );
     let kept = view::tidy(name, &prepared.view, &back, err);
@@ -3114,19 +3138,13 @@ fn run_start(
         // not a refusal: what was refused at the take-back is said by `view::take_back` as a limit.
         code = 1;
     }
-    // What the session wrote for `wb` (#151), read before its folder goes.
-    let description = push::read_description(&prepared.out);
-    let mut written = brought::read_written(&prepared.out);
     push::remove_out(&prepared.out);
     // The fixer's round is checked in code (#406): every commit a fixup of a finding of its round, every finding answered
     // by a fixup or a reason, and no fixup on a test its finding does not name. Where it does not hold, nothing is pushed
     // and the answers are not posted; a fixup's file beyond its finding is named in the answers.
     let mut refused_round: Option<String> = None;
-    if role == "fixer" {
-        let on = value_of(&handed.values, "plan")
-            .or(value_of(&handed.values, "change"))
-            .unwrap_or_default();
-        match fixer_round(root, on, job.as_deref(), &of_round, &written, &back) {
+    if role == "fixer" && !back.refused_any() {
+        match fixer_round(root, &on_of_round, job.as_deref(), &of_round, &written, &back) {
             Ok(beyond) if beyond.is_empty() => {}
             Ok(beyond) => {
                 for line in &beyond {
@@ -3144,10 +3162,9 @@ fn run_start(
                     err,
                     name,
                     format_args!(
-                        "the fixer's round {} is refused: {}. The commits stay on the branch {}, nothing is pushed, and its answers are not posted: a person reads them",
+                        "the fixer's round {} is refused: {}. Nothing is pushed, and its answers are not posted",
                         value_of(&handed.values, "round").unwrap_or("1"),
-                        why,
-                        prepared.view.branch_name()
+                        why
                     ),
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
@@ -3262,6 +3279,42 @@ fn notes_held(no_push: bool, pushed: Option<&str>) -> Option<&'static str> {
         return None;
     }
     Some("the branch was not pushed by this start, and the notes go only where the branch does")
+}
+
+/// The check of a fixer's commits before they are taken back (#406, the review of #438), as `view::Vet`: for the plan or
+/// the change `on` and its `round`, against the findings of the round, the reasons of `answers`, and the tester's tests of
+/// the plan's ref `job`. Where the tests cannot be read, it refuses.
+fn fixer_vet<'a>(
+    root: &'a str,
+    on: &'a str,
+    job: Option<&'a str>,
+    round: &'a str,
+    of_round: &'a [findings::Finding],
+    answers: Option<&'a str>,
+) -> impl Fn(&[(String, String, Vec<String>)]) -> Result<(), String> + 'a {
+    move |seen: &[(String, String, Vec<String>)]| {
+        let tests = match job {
+            Some(job) => stamps::read(root, job).and_then(|ledger| findings::tests_of(root, &ledger)),
+            None => Ok(Vec::new()),
+        }
+        .map_err(|why| {
+            format!(
+                "the tester's tests of the plan could not be read, so the fixer's round {} is refused: {}",
+                round, why
+            )
+        })?;
+        let commits: Vec<findings::Commit> = seen
+            .iter()
+            .map(|(commit, subject, files)| findings::Commit {
+                commit: commit.clone(),
+                subject: subject.clone(),
+                files: files.clone(),
+            })
+            .collect();
+        findings::check(on, of_round, answers, &commits, &tests)
+            .map(|_| ())
+            .map_err(|why| format!("the fixer's round {} is refused: {}", round, why.join("; ")))
+    }
 }
 
 /// The check of the fixer's round (#406, `findings::check`), for the plan or the change `on`: the commits taken back, the
@@ -3470,6 +3523,34 @@ fn run_take_back(
     for path in &left {
         let _ = writeln!(err, "{}:   uncommitted, and not taken: {}", name, issue::shown(path));
     }
+    // A fixer's view is checked as the end of its session checks it (#406, the review of #438), against the findings of
+    // its round on its change. Its answers went with its session, so every finding needs a fixup here.
+    let change_of_stamp = stamp_text.as_deref().and_then(|text| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("change: ").map(str::to_string))
+    });
+    let of_round = match (role, change_of_stamp.as_deref()) {
+        ("fixer", Some(change)) if prompt::is_plain_name(change) => {
+            match brought::findings_of(&root, issue, change, &kept.round) {
+                Ok(found) => found,
+                Err(why) => {
+                    return refuse(
+                        err,
+                        &format!("the findings of the fixer's round could not be read, so nothing is taken back: {}", why),
+                    )
+                }
+            }
+        }
+        ("fixer", _) => {
+            return refuse(
+                err,
+                "the stamp of the kept view names no change, so the findings of the fixer's round cannot be read, and nothing is taken back",
+            )
+        }
+        _ => Vec::new(),
+    };
+    let fixer_vet = fixer_vet(&root, issue, Some(issue), &kept.round, &of_round, None);
+    let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
     let list = kept.session.join("back");
     let back = view::take_back_later_of(
         name,
@@ -3480,6 +3561,7 @@ fn run_take_back(
         total,
         &taken,
         Some(&list),
+        vet,
         err,
     );
     let still = view::tidy(name, &kept.view, &back, err);

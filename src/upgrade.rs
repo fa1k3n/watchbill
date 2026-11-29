@@ -904,14 +904,16 @@ pub fn upgrade(
             "It writes these, in this order:"
         }
     );
-    // What is renamed first (#406), then each write.
-    for line in lines.iter().filter(|line| line.starts_with("  rename  ")) {
+    // Each in the order it is written (#406, the review of #438): the roles renamed, which the files of the revision
+    // and the project's text then are, then watchbill.yml, its roles of `session_limits` with its other lines.
+    let role = |line: &&String| line.starts_with("  rename  the role ");
+    for line in lines.iter().filter(role) {
         let _ = writeln!(out, "{}", line);
     }
     for step in &steps {
         let _ = writeln!(out, "{}", step.said());
     }
-    for line in lines.iter().filter(|line| !line.starts_with("  rename  ")) {
+    for line in lines.iter().filter(|line| !role(line)) {
         let _ = writeln!(out, "{}", line);
     }
     if !fetch.is_empty() {

@@ -22,8 +22,8 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Kept view:** a view left in place because work was refused or left uncommitted.
 - **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up.
 - **Round:** the count of a role's sessions on a plan, from the stamps.
-- **Finding:** one thing a reviewer reports, to fix or to ask, written `<n>. must` or `<n>. note`, and named `<plan>.review.f<n>`.
-- **Fixup:** a commit of the fixer that answers one finding, its subject `fixup: <plan>.review.f<n>`. Every finding has a fixup or a reason, and `wb` checks the fixer's round in code (#406).
+- **Finding:** one thing a reviewer reports, to fix or to ask, written `<n>. must` or `<n>. note`, in round 2 also `<n>. open`, and named `<plan>.review.f<n>`.
+- **Fixup:** a commit of the fixer that answers one finding, its subject `fixup: <plan>.review.f<n>`. Every finding has a fixup or a reason, `wb` checks the fixer's round in code before its commits come back, and writes its answers as a signed commit on the plan's ref (#406).
 - **Change:** a pull request or a merge request.
 - **Pattern:** a shell line in `watchbill.yml` that asks the tracker or the git server. A plan read from its ref needs none for its questions and stamps.
 - **Adapter:** a file for each tool that gives every pattern. Proposed, not built.

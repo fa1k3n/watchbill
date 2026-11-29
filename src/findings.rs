@@ -1,23 +1,26 @@
 //! The findings of the reviewer and the fixups of the fixer (#406).
 //!
 //! The reviewer writes its findings, each starting with its number and its level: `<n>. must`, `<n>. note`, or, in
-//! round 2, `<n>. open` for one that is still open. A finding's name is `<plan>.review.f<n>`, with the change in place of
+//! round 2, `<n>. open` for one that is still open, and the rest of it on lines indented under it. A finding's name is `<plan>.review.f<n>`, with the change in place of
 //! the plan where there is none. `wb` posts them on the change under the first line `[reviewer] <plan> round <r> f1 f2 …`,
 //! which names each.
 //!
 //! The fixer answers every finding of its round: by a fixup, a commit whose subject is `fixup: <plan>.review.f<n>`, as
 //! `git commit --fixup` names the commit it mends, or by a reason, a line `<plan>.review.f<n>: reason: <words>` of its
-//! answers. After the session, `wb` checks what came back, in code:
+//! answers. After the session, and before anything of it is put on the branch, `wb` checks its commits, in code, and
+//! so does a take-back of its view:
 //!
 //! - every commit of the session is a fixup of a finding of the round;
-//! - every finding of the round has a fixup or a reason;
+//! - every finding of the round has a fixup that changes a file, or a reason;
 //! - no fixup changes a test that its finding does not name. A test is a file the tester's commits brought: what changed
 //!   from the base of a tester's stamp to the base of the stamp after it, as the plan's ref says.
 //!
-//! Where one of these does not hold, the round is refused as a limit, naming the finding or the file: nothing is pushed
-//! and the answers are not posted. A file of a fixup that its finding does not name, and that is not a test, is not
-//! refused: it is named in the answers that `wb` posts, `beyond: <finding> <commit> <path>`, so that it is never let
-//! through without a word. The plan's `changes` hold every file that comes back, as the take-back checks.
+//! Where one of these does not hold, the round is refused as a limit, naming the finding or the file: no commit of it
+//! comes back onto the branch, the view is kept, nothing is pushed and the answers are not posted. A file of a fixup
+//! that its finding does not name, and that is not a test, is not refused: it is named in the answers, `beyond:
+//! <finding> <commit> <path>`, so that it is never let through without a word. For a plan, the answers are written as
+//! a signed commit on the plan's ref, its first line `[fixer] <plan> round <r>`, and the comment on the change is its
+//! copy. The plan's `changes` hold every file that comes back, as the take-back checks.
 //!
 //! A finding names a file where its text holds the path whole: at the start of the text or after a space, a backtick, a
 //! quote or a bracket, and at its end or before one of those, a colon, a comma or a full stop.
@@ -63,26 +66,52 @@ fn starts(line: &str) -> Option<(u64, String)> {
     Some((digits.parse().ok()?, level.to_string()))
 }
 
-/// The findings of a text a reviewer wrote, in order: each from a line `<n>. <level>` to the next. A number written
-/// twice is a finding once, as it was first written.
+/// Whether a line is numbered as a finding or an outcome is, `<n>. ` then anything: it ends the finding before it.
+fn numbered(line: &str) -> bool {
+    line.split_once(". ")
+        .is_some_and(|(digits, _)| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The findings of a text a reviewer wrote, in order (the review of #438). A finding is its line `<n>. <level>` and the
+/// lines indented under it; a blank line goes on with it only where an indented line follows. It ends at the next
+/// numbered line of any kind (`1. fixed` too), at a line that is not indented, or at a heading. A number written twice
+/// is a finding once, as it was first written.
 pub fn findings_in(text: &str) -> Vec<Finding> {
     let mut found: Vec<Finding> = Vec::new();
     let mut current: Option<Finding> = None;
+    // The blank lines met under a finding, kept only where an indented line follows them.
+    let mut blanks = 0;
     for line in text.split('\n') {
+        let line = line.trim_end_matches('\r');
         if let Some((number, level)) = starts(line) {
-            if let Some(done) = current.take() {
-                found.push(done);
-            }
+            found.extend(current.take());
+            blanks = 0;
             current = Some(Finding {
                 number,
                 level,
-                text: String::new(),
+                text: format!("{}\n", line),
             });
+            continue;
+        }
+        if current.is_none() {
+            continue;
+        }
+        if line.trim().is_empty() {
+            blanks += 1;
+            continue;
+        }
+        let indented = line.starts_with([' ', '\t']);
+        if !indented || numbered(line) || line.starts_with('#') {
+            found.extend(current.take());
+            blanks = 0;
+            continue;
         }
         if let Some(finding) = current.as_mut() {
+            finding.text.push_str(&"\n".repeat(blanks));
             finding.text.push_str(line);
             finding.text.push('\n');
         }
+        blanks = 0;
     }
     found.extend(current);
     let mut kept: Vec<Finding> = Vec::new();
@@ -218,7 +247,10 @@ pub fn check(
             ));
             continue;
         };
-        fixed.push(finding.number);
+        // A fixup that changes no file answers nothing (the review of #438).
+        if !commit.files.is_empty() {
+            fixed.push(finding.number);
+        }
         let name = finding.name(on);
         for file in &commit.files {
             if names_path(&finding.text, file) {

@@ -290,6 +290,7 @@ pub fn run(
                 Kind::Marker => format!("{} marker {} round {}, took back {}", short, role, round, dropped.len()),
                 Kind::Questions => format!("{} questions {}", short, after_tag(&entry.first)),
                 Kind::Answers => format!("{} answers {}", short, after_tag(&entry.first)),
+                Kind::Fixer => format!("{} fixer answers {}", short, after_tag(&entry.first)),
                 Kind::Unread => format!("{} commit that is not read", short),
                 Kind::NeedsPerson => {
                     let (who, reason) = needs_person(entry, issue);
@@ -353,6 +354,10 @@ pub fn run(
                 text.push_str(&format!("    Answers: {}\n", after_tag(&entry.first)));
             }
             Kind::Unread => text.push_str(&format!("commit {}\n    A commit that is not read\n", commit)),
+            Kind::Fixer => {
+                text.push_str(&format!("fixer answers {}\n", commit));
+                text.push_str(&format!("    Answers: {}\n", after_tag(&entry.first)));
+            }
             Kind::NeedsPerson => {
                 text.push_str(&format!("needs_person {}\n", commit));
                 let (who, reason) = needs_person(entry, issue);

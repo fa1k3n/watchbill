@@ -69,6 +69,9 @@ pub enum Kind {
     Answers,
     /// What a session of any role ended needing a person for (#311).
     NeedsPerson,
+    /// The answers of a fixer's round that its check let through (#406, the review of #438): its reasons and the files of
+    /// a fixup beyond its finding, `[fixer] <plan> round <n>`.
+    Fixer,
     /// A commit over the cap, which is not read.
     Unread,
 }
@@ -85,6 +88,8 @@ fn kind_of(first: &str) -> Option<Kind> {
         Some(Kind::Answers)
     } else if first.starts_with("[needs_person] ") {
         Some(Kind::NeedsPerson)
+    } else if first.starts_with("[fixer] ") {
+        Some(Kind::Fixer)
     } else {
         None
     }
@@ -99,7 +104,7 @@ pub const MESSAGE_LIMIT: usize = 48 * 1024;
 /// taken for one of the header.
 fn held_lines(message: &str, kind: Kind) -> String {
     match kind {
-        Kind::Questions | Kind::Answers | Kind::NeedsPerson => {
+        Kind::Questions | Kind::Answers | Kind::NeedsPerson | Kind::Fixer => {
             let mut kept: Vec<&str> = Vec::new();
             for (at, line) in message.split('\n').enumerate() {
                 if at > 0 && line.trim_end_matches('\r').is_empty() {
@@ -244,7 +249,7 @@ impl Ledger {
             .iter()
             .filter(|entry| entry.counts.is_ok() && entry.kind != Kind::NeedsPerson)
             .map(|entry| {
-                if matches!(entry.kind, Kind::Questions | Kind::Answers) {
+                if matches!(entry.kind, Kind::Questions | Kind::Answers | Kind::Fixer) {
                     copy_of(&entry.message)
                 } else {
                     entry.message.clone()
@@ -576,6 +581,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             Some(Kind::Stamp | Kind::Marker) => ("a stamp or a marker", Some("start")),
             Some(Kind::Questions) => ("a questions commit", Some("start")),
             Some(Kind::NeedsPerson) => ("a needs_person commit", Some("start")),
+            Some(Kind::Fixer) => ("a fixer's answers commit", Some("start")),
             Some(Kind::Answers) => ("an answer commit", Some("answer")),
             _ if is_plan_commit(&first) => ("a commit of wb plan", Some("accept")),
             _ => (
@@ -597,6 +603,16 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             // the role one of the roles that start a session; another first line is not as `wb` writes it (#311).
             if kind == Some(Kind::NeedsPerson) && !is_needs_person_line(&first, name) {
                 note(&commit, format!("is a needs_person commit, and its first line is not `[needs_person] {0}` or `[needs_person] {0}.<role>`", crate::issue::shown(name)));
+            }
+            // A fixer's answers are written with the first line `[fixer] <plan> round <n>` (#406).
+            if kind == Some(Kind::Fixer) && !is_fixer_line(&first, name) {
+                note(
+                    &commit,
+                    format!(
+                        "is a fixer's answers commit, and its first line is not `[fixer] {} round <n>`",
+                        crate::issue::shown(name)
+                    ),
+                );
             }
             // The tree of a stamp is its parent's with `view` and `issue.yml` alone put in or taken out, and the tree of a
             // marker is its parent's, as `make` writes them (the review of #328): a stamp cannot change the plan. So is the
@@ -706,6 +722,16 @@ pub(crate) fn needs_person_role<'a>(first: &'a str, issue: &str) -> Option<Optio
         .map(Some)
 }
 
+/// Whether `first` is the first line that `wb start` writes for a fixer's answers on the ref of `plan`:
+/// `[fixer] <plan> round <n>` (#406).
+fn is_fixer_line(first: &str, plan: &str) -> bool {
+    first
+        .strip_prefix("[fixer] ")
+        .and_then(|rest| rest.strip_prefix(plan))
+        .and_then(|rest| rest.strip_prefix(" round "))
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && !n.starts_with('0'))
+}
+
 /// Whether `first` is a first line that `wb start` writes for a needs_person on the ref of `issue` (`needs_person_role`).
 fn is_needs_person_line(first: &str, issue: &str) -> bool {
     needs_person_role(first, issue).is_some()
@@ -737,6 +763,7 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
         Kind::Questions => Some("a questions commit's"),
         Kind::Answers => Some("an answer commit's"),
         Kind::NeedsPerson => Some("a needs_person commit's"),
+        Kind::Fixer => Some("a fixer's answers commit's"),
         Kind::Stamp | Kind::Unread => None,
     };
     if let Some(whose) = same {
@@ -1036,6 +1063,8 @@ pub enum Held<'a> {
     Answers,
     /// What a session ended needing a person for (#311): the tree of the commit before, as it is.
     NeedsPerson,
+    /// The answers of a fixer's round (#406): the tree of the commit before, as it is.
+    Fixer,
 }
 
 impl Held<'_> {
@@ -1046,6 +1075,7 @@ impl Held<'_> {
             Held::Questions => "questions commit",
             Held::Answers => "answer commit",
             Held::NeedsPerson => "needs_person commit",
+            Held::Fixer => "fixer's answers commit",
         }
     }
 }
@@ -1087,12 +1117,14 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
     let full = full(job);
     let old = tip(root, &full)?;
     let tree = match (held, &old) {
-        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson, Some(commit)) => git_line(
+        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson | Held::Fixer, Some(commit)) => git_line(
             root,
             &["rev-parse", "--verify", "-q", &format!("{}^{{tree}}", commit)],
             None,
         )?,
-        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson, None) => crate::plan::mktree(root, &[])?,
+        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson | Held::Fixer, None) => {
+            crate::plan::mktree(root, &[])?
+        }
         (Held::Stamp { view, issue }, _) => {
             let mut top = match &old {
                 Some(commit) => {
@@ -1354,6 +1386,11 @@ pub fn write(
         Held::NeedsPerson => (
             "needs_person commit",
             "The needs_person is not written on the ref",
+            "another start or answer went first",
+        ),
+        Held::Fixer => (
+            "fixer's answers commit",
+            "The fixer's answers are not written on the ref, and not posted",
             "another start or answer went first",
         ),
     };

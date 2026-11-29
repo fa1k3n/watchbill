@@ -239,13 +239,16 @@ const USAGE: &str = "usage:
             1 before anything is posted. A checkout on another branch, but
             the default branch before the branch of the stamp is there, stops
             the start with 1 before anything is posted, and --ignore-branch
-            goes on. After the fixer, every commit that came back is a fixup
-            of a finding of its round, fixup: <plan>.review.f<n>, every
-            finding has a fixup or a reason, <plan>.review.f<n>: reason:
-            <words>, in its answers, and no fixup changes a test its finding
-            does not name; else the round is refused with 1, nothing is
-            pushed and its answers are not posted. A file of a fixup that its
-            finding does not name is named in its answers. After the tester,
+            goes on. After the fixer, before any of its commits comes back,
+            and at a take-back of its view: every commit is a fixup of a
+            finding of its round, fixup: <plan>.review.f<n>, every finding
+            has a fixup that changes a file or a reason, <plan>.review.f<n>:
+            reason: <words>, in its answers, and no fixup changes a test its
+            finding does not name; else the round is refused with 1, nothing
+            comes back, the view is kept, nothing is pushed and its answers
+            are not posted. A file of a fixup that its finding does not name
+            is named in its answers, which for a plan are a signed commit on
+            refs/watchbill/<plan>, and the comment its copy. After the tester,
             the coder or the fixer of a plan whose commits all came back, and
             whose session ended with 0, it pushes the branch to origin with
             git, never with force, and after a coder with no change open it

@@ -9228,9 +9228,14 @@ fn test_WB_PUSH_26_the_fix_s_answers_are_posted_on_the_change_after_its_branch_i
     ok(&bench.start(&["start", "fixer", "54"]));
 
     assert_ne!(refs_of(&origin), "");
+    // Since the review of #438 the answers are a signed commit on the plan's ref, and the comment is its copy.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/54"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
-        "[fixer] 54 round 1\n54.review.f1: fixed by its fixup\n"
+        format!(
+            "[fixer] 54 round 1\n54.review.f1: fixed by its fixup\ncommit: {}\n",
+            tip
+        )
     );
 
     // With --no-push the branch is not pushed, and the answers are said, not posted.
@@ -9648,9 +9653,14 @@ fn test_WB_PUSH_26_a_fix_that_commits_nothing_posts_its_answers() {
     ok(&bench.start(&["start", "fixer", "54"]));
 
     assert_eq!(refs_of(&origin), "");
+    // Since the review of #438 the answers are a signed commit on the plan's ref, and the comment is its copy.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/54"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
-        "[fixer] 54 round 1\n1. not fixed: the finding names a bound the issue sets.\n"
+        format!(
+            "[fixer] 54 round 1\n1. not fixed: the finding names a bound the issue sets.\ncommit: {}\n",
+            tip
+        )
     );
 }
 
@@ -10073,10 +10083,16 @@ fn test_WB_VIEW_37_a_fix_of_a_change_with_no_issue_has_no_stamp_commit_so_its_co
     }
     let bench = bench();
     fs::write(bench.at("comments-change-174"), "[stamp] reviewer round 1\n").unwrap();
+    // Since #406 the fixer's commit is a fixup of a finding of the round, which the reviewer's comment on the change holds.
+    fs::write(
+        bench.at("cbodies-174"),
+        bodies_of(&["[reviewer] 174 round 1 f1\n1. must src/brake.c:1 returns 1."]),
+    )
+    .unwrap();
     git(&bench.repo.path, &["checkout", "-q", "plan-99"]);
     let head = bench.head();
     bench.session(
-        "echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'Fix finding 1 of round 1'\n",
+        "echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 174.review.f1'\n",
     );
 
     let run = bench.start(&["start", "fixer", "--change", "174", "--branch", "plan-99"]);
@@ -11030,8 +11046,8 @@ fn test_WB_ROLE_133_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_pla
         "{}",
         message
     );
-    let signed = git_text(&bench.repo.path, &["log", "-1", "--format=%G?", &tip]).unwrap();
-    assert_ne!(signed.trim(), "N", "{}", message);
+    let raw = git_text(&bench.repo.path, &["cat-file", "commit", &tip]).unwrap();
+    assert!(raw.contains("\ngpgsig "), "{}", raw);
     // The plan's ref is still as wb writes it, and its status reads the round.
     let status = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
     assert!(!status.contains("not as wb writes it"), "{}", status);

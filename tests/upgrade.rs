@@ -776,8 +776,8 @@ fn test_WB_ROLE_128_wb_upgrade_says_what_it_renames_first_and_dry_run_writes_not
     let is_step = |line: &&str| {
         line.starts_with("  remove  ") || line.starts_with("  add     ") || line.starts_with("  change  ")
     };
-    let first_step = lines.iter().position(|line| is_step(line)).unwrap();
-    let last_step = lines.iter().rposition(|line| is_step(line)).unwrap();
+    let first_step = lines.iter().position(&is_step).unwrap();
+    let last_step = lines.iter().rposition(&is_step).unwrap();
     let first_set = lines.iter().position(|line| line.starts_with("  set     ")).unwrap();
     for at in [at[0], at[1], at[2], at[5]] {
         assert!(at < first_step, "{}", out);

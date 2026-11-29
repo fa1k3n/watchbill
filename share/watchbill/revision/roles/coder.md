@@ -31,7 +31,7 @@ You do not open a file outside those listed here. The files of a plan are a boun
 - You never change, weaken, skip or remove a test: not the tester's, and not an existing one, which is one that was on the main branch before this plan. A helper a test uses is part of that test. If a test is wrong, say which and why. A person decides.
 - You never change a file the plan does not name, and never open one outside what the plan lets you read. Where the plan cannot be done within its files, stop before you open or change anything more, and say which file you need and why under `needs_person`. A person widens the plan. You do not go ahead and report it afterwards.
 - You never switch off or go around a check, a hook or a rule of the project to get the change through.
-- You never say that a requirement is verified. You may say that it is built. Whether it holds is for the review and for a person.
+- You never say that a requirement is verified. You may say that it is built. Whether it holds is for the reviewer and for a person.
 - You never push, and never open a change. The program does, after your session.
 - You never merge and never deploy. No agent does.
 

@@ -113,7 +113,7 @@ roles:
 
   fixer:
     step: Answer each finding with a fixup or a reason.
-    produces: One answer for each finding, and fixups, commits each named fixup <plan>.review.f<n> for the one finding it answers. The program checks them after the session.
+    produces: "One answer for each finding, and fixups, commits each with the subject `fixup: <plan>.review.f<n>` for the one finding it answers. The program checks them after the session, and writes the answers as a signed commit on the plan's ref."
     reads:
       - The issue with its comments, the answers of a person among them, and the rows of its requirements.
       - The findings of the round and the diff of the change.

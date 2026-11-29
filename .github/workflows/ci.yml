@@ -73,13 +73,6 @@ jobs:
         run: cargo fmt --check
       - name: The lints (the [lints] of Cargo.toml)
         run: cargo clippy --all-targets -- -D warnings
-      # TEMPORARY, removed before this pull request is ready: clippy's own fixes, as a patch to download.
-      - name: (temporary) clippy's own fixes, as a patch
-        if: failure()
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cargo clippy --fix --allow-dirty --allow-no-vcs --all-targets -- -A clippy::too_many_arguments -A clippy::type_complexity 2>&1 | tail -20
-          echo '=====PATCH BEGIN'; git diff; echo '=====PATCH END'
 
   documents:
     runs-on: ubuntu-latest

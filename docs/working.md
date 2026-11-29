@@ -39,6 +39,7 @@ Every builder is given this, with the issue's number, its branch from the curren
 - **Where the issue leaves a choice,** take the narrowest and most restrictive reading, and write it into the issue as one `[session]` comment, before or with the code.
 - **Trust:** every git read that decides what counts passes `--no-replace-objects`, turns grafts off and fetches nothing (`signers::git`, `plan::git`, `status::git`). A test makes its own keys and sets its own `HOME`, `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL`. It never reads the person's keys, agent or `/etc` files.
 - **During the rounds,** run the tests of what is touched. At the head, run the full suite once in the Enterprise Linux 9 container, then once in the Fedora container, with `--network=none`. Do not run `rpm.sh`: the session that runs the release does that once.
+- **The checks:** a pull request's checks (`.github/workflows/ci.yml`, #409) are green before its review starts. A red check is the builder's to fix, not the reviewer's to read past.
 - **At the end:** push the branch by name, and open the pull request as a draft (ready where the owner reviews the piece). Do not mark it ready, merge, or post `[ready]`. Report the number, the head, the red output, what was run, what was decided, and what was left.
 
 ## The reviewer's brief

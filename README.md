@@ -7,6 +7,8 @@
 
 # Watchbill
 
+[![CI](https://github.com/Fa1k3n/watchbill/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Fa1k3n/watchbill/actions/workflows/ci.yml)
+
 A harness for AI agents in embedded software development, deployed at a fixed revision onto a project that already exists.
 
 **Status: 0.12.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb revert`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal. For an issue with an accepted file the session runs in a view: only the files its work needs, and none of the history. A person starts each role. Nothing hands work from one role to the next yet. `wb run` is not built yet (#183). A command that is not built is marked with the issue that builds it, and the issue's milestone says when.**

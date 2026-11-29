@@ -928,11 +928,7 @@ fn test_WB_TASK_36_check_passes_the_four_roles_and_refuses_a_role_it_does_not_kn
     bench.put(SIGNERS, &lines);
     let run = bench.wb(&["check"]);
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
-    assert!(
-        out_of(&run).contains("The repository is at the revision it is pinned to"),
-        "{}",
-        out_of(&run)
-    );
+    assert_eq!(out_of(&run), "", "{}", err_of(&run));
     lines.push_str(&bench.line("bob@example.org", "accept,deploy", "bob"));
     bench.put(SIGNERS, &lines);
     let run = bench.wb(&["check"]);

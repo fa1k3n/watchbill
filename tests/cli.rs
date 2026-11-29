@@ -13,7 +13,7 @@ use std::process::{Command, Output};
 const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]
-  wb check [-q | --quiet]
+  wb check [-v | --verbose] [-q | --quiet]
   wb doctor [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb plan add [<name>] (-F <file> | -m <text>... | --from <adapter> <number>)
@@ -73,8 +73,10 @@ const USAGE: &str = "usage:
             manifest against the revision line of watchbill.yml, and that
             revision against the installed wb, and the project text for a
             placeholder the revision does not know. Ends with 0 when all of it
-            holds, 1 when something differs. Writes nothing. -q (--quiet)
-            leaves out the line that says all holds, and no difference
+            holds, and says nothing then; -v (--verbose) says one line. Ends
+            with 1 when something differs, and says each difference. Writes
+            nothing. -q (--quiet) leaves out the line -v says, and no
+            difference
   doctor    say what on this machine Watchbill needs, one line to a check, each
             ok, warning or fault: bubblewrap and user namespaces, git, the
             tools the patterns of watchbill.yml call, the organisation's file

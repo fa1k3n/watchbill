@@ -566,7 +566,7 @@ fn test_WB_UPGRADE_10_the_check_of_wb_check_runs_after_the_writes_and_is_said() 
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let out = text(&run.stdout);
-    let sentence = "The repository is at the revision it is pinned to, and the installed wb is that revision.";
+    let sentence = "ok: the repository is at its pinned revision, and wb is that revision";
     let at = out.find(sentence).unwrap_or_else(|| panic!("{}", out));
     assert!(out.find("\nWritten.").unwrap() < at, "{}", out);
     assert_eq!(code(&wb(&folder.path, &["check"], "")), Some(0));

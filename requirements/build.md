@@ -145,6 +145,15 @@ What `wb start <role> <issue>` checks, posts and starts. One path for a person a
 | WB-BUILD-168 | Where the job's ref is not as `wb` writes it, `wb start`, `wb prompt` and `wb revert` of the issue, `wb plan add` and `wb plan remove` that would write on it, and `wb plan accept` of its name, shall refuse with 1 before anything is written, naming the commit; the acceptance of the issue's file shall count as void, so `wb status` does not say it is `accepted` and `wb plan show` says not accepted. Issue: #327, the review of #328. | T | Implemented |
 | WB-BUILD-169 | `wb plan add` and `wb plan remove` shall sign each commit they write on the job's ref with the key git signs with, and check it, as a stamp is; they shall refuse with 1 before anything is written where git has no signing key set or does not sign with SSH, where the key is not in `.watchbill/signers` of the default branch with `accept`, naming the key, or where the default branch holds no list, naming it and the role `accept`. Issue: #327. | T | Implemented |
 | WB-BUILD-170 | `wb plan show <name>` shall say, on one line, where the plan's ref is not as `wb` writes it, naming the commit; the README shall say what the ref as `wb` writes it is, how a person repairs it, and that a forced push to another chain all as `wb` writes it is not seen; `wb` shall not repair it. Issue: #327, the review of #328. | T | Implemented |
+| WB-BUILD-174 | `wb start planner <plan>` shall give the planner every job of the plan, and its stamp's push shall take the plan's ref to `origin`. Issue: #365. | T | Draft |
+| WB-BUILD-175 | A plan shall post nothing to the tracker: no `[accepted]` notice and no copy of a stamp, whatever `issue_comment` holds. Issue: #365. | T | Draft |
+| WB-BUILD-176 | The build's change shall name `Closes #<n>` for each job of the plan taken in by `--from`, and none for a job of `-F` or `-m`. Issue: #365. | T | Draft |
+| WB-BUILD-177 | `wb start -n` on a plan that is blocked shall print every reason, and end with 1. Issue: #367. | T | Draft |
+| WB-BUILD-178 | `wb start -n` shall print, for a guard that blocks, the flag that passes it. Issue: #367. | T | Draft |
+| WB-BUILD-179 | `wb start -n` with every check holding shall print `would start`, end with 0, and start no session. Issue: #367. | T | Draft |
+| WB-BUILD-180 | `wb start -n` shall write nothing: refs, branches, files and the state folder are as before. Issue: #367. | T | Draft |
+| WB-BUILD-181 | `wb start -n --take-back` shall end with 2. Issue: #367. | T | Draft |
+| WB-BUILD-182 | `wb status` shall print, under a plan that is blocked, a hint naming `wb start -n`. Issue: #367. | T | Draft |
 | WB-BUILD-183 | While `wb start planner` waits for a session, a file written in the view and not committed shall count as a change, and the quiet shall be counted again from it. Issue: #372. | T | Draft |
 | WB-BUILD-184 | For a session of a role whose view has no list of paths, the watchdog shall look at the whole view but its `.git`, by metadata alone, under the bounds of WB-BUILD-157. Issue: #372. | T | Draft |
 | WB-BUILD-185 | A view with a list of paths shall be looked at as before #372. Issue: #372. | T | Draft |
@@ -157,3 +166,9 @@ What `wb start <role> <issue>` checks, posts and starts. One path for a person a
 | WB-BUILD-192 | `wb start <job> -n --format json` shall print one such object to each role of the rule table, in its order. Issue: #381. | T | Draft |
 | WB-BUILD-193 | `wb start --format` shall take `json` alone and only with `-n`, and end with 2 otherwise. Issue: #381. | T | Draft |
 | WB-BUILD-194 | `wb start -n --format json` shall post, sign, write and start nothing. Issue: #381. | T | Draft |
+| WB-BUILD-195 | `wb start <role>` in a view on a runner with no `reach` shall end with 1, post nothing and make no view, naming the runner and the file. Issue: #398. | T | Draft |
+| WB-BUILD-196 | `wb start` on a runner with `reach: []` shall start the session and say `reaches no network`. Issue: #398. | T | Draft |
+| WB-BUILD-197 | A session that ends with 0 and commits nothing shall be said as `committed nothing`. Issue: #398. | T | Draft |
+| WB-BUILD-198 | A local change that is only untracked worktrees shall be said as one line for the folder with the count and the hint of `.git/info/exclude`, and no `Commit`. Issue: #397. | T | Draft |
+| WB-BUILD-199 | A local change with a modified file beside untracked ones shall list `modified:` and `untracked:` apart. Issue: #397. | T | Draft |
+| WB-BUILD-200 | The tester shall start from the plan's file on the ref, with no `.watchbill/issues/` in `HEAD`. Issue: #404. | T | Draft |

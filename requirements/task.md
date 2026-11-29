@@ -67,3 +67,25 @@ What `wb` reads of an issue's file and how a person accepts it. What the file is
 | WB-TASK-61 | `wb init` shall write no `.watchbill/signers`, and its last lines shall say that the list is needed before the first acceptance and how to write one line of it, with `-q` too. Issue: #323. | T | Implemented |
 | WB-TASK-62 | Where no default branch is found, `wb` shall do as where the default branch holds no `.watchbill/signers`: refuse what would be signed, and count nothing that needs a signature. Issue: #323. | T | Implemented |
 | WB-TASK-63 | The README and `docs/revision.md`, point 15, shall say that nothing that needs a signature counts without `.watchbill/signers`, and that a missing list is refused, never skipped. Issue: #323. | I | Implemented |
+| WB-TASK-64 | With `watchbill.signingkey` set, `wb plan accept`, `wb start` and `wb add` shall sign with that SSH key, whatever `gpg.format` and `user.signingkey` say. Issue: #340. | T | Draft |
+| WB-TASK-65 | Signing with `watchbill.signingkey` shall leave the person's git config as it was. Issue: #340. | T | Draft |
+| WB-TASK-66 | Without `watchbill.signingkey`, `wb` shall sign as before #340. Issue: #340. | T | Draft |
+| WB-TASK-67 | A `watchbill.signingkey` that is not an SSH public key shall be refused, naming it. Issue: #340. | T | Draft |
+| WB-TASK-68 | `wb doctor` shall name the key `wb` signs with. Issue: #340. | T | Draft |
+| WB-TASK-70 | `wb` shall read a job's plan from `.watchbill/jobs/<job>.yml`, and `wb plan accept` shall accept it there. Issue: #362. | T | Draft |
+| WB-TASK-71 | A plan under `.watchbill/issues/` shall be refused by name with 1, giving the `git mv` that moves it. Issue: #362. | T | Draft |
+| WB-TASK-72 | A stamp shall name its job as `job:`. Issue: #362. | T | Draft |
+| WB-TASK-73 | A stamp written with `issue:` shall still be read, as its job. Issue: #362. | T | Draft |
+| WB-TASK-74 | A plan whose jobs changed after its last planner round shall be `stale`, and `wb accept` shall end with 1 and name `wb start planner`. Issue: #365. | T | Draft |
+| WB-TASK-75 | After a new planner round of a stale plan, `wb accept` shall accept it. Issue: #365. | T | Draft |
+| WB-TASK-76 | `wb accept <plan>` shall accept the plan's file while it is `written`, and the work once the plan is accepted and the work is there, each with its signed tag. Issue: #365. | T | Draft |
+| WB-TASK-77 | `wb accept <plan>` with nothing waiting shall end with 1 and say the plan's state. Issue: #365. | T | Draft |
+| WB-TASK-78 | `wb plan accept` shall end with 2 and name `wb accept`. Issue: #365. | T | Draft |
+| WB-TASK-79 | Where `.watchbill/signers` is committed on a branch and not on `origin/main`, the refusal shall name the branch and say it counts once merged. Issue: #397. | T | Draft |
+| WB-TASK-80 | A planner round shall write one signed commit holding the plan's file on the plan's ref, after its stamp, and no commit on the plan's branch. Issue: #404. | T | Draft |
+| WB-TASK-81 | The push of the plan's ref shall carry the stamp and the file's commit, and nothing shall be said for a person to push. Issue: #404. | T | Draft |
+| WB-TASK-82 | A commit on the plan's ref that changes the file and something else, or is signed without the role `start`, shall make the ref not as `wb` writes it. Issue: #404. | T | Draft |
+| WB-TASK-83 | `wb plan edit` shall commit on the plan's ref, signed with the role `accept`. Issue: #404. | T | Draft |
+| WB-TASK-84 | `wb accept`, with the default branch checked out, shall sign a tag on the ref's commit and write no file. Issue: #404. | T | Draft |
+| WB-TASK-85 | A planner round after the acceptance's tag shall void it. Issue: #404. | T | Draft |
+| WB-TASK-86 | A plan whose file is on its branch alone shall have it read once by the next round and written on the ref, said in a line, with the branch unchanged. Issue: #404. | T | Draft |

@@ -79,12 +79,7 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cargo clippy --fix --allow-dirty --allow-no-vcs --all-targets -- -A clippy::too_many_arguments -A clippy::type_complexity 2>&1 | tail -20
-          git diff > clippy.patch; wc -l clippy.patch
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: clippy-patch
-          path: clippy.patch
+          echo '=====PATCH BEGIN'; git diff; echo '=====PATCH END'
 
   documents:
     runs-on: ubuntu-latest

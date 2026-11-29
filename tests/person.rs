@@ -59,7 +59,7 @@ fn needs(role: &str, reason: &str) -> String {
 #[test]
 fn test_WB_STATUS_121_status_says_it_waits_for_a_person_and_the_reason_from_the_job_s_ref() {
     let folder = set_up();
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1", &needs("build", REASON)]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
 
     let run = status(&folder, &["54"]);
 
@@ -67,7 +67,7 @@ fn test_WB_STATUS_121_status_says_it_waits_for_a_person_and_the_reason_from_the_
     let out = out_of(&run);
     assert!(out.contains(&format!("waits for: person ({})\n", REASON)), "{}", out);
     assert!(
-        out.contains("[needs_person] 54.build  (on refs/watchbill/54, signed by ada@example.org)"),
+        out.contains("[needs_person] 54.coder  (on refs/watchbill/54, signed by ada@example.org)"),
         "{}",
         out
     );
@@ -78,7 +78,7 @@ fn test_WB_STATUS_121_status_says_it_waits_for_a_person_and_the_reason_from_the_
 #[test]
 fn test_WB_STATUS_121_a_job_with_no_needs_person_commit_does_not_wait_for_a_person() {
     let folder = set_up();
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1"]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1"]);
 
     let out = out_of(&status(&folder, &["54"]));
 
@@ -87,14 +87,14 @@ fn test_WB_STATUS_121_a_job_with_no_needs_person_commit_does_not_wait_for_a_pers
 
 #[test]
 fn test_WB_STATUS_122_the_next_stamp_of_any_role_closes_it() {
-    for role in ["planner", "tester", "build", "review", "fix"] {
+    for role in ["planner", "tester", "coder", "reviewer", "fixer"] {
         let folder = set_up();
         stamps_on_ref(
             &folder.path,
             "54",
             &[
-                "[stamp] build round 1",
-                &needs("build", REASON),
+                "[stamp] coder round 1",
+                &needs("coder", REASON),
                 &format!("[stamp] {} round 2", role),
             ],
         );
@@ -113,13 +113,13 @@ fn test_WB_STATUS_122_the_next_stamp_of_any_role_closes_it() {
 #[test]
 fn test_WB_STATUS_122_a_questions_commit_and_an_answers_commit_do_not_close_it() {
     let folder = set_up();
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1", &needs("build", REASON)]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
     stamps_on_ref(
         &folder.path,
         "54",
         &[
-            "[questions] 54.build q1\n\nq1: Which one?\n",
-            "[answers] 54.build q1>build\n\nq1: 1\n",
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[answers] 54.coder q1>coder\n\nq1: 1\n",
         ],
     );
 
@@ -135,10 +135,10 @@ fn test_WB_STATUS_122_a_stamp_a_marker_took_back_does_not_close_it() {
         &folder.path,
         "54",
         &[
-            "[stamp] build round 1",
-            &needs("build", REASON),
-            "[stamp] review round 1",
-            "[revert] review round 1",
+            "[stamp] coder round 1",
+            &needs("coder", REASON),
+            "[stamp] reviewer round 1",
+            "[revert] reviewer round 1",
         ],
     );
 
@@ -154,10 +154,10 @@ fn test_WB_STATUS_122_a_needs_person_after_that_stamp_opens_a_new_one_and_the_ol
         &folder.path,
         "54",
         &[
-            "[stamp] build round 1",
-            &needs("build", REASON),
-            "[stamp] fix round 1",
-            &needs("fix", "The answer of the reviewer is not clear."),
+            "[stamp] coder round 1",
+            &needs("coder", REASON),
+            "[stamp] fixer round 1",
+            &needs("fixer", "The answer of the reviewer is not clear."),
         ],
     );
 
@@ -184,7 +184,7 @@ fn in_flow(folder: &Folder) {
 fn test_WB_STATUS_118_the_list_puts_the_job_under_the_heading_for_a_person_with_the_reason_on_its_line() {
     let folder = set_up();
     in_flow(&folder);
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1", &needs("build", REASON)]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
 
     let out = out_of(&status(&folder, &[]));
 
@@ -201,7 +201,7 @@ fn test_WB_STATUS_118_the_list_puts_the_job_under_the_heading_for_a_person_with_
 fn test_WB_STATUS_118_the_stage_word_takes_the_job_and_the_heading_of_before_is_used_wrongly() {
     let folder = set_up();
     in_flow(&folder);
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1", &needs("build", REASON)]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
 
     for word in ["built", "Built", "BUILT"] {
         let run = status(&folder, &["--stage", word]);
@@ -223,7 +223,7 @@ fn test_WB_STATUS_118_the_stage_word_takes_the_job_and_the_heading_of_before_is_
     // A job that waits for no one is under the other heading, and there is no heading for a person.
     let quiet = set_up();
     in_flow(&quiet);
-    stamps_on_ref(&quiet.path, "54", &["[stamp] build round 1"]);
+    stamps_on_ref(&quiet.path, "54", &["[stamp] coder round 1"]);
     let out = out_of(&status(&quiet, &[]));
     assert_eq!(out, "Plans in the flow:\n\t54  plan-54-work  built, 1 not pushed\n");
 }
@@ -237,8 +237,8 @@ fn test_WB_STATUS_118_the_reason_is_one_escaped_line_cut_at_200_characters() {
         &folder.path,
         "54",
         &[
-            "[stamp] build round 1",
-            &needs("build", &format!("Line one.\n\nLine   two \u{1b}[31m\n{}", long)),
+            "[stamp] coder round 1",
+            &needs("coder", &format!("Line one.\n\nLine   two \u{1b}[31m\n{}", long)),
         ],
     );
 
@@ -269,7 +269,7 @@ fn test_WB_STATUS_118_the_cut_is_made_after_the_escape_and_never_inside_one() {
     in_flow(&folder);
     // 190 letters, then escapes of six characters each: the cut at 197 falls inside the second escape.
     let reason = format!("{}{}", "a".repeat(190), "\u{1b}".repeat(300));
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1", &needs("build", &reason)]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", &reason)]);
 
     for args in [&[][..], &["54"][..]] {
         let out = out_of(&status(&folder, args));
@@ -296,7 +296,7 @@ fn test_WB_STATUS_118_an_empty_reason_says_needs_a_person_alone_with_no_trailing
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[stamp] build round 1", "[needs_person] 54.build\n\n \n"],
+        &["[stamp] coder round 1", "[needs_person] 54.coder\n\n \n"],
     );
 
     let out = out_of(&status(&folder, &[]));
@@ -312,8 +312,8 @@ fn test_WB_STATUS_118_an_empty_reason_says_needs_a_person_alone_with_no_trailing
 #[test]
 fn test_WB_STATUS_124_a_commit_that_is_not_signed_breaks_the_ref_and_no_one_waits() {
     let folder = set_up();
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1"]);
-    unsigned_stamps_on_ref(&folder.path, "54", &[&needs("build", REASON)]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1"]);
+    unsigned_stamps_on_ref(&folder.path, "54", &[&needs("coder", REASON)]);
 
     let out = out_of(&status(&folder, &["54"]));
 
@@ -326,7 +326,7 @@ fn test_WB_STATUS_124_a_commit_that_is_not_signed_breaks_the_ref_and_no_one_wait
 #[test]
 fn test_WB_STATUS_124_a_commit_signed_by_a_key_without_start_counts_for_nothing() {
     let folder = set_up_with("", "accept,answer");
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1", &needs("build", REASON)]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
 
     let out = out_of(&status(&folder, &["54"]));
 
@@ -337,7 +337,7 @@ fn test_WB_STATUS_124_a_commit_signed_by_a_key_without_start_counts_for_nothing(
     // The line of the needs_person commit itself says it, not only the stamp's.
     let line = out
         .lines()
-        .find(|line| line.contains("[needs_person] 54.build  (on refs/watchbill/54, not counted:"))
+        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/54, not counted:"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("without the role start"), "{}", line);
 }
@@ -345,14 +345,14 @@ fn test_WB_STATUS_124_a_commit_signed_by_a_key_without_start_counts_for_nothing(
 #[test]
 fn test_WB_STATUS_124_a_commit_that_names_another_issue_counts_for_nothing() {
     let folder = set_up();
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1"]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1"]);
     // The header names issue 55 alone, as a commit brought from the ref of another job does.
     let base = git_text(&folder.path, &["rev-parse", "HEAD"]).unwrap();
     stamps_on_ref_as_given(
         &folder.path,
         "54",
         &[&format!(
-            "[needs_person] 54.build\nissue: 55\njob: none\nbase: {}\n\n{}\n",
+            "[needs_person] 54.coder\nissue: 55\njob: none\nbase: {}\n\n{}\n",
             base.trim(),
             REASON
         )],
@@ -363,7 +363,7 @@ fn test_WB_STATUS_124_a_commit_that_names_another_issue_counts_for_nothing() {
     assert!(!out.contains("waits for: person"), "{}", out);
     let line = out
         .lines()
-        .find(|line| line.contains("[needs_person] 54.build  (on refs/watchbill/54, not counted:"))
+        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/54, not counted:"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("it names plan 55, not 54"), "{}", line);
 }
@@ -371,14 +371,14 @@ fn test_WB_STATUS_124_a_commit_that_names_another_issue_counts_for_nothing() {
 #[test]
 fn test_WB_STATUS_124_a_commit_whose_base_is_no_commit_here_counts_for_nothing() {
     let folder = set_up();
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1"]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1"]);
     // A base of another repository: a hash that is no commit of this one.
     let other = "0123456789abcdef0123456789abcdef01234567";
     stamps_on_ref_as_given(
         &folder.path,
         "54",
         &[&format!(
-            "[needs_person] 54.build\nissue: 54\njob: none\nbase: {}\n\n{}\n",
+            "[needs_person] 54.coder\nissue: 54\njob: none\nbase: {}\n\n{}\n",
             other, REASON
         )],
     );
@@ -388,7 +388,7 @@ fn test_WB_STATUS_124_a_commit_whose_base_is_no_commit_here_counts_for_nothing()
     assert!(!out.contains("waits for: person"), "{}", out);
     let line = out
         .lines()
-        .find(|line| line.contains("[needs_person] 54.build  (on refs/watchbill/54, not counted:"))
+        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/54, not counted:"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("a stamp of another repository"), "{}", line);
 }
@@ -396,11 +396,11 @@ fn test_WB_STATUS_124_a_commit_whose_base_is_no_commit_here_counts_for_nothing()
 #[test]
 fn test_WB_STATUS_124_a_needs_person_whose_first_line_is_not_written_by_wb_start_breaks_the_ref() {
     for first in [
-        "[needs_person] 55.build",
+        "[needs_person] 55.coder",
         "[needs_person] 54.bogus",
         "[needs_person] 54.planner",
         "[needs_person] 54.",
-        "[needs_person] 54.build.q1",
+        "[needs_person] 54.coder.q1",
         "[needs_person] 54 build",
         "[needs_person] ",
     ] {
@@ -408,7 +408,7 @@ fn test_WB_STATUS_124_a_needs_person_whose_first_line_is_not_written_by_wb_start
         stamps_on_ref(
             &folder.path,
             "54",
-            &["[stamp] build round 1", &format!("{}\n\n{}\n", first, REASON)],
+            &["[stamp] coder round 1", &format!("{}\n\n{}\n", first, REASON)],
         );
 
         let out = out_of(&status(&folder, &["54"]));
@@ -429,15 +429,15 @@ fn test_WB_STATUS_124_a_needs_person_of_the_issue_with_a_role_of_wb_or_none_coun
     for first in [
         "[needs_person] 54",
         "[needs_person] 54.tester",
-        "[needs_person] 54.build",
-        "[needs_person] 54.review",
-        "[needs_person] 54.fix",
+        "[needs_person] 54.coder",
+        "[needs_person] 54.reviewer",
+        "[needs_person] 54.fixer",
     ] {
         let folder = set_up();
         stamps_on_ref(
             &folder.path,
             "54",
-            &["[stamp] build round 1", &format!("{}\n\n{}\n", first, REASON)],
+            &["[stamp] coder round 1", &format!("{}\n\n{}\n", first, REASON)],
         );
 
         let out = out_of(&status(&folder, &["54"]));
@@ -454,11 +454,11 @@ fn test_WB_STATUS_124_a_needs_person_of_the_issue_with_a_role_of_wb_or_none_coun
 #[test]
 fn test_WB_STATUS_124_a_comment_of_the_tracker_is_never_read_for_a_job_with_a_ref_or_without() {
     let folder = set_up_with(TRACKER, "accept,start,answer");
-    put(&folder.path, ".tracker/54.comments", "[needs_person] 54.build\n");
+    put(&folder.path, ".tracker/54.comments", "[needs_person] 54.coder\n");
     put(
         &folder.path,
         ".tracker/54.bodies",
-        &format!("[needs_person] 54.build\n{}\n", REASON),
+        &format!("[needs_person] 54.coder\n{}\n", REASON),
     );
 
     // A job begun before: no commit on its ref.
@@ -466,7 +466,7 @@ fn test_WB_STATUS_124_a_comment_of_the_tracker_is_never_read_for_a_job_with_a_re
     assert!(!out.contains("waits for"), "{}", out);
 
     // A job whose ref holds a stamp.
-    stamps_on_ref(&folder.path, "54", &["[stamp] build round 1"]);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1"]);
     let out = out_of(&status(&folder, &["54"]));
     assert!(!out.contains("waits for"), "{}", out);
 }

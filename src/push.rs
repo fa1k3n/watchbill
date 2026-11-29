@@ -1,4 +1,4 @@
-//! The push after a session (#151): once the commits of a session of the tester, the build or the fix of an issue
+//! The push after a session (#151): once the commits of a session of the tester, the coder or the fixer of an issue
 //! are taken back whole, `wb` pushes the plan's branch to `origin` with git, as the person and outside the sandbox,
 //! and after a build with no change open it opens one as a draft by `draft_change`, with the description the session
 //! wrote. The session holds no login to the code host. Where `wb` does not push, it says why and the commands that
@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use crate::{bounded, issue, prompt, refusal, starter, view};
 
 /// The roles whose branch `wb` pushes after their session.
-pub const PUSHED: [&str; 3] = ["tester", "build", "fix"];
+pub const PUSHED: [&str; 3] = ["tester", "coder", "fixer"];
 
 /// The name of the description's file in the folder `wb` makes for a session (`view::DESCRIPTION` in the sandbox).
 const DESCRIPTION_FILE: &str = "description";
@@ -158,7 +158,7 @@ pub fn read_description(out: &Path) -> Result<Option<String>, String> {
 /// The description of a change whose session wrote none.
 fn no_description(issue: &str) -> String {
     format!(
-        "Issue {}.\n\nThe build's session wrote no description of this change.\n",
+        "Issue {}.\n\nThe coder's session wrote no description of this change.\n",
         issue
     )
 }
@@ -175,6 +175,8 @@ pub struct Ended<'a> {
     /// Whether the session ended with 0.
     pub ended_well: bool,
     pub no_push: bool,
+    /// Why the branch is held back after a round that was refused (#406), or none.
+    pub held: Option<String>,
     /// What `read_description` found, read before the folder was removed.
     pub description: Result<Option<String>, String>,
 }
@@ -195,7 +197,7 @@ pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
             let why = match ended.issue {
                 None => "there is no plan, so there is no plan's branch to push".to_string(),
                 Some(_) => format!(
-                    "wb pushes after the tester, the build and the fix, and this is the {}",
+                    "wb pushes after the tester, the coder and the fixer, and this is the {}",
                     issue::shown(ended.role)
                 ),
             };
@@ -236,7 +238,7 @@ pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
         };
     }
     let mut lines = format!("pushed: {}\n", commit);
-    if ended.role != "build" {
+    if ended.role != "coder" {
         return Pushed {
             code: 0,
             lines: Some(lines),
@@ -254,6 +256,9 @@ pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
 fn held_back(ended: &Ended) -> Option<String> {
     if ended.no_push {
         return Some("--no-push was given".to_string());
+    }
+    if let Some(why) = &ended.held {
+        return Some(why.clone());
     }
     if ended.back.refused_any() {
         return Some("a commit of the session was refused at the taking back".to_string());
@@ -273,8 +278,8 @@ fn held_back(ended: &Ended) -> Option<String> {
     for key in ["change_of_branch", "draft_change"] {
         match prompt::pattern_of(ended.root, key) {
             Ok(Some(_)) => {}
-            // The build is told the line; the tester and the fix open no change, and are told of no line that opens one.
-            Ok(None) if ended.role == "build" => {
+            // The coder is told the line; the tester and the fixer open no change, and are told of no line that opens one.
+            Ok(None) if ended.role == "coder" => {
                 return Some(format!("watchbill.yml has no `{}`, and wb pushes only where it has both `change_of_branch` and `draft_change`", key))
             }
             Ok(None) => return Some("wb pushes only where watchbill.yml has both lines of the change, and it lacks one (see The patterns in the README)".to_string()),
@@ -406,11 +411,11 @@ fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String)
     }
 }
 
-/// Says the command that pushes `branch` and, after a build, the command that opens the change as a draft: the
+/// Says the command that pushes `branch` and, after a coder, the command that opens the change as a draft: the
 /// pattern `draft_change` of `watchbill.yml`, filled. `wb` runs neither here (#145): a person does.
 pub fn say_commands(name: &str, role: &str, root: &str, branch: &str, err: &mut dyn Write) {
     let _ = writeln!(err, "{}: to push the branch, run:\n  git push origin {}", name, branch);
-    if role != "build" {
+    if role != "coder" {
         return;
     }
     match prompt::pattern_of(root, "draft_change") {

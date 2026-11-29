@@ -81,11 +81,15 @@ fn read(document: &Document, table: &Rules) -> Result<BTreeMap<String, (Option<i
     for role in document.table(&top)? {
         let place = [Part::from(KEY), Part::from(role.as_str())];
         let Some(row) = table.roles.get(&role) else {
-            return Err(document.fail(
-                &place,
-                &format!("`{}` is not one of the roles: {}", role, rules::ROLES.join(", ")),
-                true,
-            ));
+            // A role named as it was until 0.13.0 is said with its new name, which `wb upgrade` writes (#406).
+            let why = match rules::renamed(&role) {
+                Some(new) => format!(
+                    "`{}` is the role {} since 0.13.0, and is not read: wb upgrade renames it",
+                    role, new
+                ),
+                None => format!("`{}` is not one of the roles: {}", role, rules::ROLES.join(", ")),
+            };
+            return Err(document.fail(&place, &why, true));
         };
         document.only(&place, &rules::LIMIT_FIELDS)?;
         let mut limits = (None, None);

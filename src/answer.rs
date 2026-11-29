@@ -91,22 +91,37 @@ impl Question {
         !self.roles.is_empty() || self.comment_roled
     }
 
-    /// Its role, or `planner` for a name with no role.
+    /// Its role, or `planner` for a name with no role. A name of before 0.13.0 gives its role under the name it has
+    /// now (#406): `175.build.q1` is the coder's.
     pub fn role(&self) -> String {
-        self.prefix
-            .split_once('.')
-            .map_or("planner".to_string(), |(_, role)| role.to_string())
+        self.prefix.split_once('.').map_or("planner".to_string(), |(_, role)| {
+            crate::rules::now_named(role).to_string()
+        })
     }
 }
 
 /// The roles of the revision, and `person` for a person's own step (#226).
-const ROLES: [&str; 6] = ["planner", "tester", "build", "review", "fix", "person"];
+const ROLES: [&str; 6] = ["planner", "tester", "coder", "reviewer", "fixer", "person"];
+
+/// The role a record names, under the name it has now (#406): a role of the revision, `person`, or a role named as it
+/// was until 0.13.0. None for any other word.
+fn role_read(word: &str) -> Option<String> {
+    let role = crate::rules::now_named(word);
+    ROLES.contains(&role).then(|| role.to_string())
+}
 
 /// The role in brackets that starts the text of a choice: `(tester) Narrow it.`
 fn role_of_choice(text: &str) -> Option<String> {
     let role = text.strip_prefix('(')?.split_once(')')?.0;
     // Only a role of the revision, or `person`, is a role: any other word is a choice with no role.
-    ROLES.contains(&role).then(|| role.to_string())
+    role_read(role)
+}
+
+/// The role of a first line `[stamp] <role> round <n>`, under the name it has now (#406), or none.
+fn stamp_role(line: &str) -> Option<&str> {
+    line.strip_prefix("[stamp] ")
+        .and_then(|rest| rest.split_whitespace().next())
+        .map(crate::rules::now_named)
 }
 
 /// The number of a word `q<n>`, written with a comma or a full stop after it or without.
@@ -165,8 +180,8 @@ fn roles_after(issue: &str, line: &str) -> Vec<(String, Option<String>)> {
                 let (name, role) = word
                     .split_once('>')
                     .map_or((word, None), |(name, role)| (name, Some(role)));
-                let role = role.filter(|role| ROLES.contains(role));
-                number_of(name).map(|n| (format!("{}.q{}", prefix, n), role.map(str::to_string)))
+                let role = role.and_then(role_read);
+                number_of(name).map(|n| (format!("{}.q{}", prefix, n), role))
             })
             .collect(),
         _ => Vec::new(),
@@ -183,11 +198,9 @@ pub fn waits_for(issue: &str, lines: &[String]) -> Option<(String, String)> {
             .rev()
             .find_map(|(name, role)| role.map(|role| (at, role, name)))
     })?;
-    let stamped = lines[at + 1..].iter().any(|line| {
-        line.strip_prefix("[stamp] ")
-            .and_then(|rest| rest.split_whitespace().next())
-            == Some(role.as_str())
-    });
+    let stamped = lines[at + 1..]
+        .iter()
+        .any(|line| stamp_role(line) == Some(role.as_str()));
     (!stamped).then_some((role, name))
 }
 
@@ -199,12 +212,9 @@ pub fn waiting(issue: &str, lines: &[String]) -> Vec<(String, String)> {
     for (at, line) in lines.iter().enumerate() {
         for (name, role) in roles_after(issue, line) {
             let Some(role) = role else { continue };
-            let stamped = lines[at + 1..].iter().any(|later| {
-                later
-                    .strip_prefix("[stamp] ")
-                    .and_then(|rest| rest.split_whitespace().next())
-                    == Some(role.as_str())
-            });
+            let stamped = lines[at + 1..]
+                .iter()
+                .any(|later| stamp_role(later) == Some(role.as_str()));
             if !stamped {
                 found.push((role, name));
             }

@@ -962,9 +962,9 @@ fn test_WB_JOB_42_a_planner_stamp_taken_back_by_a_revert_voids_nothing_in_show_o
 
     // A build round, a planner round after the acceptance, then the build round taken back with all after it.
     bench.comments(&[
-        "[stamp] build round 1\nrole: build\ntime: 2000-01-01T00:00:00Z\n",
+        "[stamp] coder round 1\nrole: coder\ntime: 2000-01-01T00:00:00Z\n",
         &format!("[stamp] planner round 2\nrole: planner\ntime: {}\n", now()),
-        "[revert] build round 1\n",
+        "[revert] coder round 1\n",
     ]);
 
     assert!(

@@ -12,7 +12,7 @@ The two tables of the first revision and the one loader that reads YAML. What a 
 | WB-RULE-6 | The officer's row shall say that the officer holds no other role on an issue it has handed out and never merges. Issue: #5. | T | Implemented |
 | WB-RULE-7 | The rule table shall name the queues the officer may take an unassigned issue from, and the first table shall name none. Issue: #5. | T | Implemented |
 | WB-RULE-8 | The model table `revision/models.yml` shall give one model ID and one effort for each role that has a prompt, and for no other role. Replaced by WB-RULE-40. Issue: #5. | T | Deprecated |
-| WB-RULE-9 | The first model table shall give `claude-sonnet-5-5` at medium effort for tester, build and fix, and `claude-opus-5-5` at high effort for review. Issue: #5. | T | Implemented |
+| WB-RULE-9 | The first model table shall give `claude-sonnet-5-5` at medium effort for tester, coder and fixer, and `claude-opus-5-5` at high effort for reviewer. Issue: #5. | T | Implemented |
 | WB-RULE-10 | A rule table in which one role excludes another and the other does not exclude the first shall be refused. Issue: #5. | T | Implemented |
 | WB-RULE-11 | A role's row that lacks one of its fields shall be refused, and the message shall name the role and the field. Issue: #5. | T | Implemented |
 | WB-RULE-12 | A key that is not known shall be refused at any depth, and the message shall name where it stands. Issue: #5. | T | Implemented |
@@ -37,12 +37,12 @@ The two tables of the first revision and the one loader that reads YAML. What a 
 | WB-RULE-31 | The rule table shall give how many times a session is asked for a last message that has the fields its role names, and the first table shall give two. Issue: #45. | T | Implemented |
 | WB-RULE-32 | The first rule table shall send to a person a last message that still lacks its fields after the last ask. Issue: #45. | T | Implemented |
 | WB-RULE-33 | A number of asks for the last message that is not a whole number of at least 1 shall be refused, and the message shall name the field. Issue: #45. | T | Implemented |
-| WB-RULE-34 | The rule table shall name, in order, the roles that a requirement a person adds to a change under review goes to on the same change, and the first table shall name tester, then build. Issue: #49. | T | Implemented |
+| WB-RULE-34 | The rule table shall name, in order, the roles that a requirement a person adds to a change under review goes to on the same change, and the first table shall name tester, then coder. Issue: #49. | T | Implemented |
 | WB-RULE-35 | A role in the list for an added requirement that is not a role with a prompt, or that is written twice, and a list with no role, shall be refused, and the message shall name the field. Issue: #49. | T | Implemented |
 | WB-RULE-36 | The first rule table shall send to a person a requirement added to a change. Issue: #49. | T | Implemented |
 | WB-RULE-37 | The first rule table shall send to a person the check of a fix made after the last round. Issue: #49. | T | Implemented |
 | WB-RULE-38 | Where an issue or a project names another model or effort than the model table, the table shall win: an issue may ask for a stronger model or a higher effort, never less, and what ran is recorded by the stamp of #31. `docs/revision.md`, point 5, and the model table shall say so. Issue: #51. | I | Implemented |
-| WB-RULE-39 | The rule table `revision/rules.yml` shall have a row for each of the roles planner, tester, build, review, fix and officer, and for no other role. Issue: #75. | T | Implemented |
+| WB-RULE-39 | The rule table `revision/rules.yml` shall have a row for each of the roles planner, tester, coder, reviewer, fixer and officer, and for no other role. Issue: #75. | T | Implemented |
 | WB-RULE-40 | The model table `revision/models.yml` shall give one model ID and one effort under `models` for each role that has a prompt but the planner, and for no other role. Issue: #75. | T | Implemented |
 | WB-RULE-41 | A role named in a role's list of roles it may not also hold that is not one of the six, or is the role itself, shall be refused. Issue: #75. | T | Implemented |
 | WB-RULE-42 | The planner's row of the rule table shall say that the planner comes before the tester. Issue: #75. | T | Implemented |

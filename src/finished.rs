@@ -41,8 +41,14 @@ pub(crate) fn is_object(text: &str) -> bool {
 pub fn parse(text: &str) -> Option<Record> {
     let value = |key: &str| text.lines().find_map(|line| line.strip_prefix(key)).map(str::to_string);
     let commit = value("commit: ").filter(|commit| is_object(commit))?;
+    // A record of before 0.13.0 names the roles as they were then (#406): they are read under the names they have now.
     let not_run = value("not run: ")
-        .map(|roles| roles.split(", ").map(str::to_string).collect())
+        .map(|roles| {
+            roles
+                .split(", ")
+                .map(|role| crate::rules::now_named(role).to_string())
+                .collect()
+        })
         .unwrap_or_default();
     Some(Record {
         commit,
@@ -187,13 +193,13 @@ pub fn accept(
     if !seen
         .roles
         .iter()
-        .any(|role| ["tester", "build", "fix"].contains(&role.as_str()))
+        .any(|role| crate::kept::COMMIT_ROLES.contains(&role.as_str()))
     {
         return crate::refusal::limit(
             err,
             NAME,
             format_args!(
-                "no role has committed work on the branch {} (no tester, build or fix stamp counts for plan {}), so there is no work to accept. Nothing written.",
+                "no role has committed work on the branch {} (no tester, coder or fixer stamp counts for plan {}), so there is no work to accept. Nothing written.",
                 issue::shown(&branch),
                 issue::shown(issue)
             ),

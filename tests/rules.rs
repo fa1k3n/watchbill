@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 
 use watchbill::rules;
 
-const ROLES: [&str; 6] = ["planner", "tester", "build", "review", "fix", "officer"];
-const WITH_PROMPT: [&str; 5] = ["planner", "tester", "build", "review", "fix"];
+const ROLES: [&str; 6] = ["planner", "tester", "coder", "reviewer", "fixer", "officer"];
+const WITH_PROMPT: [&str; 5] = ["planner", "tester", "coder", "reviewer", "fixer"];
 // The roles with a row for a vendor's runner in the model table: all with a prompt but the planner (#75).
-const WITH_MODEL: [&str; 4] = ["tester", "build", "review", "fix"];
+const WITH_MODEL: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -189,7 +189,7 @@ fn good_rules() -> J {
         ),
         ("classed_code", map(vec![("verifier", s("person"))])),
         ("officer_queues", J::L(vec![])),
-        ("added_requirement_goes_to", texts(&["tester", "build"])),
+        ("added_requirement_goes_to", texts(&["tester", "coder"])),
         (
             "roles",
             J::M(ROLES.iter().map(|name| (name.to_string(), role_row(name))).collect()),
@@ -206,7 +206,7 @@ fn good_models() -> J {
         );
     }
     models.set(
-        "review",
+        "reviewer",
         map(vec![("model", s("claude-opus-5-5")), ("effort", s("high"))]),
     );
     map(vec![("models", models), ("local_models", J::M(vec![]))])
@@ -450,7 +450,7 @@ fn test_WB_RULE_40_the_model_table_has_a_row_for_the_roles_with_a_prompt_but_the
 #[test]
 fn test_WB_RULE_9_the_models_and_efforts_of_the_first_table() {
     let table = first_revision();
-    for name in ["tester", "build", "fix"] {
+    for name in ["tester", "coder", "fixer"] {
         assert_eq!(
             (table.models[name].model.as_str(), table.models[name].effort.as_str()),
             ("claude-sonnet-5-5", "medium")
@@ -458,8 +458,8 @@ fn test_WB_RULE_9_the_models_and_efforts_of_the_first_table() {
     }
     assert_eq!(
         (
-            table.models["review"].model.as_str(),
-            table.models["review"].effort.as_str()
+            table.models["reviewer"].model.as_str(),
+            table.models["reviewer"].effort.as_str()
         ),
         ("claude-opus-5-5", "high")
     );
@@ -476,15 +476,15 @@ fn test_WB_RULE_39_a_good_table_is_read() {
 #[test]
 fn test_WB_RULE_39_a_table_without_one_of_the_six_roles_is_refused_and_names_it() {
     let mut t = Tables::new();
-    t.rules.get("roles").del("fix");
+    t.rules.get("roles").del("fixer");
     if let J::M(roles) = t.rules.get("roles") {
         for (_, role) in roles.iter_mut() {
             role.get("may_not_also_hold")
                 .list()
-                .retain(|other| !matches!(other, J::S(name) if name == "fix"));
+                .retain(|other| !matches!(other, J::S(name) if name == "fixer"));
         }
     }
-    assert!(t.refused().contains("fix"));
+    assert!(t.refused().contains("fixer"));
 }
 
 #[test]
@@ -542,7 +542,7 @@ fn test_WB_RULE_6_a_role_that_may_merge_is_refused_and_names_the_role() {
 fn test_WB_RULE_6_an_officer_that_may_hold_another_role_is_refused() {
     let mut t = Tables::new();
     t.role("officer").set("may_not_also_hold", texts(&["tester"]));
-    for name in ["planner", "build", "review", "fix"] {
+    for name in ["planner", "coder", "reviewer", "fixer"] {
         t.role(name)
             .get("may_not_also_hold")
             .list()
@@ -550,7 +550,7 @@ fn test_WB_RULE_6_an_officer_that_may_hold_another_role_is_refused() {
     }
     t.role("tester").set(
         "may_not_also_hold",
-        texts(&["planner", "build", "review", "fix", "officer"]),
+        texts(&["planner", "coder", "reviewer", "fixer", "officer"]),
     );
     assert!(t.refused().contains("officer"));
 }
@@ -584,23 +584,23 @@ fn test_WB_RULE_40_a_model_row_for_a_role_without_a_prompt_is_refused() {
 #[test]
 fn test_WB_RULE_40_a_role_with_a_prompt_and_no_model_row_is_refused() {
     let mut t = Tables::new();
-    t.models.get("models").del("fix");
+    t.models.get("models").del("fixer");
     let message = t.refused();
-    assert!(message.contains("fix"), "{}", message);
+    assert!(message.contains("fixer"), "{}", message);
     assert!(message.contains("models.yml"), "{}", message);
 }
 
 #[test]
 fn test_WB_RULE_40_a_model_row_without_a_model_or_an_effort_is_refused_and_names_both() {
     let mut t = Tables::new();
-    t.models.get("models").get("build").del("model");
+    t.models.get("models").get("coder").del("model");
     let message = t.refused();
-    assert!(message.contains("build"), "{}", message);
+    assert!(message.contains("coder"), "{}", message);
     assert!(message.contains("model"), "{}", message);
     t.models = good_models();
-    t.models.get("models").get("review").del("effort");
+    t.models.get("models").get("reviewer").del("effort");
     let message = t.refused();
-    assert!(message.contains("review"), "{}", message);
+    assert!(message.contains("reviewer"), "{}", message);
     assert!(message.contains("effort"), "{}", message);
 }
 
@@ -625,17 +625,17 @@ fn test_WB_RULE_20_the_efforts_low_to_max_are_accepted() {
 #[test]
 fn test_WB_RULE_41_a_role_in_may_not_also_hold_that_is_not_one_of_the_six_is_refused() {
     let mut t = Tables::new();
-    t.role("build").get("may_not_also_hold").list().push(s("captain"));
+    t.role("coder").get("may_not_also_hold").list().push(s("captain"));
     let message = t.refused();
     assert!(message.contains("captain"), "{}", message);
-    assert!(message.contains("build"), "{}", message);
+    assert!(message.contains("coder"), "{}", message);
 }
 
 #[test]
 fn test_WB_RULE_41_a_role_that_may_not_also_hold_itself_is_refused() {
     let mut t = Tables::new();
-    t.role("build").get("may_not_also_hold").list().push(s("build"));
-    assert!(t.refused().contains("build"));
+    t.role("coder").get("may_not_also_hold").list().push(s("coder"));
+    assert!(t.refused().contains("coder"));
 }
 
 // TestRefusals
@@ -742,13 +742,13 @@ fn test_WB_RULE_28_a_role_named_twice_in_the_roles_it_may_not_also_hold_is_refus
 #[test]
 fn test_WB_RULE_10_one_role_that_excludes_another_that_does_not_exclude_it_is_refused() {
     let mut t = Tables::new();
-    t.role("fix")
+    t.role("fixer")
         .get("may_not_also_hold")
         .list()
-        .retain(|other| !matches!(other, J::S(role) if role == "build"));
+        .retain(|other| !matches!(other, J::S(role) if role == "coder"));
     let message = t.refused();
-    assert!(message.contains("build"), "{}", message);
-    assert!(message.contains("fix"), "{}", message);
+    assert!(message.contains("coder"), "{}", message);
+    assert!(message.contains("fixer"), "{}", message);
 }
 
 #[test]
@@ -767,9 +767,9 @@ fn test_WB_RULE_10_the_other_way_is_refused_too() {
 fn test_WB_RULE_11_a_role_without_one_of_its_fields_is_refused_with_the_role_and_the_field() {
     for field in ["step", "produces", "reads", "may", "may_not_also_hold", "prompt"] {
         let mut t = Tables::new();
-        t.role("review").del(field);
+        t.role("reviewer").del(field);
         let message = t.refused();
-        assert!(message.contains("review"), "{}: {}", field, message);
+        assert!(message.contains("reviewer"), "{}: {}", field, message);
         assert!(message.contains(field), "{}: {}", field, message);
     }
 }
@@ -777,12 +777,12 @@ fn test_WB_RULE_11_a_role_without_one_of_its_fields_is_refused_with_the_role_and
 #[test]
 fn test_WB_RULE_11_a_field_with_nothing_in_it_is_refused() {
     let mut t = Tables::new();
-    t.role("fix").set("step", s("  "));
+    t.role("fixer").set("step", s("  "));
     let message = t.refused();
-    assert!(message.contains("fix"), "{}", message);
+    assert!(message.contains("fixer"), "{}", message);
     assert!(message.contains("step"), "{}", message);
     t.rules = good_rules();
-    t.role("fix").set("reads", J::L(vec![]));
+    t.role("fixer").set("reads", J::L(vec![]));
     assert!(t.refused().contains("reads"));
 }
 
@@ -798,9 +798,9 @@ fn test_WB_RULE_12_an_unknown_key_at_the_top_is_refused_with_where_it_stands() {
 #[test]
 fn test_WB_RULE_12_an_unknown_key_in_a_role_is_refused_with_where_it_stands() {
     let mut t = Tables::new();
-    t.role("build").set("colour", s("blue"));
+    t.role("coder").set("colour", s("blue"));
     let message = t.refused();
-    assert!(message.contains("roles.build"), "{}", message);
+    assert!(message.contains("roles.coder"), "{}", message);
     assert!(message.contains("colour"), "{}", message);
     assert!(message.contains("line"), "{}", message);
 }
@@ -940,8 +940,8 @@ fn test_WB_RULE_21_a_table_that_is_not_there_is_refused_with_the_file_named() {
 fn test_WB_RULE_16_a_key_written_twice_in_a_role_is_refused_with_the_place() {
     let t = Tables::new();
     let text = t.rules.dumps().replace(
-        "\"step\": \"a step of build\",",
-        "\"step\": \"a step of build\",\n      \"step\": \"again\",",
+        "\"step\": \"a step of coder\",",
+        "\"step\": \"a step of coder\",\n      \"step\": \"again\",",
     );
     let message = t.refused_with(Some(&(text + "\n")), None);
     assert!(message.contains("step"), "{}", message);
@@ -989,7 +989,7 @@ fn test_WB_RULE_17_a_model_that_yaml_reads_as_a_number_is_refused_with_quotes_as
         .replace("\"model\": \"claude-opus-5-5\"", "\"model\": 1.10");
     let message = t.refused_with(None, Some(&(text + "\n")));
     assert!(message.contains("quotes"), "{}", message);
-    assert!(message.contains("models.review.model"), "{}", message);
+    assert!(message.contains("models.reviewer.model"), "{}", message);
 }
 
 #[test]
@@ -1002,7 +1002,7 @@ fn test_WB_RULE_17_an_effort_that_yaml_reads_as_a_boolean_is_refused_with_quotes
 #[test]
 fn test_WB_RULE_17_a_list_of_names_with_a_number_in_it_is_refused() {
     let mut t = Tables::new();
-    t.role("fix").set("reads", J::L(vec![s("a"), J::I(1)]));
+    t.role("fixer").set("reads", J::L(vec![s("a"), J::I(1)]));
     assert!(t.refused().contains("quotes"));
 }
 
@@ -1010,7 +1010,7 @@ fn test_WB_RULE_17_a_list_of_names_with_a_number_in_it_is_refused() {
 fn test_WB_RULE_18_a_tag_that_would_build_an_object_is_refused_in_a_table() {
     let t = Tables::new();
     let text = t.rules.dumps().replace(
-        "\"step\": \"a step of fix\"",
+        "\"step\": \"a step of fixer\"",
         "\"step\": !!python/object/apply:os.system [\"echo hi\"]",
     );
     let message = t.refused_with(Some(&(text + "\n")), None);
@@ -1078,17 +1078,17 @@ fn test_WB_RULE_39_the_tables_read_hold_what_the_files_say() {
     let table = t.load();
     assert_eq!(table.officer_queues, vec!["triage", "small"]);
     assert_eq!(table.always_to_a_person, t.rules.get("always_to_a_person").texts());
-    let build = &table.roles["build"];
-    assert_eq!(build.name, "build");
-    assert_eq!(build.step, "a step of build");
-    assert_eq!(build.produces, "what build produces");
+    let build = &table.roles["coder"];
+    assert_eq!(build.name, "coder");
+    assert_eq!(build.step, "a step of coder");
+    assert_eq!(build.produces, "what coder produces");
     assert_eq!(build.reads, vec!["a thing to read"]);
     assert_eq!(build.may, vec!["a thing to do"]);
     assert_eq!(
         build.may_not_also_hold,
-        vec!["planner", "tester", "review", "fix", "officer"]
+        vec!["planner", "tester", "reviewer", "fixer", "officer"]
     );
-    assert_eq!(build.prompt, "roles/build.md");
+    assert_eq!(build.prompt, "roles/coder.md");
 }
 
 #[test]
@@ -1096,10 +1096,10 @@ fn test_WB_RULE_6_a_mark_that_python_takes_as_no_letter_before_merge_is_refused(
     // Python's `\b` takes no combining mark as a word character: U+0345, U+0363, U+05B0, U+0903.
     let mut t = Tables::new();
     for mark in ['\u{345}', '\u{363}', '\u{36f}', '\u{5b0}', '\u{903}', '\u{20d0}'] {
-        t.role("build")
+        t.role("coder")
             .set("may", texts(&[&format!("Open the chan{}merge for review.", mark)]));
         let message = t.refused();
-        assert!(message.contains("build"), "U+{:04X}: {}", mark as u32, message);
+        assert!(message.contains("coder"), "U+{:04X}: {}", mark as u32, message);
         assert!(message.contains("merge"), "U+{:04X}: {}", mark as u32, message);
     }
 }
@@ -1108,7 +1108,7 @@ fn test_WB_RULE_6_a_mark_that_python_takes_as_no_letter_before_merge_is_refused(
 fn test_WB_RULE_6_a_letter_or_digit_python_takes_as_a_word_character_before_merge_is_accepted() {
     let mut t = Tables::new();
     for letter in ['é', 'ſ', 'ß', 'Ω', 'я', '中', '٣', '_', 'ǅ', 'ª', '²'] {
-        t.role("build")
+        t.role("coder")
             .set("may", texts(&[&format!("Read the {}merge list.", letter)]));
         t.load();
     }
@@ -1120,15 +1120,15 @@ fn test_WB_RULE_6_a_capital_whose_lower_case_python_does_not_know_before_merge_i
     // word character, so `\b` holds before `merg`; Rust lower-cases them to word characters.
     let mut t = Tables::new();
     for capital in ['\u{a7cb}', '\u{a7dc}'] {
-        t.role("build")
+        t.role("coder")
             .set("may", texts(&[&format!("Open the chan{}merge for review.", capital)]));
         let message = t.refused();
-        assert!(message.contains("build"), "U+{:04X}: {}", capital as u32, message);
+        assert!(message.contains("coder"), "U+{:04X}: {}", capital as u32, message);
         assert!(message.contains("merge"), "U+{:04X}: {}", capital as u32, message);
     }
     // A capital Python knows still counts as a letter before `merge`.
     for capital in ['É', 'Ω', 'Я'] {
-        t.role("build")
+        t.role("coder")
             .set("may", texts(&[&format!("Read the {}merge list.", capital)]));
         t.load();
     }
@@ -1188,7 +1188,7 @@ fn test_WB_RULE_33_a_whole_number_of_at_least_1_is_accepted() {
 
 #[test]
 fn test_WB_RULE_34_the_first_table_sends_an_added_requirement_to_the_tester_then_the_builder() {
-    assert_eq!(first_revision().added_requirement_goes_to, ["tester", "build"]);
+    assert_eq!(first_revision().added_requirement_goes_to, ["tester", "coder"]);
 }
 
 #[test]
@@ -1202,8 +1202,8 @@ fn test_WB_RULE_34_a_table_without_the_list_for_an_added_requirement_is_refused_
 fn test_WB_RULE_34_the_list_is_read_in_its_order() {
     let mut t = Tables::new();
     t.rules
-        .set("added_requirement_goes_to", texts(&["build", "tester", "review"]));
-    assert_eq!(t.load().added_requirement_goes_to, ["build", "tester", "review"]);
+        .set("added_requirement_goes_to", texts(&["coder", "tester", "reviewer"]));
+    assert_eq!(t.load().added_requirement_goes_to, ["coder", "tester", "reviewer"]);
 }
 
 #[test]
@@ -1212,7 +1212,7 @@ fn test_WB_RULE_35_a_role_without_a_prompt_twice_or_none_in_the_list_for_an_adde
     for bad in [
         texts(&["tester", "officer"]),
         texts(&["tester", "captain"]),
-        texts(&["tester", "build", "tester"]),
+        texts(&["tester", "coder", "tester"]),
         J::L(vec![]),
         s("tester"),
     ] {
@@ -1382,7 +1382,7 @@ fn test_WB_RULE_52_no_role_may_open_the_change() {
 #[test]
 fn test_WB_RULE_53_the_tester_the_build_the_review_and_the_fix_may_post_their_questions_on_the_issue_in_one_comment() {
     let revision = first_revision();
-    for name in ["tester", "build", "review", "fix"] {
+    for name in ["tester", "coder", "reviewer", "fixer"] {
         let row = &revision.roles[name];
         assert!(row.may.contains(&ASKS.to_string()), "{}: {:?}", name, row.may);
     }
@@ -1391,7 +1391,7 @@ fn test_WB_RULE_53_the_tester_the_build_the_review_and_the_fix_may_post_their_qu
 #[test]
 fn test_WB_RULE_53_the_tester_the_build_the_review_and_the_fix_read_the_issue_with_its_comments() {
     let revision = first_revision();
-    for name in ["tester", "build", "review", "fix"] {
+    for name in ["tester", "coder", "reviewer", "fixer"] {
         let row = &revision.roles[name];
         let found = row
             .reads

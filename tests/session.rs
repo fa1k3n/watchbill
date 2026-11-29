@@ -247,10 +247,10 @@ fn test_WB_STATUS_46_a_commit_is_listed_only_where_a_note_names_this_stamp() {
     stamps_on_ref(
         &folder.path,
         "12",
-        &["[stamp] build round 1\ntime: 2026-11-24T11:00:00Z\n"],
+        &["[stamp] coder round 1\ntime: 2026-11-24T11:00:00Z\n"],
     );
     let other = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
-    let theirs = commits_with_notes(&folder.path, "12-b", &other, "build", &["Write the code"]);
+    let theirs = commits_with_notes(&folder.path, "12-b", &other, "coder", &["Write the code"]);
     // A commit with no note at all.
     git(&folder.path, &["checkout", "-q", "plan-12-b-work"]);
     git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Nobody's"]);
@@ -628,7 +628,7 @@ fn test_WB_STATUS_50_a_ref_that_is_not_as_wb_writes_it_shows_no_session() {
     unsigned_stamps_on_ref(
         &folder.path,
         "12",
-        &["[stamp] build round 1\ntime: 2026-11-24T11:00:00Z\n"],
+        &["[stamp] coder round 1\ntime: 2026-11-24T11:00:00Z\n"],
     );
     let (out, err, status) = self::status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(1), "{}", err);

@@ -90,7 +90,7 @@ fn with_history() -> (Folder, Vec<String>) {
         stamp_text("tester", 1, "model-a", "2026-11-24T10:00:00Z"),
         "[questions] 12.tester q1\n\nq1: Which unit?\n".to_string(),
         "[answers] 12.tester q1>tester\n\nq1: millimetres\n".to_string(),
-        stamp_text("build", 1, "model-b", "2026-11-24T11:00:00Z"),
+        stamp_text("coder", 1, "model-b", "2026-11-24T11:00:00Z"),
     ];
     for message in &messages {
         stamps_on_ref(&folder.path, "12", &[message]);
@@ -187,7 +187,7 @@ fn test_WB_STATUS_97_a_stamp_says_its_role_round_model_effort_revision_and_time(
         "    Model: model-a, effort medium",
         "    Revision: 0123456789abcdef0123456789abcdef",
         "    Time: 2026-11-24T10:00:00Z",
-        "    Role: build round 1",
+        "    Role: coder round 1",
         "    Model: model-b, effort medium",
         "    Time: 2026-11-24T11:00:00Z",
     ] {
@@ -262,7 +262,7 @@ fn test_WB_STATUS_98_the_commits_that_a_note_names_are_said_to_be_notes_and_are_
         &["Write the first test", "Write the second test"],
     );
     // A note that names the stamp of the build does not name these for the tester.
-    let other = commits_with_notes(&folder.path, "12b", &commits[3], "build", &["Build it"]);
+    let other = commits_with_notes(&folder.path, "12b", &commits[3], "coder", &["Build it"]);
     let (out, err, status) = log(&folder.path, &["12"]);
     assert_eq!(status, Some(0), "{}", err);
     let lines: Vec<&str> = out.lines().collect();
@@ -323,15 +323,15 @@ fn test_WB_STATUS_98_the_commits_that_a_note_names_are_said_to_be_notes_and_are_
 #[test]
 fn test_WB_STATUS_98_a_marker_says_what_it_took_back_and_what_it_took_back_says_so() {
     let (folder, commits) = with_history();
-    stamps_on_ref(&folder.path, "12", &["[revert] build round 1\n"]);
+    stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
     let marker = tip(&folder.path, "12");
     let (out, err, status) = log(&folder.path, &["12"]);
     assert_eq!(status, Some(0), "{}", err);
     let lines: Vec<&str> = out.lines().collect();
     assert!(lines.contains(&format!("marker {}", marker).as_str()), "{}", out);
-    assert!(lines.contains(&"    Role: build round 1"), "{}", out);
+    assert!(lines.contains(&"    Role: coder round 1"), "{}", out);
     assert!(
-        lines.contains(&format!("      {}  [stamp] build round 1", commits[3]).as_str()),
+        lines.contains(&format!("      {}  [stamp] coder round 1", commits[3]).as_str()),
         "{}",
         out
     );
@@ -371,7 +371,7 @@ fn test_WB_STATUS_99_a_ref_that_is_not_as_wb_writes_it_prints_no_entry_and_says_
     unsigned_stamps_on_ref(
         &folder.path,
         "12",
-        &["[stamp] build round 2\ntime: 2026-11-24T12:00:00Z\n"],
+        &["[stamp] coder round 2\ntime: 2026-11-24T12:00:00Z\n"],
     );
     let (out, err, status) = log(&folder.path, &["12"]);
     assert_eq!(status, Some(1), "{}", err);
@@ -388,7 +388,7 @@ fn test_WB_STATUS_99_a_stamp_of_another_issue_is_no_entry_the_others_are_printed
         &folder.path,
         "12",
         &[&format!(
-            "[stamp] build round 2\nissue: 99\njob: none\nbase: {}\ntime: 2026-11-24T12:00:00Z\n",
+            "[stamp] coder round 2\nissue: 99\njob: none\nbase: {}\ntime: 2026-11-24T12:00:00Z\n",
             head
         )],
     );
@@ -429,7 +429,7 @@ fn test_WB_STATUS_99_an_issue_with_no_ref_has_no_history_and_ends_with_1() {
 #[test]
 fn test_WB_STATUS_100_oneline_gives_one_line_to_each_entry_and_no_other_word() {
     let (folder, commits) = with_history();
-    stamps_on_ref(&folder.path, "12", &["[revert] build round 1\n"]);
+    stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
     let marker = tip(&folder.path, "12");
     commits_with_notes(&folder.path, "12", &commits[0], "tester", &["Write the first test"]);
     let (out, err, status) = log(&folder.path, &["--oneline", "12"]);
@@ -440,12 +440,12 @@ fn test_WB_STATUS_100_oneline_gives_one_line_to_each_entry_and_no_other_word() {
     assert_eq!(lines[1], format!("{} questions 12.tester q1", &commits[1][..12]));
     assert_eq!(lines[2], format!("{} answers 12.tester q1>tester", &commits[2][..12]));
     assert!(
-        lines[3].starts_with(&format!("{} stamp build round 1,", &commits[3][..12]))
+        lines[3].starts_with(&format!("{} stamp coder round 1,", &commits[3][..12]))
             && lines[3].contains("taken back by a [revert] marker"),
         "{}",
         out
     );
-    assert_eq!(lines[4], format!("{} marker build round 1, took back 1", &marker[..12]));
+    assert_eq!(lines[4], format!("{} marker coder round 1, took back 1", &marker[..12]));
     assert!(lines[0].contains(", 1 commit taken back (from notes)"), "{}", out);
     // The options come in either order.
     let (again, _, _) = log(&folder.path, &["12", "--oneline"]);
@@ -477,7 +477,7 @@ fn with_needs_person() -> (Folder, Vec<String>) {
     stamps_on_ref(
         &folder.path,
         "12",
-        &["[needs_person] 12.build\n\nThe  part is\nnot there.\n"],
+        &["[needs_person] 12.coder\n\nThe  part is\nnot there.\n"],
     );
     commits.push(tip(&folder.path, "12"));
     (folder, commits)
@@ -498,14 +498,14 @@ fn test_WB_STATUS_97_a_needs_person_commit_that_counts_is_an_entry_with_its_role
         "{}",
         out
     );
-    assert_eq!(lines[at + 1], "    Role: build", "{}", out);
+    assert_eq!(lines[at + 1], "    Role: coder", "{}", out);
     assert_eq!(lines[at + 2], "    Reason: The part is not there.", "{}", out);
     assert!(lines[at + 3].starts_with("    Signed: by ada@example.org"), "{}", out);
     let (one, _, _) = log(&folder.path, &["--oneline", "12"]);
     assert_eq!(
         one.lines().last().unwrap(),
         format!(
-            "{} needs_person build, reason The part is not there.",
+            "{} needs_person coder, reason The part is not there.",
             &commits[4][..12]
         ),
         "{}",
@@ -516,25 +516,25 @@ fn test_WB_STATUS_97_a_needs_person_commit_that_counts_is_an_entry_with_its_role
 #[test]
 fn test_WB_STATUS_97_a_marker_lists_and_counts_only_entries_that_are_printed() {
     let (folder, commits) = with_needs_person();
-    stamps_on_ref(&folder.path, "12", &["[revert] build round 1\n"]);
+    stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
     let marker = tip(&folder.path, "12");
     let (out, _, _) = log(&folder.path, &["12"]);
     assert!(out.contains("    Took back 2:"), "{}", out);
     assert!(
-        out.contains(&format!("      {}  [needs_person] 12.build", commits[4])),
+        out.contains(&format!("      {}  [needs_person] 12.coder", commits[4])),
         "{}",
         out
     );
     let (one, _, _) = log(&folder.path, &["--oneline", "12"]);
     assert!(
         one.lines()
-            .any(|line| line == format!("{} marker build round 1, took back 2", &marker[..12])),
+            .any(|line| line == format!("{} marker coder round 1, took back 2", &marker[..12])),
         "{}",
         one
     );
     assert!(
         one.lines().any(
-            |line| line.starts_with(&format!("{} needs_person build", &commits[4][..12]))
+            |line| line.starts_with(&format!("{} needs_person coder", &commits[4][..12]))
                 && line.ends_with("taken back by a [revert] marker")
         ),
         "{}",
@@ -550,14 +550,14 @@ fn test_WB_STATUS_97_a_reason_is_cut_after_the_escape_and_never_inside_one() {
         &folder.path,
         "12",
         &[&format!(
-            "[stamp] build round 1\nmodel: {}\neffort: medium\ntime: 2026-11-24T10:00:00Z\n",
+            "[stamp] coder round 1\nmodel: {}\neffort: medium\ntime: 2026-11-24T10:00:00Z\n",
             model
         )],
     );
     stamps_on_ref(
         &folder.path,
         "12",
-        &[&format!("[needs_person] 12.build\n\n{}\u{1b}[31m\n", "b".repeat(198))],
+        &[&format!("[needs_person] 12.coder\n\n{}\u{1b}[31m\n", "b".repeat(198))],
     );
     let (out, err, status) = log(&folder.path, &["12"]);
     assert_eq!(status, Some(0), "{}", err);
@@ -602,7 +602,7 @@ fn test_WB_STATUS_98_a_commit_that_a_note_names_and_that_does_not_descend_from_t
     assert!(one.lines().next().unwrap().contains(", 1 not from Base"), "{}", one);
     // A session whose commits all descend from the base has none.
     let (other, _) = with_history();
-    commits_with_notes(&other.path, "12", &tip(&other.path, "12"), "build", &["Build it"]);
+    commits_with_notes(&other.path, "12", &tip(&other.path, "12"), "coder", &["Build it"]);
     let (out, _, _) = log(&other.path, &["12"]);
     assert!(!out.contains("Not from Base"), "{}", out);
 }
@@ -640,14 +640,14 @@ fn test_WB_STATUS_97_the_role_of_a_needs_person_commit_is_read_after_the_whole_n
     stamps_on_ref(
         &folder.path,
         "1.2",
-        &["[stamp] build round 1\ntime: 2026-11-24T10:00:00Z\n"],
+        &["[stamp] coder round 1\ntime: 2026-11-24T10:00:00Z\n"],
     );
     stamps_on_ref(&folder.path, "1.2", &["[needs_person] 1.2\n\nThe plan is unclear.\n"]);
     let planner = tip(&folder.path, "1.2");
     stamps_on_ref(
         &folder.path,
         "1.2",
-        &["[needs_person] 1.2.build\n\nThe part is not there.\n"],
+        &["[needs_person] 1.2.coder\n\nThe part is not there.\n"],
     );
     let build = tip(&folder.path, "1.2");
     let (out, err, status) = log(&folder.path, &["1.2"]);
@@ -662,7 +662,7 @@ fn test_WB_STATUS_97_the_role_of_a_needs_person_commit_is_read_after_the_whole_n
         .iter()
         .position(|line| *line == format!("needs_person {}", build))
         .unwrap();
-    assert_eq!(lines[at + 1], "    Role: build", "{}", out);
+    assert_eq!(lines[at + 1], "    Role: coder", "{}", out);
     let (one, _, _) = log(&folder.path, &["--oneline", "1.2"]);
     assert!(
         one.lines()
@@ -672,7 +672,7 @@ fn test_WB_STATUS_97_the_role_of_a_needs_person_commit_is_read_after_the_whole_n
     );
     assert!(
         one.lines()
-            .any(|line| line == format!("{} needs_person build, reason The part is not there.", &build[..12])),
+            .any(|line| line == format!("{} needs_person coder, reason The part is not there.", &build[..12])),
         "{}",
         one
     );
@@ -683,15 +683,15 @@ fn test_WB_STATUS_97_the_role_of_a_needs_person_commit_is_read_after_the_whole_n
 #[test]
 fn test_WB_STATUS_97_a_second_marker_for_a_stamp_already_taken_back_says_by_which() {
     let (folder, _) = with_history();
-    stamps_on_ref(&folder.path, "12", &["[revert] build round 1\n"]);
+    stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
     let first = tip(&folder.path, "12");
-    stamps_on_ref(&folder.path, "12", &["[revert] build round 1\n"]);
+    stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
     let second = tip(&folder.path, "12");
     let (out, _, _) = log(&folder.path, &["12"]);
     assert!(
         out.lines().any(|line| line
             == format!(
-                "    Took back: nothing more, [stamp] build round 1 is already taken back by {}",
+                "    Took back: nothing more, [stamp] coder round 1 is already taken back by {}",
                 first
             )),
         "{}",
@@ -701,7 +701,7 @@ fn test_WB_STATUS_97_a_second_marker_for_a_stamp_already_taken_back_says_by_whic
     assert!(
         one.lines().any(|line| line
             == format!(
-                "{} marker build round 1, took back nothing more, already taken back by {}",
+                "{} marker coder round 1, took back nothing more, already taken back by {}",
                 &second[..12],
                 &first[..12]
             )),
@@ -911,4 +911,42 @@ fn test_WB_STATUS_102_the_help_of_log_gives_its_usage_and_it_is_no_longer_planne
     let out = text(&run.stdout);
     assert!(out.contains("wb log <plan> [--oneline]"), "{}", out);
     assert!(!out.contains("planned"), "{}", out);
+}
+
+// ---- WB-ROLE-129: a plan begun under the old names of the roles is shown under the new (#406) ----
+
+#[test]
+fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_log_under_the_new() {
+    let folder = set_up();
+    for message in [
+        stamp_text("build", 1, "model-b", "2026-11-24T11:00:00Z"),
+        "[questions] 12.build q1\n\nq1: Which unit?\n".to_string(),
+        "[answers] 12.build q1>build\n\nq1: millimetres\n".to_string(),
+        stamp_text("review", 1, "model-c", "2026-11-24T12:00:00Z"),
+        "[needs_person] 12.review\n\nThe reviewer cannot tell.\n".to_string(),
+    ] {
+        stamps_on_ref(&folder.path, "12", &[&message]);
+    }
+    let (out, err, status) = log(&folder.path, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+    let lines: Vec<&str> = out.lines().collect();
+    for wanted in [
+        "    Role: coder round 1",
+        "    Questions: 12.build q1",
+        "    Answers: 12.build q1>coder",
+        "    Role: reviewer round 1",
+        "    Role: reviewer",
+    ] {
+        assert!(lines.contains(&wanted), "{} is not in {}", wanted, out);
+    }
+    for old in ["Role: build", "Role: review\n", "Role: review round", ">build"] {
+        assert!(!out.contains(old), "{} is in {}", old, out);
+    }
+    let (out, _, _) = log(&folder.path, &["12", "--oneline"]);
+    assert!(
+        out.contains("stamp coder round 1") && out.contains("stamp reviewer round 1"),
+        "{}",
+        out
+    );
+    assert!(out.contains("needs_person reviewer"), "{}", out);
 }

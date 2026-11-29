@@ -6,7 +6,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 
 - **Revision:** the version of the package and the hash of its files (role prompts, rule table, model table). What a repository is pinned to ([revision.md](revision.md)).
 - **Manifest:** `.watchbill/revision.sha256`, the hash of each file of the revision.
-- **Role:** planner, tester, build, review, fix. A fixed prompt and a row of limits in the rule table.
+- **Role:** planner, tester, coder, reviewer, fixer, each named for the one who does it. A fixed prompt and a row of limits in the rule table. Until 0.13.0 the coder, the reviewer and the fixer were `build`, `review` and `fix` (#406): what was written under those names is still read as the new, and `wb` takes them on no command line.
 - **Session:** one run of an agent in one role: what a start makes.
 - **Runner:** the tool and model a session runs with, named and cleared in the organisation's file. Its `start` is the command.
 - **Level:** how confidential code is. The organisation's to set.
@@ -22,6 +22,8 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Kept view:** a view left in place because work was refused or left uncommitted.
 - **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up.
 - **Round:** the count of a role's sessions on a plan, from the stamps.
+- **Finding:** one thing a reviewer reports, to fix or to ask, written `<n>. must` or `<n>. note`, in round 2 also `<n>. open`, and named `<plan>.review.f<n>`.
+- **Fixup:** a commit of the fixer that answers one finding, its subject `fixup: <plan>.review.f<n>`. Every finding has a fixup or a reason, `wb` checks the fixer's round in code before its commits come back, and writes its answers as a signed commit on the plan's ref (#406).
 - **Change:** a pull request or a merge request.
 - **Pattern:** a shell line in `watchbill.yml` that asks the tracker or the git server. A plan read from its ref needs none for its questions and stamps.
 - **Adapter:** a file for each tool that gives every pattern. Proposed, not built.
@@ -72,6 +74,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | the organisation's file | `/etc/gitconfig` | a team cannot override it |
 | view | worktree | no object store, no remote |
 | stamp | signed commit | on the plan's ref, a copy at the tracker where `issue_comment` is set up |
+| fixup | `git commit --fixup` | names a finding, not a commit; `git rebase --autosquash` does not fold it in |
 | job (point 15) | blob | stored under its hash |
 | plan (point 15) | a branch | its ref is under `refs/watchbill/`; its file is `.watchbill/plans/<plan>.yml` |
 | acceptance (decided, point 15) | signed tag | checked against the project's keys |

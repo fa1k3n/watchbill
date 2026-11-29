@@ -56,9 +56,9 @@ interface: |
 changes: [src/brake.c]
 reads:
   tester: [src/brake.h]
-  build: [src/brake.h]
-  review: [src/brake.h]
-  fix: [src/brake.h]
+  coder: [src/brake.h]
+  reviewer: [src/brake.h]
+  fixer: [src/brake.h]
 existing_tests_changed: []
 questions: []
 ";
@@ -242,7 +242,7 @@ fn test_WB_VIEW_135_a_hook_whose_program_the_sandbox_does_not_hold_is_named_befo
     let command = format!("{} hook", recorder.display());
     bench.user_settings(&settings(&command, &["PreToolUse", "Stop"]));
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
@@ -251,7 +251,7 @@ fn test_WB_VIEW_135_a_hook_whose_program_the_sandbox_does_not_hold_is_named_befo
         .lines()
         .find(|line| line.contains(FAILS))
         .unwrap_or_else(|| panic!("no hook named: {}", err));
-    assert!(line.starts_with("wb start build: "), "{}", line);
+    assert!(line.starts_with("wb start coder: "), "{}", line);
     assert!(
         line.contains("~/.claude/settings.json") && line.contains("PreToolUse, Stop") && line.contains(&command),
         "{}",
@@ -271,7 +271,7 @@ fn test_WB_VIEW_135_a_hook_whose_program_the_sandbox_does_not_hold_is_named_befo
     );
     let named = err.find(FAILS).unwrap();
     let starts = err
-        .find("starts build on the runner")
+        .find("starts coder on the runner")
         .unwrap_or_else(|| panic!("{}", err));
     assert!(named < starts && err.find(ALL_THE_SAME).unwrap() < starts, "{}", err);
 }
@@ -298,7 +298,7 @@ fn test_WB_VIEW_135_a_hook_whose_program_the_sandbox_holds_is_not_named() {
         &settings("\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ok.sh", &["Stop"]),
     );
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
@@ -331,7 +331,7 @@ fn test_WB_VIEW_135_the_project_s_settings_and_local_settings_of_head_are_read()
         &["update-index", "--assume-unchanged", ".claude/settings.json"],
     );
 
-    let run = bench.start(&["start", "build", "99", "--ignore-local"]);
+    let run = bench.start(&["start", "coder", "99", "--ignore-local"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -358,7 +358,7 @@ fn test_WB_VIEW_135_a_runner_whose_program_is_not_claude_has_no_settings_read() 
     bench.user_settings(&settings("/nonexistent-wb-test/recorder hook", &["Stop"]));
     bench.commit(".claude/settings.json", "{\"hooks\": [");
 
-    let run = bench.start(&["start", "build", "99", "--runner", "other"]);
+    let run = bench.start(&["start", "coder", "99", "--runner", "other"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
@@ -689,7 +689,7 @@ fn a_helper_that_starts_on_hostile_settings_and_checks_nothing() {
         other => panic!("no case {}", other),
     }
     let began = std::time::Instant::now();
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
     let seconds = began.elapsed().as_secs();
     fs::write(out.join("err"), &run.stderr).unwrap();
     fs::write(out.join("code"), format!("{}", code(&run).unwrap_or(-1))).unwrap();
@@ -765,7 +765,7 @@ fn test_WB_VIEW_137_settings_the_loader_refuses_are_named_as_not_read_and_the_se
         let bench = bench();
         bench.user_settings(json);
 
-        let run = bench.start(&["start", "build", "99"]);
+        let run = bench.start(&["start", "coder", "99"]);
 
         assert_eq!(code(&run), Some(0), "{:?}: {}", json, said(&run));
         assert!(bench.started());
@@ -786,7 +786,7 @@ fn test_WB_VIEW_137_settings_that_are_not_there_say_nothing() {
     let bench = bench();
     fs::remove_dir(bench.home.path.join(".claude")).unwrap();
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(!said(&run).contains("settings"), "{}", said(&run));
@@ -804,7 +804,7 @@ fn test_WB_VIEW_137_a_link_or_a_file_over_the_cap_in_head_is_named_as_not_read()
         &format!("{{\"model\": \"{}\"}}", "x".repeat(2 * 1024 * 1024)),
     );
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -829,7 +829,7 @@ fn test_WB_VIEW_138_the_person_s_settings_that_no_bind_holds_are_said_not_to_run
     fs::write(bench.organisation(), org).unwrap();
     bench.user_settings(&settings("/usr/bin/true", &["PreToolUse", "Stop"]));
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -846,7 +846,7 @@ fn test_WB_VIEW_138_the_project_s_settings_of_head_that_the_view_does_not_hold_a
     git(&bench.repo.path, &["checkout", "-q", "plan-54"]);
     bench.commit(".claude/settings.json", &settings("/usr/bin/true", &["Stop"]));
 
-    let run = bench.start(&["start", "build", "54"]);
+    let run = bench.start(&["start", "coder", "54"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -907,7 +907,7 @@ fn test_WB_VIEW_139_the_check_writes_nothing_and_the_status_is_the_session_s() {
         .stdout;
     fs::write(bench.at("session.status"), "3").unwrap();
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(1), "{}", said(&run));
     assert!(
@@ -943,7 +943,7 @@ fn test_WB_VIEW_140_a_command_is_named_once_for_a_file_with_its_events_in_order(
     let bench = bench();
     bench.user_settings("{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}]}], \"PreToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}, {\"type\": \"command\", \"command\": \"/nonexistent-wb-test/b\"}]}, {\"matcher\": \"Edit\", \"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}]}]}}");
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -982,7 +982,7 @@ fn test_WB_VIEW_140_more_than_20_commands_are_said_as_20_and_a_count_and_a_long_
         hooks.join(", ")
     ));
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -1011,7 +1011,7 @@ fn test_WB_VIEW_140_hooks_not_in_the_form_read_are_said_so_and_other_types_are_n
         "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"prompt\", \"prompt\": \"Is it done?\"}]}]}}",
     );
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -1068,7 +1068,7 @@ fn test_WB_VIEW_142_a_program_in_the_checkout_that_the_view_does_not_hold_is_sai
     git(&bench.repo.path, &["commit", "-q", "-m", "Executable"]);
     bench.user_settings(&settings("$CLAUDE_PROJECT_DIR/tools/rec.sh hook", &["Stop"]));
 
-    let run = bench.start(&["start", "build", "54"]);
+    let run = bench.start(&["start", "coder", "54"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -1092,17 +1092,17 @@ fn test_WB_VIEW_140_every_part_from_a_settings_file_is_said_escaped() {
     let bench = bench();
     // A path with a line break and an ESC in it, and an event whose name holds the same.
     bench.user_settings(
-        "{\"hooks\": {\"Sto\\u001bp\\nwb start build: forged event\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"'/opt/x\\nwb start build: forged line\\u001bc' arg\"}]}]}}",
+        "{\"hooks\": {\"Sto\\u001bp\\nwb start coder: forged event\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"'/opt/x\\nwb start coder: forged line\\u001bc' arg\"}]}]}}",
     );
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
     assert!(err.contains(FAILS), "{}", err);
     assert!(!err.contains('\u{1b}'), "a raw ESC reached standard error: {}", err);
     assert!(
-        !err.lines().any(|line| line.starts_with("wb start build: forged")),
+        !err.lines().any(|line| line.starts_with("wb start coder: forged")),
         "a forged line reached standard error: {}",
         err
     );
@@ -1111,7 +1111,7 @@ fn test_WB_VIEW_140_every_part_from_a_settings_file_is_said_escaped() {
     // The loader's message, where it names a key of the file.
     let bench = self::bench();
     bench.user_settings("{\"a\\u001bc\\nforged\": 1, \"a\\u001bc\\nforged\": 2}");
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
     assert!(err.contains("was not read"), "{}", err);
@@ -1133,7 +1133,7 @@ fn test_WB_VIEW_138_a_project_settings_file_of_the_working_tree_not_as_head_has_
         &settings("/nonexistent-wb-test/local", &["Stop"]),
     );
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
@@ -1171,7 +1171,7 @@ fn test_WB_VIEW_137_a_claude_folder_that_is_a_link_is_named_as_not_read() {
     fs::remove_dir(bench.home.path.join(".claude")).unwrap();
     std::os::unix::fs::symlink(&elsewhere.path, bench.home.path.join(".claude")).unwrap();
 
-    let run = bench.start(&["start", "build", "99"]);
+    let run = bench.start(&["start", "coder", "99"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);

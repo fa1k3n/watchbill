@@ -66,6 +66,12 @@ pub fn compare(a: &str, b: &str) -> Option<Ordering> {
 
 /// One write to the files of the revision, with the path relative to `.watchbill/`.
 enum Step {
+    /// A role's own text of the project, under the name the role had until 0.13.0, put under its new name (#406).
+    Rename {
+        from: String,
+        to: String,
+        bytes: Vec<u8>,
+    },
     RemoveFile(String),
     RemoveFolder(String),
     /// A file and its bytes; `added` where nothing is there now.
@@ -80,6 +86,7 @@ impl Step {
     fn said(&self) -> String {
         let name = |path: &str| format!("{}/{}", CONFIG_FOLDER, path);
         match self {
+            Step::Rename { from, to, .. } => format!("  rename  {} to {}", name(from), name(to)),
             Step::RemoveFile(path) => format!("  remove  {}", name(path)),
             Step::RemoveFolder(path) => format!("  remove  {}/", name(path)),
             Step::Write { path, added: true, .. } => format!("  add     {}", name(path)),
@@ -212,6 +219,134 @@ fn file_steps(base: &Path, pin: &[(String, Vec<u8>)]) -> Result<Vec<Step>, Strin
         }
     }
     Ok(steps)
+}
+
+/// The roles a pinned revision holds under the names they had until 0.13.0 (#406), each said as it is renamed, from the
+/// files under `.watchbill/revision/roles/` that `steps` remove.
+fn renamed_roles(steps: &[Step]) -> Vec<String> {
+    crate::rules::RENAMED
+        .iter()
+        .filter(|(old, _)| {
+            steps
+                .iter()
+                .any(|step| matches!(step, Step::RemoveFile(path) if *path == format!("revision/roles/{}.md", old)))
+        })
+        .map(|(old, new)| format!("  rename  the role {} to {}", old, new))
+        .collect()
+}
+
+/// The steps that put each role's own text of the project, `.watchbill/project/<role>.md` under the name the role had
+/// until 0.13.0, under its new name (#406). Refused where both names are there, or the old is not a plain file.
+fn project_renames(base: &Path) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
+    for (old, new) in crate::rules::RENAMED {
+        let from = format!("project/{}.md", old);
+        let to = format!("project/{}.md", new);
+        let shown = |path: &str| format!("{}/{}", CONFIG_FOLDER, path);
+        match fs::symlink_metadata(base.join(&from)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(format!("{} cannot be looked at ({})", shown(&from), error)),
+            Ok(meta) if !meta.is_file() => {
+                return Err(format!(
+                    "{} is not a plain file, and wb upgrade renames only a plain file. Rename it {} by hand",
+                    shown(&from),
+                    shown(&to)
+                ))
+            }
+            Ok(_) => {}
+        }
+        if fs::symlink_metadata(base.join(&to)).is_ok() {
+            return Err(format!(
+                "both {} and {} are there: the role {} is called {} since 0.13.0, and a person puts the two together in {}",
+                shown(&from),
+                shown(&to),
+                old,
+                new,
+                shown(&to)
+            ));
+        }
+        let bytes = crate::bounded::read_plain(&base.join(&from), crate::bounded::TEXT_CAP)
+            .map_err(|error| format!("{} cannot be read ({})", shown(&from), error))?;
+        steps.push(Step::Rename { from, to, bytes });
+    }
+    Ok(steps)
+}
+
+/// `watchbill.yml` with each role of `session_limits` under the name it had until 0.13.0 put under its new name (#406),
+/// and what is said of each; the text as it is where there is none. Only a key on a line of its own is renamed: another
+/// form is refused, to be renamed by hand.
+fn limits_renamed(text: &str, document: &Document) -> Result<(String, Vec<String>), String> {
+    let place = format!("{}/{}", CONFIG_FOLDER, CONFIG_FILE);
+    let top = [Part::from(crate::watchdog::KEY)];
+    if !document.has(&top) {
+        return Ok((text.to_string(), Vec::new()));
+    }
+    let Some(Node {
+        value: Value::Table(entries),
+        ..
+    }) = document.node(&top)
+    else {
+        return Ok((text.to_string(), Vec::new()));
+    };
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    let mut said = Vec::new();
+    for (key, _) in entries {
+        let Some(new) = crate::rules::renamed(&key.text) else {
+            continue;
+        };
+        let by_hand = || {
+            format!(
+                "{} names the role {} under `{}`, which is the role {} since 0.13.0, not on a line of its own: rename it by hand",
+                place,
+                key.text,
+                crate::watchdog::KEY,
+                new
+            )
+        };
+        let Some(line) = key.line.checked_sub(1).and_then(|at| lines.get(at)) else {
+            return Err(by_hand());
+        };
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        if indent == 0 || !line[indent..].starts_with(&format!("{}:", key.text)) {
+            return Err(by_hand());
+        }
+        let renamed = format!("{}{}{}", &line[..indent], new, &line[indent + key.text.len()..]);
+        said.push(format!(
+            "  rename  {}: {}: {} to {}",
+            place,
+            crate::watchdog::KEY,
+            key.text,
+            new
+        ));
+        lines[key.line - 1] = renamed;
+    }
+    if said.is_empty() {
+        return Ok((text.to_string(), said));
+    }
+    let new = lines.concat();
+    // What the loader reads back holds the same limits, under the new names.
+    let read = yamlfile::load_bytes(document.path(), new.clone().into_bytes()).map_err(|why| {
+        format!(
+            "{} would not be read once the roles of {} are renamed ({}): rename them by hand",
+            place,
+            crate::watchdog::KEY,
+            why
+        )
+    })?;
+    for (key, node) in entries {
+        let name = crate::rules::now_named(&key.text);
+        let holds = read
+            .node(&[Part::from(crate::watchdog::KEY), Part::from(name)])
+            .is_some_and(|now| same(node, now));
+        if !holds {
+            return Err(format!(
+                "{} would not be read back with the same limits once the roles of {} are renamed: rename them by hand",
+                place,
+                crate::watchdog::KEY
+            ));
+        }
+    }
+    Ok((new, said))
 }
 
 /// The same value, as the loader reads it, wherever it stands in the file.
@@ -438,6 +573,18 @@ fn apply(
 ) -> Result<(), (PathBuf, io::Error)> {
     for step in steps {
         match step {
+            Step::Rename { from, to, bytes } => {
+                let (old, new) = (base.join(from), base.join(to));
+                fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&new)
+                    .and_then(|mut file| file.write_all(bytes).and_then(|_| file.sync_all()))
+                    .map_err(|error| (new.clone(), error))?;
+                done.push(Done::Wrote(new, None));
+                fs::remove_file(&old).map_err(|error| (old.clone(), error))?;
+                done.push(Done::RemovedFile(old, bytes.clone()));
+            }
             Step::RemoveFile(path) => {
                 let full = base.join(path);
                 let old = crate::bounded::read_plain(&full, crate::bounded::REVISION_CAP)
@@ -640,21 +787,40 @@ pub fn upgrade(
         );
     }
 
-    // What there is to write.
-    let steps = match file_steps(&base, &pin.files) {
+    // What there is to write: the roles renamed first (#406), then the files of the revision.
+    let mut steps = match project_renames(&base) {
         Ok(steps) => steps,
         Err(why) => return refused(err, &why),
+    };
+    match file_steps(&base, &pin.files) {
+        Ok(found) => steps.extend(found),
+        Err(why) => return refused(err, &why),
+    };
+    let roles = renamed_roles(&steps);
+    let old_text = String::from_utf8_lossy(&old_yml).into_owned();
+    let (limits_text, limits_said) = match limits_renamed(&old_text, &document) {
+        Ok(found) => found,
+        Err(why) => return refused(err, &why),
+    };
+    let document = if limits_said.is_empty() {
+        document
+    } else {
+        match yamlfile::load_bytes(&config, limits_text.clone().into_bytes()) {
+            Ok(document) => document,
+            Err(why) => return refused(err, &why.to_string()),
+        }
     };
     let added = match missing_patterns(root, &document, version, &pin.hash) {
         Ok(added) => added,
         Err(why) => return refused(err, &why),
     };
     let wanted = [("watchbill", version.to_string()), ("revision", pin.hash.clone())];
-    let old_text = String::from_utf8_lossy(&old_yml).into_owned();
-    let (yml, lines) = match line_steps(&old_text, &document, &wanted, &added) {
+    let (yml, set) = match line_steps(&limits_text, &document, &wanted, &added) {
         Ok(found) => found,
         Err(why) => return refused(err, &why),
     };
+    // What is renamed is said first (#406).
+    let lines: Vec<String> = roles.into_iter().chain(limits_said).chain(set).collect();
     // The fetch line of the jobs (#234, point 15), where the remote `origin` is there and lacks it.
     let fetch = match crate::plan::fetch_missing(root) {
         Ok(fetch) => fetch,
@@ -738,10 +904,16 @@ pub fn upgrade(
             "It writes these, in this order:"
         }
     );
+    // Each in the order it is written (#406, the review of #438): the roles renamed, which the files of the revision
+    // and the project's text then are, then watchbill.yml, its roles of `session_limits` with its other lines.
+    let role = |line: &&String| line.starts_with("  rename  the role ");
+    for line in lines.iter().filter(role) {
+        let _ = writeln!(out, "{}", line);
+    }
     for step in &steps {
         let _ = writeln!(out, "{}", step.said());
     }
-    for line in &lines {
+    for line in lines.iter().filter(|line| !role(line)) {
         let _ = writeln!(out, "{}", line);
     }
     if !fetch.is_empty() {

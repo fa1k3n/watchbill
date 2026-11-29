@@ -477,7 +477,7 @@ fn test_WB_TASK_31_accept_of_the_work_makes_a_signed_tag_on_the_commit_its_recor
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
     bench.git(&["commit", "-q", "-m", "The work"]);
-    bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
+    bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     let work = bench.head();
     let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
@@ -529,7 +529,7 @@ fn test_WB_TASK_32_with_no_signing_key_accept_of_the_work_ends_with_1_and_writes
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
     bench.git(&["commit", "-q", "-m", "The work"]);
-    bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
+    bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     bench.git(&["config", "--unset", "user.signingkey"]);
     let before = snapshot(&bench);
     let run = bench.wb(&["accept", "54"]);
@@ -640,7 +640,7 @@ fn test_WB_TASK_34_a_work_accepted_with_an_unsigned_tag_is_not_done() {
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
     bench.git(&["commit", "-q", "-m", "The work"]);
-    bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
+    bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let tag = bench.refs("refs/tags/watchbill/finished/").pop().unwrap();
@@ -846,7 +846,7 @@ fn test_WB_TASK_34_a_tag_larger_than_its_cap_counts_for_nothing() {
 
 #[test]
 fn test_WB_TASK_35_prompt_of_a_later_role_refuses_with_1_for_a_tag_unsigned_or_signed_by_a_key_not_in_the_list() {
-    for role in ["tester", "build", "review", "fix"] {
+    for role in ["tester", "coder", "reviewer", "fixer"] {
         let bench = accepted();
         let tag = bench.tag();
         bench.tag_again(&tag, &["-a", "--no-sign"]);
@@ -875,7 +875,7 @@ fn test_WB_TASK_35_prompt_of_a_later_role_refuses_with_1_for_a_tag_unsigned_or_s
 fn test_WB_TASK_35_prompt_refuses_with_1_for_a_tag_signed_by_a_key_without_accept() {
     let bench = accepted();
     bench.signers_on_main(&bench.line("ada@example.org", "start", "ada"));
-    let run = bench.prompt("build");
+    let run = bench.prompt("coder");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("without the role accept"), "{}", err_of(&run));
 }
@@ -1020,7 +1020,7 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
     bench.git(&["commit", "-q", "-m", "The work"]);
-    bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
+    bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let record = bench.head();
@@ -1032,7 +1032,7 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
     let status = bench.status();
     assert!(!status.starts_with("Done:\n"), "{}", status);
     assert!(!status.contains("accepted: the work"), "{}", status);
-    let run = bench.wb(&["revert", "54", "build"]);
+    let run = bench.wb(&["revert", "54", "coder"]);
     assert!(!err_of(&run).contains("is done"), "{}", err_of(&run));
 }
 
@@ -1092,7 +1092,7 @@ fn test_WB_TASK_56_with_no_list_accept_of_the_work_ends_with_1_writes_nothing_an
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
     bench.git(&["commit", "-q", "-m", "The work"]);
-    bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
+    bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     let before = snapshot(&bench);
     let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
@@ -1148,7 +1148,7 @@ fn test_WB_TASK_58_a_finished_with_no_list_counts_for_nothing_and_the_job_is_not
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
     bench.git(&["commit", "-q", "-m", "The work"]);
-    bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
+    bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(bench.status().starts_with("Done:\n"), "{}", bench.status());
@@ -1168,7 +1168,7 @@ fn test_WB_TASK_59_status_of_an_issue_says_the_line_once_for_an_acceptance_and_s
     bench.job();
     accepted_by_hand(&bench);
     // Two stamps on the plan's ref, signed by Ada's key, which no list holds.
-    bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
+    bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     let status = bench.status();
     assert_eq!(status.matches(NOTHING_COUNTS).count(), 1, "{}", status);
     assert!(
@@ -1182,7 +1182,7 @@ fn test_WB_TASK_59_status_of_an_issue_says_the_line_once_for_an_acceptance_and_s
         status
     );
     assert!(
-        status.contains("[stamp] build round 1  (on refs/watchbill/54, not counted"),
+        status.contains("[stamp] coder round 1  (on refs/watchbill/54, not counted"),
         "{}",
         status
     );

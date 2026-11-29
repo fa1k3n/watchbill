@@ -5,7 +5,7 @@
 # held to the commands, the usage and the roles of wb by tests/completion.rs.
 
 _wb_commands="init check doctor upgrade plan accept start status view log answer revert clean prompt revision compare"
-_wb_roles="build fix planner review tester"
+_wb_roles="coder fixer planner reviewer tester"
 _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
 _wb_flags_init="--yes --survey --runner --quiet"

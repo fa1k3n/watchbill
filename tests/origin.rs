@@ -70,7 +70,8 @@ fn test_WB_CMD_46_start_list_with_v_or_verbose_names_the_view_or_the_tree_and_wh
         ];
         assert_eq!(rows.len(), 5, "{:?}", rows);
         for (row, (role, view)) in rows.iter().zip(want) {
-            assert_eq!(row.len(), 3, "{:?}", row);
+            // The three words it said before, and the purpose after them (#370).
+            assert!(row.len() > 3, "{:?}", row);
             assert_eq!((row[0].as_str(), row[1].as_str()), (role, view), "{:?}", row);
         }
         // The runner is cleared for the planner but has no `start`: no role can be started.
@@ -161,7 +162,8 @@ fn test_WB_CMD_46_with_no_organisation_file_no_role_is_cleared() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     for line in lines_of(&run) {
-        assert!(line.ends_with("not-cleared"), "{}", line);
+        // The third word, and the purpose after it (#370).
+        assert_eq!(line.split_whitespace().nth(2), Some("not-cleared"), "{}", line);
     }
 }
 
@@ -583,7 +585,9 @@ fn test_WB_PROMPT_78_prompt_without_the_flag_prints_what_it_printed() {
     let role =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("share/watchbill/revision/roles/coder.md"))
             .unwrap();
-    assert!(out.starts_with(role.lines().next().unwrap()));
+    // The prompt starts where the role's text does, after the line `purpose:` and the blank line (#370).
+    assert!(role.starts_with("purpose: "));
+    assert!(out.starts_with(role.split_once("\n\n").unwrap().1.lines().next().unwrap()));
     let parts = wb(&folder.path, &prompt_args("coder", "54", &["--parts"]), "");
     assert_eq!(text(&parts.stdout).lines().count(), 2);
 }

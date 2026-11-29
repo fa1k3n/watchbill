@@ -28,6 +28,7 @@ pub mod manifest;
 pub mod notes;
 pub mod plan;
 pub mod prompt;
+pub mod purpose;
 pub mod push;
 pub mod reach;
 pub mod refusal;
@@ -352,7 +353,8 @@ pub const USAGE: &str = "usage:
             nothing else. With -v (--verbose) each line adds whether the role
             runs in a view or in the whole tree, and whether the
             organisation's file clears a runner for it, for the planner a
-            runner with start and planner up to the level of the repository.
+            runner with start and planner up to the level of the repository,
+            and the purpose of the role, the line purpose: of its role file.
             --show-origin prints as prompt does. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used
             wrongly or the repository is not set up. -q (--quiet) leaves out
@@ -755,7 +757,13 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
     // (`wb -h init` prints the help of `init`, as git does), and one that is not a command ends with 2.
     // Words after `--version` change nothing.
     match command.as_str() {
-        "help" => run_help(&mut parser, out, err),
+        "help" => run_help(
+            &mut parser,
+            None,
+            Path::new(confidentiality::ORGANISATION_FILE),
+            out,
+            err,
+        ),
         name if layout::planned(name).is_some() => {
             let _ = writeln!(err, "{}", layout::planned(name).unwrap_or_default());
             2
@@ -861,7 +869,13 @@ pub const ARMS: [&str; 18] = [
 
 /// `wb help`, and `wb help <command>`. `--help` and `-h` are this command too, and read the words after them.
 /// A word after the command is refused with 2.
-fn run_help(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_help(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let name = match next(parser) {
         Ok(None) => {
             let _ = out.write_all(layout::help().as_bytes());
@@ -895,6 +909,9 @@ fn run_help(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i3
             return 2;
         }
     }
+    if STARTED.contains(&name.as_str()) {
+        return help_of_role(&name, folder, organisation, out, err);
+    }
     match layout::help_of(&name, USAGE) {
         Some(text) => {
             let _ = out.write_all(text.as_bytes());
@@ -903,6 +920,86 @@ fn run_help(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i3
         None => {
             let _ = write!(err, "wb help: no command '{}'\n\n{}", name, layout::help());
             2
+        }
+    }
+}
+
+/// `wb help <word>`, in the repository of `folder`, with the organisation's file at `organisation` in place of the
+/// path fixed in `wb`: this is so that a test can give its own, as `prompt` does (#370). `args` start with `help`.
+pub fn help_on(args: &[OsString], folder: &Path, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    refusal::begin();
+    let mut parser = Parser::from_args(args.iter().cloned());
+    let code = match next(&mut parser) {
+        Ok(Some(Word::Value(value))) if value.to_str() == Some("help") => {
+            run_help(&mut parser, Some(folder), organisation, out, err)
+        }
+        _ => {
+            let _ = write!(
+                err,
+                "wb: no command '{}'\n\n{}",
+                word(args.first().map(|arg| arg.as_bytes()).unwrap_or_default()),
+                USAGE
+            );
+            2
+        }
+    };
+    refusal::ended(code, err)
+}
+
+/// `wb help <role>` (#370): the detail of one role of the pinned revision. It reads only: the manifest, the role file,
+/// the organisation's file and the model table, and asks nothing of the network. A role the pinned revision does not
+/// have ends with 1 and names the roles it has; a folder that is not set up ends with 2.
+fn help_of_role(
+    role: &str,
+    folder: Option<&Path>,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let name = "wb help";
+    let found_root = match folder {
+        None => init::repository_root(None),
+        Some(folder) => init::repository_root_of(folder),
+    };
+    let root = match found_root {
+        Err(why) => {
+            let _ = writeln!(err, "{}: {}.", name, why);
+            return 2;
+        }
+        Ok(None) => {
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. A role is read from the revision a repository is pinned to.",
+                name
+            );
+            return 2;
+        }
+        Ok(Some(root)) => root,
+    };
+    match prompt::role_names(Path::new(&root)) {
+        Err(why) => {
+            let _ = writeln!(err, "{}: {}. Watchbill is not set up here: run wb init.", name, why);
+            2
+        }
+        Ok(have) if !have.iter().any(|one| one == role) => {
+            let roles: Vec<&str> = STARTED
+                .iter()
+                .copied()
+                .filter(|one| have.iter().any(|held| held == one))
+                .collect();
+            refusal::limit(
+                err,
+                name,
+                format!(
+                    "the revision this repository is pinned to has no role '{}'. Its roles are: {}",
+                    role,
+                    roles.join(", ")
+                ),
+            )
+        }
+        Ok(_) => {
+            let _ = out.write_all(purpose::detail(Path::new(&root), role, organisation).as_bytes());
+            0
         }
     }
 }
@@ -1526,6 +1623,11 @@ fn run_list(
         .as_ref()
         .and_then(|found| confidentiality::repository_level(Path::new(&root), found).ok());
     let width = roles.iter().map(|role| role.len()).max().unwrap_or(0);
+    let purposes = if verbose {
+        prompt::role_purposes(Path::new(&root))
+    } else {
+        Vec::new()
+    };
     let mut lines = String::new();
     for role in roles {
         if !verbose {
@@ -1533,21 +1635,25 @@ fn run_list(
             continue;
         }
         let view = if issue::ROLES.contains(&role) { "view" } else { "tree" };
+        // A session of the planner needs one runner that has `start` and is cleared for it up to the level.
         let cleared = organisation.as_ref().is_some_and(|found| {
-            found.runners.iter().any(|runner| match (role, &runner.planner, &level) {
-                // A session of the planner needs one runner that has `start` and is cleared for it up to the level.
-                ("planner", Some(planner), Some(level)) => {
-                    runner.start.is_some() && matches!((found.rank(level), found.rank(&planner.up_to)), (Some(held), Some(up_to)) if held <= up_to)
-                }
-                ("planner", _, _) => false,
-                _ => runner.start.is_some(),
-            })
+            found
+                .runners
+                .iter()
+                .any(|runner| purpose::clears(role, runner, found, level.as_deref()))
         });
+        // The purpose of the role file follows what the line said before (#370).
+        let purpose = purposes
+            .iter()
+            .find(|(name, _)| name == role)
+            .and_then(|(_, purpose)| purpose.as_deref())
+            .unwrap_or("(no purpose)");
         lines.push_str(&format!(
-            "{:width$} {} {}\n",
+            "{:width$} {} {} {}\n",
             role,
             view,
             if cleared { "cleared" } else { "not-cleared" },
+            purpose,
             width = width
         ));
     }

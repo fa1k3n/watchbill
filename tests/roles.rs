@@ -1049,6 +1049,9 @@ fn test_WB_ROLE_55_the_planner_reads_the_settings_of_the_checks_so_that_what_a_c
 fn test_WB_ROLE_56_the_first_line_of_the_planner_says_the_program_cleared_the_runner_and_the_session_does_not_judge_it()
 {
     let text = prompt("planner");
+    // The prompt starts after the line `purpose:` and the blank line that follows it (#370).
+    assert!(text.starts_with("purpose: "), "{:?}", text.lines().next());
+    let text = text.split_once("\n\n").unwrap().1;
     let first: Vec<&str> = text.split('\n').take(2).collect();
     assert_eq!(first.get(1).copied(), Some(""), "{:?}", first);
     let line = first.first().copied().unwrap_or_default();

@@ -123,12 +123,12 @@ The role prompts: planner, tester, coder, reviewer and fixer, named so since 0.1
 | WB-ROLE-117 | The prompts of the tester, the coder, the reviewer and the fixer shall say that the stamp is not in the view, and that the session gives `model` and `effort` as it says of itself. Issue: #153. | T | Implemented |
 | WB-ROLE-118 | The list of placeholders shall hold `{brought}`, `{questions}`, `{change_comment}` and `{needs_person}`, with the paths they are filled with. Issue: #153. | T | Implemented |
 | WB-ROLE-119 | The tester's prompt as `wb prompt` hands it out shall name the files the program brings in and writes, and no program of a tracker. Issue: #153. | T | Implemented |
-| WB-ROLE-120 | Every role file of the revision shall have a `purpose:` line, and it shall not be in the prompt. Issue: #370. | T | Draft |
-| WB-ROLE-121 | `wb check` shall refuse a role file without a `purpose:` line, naming it. Issue: #370. | T | Draft |
-| WB-ROLE-122 | `wb start --list -v` shall give each role's purpose on its line. Issue: #370. | T | Draft |
-| WB-ROLE-123 | The detail of a role shall print each of its headings, and write nothing. Issue: #370. | T | Draft |
-| WB-ROLE-124 | The detail of a role not in the revision shall end with 1 and name the roles. Issue: #370. | T | Draft |
-| WB-ROLE-125 | `wb check` shall refuse a role named as a command of `wb`. Issue: #370. | T | Draft |
+| WB-ROLE-120 | Every role file of the revision shall have a `purpose:` line, and it shall not be in the prompt. Issue: #370. | T | Implemented |
+| WB-ROLE-121 | `wb check` shall refuse a role file without a `purpose:` line, naming it. Issue: #370. | T | Implemented |
+| WB-ROLE-122 | `wb start --list -v` shall give each role's purpose on its line. Issue: #370. | T | Implemented |
+| WB-ROLE-123 | The detail of a role shall print each of its headings, and write nothing. Issue: #370. | T | Implemented |
+| WB-ROLE-124 | The detail of a role not in the revision shall end with 1 and name the roles. Issue: #370. | T | Implemented |
+| WB-ROLE-125 | `wb check` shall refuse a role named as a command of `wb`. Issue: #370. | T | Implemented |
 | WB-ROLE-126 | The roles shall be named `planner`, `tester`, `coder`, `reviewer` and `fixer` wherever `wb` names one. Issue: #406. | T | Implemented |
 | WB-ROLE-127 | Stamps, questions, answers and plans written under the old names of the roles shall still be read, as the new. Issue: #406. | T | Implemented |
 | WB-ROLE-128 | `wb upgrade` shall rename the roles of a project to the new names, saying what it renames first. Issue: #406. | T | Implemented |

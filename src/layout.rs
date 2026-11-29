@@ -142,7 +142,9 @@ pub fn help() -> String {
             text.push_str(&format!("  {:<9} {}\n", command.name, line));
         }
     }
-    text.push_str("\nwb help <command> says more of one command; wb --version prints the version.\n");
+    text.push_str(
+        "\nwb help <command> says more of one command, and wb help <role> the detail of one role; wb --version prints the version.\n",
+    );
     text
 }
 
@@ -151,7 +153,7 @@ pub fn help() -> String {
 pub fn help_of(name: &str, usage: &str) -> Option<String> {
     if name == "help" {
         return Some(
-            "usage:\n  wb help [<command>]\n\n  help      print the commands by group, or what one command does\n"
+            "usage:\n  wb help [<command> | <role>]\n\n  help      print the commands by group, what one command does, or the detail of one role\n"
                 .to_string(),
         );
     }

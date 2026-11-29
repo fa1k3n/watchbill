@@ -311,7 +311,8 @@ const USAGE: &str = "usage:
             nothing else. With -v (--verbose) each line adds whether the role
             runs in a view or in the whole tree, and whether the
             organisation's file clears a runner for it, for the planner a
-            runner with start and planner up to the level of the repository.
+            runner with start and planner up to the level of the repository,
+            and the purpose of the role, the line purpose: of its role file.
             --show-origin prints as prompt does. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used
             wrongly or the repository is not set up. -q (--quiet) leaves out

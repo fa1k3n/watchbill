@@ -8,7 +8,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-2 | A command that is not built yet shall end with 2, write nothing, and ask nothing of the network. Issue: #171. | T | Implemented |
 | WB-CMD-3 | A command that is not built yet shall say on standard error the release it is planned for and the issue that builds it. Issue: #171. Replaced by WB-CMD-90 (#384). | T | Deprecated |
 | WB-CMD-4 | `wb help` shall print the groups set up, work, see, take back and plumbing, in that order, each with its commands. Issue: #171. | T | Implemented |
-| WB-CMD-5 | `wb help` shall name the release and the issue of each command that is not built yet. Issue: #171. | T | Implemented |
+| WB-CMD-5 | `wb help` shall name the release and the issue of each command that is not built yet. Issue: #171. Replaced by WB-CMD-96 (#384). | T | Deprecated |
 | WB-CMD-6 | `wb help <command>` shall print the usage and the help of that command. Issue: #171. | T | Implemented |
 | WB-CMD-7 | `wb help` with a command that is not known shall end with 2. Issue: #171. | T | Implemented |
 | WB-CMD-8 | `wb --help`, and `wb` with no command, shall print what `wb help` prints. Issue: #171. | T | Implemented |
@@ -82,3 +82,5 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-93 | `wb doctor` shall give no fault and no warning for `reach` of a runner with `reach: []`. It replaces the last sentence of WB-VIEW-144. Issue: #398. | T | Implemented |
 | WB-CMD-94 | The summary of `wb doctor` shall count the faults and the warnings apart: `1 check is wrong, 2 warnings`. Issue: #398. | T | Implemented |
 | WB-CMD-95 | `wb doctor` shall print no `ok:` line without `-v`, and the lines of before #398 with it. Issue: #398. | T | Implemented |
+| WB-CMD-96 | `wb help` shall name the issue of each command that is not built yet, and no release. It replaces WB-CMD-5. Issue: #384. | T | Implemented |
+| WB-CMD-97 | The README shall name the version `wb` is built as in its Status line, and shall name each built command there. It replaces a clause of WB-CMD-61. Issue: #384. | T | Implemented |

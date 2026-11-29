@@ -103,7 +103,7 @@ fn test_WB_CMD_4_help_holds_each_group_in_order_and_each_command_under_its_group
 }
 
 #[test]
-fn test_WB_CMD_5_help_names_the_issue_of_each_planned_command() {
+fn test_WB_CMD_96_help_names_the_issue_of_each_planned_command() {
     let folder = folder();
     let help = text(&wb(&folder.path, &["help"], "").stdout);
     let line_of = |name: &str| {
@@ -330,14 +330,14 @@ fn test_WB_CMD_15_the_usage_lists_the_built_commands_in_the_order_of_help() {
     assert_eq!(listed, built(), "{}", usage);
 }
 
-// ---- WB-CMD-61 (replaced by WB-CMD-91, #384): the README says what is built ----
+// ---- WB-CMD-97: the README says what is built ----
 
 fn readme() -> String {
     fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md")).unwrap()
 }
 
 #[test]
-fn test_WB_CMD_61_the_status_line_names_the_version_and_the_built_commands() {
+fn test_WB_CMD_97_the_status_line_names_the_version_and_the_built_commands() {
     let readme = readme();
     let status = readme
         .lines()
@@ -373,10 +373,12 @@ fn planned_for(line: &str) -> Vec<String> {
         .collect()
 }
 
+/// The releases that follow "planned for" in a text, its lines joined so that a wrapped line is seen.
 fn named_releases(name: &str, text: &str) -> Vec<String> {
-    text.lines()
-        .filter(|line| !planned_for(line).is_empty())
-        .map(|line| format!("{}: {}", name, line))
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    planned_for(&joined)
+        .into_iter()
+        .map(|version| format!("{}: planned for {}", name, version))
         .collect()
 }
 
@@ -394,15 +396,19 @@ fn test_WB_CMD_91_the_README_the_words_the_man_pages_and_help_name_no_release_th
         ));
     }
     let folder = folder();
-    found.extend(named_releases(
-        "wb help",
-        &text(&wb(&folder.path, &["help"], "").stdout),
-    ));
-    for (name, _) in PLANNED {
+    for args in [&["help"][..], &["--help"][..]] {
         found.extend(named_releases(
-            "wb help run",
-            &text(&wb(&folder.path, &["help", name], "").stdout),
+            &format!("wb {}", args.join(" ")),
+            &text(&wb(&folder.path, args, "").stdout),
         ));
+    }
+    for (_, names) in GROUPS {
+        for name in names {
+            let run = wb(&folder.path, &["help", name], "");
+            found.extend(named_releases(&format!("wb help {}", name), &text(&run.stdout)));
+        }
+    }
+    for (name, _) in PLANNED {
         found.extend(named_releases("wb run", &text(&wb(&folder.path, &[name], "").stderr)));
     }
     assert!(found.is_empty(), "{:#?}", found);
@@ -417,4 +423,9 @@ fn test_WB_CMD_91_a_line_planned_for_a_release_is_seen() {
         vec!["0.13.0".to_string()]
     );
     assert!(planned_for("planned for the officer, #86").is_empty());
+    // A line that wraps between the words and the release.
+    assert_eq!(
+        named_releases("probe", "run is planned for\n    0.13.0 (#183)"),
+        vec!["probe: planned for 0.13.0".to_string()]
+    );
 }

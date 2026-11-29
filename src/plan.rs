@@ -1,22 +1,17 @@
-//! `wb plan add` (#234; `docs/revision.md`, point 15): a job is taken in. Its text is stored in git as a blob, under the
-//! hash of its content, and its name is a ref, `refs/watchbill/<name>`, that points at a commit whose tree holds
-//! `job.yml` and the text of each source under `sources/<hash>`. A plan may have several sources, each under its own
-//! hash (#290, the owner's decision 1): other text under a name that is there is a new commit after the one before.
+//! The plans of 0.12.0 (#234, #290; `docs/revision.md`, point 15), as `wb plan add` of 0.12.0 wrote them: a name is a
+//! ref, `refs/watchbill/<name>`, that points at a commit whose tree holds `job.yml` and the text of each source under
+//! `sources/<hash>`. Since #364 no command writes such a plan: `wb add` takes a job in (`job.rs`), and until #365 the
+//! plans of 0.12.0 are read as they are. Here also the fetch line that `wb init` and `wb upgrade` add to the remote
+//! `origin`.
 //!
-//! Git is the store: the objects are written with `hash-object`, `mktree` and `commit-tree`, and the ref is moved with
-//! `update-ref` from the value it had. It says what it will write first, asks nothing of the network unless `--from`
-//! runs a pattern, and only queues: it runs no prompt and starts no session. Here also the fetch line of the jobs that
-//! `wb init` and `wb upgrade` add to the remote `origin`.
-//!
-//! `wb plan list`, `show`, `edit`, `accept` and `remove` (#290) manage a plan as git manages a remote or a note. A plan
-//! is a job; its plan's file is `.watchbill/issues/<name>.yml`, accepted as point 13 has it, and its acceptance is void
-//! after a source added, or a planner round, later than it. A plan is removed by a marker, and nothing is rewritten.
+//! `wb plan list`, `show`, `edit`, `accept` and `remove` (#290) manage a plan as git manages a remote or a note. Its
+//! plan's file is `.watchbill/plans/<name>.yml`, accepted as point 13 has it, and its acceptance is void after a source
+//! added, or a planner round, later than it. A plan is removed by a marker, and nothing is rewritten.
 
-use std::io::{BufRead, Read, Write};
+use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::init::yaml_value;
 use crate::yamlfile::{self, Part};
 
 /// The fetch line of the jobs, which `wb init` and `wb upgrade` add to the remote `origin`, so that a clone and the
@@ -33,27 +28,6 @@ pub const FETCH_NOTES_OLD: &str = "+refs/notes/watchbill:refs/notes/watchbill";
 
 /// Where the refs of the jobs are.
 pub const PREFIX: &str = "refs/watchbill/";
-
-const NAME: &str = "wb plan add";
-
-/// How the text of a job is given: exactly one of these.
-pub enum Text {
-    /// `-F <file>`; `-` is standard input.
-    File(String),
-    /// `-m <text>`, once or more.
-    Messages(Vec<String>),
-    /// `--from <adapter> <number>`.
-    From(String, String),
-}
-
-/// What `wb plan add` was given.
-pub struct Add {
-    pub name: Option<String>,
-    pub text: Text,
-    pub source: Option<String>,
-    pub level: Option<String>,
-    pub hash_only: bool,
-}
 
 /// One source of a job, as `job.yml` holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +51,7 @@ struct Job {
 
 /// Runs git in `root`, with no variable `GIT_*` of this process, and `input` on standard input. What it printed, or why
 /// it failed, with the first line of what git said.
-fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
+pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
     let mut command = Command::new("git");
     // No replace ref decides what a job holds: the hashes of its sources are what an acceptance's tag names (#235).
     command.arg("--no-replace-objects").arg("-C").arg(root).args(args);
@@ -120,7 +94,7 @@ fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, Strin
 }
 
 /// What git printed, as one line of text with no line break at its end.
-fn git_line(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<String, String> {
+pub(crate) fn git_line(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<String, String> {
     let printed = git(root, args, input)?;
     String::from_utf8(printed)
         .map(|text| text.trim_end_matches('\n').to_string())
@@ -280,98 +254,6 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
     Ok(Job { name, names, sources })
 }
 
-/// `job.yml` of a job: its first name, all its names, and each source, in the order they were added.
-fn job_yml(job: &Job) -> String {
-    let mut text = String::from("# A job of Watchbill, written by `wb plan add` (docs/revision.md, point 15).\n");
-    text.push_str(&format!("name: {}\nnames:\n", yaml_value(&job.name)));
-    for name in &job.names {
-        text.push_str(&format!("  - {}\n", yaml_value(name)));
-    }
-    text.push_str("sources:\n");
-    for source in &job.sources {
-        text.push_str(&format!("  - hash: {}\n", yaml_value(&source.hash)));
-        text.push_str(&format!(
-            "    text: {}\n",
-            yaml_value(if source.kept { "kept" } else { "hash only" })
-        ));
-        text.push_str(&format!("    source: {}\n", yaml_value(&source.source)));
-        text.push_str(&format!("    level: {}\n", yaml_value(&source.level)));
-        text.push_str(&format!("    by: {}\n", yaml_value(&source.by)));
-        text.push_str(&format!("    time: {}\n", yaml_value(&source.time)));
-    }
-    text
-}
-
-/// The text of `-m`, as `git commit -m` makes it: each on a line of its own after the one before, so that each is a
-/// paragraph, then cleaned up as git's `whitespace` clean-up does: the whitespace at the end of each line is taken
-/// off, runs of blank lines are one, and blank lines at the start and the end are taken out.
-pub fn joined(messages: &[String]) -> String {
-    let mut built = String::new();
-    for message in messages {
-        if !built.is_empty() {
-            built.push('\n');
-        }
-        built.push_str(message);
-        if !built.ends_with('\n') {
-            built.push('\n');
-        }
-    }
-    stripspace(&built)
-}
-
-/// git's clean-up of whitespace, as `git stripspace` does it.
-fn stripspace(text: &str) -> String {
-    let mut out = String::new();
-    let mut blank = false;
-    for line in text.split('\n') {
-        let line = line.trim_end_matches([' ', '\t', '\r', '\x0b', '\x0c']);
-        if line.is_empty() {
-            blank = true;
-            continue;
-        }
-        if blank && !out.is_empty() {
-            out.push('\n');
-        }
-        blank = false;
-        out.push_str(line);
-        out.push('\n');
-    }
-    out
-}
-
-/// What a source given to `wb plan add` may be: one line of text with no control character.
-pub fn source_fault(source: &str) -> Option<&'static str> {
-    if source.trim().is_empty() {
-        return Some("is empty");
-    }
-    if source
-        .chars()
-        .any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
-    {
-        return Some("holds a control character or a line break");
-    }
-    None
-}
-
-/// Reads at most `cap` bytes and one more.
-fn read_capped(reader: &mut dyn Read, cap: u64) -> std::io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(cap + 1).read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
-/// Why a text cannot be a job's, if it cannot: over the cap, not UTF-8, or nothing but whitespace.
-fn text_fault(bytes: &[u8], cap: u64) -> Option<&'static str> {
-    if bytes.len() as u64 > cap {
-        return Some("the text is over 1 MiB");
-    }
-    match std::str::from_utf8(bytes) {
-        Err(_) => Some("the text is not UTF-8 text"),
-        Ok(text) if crate::detect::strip(text).is_empty() => Some("the text is empty"),
-        Ok(_) => None,
-    }
-}
-
 /// The entries of a tree, each as `mktree` reads it, but those named in `leave`.
 pub(crate) fn entries(root: &str, tree: &str, leave: &[&str]) -> Result<Vec<String>, String> {
     let listed = git(root, &["ls-tree", "-z", tree], None)?;
@@ -463,58 +345,6 @@ fn ref_fault(root: &str, full: &str) -> Result<(), String> {
     }
 }
 
-/// The commit of a job: `job.yml` of `job`, the texts of the commit before, `old`, and `text`, the hash of a text to add
-/// to them; the other entries of the tree before are kept as they are. Its message is `message`. It is signed, and
-/// checked against the list it is signed for (#327).
-fn write_commit(
-    root: &str,
-    job: &Job,
-    old: Option<&str>,
-    text: Option<&str>,
-    message: &str,
-    signing: &Signing,
-) -> Result<String, String> {
-    let yml = job_yml(job);
-    let yml_hash = git_line(
-        root,
-        &["hash-object", "-t", "blob", "-w", "--stdin"],
-        Some(yml.as_bytes()),
-    )?;
-    let mut texts = match old {
-        Some(commit)
-            if git(
-                root,
-                &["rev-parse", "--verify", "-q", &format!("{}:sources", commit)],
-                None,
-            )
-            .is_ok() =>
-        {
-            entries(root, &format!("{}:sources", commit), &[])?
-        }
-        _ => Vec::new(),
-    };
-    if let Some(hash) = text {
-        texts.push(format!("100644 blob {}\t{}", hash, hash));
-    }
-    let mut top = match old {
-        Some(commit) => entries(root, &format!("{}^{{tree}}", commit), &["job.yml", "sources"])?,
-        None => Vec::new(),
-    };
-    top.push(format!("100644 blob {}\tjob.yml", yml_hash));
-    if !texts.is_empty() {
-        top.push(format!("040000 tree {}\tsources", mktree(root, &texts)?));
-    }
-    let tree = mktree(root, &top)?;
-    let mut args = vec!["commit-tree", "-S", tree.as_str()];
-    if let Some(commit) = old {
-        args.push("-p");
-        args.push(commit);
-    }
-    let commit = git_line(root, &args, Some(message.as_bytes()))?;
-    check_signed(root, &commit, signing)?;
-    Ok(commit)
-}
-
 /// Moves each ref of `moved` from `old` to `new`, and makes `made` at `new`, in one transaction of `update-ref`: either
 /// all of them or none, and none where a ref is no longer what it was read as.
 fn move_refs(root: &str, moved: &[String], made: Option<&str>, old: &str, new: &str) -> Result<(), String> {
@@ -526,473 +356,6 @@ fn move_refs(root: &str, moved: &[String], made: Option<&str>, old: &str, new: &
         input.push_str(&format!("create {} {}\n", name, new));
     }
     git(root, &["update-ref", "--stdin"], Some(input.as_bytes())).map(|_| ())
-}
-
-/// Says what will be written: the blob of the text, or none, `job.yml`, the tree and the commit, the refs it moves to
-/// the commit from the one before, and the ref it makes.
-fn say(
-    out: &mut dyn Write,
-    job: &Job,
-    text: Option<&str>,
-    kept: &[&str],
-    old: Option<&str>,
-    moved: &[String],
-    made: Option<&str>,
-    signing: &Signing,
-) {
-    let _ = writeln!(out, "It writes:");
-    if let Some(line) = text {
-        let _ = writeln!(out, "  {}", line);
-    }
-    let _ = writeln!(out, "  job.yml:");
-    for line in job_yml(job).lines() {
-        let _ = writeln!(out, "    {}", line);
-    }
-    let tree: Vec<String> = std::iter::once("job.yml".to_string())
-        .chain(kept.iter().map(|hash| format!("sources/{}", hash)))
-        .collect();
-    let _ = writeln!(out, "  a tree of {}", tree.join(", "));
-    match old {
-        Some(commit) => {
-            let _ = writeln!(out, "  a commit after {}, {}", commit, signed_line(signing));
-        }
-        None => {
-            let _ = writeln!(out, "  a commit, the first of the plan, {}", signed_line(signing));
-        }
-    }
-    for name in moved {
-        let _ = writeln!(out, "  the ref {} moved to it from that commit", name);
-    }
-    if let Some(name) = made {
-        let _ = writeln!(out, "  the ref {} made at it", name);
-    }
-}
-
-/// Runs `wb plan add` in the repository at `root`, with a relative `-F` read from `folder`, and the organisation's
-/// file at `organisation`. 0 the job is taken in or nothing changes; 1 refused; 2 not set up, or no adapter for `--from`.
-pub fn add(
-    root: &str,
-    folder: &Path,
-    organisation: &Path,
-    add: &Add,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
-    let limit =
-        |err: &mut dyn Write, why: &str| crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why));
-    let place = format!("{}/{}", crate::init::CONFIG_FOLDER, crate::init::CONFIG_FILE);
-    if !Path::new(root).join(&place).is_file() {
-        let _ = writeln!(
-            err,
-            "{}: {} is not there. Watchbill is not set up in this repository: wb init sets it up.",
-            NAME, place
-        );
-        return 2;
-    }
-    // `--from`: until adapters are built, the adapter is the tracker of `watchbill.yml`, read by its pattern `issue_text`.
-    let mut pattern = None;
-    if let Text::From(adapter, number) = &add.text {
-        let settings = match crate::starter::settings(root) {
-            Ok(settings) => settings,
-            Err(why) => return limit(err, &why),
-        };
-        let tracker = settings.text(&[Part::from("tracker")]).ok();
-        let line = settings.text(&[Part::from("issue_text")]).ok();
-        match (tracker.as_deref() == Some(adapter.as_str()), line) {
-            (true, Some(line)) => pattern = Some(line.replace("{issue}", number)),
-            _ => {
-                let _ = writeln!(
-                    err,
-                    "{}: no adapter '{}' is set up: {} has no tracker: {} with a pattern issue_text. Pipe the text in: <the command that prints it> | wb plan add {}/{} -F -",
-                    NAME, adapter, place, adapter, adapter, number
-                );
-                return 2;
-            }
-        }
-    }
-    let given_name = match &add.text {
-        Text::From(adapter, number) => Some(format!("{}/{}", adapter, number)),
-        _ => add.name.clone(),
-    };
-    if let Some(name) = &given_name {
-        if let Some(why) = name_fault(root, name) {
-            return limit(err, &why);
-        }
-    }
-
-    // The text of -F and -m, read before anything else is asked: a file is read only where it is a plain file, through
-    // the cap, so that a FIFO or a device never makes `wb` wait or fill the memory.
-    let cap = crate::bounded::TEXT_CAP;
-    let read = match &add.text {
-        Text::File(path) if path == "-" => match read_capped(input, cap) {
-            Ok(bytes) => Some(bytes),
-            Err(error) => return limit(err, &format!("standard input cannot be read: {}", error)),
-        },
-        Text::File(path) => match crate::bounded::read_following(&folder.join(path), cap) {
-            Ok(bytes) => Some(bytes),
-            Err(crate::bounded::Fault::TooBig(_)) => return limit(err, "the text is over 1 MiB"),
-            Err(crate::bounded::Fault::NotPlain) => {
-                return limit(
-                    err,
-                    &format!(
-                        "{} is not a plain file, and only a plain file is read: a pipe is read with -F -",
-                        path
-                    ),
-                )
-            }
-            Err(fault) => return limit(err, &format!("{} cannot be read: {}", path, fault)),
-        },
-        Text::Messages(messages) => Some(joined(messages).into_bytes()),
-        Text::From(..) => None,
-    };
-    if let Some(why) = read.as_deref().and_then(|bytes| text_fault(bytes, cap)) {
-        return limit(err, why);
-    }
-
-    // The level: the organisation's, no higher than the repository's.
-    let found = match crate::confidentiality::read(organisation) {
-        Ok(found) => found,
-        Err(why) => {
-            return limit(
-                err,
-                &format!(
-                    "{} The level of a job is one of the organisation's levels",
-                    why.trim_end_matches('.')
-                ),
-            )
-        }
-    };
-    let repository = match crate::confidentiality::repository_level(Path::new(root), &found) {
-        Ok(level) => level,
-        Err(why) => return limit(err, &why),
-    };
-    let level = match &add.level {
-        None => repository.clone(),
-        Some(level) => match found.rank(level) {
-            None => {
-                return limit(
-                    err,
-                    &format!(
-                        "the level `{}` is not one of the organisation's levels: {}",
-                        level,
-                        found.levels.join(", ")
-                    ),
-                )
-            }
-            Some(rank) if Some(rank) > found.rank(&repository) => {
-                return limit(err, &format!("the level `{}` is above `{}`, the level of the repository: a job of it would be in every clone", level, repository));
-            }
-            Some(_) => level.clone(),
-        },
-    };
-    if add.hash_only && !found.hash_only {
-        return limit(
-            err,
-            &format!(
-                "--hash-only is not allowed: the organisation's file {} has no `jobs: hash_only: allowed`",
-                organisation.display()
-            ),
-        );
-    }
-    let by = match (identity(root, "user.name"), identity(root, "user.email")) {
-        (Ok(name), Ok(email)) => format!("{} <{}>", name, email),
-        (Err(why), _) | (_, Err(why)) => return limit(err, &why),
-    };
-
-    // The text of --from, read by its pattern after the level is known.
-    let (bytes, source) = match read {
-        Some(bytes) => (bytes, add.source.clone()),
-        None => {
-            let line = pattern.clone().unwrap_or_default();
-            if let Some(why) = source_fault(&line) {
-                return limit(err, &format!("the pattern issue_text, filled, {}", why));
-            }
-            match crate::starter::run_capped(root, "issue_text", &line, cap) {
-                Ok(bytes) => (bytes, Some(line)),
-                Err(why) => return limit(err, &why),
-            }
-        }
-    };
-    if let Some(why) = text_fault(&bytes, cap) {
-        return limit(err, why);
-    }
-    let source = source.unwrap_or_else(|| "none".to_string());
-    let hash = match git_line(root, &["hash-object", "-t", "blob", "--stdin"], Some(&bytes)) {
-        Ok(hash) => hash,
-        Err(why) => return limit(err, &why),
-    };
-    let name = given_name.unwrap_or_else(|| hash.chars().take(12).collect());
-    let full = format!("{}{}", PREFIX, name);
-
-    // The refs there are, each with what it points at.
-    let listed = match git_line(
-        root,
-        &["for-each-ref", "--format=%(objectname) %(refname)", PREFIX],
-        None,
-    ) {
-        Ok(listed) => listed,
-        Err(why) => return limit(err, &why),
-    };
-    let refs: Vec<(String, String)> = listed
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .map(|(object, name)| (object.to_string(), name.to_string()))
-        .collect();
-    if let Some((_, other)) = refs
-        .iter()
-        .find(|(_, other)| other.starts_with(&format!("{}/", full)) || full.starts_with(&format!("{}/", other)))
-    {
-        return limit(
-            err,
-            &format!(
-                "the name '{}' meets the plan {} as a folder, and git cannot hold both refs",
-                name,
-                &other[PREFIX.len()..]
-            ),
-        );
-    }
-    let commit_of = |object: &str| {
-        git_line(
-            root,
-            &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", object)],
-            None,
-        )
-    };
-    let at = |commit: &str| -> Vec<String> {
-        refs.iter()
-            .filter(|(object, _)| object == commit)
-            .map(|(_, name)| name.clone())
-            .collect()
-    };
-    crate::refusal::inform(
-        out,
-        format_args!("{}: the text is {} bytes, and its hash is {}.", NAME, bytes.len(), hash),
-    );
-
-    // The job the text goes to: the one of the name, or one that has the text already, or a new one.
-    let mut existing = None;
-    // The ref of an issue may hold stamps and no job (#236): the job's first commit then goes after them.
-    let mut stamps_only = None;
-    if let Some((object, _)) = refs.iter().find(|(_, other)| *other == full) {
-        let commit = match commit_of(object) {
-            Ok(commit) => commit,
-            Err(_) => return limit(err, &format!("{} is not a commit", full)),
-        };
-        let job = match read_job(root, &commit, &full) {
-            Ok(job) => Some(job),
-            Err(_) if git(root, &["cat-file", "-e", &format!("{}:job.yml", commit)], None).is_err() => {
-                stamps_only = Some(commit.clone());
-                None
-            }
-            Err(why) => return limit(err, &why),
-        };
-        if let Some(job) = job {
-            // A plan removed keeps its name (#290): nothing is taken in under it.
-            if is_removed(root, &commit) {
-                return limit(
-                    err,
-                    &format!(
-                        "the plan {} was removed (commit {}), and its name stays taken: give the text another name",
-                        name, commit
-                    ),
-                );
-            }
-            if job.sources.iter().any(|source| source.hash == hash) {
-                crate::refusal::inform(
-                    out,
-                    format_args!(
-                        "{}: the text is already a job of the plan {}. Nothing to do. Nothing written.",
-                        NAME, name
-                    ),
-                );
-                return 0;
-            }
-            existing = Some((commit, job, false));
-        }
-    } else {
-        // Text that is already a job under another name gives that job this name too. A ref that is not a job is passed
-        // over, and said once.
-        let mut passed = Vec::new();
-        let mut seen: Vec<String> = Vec::new();
-        for (object, other) in &refs {
-            if seen.contains(object) {
-                continue;
-            }
-            seen.push(object.clone());
-            let held = commit_of(object).and_then(|commit| read_job(root, &commit, other).map(|job| (commit, job)));
-            match held {
-                // The text of a plan removed is not taken as that plan's (#290).
-                Ok((commit, job))
-                    if job.sources.iter().any(|source| source.hash == hash) && !is_removed(root, &commit) =>
-                {
-                    existing = Some((commit, job, true));
-                    break;
-                }
-                Ok(_) => {}
-                Err(_) => passed.extend(refs.iter().filter(|(o, _)| o == object).map(|(_, name)| name.clone())),
-            }
-        }
-        if !passed.is_empty() {
-            let _ = writeln!(err, "{}: passed over, as not plans: {}.", NAME, passed.join(", "));
-        }
-    }
-
-    // A false time is worse than none: a source dated 1970 would be before every acceptance (#290).
-    let Ok(seconds) = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|time| time.as_secs())
-    else {
-        return crate::refusal::limit(
-            err,
-            NAME,
-            "the clock of this machine reads before 1970 or cannot be read. Nothing written.",
-        );
-    };
-    let added = Source {
-        hash: hash.clone(),
-        kept: !add.hash_only,
-        source,
-        level,
-        by,
-        time: crate::prompt::utc(seconds),
-    };
-    let (job, old, moved, made, text, message) = match existing {
-        // A name more for a job that has the text: job.yml lists it, and every name of the job moves to the new commit.
-        Some((commit, mut job, true)) => {
-            let _ = writeln!(
-                out,
-                "{}: the text is already a job of the plan {}. This gives it the name {} too.",
-                NAME, job.name, name
-            );
-            job.names.push(name.clone());
-            let moved = at(&commit);
-            (
-                job,
-                Some(commit),
-                moved,
-                Some(full.clone()),
-                None,
-                format!("plan add {}\n\nname {} for the job {}\n", name, name, hash),
-            )
-        }
-        // A source more under a name that is there: every name of the job moves to the new commit.
-        Some((commit, mut job, false)) => {
-            let there: Vec<&str> = job.sources.iter().map(|source| source.hash.as_str()).collect();
-            let _ = writeln!(
-                out,
-                "{}: the plan {} has the job {}. This adds the job {}.",
-                NAME,
-                name,
-                there.join(", "),
-                hash
-            );
-            job.sources.push(added.clone());
-            let moved = at(&commit);
-            (
-                job,
-                Some(commit),
-                moved,
-                None,
-                Some(hash.clone()),
-                format!("plan add {}\n\nsource {}\n", name, hash),
-            )
-        }
-        // A new job after the stamps its ref holds (#236): the ref moves to it from them, and their tree is kept.
-        None if stamps_only.is_some() => {
-            let job = Job {
-                name: name.clone(),
-                names: vec![name.clone()],
-                sources: vec![added.clone()],
-            };
-            (
-                job,
-                stamps_only.clone(),
-                vec![full.clone()],
-                None,
-                Some(hash.clone()),
-                format!("plan add {}\n\nsource {}\n", name, hash),
-            )
-        }
-        None => {
-            let job = Job {
-                name: name.clone(),
-                names: vec![name.clone()],
-                sources: vec![added.clone()],
-            };
-            (
-                job,
-                None,
-                Vec::new(),
-                Some(full.clone()),
-                Some(hash.clone()),
-                format!("plan add {}\n\nsource {}\n", name, hash),
-            )
-        }
-    };
-    let adds_source = text.is_some();
-    let text = text.filter(|_| !add.hash_only);
-    let kept: Vec<&str> = job
-        .sources
-        .iter()
-        .filter(|source| source.kept)
-        .map(|source| source.hash.as_str())
-        .collect();
-    let blob_line = match &text {
-        Some(hash) => Some(format!("the blob {} of the text", hash)),
-        None if adds_source => Some(format!(
-            "no blob of the text: --hash-only keeps its hash {} and its source alone",
-            hash
-        )),
-        None => None,
-    };
-    // The commit is signed by a key with `accept`, and the ref it goes on is as `wb` writes it (#327): both before
-    // anything is written.
-    let signing = match signing(root) {
-        Ok(signing) => signing,
-        Err(why) => return limit(err, why.trim_end_matches('.')),
-    };
-    if let Some(full) = moved.first() {
-        if let Err(why) = ref_fault(root, full) {
-            return limit(err, &why);
-        }
-    }
-    say(
-        out,
-        &job,
-        blob_line.as_deref(),
-        &kept,
-        old.as_deref(),
-        &moved,
-        made.as_deref(),
-        &signing,
-    );
-
-    crate::interrupt::writing();
-    let failed = |err: &mut dyn Write, why: String| {
-        crate::refusal::limit(err, NAME, format_args!("{}. No ref is written.", why))
-    };
-    if let Some(hash) = &text {
-        match git_line(root, &["hash-object", "-t", "blob", "-w", "--stdin"], Some(&bytes)) {
-            Ok(written) if written == *hash => {}
-            Ok(written) => return failed(err, format!("git wrote the text as {}, not {}", written, hash)),
-            Err(why) => return failed(err, why),
-        }
-    }
-    let commit = match write_commit(root, &job, old.as_deref(), text.as_deref(), &message, &signing) {
-        Ok(commit) => commit,
-        Err(why) => return failed(err, why),
-    };
-    if let Err(why) = move_refs(root, &moved, made.as_deref(), old.as_deref().unwrap_or(""), &commit) {
-        return failed(err, why);
-    }
-    for name in &moved {
-        crate::refusal::inform(out, format_args!("Wrote {}: moved to commit {}.", name, commit));
-    }
-    if let Some(name) = &made {
-        crate::refusal::inform(out, format_args!("Wrote {}: made at commit {}.", name, commit));
-    }
-    0
 }
 
 // ---- `wb plan list`, `show`, `edit`, `accept` and `remove` (#290) ----
@@ -1065,7 +428,7 @@ fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Resu
             err,
             command,
             format_args!(
-                "there is no plan {}. wb plan list lists the plans, and wb plan add takes a job in. Nothing written.",
+                "there is no plan {}. wb plan list lists the plans. Nothing written.",
                 crate::issue::shown(name)
             ),
         )),
@@ -1175,7 +538,12 @@ pub fn list(root: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Ok(listed) => listed,
         Err(why) => return crate::refusal::limit(err, "wb plan list", format_args!("{}.", why)),
     };
-    let refs: Vec<(&str, &str)> = listed.lines().filter_map(|line| line.split_once(' ')).collect();
+    // The jobs of `wb add` (#364) are under a folder of their own, and are no plans.
+    let refs: Vec<(&str, &str)> = listed
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(_, full)| !full.starts_with(crate::job::PREFIX))
+        .collect();
     let mut seen: Vec<&str> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let mut passed: Vec<&str> = Vec::new();
@@ -1272,10 +640,10 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: &[u8], body: Option<&str
     Ok((line_of(body, "by").unwrap_or("").to_string(), time))
 }
 
-/// Whether the newest source of the plan of `issue` has changed since `wb plan add` took it in (#240): the line that says
+/// Whether the newest source of the plan of `issue` has changed since `wb plan add` of 0.12.0 took it in (#240): the line that says
 /// so, or `None`. Only a source that `issue_text` of `watchbill.yml` read is looked at: its source is that pattern with
 /// the issue filled, as `--from` writes it, or as a person who pipes the text in gives it with `--source`. The plan is
-/// the one named `issue`, or `<tracker>/<plan>` as `--from` names it. The pattern is run as `wb plan add --from` runs it,
+/// the one named `issue`, or `<tracker>/<plan>` as `--from` names it. The pattern is run as `wb add --from` runs it,
 /// through the cap of a text file, and its text is hashed as a blob; nothing is written, and nothing is taken in.
 pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, String> {
     if !crate::prompt::is_plain_name(issue) {
@@ -1303,7 +671,7 @@ pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, 
         }
         let short: String = source.hash.chars().take(12).collect();
         return Ok(Some(format!(
-            "job changed: `issue_text` prints other text now than the job {} of the plan {}, taken in on {}. wb status takes nothing in: run `wb plan add` again to take the new text in",
+            "job changed: `issue_text` prints other text now than the job {} of the plan {}, taken in on {}. wb status takes nothing in: `wb add` takes the new text in as a job",
             short, name, source.time
         )));
     }
@@ -1552,6 +920,53 @@ pub fn accept_word(root: &str, name: &str, err: &mut dyn Write) -> Option<i32> {
     said(err, "is a plan, and it is not accepted")
 }
 
+/// The editor git would use: `GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`, then git's own default, as `git var
+/// GIT_EDITOR` gives it. `Err` says why there is none.
+pub(crate) fn editor(root: &str) -> Result<String, String> {
+    match Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["var", "GIT_EDITOR"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+    {
+        Ok(run) if run.status.success() => Ok(String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string()),
+        Ok(run) => {
+            let said = String::from_utf8_lossy(&run.stderr)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            Err(format!("git var GIT_EDITOR gives no editor: {}", said))
+        }
+        Err(error) => Err(format!("git could not be run: {}", error)),
+    }
+}
+
+/// Runs `editor` on the file `path`, as git runs it: by the shell, with the file as its argument, in `root`. `Err` says
+/// how it ended where that was not with 0.
+pub(crate) fn run_editor(root: &str, editor: &str, path: &Path) -> Result<(), String> {
+    let ran = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!("{} \"$@\"", editor))
+        .arg(editor)
+        .arg(path)
+        .current_dir(root)
+        .status();
+    match ran {
+        Ok(status) if status.success() => Ok(()),
+        Ok(status) => Err(format!(
+            "the editor ended with {}",
+            status
+                .code()
+                .map_or_else(|| "a signal".to_string(), |code| code.to_string())
+        )),
+        Err(error) => Err(format!("the editor could not be run: {}", error)),
+    }
+}
+
 /// `wb plan edit <name>`: opens the plan's plan's file in the editor git would use, and commits the edit alone.
 pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "wb plan edit";
@@ -1575,61 +990,20 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     {
         return limit(err, format!("{} Nothing opened, nothing written.", why.trim_end()));
     }
-    // The editor git would use: GIT_EDITOR, core.editor, VISUAL, EDITOR, then git's own default.
-    let editor = match Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["var", "GIT_EDITOR"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::piped())
-        .output()
-    {
-        Ok(run) if run.status.success() => String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string(),
-        Ok(run) => {
-            let said = String::from_utf8_lossy(&run.stderr)
-                .lines()
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            return limit(
-                err,
-                format!("git var GIT_EDITOR gives no editor: {}. Nothing opened.", said),
-            );
-        }
-        Err(error) => return limit(err, format!("git could not be run: {}. Nothing opened.", error)),
+    let editor = match editor(root) {
+        Ok(editor) => editor,
+        Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
     };
     let path = Path::new(root).join(&file);
     let _ = writeln!(out, "{}: opens {} in {}.", COMMAND, file, crate::issue::shown(&editor));
     let _ = out.flush();
-    // As git runs it: by the shell, with the file as its argument.
-    let ran = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(format!("{} \"$@\"", editor))
-        .arg(&editor)
-        .arg(&path)
-        .current_dir(root)
-        .status();
-    match ran {
-        Ok(status) if status.success() => {}
-        Ok(status) => {
-            let said = status
-                .code()
-                .map_or_else(|| "a signal".to_string(), |code| code.to_string());
-            return limit(
-                err,
-                format!(
-                    "the editor ended with {}. Nothing committed: {} is left as the editor left it.",
-                    said, file
-                ),
-            );
-        }
-        Err(error) => {
-            return limit(
-                err,
-                format!("the editor could not be run: {}. Nothing committed.", error),
-            )
-        }
+    if let Err(why) = run_editor(root, &editor, &path) {
+        let left = if why.starts_with("the editor ended") {
+            format!(" Nothing committed: {} is left as the editor left it.", file)
+        } else {
+            " Nothing committed.".to_string()
+        };
+        return limit(err, format!("{}.{}", why, left));
     }
     let Some(after) = plain(root, &file) else {
         return limit(

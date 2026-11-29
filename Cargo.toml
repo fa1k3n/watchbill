@@ -27,3 +27,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "wb"
 path = "src/main.rs"
+
+# The lints CI holds the code to (#409): clippy's defaults, as errors. A lint left off is named here, with why.
+[lints.clippy]
+# The commands take the folder, the organisation's file, standard output and error, and what a test gives in
+# their place; a struct for them alone would hide which a function uses.
+too_many_arguments = "allow"
+# The types it finds complex are the plain shapes of what is read (lists of pairs of paths and lines); a name
+# for each would be read once.
+type_complexity = "allow"

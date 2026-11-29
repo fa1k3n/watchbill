@@ -9,7 +9,7 @@ _wb_roles="build fix planner review tester"
 _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
 _wb_flags_init="--yes --survey --runner --quiet"
-_wb_flags_check="--quiet"
+_wb_flags_check="--verbose --quiet"
 _wb_flags_doctor="--quiet"
 _wb_flags_upgrade="--dry-run --quiet"
 _wb_flags_plan="--file --message --from --source --level --hash-only --no-commit --quiet"
@@ -27,7 +27,7 @@ _wb_flags_revision="--quiet"
 
 # The short forms of the flags, as the usage names them (#285): offered after a single - (the long ones after --).
 _wb_short_init="-q -y"
-_wb_short_check="-q"
+_wb_short_check="-q -v"
 _wb_short_doctor="-q"
 _wb_short_upgrade="-n -q"
 _wb_short_plan="-F -m -n -q"

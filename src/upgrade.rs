@@ -782,7 +782,7 @@ pub fn upgrade(
     }
     crate::refusal::inform(out, format_args!("\nWritten.\n\nThe check of wb check:"));
     // not a refusal: the check after the upgrade is an answer, which `check` marks; it ends with 1 where it does not hold.
-    let checked = crate::check::check(root, version, package, out, err);
+    let checked = crate::check::check(root, version, package, true, out, err);
     // Said with `-q` too: until the change is committed `wb` runs none of its patterns, and the person has to commit it.
     let _ = writeln!(
         out,

@@ -1003,3 +1003,78 @@ fn test_WB_CHECK_16_no_line_revision_says_that_watchbill_yml_pins_no_revision() 
     assert!(!last.contains("not at the revision"), "{}", out);
     assert!(!last.contains("does not fit"), "{}", out);
 }
+
+const OK_LINE: &str = "ok: the repository is at its pinned revision, and wb is that revision\n";
+
+#[test]
+fn test_WB_CHECK_19_a_check_that_holds_prints_nothing_and_ends_with_0() {
+    let folder = set_up();
+
+    let run = wb(&folder.path, &["check"], "");
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(text(&run.stdout), "");
+    // From a folder inside, as well.
+    fs::create_dir_all(folder.path.join("sub")).unwrap();
+    let inside = wb(&folder.path.join("sub"), &["check"], "");
+    assert_eq!(code(&inside), Some(0), "{}", text(&inside.stderr));
+    assert_eq!(text(&inside.stdout), "");
+}
+
+#[test]
+fn test_WB_CHECK_20_verbose_prints_the_one_line_that_says_it_holds() {
+    let folder = set_up();
+
+    for flag in ["-v", "--verbose"] {
+        let run = wb(&folder.path, &["check", flag], "");
+        assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+        assert_eq!(text(&run.stdout), OK_LINE, "{}", flag);
+    }
+    // -q leaves out what only informs: with -v too.
+    let quiet = wb(&folder.path, &["check", "-v", "-q"], "");
+    assert_eq!(code(&quiet), Some(0), "{}", text(&quiet.stderr));
+    assert_eq!(text(&quiet.stdout), "");
+}
+
+#[test]
+fn test_WB_CHECK_20_verbose_given_twice_is_used_wrongly() {
+    let folder = set_up();
+
+    let run = wb(&folder.path, &["check", "-v", "--verbose"], "");
+
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stdout));
+    assert_eq!(text(&run.stdout), "");
+}
+
+#[test]
+fn test_WB_CHECK_21_a_check_that_does_not_hold_still_lists_each_difference_with_and_without_verbose() {
+    let folder = set_up();
+    put(&folder.path, ".watchbill/revision/roles/build.md", "changed\n");
+    put(&folder.path, ".watchbill/revision/roles/fix.md", "changed\n");
+
+    let plain = wb(&folder.path, &["check"], "");
+    let verbose = wb(&folder.path, &["check", "-v"], "");
+
+    assert_eq!(code(&plain), Some(1), "{}", text(&plain.stderr));
+    let out = text(&plain.stdout);
+    assert!(
+        out.contains("roles/build.md") && out.contains("roles/fix.md"),
+        "{}",
+        out
+    );
+    assert!(out.contains("2 differences."), "{}", out);
+    assert!(!out.contains("ok:"), "{}", out);
+    assert_eq!(code(&verbose), Some(1));
+    assert_eq!(text(&verbose.stdout), out);
+}
+
+#[test]
+fn test_WB_CHECK_7_verbose_in_a_repository_that_is_not_set_up_ends_with_2_and_says_so_on_standard_error() {
+    let folder = repository(None);
+
+    let run = wb(&folder.path, &["check", "-v"], "");
+
+    assert_eq!(code(&run), Some(2));
+    assert_eq!(text(&run.stdout), "");
+    assert!(text(&run.stderr).contains("not set up"), "{}", text(&run.stderr));
+}

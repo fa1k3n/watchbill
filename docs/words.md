@@ -13,15 +13,15 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Level:** how confidential code is. The organisation's to set.
 - **Classed code:** paths that need a person as verifier.
 - **Job:** a piece of text that `wb add` takes in (#364), stored in git under its hash, `refs/watchbill/jobs/<hash>`, and named by its hash, a prefix of 7 hex digits or more that one job alone has, or a name. Jobs are local, as git's index is: no command pushes or fetches them. `wb add -e` puts a new job in the place of one, and `wb rm` takes one out. Until 0.13.0 `wb plan add` took a job in (#234).
-- **Plan:** one job or more, under one name: its ref `refs/watchbill/<name>`. It is planned, accepted and started, and a start makes a session. `wb plan` lists, shows, edits, accepts and removes it (#290), and `wb status`, `wb log` and `wb answer` read its ref ([revision.md](revision.md), point 15).
+- **Plan:** one job or more, under one name: its ref `refs/watchbill/plans/<plan>`, named by `-b` or by its hash. `wb plan` groups jobs into it (#365), as `git commit` groups what was added, and lists, shows, edits and removes it (#290). It is planned, accepted and started, and a start makes a session. `wb status`, `wb log` and `wb answer` read its ref ([revision.md](revision.md), point 15). The plans of 0.12.0, `refs/watchbill/<name>`, are read by no command.
 - **Plan's file:** `.watchbill/plans/<plan>.yml`, which the planner writes and a person accepts: the requirements, the interface, `changes` and each role's `reads`. Until 0.13.0 it was the issue's file, under `.watchbill/issues/` (#362).
 - **Issue:** the tracker's thing, and nothing else. A plan may come from one.
-- **The life of a plan:** added, planned, accepted, started.
+- **The life of a plan:** added, planned, accepted, started. Its states, as `wb plan show` says them: no file, written, stale (a job changed after the last planner round), accepted.
 - **Acceptance:** a person's word that the plan's file is right.
 - **`changes` and `reads`:** the paths a role may change, and the paths it may read.
 - **View:** the folder a session works in: only its paths, no history.
 - **Kept view:** a view left in place because work was refused or left uncommitted.
-- **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up.
+- **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up; a plan of `wb plan` posts nothing (#365).
 - **Round:** the count of a role's sessions on a plan, from the stamps.
 - **Finding:** one thing a reviewer reports, to fix or to ask, written `<n>. must` or `<n>. note`, in round 2 also `<n>. open`, and named `<plan>.review.f<n>`.
 - **Fixup:** a commit of the fixer that answers one finding, its subject `fixup: <plan>.review.f<n>`. Every finding has a fixup or a reason, `wb` checks the fixer's round in code before its commits come back, and writes its answers as a signed commit on the plan's ref (#406).
@@ -30,7 +30,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Adapter:** a file for each tool that gives every pattern. Proposed, not built.
 - **The lines:** the local folder each start leaves: the stamp and the outcome.
 - **Limit:** a refusal that protects the process, or a fault `wb` cannot go past, such as a pattern that failed or a file that cannot be written. Never passed by a flag. Said as `<command>: limit: <why>` (#180).
-- **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`), `--ignore-kept` (a kept view) and `--ignore-branch` (a checkout on a branch that is neither the stamp's nor the default branch) of `wb start`, and `--no-commit` of `wb accept` and `wb plan accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
+- **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`), `--ignore-kept` (a kept view) and `--ignore-branch` (a checkout on a branch that is neither the stamp's nor the default branch) of `wb start`, and `--no-commit` of `wb accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
 - **Plumbing and porcelain:** output that is fixed, for scripts, and wording, for people.
 - **Captain:** the person who decides what is built.
 - **Officer:** the watch officer, the agent role that is given plans and hands them on. Not built (#86, planned for 0.13.0).
@@ -50,12 +50,12 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `prompt` | `git cat-file -p` | fills the placeholders |
 | `add` | `git add`, `git hash-object -w` | the text is a blob, the job a signed commit on `refs/watchbill/jobs/<hash>`, local; the same text again changes nothing; `-e` puts a new job in the place of one |
 | `rm` | `git rm` | a marker added, nothing rewritten; the name and the hash stay taken |
-| `plan list` | `git worktree list`, `git stash list` | one plan to a line, by its first name |
+| `plan` | `git commit` | groups the jobs added into a plan, `-a` and `-b` as git's; local, and starts nothing |
+| `plan list` | `git worktree list`, `git stash list` | one plan to a line, by its name |
 | `plan show` | `git notes show`, `git stash show` | the jobs, the plan's file and its state |
 | `plan edit` | `git notes edit` | commits the edit alone; an acceptance before is void |
-| `plan accept` | `git tag -s` | the acceptance of the plan's file, committed (#235 signs it) |
 | `plan remove` | `git remote remove`, `git worktree remove` | a marker added, nothing rewritten |
-| `accept` | `git tag -s` | a person's word, committed |
+| `accept` | `git tag -s` | a person's word, committed: the plan's file while it is written, else the work |
 | `start` | `git worktree add`, then run | makes a view, no history |
 | `run` (planned for 0.13.0, #183) | `git rebase` | stops at gates, no `--continue` |
 | `answer` | resolving, then continuing | writes a signed commit on the plan's ref, and posts a copy where `issue_comment` is set up; a plan begun before the refs is answered at the tracker |
@@ -116,7 +116,7 @@ These are kept as they are, on purpose (#285):
 | `--ignore-local`, `--ignore-kept`, `--ignore-branch`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |
 
-`-n` is `--dry-run` for `wb upgrade` and `wb clean`, and `--no-commit` for `wb accept` and `wb plan accept`, as `git cherry-pick -n` and `git revert -n` have it. `-q` is taken by every command but `help`. It leaves out only a line that confirms what was done, says there was nothing to do, or only informs. A refusal, a warning, what is said before a write and the output a script reads stay.
+`-n` is `--dry-run` for `wb upgrade` and `wb clean`, and `--no-commit` for `wb accept`, as `git cherry-pick -n` and `git revert -n` have it. `-q` is taken by every command but `help`. It leaves out only a line that confirms what was done, says there was nothing to do, or only informs. A refusal, a warning, what is said before a write and the output a script reads stay.
 
 ## The exit statuses
 

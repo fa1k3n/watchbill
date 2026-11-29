@@ -97,7 +97,7 @@ q2: <what is unclear>
 
 ## What you read
 
-- The issue of plan {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`, and the questions and answers under it, in `.watchbill/issue/{plan}.questions`. Before your session the program read the issue as `issue_text` printed it at the tracker or, for a plan whose jobs `wb plan add` took in, its jobs from its ref, and the questions and the answers from the commits of the plan's ref. It reads the questions from the tracker only until the plan's ref holds its first commit (a plan begun before, or its first start). It brought them into your view, read-only. You have no login to the tracker and need none: you run no program of the tracker, and you post nothing on it. Where the files are not there, the program did not start you: stop, and say so under `needs_person`.
+- The issue of plan {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`, and the questions and answers under it, in `.watchbill/issue/{plan}.questions`. Before your session the program read the issue as `issue_text` printed it at the tracker or, for a plan that `wb plan` made, its jobs from its ref, every one in the plan's order, each under a line that names it where there are more than one, and the questions and the answers from the commits of the plan's ref. It reads the questions from the tracker only until the plan's ref holds its first commit (a plan begun before, or its first start). It brought them into your view, read-only. You have no login to the tracker and need none: you run no program of the tracker, and you post nothing on it. Where the files are not there, the program did not start you: stop, and say so under `needs_person`.
 - Your view of the checkout is writable, but for `.watchbill/` other than `.watchbill/plans/`: you may build the code, run its tests and run `needs`. What you write there stays in the view, and only your plan's file comes back.
 - The code in {checkout}: the source, the tests and the helpers those tests use, the build files and the settings of the project's checks. You are the one role that reads the code without a list, so that the other roles can have one.
 - The project's table of requirements, where it has one.
@@ -135,6 +135,6 @@ Your last message has these fields, every time, in this order, each on a line of
 - `asked`: the names of the new questions of the file, which the program records after your session, or `none`. You post nothing yourself.
 - `needs_person`: what only a person can settle, or `none`.
 
-The stamp on the plan's ref says what you were handed out as, and it is what counts. Your model and effort are in your stamp: a signed commit on `refs/watchbill/<plan>`. That stamp is not in your view, and you read nothing of the tracker: give `model` and `effort` in your last message as your session says of itself. A person holds them against the stamp.
+The stamp on the plan's ref says what you were handed out as, and it is what counts. Your model and effort are in your stamp: a signed commit on `refs/watchbill/plans/<plan>`. That stamp is not in your view, and you read nothing of the tracker: give `model` and `effort` in your last message as your session says of itself. A person holds them against the stamp.
 
 A last message without these fields is refused, and you are asked for it again.

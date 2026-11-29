@@ -674,8 +674,9 @@ fn test_WB_JOB_59_plan_add_ends_with_2_and_names_wb_add() {
         assert!(said.err.contains("wb add"), "{}", said.err);
     }
     let said = bench.wb(&["plan"]);
+    assert!(said.err.contains("list, show, edit, remove"), "{}", said.err);
+    assert!(!said.err.contains("edit, accept"), "{}", said.err);
     assert_eq!(said.code, 2, "{}", said.err);
-    assert!(said.err.contains("list, show, edit, accept, remove"), "{}", said.err);
     assert!(!said.err.contains("add, list"), "{}", said.err);
     assert_eq!(bench.refs(), "");
 }

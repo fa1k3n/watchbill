@@ -438,6 +438,17 @@ fn record_questions(
         err,
     )
     .map_err(held_back)?;
+    // A plan of `wb plan` posts nothing to the tracker (#365).
+    if crate::plan::posts_nothing(root, issue) {
+        let _ = writeln!(
+            err,
+            "{}: they are the commit {} on {}.",
+            crate::plan::posts_nothing_said(name, "questions", issue),
+            commit,
+            ledger.full
+        );
+        return Ok(());
+    }
     match prompt::pattern_of(root, "issue_comment") {
         Err(why) => Err(format!(
             "{}. The questions are the commit {} on {}; no copy of them is posted",
@@ -950,6 +961,15 @@ fn with_end(text: &str) -> String {
 
 /// Says `comment` and posts it on `on` by its pattern, as the person.
 fn say_and_post(ended: &Ended, on: &On, key: &str, comment: &str, err: &mut dyn Write) -> Result<(), String> {
+    // A plan of `wb plan` posts nothing to the tracker (#365).
+    if on.word == "issue" && crate::plan::posts_nothing(ended.root, on.value) {
+        let _ = writeln!(
+            err,
+            "{}.",
+            crate::plan::posts_nothing_said(ended.name, "comment", on.value)
+        );
+        return Ok(());
+    }
     let line = pattern_to_post(ended.root, key)?;
     let _ = write!(
         err,

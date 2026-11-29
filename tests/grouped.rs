@@ -42,7 +42,7 @@ runners:
     binds: [{writable: '{log}'}]
     planner:
       up_to: internal
-      model: a stand-in
+      model: claude-opus-5-5
       effort: high
 default: stand-in
 ";
@@ -217,7 +217,10 @@ impl Bench {
         ok(&said);
         said.out
             .lines()
-            .find_map(|line| line.split_once("its hash is ").map(|(_, hash)| hash.trim_end_matches('.')))
+            .find_map(|line| {
+                line.split_once("its hash is ")
+                    .map(|(_, hash)| hash.trim_end_matches('.'))
+            })
             .unwrap_or_else(|| panic!("{}", said.out))
             .to_string()
     }
@@ -247,7 +250,9 @@ impl Bench {
 
     /// The commit a plan's ref points at.
     fn tip(&self, plan: &str) -> String {
-        self.git(&["rev-parse", &format!("{}{}", PLANS, plan)]).trim().to_string()
+        self.git(&["rev-parse", &format!("{}{}", PLANS, plan)])
+            .trim()
+            .to_string()
     }
 
     /// `plan.yml` of a plan, as its ref holds it now.
@@ -372,6 +377,12 @@ impl Bench {
     }
 }
 
+/// Waits until the clock has passed into the next second: a planner round of the acceptance's own second voids it
+/// (#290), so an acceptance comes in the second after the round.
+fn next_second() {
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+}
+
 fn ok(said: &Said) {
     assert_eq!(said.code, 0, "{}{}", said.out, said.err);
 }
@@ -427,6 +438,7 @@ fn bench() -> Bench {
     ] {
         bench.git(&["config", key, value]);
     }
+    bench.git(&["remote", "add", "origin", bench.origin.path.to_str().unwrap()]);
     let run = bench.wb(&["init", "--yes"]);
     assert_eq!(run.code, 0, "{}", run.err);
     let mut yml: String = read(&config(&bench.repo.path))
@@ -450,7 +462,6 @@ fn bench() -> Bench {
     bench.git(&["add", "--", ".watchbill", "src/brake.c"]);
     bench.git(&["commit", "-q", "-m", "Watchbill"]);
     bench.git(&["branch", "-M", "main"]);
-    bench.git(&["remote", "add", "origin", bench.origin.path.to_str().unwrap()]);
     bench.git(&["push", "-q", "origin", "main"]);
     bench.git(&["remote", "set-head", "origin", "main"]);
     bench
@@ -484,7 +495,11 @@ fn test_WB_JOB_65_plan_b_makes_the_plan_of_the_jobs_locally_on_a_signed_commit_a
     let named = said.out.find("fixes").unwrap_or_else(|| panic!("{}", said.out));
     let wrote = said.out.find("Wrote ").unwrap_or_else(|| panic!("{}", said.out));
     assert!(named < wrote, "{}", said.out);
-    assert!(said.out[..wrote].contains(&one[..12]) && said.out[..wrote].contains(&two[..12]), "{}", said.out);
+    assert!(
+        said.out[..wrote].contains(&one[..12]) && said.out[..wrote].contains(&two[..12]),
+        "{}",
+        said.out
+    );
     // Local: nothing at origin, and no session.
     assert_eq!(bench.at_origin(), "");
     assert!(!bench.calls().iter().any(|call| call == "start"), "{:?}", bench.calls());
@@ -521,7 +536,11 @@ fn test_WB_JOB_66_plan_with_no_name_names_the_plan_by_its_hash_shown_by_12_and_f
 
     ok(&said);
     let refs = bench.refs(PLANS);
-    let name = refs.trim().strip_prefix(PLANS).unwrap_or_else(|| panic!("{}", refs)).to_string();
+    let name = refs
+        .trim()
+        .strip_prefix(PLANS)
+        .unwrap_or_else(|| panic!("{}", refs))
+        .to_string();
     assert!(watchbill::job::is_hash(&name), "{}", name);
     assert_eq!(bench.jobs_of(&name), [one, two]);
     assert!(said.out.contains(&name[..12]), "{}", said.out);
@@ -600,7 +619,11 @@ fn test_WB_JOB_70_plan_with_neither_a_nor_a_job_ends_with_2() {
     let bench = bench();
     bench.job(ONE);
 
-    for args in [&["plan"][..], &["plan", "-b", "fixes"][..], &["plan", "--name", "fixes"][..]] {
+    for args in [
+        &["plan"][..],
+        &["plan", "-b", "fixes"][..],
+        &["plan", "--name", "fixes"][..],
+    ] {
         let said = bench.wb(args);
         assert_eq!(said.code, 2, "{:?}: {}{}", args, said.out, said.err);
     }
@@ -713,7 +736,12 @@ fn fetch_lines(bench: &Bench) -> Vec<String> {
 
 /// `.watchbill/` as `wb upgrade` sees it: the old fetch line in place of the one `wb init` wrote.
 fn with_old_line(bench: &Bench) {
-    bench.git(&["config", "--unset-all", "remote.origin.fetch", r"^\+refs/watchbill/plans/"]);
+    bench.git(&[
+        "config",
+        "--unset-all",
+        "remote.origin.fetch",
+        r"^\+refs/watchbill/plans/",
+    ]);
     bench.git(&["config", "--add", "remote.origin.fetch", OLD_FETCH]);
 }
 
@@ -742,8 +770,15 @@ fn test_WB_JOB_74_upgrade_replaces_the_old_fetch_line_with_the_line_of_the_plans
     let lines = fetch_lines(&bench);
     assert!(lines.iter().any(|line| line == FETCH), "{:?}", lines);
     assert!(!lines.iter().any(|line| line == OLD_FETCH), "{:?}", lines);
-    let replaced = said.out.find(OLD_FETCH).unwrap_or_else(|| panic!("{}", said.out));
-    assert!(said.out[replaced..].contains(FETCH), "{}", said.out);
+    // Said before it is written: the new line, in place of the old one.
+    let written = said.out.find("Written").unwrap_or_else(|| panic!("{}", said.out));
+    let before = &said.out[..written];
+    assert!(before.contains(&format!("{} ", FETCH)), "{}", said.out);
+    assert!(
+        before.contains(&format!("in place of the line {}", OLD_FETCH)),
+        "{}",
+        said.out
+    );
 }
 
 #[test]
@@ -783,7 +818,10 @@ fn test_WB_JOB_75_a_ref_of_0_12_is_listed_under_not_read_saying_how_to_take_its_
     let said = bench.wb(&["status"]);
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
-    let (_, below) = said.out.split_once("Not read:\n").unwrap_or_else(|| panic!("{}", said.out));
+    let (_, below) = said
+        .out
+        .split_once("Not read:\n")
+        .unwrap_or_else(|| panic!("{}", said.out));
     let line = below.lines().next().unwrap_or_default();
     assert!(line.contains("refs/watchbill/54"), "{}", line);
     assert!(line.contains("wb add"), "{}", line);
@@ -818,6 +856,7 @@ fn planned(bench: &Bench, jobs: &[&str]) {
     bench.on_branch("fixes");
     ok(&bench.start(&["planner", "fixes"]));
     bench.plan_file("fixes");
+    next_second();
 }
 
 fn accept_refused_stale(bench: &Bench) {
@@ -832,7 +871,11 @@ fn test_WB_TASK_74_a_job_added_after_the_planner_round_makes_the_plan_stale_and_
     let bench = bench();
     let one = bench.job(ONE);
     planned(&bench, &[&one]);
-    assert!(bench.state("fixes").starts_with("state: written"), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: written"),
+        "{}",
+        bench.show("fixes")
+    );
     let two = bench.job(TWO);
     ok(&bench.wb(&["plan", "-b", "fixes", &two]));
 
@@ -852,11 +895,19 @@ fn test_WB_TASK_74_a_job_edited_or_removed_after_the_planner_round_makes_the_pla
     bench.editor("printf 'And at night.\\n' >> \"$1\"\n");
     ok(&bench.wb(&["add", "-e", &two]));
     bench.on_branch("fixes");
-    assert!(bench.state("fixes").starts_with("state: stale ("), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: stale ("),
+        "{}",
+        bench.show("fixes")
+    );
     accept_refused_stale(&bench);
 
     let bench = bench_with_removed();
-    assert!(bench.state("fixes").starts_with("state: stale ("), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: stale ("),
+        "{}",
+        bench.show("fixes")
+    );
     accept_refused_stale(&bench);
 }
 
@@ -876,12 +927,20 @@ fn test_WB_TASK_74_an_acceptance_made_before_a_job_changed_is_void() {
     let one = bench.job(ONE);
     planned(&bench, &[&one]);
     ok(&bench.wb(&["accept", "-n", "fixes"]));
-    assert!(bench.state("fixes").starts_with("state: accepted by "), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: accepted by "),
+        "{}",
+        bench.show("fixes")
+    );
 
     let two = bench.job(TWO);
     ok(&bench.wb(&["plan", "-b", "fixes", &two]));
 
-    assert!(bench.state("fixes").starts_with("state: stale ("), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: stale ("),
+        "{}",
+        bench.show("fixes")
+    );
 }
 
 #[test]
@@ -893,13 +952,24 @@ fn test_WB_TASK_75_after_a_new_planner_round_of_a_stale_plan_accept_accepts_it()
     ok(&bench.wb(&["plan", "-b", "fixes", &two]));
     accept_refused_stale(&bench);
 
+    fs::remove_file(bench.repo.path.join(".watchbill/plans/fixes.yml")).unwrap();
     ok(&bench.start(&["planner", "fixes"]));
-    assert!(bench.state("fixes").starts_with("state: written"), "{}", bench.show("fixes"));
+    bench.plan_file("fixes");
+    next_second();
+    assert!(
+        bench.state("fixes").starts_with("state: written"),
+        "{}",
+        bench.show("fixes")
+    );
     let said = bench.wb(&["accept", "-n", "fixes"]);
 
     ok(&said);
     assert!(bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
-    assert!(bench.state("fixes").starts_with("state: accepted by "), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: accepted by "),
+        "{}",
+        bench.show("fixes")
+    );
 }
 
 // ---- WB-TASK-76: wb accept accepts the plan's file while it is written, and the work once it is there ----
@@ -913,6 +983,7 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     bench.on_branch("fixes");
     ok(&bench.start(&["planner", "fixes"]));
     bench.commit_plan_file("fixes");
+    next_second();
 
     let said = bench.wb(&["accept", "fixes"]);
 
@@ -922,7 +993,11 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     assert!(bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
     let tags = bench.git(&["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/"]);
     assert_eq!(tags.lines().count(), 1, "{}", tags);
-    assert!(bench.state("fixes").starts_with("state: accepted by "), "{}", bench.show("fixes"));
+    assert!(
+        bench.state("fixes").starts_with("state: accepted by "),
+        "{}",
+        bench.show("fixes")
+    );
 
     // The work: a tester's round, then wb accept accepts it, with its own tag.
     ok(&bench.start(&["tester", "fixes"]));
@@ -952,6 +1027,7 @@ fn test_WB_TASK_77_accept_with_nothing_waiting_ends_with_1_and_says_the_state() 
 
     ok(&bench.start(&["planner", "fixes"]));
     bench.commit_plan_file("fixes");
+    next_second();
     ok(&bench.wb(&["accept", "fixes"]));
     let said = bench.wb(&["accept", "fixes"]);
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
@@ -1020,6 +1096,7 @@ fn test_WB_BUILD_175_a_plan_posts_no_copy_of_a_stamp_and_no_accepted_where_issue
 
     ok(&bench.start(&["planner", "fixes"]));
     bench.commit_plan_file("fixes");
+    next_second();
     ok(&bench.wb(&["accept", "fixes"]));
 
     assert!(
@@ -1048,5 +1125,8 @@ fn test_WB_BUILD_176_the_change_names_closes_for_each_from_job_and_none_for_a_jo
     assert_eq!(lines, "Closes #14\nCloses #15\n");
     let description = watchbill::push::with_closing("The brakes hold.\n", &lines);
     assert_eq!(description, "The brakes hold.\n\nCloses #14\nCloses #15\n");
-    assert_eq!(watchbill::push::with_closing("The brakes hold.\n", ""), "The brakes hold.\n");
+    assert_eq!(
+        watchbill::push::with_closing("The brakes hold.\n", ""),
+        "The brakes hold.\n"
+    );
 }

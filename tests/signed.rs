@@ -182,7 +182,7 @@ impl Bench {
         // Since #236 a stamp is a commit on the plan's ref, signed by the starter, and `wb` reads no `[stamp]` comment:
         // each stamp goes after what the ref holds, signed with the key git signs with.
         for line in lines.iter().filter(|line| line.starts_with("[stamp] ")) {
-            let parent = self.git_run(&["rev-parse", "--verify", "-q", "refs/watchbill/54"]);
+            let parent = self.git_run(&["rev-parse", "--verify", "-q", "refs/watchbill/plans/54"]);
             let parent = text(&parent.stdout).trim().to_string();
             let tree = self.git_input(&["mktree"], b"").trim().to_string();
             // Its job and its base, as `wb` writes them (#324): no plan here, and the commit `HEAD` is at.
@@ -203,7 +203,7 @@ impl Bench {
                 args.push(&parent);
             }
             let commit = self.git(&args).trim().to_string();
-            self.git(&["update-ref", "refs/watchbill/54", &commit]);
+            self.git(&["update-ref", "refs/watchbill/plans/54", &commit]);
         }
     }
 
@@ -221,17 +221,29 @@ impl Bench {
         }
     }
 
-    /// The branch of job 54, from `main`, with its plan's file committed. The checkout stays there.
+    /// The branch of job 54, from `main`, with its plan's file committed. The checkout stays there. Where 54 is a plan of
+    /// `wb plan`, its planner round read its jobs first (#365): a plan's file is accepted only after such a round.
     fn job(&self) {
         self.git(&["checkout", "-q", "-b", "plan-54-work", "main"]);
         self.put(YML, &BARE_ISSUE.replace("{issue}", "54"));
         self.git(&["add", "--", YML]);
         self.git(&["commit", "-q", "-m", "The plan's file (54)"]);
+        let vars = env_in(&self.home.path);
+        if git_in_env(
+            &self.repo.path,
+            &vars,
+            &["cat-file", "-e", "refs/watchbill/plans/54:plan.yml"],
+            b"",
+        )
+        .is_some()
+        {
+            planner_read(&self.repo.path, "54");
+        }
     }
 
-    /// `wb plan accept 54`, which must end with 0.
+    /// `wb accept 54`, which must end with 0.
     fn accept(&self) -> Output {
-        let run = self.wb(&["plan", "accept", "54"]);
+        let run = self.wb(&["accept", "54"]);
         assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
         run
     }
@@ -443,7 +455,7 @@ fn test_WB_TASK_31_the_message_names_the_hash_of_each_source_of_the_plan() {
     plan_add(&bench, &["add", "54", "-m", "The brakes hold."]);
     bench.job();
     bench.accept();
-    let job = bench.git(&["cat-file", "blob", "refs/watchbill/54:job.yml"]);
+    let job = bench.git(&["cat-file", "blob", "refs/watchbill/plans/54:plan.yml"]);
     let hash = job
         .lines()
         .find_map(|line| line.trim().strip_prefix("- hash: "))
@@ -500,7 +512,7 @@ fn test_WB_TASK_32_with_no_signing_key_plan_accept_ends_with_1_names_the_setting
     bench.job();
     bench.git(&["config", "--unset", "user.signingkey"]);
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("user.signingkey"), "{}", err_of(&run));
     assert!(!bench.at(ACCEPTED).exists());
@@ -514,7 +526,7 @@ fn test_WB_TASK_32_where_git_does_not_sign_with_ssh_plan_accept_ends_with_1_nami
     bench.job();
     bench.git(&["config", "--unset", "gpg.format"]);
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54", "--no-commit"]);
+    let run = bench.wb(&["accept", "54", "--no-commit"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("gpg.format"), "{}", err_of(&run));
     assert!(!bench.at(ACCEPTED).exists());
@@ -788,7 +800,7 @@ fn test_WB_TASK_36_a_list_on_main_with_a_comma_or_a_pattern_makes_every_acceptan
     let bench = bench_with(&|bench: &Bench| format!("ada@* roles=\"accept\" {}\n", bench.public("ada")));
     bench.job();
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(
         err_of(&run).contains(".watchbill/signers of main cannot be read: line 1:"),
@@ -810,7 +822,7 @@ fn test_WB_TASK_34_one_identity_with_two_keys_signs_as_accept_only_with_the_key_
     });
     bench.job();
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(
         err_of(&run).contains("which .watchbill/signers of main holds without the role accept"),
@@ -891,7 +903,7 @@ fn test_WB_TASK_36_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
     bench.git(&["add", "--", SIGNERS]);
     bench.git(&["commit", "-q", "-m", "Ada's key"]);
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(
         err_of(&run).contains("not in .watchbill/signers of main"),
@@ -982,7 +994,7 @@ fn test_WB_TASK_36_a_replace_of_the_list_of_main_is_not_trusted() {
         .git(&["show", &format!("main:{}", SIGNERS)])
         .contains("ada@example.org"));
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(
         err_of(&run).contains("not in .watchbill/signers of main"),
@@ -1039,7 +1051,7 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
 /// The line `wb status <plan>` says where the default branch holds no list.
 const NOTHING_COUNTS: &str = "no .watchbill/signers on main: nothing is signed, so nothing counts";
 
-/// An acceptance of 54 written by hand, as `wb plan accept` writes `.accepted`, with no tag, committed on the branch.
+/// An acceptance of 54 written by hand, as `wb accept` writes `.accepted`, with no tag, committed on the branch.
 fn accepted_by_hand(bench: &Bench) {
     let hash = hash_bytes(&fs::read(bench.at(YML)).unwrap());
     bench.put(
@@ -1068,7 +1080,7 @@ fn test_WB_TASK_56_with_no_list_plan_accept_ends_with_1_writes_nothing_and_names
     let bench = bench(None);
     bench.job();
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     let err = err_of(&run);
     assert!(err.contains(".watchbill/signers"), "{}", err);
@@ -1076,7 +1088,7 @@ fn test_WB_TASK_56_with_no_list_plan_accept_ends_with_1_writes_nothing_and_names
     assert!(!bench.at(ACCEPTED).exists());
     assert_eq!(snapshot(&bench), before);
     assert!(bench.refs("refs/tags/").is_empty());
-    let run = bench.wb(&["plan", "accept", "54", "--no-commit"]);
+    let run = bench.wb(&["accept", "54", "--no-commit"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(!bench.at(ACCEPTED).exists());
     assert_eq!(snapshot(&bench), before);
@@ -1175,12 +1187,12 @@ fn test_WB_TASK_59_status_of_an_issue_says_the_line_once_for_an_acceptance_and_s
         status
     );
     assert!(
-        status.contains("[stamp] tester round 1  (on refs/watchbill/54, not counted"),
+        status.contains("[stamp] tester round 1  (on refs/watchbill/plans/54, not counted"),
         "{}",
         status
     );
     assert!(
-        status.contains("[stamp] coder round 1  (on refs/watchbill/54, not counted"),
+        status.contains("[stamp] coder round 1  (on refs/watchbill/plans/54, not counted"),
         "{}",
         status
     );
@@ -1219,7 +1231,7 @@ fn test_WB_TASK_56_a_list_with_no_key_line_on_main_is_missing_and_plan_accept_ma
     let bench = bench_with(&no_key);
     bench.job();
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     // Refused before any tag is made, not after one is made and removed again.
     assert!(!out_of(&run).contains("will make the signed tag"), "{}", out_of(&run));
@@ -1262,7 +1274,7 @@ fn test_WB_TASK_62_with_no_default_branch_plan_accept_is_refused_as_with_no_list
     // The list is on the branch that was `main`; under another name it is no default branch.
     bench.git(&["branch", "-m", "main", "trunk"]);
     let before = snapshot(&bench);
-    let run = bench.wb(&["plan", "accept", "54"]);
+    let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("no default branch"), "{}", err_of(&run));
     assert!(err_of(&run).contains(".watchbill/signers"), "{}", err_of(&run));
@@ -1385,7 +1397,7 @@ fn plan_add(bench: &Bench, args: &[&str]) {
     };
     let vars = env_in(&bench.home.path);
     let run = |words: &[&str], input: &[u8]| git_in_env(&bench.repo.path, &vars, words, input);
-    plan_of_0_12_by(&run, &bench.repo.path, name, message, "none");
+    plan_named_by(&run, &bench.repo.path, name, message, "none");
 }
 
 /// Sets the repository at the level `internal`, and gives the bench's home the organisation's file: its path.

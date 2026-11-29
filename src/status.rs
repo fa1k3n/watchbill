@@ -513,9 +513,9 @@ pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(
     first
 }
 
-/// Whether the acceptance `body` of the issue `number` is void (#290): a source of its plan added after it, or, where
-/// `planner` says a `[stamp] planner` counts on the plan's ref, one whose time is not before it (#236). What decided it is
-/// said in `from`.
+/// Whether the acceptance `body` of the issue `number` is void (#290): where a `[stamp] planner` counts on the plan's ref,
+/// one whose time is not before it (#236). A job of its plan changed after it voids its tag (#365), which is read with
+/// the file. What decided it is said in `from`.
 fn voided(
     root: &str,
     number: &str,
@@ -533,14 +533,6 @@ fn voided(
         return Ok(true);
     }
     let planner = ledger.has_planner();
-    if crate::plan::sources_after_acceptance(root, number, body) {
-        from.push(format!(
-            "{}{}: a job added after the acceptance",
-            crate::plan::PREFIX,
-            number
-        ));
-        return Ok(true);
-    }
     if planner && crate::plan::planned_again(root, number, &crate::plan::accepted_time(body))? {
         from.push("a [stamp] planner not before the acceptance: planned again after it".to_string());
         return Ok(true);
@@ -1193,14 +1185,23 @@ pub fn status(
     let show_failed = stage.is_none_or(|word| word == NOT_READ_WORD);
     // The jobs that `wb add` took in and no plan holds (#364), in the list alone: a job has no stage. A ref of a job that
     // could not be read is listed under Not read, as a plan is.
-    let (added, added_failed) = if only.is_none() {
+    let (added, mut added_failed) = if only.is_none() {
         crate::job::not_planned(root)
     } else {
         (Vec::new(), Vec::new())
     };
+    // A ref of 0.12.0 is read by no command (#365): listed under Not read, with how to take its text in again.
+    if only.is_none() {
+        added_failed.extend(crate::plan::old_refs(root));
+    }
     let added: Vec<crate::job::Listed> = if stage.is_none() { added } else { Vec::new() };
     for (shown, why) in &added_failed {
-        let _ = writeln!(err, "wb status: the job {} was not read: {}", shown, issue::shown(why));
+        let what = if shown.starts_with(crate::plan::OLD_PREFIX) {
+            "the ref"
+        } else {
+            "the job"
+        };
+        let _ = writeln!(err, "wb status: {} {} was not read: {}", what, shown, issue::shown(why));
     }
     let failed_code = if failed.is_empty() && added_failed.is_empty() {
         0
@@ -1273,7 +1274,7 @@ pub fn status(
         let mut text = format!("{}:\n", heading);
         if hints && heading == WAITING {
             if here.iter().any(|found| found.step == "Planned") {
-                text.push_str("  (use \"wb plan accept <name>...\" to accept the plan)\n");
+                text.push_str("  (use \"wb accept <plan>...\" to accept the plan)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {
                 text.push_str("  (use \"wb answer <plan>...\" to answer its questions)\n");
@@ -1337,6 +1338,12 @@ pub fn status(
                 "Sessions:\n{}",
                 lines.iter().map(|line| format!("{}\n", line)).collect::<String>()
             ));
+        }
+    }
+    // One plan of `wb plan`: its state (#365), as `wb plan show` says it.
+    if let (Some(number), None, Some(_)) = (only, stage, read.first()) {
+        if let Some(state) = crate::plan::state_said(root, number) {
+            sections.push(format!("plan: {}\n", state));
         }
     }
     // One issue: a source that changed since `wb plan add` took it in is said, and nothing is taken in (#240). A pattern

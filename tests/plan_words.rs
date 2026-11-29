@@ -70,7 +70,7 @@ fn test_WB_TASK_70_a_plan_is_read_from_watchbill_plans_and_accepted_there() {
     let folder = set_up();
     put(&folder.path, ".watchbill/plans/54.yml", &bare());
 
-    let run = wb(&folder.path, &["plan", "accept", "--no-commit", "54"], "");
+    let run = wb(&folder.path, &["accept", "--no-commit", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", both(&run));
     assert!(folder.path.join(".watchbill/plans/54.accepted").is_file());
@@ -103,7 +103,7 @@ fn test_WB_TASK_71_a_plan_under_watchbill_issues_is_refused_by_name_with_the_git
     put(&folder.path, ".watchbill/issues/54.yml", &bare());
     let mv = "git mv .watchbill/issues/54.yml .watchbill/plans/54.yml";
 
-    let run = wb(&folder.path, &["plan", "accept", "--no-commit", "54"], "");
+    let run = wb(&folder.path, &["accept", "--no-commit", "54"], "");
 
     assert_eq!(code(&run), Some(1), "{}", both(&run));
     assert!(
@@ -157,8 +157,8 @@ fn test_WB_TASK_73_a_stamp_written_with_issue_is_still_read_as_its_plan() {
         head
     );
     stamps_on_ref_as_given(&folder.path, "54", &[&old, &new]);
-    let first = git_text(&folder.path, &["rev-parse", "refs/watchbill/54^"]).unwrap();
-    let second = git_text(&folder.path, &["rev-parse", "refs/watchbill/54"]).unwrap();
+    let first = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
+    let second = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
 
     let run = wb(&folder.path, &["log", "54"], "");
 

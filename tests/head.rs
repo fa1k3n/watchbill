@@ -148,11 +148,11 @@ fn commands() -> Vec<(&'static str, Command)> {
             stamps_on_ref(&b.repo.path, "54", &["[stamp] reviewer round 1"]);
             wb(&b.repo.path, &["revert", "54", "reviewer"], "")
         }),
-        ("wb plan accept", |b| {
+        ("wb accept of the plan's file", |b| {
             put(&b.repo.path, ".watchbill/plans/54.yml", ISSUE);
-            wb(&b.repo.path, &["plan", "accept", "--no-commit", "54"], "")
+            wb(&b.repo.path, &["accept", "--no-commit", "54"], "")
         }),
-        // The acceptance of the work, for a file that is accepted (written by hand here, as `wb plan accept` writes it).
+        // The acceptance of the work, for a file that is accepted (written by hand here, as `wb accept` writes it).
         ("wb accept", |b| {
             put(&b.repo.path, ".watchbill/plans/54.yml", ISSUE);
             let hash = watchbill::manifest::hash_bytes(ISSUE.as_bytes());
@@ -247,7 +247,7 @@ fn test_WB_BUILD_39_the_same_file_committed_is_run_as_before() {
             name,
             text(&run.stderr)
         );
-        if name == "wb plan accept" {
+        if name == "wb accept of the plan's file" {
             assert_eq!(code(&run), Some(0), "{}: {}", name, text(&run.stderr));
         } else if name == "wb accept" {
             // The work is not accepted here: no `issue_comments` says which roles ran. It is not the file's drift.
@@ -266,8 +266,8 @@ fn test_WB_BUILD_40_no_option_that_a_command_takes_lifts_the_refusal() {
     let by_start = |words: &[&str]| start_with(&bench.repo.path, &bench.org, true, words);
     let runs: Vec<(&str, Output)> = vec![
         (
-            "wb plan accept 54 --no-commit",
-            wb(&bench.repo.path, &["plan", "accept", "54", "--no-commit"], ""),
+            "wb accept 54 --no-commit",
+            wb(&bench.repo.path, &["accept", "54", "--no-commit"], ""),
         ),
         (
             "wb answer 54 --suggested",
@@ -395,7 +395,7 @@ const DRIFT: &str = ".watchbill/watchbill.yml differs from HEAD";
 fn view_bench() -> Bench {
     let bench = bench();
     put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
-    let run = wb(&bench.repo.path, &["plan", "accept", "54", "--no-commit"], "");
+    let run = wb(&bench.repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     put(&bench.repo.path, "src/brake.c", "int brake_hold(void) { return 1; }\n");
     put(&bench.repo.path, "build/Makefile", "all:\n");
@@ -1149,11 +1149,7 @@ fn test_WB_BUILD_106_accept_answer_and_revert_refuse_a_thing_in_the_place_of_wat
         put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
         // The work is accepted where the file is: the acceptance is written before the thing is put in place.
         assert_eq!(
-            code(&wb_within(
-                &bench.repo.path,
-                &["plan", "accept", "--no-commit", "54"],
-                10
-            )),
+            code(&wb_within(&bench.repo.path, &["accept", "--no-commit", "54"], 10)),
             Some(0)
         );
         put_thing(&bench, kind);
@@ -1188,7 +1184,7 @@ fn test_WB_BUILD_106_accept_answer_and_revert_still_end_with_2_where_watchbill_y
     put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
     fs::remove_file(config(&bench.repo.path)).unwrap();
     for words in [
-        &["plan", "accept", "--no-commit", "54"][..],
+        &["accept", "--no-commit", "54"][..],
         &["answer", "54", "--suggested"],
         &["revert", "54", "reviewer"],
     ] {

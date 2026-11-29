@@ -1057,7 +1057,11 @@ fn test_WB_CHECK_21_a_check_that_does_not_hold_still_lists_each_difference_with_
 
     assert_eq!(code(&plain), Some(1), "{}", text(&plain.stderr));
     let out = text(&plain.stdout);
-    assert!(out.contains("roles/build.md") && out.contains("roles/fix.md"), "{}", out);
+    assert!(
+        out.contains("roles/build.md") && out.contains("roles/fix.md"),
+        "{}",
+        out
+    );
     assert!(out.contains("2 differences."), "{}", out);
     assert!(!out.contains("ok:"), "{}", out);
     assert_eq!(code(&verbose), Some(1));

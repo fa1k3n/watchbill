@@ -220,7 +220,7 @@ so the code style cannot be surveyed by a model on this machine.
 
 ## Checking it
 
-`wb check` says whether a repository still is at the revision it is pinned to, and whether the installed `wb` is that revision. Run it anywhere inside the repository. It writes nothing and asks nothing of the network.
+`wb check` says whether a repository still is at the revision it is pinned to, and whether the installed `wb` is that revision. Run it anywhere inside the repository. It writes nothing and asks nothing of the network. Where all holds it says nothing and ends with 0; with `-v` it says one line.
 
 ```
 $ wb check
@@ -239,7 +239,7 @@ A link is never followed, as `wb init` refuses one on the way: a link for `.watc
 
 The exit status:
 
-- **0**: all of it holds.
+- **0**: all of it holds. `wb check` says nothing then, as `git fsck` does: the status says it. `wb check -v` (`--verbose`) says one line instead: `ok: the repository is at its pinned revision, and wb is that revision`. `-q` leaves that line out.
 - **1**: something differs, a placeholder in the project's text is not known, or the file `watchbill.yml` is refused. Each difference is on standard output.
 - **2**: `wb check` was used wrongly, the folder is not in a git repository, or `.watchbill/watchbill.yml` is not there, so Watchbill is not set up. The reason is on standard error.
 
@@ -296,7 +296,7 @@ It writes these, in this order:
 Written.
 
 The check of wb check:
-The repository is at the revision it is pinned to, and the installed wb is that revision.
+ok: the repository is at its pinned revision, and wb is that revision
 
 Nothing is committed. Commit the change alone, with nothing else in the commit; until .watchbill/watchbill.yml is committed, wb runs none of its patterns (#186):
   git add --all -- ':/.watchbill' && git commit -m 'Watchbill 0.10.0' -- ':/.watchbill'

@@ -116,12 +116,21 @@ fn about_config(why: &dyn std::fmt::Display) -> String {
     }
 }
 
-fn finish(found: &[String], settings: usize, unpinned: bool, project: &[String], out: &mut dyn Write) -> i32 {
+/// What `wb check -v` says where all holds. Without `-v` nothing is said: the status says it (#355).
+pub const HOLDS: &str = "ok: the repository is at its pinned revision, and wb is that revision";
+
+fn finish(
+    found: &[String],
+    settings: usize,
+    unpinned: bool,
+    project: &[String],
+    verbose: bool,
+    out: &mut dyn Write,
+) -> i32 {
     if found.is_empty() && project.is_empty() {
-        crate::refusal::inform(
-            out,
-            format_args!("The repository is at the revision it is pinned to, and the installed wb is that revision."),
-        );
+        if verbose {
+            crate::refusal::inform(out, format_args!("{}", HOLDS));
+        }
         return 0;
     }
     for line in found.iter().chain(project) {
@@ -164,7 +173,15 @@ fn finish(found: &[String], settings: usize, unpinned: bool, project: &[String],
 /// Checks the repository at `root` against the installed `wb`: its `version` and the revision its
 /// package holds in `package`. 0 all holds, 1 something differs, 2 the repository is not set up.
 /// A link is never followed: it is named, and what is behind it is not looked at.
-pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// Where all holds it says nothing, or with `verbose` the line `HOLDS` (#355).
+pub fn check(
+    root: &str,
+    version: &str,
+    package: &Path,
+    verbose: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let folder = Path::new(root).join(CONFIG_FOLDER);
     let config = folder.join(CONFIG_FILE);
     let name = |path: &str| format!("{}/{}", CONFIG_FOLDER, path);
@@ -175,7 +192,7 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
     match look(&folder) {
         Some(Kind::Link) => {
             found.push(format!("link: {} {}", CONFIG_FOLDER, LINK));
-            return finish(&found, 0, false, &[], out);
+            return finish(&found, 0, false, &[], verbose, out);
         }
         Some(Kind::Folder) => {}
         _ => {
@@ -398,5 +415,5 @@ pub fn check(root: &str, version: &str, package: &Path, out: &mut dyn Write, err
     }
     let mut project = project;
     project.extend(keys);
-    finish(&found, settings, unpinned, &project, out)
+    finish(&found, settings, unpinned, &project, verbose, out)
 }

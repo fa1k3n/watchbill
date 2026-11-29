@@ -1609,6 +1609,13 @@ fn test_WB_BUILD_195_a_runner_with_no_reach_is_refused_before_anything_is_posted
     let state = folder_named("state");
     let file = bench.org.display().to_string();
     bench.organisation(&org(&bench.log.path, Some("stand-in")).replace("    reach: []\n", ""));
+    let refs = || {
+        git_text(
+            &bench.repo.path,
+            &["for-each-ref", "--format=%(refname) %(objectname)", "refs/"],
+        )
+    };
+    let before = refs();
 
     let run = start_at(&bench, &state.path, true, &["start", "build", "54"]);
 
@@ -1630,6 +1637,14 @@ fn test_WB_BUILD_195_a_runner_with_no_reach_is_refused_before_anything_is_posted
         bench.calls()
     );
     assert!(!err.contains("in a view of"), "{}", err);
+    // No stamp is made on refs/watchbill/54 or any ref, and no view is made below the state folder.
+    assert!(before.is_some() && before == refs(), "{:?} {:?}", before, refs());
+    let views = state.path.join("watchbill/views");
+    assert!(
+        !views.exists() || fs::read_dir(&views).unwrap().next().is_none(),
+        "{:?}",
+        views
+    );
 }
 
 #[test]

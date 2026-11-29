@@ -9906,6 +9906,35 @@ fn test_WB_BUILD_197_a_session_that_commits_or_does_not_end_with_0_does_not_say_
 }
 
 #[test]
+fn test_WB_BUILD_197_a_session_that_left_a_file_for_wb_to_post_did_not_commit_nothing() {
+    if !sandbox("test_WB_BUILD_197") {
+        return;
+    }
+    let bench = bench();
+    // A review sends its findings through its out folder, not as a commit (#398).
+    writing_session(&bench, "change_comment", "1. note src/brake.c:1 returns 1.\n", 0);
+
+    let run = bench.start(&["start", "review", "54"]);
+
+    ok(&run);
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
+    );
+    // A description counts too: the session wrote something for wb.
+    let bench = self::bench();
+    writing_session(&bench, "description", "A change of the brake.\n", 0);
+    let run = bench.start(&["start", "build", "54"]);
+    ok(&run);
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
+    );
+}
+
+#[test]
 fn test_WB_VIEW_150_after_the_session_wb_says_how_many_connections_were_refused_and_where() {
     if !sandbox("test_WB_VIEW_150") {
         return;

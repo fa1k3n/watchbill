@@ -71,6 +71,7 @@ runners:
       model: claude-opus-5-5
       effort: high
     start: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
+    reach: []
     binds: [{writable: '{log}'}, '{ro}', '~/.runner']
 ";
 
@@ -9779,7 +9780,7 @@ fn test_WB_ROLE_119_the_tester_s_prompt_as_handed_out_names_the_files_wb_brings_
 
 /// The runner of the bench with `reach` as written, and the forwarder of this build: the test process is not `wb`.
 fn reaching(bench: &Bench, reach: &str) {
-    let text = read(&bench.organisation()).replace("    binds:", &format!("    reach: {}\n    binds:", reach));
+    let text = read(&bench.organisation()).replace("    reach: []\n", &format!("    reach: {}\n", reach));
     fs::write(bench.organisation(), text).unwrap();
     watchbill::reach::use_forwarder(Path::new(env!("CARGO_BIN_EXE_wb")));
 }
@@ -9847,6 +9848,115 @@ fn test_WB_VIEW_149_a_runner_with_no_reach_is_said_to_reach_no_network() {
         err.contains("wb start coder: the session reaches no network: the runner 'stand-in' has no reach"),
         "{}",
         err
+    );
+}
+
+#[test]
+fn test_WB_BUILD_196_a_runner_with_an_empty_reach_starts_and_the_start_says_it_reaches_no_network() {
+    if !sandbox("test_WB_BUILD_196") {
+        return;
+    }
+    let bench = bench();
+    assert!(read(&bench.organisation()).contains("    reach: []\n"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    assert!(bench.started(), "{:?}", bench.calls());
+    let err = text(&run.stderr);
+    assert!(
+        err.contains("wb start coder: the session reaches no network"),
+        "{}",
+        err
+    );
+    assert!(!err.contains("limit:"), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_197_a_session_that_ends_with_0_and_commits_nothing_is_said_so() {
+    if !sandbox("test_WB_BUILD_197") {
+        return;
+    }
+    let bench = bench();
+    bench.session("exit 0\n");
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let err = text(&run.stderr);
+    assert!(
+        err.lines()
+            .any(|line| line == "wb start coder: the coder committed nothing, and the session reached no network"),
+        "{}",
+        err
+    );
+    // With a `reach`, the line says only that nothing was committed.
+    let bench = bench_for(ISSUE_54);
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    bench.session("exit 0\n");
+    let run = bench.start(&["start", "coder", "54"]);
+    ok(&run);
+    let err = text(&run.stderr);
+    assert!(
+        err.lines()
+            .any(|line| line == "wb start coder: the coder committed nothing"),
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_BUILD_197_a_session_that_commits_or_does_not_end_with_0_does_not_say_it() {
+    if !sandbox("test_WB_BUILD_197") {
+        return;
+    }
+    let bench = bench();
+    bench.session("echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A file of the build'\n");
+    let run = bench.start(&["start", "coder", "54"]);
+    ok(&run);
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
+    );
+
+    let bench = self::bench();
+    bench.session("exit 3\n");
+    let run = bench.start(&["start", "coder", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
+    );
+}
+
+#[test]
+fn test_WB_BUILD_197_a_session_that_left_a_file_for_wb_to_post_did_not_commit_nothing() {
+    if !sandbox("test_WB_BUILD_197") {
+        return;
+    }
+    let bench = bench();
+    // A review sends its findings through its out folder, not as a commit (#398).
+    writing_session(&bench, "change_comment", "1. note src/brake.c:1 returns 1.\n", 0);
+
+    let run = bench.start(&["start", "reviewer", "54"]);
+
+    ok(&run);
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
+    );
+    // A description counts too: the session wrote something for wb.
+    let bench = self::bench();
+    writing_session(&bench, "description", "A change of the brake.\n", 0);
+    let run = bench.start(&["start", "coder", "54"]);
+    ok(&run);
+    assert!(
+        !text(&run.stderr).contains("committed nothing"),
+        "{}",
+        text(&run.stderr)
     );
 }
 

@@ -131,6 +131,10 @@ fn runner_of<'a>(organisation: &'a Organisation, path: &Path, named: Option<&str
             path.display()
         ));
     }
+    // Not set up for a view without a `reach` key (#398); `reach: []` is on purpose.
+    if let Some(why) = runner.no_reach(path) {
+        return Err(why);
+    }
     if let Some(away) = runner.reach.iter().find(|endpoint| !endpoint.on_this_machine()) {
         return Err(format!(
             "the runner '{}' reaches {}, which is not on this machine, and the code of the survey must not leave it. Its `reach` in the organisation's file {} names this machine alone (localhost, a loopback address) for a survey",

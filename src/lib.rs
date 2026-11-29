@@ -54,7 +54,7 @@ pub const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]
   wb check [-v | --verbose] [-q | --quiet]
-  wb doctor [--color[=<when>]] [-q | --quiet]
+  wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb plan add [<name>] (-F <file> | -m <text>... | --from <adapter> <number>)
             [--source <address>] [--level <level>] [--hash-only] [-q | --quiet]
@@ -127,15 +127,18 @@ pub const USAGE: &str = "usage:
             network of its own and reaches only the endpoints of reach,
             through the proxy of wb: an endpoint on this machine, and a port
             whose number reach names, are warnings, as wb cannot tell whether
-            it has a login. A runner with no reach is a warning: a session on
-            it reaches no network. It reads only and asks nothing of the
-            network. Ends with 0 when no check is a fault, 1 when one
-            is. -q (--quiet) leaves out the ok lines, and not a warning or a
-            fault. --color[=<when>], as wb status takes it (always, never or
-            auto, the default: only on a terminal, with NO_COLOR not set or
-            empty and TERM not dumb), colours the word ok green, warning
-            yellow and fault red, and the closing line red; the rest of each
-            line is as before
+            it has a login. A runner with no reach is a fault: it is not set up
+            for a session in a view, and wb start refuses it; reach: [] says
+            on purpose that a session reaches no network. It reads only and
+            asks nothing of the network. Ends with 0 when no check is a
+            fault, 1 when one is, and then says how many faults and warnings.
+            No ok line is printed unless -v (--verbose) is given; a warning
+            and a fault always are. -q (--quiet) leaves out the ok lines, -v
+            or not, and not a warning or a fault. --color[=<when>], as wb
+            status takes it (always, never or auto, the default: only on a
+            terminal, with NO_COLOR not set or empty and TERM not dumb),
+            colours the word ok green, warning yellow and fault red, and the
+            closing line red; the rest of each line is as before
   upgrade   pin the repository to the installed revision: copy its files over
             .watchbill/revision/, removing those it does not have, and its
             manifest to .watchbill/revision.sha256, set the lines watchbill:
@@ -1097,6 +1100,18 @@ pub fn doctor(args: &[OsString], folder: &Path, host: &doctor::Host, out: &mut d
     refusal::ended(code, err)
 }
 
+/// Notes `-v` or `--verbose` as it was typed (#398); a second one, in either form, is used wrongly.
+fn verbose_once(verbose: &mut Option<&'static str>, form: &'static str) -> Result<(), String> {
+    match *verbose {
+        Some(first) if first == form => Err(format!("'{}' is given twice", form)),
+        Some(_) => Err("'-v' and '--verbose' are both given".to_string()),
+        None => {
+            *verbose = Some(form);
+            Ok(())
+        }
+    }
+}
+
 /// `wb doctor`: what this machine needs, one line to a check. It reads only (#178).
 fn run_doctor(
     parser: &mut Parser,
@@ -1108,6 +1123,8 @@ fn run_doctor(
     let mut quiet: Option<&'static str> = None;
     // `--color[=<when>]` as `wb status` takes it (#354), given once.
     let mut color: Option<String> = None;
+    // `-v` or `--verbose`, as it was typed: the ok lines too (#398).
+    let mut verbose: Option<&'static str> = None;
     loop {
         let refused = match next(parser) {
             Ok(None) => break,
@@ -1115,6 +1132,18 @@ fn run_doctor(
                 Quiet::Taken => continue,
                 Quiet::Twice(why) => return used(err, "wb doctor", &why),
                 Quiet::Not => match found {
+                    Word::Short('v') => {
+                        if let Err(why) = verbose_once(&mut verbose, "-v") {
+                            return used(err, "wb doctor", &why);
+                        }
+                        continue;
+                    }
+                    Word::Long(option) if option == "verbose" => {
+                        if let Err(why) = verbose_once(&mut verbose, "--verbose") {
+                            return used(err, "wb doctor", &why);
+                        }
+                        continue;
+                    }
                     Word::Long(option) if option == "color" && color.is_some() => {
                         return used(err, "wb doctor", "'--color' is given once")
                     }
@@ -1137,6 +1166,7 @@ fn run_doctor(
         Ok(root) => doctor::doctor(
             &root,
             host,
+            verbose.is_some(),
             (
                 color_is_wanted(color.as_deref(), false),
                 color_is_wanted(color.as_deref(), true),
@@ -2615,6 +2645,10 @@ fn run_start(
         );
         return refused(&mut lines, err, "start", &why);
     };
+    // A runner with no `reach` key is not set up for a session in a view (#398): `reach: []` says no network on purpose.
+    if let Some(why) = chosen.no_reach(organisation) {
+        return refused(&mut lines, err, "start", &why);
+    }
     let model = match model_of(role, handed.cleared.as_ref()) {
         Ok(model) => model,
         Err(why) => return refused(&mut lines, err, "start", &why),
@@ -3229,6 +3263,23 @@ fn run_start(
                 name, commit
             ),
         );
+    }
+    // A session that ended with 0 and committed nothing (#398), said on one line: where it had no network, that may be why.
+    // Not where it left something for `wb` to post: a reviewer sends its findings, and a fixer its answers, that way, not as a commit.
+    let left_nothing = written.is_none() && matches!(description, Ok(None));
+    if ended_well
+        && left_nothing
+        && back.taken.is_empty()
+        && back.refused.is_none()
+        && back.after.is_empty()
+        && back.failed.is_none()
+    {
+        let network = if chosen.reach.is_empty() {
+            ", and the session reached no network"
+        } else {
+            ""
+        };
+        refusal::inform(err, format_args!("{}: the {} committed nothing{}", name, role, network));
     }
     // The push and the change (#151): by `wb`, as the person, outside the sandbox, or said where `wb` does not push.
     let ended = push::Ended {

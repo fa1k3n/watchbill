@@ -39,7 +39,7 @@ runners:
     binds: [{writable: '{log}'}]
 ";
 
-/// The issue's file of issue 54.
+/// The plan's file of issue 54.
 const ISSUE_54: &str = "issue: '54'
 from: 3f0c1d9e
 requirements: []
@@ -56,7 +56,7 @@ questions: []
 ";
 
 /// A repository set up by `wb init --yes`, with the patterns stand-ins, the code committed, and the accepted file of
-/// issue 54 committed on the branch `issue-54`, which is checked out; the organisation's file, and the state folder.
+/// issue 54 committed on the branch `plan-54`, which is checked out; the organisation's file, and the state folder.
 struct Bench {
     repo: Folder,
     log: Folder,
@@ -152,12 +152,12 @@ fn bench_with(limits: &str) -> Bench {
     );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
-    git(&repo.path, &["checkout", "-q", "-b", "issue-54"]);
-    put(&repo.path, ".watchbill/issues/54.yml", ISSUE_54);
+    git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
+    put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&repo.path, &["add", "--", ".watchbill/issues"]);
-    git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
+    git(&repo.path, &["add", "--", ".watchbill/plans"]);
+    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     let text = ORG.replace("{log}", l);
     fs::write(org.path.join("organisation.yml"), text).unwrap();
     Bench {
@@ -273,7 +273,7 @@ struct Watched {
     back: String,
     /// The file `quiet` of the lines of the start.
     quiet: String,
-    /// The subjects of the branch `issue-54`, newest first.
+    /// The subjects of the branch `plan-54`, newest first.
     subjects: String,
     /// How long `wb` ran.
     took: std::time::Duration,
@@ -359,7 +359,7 @@ fn watched(session: &str, limits: &str, vars: &[(&str, &str)], seconds: u64) -> 
     let subjects = Command::new("git")
         .arg("-C")
         .arg(&repo)
-        .args(["log", "--format=%s", "issue-54"])
+        .args(["log", "--format=%s", "plan-54"])
         .env_clear()
         .envs(env())
         .output()
@@ -869,7 +869,7 @@ fn test_WB_BUILD_160_the_readme_and_the_pages_say_the_watchdog() {
     assert!(status.contains("running:"), "wb-status.1");
 }
 
-// ---- WB-STATUS-85 to 88: `wb status <issue>` shows a session that runs ----
+// ---- WB-STATUS-85 to 88: `wb status <plan>` shows a session that runs ----
 
 /// A process that is a `wb` to `wb` (`wb`, by the name of its program) and waits.
 fn running_wb() -> (Folder, std::process::Child) {

@@ -9,7 +9,7 @@
 //! `wb init` and `wb upgrade` add to the remote `origin`.
 //!
 //! `wb plan list`, `show`, `edit`, `accept` and `remove` (#290) manage a plan as git manages a remote or a note. A plan
-//! is a job; its issue's file is `.watchbill/issues/<name>.yml`, accepted as point 13 has it, and its acceptance is void
+//! is a job; its plan's file is `.watchbill/issues/<name>.yml`, accepted as point 13 has it, and its acceptance is void
 //! after a source added, or a planner round, later than it. A plan is removed by a marker, and nothing is rewritten.
 
 use std::io::{BufRead, Read, Write};
@@ -86,7 +86,7 @@ fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, Strin
             command.env_remove(name);
         }
     }
-    // As `signers::git`: what the job's ref holds decides which stamps count (#324, #327), and a read never fetches.
+    // As `signers::git`: what the plan's ref holds decides which stamps count (#324, #327), and a read never fetches.
     command.env("GIT_NO_LAZY_FETCH", "1");
     command.env("GIT_GRAFT_FILE", crate::signers::NO_GRAFTS);
     command
@@ -175,9 +175,9 @@ pub fn add_fetch(root: &str, lines: &[&str]) -> Result<(), String> {
 /// What is said of the fetch lines `lines` before they are written, and of the old line of the notes where it is replaced.
 pub fn fetch_said(root: &str, lines: &[&str]) -> String {
     let purpose = match lines {
-        [FETCH] => "the jobs",
+        [FETCH] => "the plans",
         [FETCH_NOTES] => "the notes that name the commits of each session",
-        _ => "the jobs and the notes that name the commits of each session",
+        _ => "the plans and the notes that name the commits of each session",
     };
     let mut said = format!(
         "the fetch line{} {} of the remote origin, in .git/config, so that a clone fetches {}",
@@ -201,7 +201,7 @@ fn name_fault(root: &str, name: &str) -> Option<String> {
         return None;
     }
     Some(format!(
-        "'{}' is not the name of a job: the name is a ref, {}<name>, and git check-ref-format refuses it. A name may hold / (github/54), and holds no ':', space, '..', '~', '^', '?', '*', '[' or '\\', no part that starts with '.' or ends with '.lock', no '//' and no '/' at its end",
+        "'{}' is not the name of a plan: the name is a ref, {}<name>, and git check-ref-format refuses it. A name may hold / (github/54), and holds no ':', space, '..', '~', '^', '?', '*', '[' or '\\', no part that starts with '.' or ends with '.lock', no '//' and no '/' at its end",
         name.escape_debug(),
         PREFIX
     ))
@@ -400,7 +400,7 @@ pub(crate) fn mktree(root: &str, entries: &[String]) -> Result<String, String> {
 /// What a commit of `wb plan` is, as `signers::signing_ready` says it.
 const PLAN_SIGNED: &str = "a commit of wb plan is signed by a key with the role accept";
 
-/// How a commit of `wb plan` on the job's ref is signed (#327): by the key git signs with, which the list of the default
+/// How a commit of `wb plan` on the plan's ref is signed (#327): by the key git signs with, which the list of the default
 /// branch holds with `accept`, for this identity.
 struct Signing {
     list: crate::signers::List,
@@ -452,7 +452,7 @@ fn check_signed(root: &str, commit: &str, signing: &Signing) -> Result<(), Strin
     }
 }
 
-/// Where the job's ref `full` is there and not as `wb` writes it (#327), why: nothing is written on it then.
+/// Where the plan's ref `full` is there and not as `wb` writes it (#327), why: nothing is written on it then.
 fn ref_fault(root: &str, full: &str) -> Result<(), String> {
     let Some(name) = full.strip_prefix(PREFIX) else {
         return Ok(());
@@ -557,7 +557,7 @@ fn say(
             let _ = writeln!(out, "  a commit after {}, {}", commit, signed_line(signing));
         }
         None => {
-            let _ = writeln!(out, "  a commit, the first of the job, {}", signed_line(signing));
+            let _ = writeln!(out, "  a commit, the first of the plan, {}", signed_line(signing));
         }
     }
     for name in moved {
@@ -746,7 +746,7 @@ pub fn add(
         return limit(
             err,
             &format!(
-                "the name '{}' meets the job {} as a folder, and git cannot hold both refs",
+                "the name '{}' meets the plan {} as a folder, and git cannot hold both refs",
                 name,
                 &other[PREFIX.len()..]
             ),
@@ -802,7 +802,7 @@ pub fn add(
                 crate::refusal::inform(
                     out,
                     format_args!(
-                        "{}: the text is already a source of the job {}. Nothing to do. Nothing written.",
+                        "{}: the text is already a job of the plan {}. Nothing to do. Nothing written.",
                         NAME, name
                     ),
                 );
@@ -834,7 +834,7 @@ pub fn add(
             }
         }
         if !passed.is_empty() {
-            let _ = writeln!(err, "{}: passed over, as not jobs: {}.", NAME, passed.join(", "));
+            let _ = writeln!(err, "{}: passed over, as not plans: {}.", NAME, passed.join(", "));
         }
     }
 
@@ -862,7 +862,7 @@ pub fn add(
         Some((commit, mut job, true)) => {
             let _ = writeln!(
                 out,
-                "{}: the text is already a source of the job {}. This gives it the name {} too.",
+                "{}: the text is already a job of the plan {}. This gives it the name {} too.",
                 NAME, job.name, name
             );
             job.names.push(name.clone());
@@ -881,7 +881,7 @@ pub fn add(
             let there: Vec<&str> = job.sources.iter().map(|source| source.hash.as_str()).collect();
             let _ = writeln!(
                 out,
-                "{}: the job {} has the source {}. This adds the source {}.",
+                "{}: the plan {} has the job {}. This adds the job {}.",
                 NAME,
                 name,
                 there.join(", "),
@@ -1065,7 +1065,7 @@ fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Resu
             err,
             command,
             format_args!(
-                "there is no plan {}. wb plan list lists the plans, and wb plan add takes one in. Nothing written.",
+                "there is no plan {}. wb plan list lists the plans, and wb plan add takes a job in. Nothing written.",
                 crate::issue::shown(name)
             ),
         )),
@@ -1107,7 +1107,7 @@ pub(crate) fn is_plan(root: &str, name: &str) -> bool {
     plan_of(root, name).is_some_and(|plan| !plan.removed)
 }
 
-/// Whether the plan of `name`, where there is one, has a source added after the acceptance whose text is `accepted`
+/// Whether the plan of `name`, where there is one, has a job added after the acceptance whose text is `accepted`
 /// (the text of `.accepted`). `false` where there is no plan of the name.
 pub(crate) fn sources_after_acceptance(root: &str, name: &str, accepted: &str) -> bool {
     match plan_of(root, name) {
@@ -1147,7 +1147,7 @@ pub(crate) fn planner_after(bodies: &[String], accepted: &str) -> bool {
     })
 }
 
-/// Whether a planner round voids the acceptance written at `accepted` (#290): the stamp commits on the job's ref of
+/// Whether a planner round voids the acceptance written at `accepted` (#290): the stamp commits on the plan's ref of
 /// `issue` that count (#236) hold a `[stamp] planner`, not taken back, that is not before it. A `[stamp]` comment is
 /// never read.
 pub(crate) fn planned_again(root: &str, issue: &str, accepted: &str) -> Result<bool, String> {
@@ -1220,12 +1220,12 @@ pub fn list(root: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let _ = writeln!(out, "{}", crate::issue::shown(name));
     }
     if !passed.is_empty() {
-        let _ = writeln!(err, "wb plan list: passed over, as not jobs: {}.", passed.join(", "));
+        let _ = writeln!(err, "wb plan list: passed over, as not plans: {}.", passed.join(", "));
     }
     0
 }
 
-/// The issue's file of a plan and its acceptance, from the root.
+/// The plan's file of a plan and its acceptance, from the root.
 fn files_of(name: &str) -> (String, String) {
     (
         format!("{}/{}.yml", crate::issue::FOLDER, name),
@@ -1233,7 +1233,7 @@ fn files_of(name: &str) -> (String, String) {
     )
 }
 
-/// Reads a plain file of the working tree, through the cap of an issue's file, or `None`.
+/// Reads a plain file of the working tree, through the cap of a plan's file, or `None`.
 fn plain(root: &str, path: &str) -> Option<Vec<u8>> {
     let full = Path::new(root).join(path);
     match std::fs::symlink_metadata(&full) {
@@ -1248,7 +1248,7 @@ fn accepted_in_tree(root: &str, name: &str) -> Option<String> {
     plain(root, &accepted).and_then(|body| String::from_utf8(body).ok())
 }
 
-/// The state of a plan whose issue's file is `bytes` and whose acceptance is `body`, by its acceptance and its sources;
+/// The state of a plan whose plan's file is `bytes` and whose acceptance is `body`, by its acceptance and its sources;
 /// the planner's stamps are read after, by the caller, where it is accepted. `Ok((by, time))` where it is accepted, else
 /// the state's words.
 fn state_of(root: &str, name: &str, plan: &Plan, bytes: &[u8], body: Option<&str>) -> Result<(String, String), String> {
@@ -1260,7 +1260,7 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: &[u8], body: Option<&str
     }
     let time = accepted_time(body);
     if source_after(&plan.job, &time) {
-        return Err("not accepted (a source added after the acceptance)".to_string());
+        return Err("not accepted (a job added after the acceptance)".to_string());
     }
     // The acceptance is its signed tag (#235), and counts for nothing without `.watchbill/signers` (#323). A source
     // added after it is named first, as #290 says it: the tag of such an acceptance names another job too.
@@ -1275,7 +1275,7 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: &[u8], body: Option<&str
 /// Whether the newest source of the plan of `issue` has changed since `wb plan add` took it in (#240): the line that says
 /// so, or `None`. Only a source that `issue_text` of `watchbill.yml` read is looked at: its source is that pattern with
 /// the issue filled, as `--from` writes it, or as a person who pipes the text in gives it with `--source`. The plan is
-/// the one named `issue`, or `<tracker>/<issue>` as `--from` names it. The pattern is run as `wb plan add --from` runs it,
+/// the one named `issue`, or `<tracker>/<plan>` as `--from` names it. The pattern is run as `wb plan add --from` runs it,
 /// through the cap of a text file, and its text is hashed as a blob; nothing is written, and nothing is taken in.
 pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, String> {
     if !crate::prompt::is_plain_name(issue) {
@@ -1303,7 +1303,7 @@ pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, 
         }
         let short: String = source.hash.chars().take(12).collect();
         return Ok(Some(format!(
-            "source changed: `issue_text` prints other text now than the source {} of the job {}, taken in on {}. wb status takes nothing in: run `wb plan add` again to take the new text in",
+            "job changed: `issue_text` prints other text now than the job {} of the plan {}, taken in on {}. wb status takes nothing in: run `wb plan add` again to take the new text in",
             short, name, source.time
         )));
     }
@@ -1329,7 +1329,7 @@ pub(crate) fn source_hashes_at(root: &str, commit: &str) -> Vec<String> {
     }
 }
 
-/// `wb plan show <name>` in the repository at `root`: the plan's names, its sources, its issue's file and its state.
+/// `wb plan show <name>` in the repository at `root`: the plan's names, its sources, its plan's file and its state.
 pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "wb plan show";
     // It only reads (#254): every pattern is read from the file of `HEAD`.
@@ -1379,7 +1379,7 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     );
     for (at, source) in plan.job.sources.iter().enumerate() {
         text.push_str(&format!(
-            "source {}: {}  from {}  {}  level {}  by {}  {}\n",
+            "job {}: {}  from {}  {}  level {}  by {}  {}\n",
             at + 1,
             shown(&source.hash),
             shown(&source.source),
@@ -1389,7 +1389,7 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
             shown(&source.time)
         ));
     }
-    // Where the job's ref is not as `wb` writes it, nothing on it counts (#327): said on one line.
+    // Where the plan's ref is not as `wb` writes it, nothing on it counts (#327): said on one line.
     let broken = match crate::stamps::not_as_written(root, name) {
         Ok(broken) => broken,
         Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}", why)),
@@ -1399,31 +1399,31 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     }
     if !crate::issue::is_name(name) {
         text.push_str(&format!(
-            "issue's file: none, as {} is not an issue's name (letters, digits, '.', '_' and '-'), until point 15\nstate: not planned\n",
+            "plan's file: none, as {} is not a plan's name (letters, digits, '.', '_' and '-'), until point 15\nstate: not planned\n",
             shown(name)
         ));
         let _ = out.write_all(text.as_bytes());
         return 0;
     }
     let (file, _) = files_of(name);
-    // Where `wb status` reads it: the issue's branch, by the pattern `branch`; with no branch of it, the working tree.
+    // Where `wb status` reads it: the plan's branch, by the pattern `branch`; with no branch of it, the working tree.
     let pattern = match crate::prompt::pattern_of(root, "branch") {
-        Ok(pattern) => pattern.unwrap_or_else(|| "issue-{issue}".to_string()),
+        Ok(pattern) => pattern.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
         Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}", why)),
     };
     let (bytes, body) = match crate::status::file_of_issue(root, name, &pattern) {
         Some((full, bytes, body)) => {
-            text.push_str(&format!("issue's file: {}, read from {}\n", file, shown(&full)));
+            text.push_str(&format!("plan's file: {}, read from {}\n", file, shown(&full)));
             (bytes, body)
         }
         None => match plain(root, &file) {
             Some(bytes) => {
-                text.push_str(&format!("issue's file: {}, read from the working tree\n", file));
+                text.push_str(&format!("plan's file: {}, read from the working tree\n", file));
                 (bytes, accepted_in_tree(root, name))
             }
             None => {
                 text.push_str(&format!(
-                    "issue's file: {}, on no branch of {} and not in the working tree\n",
+                    "plan's file: {}, on no branch of {} and not in the working tree\n",
                     file,
                     shown(name)
                 ));
@@ -1437,16 +1437,16 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         return crate::refusal::limit(
             err,
             COMMAND,
-            format_args!("{} is larger than 1 MiB, and an issue's file is not", file),
+            format_args!("{} is larger than 1 MiB, and a plan's file is not", file),
         );
     }
     let state = match state_of(root, name, &plan, &bytes, body.as_deref()) {
         Err(words) => words,
         // A planner round after the acceptance voids it (the owner, 2026-11-24): its stamp is read whole, from the
         // job's ref (#236).
-        // On a job's ref that is not as `wb` writes it, the acceptance counts as void (the review of #328).
+        // On a plan's ref that is not as `wb` writes it, the acceptance counts as void (the review of #328).
         Ok(_) if broken.is_some() => {
-            "not accepted (nothing on the job's ref counts, as the line above says)".to_string()
+            "not accepted (nothing on the plan's ref counts, as the line above says)".to_string()
         }
         Ok((by, time)) => match planned_again(root, name, &time) {
             Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}", why)),
@@ -1472,7 +1472,7 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     0
 }
 
-/// Refuses a plan whose name is not an issue's name: it has no issue's file until point 15.
+/// Refuses a plan whose name is not a plan's name: it has no plan's file until point 15.
 fn issue_name(name: &str, command: &str, err: &mut dyn Write) -> Result<(), i32> {
     if crate::issue::is_name(name) {
         return Ok(());
@@ -1481,16 +1481,16 @@ fn issue_name(name: &str, command: &str, err: &mut dyn Write) -> Result<(), i32>
         err,
         command,
         format_args!(
-            "the plan {} has no issue's file: its name is not an issue's name (letters, digits, '.', '_' and '-'), and until point 15 an issue's file is named by one. Nothing written.",
+            "the plan {} has no plan's file: its name is not a plan's name (letters, digits, '.', '_' and '-'), and until point 15 a plan's file is named by one. Nothing written.",
             crate::issue::shown(name)
         ),
     ))
 }
 
-/// `wb plan accept <name> [--no-commit]`: the acceptance of the plan's issue's file, as `wb accept` made it (point 13).
+/// `wb plan accept <name> [--no-commit]`: the acceptance of the plan's plan's file, as `wb accept` made it (point 13).
 pub fn accept(root: &str, name: &str, commit: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "wb plan accept";
-    // A plan that is there must not be removed; a name with no plan is an issue's file written by hand (#282).
+    // A plan that is there must not be removed; a name with no plan is a plan's file written by hand (#282).
     if plan_of(root, name).is_some() {
         if let Err(code) = live_plan(root, name, COMMAND, err) {
             return code;
@@ -1499,7 +1499,7 @@ pub fn accept(root: &str, name: &str, commit: bool, out: &mut dyn Write, err: &m
     if let Err(code) = issue_name(name, COMMAND, err) {
         return code;
     }
-    // On a job's ref that is not as `wb` writes it, an acceptance would count for nothing at once (the review of #328).
+    // On a plan's ref that is not as `wb` writes it, an acceptance would count for nothing at once (the review of #328).
     match crate::stamps::not_as_written(root, name) {
         Ok(None) => {}
         Ok(Some(why)) | Err(why) => {
@@ -1513,15 +1513,15 @@ pub fn accept(root: &str, name: &str, commit: bool, out: &mut dyn Write, err: &m
     crate::issue::accept_as(COMMAND, root, name, commit, out, err)
 }
 
-/// `wb accept <name>` where the issue's file is not accepted (#290, #282): `Some(2)` with the words that name
-/// `wb plan accept`, where a plan of the name is there and its issue's file is not accepted (by its hash, its sources
+/// `wb accept <name>` where the plan's file is not accepted (#290, #282): `Some(2)` with the words that name
+/// `wb plan accept`, where a plan of the name is there and its plan's file is not accepted (by its hash, its sources
 /// and a planner round after it), or where there is no plan and the file is not accepted as it stands; `None` where it
 /// is accepted, and `wb accept` accepts the work.
 pub fn accept_word(root: &str, name: &str, err: &mut dyn Write) -> Option<i32> {
     let said = |err: &mut dyn Write, what: &str| {
         let _ = writeln!(
             err,
-            "wb accept: {} {}. The issue's file is accepted with `wb plan accept {}`; wb accept is the acceptance of the work (#282). Nothing written.",
+            "wb accept: {} {}. The plan's file is accepted with `wb plan accept {}`; wb accept is the acceptance of the work (#282). Nothing written.",
             crate::issue::shown(name),
             what,
             name
@@ -1538,7 +1538,7 @@ pub fn accept_word(root: &str, name: &str, err: &mut dyn Write) -> Option<i32> {
     let (file, _) = files_of(name);
     let body = accepted_in_tree(root, name);
     let accepted = match plain(root, &file).map(|bytes| state_of(root, name, &plan, &bytes, body.as_deref())) {
-        // A stamp that cannot be read leaves it to `wb accept`, which refuses an acceptance that is there; a job's ref
+        // A stamp that cannot be read leaves it to `wb accept`, which refuses an acceptance that is there; a plan's ref
         // that is not as `wb` writes it voids the acceptance (the review of #328).
         Some(Ok((_, time))) => match planned_again(root, name, &time) {
             Ok(again) => !again,
@@ -1552,7 +1552,7 @@ pub fn accept_word(root: &str, name: &str, err: &mut dyn Write) -> Option<i32> {
     said(err, "is a plan, and it is not accepted")
 }
 
-/// `wb plan edit <name>`: opens the plan's issue's file in the editor git would use, and commits the edit alone.
+/// `wb plan edit <name>`: opens the plan's plan's file in the editor git would use, and commits the edit alone.
 pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "wb plan edit";
     let limit = |err: &mut dyn Write, why: String| crate::refusal::limit(err, COMMAND, why);
@@ -1569,7 +1569,7 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     let Some(before) = plain(root, &file) else {
         return limit(err, format!("{} is not there, or is not a plain file: the planner writes it, with wb start planner {}. Nothing opened.", file, name));
     };
-    // It is committed alone, on the issue's branch, from the file as `HEAD` has it: what `wb accept` checks before a commit.
+    // It is committed alone, on the plan's branch, from the file as `HEAD` has it: what `wb accept` checks before a commit.
     if let Err(crate::issue::NotReady::Fault(why) | crate::issue::NotReady::Guard(why)) =
         crate::issue::ready_to_commit(root, name)
     {
@@ -1661,7 +1661,7 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
             return limit(
                 err,
                 format!(
-                    "{} says the issue is {}, not {}. Nothing committed: the edit is left in the working tree.",
+                    "{} says the plan is {}, not {}. Nothing committed: the edit is left in the working tree.",
                     file,
                     crate::issue::shown(&read.issue),
                     name
@@ -1671,7 +1671,7 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         Ok(_) => {}
     }
     let held_before = accepted_in_tree(root, name).is_some();
-    let message = format!("Edit the issue's file ({})", name);
+    let message = format!("Edit the plan's file ({})", name);
     let _ = writeln!(
         out,
         "{}: will commit {} alone, with the message \"{}\".",
@@ -1726,7 +1726,7 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
     }
     // A role's work on it that is not done: a branch of the name in the flow, or a view kept on this machine.
     let pattern = match crate::prompt::pattern_of(root, "branch") {
-        Ok(pattern) => pattern.unwrap_or_else(|| "issue-{issue}".to_string()),
+        Ok(pattern) => pattern.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
         Err(why) => return limit(err, format!("{}. Nothing written.", why)),
     };
     let Some(default) = crate::status::default_branch(root) else {
@@ -1740,7 +1740,7 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
         Ok(flow) => flow,
         Err(why) => return limit(err, format!("{}. Nothing written.", why)),
     };
-    // Every name of the plan is moved, so the work under each that is an issue's name is looked at.
+    // Every name of the plan is moved, so the work under each that is a plan's name is looked at.
     let names: Vec<&String> = plan
         .job
         .names
@@ -1949,7 +1949,7 @@ pub(crate) fn planner_text(root: &str, name: &str) -> Result<Option<Vec<u8>>, St
         if !source.kept {
             text.extend_from_slice(
                 format!(
-                    "--- source {}: {}, from {}: hash only: its text is not kept ---\n",
+                    "--- job {}: {}, from {}: hash only: its text is not kept ---\n",
                     at + 1,
                     source.hash,
                     shown
@@ -1958,7 +1958,7 @@ pub(crate) fn planner_text(root: &str, name: &str) -> Result<Option<Vec<u8>>, St
             );
             continue;
         }
-        text.extend_from_slice(format!("--- source {}: {}, from {} ---\n", at + 1, source.hash, shown).as_bytes());
+        text.extend_from_slice(format!("--- job {}: {}, from {} ---\n", at + 1, source.hash, shown).as_bytes());
         let body =
             text_of(&source.hash).map_err(|why| format!("the text of the plan {} cannot be read: {}", name, why))?;
         text.extend_from_slice(&body);
@@ -1967,7 +1967,7 @@ pub(crate) fn planner_text(root: &str, name: &str) -> Result<Option<Vec<u8>>, St
         }
     }
     if text.len() as u64 > crate::bounded::TEXT_CAP {
-        return Err(format!("the sources of the plan {} are over 1 MiB together", name));
+        return Err(format!("the jobs of the plan {} are over 1 MiB together", name));
     }
     Ok(Some(text))
 }

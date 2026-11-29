@@ -82,7 +82,7 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
         "wb start build",
         "limit",
     );
-    // accept: no issue's file.
+    // accept: no plan's file.
     refused_as(&wb(at, &["plan", "accept", "999"], ""), "wb plan accept", "limit");
     // view: an issue with no file.
     refused_as(&wb(at, &["view", "999", "build"], ""), "wb view", "limit");
@@ -141,7 +141,7 @@ fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
     let folder = set_up();
     put(
         &folder.path,
-        ".watchbill/issues/175.yml",
+        ".watchbill/plans/175.yml",
         &BARE_ISSUE
             .replace("{issue}", "175")
             .replace("questions: []\n", "questions:\n  - Which name?\n  - Which value?\n"),
@@ -161,12 +161,12 @@ fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
 
 // ---- WB-CMD-28 and WB-CMD-29: a guard names its flag, and the flag passes it ----
 
-/// A repository set up as `set_up` makes it, on `main`, with the issue's file of 54 there and not committed.
+/// A repository set up as `set_up` makes it, on `main`, with the plan's file of 54 there and not committed.
 fn not_on_the_branch() -> Folder {
     let folder = set_up();
     put(
         &folder.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &BARE_ISSUE.replace("{issue}", "54"),
     );
     folder
@@ -196,7 +196,7 @@ fn test_WB_CMD_29_no_commit_passes_the_guard_of_wb_accept() {
         "{}",
         text(&run.stderr)
     );
-    assert!(folder.path.join(".watchbill/issues/54.accepted").is_file());
+    assert!(folder.path.join(".watchbill/plans/54.accepted").is_file());
 }
 
 #[test]
@@ -444,7 +444,7 @@ q1: Which name does the event use?
 
 Suggested: 1, because it is the issue's own example.
 
-changes the issue's file: no
+changes the plan's file: no
 
 </details>
 ";
@@ -458,7 +458,7 @@ q1: Is a clause with no test left without one?
 
 Suggested: 1, because the clause needs a check.
 
-changes the issue's file: no
+changes the plan's file: no
 
 </details>
 ";

@@ -15,12 +15,12 @@ use std::process::Command;
 use watchbill::prompt::{assemble, FIXED_LINE};
 
 const VALUES: [(&str, &str); 15] = [
-    ("issue", "T-1 brake light"),
+    ("plan", "T-1 brake light"),
     ("change", "42"),
     ("requirements", "WB-X-1, WB-X-2"),
     ("round", "1"),
     ("checkout", "/work/brakes"),
-    ("branch", "issue-1"),
+    ("branch", "plan-1"),
     ("issue_address", "tracker T-1"),
     ("change_address", "server 42"),
     ("classed", "src/safety"),
@@ -137,7 +137,7 @@ fn test_WB_PROMPT_14_a_placeholder_that_got_no_value_is_refused_by_name_in_the_l
         Err(why) => why.to_string(),
     };
 
-    assert!(why.contains("{issue}"), "{}", why);
+    assert!(why.contains("{plan}"), "{}", why);
 }
 
 #[test]
@@ -197,9 +197,9 @@ fn test_WB_PROMPT_3_text_that_is_no_placeholder_is_left_as_it_is() {
 fn test_WB_PROMPT_4_a_value_that_is_filled_in_is_not_read_for_placeholders() {
     let folder = set_up();
     let mut values = vec![
-        ("issue", "fix {change} and {nothing}"),
+        ("plan", "fix {change} and {nothing}"),
         ("change", "42"),
-        ("requirements", "R-{issue}"),
+        ("requirements", "R-{plan}"),
         ("round", "2"),
     ];
     values.extend(VALUES[4..].iter().copied());
@@ -207,11 +207,11 @@ fn test_WB_PROMPT_4_a_value_that_is_filled_in_is_not_read_for_placeholders() {
     let prompt = assemble(&folder.path, "build", &values).unwrap();
 
     assert!(
-        prompt.text.contains("builder of issue fix {change} and {nothing}."),
+        prompt.text.contains("builder of plan fix {change} and {nothing}."),
         "{}",
         prompt.text
     );
-    assert!(prompt.text.contains("R-{issue}"));
+    assert!(prompt.text.contains("R-{plan}"));
     assert!(!prompt.text.contains("fix 42"));
 }
 
@@ -621,7 +621,7 @@ fn test_WB_CONF_30_style_md_is_taken_only_as_head_has_it() {
 #[test]
 fn test_WB_CONF_30_the_placeholders_of_style_md_are_judged_as_those_of_all_md() {
     let folder = set_up();
-    put_committed(&folder.path, STYLE_MD, "For {issue}, name a function {verb}_brake.\n");
+    put_committed(&folder.path, STYLE_MD, "For {plan}, name a function {verb}_brake.\n");
 
     let why = refused(&folder.path, "build");
 
@@ -639,7 +639,7 @@ fn test_WB_CONF_30_the_placeholders_of_style_md_are_judged_as_those_of_all_md() 
         said
     );
     // A known one is filled, as in all.md.
-    put_committed(&folder.path, STYLE_MD, "For {issue}, name a function brake_<verb>.\n");
+    put_committed(&folder.path, STYLE_MD, "For {plan}, name a function brake_<verb>.\n");
     let text = assemble(&folder.path, "build", &VALUES).unwrap().text;
     assert!(
         text.contains("For T-1 brake light, name a function brake_<verb>.\n"),

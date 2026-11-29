@@ -799,11 +799,11 @@ fn test_WB_JOB_16_it_only_queues_the_job_no_prompt_is_run_and_no_session_started
     assert!(!bench.calls().iter().any(|call| call == "start"), "{:?}", bench.calls());
     // The prompt of no role is printed.
     assert!(
-        !ran.out.contains("{issue}") && !ran.out.contains("# The planner"),
+        !ran.out.contains("{plan}") && !ran.out.contains("# The planner"),
         "{}",
         ran.out
     );
-    // Nothing of the working tree changed: no issue's file, no view.
+    // Nothing of the working tree changed: no plan's file, no view.
     assert_eq!(bench.git(&["status", "--porcelain"]), "");
 }
 
@@ -955,7 +955,7 @@ fn test_WB_JOB_45_help_plan_says_each_subcommand_and_its_statuses() {
         "wb plan remove <name>",
         "GIT_EDITOR",
         "planned again after the acceptance",
-        "a source added after the acceptance",
+        "a job added after the acceptance",
         "removed",
     ] {
         assert!(help.contains(word), "{}: {}", word, help);
@@ -1470,7 +1470,7 @@ fn test_WB_STATUS_52_status_says_a_source_read_by_issue_text_has_changed_and_tak
     let (shown, status) = status_of(&bench, "54");
 
     assert_eq!(status, 0, "{}", shown);
-    assert!(shown.contains("source changed"), "{}", shown);
+    assert!(shown.contains("job changed"), "{}", shown);
     assert!(
         shown.contains(&bench.hash_of("The text of issue 54.\n")[..12]),
         "{}",
@@ -1493,7 +1493,7 @@ fn test_WB_STATUS_52_a_job_taken_in_by_from_is_looked_at_under_the_tracker_and_t
     let (shown, status) = status_of(&bench, "54");
 
     assert_eq!(status, 0, "{}", shown);
-    assert!(shown.contains("source changed"), "{}", shown);
+    assert!(shown.contains("job changed"), "{}", shown);
 }
 
 #[test]
@@ -1504,7 +1504,7 @@ fn test_WB_STATUS_52_a_source_that_has_not_changed_is_not_said_to_have() {
     let (shown, status) = status_of(&bench, "54");
 
     assert_eq!(status, 0, "{}", shown);
-    assert!(!shown.contains("source changed"), "{}", shown);
+    assert!(!shown.contains("job changed"), "{}", shown);
     assert_eq!(texts_read(&bench), ["text 54"]);
 }
 
@@ -1518,7 +1518,7 @@ fn test_WB_STATUS_52_with_no_issue_text_nothing_is_said_and_nothing_is_run() {
     let (shown, status) = status_of(&bench, "54");
 
     assert_eq!(status, 0, "{}", shown);
-    assert!(!shown.contains("source changed"), "{}", shown);
+    assert!(!shown.contains("job changed"), "{}", shown);
     assert!(texts_read(&bench).is_empty(), "{:?}", bench.calls());
 }
 
@@ -1534,7 +1534,7 @@ fn test_WB_STATUS_52_a_source_that_issue_text_did_not_read_is_not_run_or_said_to
     let (shown, status) = status_of(&bench, "54");
 
     assert_eq!(status, 0, "{}", shown);
-    assert!(!shown.contains("source changed"), "{}", shown);
+    assert!(!shown.contains("job changed"), "{}", shown);
     assert!(texts_read(&bench).is_empty(), "{:?}", bench.calls());
 }
 
@@ -1546,7 +1546,7 @@ fn test_WB_STATUS_52_the_list_runs_no_issue_text() {
     let run = wb(&bench.repo.path, &["status"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(!text(&run.stdout).contains("source changed"), "{}", text(&run.stdout));
+    assert!(!text(&run.stdout).contains("job changed"), "{}", text(&run.stdout));
     assert!(texts_read(&bench).is_empty(), "{:?}", bench.calls());
 }
 
@@ -1572,6 +1572,6 @@ fn test_WB_STATUS_52_a_pattern_that_fails_is_said_and_the_status_is_the_same() {
     let (shown, status) = status_of(&bench, "54");
 
     assert_eq!(status, 0, "{}", shown);
-    assert!(shown.contains("the source of 54 was not looked at"), "{}", shown);
-    assert!(!shown.contains("source changed"), "{}", shown);
+    assert!(shown.contains("the newest job of 54 was not looked at"), "{}", shown);
+    assert!(!shown.contains("job changed"), "{}", shown);
 }

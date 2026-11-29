@@ -156,7 +156,7 @@ pub fn render_with(
     // Which paths are classed (#84): a person says it here. With no line, `wb start <role>` takes every path as classed.
     let listed: Vec<String> = classed.iter().map(|path| yaml_value(path)).collect();
     text.push_str(&format!("classed: [{}]\n", listed.join(", ")));
-    // The files of the build (#125): `wb accept` refuses an issue's file whose `changes` holds one. The CI
+    // The files of the build (#125): `wb accept` refuses a plan's file whose `changes` holds one. The CI
     // files found are proposed; a person adds the rest of the build, such as `Makefile`.
     if !build_files.is_empty() {
         let listed: Vec<String> = build_files.iter().map(|path| yaml_value(path)).collect();
@@ -290,7 +290,7 @@ pub fn render_with(
             text.push_str(&format!("{}: {}\n", key, yaml_value(&line)));
         }
     }
-    text.push_str(&format!("branch: {}\n", yaml_value("issue-{issue}")));
+    text.push_str(&format!("branch: {}\n", yaml_value(crate::issue::DEFAULT_BRANCH)));
     text
 }
 

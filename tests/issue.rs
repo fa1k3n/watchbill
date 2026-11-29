@@ -1,4 +1,4 @@
-//! The issue's file and `wb accept <issue>`, run as a person runs it, in a repository made for the test.
+//! The plan's file and `wb accept <issue>`, run as a person runs it, in a repository made for the test.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
@@ -46,11 +46,11 @@ fn set_up() -> Folder {
 }
 
 fn with_good(folder: &Folder) {
-    put(&folder.path, ".watchbill/issues/54.yml", GOOD);
+    put(&folder.path, ".watchbill/plans/54.yml", GOOD);
 }
 
 fn accepted(folder: &Folder) -> std::path::PathBuf {
-    folder.path.join(".watchbill/issues/54.accepted")
+    folder.path.join(".watchbill/plans/54.accepted")
 }
 
 /// Every plain file under a folder, with its bytes, sorted by path.
@@ -79,7 +79,7 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
 
 /// A file refused: status 1, the fault named on standard error, and nothing written.
 fn refused(folder: &Folder, issue_file: &str) -> String {
-    put(&folder.path, ".watchbill/issues/54.yml", issue_file);
+    put(&folder.path, ".watchbill/plans/54.yml", issue_file);
     let before = snapshot(&folder.path);
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
@@ -167,7 +167,7 @@ fn test_WB_TASK_1_the_usage_names_accept() {
     let run = wb(&folder().path, &["help", "accept"], "");
 
     assert!(
-        text(&run.stdout).contains("  wb accept <issue> [--no-commit | -n] [-q | --quiet]\n"),
+        text(&run.stdout).contains("  wb accept <plan> [--no-commit | -n] [-q | --quiet]\n"),
         "{}",
         text(&run.stdout)
     );
@@ -207,10 +207,10 @@ fn test_WB_TASK_1_outside_a_repository_and_where_watchbill_is_not_set_up_ends_wi
     assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
 
     let plain = repository(None);
-    put(&plain.path, ".watchbill/issues/54.yml", GOOD);
+    put(&plain.path, ".watchbill/plans/54.yml", GOOD);
     let run = wb(&plain.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
-    assert!(!plain.path.join(".watchbill/issues/54.accepted").exists());
+    assert!(!plain.path.join(".watchbill/plans/54.accepted").exists());
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn test_WB_TASK_4_a_path_that_is_absolute_holds_dot_dot_or_lies_under_watchbill_
         ("/etc/passwd", "absolute"),
         ("src/../../x", ".."),
         ("..", ".."),
-        (".watchbill/issues/54.yml", ".watchbill"),
+        (".watchbill/plans/54.yml", ".watchbill"),
         ("./.watchbill/revision/x", ".watchbill"),
         (".watchbill", ".watchbill"),
     ] {
@@ -338,7 +338,7 @@ fn test_WB_TASK_6_it_says_what_it_will_write_before_it_writes() {
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
 
     let out = text(&run.stdout);
-    assert!(out.contains(".watchbill/issues/54.accepted"), "{}", out);
+    assert!(out.contains(".watchbill/plans/54.accepted"), "{}", out);
     for line in read(&accepted(&folder)).lines() {
         assert!(out.contains(line), "{} is not said: {}", line, out);
     }
@@ -349,7 +349,7 @@ fn test_WB_TASK_6_a_refusal_says_nothing_of_a_write() {
     let folder = set_up();
     put(
         &folder.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &GOOD.replace("questions: []", "questions: [x]"),
     );
 
@@ -391,7 +391,7 @@ fn test_WB_TASK_7_the_acceptance_holds_the_hash_the_identity_and_the_time() {
 fn test_WB_TASK_8_an_acceptance_that_is_there_is_never_written_over() {
     let folder = set_up();
     with_good(&folder);
-    put(&folder.path, ".watchbill/issues/54.accepted", "an old one\n");
+    put(&folder.path, ".watchbill/plans/54.accepted", "an old one\n");
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
 
@@ -482,7 +482,7 @@ fn test_WB_TASK_10_one_byte_changed_and_the_file_is_not_accepted() {
         code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
         Some(0)
     );
-    let file = folder.path.join(".watchbill/issues/54.yml");
+    let file = folder.path.join(".watchbill/plans/54.yml");
 
     fs::write(&file, GOOD.replace("reads the file", "reads the files")).unwrap();
     assert!(!is_accepted(&folder.path, "54"));
@@ -497,7 +497,7 @@ fn test_WB_TASK_10_an_acceptance_that_cannot_be_read_does_not_count() {
     let folder = set_up();
     with_good(&folder);
     for body in ["", "garbage\n", "sha256: \n", "by: x\n"] {
-        put(&folder.path, ".watchbill/issues/54.accepted", body);
+        put(&folder.path, ".watchbill/plans/54.accepted", body);
 
         assert!(!is_accepted(&folder.path, "54"), "{:?}", body);
     }
@@ -508,7 +508,7 @@ fn test_WB_TASK_10_an_acceptance_that_cannot_be_read_does_not_count() {
 fn test_WB_TASK_11_wb_check_does_not_fail_on_the_files_under_issues() {
     let folder = set_up();
     with_good(&folder);
-    put(&folder.path, ".watchbill/issues/other.txt", "x\n");
+    put(&folder.path, ".watchbill/plans/other.txt", "x\n");
     assert_eq!(
         code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
         Some(0)
@@ -534,14 +534,14 @@ fn test_WB_TASK_12_nothing_but_the_acceptance_is_written() {
         .filter(|file| !before.contains(file))
         .map(|file| file.0.as_str())
         .collect();
-    assert_eq!(new, vec![".watchbill/issues/54.accepted"]);
+    assert_eq!(new, vec![".watchbill/plans/54.accepted"]);
     assert_eq!(after.len(), before.len() + 1);
 }
 
 #[test]
 fn test_WB_TASK_12_a_refusal_writes_nothing() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/issues/54.yml", "issue: '54'\n");
+    put(&folder.path, ".watchbill/plans/54.yml", "issue: '54'\n");
     let before = snapshot(&folder.path);
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
@@ -572,14 +572,14 @@ fn test_WB_TASK_1_a_watchbill_folder_that_is_a_link_is_refused_by_name_and_not_w
 fn test_WB_TASK_1_the_issues_folder_that_is_a_link_is_refused_by_name_and_not_written_through() {
     let folder = set_up();
     with_good(&folder);
-    fs::rename(folder.path.join(".watchbill/issues"), folder.path.join("elsewhere")).unwrap();
-    std::os::unix::fs::symlink("../elsewhere", folder.path.join(".watchbill/issues")).unwrap();
+    fs::rename(folder.path.join(".watchbill/plans"), folder.path.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink("../elsewhere", folder.path.join(".watchbill/plans")).unwrap();
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     let err = text(&run.stderr);
-    assert!(err.contains(".watchbill/issues") && err.contains("link"), "{}", err);
+    assert!(err.contains(".watchbill/plans") && err.contains("link"), "{}", err);
     assert!(!folder.path.join("elsewhere/54.accepted").exists());
     assert!(!is_accepted(&folder.path, "54"));
 }
@@ -587,13 +587,13 @@ fn test_WB_TASK_1_the_issues_folder_that_is_a_link_is_refused_by_name_and_not_wr
 #[test]
 fn test_WB_TASK_1_an_issues_path_that_is_not_a_folder_is_refused_by_name() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/issues", "not a folder\n");
+    put(&folder.path, ".watchbill/plans", "not a folder\n");
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert!(text(&run.stderr).contains(".watchbill/issues"), "{}", text(&run.stderr));
-    assert_eq!(read(&folder.path.join(".watchbill/issues")), "not a folder\n");
+    assert!(text(&run.stderr).contains(".watchbill/plans"), "{}", text(&run.stderr));
+    assert_eq!(read(&folder.path.join(".watchbill/plans")), "not a folder\n");
 }
 
 #[test]
@@ -668,7 +668,7 @@ fn test_WB_TASK_8_a_temporary_file_left_behind_does_not_block_a_later_accept() {
     let folder = set_up();
     with_good(&folder);
     for name in [".54.accepted.tmp", ".54.accepted.0", "54.accepted.tmp"] {
-        put(&folder.path, &format!(".watchbill/issues/{}", name), "half");
+        put(&folder.path, &format!(".watchbill/plans/{}", name), "half");
     }
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
@@ -676,7 +676,7 @@ fn test_WB_TASK_8_a_temporary_file_left_behind_does_not_block_a_later_accept() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(is_accepted(&folder.path, "54"));
     for name in [".54.accepted.tmp", ".54.accepted.0", "54.accepted.tmp"] {
-        assert_eq!(read(&folder.path.join(".watchbill/issues").join(name)), "half");
+        assert_eq!(read(&folder.path.join(".watchbill/plans").join(name)), "half");
     }
 }
 
@@ -684,7 +684,7 @@ fn test_WB_TASK_8_a_temporary_file_left_behind_does_not_block_a_later_accept() {
 fn test_WB_TASK_8_a_part_file_under_the_name_is_not_taken_as_accepted_and_not_written_over() {
     let folder = set_up();
     with_good(&folder);
-    put(&folder.path, ".watchbill/issues/54.accepted", "sha256: ");
+    put(&folder.path, ".watchbill/plans/54.accepted", "sha256: ");
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
 
@@ -721,6 +721,6 @@ fn test_WB_TASK_1_a_fault_names_the_path_from_the_root_of_the_repository() {
 
     let err = refused(&folder, &GOOD.replace("from: 3f0c1d9e\n", ""));
 
-    assert!(err.contains(".watchbill/issues/54.yml"), "{}", err);
+    assert!(err.contains(".watchbill/plans/54.yml"), "{}", err);
     assert!(!err.contains(folder.path.to_str().unwrap()), "{}", err);
 }

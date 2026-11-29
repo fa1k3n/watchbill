@@ -1,17 +1,17 @@
 //! The notes that name the commits of a session (#237; `docs/revision.md`, point 15).
 //!
 //! Each commit `wb` takes back from a view carries a note in `refs/notes/watchbill`, of two lines: `stamp: <the commit of
-//! the session's stamp on the job's ref>` and `role: <role>`. A session's commits are then found by git alone, on any
+//! the session's stamp on the plan's ref>` and `role: <role>`. A session's commits are then found by git alone, on any
 //! machine that fetched the notes, with no tracker: `git notes --ref=refs/notes/watchbill show <commit>`. A note, not a
 //! trailer, as a squash merge erases a trailer.
 //!
 //! **Nothing is counted from a note.** Git writes a notes commit with no signature, and anyone who can push to `origin`
 //! can write any note, so `wb` counts nothing from them: no round, stamp, plan, acceptance, handover or session. What
-//! counts of a session is its stamp, signed, on the job's ref (`stamps`). The notes are an index for a person or a
+//! counts of a session is its stamp, signed, on the plan's ref (`stamps`). The notes are an index for a person or a
 //! script. Only `wb status --session` (`session_status`, #239) and `wb log` (`log`, #177) read them, to list the commits that
 //! name a stamp that counts, and say so.
 //!
-//! A stamp of a change with no issue is a comment, not a commit, so a session of it has nothing to name and gets no
+//! A stamp of a change with no plan is a comment, not a commit, so a session of it has nothing to name and gets no
 //! note, which is said. Each note is written with `git notes add` and no `-f`: a note that is there is not overwritten.
 //! The notes ref is pushed to `origin` after the commits are taken back, with no force, as the person.
 

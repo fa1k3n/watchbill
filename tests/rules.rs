@@ -1265,7 +1265,7 @@ fn test_WB_RULE_42_the_planner_comes_before_the_tester() {
 fn test_WB_RULE_43_no_other_role_of_an_issue_is_started_until_its_file_is_accepted() {
     let step = &first_revision().roles["planner"].step;
     assert!(
-        step.contains("No other role of the issue is started until a person has accepted the issue's file."),
+        step.contains("No other role of the plan is started until a person has accepted the plan's file."),
         "{}",
         step
     );

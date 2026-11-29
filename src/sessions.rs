@@ -1,5 +1,5 @@
 //! The lines a start leaves (#124): for each start of `wb start <role>`, a folder
-//! `<state>/watchbill/sessions/<time>-<role>-<issue>/` with the stamp and the outcome, on the machine where
+//! `<state>/watchbill/sessions/<time>-<role>-<plan>/` with the stamp and the outcome, on the machine where
 //! it ran. They are diagnostics, not a record: only `wb start` and `wb status` read them back, to name a view
 //! kept with work not taken back and a session that was cut off (`kept`, #222). A folder that cannot be written
 //! is said, and changes neither the status nor whether the session starts.
@@ -98,7 +98,7 @@ pub struct Lines {
     name: String,
     /// The folder the start's folder goes below, `<state>/watchbill/sessions`, or why there is none.
     below: Result<PathBuf, String>,
-    /// `<time>-<role>-<issue>`.
+    /// `<time>-<role>-<plan>`.
     base: String,
     /// The folder made, once it is.
     made: Option<PathBuf>,

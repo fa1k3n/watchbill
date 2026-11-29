@@ -1,8 +1,8 @@
-//! The stamps on the job's ref (#236; `docs/revision.md`, points 12 and 15).
+//! The stamps on the plan's ref (#236; `docs/revision.md`, points 12 and 15).
 //!
 //! A stamp is a commit on `refs/watchbill/<name>`, after the commit before it on the ref. Its message is the stamp's
 //! lines, the first `[stamp] <role> round <n>`; its tree holds the job's tree (what the commit before held), the view's
-//! list as `view` and the issue's file as `issue.yml`. A marker of `wb revert` is a commit of the same kind whose first
+//! list as `view` and the plan's file as `issue.yml`. A marker of `wb revert` is a commit of the same kind whose first
 //! line is `[revert] <role> round <n>`, and whose tree is the one before it. Each is signed by the starter, and counts
 //! only where its signature checks against a key of `.watchbill/signers` of the default branch with the role `start`.
 //! Where the default branch holds no list, none counts and none is written (#323). Each also holds one line
@@ -23,7 +23,7 @@
 //! by `wb answer`, signed with the role `answer`: its first line is `[answers] <prefix> q1>role …`. Each holds the tree of
 //! the commit before it, and a header of `issue:`, `job:` and `base:` as a stamp has, then one blank line and the form
 //! of the comment that is posted out as its copy. Only the header is read for the three lines: what a question says
-//! counts for nothing there. Where a job's ref holds a stamp (#333), or any other commit of `wb`, the questions and the
+//! counts for nothing there. Where a plan's ref holds a stamp (#333), or any other commit of `wb`, the questions and the
 //! answers are read from the ref alone, from that commit on, and the tracker is not read for them (`Ledger::on_ref`):
 //! no questions commit is needed, and none is open before the first.
 //!
@@ -35,7 +35,7 @@ use std::process::{Command, Stdio};
 
 use crate::signers::{self, Keys, Verdict};
 
-/// The most commits of a job's ref that are read: far above the rounds of any job.
+/// The most commits of a plan's ref that are read: far above the rounds of any job.
 pub const MOST: usize = 4096;
 
 /// The most a commit of a stamp is read at: far above any stamp `wb` writes. A larger commit is not a stamp.
@@ -44,13 +44,13 @@ pub const CAP: u64 = 64 * 1024;
 /// The entry of a stamp's tree that holds the view's list.
 pub const VIEW_ENTRY: &str = "view";
 
-/// The entry of a stamp's tree that holds the issue's file.
+/// The entry of a stamp's tree that holds the plan's file.
 pub const ISSUE_ENTRY: &str = "issue.yml";
 
 /// What a stamp is, as `signers::signing_ready` says it.
 pub const STAMP_SIGNED: &str = "a stamp is a commit signed by the starter";
 
-/// The job's ref of `name`.
+/// The plan's ref of `name`.
 pub fn full(name: &str) -> String {
     format!("{}{}", crate::plan::PREFIX, name)
 }
@@ -116,7 +116,7 @@ fn held_lines(message: &str, kind: Kind) -> String {
 }
 
 /// A notice posted out as the copy of a commit (#240): `text`, ended by a line break, and a last line `commit: <hash>` that
-/// names the commit on the job's ref that it copies. The line is added to the copy and never to the commit, and no
+/// names the commit on the plan's ref that it copies. The line is added to the copy and never to the commit, and no
 /// reader of `wb` takes it for part of a stamp, a question or an answer.
 pub fn with_commit(text: &str, commit: &str) -> String {
     let mut copy = text.to_string();
@@ -143,7 +143,7 @@ pub fn copy_of(message: &str) -> String {
     text
 }
 
-/// One commit of a job's ref that is a stamp or a marker.
+/// One commit of a plan's ref that is a stamp or a marker.
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub commit: String,
@@ -165,7 +165,7 @@ const NOTHING_SIGNED: &str = "nothing is signed";
 /// The start of why a stamp of a plan removed does not count (#329).
 const MADE_UNDER: &str = "made under the plan removed in ";
 
-/// The stamps and the markers on a job's ref, oldest first.
+/// The stamps and the markers on a plan's ref, oldest first.
 #[derive(Clone, Debug)]
 pub struct Ledger {
     /// The ref.
@@ -297,7 +297,7 @@ impl Ledger {
         self.stamps().iter().any(|(role, _)| role == "planner")
     }
 
-    /// One line for each commit, as `wb status <issue>` says what it worked out from: whether it counts and why, and
+    /// One line for each commit, as `wb status <plan>` says what it worked out from: whether it counts and why, and
     /// what a marker took back; and, where the list is missing, why nothing counts, once.
     pub fn said(&self) -> Vec<String> {
         let gone = crate::starter::taken_back(&self.lines());
@@ -391,13 +391,29 @@ fn objects(root: &str, commits: &[String]) -> Result<Vec<(String, Result<Vec<u8>
     Ok(found)
 }
 
-/// The line `issue: <name>` that every stamp and marker holds (the review of #322): a commit counts only on the ref of
-/// the issue it names, so a signed stamp of another job, put under a commit of this ref, is not a stamp of this one.
+/// The key of the line that names the plan of a stamp or a marker, as `wb` writes it since revision 0.13.0 (#362).
+pub const PLAN_KEY: &str = "plan";
+
+/// The key that named it before (#362): a stamp, a marker or a commit of questions or answers written with it is a
+/// signed commit, which cannot be written again, and is read as one with `plan:`.
+pub const OLD_KEY: &str = "issue";
+
+/// The line `plan: <name>` that every stamp and marker holds (the review of #322): a commit counts only on the ref of
+/// the plan it names, so a signed stamp of another plan, put under a commit of this ref, is not a stamp of this one.
 pub fn issue_line(name: &str) -> String {
-    format!("issue: {}", name)
+    format!("{}: {}", PLAN_KEY, name)
 }
 
-/// `message` with the line `issue: <name>`: as it is where it holds it, else with an empty `issue:` line filled, else
+/// The plan a line names, where it is `plan:` or `issue:` (#362): what follows the colon, as it stands.
+pub fn named_by(line: &str) -> Option<(&'static str, &str)> {
+    [PLAN_KEY, OLD_KEY].into_iter().find_map(|key| {
+        line.strip_prefix(key)
+            .and_then(|rest| rest.strip_prefix(':'))
+            .map(|rest| (key, rest))
+    })
+}
+
+/// `message` with the line `plan: <name>`: as it is where it holds it, else with an empty `plan:` line filled, else
 /// with the line after its first.
 pub fn with_issue(message: &str, name: &str) -> String {
     let line = issue_line(name);
@@ -405,7 +421,7 @@ pub fn with_issue(message: &str, name: &str) -> String {
         return message.to_string();
     }
     let mut lines: Vec<String> = message.lines().map(str::to_string).collect();
-    match lines.iter().position(|held| held == "issue:") {
+    match lines.iter().position(|held| held == &format!("{}:", PLAN_KEY)) {
         Some(at) => lines[at] = line,
         None => lines.insert(1.min(lines.len()), line),
     }
@@ -414,7 +430,7 @@ pub fn with_issue(message: &str, name: &str) -> String {
     out
 }
 
-/// The stamps and markers on the job's ref of `name` in the repository at `root`, each checked against the list of
+/// The stamps and markers on the plan's ref of `name` in the repository at `root`, each checked against the list of
 /// the default branch and against the issue it names: an empty ledger where the ref is not there. `Err` where the ref
 /// cannot be read.
 pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
@@ -577,7 +593,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
                 (Some(Err(why)), Some(_)) => note(&commit, format!("is {}, and {}", what, why)),
                 _ => {}
             }
-            // A needs_person is written by `wb start` with the first line `[needs_person] <issue>` or `[needs_person] <issue>.<role>`,
+            // A needs_person is written by `wb start` with the first line `[needs_person] <plan>` or `[needs_person] <plan>.<role>`,
             // the role one of the roles that start a session; another first line is not as `wb` writes it (#311).
             if kind == Some(Kind::NeedsPerson) && !is_needs_person_line(&first, name) {
                 note(&commit, format!("is a needs_person commit, and its first line is not `[needs_person] {0}` or `[needs_person] {0}.<role>`", crate::issue::shown(name)));
@@ -676,8 +692,8 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
     Ok(ledger)
 }
 
-/// The role of a first line that `wb start` writes for a needs_person on the ref of `issue`: `[needs_person] <issue>`
-/// for the planner (`Some(None)`), `[needs_person] <issue>.<role>` for a role of `ROLES` (`Some(Some(role))`) (#311). The
+/// The role of a first line that `wb start` writes for a needs_person on the ref of `issue`: `[needs_person] <plan>`
+/// for the planner (`Some(None)`), `[needs_person] <plan>.<role>` for a role of `ROLES` (`Some(Some(role))`) (#311). The
 /// name of the issue is taken whole first, as it may hold a dot. `None` where the line is neither.
 pub(crate) fn needs_person_role<'a>(first: &'a str, issue: &str) -> Option<Option<&'a str>> {
     let rest = first.strip_prefix("[needs_person] ")?.strip_prefix(issue)?;
@@ -784,34 +800,35 @@ fn signed_as(raw: &[u8], role: &str, list: &signers::List) -> Result<String, Str
     }
 }
 
-/// Why the job's ref of `name` is not as `wb` writes it, where it is not (#327): what a command that writes on it
+/// Why the plan's ref of `name` is not as `wb` writes it, where it is not (#327): what a command that writes on it
 /// refuses with, before it writes anything. `Err` where the ref cannot be read.
 pub fn not_as_written(root: &str, name: &str) -> Result<Option<String>, String> {
     read(root, name).map(|ledger| ledger.broken)
 }
 
-/// Checks that a message names the issue of the ref it is on, in exactly one line `issue: <name>` (WB-BUILD-161): a
-/// signed stamp of another job, put under a commit of this ref, is not a stamp of this one.
+/// Checks that a message names the plan of the ref it is on, in exactly one line `plan: <name>` (WB-BUILD-161), or
+/// `issue: <name>` as a stamp before revision 0.13.0 has it (#362): a signed stamp of another plan, put under a commit
+/// of this ref, is not a stamp of this one. A message with both lines holds two, and names no clear plan.
 fn of_this_issue(message: &str, name: &str) -> Result<(), String> {
-    let named: Vec<&str> = message.lines().filter_map(|held| held.strip_prefix("issue:")).collect();
+    let named: Vec<(&str, &str)> = message.lines().filter_map(named_by).collect();
     let shown_name = crate::issue::shown(name);
     match named.as_slice() {
         [] => Err(format!(
-            "a stamp of another job: it names no issue, and this is the ref of {}",
+            "a stamp of another plan: it names no plan, and this is the ref of {}",
             shown_name
         )),
-        [one] if *one == format!(" {}", name) => Ok(()),
-        [one] if one.trim() == name => Err(format!(
-            "a stamp with no clear issue: its line is not exactly `{}` (no space around the number)",
-            issue_line(name)
+        [(_, one)] if *one == format!(" {}", name) => Ok(()),
+        [(key, one)] if one.trim() == name => Err(format!(
+            "a stamp with no clear plan: its line is not exactly `{}: {}` (no space around the name)",
+            key, name
         )),
-        [one] => Err(format!(
-            "a stamp of another job: it names issue {}, not {}",
+        [(_, one)] => Err(format!(
+            "a stamp of another plan: it names plan {}, not {}",
             crate::issue::shown(one.trim()),
             shown_name
         )),
         _ => Err(format!(
-            "a stamp with no clear issue: it holds more than one line `issue:`, and only `{}` is one of this ref",
+            "a stamp with no clear plan: it holds more than one line `plan:` or `issue:`, and only `{}` is one of this ref",
             issue_line(name)
         )),
     }
@@ -869,7 +886,7 @@ fn of_this_repository(
             }
         }
         return Err(format!(
-            "{}: its lines `job:` are not those of the job this repository holds on its ref",
+            "{}: its lines `job:` are not those of the plan this repository holds on its ref",
             OTHER
         ));
     }
@@ -978,18 +995,18 @@ fn ready_as(root: &str, role: &'static str, (noun, with_article, what): (&str, &
     }
 }
 
-/// A commit made for the job's ref, and not yet on it.
+/// A commit made for the plan's ref, and not yet on it.
 pub struct Made {
-    /// The job's ref.
+    /// The plan's ref.
     pub full: String,
     pub commit: String,
     /// The commit before it on the ref, where there was one.
     pub old: Option<String>,
-    /// The refs moved to it: every name of the job at the commit before, or the job's ref alone.
+    /// The refs moved to it: every name of the job at the commit before, or the plan's ref alone.
     pub moved: Vec<String>,
 }
 
-/// The tip of the job's ref of `name`, where it is there.
+/// The tip of the plan's ref of `name`, where it is there.
 fn tip(root: &str, full: &str) -> Result<Option<String>, String> {
     if git_line(root, &["rev-parse", "--verify", "-q", full], None).is_err() {
         return Ok(None);
@@ -1003,9 +1020,9 @@ fn tip(root: &str, full: &str) -> Result<Option<String>, String> {
     .map_err(|_| format!("{} is not a commit", full))
 }
 
-/// What a commit for the job's ref holds.
+/// What a commit for the plan's ref holds.
 pub enum Held<'a> {
-    /// A stamp: the job's tree, with the view's list and the issue's file where there are.
+    /// A stamp: the job's tree, with the view's list and the plan's file where there are.
     Stamp {
         view: Option<&'a str>,
         issue: Option<&'a [u8]>,
@@ -1062,8 +1079,8 @@ pub fn say(name: &str, root: &str, job: &str, held: &Held, signing: &Signing, er
     );
 }
 
-/// Makes the commit of `message` for the job's ref of `job`: for a stamp, its tree is the tree of the commit before,
-/// with the view's list and the issue's file in place of what it held under their names; for a marker, the tree before.
+/// Makes the commit of `message` for the plan's ref of `job`: for a stamp, its tree is the tree of the commit before,
+/// with the view's list and the plan's file in place of what it held under their names; for a marker, the tree before.
 /// It is signed as `signing` says, and checked again. No ref is moved: `push` and `record` do that.
 pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing) -> Result<Made, String> {
     let full = full(job);
@@ -1262,7 +1279,7 @@ pub fn record(root: &str, made: &Made) -> Result<(), String> {
     signers::git(root, &["update-ref", "--stdin"], Some(input.as_bytes())).map(|_| ())
 }
 
-/// The newest stamp that counts on the job's ref of `name` whose whole message is `text`, as a start leaves it in the
+/// The newest stamp that counts on the plan's ref of `name` whose whole message is `text`, as a start leaves it in the
 /// `stamp` of its lines, or none: where it is not there, the ref is not as `wb` writes it, or none counts (#237). A
 /// note names a commit found so, never one that only claims to be a session's.
 pub fn commit_of(root: &str, name: &str, text: &str) -> Option<String> {
@@ -1308,7 +1325,7 @@ fn questions_not_pushed(made: &Made, other: &str, said: &str, behind: bool) -> S
     )
 }
 
-/// Writes the commit of `message` on the job's ref of `job`, as `make` makes it, pushes it, and moves the local refs
+/// Writes the commit of `message` on the plan's ref of `job`, as `make` makes it, pushes it, and moves the local refs
 /// (WB-BUILD-43 to 46): the commit, and whether it is only local, where it went on; else why not, with nothing moved
 /// and nothing to follow from it. What it does is said on `err` after `name`.
 pub fn write(
@@ -1348,7 +1365,7 @@ pub fn write(
         Pushed::Failed(said) if matches!(held, Held::Questions) => return Err(questions_not_pushed(&made, other, &said, false)),
         Pushed::Lost(said) => {
             return Err(format!(
-                "{}: origin refused the {} {} as not a fast-forward of its {} ({}). Fetch it with `git fetch origin`, and see the job with `wb status`. {}",
+                "{}: origin refused the {} {} as not a fast-forward of its {} ({}). Fetch it with `git fetch origin`, and see the plan with `wb status`. {}",
                 other, word, made.commit, made.full, said, nothing
             ))
         }

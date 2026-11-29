@@ -143,7 +143,7 @@ pub fn code(run: &Output) -> Option<i32> {
     run.status.code()
 }
 
-/// An issue's file with no requirement, as a planner might leave it.
+/// A plan's file with no requirement, as a planner might leave it.
 pub const BARE_ISSUE: &str = "issue: '{issue}'
 from: 3f0c1d9e
 requirements: []
@@ -244,20 +244,20 @@ pub fn issues_ready(folder: &Path, issues: &[&str]) {
     for issue in issues {
         put(
             folder,
-            &format!(".watchbill/issues/{}.yml", issue),
+            &format!(".watchbill/plans/{}.yml", issue),
             &BARE_ISSUE.replace("{issue}", issue),
         );
         let run = wb(folder, &["plan", "accept", "--no-commit", "--", issue], "");
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        added.push(format!(".watchbill/issues/{}.yml", issue));
-        added.push(format!(".watchbill/issues/{}.accepted", issue));
+        added.push(format!(".watchbill/plans/{}.yml", issue));
+        added.push(format!(".watchbill/plans/{}.accepted", issue));
     }
     let mut add = vec!["add", "--"];
     add.extend(added.iter().map(|path| path.as_str()));
     git(folder, &add);
     git(
         folder,
-        &["commit", "-q", "-m", "The issues' files and their acceptances"],
+        &["commit", "-q", "-m", "The plans' files and their acceptances"],
     );
 }
 
@@ -414,7 +414,7 @@ pub fn stand_in(source: &str, program: &Path, args: &[&str]) -> std::process::Ch
     unreachable!()
 }
 
-/// Writes each of `messages` as a commit on the job's ref of `issue`, `refs/watchbill/<issue>`, after the one before,
+/// Writes each of `messages` as a commit on the plan's ref of `issue`, `refs/watchbill/<issue>`, after the one before,
 /// with the tree of the commit before (empty for the first), signed with the key git signs with: a stamp or a marker as
 /// `wb start` and `wb revert` write one (#236). Since #323 an unsigned one counts for nothing, so the repository signs
 /// with Ada's key of the test, and has her line in `.watchbill/signers` where it has no list (`signing`). A message is a
@@ -495,9 +495,11 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
         } else {
             format!("{}\n", message)
         };
-        // Every stamp and marker names its issue, as `wb` writes it: a commit counts only on the ref of its issue.
-        let named = format!("issue: {}", issue);
-        if !as_given && !body.lines().any(|line| line == named) {
+        // Every stamp and marker names its plan, as `wb` writes it since #362: a commit counts only on the ref of its
+        // plan. A message that names it already, as `plan:` or as `issue:` of the stamps before #362, is left as it is.
+        let named = format!("plan: {}", issue);
+        let old = format!("issue: {}", issue);
+        if !as_given && !body.lines().any(|line| line == named || line == old) {
             let (first, rest) = body.split_once('\n').unwrap_or((body.as_str(), ""));
             body = format!("{}\n{}\n{}", first, named, rest);
         }
@@ -581,7 +583,7 @@ pub fn push_beside(repo: &Path) -> PathBuf {
 }
 
 /// The stamps and the markers among `lines`, first lines of comments as a test of an earlier revision gave them, put
-/// where `wb` reads them since #236: as the commits on the job's ref of `issue`, in their order, in place of what the ref
+/// where `wb` reads them since #236: as the commits on the plan's ref of `issue`, in their order, in place of what the ref
 /// held. A line of another kind is left to the comments. `bodies` gives a whole message for a first line where it has
 /// one (a planner's `time:`); a line with none is given a time long past, as a stamp whose time is not read stood.
 pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str]) {
@@ -865,14 +867,14 @@ pub fn signing_as(folder: &Path, roles: &str) {
     }
 }
 
-/// The signed tag of the acceptance `.watchbill/issues/<issue>.accepted` that a test wrote by hand, as `wb plan accept`
-/// makes it for an issue with no plan (#235): on the blob of the issue's file, signed with the key git signs with
+/// The signed tag of the acceptance `.watchbill/plans/<issue>.accepted` that a test wrote by hand, as `wb plan accept`
+/// makes it for an issue with no plan (#235): on the blob of the plan's file, signed with the key git signs with
 /// (`signing`, which this runs first). Since #323 an acceptance with no tag counts for nothing.
 pub fn sign_acceptance(folder: &Path, issue: &str) {
     signing(folder);
     let file =
-        fs::read(folder.join(format!(".watchbill/issues/{}.yml", issue))).expect("the issue's file could not be read");
-    let body = read(&folder.join(format!(".watchbill/issues/{}.accepted", issue)));
+        fs::read(folder.join(format!(".watchbill/plans/{}.yml", issue))).expect("the plan's file could not be read");
+    let body = read(&folder.join(format!(".watchbill/plans/{}.accepted", issue)));
     let blob = String::from_utf8_lossy(
         &git_with(folder, &["hash-object", "-w", "--no-filters", "--stdin"], &[], &file).stdout,
     )

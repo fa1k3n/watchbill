@@ -24,15 +24,15 @@ const PATTERNS: &str = "issue_comments: \"cat .tracker/{issue}.comments\"
 issue_comment: \"tee -a .tracker/{issue}.bodies | head -n 1 >> .tracker/{issue}.comments\"
 ";
 
-const YML: &str = ".watchbill/issues/54.yml";
-const ACCEPTED: &str = ".watchbill/issues/54.accepted";
-const RECORD: &str = ".watchbill/issues/54.finished";
+const YML: &str = ".watchbill/plans/54.yml";
+const ACCEPTED: &str = ".watchbill/plans/54.accepted";
+const RECORD: &str = ".watchbill/plans/54.finished";
 const SIGNERS: &str = ".watchbill/signers";
 
 /// The options `wb prompt` of a role needs beside the issue.
 const REST: [&str; 10] = [
     "--branch",
-    "issue-54-work",
+    "plan-54-work",
     "--issue_address",
     "tracker 54",
     "--change",
@@ -180,7 +180,7 @@ impl Bench {
     fn comments(&self, lines: &[&str]) {
         let all: String = lines.iter().map(|line| format!("{}\n", line)).collect();
         self.put(".tracker/54.comments", &all);
-        // Since #236 a stamp is a commit on the job's ref, signed by the starter, and `wb` reads no `[stamp]` comment:
+        // Since #236 a stamp is a commit on the plan's ref, signed by the starter, and `wb` reads no `[stamp]` comment:
         // each stamp goes after what the ref holds, signed with the key git signs with.
         for line in lines.iter().filter(|line| line.starts_with("[stamp] ")) {
             let parent = self.git_run(&["rev-parse", "--verify", "-q", "refs/watchbill/54"]);
@@ -222,12 +222,12 @@ impl Bench {
         }
     }
 
-    /// The branch of job 54, from `main`, with its issue's file committed. The checkout stays there.
+    /// The branch of job 54, from `main`, with its plan's file committed. The checkout stays there.
     fn job(&self) {
-        self.git(&["checkout", "-q", "-b", "issue-54-work", "main"]);
+        self.git(&["checkout", "-q", "-b", "plan-54-work", "main"]);
         self.put(YML, &BARE_ISSUE.replace("{issue}", "54"));
         self.git(&["add", "--", YML]);
-        self.git(&["commit", "-q", "-m", "The issue's file (54)"]);
+        self.git(&["commit", "-q", "-m", "The plan's file (54)"]);
     }
 
     /// `wb plan accept 54`, which must end with 0.
@@ -546,7 +546,7 @@ fn test_WB_TASK_33_a_tag_signed_by_a_key_the_list_holds_with_accept_is_an_accept
     let bench = accepted();
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs in the flow:\n\t54  issue-54-work  accepted"),
+        status.starts_with("Plans in the flow:\n\t54  plan-54-work  accepted"),
         "{}",
         status
     );
@@ -570,12 +570,12 @@ fn test_WB_TASK_34_an_unsigned_tag_counts_for_nothing_and_status_says_it_is_unsi
     assert!(!bench.git(&["cat-file", "tag", &tag]).contains("SIGNATURE"));
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
     assert!(status.contains(&format!("{}: unsigned", tag)), "{}", status);
-    assert!(!status.contains("accepted: the issue's file"), "{}", status);
+    assert!(!status.contains("accepted: the plan's file"), "{}", status);
 }
 
 #[test]
@@ -586,7 +586,7 @@ fn test_WB_TASK_34_a_tag_signed_by_a_key_not_in_the_list_counts_for_nothing_and_
     bench.tag_again(&tag, &["-s", "-u", bob.to_str().unwrap()]);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -606,7 +606,7 @@ fn test_WB_TASK_34_a_tag_signed_by_a_key_without_accept_counts_for_nothing_and_s
     bench.signers_on_main(&bench.line("ada@example.org", "start,answer", "ada"));
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -627,7 +627,7 @@ fn test_WB_TASK_34_an_acceptance_with_no_tag_counts_for_nothing_where_the_list_i
     bench.git(&["tag", "-d", tag.strip_prefix("refs/tags/").unwrap()]);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -647,7 +647,7 @@ fn test_WB_TASK_34_a_work_accepted_with_an_unsigned_tag_is_not_done() {
     bench.tag_again(&tag, &["-a", "--no-sign"]);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs in the flow:\n") && status.contains("  built"),
+        status.starts_with("Plans in the flow:\n") && status.contains("  built"),
         "{}",
         status
     );
@@ -663,7 +663,7 @@ fn test_WB_TASK_34_text_after_a_marker_of_a_signature_in_the_message_makes_it_no
     bench.tag_as(&tag, &["-s"], &message, &target);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -678,7 +678,7 @@ fn test_WB_TASK_34_text_after_a_marker_of_a_signature_in_the_message_makes_it_no
 fn void_by(bench: &Bench, words: &str) {
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -776,7 +776,7 @@ fn test_WB_TASK_36_a_list_on_main_with_a_comma_or_a_pattern_makes_every_acceptan
     bench.signers_on_main(&format!("eve@example.org,ada@example.org roles=\"accept\" {}\n", key));
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -886,7 +886,7 @@ fn test_WB_TASK_35_prompt_refuses_with_1_for_a_tag_signed_by_a_key_without_accep
 fn test_WB_TASK_36_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
     let bench = bench(Some(&|bench: &Bench| bench.line("bob@example.org", "accept", "bob")));
     bench.job();
-    // The issue's branch adds Ada's key; the default branch does not have it.
+    // The plan's branch adds Ada's key; the default branch does not have it.
     let mut lines = read(&bench.at(SIGNERS));
     lines.push_str(&bench.line("ada@example.org", "accept", "ada"));
     bench.put(SIGNERS, &lines);
@@ -908,12 +908,12 @@ fn test_WB_TASK_36_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
 #[test]
 fn test_WB_TASK_36_a_tag_checks_by_the_list_of_the_default_branch_not_by_the_one_of_the_checkout() {
     let bench = accepted();
-    // Ada's key leaves the list of `main`, and stays in the working tree and on the issue's branch.
+    // Ada's key leaves the list of `main`, and stays in the working tree and on the plan's branch.
     bench.signers_on_main(&bench.line("bob@example.org", "accept", "bob"));
     assert!(read(&bench.at(SIGNERS)).contains("ada@example.org"));
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1007,7 +1007,7 @@ fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_foll
     bench.git(&["replace", &edited_blob, &accepted_blob]);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1038,7 +1038,7 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
 
 // ---- WB-TASK-56 to WB-TASK-62: no list, nothing counts (#323) ----
 
-/// The line `wb status <issue>` says where the default branch holds no list.
+/// The line `wb status <plan>` says where the default branch holds no list.
 const NOTHING_COUNTS: &str = "no .watchbill/signers on main: nothing is signed, so nothing counts";
 
 /// An acceptance of 54 written by hand, as `wb plan accept` writes `.accepted`, with no tag, committed on the branch.
@@ -1111,12 +1111,12 @@ fn test_WB_TASK_57_an_accepted_written_by_hand_with_no_tag_counts_for_nothing_wi
     accepted_by_hand(&bench);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
     assert!(status.contains(NOTHING_COUNTS), "{}", status);
-    assert!(!status.contains("accepted: the issue's file"), "{}", status);
+    assert!(!status.contains("accepted: the plan's file"), "{}", status);
     let run = bench.prompt("tester");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(out_of(&run).is_empty(), "{}", out_of(&run));
@@ -1127,14 +1127,14 @@ fn test_WB_TASK_57_an_accepted_written_by_hand_with_no_tag_counts_for_nothing_wi
 fn test_WB_TASK_57_a_signed_acceptance_counts_for_nothing_once_the_list_is_gone_from_main() {
     let bench = accepted();
     assert!(
-        bench.status().starts_with("Jobs in the flow:\n") && bench.status().contains("  accepted"),
+        bench.status().starts_with("Plans in the flow:\n") && bench.status().contains("  accepted"),
         "{}",
         bench.status()
     );
     no_list_on_main(&bench);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1159,7 +1159,7 @@ fn test_WB_TASK_58_a_finished_with_no_list_counts_for_nothing_and_the_job_is_not
     assert!(status.contains(NOTHING_COUNTS), "{}", status);
     // The list of the issues in the flow lists it again.
     let all = text(&bench.wb(&["status"]).stdout);
-    assert!(all.contains("\t54  issue-54-work"), "{}", all);
+    assert!(all.contains("\t54  plan-54-work"), "{}", all);
 }
 
 #[test]
@@ -1167,12 +1167,12 @@ fn test_WB_TASK_59_status_of_an_issue_says_the_line_once_for_an_acceptance_and_s
     let bench = bench(None);
     bench.job();
     accepted_by_hand(&bench);
-    // Two stamps on the job's ref, signed by Ada's key, which no list holds.
+    // Two stamps on the plan's ref, signed by Ada's key, which no list holds.
     bench.comments(&["[stamp] tester round 1", "[stamp] build round 1"]);
     let status = bench.status();
     assert_eq!(status.matches(NOTHING_COUNTS).count(), 1, "{}", status);
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1243,7 +1243,7 @@ fn test_WB_TASK_59_status_says_a_list_with_no_key_line_counts_nothing() {
     accepted_by_hand(&bench);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1293,7 +1293,7 @@ fn test_WB_TASK_38_an_edit_of_the_issues_file_after_its_tag_leaves_it_not_accept
     bench.git(&["commit", "-q", "-a", "-m", "An edit"]);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1344,7 +1344,7 @@ fn test_WB_TASK_39_an_accepted_comment_is_never_read_back() {
     bench.git(&["tag", "-d", tag.strip_prefix("refs/tags/").unwrap()]);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1369,7 +1369,7 @@ fn test_WB_TASK_40_the_accepted_file_is_written_beside_the_tag_and_is_still_read
     assert_eq!(bench.refs("refs/tags/watchbill/accept/"), [tag]);
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
@@ -1459,7 +1459,7 @@ fn taken_in_again() -> (Bench, PathBuf) {
     std::thread::sleep(std::time::Duration::from_millis(1100));
     bench.accept();
     assert!(
-        bench.status().starts_with("Jobs in the flow:\n") && bench.status().contains("  accepted"),
+        bench.status().starts_with("Plans in the flow:\n") && bench.status().contains("  accepted"),
         "{}",
         bench.status()
     );
@@ -1473,12 +1473,12 @@ fn test_WB_TASK_41_after_wb_add_takes_in_changed_text_status_says_the_issue_is_n
     let (bench, _org) = taken_in_again();
     let status = bench.status();
     assert!(
-        status.starts_with("Jobs waiting for you:\n") && status.contains("  planned"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
     assert!(
-        status.contains(&format!("{}: names the job", bench.tag())) && status.contains("and the job is now"),
+        status.contains(&format!("{}: names the jobs", bench.tag())) && status.contains("and the plan's jobs are now"),
         "{}",
         status
     );
@@ -1491,7 +1491,7 @@ fn test_WB_TASK_42_after_wb_add_takes_in_changed_text_prompt_of_a_later_role_ref
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(out_of(&run).is_empty());
     assert!(
-        err_of(&run).contains("names the job") && err_of(&run).contains("No prompt is handed out"),
+        err_of(&run).contains("names the jobs") && err_of(&run).contains("No prompt is handed out"),
         "{}",
         err_of(&run)
     );

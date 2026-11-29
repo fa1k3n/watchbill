@@ -311,7 +311,7 @@ fn test_WB_VIEW_143_the_sandbox_has_a_network_of_its_own() {
             words
         );
     }
-    // So does a view of the paths of an issue's file with no `out`, as `view::arguments` gives it.
+    // So does a view of the paths of a plan's file with no `out`, as `view::arguments` gives it.
     let plan = watchbill::view::Plan {
         view: Path::new("/v"),
         checkout: Path::new("/c"),

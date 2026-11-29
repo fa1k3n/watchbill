@@ -866,7 +866,7 @@ fn test_WB_INIT_71_a_draft_line_with_a_control_character_or_a_placeholder_is_lef
     // An escape, a right-to-left override (U+202E) and a known placeholder, each on a line of its own.
     bench.session(
         "session.sh",
-        "#!/bin/sh\nprintf '# The code style\\n\\nkept\\na \\033[31m red\\nb \\342\\200\\256 turned\\nc {issue} filled\\nalso kept\\n' > .watchbill/project/style.md\n",
+        "#!/bin/sh\nprintf '# The code style\\n\\nkept\\na \\033[31m red\\nb \\342\\200\\256 turned\\nc {plan} filled\\nalso kept\\n' > .watchbill/project/style.md\n",
     );
     let folder = set_up(&bench.home);
 

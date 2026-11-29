@@ -70,7 +70,7 @@ fn posted(folder: &Path, on: &str) -> Vec<String> {
     found
 }
 
-/// Two questions of the planner, in one comment, each changing the issue's file.
+/// Two questions of the planner, in one comment, each changing the plan's file.
 const PLANNER: &str = "[questions] 175 q1 q2
 q1: Which name does the event use for where its task came from?
 <details>
@@ -82,7 +82,7 @@ Why it matters: the name goes into the schema of every event.
 
 Suggested: 1, because it is the issue's own example.
 
-changes the issue's file: yes
+changes the plan's file: yes
 
 </details>
 
@@ -96,12 +96,12 @@ Why it matters: every older event has none.
 
 Suggested: 2, because the branch is newer.
 
-changes the issue's file: yes
+changes the plan's file: yes
 
 </details>
 ";
 
-/// One question of the tester, which does not change the issue's file.
+/// One question of the tester, which does not change the plan's file.
 const TESTER: &str = "[questions] 175.tester q1
 q1: Is a clause with no test the tester may write left without one?
 <details>
@@ -113,7 +113,7 @@ Why it matters: nothing fails if the clause breaks.
 
 Suggested: 1, because the clause needs a check.
 
-changes the issue's file: no
+changes the plan's file: no
 
 </details>
 ";
@@ -338,7 +338,7 @@ fn test_WB_ANSWER_5_ctrl_c_posts_nothing() {
 #[test]
 fn test_WB_ANSWER_6_suggested_takes_every_suggestion_and_names_the_questions_with_none() {
     let folder = set_up();
-    let none = "[questions] 175.build q1\nq1: Which file holds the stub?\n<details>\n\nWhy it matters: the tests call it.\n\n1. A file of its own.\n2. The header.\n\nchanges the issue's file: yes\n\n</details>\n";
+    let none = "[questions] 175.build q1\nq1: Which file holds the stub?\n<details>\n\nWhy it matters: the tests call it.\n\n1. A file of its own.\n2. The header.\n\nchanges the plan's file: yes\n\n</details>\n";
     bodies(&folder.path, "175", &[PLANNER, none, TESTER]);
     let run = answer(&folder.path, &["175", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -361,7 +361,7 @@ fn test_WB_ANSWER_6_suggested_takes_every_suggestion_and_names_the_questions_wit
 #[test]
 fn test_WB_ANSWER_6_a_suggestion_in_words_is_posted_in_words() {
     let folder = set_up();
-    let words = "[questions] 175.review q1\nq1: What does the message say?\n<details>\n\nWhy it matters: a person reads it.\n\nSuggested: the file is not there, because that is what happened.\n\nchanges the issue's file: no\n\n</details>\n";
+    let words = "[questions] 175.review q1\nq1: What does the message say?\n<details>\n\nWhy it matters: a person reads it.\n\nSuggested: the file is not there, because that is what happened.\n\nchanges the plan's file: no\n\n</details>\n";
     bodies(&folder.path, "175", &[words]);
     let run = answer(&folder.path, &["175", "--suggested"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -408,22 +408,20 @@ fn test_WB_ANSWER_7_a_number_that_is_not_a_choice_or_a_question_not_open_is_refu
     assert!(posted(&folder.path, "175").is_empty());
 }
 
-// ---- WB-ANSWER-8: an answer that changes the issue's file ----
+// ---- WB-ANSWER-8: an answer that changes the plan's file ----
 
 #[test]
 fn test_WB_ANSWER_8_after_posting_it_says_the_issue_s_file_is_to_be_changed_and_accepted_again() {
     let folder = set_up();
-    let changes = TESTER.replace("changes the issue's file: no", "changes the issue's file: yes");
+    let changes = TESTER.replace("changes the plan's file: no", "changes the plan's file: yes");
     bodies(&folder.path, "175", &[&changes]);
     let run = answer(&folder.path, &["175"], "\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
-    let said = err
-        .find("changes the issue's file")
-        .unwrap_or_else(|| panic!("{}", err));
+    let said = err.find("changes the plan's file").unwrap_or_else(|| panic!("{}", err));
     assert!(err.find("POSTED 175").unwrap() < said, "{}", err);
     let after = &err[said..];
-    assert!(after.contains(".watchbill/issues/175.yml"), "{}", err);
+    assert!(after.contains(".watchbill/plans/175.yml"), "{}", err);
     assert!(after.contains("wb accept 175"), "{}", err);
     assert!(after.contains("wb start tester 175"), "{}", err);
 }
@@ -437,12 +435,12 @@ fn test_WB_ANSWER_8_an_answer_that_does_not_change_the_file_says_nothing_of_it()
     assert!(!text(&run.stderr).contains("wb accept"), "{}", text(&run.stderr));
 }
 
-// ---- WB-ANSWER-13: a change with no issue ----
+// ---- WB-ANSWER-13: a change with no plan ----
 
 #[test]
 fn test_WB_ANSWER_13_the_questions_of_a_change_are_answered_on_the_change() {
     let folder = set_up();
-    let review = "[questions] 9.review q1\nq1: Is the message right?\n<details>\n\n1. Yes.\n2. No.\n\nSuggested: 1, because it says what happened.\n\nchanges the issue's file: no\n\n</details>\n";
+    let review = "[questions] 9.review q1\nq1: Is the message right?\n<details>\n\n1. Yes.\n2. No.\n\nSuggested: 1, because it says what happened.\n\nchanges the plan's file: no\n\n</details>\n";
     bodies(&folder.path, "change-9", &[review]);
     let run = answer(&folder.path, &["--change", "9"], "2\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -621,7 +619,7 @@ fn test_WB_ANSWER_19_it_used_wrongly_ends_with_2_and_posts_nothing() {
 fn test_WB_ANSWER_19_help_names_answer() {
     let folder = set_up();
     let run = wb(&folder.path, &["help", "answer"], "");
-    assert!(text(&run.stdout).contains("wb answer <issue>"), "{}", text(&run.stdout));
+    assert!(text(&run.stdout).contains("wb answer <plan>"), "{}", text(&run.stdout));
 }
 
 // ---- WB-ANSWER-20: no open question ----
@@ -659,8 +657,8 @@ fn test_WB_ANSWER_29_show_prints_each_open_question_in_full_and_posts_nothing() 
         "{}",
         out
     );
-    assert!(out.contains("changes the issue's file: yes"), "{}", out);
-    assert!(out.contains("changes the issue's file: no"), "{}", out);
+    assert!(out.contains("changes the plan's file: yes"), "{}", out);
+    assert!(out.contains("changes the plan's file: no"), "{}", out);
     assert!(!out.contains("> "), "it asks nothing: {}", out);
     assert!(
         out.contains("\n\n175.tester.q1"),
@@ -872,7 +870,7 @@ q3: A test of the tester's is broader than its requirement. What is changed?
 Why it matters: the test fails for a case the requirement does not name.
 
 1. (tester) Narrow the test to the function.
-2. (person) Change the issue's file and accept it again.
+2. (person) Change the plan's file and accept it again.
 
 Suggested: 1, because the requirement is the issue's own.
 
@@ -999,9 +997,7 @@ fn test_WB_ANSWER_41_a_person_answer_says_the_file_is_to_be_changed_and_accepted
     let run = answer(&folder.path, &["54", "build.q3", "2"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
-    let said = err
-        .find("changes the issue's file")
-        .unwrap_or_else(|| panic!("{}", err));
+    let said = err.find("changes the plan's file").unwrap_or_else(|| panic!("{}", err));
     assert!(err.find("POSTED 54").unwrap() < said, "{}", err);
     assert!(err[said..].contains("wb accept 54"), "{}", err);
 }
@@ -1013,7 +1009,7 @@ fn test_WB_ANSWER_41_an_answer_to_another_role_says_nothing_of_the_file() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(!text(&run.stderr).contains("wb accept"), "{}", text(&run.stderr));
     assert!(
-        !text(&run.stderr).contains("changes the issue's file"),
+        !text(&run.stderr).contains("changes the plan's file"),
         "{}",
         text(&run.stderr)
     );
@@ -1022,7 +1018,7 @@ fn test_WB_ANSWER_41_an_answer_to_another_role_says_nothing_of_the_file() {
 #[test]
 fn test_WB_ANSWER_41_a_line_on_the_file_in_the_question_is_not_read_where_the_choices_name_roles() {
     let folder = set_up();
-    let line = ROLED.replace("</details>\n\nq4", "changes the issue's file: yes\n\n</details>\n\nq4");
+    let line = ROLED.replace("</details>\n\nq4", "changes the plan's file: yes\n\n</details>\n\nq4");
     bodies(&folder.path, "54", &[&line]);
     let run = answer(&folder.path, &["54", "build.q3", "1"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));

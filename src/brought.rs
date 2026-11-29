@@ -1,18 +1,18 @@
 //! The planner reads its issue without a login (#295). Its session runs in a sandbox with no login to the tracker
 //! (#202), so `wb` reads the issue for it, as the person and outside the sandbox, and brings it into the view; after
-//! the session `wb` posts the planner's questions from the issue's file that came back.
+//! the session `wb` posts the planner's questions from the plan's file that came back.
 //!
 //! - **The issue's text** is what `issue_text` prints, the issue's text alone, whole and byte for byte:
-//!   `.watchbill/issue/<issue>.md`. Nothing is cut from it (the second look at #297): no rule can tell the end of an
+//!   `.watchbill/issue/<plan>.md`. Nothing is cut from it (the second look at #297): no rule can tell the end of an
 //!   issue's text from a tracker's lines around a comment. Its SHA-256 goes in the stamp, as
 //!   `issue_text:`, and the planner writes it under `from`.
-//! - **Its questions and answers** are the comments whose first line is `[questions] <issue>` or `[answers] <issue>`,
-//!   or a form of revision 0.0.8, whole and in order: `.watchbill/issue/<issue>.questions`. A stamp and any other
+//! - **Its questions and answers** are the comments whose first line is `[questions] <plan>` or `[answers] <plan>`,
+//!   or a form of revision 0.0.8, whole and in order: `.watchbill/issue/<plan>.questions`. A stamp and any other
 //!   comment are not brought in.
 //! - Both are read through the cap of a text file (#261), and are read-only in the sandbox: they lie under
 //!   `.watchbill/`. They are never taken back.
-//! - **The questions** of the issue's file, each written in full, are posted after the session in one comment
-//!   `[questions] <issue> q1 q2 …`, by `issue_comment`, but for those the issue holds already. The file is read from
+//! - **The questions** of the plan's file, each written in full, are posted after the session in one comment
+//!   `[questions] <plan> q1 q2 …`, by `issue_comment`, but for those the issue holds already. The file is read from
 //!   the last commit taken back. A question that holds a character a prompt never holds (`issue::is_unsafe`) is
 //!   refused, and nothing is posted: what the session wrote never reaches the terminal or the tracker raw.
 
@@ -53,9 +53,9 @@ fn pattern(root: &str, key: &str) -> Result<String, String> {
     }
 }
 
-/// Whether the first line of a comment is a question or an answer of the planner of `issue`: `[questions] <issue>`
-/// or `[answers] <issue>` with the names after it, or `[question] <issue>.q<n>`, `[answer] <issue>.q<n>` and
-/// `[answer] <issue> suggested` of revision 0.0.8.
+/// Whether the first line of a comment is a question or an answer of the planner of `issue`: `[questions] <plan>`
+/// or `[answers] <plan>` with the names after it, or `[question] <plan>.q<n>`, `[answer] <plan>.q<n>` and
+/// `[answer] <plan> suggested` of revision 0.0.8.
 fn asked_or_answered(issue: &str, first: &str) -> bool {
     asked_or_answered_by(issue, issue, first)
 }
@@ -112,7 +112,7 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
     } else {
         None
     };
-    // Where the job's ref holds a stamp, a questions commit or a commit of `wb plan`, its questions and answers are read
+    // Where the plan's ref holds a stamp, a questions commit or a commit of `wb plan`, its questions and answers are read
     // from the ref, and the tracker is not read for them (#238, #333): a project with no tracker, and so no
     // `issue_comment_bodies`, runs the planner's first round of a plan, which brings in no question. Any other job is
     // read from the tracker, where a missing pattern is refused.
@@ -230,23 +230,23 @@ fn tracker_notice(issue: &str, bodies: &[String]) -> Option<String> {
         )
     }));
     Some(format!(
-        "the tracker holds questions and answers of issue {issue} that are not read from this start on: {held}. This start writes the first stamp of the job on {full}, and from it on the tracker is not read for {issue}. The questions are asked again by the next round of their role, and are answered with wb answer {issue}.",
+        "the tracker holds questions and answers of issue {issue} that are not read from this start on: {held}. This start writes the first stamp of the plan on {full}, and from it on the tracker is not read for {issue}. The questions are asked again by the next round of their role, and are answered with wb answer {issue}.",
         issue = crate::issue::shown(issue),
         held = held.join(", "),
         full = crate::stamps::full(issue)
     ))
 }
 
-/// One question of the issue's file: its number and the line of what is unclear, then the rest as it was written.
+/// One question of the plan's file: its number and the line of what is unclear, then the rest as it was written.
 struct Question {
     number: u64,
     short: String,
     rest: String,
 }
 
-/// A question of the issue's file of `issue`: its first line `<issue>.q<n>: <what is unclear>`, then the rest.
+/// A question of the plan's file of `issue`: its first line `<plan>.q<n>: <what is unclear>`, then the rest.
 fn question_of(issue: &str, text: &str) -> Result<Question, String> {
-    question_led(&format!("{}.", issue), "of the issue's file", text)
+    question_led(&format!("{}.", issue), "of the plan's file", text)
 }
 
 /// A question whose first line is `<lead>q<n>: <what is unclear>`, then the rest; `whose` says where it was read.
@@ -307,7 +307,7 @@ fn comment_of(issue: &str, questions: &[Question]) -> String {
     format!("[questions] {} {}\n{}", issue, names.join(" "), parts.join("\n"))
 }
 
-/// The issue's file of `issue` in `commit` of the checkout at `root`, read through the cap of an issue's file.
+/// The plan's file of `issue` in `commit` of the checkout at `root`, read through the cap of a plan's file.
 fn file_in(root: &str, commit: &str, issue: &str) -> Result<Vec<u8>, String> {
     use std::io::Read;
     use std::process::{Command, Stdio};
@@ -361,7 +361,7 @@ fn file_in(root: &str, commit: &str, issue: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Posts the questions of the issue's file of `issue`, as `commit` holds it, the last commit taken back from the
+/// Posts the questions of the plan's file of `issue`, as `commit` holds it, the last commit taken back from the
 /// planner's view, that the issue does not hold yet (#295): by `issue_comment`, after it is said on `err`. A file
 /// with no new question posts nothing. The error says why nothing was posted; it holds nothing raw.
 pub fn post_questions(
@@ -390,7 +390,7 @@ pub fn post_questions(
         .iter()
         .map(|text| question_of(issue, text))
         .collect::<Result<Vec<_>, _>>()?;
-    // What is asked already is what the job's ref holds (#238): the tracker is not read for it.
+    // What is asked already is what the plan's ref holds (#238): the tracker is not read for it.
     let ledger = crate::stamps::read(root, issue)?;
     let asked = answer::asked_names(issue, &starter::counted(&ledger.lines()));
     let new: Vec<Question> = questions
@@ -403,7 +403,7 @@ pub fn post_questions(
     record_questions(name, root, issue, &comment_of(issue, &new), signing, &ledger, err)
 }
 
-/// Writes `comment`, the questions of a session in the form of their copy, as a commit on the job's ref of `issue` after
+/// Writes `comment`, the questions of a session in the form of their copy, as a commit on the plan's ref of `issue` after
 /// the stamp (#238), then posts the copy by `issue_comment` where it is set up. Where the commit cannot be written, the
 /// error holds the questions whole, so that they are not lost with the session's files.
 fn record_questions(
@@ -490,7 +490,7 @@ pub struct Session<'a> {
     pub issue: Option<&'a str>,
     pub change: Option<&'a str>,
     pub branch: Option<&'a str>,
-    /// The paths of `changes` and the role's `reads`, or none where there is no issue's file.
+    /// The paths of `changes` and the role's `reads`, or none where there is no plan's file.
     pub paths: Option<&'a [String]>,
 }
 
@@ -710,7 +710,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Option<
         _ => None,
     };
     if let Some(on) = session.on() {
-        // Where the job's ref holds a stamp or a questions commit, the questions and answers are those of the ref, and the
+        // Where the plan's ref holds a stamp or a questions commit, the questions and answers are those of the ref, and the
         // tracker is not read for them (#238, #333).
         let on_ref = match (on.word, session.issue) {
             ("issue", Some(issue)) => Some(crate::stamps::read(root, issue)?).filter(|ledger| ledger.on_ref()),
@@ -798,7 +798,7 @@ pub struct Ended<'a> {
     /// Why the fix's answers are held back, or none: only where a commit of the session came back and was not pushed,
     /// as the answers would name commits the change does not hold.
     pub held: Option<String>,
-    /// How a commit on the job's ref is signed, for the questions of an issue (#238); none for a change with no issue.
+    /// How a commit on the plan's ref is signed, for the questions of an issue (#238); none for a change with no plan.
     pub signing: Option<&'a crate::stamps::Signing>,
 }
 
@@ -858,12 +858,12 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
         Ok(None) => {}
         Ok(Some(text)) if says_none(&text) => {}
         Ok(Some(text)) => {
-            // The commit on the job's ref first (#311), so that `wb status` says it; its comment is posted all the same.
+            // The commit on the plan's ref first (#311), so that `wb status` says it; its comment is posted all the same.
             if let Err(why) = record_needs_person(ended, &text, err) {
                 limit(
                     err,
                     format!(
-                        "what {} holds is not written on the job's ref: {}. It reads:\n{}",
+                        "what {} holds is not written on the plan's ref: {}. It reads:\n{}",
                         crate::view::NEEDS_PERSON,
                         why,
                         with_end(&text)
@@ -920,14 +920,14 @@ fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
     let on = ended
         .session
         .on()
-        .ok_or("there is no issue and no change to post them on")?;
+        .ok_or("there is no plan and no change to post them on")?;
     let prefix = ended.session.prefix(&on);
     let questions = split_questions(text)?
         .iter()
         .map(|one| question_led("", &format!("in {}", crate::view::QUESTIONS), one))
         .collect::<Result<Vec<_>, _>>()?;
     // The questions of an issue are commits on its job's ref (#238), and what is asked already is what the ref holds; the
-    // questions of a change with no issue are comments, read from the tracker as before.
+    // questions of a change with no plan are comments, read from the tracker as before.
     if let (Some(signing), "issue") = (ended.signing, on.word) {
         let ledger = crate::stamps::read(ended.root, on.value)?;
         let asked = answer::asked_names(on.value, &starter::counted(&ledger.lines()));
@@ -1028,13 +1028,13 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
     say_and_post(ended, &change_on, "change_comment", &comment, err).map_err(Held::Failed)
 }
 
-/// Writes what a session ended needing a person for as a commit on the job's ref, after its stamp and its questions
+/// Writes what a session ended needing a person for as a commit on the plan's ref, after its stamp and its questions
 /// (#311), signed with the role `start` and pushed as the questions are: for an issue only. The error says why not.
 fn record_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
     let (Some(issue), Some(signing)) = (ended.session.issue, ended.signing) else {
         return Ok(());
     };
-    let on = ended.session.on().ok_or("there is no issue to write it on")?;
+    let on = ended.session.on().ok_or("there is no plan to write it on")?;
     let ledger = crate::stamps::read(ended.root, issue)?;
     if let Some(why) = &ledger.broken {
         return Err(why.clone());
@@ -1059,7 +1059,7 @@ fn post_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
     let on = ended
         .session
         .on()
-        .ok_or("there is no issue and no change to post it on")?;
+        .ok_or("there is no plan and no change to post it on")?;
     let comment = format!("[needs_person] {}\n{}", ended.session.prefix(&on), with_end(text));
     say_and_post(ended, &on, on.post, &comment, err)
 }

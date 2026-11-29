@@ -1,5 +1,5 @@
 //! The push after a session (#151): once the commits of a session of the tester, the build or the fix of an issue
-//! are taken back whole, `wb` pushes the issue's branch to `origin` with git, as the person and outside the sandbox,
+//! are taken back whole, `wb` pushes the plan's branch to `origin` with git, as the person and outside the sandbox,
 //! and after a build with no change open it opens one as a draft by `draft_change`, with the description the session
 //! wrote. The session holds no login to the code host. Where `wb` does not push, it says why and the commands that
 //! would, as 0.0.9 did (#145).
@@ -193,7 +193,7 @@ pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
     let Some(issue) = issue else {
         if !ended.back.taken.is_empty() {
             let why = match ended.issue {
-                None => "there is no issue, so there is no issue's branch to push".to_string(),
+                None => "there is no plan, so there is no plan's branch to push".to_string(),
                 Some(_) => format!(
                     "wb pushes after the tester, the build and the fix, and this is the {}",
                     issue::shown(ended.role)

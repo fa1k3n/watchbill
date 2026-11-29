@@ -63,23 +63,23 @@ pub const USAGE: &str = "usage:
             or edit <name> [-q | --quiet]
             or accept <name> [--no-commit | -n] [-q | --quiet]
             or remove <name> [-q | --quiet]
-  wb accept <issue> [--no-commit | -n] [-q | --quiet]
-  wb start <role> [<issue>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
+  wb accept <plan> [--no-commit | -n] [-q | --quiet]
+  wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
             [--ignore-branch] [--no-push] [-q | --quiet] [the options of prompt]
-            or <role> <issue> --take-back
+            or <role> <plan> --take-back
             or --list [-v | --verbose]
-  wb status [<issue>] [--stage <word>] [-s | --short | --porcelain]
+  wb status [<plan>] [--stage <word>] [-s | --short | --porcelain]
             [--color[=<when>]] [-q | --quiet]
             or --session <hash> [-q | --quiet]
-  wb view <issue> (<role> [--in | --out] | <path>) [-q | --quiet]
+  wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]
             or --kept [-v | --verbose]
-  wb log <issue> [--oneline] [-q | --quiet]
-  wb answer (<issue> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
+  wb log <plan> [--oneline] [-q | --quiet]
+  wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
-  wb revert (<issue> | --change <n>) <role> [--round <n>] [-q | --quiet]
+  wb revert (<plan> | --change <n>) <role> [--round <n>] [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
             [-q | --quiet]
-  wb prompt <role> [<issue>] [--issue <text>] [--change <text>]
+  wb prompt <role> [<plan>] [--plan <text>] [--change <text>]
             [--requirements <text>] [--round <text>] [--checkout <text>]
             [--branch <text>] [--issue_address <text>]
             [--change_address <text>] [--classed <text>]
@@ -146,85 +146,82 @@ pub const USAGE: &str = "usage:
             line that says there is nothing to do, and not what it says before
             it writes, a refusal, a difference of the check, or that nothing
             is committed
-  plan      the plans of the jobs, kept in git (docs/revision.md, point 15).
-            wb plan add takes a job in. Its text is given in one of three
-            ways: -F <file>, where -F - reads standard input, a pipe or a
+  plan      the plans and their jobs, kept in git (docs/revision.md, point 15).
+            wb plan add takes a job in. Its text is given in one of three ways:
+            -F <file>, where -F - reads standard input, a pipe or a
             here-document; -m <text>, which may be given more than once and is
             joined and cleaned up of whitespace as git commit -m does it; or
             --from <adapter> <number>, which runs the pattern issue_text of
-            watchbill.yml where its tracker: is the adapter, and names the job
+            watchbill.yml where its tracker: is the adapter, and names the plan
             <adapter>/<number>. -F is --file and -m is --message, as in git. A
             file is read only where it is a plain file of 1 MiB or less, and a
-            text that is empty or not UTF-8 is refused. The text is stored as
-            a git blob under its hash, and the name of the job is the ref
+            text that is empty or not UTF-8 is refused. The text is stored as a
+            git blob under its hash, and the name of the plan is the ref
             refs/watchbill/<name>: a commit whose tree holds job.yml and the
-            text under sources/<hash>. job.yml holds the first name, every
-            name and, for each source, its hash, --source <address> or none,
-            the level, the git identity of the person and the time. With no
-            name the job is named by the first 12 hex digits of the hash. A
-            name may hold / (github/54); a name that git check-ref-format
-            refuses, such as one with :, is refused. Other text under a name
-            that is there adds a source, as a new commit after the one before;
-            the same text again changes nothing; text that is already a job
-            under another name gives that job this name too. Every name of the
-            job is moved to its new commit together, or none is. --level
-            <level> is a level of the organisation's file no higher than the
-            repository's, which is taken when none is given. --hash-only keeps
-            the hash and the source and not the text, where the organisation's
-            file allows it with jobs: hash_only: allowed. It says what it will
-            write first, asks nothing of the network unless --from runs a
-            pattern, and only queues: it runs no prompt and starts no session.
-            wb plan add ends with 0 when the job is taken in or nothing
-            changes, 1 when it is refused, 2 when it was used wrongly or the
-            repository is not set up. wb plan list prints each plan once, by
-            its first name, one to a line, and nothing else; a plan removed is
-            not listed, and a ref under refs/watchbill/ that is not a job is
-            passed over and said on standard error. A plan whose tip says
-            removed, on a ref that is not as wb writes it, is said on standard
-            error as unknown. wb plan show <name> prints
-            the plan's names, each source with its hash, where it came from,
-            whether its text is kept, its level, who added it and when, then
-            the issue's file .watchbill/issues/<name>.yml, read where wb
-            status reads it (the issue's branch, else the working tree), and
-            says which, and its state: not planned, not accepted, not accepted
-            (edited after the acceptance), not accepted (a source added after
-            the acceptance), not accepted (planned again after the
-            acceptance), or accepted by whom and when; the planner's stamps
-            are read from the job's ref. Where the tip of a ref that is not as
-            wb writes it says the plan is removed, it prints the plan's name,
-            the line that names the first commit that is not as wb writes it,
-            and state: unknown, and ends with 0 as it does for a bad ref with
-            a live plan. A source or a [stamp] planner of the same second as
-            the acceptance or later voids it,
-            and no prompt of the issue is handed out until wb plan accept
-            again; a stamp that a [revert] took back counts for nothing. wb
-            plan edit <name> opens the issue's file in the editor git would
-            use (GIT_EDITOR, core.editor, VISUAL, EDITOR), on the issue's
-            branch, from the file as HEAD has it, and commits it alone with
-            the message Edit the issue's file (<name>); where nothing changed
-            it commits nothing, and where the editor fails, the file no longer
-            holds its form or names another issue, it commits nothing and
-            leaves the edit. wb plan accept <name> [--no-commit | -n] accepts
-            the issue's file, also one with no plan, as above. wb plan remove
-            <name> adds a commit with the marker removed after the plan's, moves
-            every name of it there, and rewrites nothing; the name stays taken.
-            It says first, for each ref it moves, which rounds stop counting
-            and which count again.
-            It is refused while a branch of any of its names holds work the
-            default branch does not, or this machine keeps a view of it with
-            work not taken back. A name with / has no issue's file until point
-            15, and show, edit and remove of a name that is no plan are refused.
-            Ends with 0 when it is done or nothing changes, 1 when it is
-            refused, 2 when it was used wrongly or the repository is not set up.
-            -q (--quiet) leaves out the lines that confirm what a subcommand
+            text under sources/<hash>. job.yml holds the first name, every name
+            and, for each job, its hash, --source <address> or none, the level,
+            the git identity of the person and the time. With no name the plan
+            is named by the first 12 hex digits of the hash. A name may hold /
+            (github/54); a name that git check-ref-format refuses, such as one
+            with :, is refused. Other text under a name that is there adds a
+            job, as a new commit after the one before; the same text again
+            changes nothing; text that is already a job of a plan under another
+            name gives that plan this name too. Every name of the plan is moved
+            to its new commit together, or none is. --level <level> is a level
+            of the organisation's file no higher than the repository's, which is
+            taken when none is given. --hash-only keeps the hash and the source
+            and not the text, where the organisation's file allows it with jobs:
+            hash_only: allowed. It says what it will write first, asks nothing
+            of the network unless --from runs a pattern, and only queues: it
+            runs no prompt and starts no session. wb plan add ends with 0 when
+            the job is taken in or nothing changes, 1 when it is refused, 2 when
+            it was used wrongly or the repository is not set up. wb plan list
+            prints each plan once, by its first name, one to a line, and nothing
+            else; a plan removed is not listed, and a ref under refs/watchbill/
+            that is not a plan is passed over and said on standard error. A plan
+            whose tip says removed, on a ref that is not as wb writes it, is
+            said on standard error as unknown. wb plan show <name> prints the
+            plan's names, each job with its hash, where it came from, whether
+            its text is kept, its level, who added it and when, then the plan's
+            file .watchbill/plans/<name>.yml, read where wb status reads it (the
+            plan's branch, else the working tree), and says which, and its
+            state: not planned, not accepted, not accepted (edited after the
+            acceptance), not accepted (a job added after the acceptance), not
+            accepted (planned again after the acceptance), or accepted by whom
+            and when; the planner's stamps are read from the plan's ref. Where
+            the tip of a ref that is not as wb writes it says the plan is
+            removed, it prints the plan's name, the line that names the first
+            commit that is not as wb writes it, and state: unknown, and ends
+            with 0 as it does for a bad ref with a live plan. A job or a [stamp]
+            planner of the same second as the acceptance or later voids it, and
+            no prompt of the plan is handed out until wb plan accept again; a
+            stamp that a [revert] took back counts for nothing. wb plan edit
+            <name> opens the plan's file in the editor git would use
+            (GIT_EDITOR, core.editor, VISUAL, EDITOR), on the plan's branch,
+            from the file as HEAD has it, and commits it alone with the message
+            Edit the plan's file (<name>); where nothing changed it commits
+            nothing, and where the editor fails, the file no longer holds its
+            form or names another plan, it commits nothing and leaves the edit.
+            wb plan accept <name> [--no-commit | -n] accepts the plan's file,
+            also one with no job taken in, as above. wb plan remove <name> adds
+            a commit with the marker removed after the plan's, moves every name
+            of it there, and rewrites nothing; the name stays taken. It says
+            first, for each ref it moves, which rounds stop counting and which
+            count again. It is refused while a branch of any of its names holds
+            work the default branch does not, or this machine keeps a view of it
+            with work not taken back. A name with / has no plan's file until
+            point 15, and show, edit and remove of a name that is no plan are
+            refused. Ends with 0 when it is done or nothing changes, 1 when it
+            is refused, 2 when it was used wrongly or the repository is not set
+            up. -q (--quiet) leaves out the lines that confirm what a subcommand
             wrote and the lines that say there is nothing to do, and not what it
             says before it writes, a refusal, that an acceptance holds no
             longer, or what list and show print
   prompt    print the prompt of a role on standard output and nothing else: the
             role's text of the pinned revision with each placeholder filled
-            from the option of its name, such as --issue for {issue}, then the
-            project's own text. The issue is the word after the role, or
-            --issue. What no option gives is taken from the repository and
+            from the option of its name, such as --plan for {plan}, then the
+            project's own text. The plan is the word after the role, or
+            --plan. What no option gives is taken from the repository and
             watchbill.yml: the checkout, the branch, the two addresses and
             the requirements; an option always wins. It runs the check of wb
             check first and prints nothing when that fails. --parts prints
@@ -232,10 +229,10 @@ pub const USAGE: &str = "usage:
             prints, in place of the text.
             --stamp prints, in place of the text, what the assignment is: the
             role, its model and effort, the runner, the version and revision,
-            the issue, the change, the round, the branch, the checkout, the
+            the plan, the change, the round, the branch, the checkout, the
             time, and each part as --parts gives it. Not with --parts.
             --show-origin prints the whole prompt as it is, and before each
-            part a line that says its kind (revision, issue, project), its
+            part a line that says its kind (revision, plan, project), its
             path, where it was read from and its hash, the hash of its part
             line of the stamp. Below that line stands one line for each
             placeholder the part holds, and where its value came from. Not
@@ -251,27 +248,27 @@ pub const USAGE: &str = "usage:
             (--quiet) is taken and changes nothing: what it prints is what a
             script reads
   start     start a session of one role, planner, tester, build, review or
-            fix: the role is the word after start. The issue is needed by
+            fix: the role is the word after start. The plan is needed by
             all but the review and the fix, which may be given --change
-            and no issue. It checks what prompt checks, that a fix
+            and no plan. It checks what prompt checks, that a fix
             follows a review, that no classed code is in its way (classed: of
             watchbill.yml), that the runner has start in the organisation's
             file, and that standard input and output are a terminal; then
-            write the stamp of an issue as a commit on refs/watchbill/<issue>,
+            write the stamp of a plan as a commit on refs/watchbill/<plan>,
             signed by a key of .watchbill/signers with start (refused where
             the default branch has no list, or one with no key line), and push
             it to origin with no force: a push refused as not a
             fast-forward ends with 1 and starts nothing, and with no origin
             the stamp stays local, said. Its copy is posted by
             issue_comment of watchbill.yml where it is there (a review or a
-            fix of a change with no issue posts the stamp by change_comment),
+            fix of a change with no plan posts the stamp by change_comment),
             and the runner's start is run in the root of the checkout. The
             runner is --runner, or the organisation's default. The round is
-            worked out from the stamp commits on the job's ref (from
-            change_comments for a change with no issue), the change from
+            worked out from the stamp commits on the plan's ref (from
+            change_comments for a change with no plan), the change from
             change_of_branch; --round and --change win. --prompt, --stamp and
             --parts print as prompt does, and post and start nothing. A view
-            of the issue kept with work not taken back, from any role, stops the
+            of the plan kept with work not taken back, from any role, stops the
             start with 1 before anything is posted; --ignore-kept goes on
             without it, and the stamp says so. The commits of the session come
             back onto the branch of the stamp, made where it is not there.
@@ -279,16 +276,16 @@ pub const USAGE: &str = "usage:
             1 before anything is posted. A checkout on another branch, but
             the default branch before the branch of the stamp is there, stops
             the start with 1 before anything is posted, and --ignore-branch
-            goes on. After the tester, the build or the fix of an issue whose
+            goes on. After the tester, the build or the fix of a plan whose
             commits all came back, and whose session ended with 0, it pushes
             the branch to origin with git, never with force, and after a build
             with no change open it opens one as a draft by draft_change, with
             the description the session wrote; without change_of_branch and
             draft_change, or with --no-push, it says the commands and runs
             neither. --take-back, given with the role
-            and the issue alone, starts and posts nothing: it says what it will
+            and the plan alone, starts and posts nothing: it says what it will
             take, then takes back the commits of the newest view of that role
-            and issue that was kept, through the checks of the end of a
+            and plan that was kept, through the checks of the end of a
             session; 0 when all of it is taken and the view removed, 1 when
             anything is refused or left. --list, given alone, prints the
             roles of the pinned revision that start starts, one to a line and
@@ -316,97 +313,97 @@ pub const USAGE: &str = "usage:
             revision is not found or it was used wrongly. Writes nothing. -q
             (--quiet) is taken and changes nothing: what it prints is what a
             script reads
-  accept    accept the work of an issue. The issue's file
-            .watchbill/issues/<issue>.yml is accepted by wb plan accept, which
+  accept    accept the work of a plan. The plan's file
+            .watchbill/plans/<plan>.yml is accepted by wb plan accept, which
             does this: read it, hold it to its form, refuse it while it holds a
             question, say what will be written, and write
-            .watchbill/issues/<issue>.accepted with the SHA-256 of the file, the
+            .watchbill/plans/<plan>.accepted with the SHA-256 of the file, the
             git user.name and user.email, and the time in UTC. An acceptance
             that is there is never written over. Then commit it alone, on the
-            issue's branch, with nothing else: it refuses first when the
-            checkout is not on that branch or the issue's file is not committed
-            as it is. --no-commit (-n) only writes it and says the commit. Where
-            the issue's file is not accepted, a plan or not, wb accept ends with
-            2 and names wb plan accept <name>. Where it is accepted as it
-            stands, it accepts the work: it says first accepting the work
+            plan's branch, with nothing else: it refuses first when the checkout
+            is not on that branch or the plan's file is not committed as it is.
+            --no-commit (-n) only writes it and says the commit. Where the
+            plan's file is not accepted, with jobs taken in or not, wb accept
+            ends with 2 and names wb plan accept <name>. Where it is accepted as
+            it stands, it accepts the work: it says first accepting the work
             <commit> (not run: <roles>), then writes
-            .watchbill/issues/<issue>.finished with the head commit of the
-            branch, who and when, and commits it alone. It ends with 1 when no
-            role has committed work, a question is open, a view is kept with
-            work not taken back, or the change touches classed code, which needs
-            a person as verifier. A later commit on the branch voids it. The job
-            is then done. Ends with 0 when it is accepted, 1 when it is refused,
-            2 when it was used wrongly or the repository is not set up. -q
-            (--quiet) leaves out the check of the lists and the lines that
-            confirm the write and the commit, and not what it will write or
-            commit, the command to commit or push, or a refusal
-  status    list the jobs in the flow as git status lists files, under two
-            headings by whose move it is next: Jobs waiting for you (a question
+            .watchbill/plans/<plan>.finished with the head commit of the branch,
+            who and when, and commits it alone. It ends with 1 when no role has
+            committed work, a question is open, a view is kept with work not
+            taken back, or the change touches classed code, which needs a person
+            as verifier. A later commit on the branch voids it. The plan is then
+            done. Ends with 0 when it is accepted, 1 when it is refused, 2 when
+            it was used wrongly or the repository is not set up. -q (--quiet)
+            leaves out the check of the lists and the lines that confirm the
+            write and the commit, and not what it will write or commit, the
+            command to commit or push, or a refusal
+  status    list the plans in the flow as git status lists files, under two
+            headings by whose move it is next: Plans waiting for you (a question
             is open, a session ended needing a person, an answer waits for a
-            person, or the plan is to be accepted) and Jobs in the flow (an
-            agent's move). Jobs are in the order of their stage, then of their
-            number. A line is the number, the branch, the open change as #<n>
-            (change_of_branch) and a text: the stage word (planned, accepted,
-            tested, built, reviewed, fixed), how many questions are open, the
-            reason of a needs_person, and how many commits are not pushed. A job
-            with no issue's file has no line, unless a person's move is open on
-            it, or wb has begun it, or commits are not pushed: it then waits
-            under the first heading with no stage word. Hint lines in git's
-            form, as (use \"wb answer <issue>...\" to answer its questions),
-            come under the first heading, and under a kept view of one issue,
-            unless status_hints: false is written in watchbill.yml. -s (--short)
-            prints one line for each job, as git status -s does: the stage
-            letter (P A T B R F), the letter of why a person must move (Q a
-            question, N a needs_person, W an answer, P a plan to accept, L a job
-            to look at), the number and the branch; a job that could not be read
-            is ** and its number. --porcelain prints the same with no colour,
-            for a script; of --short and --porcelain the one given last wins, as
-            in git. --color[=<when>], the flag of git diff and git log (always,
-            never or auto, the default: only on a terminal; the colour settings
-            of git are not read) colours the lines under the first heading red
-            and those under the second green, as git colours what is not staged
-            and what is. An issue is in the flow when its branch, local or at
-            origin, holds a commit that the default branch of origin does not:
-            git alone says which, and fetches nothing. The stamps are the
-            commits on the job's ref that count. The questions and answers of a
-            job whose ref holds a stamp, a commit of wb plan or a questions
-            commit are read from the ref alone, from the first of them on, and
-            no issue_comments is run for it, so a project with no issue_comments
-            reads it; those of a job begun before, whose ref holds none of them,
-            come from issue_comments. For an open question read from the ref it
-            says on standard error that an answer typed at the tracker is not
-            read. An acceptance that a source or a planner round after it voided
-            puts the job back to planned. For one issue it says source changed
-            where issue_text, the pattern that read the newest source of its
-            plan, prints other text now: a person runs wb plan add again, and wb
-            status takes nothing in. A job whose last session ended needing a
+            person, or the plan's file is to be accepted) and Plans in the flow
+            (an agent's move). Plans are in the order of their stage, then of
+            their number. A line is the number, the branch, the open change as
+            #<n> (change_of_branch) and a text: the stage word (planned,
+            accepted, tested, built, reviewed, fixed), how many questions are
+            open, the reason of a needs_person, and how many commits are not
+            pushed. A plan with no plan's file has no line, unless a person's
+            move is open on it, or wb has begun it, or commits are not pushed:
+            it then waits under the first heading with no stage word. Hint lines
+            in git's form, as (use \"wb answer <plan>...\" to answer its
+            questions), come under the first heading, and under a kept view of
+            one plan, unless status_hints: false is written in watchbill.yml. -s
+            (--short) prints one line for each plan, as git status -s does: the
+            stage letter (P A T B R F), the letter of why a person must move (Q
+            a question, N a needs_person, W an answer, P a plan's file to
+            accept, L a plan to look at), the number and the branch; a plan that
+            could not be read is ** and its number. --porcelain prints the same
+            with no colour, for a script; of --short and --porcelain the one
+            given last wins, as in git. --color[=<when>], the flag of git diff
+            and git log (always, never or auto, the default: only on a terminal;
+            the colour settings of git are not read) colours the lines under the
+            first heading red and those under the second green, as git colours
+            what is not staged and what is. A plan is in the flow when its
+            branch, local or at origin, holds a commit that the default branch
+            of origin does not: git alone says which, and fetches nothing. The
+            stamps are the commits on the plan's ref that count. The questions
+            and answers of a plan whose ref holds a stamp, a commit of wb plan
+            or a questions commit are read from the ref alone, from the first of
+            them on, and no issue_comments is run for it, so a project with no
+            issue_comments reads it; those of a plan begun before, whose ref
+            holds none of them, come from issue_comments. For an open question
+            read from the ref it says on standard error that an answer typed at
+            the tracker is not read. An acceptance that a job or a planner round
+            after it voided puts the plan back to planned. For one plan it says
+            job changed where issue_text, the pattern that read its newest job,
+            prints other text now: a person runs wb plan add again, and wb
+            status takes nothing in. A plan whose last session ended needing a
             person, written as a signed commit on its ref, says needs a person:
-            <reason> on its line, and <issue> prints waits for: person
-            (<reason>); it stays until the next start of any role on the issue,
+            <reason> on its line, and <plan> prints waits for: person
+            (<reason>); it stays until the next start of any role on the plan,
             and a questions commit, an answers commit, a flag or a comment does
-            not close it. <issue> prints that issue, in the flow or not, with
-            its title (issue_address), each session (its stamp, how it ended,
-            what came back) and what it was worked out from; --stage <word>
-            prints the jobs of that stage word only (or not read), whatever its
-            case. A job whose work is accepted, or whose change is merged, is
-            done: it is not listed, and <issue> prints Done and what closed it,
-            and a line accepted: for each acceptance, by its object. For one
-            issue it also prints a line kept: <role> round <n>, <k> commits not
-            taken, <folder> for each view kept with work not taken back, and cut
-            off: <role> round <n>, <folder> for each session whose wb ended
-            before it did. With no issue it says on standard error how many such
-            views are kept on this machine. A view of over 200 commits is said
-            as the first 200 and 'and <k> more', and each view is read within 20
-            seconds. Ends with 0 when every issue could be read, 1 when a
-            pattern failed for one (it is listed under Not read), 2 when it was
-            used wrongly or the repository is not set up. Writes nothing but a
+            not close it. <plan> prints that plan, in the flow or not, with its
+            title (issue_address), each session (its stamp, how it ended, what
+            came back) and what it was worked out from; --stage <word> prints
+            the plans of that stage word only (or not read), whatever its case.
+            A plan whose work is accepted, or whose change is merged, is done:
+            it is not listed, and <plan> prints Done and what closed it, and a
+            line accepted: for each acceptance, by its object. For one plan it
+            also prints a line kept: <role> round <n>, <k> commits not taken,
+            <folder> for each view kept with work not taken back, and cut off:
+            <role> round <n>, <folder> for each session whose wb ended before it
+            did. With no plan it says on standard error how many such views are
+            kept on this machine. A view of over 200 commits is said as the
+            first 200 and 'and <k> more', and each view is read within 20
+            seconds. Ends with 0 when every plan could be read, 1 when a pattern
+            failed for one (it is listed under Not read), 2 when it was used
+            wrongly or the repository is not set up. Writes nothing but a
             temporary repository in $TMPDIR, removed after, where it reads a
-            kept view. --session <hash>, with no issue and no --stage, prints
-            one session from git alone: the lines of its stamp, Base: the commit
-            it was made from, the commits that a note names for it, newest last,
+            kept view. --session <hash>, with no plan and no --stage, prints one
+            session from git alone: the lines of its stamp, Base: the commit it
+            was made from, the commits that a note names for it, newest last,
             Last: the newest of them, and Ended: how its start ended where this
             machine holds the lines of the start, else 'not known on this
-            machine'. <hash> is the commit of a stamp that counts, on a job's
+            machine'. <hash> is the commit of a stamp that counts, on a plan's
             ref, or a unique start of it of 12 or more hex digits. A note is not
             signed and counts for nothing: it is only where the commits are
             found. A hash that names no stamp that counts, or not one only, ends
@@ -414,33 +411,33 @@ pub const USAGE: &str = "usage:
             nothing and asks nothing of the network. -q (--quiet) is taken and
             changes nothing: what it prints is what a script reads
   view      show what a session of a role will see, before it starts. wb view
-            <issue> <role> prints the paths of its view, one to a line, the
+            <plan> <role> prints the paths of its view, one to a line, the
             list the start makes the view from, and nothing else. --in
             [<folder>] prints what of HEAD the view holds in the folder (the
             root when none is given), one level deep: each file in it, and
             <count><tab><folder>/ for each folder below it. --out prints the
             same for what the view leaves out. A folder is a path from the
             root, with or without a closing /. The level and the line view:
-            are in wb prompt <role> <issue> --stamp.
+            are in wb prompt <role> <plan> --stamp.
             wb view --kept takes no other word but -v. It lists the views
             kept on this machine for this repository whose session does not
-            run, one to a line: the folder, the role, round <n>, issue
-            <issue>, and <k> commits not taken <m> paths uncommitted, or not
+            run, one to a line: the folder, the role, round <n>, plan
+            <plan>, and <k> commits not taken <m> paths uncommitted, or not
             read where git could not read the view. -v (--verbose) adds below
             each line why it was kept, each commit not taken, each path left
             uncommitted, and why a view was not read. It writes nothing.
-            wb view <issue> <path> says for each role whether the path, from
+            wb view <plan> <path> says for each role whether the path, from
             the root, is in its view: in, with the list and the line of the
-            issue's file that hold it, or out, and why. A path named as a role
+            plan's file that hold it, or out, and why. A path named as a role
             is written ./<path>. Ends with 0 when the path is in the view of a
             role or the view is shown, 1 when it is in none, the folder is not
-            in HEAD or the issue has no accepted, committed file, 2 when it
+            in HEAD or the plan has no accepted, committed file, 2 when it
             was used wrongly (a file given as the folder too) or the
             repository is not set up. Writes nothing. -q (--quiet) is taken
             and changes nothing: what it prints is what a script reads
-  log       show what was done to an issue, as git log shows a branch, from
-            the job's ref and git alone: wb log <issue> prints one entry for
-            each commit of refs/watchbill/<issue> that counts, oldest first. A
+  log       show what was done to a plan, as git log shows a branch, from
+            the plan's ref and git alone: wb log <plan> prints one entry for
+            each commit of refs/watchbill/<plan> that counts, oldest first. A
             stamp says its role, round, model, effort, revision and time, who
             signed it, and, where this machine holds the lines of its start,
             how the session ended, else 'not known on this machine'; the
@@ -450,26 +447,26 @@ pub const USAGE: &str = "usage:
             needs_person commit are entries that name which, or the reason; a
             [revert] marker says what it took back, and a stamp it took back
             stays and says so. A commit that does not
-            count is no entry: it is said on standard error, and a job's ref
+            count is no entry: it is said on standard error, and a plan's ref
             that is not as wb writes it prints nothing and says so, as wb
             status does. --oneline gives one line to each entry. Ends with 0
-            when the history is printed, 1 when the issue has none or a commit
+            when the history is printed, 1 when the plan has none or a commit
             did not count, 2 when it was used wrongly or the repository is not
             set up. It only reads: it writes nothing and asks nothing of the
             network or of a tracker. -q (--quiet) is taken and changes
             nothing: what it prints is what a script reads
-  revert    take an issue back to before a step, deleting nothing:
-            wb revert <issue> <role> [--round <n>] writes one marker whose
+  revert    take a plan back to before a step, deleting nothing:
+            wb revert <plan> <role> [--round <n>] writes one marker whose
             first line is [revert] <role> round <n>, for the last stamp of the
-            role, or round <n>, as a commit on refs/watchbill/<issue>, signed
+            role, or round <n>, as a commit on refs/watchbill/<plan>, signed
             and pushed to origin as a stamp is, and posts its copy by
             issue_comment of watchbill.yml where it is there. From that stamp
             up to the marker no stamp, question or answer counts, for wb start
             <role>, wb prompt and wb status. wb revert --change <n> <role>
-            posts it on a change with no issue, by change_comment.
-            The branch, the issue's file and its acceptance, and the change are
+            posts it on a change with no plan, by change_comment.
+            The branch, the plan's file and its acceptance, and the change are
             not touched: taking commits back is git's. The planner is taken
-            back with git, not by a marker. A job that is done is refused. Ends
+            back with git, not by a marker. A plan that is done is refused. Ends
             with 0 when the marker is written, 1 when it was refused or its
             writing failed, 2 when it was used wrongly or the repository is not
             set up. -q (--quiet) is taken and changes nothing: what it says,
@@ -477,7 +474,7 @@ pub const USAGE: &str = "usage:
   clean     remove the views kept on this machine for this repository that
             have nothing left in them: those whose session ended and that hold
             no commit not taken back (a commit a take-back took is taken) and
-            no path left uncommitted, and those of a job that is done whose
+            no path left uncommitted, and those of a plan that is done whose
             commits are all in the default branch. It says first, on standard
             output, Removing <folder> for each view it will remove and Keeping
             <folder>: <what is left> for each it keeps, then removes.
@@ -493,8 +490,8 @@ pub const USAGE: &str = "usage:
             used wrongly or this folder is not in a git repository. -q (--quiet)
             leaves out the Keeping lines, and not Removing or Would remove,
             which it says before it removes
-  answer    answer the open questions of an issue: wb answer <issue> reads
-            the questions from the job's ref where it holds a stamp, a
+  answer    answer the open questions of a plan: wb answer <plan> reads
+            the questions from the plan's ref where it holds a stamp, a
             commit of wb plan or a questions commit (none is open before
             the first questions commit), else the whole comments by
             issue_comment_bodies of
@@ -502,12 +499,12 @@ pub const USAGE: &str = "usage:
             and asks: Enter takes the suggestion, a number takes that choice,
             other text is the answer in words; a number that is not a choice
             is asked again. Then it says what it will write or post. For a
-            job whose ref holds a stamp, a commit of wb plan or a questions
-            commit it writes one commit per role on refs/watchbill/<issue>,
+            plan whose ref holds a stamp, a commit of wb plan or a questions
+            commit it writes one commit per role on refs/watchbill/<plan>,
             signed with a key of .watchbill/signers that holds the role
             answer, pushes it, and posts a copy by issue_comment where that
             is set up, and needs neither issue_comment_bodies nor
-            issue_comment; for a job begun before, whose ref holds none of
+            issue_comment; for a plan begun before, whose ref holds none of
             them, it posts one [answers] comment per role by issue_comment.
             Nothing is written or posted before every question is answered,
             and nothing after Ctrl-C. --suggested takes every
@@ -521,9 +518,9 @@ pub const USAGE: &str = "usage:
             One comment or commit per role is written, or none when a pair is wrong
             (a question not open, a number not a choice: 1); a question
             named twice ends with 2. --change <n> answers on a change
-            with no issue, by
+            with no plan, by
             change_comment_bodies and change_comment. It never changes the
-            issue's file: where an answer does, it says so. Ends with 0 when
+            plan's file: where an answer does, it says so. Ends with 0 when
             the answers are posted or written or no question is open, 1 when
             it was refused (also where the ref is not as wb writes it, or no
             key holds the role answer), the input ended, a pattern failed or a
@@ -1477,7 +1474,7 @@ fn value_of<'a>(values: &'a [(&'static str, String)], name: &str) -> Option<&'a 
 /// What `wb prompt <role> …` or `wb start <role> …` was given.
 struct Words {
     role: String,
-    /// The value of each placeholder given, the issue word among them as `issue`.
+    /// The value of each placeholder given, the plan word among them as `plan`.
     values: Vec<(&'static str, String)>,
     parts: bool,
     stamp: bool,
@@ -1490,7 +1487,7 @@ struct Words {
     ignore_local: bool,
     /// `--ignore-kept` of `wb start <role>`: a view kept with work not taken back does not stop the start (#222).
     ignore_kept: bool,
-    /// `--take-back` of `wb start <role> <issue>`: take back the kept view of that role and issue (#223).
+    /// `--take-back` of `wb start <role> <plan>`: take back the kept view of that role and issue (#223).
     take_back: bool,
     /// `--ignore-branch` of `wb start <role>`: a checkout on a branch that is neither the stamp's nor the default
     /// branch does not stop the start (#296).
@@ -1510,9 +1507,9 @@ impl Words {
         self.print || self.stamp || self.parts || self.show_origin
     }
 
-    /// A review or a fix of a change with no issue (#116).
+    /// A review or a fix of a change with no plan (#116).
     fn alone(&self) -> bool {
-        self.get("issue").is_none() && prompt::ALONE.contains(&self.role.as_str()) && self.get("change").is_some()
+        self.get("plan").is_none() && prompt::ALONE.contains(&self.role.as_str()) && self.get("change").is_some()
     }
 }
 
@@ -1650,23 +1647,23 @@ fn read_words(
         ));
     }
     if let Some(word) = issue_word {
-        if values.iter().any(|(given, _)| *given == "issue") {
-            return Err(used(err, name, "the issue is given as a word and as '--issue'"));
+        if values.iter().any(|(given, _)| *given == "plan") {
+            return Err(used(err, name, "the plan is given as a word and as '--plan'"));
         }
         if word.is_empty() {
-            return Err(used(err, name, "the issue word is empty"));
+            return Err(used(err, name, "the plan word is empty"));
         }
-        values.push(("issue", word));
+        values.push(("plan", word));
     }
-    // Only the review and the fix take a change alone, with no issue (#116). The tester and the build
-    // work for an issue, and are used wrongly without one.
-    let has_issue = values.iter().any(|(given, _)| *given == "issue");
+    // Only the review and the fix take a change alone, with no plan (#116). The tester and the build
+    // work for a plan, and are used wrongly without one.
+    let has_issue = values.iter().any(|(given, _)| *given == "plan");
     if !has_issue && (role == "tester" || role == "build") {
         return Err(used(
             err,
             name,
             &format!(
-                "the {} is handed out for an issue: give it as the word after the role, or as '--issue'",
+                "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",
                 role
             ),
         ));
@@ -1713,7 +1710,7 @@ struct Handed {
 }
 
 /// Everything `wb prompt` checks and does before it prints, for the words given: the check of `wb check`,
-/// the role, the planner's runner (#93), the issue's file (#76, #97), the values derived (#72) and those
+/// the role, the planner's runner (#93), the plan's file (#76, #97), the values derived (#72) and those
 /// worked out from the patterns (#84), and the prompt put together. `starting` is `wb start <role>` that starts a
 /// session: it always needs the round, and a pattern it needs that is not there is refused. What is
 /// refused is said after `name`, and its status is the error.
@@ -1797,7 +1794,7 @@ fn hand_out(
     let mut values = words.values.clone();
     let mut file = None;
     let mut requirements_given = false;
-    if let (true, Some(issue)) = (issue::ROLES.contains(&role), words.get("issue")) {
+    if let (true, Some(issue)) = (issue::ROLES.contains(&role), words.get("plan")) {
         match issue::for_prompt(Path::new(&root), issue) {
             Ok(found) => file = found,
             Err(why) => return Err(refused(err, &why)),
@@ -1824,9 +1821,9 @@ fn hand_out(
         Err(prompt::Derive::Used(why)) => return Err(used(err, name, &why)),
         Err(prompt::Derive::Refused(why)) => return Err(refused(err, &why)),
     };
-    // A planner round after the acceptance voids it (#290), as `wb status` reads it: from the stamps on the job's ref
+    // A planner round after the acceptance voids it (#290), as `wb status` reads it: from the stamps on the plan's ref
     // (#236), with or without a plan.
-    if let (Some(file), Some(issue)) = (&file, words.get("issue")) {
+    if let (Some(file), Some(issue)) = (&file, words.get("plan")) {
         if let Err(why) = issue::planner_gate(Path::new(&root), issue, file) {
             return Err(refused(err, &why));
         }
@@ -1845,15 +1842,15 @@ fn hand_out(
                 (None, Some(branch)) => format!("from the branch {}", branch),
                 (None, None) => "worked out".to_string(),
             };
-            let _ = match words.get("issue") {
-                Some(issue) => writeln!(err, "{}: issue {}, change {} ({})", name, issue, change, from),
+            let _ = match words.get("plan") {
+                Some(issue) => writeln!(err, "{}: plan {}, change {} ({})", name, issue, change, from),
                 None => writeln!(err, "{}: change {}", name, change),
             };
         }
     }
-    // An issue's file that is there is used only when it and its acceptance are committed (#97). An issue
+    // A plan's file that is there is used only when it and its acceptance are committed (#97). An issue
     // with no file is handed out as it is: a person may start any role alone (#116).
-    if let (Some(_), Some((_, issue))) = (&file, values.iter().find(|(given, _)| *given == "issue")) {
+    if let (Some(_), Some((_, issue))) = (&file, values.iter().find(|(given, _)| *given == "plan")) {
         if let Err(why) = issue::committed(Path::new(&root), issue) {
             return Err(refused(err, &why));
         }
@@ -1873,11 +1870,11 @@ fn hand_out(
             return Err(refusal::limit(err, name, why));
         }
     }
-    // The text of a review or a fix of a change with no issue says what to do where the issue is `none`
+    // The text of a review or a fix of a change with no plan says what to do where the issue is `none`
     // (#116). Only the text has it: the stamp is made from `values`, and its `issue:` is empty.
     let mut filled: Vec<(&str, &str)> = values.iter().map(|(given, value)| (*given, value.as_str())).collect();
     if words.alone() {
-        for no in ["issue", "issue_address"] {
+        for no in ["plan", "issue_address"] {
             if !filled.iter().any(|(given, _)| *given == no) {
                 filled.push((no, prompt::NO_ISSUE));
             }
@@ -1903,7 +1900,7 @@ fn hand_out(
         Some(level)
     };
     // The job and the base the stamp names (#236): read with no replace ref, as what counts is read.
-    let job = value_of(&values, "issue")
+    let job = value_of(&values, "plan")
         .map(|issue| plan::source_hashes(&root, issue))
         .unwrap_or_default();
     let base = signers::git(&root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None)
@@ -2022,10 +2019,10 @@ fn stamp_of(
 }
 
 /// The local changes the view of a session of `role` would miss (#172): over the whole checkout for the planner
-/// (#202), its issue's file as its `changes`, and for a role with no issue's file, which `--ignore-local` passes.
+/// (#202), its plan's file as its `changes`, and for a role with no plan's file, which `--ignore-local` passes.
 fn local_of(role: &str, handed: &Handed, root: &str) -> Option<Result<Vec<view::Local>, String>> {
     if role == "planner" {
-        let issue = value_of(&handed.values, "issue")?;
+        let issue = value_of(&handed.values, "plan")?;
         return Some(view::local_changes_whole(root, Some(&issue_file_of(issue))));
     }
     match handed.file.as_ref() {
@@ -2065,13 +2062,13 @@ pub(crate) fn outside_the_sandbox(program: &str, binds: &[(std::path::PathBuf, b
     })
 }
 
-/// The issue's file of `issue`, from the root, as the planner writes it.
+/// The plan's file of `issue`, from the root, as the planner writes it.
 fn issue_file_of(issue: &str) -> String {
     format!("{}/{}.yml", issue::FOLDER, issue)
 }
 
-/// What may come back from the view of a session of `role` (#202): for the planner its issue's file alone, for a
-/// role with an issue's file its `changes`, and for any other session every path but `.watchbill/` and
+/// What may come back from the view of a session of `role` (#202): for the planner its plan's file alone, for a
+/// role with a plan's file its `changes`, and for any other session every path but `.watchbill/` and
 /// `build_files`.
 fn allowed_of(role: &str, file: Option<&issue::Used>, issue: Option<&str>) -> view::Allowed {
     if role == "planner" {
@@ -2083,15 +2080,15 @@ fn allowed_of(role: &str, file: Option<&issue::Used>, issue: Option<&str>) -> vi
     }
 }
 
-/// The paths of the view a session of `role` runs in (#126): those of the issue's file for the role, when the
+/// The paths of the view a session of `role` runs in (#126): those of the plan's file for the role, when the
 /// role is one the file lists paths for and a file is used. `None`: the session runs in a view of every file of
-/// `HEAD` (#202), as the planner, which reads the whole code by its role, and a role started with no issue's file
+/// `HEAD` (#202), as the planner, which reads the whole code by its role, and a role started with no plan's file
 /// (#116) do.
 fn view_paths(role: &str, handed: &Handed) -> Option<Vec<String>> {
     view_paths_of(role, handed.file.as_ref())
 }
 
-/// The paths of the view of `role` for the issue's file used, as `view_paths` gives them.
+/// The paths of the view of `role` for the plan's file used, as `view_paths` gives them.
 fn view_paths_of(role: &str, file: Option<&issue::Used>) -> Option<Vec<String>> {
     let file = file?;
     issue::ROLES.contains(&role).then(|| view::paths(&file.issue, role))
@@ -2152,16 +2149,16 @@ fn placeholder_source(name: &str, words: &Words, handed: &Handed) -> String {
     match name {
         "checkout" => "the root of the repository".to_string(),
         "requirements" => match &handed.file {
-            Some(file) => format!("the issue's file {}", file.path),
-            None => "the default text, as no issue's file is used".to_string(),
+            Some(file) => format!("the plan's file {}", file.path),
+            None => "the default text, as no plan's file is used".to_string(),
         },
-        "issue" | "issue_address" if words.alone() => "none: the change has no issue".to_string(),
+        "plan" | "issue_address" if words.alone() => "none: the change has no plan".to_string(),
         "issue_address" | "change_address" => format!("the pattern {} of watchbill.yml (HEAD)", name),
         "branch" if words.alone() => "the branch checked out".to_string(),
         "branch" if words.role == "planner" => "the pattern branch of watchbill.yml (HEAD)".to_string(),
         "branch" => "the pattern branch of watchbill.yml (HEAD) and the branches of the repository".to_string(),
-        "round" => "worked out from the comments on the issue or the change".to_string(),
-        "change" => "worked out from the branch of the issue".to_string(),
+        "round" => "worked out from the stamps on the plan's ref or the comments on the change".to_string(),
+        "change" => "worked out from the branch of the plan".to_string(),
         "classed" => "classed: of watchbill.yml (HEAD)".to_string(),
         "classed_touched" => "the diff of the change's branch, and classed: of watchbill.yml (HEAD)".to_string(),
         _ => "given on the command line".to_string(),
@@ -2178,7 +2175,7 @@ fn show_origin(words: &Words, handed: &Handed) -> String {
             Some(part) => {
                 let source = match segment.kind {
                     "project" => "  (HEAD)",
-                    "issue" => "  (accepted)",
+                    "plan" => "  (accepted)",
                     _ => "",
                 };
                 shown.push_str(&format!("# {}  {}{}  {}\n", segment.kind, part.path, source, part.hash));
@@ -2258,7 +2255,7 @@ fn refusal_in(name: &str, said: &[u8]) -> String {
         .to_string()
 }
 
-/// `wb start <role> [<issue>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
+/// `wb start <role> [<plan>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
 /// table lets the role start, that no classed code is in its way, that the runner has `start`, and that it
 /// runs at a terminal, and for an issue with an accepted file that its view can be made (#126); then the stamp
 /// is posted by `issue_comment` (or `change_comment`), and the session is started by the runner's `start`, in
@@ -2315,15 +2312,20 @@ fn run_start(
             );
         }
     }
-    // The issue, or the change of a review or a fix with no issue, fills the pattern that posts the stamp.
+    // The issue, or the change of a review or a fix with no plan, fills the pattern that posts the stamp.
     let alone = words.alone();
-    let (post, word, on) = match (words.get("issue"), words.get("change")) {
+    let (post, word, on) = match (words.get("plan"), words.get("change")) {
         (Some(issue), _) => ("issue_comment", "issue", issue.to_string()),
         (None, Some(change)) if alone => ("change_comment", "change", change.to_string()),
         _ => ("issue_comment", "issue", String::new()),
     };
+    // The value is named by its option: `--plan` for the plan, which fills `{issue}` of the tracker's pattern (#362).
     if !on.is_empty() && !prompt::is_plain_name(&on) {
-        return used(err, name, &prompt::not_plain(word));
+        return used(
+            err,
+            name,
+            &prompt::not_plain(if word == "issue" { "plan" } else { word }),
+        );
     }
     // The runner: the one given, else the organisation's `default`.
     if words.runner.is_none() {
@@ -2351,7 +2353,7 @@ fn run_start(
     let runner = words.runner.clone().unwrap_or_default();
     // The lines of this start (#124), from here on. The clock is read once: the folder's time is the stamp's.
     let seconds = now();
-    let mut lines = sessions::Lines::new(name, state, seconds.clone(), role, words.get("issue"));
+    let mut lines = sessions::Lines::new(name, state, seconds.clone(), role, words.get("plan"));
     // 1. Everything `wb prompt` checks. What it refuses is said as `wb prompt` says it, and kept for the lines.
     let mut kept = Kept {
         inner: err,
@@ -2387,12 +2389,12 @@ fn run_start(
     };
     // The views of this issue kept with work not taken back (#222), from any role: they stop the start, below, unless
     // `--ignore-kept` passes them, and then the stamp says how many.
-    let kept_views = match (words.get("issue"), state) {
+    let kept_views = match (words.get("plan"), state) {
         (Some(issue), Some(state)) if !words.ignore_kept => kept::scan(root, state, issue),
         _ => Vec::new(),
     };
     // `--ignore-kept` runs no git on any view: it counts them, for the stamp.
-    let kept_ignored = match (words.get("issue"), state) {
+    let kept_ignored = match (words.get("plan"), state) {
         (Some(issue), Some(state)) if words.ignore_kept => {
             Some(kept::count(root, state, issue)).filter(|count| *count > 0)
         }
@@ -2424,8 +2426,8 @@ fn run_start(
     };
     // 1a. The stamp of an issue is a commit on its job's ref (#236): git must sign it with a key that `.watchbill/signers`
     // of the default branch holds with `start`, and with no list the start is refused (#323). Before anything is written.
-    // A review or a fix of a change with no issue has no job: its stamp is posted on the change, as before.
-    let job = words.get("issue").map(str::to_string);
+    // A review or a fix of a change with no plan has no job: its stamp is posted on the change, as before.
+    let job = words.get("plan").map(str::to_string);
     let signing = match &job {
         None => None,
         Some(_) => match stamps::ready(root) {
@@ -2440,7 +2442,7 @@ fn run_start(
             }
         },
     };
-    // A job's ref that is not as `wb` writes it (#327): nothing on it counts, and no stamp is written after it until a
+    // A plan's ref that is not as `wb` writes it (#327): nothing on it counts, and no stamp is written after it until a
     // person repairs it.
     if let Some(issue) = &job {
         match stamps::not_as_written(root, issue) {
@@ -2458,7 +2460,7 @@ fn run_start(
     // 1b. A view kept with work not taken back (#222): what a session left there is not on the branch, and the next
     // session would not see it. Before anything is posted. Only `--ignore-kept` passes it.
     if !kept_views.is_empty() && kept_ignored.is_none() {
-        let issue = words.get("issue").unwrap_or_default();
+        let issue = words.get("plan").unwrap_or_default();
         return said(
             &mut lines,
             err,
@@ -2484,7 +2486,7 @@ fn run_start(
     if role == "fix" {
         let stamps = match (&handed.stamps, &job) {
             (Some(stamps), _) => stamps.clone(),
-            // From the job's ref (#236), where the round was given.
+            // From the plan's ref (#236), where the round was given.
             (None, Some(issue)) => match stamps::read(root, issue) {
                 Ok(ledger) => ledger.as_stamps(),
                 Err(why) => return refused(&mut lines, err, "rule", &why),
@@ -2522,7 +2524,7 @@ fn run_start(
         Ok(limits) => limits,
         Err(why) => return refused(&mut lines, err, "rule", &why),
     };
-    // 3. The class: no classed code is worked on here before #65. The planner changes only the issue's file.
+    // 3. The class: no classed code is worked on here before #65. The planner changes only the plan's file.
     if role != "planner" {
         let changes = handed.file.as_ref().map(|file| file.issue.changes.as_slice());
         if let Err(why) = starter::class(root, changes) {
@@ -2615,7 +2617,7 @@ fn run_start(
             }
         }
     }
-    // 7. The view (#126): every session runs in one, in bubblewrap (#202): of the paths of its issue's file, or of
+    // 7. The view (#126): every session runs in one, in bubblewrap (#202): of the paths of its plan's file, or of
     // every file of `HEAD`. A local change to a file of it stops the start (#172) before its binds, the sandbox and
     // the view itself are made sure of; none of it is posted.
     match &local {
@@ -2650,7 +2652,7 @@ fn run_start(
     let prepared = match prepare_view(
         root,
         role,
-        words.get("issue"),
+        words.get("plan"),
         paths.as_deref(),
         onto,
         &chosen.binds,
@@ -2682,7 +2684,7 @@ fn run_start(
     }
     // The planner has no login (#295): its issue, and the questions and answers under it, are read here, as the
     // person and outside the sandbox, and brought into its view before anything is posted. The stamp holds the hash.
-    let brought = match (role, value_of(&handed.values, "issue")) {
+    let brought = match (role, value_of(&handed.values, "plan")) {
         ("planner", Some(issue)) => match brought::bring_in(root, issue, &prepared.view.folder) {
             Ok(found) => {
                 // A job with no stamp on its ref yet: what the tracker holds is said, before the stamp is written (#333).
@@ -2702,7 +2704,7 @@ fn run_start(
     // and brought into the sandbox outside its view, before anything is posted.
     let session_of = || brought::Session {
         role,
-        issue: value_of(&handed.values, "issue"),
+        issue: value_of(&handed.values, "plan"),
         change: value_of(&handed.values, "change"),
         branch: value_of(&handed.values, "branch"),
         paths: paths.as_deref(),
@@ -2739,7 +2741,7 @@ fn run_start(
         code
     };
     // The stamp of an issue is a commit on its job's ref (#236), and the comment only a copy of it, posted where a
-    // tracker is set up; the stamp of a change with no issue is the comment, as before.
+    // tracker is set up; the stamp of a change with no plan is the comment, as before.
     let line = match (prompt::pattern_of(root, post), &job) {
         (Ok(Some(line)), _) => Some(line),
         (Ok(None), Some(_)) => None,
@@ -2770,7 +2772,7 @@ fn run_start(
     lines.write("reach", &reach_list(&chosen.reach), err);
     // Where the view is, and what it was made from (#222): a `wb` ended before its session leaves no `back`, and the
     // view is found by this file.
-    if let Some(text) = kept::folder_text(&prepared.view, words.get("issue")) {
+    if let Some(text) = kept::folder_text(&prepared.view, words.get("plan")) {
         lines.write("folder", &text, err);
     }
     if let (Some(Ok(found)), Some(_)) = (&local, ignored) {
@@ -2794,7 +2796,7 @@ fn run_start(
             Err(why) => return not_posted(&mut lines, err, &why),
         }
     };
-    // The stamp of an issue: a commit on the job's ref, pushed with no force before the session (#236). A push that
+    // The stamp of an issue: a commit on the plan's ref, pushed with no force before the session (#236). A push that
     // another start went before is refused, and nothing is started: the push is the lock.
     // Where origin took the stamp, what a later failure says: the stamp holds the round (the review of #322).
     let mut pushed_stamp: Option<String> = None;
@@ -2842,7 +2844,7 @@ fn run_start(
             Ok(Vec::new())
         }
         Some(line) => {
-            // The copy of a stamp that is a commit names it (#240); the stamp of a change with no issue is the comment.
+            // The copy of a stamp that is a commit names it (#240); the stamp of a change with no plan is the comment.
             let copy = match &stamp_commit {
                 Some(commit) => stamps::with_commit(stamp, commit),
                 None => stamp.clone(),
@@ -2901,7 +2903,7 @@ fn run_start(
     let began = std::time::Instant::now();
     // The signals stay held until the commits are taken back and `back` and `outcome` are written (#221).
     let _held = interrupt::hold();
-    // A view of the whole tree (#202) is said: what it holds, and for a role with no issue's file what it is not.
+    // A view of the whole tree (#202) is said: what it holds, and for a role with no plan's file what it is not.
     if let Some(size) = &prepared.size {
         refusal::inform(
             err,
@@ -2913,7 +2915,7 @@ fn run_start(
         if layout == view::Layout::Whole {
             let _ = writeln!(
                 err,
-                "{}: there is no issue's file, so the session runs in a view of every file of HEAD, with .watchbill/ read-only and no history: a change not committed is not in it, and the limits of its prompt on what it reads rest on the prompt alone",
+                "{}: there is no plan's file, so the session runs in a view of every file of HEAD, with .watchbill/ read-only and no history: a change not committed is not in it, and the limits of its prompt on what it reads rest on the prompt alone",
                 name
             );
         }
@@ -3058,7 +3060,7 @@ fn run_start(
     }
     let ended_well = status.success() && limit.is_none();
     // What the session committed in its view comes back onto the branch, as far as it keeps to what may come back.
-    let allowed = allowed_of(role, handed.file.as_ref(), words.get("issue"));
+    let allowed = allowed_of(role, handed.file.as_ref(), words.get("plan"));
     let list = lines.file("back");
     let back = view::take_back(
         name,
@@ -3095,7 +3097,7 @@ fn run_start(
         name,
         role,
         root,
-        issue: value_of(&handed.values, "issue"),
+        issue: value_of(&handed.values, "plan"),
         branch: prepared.view.branch_name(),
         back: &back,
         ended_well,
@@ -3119,7 +3121,7 @@ fn run_start(
             role,
             stamp: stamp_commit
                 .as_deref()
-                .ok_or("the stamp of a change with no issue is a comment, not a commit, so there is no commit to name"),
+                .ok_or("the stamp of a change with no plan is a comment, not a commit, so there is no commit to name"),
             taken: &taken,
             held: notes_held(words.no_push, pushed.lines.as_deref()),
         },
@@ -3130,12 +3132,12 @@ fn run_start(
         code = 1;
     }
     if !back.taken.is_empty() {
-        // The planner posts nothing (#295): its new questions, written in full in the issue's file, are posted here.
+        // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
         // They are read from the last commit taken back, not from the working tree, which need not hold it (#296).
-        // They are written as a commit on the job's ref after the stamp, and the copy is posted (#238).
+        // They are written as a commit on the plan's ref after the stamp, and the copy is posted (#238).
         if let (true, Some(issue), Some((commit, _)), Some(signing)) = (
             role == "planner",
-            value_of(&handed.values, "issue"),
+            value_of(&handed.values, "plan"),
             back.taken.last(),
             signing.as_ref(),
         ) {
@@ -3143,7 +3145,7 @@ fn run_start(
                 refusal::limit(
                     err,
                     name,
-                    format_args!("the questions of the issue's file are not posted: {}", why),
+                    format_args!("the questions of the plan's file are not posted: {}", why),
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;
@@ -3159,7 +3161,7 @@ fn run_start(
             session: session_of(),
             round: value_of(&handed.values, "round"),
             ended_well,
-            held: fix_held_back(&back, value_of(&handed.values, "issue"), pushed.lines.as_deref()),
+            held: fix_held_back(&back, value_of(&handed.values, "plan"), pushed.lines.as_deref()),
             signing: signing.as_ref(),
         },
         written,
@@ -3195,12 +3197,12 @@ fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -
         return None;
     }
     Some(match issue {
-        None => "there is no issue, so there is no issue's branch to push the fix's commits to, and its answers would name commits the change does not hold".to_string(),
+        None => "there is no plan, so there is no plan's branch to push the fix's commits to, and its answers would name commits the change does not hold".to_string(),
         Some(_) => "the fix's branch was not pushed, so its answers would name commits the change does not hold".to_string(),
     })
 }
 
-/// `wb start <role> <issue> --take-back` (#223): takes back the commits of the newest kept view of that role and
+/// `wb start <role> <plan> --take-back` (#223): takes back the commits of the newest kept view of that role and
 /// issue, through the checks of the end of a session (`view::take_back_later`), and starts and posts nothing. What it
 /// will take is said first. Ends with 0 when all of the view was taken and it is removed, 1 when anything was refused
 /// or left, 2 when it is used wrongly.
@@ -3220,23 +3222,23 @@ fn run_take_back(
         || words.ignore_kept
         || words.ignore_branch
         || words.no_push
-        || words.values.iter().any(|(given, _)| *given != "issue");
+        || words.values.iter().any(|(given, _)| *given != "plan");
     if others {
         return used(
             err,
             name,
-            "'--take-back' is used with the role and the issue alone: it starts and posts nothing",
+            "'--take-back' is used with the role and the plan alone: it starts and posts nothing",
         );
     }
-    let Some(issue) = words.get("issue") else {
+    let Some(issue) = words.get("plan") else {
         return used(
             err,
             name,
-            "'--take-back' needs the issue: give it as the word after the role, or as '--issue'",
+            "'--take-back' needs the plan: give it as the word after the role, or as '--plan'",
         );
     };
     if !prompt::is_plain_name(issue) {
-        return used(err, name, &prompt::not_plain("issue"));
+        return used(err, name, &prompt::not_plain("plan"));
     }
     let found_root = match folder {
         None => init::repository_root(None),
@@ -3266,7 +3268,7 @@ fn run_take_back(
         Err(why) => return refuse(err, &why),
     };
     // What may come back, as at the end of a session: by the issue's accepted file, or by the rule of the planner
-    // or of a role with no issue's file (#202); never the build files of watchbill.yml. The rule is the one the
+    // or of a role with no plan's file (#202); never the build files of watchbill.yml. The rule is the one the
     // session ran under, as its stamp's `view:` says it: where HEAD now gives another, nothing is taken.
     let file = if role == "planner" {
         None
@@ -3290,7 +3292,7 @@ fn run_take_back(
             return refuse(
                 err,
                 &format!(
-                    "the stamp of the kept view says `view: {}`, and the issue's file in HEAD gives `view: {}`: the rule its session ran under is not the one HEAD gives, so nothing is taken back",
+                    "the stamp of the kept view says `view: {}`, and the plan's file in HEAD gives `view: {}`: the rule its session ran under is not the one HEAD gives, so nothing is taken back",
                     issue::shown(&stamped),
                     now
                 ),
@@ -3404,7 +3406,7 @@ fn run_take_back(
             ),
         );
     }
-    // A note on each commit taken back, naming the stamp that the kept session wrote (#237): the commit of the job's ref
+    // A note on each commit taken back, naming the stamp that the kept session wrote (#237): the commit of the plan's ref
     // whose message is the text of the session's `stamp`. Where none is found, no note is written.
     let taken_now: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
     let stamp_commit = stamp_text
@@ -3416,7 +3418,7 @@ fn run_take_back(
             root: &root,
             role,
             stamp: stamp_commit.as_deref().ok_or(
-                "no stamp on the job's ref has the text of the kept session's stamp, so there is no commit to name",
+                "no stamp on the plan's ref has the text of the kept session's stamp, so there is no commit to name",
             ),
             taken: &taken_now,
             held: Some("wb pushes at the end of a session, and --take-back is not one"),
@@ -3813,7 +3815,7 @@ fn run_plan(
                 );
             }
             if given.is_some() {
-                return used(err, name, "--from names the job <adapter>/<number>, and takes no name");
+                return used(err, name, "--from names the plan <adapter>/<number>, and takes no name");
             }
             if source.is_some() {
                 return used(err, name, "--from gives the source, and takes no --source");
@@ -3856,7 +3858,7 @@ fn run_plan(
     plan::add(&root, &base, organisation, &add, input, out, err)
 }
 
-/// `wb accept <issue>`: accepts the work of an issue whose file is accepted (`finished::accept`); a file not accepted
+/// `wb accept <plan>`: accepts the work of an issue whose file is accepted (`finished::accept`); a file not accepted
 /// ends with 2, naming `wb plan accept` (#282).
 fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
@@ -3898,13 +3900,13 @@ fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
     }
     let Some(issue) = issue else {
-        return used(err, "an issue is needed".to_string());
+        return used(err, "a plan is needed".to_string());
     };
     if !issue::is_name(&issue) {
         return used(
             err,
             format!(
-                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
                 issue
             ),
         );
@@ -3928,7 +3930,7 @@ fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
             if let Some(why) = signers::missing(&signers::load(&root), "accept").filter(|_| set_up) {
                 return refusal::limit(err, "wb accept", format_args!("{}. Nothing written.", why));
             }
-            // An issue's file not accepted is accepted with `wb plan accept`, plan or not (#290, #282); `wb accept`
+            // A plan's file not accepted is accepted with `wb plan accept`, plan or not (#290, #282); `wb accept`
             // accepts the work.
             match plan::accept_word(&root, &issue, err) {
                 Some(code) => code,
@@ -3950,7 +3952,7 @@ fn given_once(given: &mut Option<&'static str>, form: &'static str) -> Result<()
     }
 }
 
-/// `wb status [<issue>] [--stage <word>] [-s | --porcelain] [--color[=<when>]]` (#139, #284): where each job stands, as
+/// `wb status [<plan>] [--stage <word>] [-s | --porcelain] [--color[=<when>]]` (#139, #284): where each job stands, as
 /// `git status` says it, and `wb status --session <hash>` (#239): what one session was given, how it ended and what came
 /// back. It only reads.
 fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -4055,7 +4057,7 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
     }
     if session.is_some() && (issue.is_some() || stage.is_some()) {
-        return used(err, "'--session' takes no issue and no --stage".to_string());
+        return used(err, "'--session' takes no plan and no --stage".to_string());
     }
     if session.is_some() && (short.is_some() || porcelain || color.is_some()) {
         return used(
@@ -4082,7 +4084,7 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
             return used(
                 err,
                 format!(
-                    "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                    "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
                     issue.escape_debug()
                 ),
             );
@@ -4119,7 +4121,7 @@ fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
 }
 
-/// `wb log <issue> [--oneline]` (#177): what was done to an issue, from the job's ref and git alone. It only reads.
+/// `wb log <plan> [--oneline]` (#177): what was done to an issue, from the plan's ref and git alone. It only reads.
 fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let name = "wb log";
     let mut issue: Option<String> = None;
@@ -4143,7 +4145,7 @@ fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32
                     err,
                     name,
                     &format!(
-                        "one issue is taken, and '{}' is a second",
+                        "one plan is taken, and '{}' is a second",
                         word(value.as_bytes()).escape_debug()
                     ),
                 )
@@ -4171,14 +4173,14 @@ fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32
         }
     }
     let Some(issue) = issue else {
-        return used(err, name, "an issue is needed");
+        return used(err, name, "a plan is needed");
     };
     if !issue::is_name(&issue) {
         return used(
             err,
             name,
             &format!(
-                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
                 issue.escape_debug()
             ),
         );
@@ -4340,7 +4342,7 @@ fn run_clean(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i
                 if kept::removable(entry) {
                     lines.push(if entry.merged {
                         format!(
-                            "{} {}: its job is done, and what it holds is in the default branch",
+                            "{} {}: its plan is done, and what it holds is in the default branch",
                             say, folder
                         )
                     } else {
@@ -4399,7 +4401,7 @@ pub fn view_command(
     refusal::ended(code, err)
 }
 
-/// `wb view <issue> <role> [--in | --out]` and `wb view <issue> <path>` (#173): what a session of a role will see,
+/// `wb view <plan> <role> [--in | --out]` and `wb view <plan> <path>` (#173): what a session of a role will see,
 /// and for one path whether it is in the view of each role, and why. It only reads: it makes no view, runs no
 /// pattern, writes nothing and asks nothing of the network.
 fn run_view(
@@ -4483,14 +4485,14 @@ fn run_view(
                 ),
             )
         }
-        _ => return used(err, name, "an issue and a role or a path are needed"),
+        _ => return used(err, name, "a plan and a role or a path are needed"),
     };
     if !issue::is_name(issue) {
         return used(
             err,
             name,
             &format!(
-                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
                 issue.escape_debug()
             ),
         );
@@ -4559,7 +4561,7 @@ fn run_view(
     };
     let refused = |err: &mut dyn Write, why: &str| refusal::limit(err, name, why);
     if role == Some("planner") {
-        return refused(err, "the planner runs in a view of every file of HEAD, writable, with .watchbill/ read-only but for .watchbill/issues/: it reads the whole code by its role, and has no list of paths");
+        return refused(err, "the planner runs in a view of every file of HEAD, writable, with .watchbill/ read-only but for .watchbill/plans/: it reads the whole code by its role, and has no list of paths");
     }
     let settings = match starter::settings(&root) {
         Ok(settings) => settings,
@@ -4574,7 +4576,7 @@ fn run_view(
         Ok(Some(file)) => file,
         Ok(None) => {
             let why = format!(
-                "the issue {} has no file {}/{}.yml, so {} would run in a view of every file of HEAD, with .watchbill/ read-only and no history",
+                "the plan {} has no file {}/{}.yml, so {} would run in a view of every file of HEAD, with .watchbill/ read-only and no history",
                 issue,
                 issue::FOLDER,
                 issue,
@@ -4598,7 +4600,7 @@ fn run_view(
         );
     }
     let Some(role) = role else {
-        // `wb view <issue> <path>`: for each role with a view, in or out, and why.
+        // `wb view <plan> <path>`: for each role with a view, in or out, and why.
         let build_files = match issue::build_files_of(&settings) {
             Ok(found) => found.unwrap_or_default(),
             Err(why) => return refused(err, &why),
@@ -4631,7 +4633,7 @@ fn run_view(
     };
     let paths = view::paths(&file.issue, role);
     if !inside && !outside {
-        // Only the paths: why a file is in or out is `wb view <issue> <path>`, the level and `view:` are in the stamp.
+        // Only the paths: why a file is in or out is `wb view <plan> <path>`, the level and `view:` are in the stamp.
         let _ = out.write_all(view::list(&paths).as_bytes());
         return 0;
     }
@@ -4679,7 +4681,7 @@ fn level_of(root: &str, settings: &yamlfile::Document, organisation: &Path) -> R
     ))
 }
 
-/// `wb answer <issue> [--show | [--suggested] [<question> <answer>]...]` and `wb answer --change <n> […]` (#145).
+/// `wb answer <plan> [--show | [--suggested] [<question> <answer>]...]` and `wb answer --change <n> […]` (#145).
 /// The level the stamp holds for a session in a view (#209), and why where it is not the level the repository
 /// gives. Where the organisation's file can be read, the rule decides: a `watchbill.yml` that gives no level
 /// that holds (a level not on the list, or `levels` or `runners`) is the organisation's most restrictive level,
@@ -4708,7 +4710,7 @@ fn stamp_level(root: &str, organisation: &Path) -> (String, Option<String>) {
     }
 }
 
-/// `wb answer <issue> [--show | --suggested | <question> <answer>]` and `wb answer --change <n> […]` (#145).
+/// `wb answer <plan> [--show | --suggested | <question> <answer>]` and `wb answer --change <n> […]` (#145).
 fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
         let _ = write!(err, "wb answer: {}\n\n{}", why, USAGE);
@@ -4747,7 +4749,7 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
     let (on_value, rest) = match (&change, values.as_slice()) {
         (Some(change), rest) => (change.clone(), rest.to_vec()),
         (None, [issue, rest @ ..]) => (issue.clone(), rest.to_vec()),
-        (None, []) => return used(err, "an issue is needed, or --change and a change".to_string()),
+        (None, []) => return used(err, "a plan is needed, or --change and a change".to_string()),
     };
     if show && suggested {
         return used(
@@ -4763,7 +4765,7 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
     }
     if rest.len() % 2 == 1 {
         let why = match rest.len() {
-            1 => "a question is named with its answer: wb answer <issue> <question> <answer>".to_string(),
+            1 => "a question is named with its answer: wb answer <plan> <question> <answer>".to_string(),
             _ => "a question and its answer are two words, and the pairs repeat: put an answer of several words in quotes".to_string(),
         };
         return used(err, why);
@@ -4791,7 +4793,7 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
         return used(
             err,
             format!(
-                "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
                 on_value.escape_debug()
             ),
         );
@@ -4828,7 +4830,7 @@ fn run_answer(parser: &mut Parser, input: &mut dyn BufRead, out: &mut dyn Write,
     }
 }
 
-/// `wb revert <issue> <role> [--round <n>]` and `wb revert --change <n> <role> [--round <n>]` (#142).
+/// `wb revert <plan> <role> [--round <n>]` and `wb revert --change <n> <role> [--round <n>]` (#142).
 fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
         let _ = write!(err, "wb revert: {}\n\n{}", why, USAGE);
@@ -4881,14 +4883,9 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
     }
     let (issue, role) = match (&change, values.as_slice()) {
         (Some(_), [role]) => (None, role.clone()),
-        (Some(_), _) => return used(err, "a change is reverted with a role and no issue".to_string()),
+        (Some(_), _) => return used(err, "a change is reverted with a role and no plan".to_string()),
         (None, [issue, role]) => (Some(issue.clone()), role.clone()),
-        (None, _) => {
-            return used(
-                err,
-                "an issue and a role are needed, or --change and a role".to_string(),
-            )
-        }
+        (None, _) => return used(err, "a plan and a role are needed, or --change and a role".to_string()),
     };
     if !STARTED.contains(&role.as_str()) {
         return used(
@@ -4905,7 +4902,7 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
             return used(
                 err,
                 format!(
-                    "'{}' is not an issue: an issue is letters, digits, '.', '_' and '-', and does not start with '.'",
+                    "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
                     issue.escape_debug()
                 ),
             );
@@ -4919,12 +4916,7 @@ fn run_revert(parser: &mut Parser, err: &mut dyn Write) -> i32 {
     let on = match (&issue, &change) {
         (Some(issue), _) => revert::On::Issue(issue),
         (None, Some(change)) => revert::On::Change(change),
-        (None, None) => {
-            return used(
-                err,
-                "an issue and a role are needed, or --change and a role".to_string(),
-            )
-        }
+        (None, None) => return used(err, "a plan and a role are needed, or --change and a role".to_string()),
     };
     match init::repository_root(None) {
         Err(why) => {

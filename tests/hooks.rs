@@ -47,7 +47,7 @@ runners:
     binds: [{writable: '{log}'}, '~/.claude']
 ";
 
-/// The issue's file of issue 54: it may change `src/brake.c`; the build reads `src/brake.h`.
+/// The plan's file of issue 54: it may change `src/brake.c`; the build reads `src/brake.h`.
 const ISSUE_54: &str = "issue: '54'
 from: 3f0c1d9e
 requirements: []
@@ -64,7 +64,7 @@ questions: []
 ";
 
 /// A repository set up by `wb init --yes`, with the patterns stand-ins, the code committed, the accepted file of
-/// issue 54 on the branch `issue-54`, and the branch `issue-99`, with no issue's file, checked out; the folder of the
+/// issue 54 on the branch `plan-54`, and the branch `plan-99`, with no plan's file, checked out; the folder of the
 /// stand-ins, the organisation's file, a home folder and the state folder.
 struct Bench {
     repo: Folder,
@@ -140,14 +140,14 @@ fn bench() -> Bench {
     );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
-    git(&repo.path, &["branch", "issue-99"]);
-    git(&repo.path, &["checkout", "-q", "-b", "issue-54"]);
-    put(&repo.path, ".watchbill/issues/54.yml", ISSUE_54);
+    git(&repo.path, &["branch", "plan-99"]);
+    git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
+    put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
     let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&repo.path, &["add", "--", ".watchbill/issues"]);
-    git(&repo.path, &["commit", "-q", "-m", "The issue's file of 54"]);
-    git(&repo.path, &["checkout", "-q", "issue-99"]);
+    git(&repo.path, &["add", "--", ".watchbill/plans"]);
+    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
+    git(&repo.path, &["checkout", "-q", "plan-99"]);
     fs::create_dir_all(home.path.join(".claude")).unwrap();
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();
     // The stand-in for bubblewrap: it runs the session on the host, in the checkout.
@@ -843,7 +843,7 @@ fn test_WB_VIEW_138_the_person_s_settings_that_no_bind_holds_are_said_not_to_run
 #[test]
 fn test_WB_VIEW_138_the_project_s_settings_of_head_that_the_view_does_not_hold_are_said_not_to_run() {
     let bench = bench();
-    git(&bench.repo.path, &["checkout", "-q", "issue-54"]);
+    git(&bench.repo.path, &["checkout", "-q", "plan-54"]);
     bench.commit(".claude/settings.json", &settings("/usr/bin/true", &["Stop"]));
 
     let run = bench.start(&["start", "build", "54"]);
@@ -1062,7 +1062,7 @@ fn test_WB_VIEW_141_the_readme_says_how_a_runner_s_hooks_work_in_a_view() {
 #[test]
 fn test_WB_VIEW_142_a_program_in_the_checkout_that_the_view_does_not_hold_is_said_to_be_installed_outside() {
     let bench = bench();
-    git(&bench.repo.path, &["checkout", "-q", "issue-54"]);
+    git(&bench.repo.path, &["checkout", "-q", "plan-54"]);
     bench.commit("tools/rec.sh", "#!/bin/sh\nexit 0\n");
     git(&bench.repo.path, &["add", "--chmod=+x", "--", "tools/rec.sh"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "Executable"]);

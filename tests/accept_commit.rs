@@ -1,4 +1,4 @@
-//! `wb accept` commits the acceptance itself, alone, on the issue's branch (#157), run as a person runs it,
+//! `wb accept` commits the acceptance itself, alone, on the plan's branch (#157), run as a person runs it,
 //! in a repository made for the test.
 
 // A test is named after the requirement it covers, and the ID has capitals.
@@ -29,9 +29,9 @@ existing_tests_changed: []
 questions: []
 ";
 
-const YML: &str = ".watchbill/issues/54.yml";
-const ACCEPTED: &str = ".watchbill/issues/54.accepted";
-const MESSAGE: &str = "Accept the issue's file (54)";
+const YML: &str = ".watchbill/plans/54.yml";
+const ACCEPTED: &str = ".watchbill/plans/54.accepted";
+const MESSAGE: &str = "Accept the plan's file (54)";
 
 /// What git says, as the repository's own git, with its output.
 fn say(folder: &Path, args: &[&str]) -> String {
@@ -47,7 +47,7 @@ fn say(folder: &Path, args: &[&str]) -> String {
     text(&run.stdout)
 }
 
-/// A repository set up by `wb init --yes`, on the branch `issue-54`, with the issue's file committed alone.
+/// A repository set up by `wb init --yes`, on the branch `plan-54`, with the plan's file committed alone.
 fn on_the_branch() -> Folder {
     let folder = repository(None);
     git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
@@ -59,10 +59,10 @@ fn on_the_branch() -> Folder {
     git(&folder.path, &["commit", "-q", "-m", "Set up"]);
     // An acceptance is refused without `.watchbill/signers` on the default branch (#323).
     signing(&folder.path);
-    git(&folder.path, &["checkout", "-q", "-b", "issue-54"]);
+    git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
     put(&folder.path, YML, GOOD);
     git(&folder.path, &["add", "--", YML]);
-    git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
     folder
 }
 
@@ -116,7 +116,7 @@ fn test_WB_TASK_23_the_acceptance_is_committed_alone_with_the_message_and_the_au
     let status = wb(&folder.path, &["status", "54"], "");
     let said = text(&status.stdout);
     assert!(
-        said.contains("\t54  issue-54") && said.contains("  accepted"),
+        said.contains("\t54  plan-54") && said.contains("  accepted"),
         "{}",
         said
     );
@@ -128,7 +128,7 @@ fn test_WB_TASK_23_wb_accept_pushes_nothing_and_says_the_branch_is_to_be_pushed(
     let run = wb(&folder.path, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let said = text(&run.stdout);
-    assert!(said.contains("issue-54") && said.contains("push"), "{}", said);
+    assert!(said.contains("plan-54") && said.contains("push"), "{}", said);
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn test_WB_TASK_26_not_on_the_issues_branch_refuses_with_both_branches_named_and
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     let said = text(&run.stderr);
-    assert!(said.contains("other-work") && said.contains("issue-54"), "{}", said);
+    assert!(said.contains("other-work") && said.contains("plan-54"), "{}", said);
     assert_eq!(files(&folder.path), before);
     assert_eq!(count(&folder.path), commits);
 }
@@ -298,7 +298,7 @@ fn test_WB_TASK_28_a_hook_that_adds_another_file_is_refused_and_says_what_the_co
     let said = text(&run.stdout) + &text(&run.stderr);
     assert!(said.contains("src/z.rs") && said.contains("not alone"), "{}", said);
     assert!(
-        !said.contains("committed .watchbill/issues/54.accepted alone"),
+        !said.contains("committed .watchbill/plans/54.accepted alone"),
         "{}",
         said
     );
@@ -333,7 +333,7 @@ fn test_WB_TASK_23_the_author_is_the_identity_of_the_line_by_whatever_the_enviro
 #[test]
 fn test_WB_TASK_26_the_branch_of_the_issue_with_words_after_it_is_taken() {
     let folder = on_the_branch();
-    git(&folder.path, &["branch", "-m", "issue-54-words"]);
+    git(&folder.path, &["branch", "-m", "plan-54-words"]);
     let run = wb(&folder.path, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
 }
@@ -341,12 +341,12 @@ fn test_WB_TASK_26_the_branch_of_the_issue_with_words_after_it_is_taken() {
 #[test]
 fn test_WB_TASK_26_the_branch_of_issue_541_is_not_the_branch_of_54() {
     let folder = on_the_branch();
-    git(&folder.path, &["branch", "-m", "issue-541"]);
+    git(&folder.path, &["branch", "-m", "plan-541"]);
     let before = files(&folder.path);
     let run = wb(&folder.path, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(1));
     assert!(
-        text(&run.stderr).contains("issue-541") && text(&run.stderr).contains("issue-54"),
+        text(&run.stderr).contains("plan-541") && text(&run.stderr).contains("plan-54"),
         "{}",
         text(&run.stderr)
     );
@@ -360,7 +360,7 @@ fn test_WB_TASK_26_a_detached_head_is_refused_and_nothing_is_written() {
     let before = files(&folder.path);
     let run = wb(&folder.path, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(1));
-    assert!(text(&run.stderr).contains("issue-54"), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("plan-54"), "{}", text(&run.stderr));
     assert_eq!(files(&folder.path), before);
 }
 

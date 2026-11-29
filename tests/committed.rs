@@ -1,4 +1,4 @@
-//! No role after the planner until the issue's file and its acceptance are committed (#97), run as a
+//! No role after the planner until the plan's file and its acceptance are committed (#97), run as a
 //! person runs it, in a repository made for the test.
 
 // A test is named after the requirement it covers, and the ID has capitals.
@@ -29,12 +29,12 @@ questions: []
 ";
 
 const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
-const YML: &str = ".watchbill/issues/54.yml";
-const ACCEPTED: &str = ".watchbill/issues/54.accepted";
+const YML: &str = ".watchbill/plans/54.yml";
+const ACCEPTED: &str = ".watchbill/plans/54.accepted";
 
 const REST: [&str; 10] = [
     "--branch",
-    "issue-54",
+    "plan-54",
     "--issue_address",
     "tracker 54",
     "--change",
@@ -154,7 +154,7 @@ fn test_WB_TASK_13_a_file_changed_in_the_working_tree_after_its_commit_is_refuse
 fn test_WB_TASK_13_a_checkout_that_git_calls_clean_is_not_refused_for_its_line_ends() {
     let folder = set_up();
     commit(&folder.path, &[".watchbill"]);
-    put(&folder.path, ".gitattributes", ".watchbill/issues/* text eol=crlf\n");
+    put(&folder.path, ".gitattributes", ".watchbill/plans/* text eol=crlf\n");
     commit(&folder.path, &[".gitattributes"]);
     put(&folder.path, YML, GOOD);
     commit(&folder.path, &[YML]);
@@ -223,7 +223,7 @@ fn test_WB_TASK_17_an_issue_with_no_file_is_handed_out_to_each_role_and_no_file_
         for extra in [&[][..], &["--parts"], &["--stamp"]] {
             let run = prompt(&folder.path, role, extra);
             assert_eq!(code(&run), Some(0), "{} {:?}: {}", role, extra, text(&run.stderr));
-            // No part of the issue's file is printed, whatever the role: its headings are only in that part (#227).
+            // No part of the plan's file is printed, whatever the role: its headings are only in that part (#227).
             for heading in ["## The interface", "## What you may change and read"] {
                 assert!(
                     !text(&run.stdout).contains(heading),
@@ -233,7 +233,7 @@ fn test_WB_TASK_17_an_issue_with_no_file_is_handed_out_to_each_role_and_no_file_
                     heading
                 );
             }
-            // The review's text names the issue's file as a file of the process, and says it is no finding (#227).
+            // The review's text names the plan's file as a file of the process, and says it is no finding (#227).
             assert!(
                 role == "review" && extra.is_empty() || !text(&run.stdout).contains(YML),
                 "{} {:?}",
@@ -338,16 +338,16 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
     // Since #116 no line of `watchbill.yml` is needed for it.
     let folder = set_up();
     let root = folder.path.to_str().unwrap();
-    let given = [("issue", "54".to_string()), ("branch", "issue-54".to_string())];
+    let given = [("plan", "54".to_string()), ("branch", "plan-54".to_string())];
     let values = watchbill::prompt::derive(root, "build", &given).expect("derive");
     let found = values
         .iter()
         .find(|(name, _)| *name == "requirements")
         .map(|(_, value)| value.as_str());
-    assert_eq!(found, Some("the numbered requirements of issue 54"));
+    assert_eq!(found, Some("the numbered requirements of plan 54"));
     let given = [
-        ("issue", "54".to_string()),
-        ("branch", "issue-54".to_string()),
+        ("plan", "54".to_string()),
+        ("branch", "plan-54".to_string()),
         ("requirements", "R".to_string()),
     ];
     let values = watchbill::prompt::derive(root, "build", &given).expect("derive");

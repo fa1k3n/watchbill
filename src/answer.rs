@@ -1,28 +1,28 @@
 //! `wb answer` (#145): the open questions of an issue, shown in full in the terminal one at a time, and the
 //! answers posted in one comment per role.
 //!
-//! - **A question** is asked in one comment per session, whose first line is `[questions] <issue>.<role> q1 q2 …`
-//!   (`[questions] <issue> …` for the planner, whose questions are `<issue>.q<n>`, #95). Each question is then
+//! - **A question** is asked in one comment per session, whose first line is `[questions] <plan>.<role> q1 q2 …`
+//!   (`[questions] <plan> …` for the planner, whose questions are `<plan>.q<n>`, #95). Each question is then
 //!   a line `q<n>: <what is unclear>`, with the rest below it: why it matters, the choices numbered from 1, a line
-//!   `Suggested: …` and a line `changes the issue's file: yes` or `no`. A question of revision 0.0.8 is a comment
+//!   `Suggested: …` and a line `changes the plan's file: yes` or `no`. A question of revision 0.0.8 is a comment
 //!   of its own whose first line is `[question] <name>`, and is read the same way.
-//! - **An answer** is a comment whose first line is `[answers] <issue>.<role> q1 q2 …`, then a line `q<n>: <answer>`
-//!   for each. The lines of revision 0.0.8, `[answer] <name> …` and `[answer] <issue> suggested`, are read too.
+//! - **An answer** is a comment whose first line is `[answers] <plan>.<role> q1 q2 …`, then a line `q<n>: <answer>`
+//!   for each. The lines of revision 0.0.8, `[answer] <name> …` and `[answer] <plan> suggested`, are read too.
 //! - **The role that acts** (#226): from revision 0.11.0 each choice starts with a role in brackets, `1. (tester) …`,
 //!   and the first line of an answer names it after each question: `[answers] 54.build q3>tester q4>person`. An answer
 //!   in words, or a choice with no role, asks which role acts (the asking role by Enter); a pair and `--suggested`
 //!   take the role of the choice, and the asking role where it has none. The file is said to be changed only for
 //!   `person` (to a question of the planner, with the message of the planner); a question whose choices name no role (0.10.0 and before) is answered with no role, and its line
-//!   `changes the issue's file:` is read as before. The first lines of 0.10.0, `q3` alone, close and name no role.
+//!   `changes the plan's file:` is read as before. The first lines of 0.10.0, `q3` alone, close and name no role.
 //! - **Which count:** `open_names` decides from first lines alone, so that `wb status` and `wb answer` agree. What a
 //!   `[revert]` marker took back counts for nothing (`starter::taken_back`).
 //!
-//! - **On the ref** (#238, #333): where the job's ref holds a stamp or a questions commit, the questions and the answers are the commits
+//! - **On the ref** (#238, #333): where the plan's ref holds a stamp or a questions commit, the questions and the answers are the commits
 //!   of that ref (`stamps`), and `wb answer` reads them there, with no `issue_comment_bodies`. It writes the answers as
 //!   one commit for each role, signed by the person with a key that `.watchbill/signers` holds with the role `answer`,
 //!   pushes each, and then posts the same text as a copy through `issue_comment` where it is set up. An `[answers]`
 //!   comment at the tracker is not read for such a job, and none is open before its first questions commit. A job whose ref
-//!   holds no stamp (begun before), and a change with no issue, are read and answered at the tracker as before.
+//!   holds no stamp (begun before), and a change with no plan, are read and answered at the tracker as before.
 //!
 //! At the tracker, the whole comments are read through `issue_comment_bodies` (or `change_comment_bodies`), each body
 //! followed by a NUL byte. Answers are posted through `issue_comment` (or `change_comment`), after `wb` says what it
@@ -32,7 +32,7 @@ use std::io::{BufRead, Write};
 
 use crate::{issue, prompt, starter};
 
-/// Where the questions are: an issue, or a change with no issue.
+/// Where the questions are: an issue, or a change with no plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum On<'a> {
     Issue(&'a str),
@@ -62,7 +62,7 @@ pub enum Suggestion {
 /// A question as it stands on the issue.
 #[derive(Clone, Debug)]
 pub struct Question {
-    /// The part of its name before `q<n>`: `<issue>` for the planner, `<issue>.<role>` for the others.
+    /// The part of its name before `q<n>`: `<plan>` for the planner, `<plan>.<role>` for the others.
     pub prefix: String,
     pub number: u64,
     /// What is unclear, from its line `q<n>: …`; empty for a question of revision 0.0.8.
@@ -72,7 +72,7 @@ pub struct Question {
     /// The numbers of its choices.
     pub choices: Vec<u64>,
     pub suggested: Option<Suggestion>,
-    /// What its line `changes the issue's file:` says, where it has one (a question of 0.10.0 or before).
+    /// What its line `changes the plan's file:` says, where it has one (a question of 0.10.0 or before).
     pub changes_file: Option<bool>,
     /// The role in brackets that starts a choice, as `1. (tester) …` (#226), by the number of the choice.
     pub roles: Vec<(u64, String)>,
@@ -117,7 +117,7 @@ fn number_of(word: &str) -> Option<u64> {
         .flatten()
 }
 
-/// Whether a word is the issue, or the issue and a role, `<issue>.<role>`.
+/// Whether a word is the issue, or the issue and a role, `<plan>.<role>`.
 fn is_prefix(issue: &str, word: &str) -> bool {
     match word.strip_prefix(issue) {
         Some("") => true,
@@ -130,7 +130,7 @@ fn is_prefix(issue: &str, word: &str) -> bool {
     }
 }
 
-/// The prefix and the number of a whole name `<issue>.q<n>` or `<issue>.<role>.q<n>`.
+/// The prefix and the number of a whole name `<plan>.q<n>` or `<plan>.<role>.q<n>`.
 fn split_name(issue: &str, name: &str) -> Option<(String, u64)> {
     let (prefix, last) = name.rsplit_once('.')?;
     let number = number_of(last).filter(|_| !last.ends_with([',', '.', ';']))?;
@@ -242,7 +242,7 @@ pub fn asked_names(issue: &str, lines: &[String]) -> Vec<String> {
 /// The names of the open questions of `issue`, in the order they were asked, from the first lines of its comments
 /// that still count, one to a line (`starter::counted`). A question is asked by `[questions] <prefix> q1 …` or
 /// `[question] <name>`. It is closed by `[answers] <prefix> q1 …`, by `[answer] <name> …`, and by an
-/// `[answer] <issue> suggested` after it. A line that starts with `[question]` or `[questions]` is never an answer.
+/// `[answer] <plan> suggested` after it. A line that starts with `[question]` or `[questions]` is never an answer.
 pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
     let mut asked: Vec<(String, bool)> = Vec::new();
     let ask = |asked: &mut Vec<(String, bool)>, name: String| {
@@ -347,7 +347,7 @@ fn shown_lines(lines: &[&str]) -> Vec<String> {
     kept
 }
 
-/// Reads the choices, the suggestion and the line on the issue's file of a question from its lines.
+/// Reads the choices, the suggestion and the line on the plan's file of a question from its lines.
 fn read_parts(prefix: &str, number: u64, short: String, lines: Vec<String>) -> Question {
     let mut choices: Vec<u64> = Vec::new();
     let mut suggestion: Option<String> = None;
@@ -372,7 +372,7 @@ fn read_parts(prefix: &str, number: u64, short: String, lines: Vec<String>) -> Q
             }
         }
         let lower = bare.to_lowercase().replace('\u{2019}', "'");
-        if let Some(rest) = lower.strip_prefix("changes the issue's file:") {
+        if let Some(rest) = lower.strip_prefix("changes the plan's file:") {
             changes_file = match rest.trim().trim_end_matches('.') {
                 "yes" => Some(true),
                 "no" => Some(false),
@@ -551,7 +551,7 @@ fn ask_line(input: &mut dyn BufRead, out: &mut dyn Write, prompt: &str) -> Optio
     }
 }
 
-/// Whether an answer says that the issue's file is to be changed: a `person` answer to a question whose choices
+/// Whether an answer says that the plan's file is to be changed: a `person` answer to a question whose choices
 /// name roles, and the line of a question of 0.10.0 that says so (#226).
 fn changes_file(question: &Question, role: &Option<String>) -> bool {
     if question.roled() {
@@ -649,7 +649,7 @@ pub fn answer(
     }
     // A job whose ref holds a stamp or a questions commit (#238, #333) has its questions and answers on the ref, and the tracker is not
     // read for them: the answers are written as commits, signed by the person, and a copy is posted where a tracker is
-    // set up. Any other job, and a change with no issue, is read from the tracker and answered there, as before.
+    // set up. Any other job, and a change with no plan, is read from the tracker and answered there, as before.
     let ledger = match on {
         On::Issue(issue) if prompt::is_plain_name(issue) => match crate::stamps::read(root, issue) {
             Ok(ledger) if ledger.on_ref() => Some(ledger),
@@ -914,11 +914,11 @@ pub fn answer(
         })
         .collect();
     if let (Some(ledger), Some(signing)) = (&ledger, &signing) {
-        // The answers are commits on the job's ref (#238), one for each role; then each copy is posted, where a tracker is
+        // The answers are commits on the plan's ref (#238), one for each role; then each copy is posted, where a tracker is
         // set up.
         let _ = writeln!(
             err,
-            "wb answer: will write on issue {}, as {} on {} signed with the role answer, {}:",
+            "wb answer: will write on plan {}, as {} on {} signed with the role answer, {}:",
             value,
             if texts.len() == 1 {
                 "one commit".to_string()
@@ -1072,7 +1072,7 @@ pub fn answer(
         }
         crate::refusal::inform(err, format_args!("wb answer: posted."));
     }
-    // An answer that changes the issue's file is taken by a person, never by `wb`.
+    // An answer that changes the plan's file is taken by a person, never by `wb`.
     for (_, kept) in &comments {
         let changing: Vec<String> = kept
             .iter()
@@ -1092,12 +1092,12 @@ pub fn answer(
         };
         let said = match (on, role.as_str()) {
             (On::Change(_), _) => format!(
-                "the answer to {} changes the issue's file, and change {} has no issue: change its description, which is its spec, before the role is started again. wb answer does not change it.",
+                "the answer to {} changes the plan's file, and change {} has no plan: change its description, which is its spec, before the role is started again. wb answer does not change it.",
                 changing.join(", "),
                 value
             ),
             (On::Issue(_), "planner") => format!(
-                "the answer to {} changes the issue's file: start `wb start planner {}` again to fold it into {}, and accept the file with `{} {}`. wb answer does not change the file.",
+                "the answer to {} changes the plan's file: start `wb start planner {}` again to fold it into {}, and accept the file with `{} {}`. wb answer does not change the file.",
                 changing.join(", "),
                 value,
                 file,
@@ -1105,7 +1105,7 @@ pub fn answer(
                 value
             ),
             (On::Issue(_), _) => format!(
-                "the answer to {} changes the issue's file: change {} to hold it and accept it again with `{} {}`, before `wb start {} {}` is started again. wb answer does not change the file.",
+                "the answer to {} changes the plan's file: change {} to hold it and accept it again with `{} {}`, before `wb start {} {}` is started again. wb answer does not change the file.",
                 changing.join(", "),
                 file,
                 accepting,

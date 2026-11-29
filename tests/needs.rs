@@ -1,4 +1,4 @@
-//! `wb accept` checks the lists of an issue's file (#125): each file the tester and the build see has every
+//! `wb accept` checks the lists of a plan's file (#125): each file the tester and the build see has every
 //! file it needs to build in that role's view, by the project's own command `needs`, and no path of
 //! `changes` is a file of the build, by `build_files`. Run as a person runs it, in a repository made for the test.
 
@@ -54,11 +54,11 @@ fn needs(folder: &Folder, command: &str) {
 }
 
 fn with_issue(folder: &Folder, issue_file: &str) {
-    put(&folder.path, ".watchbill/issues/54.yml", issue_file);
+    put(&folder.path, ".watchbill/plans/54.yml", issue_file);
 }
 
 fn accepted(folder: &Folder) -> std::path::PathBuf {
-    folder.path.join(".watchbill/issues/54.accepted")
+    folder.path.join(".watchbill/plans/54.accepted")
 }
 
 /// Every plain file under a folder, with its bytes, sorted by path.

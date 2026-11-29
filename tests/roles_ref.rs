@@ -1,4 +1,4 @@
-//! The role prompts of the revision say the stamp and the questions are on the job's ref, and the
+//! The role prompts of the revision say the stamp and the questions are on the plan's ref, and the
 //! README says what signing needs before a start (#338).
 
 // A test is named after the requirement it covers, and the ID has capitals.
@@ -38,7 +38,7 @@ fn test_WB_PROMPT_82_no_prompt_says_the_stamp_is_a_comment() {
         );
         assert!(
             text.contains("`refs/watchbill/"),
-            "{}: the stamp is not placed on the job's ref",
+            "{}: the stamp is not placed on the plan's ref",
             name
         );
         assert!(
@@ -57,7 +57,7 @@ fn test_WB_PROMPT_83_the_planner_reads_the_issue_and_questions_from_the_ref_for_
         "the files are said to come from the tracker alone"
     );
     assert!(
-        !text.contains("for a job on the job's ref"),
+        !text.contains("for a job on the plan's ref"),
         "the awkward phrase is back"
     );
     assert!(
@@ -65,15 +65,15 @@ fn test_WB_PROMPT_83_the_planner_reads_the_issue_and_questions_from_the_ref_for_
         "the first start of a job is left out"
     );
     assert!(
-        text.contains("the questions and the answers from the commits of the job's ref"),
+        text.contains("the questions and the answers from the commits of the plan's ref"),
         "the questions are not placed on the ref"
     );
     assert!(
-        text.contains("the plan's sources from its ref"),
+        text.contains("its jobs from its ref"),
         "the source of a plan's text is not said"
     );
     assert!(
-        text.contains("until the job's ref holds its first commit (a job begun before, or its first start)"),
+        text.contains("until the plan's ref holds its first commit (a plan begun before, or its first start)"),
         "the tracker is not limited to the time before the first commit"
     );
 }
@@ -85,7 +85,7 @@ fn test_WB_PROMPT_83_the_answer_line_says_wb_answer_writes_a_commit_with_a_copy_
         .lines()
         .find(|l| l.starts_with("- A person answers with `wb answer`"))
         .expect("no answer line");
-    assert!(line.contains("commit on the job's ref"), "{}", line);
+    assert!(line.contains("commit on the plan's ref"), "{}", line);
     assert!(line.contains("copy"), "{}", line);
     assert!(
         !line.contains("Until the program reads from the tracker who wrote a comment"),
@@ -103,7 +103,7 @@ fn test_WB_PROMPT_83_every_role_says_wb_answer_writes_a_commit_and_the_questions
             .find(|l| l.starts_with("- A person answers with `wb answer`"))
             .expect("no answer line");
         assert!(
-            line.contains("commit on the job's ref") && line.contains("copy"),
+            line.contains("commit on the plan's ref") && line.contains("copy"),
             "{}: {}",
             name,
             line
@@ -116,7 +116,7 @@ fn test_WB_PROMPT_83_every_role_says_wb_answer_writes_a_commit_and_the_questions
         // The conditions of an answer (#338).
         assert!(
             line.contains(
-                "For a job on the ref, an answer counts only as a commit of `wb answer`, signed with the role `answer`"
+                "For a plan on the ref, an answer counts only as a commit of `wb answer`, signed with the role `answer`"
             ),
             "{}: {}",
             name,
@@ -124,7 +124,7 @@ fn test_WB_PROMPT_83_every_role_says_wb_answer_writes_a_commit_and_the_questions
         );
         assert!(
             line.contains(
-                "For a job begun before, and for a change with no issue, an answer counts only from a person"
+                "For a plan begun before, and for a change with no plan, an answer counts only from a person"
             ),
             "{}: {}",
             name,
@@ -144,7 +144,7 @@ fn test_WB_PROMPT_83_each_role_says_the_questions_come_from_the_commits_of_the_r
     for name in ROLES {
         let text = role(name);
         assert!(
-            text.contains("from the commits of the job's ref"),
+            text.contains("from the commits of the plan's ref"),
             "{}: the questions are not said to come from the ref",
             name
         );
@@ -171,7 +171,7 @@ fn test_WB_PROMPT_83_each_role_says_the_questions_come_from_the_commits_of_the_r
 fn test_WB_PROMPT_82_the_review_and_the_fix_say_a_change_with_no_issue_has_its_stamp_as_a_comment() {
     for name in ["review", "fix"] {
         assert!(
-            role(name).contains("or, for a change with no issue, a comment on the change"),
+            role(name).contains("or, for a change with no plan, a comment on the change"),
             "{}",
             name
         );

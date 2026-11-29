@@ -4,9 +4,9 @@ What `wb start <role>` leaves on the machine where a session is started or refus
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|
-| WB-MON-1 | `wb start <role>` shall write, for each start, a new folder `<state>/watchbill/sessions/<time>-<role>-<issue>/`, with `<state>` `$XDG_STATE_HOME` or else `~/.local/state`, and never write over one that is there. Issue: #124. | T | Implemented |
+| WB-MON-1 | `wb start <role>` shall write, for each start, a new folder `<state>/watchbill/sessions/<time>-<role>-<plan>/`, with `<state>` `$XDG_STATE_HOME` or else `~/.local/state`, and never write over one that is there. Issue: #124. | T | Implemented |
 | WB-MON-2 | `wb start <role>` shall say on standard error the folder it will write, before it writes it. Issue: #124. | T | Implemented |
-| WB-MON-3 | The folder shall hold `stamp`, byte for byte the stamp posted, or that would have been posted, but for the last line `commit: <hash>` that the copy of the stamp of an issue ends with (WB-PUSH-13, #240). Issue: #124. | T | Implemented |
+| WB-MON-3 | The folder shall hold `stamp`, byte for byte the stamp posted, or that would have been posted, but for the last line `commit: <hash>` that the copy of the stamp of a plan ends with (WB-PUSH-13, #240). Issue: #124. | T | Implemented |
 | WB-MON-4 | The folder shall hold `outcome`: `refused` with the check that refused (`prompt`, `rule`, `class`, `start`, `terminal` or `ci`), the status and the first line of the message; `not posted`; or `ended` with the session's exit status and the seconds it ran. Issue: #124. | T | Implemented |
 | WB-MON-5 | A folder of the lines of a start that cannot be written shall be said on standard error, and shall change neither the status nor whether the session starts. Issue: #124. | T | Implemented |
 | WB-MON-6 | `wb prompt`, `wb check` and `wb start <role> --prompt` shall write no folder. Issue: #124. | T | Implemented |
@@ -15,7 +15,7 @@ What `wb start <role>` leaves on the machine where a session is started or refus
 | WB-MON-9 | Where the session ended by SIGHUP or SIGTERM, `outcome` shall hold the line `signal: SIGHUP` or `signal: SIGTERM`. Issue: #221. | T | Implemented |
 | WB-MON-10 | `wb start <role>` shall write `outcome` first as `outcome: running`, with the lines `pid: <process ID of wb>` and `started: <its start time in clock ticks>`, before the session starts, so that a `wb` ended before its session leaves it. Issue: #222. | T | Implemented |
 | WB-MON-11 | `wb start <role>` shall replace `outcome` when the start ends with the lines of WB-MON-4, with no `pid` line, so that no start that ended leaves `running`. Issue: #222. | T | Implemented |
-| WB-MON-12 | The folder of a session started in a view shall hold `folder`, written before the session starts, with the lines `folder: <the view's folder>`, `base: <its first commit>`, `head: <the commit of the checkout it was made from>`, `branch: <refs/heads/name>` and `issue: <issue>`. Issue: #222. | T | Implemented |
+| WB-MON-12 | The folder of a session started in a view shall hold `folder`, written before the session starts, with the lines `folder: <the view's folder>`, `base: <its first commit>`, `head: <the commit of the checkout it was made from>`, `branch: <refs/heads/name>` and `issue: <plan>`. Issue: #222. | T | Implemented |
 | WB-MON-13 | `wb start` and `wb status` shall not read, and shall not wait for, a file of the lines (`outcome`, `stamp`, `back`, `folder`) that is not a plain file, or is over 1 MiB. Issue: #222. | T | Implemented |
 | WB-MON-14 | A take-back shall append to `back` of the session's folder a line `take-back` and the lines of WB-MON-7 for what it did, the last line `view: kept` or `view: removed` being the new one; what `wb status` names as not taken shall be read from the lines after the last `take-back`. Issue: #223. | T | Implemented |
 | WB-MON-15 | Where a session in a view ends with status 128 + n, n from 1 to 64, which is how bubblewrap gives a session that signal n ended, `outcome` shall hold the line `signal: <name>` of WB-MON-9 for n in place of `status`. Issue: #257. | T | Implemented |

@@ -37,7 +37,7 @@ fn expected(rows: &[&str]) -> String {
         }
     }
     // The pattern of the branch is proposed for every server (#72), after the rows given.
-    all.push("branch: 'issue-{issue}'".to_string());
+    all.push("branch: 'plan-{plan}'".to_string());
     all.push(String::new());
     all.join("\n")
 }
@@ -695,7 +695,7 @@ fn test_WB_INIT_43_a_github_origin_gets_the_patterns_of_the_two_addresses_and_th
             "issue_address: 'gh issue view {issue} --repo example/brake-controller; gh issue view {issue} --repo example/brake-controller --comments'\n\
              issue_text: 'gh issue view {issue} --repo example/brake-controller --json body --jq .body'\n\
              change_address: 'gh pr view {change} --repo example/brake-controller; gh pr view {change} --repo example/brake-controller --comments'\n\
-             branch: 'issue-{issue}'\n"
+             branch: 'plan-{plan}'\n"
         ),
         "{}",
         file
@@ -742,7 +742,7 @@ fn test_WB_INIT_45_the_branch_pattern_is_proposed_for_every_server() {
 
         assert_eq!(code(&run), Some(0), "{:?}: {}", origin, text(&run.stderr));
         assert!(
-            read(&config(&folder.path)).ends_with("ci: none\nclassed: []\nbranch: 'issue-{issue}'\n"),
+            read(&config(&folder.path)).ends_with("ci: none\nclassed: []\nbranch: 'plan-{plan}'\n"),
             "{:?}",
             origin
         );
@@ -869,7 +869,7 @@ fn test_WB_INIT_49_a_gitlab_origin_gets_the_glab_commands_with_the_repository_fi
             "change_of_branch",
             "glab mr list --repo https://gitlab.example.com/brakes/controller --source-branch {branch} -F json --jq '.[].iid'".to_string(),
         ),
-        ("branch", "issue-{issue}".to_string()),
+        ("branch", "plan-{plan}".to_string()),
     ];
     for (key, line) in expected {
         assert_eq!(pattern(&folder.path, key).as_deref(), Some(line.as_str()), "{}", key);

@@ -32,8 +32,8 @@ existing_tests_changed: []
 questions: []
 ";
 
-const YML: &str = ".watchbill/issues/54.yml";
-const ACCEPTED: &str = ".watchbill/issues/54.accepted";
+const YML: &str = ".watchbill/plans/54.yml";
+const ACCEPTED: &str = ".watchbill/plans/54.accepted";
 const ORG: &str = "levels: [public, internal, confidential]
 runners:
   stand-in:
@@ -88,13 +88,13 @@ fn set_up() -> Folder {
     folder
 }
 
-/// A set-up repository on the branch `issue-54`, with the issue's file committed alone.
+/// A set-up repository on the branch `plan-54`, with the plan's file committed alone.
 fn on_the_branch() -> Folder {
     let folder = set_up();
-    git(&folder.path, &["checkout", "-q", "-b", "issue-54"]);
+    git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
     put(&folder.path, YML, GOOD);
     git(&folder.path, &["add", "--", YML]);
-    git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
     folder
 }
 
@@ -258,15 +258,15 @@ impl Bench {
         (status, text(&out), text(&err))
     }
 
-    /// The branch `issue-54` from `main` with the issue's file committed alone, checked out. A planner's round lasts
+    /// The branch `plan-54` from `main` with the plan's file committed alone, checked out. A planner's round lasts
     /// more than a second: the round starts in the next second.
     fn planned(&self) {
         std::thread::sleep(std::time::Duration::from_millis(1100));
-        git(&self.repo.path, &["checkout", "-q", "-b", "issue-54", "main"]);
+        git(&self.repo.path, &["checkout", "-q", "-b", "plan-54", "main"]);
         put(&self.repo.path, YML, &BARE_ISSUE.replace("{issue}", "54"));
         git(&self.repo.path, &["add", "--", YML]);
-        git(&self.repo.path, &["commit", "-q", "-m", "The issue's file (54)"]);
-        git(&self.repo.path, &["update-ref", "refs/remotes/origin/issue-54", "HEAD"]);
+        git(&self.repo.path, &["commit", "-q", "-m", "The plan's file (54)"]);
+        git(&self.repo.path, &["update-ref", "refs/remotes/origin/plan-54", "HEAD"]);
     }
 }
 
@@ -501,7 +501,7 @@ fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
     assert!(
-        out.contains("will write .watchbill/issues/54.accepted") && out.contains("will commit"),
+        out.contains("will write .watchbill/plans/54.accepted") && out.contains("will commit"),
         "{}",
         out
     );
@@ -514,7 +514,7 @@ fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
     assert!(folder.path.join(ACCEPTED).exists());
     assert_eq!(
         say(&folder.path, &["log", "-1", "--format=%s"]),
-        "Accept the issue's file (54)\n"
+        "Accept the plan's file (54)\n"
     );
 }
 
@@ -902,7 +902,7 @@ Why it matters: nothing fails if the clause breaks.
 
 Suggested: 1, because the clause needs a check.
 
-changes the issue's file: no
+changes the plan's file: no
 
 </details>
 ";

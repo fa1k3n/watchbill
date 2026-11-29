@@ -118,8 +118,8 @@ fn test_WB_CMD_18_each_role_of_the_revision_is_in_the_completion_and_no_other() 
 fn test_WB_CMD_18_the_issues_are_the_files_of_the_checkout_under_watchbill_issues() {
     let text = completion();
     assert!(
-        text.contains(".watchbill/issues/"),
-        "the completion does not look in .watchbill/issues/"
+        text.contains(".watchbill/plans/"),
+        "the completion does not look in .watchbill/plans/"
     );
     assert!(text.contains("git rev-parse --show-toplevel"));
 }

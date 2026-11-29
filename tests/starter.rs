@@ -53,7 +53,7 @@ impl Bench {
     fn comments(&self, kind: &str, name: &str, lines: &[&str]) {
         let text: String = lines.iter().map(|line| format!("{}\n", line)).collect();
         fs::write(self.at(&format!("comments-{}-{}", kind, name)), text).unwrap();
-        // Since #236 the stamps and the markers are commits on the job's ref, and `wb` reads no `[stamp]` comment.
+        // Since #236 the stamps and the markers are commits on the plan's ref, and `wb` reads no `[stamp]` comment.
         if kind == "issue" {
             stamps_from_lines(&self.repo.path, name, lines, &[]);
         }
@@ -139,7 +139,7 @@ fn org(log: &Path, default: Option<&str>) -> String {
 }
 
 /// A repository set up by `wb init --yes`, which writes `classed: []`, with every pattern a stand-in, the level `public`,
-/// committed on `main`, with `origin/HEAD` naming `main`, the branch `feature-x`, and the branch `issue-54` checked out, where
+/// committed on `main`, with `origin/HEAD` naming `main`, the branch `feature-x`, and the branch `plan-54` checked out, where
 /// the commits of its sessions come back (#296).
 /// `origin` is an address no stand-in serves; git reaches it only through `ssh.sh`, which writes `network`.
 fn bench() -> Bench {
@@ -217,9 +217,9 @@ fn bench() -> Bench {
     );
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
-    git(&repo.path, &["branch", "issue-54"]);
+    git(&repo.path, &["branch", "plan-54"]);
     git(&repo.path, &["branch", "feature-x"]);
-    git(&repo.path, &["checkout", "-q", "issue-54"]);
+    git(&repo.path, &["checkout", "-q", "plan-54"]);
     let org_folder = folder_named("org");
     let path = org_folder.path.join("organisation.yml");
     fs::write(&path, org(&log.path, Some("stand-in"))).unwrap();
@@ -268,16 +268,16 @@ fn refused(bench: &Bench, run: &Output, status: i32, named: &[&str]) {
     assert!(!bench.started(), "started: {:?}", bench.calls());
 }
 
-/// An issue's file with the given `changes`, accepted, and committed with its acceptance.
+/// A plan's file with the given `changes`, accepted, and committed with its acceptance.
 fn issue_file(bench: &Bench, issue: &str, changes: &str) {
     let file = BARE_ISSUE
         .replace("{issue}", issue)
         .replace("changes: []", &format!("changes: {}", changes));
-    put(&bench.repo.path, &format!(".watchbill/issues/{}.yml", issue), &file);
+    put(&bench.repo.path, &format!(".watchbill/plans/{}.yml", issue), &file);
     let run = wb(&bench.repo.path, &["plan", "accept", "--no-commit", "--", issue], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&bench.repo.path, &["add", "--", ".watchbill/issues"]);
-    git(&bench.repo.path, &["commit", "-q", "-m", "The issue's file"]);
+    git(&bench.repo.path, &["add", "--", ".watchbill/plans"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "The plan's file"]);
 }
 
 // ---- WB-BUILD-1: what `wb prompt` refuses, `wb start <role>` refuses with the same message and status ----
@@ -330,7 +330,7 @@ fn test_WB_BUILD_1_an_issue_s_file_that_is_not_accepted_is_refused_as_wb_prompt_
     let bench = bench();
     put(
         &bench.repo.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &BARE_ISSUE.replace("{issue}", "54"),
     );
     same_as_prompt(&bench, "build", &["54"]);
@@ -345,7 +345,7 @@ fn test_WB_BUILD_1_a_planner_runner_that_is_not_cleared_is_refused_as_wb_prompt_
 #[test]
 fn test_WB_BUILD_1_words_used_wrongly_are_refused_as_wb_prompt_refuses_them() {
     let bench = bench();
-    same_as_prompt(&bench, "build", &["54", "--issue", "54"]);
+    same_as_prompt(&bench, "build", &["54", "--plan", "54"]);
     same_as_prompt(&bench, "review", &["54", "--nonsense"]);
     same_as_prompt(&bench, "tester", &[]);
     same_as_prompt(&bench, "build", &["54", "--stamp", "--parts"]);
@@ -356,7 +356,7 @@ fn test_WB_BUILD_1_words_used_wrongly_are_refused_as_wb_prompt_refuses_them() {
 #[test]
 fn test_WB_BUILD_2_a_fix_with_no_review_stamp_is_refused_and_names_the_rule_also_with_a_round_given() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] build round 1"]);
     for words in [&["start", "fix", "54"][..], &["start", "fix", "54", "--round", "1"]] {
         let run = bench.start(true, words);
@@ -366,7 +366,7 @@ fn test_WB_BUILD_2_a_fix_with_no_review_stamp_is_refused_and_names_the_rule_also
 
 #[test]
 fn test_WB_BUILD_2_the_rule_of_a_fix_of_an_issue_is_checked_from_its_jobs_ref_with_no_issue_comments() {
-    // Since #236 the review's stamps are commits on the job's ref: the rule that a fix follows a review is checked from
+    // Since #236 the review's stamps are commits on the plan's ref: the rule that a fix follows a review is checked from
     // them, and `issue_comments` is not needed for it.
     let bench = bench();
     bench.set("issue_comments", "");
@@ -379,7 +379,7 @@ fn test_WB_BUILD_2_the_rule_of_a_fix_of_an_issue_is_checked_from_its_jobs_ref_wi
 #[test]
 fn test_WB_BUILD_2_the_number_of_review_rounds_is_no_rule_for_a_person() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     // The rule table's greatest number of rounds is 2: a person who starts a third has decided to.
     let rounds = watchbill::rules::load_revision().unwrap().review_rounds;
     let lines: Vec<String> = (1..=rounds).map(|n| format!("[stamp] review round {}", n)).collect();
@@ -406,7 +406,7 @@ fn test_WB_BUILD_3_an_issue_whose_changes_hold_classed_code_is_refused_naming_65
 #[test]
 fn test_WB_BUILD_4_the_checks_are_made_in_order_and_the_first_fault_ends_it() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.set("classed", "classed: [src]");
     bench.comments("issue", "54", &["[stamp] build round 1"]);
     // The rule, then the class, then the runner's `start`, then the terminal.
@@ -431,10 +431,10 @@ fn test_WB_BUILD_4_a_check_of_wb_prompt_comes_before_the_rule_table() {
     let bench = bench();
     put(
         &bench.repo.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &BARE_ISSUE.replace("{issue}", "54"),
     );
-    // No review stamp either: the issue's file is named, not the rule.
+    // No review stamp either: the plan's file is named, not the rule.
     let run = bench.start(true, &["start", "fix", "54", "--round", "1", "--change", "174"]);
     refused(&bench, &run, 1, &["not accepted"]);
     assert!(
@@ -449,7 +449,7 @@ fn test_WB_BUILD_4_a_check_of_wb_prompt_comes_before_the_rule_table() {
 #[test]
 fn test_WB_BUILD_5_the_stamp_is_posted_on_the_issue_with_its_first_line_and_the_lines_of_wb_prompt_stamp() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments(
         "issue",
         "54",
@@ -504,7 +504,7 @@ fn test_WB_BUILD_5_the_stamp_is_posted_on_the_issue_with_its_first_line_and_the_
 #[test]
 fn test_WB_BUILD_5_what_will_be_posted_is_said_on_standard_error() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
     let err = text(&run.stderr);
@@ -529,7 +529,7 @@ fn test_WB_BUILD_5_a_posting_that_fails_starts_nothing_and_ends_with_1() {
 #[test]
 fn test_WB_BUILD_6_start_is_run_once_with_the_model_the_effort_and_the_prompt_in_the_root() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
     let (model, effort) = table("review");
@@ -658,7 +658,7 @@ fn test_WB_BUILD_7_the_program_refuses_without_a_terminal() {
 #[test]
 fn test_WB_BUILD_8_prompt_prints_what_wb_prompt_prints_and_posts_and_starts_nothing() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     for words in [
         &["start", "build", "54"][..],
         &["start", "review", "54"],
@@ -710,7 +710,7 @@ fn test_WB_BUILD_8_stamp_and_parts_print_what_wb_prompt_prints() {
 #[test]
 fn test_WB_BUILD_8_the_program_takes_each_role_as_a_command() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     for words in [
         &["build", "54"][..],
         &["tester", "54"],
@@ -750,17 +750,17 @@ fn test_WB_BUILD_8_the_usage_names_the_commands_of_the_roles() {
 #[test]
 fn test_WB_BUILD_9_a_whole_start_reaches_no_remote_of_git_and_runs_only_the_stand_ins() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] review round 1"]);
     ok(&bench.start(true, &["start", "fix", "54"]));
     assert!(!bench.at("network").exists(), "git asked origin");
     // What `wb` brings in for the session is read before the stamp is posted (#153).
-    // Since #236 no comment is read for the round: the stamps are commits on the job's ref. Since #333 the job's ref holds
+    // Since #236 no comment is read for the round: the stamps are commits on the plan's ref. Since #333 the plan's ref holds
     // a stamp, so no comment is read for its questions either.
     assert_eq!(
         bench.calls(),
         [
-            "changes issue-54",
+            "changes plan-54",
             "address 54",
             "ctext 174",
             "cbodies 174",
@@ -817,7 +817,7 @@ fn test_WB_CONF_24_a_default_that_names_no_runner_is_refused_with_the_place() {
 #[test]
 fn test_WB_BUILD_11_the_review_takes_one_more_than_the_review_stamps_and_the_fix_their_number() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments(
         "issue",
         "54",
@@ -833,7 +833,7 @@ fn test_WB_BUILD_11_the_review_takes_one_more_than_the_review_stamps_and_the_fix
         .unwrap()
         .starts_with("[stamp] review round 2\n"));
     ok(&bench.start(true, &["start", "fix", "54"]));
-    // Since #236 the review's own stamp is a commit on the job's ref, and counts: the fix answers round 2.
+    // Since #236 the review's own stamp is a commit on the plan's ref, and counts: the fix answers round 2.
     assert!(bench
         .posted("issue", "54")
         .unwrap()
@@ -867,7 +867,7 @@ fn test_WB_BUILD_11_the_tester_the_build_and_the_planner_take_one_more_than_thei
 #[test]
 fn test_WB_BUILD_11_wb_prompt_refuses_a_fix_with_no_review_stamp() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] build round 1"]);
     let run = bench.prompt(&["fix", "54"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
@@ -878,7 +878,7 @@ fn test_WB_BUILD_11_wb_prompt_refuses_a_fix_with_no_review_stamp() {
 #[test]
 fn test_WB_BUILD_11_wb_prompt_works_out_the_same_round_by_the_same_function() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] review round 1"]);
     for (role, round) in [("review", "2"), ("fix", "1")] {
         let worked = bench.prompt(&[role, "54"]);
@@ -928,7 +928,7 @@ fn test_WB_BUILD_11_a_comments_command_that_fails_is_not_run_for_the_round_of_an
 #[test]
 fn test_WB_BUILD_12_the_one_open_change_of_the_branch_is_taken() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     ok(&bench.start(true, &["start", "review", "54"]));
     assert!(bench.posted("issue", "54").unwrap().contains("\nchange: 174\n"));
     // No role's text names the change's address since #153: the change's number stands in the prompt.
@@ -939,10 +939,10 @@ fn test_WB_BUILD_12_the_one_open_change_of_the_branch_is_taken() {
 fn test_WB_BUILD_12_none_or_two_open_changes_are_refused_with_1_naming_what_was_found() {
     let bench = bench();
     let run = bench.start(true, &["start", "review", "54"]);
-    refused(&bench, &run, 1, &["no open change", "issue-54", "--change"]);
-    bench.changes("issue-54", &["174", "175"]);
+    refused(&bench, &run, 1, &["no open change", "plan-54", "--change"]);
+    bench.changes("plan-54", &["174", "175"]);
     let run = bench.start(true, &["start", "review", "54"]);
-    refused(&bench, &run, 1, &["174", "175", "issue-54", "--change"]);
+    refused(&bench, &run, 1, &["174", "175", "plan-54", "--change"]);
     let run = bench.prompt(&["review", "54"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("--change"), "{}", text(&run.stderr));
@@ -951,7 +951,7 @@ fn test_WB_BUILD_12_none_or_two_open_changes_are_refused_with_1_naming_what_was_
 #[test]
 fn test_WB_BUILD_12_given_values_win_and_nothing_is_worked_out_for_them() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] review round 1"]);
     ok(&bench.start(true, &["start", "review", "54", "--round", "5", "--change", "180"]));
     let posted = bench.posted("issue", "54").unwrap();
@@ -973,7 +973,7 @@ fn test_WB_BUILD_12_given_values_win_and_nothing_is_worked_out_for_them() {
 #[test]
 fn test_WB_BUILD_13_the_round_and_the_change_and_where_they_came_from_are_said_before_the_stamp() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] review round 1"]);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
@@ -982,7 +982,7 @@ fn test_WB_BUILD_13_the_round_and_the_change_and_where_they_came_from_are_said_b
         .find("round 2 (1 review stamp on refs/watchbill/54)")
         .unwrap_or_else(|| panic!("{}", err));
     let change = err
-        .find("issue 54, change 174 (from the branch issue-54)")
+        .find("plan 54, change 174 (from the branch plan-54)")
         .unwrap_or_else(|| panic!("{}", err));
     let post = err.find("will post").unwrap();
     assert!(worked < post && change < post, "{}", err);
@@ -997,7 +997,7 @@ fn test_WB_BUILD_17_a_review_with_no_issue_posts_its_stamp_on_the_change_by_chan
     ok(&run);
     let posted = bench.posted("change", "174").expect("nothing posted on change 174");
     assert!(posted.starts_with("[stamp] review round 1\n"), "{}", posted);
-    assert!(posted.contains("\nissue:\n"), "{}", posted);
+    assert!(posted.contains("\nplan:\n"), "{}", posted);
     assert!(
         !bench.calls().iter().any(|call| call.starts_with("post issue")),
         "{:?}",
@@ -1053,13 +1053,13 @@ fn test_WB_BUILD_19_a_path_below_a_classed_folder_or_a_folder_above_a_classed_pa
     {
         let issue = format!("{}", 60 + n);
         issue_file(&bench, &issue, changes);
-        git(&bench.repo.path, &["checkout", "-q", "-b", &format!("issue-{}", issue)]);
+        git(&bench.repo.path, &["checkout", "-q", "-b", &format!("plan-{}", issue)]);
         let run = bench.start(true, &["start", "build", &issue]);
         refused(&bench, &run, 1, &["#65"]);
     }
     // A path beside a classed one, or whose name only starts the same, is not classed.
     issue_file(&bench, "70", "[src/brakes.c, src/other/a.c, docs]");
-    git(&bench.repo.path, &["checkout", "-q", "-b", "issue-70"]);
+    git(&bench.repo.path, &["checkout", "-q", "-b", "plan-70"]);
     let run = bench.start(true, &["start", "build", "70"]);
     assert_eq!(
         code(&run),
@@ -1068,7 +1068,7 @@ fn test_WB_BUILD_19_a_path_below_a_classed_folder_or_a_folder_above_a_classed_pa
         text(&run.stderr)
     );
     issue_file(&bench, "71", "[src/brakes.c, src/other/a.c, docs/other.md]");
-    git(&bench.repo.path, &["checkout", "-q", "-b", "issue-71"]);
+    git(&bench.repo.path, &["checkout", "-q", "-b", "plan-71"]);
     ok_in_view(&bench.start(true, &["start", "build", "71"]));
 }
 
@@ -1079,9 +1079,9 @@ fn test_WB_BUILD_19_with_no_classed_every_path_is_classed() {
     issue_file(&bench, "54", "[README.md]");
     let run = bench.start(true, &["start", "build", "54"]);
     refused(&bench, &run, 1, &["#65", "classed"]);
-    // An issue's file that changes nothing touches nothing classed.
+    // A plan's file that changes nothing touches nothing classed.
     issue_file(&bench, "55", "[]");
-    git(&bench.repo.path, &["checkout", "-q", "-b", "issue-55"]);
+    git(&bench.repo.path, &["checkout", "-q", "-b", "plan-55"]);
     ok_in_view(&bench.start(true, &["start", "build", "55"]));
 }
 
@@ -1104,7 +1104,7 @@ fn test_WB_BUILD_20_with_no_issue_s_file_a_role_is_refused_unless_classed_is_emp
             let run = bench.start(true, words);
             refused(&bench, &run, 1, &["#65", "classed: []"]);
         }
-        // The planner changes only the issue's file, and is not refused on the class.
+        // The planner changes only the plan's file, and is not refused on the class.
         ok(&bench.start(true, &["start", "planner", "54"]));
         // `--prompt` is not refused on the class.
         ok(&bench.start(true, &["start", "build", "54", "--prompt"]));
@@ -1117,7 +1117,7 @@ fn test_WB_BUILD_20_with_no_issue_s_file_a_role_is_refused_unless_classed_is_emp
 #[test]
 fn test_WB_BUILD_21_a_pattern_is_run_by_the_shell_in_the_root_of_the_checkout() {
     let bench = bench();
-    // Since #236 the round is read from the job's ref: the pattern that posts the copy of the stamp is the one run.
+    // Since #236 the round is read from the plan's ref: the pattern that posts the copy of the stamp is the one run.
     let post = bench.at("post.sh");
     let pwd = bench.at("post.pwd");
     bench.set(
@@ -1149,9 +1149,9 @@ fn test_WB_BUILD_21_a_value_given_that_is_not_plain_is_used_wrongly_by_its_optio
     for issue in ["a b", "54;true", "$(true)"] {
         let run = bench.start(
             true,
-            &["start", "build", issue, "--branch", "issue-54", "--issue_address", "x"],
+            &["start", "build", issue, "--branch", "plan-54", "--issue_address", "x"],
         );
-        refused(&bench, &run, 2, &["--issue"]);
+        refused(&bench, &run, 2, &["--plan"]);
     }
     let run = bench.start(true, &["start", "review", "--change", "1 2", "--change_address", "x"]);
     refused(&bench, &run, 2, &["--change"]);
@@ -1161,10 +1161,10 @@ fn test_WB_BUILD_21_a_value_given_that_is_not_plain_is_used_wrongly_by_its_optio
 fn test_WB_BUILD_21_a_branch_worked_out_that_is_not_plain_is_refused_with_1_saying_to_give_change() {
     let bench = bench();
     git(&bench.repo.path, &["checkout", "-q", "feature-x"]);
-    git(&bench.repo.path, &["branch", "-D", "issue-54"]);
-    git(&bench.repo.path, &["branch", "issue-54-a/b"]);
+    git(&bench.repo.path, &["branch", "-D", "plan-54"]);
+    git(&bench.repo.path, &["branch", "plan-54-a/b"]);
     let run = bench.start(true, &["start", "review", "54"]);
-    refused(&bench, &run, 1, &["issue-54-a/b", "--change"]);
+    refused(&bench, &run, 1, &["plan-54-a/b", "--change"]);
 }
 
 // ---- WB-BUILD-22: a round given is a whole number from 1 ----
@@ -1455,7 +1455,7 @@ fn test_WB_MON_2_the_folder_is_said_on_standard_error_before_the_stamp_is_posted
 fn test_WB_MON_3_the_stamp_is_byte_for_byte_what_issue_comment_was_given() {
     let bench = bench();
     let state = folder_named("state");
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] review round 1"]);
     ok(&start_at(&bench, &state.path, true, &["start", "fix", "54"]));
     let posted = fs::read(bench.at("posted-issue-54")).unwrap();
@@ -1507,7 +1507,7 @@ fn test_WB_MON_3_a_start_refused_at_the_checks_of_wb_prompt_holds_no_stamp() {
     let state = folder_named("state");
     put(
         &bench.repo.path,
-        ".watchbill/issues/54.yml",
+        ".watchbill/plans/54.yml",
         &BARE_ISSUE.replace("{issue}", "54"),
     );
     let run = start_at(&bench, &state.path, true, &["start", "build", "54"]);
@@ -1572,7 +1572,7 @@ fn test_WB_MON_4_a_start_refused_at_the_checks_of_wb_prompt_names_prompt() {
 fn test_WB_MON_4_a_start_refused_at_the_rule_table_names_rule() {
     let bench = bench();
     let state = folder_named("state");
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] build round 1"]);
     let run = start_at(&bench, &state.path, true, &["start", "fix", "54", "--round", "1"]);
     refused_at(&bench, &run, &state.path, "rule", "a fix follows a review");
@@ -1590,7 +1590,7 @@ fn test_WB_MON_4_a_start_refused_at_the_class_names_class() {
         &run,
         &state.path,
         "class",
-        "the issue's `changes` hold classed code",
+        "the plan's `changes` hold classed code",
     );
 }
 
@@ -1710,7 +1710,7 @@ fn test_WB_MON_5_a_state_folder_that_cannot_be_written_changes_no_refusal() {
 
 #[test]
 fn test_WB_VIEW_90_with_no_state_folder_known_no_session_starts_and_both_are_said() {
-    // A role with no issue's file runs in a view too (#202), and a view is made below the state folder.
+    // A role with no plan's file runs in a view too (#202), and a view is made below the state folder.
     let bench = bench();
     let run = start_in(&bench.repo.path, &bench.org, true, None, &["start", "build", "54"]);
     refused(
@@ -1787,7 +1787,7 @@ fn agree(posted: &str, role: &str, round: usize) {
 #[test]
 fn test_WB_BUILD_27_the_round_line_agrees_with_the_first_line_for_each_role_with_the_round_worked_out() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments(
         "issue",
         "54",
@@ -1799,7 +1799,7 @@ fn test_WB_BUILD_27_the_round_line_agrees_with_the_first_line_for_each_role_with
             "[stamp] review round 2",
         ],
     );
-    // Since #236 each start's own stamp is a commit on the job's ref and counts: the fix answers the review of round 3.
+    // Since #236 each start's own stamp is a commit on the plan's ref and counts: the fix answers the review of round 3.
     for (role, round) in [("planner", 2), ("tester", 3), ("build", 1), ("review", 3), ("fix", 3)] {
         ok(&bench.start(true, &["start", role, "54"]));
         agree(&bench.posted("issue", "54").unwrap(), role, round);
@@ -1888,7 +1888,7 @@ impl Bench {
 #[test]
 fn test_WB_BUILD_14_a_green_ci_starts_the_review_and_is_read_for_the_change_before_the_stamp_is_posted() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("green\n", 0);
     ok(&bench.start(true, &["start", "review", "54"]));
     let calls = bench.calls();
@@ -1908,7 +1908,7 @@ fn test_WB_BUILD_14_a_green_ci_starts_the_review_and_is_read_for_the_change_befo
 #[test]
 fn test_WB_BUILD_14_a_pending_ci_is_refused_with_1_saying_to_wait() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("pending\n", 0);
     let run = bench.start(true, &["start", "review", "54"]);
     refused(&bench, &run, 1, &["pending", "wait"]);
@@ -1918,7 +1918,7 @@ fn test_WB_BUILD_14_a_pending_ci_is_refused_with_1_saying_to_wait() {
 #[test]
 fn test_WB_BUILD_14_a_red_ci_is_refused_with_1_saying_it_goes_to_a_person_and_the_lists_or_stubs_may_be_wrong() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("red\n", 0);
     let run = bench.start(true, &["start", "review", "54"]);
     refused(&bench, &run, 1, &["red", "goes to a person", "lists or the stubs"]);
@@ -1944,7 +1944,7 @@ fn test_WB_BUILD_14_only_the_review_reads_the_ci() {
 #[test]
 fn test_WB_BUILD_14_review_with_prompt_reads_no_ci() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("red\n", 0);
     ok(&bench.start(true, &["start", "review", "54", "--prompt"]));
     assert!(bench.checks_read().is_empty(), "{:?}", bench.calls());
@@ -1954,7 +1954,7 @@ fn test_WB_BUILD_14_review_with_prompt_reads_no_ci() {
 fn test_WB_BUILD_15_a_word_other_than_green_red_or_pending_is_refused_naming_change_checks() {
     for said in ["", "passed\n", "GREEN\n", "green red\n", "green\ngreen\n", "greenish\n"] {
         let bench = bench();
-        bench.changes("issue-54", &["174"]);
+        bench.changes("plan-54", &["174"]);
         bench.checks(said, 0);
         let run = bench.start(true, &["start", "review", "54"]);
         refused(&bench, &run, 1, &["change_checks", "green, red or pending"]);
@@ -1964,7 +1964,7 @@ fn test_WB_BUILD_15_a_word_other_than_green_red_or_pending_is_refused_naming_cha
 #[test]
 fn test_WB_BUILD_15_a_check_that_ends_with_anything_but_0_is_refused_naming_change_checks_also_when_it_printed_green() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("green\n", 3);
     let run = bench.start(true, &["start", "review", "54"]);
     refused(&bench, &run, 1, &["change_checks", "ended with 3"]);
@@ -1973,7 +1973,7 @@ fn test_WB_BUILD_15_a_check_that_ends_with_anything_but_0_is_refused_naming_chan
 #[test]
 fn test_WB_BUILD_15_a_word_with_spaces_or_a_line_end_around_it_is_read() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks(" green \r\n", 0);
     ok(&bench.start(true, &["start", "review", "54"]));
     assert_eq!(bench.checks_read(), ["checks 174"]);
@@ -1982,7 +1982,7 @@ fn test_WB_BUILD_15_a_word_with_spaces_or_a_line_end_around_it_is_read() {
 #[test]
 fn test_WB_BUILD_16_with_no_change_checks_the_review_starts_and_says_the_ci_was_not_read() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
     assert!(bench.started());
@@ -1996,7 +1996,7 @@ fn test_WB_BUILD_16_with_no_change_checks_the_review_starts_and_says_the_ci_was_
 #[test]
 fn test_WB_BUILD_16_a_start_that_reads_the_ci_does_not_say_it_was_not_read() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("green\n", 0);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
@@ -2008,7 +2008,7 @@ fn test_WB_MON_8_the_folder_of_a_review_holds_ci_with_the_word_printed() {
     for word in ["green", "red", "pending"] {
         let bench = bench();
         let state = folder_named("state");
-        bench.changes("issue-54", &["174"]);
+        bench.changes("plan-54", &["174"]);
         bench.checks(&format!("{}\n", word), 0);
         let run = start_at(&bench, &state.path, true, &["start", "review", "54"]);
         assert_eq!(
@@ -2028,7 +2028,7 @@ fn test_WB_MON_8_the_folder_of_a_review_holds_ci_with_the_word_printed() {
 fn test_WB_MON_8_a_review_with_no_change_checks_leaves_ci_not_read_and_another_role_leaves_no_ci() {
     let bench = bench();
     let state = folder_named("state");
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     ok(&start_at(&bench, &state.path, true, &["start", "review", "54"]));
     assert_eq!(read(&only(&state.path).join("ci")), "ci: not read\n");
     let other = folder_named("other");
@@ -2040,7 +2040,7 @@ fn test_WB_MON_8_a_review_with_no_change_checks_leaves_ci_not_read_and_another_r
 fn test_WB_MON_8_a_check_that_fails_leaves_ci_with_the_fault() {
     let bench = bench();
     let state = folder_named("state");
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("passed\n", 0);
     assert_eq!(
         code(&start_at(&bench, &state.path, true, &["start", "review", "54"])),
@@ -2053,7 +2053,7 @@ fn test_WB_MON_8_a_check_that_fails_leaves_ci_with_the_fault() {
 fn test_WB_MON_4_a_review_refused_at_the_ci_leaves_check_ci_and_status_1_in_outcome() {
     let bench = bench();
     let state = folder_named("state");
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("red\n", 0);
     assert_eq!(
         code(&start_at(&bench, &state.path, true, &["start", "review", "54"])),
@@ -2073,7 +2073,7 @@ fn test_WB_BUILD_14_a_review_refused_at_the_ci_makes_no_view() {
     let bench = bench();
     let state = folder_named("state");
     issue_file(&bench, "54", "[]");
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("red\n", 0);
     let run = start_at(&bench, &state.path, true, &["start", "review", "54"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
@@ -2089,7 +2089,7 @@ fn test_WB_BUILD_14_a_review_refused_at_the_ci_makes_no_view() {
 #[test]
 fn test_WB_BUILD_14_the_prompt_of_a_started_review_carries_nothing_of_the_ci() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.checks("green\n", 0);
     let printed = bench.start(true, &["start", "review", "54", "--prompt"]);
     ok(&printed);
@@ -2102,7 +2102,7 @@ fn test_WB_BUILD_14_the_prompt_of_a_started_review_carries_nothing_of_the_ci() {
 #[test]
 fn test_WB_BUILD_36_wb_start_build_does_what_wb_build_did_the_stamp_and_the_start() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     ok(&bench.start(true, &["start", "build", "54"]));
     // The checks read the comments and the changes, then the stamp is posted, then the session starts.
     // What `wb` brings in for the session is read before the stamp is posted (#153).
@@ -2115,7 +2115,7 @@ fn test_WB_BUILD_36_wb_start_build_does_what_wb_build_did_the_stamp_and_the_star
 #[test]
 fn test_WB_BUILD_36_wb_start_build_makes_the_checks_it_made_and_a_fault_ends_it_before_the_stamp() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.set("classed", "classed: [src]");
     let run = bench.start(true, &["start", "build", "54"]);
     refused(&bench, &run, 1, &["#65", "classed"]);
@@ -2182,7 +2182,7 @@ fn test_WB_BUILD_38_a_role_that_is_not_known_after_start_ends_with_2_and_names_t
 /// The lines of standard error that say a change: `wb start <role>: ` and then `issue ` or `change ` and a number.
 fn change_lines(err: &str) -> Vec<&str> {
     err.lines()
-        .filter(|line| line.contains(": change ") || line.contains(": issue "))
+        .filter(|line| line.contains(": change ") || line.contains(": plan "))
         .filter(|line| line.contains(", change ") || line.contains(": change "))
         .collect()
 }
@@ -2190,12 +2190,12 @@ fn change_lines(err: &str) -> Vec<&str> {
 #[test]
 fn test_WB_BUILD_28_a_review_says_the_issue_and_the_change_found_from_the_branch_once_before_the_checks() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
     let err = text(&run.stderr);
     let said = err
-        .find("issue 54, change 174 (from the branch issue-54)")
+        .find("plan 54, change 174 (from the branch plan-54)")
         .unwrap_or_else(|| panic!("{}", err));
     assert!(said < err.find("will write the lines").unwrap_or(usize::MAX), "{}", err);
     assert!(said < err.find("will post").unwrap(), "{}", err);
@@ -2210,7 +2210,7 @@ fn test_WB_BUILD_28_a_change_given_is_said_as_given() {
     ok(&run);
     let err = text(&run.stderr);
     let said = err
-        .find("issue 54, change 178 (given)")
+        .find("plan 54, change 178 (given)")
         .unwrap_or_else(|| panic!("{}", err));
     assert!(said < err.find("will post").unwrap(), "{}", err);
     assert_eq!(change_lines(&err).len(), 1, "{}", err);
@@ -2219,19 +2219,19 @@ fn test_WB_BUILD_28_a_change_given_is_said_as_given() {
 #[test]
 fn test_WB_BUILD_28_a_fix_says_the_same() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] review round 1"]);
     let run = bench.start(true, &["start", "fix", "54"]);
     ok(&run);
     assert!(
-        text(&run.stderr).contains("issue 54, change 174 (from the branch issue-54)"),
+        text(&run.stderr).contains("plan 54, change 174 (from the branch plan-54)"),
         "{}",
         text(&run.stderr)
     );
     let run = bench.start(true, &["start", "fix", "54", "--change", "178"]);
     ok(&run);
     assert!(
-        text(&run.stderr).contains("issue 54, change 178 (given)"),
+        text(&run.stderr).contains("plan 54, change 178 (given)"),
         "{}",
         text(&run.stderr)
     );
@@ -2240,11 +2240,11 @@ fn test_WB_BUILD_28_a_fix_says_the_same() {
 #[test]
 fn test_WB_BUILD_28_wb_prompt_says_it_too_and_prints_the_prompt_alone_on_standard_output() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.prompt(&["review", "54"]);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(
-        text(&run.stderr).contains("issue 54, change 174 (from the branch issue-54)"),
+        text(&run.stderr).contains("plan 54, change 174 (from the branch plan-54)"),
         "{}",
         text(&run.stderr)
     );
@@ -2301,7 +2301,7 @@ fn after_model(stamp: &str) -> String {
 #[test]
 fn test_WB_PROMPT_85_the_stamp_has_ran_after_model_from_the_runner_s_model_line() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
     let posted = bench.posted("issue", "54").unwrap();
@@ -2312,7 +2312,7 @@ fn test_WB_PROMPT_85_the_stamp_has_ran_after_model_from_the_runner_s_model_line(
         "{}",
         posted
     );
-    // The signed commit on the job's ref holds it.
+    // The signed commit on the plan's ref holds it.
     let message = git_out(&bench, &["log", "-1", "--format=%B", "refs/watchbill/54"]);
     assert_eq!(after_model(&message), "ran: a stand-in", "{}", message);
     // So does `wb prompt --stamp` for the runner, for every role.
@@ -2397,7 +2397,7 @@ fn test_WB_PROMPT_85_a_model_line_a_stamp_cannot_hold_as_one_line_is_refused() {
         "{}",
         text(&stamp.stderr)
     );
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.start(true, &["start", "review", "54"]);
     refused(&bench, &run, 1, &["one line"]);
 }
@@ -2405,7 +2405,7 @@ fn test_WB_PROMPT_85_a_model_line_a_stamp_cannot_hold_as_one_line_is_refused() {
 #[test]
 fn test_WB_PROMPT_85_wb_status_and_session_show_ran() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     ok(&bench.start(true, &["start", "review", "54"]));
     let commit = git_out(&bench, &["rev-parse", "refs/watchbill/54"]).trim().to_string();
 
@@ -2441,7 +2441,7 @@ fn differs_lines(err: &str) -> Vec<String> {
 #[test]
 fn test_WB_PROMPT_86_where_ran_differs_from_model_one_line_says_so_before_the_session() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let run = bench.start(true, &["start", "review", "54"]);
     ok(&run);
     let err = text(&run.stderr);
@@ -2472,7 +2472,7 @@ fn test_WB_PROMPT_86_where_ran_differs_from_model_one_line_says_so_before_the_se
 #[test]
 fn test_WB_PROMPT_86_where_ran_is_the_model_nothing_is_said_of_it() {
     let bench = bench();
-    bench.changes("issue-54", &["174"]);
+    bench.changes("plan-54", &["174"]);
     let (model, _) = table("review");
     bench.organisation(&org(&bench.log.path, Some("stand-in")).replacen(
         "model: a stand-in",

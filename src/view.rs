@@ -1,5 +1,5 @@
 //! The view (#126): a session of the tester, the build, the review or the fix of an issue with an accepted file
-//! sees only the paths its issue's file lists for it, and the program keeps that limit, not the prompt.
+//! sees only the paths its plan's file lists for it, and the program keeps that limit, not the prompt.
 //!
 //! - **The view** is a new git repository, made by `wb` from the trusted side: the paths of `changes` and of the
 //!   role's `reads`, as they are in `HEAD` of the checkout, in one commit, with no remote and no history.
@@ -9,9 +9,9 @@
 //! - **What comes back**: each commit of the view, in order, put on the checkout's branch when it keeps to
 //!   `changes`, and refused, with every commit after it, when it does not. `wb` pushes nothing: `wb start <role>` says
 //!   the command that pushes, and a person runs it (#145).
-//! - **Every other session** (#202): the planner, and a role with no issue's file, run in a view of every file
-//!   of `HEAD`, made the same way. The planner's is writable but for `.watchbill/` other than `.watchbill/issues/`
-//!   (#295), and only its issue's file comes back; that of a role with no issue's file is writable but for
+//! - **Every other session** (#202): the planner, and a role with no plan's file, run in a view of every file
+//!   of `HEAD`, made the same way. The planner's is writable but for `.watchbill/` other than `.watchbill/plans/`
+//!   (#295), and only its plan's file comes back; that of a role with no plan's file is writable but for
 //!   `.watchbill/`, and what comes back keeps out of `.watchbill/` and `build_files`.
 //!
 //! Once the session has run, what is in the view is the session's. `wb` never runs git with the view's own
@@ -32,7 +32,7 @@ use crate::starter::parts;
 pub const BWRAP: &str = "/usr/bin/bwrap";
 
 /// The paths of the view of `role`: those of `changes`, then those of the role's `reads`, each once, as the
-/// issue's file writes them.
+/// plan's file writes them.
 pub fn paths(issue: &crate::issue::Issue, role: &str) -> Vec<String> {
     let reads = issue
         .reads
@@ -87,9 +87,9 @@ pub fn local_changes(root: &str, issue: &crate::issue::Issue, role: &str) -> Res
 }
 
 /// The local changes a view of the whole tree would miss (#202), sorted: as `local_changes`, over every path of the
-/// checkout, with every untracked file that git does not ignore. `file`, the planner's issue's file, stands as
+/// checkout, with every untracked file that git does not ignore. `file`, the planner's plan's file, stands as
 /// `changes`: it is named also where it is untracked and ignored, and no flag passes it. With none, for a role with
-/// no issue's file, `--ignore-local` passes every one.
+/// no plan's file, `--ignore-local` passes every one.
 pub fn local_changes_whole(root: &str, file: Option<&str>) -> Result<Vec<Local>, String> {
     let others: Vec<String> = file.map(str::to_string).into_iter().collect();
     let names = changed(root, None, &others)?;
@@ -544,7 +544,7 @@ impl View {
 pub fn branch_of(root: &str) -> Result<(String, String), String> {
     let root = Path::new(root);
     let branch = git(root, &["symbolic-ref", "-q", "HEAD"], &[], None).map(|out| line(&out)).map_err(|_| {
-        "the checkout's HEAD names no branch, and the commits of the view go back onto the branch HEAD names. Check out the issue's branch".to_string()
+        "the checkout's HEAD names no branch, and the commits of the view go back onto the branch HEAD names. Check out the plan's branch".to_string()
     })?;
     let head = git(root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], &[], None)
         .map(|out| line(&out))
@@ -718,8 +718,8 @@ pub struct Size {
 }
 
 /// Makes the view of every file of `HEAD` of the checkout at `root` (#202), as `make` makes a view of paths, for the
-/// planner and for a role with no issue's file. The files are copied by git's own checkout from the view's index,
-/// never one `git show` for each. `.watchbill/` and `.watchbill/issues/` are folders of the view, made where they
+/// planner and for a role with no plan's file. The files are copied by git's own checkout from the view's index,
+/// never one `git show` for each. `.watchbill/` and `.watchbill/plans/` are folders of the view, made where they
 /// are not there, as the sandbox binds over them; one of them that is anything else, a link above all, is the error.
 pub fn make_whole(root: &str, below: &Path, base: &str) -> Result<(View, Size), String> {
     make_whole_onto(root, below, base, None).map(|(view, size, _)| (view, size))
@@ -742,9 +742,9 @@ pub fn make_whole_onto(
     }
 }
 
-/// Makes sure that `.watchbill/` and `.watchbill/issues/` of a view of the whole tree are its own folders.
+/// Makes sure that `.watchbill/` and `.watchbill/plans/` of a view of the whole tree are its own folders.
 fn bind_points(folder: &Path) -> Result<(), String> {
-    for name in [".watchbill", ".watchbill/issues"] {
+    for name in [".watchbill", crate::issue::FOLDER] {
         let path = folder.join(name);
         match fs::symlink_metadata(&path) {
             Ok(found) if found.is_dir() => {}
@@ -965,7 +965,7 @@ fn fill(
         ("GIT_COMMITTER_EMAIL", Path::new("watchbill@localhost")),
     ];
     let message: &[u8] = match paths {
-        Some(_) => b"The view: the paths of the issue's file for this role, as they are in HEAD of the checkout.\n",
+        Some(_) => b"The view: the paths of the plan's file for this role, as they are in HEAD of the checkout.\n",
         None => b"The view: every file of HEAD of the checkout.\n",
     };
     let commit = line(&git(
@@ -981,12 +981,12 @@ fn fill(
 /// How the tree of the view stands in the sandbox (#202).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Layout {
-    /// A view of the paths of an issue's file: all of it writable.
+    /// A view of the paths of a plan's file: all of it writable.
     Listed,
     /// The planner's view of the whole tree: writable, so that a build and the tests can run, but for
-    /// `.watchbill/` other than `.watchbill/issues/`, where it writes its issue's file (#295).
+    /// `.watchbill/` other than `.watchbill/plans/`, where it writes its plan's file (#295).
     Planner,
-    /// The view of the whole tree of a role with no issue's file: writable, but for `.watchbill/`.
+    /// The view of the whole tree of a role with no plan's file: writable, but for `.watchbill/`.
     Whole,
     /// The view of the whole tree of the survey of `wb init --survey` (#289): read-only, but for `.watchbill/project/`,
     /// where the session writes its draft.
@@ -1054,7 +1054,7 @@ const UNSHARE: [&str; 7] = [
     "--die-with-parent",
 ];
 
-/// The words bubblewrap is given for a session in a view of the paths of an issue's file.
+/// The words bubblewrap is given for a session in a view of the paths of a plan's file.
 pub fn arguments(plan: &Plan) -> Vec<OsString> {
     arguments_in(plan, Layout::Listed)
 }
@@ -1195,7 +1195,7 @@ pub fn arguments_reaching(
     add(&[tree.as_ref(), plan.view.as_os_str(), plan.checkout.as_os_str()]);
     let inside: &[(&str, &str)] = match layout {
         Layout::Listed => &[],
-        Layout::Planner => &[("--ro-bind", ".watchbill"), ("--bind", ".watchbill/issues")],
+        Layout::Planner => &[("--ro-bind", ".watchbill"), ("--bind", crate::issue::FOLDER)],
         Layout::Whole => &[("--ro-bind", ".watchbill")],
         Layout::Survey => &[("--bind", ".watchbill/project")],
     };
@@ -2025,13 +2025,13 @@ fn not_standard(store: &Path, parent: &str, commit: &str) -> Result<Option<Strin
     Ok(None)
 }
 
-/// What may come back from a view: the paths of `changes` of an issue's file; for the planner, its issue's file
-/// alone; for a role with no issue's file, any path (#202). Never a path under `.watchbill/` but the planner's
-/// issue's file, never one under `build_files`, never one git does not take.
+/// What may come back from a view: the paths of `changes` of a plan's file; for the planner, its plan's file
+/// alone; for a role with no plan's file, any path (#202). Never a path under `.watchbill/` but the planner's
+/// plan's file, never one under `build_files`, never one git does not take.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Allowed {
     Changes(Vec<String>),
-    /// `.watchbill/issues/<issue>.yml`, as a plain file.
+    /// `.watchbill/plans/<plan>.yml`, as a plain file.
     IssueFile(String),
     Whole,
 }
@@ -2043,7 +2043,7 @@ enum Rule {
     Whole,
 }
 
-/// Why a path that a commit changes is not taken, if it is not: for the planner, any path but its issue's file,
+/// Why a path that a commit changes is not taken, if it is not: for the planner, any path but its plan's file,
 /// and that file as anything but a plain file; otherwise under `.watchbill/`, a file of the build, a path git does
 /// not take, or outside `changes`.
 fn not_allowed(path: &str, mode: &str, rule: &Rule, build_files: &[String]) -> Option<String> {
@@ -2220,7 +2220,7 @@ impl Taken {
 /// The time a whole take-back may take, besides the 60 seconds of each git run.
 const TAKE_BACK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
 
-/// The same for a view kept after its session (#223), by a person who runs `wb start <role> <issue> --take-back`:
+/// The same for a view kept after its session (#223), by a person who runs `wb start <role> <plan> --take-back`:
 /// the checkout's `HEAD` need not be the commit the view was made from. It may be a descendant of it whose changes
 /// touch none of the paths that a commit of the view changes; the commits then go on top of it. The branch must be
 /// the view's. Every git run ends within a bound, for a view is hostile.
@@ -2298,7 +2298,7 @@ fn take_back_in(
         back.failed = Some(why);
     }
     match uncommitted(root, &store.path, &view.folder, &view.head, &mut back.notes) {
-        // What the planner leaves beside its issue's file can never come back: it stays in the view, and goes with
+        // What the planner leaves beside its plan's file can never come back: it stays in the view, and goes with
         // it (#295).
         Ok(found) => match allowed {
             Allowed::IssueFile(file) => {
@@ -3324,7 +3324,7 @@ fn head_entries(root: &str, paths: &[String], recursive: bool) -> Result<Vec<(St
         .collect())
 }
 
-/// What `wb view <issue> <role> --in [<folder>]` and `--out [<folder>]` find for a folder of `HEAD` (#209).
+/// What `wb view <plan> <role> --in [<folder>]` and `--out [<folder>]` find for a folder of `HEAD` (#209).
 pub enum Folder {
     /// The folder is not in `HEAD`, or is a submodule, which holds no files of `HEAD`'s.
     Missing,
@@ -3387,7 +3387,7 @@ pub fn by_folder(root: &str, paths: &[String], folder: &str, inside: bool) -> Re
     Ok(Folder::Listed(text))
 }
 
-/// What the checkout says of one path, for `wb view <issue> <path>`: the path as its parts from the root, what
+/// What the checkout says of one path, for `wb view <plan> <path>`: the path as its parts from the root, what
 /// `HEAD` has there (its mode and kind), and, for a path not in `HEAD`, the rule of the checkout that ignores it.
 pub struct Facts {
     pub path: String,
@@ -3444,7 +3444,7 @@ pub fn facts(root: &str, path: &str) -> Result<Facts, String> {
     Ok(Facts { path, at_head, ignored })
 }
 
-/// Whether the view of a role holds a path, and where the issue's file lists it.
+/// Whether the view of a role holds a path, and where the plan's file lists it.
 pub enum Verdict {
     /// The list (`changes` or `reads.<role>`), the line of the file, and the entry as the file writes it.
     In { list: String, line: usize, entry: String },
@@ -3452,7 +3452,7 @@ pub enum Verdict {
     Out(String),
 }
 
-/// Whether the path of `facts` is in the view of `role` of the issue's file `used`, and why. An entry holds a
+/// Whether the path of `facts` is in the view of `role` of the plan's file `used`, and why. An entry holds a
 /// path as the view is made: a folder of `HEAD` holds every path below it, a file only itself; an entry that is
 /// not in `HEAD` is a folder where it ends with `/` (#192). The reasons are taken in a fixed order: under
 /// `.watchbill/`, a path git does not take, listed and not in `HEAD`, a submodule, ignored, not in `HEAD`,

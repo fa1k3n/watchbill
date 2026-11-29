@@ -1,8 +1,8 @@
-//! `wb log <issue>` (#177; `docs/revision.md`, point 15): the history of an issue in the flow, as `git log` prints a
-//! branch's, from the job's ref and git alone, offline. It only reads: it writes nothing, and asks nothing of the
+//! `wb log <plan>` (#177; `docs/revision.md`, point 15): the history of an issue in the flow, as `git log` prints a
+//! branch's, from the plan's ref and git alone, offline. It only reads: it writes nothing, and asks nothing of the
 //! network or of a tracker.
 //!
-//! One entry for each commit of `refs/watchbill/<issue>` that counts (`stamps::read`, #327): a stamp, a marker of
+//! One entry for each commit of `refs/watchbill/<plan>` that counts (`stamps::read`, #327): a stamp, a marker of
 //! `wb revert`, a commit of questions or of answers, oldest first (git's own log is newest first: this one is read
 //! as a story, from the first step on). A commit that does not count is no entry: it is said on standard error, with
 //! why, and the command ends with 1. On a ref that is not as `wb` writes it nothing counts, so nothing is printed
@@ -87,7 +87,7 @@ fn ended_lines(ended: &Ended) -> (String, Vec<String>, String) {
     }
 }
 
-/// The role of a needs_person commit, from its first line (`[needs_person] <issue>.<role>`; none for the planner's), and
+/// The role of a needs_person commit, from its first line (`[needs_person] <plan>.<role>`; none for the planner's), and
 /// its reason: what follows its header, as one line, escaped and cut as `wb status` cuts it.
 fn needs_person(entry: &Entry, issue: &str) -> (Option<String>, String) {
     let who = stamps::needs_person_role(&entry.first, issue)
@@ -150,7 +150,7 @@ fn nothing_because(counting: &[&Entry], at: usize, role: &str, round: u64) -> (S
     }
 }
 
-/// `wb log <issue> [--oneline]` in the repository at `root`: 0 the history is printed, 1 the issue has none or a commit
+/// `wb log <plan> [--oneline]` in the repository at `root`: 0 the history is printed, 1 the issue has none or a commit
 /// does not count, or git could not be read. `state` is the state folder of this machine, for how a start ended.
 pub fn run(
     root: &str,
@@ -167,7 +167,7 @@ pub fn run(
             return refusal::limit(
                 err,
                 name,
-                format_args!("the job's ref of {} cannot be read: {}", shown(issue), shown(&why)),
+                format_args!("the plan's ref of {} cannot be read: {}", shown(issue), shown(&why)),
             )
         }
     };
@@ -180,7 +180,7 @@ pub fn run(
     if ledger.entries.is_empty() {
         let _ = writeln!(
             err,
-            "{}: {} holds no commit of wb: nothing has been done to {} that the job's ref says",
+            "{}: {} holds no commit of wb: nothing has been done to {} that the plan's ref says",
             name,
             ledger.full,
             shown(issue)

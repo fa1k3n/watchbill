@@ -48,7 +48,7 @@ What `wb init` does today: it sets Watchbill up in a git repository. What it wri
 | WB-INIT-42 | `wb init` and `wb revision` shall name an option they do not know alone, also when it is written with others (`-yx` names `-x`), and write a byte of its name that is not UTF-8 as `�`. Issue: #34. | T | Implemented |
 | WB-INIT-43 | `wb init` shall write `issue_address` and `change_address` patterns for a GitHub `origin`, from the repository it found, when that is plain text, read through the loader. Issue: #72. | T | Implemented |
 | WB-INIT-44 | `wb init` shall write no address pattern for a server other than GitHub and GitLab, for none, or for a repository that is not plain text. Issue: #72. | T | Implemented |
-| WB-INIT-45 | `wb init` shall write the pattern `branch: 'issue-{issue}'` for every server. Issue: #72. | T | Implemented |
+| WB-INIT-45 | `wb init` shall write the pattern `branch: 'plan-{plan}'` for every server. Issue: #72. | T | Implemented |
 | WB-INIT-46 | The `issue_address` and `change_address` patterns `wb init` writes for a GitHub `origin` shall each run two commands: one that shows the issue's text or the change's description, and one that shows the comments. Issue: #96. | T | Implemented |
 | WB-INIT-47 | `wb init` shall write the pattern `issue_comment: 'gh issue comment {issue} --repo <repo> --body-file -'` for a GitHub `origin`, and none for a server other than GitHub and GitLab. Issue: #84. | T | Implemented |
 | WB-INIT-48 | `wb init` shall write the patterns `issue_comments` and `change_of_branch` for a GitHub `origin`, and none for a server other than GitHub and GitLab. Issue: #84. | T | Implemented |
@@ -79,4 +79,4 @@ What `wb init` does today: it sets Watchbill up in a git repository. What it wri
 | WB-INIT-73 | `wb init --survey` shall make nothing in the working tree before the session, and write nothing and end with 1 where the session does not end with 0, or leaves no `.watchbill/project/style.md` that is a plain UTF-8 file. Issue: #289. | T | Implemented |
 | WB-INIT-74 | `wb init --survey` shall end with 2 and the usage where it is given with `--yes`, and where `--runner` is given without `--survey`; and with 2 where the repository is not set up. Issue: #289. | T | Implemented |
 | WB-INIT-75 | `wb init --survey` shall fill `{model}` and `{effort}` of the runner's `start` from its `planner`, and refuse with 1 a `start` that holds either where the runner has no `planner`. Issue: #289. | T | Implemented |
-| WB-INIT-76 | `wb init` shall write `.watchbill/issues/` into `.gitignore`, and write over no line that is there. Issue: #404. | T | Draft |
+| WB-INIT-76 | `wb init` shall write `.watchbill/plans/` into `.gitignore`, and write over no line that is there. Issue: #404. | T | Draft |

@@ -14,7 +14,7 @@ _wb_flags_doctor="--quiet"
 _wb_flags_upgrade="--dry-run --quiet"
 _wb_flags_plan="--file --message --from --source --level --hash-only --no-commit --quiet"
 _wb_flags_accept="--no-commit --quiet"
-_wb_flags_start="--runner --prompt --ignore-local --ignore-kept --ignore-branch --no-push --take-back --issue --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
+_wb_flags_start="--runner --prompt --ignore-local --ignore-kept --ignore-branch --no-push --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
 _wb_flags_status="--stage --session --short --porcelain --color --quiet"
 _wb_flags_view="--in --out --kept --verbose --quiet"
 _wb_flags_log="--oneline --quiet"
@@ -22,7 +22,7 @@ _wb_flags_answer="--change --show --suggested --quiet"
 _wb_flags_revert="--change --round --quiet"
 _wb_flags_clean="--dry-run --quiet"
 _wb_flags_compare="--from --quiet"
-_wb_flags_prompt="--issue --change --requirements --round --checkout --branch --issue_address --change_address --runner --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --quiet"
+_wb_flags_prompt="--plan --change --requirements --round --checkout --branch --issue_address --change_address --runner --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --quiet"
 _wb_flags_revision="--quiet"
 
 # The short forms of the flags, as the usage names them (#285): offered after a single - (the long ones after --).
@@ -43,13 +43,13 @@ _wb_short_prompt="-q"
 _wb_short_revision="-q"
 _wb_short_compare="-q"
 
-# Adds to COMPREPLY the issues that start with $cur: the names of the files .watchbill/issues/<name>.yml of the
-# checkout that wb takes as an issue (letters, digits, . _ -, at most 64, not starting with a dot). A name read
+# Adds to COMPREPLY the plans that start with $cur: the names of the files .watchbill/plans/<name>.yml of the
+# checkout that wb takes as a plan (letters, digits, . _ -, at most 64, not starting with a dot). A name read
 # from disk is only matched here, never expanded: it does not go through compgen -W, eval or a command.
-_wb_add_issues() {
+_wb_add_plans() {
     local top file name
     top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
-    for file in "$top"/.watchbill/issues/*.yml; do
+    for file in "$top"/.watchbill/plans/*.yml; do
         [[ -e $file ]] || continue
         name=${file##*/}
         name=${name%.yml}
@@ -115,7 +115,7 @@ _wb() {
         compopt -o filenames 2>/dev/null
         return 0
         ;;
-    --session | --runner | --issue | --change | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
+    --session | --runner | --plan | --change | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
         return 0
         ;;
     esac
@@ -140,7 +140,7 @@ _wb() {
             changed=1
             ((i++))
             ;;
-        --stage | --session | --runner | --issue | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
+        --stage | --session | --runner | --plan | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
             ((i++))
             ;;
         -F | -m | --file | --message | --source | --level)
@@ -155,19 +155,19 @@ _wb() {
         esac
     done
 
-    # --change <n> takes the place of the issue in revert and answer.
+    # --change <n> takes the place of the plan in revert and answer.
     case $command in
     revert | answer) position=$((position + changed)) ;;
     esac
 
     case $command in
     plan)
-        # The subcommands, then the issues for those that take the name of a plan (#290).
+        # The subcommands, then the plans for those that take the name of a plan (#290).
         case $position in
         0) COMPREPLY=($(compgen -W "add list show edit accept remove" -- "$cur")) ;;
         1)
             case ${COMP_WORDS[2]} in
-            show | edit | accept | remove) _wb_add_issues ;;
+            show | edit | accept | remove) _wb_add_plans ;;
             esac
             ;;
         esac
@@ -175,21 +175,21 @@ _wb() {
     prompt | start)
         case $position in
         0) COMPREPLY=($(compgen -W "$_wb_roles" -- "$cur")) ;;
-        1) _wb_add_issues ;;
+        1) _wb_add_plans ;;
         esac
         ;;
     revert)
         case $position in
-        0) _wb_add_issues ;;
+        0) _wb_add_plans ;;
         1) COMPREPLY=($(compgen -W "$_wb_roles" -- "$cur")) ;;
         esac
         ;;
     accept | status | answer | log)
-        ((position == 0)) && _wb_add_issues
+        ((position == 0)) && _wb_add_plans
         ;;
     view)
         case $position in
-        0) _wb_add_issues ;;
+        0) _wb_add_plans ;;
         1)
             COMPREPLY=($(compgen -W "$_wb_roles" -- "$cur"))
             mapfile -t files < <(compgen -f -- "$cur")

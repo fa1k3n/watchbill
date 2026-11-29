@@ -174,7 +174,7 @@ fn sessions(state: &Path, issue: Option<&str>) -> Vec<Session> {
     names.reverse();
     let mut found = Vec::new();
     for name in names {
-        // `<time>-<role>-<issue>`: the time is written `2026-11-22T100000Z`, so it ends at the first `Z-`.
+        // `<time>-<role>-<plan>`: the time is written `2026-11-22T100000Z`, so it ends at the first `Z-`.
         let Some((_time, after)) = name.split_once("Z-") else {
             continue;
         };
@@ -404,12 +404,12 @@ pub fn find(state: &Path, role: &str, issue: &str) -> Result<ToTake, String> {
     let issue = crate::issue::shown(issue);
     if runs {
         return Err(format!(
-            "the session of the {} for issue {} still runs, and its view is not taken back while it does",
+            "the session of the {} for plan {} still runs, and its view is not taken back while it does",
             role, issue
         ));
     }
     Err(format!(
-        "no kept view of the {} for issue {}",
+        "no kept view of the {} for plan {}",
         crate::issue::shown(role),
         issue
     ))
@@ -427,7 +427,7 @@ pub fn count(root: &str, state: &Path, issue: &str) -> usize {
     kept_all(root, state, Some(issue), false).len()
 }
 
-/// The same for every issue (`wb status` with no issue counts them).
+/// The same for every issue (`wb status` with no plan counts them).
 pub fn scan_all(root: &str, state: &Path) -> Vec<Kept> {
     kept_all(root, state, None, true)
 }
@@ -682,7 +682,7 @@ impl Entry {
     /// script can read them.
     pub fn line(&self) -> String {
         let head = format!(
-            "{} {} round {} issue {}",
+            "{} {} round {} plan {}",
             crate::issue::shown(&self.folder.display().to_string()),
             crate::issue::shown(&self.role),
             self.round,
@@ -922,7 +922,7 @@ pub fn running(root: &str, state: &Path, issue: &str) -> Vec<Running> {
 }
 
 impl Running {
-    /// The line of `wb status <issue>`: `running: <role> round <n>, <run time>, quiet <quiet time>`.
+    /// The line of `wb status <plan>`: `running: <role> round <n>, <run time>, quiet <quiet time>`.
     pub fn line(&self) -> String {
         let mut line = format!("running: {} round {}", crate::issue::shown(&self.role), self.round);
         if let Some(ran) = self.ran {
@@ -1003,8 +1003,14 @@ impl CutOff {
 pub fn refusal(issue: &str, found: &[Kept]) -> String {
     let issue = crate::issue::shown(issue);
     let mut text = match found.len() {
-        1 => format!("a view of issue {} is kept with work not taken back, and a session started now would not see that work:", issue),
-        n => format!("{} views of issue {} are kept with work not taken back, and a session started now would not see that work:", n, issue),
+        1 => format!(
+            "a view of plan {} is kept with work not taken back, and a session started now would not see that work:",
+            issue
+        ),
+        n => format!(
+            "{} views of plan {} are kept with work not taken back, and a session started now would not see that work:",
+            n, issue
+        ),
     };
     for one in found {
         text.push_str(&format!(

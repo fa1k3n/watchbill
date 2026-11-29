@@ -1,5 +1,5 @@
-//! The issue's file and its acceptance (`docs/revision.md`, point 13): `.watchbill/issues/<issue>.yml`
-//! read through the one loader and held to its form, and `wb accept <issue>`.
+//! The plan's file and its acceptance (`docs/revision.md`, point 13): `.watchbill/plans/<plan>.yml`
+//! read through the one loader and held to its form, and `wb accept <plan>`.
 
 use crate::bounded::read_plain;
 use crate::yamlfile::{load, Document, Part, Value, YamlError};
@@ -7,8 +7,69 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-/// Where the issue files are, below the root of the repository.
-pub const FOLDER: &str = ".watchbill/issues";
+/// Where the plans' files are, below the root of the repository (#362).
+pub const FOLDER: &str = ".watchbill/plans";
+
+/// Where the plans' files were before revision 0.13.0 (#362): a file there is refused by name, with the command
+/// that moves it, and never read.
+pub const OLD_FOLDER: &str = ".watchbill/issues";
+
+/// What stands for the plan in the pattern `branch` of `watchbill.yml` (#362).
+pub const PLAN_WORD: &str = "{plan}";
+
+/// The pattern `branch` that `wb init` writes, and that holds where `watchbill.yml` has none (#362).
+pub const DEFAULT_BRANCH: &str = "plan-{plan}";
+
+/// The files of a plan, by their endings: the plan's file, its acceptance and the record of the work.
+const ENDINGS: [&str; 3] = ["yml", "accepted", "finished"];
+
+/// The files of the plan `plan` under `OLD_FOLDER` in the working tree at `root`, each as a path from the root: none
+/// where there is none. A link or a folder of the name counts as there, and is not followed.
+pub fn old_files(root: &Path, plan: &str) -> Vec<String> {
+    if !is_name(plan) {
+        return Vec::new();
+    }
+    ENDINGS
+        .iter()
+        .map(|ending| format!("{}/{}.{}", OLD_FOLDER, plan, ending))
+        .filter(|path| fs::symlink_metadata(root.join(path)).is_ok())
+        .collect()
+}
+
+/// Whether `path` is a file of a plan under `OLD_FOLDER` whose name is plain: `<plan>.<ending>`, `<plan>` a plan's name
+/// and the ending one of `ENDINGS`. Only such a path is put in a command to paste (the review of #432).
+pub fn plain_old_file(path: &str) -> bool {
+    path.strip_prefix(OLD_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(plan, ending)| is_name(plan) && ENDINGS.contains(&ending))
+}
+
+/// The command that moves a file of `OLD_FOLDER` to `FOLDER`, as a refusal and `wb upgrade` say it (#362). It is given
+/// only for a path that `plain_old_file` holds.
+pub fn move_command(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    format!("mkdir -p {} && git mv {} {}/{}", FOLDER, path, FOLDER, name)
+}
+
+/// Why the plan `plan` is refused where a file of it is under `OLD_FOLDER` (#362): each file is named, with the
+/// command that moves it. None where there is none.
+pub fn old_place(root: &Path, plan: &str) -> Option<String> {
+    let found = old_files(root, plan);
+    if found.is_empty() {
+        return None;
+    }
+    let moves: Vec<String> = found.iter().map(|path| format!("`{}`", move_command(path))).collect();
+    Some(format!(
+        "the plan {} has {} under {}/, where plans were before revision 0.13.0; a plan is read only under {}/, and nothing is read or written for it until it is moved. Move {} with git: {}",
+        plan,
+        found.join(" and "),
+        OLD_FOLDER,
+        FOLDER,
+        if found.len() == 1 { "it" } else { "them" },
+        moves.join(", then ")
+    ))
+}
 
 /// The keys of the file, in the order they stand.
 const KEYS: [&str; 8] = [
@@ -37,7 +98,7 @@ pub struct Requirement {
     pub guard: Option<String>,
 }
 
-/// An issue's file, held to its form.
+/// A plan's file, held to its form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Issue {
     pub issue: String,
@@ -144,7 +205,7 @@ fn path_fault(path: &str) -> Option<&'static str> {
     }
     match path.split('/').find(|part| !part.is_empty() && *part != ".") {
         None => Some("names the root of the repository, not a file of the change"),
-        Some(".watchbill") => Some("lies under .watchbill/, which an issue does not name"),
+        Some(".watchbill") => Some("lies under .watchbill/, which a plan does not name"),
         _ => None,
     }
 }
@@ -168,7 +229,7 @@ fn text(document: &Document, place: &[&str]) -> Result<String, String> {
     document.text(&place).map_err(fault)
 }
 
-/// Reads an issue's file through the one loader and holds it to its form. The error names the first
+/// Reads a plan's file through the one loader and holds it to its form. The error names the first
 /// fault, with the file and the line.
 pub fn read(path: impl AsRef<Path>) -> Result<Issue, String> {
     let document = load(path).map_err(fault)?;
@@ -203,7 +264,7 @@ fn read_bytes(path: &Path, bytes: Vec<u8>) -> Result<(Issue, Vec<Listed>), Strin
     Ok((issue, listed))
 }
 
-/// Where a path of a list stands in the issue's file (#173): the list, `changes` or `reads.<role>`, the path as
+/// Where a path of a list stands in the plan's file (#173): the list, `changes` or `reads.<role>`, the path as
 /// the file writes it, and the line it is on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
@@ -315,11 +376,11 @@ pub(crate) fn way_fault(root: &Path) -> Option<String> {
     None
 }
 
-/// Whether an issue's file is accepted: its `.accepted` is there, the SHA-256 in it is that of the file as it is now,
+/// Whether a plan's file is accepted: its `.accepted` is there, the SHA-256 in it is that of the file as it is now,
 /// and its signed tag checks against `.watchbill/signers` of the default branch (#235); with no list, never (#323).
 /// Nothing else is looked at.
 pub fn is_accepted(root: &Path, issue: &str) -> bool {
-    if !is_name(issue) || way_fault(root).is_some() {
+    if !is_name(issue) || way_fault(root).is_some() || old_place(root, issue).is_some() {
         return false;
     }
     let plain = |path: &Path| fs::symlink_metadata(path).map(|found| found.is_file()).unwrap_or(false);
@@ -344,10 +405,10 @@ pub fn is_accepted(root: &Path, issue: &str) -> bool {
     )
 }
 
-/// The roles that are given the issue's file in their prompts.
+/// The roles that are given the plan's file in their prompts.
 pub const ROLES: [&str; 4] = ["tester", "build", "review", "fix"];
 
-/// An issue's file that a prompt is made from: read, held to its form, and accepted as it is.
+/// A plan's file that a prompt is made from: read, held to its form, and accepted as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Used {
     pub issue: Issue,
@@ -361,7 +422,7 @@ pub struct Used {
     pub accepted_time: String,
 }
 
-/// The most an issue's file may be: it is read whole, and a file larger than an issue needs is refused.
+/// The most a plan's file may be: it is read whole, and a file larger than a plan needs is refused.
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
 /// A character that a value in a prompt never holds: a control character (a line break and a tab
@@ -374,17 +435,20 @@ pub(crate) fn is_unsafe(c: char, block: bool) -> bool {
     c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
-/// The issue's file for a prompt of a role (`wb prompt`, #76). `Ok(None)` when the issue has no file, so
+/// The plan's file for a prompt of a role (`wb prompt`, #76). `Ok(None)` when the issue has no file, so
 /// a project goes on without one. When there is one it is used only if it is accepted as it is and
 /// holds to its form; else the reason is the error, and no prompt is handed out.
 pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
-    // A name that is not an issue's name (`a/b`, `..`) cannot be the name of an accepted file: `wb accept`
+    // A name that is not a plan's name (`a/b`, `..`) cannot be the name of an accepted file: `wb accept`
     // refuses it, and the files are looked for by name only. So there is no file to look for, and the
     // prompt goes on as for an issue with none. An issue that fills a pattern is refused by #72 on its own.
     if !is_name(issue) {
         return Ok(None);
     }
     if let Some(why) = way_fault(root) {
+        return Err(format!("{}. No prompt is handed out.", why));
+    }
+    if let Some(why) = old_place(root, issue) {
         return Err(format!("{}. No prompt is handed out.", why));
     }
     let shown = format!("{}/{}.yml", FOLDER, issue);
@@ -406,7 +470,7 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     // and the prompt, so what was checked is what is handed out.
     let too_big = || {
         format!(
-            "{} is larger than 1 MiB, and an issue's file is not. No prompt is handed out.",
+            "{} is larger than 1 MiB, and a plan's file is not. No prompt is handed out.",
             shown
         )
     };
@@ -435,13 +499,13 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     };
     let Some(body) = body else {
         return Err(format!(
-            "the issue's file {} is not accepted. To accept it, run `{} {}`. No prompt is handed out.",
+            "the plan's file {} is not accepted. To accept it, run `{} {}`. No prompt is handed out.",
             shown, accepting, issue
         ));
     };
     if body.lines().find_map(|line| line.strip_prefix("sha256: ")) != Some(hash.as_str()) {
         return Err(format!(
-            "the issue's file {} is not accepted: it changed since its acceptance. Remove {}/{}.accepted and run `{} {}` again. No prompt is handed out.",
+            "the plan's file {} is not accepted: it changed since its acceptance. Remove {}/{}.accepted and run `{} {}` again. No prompt is handed out.",
             shown, FOLDER, issue, accepting, issue
         ));
     }
@@ -450,7 +514,7 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     let keys = crate::signers::load(&root_text);
     let after = crate::plan::sources_after_acceptance(&root_text, issue, &body);
     let source = format!(
-        "the plan {} has a source added after the acceptance. Remove {}/{}.accepted and run `wb plan accept {}` again",
+        "the plan {} has a job added after the acceptance. Remove {}/{}.accepted and run `wb plan accept {}` again",
         issue, FOLDER, issue, issue
     );
     match crate::signers::file_signed(&root_text, &keys, issue, &bytes, &body) {
@@ -464,13 +528,13 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
                 String::new()
             };
             return Err(format!(
-                "the issue's file {} is not accepted: {}.{}{} No prompt is handed out.",
+                "the plan's file {} is not accepted: {}.{}{} No prompt is handed out.",
                 shown, why, add, also
             ));
         }
         crate::signers::Signed::Good(_) if after => {
             return Err(format!(
-                "the issue's file {} is not accepted: {}. No prompt is handed out.",
+                "the plan's file {} is not accepted: {}. No prompt is handed out.",
                 shown, source
             ));
         }
@@ -481,7 +545,7 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
         read_bytes(&file, bytes).map_err(|why| format!("{}. No prompt is handed out.", why.replace(&prefix, "")))?;
     if read.issue != issue {
         return Err(format!(
-            "{} says the issue is {}, not {}. No prompt is handed out.",
+            "{} says the plan is {}, not {}. No prompt is handed out.",
             shown,
             self::shown(&read.issue),
             issue
@@ -529,7 +593,7 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
 
 /// The gate of a planner round after the acceptance (#290), for a command that hands out a prompt of the issue or
 /// starts its session, after `for_prompt` found `used` accepted: a planner round started at or after the acceptance
-/// voids it, as `wb status` reads it. The planner's stamps are read from the job's ref (#236), for every issue, with or
+/// voids it, as `wb status` reads it. The planner's stamps are read from the plan's ref (#236), for every issue, with or
 /// without a plan, and never from a comment. `Err` with why, which names `wb plan accept`, where it is void or the ref
 /// cannot be read.
 pub fn planner_gate(root: &Path, issue: &str, used: &Used) -> Result<(), String> {
@@ -540,7 +604,7 @@ pub fn planner_gate(root: &Path, issue: &str, used: &Used) -> Result<(), String>
         return Ok(());
     }
     Err(format!(
-        "the issue's file {} is not accepted: a planner round started at or after its acceptance, so it was planned again after it. Remove {}/{}.accepted and run `wb plan accept {}` again. No prompt is handed out.",
+        "the plan's file {} is not accepted: a planner round started at or after its acceptance, so it was planned again after it. Remove {}/{}.accepted and run `wb plan accept {}` again. No prompt is handed out.",
         used.path, FOLDER, issue, issue
     ))
 }
@@ -549,7 +613,7 @@ impl Used {
     /// What `{requirements}` is filled with: each ID and its text, one to a line.
     pub fn requirements(&self) -> String {
         if self.issue.requirements.is_empty() {
-            return "none: the issue's file holds no requirement".to_string();
+            return "none: the plan's file holds no requirement".to_string();
         }
         let lines: Vec<String> = self
             .issue
@@ -560,7 +624,7 @@ impl Used {
         format!("\n{}", lines.join("\n"))
     }
 
-    /// The two parts of a prompt the issue's file adds for a role: the interface, and what the role may
+    /// The two parts of a prompt the plan's file adds for a role: the interface, and what the role may
     /// change and read. It is put in as it is, and is never read for placeholders.
     pub fn text(&self, role: &str) -> String {
         let list = |paths: &[String]| -> String {
@@ -753,10 +817,10 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
     })
 }
 
-/// `wb plan accept <issue>` in the repository at `root`, with every line said under the command `name`: 0 it is accepted,
+/// `wb plan accept <plan>` in the repository at `root`, with every line said under the command `name`: 0 it is accepted,
 /// 1 it is refused, 2 Watchbill is not set up here. It says what it will write before it writes, and never writes over
-/// an acceptance. With `commit` it also commits the acceptance alone, on the issue's branch (#157), and refuses before
-/// it writes when the checkout is not on that branch or the issue's file is not as `HEAD` has it. Without `commit`
+/// an acceptance. With `commit` it also commits the acceptance alone, on the plan's branch (#157), and refuses before
+/// it writes when the checkout is not on that branch or the plan's file is not as `HEAD` has it. Without `commit`
 /// (`--no-commit`) it writes the acceptance and says the commit.
 pub(crate) fn accept_as(
     name: &str,
@@ -780,6 +844,9 @@ pub(crate) fn accept_as(
     }
     if let Err(why) = crate::starter::held(root) {
         return crate::refusal::limit(err, name, format_args!("{}. Nothing read, nothing written.", why));
+    }
+    if let Some(why) = old_place(base, issue) {
+        return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
     let file = file_of(base, issue);
     let shown = format!("{}/{}.yml", FOLDER, issue);
@@ -824,7 +891,7 @@ pub(crate) fn accept_as(
             err,
             name,
             format_args!(
-                "{} says the issue is {}, not {}. Nothing written.",
+                "{} says the plan is {}, not {}. Nothing written.",
                 shown,
                 self::shown(&read.issue),
                 issue
@@ -1265,7 +1332,7 @@ fn notice(
 
 /// The message of the commit of an acceptance.
 fn commit_message(issue: &str) -> String {
-    format!("Accept the issue's file ({})", issue)
+    format!("Accept the plan's file ({})", issue)
 }
 
 /// The branch the checkout is on, or none when it is detached or git could not be run.
@@ -1280,24 +1347,24 @@ pub(crate) fn current_branch(root: &str) -> Option<String> {
 }
 
 /// What must hold before the acceptance is written, when it is to be committed (#157): the checkout is on
-/// the branch of the issue, by the pattern `branch`, and the issue's file is committed in `HEAD` and the
+/// the branch of the plan, by the pattern `branch`, and the plan's file is committed in `HEAD` and the
 /// same in the working tree.
 pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
     let pattern = crate::prompt::pattern_of(root, "branch")
         .map_err(|why| NotReady::Fault(why.to_string().replace(&format!("{}/", root.trim_end_matches('/')), "")))?
-        .filter(|pattern| pattern.contains("{issue}"))
+        .filter(|pattern| pattern.contains(PLAN_WORD))
         .ok_or_else(|| {
             NotReady::Fault(
-                "watchbill.yml has no pattern `branch` with {issue}, so the branch of the issue is not known."
+                "watchbill.yml has no pattern `branch` with {plan}, so the branch of the plan is not known."
                     .to_string(),
             )
         })?;
-    let expected = pattern.replace("{issue}", issue);
+    let expected = pattern.replace(PLAN_WORD, issue);
     match current_branch(root) {
         Some(branch) if crate::status::is_of(&pattern, issue, &branch) => {}
         Some(branch) => {
             return Err(NotReady::Guard(format!(
-                "the checkout is on the branch {}, not on the branch of the issue, {} (the pattern `branch`: {}). Switch to it first.",
+                "the checkout is on the branch {}, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",
                 shown(&branch),
                 expected,
                 pattern
@@ -1305,7 +1372,7 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
         }
         None => {
             return Err(NotReady::Guard(format!(
-                "the checkout is on no branch, not on the branch of the issue, {} (the pattern `branch`: {}). Switch to it first.",
+                "the checkout is on no branch, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",
                 expected, pattern
             )))
         }
@@ -1318,16 +1385,19 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
             .map(|run| run.status.success())
             .ok_or_else(|| NotReady::Fault("git could not be run.".to_string()))
     };
-    let todo = format!("Commit it alone on the branch of the issue first: git add {} && git commit -m \"The issue's file ({})\" -- {}.", path, issue, path);
+    let todo = format!(
+        "Commit it alone on the branch of the plan first: git add {} && git commit -m \"The plan's file ({})\" -- {}.",
+        path, issue, path
+    );
     if !ask(&["cat-file", "-e", &format!("HEAD:{}", path)])? {
         return Err(NotReady::Guard(format!(
-            "the issue's file {} is not committed in HEAD. {} The acceptance holds for the file as the history has it.",
+            "the plan's file {} is not committed in HEAD. {} The acceptance holds for the file as the history has it.",
             path, todo
         )));
     }
     if !ask(&["diff", "--quiet", "HEAD", "--", &path])? {
         return Err(NotReady::Guard(format!(
-            "the issue's file {} differs from HEAD. {} The acceptance holds for the file as the history has it.",
+            "the plan's file {} differs from HEAD. {} The acceptance holds for the file as the history has it.",
             path, todo
         )));
     }
@@ -1413,7 +1483,7 @@ pub(crate) fn commit_path(
 }
 
 /// Refuses the key `breakdown` of `watchbill.yml` by name (#116). Until revision 0.0.8, `breakdown: none`
-/// let a project hand out roles with no issue's file (#97). Since then a role is handed out without one,
+/// let a project hand out roles with no plan's file (#97). Since then a role is handed out without one,
 /// and nothing reads the key. The line is named, with the words to remove it. `wb check` and `wb prompt`
 /// both judge `watchbill.yml` with this and no other.
 pub fn no_breakdown(document: &Document) -> Result<(), String> {
@@ -1429,7 +1499,7 @@ pub fn no_breakdown(document: &Document) -> Result<(), String> {
         _ => String::new(),
     };
     let why = format!(
-        "the key `breakdown` is no longer read: since revision 0.0.8 a role is handed out with no issue's file, and a file that is there must be accepted and committed. Remove the line{}.",
+        "the key `breakdown` is no longer read: since revision 0.0.8 a role is handed out with no plan's file, and a file that is there must be accepted and committed. Remove the line{}.",
         line
     );
     Err(document.fail(&place, &why, true).to_string())
@@ -1439,21 +1509,24 @@ pub fn no_breakdown(document: &Document) -> Result<(), String> {
 pub fn commit_command(issue: &str) -> String {
     let path = format!("{}/{}.accepted", FOLDER, issue);
     format!(
-        "git add {} && git commit -m \"Accept the issue's file ({})\" -- {}",
+        "git add {} && git commit -m \"Accept the plan's file ({})\" -- {}",
         path, issue, path
     )
 }
 
-/// Whether the issue's file and its acceptance are committed in `HEAD` and are the same in the working
+/// Whether the plan's file and its acceptance are committed in `HEAD` and are the same in the working
 /// tree (#97). The first that is not is named, with what to do.
 pub fn committed(root: &Path, issue: &str) -> Result<(), String> {
     for (path, what) in [
-        (format!("{}/{}.yml", FOLDER, issue), "the issue's file"),
+        (format!("{}/{}.yml", FOLDER, issue), "the plan's file"),
         (format!("{}/{}.accepted", FOLDER, issue), "its acceptance"),
     ] {
         let root_text = root.display().to_string();
         let todo = if path.ends_with(".yml") {
-            format!("Commit it alone on the branch of the issue: git add {} && git commit -m \"The issue's file ({})\" -- {}", path, issue, path)
+            format!(
+                "Commit it alone on the branch of the plan: git add {} && git commit -m \"The plan's file ({})\" -- {}",
+                path, issue, path
+            )
         } else {
             format!("Commit it alone: {}", commit_command(issue))
         };

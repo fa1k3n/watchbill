@@ -300,7 +300,7 @@ fn test_WB_VIEW_125_view_kept_lists_a_kept_view_with_its_role_round_issue_and_a_
         lines.first().copied(),
         Some(
             format!(
-                "{} tester round 2 issue 54 1 commits not taken 0 paths uncommitted",
+                "{} tester round 2 plan 54 1 commits not taken 0 paths uncommitted",
                 folder.display()
             )
             .as_str()
@@ -341,7 +341,7 @@ fn test_WB_VIEW_125_view_kept_prints_one_line_a_view_and_nothing_else() {
     let run = wb_bounded(&bench, &["view", "--kept"], 15).expect("wb view --kept did not end in 15 seconds");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let expected = format!(
-        "{} tester round 2 issue 54 2 commits not taken 1 paths uncommitted\n{} build round 1 issue 55 0 commits not taken 0 paths uncommitted\n{} tester round 1 issue 56 not read\n",
+        "{} tester round 2 plan 54 2 commits not taken 1 paths uncommitted\n{} build round 1 plan 55 0 commits not taken 0 paths uncommitted\n{} tester round 1 plan 56 not read\n",
         first.display(),
         second.display(),
         third.display()
@@ -834,7 +834,7 @@ fn test_WB_VIEW_130_dry_run_with_a_name_says_what_the_view_holds_and_removes_not
 #[test]
 fn test_WB_VIEW_131_it_removes_no_checkout_no_branch_and_no_lines_of_a_session() {
     let bench = bench();
-    git(&bench.repo.path, &["branch", "issue-54"]);
+    git(&bench.repo.path, &["branch", "plan-54"]);
     let (gone, session) = done(&bench, "2026-11-22T100000Z-build-54");
     let (kept, kept_session) = keep(
         &bench,

@@ -1,18 +1,18 @@
-//! `wb revert` (#142): takes an issue, or a change with no issue, back to before a step, by one marker that
+//! `wb revert` (#142): takes an issue, or a change with no plan, back to before a step, by one marker that
 //! deletes nothing. The marker's first line is `[revert] <role> round <n>`; from then on the stamps, questions and
 //! answers from that stamp up to the marker do not count (`starter::counted`).
 //!
 //! For an issue (#236) the marker is a commit on its job's ref, after the stamps, naming the issue and the job, signed
 //! and pushed to `origin` as a stamp is (`stamps::write`); its copy is posted by `issue_comment` where `watchbill.yml`
-//! has it, and never read back for a round. For a change with no issue it is a comment, posted by `change_comment`.
-//! The branch, the issue's file and its acceptance, and the change are not touched: the commits of the steps taken back
+//! has it, and never read back for a round. For a change with no plan it is a comment, posted by `change_comment`.
+//! The branch, the plan's file and its acceptance, and the change are not touched: the commits of the steps taken back
 //! stay, and taking them back is git's.
 
 use std::io::Write;
 
 use crate::{prompt, starter};
 
-/// Where the marker is posted: an issue, or a change with no issue.
+/// Where the marker is posted: an issue, or a change with no plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum On<'a> {
     Issue(&'a str),
@@ -33,7 +33,7 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
                 err,
                 "wb revert",
                 format_args!(
-                    "issue {} is done: {}, and there is no turning back by a marker. Nothing is posted.",
+                    "plan {} is done: {}, and there is no turning back by a marker. Nothing is posted.",
                     crate::issue::shown(issue),
                     why
                 ),
@@ -44,7 +44,7 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
         return crate::refusal::limit(
             err,
             "wb revert",
-            "the planner is not taken back by a marker. The issue's file and its acceptance are files of the repository, and git takes them back.",
+            "the planner is not taken back by a marker. The plan's file and its acceptance are files of the repository, and git takes them back.",
         );
     }
     if let Err(why) = starter::held(root) {
@@ -110,7 +110,7 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
             err,
             "wb revert",
             format_args!(
-                "a later planner took the issue back ({} {}), so the stamp `{} round {}` before it no longer counts and is not reverted. Nothing is posted.",
+                "a later planner took the plan back ({} {}), so the stamp `{} round {}` before it no longer counts and is not reverted. Nothing is posted.",
                 word, value, role, n
             ),
         );
@@ -130,17 +130,17 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
         }
     }
     // Said with `-q` too: the commits stay, and taking them back is the person's.
-    let _ = writeln!(err, "wb revert: the commits of the steps taken back stay on the branch, and the issue's file, its acceptance and the change are as they were. Taking commits back is git's.");
+    let _ = writeln!(err, "wb revert: the commits of the steps taken back stay on the branch, and the plan's file, its acceptance and the change are as they were. Taking commits back is git's.");
     0
 }
 
-/// `wb revert` of an issue (#236): the stamp is found among the commits on the job's ref that count, and the marker is
+/// `wb revert` of an issue (#236): the stamp is found among the commits on the plan's ref that count, and the marker is
 /// a commit on that ref after them, signed and pushed as a stamp is. Its comment is posted by `issue_comment` as a copy,
 /// where `watchbill.yml` has the pattern; `wb` never reads it back.
 fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn Write) -> i32 {
     let limit = |err: &mut dyn Write, why: String| crate::refusal::limit(err, "wb revert", why);
     if !prompt::is_plain_name(issue) {
-        return limit(err, format!("'{}' is not the name of an issue.", issue.escape_debug()));
+        return limit(err, format!("'{}' is not the name of a plan.", issue.escape_debug()));
     }
     let post = match prompt::pattern_of(root, "issue_comment") {
         Ok(post) => post,
@@ -154,7 +154,7 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
         Ok(ledger) => ledger,
         Err(why) => return limit(err, format!("{}.", why)),
     };
-    // A job's ref that is not as `wb` writes it (#327): no marker is written after it until a person repairs it.
+    // A plan's ref that is not as `wb` writes it (#327): no marker is written after it until a person repairs it.
     if let Some(why) = &ledger.broken {
         return limit(err, format!("{}. Nothing is written.", why));
     }
@@ -180,7 +180,7 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
     if stamps[at..].iter().any(|(name, _)| name == "planner") {
         return limit(
             err,
-            format!("a later planner took the issue back ({}), so the stamp `{} round {}` before it no longer counts and is not reverted. Nothing is posted.", ledger.full, role, n),
+            format!("a later planner took the plan back ({}), so the stamp `{} round {}` before it no longer counts and is not reverted. Nothing is posted.", ledger.full, role, n),
         );
     }
     // The marker names its issue, its job and its base (the review of #322, #324): on the ref of another issue it counts for nothing.
@@ -241,6 +241,6 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
             }
         }
     }
-    let _ = writeln!(err, "wb revert: the commits of the steps taken back stay on the branch, and the issue's file, its acceptance and the change are as they were. Taking commits back is git's.");
+    let _ = writeln!(err, "wb revert: the commits of the steps taken back stay on the branch, and the plan's file, its acceptance and the change are as they were. Taking commits back is git's.");
     0
 }

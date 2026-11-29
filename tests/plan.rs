@@ -43,7 +43,11 @@ impl Bench {
 
     /// What the stand-ins were run with, one line for each run, in order.
     fn calls(&self) -> Vec<String> {
-        fs::read_to_string(self.at("calls")).unwrap_or_default().lines().map(str::to_string).collect()
+        fs::read_to_string(self.at("calls"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
 
     /// `wb plan` with the words after `plan`, and `typed` on standard input.
@@ -53,13 +57,21 @@ impl Bench {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let code = watchbill::plan(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
-        Ran { code, out: text(&out), err: text(&err) }
+        Ran {
+            code,
+            out: text(&out),
+            err: text(&err),
+        }
     }
 
     /// Replaces a line of `watchbill.yml` that starts with `key:`, or takes it out when `line` is empty, and commits it.
     fn set(&self, key: &str, line: &str) {
         let yml = read(&config(&self.repo.path));
-        let mut kept: Vec<String> = yml.lines().filter(|l| !l.starts_with(&format!("{}:", key))).map(str::to_string).collect();
+        let mut kept: Vec<String> = yml
+            .lines()
+            .filter(|l| !l.starts_with(&format!("{}:", key)))
+            .map(str::to_string)
+            .collect();
         if !line.is_empty() {
             kept.push(line.to_string());
         }
@@ -107,7 +119,10 @@ impl Bench {
             .unwrap();
         use std::io::Write;
         child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
-        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap().trim().to_string()
+        String::from_utf8(child.wait_with_output().unwrap().stdout)
+            .unwrap()
+            .trim()
+            .to_string()
     }
 
     /// `job.yml` of the job a ref names.
@@ -116,7 +131,9 @@ impl Bench {
     }
 
     fn commit_of(&self, name: &str) -> String {
-        self.git(&["rev-parse", &format!("refs/watchbill/{}", name)]).trim().to_string()
+        self.git(&["rev-parse", &format!("refs/watchbill/{}", name)])
+            .trim()
+            .to_string()
     }
 }
 
@@ -160,9 +177,18 @@ fn bench_with(extra: &str) -> Bench {
     let log = folder_named("log");
     let l = log.path.to_str().unwrap().to_string();
     let at = |name: &str| format!("{}/{}", l, name);
-    script(&log.path.join("call.sh"), &format!("echo \"$*\" >> {l}/calls\nexit 0\n"));
-    script(&log.path.join("text.sh"), &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"));
-    script(&log.path.join("start.sh"), &format!("echo start >> {l}/calls\nexit 0\n"));
+    script(
+        &log.path.join("call.sh"),
+        &format!("echo \"$*\" >> {l}/calls\nexit 0\n"),
+    );
+    script(
+        &log.path.join("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1.\"\nexit 0\n"),
+    );
+    script(
+        &log.path.join("start.sh"),
+        &format!("echo start >> {l}/calls\nexit 0\n"),
+    );
     script(&log.path.join("ssh.sh"), &format!("echo ssh >> {l}/network\nexit 1\n"));
     git(&repo.path, &["config", "user.name", "Ada Lovelace"]);
     git(&repo.path, &["config", "user.email", "ada@example.org"]);
@@ -170,7 +196,11 @@ fn bench_with(extra: &str) -> Bench {
     git(&repo.path, &["config", "core.sshCommand", &at("ssh.sh")]);
     let run = wb(&repo.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let yml: String = read(&config(&repo.path)).lines().filter(|line| !line.starts_with("tracker:")).map(|line| format!("{}\n", line)).collect();
+    let yml: String = read(&config(&repo.path))
+        .lines()
+        .filter(|line| !line.starts_with("tracker:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
     let mut yml = yml;
     for line in [
         format!("issue_comment: '{} post {{issue}}'", at("call.sh")),
@@ -195,7 +225,12 @@ fn bench_with(extra: &str) -> Bench {
     let org_folder = folder_named("org");
     let org = org_folder.path.join("organisation.yml");
     fs::write(&org, format!("{}{}", ORG.replace("{log}", &l), extra)).unwrap();
-    Bench { repo, log, org, _org_folder: org_folder }
+    Bench {
+        repo,
+        log,
+        org,
+        _org_folder: org_folder,
+    }
 }
 
 fn bench() -> Bench {
@@ -237,8 +272,16 @@ fn test_WB_JOB_2_the_ref_points_at_a_commit_whose_tree_holds_job_yml_and_the_tex
 
     let hash = bench.hash_of(TEXT);
     assert_eq!(bench.git(&["cat-file", "-t", "refs/watchbill/97"]).trim(), "commit");
-    assert_eq!(bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]), format!("job.yml\nsources/{}\n", hash));
-    assert_eq!(bench.git(&["rev-parse", &format!("refs/watchbill/97:sources/{}", hash)]).trim(), hash);
+    assert_eq!(
+        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]),
+        format!("job.yml\nsources/{}\n", hash)
+    );
+    assert_eq!(
+        bench
+            .git(&["rev-parse", &format!("refs/watchbill/97:sources/{}", hash)])
+            .trim(),
+        hash
+    );
     // The first commit on the ref names none before it.
     assert_eq!(bench.git(&["rev-list", "--count", "refs/watchbill/97"]).trim(), "1");
 }
@@ -250,7 +293,11 @@ fn test_WB_JOB_2_a_name_with_a_slash_is_stored_under_its_ref() {
     ok(&bench.plan(&["add", "github/54", "-F", "-"], TEXT));
 
     assert_eq!(bench.refs(), "refs/watchbill/github/54\n");
-    assert!(bench.job_yml("github/54").contains("name: github/54\n"), "{}", bench.job_yml("github/54"));
+    assert!(
+        bench.job_yml("github/54").contains("name: github/54\n"),
+        "{}",
+        bench.job_yml("github/54")
+    );
 }
 
 // ---- WB-JOB-3: what job.yml holds ----
@@ -259,19 +306,44 @@ fn test_WB_JOB_2_a_name_with_a_slash_is_stored_under_its_ref() {
 fn test_WB_JOB_3_job_yml_holds_the_name_and_for_the_source_its_hash_address_level_person_and_time() {
     let bench = bench();
 
-    ok(&bench.plan(&["add", "97", "-F", "-", "--source", "https://tracker.example.org/issues/97"], TEXT));
+    ok(&bench.plan(
+        &[
+            "add",
+            "97",
+            "-F",
+            "-",
+            "--source",
+            "https://tracker.example.org/issues/97",
+        ],
+        TEXT,
+    ));
 
     let yml = bench.job_yml("97");
     let hash = bench.hash_of(TEXT);
     assert!(yml.contains("name: 97\n") || yml.contains("name: '97'\n"), "{}", yml);
-    assert!(yml.contains(&format!("hash: {}\n", hash)) || yml.contains(&format!("hash: '{}'\n", hash)), "{}", yml);
-    assert!(yml.contains("source: 'https://tracker.example.org/issues/97'\n"), "{}", yml);
+    assert!(
+        yml.contains(&format!("hash: {}\n", hash)) || yml.contains(&format!("hash: '{}'\n", hash)),
+        "{}",
+        yml
+    );
+    assert!(
+        yml.contains("source: 'https://tracker.example.org/issues/97'\n"),
+        "{}",
+        yml
+    );
     assert!(yml.contains("level: internal\n"), "{}", yml);
     assert!(yml.contains("by: 'Ada Lovelace <ada@example.org>'\n"), "{}", yml);
-    let time = yml.lines().find_map(|line| line.trim().strip_prefix("time: ")).unwrap_or_else(|| panic!("no time: {}", yml));
+    let time = yml
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("time: "))
+        .unwrap_or_else(|| panic!("no time: {}", yml));
     let time = time.trim_matches('\'');
     assert_eq!(time.len(), 20, "{}", time);
-    assert!(time.starts_with("20") && time.ends_with('Z') && &time[10..11] == "T", "{}", time);
+    assert!(
+        time.starts_with("20") && time.ends_with('Z') && &time[10..11] == "T",
+        "{}",
+        time
+    );
 }
 
 #[test]
@@ -280,7 +352,11 @@ fn test_WB_JOB_3_with_no_source_given_the_source_is_none() {
 
     ok(&bench.plan(&["add", "97", "-m", "Brakes."], ""));
 
-    assert!(bench.job_yml("97").contains("source: none\n"), "{}", bench.job_yml("97"));
+    assert!(
+        bench.job_yml("97").contains("source: none\n"),
+        "{}",
+        bench.job_yml("97")
+    );
 }
 
 // ---- WB-JOB-4: -F <file> and -m give the hash standard input gives ----
@@ -350,12 +426,22 @@ fn test_WB_JOB_4_a_fifo_a_device_or_a_folder_as_the_file_is_refused_with_1_and_n
     let folder = bench.log.path.join("a-folder");
     fs::create_dir(&folder).unwrap();
 
-    for path in [fifo.to_str().unwrap(), "/dev/zero", "/dev/null", folder.to_str().unwrap()] {
+    for path in [
+        fifo.to_str().unwrap(),
+        "/dev/zero",
+        "/dev/null",
+        folder.to_str().unwrap(),
+    ] {
         let run = wb_child(&bench.repo.path, &["plan", "add", "97", "-F", path], Stdio::null(), 20);
 
         assert_eq!(code(&run), Some(1), "{}: {}", path, text(&run.stderr));
         let err = text(&run.stderr);
-        assert!(err.contains("wb plan add: limit: ") && err.contains("not a plain file") && err.contains("-F -"), "{}: {}", path, err);
+        assert!(
+            err.contains("wb plan add: limit: ") && err.contains("not a plain file") && err.contains("-F -"),
+            "{}: {}",
+            path,
+            err
+        );
     }
     assert_eq!(bench.refs(), "");
 }
@@ -370,7 +456,11 @@ fn test_WB_JOB_4_a_text_that_is_empty_not_utf_8_or_over_1_mib_is_refused_with_1(
     let (big, blank, bad) = (at("big.txt"), at("blank.txt"), at("bad.txt"));
     let cases: Vec<(Vec<&str>, Stdio, &str)> = vec![
         (vec!["-F", &big], Stdio::null(), "over 1 MiB"),
-        (vec!["-F", "-"], Stdio::from(fs::File::open("/dev/zero").unwrap()), "over 1 MiB"),
+        (
+            vec!["-F", "-"],
+            Stdio::from(fs::File::open("/dev/zero").unwrap()),
+            "over 1 MiB",
+        ),
         (vec!["-F", &blank], Stdio::null(), "empty"),
         (vec!["-F", "-"], Stdio::null(), "empty"),
         (vec!["-m", "  ", "-m", "\n"], Stdio::null(), "empty"),
@@ -384,7 +474,12 @@ fn test_WB_JOB_4_a_text_that_is_empty_not_utf_8_or_over_1_mib_is_refused_with_1(
 
         assert_eq!(code(&run), Some(1), "{:?}: {}", words, text(&run.stderr));
         let err = text(&run.stderr);
-        assert!(err.contains("wb plan add: limit: ") && err.contains(said), "{:?}: {}", words, err);
+        assert!(
+            err.contains("wb plan add: limit: ") && err.contains(said),
+            "{:?}: {}",
+            words,
+            err
+        );
     }
     assert_eq!(bench.refs(), "");
 }
@@ -409,7 +504,12 @@ fn test_WB_JOB_5_none_or_two_of_the_ways_of_giving_the_text_end_with_2_and_write
     for args in cases {
         let ran = bench.plan(args, TEXT);
         assert_eq!(ran.code, 2, "{:?}: {}{}", args, ran.out, ran.err);
-        assert!(ran.err.contains("-F") && ran.err.contains("-m") && ran.err.contains("--from"), "{:?}: {}", args, ran.err);
+        assert!(
+            ran.err.contains("-F") && ran.err.contains("-m") && ran.err.contains("--from"),
+            "{:?}: {}",
+            args,
+            ran.err
+        );
     }
     assert_eq!(bench.refs(), "");
     assert_eq!(bench.calls(), Vec::<String>::new());
@@ -459,10 +559,17 @@ fn test_WB_JOB_8_other_text_under_a_name_taken_adds_a_source_as_a_new_commit_aft
     let (one, two) = (bench.hash_of(TEXT), bench.hash_of(other));
     let mut sources = [format!("sources/{}", one), format!("sources/{}", two)];
     sources.sort();
-    assert_eq!(bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]), format!("job.yml\n{}\n{}\n", sources[0], sources[1]));
+    assert_eq!(
+        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]),
+        format!("job.yml\n{}\n{}\n", sources[0], sources[1])
+    );
     let yml = bench.job_yml("97");
     assert!(yml.contains(&one) && yml.contains(&two), "{}", yml);
-    assert!(yml.find(&one).unwrap() < yml.find(&two).unwrap(), "the sources are not in the order they were added: {}", yml);
+    assert!(
+        yml.find(&one).unwrap() < yml.find(&two).unwrap(),
+        "the sources are not in the order they were added: {}",
+        yml
+    );
 }
 
 #[test]
@@ -484,12 +591,29 @@ fn test_WB_JOB_9_other_text_under_a_name_taken_says_the_sources_there_and_the_on
 fn test_WB_JOB_10_a_name_git_refuses_ends_with_1_names_the_rule_and_writes_nothing() {
     let bench = bench();
 
-    for name in ["github:54", "a..b", "two words", "x.lock", "a/", "a//b", "a~1", "a^", "a?", "a*", "a[1]", "a\\b", ".hidden"] {
+    for name in [
+        "github:54",
+        "a..b",
+        "two words",
+        "x.lock",
+        "a/",
+        "a//b",
+        "a~1",
+        "a^",
+        "a?",
+        "a*",
+        "a[1]",
+        "a\\b",
+        ".hidden",
+    ] {
         let ran = bench.plan(&["add", name, "-F", "-"], TEXT);
         refused(&bench, &ran);
         assert!(ran.err.contains("check-ref-format"), "{}: {}", name, ran.err);
     }
-    assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]), "the blob was written");
+    assert!(
+        !bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]),
+        "the blob was written"
+    );
 }
 
 #[test]
@@ -513,8 +637,15 @@ fn test_WB_JOB_11_a_level_above_the_repositorys_ends_with_1_and_writes_nothing()
     let ran = bench.plan(&["add", "97", "-F", "-", "--level", "confidential"], TEXT);
 
     refused(&bench, &ran);
-    assert!(ran.err.contains("confidential") && ran.err.contains("internal"), "{}", ran.err);
-    assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]), "the blob was written");
+    assert!(
+        ran.err.contains("confidential") && ran.err.contains("internal"),
+        "{}",
+        ran.err
+    );
+    assert!(
+        !bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]),
+        "the blob was written"
+    );
 }
 
 #[test]
@@ -533,7 +664,11 @@ fn test_WB_JOB_11_a_level_at_or_below_the_repositorys_is_written() {
 
     ok(&bench.plan(&["add", "97", "-F", "-", "--level", "public"], TEXT));
 
-    assert!(bench.job_yml("97").contains("level: public\n"), "{}", bench.job_yml("97"));
+    assert!(
+        bench.job_yml("97").contains("level: public\n"),
+        "{}",
+        bench.job_yml("97")
+    );
 }
 
 #[test]
@@ -558,7 +693,10 @@ fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writ
 
         refused(&bench, &ran);
         assert!(ran.err.contains("hash_only"), "{}", ran.err);
-        assert!(!bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]), "the blob was written");
+        assert!(
+            !bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]),
+            "the blob was written"
+        );
     }
 }
 
@@ -566,15 +704,40 @@ fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writ
 fn test_WB_JOB_13_hash_only_with_the_leave_writes_no_blob_and_job_yml_holds_the_hash_and_the_source() {
     let bench = bench_with("jobs:\n  hash_only: allowed\n");
 
-    ok(&bench.plan(&["add", "97", "-F", "-", "--hash-only", "--source", "https://tracker.example.org/issues/97"], TEXT));
+    ok(&bench.plan(
+        &[
+            "add",
+            "97",
+            "-F",
+            "-",
+            "--hash-only",
+            "--source",
+            "https://tracker.example.org/issues/97",
+        ],
+        TEXT,
+    ));
 
     let hash = bench.hash_of(TEXT);
-    assert!(!bench.git_ok(&["cat-file", "-e", &hash]), "the blob of the text was written");
-    assert_eq!(bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]), "job.yml\n");
+    assert!(
+        !bench.git_ok(&["cat-file", "-e", &hash]),
+        "the blob of the text was written"
+    );
+    assert_eq!(
+        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/97"]),
+        "job.yml\n"
+    );
     let yml = bench.job_yml("97");
     assert!(yml.contains(&hash), "{}", yml);
-    assert!(yml.contains("source: 'https://tracker.example.org/issues/97'\n"), "{}", yml);
-    assert!(yml.contains("text: hash only\n") || yml.contains("text: 'hash only'\n"), "{}", yml);
+    assert!(
+        yml.contains("source: 'https://tracker.example.org/issues/97'\n"),
+        "{}",
+        yml
+    );
+    assert!(
+        yml.contains("text: hash only\n") || yml.contains("text: 'hash only'\n"),
+        "{}",
+        yml
+    );
 }
 
 // ---- WB-JOB-14: it says what it will write first ----
@@ -589,7 +752,10 @@ fn test_WB_JOB_14_it_says_the_blob_the_job_yml_and_the_ref_before_it_writes_them
     let hash = bench.hash_of(TEXT);
     let said = ran.out.find(&hash).unwrap_or_else(|| panic!("{}", ran.out));
     let yml = ran.out.find("job.yml:").unwrap_or_else(|| panic!("{}", ran.out));
-    let wrote = ran.out.find("Wrote refs/watchbill/97").unwrap_or_else(|| panic!("{}", ran.out));
+    let wrote = ran
+        .out
+        .find("Wrote refs/watchbill/97")
+        .unwrap_or_else(|| panic!("{}", ran.out));
     assert!(said < wrote && yml < wrote, "{}", ran.out);
     assert!(ran.out.contains(&bench.commit_of("97")), "{}", ran.out);
 }
@@ -632,7 +798,11 @@ fn test_WB_JOB_16_it_only_queues_the_job_no_prompt_is_run_and_no_session_started
     ok(&ran);
     assert!(!bench.calls().iter().any(|call| call == "start"), "{:?}", bench.calls());
     // The prompt of no role is printed.
-    assert!(!ran.out.contains("{issue}") && !ran.out.contains("# The planner"), "{}", ran.out);
+    assert!(
+        !ran.out.contains("{issue}") && !ran.out.contains("# The planner"),
+        "{}",
+        ran.out
+    );
     // Nothing of the working tree changed: no issue's file, no view.
     assert_eq!(bench.git(&["status", "--porcelain"]), "");
 }
@@ -640,7 +810,10 @@ fn test_WB_JOB_16_it_only_queues_the_job_no_prompt_is_run_and_no_session_started
 // ---- WB-JOB-17 to 19: the fetch line ----
 
 fn fetch_lines(folder: &Path) -> Vec<String> {
-    git_text(folder, &["config", "--get-all", "remote.origin.fetch"]).lines().map(str::to_string).collect()
+    git_text(folder, &["config", "--get-all", "remote.origin.fetch"])
+        .lines()
+        .map(str::to_string)
+        .collect()
 }
 
 #[test]
@@ -650,7 +823,11 @@ fn test_WB_JOB_17_init_adds_the_fetch_line_of_the_jobs_to_origin_and_says_so_fir
     let run = wb(&repo.path, &["init", "--yes"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(fetch_lines(&repo.path).contains(&FETCH.to_string()), "{:?}", fetch_lines(&repo.path));
+    assert!(
+        fetch_lines(&repo.path).contains(&FETCH.to_string()),
+        "{:?}",
+        fetch_lines(&repo.path)
+    );
     let out = text(&run.stdout);
     let said = out.find(FETCH).unwrap_or_else(|| panic!("{}", out));
     assert!(said < out.find("Wrote ").unwrap(), "{}", out);
@@ -682,22 +859,39 @@ fn set_up() -> Folder {
 #[test]
 fn test_WB_JOB_18_upgrade_adds_the_fetch_line_where_it_is_missing_and_says_so_first() {
     let folder = set_up();
-    git(&folder.path, &["config", "--unset-all", "remote.origin.fetch", "watchbill"]);
+    git(
+        &folder.path,
+        &["config", "--unset-all", "remote.origin.fetch", "watchbill"],
+    );
     assert!(!fetch_lines(&folder.path).contains(&FETCH.to_string()));
 
     let dry = wb(&folder.path, &["upgrade", "--dry-run"], "");
     assert_eq!(code(&dry), Some(0), "{}{}", text(&dry.stdout), text(&dry.stderr));
     assert!(text(&dry.stdout).contains(FETCH), "{}", text(&dry.stdout));
-    assert!(!fetch_lines(&folder.path).contains(&FETCH.to_string()), "--dry-run wrote the line");
+    assert!(
+        !fetch_lines(&folder.path).contains(&FETCH.to_string()),
+        "--dry-run wrote the line"
+    );
 
     let run = wb(&folder.path, &["upgrade"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.find(FETCH).unwrap_or_else(|| panic!("{}", out)) < out.find("Written").unwrap_or_else(|| panic!("{}", out)), "{}", out);
-    assert_eq!(fetch_lines(&folder.path).iter().filter(|line| *line == FETCH).count(), 1);
+    assert!(
+        out.find(FETCH).unwrap_or_else(|| panic!("{}", out)) < out.find("Written").unwrap_or_else(|| panic!("{}", out)),
+        "{}",
+        out
+    );
+    assert_eq!(
+        fetch_lines(&folder.path).iter().filter(|line| *line == FETCH).count(),
+        1
+    );
     // The line of the branches is kept.
-    assert!(fetch_lines(&folder.path).contains(&"+refs/heads/*:refs/remotes/origin/*".to_string()), "{:?}", fetch_lines(&folder.path));
+    assert!(
+        fetch_lines(&folder.path).contains(&"+refs/heads/*:refs/remotes/origin/*".to_string()),
+        "{:?}",
+        fetch_lines(&folder.path)
+    );
 }
 
 #[test]
@@ -708,7 +902,10 @@ fn test_WB_JOB_19_upgrade_leaves_the_fetch_line_where_it_is_there() {
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     assert!(text(&run.stdout).contains("Nothing to do"), "{}", text(&run.stdout));
-    assert_eq!(fetch_lines(&folder.path).iter().filter(|line| *line == FETCH).count(), 1);
+    assert_eq!(
+        fetch_lines(&folder.path).iter().filter(|line| *line == FETCH).count(),
+        1
+    );
 }
 
 // ---- WB-JOB-20: wb help plan ----
@@ -721,7 +918,20 @@ fn test_WB_JOB_20_help_plan_says_what_add_takes_how_it_names_a_job_its_options_a
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let help = text(&run.stdout);
-    for word in ["wb plan add", "-F <file>", "-m <text>", "--from <adapter> <number>", "--source", "--level", "--hash-only", "refs/watchbill/", "12 hex digits", "Ends with 0", "1 when", "2 when"] {
+    for word in [
+        "wb plan add",
+        "-F <file>",
+        "-m <text>",
+        "--from <adapter> <number>",
+        "--source",
+        "--level",
+        "--hash-only",
+        "refs/watchbill/",
+        "12 hex digits",
+        "Ends with 0",
+        "1 when",
+        "2 when",
+    ] {
         assert!(help.contains(word), "{}: {}", word, help);
     }
 }
@@ -762,13 +972,21 @@ fn test_WB_JOB_21_messages_are_joined_as_git_joins_them_each_a_paragraph() {
 
     let joined = "The brakes hold.\n\nThey are tested.\n";
     assert_eq!(bench.git(&["cat-file", "-p", &bench.hash_of(joined)]), joined);
-    assert!(bench.job_yml("97").contains(&bench.hash_of(joined)), "{}", bench.job_yml("97"));
+    assert!(
+        bench.job_yml("97").contains(&bench.hash_of(joined)),
+        "{}",
+        bench.job_yml("97")
+    );
 }
 
 #[test]
 fn test_WB_JOB_21_messages_are_cleaned_up_as_git_commit_cleans_them() {
     let bench = bench();
-    let messages = ["  The brakes hold.  \t", "", "\n\nThey are tested.\n\n\n\nAt 80 km/h.   \n\n"];
+    let messages = [
+        "  The brakes hold.  \t",
+        "",
+        "\n\nThey are tested.\n\n\n\nAt 80 km/h.   \n\n",
+    ];
     // What `git commit -m` builds of them: each on a line of its own after a line break, then cleaned up by
     // `git stripspace`, its clean-up of whitespace.
     let mut built = String::new();
@@ -781,7 +999,14 @@ fn test_WB_JOB_21_messages_are_cleaned_up_as_git_commit_cleans_them() {
             built.push('\n');
         }
     }
-    let mut child = Command::new("git").arg("stripspace").env_clear().envs(env()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new("git")
+        .arg("stripspace")
+        .env_clear()
+        .envs(env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
     use std::io::Write;
     child.stdin.take().unwrap().write_all(built.as_bytes()).unwrap();
     let expected = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
@@ -811,14 +1036,39 @@ fn test_WB_JOB_22_the_same_text_under_a_second_name_is_one_job_with_two_names() 
     assert!(ran.out.contains("github/54"), "{}", ran.out);
     // The ref that is there is moved, and the new one is made: each is said as what it is, first and when written.
     let commit = bench.commit_of("github/54");
-    assert!(ran.out.contains("  the ref refs/watchbill/github/54 moved to it from that commit\n"), "{}", ran.out);
-    assert!(ran.out.contains("  the ref refs/watchbill/gitlab/54 made at it\n"), "{}", ran.out);
-    assert!(ran.out.contains(&format!("Wrote refs/watchbill/github/54: moved to commit {}.\n", commit)), "{}", ran.out);
-    assert!(ran.out.contains(&format!("Wrote refs/watchbill/gitlab/54: made at commit {}.\n", commit)), "{}", ran.out);
+    assert!(
+        ran.out
+            .contains("  the ref refs/watchbill/github/54 moved to it from that commit\n"),
+        "{}",
+        ran.out
+    );
+    assert!(
+        ran.out.contains("  the ref refs/watchbill/gitlab/54 made at it\n"),
+        "{}",
+        ran.out
+    );
+    assert!(
+        ran.out.contains(&format!(
+            "Wrote refs/watchbill/github/54: moved to commit {}.\n",
+            commit
+        )),
+        "{}",
+        ran.out
+    );
+    assert!(
+        ran.out
+            .contains(&format!("Wrote refs/watchbill/gitlab/54: made at commit {}.\n", commit)),
+        "{}",
+        ran.out
+    );
     assert!(!ran.out.contains("gitlab/54 moved"), "{}", ran.out);
     // job.yml keeps the first name and lists both.
     let yml = bench.job_yml("gitlab/54");
-    assert!(yml.contains("name: github/54\nnames:\n  - github/54\n  - gitlab/54\n"), "{}", yml);
+    assert!(
+        yml.contains("name: github/54\nnames:\n  - github/54\n  - gitlab/54\n"),
+        "{}",
+        yml
+    );
     assert_eq!(yml.matches("hash: ").count(), 1, "{}", yml);
 }
 
@@ -838,7 +1088,12 @@ fn test_WB_JOB_22_a_source_added_under_the_second_name_moves_every_name_of_the_j
     assert_eq!(bench.git(&["rev-parse", &format!("{}^", after)]).trim(), before);
     for name in ["github/54", "gitlab/54"] {
         let yml = bench.job_yml(name);
-        assert!(yml.contains(&bench.hash_of(TEXT)) && yml.contains(&bench.hash_of(other)), "{}: {}", name, yml);
+        assert!(
+            yml.contains(&bench.hash_of(TEXT)) && yml.contains(&bench.hash_of(other)),
+            "{}: {}",
+            name,
+            yml
+        );
         assert!(yml.contains("name: github/54\n"), "{}: {}", name, yml);
     }
 }
@@ -886,14 +1141,22 @@ fn test_WB_JOB_24_from_takes_the_text_by_issue_text_and_names_the_job_adapter_sl
     let printed = "The text of issue 54.\n";
     assert_eq!(bench.git(&["cat-file", "-p", &bench.hash_of(printed)]), printed);
     let yml = bench.job_yml("github/54");
-    assert!(yml.contains("text.sh 54"), "the source is not the command that read it: {}", yml);
+    assert!(
+        yml.contains("text.sh 54"),
+        "the source is not the command that read it: {}",
+        yml
+    );
 }
 
 #[test]
 fn test_WB_JOB_24_from_with_a_number_that_is_not_one_or_with_a_name_ends_with_2() {
     let bench = bench();
 
-    for args in [&["add", "--from", "github", "5x"][..], &["add", "--from", "github"][..], &["add", "54", "--from", "github", "54"][..]] {
+    for args in [
+        &["add", "--from", "github", "5x"][..],
+        &["add", "--from", "github"][..],
+        &["add", "54", "--from", "github", "54"][..],
+    ] {
         let ran = bench.plan(args, "");
         assert_eq!(ran.code, 2, "{:?}: {}{}", args, ran.out, ran.err);
     }
@@ -905,7 +1168,12 @@ fn test_WB_JOB_24_from_with_a_number_that_is_not_one_or_with_a_name_ends_with_2(
 
 #[test]
 fn test_WB_JOB_25_the_key_jobs_of_the_organisations_file_is_held_to_its_form() {
-    for extra in ["jobs:\n  hash_only: sometimes\n", "jobs:\n  hash_only: true\n", "jobs:\n  other: allowed\n", "jobs: allowed\n"] {
+    for extra in [
+        "jobs:\n  hash_only: sometimes\n",
+        "jobs:\n  hash_only: true\n",
+        "jobs:\n  other: allowed\n",
+        "jobs: allowed\n",
+    ] {
         let bench = bench_with(extra);
 
         let ran = bench.plan(&["add", "97", "-F", "-"], TEXT);
@@ -915,7 +1183,11 @@ fn test_WB_JOB_25_the_key_jobs_of_the_organisations_file_is_held_to_its_form() {
     }
     let path = folder_named("org");
     let file = path.path.join("organisation.yml");
-    fs::write(&file, format!("{}jobs:\n  hash_only: allowed\n", ORG.replace("{log}", "/nowhere"))).unwrap();
+    fs::write(
+        &file,
+        format!("{}jobs:\n  hash_only: allowed\n", ORG.replace("{log}", "/nowhere")),
+    )
+    .unwrap();
     assert!(watchbill::confidentiality::read(&file).unwrap().hash_only);
     fs::write(&file, ORG.replace("{log}", "/nowhere")).unwrap();
     assert!(!watchbill::confidentiality::read(&file).unwrap().hash_only);
@@ -932,7 +1204,12 @@ fn test_WB_JOB_26_plan_with_no_subcommand_or_one_not_known_ends_with_2_naming_ea
 
         assert_eq!(code(&run), Some(2), "{:?}", args);
         assert_eq!(text(&run.stdout), "", "{:?}", args);
-        assert!(text(&run.stderr).contains("add, list, show, edit, accept, remove"), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("add, list, show, edit, accept, remove"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
     }
 }
 
@@ -943,7 +1220,11 @@ fn test_WB_JOB_26_there_is_no_command_add() {
     let run = wb(&folder.path, &["add", "-m", "Brakes."], "");
 
     assert_eq!(code(&run), Some(2));
-    assert!(text(&run.stderr).starts_with("wb: no command 'add'\n"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).starts_with("wb: no command 'add'\n"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 // ---- WB-VIEW-38 and 40 (#237): the fetch line of the notes that name the commits of a session ----
@@ -960,13 +1241,32 @@ fn test_WB_VIEW_38_after_init_a_fetch_ends_with_0_where_origin_holds_no_notes() 
     let origin = folder_named("origin");
     git(&origin.path, &["init", "-q", "--bare"]);
     let repo = repository(Some(origin.path.to_str().unwrap()));
-    git(&repo.path, &["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "One"]);
+    git(
+        &repo.path,
+        &[
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "One",
+        ],
+    );
     git(&repo.path, &["push", "-q", "origin", "HEAD:refs/heads/main"]);
 
     let run = wb(&repo.path, &["init", "--yes"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(fetch_lines(&repo.path).contains(&NOTES_FETCH.to_string()), "{:?}", fetch_lines(&repo.path));
+    assert!(
+        fetch_lines(&repo.path).contains(&NOTES_FETCH.to_string()),
+        "{:?}",
+        fetch_lines(&repo.path)
+    );
     // `git fetch` ends with 0: it asserts so.
     git(&repo.path, &["fetch", "origin"]);
 }
@@ -974,21 +1274,43 @@ fn test_WB_VIEW_38_after_init_a_fetch_ends_with_0_where_origin_holds_no_notes() 
 #[test]
 fn test_WB_VIEW_38_upgrade_replaces_the_line_that_names_one_ref_with_the_pattern() {
     let folder = set_up();
-    git(&folder.path, &["config", "--unset-all", "remote.origin.fetch", "refs/notes"]);
-    git(&folder.path, &["config", "--add", "remote.origin.fetch", NOTES_FETCH_OLD]);
+    git(
+        &folder.path,
+        &["config", "--unset-all", "remote.origin.fetch", "refs/notes"],
+    );
+    git(
+        &folder.path,
+        &["config", "--add", "remote.origin.fetch", NOTES_FETCH_OLD],
+    );
 
     let dry = wb(&folder.path, &["upgrade", "--dry-run"], "");
     assert_eq!(code(&dry), Some(0), "{}{}", text(&dry.stdout), text(&dry.stderr));
-    assert!(text(&dry.stdout).contains(NOTES_FETCH_OLD) && text(&dry.stdout).contains(NOTES_FETCH), "{}", text(&dry.stdout));
-    assert!(fetch_lines(&folder.path).contains(&NOTES_FETCH_OLD.to_string()), "--dry-run wrote");
+    assert!(
+        text(&dry.stdout).contains(NOTES_FETCH_OLD) && text(&dry.stdout).contains(NOTES_FETCH),
+        "{}",
+        text(&dry.stdout)
+    );
+    assert!(
+        fetch_lines(&folder.path).contains(&NOTES_FETCH_OLD.to_string()),
+        "--dry-run wrote"
+    );
 
     let run = wb(&folder.path, &["upgrade"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let lines = fetch_lines(&folder.path);
     assert!(!lines.contains(&NOTES_FETCH_OLD.to_string()), "{:?}", lines);
-    assert_eq!(lines.iter().filter(|line| *line == NOTES_FETCH).count(), 1, "{:?}", lines);
-    assert!(lines.contains(&FETCH.to_string()) && lines.contains(&"+refs/heads/*:refs/remotes/origin/*".to_string()), "{:?}", lines);
+    assert_eq!(
+        lines.iter().filter(|line| *line == NOTES_FETCH).count(),
+        1,
+        "{:?}",
+        lines
+    );
+    assert!(
+        lines.contains(&FETCH.to_string()) && lines.contains(&"+refs/heads/*:refs/remotes/origin/*".to_string()),
+        "{:?}",
+        lines
+    );
 }
 
 #[test]
@@ -998,20 +1320,37 @@ fn test_WB_VIEW_38_init_adds_the_fetch_line_of_the_notes_to_origin_and_says_so_f
     let run = wb(&repo.path, &["init", "--yes"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(fetch_lines(&repo.path).contains(&NOTES_FETCH.to_string()), "{:?}", fetch_lines(&repo.path));
+    assert!(
+        fetch_lines(&repo.path).contains(&NOTES_FETCH.to_string()),
+        "{:?}",
+        fetch_lines(&repo.path)
+    );
     let out = text(&run.stdout);
     let said = out.find(NOTES_FETCH).unwrap_or_else(|| panic!("{}", out));
     assert!(said < out.find("Wrote ").unwrap(), "{}", out);
     // Both lines, each once, and the line of the branches is kept.
-    assert_eq!(fetch_lines(&repo.path).iter().filter(|line| *line == NOTES_FETCH).count(), 1);
+    assert_eq!(
+        fetch_lines(&repo.path)
+            .iter()
+            .filter(|line| *line == NOTES_FETCH)
+            .count(),
+        1
+    );
     assert!(fetch_lines(&repo.path).contains(&FETCH.to_string()));
-    assert!(fetch_lines(&repo.path).contains(&"+refs/heads/*:refs/remotes/origin/*".to_string()), "{:?}", fetch_lines(&repo.path));
+    assert!(
+        fetch_lines(&repo.path).contains(&"+refs/heads/*:refs/remotes/origin/*".to_string()),
+        "{:?}",
+        fetch_lines(&repo.path)
+    );
 }
 
 #[test]
 fn test_WB_VIEW_38_upgrade_adds_the_fetch_line_of_the_notes_where_only_the_jobs_line_is_there_and_says_so_first() {
     let folder = set_up();
-    git(&folder.path, &["config", "--unset-all", "remote.origin.fetch", "refs/notes"]);
+    git(
+        &folder.path,
+        &["config", "--unset-all", "remote.origin.fetch", "refs/notes"],
+    );
     assert!(!fetch_lines(&folder.path).contains(&NOTES_FETCH.to_string()));
     assert!(fetch_lines(&folder.path).contains(&FETCH.to_string()));
 
@@ -1020,40 +1359,75 @@ fn test_WB_VIEW_38_upgrade_adds_the_fetch_line_of_the_notes_where_only_the_jobs_
     assert!(text(&dry.stdout).contains(NOTES_FETCH), "{}", text(&dry.stdout));
     // The line that is there is not said again.
     assert!(!text(&dry.stdout).contains(FETCH), "{}", text(&dry.stdout));
-    assert!(!fetch_lines(&folder.path).contains(&NOTES_FETCH.to_string()), "--dry-run wrote the line");
+    assert!(
+        !fetch_lines(&folder.path).contains(&NOTES_FETCH.to_string()),
+        "--dry-run wrote the line"
+    );
 
     let run = wb(&folder.path, &["upgrade"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.find(NOTES_FETCH).unwrap_or_else(|| panic!("{}", out)) < out.find("Written").unwrap_or_else(|| panic!("{}", out)), "{}", out);
-    assert_eq!(fetch_lines(&folder.path).iter().filter(|line| *line == NOTES_FETCH).count(), 1);
-    assert_eq!(fetch_lines(&folder.path).iter().filter(|line| *line == FETCH).count(), 1);
+    assert!(
+        out.find(NOTES_FETCH).unwrap_or_else(|| panic!("{}", out))
+            < out.find("Written").unwrap_or_else(|| panic!("{}", out)),
+        "{}",
+        out
+    );
+    assert_eq!(
+        fetch_lines(&folder.path)
+            .iter()
+            .filter(|line| *line == NOTES_FETCH)
+            .count(),
+        1
+    );
+    assert_eq!(
+        fetch_lines(&folder.path).iter().filter(|line| *line == FETCH).count(),
+        1
+    );
 }
 
 #[test]
 fn test_WB_VIEW_38_upgrade_adds_both_lines_where_neither_is_there() {
     let folder = set_up();
-    git(&folder.path, &["config", "--unset-all", "remote.origin.fetch", "watchbill"]);
+    git(
+        &folder.path,
+        &["config", "--unset-all", "remote.origin.fetch", "watchbill"],
+    );
 
     let run = wb(&folder.path, &["upgrade"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     let out = text(&run.stdout);
     assert!(out.contains(FETCH) && out.contains(NOTES_FETCH), "{}", out);
-    assert!(fetch_lines(&folder.path).contains(&FETCH.to_string()) && fetch_lines(&folder.path).contains(&NOTES_FETCH.to_string()), "{:?}", fetch_lines(&folder.path));
+    assert!(
+        fetch_lines(&folder.path).contains(&FETCH.to_string())
+            && fetch_lines(&folder.path).contains(&NOTES_FETCH.to_string()),
+        "{:?}",
+        fetch_lines(&folder.path)
+    );
 }
 
 #[test]
 fn test_WB_VIEW_40_upgrade_leaves_the_fetch_line_of_the_notes_where_it_is_there() {
     let folder = set_up();
-    assert!(fetch_lines(&folder.path).contains(&NOTES_FETCH.to_string()), "{:?}", fetch_lines(&folder.path));
+    assert!(
+        fetch_lines(&folder.path).contains(&NOTES_FETCH.to_string()),
+        "{:?}",
+        fetch_lines(&folder.path)
+    );
 
     let run = wb(&folder.path, &["upgrade"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     assert!(text(&run.stdout).contains("Nothing to do"), "{}", text(&run.stdout));
-    assert_eq!(fetch_lines(&folder.path).iter().filter(|line| *line == NOTES_FETCH).count(), 1);
+    assert_eq!(
+        fetch_lines(&folder.path)
+            .iter()
+            .filter(|line| *line == NOTES_FETCH)
+            .count(),
+        1
+    );
 }
 
 // ---- WB-STATUS-52: a source that changed since wb plan add is said, and nothing is taken in ----
@@ -1061,20 +1435,29 @@ fn test_WB_VIEW_40_upgrade_leaves_the_fetch_line_of_the_notes_where_it_is_there(
 /// What `wb status <name>` printed, and what it ended with.
 fn status_of(bench: &Bench, name: &str) -> (String, i32) {
     let run = wb(&bench.repo.path, &["status", name], "");
-    (format!("{}{}", text(&run.stdout), text(&run.stderr)), code(&run).unwrap_or(-1))
+    (
+        format!("{}{}", text(&run.stdout), text(&run.stderr)),
+        code(&run).unwrap_or(-1),
+    )
 }
 
 /// The stand-in that `issue_text` runs now prints other text.
 fn change_text(bench: &Bench) {
     let l = bench.log.path.to_str().unwrap().to_string();
-    script(&bench.at("text.sh"), &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1, changed.\"\nexit 0\n"));
+    script(
+        &bench.at("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\necho \"The text of issue $1, changed.\"\nexit 0\n"),
+    );
 }
 
 /// The text of issue 54 as `issue_text` prints it, taken in as the job `54` with the command that read it as its source,
 /// which is how a person who pipes the text in names it.
 fn taken_in(bench: &Bench) {
     let command = format!("{} 54", bench.at("text.sh").display());
-    ok(&bench.plan(&["add", "54", "-F", "-", "--source", &command], "The text of issue 54.\n"));
+    ok(&bench.plan(
+        &["add", "54", "-F", "-", "--source", &command],
+        "The text of issue 54.\n",
+    ));
 }
 
 #[test]
@@ -1088,9 +1471,17 @@ fn test_WB_STATUS_52_status_says_a_source_read_by_issue_text_has_changed_and_tak
 
     assert_eq!(status, 0, "{}", shown);
     assert!(shown.contains("source changed"), "{}", shown);
-    assert!(shown.contains(&bench.hash_of("The text of issue 54.\n")[..12]), "{}", shown);
+    assert!(
+        shown.contains(&bench.hash_of("The text of issue 54.\n")[..12]),
+        "{}",
+        shown
+    );
     assert!(shown.contains("wb plan add"), "{}", shown);
-    assert_eq!((bench.refs(), bench.commit_of("54"), bench.git(&["for-each-ref"])), before, "status took something in");
+    assert_eq!(
+        (bench.refs(), bench.commit_of("54"), bench.git(&["for-each-ref"])),
+        before,
+        "status took something in"
+    );
 }
 
 #[test]
@@ -1134,7 +1525,10 @@ fn test_WB_STATUS_52_with_no_issue_text_nothing_is_said_and_nothing_is_run() {
 #[test]
 fn test_WB_STATUS_52_a_source_that_issue_text_did_not_read_is_not_run_or_said_to_have_changed() {
     let bench = bench();
-    ok(&bench.plan(&["add", "54", "-F", "-", "--source", "https://tracker.example/54"], TEXT));
+    ok(&bench.plan(
+        &["add", "54", "-F", "-", "--source", "https://tracker.example/54"],
+        TEXT,
+    ));
     change_text(&bench);
 
     let (shown, status) = status_of(&bench, "54");
@@ -1158,7 +1552,11 @@ fn test_WB_STATUS_52_the_list_runs_no_issue_text() {
 
 /// The runs of `issue_text` so far.
 fn texts_read(bench: &Bench) -> Vec<String> {
-    bench.calls().into_iter().filter(|call| call.starts_with("text ")).collect()
+    bench
+        .calls()
+        .into_iter()
+        .filter(|call| call.starts_with("text "))
+        .collect()
 }
 
 #[test]
@@ -1166,7 +1564,10 @@ fn test_WB_STATUS_52_a_pattern_that_fails_is_said_and_the_status_is_the_same() {
     let bench = bench();
     taken_in(&bench);
     let l = bench.log.path.to_str().unwrap().to_string();
-    script(&bench.at("text.sh"), &format!("echo \"text $1\" >> {l}/calls\nexit 1\n"));
+    script(
+        &bench.at("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\nexit 1\n"),
+    );
 
     let (shown, status) = status_of(&bench, "54");
 

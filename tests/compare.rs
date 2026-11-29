@@ -54,7 +54,11 @@ fn pin(repo: &Path, version: &str) {
     let watch = repo.join(".watchbill");
     let text = manifest::manifest(&watch).unwrap();
     fs::write(watch.join("revision.sha256"), &text).unwrap();
-    fs::write(watch.join("watchbill.yml"), format!("watchbill: {}\nrevision: {}\n", version, manifest::hash_of(&text))).unwrap();
+    fs::write(
+        watch.join("watchbill.yml"),
+        format!("watchbill: {}\nrevision: {}\n", version, manifest::hash_of(&text)),
+    )
+    .unwrap();
 }
 
 fn pinned_hash(repo: &Path) -> String {
@@ -77,7 +81,12 @@ fn lines_of(path: &Path) -> Vec<String> {
 #[test]
 fn test_WB_REV_27_the_same_revision_named_by_version_and_by_hash_prints_nothing_and_ends_with_0() {
     let hash = installed_hash();
-    for (a, b) in [(REVISION, REVISION), (hash.as_str(), hash.as_str()), (REVISION, hash.as_str()), (hash.as_str(), REVISION)] {
+    for (a, b) in [
+        (REVISION, REVISION),
+        (hash.as_str(), hash.as_str()),
+        (REVISION, hash.as_str()),
+        (hash.as_str(), REVISION),
+    ] {
         let run = compare(&[a, b]);
         assert_eq!(code(&run), Some(0), "{} {}: {}", a, b, text(&run.stderr));
         assert_eq!(text(&run.stdout), "", "{} {}", a, b);
@@ -102,7 +111,11 @@ fn changed_repo() -> Folder {
     pinned_with(|watch| {
         let revision = watch.join("revision");
         let rules = read(&revision.join("rules.yml"));
-        fs::write(revision.join("rules.yml"), format!("# changed\n{}", rules.split_once('\n').unwrap().1)).unwrap();
+        fs::write(
+            revision.join("rules.yml"),
+            format!("# changed\n{}", rules.split_once('\n').unwrap().1),
+        )
+        .unwrap();
         let build = read(&revision.join("roles/build.md"));
         fs::write(revision.join("roles/build.md"), format!("{}A new last line.\n", build)).unwrap();
         fs::write(revision.join("roles/extra.md"), "Extra.\n").unwrap();
@@ -140,7 +153,12 @@ fn test_WB_REV_28_a_changed_added_and_removed_file_is_a_line_each_in_the_order_o
     let head: Vec<&str> = out.lines().take_while(|line| !line.is_empty()).collect();
     assert_eq!(
         head,
-        ["removed: revision/models.yml", "changed: revision/roles/build.md", "added: revision/roles/extra.md", "changed: revision/rules.yml"]
+        [
+            "removed: revision/models.yml",
+            "changed: revision/roles/build.md",
+            "added: revision/roles/extra.md",
+            "changed: revision/rules.yml"
+        ]
     );
 }
 
@@ -156,9 +174,13 @@ fn test_WB_REV_28_the_unified_diff_of_a_changed_file_follows_the_lines_with_the_
     assert_eq!(code(&run), Some(1));
     let out = text(&run.stdout);
     assert!(out.starts_with("added: revision/models.yml\nchanged: revision/roles/build.md\nremoved: revision/roles/extra.md\nchanged: revision/rules.yml\n\n"), "{}", out);
-    assert!(out.contains("--- a/revision/roles/build.md\n+++ b/revision/roles/build.md\n"), "{}", out);
+    assert!(
+        out.contains("--- a/revision/roles/build.md\n+++ b/revision/roles/build.md\n"),
+        "{}",
+        out
+    );
     assert!(out.contains("-A new last line.\n"), "{}", out);
-    assert!(out.contains("+# changed\n") == false && out.contains("-# changed\n"), "{}", out);
+    assert!(!out.contains("+# changed\n") && out.contains("-# changed\n"), "{}", out);
 }
 
 #[test]
@@ -176,7 +198,11 @@ fn test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_no
     let repo = pinned_with(|_| {});
     let unknown_hash = "0".repeat(64);
     let released = manifest::released(share().join("revisions.txt")).unwrap();
-    let old = released.iter().find(|(version, _)| version != REVISION).unwrap().clone();
+    let old = released
+        .iter()
+        .find(|(version, _)| version != REVISION)
+        .unwrap()
+        .clone();
     for args in [
         vec![REVISION, "9.9.9"],
         vec!["9.9.9", REVISION],
@@ -211,7 +237,11 @@ fn test_WB_REV_29_a_repository_that_is_not_set_up_ends_with_2() {
 
     // A `watchbill.yml` with no line `revision:`.
     let repo = pinned_with(|_| {});
-    fs::write(repo.path.join(".watchbill/watchbill.yml"), format!("watchbill: {}\n", PINNED)).unwrap();
+    fs::write(
+        repo.path.join(".watchbill/watchbill.yml"),
+        format!("watchbill: {}\n", PINNED),
+    )
+    .unwrap();
     let run = from(&repo.path, REVISION, PINNED);
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
@@ -259,7 +289,11 @@ fn test_WB_REV_30_a_revision_named_by_version_or_by_hash_gives_the_same_output()
     let there = pinned_hash(&repo.path);
     let here = installed_hash();
     let by_version = from(&repo.path, REVISION, PINNED);
-    for (a, b) in [(here.as_str(), PINNED), (REVISION, there.as_str()), (here.as_str(), there.as_str())] {
+    for (a, b) in [
+        (here.as_str(), PINNED),
+        (REVISION, there.as_str()),
+        (here.as_str(), there.as_str()),
+    ] {
         let run = from(&repo.path, a, b);
         assert_eq!(code(&run), Some(1));
         assert_eq!(run.stdout, by_version.stdout, "{} {}", a, b);
@@ -267,7 +301,8 @@ fn test_WB_REV_30_a_revision_named_by_version_or_by_hash_gives_the_same_output()
 }
 
 #[test]
-fn test_WB_REV_31_a_link_a_hidden_file_or_a_file_not_in_the_fixed_form_in_the_pinned_revision_is_refused_by_name_with_1() {
+fn test_WB_REV_31_a_link_a_hidden_file_or_a_file_not_in_the_fixed_form_in_the_pinned_revision_is_refused_by_name_with_1(
+) {
     let repo = pinned_with(|_| {});
     let watch = repo.path.join(".watchbill/revision");
     symlink("rules.yml", watch.join("roles/link.md")).unwrap();
@@ -297,13 +332,22 @@ fn test_WB_REV_32_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_
     let run = from(&repo.path, REVISION, PINNED);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = String::from_utf8_lossy(&run.stdout).to_string();
-    assert!(out.starts_with("changed: revision/roles/build.md\n\n--- a/revision/roles/build.md\n+++ b/revision/roles/build.md\n@@ "), "{}", out);
+    assert!(
+        out.starts_with(
+            "changed: revision/roles/build.md\n\n--- a/revision/roles/build.md\n+++ b/revision/roles/build.md\n@@ "
+        ),
+        "{}",
+        out
+    );
     assert!(out.contains("+\0 after a nul byte\n"), "{}", out);
     assert!(!out.contains("Binary"), "{}", out);
 
     // The system attributes file of git cannot be given from a test: the source turns it off, and asks git for text.
     let source = fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/compare.rs")).unwrap();
-    assert!(source.contains("\"GIT_ATTR_NOSYSTEM\""), "the system attributes of git are read");
+    assert!(
+        source.contains("\"GIT_ATTR_NOSYSTEM\""),
+        "the system attributes of git are read"
+    );
     assert!(source.contains("\"--text\""), "git is not asked for text");
 }
 
@@ -364,7 +408,11 @@ fn test_WB_REV_33_it_writes_nothing_and_asks_nothing_of_the_network() {
     tree(&repo.path, &mut before);
     tree(&share(), &mut before);
     tree(&here.path, &mut before);
-    let run = wb(&here.path, &["compare", "--from", repo.path.to_str().unwrap(), REVISION, PINNED], "");
+    let run = wb(
+        &here.path,
+        &["compare", "--from", repo.path.to_str().unwrap(), REVISION, PINNED],
+        "",
+    );
     assert_eq!(code(&run), Some(1));
     let mut after = Vec::new();
     tree(&repo.path, &mut after);
@@ -400,6 +448,11 @@ fn test_WB_REV_34_a_wrong_use_ends_with_2_and_prints_the_usage() {
         assert_eq!(text(&run.stdout), "", "{:?}", args);
         let said = text(&run.stderr);
         assert!(said.starts_with("wb compare: "), "{:?}: {}", args, said);
-        assert!(said.contains(&format!("\n\n{}", watchbill::USAGE)), "{:?}: {}", args, said);
+        assert!(
+            said.contains(&format!("\n\n{}", watchbill::USAGE)),
+            "{:?}: {}",
+            args,
+            said
+        );
     }
 }

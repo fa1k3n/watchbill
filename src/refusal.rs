@@ -66,7 +66,10 @@ pub const FAULT: &str = "a status of 1 with no refusal said and no answer marked
 pub fn ended(code: i32, err: &mut dyn Write) -> i32 {
     QUIET.with(|quiet| quiet.set(false));
     if cfg!(debug_assertions) && code == 1 && !SAID.with(Cell::get) && !ANSWERED.with(Cell::get) {
-        let _ = writeln!(err, "wb: a fault in wb: it ends with 1 with no line `limit:` or `guard:` and no mark of an answer (#180).");
+        let _ = writeln!(
+            err,
+            "wb: a fault in wb: it ends with 1 with no line `limit:` or `guard:` and no mark of an answer (#180)."
+        );
         std::panic::panic_any(FAULT);
     }
     code
@@ -76,8 +79,13 @@ pub fn ended(code: i32, err: &mut dyn Write) -> i32 {
 /// `--ignore-kept` a view kept with work not taken back (#222), `--ignore-branch` a checkout on a branch that is
 /// neither the stamp's nor the default branch (#296), `--no-commit` the checks of the commit of
 /// `wb accept` and `wb plan accept` (#290), which then commit nothing.
-pub const GUARDS: [(&str, &str); 5] =
-    [("start", "--ignore-local"), ("start", "--ignore-kept"), ("start", "--ignore-branch"), ("accept", "--no-commit"), ("plan", "--no-commit")];
+pub const GUARDS: [(&str, &str); 5] = [
+    ("start", "--ignore-local"),
+    ("start", "--ignore-kept"),
+    ("start", "--ignore-branch"),
+    ("accept", "--no-commit"),
+    ("plan", "--no-commit"),
+];
 
 /// The message of a limit: `limit: ` and why.
 pub fn limit_text(why: impl Display) -> String {
@@ -93,7 +101,11 @@ pub fn guard_text(flag: &str, why: impl Display) -> String {
 
 /// Writes a message that `limit_text` or `guard_text` made, after `name`, and gives 1.
 pub fn say(err: &mut dyn Write, name: &str, message: &str) -> i32 {
-    debug_assert!(message.starts_with("limit: ") || message.starts_with("guard: "), "{}", message);
+    debug_assert!(
+        message.starts_with("limit: ") || message.starts_with("guard: "),
+        "{}",
+        message
+    );
     let _ = writeln!(err, "{}: {}", name, message);
     SAID.with(|said| said.set(true));
     1
@@ -102,7 +114,10 @@ pub fn say(err: &mut dyn Write, name: &str, message: &str) -> i32 {
 /// A message without its label: the lines of a start keep why it was refused, and `check:` says at which check
 /// (#124), as before #180.
 pub fn unlabelled(message: &str) -> &str {
-    message.strip_prefix("limit: ").or_else(|| message.strip_prefix("guard: ")).unwrap_or(message)
+    message
+        .strip_prefix("limit: ")
+        .or_else(|| message.strip_prefix("guard: "))
+        .unwrap_or(message)
 }
 
 /// Writes a limit after `name`, and gives 1.

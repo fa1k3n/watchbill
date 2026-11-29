@@ -128,7 +128,13 @@ fn send(signal: c_int) {
     let fd = SESSION_FD.load(Ordering::SeqCst);
     if fd >= 0 {
         unsafe {
-            syscall(PIDFD_SEND_SIGNAL, fd as c_long, signal as c_long, 0 as c_long, 0 as c_long);
+            syscall(
+                PIDFD_SEND_SIGNAL,
+                fd as c_long,
+                signal as c_long,
+                0 as c_long,
+                0 as c_long,
+            );
         }
         return;
     }
@@ -263,7 +269,12 @@ impl Held {
 
     /// Sends what came before the session was registered.
     fn pending(&self) {
-        for (came, number) in [(&TERMINATED, SIGTERM), (&HUNG_UP, SIGHUP), (&INTERRUPTED, SIGINT), (&QUIT, SIGQUIT)] {
+        for (came, number) in [
+            (&TERMINATED, SIGTERM),
+            (&HUNG_UP, SIGHUP),
+            (&INTERRUPTED, SIGINT),
+            (&QUIT, SIGQUIT),
+        ] {
             if wanted(number) && came.swap(false, Ordering::SeqCst) {
                 deliver(number);
             }
@@ -334,5 +345,13 @@ pub fn pidfd(pid: i32) -> Option<std::os::fd::OwnedFd> {
 /// Whether the process of the pidfd `fd` is alive: signal 0, which sends nothing, is let through to it.
 pub fn alive(fd: &std::os::fd::OwnedFd) -> bool {
     use std::os::fd::AsRawFd;
-    unsafe { syscall(PIDFD_SEND_SIGNAL, fd.as_raw_fd() as c_long, 0 as c_long, 0 as c_long, 0 as c_long) == 0 }
+    unsafe {
+        syscall(
+            PIDFD_SEND_SIGNAL,
+            fd.as_raw_fd() as c_long,
+            0 as c_long,
+            0 as c_long,
+            0 as c_long,
+        ) == 0
+    }
 }

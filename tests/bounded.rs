@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 use watchbill::bounded::{read_plain, Fault};
 
 fn folder_of(pid: u32, name: &str) -> PathBuf {
-    let base = std::env::var_os("TMPDIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     base.join(format!("wb-bounded-{}-{}", pid, name))
 }
 
@@ -83,7 +85,11 @@ fn test_WB_BUILD_101_a_link_to_dev_zero_and_a_fifo_are_not_plain() {
         .arg("--as=1073741824")
         .arg("--")
         .arg(std::env::current_exe().unwrap())
-        .args(["--exact", "test_WB_BUILD_101_child_a_link_to_dev_zero_and_a_fifo_are_not_plain", "--test-threads=1"])
+        .args([
+            "--exact",
+            "test_WB_BUILD_101_child_a_link_to_dev_zero_and_a_fifo_are_not_plain",
+            "--test-threads=1",
+        ])
         .env("WB_BOUNDED_CHILD", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

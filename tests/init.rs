@@ -18,7 +18,10 @@ use sha2::{Digest, Sha256};
 /// The hash of the revision: the SHA-256 of the manifest the package holds.
 fn package_hash() -> String {
     let manifest = fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/share/watchbill/revision.sha256")).unwrap();
-    Sha256::digest(&manifest).iter().map(|byte| format!("{:02x}", byte)).collect()
+    Sha256::digest(&manifest)
+        .iter()
+        .map(|byte| format!("{:02x}", byte))
+        .collect()
 }
 
 fn expected(rows: &[&str]) -> String {
@@ -112,7 +115,11 @@ fn test_WB_INIT_9_an_answer_replaces_what_was_found_and_an_empty_line_keeps_it()
     put(&folder.path, "Jenkinsfile", "");
 
     // project, git server, repository, tracker, requirements, ci, then the question whether it is OK.
-    let run = wb(&folder.path, &["init"], &lines(&["brakes", "gerrit", "", "jira", "polarion", "jenkins", "", "yes"]));
+    let run = wb(
+        &folder.path,
+        &["init"],
+        &lines(&["brakes", "gerrit", "", "jira", "polarion", "jenkins", "", "yes"]),
+    );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
@@ -160,7 +167,11 @@ fn test_WB_INIT_11_input_that_ends_early_keeps_what_was_found_for_the_rest() {
 fn test_WB_INIT_12_a_project_name_that_cannot_be_used_is_asked_for_again() {
     let folder = repository(None);
 
-    let run = wb(&folder.path, &["init"], &lines(&["Brake Controller", "brakes", "", "", "", "", "", "yes"]));
+    let run = wb(
+        &folder.path,
+        &["init"],
+        &lines(&["Brake Controller", "brakes", "", "", "", "", "", "yes"]),
+    );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(text(&run.stdout).contains("Not taken: a project name is"));
@@ -172,7 +183,11 @@ fn test_WB_INIT_22_an_answer_yaml_would_read_as_something_else_is_written_in_quo
     let folder = repository(None);
 
     // project, git server (none, so no repository), tracker, requirements, ci, OK.
-    let run = wb(&folder.path, &["init"], &lines(&["", "", "true", "docs/it's here/*.md #1", "", "", ""]));
+    let run = wb(
+        &folder.path,
+        &["init"],
+        &lines(&["", "", "true", "docs/it's here/*.md #1", "", "", ""]),
+    );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let file = read(&config(&folder.path));
@@ -200,7 +215,11 @@ fn test_WB_INIT_19_a_file_that_is_already_there_is_left_as_it_is() {
     let run = wb(&folder.path, &["init", "--yes"], "");
 
     assert_eq!(code(&run), Some(1));
-    assert!(text(&run.stderr).contains("wb init: limit: ") && text(&run.stderr).contains("is already there"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("wb init: limit: ") && text(&run.stderr).contains("is already there"),
+        "{}",
+        text(&run.stderr)
+    );
     assert_eq!(read(&config(&folder.path)), "project: kept\n");
 }
 
@@ -230,7 +249,9 @@ fn test_WB_INIT_20_outside_a_git_repository_nothing_is_written() {
 
 #[test]
 fn test_WB_INIT_21_a_token_in_the_address_of_origin_never_reaches_the_file_or_the_screen() {
-    let folder = repository(Some("https://someone:s3cr3t-token@github.com/example/brake-controller.git"));
+    let folder = repository(Some(
+        "https://someone:s3cr3t-token@github.com/example/brake-controller.git",
+    ));
 
     let run = wb(&folder.path, &["init", "--yes"], "");
 
@@ -266,7 +287,19 @@ fn test_WB_INIT_13_an_answer_over_200_characters_or_with_a_control_character_is_
     let run = wb(
         &folder.path,
         &["init"],
-        &lines(&[&long, "bra\x07kes", "brakes", "", &tracker, "tra\x07cker", "", "", "", "", "yes"]),
+        &lines(&[
+            &long,
+            "bra\x07kes",
+            "brakes",
+            "",
+            &tracker,
+            "tra\x07cker",
+            "",
+            "",
+            "",
+            "",
+            "yes",
+        ]),
     );
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -285,7 +318,12 @@ fn test_WB_INIT_15_the_file_is_shown_before_it_is_asked_whether_it_is_ok() {
     let run = wb(&folder.path, &["init"], &lines(&["", "", "", "", "", "", "no"]));
 
     let out = text(&run.stdout);
-    let shown = out.find(&format!("About to write {}", real(&folder.path) + "/.watchbill/watchbill.yml")).unwrap();
+    let shown = out
+        .find(&format!(
+            "About to write {}",
+            real(&folder.path) + "/.watchbill/watchbill.yml"
+        ))
+        .unwrap();
     let project = shown + out[shown..].find("project: brake-controller\n").unwrap();
     assert!(project < out.find("Is this OK?").unwrap());
     assert!(!config(&folder.path).exists());
@@ -388,7 +426,12 @@ fn wait_for_output(child: &mut std::process::Child, marker: &str) -> String {
     let mut chunk = [0u8; 4096];
     while !String::from_utf8_lossy(&seen).contains(marker) {
         let n = stdout.read(&mut chunk).expect("standard output could not be read");
-        assert!(n > 0, "wb ended before it printed {:?}: {:?}", marker, String::from_utf8_lossy(&seen));
+        assert!(
+            n > 0,
+            "wb ended before it printed {:?}: {:?}",
+            marker,
+            String::from_utf8_lossy(&seen)
+        );
         seen.extend_from_slice(&chunk[..n]);
     }
     // What is printed after the interrupt is read by the caller.
@@ -404,7 +447,11 @@ extern "C" {
 const SIGINT: i32 = 2;
 
 fn interrupt(child: &std::process::Child) {
-    assert_eq!(unsafe { kill(child.id() as i32, SIGINT) }, 0, "the signal could not be sent");
+    assert_eq!(
+        unsafe { kill(child.id() as i32, SIGINT) },
+        0,
+        "the signal could not be sent"
+    );
 }
 
 /// Ends the run of an interrupted child and gives its status, what it printed after the marker, and standard error.
@@ -484,7 +531,11 @@ fn test_WB_INIT_32_an_interrupt_ends_with_1() {
 #[test]
 fn test_WB_INIT_33_an_interrupt_says_nothing_written_and_shows_no_traceback() {
     let (_, out, err, _) = interrupted_while_it_asks();
-    assert!(out.ends_with("\nNothing written.\n"), "while it asks a question: {:?}", out);
+    assert!(
+        out.ends_with("\nNothing written.\n"),
+        "while it asks a question: {:?}",
+        out
+    );
     assert_eq!(err, "", "while it asks a question");
 
     let (_, out, err, _) = interrupted_while_it_asks_git();
@@ -499,7 +550,12 @@ fn test_WB_INIT_34_yes_shows_the_file_before_it_writes_it() {
     let run = wb(&folder.path, &["init", "--yes"], "");
 
     let out = text(&run.stdout);
-    let shown = out.find(&format!("About to write {}/.watchbill/watchbill.yml", real(&folder.path))).unwrap();
+    let shown = out
+        .find(&format!(
+            "About to write {}/.watchbill/watchbill.yml",
+            real(&folder.path)
+        ))
+        .unwrap();
     let project = shown + out[shown..].find("project: brake-controller\n").unwrap();
     assert!(project < out.find("Wrote ").unwrap());
 }
@@ -528,7 +584,10 @@ fn test_WB_INIT_38_an_answer_that_is_not_utf_8_is_refused_in_words() {
     let run = wb_bytes(&folder.path, &["init"], b"bra\xffkes\n");
 
     assert_eq!(code(&run), Some(1));
-    assert_eq!(text(&run.stderr), "wb init: limit: what was typed is not UTF-8 text. Nothing written.\n");
+    assert_eq!(
+        text(&run.stderr),
+        "wb init: limit: what was typed is not UTF-8 text. Nothing written.\n"
+    );
     assert!(!text(&run.stdout).contains("About to write"));
     assert!(!folder.path.join(".watchbill").exists());
 
@@ -548,7 +607,10 @@ fn test_WB_INIT_38_a_path_that_is_not_utf_8_is_refused_in_words() {
     let run = wb(&folder.path, &["init", "--yes"], "");
 
     assert_eq!(code(&run), Some(1));
-    assert_eq!(text(&run.stderr), "wb init: limit: the path of the repository is not UTF-8 text. Nothing written.\n");
+    assert_eq!(
+        text(&run.stderr),
+        "wb init: limit: the path of the repository is not UTF-8 text. Nothing written.\n"
+    );
     assert!(!folder.path.join(".watchbill").exists());
 }
 
@@ -576,9 +638,17 @@ fn test_WB_INIT_32_an_interrupt_that_came_in_ignored_stays_ignored() {
     let before = wait_for_output(&mut child, "project: (brake-controller) ");
     interrupt(&child);
     std::thread::sleep(Duration::from_millis(500));
-    assert!(child.try_wait().unwrap().is_none(), "wb ended on an interrupt that is ignored");
+    assert!(
+        child.try_wait().unwrap().is_none(),
+        "wb ended on an interrupt that is ignored"
+    );
     use std::io::Write;
-    child.stdin.take().unwrap().write_all(lines(&["", "", "", "", "", "", "yes"]).as_bytes()).unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(lines(&["", "", "", "", "", "", "yes"]).as_bytes())
+        .unwrap();
     let (status, out, err) = finish(child, before);
     assert_eq!(status, Some(0), "{}", err);
     assert!(!out.contains("Nothing written."));
@@ -600,7 +670,11 @@ fn test_WB_INIT_38_an_error_of_reading_is_not_called_not_utf_8() {
 
     assert_eq!(code(&run), Some(1));
     let err = text(&run.stderr);
-    assert!(err.starts_with("wb init: limit: cannot read standard input: "), "{}", err);
+    assert!(
+        err.starts_with("wb init: limit: cannot read standard input: "),
+        "{}",
+        err
+    );
     assert!(err.ends_with(". Nothing written.\n"), "{}", err);
     assert!(!err.contains("UTF-8"), "{}", err);
     assert!(!folder.path.join(".watchbill").exists());
@@ -626,7 +700,10 @@ fn test_WB_INIT_43_a_github_origin_gets_the_patterns_of_the_two_addresses_and_th
         "{}",
         file
     );
-    assert!(text(&run.stdout).contains("issue_address: 'gh issue view {issue}"), "the file is shown first");
+    assert!(
+        text(&run.stdout).contains("issue_address: 'gh issue view {issue}"),
+        "the file is shown first"
+    );
     // The file is read through the loader, and wb check holds with the new lines.
     // `wb check` holds only with `.watchbill/signers` in the working tree, which `wb init` does not write (#323).
     put_signers(&folder.path);
@@ -647,7 +724,12 @@ fn test_WB_INIT_44_another_server_none_or_a_repository_that_is_not_plain_gets_no
 
         assert_eq!(code(&run), Some(0), "{:?}: {}", origin, text(&run.stderr));
         let file = read(&config(&folder.path));
-        assert!(!file.contains("issue_address") && !file.contains("change_address"), "{:?}: {}", origin, file);
+        assert!(
+            !file.contains("issue_address") && !file.contains("change_address"),
+            "{:?}: {}",
+            origin,
+            file
+        );
     }
 }
 
@@ -659,7 +741,11 @@ fn test_WB_INIT_45_the_branch_pattern_is_proposed_for_every_server() {
         let run = wb(&folder.path, &["init", "--yes"], "");
 
         assert_eq!(code(&run), Some(0), "{:?}: {}", origin, text(&run.stderr));
-        assert!(read(&config(&folder.path)).ends_with("ci: none\nclassed: []\nbranch: 'issue-{issue}'\n"), "{:?}", origin);
+        assert!(
+            read(&config(&folder.path)).ends_with("ci: none\nclassed: []\nbranch: 'issue-{issue}'\n"),
+            "{:?}",
+            origin
+        );
     }
 }
 
@@ -798,23 +884,41 @@ fn test_WB_INIT_49_a_gitlab_origin_in_a_group_is_encoded_and_one_that_is_not_pla
     let folder = repository(Some("git@gitlab.example.com:team/brakes/controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
     let line = pattern(&folder.path, "issue_comments").unwrap();
-    assert!(line.contains("projects/team%2Fbrakes%2Fcontroller/issues/{issue}/notes"), "{}", line);
+    assert!(
+        line.contains("projects/team%2Fbrakes%2Fcontroller/issues/{issue}/notes"),
+        "{}",
+        line
+    );
 
     let folder = repository(Some("https://gitlab.example.com/brakes/it's.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
-    for key in ["issue_address", "change_address", "issue_comment", "issue_comments", "change_comment", "change_comments", "change_of_branch"] {
+    for key in [
+        "issue_address",
+        "change_address",
+        "issue_comment",
+        "issue_comments",
+        "change_comment",
+        "change_comments",
+        "change_of_branch",
+    ] {
         assert_eq!(pattern(&folder.path, key), None, "{}", key);
     }
 }
 
 #[test]
 fn test_WB_INIT_55_a_gitlab_origin_keeps_its_host_and_drops_the_user_and_the_token() {
-    let folder = repository(Some("https://oauth2:secret-token@gitlab.team.example/brakes/controller.git"));
+    let folder = repository(Some(
+        "https://oauth2:secret-token@gitlab.team.example/brakes/controller.git",
+    ));
     let run = wb(&folder.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let file = read(&config(&folder.path));
     assert!(file.contains("--hostname gitlab.team.example "), "{}", file);
-    assert!(file.contains("--repo https://gitlab.team.example/brakes/controller "), "{}", file);
+    assert!(
+        file.contains("--repo https://gitlab.team.example/brakes/controller "),
+        "{}",
+        file
+    );
     assert!(!file.contains("secret-token") && !file.contains("oauth2"), "{}", file);
 }
 
@@ -849,7 +953,10 @@ fn no_pattern(keys: &[&str]) {
 #[test]
 fn test_WB_INIT_59_wb_init_writes_no_open_issues_for_any_origin() {
     no_pattern(&["open_issues"]);
-    for origin in ["https://github.com/example/brake-controller.git", "https://gitlab.team.example/brakes/controller.git"] {
+    for origin in [
+        "https://github.com/example/brake-controller.git",
+        "https://gitlab.team.example/brakes/controller.git",
+    ] {
         let folder = repository(Some(origin));
         assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
         assert!(!read(&config(&folder.path)).contains("open_issues"));
@@ -860,7 +967,10 @@ fn test_WB_INIT_59_wb_init_writes_no_open_issues_for_any_origin() {
 fn test_WB_INIT_59_a_line_open_issues_that_is_already_there_is_passed_over_by_check() {
     let folder = repository(Some("https://github.com/example/brake-controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
-    let mut file = std::fs::OpenOptions::new().append(true).open(config(&folder.path)).unwrap();
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(config(&folder.path))
+        .unwrap();
     std::io::Write::write_all(&mut file, b"open_issues: 'gh issue list'\n").unwrap();
     // `wb check` holds only with `.watchbill/signers` in the working tree, which `wb init` does not write (#323).
     put_signers(&folder.path);
@@ -887,7 +997,11 @@ fn test_WB_INIT_54_yes_writes_classed_as_an_empty_list_after_the_ci() {
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
         assert_eq!(classed(&folder.path), Some(vec![]), "{:?}", origin);
         let file = read(&config(&folder.path));
-        assert!(file.contains("\nci: none\nclassed: []\n") || file.contains("\nci: github-actions\nclassed: []\n"), "{}", file);
+        assert!(
+            file.contains("\nci: none\nclassed: []\n") || file.contains("\nci: github-actions\nclassed: []\n"),
+            "{}",
+            file
+        );
     }
 }
 
@@ -907,9 +1021,20 @@ fn test_WB_INIT_54_the_question_proposes_an_empty_list_and_enter_keeps_it() {
 #[test]
 fn test_WB_INIT_54_an_answer_of_paths_is_written_as_the_list() {
     let folder = repository(None);
-    let run = wb(&folder.path, &["init"], &lines(&["", "", "", "", "", "src/brake, firmware/safety.c, 'odd name'/x", "yes"]));
+    let run = wb(
+        &folder.path,
+        &["init"],
+        &lines(&["", "", "", "", "", "src/brake, firmware/safety.c, 'odd name'/x", "yes"]),
+    );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(classed(&folder.path), Some(vec!["src/brake".to_string(), "firmware/safety.c".to_string(), "'odd name'/x".to_string()]));
+    assert_eq!(
+        classed(&folder.path),
+        Some(vec![
+            "src/brake".to_string(),
+            "firmware/safety.c".to_string(),
+            "'odd name'/x".to_string()
+        ])
+    );
     // Written in brackets too, and `none`, are taken as such.
     for (answer, list) in [("[src, docs]", vec!["src", "docs"]), ("none", vec![]), ("[]", vec![])] {
         let folder = repository(None);
@@ -924,7 +1049,11 @@ fn test_WB_INIT_54_an_answer_of_paths_is_written_as_the_list() {
 fn test_WB_INIT_54_a_path_that_wb_role_would_refuse_is_not_taken_and_asked_again() {
     for answer in ["/etc", "a/../b", "src,,docs", "src/\x07", ".", "src, "] {
         let folder = repository(None);
-        let run = wb(&folder.path, &["init"], &lines(&["", "", "", "", "", answer, "", "yes"]));
+        let run = wb(
+            &folder.path,
+            &["init"],
+            &lines(&["", "", "", "", "", answer, "", "yes"]),
+        );
         assert_eq!(code(&run), Some(0), "{:?}: {}", answer, text(&run.stderr));
         let out = text(&run.stdout);
         assert_eq!(out.matches(CLASSED_QUESTION).count(), 2, "{:?}: {}", answer, out);
@@ -953,7 +1082,10 @@ fn test_WB_INIT_51_build_files_holds_the_ci_file_that_was_found_and_is_not_writt
         (vec![".zuul.yaml"], some(&[".zuul.yaml"])),
         (vec!["zuul.d/jobs.yaml"], some(&["zuul.d"])),
         // Each CI file that was found, in the order of the drivers.
-        (vec!["Jenkinsfile", ".gitlab-ci.yml"], some(&[".gitlab-ci.yml", "Jenkinsfile"])),
+        (
+            vec!["Jenkinsfile", ".gitlab-ci.yml"],
+            some(&[".gitlab-ci.yml", "Jenkinsfile"]),
+        ),
         // No CI file: no line at all.
         (vec![], None),
         (vec![".github/dependabot.yml"], None),
@@ -978,9 +1110,17 @@ fn test_WB_INIT_51_build_files_is_shown_before_it_is_written_after_classed() {
     put(&folder.path, ".gitlab-ci.yml", "");
     let run = wb(&folder.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("build_files: ['.gitlab-ci.yml']"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("build_files: ['.gitlab-ci.yml']"),
+        "{}",
+        text(&run.stdout)
+    );
     let file = read(&config(&folder.path));
-    assert!(file.contains("\nclassed: []\nbuild_files: ['.gitlab-ci.yml']\n"), "{}", file);
+    assert!(
+        file.contains("\nclassed: []\nbuild_files: ['.gitlab-ci.yml']\n"),
+        "{}",
+        file
+    );
 }
 
 // ---- the pattern that reads the CI of a change (#127) ----
@@ -1022,7 +1162,12 @@ fn test_WB_INIT_52_another_server_gets_no_change_checks() {
 
 /// What `jq` prints for the JSON with the program of a pattern, as bytes, or `None` when `jq` is not here.
 fn jq_bytes(program: &str, json: &str) -> Option<Vec<u8>> {
-    if !std::process::Command::new("jq").arg("--version").output().map(|run| run.status.success()).unwrap_or(false) {
+    if !std::process::Command::new("jq")
+        .arg("--version")
+        .output()
+        .map(|run| run.status.success())
+        .unwrap_or(false)
+    {
         eprintln!("jq is not installed: not checked");
         return None;
     }
@@ -1044,7 +1189,9 @@ fn test_WB_ANSWER_12_a_github_origin_gets_issue_comment_bodies() {
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         pattern(&folder.path, "issue_comment_bodies").as_deref(),
-        Some("gh api repos/example/brake-controller/issues/{issue}/comments --paginate --jq '.[] | .body + \"\\u0000\"'")
+        Some(
+            "gh api repos/example/brake-controller/issues/{issue}/comments --paginate --jq '.[] | .body + \"\\u0000\"'"
+        )
     );
     // `wb check` holds only with `.watchbill/signers` in the working tree, which `wb init` does not write (#323).
     put_signers(&folder.path);
@@ -1113,7 +1260,10 @@ fn test_WB_ANSWER_14_a_github_and_a_gitlab_origin_get_change_comment_bodies() {
 fn test_WB_INIT_58_a_github_and_a_gitlab_origin_get_draft_change() {
     let folder = repository(Some("https://github.com/example/brake-controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
-    assert_eq!(pattern(&folder.path, "draft_change").as_deref(), Some("gh pr create --repo example/brake-controller --head {branch} --draft --fill --body-file -"));
+    assert_eq!(
+        pattern(&folder.path, "draft_change").as_deref(),
+        Some("gh pr create --repo example/brake-controller --head {branch} --draft --fill --body-file -")
+    );
     let folder = repository(Some("https://gitlab.team.example/brakes/controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
     assert_eq!(
@@ -1131,21 +1281,31 @@ fn test_WB_PUSH_19_the_draft_change_of_wb_init_reads_the_description_from_standa
     let folder = repository(Some("https://github.com/example/brake-controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
     let line = pattern(&folder.path, "draft_change").unwrap();
-    assert!(line.ends_with(" --body-file -") && !line.contains("--fill-verbose"), "{}", line);
+    assert!(
+        line.ends_with(" --body-file -") && !line.contains("--fill-verbose"),
+        "{}",
+        line
+    );
     let folder = repository(Some("https://gitlab.team.example/brakes/controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
     let line = pattern(&folder.path, "draft_change").unwrap();
-    assert!(line.ends_with(" --description \"$(cat)\"") && !line.contains("--fill-commit-body"), "{}", line);
+    assert!(
+        line.ends_with(" --description \"$(cat)\"") && !line.contains("--fill-commit-body"),
+        "{}",
+        line
+    );
     // `--fill` alone would have `glab` push the branch itself: `wb`'s own push is the only push.
     assert!(line.contains(" --push=false "), "{}", line);
 }
-
 
 #[test]
 fn test_WB_INIT_60_a_github_and_a_gitlab_origin_get_issue_text_and_another_server_none() {
     let folder = repository(Some("https://github.com/example/brake-controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
-    assert_eq!(pattern(&folder.path, "issue_text").as_deref(), Some("gh issue view {issue} --repo example/brake-controller --json body --jq .body"));
+    assert_eq!(
+        pattern(&folder.path, "issue_text").as_deref(),
+        Some("gh issue view {issue} --repo example/brake-controller --json body --jq .body")
+    );
     // `wb check` holds only with `.watchbill/signers` in the working tree, which `wb init` does not write (#323).
     put_signers(&folder.path);
     assert_eq!(code(&wb(&folder.path, &["check"], "")), Some(0));
@@ -1153,7 +1313,9 @@ fn test_WB_INIT_60_a_github_and_a_gitlab_origin_get_issue_text_and_another_serve
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
     assert_eq!(
         pattern(&folder.path, "issue_text").as_deref(),
-        Some("glab issue view {issue} --repo https://gitlab.example.com/brakes/controller -F json | jq -r .description")
+        Some(
+            "glab issue view {issue} --repo https://gitlab.example.com/brakes/controller -F json | jq -r .description"
+        )
     );
     no_pattern(&["issue_text"]);
 }
@@ -1162,7 +1324,10 @@ fn test_WB_INIT_60_a_github_and_a_gitlab_origin_get_issue_text_and_another_serve
 fn test_WB_PUSH_24_a_github_and_a_gitlab_origin_get_change_text_and_another_server_none() {
     let folder = repository(Some("https://github.com/example/brake-controller.git"));
     assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
-    assert_eq!(pattern(&folder.path, "change_text").as_deref(), Some("gh pr view {change} --repo example/brake-controller --json body --jq .body"));
+    assert_eq!(
+        pattern(&folder.path, "change_text").as_deref(),
+        Some("gh pr view {change} --repo example/brake-controller --json body --jq .body")
+    );
     // `wb check` holds only with `.watchbill/signers` in the working tree, which `wb init` does not write (#323).
     put_signers(&folder.path);
     assert_eq!(code(&wb(&folder.path, &["check"], "")), Some(0));
@@ -1190,7 +1355,11 @@ fn test_WB_TASK_61_init_writes_no_list_and_its_last_lines_name_it_and_how_to_wri
     let last = lines[lines.len().saturating_sub(4)..].join("\n");
     assert!(last.contains(".watchbill/signers"), "{}", out);
     assert!(last.contains("before the first acceptance"), "{}", out);
-    assert!(last.contains("<identity> roles=\"accept,start\" <key type> <key>"), "{}", out);
+    assert!(
+        last.contains("<identity> roles=\"accept,start\" <key type> <key>"),
+        "{}",
+        out
+    );
     // Said with -q too: it is what the person must do, not a line that only informs.
     let folder = repository(None);
     let quiet = text(&wb(&folder.path, &["init", "--yes", "-q"], "").stdout);

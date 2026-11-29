@@ -64,7 +64,11 @@ fn asked_or_answered(issue: &str, first: &str) -> bool {
 /// `<on>.<role>` for every role but the planner.
 fn asked_or_answered_by(on: &str, prefix: &str, first: &str) -> bool {
     let words: Vec<&str> = first.split_whitespace().collect();
-    let named = |name: &str| name.strip_prefix(prefix).and_then(|rest| rest.strip_prefix(".q")).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    let named = |name: &str| {
+        name.strip_prefix(prefix)
+            .and_then(|rest| rest.strip_prefix(".q"))
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    };
     match words.as_slice() {
         ["[questions]" | "[answers]", named_on, ..] => *named_on == prefix,
         ["[answer]", named_on, "suggested", ..] if *named_on == on => true,
@@ -82,7 +86,8 @@ fn write_new(path: &Path, bytes: &[u8], place: &str) -> Result<(), String> {
         .mode(0o600)
         .open(path)
         .map_err(|error| format!("{} could not be written in {}: {}", path.display(), place, error))?;
-    file.write_all(bytes).map_err(|error| format!("{} could not be written in {}: {}", path.display(), place, error))
+    file.write_all(bytes)
+        .map_err(|error| format!("{} could not be written in {}: {}", path.display(), place, error))
 }
 
 /// Reads the issue's text of `issue` by `issue_text` and its comments by `issue_comment_bodies`, as the person, in the root
@@ -95,26 +100,44 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         _ => {
             return Err(format!(
-                "HEAD holds {}, and that is where wb brings the issue into the planner's view. Take it out of the branch",
-                FOLDER
-            ))
+            "HEAD holds {}, and that is where wb brings the issue into the planner's view. Take it out of the branch",
+            FOLDER
+        ))
         }
     }
     // A plan of the name brings every source of it, and `issue_text` is not run (#290, decision 1).
     let planned = crate::plan::planner_text(root, issue)?;
-    let address = if planned.is_none() { Some(pattern(root, "issue_text")?) } else { None };
+    let address = if planned.is_none() {
+        Some(pattern(root, "issue_text")?)
+    } else {
+        None
+    };
     // Where the job's ref holds a stamp, a questions commit or a commit of `wb plan`, its questions and answers are read
     // from the ref, and the tracker is not read for them (#238, #333): a project with no tracker, and so no
     // `issue_comment_bodies`, runs the planner's first round of a plan, which brings in no question. Any other job is
     // read from the tracker, where a missing pattern is refused.
     let ledger = crate::stamps::read(root, issue)?;
-    let comments = if ledger.on_ref() { None } else { Some(pattern(root, "issue_comment_bodies")?) };
+    let comments = if ledger.on_ref() {
+        None
+    } else {
+        Some(pattern(root, "issue_comment_bodies")?)
+    };
     let text = match planned {
         Some(text) => text,
-        None => starter::run_capped(root, "issue_text", &address.unwrap_or_default().replace("{issue}", issue), bounded::TEXT_CAP)?,
+        None => starter::run_capped(
+            root,
+            "issue_text",
+            &address.unwrap_or_default().replace("{issue}", issue),
+            bounded::TEXT_CAP,
+        )?,
     };
     let bodies = match &comments {
-        Some(comments) => answer::split_bodies(&starter::run_capped(root, "issue_comment_bodies", &comments.replace("{issue}", issue), bounded::TEXT_CAP)?),
+        Some(comments) => answer::split_bodies(&starter::run_capped(
+            root,
+            "issue_comment_bodies",
+            &comments.replace("{issue}", issue),
+            bounded::TEXT_CAP,
+        )?),
         None => ledger.thread(),
     };
     // A job with no stamp on its ref yet is read from the tracker for the last time: what it holds is said. A plan has a
@@ -129,18 +152,33 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
     };
     let kept: Vec<&str> = bodies
         .iter()
-        .filter(|body| asked_or_answered(issue, body.split('\n').next().unwrap_or_default().trim_end_matches('\r')))
+        .filter(|body| {
+            asked_or_answered(
+                issue,
+                body.split('\n').next().unwrap_or_default().trim_end_matches('\r'),
+            )
+        })
         .map(|body| body.trim_end())
         .collect();
     let mut questions = kept.join("\n\n");
     if !questions.is_empty() {
         questions.push('\n');
     }
-    fs::DirBuilder::new().mode(0o700).create(&folder).map_err(|error| format!("{} could not be made in the view: {}", FOLDER, error))?;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&folder)
+        .map_err(|error| format!("{} could not be made in the view: {}", FOLDER, error))?;
     // The issue's text as `issue_text` printed it, byte for byte.
     write_new(&folder.join(format!("{}.md", issue)), &text, "the view")?;
-    write_new(&folder.join(format!("{}.questions", issue)), questions.as_bytes(), "the view")?;
-    let hash = Sha256::digest(&text).iter().map(|byte| format!("{:02x}", byte)).collect();
+    write_new(
+        &folder.join(format!("{}.questions", issue)),
+        questions.as_bytes(),
+        "the view",
+    )?;
+    let hash = Sha256::digest(&text)
+        .iter()
+        .map(|byte| format!("{:02x}", byte))
+        .collect();
     Ok(Brought { hash, notice })
 }
 
@@ -149,7 +187,13 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
 /// nothing but this notice.
 fn notice_alone(root: &str, issue: &str) -> Option<String> {
     let line = prompt::pattern_of(root, "issue_comment_bodies").ok().flatten()?;
-    let printed = starter::run_capped(root, "issue_comment_bodies", &line.replace("{issue}", issue), bounded::TEXT_CAP).ok()?;
+    let printed = starter::run_capped(
+        root,
+        "issue_comment_bodies",
+        &line.replace("{issue}", issue),
+        bounded::TEXT_CAP,
+    )
+    .ok()?;
     tracker_notice(issue, &answer::split_bodies(&printed))
 }
 
@@ -158,15 +202,33 @@ fn notice_alone(root: &str, issue: &str) -> Option<String> {
 /// the issue), counted as `wb status` counts them. None where nothing is open or waits. It is a notice and no refusal: a
 /// refusal would leave no way on.
 fn tracker_notice(issue: &str, bodies: &[String]) -> Option<String> {
-    let firsts: Vec<String> = bodies.iter().map(|body| body.split('\n').next().unwrap_or_default().trim_end_matches('\r').to_string()).collect();
+    let firsts: Vec<String> = bodies
+        .iter()
+        .map(|body| {
+            body.split('\n')
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('\r')
+                .to_string()
+        })
+        .collect();
     let counted = starter::counted(&firsts.join("\n"));
     let open = answer::open_names(issue, &counted);
     let waiting = answer::waiting(issue, &counted);
     if open.is_empty() && waiting.is_empty() {
         return None;
     }
-    let mut held: Vec<String> = open.iter().map(|name| format!("{} (open at the tracker)", crate::issue::shown(name))).collect();
-    held.extend(waiting.iter().map(|(role, name)| format!("{} (answered at the tracker, waits for {})", crate::issue::shown(name), crate::issue::shown(role))));
+    let mut held: Vec<String> = open
+        .iter()
+        .map(|name| format!("{} (open at the tracker)", crate::issue::shown(name)))
+        .collect();
+    held.extend(waiting.iter().map(|(role, name)| {
+        format!(
+            "{} (answered at the tracker, waits for {})",
+            crate::issue::shown(name),
+            crate::issue::shown(role)
+        )
+    }));
     Some(format!(
         "the tracker holds questions and answers of issue {issue} that are not read from this start on: {held}. This start writes the first stamp of the job on {full}, and from it on the tracker is not read for {issue}. The questions are asked again by the next round of their role, and are answered with wb answer {issue}.",
         issue = crate::issue::shown(issue),
@@ -190,11 +252,23 @@ fn question_of(issue: &str, text: &str) -> Result<Question, String> {
 /// A question whose first line is `<lead>q<n>: <what is unclear>`, then the rest; `whose` says where it was read.
 fn question_led(lead: &str, whose: &str, text: &str) -> Result<Question, String> {
     let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
-    let named = first.strip_prefix(lead).and_then(|after| after.strip_prefix('q')).and_then(|after| after.split_once(':'));
-    let Some((digits, short)) = named.filter(|(digits, _)| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())) else {
-        return Err(format!("the question {} {} does not start with its name, `{}q<n>:`", crate::issue::shown(first), whose, lead));
+    let named = first
+        .strip_prefix(lead)
+        .and_then(|after| after.strip_prefix('q'))
+        .and_then(|after| after.split_once(':'));
+    let Some((digits, short)) =
+        named.filter(|(digits, _)| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+    else {
+        return Err(format!(
+            "the question {} {} does not start with its name, `{}q<n>:`",
+            crate::issue::shown(first),
+            whose,
+            lead
+        ));
     };
-    let number = digits.parse().map_err(|_| format!("the number of the question {} is too big", crate::issue::shown(first)))?;
+    let number = digits
+        .parse()
+        .map_err(|_| format!("the number of the question {} is too big", crate::issue::shown(first)))?;
     // What the session wrote goes to the terminal and the tracker: never a character a prompt never holds (the review
     // of #297).
     if text.chars().any(|c| crate::issue::is_unsafe(c, true)) {
@@ -206,13 +280,20 @@ fn question_led(lead: &str, whose: &str, text: &str) -> Result<Question, String>
         ));
     }
     let rest = rest.trim_end().trim_start_matches(['\n', '\r']).to_string();
-    Ok(Question { number, short: short.trim().to_string(), rest })
+    Ok(Question {
+        number,
+        short: short.trim().to_string(),
+        rest,
+    })
 }
 
 /// The comment of questions of point 13: the first line names them, each is its line `q<n>: …` and the rest under
 /// `<details>`.
 fn comment_of(issue: &str, questions: &[Question]) -> String {
-    let names: Vec<String> = questions.iter().map(|question| format!("q{}", question.number)).collect();
+    let names: Vec<String> = questions
+        .iter()
+        .map(|question| format!("q{}", question.number))
+        .collect();
     let parts: Vec<String> = questions
         .iter()
         .map(|question| {
@@ -232,7 +313,12 @@ fn file_in(root: &str, commit: &str, issue: &str) -> Result<Vec<u8>, String> {
     use std::process::{Command, Stdio};
     let place = format!("{}/{}.yml", crate::issue::FOLDER, issue);
     let mut command = Command::new("git");
-    command.arg("-C").arg(root).args(["--no-replace-objects", "cat-file", "blob", &format!("{}:{}", commit, place)]);
+    command.arg("-C").arg(root).args([
+        "--no-replace-objects",
+        "cat-file",
+        "blob",
+        &format!("{}:{}", commit, place),
+    ]);
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("GIT_") {
             command.env_remove(key);
@@ -246,18 +332,31 @@ fn file_in(root: &str, commit: &str, issue: &str) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("git could not be run to read {}: {}", place, error))?;
     let mut bytes = Vec::new();
     let read = match child.stdout.take() {
-        Some(out) => out.take(crate::issue::MAX_BYTES + 1).read_to_end(&mut bytes).map(|_| ()),
+        Some(out) => out
+            .take(crate::issue::MAX_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map(|_| ()),
         None => Ok(()),
     };
     if bytes.len() as u64 > crate::issue::MAX_BYTES {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(format!("{} in the commit {} is over 1 MiB", place, crate::view::short(commit)));
+        return Err(format!(
+            "{} in the commit {} is over 1 MiB",
+            place,
+            crate::view::short(commit)
+        ));
     }
-    let status = child.wait().map_err(|error| format!("git could not be waited for: {}", error))?;
+    let status = child
+        .wait()
+        .map_err(|error| format!("git could not be waited for: {}", error))?;
     read.map_err(|error| format!("{} could not be read: {}", place, error))?;
     if !status.success() {
-        return Err(format!("{} is not a file of the commit {} taken back", place, crate::view::short(commit)));
+        return Err(format!(
+            "{} is not a file of the commit {} taken back",
+            place,
+            crate::view::short(commit)
+        ));
     }
     Ok(bytes)
 }
@@ -265,19 +364,39 @@ fn file_in(root: &str, commit: &str, issue: &str) -> Result<Vec<u8>, String> {
 /// Posts the questions of the issue's file of `issue`, as `commit` holds it, the last commit taken back from the
 /// planner's view, that the issue does not hold yet (#295): by `issue_comment`, after it is said on `err`. A file
 /// with no new question posts nothing. The error says why nothing was posted; it holds nothing raw.
-pub fn post_questions(name: &str, root: &str, issue: &str, commit: &str, signing: &crate::stamps::Signing, err: &mut dyn Write) -> Result<(), String> {
-    let path = Path::new(root).join(crate::issue::FOLDER).join(format!("{}.yml", issue));
-    let document = crate::yamlfile::load_bytes(&path, file_in(root, commit, issue)?).map_err(|why| crate::issue::shown(&why.to_string()))?;
+pub fn post_questions(
+    name: &str,
+    root: &str,
+    issue: &str,
+    commit: &str,
+    signing: &crate::stamps::Signing,
+    err: &mut dyn Write,
+) -> Result<(), String> {
+    let path = Path::new(root)
+        .join(crate::issue::FOLDER)
+        .join(format!("{}.yml", issue));
+    let document = crate::yamlfile::load_bytes(&path, file_in(root, commit, issue)?)
+        .map_err(|why| crate::issue::shown(&why.to_string()))?;
     let place = [crate::yamlfile::Part::from("questions")];
-    let written = if document.has(&place) { document.texts(&place, true).map_err(|why| why.to_string())? } else { Vec::new() };
+    let written = if document.has(&place) {
+        document.texts(&place, true).map_err(|why| why.to_string())?
+    } else {
+        Vec::new()
+    };
     if written.is_empty() {
         return Ok(());
     }
-    let questions = written.iter().map(|text| question_of(issue, text)).collect::<Result<Vec<_>, _>>()?;
+    let questions = written
+        .iter()
+        .map(|text| question_of(issue, text))
+        .collect::<Result<Vec<_>, _>>()?;
     // What is asked already is what the job's ref holds (#238): the tracker is not read for it.
     let ledger = crate::stamps::read(root, issue)?;
     let asked = answer::asked_names(issue, &starter::counted(&ledger.lines()));
-    let new: Vec<Question> = questions.into_iter().filter(|question| !asked.contains(&format!("{}.q{}", issue, question.number))).collect();
+    let new: Vec<Question> = questions
+        .into_iter()
+        .filter(|question| !asked.contains(&format!("{}.q{}", issue, question.number)))
+        .collect();
     if new.is_empty() {
         return Ok(());
     }
@@ -287,15 +406,36 @@ pub fn post_questions(name: &str, root: &str, issue: &str, commit: &str, signing
 /// Writes `comment`, the questions of a session in the form of their copy, as a commit on the job's ref of `issue` after
 /// the stamp (#238), then posts the copy by `issue_comment` where it is set up. Where the commit cannot be written, the
 /// error holds the questions whole, so that they are not lost with the session's files.
-fn record_questions(name: &str, root: &str, issue: &str, comment: &str, signing: &crate::stamps::Signing, ledger: &crate::stamps::Ledger, err: &mut dyn Write) -> Result<(), String> {
+fn record_questions(
+    name: &str,
+    root: &str,
+    issue: &str,
+    comment: &str,
+    signing: &crate::stamps::Signing,
+    ledger: &crate::stamps::Ledger,
+    err: &mut dyn Write,
+) -> Result<(), String> {
     let held_back = |why: String| format!("{}. The questions are not written, and read:\n{}", why, comment);
     if let Some(why) = &ledger.broken {
         return Err(held_back(why.clone()));
     }
-    let message = crate::stamps::thread_message(root, issue, comment).map_err(|why| held_back(format!("the questions are not written: {}", why)))?;
-    let (commit, _) = crate::stamps::write(name, root, issue, &message, &crate::stamps::Held::Questions, signing, err).map_err(held_back)?;
+    let message = crate::stamps::thread_message(root, issue, comment)
+        .map_err(|why| held_back(format!("the questions are not written: {}", why)))?;
+    let (commit, _) = crate::stamps::write(
+        name,
+        root,
+        issue,
+        &message,
+        &crate::stamps::Held::Questions,
+        signing,
+        err,
+    )
+    .map_err(held_back)?;
     match prompt::pattern_of(root, "issue_comment") {
-        Err(why) => Err(format!("{}. The questions are the commit {} on {}; no copy of them is posted", why, commit, ledger.full)),
+        Err(why) => Err(format!(
+            "{}. The questions are the commit {} on {}; no copy of them is posted",
+            why, commit, ledger.full
+        )),
         Ok(None) => {
             let _ = writeln!(err, "{}: watchbill.yml has no `issue_comment`, so no copy of the questions is posted: they are the commit {} on {}.", name, commit, ledger.full);
             Ok(())
@@ -303,9 +443,23 @@ fn record_questions(name: &str, root: &str, issue: &str, comment: &str, signing:
         Ok(Some(line)) => {
             // The copy names the commit it copies (#240).
             let copy = crate::stamps::with_commit(comment, &commit);
-            let _ = write!(err, "{}: will post on issue {}, by `issue_comment` of watchbill.yml:\n{}", name, issue, copy);
-            let said = starter::run(root, "issue_comment", &line.replace("{issue}", issue), Some(copy.as_bytes()))
-                .map_err(|why| format!("{}. The questions are the commit {} on {}; their copy may not be posted", why, commit, ledger.full))?;
+            let _ = write!(
+                err,
+                "{}: will post on issue {}, by `issue_comment` of watchbill.yml:\n{}",
+                name, issue, copy
+            );
+            let said = starter::run(
+                root,
+                "issue_comment",
+                &line.replace("{issue}", issue),
+                Some(copy.as_bytes()),
+            )
+            .map_err(|why| {
+                format!(
+                    "{}. The questions are the commit {} on {}; their copy may not be posted",
+                    why, commit, ledger.full
+                )
+            })?;
             let _ = err.write_all(&said);
             Ok(())
         }
@@ -345,8 +499,20 @@ impl Session<'_> {
     /// the patterns that read the whole comments, read their first lines, and post one.
     fn on(&self) -> Option<On<'_>> {
         match (self.issue, self.change) {
-            (Some(issue), _) => Some(On { word: "issue", value: issue, bodies: "issue_comment_bodies", lines: "issue_comments", post: "issue_comment" }),
-            (None, Some(change)) => Some(On { word: "change", value: change, bodies: "change_comment_bodies", lines: "change_comments", post: "change_comment" }),
+            (Some(issue), _) => Some(On {
+                word: "issue",
+                value: issue,
+                bodies: "issue_comment_bodies",
+                lines: "issue_comments",
+                post: "issue_comment",
+            }),
+            (None, Some(change)) => Some(On {
+                word: "change",
+                value: change,
+                bodies: "change_comment_bodies",
+                lines: "change_comments",
+                post: "change_comment",
+            }),
             _ => None,
         }
     }
@@ -386,12 +552,21 @@ fn needed(root: &str, key: &str, role: &str) -> Result<String, String> {
 /// Runs the pattern `key` with `{word}` filled with `value`, as the person, through the cap of a text file.
 fn read_by(root: &str, key: &str, role: &str, word: &str, value: &str) -> Result<Vec<u8>, String> {
     let line = needed(root, key, role)?;
-    starter::run_capped(root, key, &line.replace(&format!("{{{}}}", word), value), bounded::TEXT_CAP)
+    starter::run_capped(
+        root,
+        key,
+        &line.replace(&format!("{{{}}}", word), value),
+        bounded::TEXT_CAP,
+    )
 }
 
 /// The comments of `bodies` whose first line `keep` keeps, whole and in order, each ended by a blank line.
 fn kept_of(bodies: &[String], keep: &dyn Fn(&str) -> bool) -> String {
-    let kept: Vec<&str> = bodies.iter().filter(|body| keep(body.split('\n').next().unwrap_or_default().trim_end_matches('\r'))).map(|body| body.trim_end()).collect();
+    let kept: Vec<&str> = bodies
+        .iter()
+        .filter(|body| keep(body.split('\n').next().unwrap_or_default().trim_end_matches('\r')))
+        .map(|body| body.trim_end())
+        .collect();
     let mut text = kept.join("\n\n");
     if !text.is_empty() {
         text.push('\n');
@@ -412,20 +587,50 @@ fn diff_of(root: &str, branch: Option<&str>, paths: Option<&[String]>) -> Result
         return Err("there is no default branch to take the diff of the change against".to_string());
     };
     let git = |args: &[&str]| crate::status::git(root, args);
-    let tip = [format!("refs/heads/{}", branch), format!("refs/remotes/origin/{}", branch)]
-        .into_iter()
-        .find(|full| git(&["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)]).is_some())
-        .ok_or_else(|| format!("the branch {} is not there, and wb brings in the diff of the change", branch))?;
-    let base = git(&["merge-base", &default, &tip]).ok_or_else(|| format!("the branch {} has no merge base with {}, and wb brings in the diff of the change", branch, default))?;
+    let tip = [
+        format!("refs/heads/{}", branch),
+        format!("refs/remotes/origin/{}", branch),
+    ]
+    .into_iter()
+    .find(|full| git(&["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)]).is_some())
+    .ok_or_else(|| {
+        format!(
+            "the branch {} is not there, and wb brings in the diff of the change",
+            branch
+        )
+    })?;
+    let base = git(&["merge-base", &default, &tip]).ok_or_else(|| {
+        format!(
+            "the branch {} has no merge base with {}, and wb brings in the diff of the change",
+            branch, default
+        )
+    })?;
     let base = String::from_utf8_lossy(&base).trim().to_string();
-    let at = git(&["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", tip)]).ok_or_else(|| format!("the branch {} is not there, and wb brings in the diff of the change", branch))?;
+    let at = git(&["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", tip)]).ok_or_else(|| {
+        format!(
+            "the branch {} is not there, and wb brings in the diff of the change",
+            branch
+        )
+    })?;
     let at = String::from_utf8_lossy(&at).trim().to_string();
     let mut bytes = format!("wb: the diff of {} at {} against {}, its merge base with {}, as this checkout holds them; nothing is fetched\n", tip, at, base, default).into_bytes();
     if paths.is_some_and(|paths| paths.is_empty()) {
         return Ok(bytes);
     }
-    let mut args: Vec<String> =
-        ["--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "--no-color", "--no-renames", &base, &at].iter().map(|word| word.to_string()).collect();
+    let mut args: Vec<String> = [
+        "--no-replace-objects",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--submodule=short",
+        "--no-color",
+        "--no-renames",
+        &base,
+        &at,
+    ]
+    .iter()
+    .map(|word| word.to_string())
+    .collect();
     if let Some(paths) = paths {
         args.push("--".to_string());
         args.extend(paths.iter().map(|path| format!(":(literal){}", path)));
@@ -462,7 +667,9 @@ fn git_capped(root: &str, args: &[String], cap: u64, what: &str) -> Result<Vec<u
         let _ = child.wait();
         return Err(format!("{} is more than 1 MiB, and no more of it is read", what));
     }
-    let status = child.wait().map_err(|error| format!("git could not be waited for: {}", error))?;
+    let status = child
+        .wait()
+        .map_err(|error| format!("git could not be waited for: {}", error))?;
     read.map_err(|error| format!("{} could not be read: {}", what, error))?;
     if !status.success() {
         return Err(format!("git did not make {}", what));
@@ -486,9 +693,20 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Option<
     let change_bodies = match (crate::prompt::ALONE.contains(&role), session.change) {
         (true, Some(change)) => {
             files.push(("change.text", read_by(root, "change_text", role, "change", change)?));
-            Some(answer::split_bodies(&read_by(root, "change_comment_bodies", role, "change", change)?))
+            Some(answer::split_bodies(&read_by(
+                root,
+                "change_comment_bodies",
+                role,
+                "change",
+                change,
+            )?))
         }
-        (true, None) => return Err(format!("the change of the {} is not known, and wb brings in its description", role)),
+        (true, None) => {
+            return Err(format!(
+                "the change of the {} is not known, and wb brings in its description",
+                role
+            ))
+        }
         _ => None,
     };
     if let Some(on) = session.on() {
@@ -508,15 +726,25 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Option<
             notice = tracker_notice(on.value, &bodies);
         }
         let prefix = session.prefix(&on);
-        files.push(("questions", kept_of(&bodies, &|first| asked_or_answered_by(on.value, &prefix, first)).into_bytes()));
+        files.push((
+            "questions",
+            kept_of(&bodies, &|first| asked_or_answered_by(on.value, &prefix, first)).into_bytes(),
+        ));
         if let Some(bodies) = &change_bodies {
-            let ours = |first: &str| ["[review]", "[fix]"].iter().any(|kind| first.starts_with(&format!("{} {} round", kind, on.value)));
+            let ours = |first: &str| {
+                ["[review]", "[fix]"]
+                    .iter()
+                    .any(|kind| first.starts_with(&format!("{} {} round", kind, on.value)))
+            };
             files.push(("change.comments", kept_of(bodies, &ours).into_bytes()));
             files.push(("change.diff", diff_of(root, session.branch, session.paths)?));
         }
     }
     let folder = out.join(crate::view::BROUGHT_FOLDER);
-    fs::DirBuilder::new().mode(0o700).create(&folder).map_err(|error| format!("the folder {} could not be made: {}", folder.display(), error))?;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&folder)
+        .map_err(|error| format!("the folder {} could not be made: {}", folder.display(), error))?;
     for (name, bytes) in files {
         write_new(&folder.join(name), &bytes, "the folder of what wb brings in")?;
     }
@@ -551,7 +779,10 @@ fn read_one(out: &Path, place: &str) -> Result<Option<String>, String> {
     };
     let text = String::from_utf8(bytes).map_err(|_| format!("the file {} is not UTF-8 text", place))?;
     if text.chars().any(|c| crate::issue::is_unsafe(c, true)) {
-        return Err(format!("the file {} holds a control character, a line separator or a bidirectional control", place));
+        return Err(format!(
+            "the file {} holds a control character, a line separator or a bidirectional control",
+            place
+        ));
     }
     Ok(Some(text).filter(|text| !text.trim().is_empty()))
 }
@@ -585,7 +816,10 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
             Ok(None) => {}
             Ok(Some(text)) => {
                 if let Err(why) = post_questions_of(ended, &text, err) {
-                    limit(err, format!("the questions of {} are not posted: {}", crate::view::QUESTIONS, why));
+                    limit(
+                        err,
+                        format!("the questions of {} are not posted: {}", crate::view::QUESTIONS, why),
+                    );
                 }
             }
             Err(why) => limit(err, format!("the questions are not posted: {}", why)),
@@ -597,9 +831,25 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
             Ok(Some(text)) => match post_change_comment(ended, &text, err) {
                 Ok(()) => {}
                 Err(Held::Back(why)) => {
-                    let _ = write!(err, "{}: the comment of the {} in {} is not posted: {}. It reads:\n{}", ended.name, role, crate::view::CHANGE_COMMENT, why, with_end(&text));
+                    let _ = write!(
+                        err,
+                        "{}: the comment of the {} in {} is not posted: {}. It reads:\n{}",
+                        ended.name,
+                        role,
+                        crate::view::CHANGE_COMMENT,
+                        why,
+                        with_end(&text)
+                    );
                 }
-                Err(Held::Failed(why)) => limit(err, format!("the comment of the {} in {} is not posted: {}", role, crate::view::CHANGE_COMMENT, why)),
+                Err(Held::Failed(why)) => limit(
+                    err,
+                    format!(
+                        "the comment of the {} in {} is not posted: {}",
+                        role,
+                        crate::view::CHANGE_COMMENT,
+                        why
+                    ),
+                ),
             },
             Err(why) => limit(err, format!("the comment on the change is not posted: {}", why)),
         }
@@ -610,10 +860,21 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
         Ok(Some(text)) => {
             // The commit on the job's ref first (#311), so that `wb status` says it; its comment is posted all the same.
             if let Err(why) = record_needs_person(ended, &text, err) {
-                limit(err, format!("what {} holds is not written on the job's ref: {}. It reads:\n{}", crate::view::NEEDS_PERSON, why, with_end(&text)));
+                limit(
+                    err,
+                    format!(
+                        "what {} holds is not written on the job's ref: {}. It reads:\n{}",
+                        crate::view::NEEDS_PERSON,
+                        why,
+                        with_end(&text)
+                    ),
+                );
             }
             if let Err(why) = post_needs_person(ended, &text, err) {
-                limit(err, format!("what {} holds is not posted: {}", crate::view::NEEDS_PERSON, why));
+                limit(
+                    err,
+                    format!("what {} holds is not posted: {}", crate::view::NEEDS_PERSON, why),
+                );
             }
         }
         Err(why) => limit(err, format!("needs_person is not posted: {}", why)),
@@ -639,33 +900,67 @@ fn with_end(text: &str) -> String {
 /// Says `comment` and posts it on `on` by its pattern, as the person.
 fn say_and_post(ended: &Ended, on: &On, key: &str, comment: &str, err: &mut dyn Write) -> Result<(), String> {
     let line = pattern_to_post(ended.root, key)?;
-    let _ = write!(err, "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}", ended.name, on.word, on.value, key, comment);
-    let said = starter::run(ended.root, key, &line.replace(&format!("{{{}}}", on.word), on.value), Some(comment.as_bytes()))?;
+    let _ = write!(
+        err,
+        "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}",
+        ended.name, on.word, on.value, key, comment
+    );
+    let said = starter::run(
+        ended.root,
+        key,
+        &line.replace(&format!("{{{}}}", on.word), on.value),
+        Some(comment.as_bytes()),
+    )?;
     let _ = err.write_all(&said);
     Ok(())
 }
 
 /// Posts the questions of `text` that `on` does not hold yet, in one comment, as #295 posts the planner's.
 fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
-    let on = ended.session.on().ok_or("there is no issue and no change to post them on")?;
+    let on = ended
+        .session
+        .on()
+        .ok_or("there is no issue and no change to post them on")?;
     let prefix = ended.session.prefix(&on);
-    let questions = split_questions(text)?.iter().map(|one| question_led("", &format!("in {}", crate::view::QUESTIONS), one)).collect::<Result<Vec<_>, _>>()?;
+    let questions = split_questions(text)?
+        .iter()
+        .map(|one| question_led("", &format!("in {}", crate::view::QUESTIONS), one))
+        .collect::<Result<Vec<_>, _>>()?;
     // The questions of an issue are commits on its job's ref (#238), and what is asked already is what the ref holds; the
     // questions of a change with no issue are comments, read from the tracker as before.
     if let (Some(signing), "issue") = (ended.signing, on.word) {
         let ledger = crate::stamps::read(ended.root, on.value)?;
         let asked = answer::asked_names(on.value, &starter::counted(&ledger.lines()));
-        let new: Vec<Question> = questions.into_iter().filter(|question| !asked.contains(&format!("{}.q{}", prefix, question.number))).collect();
+        let new: Vec<Question> = questions
+            .into_iter()
+            .filter(|question| !asked.contains(&format!("{}.q{}", prefix, question.number)))
+            .collect();
         if new.is_empty() {
             return Ok(());
         }
-        return record_questions(ended.name, ended.root, on.value, &comment_of(&prefix, &new), signing, &ledger, err);
+        return record_questions(
+            ended.name,
+            ended.root,
+            on.value,
+            &comment_of(&prefix, &new),
+            signing,
+            &ledger,
+            err,
+        );
     }
     let read = pattern_to_post(ended.root, on.lines)?;
-    let printed = starter::run_capped(ended.root, on.lines, &read.replace(&format!("{{{}}}", on.word), on.value), bounded::TEXT_CAP)?;
+    let printed = starter::run_capped(
+        ended.root,
+        on.lines,
+        &read.replace(&format!("{{{}}}", on.word), on.value),
+        bounded::TEXT_CAP,
+    )?;
     let lines = starter::counted(&String::from_utf8_lossy(&printed));
     let asked = answer::asked_names(on.value, &lines);
-    let new: Vec<Question> = questions.into_iter().filter(|question| !asked.contains(&format!("{}.q{}", prefix, question.number))).collect();
+    let new: Vec<Question> = questions
+        .into_iter()
+        .filter(|question| !asked.contains(&format!("{}.q{}", prefix, question.number)))
+        .collect();
     if new.is_empty() {
         return Ok(());
     }
@@ -674,7 +969,11 @@ fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
 
 /// The questions of a file: each from a line `q<n>: …` to the next. Text before the first is refused.
 fn split_questions(text: &str) -> Result<Vec<String>, String> {
-    let starts = |line: &str| line.strip_prefix('q').and_then(|rest| rest.split_once(':')).is_some_and(|(digits, _)| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()));
+    let starts = |line: &str| {
+        line.strip_prefix('q')
+            .and_then(|rest| rest.split_once(':'))
+            .is_some_and(|(digits, _)| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+    };
     let mut found: Vec<String> = Vec::new();
     for line in text.split('\n') {
         if starts(line) {
@@ -686,7 +985,13 @@ fn split_questions(text: &str) -> Result<Vec<String>, String> {
                 current.push('\n');
             }
             None if line.trim().is_empty() => {}
-            None => return Err(format!("{} does not start with a question, `q<n>: <what is unclear>`, but with {}", crate::view::QUESTIONS, crate::issue::shown(line))),
+            None => {
+                return Err(format!(
+                    "{} does not start with a question, `q<n>: <what is unclear>`, but with {}",
+                    crate::view::QUESTIONS,
+                    crate::issue::shown(line)
+                ))
+            }
         }
     }
     Ok(found)
@@ -713,14 +1018,22 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
     let on = ended.session.on().map(|on| on.value).unwrap_or(change);
     let round = ended.round.unwrap_or("1");
     let comment = format!("[{}] {} round {}\n{}", role, on, round, with_end(text));
-    let change_on = On { word: "change", value: change, bodies: "change_comment_bodies", lines: "change_comments", post: "change_comment" };
+    let change_on = On {
+        word: "change",
+        value: change,
+        bodies: "change_comment_bodies",
+        lines: "change_comments",
+        post: "change_comment",
+    };
     say_and_post(ended, &change_on, "change_comment", &comment, err).map_err(Held::Failed)
 }
 
 /// Writes what a session ended needing a person for as a commit on the job's ref, after its stamp and its questions
 /// (#311), signed with the role `start` and pushed as the questions are: for an issue only. The error says why not.
 fn record_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
-    let (Some(issue), Some(signing)) = (ended.session.issue, ended.signing) else { return Ok(()) };
+    let (Some(issue), Some(signing)) = (ended.session.issue, ended.signing) else {
+        return Ok(());
+    };
     let on = ended.session.on().ok_or("there is no issue to write it on")?;
     let ledger = crate::stamps::read(ended.root, issue)?;
     if let Some(why) = &ledger.broken {
@@ -728,13 +1041,25 @@ fn record_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
     }
     let copy = format!("[needs_person] {}\n{}", ended.session.prefix(&on), with_end(text));
     let message = crate::stamps::thread_message(ended.root, issue, &copy)?;
-    crate::stamps::write(ended.name, ended.root, issue, &message, &crate::stamps::Held::NeedsPerson, signing, err).map(|_| ())
+    crate::stamps::write(
+        ended.name,
+        ended.root,
+        issue,
+        &message,
+        &crate::stamps::Held::NeedsPerson,
+        signing,
+        err,
+    )
+    .map(|_| ())
 }
 
 /// Posts what only a person can settle on the issue, or on the change where the issue is none, under a first line
 /// of `wb`'s own.
 fn post_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
-    let on = ended.session.on().ok_or("there is no issue and no change to post it on")?;
+    let on = ended
+        .session
+        .on()
+        .ok_or("there is no issue and no change to post it on")?;
     let comment = format!("[needs_person] {}\n{}", ended.session.prefix(&on), with_end(text));
     say_and_post(ended, &on, on.post, &comment, err)
 }
@@ -746,10 +1071,23 @@ mod tests {
 
     #[test]
     fn test_WB_BUILD_136_only_the_planner_s_questions_and_answers_of_the_issue_are_kept() {
-        for first in ["[questions] 54 q1", "[answers] 54 q1>planner", "[question] 54.q3", "[answer] 54.q3 2", "[answer] 54 suggested"] {
+        for first in [
+            "[questions] 54 q1",
+            "[answers] 54 q1>planner",
+            "[question] 54.q3",
+            "[answer] 54.q3 2",
+            "[answer] 54 suggested",
+        ] {
             assert!(asked_or_answered("54", first), "{}", first);
         }
-        for first in ["[stamp] planner round 1", "[questions] 54.tester q1", "[answers] 541 q1", "[question] 54.tester.q1", "[questions] 5 q1", "Thanks"] {
+        for first in [
+            "[stamp] planner round 1",
+            "[questions] 54.tester q1",
+            "[answers] 541 q1",
+            "[question] 54.tester.q1",
+            "[questions] 5 q1",
+            "Thanks",
+        ] {
             assert!(!asked_or_answered("54", first), "{}", first);
         }
     }

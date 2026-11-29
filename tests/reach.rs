@@ -28,10 +28,16 @@ fn sandbox(test: &str) -> bool {
     match watchbill::view::works(Path::new(watchbill::view::BWRAP)) {
         Ok(()) => true,
         Err(why) if std::env::var_os("WB_TEST_REQUIRE_SANDBOX").is_some_and(|value| value == "1") => {
-            panic!("{}: WB_TEST_REQUIRE_SANDBOX=1, and bubblewrap cannot make a sandbox here: {}", test, why)
+            panic!(
+                "{}: WB_TEST_REQUIRE_SANDBOX=1, and bubblewrap cannot make a sandbox here: {}",
+                test, why
+            )
         }
         Err(why) => {
-            eprintln!("{}: nothing checked, bubblewrap cannot make a sandbox here: {}", test, why);
+            eprintln!(
+                "{}: nothing checked, bubblewrap cannot make a sandbox here: {}",
+                test, why
+            );
             false
         }
     }
@@ -55,7 +61,12 @@ impl StandIn {
         let count = Arc::new(AtomicUsize::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let held = Arc::new(Mutex::new(Vec::new()));
-        let (c, s, h, said) = (count.clone(), stop.clone(), held.clone(), format!("stand-in {}\n", name));
+        let (c, s, h, said) = (
+            count.clone(),
+            stop.clone(),
+            held.clone(),
+            format!("stand-in {}\n", name),
+        );
         let thread = std::thread::spawn(move || {
             while !s.load(Ordering::SeqCst) {
                 match listener.accept() {
@@ -69,7 +80,13 @@ impl StandIn {
                 }
             }
         });
-        StandIn { port, count, stop, held, thread: Some(thread) }
+        StandIn {
+            port,
+            count,
+            stop,
+            held,
+            thread: Some(thread),
+        }
     }
 
     fn count(&self) -> usize {
@@ -104,7 +121,10 @@ impl Running {
         let folder = folder_named("out");
         let endpoints: Vec<Endpoint> = reach.iter().map(|text| endpoint(text)).collect();
         let proxy = Proxy::start(&folder.path.join("net"), &endpoints, Some(&folder.path.join("refused"))).unwrap();
-        Running { folder, proxy: Some(proxy) }
+        Running {
+            folder,
+            proxy: Some(proxy),
+        }
     }
 
     fn socket(&self) -> PathBuf {
@@ -193,13 +213,20 @@ fn read_reach(line: &str) -> Result<Vec<String>, String> {
 fn test_WB_VIEW_144_reach_is_a_list_of_hosts_and_ports_read_through_the_loader() {
     assert_eq!(
         read_reach("reach: [api.anthropic.com:443, 127.0.0.1:11434, '[::1]:8080', Model-Host.Example:8443]").unwrap(),
-        ["api.anthropic.com:443", "127.0.0.1:11434", "[::1]:8080", "model-host.example:8443"]
+        [
+            "api.anthropic.com:443",
+            "127.0.0.1:11434",
+            "[::1]:8080",
+            "model-host.example:8443"
+        ]
     );
     assert_eq!(read_reach("reach: []").unwrap(), Vec::<String>::new());
     let folder = folder_named("org");
     let path = folder.path.join("organisation.yml");
     fs::write(&path, ORG).unwrap();
-    assert!(watchbill::confidentiality::read(&path).unwrap().runners[0].reach.is_empty());
+    assert!(watchbill::confidentiality::read(&path).unwrap().runners[0]
+        .reach
+        .is_empty());
 }
 
 #[test]
@@ -267,10 +294,22 @@ fn find(words: &[String], pair: &[&str]) -> Option<usize> {
 
 #[test]
 fn test_WB_VIEW_143_the_sandbox_has_a_network_of_its_own() {
-    for net in [None, Some(&Net { folder: PathBuf::from("/state/watchbill/out/1/net"), exe: PathBuf::from("/usr/bin/wb") })] {
+    for net in [
+        None,
+        Some(&Net {
+            folder: PathBuf::from("/state/watchbill/out/1/net"),
+            exe: PathBuf::from("/usr/bin/wb"),
+        }),
+    ] {
         let words = plan_words(net);
         assert!(words.iter().any(|word| word == "--unshare-net"), "{:?}", words);
-        assert!(!words.iter().any(|word| word == "--share-net" || word == "--unshare-all"), "{:?}", words);
+        assert!(
+            !words
+                .iter()
+                .any(|word| word == "--share-net" || word == "--unshare-all"),
+            "{:?}",
+            words
+        );
     }
     // So does a view of the paths of an issue's file with no `out`, as `view::arguments` gives it.
     let plan = watchbill::view::Plan {
@@ -282,38 +321,81 @@ fn test_WB_VIEW_143_the_sandbox_has_a_network_of_its_own() {
         new_session: false,
         words: &["runner".to_string()],
     };
-    let words: Vec<String> = watchbill::view::arguments(&plan).iter().map(|word| word.to_str().unwrap().to_string()).collect();
+    let words: Vec<String> = watchbill::view::arguments(&plan)
+        .iter()
+        .map(|word| word.to_str().unwrap().to_string())
+        .collect();
     assert!(words.iter().any(|word| word == "--unshare-net"), "{:?}", words);
 }
 
 #[test]
 fn test_WB_VIEW_145_with_no_reach_there_is_no_forwarder_and_every_variable_of_a_proxy_is_taken_out() {
     let words = plan_words(None);
-    for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"] {
+    for name in [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+        "NO_PROXY",
+        "no_proxy",
+    ] {
         assert!(find(&words, &["--unsetenv", name]).is_some(), "{}: {:?}", name, words);
     }
     assert!(!words.iter().any(|word| word == "--setenv"), "{:?}", words);
-    assert!(!words.iter().any(|word| word.contains(reach::FORWARDER) || word.contains(reach::NET_FOLDER)), "{:?}", words);
-    let rest: Vec<&str> = words.iter().skip_while(|word| *word != "--").map(String::as_str).collect();
+    assert!(
+        !words
+            .iter()
+            .any(|word| word.contains(reach::FORWARDER) || word.contains(reach::NET_FOLDER)),
+        "{:?}",
+        words
+    );
+    let rest: Vec<&str> = words
+        .iter()
+        .skip_while(|word| *word != "--")
+        .map(String::as_str)
+        .collect();
     assert_eq!(rest, ["--", "runner", "--flag"]);
 }
 
 #[test]
 fn test_WB_VIEW_146_with_reach_wb_is_bound_as_the_forwarder_and_the_runner_is_given_the_proxy() {
-    let net = Net { folder: PathBuf::from("/state/watchbill/out/1/net"), exe: PathBuf::from("/opt/wb/bin/wb") };
+    let net = Net {
+        folder: PathBuf::from("/state/watchbill/out/1/net"),
+        exe: PathBuf::from("/opt/wb/bin/wb"),
+    };
     let words = plan_words(Some(&net));
-    let socket = find(&words, &["--ro-bind", "/state/watchbill/out/1/net", "/run/watchbill/net"]).expect("the socket's folder is not bound read-only");
-    let out = find(&words, &["--bind", "/state/watchbill/out/1", "/run/watchbill"]).expect("the out folder is not bound");
+    let socket = find(
+        &words,
+        &["--ro-bind", "/state/watchbill/out/1/net", "/run/watchbill/net"],
+    )
+    .expect("the socket's folder is not bound read-only");
+    let out =
+        find(&words, &["--bind", "/state/watchbill/out/1", "/run/watchbill"]).expect("the out folder is not bound");
     assert!(out < socket, "{:?}", words);
-    assert!(find(&words, &["--ro-bind", "/opt/wb/bin/wb", "/run/watchbill-forward"]).is_some(), "{:?}", words);
+    assert!(
+        find(&words, &["--ro-bind", "/opt/wb/bin/wb", "/run/watchbill-forward"]).is_some(),
+        "{:?}",
+        words
+    );
     for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] {
-        assert!(find(&words, &["--setenv", name, "http://127.0.0.1:3128"]).is_some(), "{}: {:?}", name, words);
+        assert!(
+            find(&words, &["--setenv", name, "http://127.0.0.1:3128"]).is_some(),
+            "{}: {:?}",
+            name,
+            words
+        );
         assert!(find(&words, &["--unsetenv", name]).is_none(), "{}: {:?}", name, words);
     }
     for name in ["ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"] {
         assert!(find(&words, &["--unsetenv", name]).is_some(), "{}: {:?}", name, words);
     }
-    let rest: Vec<&str> = words.iter().skip_while(|word| *word != "--").map(String::as_str).collect();
+    let rest: Vec<&str> = words
+        .iter()
+        .skip_while(|word| *word != "--")
+        .map(String::as_str)
+        .collect();
     assert_eq!(rest, ["--", "/run/watchbill-forward", "--", "runner", "--flag"]);
     assert_eq!(reach::FORWARDER, "/run/watchbill-forward");
     assert_eq!(reach::SOCKET, "/run/watchbill/net/proxy");
@@ -328,7 +410,12 @@ fn test_WB_VIEW_147_connect_to_an_endpoint_of_reach_is_let_through_both_ways() {
     let running = Running::new(&[&format!("127.0.0.1:{}", service.port)]);
     let mut stream = running.connect();
 
-    write!(stream, "CONNECT 127.0.0.1:{} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n", service.port, service.port).unwrap();
+    write!(
+        stream,
+        "CONNECT 127.0.0.1:{} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
+        service.port, service.port
+    )
+    .unwrap();
 
     let head = head_of(&mut stream);
     assert!(head.starts_with("HTTP/1.1 200 "), "{}", head);
@@ -387,10 +474,19 @@ fn test_WB_VIEW_148_connect_to_an_endpoint_not_in_reach_is_refused_and_never_con
     let other = StandIn::new("other");
     let running = Running::new(&[&format!("127.0.0.1:{}", allowed.port)]);
 
-    for target in [format!("127.0.0.1:{}", other.port), format!("localhost:{}", allowed.port), format!("127.0.0.2:{}", allowed.port)] {
+    for target in [
+        format!("127.0.0.1:{}", other.port),
+        format!("localhost:{}", allowed.port),
+        format!("127.0.0.2:{}", allowed.port),
+    ] {
         let (head, rest) = asked(&running, format!("CONNECT {} HTTP/1.1\r\n\r\n", target).as_bytes());
         assert!(head.starts_with("HTTP/1.1 403 "), "{}: {}", target, head);
-        assert!(rest.starts_with("wb: ") && rest.contains(&target) && rest.contains("reach"), "{}: {}", target, rest);
+        assert!(
+            rest.starts_with("wb: ") && rest.contains(&target) && rest.contains("reach"),
+            "{}: {}",
+            target,
+            rest
+        );
     }
     assert_eq!(other.count(), 0);
     assert_eq!(allowed.count(), 0);
@@ -401,7 +497,14 @@ fn test_WB_VIEW_148_plain_http_is_refused_also_to_an_endpoint_of_reach() {
     let allowed = StandIn::new("allowed");
     let running = Running::new(&[&format!("127.0.0.1:{}", allowed.port)]);
 
-    let (head, rest) = asked(&running, format!("GET http://127.0.0.1:{}/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", allowed.port).as_bytes());
+    let (head, rest) = asked(
+        &running,
+        format!(
+            "GET http://127.0.0.1:{}/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            allowed.port
+        )
+        .as_bytes(),
+    );
 
     assert!(head.starts_with("HTTP/1.1 403 "), "{}", head);
     assert!(rest.starts_with("wb: ") && rest.contains("CONNECT"), "{}", rest);
@@ -417,10 +520,20 @@ fn test_WB_VIEW_148_a_request_that_cannot_be_read_or_is_too_long_is_refused() {
         b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03\r\n\r\n".to_vec(),
         b"CONNECT\r\n\r\n".to_vec(),
         format!("CONNECT 127.0.0.1:{} SPDY/3\r\n\r\n", allowed.port).into_bytes(),
-        format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\nX: {}\r\n\r\n", allowed.port, "a".repeat(9000)).into_bytes(),
+        format!(
+            "CONNECT 127.0.0.1:{} HTTP/1.1\r\nX: {}\r\n\r\n",
+            allowed.port,
+            "a".repeat(9000)
+        )
+        .into_bytes(),
     ] {
         let (head, _) = asked(&running, &request);
-        assert!(head.starts_with("HTTP/1.1 403 "), "{:?}: {}", String::from_utf8_lossy(&request[..request.len().min(60)]), head);
+        assert!(
+            head.starts_with("HTTP/1.1 403 "),
+            "{:?}: {}",
+            String::from_utf8_lossy(&request[..request.len().min(60)]),
+            head
+        );
     }
     assert_eq!(allowed.count(), 0);
 }
@@ -438,7 +551,10 @@ fn test_WB_VIEW_148_no_more_than_64_connections_are_open_at_once() {
         open.push(stream);
     }
 
-    let (head, rest) = asked(&running, format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\n\r\n", allowed.port).as_bytes());
+    let (head, rest) = asked(
+        &running,
+        format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\n\r\n", allowed.port).as_bytes(),
+    );
 
     assert!(head.starts_with("HTTP/1.1 503 "), "{}", head);
     assert!(rest.contains("64"), "{}", rest);
@@ -465,7 +581,10 @@ fn test_WB_VIEW_148_an_endpoint_of_reach_that_cannot_be_connected_to_is_a_502_an
     drop(listener);
     let mut running = Running::new(&[&format!("127.0.0.1:{}", port)]);
 
-    let (head, _) = asked(&running, format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\n\r\n", port).as_bytes());
+    let (head, _) = asked(
+        &running,
+        format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\n\r\n", port).as_bytes(),
+    );
 
     assert!(head.starts_with("HTTP/1.1 502 "), "{}", head);
     assert_eq!(running.refused(), "");
@@ -481,13 +600,24 @@ fn test_WB_VIEW_150_each_refusal_is_a_line_of_refused_escaped_and_counted() {
 
     asked(&running, b"CONNECT example.org:443 HTTP/1.1\r\n\r\n");
     asked(&running, b"GET http://example.org/\x1b[31m HTTP/1.1\r\n\r\n");
-    asked(&running, format!("CONNECT {}:443 HTTP/1.1\r\n\r\n", "b".repeat(300)).as_bytes());
+    asked(
+        &running,
+        format!("CONNECT {}:443 HTTP/1.1\r\n\r\n", "b".repeat(300)).as_bytes(),
+    );
 
     let refused = running.refused();
     let lines: Vec<&str> = refused.lines().collect();
     assert_eq!(lines.len(), 3, "{}", refused);
-    assert!(lines[0].starts_with("CONNECT example.org:443 HTTP/1.1: ") && lines[0].contains("reach"), "{}", lines[0]);
-    assert!(lines[1].starts_with("GET http://example.org/") && lines[1].contains("CONNECT"), "{}", lines[1]);
+    assert!(
+        lines[0].starts_with("CONNECT example.org:443 HTTP/1.1: ") && lines[0].contains("reach"),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[1].starts_with("GET http://example.org/") && lines[1].contains("CONNECT"),
+        "{}",
+        lines[1]
+    );
     assert!(!lines[1].contains('\x1b'), "{:?}", lines[1]);
     assert!(lines[2].chars().count() < 300, "{}", lines[2]);
     assert_eq!(running.stop(), 3);
@@ -552,9 +682,22 @@ struct Session {
 
 impl Session {
     fn new(body: &str) -> Session {
-        let session = Session { log: folder_named("log"), view: folder_named("view"), checkout: folder_named("checkout"), out: folder_named("out"), home: folder_named("home") };
+        let session = Session {
+            log: folder_named("log"),
+            view: folder_named("view"),
+            checkout: folder_named("checkout"),
+            out: folder_named("out"),
+            home: folder_named("home"),
+        };
         let path = session.log.path.join("session.sh");
-        fs::write(&path, format!("#!/bin/bash\n{}", body.replace("{log}", session.log.path.to_str().unwrap()))).unwrap();
+        fs::write(
+            &path,
+            format!(
+                "#!/bin/bash\n{}",
+                body.replace("{log}", session.log.path.to_str().unwrap())
+            ),
+        )
+        .unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         session
     }
@@ -563,8 +706,15 @@ impl Session {
     fn run(&self, reach: &[&str]) -> (i32, usize) {
         let endpoints: Vec<Endpoint> = reach.iter().map(|text| endpoint(text)).collect();
         let folder = self.out.path.join("net");
-        let proxy = if endpoints.is_empty() { None } else { Some(Proxy::start(&folder, &endpoints, Some(&self.log.path.join("refused"))).unwrap()) };
-        let net = proxy.as_ref().map(|_| Net { folder: folder.clone(), exe: PathBuf::from(env!("CARGO_BIN_EXE_wb")) });
+        let proxy = if endpoints.is_empty() {
+            None
+        } else {
+            Some(Proxy::start(&folder, &endpoints, Some(&self.log.path.join("refused"))).unwrap())
+        };
+        let net = proxy.as_ref().map(|_| Net {
+            folder: folder.clone(),
+            exe: PathBuf::from(env!("CARGO_BIN_EXE_wb")),
+        });
         let words = [self.log.path.join("session.sh").to_str().unwrap().to_string()];
         let plan = watchbill::view::Plan {
             view: &self.view.path,
@@ -575,7 +725,17 @@ impl Session {
             new_session: true,
             words: &words,
         };
-        let status = watchbill::view::run_reaching(Path::new(watchbill::view::BWRAP), &plan, watchbill::view::Layout::Listed, Some(&self.out.path), net.as_ref(), None, "wb start build", &mut std::io::sink()).unwrap();
+        let status = watchbill::view::run_reaching(
+            Path::new(watchbill::view::BWRAP),
+            &plan,
+            watchbill::view::Layout::Listed,
+            Some(&self.out.path),
+            net.as_ref(),
+            None,
+            "wb start build",
+            &mut std::io::sink(),
+        )
+        .unwrap();
         let refused = proxy.map(Proxy::stop).unwrap_or(0);
         (status.code().unwrap_or(-1), refused)
     }
@@ -648,16 +808,26 @@ fn test_WB_VIEW_146_a_session_reaches_an_endpoint_of_reach_through_the_proxy() {
         return;
     }
     let service = StandIn::new("model");
-    let session = Session::new(&format!("{}echo \"$HTTPS_PROXY $https_proxy $HTTP_PROXY $http_proxy\" > {{log}}/proxy\n", through(&format!("127.0.0.1:{}", service.port), "through")));
+    let session = Session::new(&format!(
+        "{}echo \"$HTTPS_PROXY $https_proxy $HTTP_PROXY $http_proxy\" > {{log}}/proxy\n",
+        through(&format!("127.0.0.1:{}", service.port), "through")
+    ));
 
     let (status, refused) = session.run(&[&format!("127.0.0.1:{}", service.port)]);
 
     assert_eq!(status, 0);
-    assert!(session.left("through.status").starts_with("HTTP/1.1 200 "), "{}", session.left("through.status"));
+    assert!(
+        session.left("through.status").starts_with("HTTP/1.1 200 "),
+        "{}",
+        session.left("through.status")
+    );
     assert_eq!(session.left("through"), "stand-in model\n");
     assert_eq!(service.count(), 1);
     assert_eq!(refused, 0);
-    assert_eq!(session.left("proxy"), "http://127.0.0.1:3128 http://127.0.0.1:3128 http://127.0.0.1:3128 http://127.0.0.1:3128\n");
+    assert_eq!(
+        session.left("proxy"),
+        "http://127.0.0.1:3128 http://127.0.0.1:3128 http://127.0.0.1:3128 http://127.0.0.1:3128\n"
+    );
 }
 
 #[test]
@@ -672,11 +842,25 @@ fn test_WB_VIEW_148_a_session_is_refused_an_endpoint_not_in_reach() {
     let (status, refused) = session.run(&[&format!("127.0.0.1:{}", allowed.port)]);
 
     assert_eq!(status, 0);
-    assert!(session.left("through.status").starts_with("HTTP/1.1 403 "), "{}", session.left("through.status"));
-    assert!(session.left("through").starts_with("wb: "), "{}", session.left("through"));
+    assert!(
+        session.left("through.status").starts_with("HTTP/1.1 403 "),
+        "{}",
+        session.left("through.status")
+    );
+    assert!(
+        session.left("through").starts_with("wb: "),
+        "{}",
+        session.left("through")
+    );
     assert_eq!(other.count(), 0);
     assert_eq!(refused, 1);
-    assert!(session.left("refused").contains(&format!("CONNECT 127.0.0.1:{}", other.port)), "{}", session.left("refused"));
+    assert!(
+        session
+            .left("refused")
+            .contains(&format!("CONNECT 127.0.0.1:{}", other.port)),
+        "{}",
+        session.left("refused")
+    );
 }
 
 #[test]
@@ -691,7 +875,12 @@ fn test_WB_VIEW_146_the_session_keeps_its_status_and_the_forwarder_is_its_child(
     let (status, _) = session.run(&[&format!("127.0.0.1:{}", service.port)]);
 
     assert_eq!(status, 7);
-    assert_eq!(session.left("children").split_whitespace().count(), 1, "{:?}", session.left("children"));
+    assert_eq!(
+        session.left("children").split_whitespace().count(),
+        1,
+        "{:?}",
+        session.left("children")
+    );
 }
 
 /// The processes of this machine whose first word is the forwarder's and whose folder is `checkout`.
@@ -726,7 +915,11 @@ fn test_WB_VIEW_151_the_forwarder_ends_with_the_session() {
     let (status, _) = session.run(&[&format!("127.0.0.1:{}", service.port)]);
 
     assert_eq!(status, 0);
-    assert!(session.left("status").starts_with("HTTP/1.1 200 "), "{}", session.left("status"));
+    assert!(
+        session.left("status").starts_with("HTTP/1.1 200 "),
+        "{}",
+        session.left("status")
+    );
     let end = std::time::Instant::now() + Duration::from_secs(5);
     while !forwarders_in(&session.checkout.path).is_empty() && std::time::Instant::now() < end {
         std::thread::sleep(Duration::from_millis(50));

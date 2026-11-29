@@ -29,7 +29,10 @@ fn set_up() -> Folder {
     git(&folder.path, &["commit", "-q", "-m", "Watchbill"]);
     git(&folder.path, &["branch", "-M", "main"]);
     git(&folder.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&folder.path, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    git(
+        &folder.path,
+        &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    );
     // No role is handed out without `.watchbill/signers` (#323).
     signing(&folder.path);
     git(&folder.path, &["branch", "issue-54"]);
@@ -79,7 +82,12 @@ fn test_WB_TASK_17_an_issue_with_no_file_hands_out_the_tester_the_build_the_revi
         parts.push("--parts");
         let lines = ok(&run(&folder.path, &parts));
         assert_eq!(lines.lines().count(), 1, "{}: {}", role, lines);
-        assert!(lines.ends_with(&format!("  .watchbill/revision/roles/{}.md\n", role)), "{}: {}", role, lines);
+        assert!(
+            lines.ends_with(&format!("  .watchbill/revision/roles/{}.md\n", role)),
+            "{}: {}",
+            role,
+            lines
+        );
         let mut stamp = base.to_vec();
         stamp.push("--stamp");
         let stamp = ok(&run(&folder.path, &stamp));
@@ -94,7 +102,12 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
     // The text of the fix holds no `{requirements}`: it answers findings.
     for role in ["tester", "build", "review"] {
         let said = ok(&run(&folder.path, &[role, "54", "--change", "34", "--round", "1"]));
-        assert!(said.contains("the numbered requirements of issue 54"), "{}: {}", role, said);
+        assert!(
+            said.contains("the numbered requirements of issue 54"),
+            "{}: {}",
+            role,
+            said
+        );
     }
 }
 
@@ -102,16 +115,35 @@ fn test_WB_TASK_17_with_no_file_requirements_is_the_numbered_requirements_of_the
 fn test_WB_TASK_17_with_no_file_an_option_for_the_requirements_wins() {
     let folder = set_up();
     for role in ["tester", "build", "review"] {
-        let said = ok(&run(&folder.path, &[role, "54", "--change", "34", "--round", "1", "--requirements", "WB-X-1"]));
+        let said = ok(&run(
+            &folder.path,
+            &[role, "54", "--change", "34", "--round", "1", "--requirements", "WB-X-1"],
+        ));
         assert!(said.contains("WB-X-1"), "{}: {}", role, said);
-        assert!(!said.contains("the numbered requirements of issue 54"), "{}: {}", role, said);
+        assert!(
+            !said.contains("the numbered requirements of issue 54"),
+            "{}: {}",
+            role,
+            said
+        );
     }
 }
 
 #[test]
 fn test_WB_TASK_17_with_no_file_an_issue_that_is_no_name_of_a_file_is_handed_out() {
     let folder = set_up();
-    let said = ok(&run(&folder.path, &["build", "--issue", "a/b", "--branch", "issue-54", "--issue_address", "tracker"]));
+    let said = ok(&run(
+        &folder.path,
+        &[
+            "build",
+            "--issue",
+            "a/b",
+            "--branch",
+            "issue-54",
+            "--issue_address",
+            "tracker",
+        ],
+    ));
     assert!(said.contains("a/b"), "{}", said);
 }
 
@@ -125,7 +157,10 @@ fn test_WB_TASK_18_wb_check_refuses_the_key_breakdown_names_its_line_and_says_to
         let run = wb(&folder.path, &["check"], "");
         assert_eq!(code(&run), Some(1), "{}: {}", value, text(&run.stdout));
         let out = text(&run.stdout);
-        let said = out.lines().find(|said| said.contains("breakdown")).unwrap_or_else(|| panic!("{}: {}", value, out));
+        let said = out
+            .lines()
+            .find(|said| said.contains("breakdown"))
+            .unwrap_or_else(|| panic!("{}: {}", value, out));
         assert!(said.contains(&format!("line {}", line)), "{}: {}", value, said);
         assert!(said.contains("Remove the line"), "{}: {}", value, said);
         assert!(!said.contains("rule table"), "{}: {}", value, said);
@@ -144,7 +179,12 @@ fn test_WB_TASK_18_wb_prompt_refuses_the_key_breakdown_with_1_and_prints_nothing
             assert_eq!(code(&found), Some(1), "{}: {}", role, text(&found.stderr));
             assert_eq!(text(&found.stdout), "", "{}", role);
             let why = text(&found.stderr);
-            assert!(why.contains(&format!("line {}", line)) && why.contains("Remove the line"), "{}: {}", role, why);
+            assert!(
+                why.contains(&format!("line {}", line)) && why.contains("Remove the line"),
+                "{}: {}",
+                role,
+                why
+            );
         }
     }
 }
@@ -170,8 +210,16 @@ fn test_WB_TASK_18_the_derivation_of_wb_prompt_refuses_the_key_breakdown_by_itse
 fn test_WB_PROMPT_53_a_review_of_a_change_with_no_issue_is_handed_out() {
     let folder = set_up();
     let said = ok(&run(&folder.path, &["review", "--change", "174", "--round", "1"]));
-    assert!(said.contains("reviewer of change 174, made for issue none."), "{}", said);
-    assert!(said.contains("The requirements are what the description of change 174 says the change does."), "{}", said);
+    assert!(
+        said.contains("reviewer of change 174, made for issue none."),
+        "{}",
+        said
+    );
+    assert!(
+        said.contains("The requirements are what the description of change 174 says the change does."),
+        "{}",
+        said
+    );
     // The change is read as `wb` brings it in, by no address (#153).
     assert!(said.contains("/run/watchbill/in/change.text"), "{}", said);
     assert!(said.contains("on the branch feature-x."), "{}", said);
@@ -182,20 +230,31 @@ fn test_WB_PROMPT_53_a_review_of_a_change_with_no_issue_is_handed_out() {
 fn test_WB_PROMPT_53_the_stamp_of_a_review_or_a_fix_with_no_issue_has_an_empty_issue() {
     let folder = set_up();
     for role in ["review", "fix"] {
-        let stamp = ok(&run(&folder.path, &[role, "--change", "174", "--round", "1", "--stamp"]));
+        let stamp = ok(&run(
+            &folder.path,
+            &[role, "--change", "174", "--round", "1", "--stamp"],
+        ));
         assert_eq!(field(&stamp, "role"), Some(role), "{}", stamp);
         assert_eq!(field(&stamp, "issue"), Some(""), "{}", stamp);
         assert!(stamp.lines().any(|line| line == "issue:"), "{}", stamp);
         assert_eq!(field(&stamp, "change"), Some("174"), "{}", stamp);
         assert_eq!(field(&stamp, "round"), Some("1"), "{}", stamp);
-        assert_eq!(stamp.lines().filter(|line| line.starts_with("part: ")).count(), 1, "{}", stamp);
+        assert_eq!(
+            stamp.lines().filter(|line| line.starts_with("part: ")).count(),
+            1,
+            "{}",
+            stamp
+        );
     }
 }
 
 #[test]
 fn test_WB_PROMPT_53_a_fix_of_a_change_with_no_issue_is_handed_out() {
     let folder = set_up();
-    let said = ok(&run(&folder.path, &["fix", "--change", "174", "--round", "1", "--branch", "feature-x"]));
+    let said = ok(&run(
+        &folder.path,
+        &["fix", "--change", "174", "--round", "1", "--branch", "feature-x"],
+    ));
     assert!(said.contains("fixer of change 174, made for issue none."), "{}", said);
     // The change is read as `wb` brings it in, by no address (#153).
     assert!(said.contains("/run/watchbill/in/change.text"), "{}", said);
@@ -205,7 +264,10 @@ fn test_WB_PROMPT_53_a_fix_of_a_change_with_no_issue_is_handed_out() {
 #[test]
 fn test_WB_PROMPT_53_with_no_issue_an_option_for_the_requirements_wins() {
     let folder = set_up();
-    let said = ok(&run(&folder.path, &["review", "--change", "174", "--round", "1", "--requirements", "WB-X-1"]));
+    let said = ok(&run(
+        &folder.path,
+        &["review", "--change", "174", "--round", "1", "--requirements", "WB-X-1"],
+    ));
     assert!(said.contains("The requirements are WB-X-1."), "{}", said);
     assert!(!said.contains("says the change does"), "{}", said);
 }
@@ -216,14 +278,29 @@ fn test_WB_PROMPT_53_with_no_issue_an_option_for_the_requirements_wins() {
 fn test_WB_PROMPT_54_with_no_issue_the_fix_takes_the_branch_given() {
     let folder = set_up();
     git(&folder.path, &["checkout", "-q", "main"]);
-    let stamp = ok(&run(&folder.path, &["fix", "--change", "174", "--round", "1", "--branch", "feature-x", "--stamp"]));
+    let stamp = ok(&run(
+        &folder.path,
+        &[
+            "fix",
+            "--change",
+            "174",
+            "--round",
+            "1",
+            "--branch",
+            "feature-x",
+            "--stamp",
+        ],
+    ));
     assert_eq!(field(&stamp, "branch"), Some("feature-x"), "{}", stamp);
 }
 
 #[test]
 fn test_WB_PROMPT_54_with_no_issue_the_fix_takes_the_branch_checked_out_when_it_is_the_change_s() {
     let folder = set_up();
-    let stamp = ok(&run(&folder.path, &["fix", "--change", "174", "--round", "1", "--stamp"]));
+    let stamp = ok(&run(
+        &folder.path,
+        &["fix", "--change", "174", "--round", "1", "--stamp"],
+    ));
     assert_eq!(field(&stamp, "branch"), Some("feature-x"), "{}", stamp);
 }
 
@@ -259,14 +336,26 @@ fn test_WB_PROMPT_54_with_no_issue_the_fix_is_refused_with_2_when_the_branch_che
 fn test_WB_PROMPT_54_the_tester_and_the_build_with_no_issue_end_with_2_and_the_usage() {
     let folder = set_up();
     for role in ["tester", "build"] {
-        for extra in [&[][..], &["--change", "174"], &["--change", "174", "--round", "1", "--branch", "feature-x"], &["--stamp"], &["--parts"]] {
+        for extra in [
+            &[][..],
+            &["--change", "174"],
+            &["--change", "174", "--round", "1", "--branch", "feature-x"],
+            &["--stamp"],
+            &["--parts"],
+        ] {
             let mut args = vec![role];
             args.extend(extra);
             let found = run(&folder.path, &args);
             assert_eq!(code(&found), Some(2), "{} {:?}: {}", role, extra, text(&found.stderr));
             assert_eq!(text(&found.stdout), "", "{} {:?}", role, extra);
             let why = text(&found.stderr);
-            assert!(why.starts_with("wb prompt: ") && why.ends_with(USAGE), "{} {:?}: {}", role, extra, why);
+            assert!(
+                why.starts_with("wb prompt: ") && why.ends_with(USAGE),
+                "{} {:?}: {}",
+                role,
+                extra,
+                why
+            );
         }
     }
 }

@@ -72,7 +72,10 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
             if path.is_dir() {
                 walk(base, &path, found);
             } else {
-                found.push((path.strip_prefix(base).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap()));
+                found.push((
+                    path.strip_prefix(base).unwrap().to_str().unwrap().to_string(),
+                    fs::read(&path).unwrap(),
+                ));
             }
         }
     }
@@ -109,14 +112,23 @@ fn checked(folder: &Folder) {
 
 /// The lines of a refusal that name a missing path.
 fn misses(said: &str) -> Vec<String> {
-    said.lines().filter(|line| line.starts_with("  - ")).map(String::from).collect()
+    said.lines()
+        .filter(|line| line.starts_with("  - "))
+        .map(String::from)
+        .collect()
 }
 
 #[test]
 fn test_WB_TASK_19_a_path_missing_from_the_build_s_reads_is_refused_with_the_role_the_file_and_the_path() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("tester: [include/brake.h]", "tester: [include/brake.h, include/regs.h]"));
-    needs(&folder, "case {file} in src/brake.c) echo include/brake.h; echo include/regs.h;; esac");
+    with_issue(
+        &folder,
+        &ISSUE.replace("tester: [include/brake.h]", "tester: [include/brake.h, include/regs.h]"),
+    );
+    needs(
+        &folder,
+        "case {file} in src/brake.c) echo include/brake.h; echo include/regs.h;; esac",
+    );
 
     let err = refused(&folder);
 
@@ -138,14 +150,32 @@ fn test_WB_TASK_19_a_path_missing_from_both_lists_is_named_for_each_role() {
 
     let lines = misses(&err);
     assert_eq!(lines.len(), 2, "{}", err);
-    assert!(lines.iter().any(|line| line.contains("tester") && line.contains("src/brake.c") && line.contains("include/regs.h")), "{}", err);
-    assert!(lines.iter().any(|line| line.contains("build") && line.contains("src/brake.c") && line.contains("include/regs.h")), "{}", err);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("tester") && line.contains("src/brake.c") && line.contains("include/regs.h")),
+        "{}",
+        err
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("build") && line.contains("src/brake.c") && line.contains("include/regs.h")),
+        "{}",
+        err
+    );
 }
 
 #[test]
 fn test_WB_TASK_19_a_path_missing_from_the_tester_s_reads_is_refused_for_the_tester_alone() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("tester: [include/brake.h]", "tester: [include/brake.h, tests/fixture.c]"));
+    with_issue(
+        &folder,
+        &ISSUE.replace(
+            "tester: [include/brake.h]",
+            "tester: [include/brake.h, tests/fixture.c]",
+        ),
+    );
     needs(&folder, "case {file} in tests/fixture.c) echo tests/helpers.h;; esac");
 
     let err = refused(&folder);
@@ -160,8 +190,17 @@ fn test_WB_TASK_19_a_path_missing_from_the_tester_s_reads_is_refused_for_the_tes
 #[test]
 fn test_WB_TASK_19_the_same_path_in_changes_is_accepted() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("changes: [src/brake.c, tests/test_brake.c]", "changes: [src/brake.c, tests/test_brake.c, include/regs.h]"));
-    needs(&folder, "case {file} in src/brake.c) echo include/brake.h; echo include/regs.h;; esac");
+    with_issue(
+        &folder,
+        &ISSUE.replace(
+            "changes: [src/brake.c, tests/test_brake.c]",
+            "changes: [src/brake.c, tests/test_brake.c, include/regs.h]",
+        ),
+    );
+    needs(
+        &folder,
+        "case {file} in src/brake.c) echo include/brake.h; echo include/regs.h;; esac",
+    );
 
     checked(&folder);
 }
@@ -173,7 +212,10 @@ fn test_WB_TASK_19_the_same_path_in_the_role_s_reads_is_accepted() {
         .replace("tester: [include/brake.h]", "tester: [include/brake.h, include/regs.h]")
         .replace("build: [include/brake.h]", "build: [include/brake.h, include/regs.h]");
     with_issue(&folder, &file);
-    needs(&folder, "case {file} in src/brake.c) echo include/brake.h; echo include/regs.h;; esac");
+    needs(
+        &folder,
+        "case {file} in src/brake.c) echo include/brake.h; echo include/regs.h;; esac",
+    );
 
     checked(&folder);
 }
@@ -181,7 +223,9 @@ fn test_WB_TASK_19_the_same_path_in_the_role_s_reads_is_accepted() {
 #[test]
 fn test_WB_TASK_19_a_path_under_a_folder_of_the_list_is_in_it() {
     let folder = set_up();
-    let file = ISSUE.replace("tester: [include/brake.h]", "tester: [include/]").replace("build: [include/brake.h]", "build: [include]");
+    let file = ISSUE
+        .replace("tester: [include/brake.h]", "tester: [include/]")
+        .replace("build: [include/brake.h]", "build: [include]");
     with_issue(&folder, &file);
     needs(&folder, "case {file} in src/brake.c) echo include/regs.h;; esac");
 
@@ -193,7 +237,10 @@ fn test_WB_TASK_19_a_printed_path_is_read_from_the_root_with_dot_and_dot_dot_wor
     let folder = set_up();
     with_issue(&folder, ISSUE);
     // As `cc -MM` prints a header that a file includes as `../include/brake.h`.
-    needs(&folder, "case {file} in src/brake.c) echo ./src/../include/brake.h; echo src//brake.c;; esac");
+    needs(
+        &folder,
+        "case {file} in src/brake.c) echo ./src/../include/brake.h; echo src//brake.c;; esac",
+    );
 
     checked(&folder);
 }
@@ -202,7 +249,10 @@ fn test_WB_TASK_19_a_printed_path_is_read_from_the_root_with_dot_and_dot_dot_wor
 fn test_WB_TASK_19_the_reads_of_the_review_and_the_fix_are_not_run() {
     let folder = set_up();
     with_issue(&folder, &ISSUE.replace("fix: []", "fix: [docs/fix.md]"));
-    needs(&folder, "case {file} in docs/review.md|docs/fix.md) echo secret/key.h;; esac");
+    needs(
+        &folder,
+        "case {file} in docs/review.md|docs/fix.md) echo secret/key.h;; esac",
+    );
 
     checked(&folder);
 }
@@ -211,7 +261,10 @@ fn test_WB_TASK_19_the_reads_of_the_review_and_the_fix_are_not_run() {
 fn test_WB_TASK_19_the_file_fills_the_pattern_as_one_word_of_the_shell() {
     let folder = set_up();
     // Unquoted, the first would be split in two and the second would run `echo include`.
-    let file = ISSUE.replace("changes: [src/brake.c, tests/test_brake.c]", "changes: ['src/it''s a brake.c', 'src/$(echo include).c']");
+    let file = ISSUE.replace(
+        "changes: [src/brake.c, tests/test_brake.c]",
+        "changes: ['src/it''s a brake.c', 'src/$(echo include).c']",
+    );
     with_issue(&folder, &file);
     needs(&folder, "printf \"%s\\n\" {file}");
 
@@ -228,7 +281,11 @@ fn test_WB_TASK_19_needs_is_run_at_the_root_of_the_checkout() {
     let run = wb(&folder.path.join("src"), &["plan", "accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert!(text(&run.stdout).contains("were checked by `needs`"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("were checked by `needs`"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -276,7 +333,13 @@ fn test_WB_TASK_19_with_needs_it_says_the_lists_were_checked() {
 #[test]
 fn test_WB_TASK_22_a_path_of_changes_under_build_files_is_refused_and_named() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("changes: [src/brake.c, tests/test_brake.c]", "changes: [src/brake.c, Makefile]"));
+    with_issue(
+        &folder,
+        &ISSUE.replace(
+            "changes: [src/brake.c, tests/test_brake.c]",
+            "changes: [src/brake.c, Makefile]",
+        ),
+    );
     add(&folder, "build_files: [Makefile, ci]\n");
 
     let err = refused(&folder);
@@ -288,7 +351,13 @@ fn test_WB_TASK_22_a_path_of_changes_under_build_files_is_refused_and_named() {
 #[test]
 fn test_WB_TASK_22_a_path_in_a_folder_of_build_files_is_refused_and_named() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("changes: [src/brake.c, tests/test_brake.c]", "changes: [src/brake.c, ci/build.sh]"));
+    with_issue(
+        &folder,
+        &ISSUE.replace(
+            "changes: [src/brake.c, tests/test_brake.c]",
+            "changes: [src/brake.c, ci/build.sh]",
+        ),
+    );
     add(&folder, "build_files: [Makefile, ci/]\n");
 
     let err = refused(&folder);
@@ -299,7 +368,13 @@ fn test_WB_TASK_22_a_path_in_a_folder_of_build_files_is_refused_and_named() {
 #[test]
 fn test_WB_TASK_22_a_folder_of_changes_that_holds_a_file_of_the_build_is_refused_and_named() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("changes: [src/brake.c, tests/test_brake.c]", "changes: [src/brake.c, tools]"));
+    with_issue(
+        &folder,
+        &ISSUE.replace(
+            "changes: [src/brake.c, tests/test_brake.c]",
+            "changes: [src/brake.c, tools]",
+        ),
+    );
     add(&folder, "build_files: [tools/build.sh]\n");
 
     let err = refused(&folder);
@@ -310,7 +385,13 @@ fn test_WB_TASK_22_a_folder_of_changes_that_holds_a_file_of_the_build_is_refused
 #[test]
 fn test_WB_TASK_22_a_path_beside_build_files_is_accepted() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("changes: [src/brake.c, tests/test_brake.c]", "changes: [src/brake.c, Makefile.inc, ci2/build.sh]"));
+    with_issue(
+        &folder,
+        &ISSUE.replace(
+            "changes: [src/brake.c, tests/test_brake.c]",
+            "changes: [src/brake.c, Makefile.inc, ci2/build.sh]",
+        ),
+    );
     add(&folder, "build_files: [Makefile, ci]\n");
 
     let out = taken(&folder);
@@ -327,7 +408,13 @@ fn test_WB_TASK_22_the_ci_file_wb_init_found_is_refused_in_changes() {
     let run = wb(&folder.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     commit_config(&folder.path);
-    with_issue(&folder, &ISSUE.replace("changes: [src/brake.c, tests/test_brake.c]", "changes: [src/brake.c, .gitlab-ci.yml]"));
+    with_issue(
+        &folder,
+        &ISSUE.replace(
+            "changes: [src/brake.c, tests/test_brake.c]",
+            "changes: [src/brake.c, .gitlab-ci.yml]",
+        ),
+    );
 
     let err = refused(&folder);
 

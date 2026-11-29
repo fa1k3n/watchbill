@@ -44,14 +44,15 @@ impl Fault {
         match self {
             Fault::Io(error) => error,
             Fault::NotFound => io::Error::new(io::ErrorKind::NotFound, self.to_string()),
-            _ => io::Error::new(io::ErrorKind::Other, self.to_string()),
+            _ => io::Error::other(self.to_string()),
         }
     }
 }
 
 /// The text of a plain file of `cap` bytes or fewer, or the fault.
 pub fn read_text(path: &Path, cap: u64) -> Result<String, Fault> {
-    String::from_utf8(read_plain(path, cap)?).map_err(|_| Fault::Io(io::Error::new(io::ErrorKind::InvalidData, "it is not UTF-8 text")))
+    String::from_utf8(read_plain(path, cap)?)
+        .map_err(|_| Fault::Io(io::Error::new(io::ErrorKind::InvalidData, "it is not UTF-8 text")))
 }
 
 impl From<io::Error> for Fault {
@@ -72,11 +73,18 @@ pub fn open_plain(path: &Path) -> Result<(File, fs::Metadata), Fault> {
 }
 
 fn open(path: &Path, follow: bool) -> Result<(File, fs::Metadata), Fault> {
-    let looked = if follow { fs::metadata(path)? } else { fs::symlink_metadata(path)? };
+    let looked = if follow {
+        fs::metadata(path)?
+    } else {
+        fs::symlink_metadata(path)?
+    };
     if !looked.file_type().is_file() {
         return Err(Fault::NotPlain);
     }
-    let file = fs::OpenOptions::new().read(true).custom_flags(crate::manifest::O_NONBLOCK).open(path)?;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(crate::manifest::O_NONBLOCK)
+        .open(path)?;
     let opened = file.metadata()?;
     if !opened.file_type().is_file() {
         return Err(Fault::NotPlain);

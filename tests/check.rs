@@ -38,7 +38,10 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
             if path.is_dir() {
                 walk(base, &path, found);
             } else {
-                found.push((path.strip_prefix(base).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap()));
+                found.push((
+                    path.strip_prefix(base).unwrap().to_str().unwrap().to_string(),
+                    fs::read(&path).unwrap(),
+                ));
             }
         }
     }
@@ -88,8 +91,10 @@ fn test_WB_CHECK_1_a_repository_fresh_from_init_passes_as_a_program() {
     let organisation = Path::new(watchbill::confidentiality::ORGANISATION_FILE);
     let warning = watchbill::survey::warning(organisation, "");
     let (_, after_the_first_line) = warning.split_once('\n').unwrap();
-    let warned = err.starts_with(&format!("wb check: no runner is marked local in {}", organisation.display()))
-        && err.ends_with(after_the_first_line)
+    let warned = err.starts_with(&format!(
+        "wb check: no runner is marked local in {}",
+        organisation.display()
+    )) && err.ends_with(after_the_first_line)
         && err.matches("wb check:").count() == 1;
     assert!(err.is_empty() || warned, "{}", err);
 }
@@ -128,7 +133,11 @@ fn test_WB_CHECK_2_one_changed_byte_is_named_as_changed() {
     let out = text(&run.stdout);
     assert!(out.contains("revision/roles/build.md"), "{}", out);
     assert!(out.contains("changed"), "{}", out);
-    assert!(!out.contains("revision/rules.yml"), "only the file that differs is named: {}", out);
+    assert!(
+        !out.contains("revision/rules.yml"),
+        "only the file that differs is named: {}",
+        out
+    );
 }
 
 #[test]
@@ -142,7 +151,11 @@ fn test_WB_CHECK_2_every_file_that_differs_is_named() {
 
     assert_eq!(code(&run), Some(1));
     let out = text(&run.stdout);
-    assert!(out.contains("revision/roles/build.md") && out.contains("revision/rules.yml"), "{}", out);
+    assert!(
+        out.contains("revision/roles/build.md") && out.contains("revision/rules.yml"),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -183,7 +196,11 @@ fn test_WB_CHECK_5_a_manifest_edited_to_match_a_changed_file_is_not_the_revision
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = text(&run.stdout);
     assert!(out.contains("revision.sha256"), "{}", out);
-    assert!(out.contains(&manifest::hash_of(&manifest_text)), "the hash of the manifest is named: {}", out);
+    assert!(
+        out.contains(&manifest::hash_of(&manifest_text)),
+        "the hash of the manifest is named: {}",
+        out
+    );
     assert!(out.contains("watchbill.yml"), "{}", out);
     assert!(!out.contains("changed"), "the files match the manifest: {}", out);
 }
@@ -248,7 +265,11 @@ fn test_WB_CHECK_7_outside_a_git_repository_ends_with_2() {
 
     assert_eq!(code(&run), Some(2), "{}", text(&run.stdout));
     assert_eq!(text(&run.stdout), "");
-    assert!(text(&run.stderr).contains("not in a git repository"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("not in a git repository"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -258,7 +279,11 @@ fn test_WB_CHECK_7_an_option_that_is_not_known_is_refused_with_2() {
     let run = wb(&folder.path, &["check", "--x"], "");
 
     assert_eq!(code(&run), Some(2));
-    assert!(text(&run.stderr).starts_with("wb check: '--x' is not known\n"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).starts_with("wb check: '--x' is not known\n"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -367,11 +392,25 @@ fn test_WB_CHECK_11_a_link_for_a_part_of_the_pin_is_named_and_never_followed() {
 
         let run = wb(&folder.path, &["check"], "");
 
-        assert_eq!(code(&run), Some(1), "{}: {}{}", path, text(&run.stdout), text(&run.stderr));
+        assert_eq!(
+            code(&run),
+            Some(1),
+            "{}: {}{}",
+            path,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
         let out = text(&run.stdout);
-        let named = out.lines().filter(|line| line.contains(&format!(".watchbill/{}", path)) && line.contains("link"));
+        let named = out
+            .lines()
+            .filter(|line| line.contains(&format!(".watchbill/{}", path)) && line.contains("link"));
         assert_eq!(named.count(), 1, "{}: the link is named on one line: {}", path, out);
-        assert!(!out.contains("missing:"), "{}: what is below a link is not looked at: {}", path, out);
+        assert!(
+            !out.contains("missing:"),
+            "{}: what is below a link is not looked at: {}",
+            path,
+            out
+        );
     }
 }
 
@@ -386,7 +425,12 @@ fn test_WB_CHECK_11_a_link_for_the_watchbill_folder_is_named_and_never_followed(
 
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.lines().any(|line| line.contains(".watchbill") && line.contains("link")), "{}", out);
+    assert!(
+        out.lines()
+            .any(|line| line.contains(".watchbill") && line.contains("link")),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -399,7 +443,8 @@ fn test_WB_CHECK_11_a_link_for_a_file_of_the_revision_is_named_as_changed() {
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     let out = text(&run.stdout);
     assert!(
-        out.lines().any(|line| line.contains("changed") && line.contains("revision/rules.yml") && line.contains("link")),
+        out.lines()
+            .any(|line| line.contains("changed") && line.contains("revision/rules.yml") && line.contains("link")),
         "{}",
         out
     );
@@ -416,7 +461,12 @@ fn test_WB_CHECK_2_a_folder_where_a_file_of_the_revision_goes_is_named_as_change
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.lines().any(|line| line.contains("changed") && line.contains("revision/rules.yml")), "{}", out);
+    assert!(
+        out.lines()
+            .any(|line| line.contains("changed") && line.contains("revision/rules.yml")),
+        "{}",
+        out
+    );
     assert!(!out.contains("missing:"), "{}", out);
 }
 
@@ -430,7 +480,8 @@ fn test_WB_CHECK_4_a_folder_the_manifest_does_not_account_for_is_not_of_the_revi
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = text(&run.stdout);
     assert!(
-        out.lines().any(|line| line.contains("not of the revision") && line.contains("revision/empty")),
+        out.lines()
+            .any(|line| line.contains("not of the revision") && line.contains("revision/empty")),
         "{}",
         out
     );
@@ -445,7 +496,12 @@ fn test_WB_CHECK_3_a_manifest_that_is_not_there_is_named_as_missing() {
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.lines().any(|line| line.contains("missing") && line.contains("revision.sha256")), "{}", out);
+    assert!(
+        out.lines()
+            .any(|line| line.contains("missing") && line.contains("revision.sha256")),
+        "{}",
+        out
+    );
     assert_eq!(text(&run.stderr), "");
 }
 
@@ -465,9 +521,46 @@ fn test_WB_CHECK_12_a_watchbill_yml_the_loader_refuses_ends_with_1_and_is_named(
 /// Values that `wb init` can be given: what a repository or a person may type. Each is written
 /// into every field of a file that `wb check` reads, and the file must be read, and read back as it was.
 const VALUES: [&str; 40] = [
-    "none", "github", "yes", "no", "Yes", "NO", "y", "n", "on", "off", "true", "false", "null", "Null", "~",
-    "1", "1.10", "1.2.3", "0.1.0-rc.1", "1e3", "0x1F", "0o17", "2026-11-17", "12:30", "1_000", ".inf", "-",
-    "a'b", "it''s", "\"quoted\"", "a: b", "a #b", "# c", "- x", "{a}", "[a]", "*", "&a", "!tag", "Ünï côdé",
+    "none",
+    "github",
+    "yes",
+    "no",
+    "Yes",
+    "NO",
+    "y",
+    "n",
+    "on",
+    "off",
+    "true",
+    "false",
+    "null",
+    "Null",
+    "~",
+    "1",
+    "1.10",
+    "1.2.3",
+    "0.1.0-rc.1",
+    "1e3",
+    "0x1F",
+    "0o17",
+    "2026-11-17",
+    "12:30",
+    "1_000",
+    ".inf",
+    "-",
+    "a'b",
+    "it''s",
+    "\"quoted\"",
+    "a: b",
+    "a #b",
+    "# c",
+    "- x",
+    "{a}",
+    "[a]",
+    "*",
+    "&a",
+    "!tag",
+    "Ünï côdé",
 ];
 
 #[test]
@@ -487,10 +580,23 @@ fn test_WB_CHECK_10_every_value_init_can_write_is_read_back_unchanged() {
 
         // `wb check` reads the file with the loader, and it holds when what it reads is the pin.
         let run = wb(&folder.path, &["check"], "");
-        assert_eq!(code(&run), Some(0), "{:?}: {}{}", value, text(&run.stdout), text(&run.stderr));
+        assert_eq!(
+            code(&run),
+            Some(0),
+            "{:?}: {}{}",
+            value,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
         let document = load(config(&folder.path)).unwrap();
         for key in ["project", "git_server", "repository", "tracker", "requirements", "ci"] {
-            assert_eq!(document.text(&[Part::from(key)]).as_deref(), Ok(value), "{:?} in {}", value, key);
+            assert_eq!(
+                document.text(&[Part::from(key)]).as_deref(),
+                Ok(value),
+                "{:?} in {}",
+                value,
+                key
+            );
         }
     }
 }
@@ -501,13 +607,20 @@ fn test_WB_CHECK_10_a_hash_that_starts_with_a_digit_is_written_in_quotes_and_rea
     // A revision other than the installed one, whose hash starts with a digit, as the manifest has it.
     let mut pinned = String::new();
     for number in 0..200 {
-        fs::write(watchbill_dir(&folder).join("revision/roles/build.md"), format!("mine {}\n", number)).unwrap();
+        fs::write(
+            watchbill_dir(&folder).join("revision/roles/build.md"),
+            format!("mine {}\n", number),
+        )
+        .unwrap();
         pinned = manifest::revision_hash(watchbill_dir(&folder)).unwrap();
         if pinned.starts_with(|c: char| c.is_ascii_digit()) {
             break;
         }
     }
-    assert!(pinned.starts_with(|c: char| c.is_ascii_digit()), "no hash that starts with a digit was found");
+    assert!(
+        pinned.starts_with(|c: char| c.is_ascii_digit()),
+        "no hash that starts with a digit was found"
+    );
     let manifest_text = manifest::manifest(watchbill_dir(&folder)).unwrap();
     fs::write(watchbill_dir(&folder).join("revision.sha256"), &manifest_text).unwrap();
     let setup = Setup {
@@ -535,8 +648,16 @@ fn test_WB_CHECK_10_a_hash_that_starts_with_a_digit_is_written_in_quotes_and_rea
 #[test]
 fn test_WB_CHECK_13_project_text_with_a_known_placeholder_passes() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/project/all.md", "Work on {issue} in {branch}.\n");
-    put(&folder.path, ".watchbill/project/build.md", "Here {checkout} is the root.\n");
+    put(
+        &folder.path,
+        ".watchbill/project/all.md",
+        "Work on {issue} in {branch}.\n",
+    );
+    put(
+        &folder.path,
+        ".watchbill/project/build.md",
+        "Here {checkout} is the root.\n",
+    );
 
     let run = wb(&folder.path, &["check"], "");
 
@@ -546,7 +667,11 @@ fn test_WB_CHECK_13_project_text_with_a_known_placeholder_passes() {
 #[test]
 fn test_WB_CHECK_13_a_placeholder_the_revision_does_not_know_names_the_file_the_line_and_the_word() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/project/all.md", "First line.\nWork on {issue}.\nThen {task} too.\n");
+    put(
+        &folder.path,
+        ".watchbill/project/all.md",
+        "First line.\nWork on {issue}.\nThen {task} too.\n",
+    );
 
     let run = wb(&folder.path, &["check"], "");
 
@@ -600,14 +725,39 @@ fn test_WB_CHECK_14_wb_prompt_refuses_the_text_that_wb_check_refuses() {
     put_committed(&folder.path, ".watchbill/project/all.md", "Use {task}.\n");
 
     let check = wb(&folder.path, &["check"], "");
-    let prompt = wb(&folder.path, &["prompt", "build", "--issue", "1", "--requirements", "R", "--checkout", "/x", "--branch", "b", "--issue_address", "at 1"], "");
+    let prompt = wb(
+        &folder.path,
+        &[
+            "prompt",
+            "build",
+            "--issue",
+            "1",
+            "--requirements",
+            "R",
+            "--checkout",
+            "/x",
+            "--branch",
+            "b",
+            "--issue_address",
+            "at 1",
+        ],
+        "",
+    );
 
     assert_eq!(code(&check), Some(1));
     assert_eq!(code(&prompt), Some(1), "{}", text(&prompt.stderr));
     assert_eq!(text(&prompt.stdout), "");
     let said = text(&check.stdout);
-    let line = said.lines().find(|line| line.contains("{task}")).expect("check names the placeholder");
-    assert!(text(&prompt.stderr).contains(line), "{}\n---\n{}", said, text(&prompt.stderr));
+    let line = said
+        .lines()
+        .find(|line| line.contains("{task}"))
+        .expect("check names the placeholder");
+    assert!(
+        text(&prompt.stderr).contains(line),
+        "{}\n---\n{}",
+        said,
+        text(&prompt.stderr)
+    );
 }
 
 #[test]
@@ -616,7 +766,24 @@ fn test_WB_CHECK_14_the_same_text_with_a_known_placeholder_passes_both() {
     put_committed(&folder.path, ".watchbill/project/all.md", "Use {issue}.\n");
 
     let check = wb(&folder.path, &["check"], "");
-    let prompt = wb(&folder.path, &["prompt", "build", "--issue", "1", "--requirements", "R", "--checkout", "/x", "--branch", "b", "--issue_address", "at 1"], "");
+    let prompt = wb(
+        &folder.path,
+        &[
+            "prompt",
+            "build",
+            "--issue",
+            "1",
+            "--requirements",
+            "R",
+            "--checkout",
+            "/x",
+            "--branch",
+            "b",
+            "--issue_address",
+            "at 1",
+        ],
+        "",
+    );
 
     assert_eq!(code(&check), Some(0));
     assert_eq!(code(&prompt), Some(0), "{}", text(&prompt.stderr));
@@ -632,7 +799,11 @@ fn test_WB_CHECK_13_only_the_project_text_differing_does_not_say_the_revision_is
     assert_eq!(code(&run), Some(1));
     let out = text(&run.stdout);
     let last = out.lines().last().unwrap();
-    assert!(last.contains("The project's text cannot be used with the revision it is pinned to."), "{}", out);
+    assert!(
+        last.contains("The project's text cannot be used with the revision it is pinned to."),
+        "{}",
+        out
+    );
     assert!(!last.contains("not at the revision"), "{}", out);
 }
 
@@ -647,7 +818,10 @@ fn test_WB_CHECK_16_breakdown_none_names_watchbill_yml_once_and_the_last_line_sa
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     let out = text(&run.stdout);
-    let line = out.lines().find(|line| line.contains("breakdown: none")).expect("the fault is named");
+    let line = out
+        .lines()
+        .find(|line| line.contains("breakdown: none"))
+        .expect("the fault is named");
     assert_eq!(line.matches("watchbill.yml").count(), 1, "{}", out);
     let last = out.lines().last().unwrap();
     assert!(last.contains("watchbill.yml does not fit the revision"), "{}", out);
@@ -659,14 +833,22 @@ fn test_WB_CHECK_16_only_a_project_file_that_is_a_link_ends_with_the_line_for_th
     let folder = set_up();
     put(&folder.path, "elsewhere.md", "Plain text.\n");
     fs::create_dir_all(watchbill_dir(&folder).join("project")).unwrap();
-    std::os::unix::fs::symlink(folder.path.join("elsewhere.md"), watchbill_dir(&folder).join("project/all.md")).unwrap();
+    std::os::unix::fs::symlink(
+        folder.path.join("elsewhere.md"),
+        watchbill_dir(&folder).join("project/all.md"),
+    )
+    .unwrap();
 
     let run = wb(&folder.path, &["check"], "");
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     let out = text(&run.stdout);
     let last = out.lines().last().unwrap();
-    assert!(last.ends_with("The project's text cannot be used with the revision it is pinned to."), "{}", out);
+    assert!(
+        last.ends_with("The project's text cannot be used with the revision it is pinned to."),
+        "{}",
+        out
+    );
     assert!(!last.contains("does not fit"), "{}", out);
 }
 
@@ -675,12 +857,20 @@ fn test_WB_CHECK_15_a_project_file_that_is_a_link_is_named_by_check_and_refused_
     let folder = set_up();
     put(&folder.path, "elsewhere.md", "Plain text.\n");
     fs::create_dir_all(watchbill_dir(&folder).join("project")).unwrap();
-    std::os::unix::fs::symlink(folder.path.join("elsewhere.md"), watchbill_dir(&folder).join("project/all.md")).unwrap();
+    std::os::unix::fs::symlink(
+        folder.path.join("elsewhere.md"),
+        watchbill_dir(&folder).join("project/all.md"),
+    )
+    .unwrap();
 
     let run = wb(&folder.path, &["check"], "");
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(text(&run.stdout).contains(".watchbill/project/all.md is a link"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains(".watchbill/project/all.md is a link"),
+        "{}",
+        text(&run.stdout)
+    );
     assert!(watchbill::prompt::assemble(&folder.path, "build", &[]).is_err());
 }
 
@@ -695,7 +885,11 @@ fn test_WB_CHECK_15_the_folder_project_as_a_link_is_named_by_check() {
     let run = wb(&folder.path, &["check"], "");
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(text(&run.stdout).contains(".watchbill/project is a link"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains(".watchbill/project is a link"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -706,7 +900,11 @@ fn test_WB_CHECK_15_a_folder_where_a_project_file_goes_is_named_by_check() {
     let run = wb(&folder.path, &["check"], "");
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(text(&run.stdout).contains(".watchbill/project/all.md is a link or not a plain file"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains(".watchbill/project/all.md is a link or not a plain file"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -717,7 +915,11 @@ fn test_WB_CHECK_15_a_project_file_that_is_not_utf8_is_named_by_check() {
     let run = wb(&folder.path, &["check"], "");
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(text(&run.stdout).contains(".watchbill/project/all.md is not UTF-8 text"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains(".watchbill/project/all.md is not UTF-8 text"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -725,11 +927,21 @@ fn test_WB_CHECK_14_the_refusal_of_assemble_is_the_line_that_check_prints() {
     let folder = set_up();
     put_committed(&folder.path, ".watchbill/project/all.md", "One.\nUse {task}.\n");
 
-    let refusal = watchbill::prompt::assemble(&folder.path, "build", &[]).unwrap_err().to_string();
+    let refusal = watchbill::prompt::assemble(&folder.path, "build", &[])
+        .unwrap_err()
+        .to_string();
     let run = wb(&folder.path, &["check"], "");
 
-    assert_eq!(refusal, watchbill::prompt::unknown_in(".watchbill/project/all.md", "One.\nUse {task}.\n")[0]);
-    assert!(text(&run.stdout).lines().any(|line| line == refusal), "{}\n---\n{}", refusal, text(&run.stdout));
+    assert_eq!(
+        refusal,
+        watchbill::prompt::unknown_in(".watchbill/project/all.md", "One.\nUse {task}.\n")[0]
+    );
+    assert!(
+        text(&run.stdout).lines().any(|line| line == refusal),
+        "{}\n---\n{}",
+        refusal,
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -743,7 +955,10 @@ fn test_WB_CHECK_16_a_fault_the_loader_gives_names_watchbill_yml_once() {
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     let out = text(&run.stdout);
-    let line = out.lines().find(|line| line.contains("breakdown")).expect("the fault is named");
+    let line = out
+        .lines()
+        .find(|line| line.contains("breakdown"))
+        .expect("the fault is named");
     assert_eq!(line.matches("watchbill.yml").count(), 1, "{}", out);
     assert!(!out.lines().last().unwrap().contains("not at the revision"), "{}", out);
 }
@@ -761,14 +976,22 @@ fn test_WB_CHECK_16_settings_and_the_project_text_differing_say_so_and_not_that_
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     let out = text(&run.stdout);
     let last = out.lines().last().unwrap();
-    assert!(last.contains("watchbill.yml and the project's text do not fit the revision"), "{}", out);
+    assert!(
+        last.contains("watchbill.yml and the project's text do not fit the revision"),
+        "{}",
+        out
+    );
     assert!(!last.contains("not at the revision"), "{}", out);
 }
 
 #[test]
 fn test_WB_CHECK_16_no_line_revision_says_that_watchbill_yml_pins_no_revision() {
     let folder = set_up();
-    let yml: String = read(&config(&folder.path)).lines().filter(|line| !line.starts_with("revision:")).map(|line| format!("{}\n", line)).collect();
+    let yml: String = read(&config(&folder.path))
+        .lines()
+        .filter(|line| !line.starts_with("revision:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
     put(&folder.path, ".watchbill/watchbill.yml", &yml);
 
     let run = wb(&folder.path, &["check"], "");

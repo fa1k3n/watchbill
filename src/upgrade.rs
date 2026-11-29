@@ -22,8 +22,18 @@ use crate::yamlfile::{self, Document, Node, Part, Value};
 
 /// The lines `wb init` writes that are settings a person decides, not patterns: `wb upgrade` never adds them. A
 /// file with no `classed` takes every path as classed, and `classed: []` would lift that.
-const SETTINGS: [&str; 10] =
-    ["watchbill", "revision", "project", "git_server", "repository", "tracker", "requirements", "ci", "classed", "build_files"];
+const SETTINGS: [&str; 10] = [
+    "watchbill",
+    "revision",
+    "project",
+    "git_server",
+    "repository",
+    "tracker",
+    "requirements",
+    "ci",
+    "classed",
+    "build_files",
+];
 
 /// Two versions compared as versions: numbers separated by dots, at least three, compared number by number, so
 /// that 0.10.0 is newer than 0.0.9. `None` where either is not of that form.
@@ -35,7 +45,13 @@ pub fn compare(a: &str, b: &str) -> Option<Ordering> {
         }
         parts
             .iter()
-            .map(|part| if !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) { part.parse().ok() } else { None })
+            .map(|part| {
+                if !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) {
+                    part.parse().ok()
+                } else {
+                    None
+                }
+            })
             .collect()
     }
     let (a, b) = (numbers(a)?, numbers(b)?);
@@ -53,7 +69,11 @@ enum Step {
     RemoveFile(String),
     RemoveFolder(String),
     /// A file and its bytes; `added` where nothing is there now.
-    Write { path: String, bytes: Vec<u8>, added: bool },
+    Write {
+        path: String,
+        bytes: Vec<u8>,
+        added: bool,
+    },
 }
 
 impl Step {
@@ -73,7 +93,13 @@ impl Step {
 /// The most the files under `.watchbill/revision/` are held in memory together.
 const MOST_TOTAL: u64 = 64 * 1024 * 1024;
 
-fn look_under(base: &Path, folder: &Path, files: &mut BTreeMap<String, Vec<u8>>, folders: &mut Vec<String>, total: &mut u64) -> Result<(), String> {
+fn look_under(
+    base: &Path,
+    folder: &Path,
+    files: &mut BTreeMap<String, Vec<u8>>,
+    folders: &mut Vec<String>,
+    total: &mut u64,
+) -> Result<(), String> {
     let shown = |path: &Path| {
         let relative = path.strip_prefix(base).unwrap_or(path);
         format!("{}/{}", CONFIG_FOLDER, crate::word(relative.as_os_str().as_bytes()))
@@ -82,7 +108,8 @@ fn look_under(base: &Path, folder: &Path, files: &mut BTreeMap<String, Vec<u8>>,
     for entry in entries {
         let entry = entry.map_err(|error| format!("{} cannot be listed ({})", shown(folder), error))?;
         let path = entry.path();
-        let meta = fs::symlink_metadata(&path).map_err(|error| format!("{} cannot be looked at ({})", shown(&path), error))?;
+        let meta =
+            fs::symlink_metadata(&path).map_err(|error| format!("{} cannot be looked at ({})", shown(&path), error))?;
         let Some(relative) = path.strip_prefix(base).ok().and_then(|relative| relative.to_str()) else {
             return Err(format!("{}: the name is not UTF-8", shown(&path)));
         };
@@ -92,7 +119,8 @@ fn look_under(base: &Path, folder: &Path, files: &mut BTreeMap<String, Vec<u8>>,
             folders.push(relative.to_string());
             look_under(base, &path, files, folders, total)?;
         } else if meta.is_file() {
-            let bytes = crate::bounded::read_plain(&path, crate::bounded::REVISION_CAP).map_err(|error| format!("{} cannot be read ({})", shown(&path), error))?;
+            let bytes = crate::bounded::read_plain(&path, crate::bounded::REVISION_CAP)
+                .map_err(|error| format!("{} cannot be read ({})", shown(&path), error))?;
             *total += bytes.len() as u64;
             if *total > MOST_TOTAL {
                 return Err(format!("the files under {}/revision are over 64 MiB in all, which is too much to read; wb upgrade reads none of them further", CONFIG_FOLDER));
@@ -112,14 +140,24 @@ fn file_steps(base: &Path, pin: &[(String, Vec<u8>)]) -> Result<Vec<Step>, Strin
     let mut manifest_now = None;
     match fs::symlink_metadata(&manifest) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("{}/{} cannot be looked at ({})", CONFIG_FOLDER, MANIFEST_FILE, error)),
+        Err(error) => {
+            return Err(format!(
+                "{}/{} cannot be looked at ({})",
+                CONFIG_FOLDER, MANIFEST_FILE, error
+            ))
+        }
         Ok(meta) if meta.file_type().is_symlink() => {
-            return Err(format!("{}/{} is a link, and wb upgrade never follows one", CONFIG_FOLDER, MANIFEST_FILE))
+            return Err(format!(
+                "{}/{} is a link, and wb upgrade never follows one",
+                CONFIG_FOLDER, MANIFEST_FILE
+            ))
         }
         Ok(meta) if !meta.is_file() => return Err(format!("{}/{} is not a plain file", CONFIG_FOLDER, MANIFEST_FILE)),
         Ok(_) => {
-            manifest_now =
-                Some(crate::bounded::read_plain(&manifest, crate::bounded::REVISION_CAP).map_err(|error| format!("{}/{} cannot be read ({})", CONFIG_FOLDER, MANIFEST_FILE, error))?)
+            manifest_now = Some(
+                crate::bounded::read_plain(&manifest, crate::bounded::REVISION_CAP)
+                    .map_err(|error| format!("{}/{} cannot be read ({})", CONFIG_FOLDER, MANIFEST_FILE, error))?,
+            )
         }
     }
     let revision = base.join("revision");
@@ -129,13 +167,19 @@ fn file_steps(base: &Path, pin: &[(String, Vec<u8>)]) -> Result<Vec<Step>, Strin
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("{}/revision cannot be looked at ({})", CONFIG_FOLDER, error)),
         Ok(meta) if meta.file_type().is_symlink() => {
-            return Err(format!("{}/revision is a link, and wb upgrade never follows one", CONFIG_FOLDER))
+            return Err(format!(
+                "{}/revision is a link, and wb upgrade never follows one",
+                CONFIG_FOLDER
+            ))
         }
         Ok(meta) if !meta.is_dir() => return Err(format!("{}/revision is not a folder", CONFIG_FOLDER)),
         Ok(_) => look_under(base, &revision, &mut files, &mut folders, &mut 0)?,
     }
-    let installed: BTreeMap<&str, &[u8]> =
-        pin.iter().filter(|(path, _)| path != MANIFEST_FILE).map(|(path, bytes)| (path.as_str(), bytes.as_slice())).collect();
+    let installed: BTreeMap<&str, &[u8]> = pin
+        .iter()
+        .filter(|(path, _)| path != MANIFEST_FILE)
+        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+        .collect();
     let mut steps = Vec::new();
     for path in files.keys().filter(|path| !installed.contains_key(path.as_str())) {
         steps.push(Step::RemoveFile(path.clone()));
@@ -151,12 +195,20 @@ fn file_steps(base: &Path, pin: &[(String, Vec<u8>)]) -> Result<Vec<Step>, Strin
     for (path, bytes) in &installed {
         match files.get(*path) {
             Some(now) if now.as_slice() == *bytes => {}
-            now => steps.push(Step::Write { path: path.to_string(), bytes: bytes.to_vec(), added: now.is_none() }),
+            now => steps.push(Step::Write {
+                path: path.to_string(),
+                bytes: bytes.to_vec(),
+                added: now.is_none(),
+            }),
         }
     }
     if let Some((_, bytes)) = pin.iter().find(|(path, _)| path == MANIFEST_FILE) {
         if manifest_now.as_deref() != Some(bytes.as_slice()) {
-            steps.push(Step::Write { path: MANIFEST_FILE.to_string(), bytes: bytes.clone(), added: manifest_now.is_none() });
+            steps.push(Step::Write {
+                path: MANIFEST_FILE.to_string(),
+                bytes: bytes.clone(),
+                added: manifest_now.is_none(),
+            });
         }
     }
     Ok(steps)
@@ -184,11 +236,18 @@ fn entries(document: &Document) -> &[(yamlfile::Key, Node)] {
 
 /// The new text of `watchbill.yml` and what is said of each line set or added, or why the lines cannot be set.
 /// `wanted` are the two lines, `added` the patterns the file lacks, each with the value it is to read as.
-fn line_steps(text: &str, document: &Document, wanted: &[(&str, String)], added: &[(String, String, String)]) -> Result<(String, Vec<String>), String> {
+fn line_steps(
+    text: &str,
+    document: &Document,
+    wanted: &[(&str, String)],
+    added: &[(String, String, String)],
+) -> Result<(String, Vec<String>), String> {
     let place = format!("{}/{}", CONFIG_FOLDER, CONFIG_FILE);
     let by_hand = |why: &str| format!("{} {}; set the lines watchbill: and revision: by hand", place, why);
     if text.contains('\r') {
-        return Err(by_hand("has CR in it, and wb upgrade writes lines that end with LF only"));
+        return Err(by_hand(
+            "has CR in it, and wb upgrade writes lines that end with LF only",
+        ));
     }
     let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
     let mut appended: Vec<(String, String)> = Vec::new();
@@ -203,7 +262,10 @@ fn line_steps(text: &str, document: &Document, wanted: &[(&str, String)], added:
                 }
                 let at = name.line - 1;
                 let prefix = format!("{}:", key);
-                let follows = lines.get(at + 1).map(|next| next.starts_with([' ', '\t']) && !next.trim().is_empty()).unwrap_or(false);
+                let follows = lines
+                    .get(at + 1)
+                    .map(|next| next.starts_with([' ', '\t']) && !next.trim().is_empty())
+                    .unwrap_or(false);
                 if node.line != name.line || follows || !lines.get(at).is_some_and(|now| now.starts_with(&prefix)) {
                     return Err(by_hand(&format!("has the line {}: not as one line of its own", key)));
                 }
@@ -231,15 +293,23 @@ fn line_steps(text: &str, document: &Document, wanted: &[(&str, String)], added:
     }
     let new = lines.concat();
     // What the loader reads back is what was meant: the same keys, each other value the same, and the new values.
-    let read = yamlfile::load_bytes(document.path(), new.clone().into_bytes()).map_err(|why| by_hand(&format!("would not be read once the lines are set ({})", why)))?;
+    let read = yamlfile::load_bytes(document.path(), new.clone().into_bytes())
+        .map_err(|why| by_hand(&format!("would not be read once the lines are set ({})", why)))?;
     let old_keys: Vec<&str> = entries(document).iter().map(|(name, _)| name.text.as_str()).collect();
     let new_keys: Vec<&str> = entries(&read).iter().map(|(name, _)| name.text.as_str()).collect();
     let mut meant = old_keys.clone();
-    meant.extend(appended.iter().map(|(key, _)| key.as_str()).filter(|key| !old_keys.contains(key)));
+    meant.extend(
+        appended
+            .iter()
+            .map(|(key, _)| key.as_str())
+            .filter(|key| !old_keys.contains(key)),
+    );
     let mut holds = new_keys == meant;
     for (name, node) in entries(document) {
         if !wanted.iter().any(|(key, _)| *key == name.text) {
-            holds &= entries(&read).iter().any(|(other, value)| other.text == name.text && same(node, value));
+            holds &= entries(&read)
+                .iter()
+                .any(|(other, value)| other.text == name.text && same(node, value));
         }
     }
     for (key, value) in wanted {
@@ -249,14 +319,25 @@ fn line_steps(text: &str, document: &Document, wanted: &[(&str, String)], added:
         holds &= read.text(&[Part::from(key.as_str())]).ok().as_deref() == Some(value.as_str());
     }
     if !holds {
-        return Err(by_hand("would not be read back with the same keys and values once the lines are set"));
+        return Err(by_hand(
+            "would not be read back with the same keys and values once the lines are set",
+        ));
     }
-    Ok(if said.is_empty() { (text.to_string(), said) } else { (new, said) })
+    Ok(if said.is_empty() {
+        (text.to_string(), said)
+    } else {
+        (new, said)
+    })
 }
 
 /// The patterns the installed `wb init` would write for this repository that the file does not have: each key,
 /// its line as `wb init` writes it, and the value it reads as.
-fn missing_patterns(root: &str, document: &Document, version: &str, hash: &str) -> Result<Vec<(String, String, String)>, String> {
+fn missing_patterns(
+    root: &str,
+    document: &Document,
+    version: &str,
+    hash: &str,
+) -> Result<Vec<(String, String, String)>, String> {
     let text_of = |key: &str| document.text(&[Part::from(key)]).unwrap_or_else(|_| NONE.to_string());
     let setup = Setup {
         project: text_of("project"),
@@ -266,16 +347,25 @@ fn missing_patterns(root: &str, document: &Document, version: &str, hash: &str) 
         requirements: text_of("requirements"),
         ci: text_of("ci"),
     };
-    let host = if setup.git_server == "gitlab" { origin_host(root, None) } else { String::new() };
+    let host = if setup.git_server == "gitlab" {
+        origin_host(root, None)
+    } else {
+        String::new()
+    };
     let rendered = init::render_with(version, hash, &setup, &[], &[], &host);
-    let written = yamlfile::load_bytes("wb init", rendered.clone().into_bytes()).map_err(|why| format!("what wb init writes cannot be read: {}", why))?;
+    let written = yamlfile::load_bytes("wb init", rendered.clone().into_bytes())
+        .map_err(|why| format!("what wb init writes cannot be read: {}", why))?;
     let mut missing = Vec::new();
     for (name, _) in entries(&written) {
         let key = name.text.as_str();
         if SETTINGS.contains(&key) || document.has(&[Part::from(key)]) {
             continue;
         }
-        let line = rendered.lines().find(|line| line.starts_with(&format!("{}: ", key))).unwrap_or_default().to_string();
+        let line = rendered
+            .lines()
+            .find(|line| line.starts_with(&format!("{}: ", key)))
+            .unwrap_or_default()
+            .to_string();
         let value = written.text(&[Part::from(key)]).map_err(|why| why.to_string())?;
         missing.push((key.to_string(), line, value));
     }
@@ -287,7 +377,16 @@ fn missing_patterns(root: &str, document: &Document, version: &str, hash: &str) 
 fn not_committed(root: &str) -> Result<Vec<String>, String> {
     let run = Command::new("git")
         .args(["--no-optional-locks", "--no-replace-objects", "-C", root])
-        .args(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--no-renames", "--", CONFIG_FOLDER])
+        .args([
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--ignored=matching",
+            "--no-renames",
+            "--",
+            CONFIG_FOLDER,
+        ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output();
@@ -312,7 +411,10 @@ enum Done {
 
 /// Writes a file whole: to a new file beside it, then in its place, so that it is never half written.
 fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let aside = path.with_file_name(format!(".{}.wb-upgrade", name));
     let written = (|| {
         let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&aside)?;
@@ -326,12 +428,20 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     done
 }
 
-fn apply(base: &Path, steps: &[Step], config: &Path, yml: &[u8], old_yml: &[u8], done: &mut Vec<Done>) -> Result<(), (PathBuf, io::Error)> {
+fn apply(
+    base: &Path,
+    steps: &[Step],
+    config: &Path,
+    yml: &[u8],
+    old_yml: &[u8],
+    done: &mut Vec<Done>,
+) -> Result<(), (PathBuf, io::Error)> {
     for step in steps {
         match step {
             Step::RemoveFile(path) => {
                 let full = base.join(path);
-                let old = crate::bounded::read_plain(&full, crate::bounded::REVISION_CAP).map_err(|fault| (full.clone(), fault.into_io()))?;
+                let old = crate::bounded::read_plain(&full, crate::bounded::REVISION_CAP)
+                    .map_err(|fault| (full.clone(), fault.into_io()))?;
                 fs::remove_file(&full).map_err(|error| (full.clone(), error))?;
                 done.push(Done::RemovedFile(full, old));
             }
@@ -374,7 +484,11 @@ fn put_back(done: Vec<Done>) {
         let _ = match step {
             Done::Wrote(path, Some(old)) => replace(&path, &old),
             Done::Wrote(path, None) => fs::remove_file(&path),
-            Done::RemovedFile(path, old) => fs::OpenOptions::new().write(true).create_new(true).open(&path).and_then(|mut file| file.write_all(&old)),
+            Done::RemovedFile(path, old) => fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .and_then(|mut file| file.write_all(&old)),
             Done::RemovedFolder(path) => fs::create_dir(&path),
             Done::MadeFolder(path) => fs::remove_dir(&path),
         };
@@ -388,28 +502,51 @@ fn refused(err: &mut dyn Write, why: &str) -> i32 {
 /// Runs `wb upgrade` in the repository at `root`, against the installed `wb`: its `version` and the revision its
 /// package holds in `package`. 0 done and the check holds, or nothing to do; 1 refused, or the check does not
 /// hold; 2 the repository is not set up.
-pub fn upgrade(root: &str, version: &str, package: &Path, dry_run: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn upgrade(
+    root: &str,
+    version: &str,
+    package: &Path,
+    dry_run: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let base = Path::new(root).join(CONFIG_FOLDER);
     let config = base.join(CONFIG_FILE);
     let place = format!("{}/{}", CONFIG_FOLDER, CONFIG_FILE);
     let not_set_up = |err: &mut dyn Write| {
-        let _ = writeln!(err, "wb upgrade: {} is not there. Watchbill is not set up in this repository: wb init sets it up.", place);
+        let _ = writeln!(
+            err,
+            "wb upgrade: {} is not there. Watchbill is not set up in this repository: wb init sets it up.",
+            place
+        );
         2
     };
     match fs::symlink_metadata(&base) {
-        Ok(meta) if meta.file_type().is_symlink() => return refused(err, &format!("{} is a link, and wb upgrade never follows one", CONFIG_FOLDER)),
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return refused(
+                err,
+                &format!("{} is a link, and wb upgrade never follows one", CONFIG_FOLDER),
+            )
+        }
         Ok(meta) if meta.is_dir() => {}
         _ => return not_set_up(err),
     }
     match fs::symlink_metadata(&config) {
-        Ok(meta) if meta.file_type().is_symlink() => return refused(err, &format!("{} is a link, and wb upgrade never follows one", place)),
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return refused(err, &format!("{} is a link, and wb upgrade never follows one", place))
+        }
         Ok(meta) if !meta.is_file() => return refused(err, &format!("{} is not a plain file", place)),
         Ok(_) => {}
         Err(_) => return not_set_up(err),
     }
     let pin = match init::read_pin(package) {
         Ok(pin) => pin,
-        Err(why) => return refused(err, &format!("the revision of the installed wb cannot be read: {}", why)),
+        Err(why) => {
+            return refused(
+                err,
+                &format!("the revision of the installed wb cannot be read: {}", why),
+            )
+        }
     };
     let old_yml = match crate::bounded::read_plain(&config, crate::bounded::TEXT_CAP) {
         Ok(bytes) => bytes,
@@ -484,8 +621,20 @@ pub fn upgrade(root: &str, version: &str, package: &Path, dry_run: bool, out: &m
             return 0;
         }
         // Only the fetch line: nothing under .watchbill/ changes, so there is no check to run again and nothing to commit.
-        let _ = writeln!(out, "wb upgrade: the repository is at the installed revision, version {}, revision {}.", version, pin.hash);
-        let _ = writeln!(out, "{}", if dry_run { "It would write this:" } else { "It writes this:" });
+        let _ = writeln!(
+            out,
+            "wb upgrade: the repository is at the installed revision, version {}, revision {}.",
+            version, pin.hash
+        );
+        let _ = writeln!(
+            out,
+            "{}",
+            if dry_run {
+                "It would write this:"
+            } else {
+                "It writes this:"
+            }
+        );
         let _ = writeln!(out, "  add {}", crate::plan::fetch_said(root, &fetch));
         if dry_run {
             let _ = writeln!(out, "--dry-run: Nothing written.");
@@ -493,7 +642,10 @@ pub fn upgrade(root: &str, version: &str, package: &Path, dry_run: bool, out: &m
         }
         crate::interrupt::writing();
         if let Err(why) = crate::plan::add_fetch(root, &fetch) {
-            return refused(err, &format!("the fetch line {} could not be added: {}", fetch.join(" and "), why));
+            return refused(
+                err,
+                &format!("the fetch line {} could not be added: {}", fetch.join(" and "), why),
+            );
         }
         crate::refusal::inform(out, format_args!("\nWritten."));
         return 0;
@@ -501,7 +653,14 @@ pub fn upgrade(root: &str, version: &str, package: &Path, dry_run: bool, out: &m
     match not_committed(root) {
         Err(why) => return refused(err, &why),
         Ok(paths) if !paths.is_empty() => {
-            let code = crate::refusal::limit(err, "wb upgrade", format_args!("these paths under {}/ are not as git holds them committed:", CONFIG_FOLDER));
+            let code = crate::refusal::limit(
+                err,
+                "wb upgrade",
+                format_args!(
+                    "these paths under {}/ are not as git holds them committed:",
+                    CONFIG_FOLDER
+                ),
+            );
             for path in &paths {
                 let _ = writeln!(err, "  {}", path);
             }
@@ -522,7 +681,15 @@ pub fn upgrade(root: &str, version: &str, package: &Path, dry_run: bool, out: &m
         version,
         pin.hash
     );
-    let _ = writeln!(out, "{}", if dry_run { "It would write these, in this order:" } else { "It writes these, in this order:" });
+    let _ = writeln!(
+        out,
+        "{}",
+        if dry_run {
+            "It would write these, in this order:"
+        } else {
+            "It writes these, in this order:"
+        }
+    );
     for step in &steps {
         let _ = writeln!(out, "{}", step.said());
     }
@@ -542,11 +709,27 @@ pub fn upgrade(root: &str, version: &str, package: &Path, dry_run: bool, out: &m
     if let Err((path, error)) = apply(&base, &steps, &config, yml.as_bytes(), &old_yml, &mut done) {
         put_back(done);
         let shown = path.strip_prefix(root).map(|path| path.to_path_buf()).unwrap_or(path);
-        return crate::refusal::limit(err, "wb upgrade", format_args!("cannot write {}: {}. What it had written is put back. Nothing written.", shown.display(), error));
+        return crate::refusal::limit(
+            err,
+            "wb upgrade",
+            format_args!(
+                "cannot write {}: {}. What it had written is put back. Nothing written.",
+                shown.display(),
+                error
+            ),
+        );
     }
     if !fetch.is_empty() {
         if let Err(why) = crate::plan::add_fetch(root, &fetch) {
-            return crate::refusal::limit(err, "wb upgrade", format_args!("the fetch line {} could not be added: {}. The files are written.", fetch.join(" and "), why));
+            return crate::refusal::limit(
+                err,
+                "wb upgrade",
+                format_args!(
+                    "the fetch line {} could not be added: {}. The files are written.",
+                    fetch.join(" and "),
+                    why
+                ),
+            );
         }
     }
     crate::refusal::inform(out, format_args!("\nWritten.\n\nThe check of wb check:"));
@@ -558,6 +741,10 @@ pub fn upgrade(root: &str, version: &str, package: &Path, dry_run: bool, out: &m
         "\nNothing is committed. Commit the change alone, with nothing else in the commit; until {} is committed, wb runs none of its patterns (#186):",
         place
     );
-    let _ = writeln!(out, "  git add --all -- ':/{0}' && git commit -m 'Watchbill {1}' -- ':/{0}'", CONFIG_FOLDER, version);
+    let _ = writeln!(
+        out,
+        "  git add --all -- ':/{0}' && git commit -m 'Watchbill {1}' -- ':/{0}'",
+        CONFIG_FOLDER, version
+    );
     checked
 }

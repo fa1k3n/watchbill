@@ -1,0 +1,8 @@
+# Dependabot proposes new versions of the actions alone, pinned by commit as they are.
+# Never of the crates: they are the distribution's (#409).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

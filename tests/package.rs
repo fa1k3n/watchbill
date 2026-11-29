@@ -38,7 +38,12 @@ fn test_WB_PKG_7_the_package_requires_git_core_and_no_python_and_no_crate() {
         .collect();
     // `bubblewrap` since #126 (WB-VIEW-12), and `ssh-keygen` by its path since #323 (WB-PKG-24), from the
     // distribution's own repositories as `git-core` is.
-    assert_eq!(requires, ["git-core", "bubblewrap", "/usr/bin/ssh-keygen"], "{:?}", requires);
+    assert_eq!(
+        requires,
+        ["git-core", "bubblewrap", "/usr/bin/ssh-keygen"],
+        "{:?}",
+        requires
+    );
     assert!(!text.to_lowercase().contains("python"), "the spec names Python");
     assert!(!text.contains("%pyproject"), "the spec builds a Python package");
 }
@@ -47,7 +52,8 @@ fn test_WB_PKG_7_the_package_requires_git_core_and_no_python_and_no_crate() {
 fn test_WB_PKG_24_the_package_requires_ssh_keygen() {
     let text = spec();
     assert!(
-        text.lines().any(|line| line.starts_with("Requires:") && line.split_whitespace().last() == Some("/usr/bin/ssh-keygen")),
+        text.lines()
+            .any(|line| line.starts_with("Requires:") && line.split_whitespace().last() == Some("/usr/bin/ssh-keygen")),
         "{}",
         text
     );
@@ -55,7 +61,10 @@ fn test_WB_PKG_24_the_package_requires_ssh_keygen() {
 
 #[test]
 fn test_WB_PKG_7_the_package_is_built_for_the_architecture_of_the_machine() {
-    assert!(!spec().lines().any(|line| line.starts_with("BuildArch:")), "the spec fixes an architecture");
+    assert!(
+        !spec().lines().any(|line| line.starts_with("BuildArch:")),
+        "the spec fixes an architecture"
+    );
 }
 
 #[test]
@@ -72,7 +81,10 @@ fn test_WB_PKG_7_the_package_installs_wb_and_watchbill() {
 fn test_WB_PKG_7_no_file_of_the_repository_is_python() {
     let mut found = Vec::new();
     files_below(&root(), &mut found);
-    let python: Vec<_> = found.iter().filter(|path| path.extension().map_or(false, |e| e == "py")).collect();
+    let python: Vec<_> = found
+        .iter()
+        .filter(|path| path.extension().is_some_and(|e| e == "py"))
+        .collect();
     assert!(python.is_empty(), "{:?}", python);
     for name in ["setup.cfg", "pyproject.toml"] {
         assert!(!root().join(name).exists(), "{}", name);
@@ -101,21 +113,30 @@ fn test_WB_PKG_9_the_version_of_the_package_is_taken_from_cargo_toml_and_from_no
 #[test]
 fn test_WB_PKG_9_the_spec_holds_no_version_of_its_own() {
     let text = spec();
-    let line = text.lines().find(|line| line.starts_with("Version:")).expect("the spec has no Version");
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("Version:"))
+        .expect("the spec has no Version");
     assert_eq!(line.split_whitespace().nth(1), Some("%{wb_version}"), "{}", line);
 }
 
 /// The value of a line such as `License:        Apache-2.0` in the spec.
 fn spec_licence() -> String {
     let text = spec();
-    let line = text.lines().find(|line| line.starts_with("License:")).expect("the spec has no License");
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("License:"))
+        .expect("the spec has no License");
     line["License:".len()..].trim().to_string()
 }
 
 /// The value of `license = "..."` in the [package] table of Cargo.toml.
 fn cargo_licence() -> String {
     let text = fs::read_to_string(root().join("Cargo.toml")).expect("Cargo.toml could not be read");
-    let line = text.lines().find(|line| line.starts_with("license =")).expect("Cargo.toml has no license");
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("license ="))
+        .expect("Cargo.toml has no license");
     line.split('"').nth(1).expect("the license is not quoted").to_string()
 }
 
@@ -128,14 +149,21 @@ fn test_WB_PKG_11_the_spec_and_cargo_toml_name_the_same_licence() {
 #[test]
 fn test_WB_PKG_11_the_licence_is_not_the_placeholder() {
     assert!(!spec_licence().contains("LicenseRef-Not-Chosen"), "{}", spec_licence());
-    assert!(!cargo_licence().contains("LicenseRef-Not-Chosen"), "{}", cargo_licence());
+    assert!(
+        !cargo_licence().contains("LicenseRef-Not-Chosen"),
+        "{}",
+        cargo_licence()
+    );
 }
 
 #[test]
 fn test_WB_PKG_12_the_spec_installs_license_and_notice_and_both_are_in_the_repository() {
     let text = spec();
     let files = text.split("\n%files").nth(1).expect("the spec has no %files");
-    let line = files.lines().find(|line| line.starts_with("%license")).expect("%files has no %license");
+    let line = files
+        .lines()
+        .find(|line| line.starts_with("%license"))
+        .expect("%files has no %license");
     for name in ["LICENSE", "NOTICE"] {
         assert!(line.split_whitespace().any(|word| word == name), "{}", line);
         assert!(root().join(name).is_file(), "{} is not in the repository", name);
@@ -171,10 +199,15 @@ fn cargo_crates(cargo: &str) -> Vec<String> {
 /// The crates of the list in CLAUDE.md: the items under "The crates of `wb`", as `` - `name`: ``.
 fn listed_crates(claude: &str) -> Vec<String> {
     let mut crates = Vec::new();
-    let mut lines = claude.lines().skip_while(|line| !line.starts_with("- The crates of `wb`"));
+    let mut lines = claude
+        .lines()
+        .skip_while(|line| !line.starts_with("- The crates of `wb`"));
     lines.next().expect("CLAUDE.md has no list of crates");
     for line in lines.take_while(|line| line.starts_with("  - ")) {
-        let name = line["  - ".len()..].split('`').nth(1).expect("an item of the list names no crate");
+        let name = line["  - ".len()..]
+            .split('`')
+            .nth(1)
+            .expect("an item of the list names no crate");
         crates.push(name.to_string());
     }
     crates.sort();
@@ -204,7 +237,8 @@ fn test_WB_PKG_13_the_spec_asks_for_each_listed_crate_when_building() {
     for name in listed_crates(&claude) {
         let wanted = format!("crate({})", name);
         assert!(
-            text.lines().any(|line| line.starts_with("BuildRequires:") && line.contains(&wanted)),
+            text.lines()
+                .any(|line| line.starts_with("BuildRequires:") && line.contains(&wanted)),
             "the spec does not ask for {}",
             wanted
         );
@@ -216,13 +250,22 @@ const CLAUDE_LIST: &str = "Text.\n- The crates of `wb`, each with what it is for
 #[test]
 fn test_WB_PKG_13_a_crate_in_cargo_toml_that_is_not_listed_is_caught() {
     let cargo = "[package]\nname = \"w\"\n\n[dependencies]\n# a comment\nyaml-rust2 = \"0.10\"\nsha2 = { version = \"0.10\" }\nhashlink.workspace = true\n\n[dev-dependencies]\nlexopt = \"0.3\"\n\n[dependencies.sha3]\nversion = \"0.10\"\n";
-    assert_eq!(crate_differences(cargo, CLAUDE_LIST), (vec!["hashlink".to_string(), "lexopt".to_string(), "sha3".to_string()], vec![]));
+    assert_eq!(
+        crate_differences(cargo, CLAUDE_LIST),
+        (
+            vec!["hashlink".to_string(), "lexopt".to_string(), "sha3".to_string()],
+            vec![]
+        )
+    );
 }
 
 #[test]
 fn test_WB_PKG_13_a_listed_crate_that_is_not_in_cargo_toml_is_caught() {
     let cargo = "[package]\nversion = \"1\"\n\n[dependencies]\nyaml-rust2 = \"0.10\"\n\n[lib]\npath = \"src/lib.rs\"\n";
-    assert_eq!(crate_differences(cargo, CLAUDE_LIST), (vec![], vec!["sha2".to_string()]));
+    assert_eq!(
+        crate_differences(cargo, CLAUDE_LIST),
+        (vec![], vec!["sha2".to_string()])
+    );
 }
 
 fn rpm_script() -> String {
@@ -237,14 +280,29 @@ fn test_WB_PKG_14_rpm_sh_takes_the_date_of_the_package_from_the_commit_it_builds
         .find(|line| line.contains("SOURCE_DATE_EPOCH=") && !line.trim_start().starts_with('#'))
         .expect("rpm.sh does not set SOURCE_DATE_EPOCH");
     assert!(line.contains("git") && line.contains("log -1 --format=%ct"), "{}", line);
-    assert!(text.contains("export SOURCE_DATE_EPOCH"), "SOURCE_DATE_EPOCH is not exported");
+    assert!(
+        text.contains("export SOURCE_DATE_EPOCH"),
+        "SOURCE_DATE_EPOCH is not exported"
+    );
 }
 
 #[test]
 fn test_WB_PKG_14_rpm_sh_makes_the_tarball_with_the_commit_date_sorted_names_and_root_owner() {
     let text = rpm_script();
-    let tar = text.split("\n  tar ").nth(1).expect("no tar command").split("\n\n").next().unwrap();
-    for flag in ["--sort=name", "--mtime=\"@$SOURCE_DATE_EPOCH\"", "--owner=0", "--group=0", "--numeric-owner"] {
+    let tar = text
+        .split("\n  tar ")
+        .nth(1)
+        .expect("no tar command")
+        .split("\n\n")
+        .next()
+        .unwrap();
+    for flag in [
+        "--sort=name",
+        "--mtime=\"@$SOURCE_DATE_EPOCH\"",
+        "--owner=0",
+        "--group=0",
+        "--numeric-owner",
+    ] {
         assert!(tar.contains(flag), "tar is not given {}", flag);
     }
 }
@@ -273,7 +331,13 @@ fn test_WB_PKG_14_rpm_sh_outside_a_git_checkout_says_it_needs_one_and_stops_with
 fn test_WB_PKG_14_rpm_sh_tells_rpmbuild_to_use_that_date_and_to_clamp_the_files_to_it() {
     let text = rpm_script();
     // The command, with the lines it is continued on.
-    let build = text.split("\nrpmbuild").nth(1).expect("no rpmbuild line").split("\n\n").next().unwrap();
+    let build = text
+        .split("\nrpmbuild")
+        .nth(1)
+        .expect("no rpmbuild line")
+        .split("\n\n")
+        .next()
+        .unwrap();
     for define in [
         "use_source_date_epoch_as_buildtime 1",
         "clamp_mtime_to_source_date_epoch 1",
@@ -291,13 +355,24 @@ fn small_checkout(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
     let tree = base.join("tree");
     fs::create_dir_all(tree.join("packaging")).unwrap();
     fs::copy(root().join("packaging/rpm.sh"), tree.join("packaging/rpm.sh")).unwrap();
-    fs::write(tree.join("Cargo.toml"), "[package]\nname = \"w\"\nversion = \"1.2.3\"\n").unwrap();
+    fs::write(
+        tree.join("Cargo.toml"),
+        "[package]\nname = \"w\"\nversion = \"1.2.3\"\n",
+    )
+    .unwrap();
     fs::write(tree.join(".gitignore"), "ignored.txt\n").unwrap();
     fs::write(tree.join("committed.txt"), "c\n").unwrap();
     let git = |dir: &Path, args: &[&str]| {
         let ok = std::process::Command::new("git")
             .current_dir(dir)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"])
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.org",
+                "-c",
+                "commit.gpgsign=false",
+            ])
             .args(args)
             .env("GIT_CEILING_DIRECTORIES", &base)
             .output()
@@ -307,7 +382,10 @@ fn small_checkout(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
         assert!(ok, "git {:?} failed", args);
     };
     git(&tree, &["init", "-q"]);
-    git(&tree, &["add", "Cargo.toml", ".gitignore", "committed.txt", "packaging/rpm.sh"]);
+    git(
+        &tree,
+        &["add", "Cargo.toml", ".gitignore", "committed.txt", "packaging/rpm.sh"],
+    );
     git(&tree, &["commit", "-q", "-m", "first"]);
     fs::write(tree.join("untracked.txt"), "u\n").unwrap();
     fs::write(tree.join("ignored.txt"), "i\n").unwrap();
@@ -339,8 +417,15 @@ fn run_rpm_sh(base: &Path, tree: &Path, out: &Path) -> (Option<i32>, String, Vec
         .unwrap();
     let err = String::from_utf8_lossy(&run.stderr).to_string();
     let tarball = out.join("SOURCES/watchbill-1.2.3.tar.gz");
-    let listing = std::process::Command::new("tar").arg("-tzf").arg(&tarball).output().unwrap();
-    let names = String::from_utf8_lossy(&listing.stdout).lines().map(|l| l.to_string()).collect();
+    let listing = std::process::Command::new("tar")
+        .arg("-tzf")
+        .arg(&tarball)
+        .output()
+        .unwrap();
+    let names = String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .map(|l| l.to_string())
+        .collect();
     (run.status.code(), err, names)
 }
 
@@ -350,9 +435,20 @@ fn test_WB_PKG_15_rpm_sh_leaves_a_folder_that_git_lists_out_of_the_tarball_and_n
     let (code, err, names) = run_rpm_sh(&base, &tree, &out);
     let _ = fs::remove_dir_all(&base);
     assert_eq!(code, Some(0), "{}", err);
-    assert!(!names.iter().any(|n| n.contains("worktrees")), "the folder was packed: {:?}", names);
-    assert!(names.contains(&"watchbill-1.2.3/committed.txt".to_string()), "{:?}", names);
-    let line = err.lines().find(|l| l.contains("worktrees/issue-8/")).expect("the folder is not named");
+    assert!(
+        !names.iter().any(|n| n.contains("worktrees")),
+        "the folder was packed: {:?}",
+        names
+    );
+    assert!(
+        names.contains(&"watchbill-1.2.3/committed.txt".to_string()),
+        "{:?}",
+        names
+    );
+    let line = err
+        .lines()
+        .find(|l| l.contains("worktrees/issue-8/"))
+        .expect("the folder is not named");
     assert!(line.contains("1 folder"), "no count: {}", line);
 }
 
@@ -362,7 +458,11 @@ fn test_WB_PKG_15_rpm_sh_still_packs_an_untracked_file_that_is_not_ignored() {
     let (code, err, names) = run_rpm_sh(&base, &tree, &out);
     let _ = fs::remove_dir_all(&base);
     assert_eq!(code, Some(0), "{}", err);
-    assert!(names.contains(&"watchbill-1.2.3/untracked.txt".to_string()), "{:?}", names);
+    assert!(
+        names.contains(&"watchbill-1.2.3/untracked.txt".to_string()),
+        "{:?}",
+        names
+    );
     assert!(!names.iter().any(|n| n.contains("ignored.txt")), "{:?}", names);
 }
 
@@ -373,13 +473,34 @@ fn test_WB_PKG_16_rpm_sh_says_what_it_packs_before_it_packs_and_that_the_build_s
     let _ = fs::remove_dir_all(&base);
     assert_eq!(code, Some(0), "{}", err);
     let lines: Vec<&str> = err.lines().collect();
-    let packing = lines.iter().position(|l| l.contains("packing")).expect("no packing line");
+    let packing = lines
+        .iter()
+        .position(|l| l.contains("packing"))
+        .expect("no packing line");
     let count = names.len().to_string();
-    assert!(lines[packing].contains(&format!("packing {} files", count)), "{}", lines[packing]);
-    assert!(lines[packing].contains(tree.to_str().unwrap()), "no checkout: {}", lines[packing]);
-    assert!(lines[packing].contains("watchbill-1.2.3.tar.gz"), "no tarball: {}", lines[packing]);
-    let starts = lines.iter().position(|l| l.contains("build starts")).expect("no build line");
-    let rpmbuild = lines.iter().position(|l| l.contains("rpmbuild-was-run")).expect("rpmbuild not run");
+    assert!(
+        lines[packing].contains(&format!("packing {} files", count)),
+        "{}",
+        lines[packing]
+    );
+    assert!(
+        lines[packing].contains(tree.to_str().unwrap()),
+        "no checkout: {}",
+        lines[packing]
+    );
+    assert!(
+        lines[packing].contains("watchbill-1.2.3.tar.gz"),
+        "no tarball: {}",
+        lines[packing]
+    );
+    let starts = lines
+        .iter()
+        .position(|l| l.contains("build starts"))
+        .expect("no build line");
+    let rpmbuild = lines
+        .iter()
+        .position(|l| l.contains("rpmbuild-was-run"))
+        .expect("rpmbuild not run");
     assert!(packing < starts && starts < rpmbuild, "{:?}", lines);
 }
 
@@ -391,9 +512,17 @@ fn test_WB_PKG_15_rpm_sh_packs_a_file_whose_name_holds_a_newline() {
     let _ = fs::remove_dir_all(&base);
     assert_eq!(code, Some(0), "{}", err);
     assert!(!err.contains("Cannot stat"), "{}", err);
-    assert!(names.contains(&"watchbill-1.2.3/committed.txt".to_string()), "{:?}", names);
+    assert!(
+        names.contains(&"watchbill-1.2.3/committed.txt".to_string()),
+        "{:?}",
+        names
+    );
     // tar -t shows the newline escaped.
-    assert!(names.contains(&"watchbill-1.2.3/two\\nlines.txt".to_string()), "{:?}", names);
+    assert!(
+        names.contains(&"watchbill-1.2.3/two\\nlines.txt".to_string()),
+        "{:?}",
+        names
+    );
     let line = err.lines().find(|l| l.contains("packing")).expect("no packing line");
     assert!(line.contains("packing 6 files"), "{}", line);
 }

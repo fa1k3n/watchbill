@@ -19,13 +19,15 @@ const GROUPS: [(&str, &[&str]); 5] = [
 
 /// The commands not built yet: the command, the release and the issue. The releases have the names the owner
 /// gave them after 0.0.9: 0.10.0, 0.11.0, 0.12.0, 0.13.0 and 1.0.0. Only `run` is not built, and it moved to 0.13.0 (#357).
-const PLANNED: [(&str, &str, &str); 1] = [
-    ("run", "0.13.0", "#183"),
-];
+const PLANNED: [(&str, &str, &str); 1] = [("run", "0.13.0", "#183")];
 
 fn built() -> Vec<&'static str> {
     let planned: Vec<&str> = PLANNED.iter().map(|row| row.0).collect();
-    GROUPS.iter().flat_map(|group| group.1.iter().copied()).filter(|name| !planned.contains(name)).collect()
+    GROUPS
+        .iter()
+        .flat_map(|group| group.1.iter().copied())
+        .filter(|name| !planned.contains(name))
+        .collect()
 }
 
 #[test]
@@ -52,7 +54,12 @@ fn test_WB_CMD_3_a_planned_command_says_its_release_and_its_issue_on_standard_er
         let folder = folder();
         let run = wb(&folder.path, &[name], "");
 
-        assert_eq!(text(&run.stderr), format!("wb {} is planned for {} ({})\n", name, release, issue), "{}", name);
+        assert_eq!(
+            text(&run.stderr),
+            format!("wb {} is planned for {} ({})\n", name, release, issue),
+            "{}",
+            name
+        );
     }
 }
 
@@ -81,10 +88,16 @@ fn test_WB_CMD_4_help_holds_each_group_in_order_and_each_command_under_its_group
     let mut from = 0;
     for (group, names) in GROUPS {
         let heading = format!("\n{}\n", group);
-        let at = from + help[from..].find(&heading).unwrap_or_else(|| panic!("{}: {}", group, help));
+        let at = from
+            + help[from..]
+                .find(&heading)
+                .unwrap_or_else(|| panic!("{}: {}", group, help));
         let start = at + heading.len();
         let end = help[start..].find("\n\n").map(|n| start + n).unwrap_or(help.len());
-        let found: Vec<&str> = help[start..end].lines().map(|line| line.split_whitespace().next().unwrap()).collect();
+        let found: Vec<&str> = help[start..end]
+            .lines()
+            .map(|line| line.split_whitespace().next().unwrap())
+            .collect();
         assert_eq!(&found, names, "{}", group);
         from = end;
     }
@@ -95,13 +108,24 @@ fn test_WB_CMD_5_help_names_the_release_of_each_planned_command() {
     let folder = folder();
     let help = text(&wb(&folder.path, &["help"], "").stdout);
     let line_of = |name: &str| {
-        help.lines().find(|line| line.split_whitespace().next() == Some(name)).unwrap_or_else(|| panic!("{}", name)).to_string()
+        help.lines()
+            .find(|line| line.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("{}", name))
+            .to_string()
     };
 
     for (name, release, issue) in PLANNED {
         let line = line_of(name);
-        assert!(line.contains(&format!("planned for {}, {})", release, issue)), "{}", line);
-        assert!(!line.contains("(planned for") || !line.contains("))"), "nested parentheses: {}", line);
+        assert!(
+            line.contains(&format!("planned for {}, {})", release, issue)),
+            "{}",
+            line
+        );
+        assert!(
+            !line.contains("(planned for") || !line.contains("))"),
+            "nested parentheses: {}",
+            line
+        );
     }
     for name in built() {
         let line = line_of(name);
@@ -134,7 +158,11 @@ fn test_WB_CMD_6_help_of_a_planned_command_prints_its_release() {
         let run = wb(&folder.path, &["help", name], "");
 
         assert_eq!(code(&run), Some(0), "{}", name);
-        assert!(text(&run.stdout).contains(&format!("wb {} is planned for {} ({})", name, release, issue)), "{}", name);
+        assert!(
+            text(&run.stdout).contains(&format!("wb {} is planned for {} ({})", name, release, issue)),
+            "{}",
+            name
+        );
     }
 }
 
@@ -146,7 +174,11 @@ fn test_WB_CMD_7_help_of_a_command_that_is_not_known_ends_with_2() {
 
         assert_eq!(code(&run), Some(2), "{}", word);
         assert_eq!(text(&run.stdout), "", "{}", word);
-        assert!(text(&run.stderr).starts_with(&format!("wb help: no command '{}'\n", word)), "{}", text(&run.stderr));
+        assert!(
+            text(&run.stderr).starts_with(&format!("wb help: no command '{}'\n", word)),
+            "{}",
+            text(&run.stderr)
+        );
     }
 }
 
@@ -182,7 +214,16 @@ fn test_WB_CMD_9_the_usage_the_help_and_the_commands_come_from_one_list() {
     // The list in the library is the layout.
     let layout: Vec<(&str, Vec<&str>)> = watchbill::layout::GROUPS
         .iter()
-        .map(|group| (*group, watchbill::layout::COMMANDS.iter().filter(|c| c.group == *group).map(|c| c.name).collect()))
+        .map(|group| {
+            (
+                *group,
+                watchbill::layout::COMMANDS
+                    .iter()
+                    .filter(|c| c.group == *group)
+                    .map(|c| c.name)
+                    .collect(),
+            )
+        })
         .collect();
     let expected: Vec<(&str, Vec<&str>)> = GROUPS.iter().map(|group| (group.0, group.1.to_vec())).collect();
     assert_eq!(layout, expected);
@@ -202,7 +243,11 @@ fn test_WB_CMD_9_each_command_of_the_layout_that_is_built_has_an_arm_in_the_disp
 #[test]
 fn test_WB_CMD_11_help_with_a_word_more_ends_with_2_and_names_it() {
     let folder = folder();
-    for args in [&["help", "init", "extra"][..], &["help", "init", "--yes"][..], &["help", "nothing", "extra"][..]] {
+    for args in [
+        &["help", "init", "extra"][..],
+        &["help", "init", "--yes"][..],
+        &["help", "nothing", "extra"][..],
+    ] {
         let run = wb(&folder.path, args, "");
 
         assert_eq!(code(&run), Some(2), "{:?}", args);
@@ -223,7 +268,11 @@ fn test_WB_CMD_12_dash_dash_help_reads_the_word_after_it_as_help_does() {
     }
     let run = wb(&folder.path, &["--help", "nothing"], "");
     assert_eq!(code(&run), Some(2));
-    assert!(text(&run.stderr).starts_with("wb help: no command 'nothing'\n"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).starts_with("wb help: no command 'nothing'\n"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -232,7 +281,11 @@ fn test_WB_CMD_13_help_of_help_prints_its_usage() {
     let run = wb(&folder.path, &["help", "help"], "");
 
     assert_eq!(code(&run), Some(0));
-    assert!(text(&run.stdout).starts_with("usage:\n  wb help"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).starts_with("usage:\n  wb help"),
+        "{}",
+        text(&run.stdout)
+    );
     assert_eq!(text(&run.stderr), "");
 }
 
@@ -241,11 +294,19 @@ fn test_WB_CMD_10_help_lists_status_in_the_group_see_and_help_status_prints_its_
     let folder = folder();
     let help = text(&wb(&folder.path, &["help"], "").stdout);
     let see = help.split("\nsee\n").nth(1).unwrap().split("\n\n").next().unwrap();
-    assert!(see.lines().any(|line| line.split_whitespace().next() == Some("status")), "{}", see);
+    assert!(
+        see.lines().any(|line| line.split_whitespace().next() == Some("status")),
+        "{}",
+        see
+    );
 
     let run = wb(&folder.path, &["help", "status"], "");
     assert_eq!(code(&run), Some(0));
-    assert!(text(&run.stdout).contains("wb status [<issue>] [--stage <word>]"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("wb status [<issue>] [--stage <word>]"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -253,7 +314,10 @@ fn test_WB_CMD_14_the_usage_names_each_built_command_once_at_the_start_of_a_line
     let usage = watchbill::USAGE;
     let lines: Vec<&str> = usage.lines().take_while(|line| !line.is_empty()).collect();
     for name in built() {
-        let opens = lines.iter().filter(|line| **line == format!("  wb {}", name) || line.starts_with(&format!("  wb {} ", name))).count();
+        let opens = lines
+            .iter()
+            .filter(|line| **line == format!("  wb {}", name) || line.starts_with(&format!("  wb {} ", name)))
+            .count();
         assert_eq!(opens, 1, "{}: {}", name, usage);
     }
 }
@@ -280,11 +344,22 @@ fn readme() -> String {
 #[test]
 fn test_WB_CMD_61_the_status_line_names_the_version_and_the_built_commands() {
     let readme = readme();
-    let status = readme.lines().find(|line| line.starts_with("**Status: ")).expect("the README has no Status line");
+    let status = readme
+        .lines()
+        .find(|line| line.starts_with("**Status: "))
+        .expect("the README has no Status line");
 
-    assert!(status.starts_with(&format!("**Status: {}.", env!("CARGO_PKG_VERSION"))), "{}", status);
+    assert!(
+        status.starts_with(&format!("**Status: {}.", env!("CARGO_PKG_VERSION"))),
+        "{}",
+        status
+    );
     for name in built() {
-        assert!(status.contains(&format!("`wb {}`", name)), "the Status line does not name wb {}", name);
+        assert!(
+            status.contains(&format!("`wb {}`", name)),
+            "the Status line does not name wb {}",
+            name
+        );
     }
 }
 
@@ -301,7 +376,13 @@ fn version_of(word: &str) -> Option<Vec<u32>> {
 fn planned_for(line: &str) -> Vec<String> {
     line.split("planned for ")
         .skip(1)
-        .map(|rest| rest.split(|c: char| !(c.is_ascii_digit() || c == '.')).next().unwrap_or("").trim_end_matches('.').to_string())
+        .map(|rest| {
+            rest.split(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .next()
+                .unwrap_or("")
+                .trim_end_matches('.')
+                .to_string()
+        })
         .collect()
 }
 
@@ -309,7 +390,10 @@ fn planned_for(line: &str) -> Vec<String> {
 fn test_WB_CMD_61_a_planned_command_is_planned_for_the_release_wb_help_says() {
     let readme = readme();
     for (name, release, _) in PLANNED {
-        for line in readme.lines().filter(|line| line.contains(&format!("`wb {}`", name)) || line.contains(&format!("`{}` (planned", name))) {
+        for line in readme
+            .lines()
+            .filter(|line| line.contains(&format!("`wb {}`", name)) || line.contains(&format!("`{}` (planned", name)))
+        {
             for version in planned_for(line) {
                 assert_eq!(version, release, "{} is planned for {}: {}", name, release, line);
             }
@@ -323,7 +407,13 @@ fn test_WB_CMD_61_no_line_of_the_README_plans_for_a_release_that_is_built() {
     for line in readme().lines() {
         for version in planned_for(line) {
             if let Some(numbers) = version_of(&version) {
-                assert!(numbers > built, "planned for {}, built is {}: {}", version, env!("CARGO_PKG_VERSION"), line);
+                assert!(
+                    numbers > built,
+                    "planned for {}, built is {}: {}",
+                    version,
+                    env!("CARGO_PKG_VERSION"),
+                    line
+                );
             }
         }
     }

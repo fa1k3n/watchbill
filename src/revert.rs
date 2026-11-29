@@ -29,7 +29,15 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
     // A job that is done is not taken back by a marker (#282): its work is accepted, or its change is merged.
     if let On::Issue(issue) = on {
         if let Some(why) = crate::status::done_of(root, issue) {
-            return crate::refusal::limit(err, "wb revert", format_args!("issue {} is done: {}, and there is no turning back by a marker. Nothing is posted.", crate::issue::shown(issue), why));
+            return crate::refusal::limit(
+                err,
+                "wb revert",
+                format_args!(
+                    "issue {} is done: {}, and there is no turning back by a marker. Nothing is posted.",
+                    crate::issue::shown(issue),
+                    why
+                ),
+            );
         }
     }
     if role == "planner" {
@@ -49,12 +57,22 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
     let mut commands = Vec::new();
     for key in [read, post] {
         match prompt::pattern_of(root, key) {
-            Ok(Some(line)) if prompt::is_plain_name(value) => commands.push(line.replace(&format!("{{{}}}", word), value)),
+            Ok(Some(line)) if prompt::is_plain_name(value) => {
+                commands.push(line.replace(&format!("{{{}}}", word), value))
+            }
             Ok(Some(_)) => {
-                return crate::refusal::limit(err, "wb revert", format_args!("'{}' is not a plain name that fills `{}`.", value.escape_debug(), key));
+                return crate::refusal::limit(
+                    err,
+                    "wb revert",
+                    format_args!("'{}' is not a plain name that fills `{}`.", value.escape_debug(), key),
+                );
             }
             Ok(None) => {
-                return crate::refusal::limit(err, "wb revert", format_args!("watchbill.yml has no `{}`. Add the line (see the README).", key));
+                return crate::refusal::limit(
+                    err,
+                    "wb revert",
+                    format_args!("watchbill.yml has no `{}`. Add the line (see the README).", key),
+                );
             }
             Err(why) => {
                 return crate::refusal::limit(err, "wb revert", format_args!("{}", why));
@@ -68,13 +86,24 @@ pub fn revert(root: &str, on: On, role: &str, round: Option<u64>, err: &mut dyn 
         }
     };
     let stamps = starter::stamps_in(&String::from_utf8_lossy(&printed));
-    let found = stamps.iter().enumerate().rev().find(|(_, (name, n))| name == role && round.map_or(true, |wanted| wanted == *n));
+    let found = stamps
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, (name, n))| name == role && round.is_none_or(|wanted| wanted == *n));
     let Some((at, (_, n))) = found else {
         let which = match round {
             Some(round) => format!("no `[stamp] {} round {}` that still counts", role, round),
             None => format!("no `[stamp] {}` that still counts", role),
         };
-        return crate::refusal::limit(err, "wb revert", format_args!("there is {} on {} {} (from `{}` of watchbill.yml), so there is no {} to take back.", which, word, value, read, role));
+        return crate::refusal::limit(
+            err,
+            "wb revert",
+            format_args!(
+                "there is {} on {} {} (from `{}` of watchbill.yml), so there is no {} to take back.",
+                which, word, value, read, role
+            ),
+        );
     };
     if stamps[at..].iter().any(|(name, _)| name == "planner") {
         return crate::refusal::limit(
@@ -130,13 +159,23 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
         return limit(err, format!("{}. Nothing is written.", why));
     }
     let stamps = ledger.stamps();
-    let found = stamps.iter().enumerate().rev().find(|(_, (name, n))| name == role && round.map_or(true, |wanted| wanted == *n));
+    let found = stamps
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, (name, n))| name == role && round.is_none_or(|wanted| wanted == *n));
     let Some((at, (_, n))) = found else {
         let which = match round {
             Some(round) => format!("no `[stamp] {} round {}` that still counts", role, round),
             None => format!("no `[stamp] {}` that still counts", role),
         };
-        return limit(err, format!("there is {} on {}, so there is no {} to take back.", which, ledger.full, role));
+        return limit(
+            err,
+            format!(
+                "there is {} on {}, so there is no {} to take back.",
+                which, ledger.full, role
+            ),
+        );
     };
     if stamps[at..].iter().any(|(name, _)| name == "planner") {
         return limit(
@@ -146,10 +185,29 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
     }
     // The marker names its issue, its job and its base (the review of #322, #324): on the ref of another issue it counts for nothing.
     let jobs = crate::plan::source_hashes(root, issue);
-    let job_lines: String = if jobs.is_empty() { "job: none\n".to_string() } else { jobs.iter().map(|job| format!("job: {}\n", job)).collect() };
-    let marker = format!("[revert] {} round {}\n{}\n{}{}", role, n, crate::stamps::issue_line(issue), job_lines, crate::stamps::base_line(root));
+    let job_lines: String = if jobs.is_empty() {
+        "job: none\n".to_string()
+    } else {
+        jobs.iter().map(|job| format!("job: {}\n", job)).collect()
+    };
+    let marker = format!(
+        "[revert] {} round {}\n{}\n{}{}",
+        role,
+        n,
+        crate::stamps::issue_line(issue),
+        job_lines,
+        crate::stamps::base_line(root)
+    );
     let _ = write!(err, "wb revert: the marker:\n{}From the stamp `{} round {}` up to this marker, no stamp, question or answer counts. Nothing is deleted.\n", marker, role, n);
-    let commit = match crate::stamps::write("wb revert", root, issue, &marker, &crate::stamps::Held::Marker, &signing, err) {
+    let commit = match crate::stamps::write(
+        "wb revert",
+        root,
+        issue,
+        &marker,
+        &crate::stamps::Held::Marker,
+        &signing,
+        err,
+    ) {
         Ok((commit, _)) => commit,
         Err(why) => return limit(err, format!("{}.", why)),
     };
@@ -160,12 +218,26 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
         Some(line) => {
             // The copy names the commit it copies (#240), and is said as it will be posted.
             let copy = crate::stamps::with_commit(&marker, &commit);
-            let _ = write!(err, "wb revert: will post on issue {}, by `issue_comment` of watchbill.yml, a copy of the marker:\n{}", issue, copy);
-            match starter::run(root, "issue_comment", &line.replace("{issue}", issue), Some(copy.as_bytes())) {
+            let _ = write!(
+                err,
+                "wb revert: will post on issue {}, by `issue_comment` of watchbill.yml, a copy of the marker:\n{}",
+                issue, copy
+            );
+            match starter::run(
+                root,
+                "issue_comment",
+                &line.replace("{issue}", issue),
+                Some(copy.as_bytes()),
+            ) {
                 Ok(said) => {
                     let _ = err.write_all(&said);
                 }
-                Err(why) => return limit(err, format!("{}. The marker is on {}; its copy may not be posted.", why, ledger.full)),
+                Err(why) => {
+                    return limit(
+                        err,
+                        format!("{}. The marker is on {}; its copy may not be posted.", why, ledger.full),
+                    )
+                }
             }
         }
     }

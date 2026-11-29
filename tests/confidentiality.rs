@@ -70,7 +70,11 @@ fn test_WB_CONF_18_a_runner_cleared_for_the_planner_up_to_the_repository_s_level
     let run = planner(&folder.path, &path, &["--runner", "claude-code"]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("You are the planner of issue 42."), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("You are the planner of issue 42."),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -83,7 +87,18 @@ fn test_WB_CONF_20_the_stamp_of_the_planner_names_the_runner_and_the_model_and_e
     let out = text(&run.stdout);
     let lines: Vec<&str> = out.lines().collect();
     // The line `ran:` follows `model:`, with the runner's `model` line (#336).
-    assert_eq!(&lines[..5], &["role: planner", "model: claude-opus-5-5", "ran: Anthropic, under the organisation's agreement", "effort: high", "runner: claude-code"], "{}", out);
+    assert_eq!(
+        &lines[..5],
+        &[
+            "role: planner",
+            "model: claude-opus-5-5",
+            "ran: Anthropic, under the organisation's agreement",
+            "effort: high",
+            "runner: claude-code"
+        ],
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -96,7 +111,12 @@ fn test_WB_CONF_22_parts_of_the_planner_add_the_level_in_force_and_the_runner() 
     let out = text(&run.stdout);
     let lines: Vec<&str> = out.lines().collect();
     assert!(lines[0].ends_with("  .watchbill/revision/roles/planner.md"), "{}", out);
-    assert_eq!(&lines[lines.len() - 2..], &["level: public", "runner: claude-code"], "{}", out);
+    assert_eq!(
+        &lines[lines.len() - 2..],
+        &["level: public", "runner: claude-code"],
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -113,7 +133,10 @@ fn test_WB_CONF_19_a_repository_above_the_planner_s_up_to_is_refused_with_both_l
 
 #[test]
 fn test_WB_CONF_18_a_runner_with_no_planner_is_refused() {
-    let file = ORGANISATION.replace("    planner:\n      up_to: public\n      model: claude-opus-5-5\n      effort: high\n", "");
+    let file = ORGANISATION.replace(
+        "    planner:\n      up_to: public\n      model: claude-opus-5-5\n      effort: high\n",
+        "",
+    );
     let (folder, _place, path) = with(Some("public"), &file);
 
     let run = planner(&folder.path, &path, &["--runner", "claude-code"]);
@@ -147,7 +170,10 @@ fn test_WB_CONF_19_no_organisation_s_file_refuses_the_planner_and_names_the_path
 
 #[test]
 fn test_WB_CONF_1_the_organisation_s_file_is_a_fixed_path_and_no_environment_variable_changes_it() {
-    assert_eq!(watchbill::confidentiality::ORGANISATION_FILE, "/etc/watchbill/organisation.yml");
+    assert_eq!(
+        watchbill::confidentiality::ORGANISATION_FILE,
+        "/etc/watchbill/organisation.yml"
+    );
     let source = fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/confidentiality.rs")).unwrap();
     assert!(!source.contains("env::var"));
     assert!(!source.contains("WATCHBILL_ORGANISATION"));
@@ -165,7 +191,11 @@ fn test_WB_CONF_17_the_planner_with_no_runner_is_refused_with_2_and_the_usage() 
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
     let err = text(&run.stderr);
-    assert!(err.starts_with("wb prompt: ") && err.contains("--runner") && err.ends_with(USAGE), "{}", err);
+    assert!(
+        err.starts_with("wb prompt: ") && err.contains("--runner") && err.ends_with(USAGE),
+        "{}",
+        err
+    );
 }
 
 #[test]
@@ -174,7 +204,9 @@ fn test_WB_CONF_4_with_no_confidentiality_line_the_most_restrictive_level_applie
     let run = planner(&folder.path, &path, &["--runner", "claude-code"]);
     refused(&run, &["confidential", "public", "claude-code"]);
 
-    let file = ORGANISATION.replace("    up_to: internal\n", "    up_to: confidential\n").replace("      up_to: public\n", "      up_to: confidential\n");
+    let file = ORGANISATION
+        .replace("    up_to: internal\n", "    up_to: confidential\n")
+        .replace("      up_to: public\n", "      up_to: confidential\n");
     let (folder, _place, path) = with(None, &file);
     let run = planner(&folder.path, &path, &["--runner", "claude-code"]);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -216,22 +248,35 @@ fn file_refused(file: &str, named: &[&str]) {
 
 #[test]
 fn test_WB_CONF_14_a_level_written_twice_is_refused_with_the_place() {
-    file_refused(&ORGANISATION.replace("[public, internal, confidential]", "[public, internal, public]"), &["levels", "public"]);
+    file_refused(
+        &ORGANISATION.replace("[public, internal, confidential]", "[public, internal, public]"),
+        &["levels", "public"],
+    );
 }
 
 #[test]
 fn test_WB_CONF_14_an_empty_list_of_levels_is_refused_with_the_place() {
-    file_refused(&ORGANISATION.replace("[public, internal, confidential]", "[]"), &["levels"]);
+    file_refused(
+        &ORGANISATION.replace("[public, internal, confidential]", "[]"),
+        &["levels"],
+    );
 }
 
 #[test]
 fn test_WB_CONF_11_a_runner_with_no_up_to_is_refused_with_the_place() {
-    file_refused(&ORGANISATION.replace("    up_to: internal\n", ""), &["runners.claude-code", "up_to"]);
+    file_refused(
+        &ORGANISATION.replace("    up_to: internal\n", ""),
+        &["runners.claude-code", "up_to"],
+    );
 }
 
 #[test]
 fn test_WB_CONF_2_a_runner_with_no_tools_model_or_agreement_is_refused_with_the_place() {
-    for line in ["    tools: this machine\n", "    model: Anthropic, under the organisation's agreement\n", "    agreement: EU, no retention, no training\n"] {
+    for line in [
+        "    tools: this machine\n",
+        "    model: Anthropic, under the organisation's agreement\n",
+        "    agreement: EU, no retention, no training\n",
+    ] {
         let key = line.trim().split(':').next().unwrap();
         file_refused(&ORGANISATION.replace(line, ""), &["runners.claude-code", key]);
     }
@@ -239,7 +284,10 @@ fn test_WB_CONF_2_a_runner_with_no_tools_model_or_agreement_is_refused_with_the_
 
 #[test]
 fn test_WB_CONF_11_an_up_to_that_is_not_a_level_is_refused_with_the_place() {
-    file_refused(&ORGANISATION.replace("    up_to: internal\n", "    up_to: secret\n"), &["runners.claude-code.up_to", "secret"]);
+    file_refused(
+        &ORGANISATION.replace("    up_to: internal\n", "    up_to: secret\n"),
+        &["runners.claude-code.up_to", "secret"],
+    );
 }
 
 #[test]
@@ -262,12 +310,19 @@ fn test_WB_CONF_16_a_model_that_is_not_exact_is_refused_with_the_place() {
 
 #[test]
 fn test_WB_CONF_16_an_effort_that_is_not_known_is_refused_with_the_place() {
-    file_refused(&ORGANISATION.replace("effort: high", "effort: huge"), &["runners.claude-code.planner.effort", "huge"]);
+    file_refused(
+        &ORGANISATION.replace("effort: high", "effort: huge"),
+        &["runners.claude-code.planner.effort", "huge"],
+    );
 }
 
 #[test]
 fn test_WB_CONF_15_a_planner_lacking_a_field_is_refused_with_the_place() {
-    for line in ["      up_to: public\n", "      model: claude-opus-5-5\n", "      effort: high\n"] {
+    for line in [
+        "      up_to: public\n",
+        "      model: claude-opus-5-5\n",
+        "      effort: high\n",
+    ] {
         let key = line.trim().split(':').next().unwrap();
         file_refused(&ORGANISATION.replace(line, ""), &["runners.claude-code.planner", key]);
     }
@@ -302,7 +357,11 @@ fn test_WB_CONF_23_a_runner_that_is_empty_given_twice_or_not_one_line_is_used_wr
         let run = planner(&folder.path, &path, extra);
         assert_eq!(code(&run), Some(2), "{:?}: {}", extra, text(&run.stderr));
         assert_eq!(text(&run.stdout), "");
-        assert!(text(&run.stderr).contains("--runner") && text(&run.stderr).ends_with(USAGE), "{}", text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("--runner") && text(&run.stderr).ends_with(USAGE),
+            "{}",
+            text(&run.stderr)
+        );
     }
 }
 
@@ -310,18 +369,37 @@ fn test_WB_CONF_23_a_runner_that_is_empty_given_twice_or_not_one_line_is_used_wr
 fn test_WB_CONF_21_the_four_other_roles_take_a_runner_without_a_check_and_the_stamp_names_it() {
     let folder = set_up();
     issues_ready(&folder.path, &["54"]);
-    let rest = ["--branch", "issue-54", "--issue_address", "tracker 54", "--change", "34", "--round", "1", "--change_address", "server 34"];
+    let rest = [
+        "--branch",
+        "issue-54",
+        "--issue_address",
+        "tracker 54",
+        "--change",
+        "34",
+        "--round",
+        "1",
+        "--change_address",
+        "server 34",
+    ];
     for role in ["tester", "build", "review", "fix"] {
         let mut args = vec!["prompt", role, "54", "--stamp"];
         args.extend(rest);
         let without = wb(&folder.path, &args, "");
         assert_eq!(code(&without), Some(0), "{}: {}", role, text(&without.stderr));
-        assert!(text(&without.stdout).contains("\nrunner:\n"), "{}", text(&without.stdout));
+        assert!(
+            text(&without.stdout).contains("\nrunner:\n"),
+            "{}",
+            text(&without.stdout)
+        );
 
         args.extend(["--runner", "not-in-any-file"]);
         let with = wb(&folder.path, &args, "");
         assert_eq!(code(&with), Some(0), "{}: {}", role, text(&with.stderr));
-        assert!(text(&with.stdout).contains("\nrunner: not-in-any-file\n"), "{}", text(&with.stdout));
+        assert!(
+            text(&with.stdout).contains("\nrunner: not-in-any-file\n"),
+            "{}",
+            text(&with.stdout)
+        );
 
         // Without --stamp the prompt is as it was without --runner.
         let plain: Vec<&str> = args.iter().copied().filter(|word| *word != "--stamp").collect();
@@ -355,7 +433,11 @@ fn test_WB_CONF_18_wb_prompt_planner_writes_nothing() {
     };
     let before = (listing(&folder.path), listing(&place.path));
 
-    for extra in [&["--runner", "claude-code"][..], &["--runner", "claude-code", "--stamp"], &["--runner", "elsewhere"]] {
+    for extra in [
+        &["--runner", "claude-code"][..],
+        &["--runner", "claude-code", "--stamp"],
+        &["--runner", "elsewhere"],
+    ] {
         planner(&folder.path, &path, extra);
     }
 
@@ -366,7 +448,10 @@ fn test_WB_CONF_18_wb_prompt_planner_writes_nothing() {
 
 /// `ORGANISATION` with a `start` for `claude-code`, written as `start`, and a line `default`, when given.
 fn with_start(start: &str, default: Option<&str>) -> String {
-    let file = ORGANISATION.replace("    up_to: internal\n", &format!("    up_to: internal\n    start: {}\n", start));
+    let file = ORGANISATION.replace(
+        "    up_to: internal\n",
+        &format!("    up_to: internal\n    start: {}\n", start),
+    );
     match default {
         Some(line) => format!("{}{}\n", file, line),
         None => file,
@@ -391,9 +476,16 @@ fn test_WB_CONF_24_a_start_of_plain_words_and_a_default_that_names_a_runner_are_
     .unwrap();
     assert_eq!(found.default.as_deref(), Some("claude-code"));
     let words = found.runners[0].start.clone().unwrap();
-    assert_eq!(words, ["claude", "--model", "{model}", "--effort", "{effort}", "{prompt}"]);
+    assert_eq!(
+        words,
+        ["claude", "--model", "{model}", "--effort", "{effort}", "{prompt}"]
+    );
     // A placeholder may stand inside a word, and a word may hold braces that are no placeholder.
-    let found = read_organisation(&with_start("[env, 'X={effort}', run, '--text={prompt}', '{Model}', '${HOME}']", None)).unwrap();
+    let found = read_organisation(&with_start(
+        "[env, 'X={effort}', run, '--text={prompt}', '{Model}', '${HOME}']",
+        None,
+    ))
+    .unwrap();
     assert_eq!(found.default, None);
     assert_eq!(found.runners[0].start.as_ref().unwrap()[1], "X={effort}");
     // `start` is not needed.
@@ -424,10 +516,19 @@ fn test_WB_CONF_24_a_placeholder_that_is_not_known_or_one_in_the_first_word_is_r
         ("[claude, '{issue}']", "runners.claude-code.start.1", "{issue}"),
         ("[claude, '--x={runner}']", "runners.claude-code.start.1", "{runner}"),
         ("['{model}', run]", "runners.claude-code.start.0", "{model}"),
-        ("['/opt/{effort}/bin/agent', run]", "runners.claude-code.start.0", "{effort}"),
+        (
+            "['/opt/{effort}/bin/agent', run]",
+            "runners.claude-code.start.0",
+            "{effort}",
+        ),
     ] {
         let why = read_organisation(&with_start(start, None)).expect_err(start);
-        assert!(why.starts_with("<the file>") && why.contains(place) && why.contains(named), "{}: {}", start, why);
+        assert!(
+            why.starts_with("<the file>") && why.contains(place) && why.contains(named),
+            "{}: {}",
+            start,
+            why
+        );
     }
 }
 
@@ -435,7 +536,12 @@ fn test_WB_CONF_24_a_placeholder_that_is_not_known_or_one_in_the_first_word_is_r
 fn test_WB_CONF_24_a_default_that_names_no_runner_or_is_not_a_name_is_refused_with_the_file_and_the_place() {
     for line in ["default: other", "default: [claude-code]", "default: ''"] {
         let why = read_organisation(&with_start("[claude]", Some(line))).expect_err(line);
-        assert!(why.starts_with("<the file>") && why.contains("default"), "{}: {}", line, why);
+        assert!(
+            why.starts_with("<the file>") && why.contains("default"),
+            "{}: {}",
+            line,
+            why
+        );
     }
     let why = read_organisation(&with_start("[claude]", Some("default: other"))).unwrap_err();
     assert!(why.contains("other") && why.contains("claude-code"), "{}", why);

@@ -26,7 +26,9 @@ struct Folder {
 
 impl Folder {
     fn new() -> Folder {
-        Folder { folder: common::folder_named("tables") }
+        Folder {
+            folder: common::folder_named("tables"),
+        }
     }
 
     fn write_bytes(&self, bytes: &[u8], name: &str) -> PathBuf {
@@ -134,13 +136,19 @@ fn test_WB_RULE_15_a_file_that_is_not_yaml_is_refused_with_the_file_named() {
 fn test_WB_RULE_15_a_file_that_is_not_text_is_refused_with_the_file_named() {
     let folder = Folder::new();
     let path = folder.write_bytes(b"a: \xff\xfe\n", "bytes.yml");
-    let error = yamlfile::load(&path).err().expect("the file was read");
+    let error = yamlfile::load(&path).expect_err("the file was read");
     assert!(error.to_string().contains("bytes.yml"), "{}", error);
 }
 
 #[test]
 fn test_WB_RULE_15_a_value_that_yaml_cannot_build_is_refused_with_the_file_and_the_line() {
-    for text in ["step: 2026-02-30\n", "a: !!int abc\n", "a: !!float abc\n", "a: !!bool maybe\n", "a: !!timestamp xyz\n"] {
+    for text in [
+        "step: 2026-02-30\n",
+        "a: !!int abc\n",
+        "a: !!float abc\n",
+        "a: !!bool maybe\n",
+        "a: !!timestamp xyz\n",
+    ] {
         let message = Folder::new().refused(&format!("ok: 1\n{}", text), "table.yml");
         assert!(message.contains("line 2"), "{}: {}", text, message);
     }
@@ -183,7 +191,7 @@ fn test_WB_RULE_18_a_tag_that_builds_ordered_pairs_is_refused() {
 fn test_WB_RULE_21_a_file_that_is_not_there_is_refused_with_the_file_named() {
     let folder = Folder::new();
     let path = folder.folder.path.join("missing.yml");
-    let error = yamlfile::load(&path).err().expect("a file that is not there was read");
+    let error = yamlfile::load(&path).expect_err("a file that is not there was read");
     assert!(error.to_string().contains("missing.yml"), "{}", error);
     assert!(!error.to_string().contains("panicked"), "{}", error);
 }
@@ -219,7 +227,10 @@ fn test_WB_RULE_16_the_same_key_in_two_mappings_is_not_a_duplicate() {
 #[test]
 fn test_WB_RULE_17_a_text_read_as_a_boolean_is_refused_and_quotes_are_asked_for() {
     let doc = Folder::new().load("prompt: no\n");
-    let message = doc.text(&at(&["prompt"])).err().expect("`no` was taken as a text").to_string();
+    let message = doc
+        .text(&at(&["prompt"]))
+        .expect_err("`no` was taken as a text")
+        .to_string();
     for part in ["quotes", "prompt", "table.yml", "line 1"] {
         assert!(message.contains(part), "{}: {}", part, message);
     }
@@ -228,7 +239,10 @@ fn test_WB_RULE_17_a_text_read_as_a_boolean_is_refused_and_quotes_are_asked_for(
 #[test]
 fn test_WB_RULE_17_a_text_read_as_a_number_is_refused_and_quotes_are_asked_for() {
     let doc = Folder::new().load("version: 1.10\n");
-    let message = doc.text(&at(&["version"])).err().expect("`1.10` was taken as a text").to_string();
+    let message = doc
+        .text(&at(&["version"]))
+        .expect_err("`1.10` was taken as a text")
+        .to_string();
     assert!(message.contains("quotes"), "{}", message);
 }
 
@@ -252,7 +266,10 @@ fn test_WB_RULE_17_a_whole_number_is_held_to_a_whole_number() {
 fn test_WB_RULE_17_a_list_of_texts_is_held_to_texts() {
     let doc = Folder::new().load("a: [x, y]\nb: [x, 1]\nc: x\n");
     assert_eq!(doc.texts(&at(&["a"]), false).unwrap(), vec!["x", "y"]);
-    let message = doc.texts(&at(&["b"]), false).err().expect("a number was taken as a text").to_string();
+    let message = doc
+        .texts(&at(&["b"]), false)
+        .expect_err("a number was taken as a text")
+        .to_string();
     assert!(message.contains("quotes"), "{}", message);
     assert!(doc.texts(&at(&["c"]), false).is_err());
 }
@@ -270,7 +287,13 @@ fn test_WB_RULE_30_an_alias_is_refused_with_the_line() {
 
 #[test]
 fn test_WB_RULE_30_an_anchor_is_refused_with_the_line_also_when_no_alias_names_it() {
-    for text in ["ok: 1\na: &x text\n", "ok: 1\na: &x [1, 2]\n", "ok: 1\na: &x {b: 1}\n", "ok: 1\n&x a: 1\n", "ok: 1\na: &x\n"] {
+    for text in [
+        "ok: 1\na: &x text\n",
+        "ok: 1\na: &x [1, 2]\n",
+        "ok: 1\na: &x {b: 1}\n",
+        "ok: 1\n&x a: 1\n",
+        "ok: 1\na: &x\n",
+    ] {
         let message = Folder::new().refused(text, "table.yml");
         assert!(message.contains("line 2"), "{:?}: {}", text, message);
         assert!(message.contains("anchor"), "{:?}: {}", text, message);
@@ -279,8 +302,22 @@ fn test_WB_RULE_30_an_anchor_is_refused_with_the_line_also_when_no_alias_names_i
 
 #[test]
 fn test_WB_RULE_17_plain_values_that_two_versions_of_yaml_read_differently_are_refused_with_quotes_asked_for() {
-    for written in ["no", "yes", "on", "off", "~", "1.10", "0x1f", "017", "1_000", "2026-02-30", "12:30"] {
-        let message = text_of(written).err().unwrap_or_else(|| panic!("`{}` written plain was taken as a text", written));
+    for written in [
+        "no",
+        "yes",
+        "on",
+        "off",
+        "~",
+        "1.10",
+        "0x1f",
+        "017",
+        "1_000",
+        "2026-02-30",
+        "12:30",
+    ] {
+        let message = text_of(written)
+            .err()
+            .unwrap_or_else(|| panic!("`{}` written plain was taken as a text", written));
         assert!(message.contains("quotes"), "{}: {}", written, message);
         assert!(message.contains("table.yml"), "{}: {}", written, message);
         assert!(message.contains("line 2"), "{}: {}", written, message);
@@ -289,20 +326,71 @@ fn test_WB_RULE_17_plain_values_that_two_versions_of_yaml_read_differently_are_r
 
 #[test]
 fn test_WB_RULE_17_the_same_values_in_quotes_are_taken_as_the_text_they_are() {
-    for written in ["no", "yes", "on", "off", "~", "1.10", "0x1f", "017", "1_000", "2026-02-30", "12:30"] {
-        assert_eq!(text_of(&format!("\"{}\"", written)), Ok(written.to_string()), "double quotes");
-        assert_eq!(text_of(&format!("'{}'", written)), Ok(written.to_string()), "single quotes");
+    for written in [
+        "no",
+        "yes",
+        "on",
+        "off",
+        "~",
+        "1.10",
+        "0x1f",
+        "017",
+        "1_000",
+        "2026-02-30",
+        "12:30",
+    ] {
+        assert_eq!(
+            text_of(&format!("\"{}\"", written)),
+            Ok(written.to_string()),
+            "double quotes"
+        );
+        assert_eq!(
+            text_of(&format!("'{}'", written)),
+            Ok(written.to_string()),
+            "single quotes"
+        );
     }
 }
 
 #[test]
 fn test_WB_RULE_17_other_plain_values_that_yaml_may_read_as_another_type_are_refused() {
     for written in [
-        "Yes", "NO", "True", "FALSE", "Off", "yES", "oN", "null", "Null", "NULL", "", "1.5", "1.", ".5", "1e3", "1.5e-3",
-        "+1.0", ".inf", "-.Inf", ".NaN", "0o17", "0b101", "0x_1F", "00", "-017", "1:20:30", "190:20:30.15", "2026-11-17",
-        "2026-11-17 10:00:00", "2026-11-17T10:00:00Z", "2026-1-7t1:00:00.5 +01:00", "=",
+        "Yes",
+        "NO",
+        "True",
+        "FALSE",
+        "Off",
+        "yES",
+        "oN",
+        "null",
+        "Null",
+        "NULL",
+        "",
+        "1.5",
+        "1.",
+        ".5",
+        "1e3",
+        "1.5e-3",
+        "+1.0",
+        ".inf",
+        "-.Inf",
+        ".NaN",
+        "0o17",
+        "0b101",
+        "0x_1F",
+        "00",
+        "-017",
+        "1:20:30",
+        "190:20:30.15",
+        "2026-11-17",
+        "2026-11-17 10:00:00",
+        "2026-11-17T10:00:00Z",
+        "2026-1-7t1:00:00.5 +01:00",
+        "=",
     ] {
-        let message = text_of(written).err().unwrap_or_else(|| panic!("`{}` written plain was taken as a text", written));
+        let message = text_of(written)
+            .err()
+            .unwrap_or_else(|| panic!("`{}` written plain was taken as a text", written));
         assert!(message.contains("quotes"), "{}: {}", written, message);
     }
 }
@@ -310,8 +398,27 @@ fn test_WB_RULE_17_other_plain_values_that_yaml_may_read_as_another_type_are_ref
 #[test]
 fn test_WB_RULE_17_a_plain_value_that_no_version_reads_as_another_type_is_a_text() {
     for written in [
-        "brakes", "0.0.1", "1.2.3-rc1", "claude-sonnet-5-5", "3 things", "x0", "a.b_c", "12:75", "2026-11", "1e", "0x", "yess",
-        "nope", "roles/tester.md", "_1", "1-2", "2026-11-17 noon", "y", "n", "Y", "N",
+        "brakes",
+        "0.0.1",
+        "1.2.3-rc1",
+        "claude-sonnet-5-5",
+        "3 things",
+        "x0",
+        "a.b_c",
+        "12:75",
+        "2026-11",
+        "1e",
+        "0x",
+        "yess",
+        "nope",
+        "roles/tester.md",
+        "_1",
+        "1-2",
+        "2026-11-17 noon",
+        "y",
+        "n",
+        "Y",
+        "N",
     ] {
         assert_eq!(text_of(written), Ok(written.to_string()), "{}", written);
     }
@@ -326,7 +433,10 @@ fn test_WB_RULE_17_a_whole_number_is_only_one_that_every_version_reads_alike() {
     for key in ["d", "e", "f", "g"] {
         assert!(doc.whole(&at(&[key]), None).is_err(), "{}", key);
     }
-    let message = doc.whole(&at(&["a"]), Some(1)).err().expect("0 was taken as at least 1").to_string();
+    let message = doc
+        .whole(&at(&["a"]), Some(1))
+        .expect_err("0 was taken as at least 1")
+        .to_string();
     assert!(message.contains("line 1"), "{}", message);
 }
 
@@ -389,7 +499,12 @@ fn test_WB_RULE_15_nesting_that_is_not_too_deep_is_read() {
 
 #[test]
 fn test_WB_RULE_15_a_character_that_yaml_does_not_allow_is_refused_with_the_line() {
-    for text in ["ok: 1\na: x\u{7}y\n", "ok: 1\na: \"x\u{0}y\"\n", "ok: 1\na: x\u{1b}\n", "ok: 1\na: \u{fffe}\n"] {
+    for text in [
+        "ok: 1\na: x\u{7}y\n",
+        "ok: 1\na: \"x\u{0}y\"\n",
+        "ok: 1\na: x\u{1b}\n",
+        "ok: 1\na: \u{fffe}\n",
+    ] {
         let message = Folder::new().refused(text, "table.yml");
         assert!(message.contains("line 2"), "{:?}: {}", text, message);
     }
@@ -453,17 +568,57 @@ fn test_WB_RULE_15_a_key_that_is_a_list_or_a_mapping_is_refused_with_the_line() 
 fn test_WB_RULE_15_no_fault_of_a_file_ends_in_a_panic() {
     let folder = Folder::new();
     let broken = [
-        "a: [", "a: {", "a: ]", "a: }", "a: \"", "a: '", "- a\nb: 1", "a:\n- b\n c", "? ", ": ", "&", "*", "*x", "!", "!!",
-        "%YAML 1.1\n", "%YAML 2.0\n---\na: 1\n", "%TAG ! x\n", "---\n...\n---\n", "a: |\n x\n  y\n z", "a: >-\n", "a: |9\n x",
-        "\t", "a:\tb", "a: b: c", "- - - - ", "[[[[]]]]: 1", "{a: [b, {c: [d", "a: 'x\n\ny'", "a: \"\\x\"", "a: \"\\u12\"",
-        "a: @b", "a: `b", "a: %b", "{? a}", "[? a: b]", "a: !<tag:yaml.org,2002:str> x", "a: !e!x y", "\u{feff}\u{feff}a: 1",
+        "a: [",
+        "a: {",
+        "a: ]",
+        "a: }",
+        "a: \"",
+        "a: '",
+        "- a\nb: 1",
+        "a:\n- b\n c",
+        "? ",
+        ": ",
+        "&",
+        "*",
+        "*x",
+        "!",
+        "!!",
+        "%YAML 1.1\n",
+        "%YAML 2.0\n---\na: 1\n",
+        "%TAG ! x\n",
+        "---\n...\n---\n",
+        "a: |\n x\n  y\n z",
+        "a: >-\n",
+        "a: |9\n x",
+        "\t",
+        "a:\tb",
+        "a: b: c",
+        "- - - - ",
+        "[[[[]]]]: 1",
+        "{a: [b, {c: [d",
+        "a: 'x\n\ny'",
+        "a: \"\\x\"",
+        "a: \"\\u12\"",
+        "a: @b",
+        "a: `b",
+        "a: %b",
+        "{? a}",
+        "[? a: b]",
+        "a: !<tag:yaml.org,2002:str> x",
+        "a: !e!x y",
+        "\u{feff}\u{feff}a: 1",
         "a: 1\n\u{feff}b: 2",
     ];
     for (index, text) in broken.iter().enumerate() {
         let path = folder.write(text, &format!("case{}.yml", index));
         // A panic ends this test; an answer of either kind is what is asked.
         if let Err(error) = yamlfile::load(&path) {
-            assert!(error.to_string().contains(&format!("case{}.yml", index)), "{:?}: {}", text, error);
+            assert!(
+                error.to_string().contains(&format!("case{}.yml", index)),
+                "{:?}: {}",
+                text,
+                error
+            );
         }
     }
 }
@@ -475,7 +630,12 @@ fn test_WB_RULE_15_a_yaml_version_that_is_not_1_is_refused_with_the_line() {
     let message = Folder::new().refused("%YAML 2.0\n---\na: 1\n", "table.yml");
     assert!(message.contains("line 1"), "{}", message);
     for text in ["%YAML 1.1\n---\na: 1\n", "%YAML 1.2\n---\na: 1\n"] {
-        assert_eq!(Folder::new().load(text).whole(&at(&["a"]), None).unwrap(), 1, "{:?}", text);
+        assert_eq!(
+            Folder::new().load(text).whole(&at(&["a"]), None).unwrap(),
+            1,
+            "{:?}",
+            text
+        );
     }
 }
 
@@ -489,7 +649,11 @@ fn test_WB_RULE_15_a_line_break_of_yaml_1_1_alone_is_refused_with_the_line() {
 
 #[test]
 fn test_WB_RULE_17_an_empty_item_of_a_list_is_named_at_its_own_line() {
-    for (text, line) in [("a:\n  - x\n  -\n  - y\n", "line 3"), ("a:\r\n  - x\r\n  -\r\n\r\n  - y\r\n", "line 3"), ("a: [x, , y]\n", "line 1")] {
+    for (text, line) in [
+        ("a:\n  - x\n  -\n  - y\n", "line 3"),
+        ("a:\r\n  - x\r\n  -\r\n\r\n  - y\r\n", "line 3"),
+        ("a: [x, , y]\n", "line 1"),
+    ] {
         let doc = match yamlfile::load(Folder::new().write(text, "table.yml")) {
             Ok(doc) => doc,
             // A list with an empty item in flow style is not YAML to the library: refused, with the line.
@@ -498,7 +662,10 @@ fn test_WB_RULE_17_an_empty_item_of_a_list_is_named_at_its_own_line() {
                 continue;
             }
         };
-        let message = doc.texts(&at(&["a"]), false).err().expect("an empty item was taken as a text").to_string();
+        let message = doc
+            .texts(&at(&["a"]), false)
+            .expect_err("an empty item was taken as a text")
+            .to_string();
         assert!(message.contains(line), "{:?}: {}", text, message);
         assert!(message.contains("a.1"), "{:?}: {}", text, message);
     }
@@ -529,9 +696,15 @@ fn test_WB_RULE_15_a_tab_anywhere_in_a_file_is_refused_with_the_line() {
 #[test]
 fn test_WB_RULE_12_an_empty_text_in_quotes_is_named_at_its_own_line() {
     let doc = Folder::new().load("ok: 1\n'': 1\na:\n  - x\n  - ''\n");
-    let message = doc.only(&[], &["ok", "a"]).err().expect("the key '' was taken").to_string();
+    let message = doc
+        .only(&[], &["ok", "a"])
+        .expect_err("the key '' was taken")
+        .to_string();
     assert!(message.contains("line 2"), "{}", message);
-    let message = doc.texts(&at(&["a"]), false).err().expect("an empty text was taken").to_string();
+    let message = doc
+        .texts(&at(&["a"]), false)
+        .expect_err("an empty text was taken")
+        .to_string();
     assert!(message.contains("line 5"), "{}", message);
 }
 
@@ -546,12 +719,20 @@ fn test_WB_RULE_15_a_document_end_before_the_document_is_refused_with_the_line()
     let message = Folder::new().refused("# a comment\n...\na: 1\n", "table.yml");
     assert!(message.contains("line 2"), "{}", message);
     assert_eq!(Folder::new().load("a: 1\n...\n").whole(&at(&["a"]), None).unwrap(), 1);
-    assert_eq!(Folder::new().load("---\na: 1\n...\n").whole(&at(&["a"]), None).unwrap(), 1);
+    assert_eq!(
+        Folder::new().load("---\na: 1\n...\n").whole(&at(&["a"]), None).unwrap(),
+        1
+    );
 }
 
 #[test]
 fn test_WB_RULE_15_with_line_ends_of_cr_alone_the_line_is_counted_right() {
-    for text in ["a: 1\rb: 2\rc: \"x\ty\"\r", "a: 1\rb: 2\rc: x\u{2028}y\r", "a: 1\r\nb: 2\r\nc: x\u{0}y\r\n", "a: 1\rb: 2\r%YAML 2.0\r"] {
+    for text in [
+        "a: 1\rb: 2\rc: \"x\ty\"\r",
+        "a: 1\rb: 2\rc: x\u{2028}y\r",
+        "a: 1\r\nb: 2\r\nc: x\u{0}y\r\n",
+        "a: 1\rb: 2\r%YAML 2.0\r",
+    ] {
         let message = Folder::new().refused(text, "table.yml");
         assert!(message.contains("line 3"), "{:?}: {}", text, message);
     }
@@ -568,13 +749,19 @@ fn test_WB_RULE_15_an_empty_key_is_refused_with_the_line() {
 #[test]
 fn test_WB_RULE_17_a_value_no_version_reads_as_another_type_is_not_said_to_be_read_so() {
     for written in ["yES", "nULL", ".nAn", "oN", "+.iNf"] {
-        let message = text_of(written).err().unwrap_or_else(|| panic!("`{}` was taken as a text", written));
+        let message = text_of(written)
+            .err()
+            .unwrap_or_else(|| panic!("`{}` was taken as a text", written));
         assert!(message.contains("too close to"), "{}: {}", written, message);
         assert!(message.contains("quotes"), "{}: {}", written, message);
         assert!(!message.contains("YAML may read"), "{}: {}", written, message);
     }
-    for written in ["yes", "No", "TRUE", "~", "null", "NULL", ".inf", "-.Inf", ".NaN", "1.10"] {
-        let message = text_of(written).err().unwrap_or_else(|| panic!("`{}` was taken as a text", written));
+    for written in [
+        "yes", "No", "TRUE", "~", "null", "NULL", ".inf", "-.Inf", ".NaN", "1.10",
+    ] {
+        let message = text_of(written)
+            .err()
+            .unwrap_or_else(|| panic!("`{}` was taken as a text", written));
         assert!(message.contains("YAML may read"), "{}: {}", written, message);
     }
 }

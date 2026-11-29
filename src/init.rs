@@ -23,7 +23,10 @@ const QUESTIONS: [(&str, &str); 6] = [
     ("git_server", "git server (github, gitlab, gerrit, bitbucket or none)"),
     ("repository", "repository at the git server"),
     ("tracker", "tracker (github, gitlab, jira or none)"),
-    ("requirements", "requirements (a path to files, the name of a tool, or none)"),
+    (
+        "requirements",
+        "requirements (a path to files, the name of a tool, or none)",
+    ),
     ("ci", "ci driver (github-actions, gitlab-ci, jenkins or none)"),
 ];
 
@@ -90,7 +93,11 @@ const CLASSED_QUESTION: &str = "classed code (paths from the root, separated by 
 /// paths are separated by commas, in brackets or not, and each is one that `wb start <role>` takes: from the root of
 /// the repository, not starting with `/`, with no `..`, and not the root.
 fn classed_answer(answer: &str) -> Result<Vec<String>, &'static str> {
-    let inner = answer.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')).unwrap_or(answer).trim();
+    let inner = answer
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or(answer)
+        .trim();
     if inner.is_empty() || inner == NONE {
         return Ok(Vec::new());
     }
@@ -102,7 +109,10 @@ fn classed_answer(answer: &str) -> Result<Vec<String>, &'static str> {
     }
     let mut paths = Vec::new();
     for path in inner.split(',').map(str::trim) {
-        let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
+        let parts: Vec<&str> = path
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect();
         if path.is_empty() || path.starts_with('/') || parts.is_empty() || parts.contains(&"..") {
             return Err("a classed path is a file or a folder from the root of the repository, not `/` at its start, with no `..`, and not the root; paths are separated by commas");
         }
@@ -118,7 +128,14 @@ pub fn render(revision: &str, hash: &str, setup: &Setup) -> String {
 
 /// The file `wb init` writes, with the classed paths given as `classed:` after the CI driver (#84), and the
 /// files of the build as `build_files:` after them, where there are any (#125).
-pub fn render_with(revision: &str, hash: &str, setup: &Setup, classed: &[String], build_files: &[String], host: &str) -> String {
+pub fn render_with(
+    revision: &str,
+    hash: &str,
+    setup: &Setup,
+    classed: &[String],
+    build_files: &[String],
+    host: &str,
+) -> String {
     let rows = [
         ("watchbill", revision),
         ("revision", hash),
@@ -149,16 +166,27 @@ pub fn render_with(revision: &str, hash: &str, setup: &Setup, classed: &[String]
     // repository that is plain text; the branch does not depend on the server.
     let plain = !setup.repository.is_empty()
         && setup.repository != NONE
-        && setup.repository.chars().all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c));
+        && setup
+            .repository
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c));
     if setup.git_server == "github" && plain {
         // The patterns of the starter (#84): post a comment from standard input, print the first line of each
         // comment, and print the numbers of the open pull requests from a branch. A pull request's comments
         // are those of an issue at GitHub, so `change_comments` reads them the same way.
         let repository = &setup.repository;
         let first_lines = |word: &str| {
-            format!("gh api repos/{}/issues/{{{}}}/comments --paginate --jq '.[].body | split(\"\\n\")[0]'", repository, word)
+            format!(
+                "gh api repos/{}/issues/{{{}}}/comments --paginate --jq '.[].body | split(\"\\n\")[0]'",
+                repository, word
+            )
         };
-        let whole = |word: &str| format!("gh api repos/{}/issues/{{{}}}/comments --paginate --jq '.[] | .body + \"\\u0000\"'", repository, word);
+        let whole = |word: &str| {
+            format!(
+                "gh api repos/{}/issues/{{{}}}/comments --paginate --jq '.[] | .body + \"\\u0000\"'",
+                repository, word
+            )
+        };
         let patterns = [
             ("issue_comment", format!("gh issue comment {{issue}} --repo {} --body-file -", repository)),
             ("issue_comments", first_lines("issue")),
@@ -194,7 +222,13 @@ pub fn render_with(revision: &str, hash: &str, setup: &Setup, classed: &[String]
         };
         text.push_str(&format!("issue_address: {}\n", yaml_value(&address("issue", "issue"))));
         // The issue's text alone, which `wb start planner` brings into its view (#295): nothing is cut from it.
-        text.push_str(&format!("issue_text: {}\n", yaml_value(&format!("gh issue view {{issue}} --repo {} --json body --jq .body", setup.repository))));
+        text.push_str(&format!(
+            "issue_text: {}\n",
+            yaml_value(&format!(
+                "gh issue view {{issue}} --repo {} --json body --jq .body",
+                setup.repository
+            ))
+        ));
         text.push_str(&format!("change_address: {}\n", yaml_value(&address("pr", "change"))));
     }
     if setup.git_server == "gitlab" && plain && !host.is_empty() {
@@ -283,9 +317,13 @@ pub(crate) fn read_pin(package: &Path) -> Result<Pin, String> {
     let manifest = manifest::manifest(package).map_err(|why| why.to_string())?;
     let mut files = Vec::new();
     for line in manifest.lines() {
-        let (hash, path) = line.split_once("  ").ok_or("the manifest is not in the form of sha256sum")?;
+        let (hash, path) = line
+            .split_once("  ")
+            .ok_or("the manifest is not in the form of sha256sum")?;
         let bytes = fs::read(package.join(path)).map_err(|error| format!("{}: cannot be read ({})", path, error))?;
-        let same = std::str::from_utf8(&bytes).map(|text| manifest::hash_of(text) == hash).unwrap_or(false);
+        let same = std::str::from_utf8(&bytes)
+            .map(|text| manifest::hash_of(text) == hash)
+            .unwrap_or(false);
         if !same {
             return Err(format!("{}: changed while it was read", path));
         }
@@ -301,10 +339,19 @@ pub(crate) fn read_pin(package: &Path) -> Result<Pin, String> {
 /// to where it points); a target that is not below the folder; or `.watchbill/revision` of any kind,
 /// so that no other file stays beside the revision (WB-PIN-4, 7, 8 and 10).
 fn in_the_way(folder: &str, targets: &[String]) -> Option<String> {
-    let said = |path: &str, why: &str| Some(format!("{} {}. wb init does not change it. Nothing written.", path, why));
+    let said = |path: &str, why: &str| {
+        Some(format!(
+            "{} {}. wb init does not change it. Nothing written.",
+            path, why
+        ))
+    };
     for target in targets {
         let mut path = PathBuf::from(folder);
-        let below = match Path::new(target).strip_prefix(folder).ok().and_then(|rest| rest.parent()) {
+        let below = match Path::new(target)
+            .strip_prefix(folder)
+            .ok()
+            .and_then(|rest| rest.parent())
+        {
             Some(below) => below,
             None => return said(target, &format!("is not below {}", folder)),
         };
@@ -320,7 +367,11 @@ fn in_the_way(folder: &str, targets: &[String]) -> Option<String> {
                 Ok(meta) if meta.is_dir() => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => break,
                 Ok(meta) => {
-                    let why = if meta.file_type().is_symlink() { "is a link" } else { "is not a folder" };
+                    let why = if meta.file_type().is_symlink() {
+                        "is a link"
+                    } else {
+                        "is not a folder"
+                    };
                     return said(&each.to_string_lossy(), why);
                 }
                 Err(_) => return said(&above.to_string_lossy(), "cannot be looked at"),
@@ -445,23 +496,42 @@ pub fn init(
     env: Option<&[(String, String)]>,
 ) -> i32 {
     let mut talk = Talk { input, out };
-    let folder = if root.ends_with('/') { format!("{}{}", root, CONFIG_FOLDER) } else { format!("{}/{}", root, CONFIG_FOLDER) };
+    let folder = if root.ends_with('/') {
+        format!("{}{}", root, CONFIG_FOLDER)
+    } else {
+        format!("{}/{}", root, CONFIG_FOLDER)
+    };
     let file = format!("{}/{}", folder, CONFIG_FILE);
     let pin = match read_pin(package) {
         Ok(pin) => pin,
         Err(why) => {
-            return crate::refusal::limit(err, "wb init", format_args!("the revision of the package cannot be read: {}. Nothing written.", why));
+            return crate::refusal::limit(
+                err,
+                "wb init",
+                format_args!("the revision of the package cannot be read: {}. Nothing written.", why),
+            );
         }
     };
     // The files, as paths to write: the manifest and the files of the revision, then the config last,
     // so that a repository that holds it is one that was set up whole.
-    let mut targets: Vec<String> = pin.files.iter().map(|(path, _)| format!("{}/{}", folder, path)).collect();
+    let mut targets: Vec<String> = pin
+        .files
+        .iter()
+        .map(|(path, _)| format!("{}/{}", folder, path))
+        .collect();
     targets.push(format!("{}/project/README.md", folder));
     // The code style as `HEAD` shows it, with no model (#289): written only where `HEAD` gives something.
     let style = match crate::style::facts(root) {
         Ok(style) => style,
         Err(why) => {
-            return crate::refusal::limit(err, "wb init", format_args!("the files of HEAD could not be read for the code style: {}. Nothing written.", why));
+            return crate::refusal::limit(
+                err,
+                "wb init",
+                format_args!(
+                    "the files of HEAD could not be read for the code style: {}. Nothing written.",
+                    why
+                ),
+            );
         }
     };
     if style.is_some() {
@@ -482,7 +552,10 @@ pub fn init(
     let mut classed = Vec::new();
     if !yes {
         talk.say(&format!("This sets Watchbill {} up in {}.", revision, root));
-        talk.say(&format!("It asks a few things and writes {}/{}. What it found in the", CONFIG_FOLDER, CONFIG_FILE));
+        talk.say(&format!(
+            "It asks a few things and writes {}/{}. What it found in the",
+            CONFIG_FOLDER, CONFIG_FILE
+        ));
         talk.say("repository stands in brackets: Enter keeps it. Ctrl-C leaves at any time.");
         talk.say("");
         setup = match talk.answers(&setup) {
@@ -502,7 +575,11 @@ pub fn init(
     let build_files = crate::detect::ci_files(Path::new(root));
     let text = render_with(revision, &pin.hash, &setup, &classed, &build_files, &host);
     talk.say(&format!("\nAbout to write {}:\n\n{}", file, text));
-    let and_style = if style.is_some() { ", and all.md, the code style found in HEAD" } else { "" };
+    let and_style = if style.is_some() {
+        ", and all.md, the code style found in HEAD"
+    } else {
+        ""
+    };
     talk.say(&format!(
         "and these files: those of the revision, byte for byte as the package has them, and the README of the project's own text{}:\n",
         and_style
@@ -553,9 +630,20 @@ pub fn init(
     contents.push(text.as_bytes());
     if let Err((path, error)) = write_all(&targets, &contents) {
         if error.kind() == ErrorKind::AlreadyExists {
-            return crate::refusal::limit(err, "wb init", format_args!("{} is already there. wb init does not change it. Nothing written.", path.display()));
+            return crate::refusal::limit(
+                err,
+                "wb init",
+                format_args!(
+                    "{} is already there. wb init does not change it. Nothing written.",
+                    path.display()
+                ),
+            );
         }
-        return crate::refusal::limit(err, "wb init", format_args!("cannot write {}: {}. Nothing written.", path.display(), error));
+        return crate::refusal::limit(
+            err,
+            "wb init",
+            format_args!("cannot write {}: {}. Nothing written.", path.display(), error),
+        );
     }
     for path in &targets {
         talk.inform(&format!("Wrote {}.", path));
@@ -564,9 +652,19 @@ pub fn init(
     if !fetch.is_empty() {
         let shown = fetch.join(" and ");
         if let Err(why) = crate::plan::add_fetch(root, &fetch) {
-            return crate::refusal::limit(err, "wb init", format_args!("the fetch line {} could not be added to .git/config: {}. The files are written.", shown, why));
+            return crate::refusal::limit(
+                err,
+                "wb init",
+                format_args!(
+                    "the fetch line {} could not be added to .git/config: {}. The files are written.",
+                    shown, why
+                ),
+            );
         }
-        talk.inform(&format!("Added the fetch line {} to the remote origin in .git/config.", shown));
+        talk.inform(&format!(
+            "Added the fetch line {} to the remote origin in .git/config.",
+            shown
+        ));
     }
     // The project's keys are not written: wb cannot know them (#323). Said with -q too, as what the person must do.
     talk.say(&format!(
@@ -614,7 +712,11 @@ fn write_all(files: &[String], contents: &[&[u8]]) -> Result<(), (PathBuf, io::E
     })();
     if result.is_err() {
         for (path, is_folder) in made.into_iter().rev() {
-            let _ = if is_folder { fs::remove_dir(&path) } else { fs::remove_file(&path) };
+            let _ = if is_folder {
+                fs::remove_dir(&path)
+            } else {
+                fs::remove_file(&path)
+            };
         }
     }
     result
@@ -664,7 +766,11 @@ mod tests {
         let found = in_the_way("/nowhere/.watchbill", &["/elsewhere/file.md".to_string()]);
 
         let message = found.expect("a target outside the folder was taken as nothing in the way");
-        assert!(message.contains("/elsewhere/file.md is not below /nowhere/.watchbill"), "{}", message);
+        assert!(
+            message.contains("/elsewhere/file.md is not below /nowhere/.watchbill"),
+            "{}",
+            message
+        );
     }
 
     #[test]
@@ -680,6 +786,10 @@ mod tests {
 
         fs::remove_dir_all(&folder).unwrap();
         let message = found.expect("a folder that cannot be looked at was taken as nothing in the way");
-        assert!(message.starts_with(&format!("{} cannot be looked at", folder.display())), "{}", message);
+        assert!(
+            message.starts_with(&format!("{} cannot be looked at", folder.display())),
+            "{}",
+            message
+        );
     }
 }

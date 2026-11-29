@@ -42,7 +42,15 @@ fn set_up() -> Folder {
 }
 
 fn git_text(folder: &Path, args: &[&str]) -> String {
-    let run = Command::new("git").arg("-C").arg(folder).args(args).env_clear().envs(env()).stderr(Stdio::null()).output().expect("git could not be started");
+    let run = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        .env_clear()
+        .envs(env())
+        .stderr(Stdio::null())
+        .output()
+        .expect("git could not be started");
     text(&run.stdout)
 }
 
@@ -95,34 +103,62 @@ fn err_of(run: &Output) -> String {
 
 /// The paths and refs that a command that only reads must leave as they were.
 fn snapshot(folder: &Path) -> (String, String, String) {
-    (git_text(folder, &["for-each-ref"]), git_text(folder, &["status", "--porcelain", "--ignored"]), git_text(folder, &["log", "--all", "--format=%H"]))
+    (
+        git_text(folder, &["for-each-ref"]),
+        git_text(folder, &["status", "--porcelain", "--ignored"]),
+        git_text(folder, &["log", "--all", "--format=%H"]),
+    )
 }
 
 // ---- wb accept accepts the work ----
 
 #[test]
-fn test_WB_TASK_43_accept_says_first_that_it_accepts_the_work_and_which_roles_did_not_run_then_commits_the_record_alone() {
+fn test_WB_TASK_43_accept_says_first_that_it_accepts_the_work_and_which_roles_did_not_run_then_commits_the_record_alone(
+) {
     let folder = set_up();
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
-    assert_eq!(out.lines().next().unwrap(), format!("wb accept: accepting the work {} (not run: review, fix)", &before[..12]), "{}", out);
-    assert!(out.find("accepting the work").unwrap() < out.find("will write").unwrap(), "{}", out);
+    assert_eq!(
+        out.lines().next().unwrap(),
+        format!("wb accept: accepting the work {} (not run: review, fix)", &before[..12]),
+        "{}",
+        out
+    );
+    assert!(
+        out.find("accepting the work").unwrap() < out.find("will write").unwrap(),
+        "{}",
+        out
+    );
     assert!(folder.path.join(RECORD).is_file());
-    assert_eq!(git_text(&folder.path, &["show", "--name-only", "--format=%P", "HEAD"]).trim(), format!("{}\n\n{}", before, RECORD));
+    assert_eq!(
+        git_text(&folder.path, &["show", "--name-only", "--format=%P", "HEAD"]).trim(),
+        format!("{}\n\n{}", before, RECORD)
+    );
     assert!(git_text(&folder.path, &["status", "--porcelain"]).is_empty());
 }
 
 #[test]
 fn test_WB_TASK_43_with_every_role_run_the_words_name_no_role_left_out() {
     let folder = set_up();
-    job(&folder.path, &["[stamp] tester round 1", "[stamp] build round 1", "[stamp] review round 1", "[stamp] fix round 1"]);
+    job(
+        &folder.path,
+        &[
+            "[stamp] tester round 1",
+            "[stamp] build round 1",
+            "[stamp] review round 1",
+            "[stamp] fix round 1",
+        ],
+    );
     let before = head(&folder.path);
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert_eq!(out_of(&run).lines().next().unwrap(), format!("wb accept: accepting the work {}", &before[..12]));
+    assert_eq!(
+        out_of(&run).lines().next().unwrap(),
+        format!("wb accept: accepting the work {}", &before[..12])
+    );
     assert!(!read(&folder.path.join(RECORD)).contains("not run"));
 }
 
@@ -137,7 +173,11 @@ fn test_WB_TASK_44_the_record_binds_the_head_commit_and_says_who_when_and_what_d
     assert_eq!(lines.len(), 4, "{}", record);
     assert_eq!(lines[0], format!("commit: {}", before));
     assert_eq!(lines[1], "by: Ada Lovelace <ada@example.org>");
-    assert!(lines[2].starts_with("time: 20") && lines[2].ends_with('Z'), "{}", record);
+    assert!(
+        lines[2].starts_with("time: 20") && lines[2].ends_with('Z'),
+        "{}",
+        record
+    );
     assert_eq!(lines[3], "not run: review, fix");
 }
 
@@ -148,7 +188,11 @@ fn test_WB_TASK_45_before_any_role_committed_it_ends_with_1_and_writes_nothing()
     let before = snapshot(&folder.path);
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("limit:") && err_of(&run).contains("no role"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("limit:") && err_of(&run).contains("no role"),
+        "{}",
+        err_of(&run)
+    );
     assert!(!folder.path.join(RECORD).exists());
     assert_eq!(snapshot(&folder.path), before);
     // A review alone is not a commit of work.
@@ -178,12 +222,31 @@ fn keep_view(repo: &Path, state: &Path, session: &str, issue: &str) -> PathBuf {
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("stamp"), format!("[stamp] build round 1 {}\n", issue)).unwrap();
     fs::write(folder.join("outcome"), "outcome: ended\nstatus: 0\nseconds: 5\n").unwrap();
-    fs::write(folder.join("folder"), format!("folder: {}\nbase: {}\nhead: {}\nbranch: {}\nissue: {}\n", made.folder.display(), made.base, made.head, made.branch, issue)).unwrap();
+    fs::write(
+        folder.join("folder"),
+        format!(
+            "folder: {}\nbase: {}\nhead: {}\nbranch: {}\nissue: {}\n",
+            made.folder.display(),
+            made.base,
+            made.head,
+            made.branch,
+            issue
+        ),
+    )
+    .unwrap();
     made.folder
 }
 
 fn wb_state(folder: &Path, state: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_wb")).args(args).current_dir(folder).env_clear().envs(env()).env("XDG_STATE_HOME", state).stdin(Stdio::null()).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_wb"))
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env())
+        .env("XDG_STATE_HOME", state)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
 }
 
 #[test]
@@ -201,7 +264,9 @@ fn test_WB_TASK_47_with_a_view_kept_that_holds_work_it_ends_with_1_naming_the_vi
 #[test]
 fn test_WB_TASK_48_a_change_that_touches_classed_code_ends_with_1_naming_the_verifier_required() {
     let folder = set_up();
-    let file = fs::read_to_string(config(&folder.path)).unwrap().replace("classed: []", "classed: [src]");
+    let file = fs::read_to_string(config(&folder.path))
+        .unwrap()
+        .replace("classed: []", "classed: [src]");
     assert!(file.contains("classed: [src]"));
     fs::write(config(&folder.path), file).unwrap();
     commit_config(&folder.path);
@@ -210,7 +275,11 @@ fn test_WB_TASK_48_a_change_that_touches_classed_code_ends_with_1_naming_the_ver
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     let err = err_of(&run);
-    assert!(err.contains("limit:") && err.contains("src/work.c") && err.contains("a person as verifier"), "{}", err);
+    assert!(
+        err.contains("limit:") && err.contains("src/work.c") && err.contains("a person as verifier"),
+        "{}",
+        err
+    );
     assert_eq!(snapshot(&folder.path), before);
 }
 
@@ -223,7 +292,11 @@ fn test_WB_TASK_49_off_the_branch_of_the_issue_or_with_no_issue_comments_it_ends
     let before = snapshot(&folder.path);
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("not on the branch of the issue"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("not on the branch of the issue"),
+        "{}",
+        err_of(&run)
+    );
     assert_eq!(snapshot(&folder.path), before);
     git(&folder.path, &["checkout", "-q", &main]);
 
@@ -268,7 +341,11 @@ fn test_WB_TASK_51_no_commit_writes_the_record_commits_nothing_and_says_the_comm
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(folder.path.join(RECORD).is_file());
     assert_eq!(head(&folder.path), before);
-    assert!(out_of(&run).contains("git add .watchbill/issues/54.finished"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("git add .watchbill/issues/54.finished"),
+        "{}",
+        out_of(&run)
+    );
     // Not committed, so not an acceptance yet: the job is still in the list.
     assert!(out_of(&wb(&folder.path, &["status"], "")).contains("54"));
 }
@@ -281,7 +358,11 @@ fn test_WB_TASK_52_a_commit_after_the_record_voids_it() {
     git(&folder.path, &["add", "--", "src/more.c"]);
     git(&folder.path, &["commit", "-q", "-m", "More"]);
     let list = out_of(&wb(&folder.path, &["status"], ""));
-    assert!(list.starts_with("Jobs in the flow:\n\t54  issue-54-work  built") && list.lines().count() == 2, "{}", list);
+    assert!(
+        list.starts_with("Jobs in the flow:\n\t54  issue-54-work  built") && list.lines().count() == 2,
+        "{}",
+        list
+    );
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert!(one.starts_with("Jobs in the flow:\n"), "{}", one);
     assert!(!one.contains("accepted: the work"), "{}", one);
@@ -290,10 +371,15 @@ fn test_WB_TASK_52_a_commit_after_the_record_voids_it() {
 }
 
 #[test]
-fn test_WB_TASK_53_wb_accept_of_a_file_not_accepted_ends_with_2_naming_wb_plan_accept_which_accepts_a_file_with_no_plan() {
+fn test_WB_TASK_53_wb_accept_of_a_file_not_accepted_ends_with_2_naming_wb_plan_accept_which_accepts_a_file_with_no_plan(
+) {
     let folder = set_up();
     git(&folder.path, &["checkout", "-q", "-b", "issue-54-work"]);
-    put(&folder.path, ".watchbill/issues/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
+    put(
+        &folder.path,
+        ".watchbill/issues/54.yml",
+        &BARE_ISSUE.replace("{issue}", "54"),
+    );
     git(&folder.path, &["add", "--", ".watchbill/issues/54.yml"]);
     git(&folder.path, &["commit", "-q", "-m", "The issue's file (54)"]);
     let run = wb(&folder.path, &["accept", "54"], "");
@@ -302,7 +388,11 @@ fn test_WB_TASK_53_wb_accept_of_a_file_not_accepted_ends_with_2_naming_wb_plan_a
     assert!(!folder.path.join(".watchbill/issues/54.accepted").exists());
     let run = wb(&folder.path, &["plan", "accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("will write .watchbill/issues/54.accepted"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("will write .watchbill/issues/54.accepted"),
+        "{}",
+        out_of(&run)
+    );
     assert!(folder.path.join(".watchbill/issues/54.accepted").is_file());
     assert!(!folder.path.join(RECORD).exists());
 }
@@ -312,7 +402,11 @@ fn test_WB_TASK_54_revert_of_a_done_job_ends_with_1_and_posts_nothing() {
     let folder = done_job();
     let run = wb(&folder.path, &["revert", "54", "build"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("limit:") && err_of(&run).contains("done"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("limit:") && err_of(&run).contains("done"),
+        "{}",
+        err_of(&run)
+    );
     assert!(!folder.path.join(".tracker/54.bodies").exists());
 }
 
@@ -349,12 +443,20 @@ fn test_WB_STATUS_89_a_merged_job_is_not_listed_and_wb_status_of_it_says_done_an
 #[test]
 fn test_WB_STATUS_118_a_job_that_is_done_waits_for_no_one() {
     let folder = done_job();
-    stamps_on_ref(&folder.path, "54", &["[needs_person] 54.build\n\nThe part is not there.\n"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[needs_person] 54.build\n\nThe part is not there.\n"],
+    );
 
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
 
     assert!(out.starts_with("Done:\n\t54"), "{}", out);
-    assert!(!out.contains("waits for: person") && !out.contains("needs a person"), "{}", out);
+    assert!(
+        !out.contains("waits for: person") && !out.contains("needs a person"),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -384,14 +486,40 @@ fn test_WB_STATUS_92_wb_status_of_a_job_prints_one_line_for_each_acceptance_by_i
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
-    let hash: String = read(&folder.path.join(".watchbill/issues/54.accepted")).lines().next().unwrap().strip_prefix("sha256: ").unwrap().chars().take(12).collect();
-    assert!(one.contains(&format!("accepted: the issue's file {} (Ada Lovelace <ada@example.org>, 20", hash)), "{}", one);
+    let hash: String = read(&folder.path.join(".watchbill/issues/54.accepted"))
+        .lines()
+        .next()
+        .unwrap()
+        .strip_prefix("sha256: ")
+        .unwrap()
+        .chars()
+        .take(12)
+        .collect();
+    assert!(
+        one.contains(&format!(
+            "accepted: the issue's file {} (Ada Lovelace <ada@example.org>, 20",
+            hash
+        )),
+        "{}",
+        one
+    );
     assert!(!one.contains("accepted: the work"), "{}", one);
     assert_eq!(code(&wb(&folder.path, &["accept", "54"], "")), Some(0));
     let both = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert_eq!(both.matches("accepted: ").count(), 2, "{}", both);
-    assert!(both.contains(&format!("accepted: the issue's file {} (", hash)), "{}", both);
-    assert!(both.contains(&format!("accepted: the work {} (Ada Lovelace <ada@example.org>, 20", &before[..12])), "{}", both);
+    assert!(
+        both.contains(&format!("accepted: the issue's file {} (", hash)),
+        "{}",
+        both
+    );
+    assert!(
+        both.contains(&format!(
+            "accepted: the work {} (Ada Lovelace <ada@example.org>, 20",
+            &before[..12]
+        )),
+        "{}",
+        both
+    );
     assert!(both.contains("; not run: review, fix)"), "{}", both);
 }
 
@@ -441,39 +569,78 @@ fn kept_of_a_done_job(merged: bool) -> (Folder, Folder, PathBuf) {
     fs::remove_file(view.join("left.txt")).unwrap();
     put(&view, "made.c", "int made;\n");
     git(&view, &["add", "--", "made.c"]);
-    git(&view, &["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "commit", "-q", "-m", "Made in the view"]);
+    git(
+        &view,
+        &[
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "maintenance.auto=false",
+            "commit",
+            "-q",
+            "-m",
+            "Made in the view",
+        ],
+    );
     if merged {
         git(&folder.path, &["fetch", "-q", view.to_str().unwrap(), "HEAD"]);
-        git(&folder.path, &["merge", "-q", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD"]);
+        git(
+            &folder.path,
+            &["merge", "-q", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD"],
+        );
     }
     (folder, state, view)
 }
 
 #[test]
-fn test_WB_STATUS_95_clean_removes_the_view_of_a_done_job_whose_commits_are_all_in_the_default_branch_and_says_so_first() {
+fn test_WB_STATUS_95_clean_removes_the_view_of_a_done_job_whose_commits_are_all_in_the_default_branch_and_says_so_first(
+) {
     let (folder, state, view) = kept_of_a_done_job(true);
     let dry = wb_state(&folder.path, &state.path, &["clean", "--dry-run"]);
     assert_eq!(code(&dry), Some(0), "{}", err_of(&dry));
-    assert!(out_of(&dry).starts_with(&format!("Would remove {}", view.display())), "{}", out_of(&dry));
+    assert!(
+        out_of(&dry).starts_with(&format!("Would remove {}", view.display())),
+        "{}",
+        out_of(&dry)
+    );
     assert!(view.exists());
     let run = wb_state(&folder.path, &state.path, &["clean"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).starts_with(&format!("Removing {}", view.display())), "{}", out_of(&run));
+    assert!(
+        out_of(&run).starts_with(&format!("Removing {}", view.display())),
+        "{}",
+        out_of(&run)
+    );
     assert!(!view.exists());
 }
 
 #[test]
-fn test_WB_STATUS_95_a_view_of_a_done_job_with_a_commit_not_in_the_default_branch_or_a_path_uncommitted_is_kept_and_named() {
+fn test_WB_STATUS_95_a_view_of_a_done_job_with_a_commit_not_in_the_default_branch_or_a_path_uncommitted_is_kept_and_named(
+) {
     let (folder, state, view) = kept_of_a_done_job(false);
     let run = wb_state(&folder.path, &state.path, &["clean"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).starts_with(&format!("Keeping {}: ", view.display())) && out_of(&run).contains("1 commit not taken"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).starts_with(&format!("Keeping {}: ", view.display()))
+            && out_of(&run).contains("1 commit not taken"),
+        "{}",
+        out_of(&run)
+    );
     assert!(view.exists());
 
     let (folder, state, view) = kept_of_a_done_job(true);
     put(&view, "left.txt", "left\n");
     let run = wb_state(&folder.path, &state.path, &["clean"]);
-    assert!(out_of(&run).starts_with(&format!("Keeping {}: ", view.display())) && out_of(&run).contains("1 path uncommitted"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).starts_with(&format!("Keeping {}: ", view.display()))
+            && out_of(&run).contains("1 path uncommitted"),
+        "{}",
+        out_of(&run)
+    );
     assert!(view.exists());
 }
 
@@ -485,16 +652,40 @@ fn test_WB_STATUS_95_a_view_of_a_job_that_is_not_done_with_its_commit_in_the_def
     fs::remove_file(view.join("left.txt")).unwrap();
     put(&view, "made.c", "int made;\n");
     git(&view, &["add", "--", "made.c"]);
-    git(&view, &["-c", "user.name=Ada Lovelace", "-c", "user.email=ada@example.org", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "commit", "-q", "-m", "Made in the view"]);
+    git(
+        &view,
+        &[
+            "-c",
+            "user.name=Ada Lovelace",
+            "-c",
+            "user.email=ada@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "maintenance.auto=false",
+            "commit",
+            "-q",
+            "-m",
+            "Made in the view",
+        ],
+    );
     git(&folder.path, &["fetch", "-q", view.to_str().unwrap(), "HEAD"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD"]);
+    git(
+        &folder.path,
+        &["merge", "-q", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD"],
+    );
     let run = wb_state(&folder.path, &state.path, &["clean"]);
-    assert!(out_of(&run).starts_with(&format!("Keeping {}: ", view.display())), "{}", out_of(&run));
+    assert!(
+        out_of(&run).starts_with(&format!("Keeping {}: ", view.display())),
+        "{}",
+        out_of(&run)
+    );
     assert!(view.exists());
 }
 
 #[test]
-fn test_WB_STATUS_96_a_branch_made_where_the_file_and_its_acceptance_are_already_in_the_default_branch_is_not_a_merge() {
+fn test_WB_STATUS_96_a_branch_made_where_the_file_and_its_acceptance_are_already_in_the_default_branch_is_not_a_merge()
+{
     let folder = set_up();
     issues_ready(&folder.path, &["54"]);
     git(&folder.path, &["branch", "issue-54-work"]);
@@ -515,7 +706,11 @@ fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_dele
     git(&folder.path, &["branch", "-q", "-D", "issue-54-work"]);
     assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-    assert!(out.starts_with("Done:\n\t54\n") && out.contains("accepted: the work "), "{}", out);
+    assert!(
+        out.starts_with("Done:\n\t54\n") && out.contains("accepted: the work "),
+        "{}",
+        out
+    );
     let run = wb(&folder.path, &["revert", "54", "build"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(!folder.path.join(".tracker/54.bodies").exists());
@@ -525,7 +720,11 @@ fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_dele
 fn test_WB_TASK_50_the_refusal_says_how_to_accept_again() {
     let folder = done_job();
     let run = wb(&folder.path, &["accept", "54"], "");
-    assert!(err_of(&run).contains("remove it in a commit of its own"), "{}", err_of(&run));
+    assert!(
+        err_of(&run).contains("remove it in a commit of its own"),
+        "{}",
+        err_of(&run)
+    );
 }
 
 #[test]
@@ -540,7 +739,11 @@ fn test_WB_TASK_52_new_work_on_a_branch_of_the_issue_after_the_record_was_merged
     git(&folder.path, &["commit", "-q", "-m", "More"]);
     git(&folder.path, &["checkout", "-q", &main]);
     let list = out_of(&wb(&folder.path, &["status"], ""));
-    assert!(list.starts_with("Jobs in the flow:\n\t54  issue-54-work  built"), "{}", list);
+    assert!(
+        list.starts_with("Jobs in the flow:\n\t54  issue-54-work  built"),
+        "{}",
+        list
+    );
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert!(one.starts_with("Jobs in the flow:\n"), "{}", one);
     let run = wb(&folder.path, &["revert", "54", "build"], "");
@@ -555,7 +758,11 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
     assert!(out.starts_with("wb accept: accepting the work "), "{}", out);
-    assert!(out.contains("will write") && out.contains("will commit") && out.contains("Push the branch"), "{}", out);
+    assert!(
+        out.contains("will write") && out.contains("will commit") && out.contains("Push the branch"),
+        "{}",
+        out
+    );
     assert!(!out.contains("is accepted") && !out.contains("committed "), "{}", out);
 
     let other = set_up();
@@ -565,5 +772,9 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(head(&other.path), before);
     assert!(other.path.join(RECORD).is_file());
-    assert!(out_of(&run).contains("git add .watchbill/issues/54.finished"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("git add .watchbill/issues/54.finished"),
+        "{}",
+        out_of(&run)
+    );
 }

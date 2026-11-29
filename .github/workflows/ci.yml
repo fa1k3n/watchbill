@@ -1,0 +1,133 @@
+# Every pull request and every push to main is checked: formatting, lints, the tests on the Rust of
+# Fedora and of Enterprise Linux 9, the docs, the spelling and the scripts. The RPM is built only
+# where a pull request changes packaging/. Issue #409.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  test:
+    name: test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # As in release.yml: the Fedora release is written there and here.
+          - name: fedora
+            image: registry.fedoraproject.org/fedora:45
+            prepare: dnf install -y git-core tar gzip findutils util-linux
+          - name: el9
+            image: docker.io/library/almalinux:9
+            prepare: dnf install -y dnf-plugins-core && dnf config-manager --set-enabled crb && dnf install -y epel-release && dnf install -y git-core tar gzip findutils util-linux
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Tools that the checkout needs
+        run: ${{ matrix.prepare }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The container runs as root, so git is told the folder is safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Rust and the crates, from the distribution's packages
+        run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: The tests make commits, so git is told who makes them
+        run: git config --global user.name ci && git config --global user.email ci@invalid
+      - name: Build every target, no warning let through
+        run: cargo build --all-targets
+      - name: The tests
+        run: cargo test
+      - name: The docs of the code, no warning let through
+        run: cargo doc --no-deps
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools that the checkout needs
+        run: dnf install -y git-core tar gzip findutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust, rustfmt, clippy and the crates, from Fedora's packages
+        run: dnf install -y --setopt=tsflags= cargo rust rustfmt clippy rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: The formatting (rustfmt.toml)
+        run: cargo fmt --check
+      - name: The lints (the [lints] of Cargo.toml)
+        run: cargo clippy --all-targets -- -D warnings
+
+  documents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools that the checkout needs
+        run: dnf install -y git-core tar gzip findutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: codespell, ShellCheck and rpmlint, from Fedora's packages
+        run: dnf install -y codespell ShellCheck rpmlint
+      - name: The spelling (.codespellrc)
+        run: codespell
+      - name: The scripts of packaging/
+        run: shellcheck packaging/*.sh
+      - name: The spec of the RPM
+        run: rpmlint packaging/watchbill.spec
+
+  rpm:
+    # The RPM takes long, and the tests already prove the code. It is built here only where a
+    # pull request changes packaging/; the nightly build and the release build it every time.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools that the checkout needs
+        run: dnf install -y git-core tar gzip findutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The container runs as root, so git is told the folder is safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Whether packaging/ changed
+        id: changed
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          if git diff --name-only "$base" HEAD 2>/dev/null | grep -q '^packaging/'; then
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=no" >> "$GITHUB_OUTPUT"
+            echo "packaging/ is not changed: no RPM is built"
+          fi
+      - name: The needs of the build, as the top of packaging/rpm.sh lists them
+        if: steps.changed.outputs.build == 'yes'
+        run: dnf install -y --setopt=tsflags= rpm-build git-core cargo rust cargo-rpm-macros rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: Build the RPM
+        if: steps.changed.outputs.build == 'yes'
+        run: packaging/rpm.sh "$GITHUB_WORKSPACE/build/rpm"

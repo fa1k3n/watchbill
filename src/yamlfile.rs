@@ -113,8 +113,8 @@ impl Reading {
         let spelt = |forms: &[&str]| forms.contains(&text);
         let as_yaml_writes_it = match self {
             Reading::Boolean => spelt(&[
-                "yes", "Yes", "YES", "no", "No", "NO", "true", "True", "TRUE", "false", "False", "FALSE", "on", "On", "ON", "off",
-                "Off", "OFF",
+                "yes", "Yes", "YES", "no", "No", "NO", "true", "True", "TRUE", "false", "False", "FALSE", "on", "On",
+                "ON", "off", "Off", "OFF",
             ]),
             Reading::Nothing => spelt(&["", "~", "null", "Null", "NULL"]),
             Reading::Number => {
@@ -202,7 +202,8 @@ fn whole(text: &str) -> Option<Reading> {
 fn other_integer(text: &str) -> bool {
     let rest = unsigned(text);
     let base = |prefix: &str, digit: fn(char) -> bool| {
-        rest.strip_prefix(prefix).is_some_and(|digits| all(digits, |c| digit(c) || c == '_'))
+        rest.strip_prefix(prefix)
+            .is_some_and(|digits| all(digits, |c| digit(c) || c == '_'))
     };
     base("0b", |c| c == '0' || c == '1')
         || base("0o", |c| ('0'..='7').contains(&c))
@@ -306,7 +307,10 @@ fn timestamp(text: &str) -> Option<(u32, u32, u32, bool)> {
     } else {
         match zone.strip_prefix(['+', '-']).and_then(|after| take_digits(after, 1, 2)) {
             Some((_, "")) => true,
-            Some((_, minutes)) => minutes.strip_prefix(':').and_then(|after| take_digits(after, 2, 2)).is_some_and(|(_, end)| end.is_empty()),
+            Some((_, minutes)) => minutes
+                .strip_prefix(':')
+                .and_then(|after| take_digits(after, 2, 2))
+                .is_some_and(|(_, end)| end.is_empty()),
             None => false,
         }
     };
@@ -317,7 +321,7 @@ fn timestamp(text: &str) -> Option<(u32, u32, u32, bool)> {
 }
 
 fn real_date(year: u32, month: u32, day: u32) -> bool {
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let leap = (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400);
     let days = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
@@ -493,10 +497,19 @@ impl Builder<'_> {
 
     fn anchor_and_tag(&mut self, line: usize, anchor: usize, tag: &Option<Tag>) {
         if anchor > 0 {
-            self.fault(line, "an anchor (`&`) is not read: write the value out where it is used".to_string());
+            self.fault(
+                line,
+                "an anchor (`&`) is not read: write the value out where it is used".to_string(),
+            );
         }
         if let Some(tag) = tag {
-            self.fault(line, format!("a tag (`{}`) is not read: only plain values are, and a value in quotes is a text", tag_words(tag)));
+            self.fault(
+                line,
+                format!(
+                    "a tag (`{}`) is not read: only plain values are, and a value in quotes is a text",
+                    tag_words(tag)
+                ),
+            );
         }
     }
 
@@ -511,23 +524,41 @@ impl Builder<'_> {
                 None => {
                     let text = match node.value {
                         Value::Plain(text, _) if text.is_empty() => {
-                            *pending = Some(Key { text: String::new(), line });
-                            self.faults.push((line, "a key is empty here; a key is a text".to_string()));
+                            *pending = Some(Key {
+                                text: String::new(),
+                                line,
+                            });
+                            self.faults
+                                .push((line, "a key is empty here; a key is a text".to_string()));
                             return;
                         }
                         Value::Plain(text, _) | Value::Quoted(text) => text,
                         Value::List(_) | Value::Table(_) => {
-                            let what = if matches!(node.value, Value::List(_)) { "a list" } else { "a mapping" };
-                            *pending = Some(Key { text: String::new(), line });
-                            self.faults.push((line, format!("a key is {} here; a key is a text", what)));
+                            let what = if matches!(node.value, Value::List(_)) {
+                                "a list"
+                            } else {
+                                "a mapping"
+                            };
+                            *pending = Some(Key {
+                                text: String::new(),
+                                line,
+                            });
+                            self.faults
+                                .push((line, format!("a key is {} here; a key is a text", what)));
                             return;
                         }
                     };
                     let first = seen.get(&text).copied();
                     seen.entry(text.clone()).or_insert(line);
-                    *pending = Some(Key { text: text.clone(), line });
+                    *pending = Some(Key {
+                        text: text.clone(),
+                        line,
+                    });
                     if let Some(first) = first {
-                        self.faults.push((line, format!("the key `{}` is written twice (first on line {})", text, first)));
+                        self.faults.push((
+                            line,
+                            format!("the key `{}` is written twice (first on line {})", text, first),
+                        ));
                     }
                 }
             },
@@ -537,7 +568,10 @@ impl Builder<'_> {
     /// Opens a list or a table, unless it is nested too deep.
     fn start(&mut self, mark: Marker, anchor: usize, tag: &Option<Tag>, open: Open) -> Result<(), (usize, String)> {
         if self.open.len() >= DEEPEST {
-            return Err((mark.line(), format!("it is nested too deep to be read (more than {} levels)", DEEPEST)));
+            return Err((
+                mark.line(),
+                format!("it is nested too deep to be read (more than {} levels)", DEEPEST),
+            ));
         }
         self.anchor_and_tag(mark.line(), anchor, tag);
         self.open.push(open);
@@ -562,7 +596,10 @@ impl Builder<'_> {
                         if key_expected {
                             self.fault(line, "a merge key (`<<`) is not read: write the keys out".to_string());
                         } else {
-                            self.fault(line, "`<<` written plain is a merge key in YAML 1.1: put the value in quotes".to_string());
+                            self.fault(
+                                line,
+                                "`<<` written plain is a merge key in YAML 1.1: put the value in quotes".to_string(),
+                            );
                         }
                     }
                     let read = reading(&value);
@@ -584,17 +621,32 @@ impl Builder<'_> {
             }
             Event::Alias(_) => {
                 let line = mark.line();
-                self.fault(line, "an alias (`*`) is not read: write the value out where it is used".to_string());
-                self.place(Node { value: Value::Quoted(String::new()), line });
+                self.fault(
+                    line,
+                    "an alias (`*`) is not read: write the value out where it is used".to_string(),
+                );
+                self.place(Node {
+                    value: Value::Quoted(String::new()),
+                    line,
+                });
             }
             Event::SequenceStart(anchor, tag) => self.start(mark, anchor, &tag, Open::List(Vec::new(), mark.line()))?,
-            Event::MappingStart(anchor, tag) => {
-                self.start(mark, anchor, &tag, Open::Table(Vec::new(), mark.line(), None, HashMap::new()))?
-            }
+            Event::MappingStart(anchor, tag) => self.start(
+                mark,
+                anchor,
+                &tag,
+                Open::Table(Vec::new(), mark.line(), None, HashMap::new()),
+            )?,
             Event::SequenceEnd | Event::MappingEnd => {
                 let node = match self.open.pop() {
-                    Some(Open::List(items, line)) => Node { value: Value::List(items), line },
-                    Some(Open::Table(entries, line, _, _)) => Node { value: Value::Table(entries), line },
+                    Some(Open::List(items, line)) => Node {
+                        value: Value::List(items),
+                        line,
+                    },
+                    Some(Open::Table(entries, line, _, _)) => Node {
+                        value: Value::Table(entries),
+                        line,
+                    },
                     None => return Err((mark.line(), "the library gave an end with no start".to_string())),
                 };
                 self.place(node);
@@ -607,7 +659,14 @@ impl Builder<'_> {
 
 /// Reads the events of a text into one value, or the faults found, each with its line.
 fn build(text: &str) -> Result<Option<Node>, Vec<(usize, String)>> {
-    let mut builder = Builder { text, content: None, open: Vec::new(), root: None, documents: 0, faults: Vec::new() };
+    let mut builder = Builder {
+        text,
+        content: None,
+        open: Vec::new(),
+        root: None,
+        documents: 0,
+        faults: Vec::new(),
+    };
     // Events are taken one by one: the library's own `load` calls itself for each level of nesting.
     let mut parser = Parser::new_from_str(text);
     loop {
@@ -699,7 +758,10 @@ pub fn load_bytes(path: impl AsRef<Path>, bytes: Vec<u8>) -> Result<Document, Ya
             )));
         }
         if let Some(version) = other_version(line) {
-            return Err(YamlError::new(format!("{}, line {}: YAML version `{}` is not read; version 1 is", shown, line_number, version)));
+            return Err(YamlError::new(format!(
+                "{}, line {}: YAML version `{}` is not read; version 1 is",
+                shown, line_number, version
+            )));
         }
     }
     // The library is not to panic on any text; should it, the file is refused all the same.
@@ -724,7 +786,12 @@ pub fn load_bytes(path: impl AsRef<Path>, bytes: Vec<u8>) -> Result<Document, Ya
     };
     let root = match root {
         Some(root) => root,
-        None => return Err(YamlError::new(format!("{}: holds no YAML document; a mapping of keys and values is expected", shown))),
+        None => {
+            return Err(YamlError::new(format!(
+                "{}: holds no YAML document; a mapping of keys and values is expected",
+                shown
+            )))
+        }
     };
     let what = match &root.value {
         Value::Table(_) => None,
@@ -738,7 +805,10 @@ pub fn load_bytes(path: impl AsRef<Path>, bytes: Vec<u8>) -> Result<Document, Ya
             shown, root.line, what
         )));
     }
-    Ok(Document { path: path.to_path_buf(), root })
+    Ok(Document {
+        path: path.to_path_buf(),
+        root,
+    })
 }
 
 /// What a file holds, with the means to hold it to its fields and to name a place in it.
@@ -802,7 +872,13 @@ impl Document {
             Some((node, key_line)) => format!(", line {}", if key { key_line } else { node.line }),
             None => String::new(),
         };
-        YamlError::new(format!("{}{} ({}): {}", self.path.display(), line, Self::dotted(place), message))
+        YamlError::new(format!(
+            "{}{} ({}): {}",
+            self.path.display(),
+            line,
+            Self::dotted(place),
+            message
+        ))
     }
 
     fn value(&self, place: &[Part]) -> Result<&Node, YamlError> {
@@ -818,7 +894,11 @@ impl Document {
             Value::Quoted(text) => text.clone(),
             Value::Plain(text, Reading::Text) => text.clone(),
             Value::Plain(text, read) => {
-                let written = if text.is_empty() { String::new() } else { format!(" (written as `{}`)", text) };
+                let written = if text.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (written as `{}`)", text)
+                };
                 return Err(self.fail(
                     place,
                     &format!(
@@ -844,8 +924,20 @@ impl Document {
         match &self.value(place)?.value {
             Value::Plain(text, Reading::Boolean) if text == "true" => Ok(true),
             Value::Plain(text, Reading::Boolean) if text == "false" => Ok(false),
-            Value::Plain(text, read) => Err(self.fail(place, &format!("`true` or `false` is expected, but {} is here (written as `{}`)", read.words(), text), false)),
-            Value::Quoted(_) => Err(self.fail(place, "`true` or `false` is expected, but a text in quotes is here", false)),
+            Value::Plain(text, read) => Err(self.fail(
+                place,
+                &format!(
+                    "`true` or `false` is expected, but {} is here (written as `{}`)",
+                    read.words(),
+                    text
+                ),
+                false,
+            )),
+            Value::Quoted(_) => Err(self.fail(
+                place,
+                "`true` or `false` is expected, but a text in quotes is here",
+                false,
+            )),
             Value::List(_) => Err(self.fail(place, "`true` or `false` is expected, but a list is here", false)),
             Value::Table(_) => Err(self.fail(place, "`true` or `false` is expected, but a mapping is here", false)),
         }
@@ -885,7 +977,11 @@ impl Document {
             Value::List(_) => "a list".to_string(),
             Value::Table(_) => "a mapping".to_string(),
         };
-        Err(self.fail(place, &format!("`true` or `false` is expected, written plain, but {} is here", what), false))
+        Err(self.fail(
+            place,
+            &format!("`true` or `false` is expected, written plain, but {} is here", what),
+            false,
+        ))
     }
 
     /// A list of texts, each held as `text` is. An empty list only when `empty`.
@@ -893,10 +989,16 @@ impl Document {
         let count = match &self.value(place)?.value {
             Value::List(items) => items.len(),
             Value::Plain(_, read) => {
-                return Err(self.fail(place, &format!("a list of texts is expected, but {} is here", read.words()), false))
+                return Err(self.fail(
+                    place,
+                    &format!("a list of texts is expected, but {} is here", read.words()),
+                    false,
+                ))
             }
             Value::Quoted(_) => return Err(self.fail(place, "a list of texts is expected, but a text is here", false)),
-            Value::Table(_) => return Err(self.fail(place, "a list of texts is expected, but a mapping is here", false)),
+            Value::Table(_) => {
+                return Err(self.fail(place, "a list of texts is expected, but a mapping is here", false))
+            }
         };
         if count == 0 && !empty {
             return Err(self.fail(place, "a list with something in it is expected", false));
@@ -918,7 +1020,11 @@ impl Document {
             Value::Quoted(_) => "a text",
             Value::List(_) => "a list",
         };
-        Err(self.fail(place, &format!("a mapping of keys and values is expected, but {} is here", what), false))
+        Err(self.fail(
+            place,
+            &format!("a mapping of keys and values is expected, but {} is here", what),
+            false,
+        ))
     }
 
     /// Refuses a key that is not in `allowed`, naming where it stands.
@@ -927,10 +1033,19 @@ impl Document {
             if !allowed.contains(&key.as_str()) {
                 let mut at = place.to_vec();
                 at.push(Part::Key(key.clone()));
-                let known = allowed.iter().map(|name| format!("`{}`", name)).collect::<Vec<_>>().join(", ");
+                let known = allowed
+                    .iter()
+                    .map(|name| format!("`{}`", name))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 return Err(self.fail(
                     &at,
-                    &format!("unknown key `{}` in {}; the keys known here are: {}", key, Self::dotted(place), known),
+                    &format!(
+                        "unknown key `{}` in {}; the keys known here are: {}",
+                        key,
+                        Self::dotted(place),
+                        known
+                    ),
                     true,
                 ));
             }

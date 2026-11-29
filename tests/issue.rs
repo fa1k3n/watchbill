@@ -9,8 +9,8 @@ use common::*;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
-use watchbill::manifest;
 use watchbill::issue::is_accepted;
+use watchbill::manifest;
 
 const GOOD: &str = "issue: '54'
 from: 3f0c1d9e
@@ -64,7 +64,10 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
             if path.is_dir() {
                 walk(base, &path, found);
             } else {
-                found.push((path.strip_prefix(base).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap()));
+                found.push((
+                    path.strip_prefix(base).unwrap().to_str().unwrap().to_string(),
+                    fs::read(&path).unwrap(),
+                ));
             }
         }
     }
@@ -139,7 +142,12 @@ fn test_WB_TASK_1_a_key_written_twice_and_an_alias_are_refused_through_the_loade
     let folder = set_up();
 
     let twice = refused(&folder, &format!("{}questions: []\n", GOOD));
-    let alias = refused(&folder, &GOOD.replace("from: 3f0c1d9e", "from: &a x").replace("interface: |", "interface: *a\nxx: |"));
+    let alias = refused(
+        &folder,
+        &GOOD
+            .replace("from: 3f0c1d9e", "from: &a x")
+            .replace("interface: |", "interface: *a\nxx: |"),
+    );
 
     assert!(twice.contains("54.yml"), "{}", twice);
     assert!(alias.contains("54.yml"), "{}", alias);
@@ -158,7 +166,11 @@ fn test_WB_TASK_1_the_issue_of_the_file_is_the_issue_asked_for() {
 fn test_WB_TASK_1_the_usage_names_accept() {
     let run = wb(&folder().path, &["help", "accept"], "");
 
-    assert!(text(&run.stdout).contains("  wb accept <issue> [--no-commit | -n] [-q | --quiet]\n"), "{}", text(&run.stdout));
+    assert!(
+        text(&run.stdout).contains("  wb accept <issue> [--no-commit | -n] [-q | --quiet]\n"),
+        "{}",
+        text(&run.stdout)
+    );
 }
 
 #[test]
@@ -178,7 +190,12 @@ fn test_WB_TASK_1_a_wrong_use_ends_with_2_and_the_usage() {
         let run = wb(&folder.path, &args, "");
 
         assert_eq!(code(&run), Some(2), "{:?}", args);
-        assert!(text(&run.stderr).contains("usage:"), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("usage:"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
     }
     assert_eq!(snapshot(&folder.path), before);
 }
@@ -208,9 +225,10 @@ fn test_WB_TASK_2_a_key_that_is_missing_is_named() {
 #[test]
 fn test_WB_TASK_2_a_key_out_of_order_is_named() {
     let folder = set_up();
-    let swapped = GOOD
-        .replace("changes: [src/issue.rs, tests/issue.rs]\n", "")
-        .replace("existing_tests_changed: []\n", "existing_tests_changed: []\nchanges: [src/issue.rs]\n");
+    let swapped = GOOD.replace("changes: [src/issue.rs, tests/issue.rs]\n", "").replace(
+        "existing_tests_changed: []\n",
+        "existing_tests_changed: []\nchanges: [src/issue.rs]\n",
+    );
 
     let err = refused(&folder, &swapped);
 
@@ -231,9 +249,18 @@ fn test_WB_TASK_2_a_key_of_a_requirement_or_of_reads_is_held_to_the_form() {
     let folder = set_up();
 
     let source = refused(&folder, &GOOD.replace("    source: the goal\n", ""));
-    let extra = refused(&folder, &GOOD.replace("    source: the goal\n", "    source: the goal\n    note: x\n"));
+    let extra = refused(
+        &folder,
+        &GOOD.replace("    source: the goal\n", "    source: the goal\n    note: x\n"),
+    );
     let reads = refused(&folder, &GOOD.replace("  fix: []\n", "  fix: []\n  other: []\n"));
-    let order = refused(&folder, &GOOD.replace("  tester: [src/lib.rs]\n  build: []\n", "  build: []\n  tester: [src/lib.rs]\n"));
+    let order = refused(
+        &folder,
+        &GOOD.replace(
+            "  tester: [src/lib.rs]\n  build: []\n",
+            "  build: []\n  tester: [src/lib.rs]\n",
+        ),
+    );
 
     assert!(source.contains("source") && source.contains("missing"), "{}", source);
     assert!(extra.contains("note") && extra.contains("not known"), "{}", extra);
@@ -245,7 +272,10 @@ fn test_WB_TASK_2_a_key_of_a_requirement_or_of_reads_is_held_to_the_form() {
 fn test_WB_TASK_2_a_value_of_the_wrong_type_is_named() {
     let folder = set_up();
 
-    let list = refused(&folder, &GOOD.replace("changes: [src/issue.rs, tests/issue.rs]", "changes: src/issue.rs"));
+    let list = refused(
+        &folder,
+        &GOOD.replace("changes: [src/issue.rs, tests/issue.rs]", "changes: src/issue.rs"),
+    );
     let empty = refused(&folder, &GOOD.replace("from: 3f0c1d9e", "from: ''"));
 
     assert!(list.contains("changes"), "{}", list);
@@ -272,7 +302,10 @@ fn test_WB_TASK_4_a_path_that_is_absolute_holds_dot_dot_or_lies_under_watchbill_
         ("./.watchbill/revision/x", ".watchbill"),
         (".watchbill", ".watchbill"),
     ] {
-        let changes = refused(&folder, &GOOD.replace("[src/issue.rs, tests/issue.rs]", &format!("[src/issue.rs, '{}']", bad)));
+        let changes = refused(
+            &folder,
+            &GOOD.replace("[src/issue.rs, tests/issue.rs]", &format!("[src/issue.rs, '{}']", bad)),
+        );
         let reads = refused(&folder, &GOOD.replace("build: []", &format!("build: ['{}']", bad)));
 
         for err in [changes, reads] {
@@ -285,9 +318,16 @@ fn test_WB_TASK_4_a_path_that_is_absolute_holds_dot_dot_or_lies_under_watchbill_
 fn test_WB_TASK_5_a_file_with_questions_is_refused_and_they_are_named() {
     let folder = set_up();
 
-    let err = refused(&folder, &GOOD.replace("questions: []", "questions: [Which way round?, Is it a list?]"));
+    let err = refused(
+        &folder,
+        &GOOD.replace("questions: []", "questions: [Which way round?, Is it a list?]"),
+    );
 
-    assert!(err.contains("Which way round?") && err.contains("Is it a list?"), "{}", err);
+    assert!(
+        err.contains("Which way round?") && err.contains("Is it a list?"),
+        "{}",
+        err
+    );
 }
 
 #[test]
@@ -307,7 +347,11 @@ fn test_WB_TASK_6_it_says_what_it_will_write_before_it_writes() {
 #[test]
 fn test_WB_TASK_6_a_refusal_says_nothing_of_a_write() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/issues/54.yml", &GOOD.replace("questions: []", "questions: [x]"));
+    put(
+        &folder.path,
+        ".watchbill/issues/54.yml",
+        &GOOD.replace("questions: []", "questions: [x]"),
+    );
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
 
@@ -330,7 +374,15 @@ fn test_WB_TASK_7_the_acceptance_holds_the_hash_the_identity_and_the_time() {
     let shape = b"dddd-dd-ddTdd:dd:ddZ";
     assert_eq!(time.len(), shape.len(), "{}", time);
     for (found, want) in time.bytes().zip(shape) {
-        assert!(if *want == b'd' { found.is_ascii_digit() } else { found == *want }, "{}", time);
+        assert!(
+            if *want == b'd' {
+                found.is_ascii_digit()
+            } else {
+                found == *want
+            },
+            "{}",
+            time
+        );
     }
     assert!(time > "2026-11-18T00:00:00Z", "{}", time);
 }
@@ -353,7 +405,10 @@ fn test_WB_TASK_8_an_acceptance_that_is_there_is_never_written_over() {
 fn test_WB_TASK_8_a_second_accept_does_not_change_the_first() {
     let folder = set_up();
     with_good(&folder);
-    assert_eq!(code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")), Some(0));
+    assert_eq!(
+        code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
+        Some(0)
+    );
     let first = read(&accepted(&folder));
 
     let run = wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "");
@@ -411,7 +466,10 @@ fn test_WB_TASK_10_a_file_counts_as_accepted_while_its_hash_is_that_of_the_accep
     let folder = set_up();
     with_good(&folder);
     assert!(!is_accepted(&folder.path, "54"), "no acceptance yet");
-    assert_eq!(code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")), Some(0));
+    assert_eq!(
+        code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
+        Some(0)
+    );
 
     assert!(is_accepted(&folder.path, "54"));
 }
@@ -420,7 +478,10 @@ fn test_WB_TASK_10_a_file_counts_as_accepted_while_its_hash_is_that_of_the_accep
 fn test_WB_TASK_10_one_byte_changed_and_the_file_is_not_accepted() {
     let folder = set_up();
     with_good(&folder);
-    assert_eq!(code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")), Some(0));
+    assert_eq!(
+        code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
+        Some(0)
+    );
     let file = folder.path.join(".watchbill/issues/54.yml");
 
     fs::write(&file, GOOD.replace("reads the file", "reads the files")).unwrap();
@@ -448,7 +509,10 @@ fn test_WB_TASK_11_wb_check_does_not_fail_on_the_files_under_issues() {
     let folder = set_up();
     with_good(&folder);
     put(&folder.path, ".watchbill/issues/other.txt", "x\n");
-    assert_eq!(code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")), Some(0));
+    assert_eq!(
+        code(&wb(&folder.path, &["plan", "accept", "54", "--no-commit"], "")),
+        Some(0)
+    );
 
     let run = wb(&folder.path, &["check"], "");
 
@@ -465,7 +529,11 @@ fn test_WB_TASK_12_nothing_but_the_acceptance_is_written() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let after = snapshot(&folder.path);
-    let new: Vec<&str> = after.iter().filter(|file| !before.contains(file)).map(|file| file.0.as_str()).collect();
+    let new: Vec<&str> = after
+        .iter()
+        .filter(|file| !before.contains(file))
+        .map(|file| file.0.as_str())
+        .collect();
     assert_eq!(new, vec![".watchbill/issues/54.accepted"]);
     assert_eq!(after.len(), before.len() + 1);
 }
@@ -532,11 +600,19 @@ fn test_WB_TASK_1_an_issues_path_that_is_not_a_folder_is_refused_by_name() {
 fn test_WB_TASK_4_a_path_that_names_the_root_is_refused() {
     let folder = set_up();
     for bad in [".", "./", "./.", ".//"] {
-        let changes = refused(&folder, &GOOD.replace("[src/issue.rs, tests/issue.rs]", &format!("[src/issue.rs, '{}']", bad)));
+        let changes = refused(
+            &folder,
+            &GOOD.replace("[src/issue.rs, tests/issue.rs]", &format!("[src/issue.rs, '{}']", bad)),
+        );
         let reads = refused(&folder, &GOOD.replace("build: []", &format!("build: ['{}']", bad)));
 
         for err in [changes, reads] {
-            assert!(err.contains(&format!("'{}'", bad)) && err.contains("root"), "{}: {}", bad, err);
+            assert!(
+                err.contains(&format!("'{}'", bad)) && err.contains("root"),
+                "{}: {}",
+                bad,
+                err
+            );
         }
     }
 }
@@ -545,11 +621,23 @@ fn test_WB_TASK_4_a_path_that_names_the_root_is_refused() {
 fn test_WB_TASK_5_what_is_printed_of_the_file_has_its_control_characters_escaped() {
     let folder = set_up();
 
-    let err = refused(&folder, &GOOD.replace("questions: []", "questions: [\"a\\e[31mred\", \"two\\nlines\"]"));
+    let err = refused(
+        &folder,
+        &GOOD.replace("questions: []", "questions: [\"a\\e[31mred\", \"two\\nlines\"]"),
+    );
 
     assert!(!err.contains('\x1b'), "{:?}", err);
-    assert!(err.contains("a\\u{1b}[31mred") && err.contains("two\\nlines"), "{:?}", err);
-    assert_eq!(err.lines().filter(|line| line.starts_with("  - ")).count(), 2, "{:?}", err);
+    assert!(
+        err.contains("a\\u{1b}[31mred") && err.contains("two\\nlines"),
+        "{:?}",
+        err
+    );
+    assert_eq!(
+        err.lines().filter(|line| line.starts_with("  - ")).count(),
+        2,
+        "{:?}",
+        err
+    );
 }
 
 #[test]

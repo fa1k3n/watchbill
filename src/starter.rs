@@ -44,9 +44,10 @@ fn head_file(root: impl AsRef<std::ffi::OsStr>, place: &str) -> Option<Vec<u8>> 
 /// can commit a big file, and `git show` would hold all of it.
 fn head_too_big(root: &str, place: &str) -> Result<(), String> {
     match head_size(Path::new(root), place) {
-        Some(size) if size > crate::bounded::TEXT_CAP => {
-            Err(format!("{} is over 1 MiB in HEAD, which is too big. A person makes it smaller and commits it", place))
-        }
+        Some(size) if size > crate::bounded::TEXT_CAP => Err(format!(
+            "{} is over 1 MiB in HEAD, which is too big. A person makes it smaller and commits it",
+            place
+        )),
         _ => Ok(()),
     }
 }
@@ -98,11 +99,17 @@ pub fn read_only(root: &str) -> Result<(ReadOnly, bool), NotRead> {
     head_too_big(root, &place).map_err(|why| NotRead { status: 1, why })?;
     let Some(head) = head_file(root, &place) else {
         if !Path::new(root).join(&place).is_file() {
-            return Err(NotRead { status: 2, why: format!("{} is not there. Watchbill is not set up in this repository", place) });
+            return Err(NotRead {
+                status: 2,
+                why: format!("{} is not there. Watchbill is not set up in this repository", place),
+            });
         }
         return Err(NotRead {
             status: 2,
-            why: format!("{} is not in HEAD. Watchbill is not set up in this repository: commit the file first", place),
+            why: format!(
+                "{} is not in HEAD. Watchbill is not set up in this repository: commit the file first",
+                place
+            ),
         });
     };
     READ_ONLY.with(|flag| flag.set(true));
@@ -168,7 +175,10 @@ pub fn held_bytes(root: &str) -> Result<Option<Vec<u8>>, String> {
         // In this mode the working tree is never the fallback: `HEAD`'s file was there when the mode began.
         return match head_file(root, &place) {
             Some(bytes) => Ok(Some(bytes)),
-            None => Err(format!("{} could not be read from HEAD. Nothing is run and nothing is posted", place)),
+            None => Err(format!(
+                "{} could not be read from HEAD. Nothing is run and nothing is posted",
+                place
+            )),
         };
     }
     // The file is read by the one reader (#261): what is not a plain file, or is over the cap, is never opened.
@@ -198,7 +208,9 @@ pub fn held(root: &str) -> Result<(), String> {
 /// file is held (refused where it differs) and read once. Where there is no file in the working tree, it is read
 /// from there as before, and the loader says why it cannot be.
 pub fn settings(root: &str) -> Result<yamlfile::Document, String> {
-    let path = Path::new(root).join(crate::init::CONFIG_FOLDER).join(crate::init::CONFIG_FILE);
+    let path = Path::new(root)
+        .join(crate::init::CONFIG_FOLDER)
+        .join(crate::init::CONFIG_FILE);
     match held_bytes(root)? {
         Some(bytes) => yamlfile::load_bytes(&path, bytes).map_err(|why| why.to_string()),
         None => yamlfile::load(&path).map_err(|why| why.to_string()),
@@ -211,14 +223,23 @@ pub fn settings(root: &str) -> Result<yamlfile::Document, String> {
 pub fn run(root: &str, key: &str, line: &str, input: Option<&[u8]>) -> Result<Vec<u8>, String> {
     held(root)?;
     let mut command = Command::new("/bin/sh");
-    command.arg("-c").arg(line).current_dir(root).stdout(Stdio::piped()).stderr(Stdio::inherit());
+    command
+        .arg("-c")
+        .arg(line)
+        .current_dir(root)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
     command.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
-    let mut child = command.spawn().map_err(|error| format!("`{}` of watchbill.yml could not be run: {}", key, error))?;
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("`{}` of watchbill.yml could not be run: {}", key, error))?;
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         // A command that does not read all of it still ends as it ends; its status says what happened.
         let _ = stdin.write_all(input);
     }
-    let output = child.wait_with_output().map_err(|error| format!("`{}` of watchbill.yml could not be waited for: {}", key, error))?;
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("`{}` of watchbill.yml could not be waited for: {}", key, error))?;
     match output.status.code() {
         Some(0) => Ok(output.stdout),
         Some(code) => Err(format!("`{}` of watchbill.yml ended with {}", key, code)),
@@ -232,8 +253,16 @@ pub fn run_capped(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>
     use std::io::Read;
     held(root)?;
     let mut command = Command::new("/bin/sh");
-    command.arg("-c").arg(line).current_dir(root).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::inherit());
-    let mut child = command.spawn().map_err(|error| format!("`{}` of watchbill.yml could not be run: {}", key, error))?;
+    command
+        .arg("-c")
+        .arg(line)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("`{}` of watchbill.yml could not be run: {}", key, error))?;
     let mut printed = Vec::new();
     let read = match child.stdout.take() {
         Some(out) => out.take(cap + 1).read_to_end(&mut printed).map(|_| ()),
@@ -243,10 +272,19 @@ pub fn run_capped(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>
         // The pipe is closed with `take`: what the command starts after this gets no more room to print.
         let _ = child.kill();
         let _ = child.wait();
-        let most = if cap % (1024 * 1024) == 0 { format!("{} MiB", cap / (1024 * 1024)) } else { format!("{} bytes", cap) };
-        return Err(format!("`{}` of watchbill.yml printed more than {}, and no more of it is read", key, most));
+        let most = if cap.is_multiple_of(1024 * 1024) {
+            format!("{} MiB", cap / (1024 * 1024))
+        } else {
+            format!("{} bytes", cap)
+        };
+        return Err(format!(
+            "`{}` of watchbill.yml printed more than {}, and no more of it is read",
+            key, most
+        ));
     }
-    let status = child.wait().map_err(|error| format!("`{}` of watchbill.yml could not be waited for: {}", key, error))?;
+    let status = child
+        .wait()
+        .map_err(|error| format!("`{}` of watchbill.yml could not be waited for: {}", key, error))?;
     read.map_err(|error| format!("what `{}` of watchbill.yml printed could not be read: {}", key, error))?;
     match status.code() {
         Some(0) => Ok(printed),
@@ -276,7 +314,11 @@ impl Stamps {
     /// number of review stamps, as it answers the last review. A fix with no review before it is refused.
     /// The second value says what was worked out, and from what.
     pub fn round_of(&self, role: &str) -> Result<(usize, String), String> {
-        let counted = if ROUNDS_OF_THEIR_OWN.contains(&role) { role } else { "review" };
+        let counted = if ROUNDS_OF_THEIR_OWN.contains(&role) {
+            role
+        } else {
+            "review"
+        };
         let found = self.count(counted);
         let stamps = match found {
             0 => format!("no {} stamp", counted),
@@ -296,7 +338,11 @@ impl Stamps {
 /// Why a fix is refused when there is no review stamp: the rule table's order, a fix follows a review.
 /// `key` is empty where the stamps were read from the job's ref (#236), and no pattern printed them.
 pub fn no_review(on: &str, key: &str) -> String {
-    let from = if key.is_empty() { String::new() } else { format!(" (from `{}` of watchbill.yml)", key) };
+    let from = if key.is_empty() {
+        String::new()
+    } else {
+        format!(" (from `{}` of watchbill.yml)", key)
+    };
     format!(
         "a fix follows a review (the rule table: the fix answers the findings of a review), and there is no review stamp on {}{}. The fix has nothing to answer",
         on, from
@@ -309,14 +355,20 @@ pub fn no_review(on: &str, key: &str) -> String {
 pub fn read_stamps(root: &str, key: &str, line: &str, on: &str) -> Result<Stamps, String> {
     let printed = run(root, key, line, None)?;
     let found = stamps_in(&String::from_utf8_lossy(&printed));
-    Ok(Stamps { on: on.to_string(), key: key.to_string(), found })
+    Ok(Stamps {
+        on: on.to_string(),
+        key: key.to_string(),
+        found,
+    })
 }
 
 /// The role and the round of a line `<start><role> round <n>`, where `start` is `[stamp] ` or `[revert] `.
 pub(crate) fn role_and_round(start: &str, line: &str) -> Option<(String, u64)> {
     let rest = line.trim_end_matches('\r').strip_prefix(start)?;
     match rest.split(' ').collect::<Vec<_>>().as_slice() {
-        [role, "round", n] if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => Some((role.to_string(), n.parse().ok()?)),
+        [role, "round", n] if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => {
+            Some((role.to_string(), n.parse().ok()?))
+        }
         _ => None,
     }
 }
@@ -331,7 +383,10 @@ pub fn taken_back(text: &str) -> Vec<bool> {
     for (at, line) in lines.iter().enumerate() {
         match role_and_round("[revert] ", line) {
             Some((role, n)) if role != "planner" => {
-                if let Some(held) = kept.iter().rposition(|held| role_and_round("[stamp] ", lines[*held]) == Some((role.clone(), n))) {
+                if let Some(held) = kept
+                    .iter()
+                    .rposition(|held| role_and_round("[stamp] ", lines[*held]) == Some((role.clone(), n)))
+                {
                     for dropped in kept.drain(held..) {
                         gone[dropped] = true;
                     }
@@ -353,7 +408,7 @@ pub fn counted(text: &str) -> Vec<String> {
     text.lines()
         .map(|line| line.trim_end_matches('\r'))
         .zip(gone)
-        .filter(|(line, gone)| !gone && role_and_round("[revert] ", line).map_or(true, |(role, _)| role == "planner"))
+        .filter(|(line, gone)| !gone && role_and_round("[revert] ", line).is_none_or(|(role, _)| role == "planner"))
         .map(|(line, _)| line.to_string())
         .collect()
 }
@@ -397,7 +452,10 @@ pub fn ci(root: &str, change: Option<&str>) -> Result<Option<Ci>, String> {
         return Ok(None);
     };
     let Some(change) = change.filter(|change| crate::prompt::is_plain_name(change)) else {
-        return Err("the CI is read by `change_checks` of watchbill.yml for a change, and there is none. Give --change".to_string());
+        return Err(
+            "the CI is read by `change_checks` of watchbill.yml for a change, and there is none. Give --change"
+                .to_string(),
+        );
     };
     let printed = run(root, "change_checks", &line.replace("{change}", change), None)?;
     let printed = String::from_utf8_lossy(&printed);
@@ -407,7 +465,10 @@ pub fn ci(root: &str, change: Option<&str>) -> Result<Option<Ci>, String> {
         "pending" => Ok(Some(Ci::Pending)),
         other => {
             let shown: String = other.chars().take(80).collect();
-            Err(format!("`change_checks` of watchbill.yml printed \"{}\", and it must print one word: green, red or pending", shown.escape_debug()))
+            Err(format!(
+                "`change_checks` of watchbill.yml printed \"{}\", and it must print one word: green, red or pending",
+                shown.escape_debug()
+            ))
         }
     }
 }
@@ -415,18 +476,28 @@ pub fn ci(root: &str, change: Option<&str>) -> Result<Option<Ci>, String> {
 /// The stamps in the first lines of comments, one to a line, that still count (`counted`): the role and the
 /// round of each `[stamp] <role> round <n>`.
 pub fn stamps_in(text: &str) -> Vec<(String, u64)> {
-    counted(text).iter().filter_map(|line| role_and_round("[stamp] ", line)).collect()
+    counted(text)
+        .iter()
+        .filter_map(|line| role_and_round("[stamp] ", line))
+        .collect()
 }
 
 /// The open changes that `change_of_branch`, filled as `line`, prints: one to a line, empty lines left out.
 pub fn open_changes(root: &str, line: &str) -> Result<Vec<String>, String> {
     let printed = run(root, "change_of_branch", line, None)?;
-    Ok(String::from_utf8_lossy(&printed).lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_string).collect())
+    Ok(String::from_utf8_lossy(&printed)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect())
 }
 
 /// A path of `classed` or of `changes`, as its parts: `.` and empty parts left out.
 pub(crate) fn parts(path: &str) -> Vec<&str> {
-    path.split('/').filter(|part| !part.is_empty() && *part != ".").collect()
+    path.split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect()
 }
 
 /// The classed paths of `watchbill.yml` at `root` (#84): the list `classed`, or `None` when the file has none,
@@ -535,7 +606,12 @@ pub fn session(root: &str, words: &[String]) -> Result<std::process::ExitStatus,
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .spawn()
-        .map_err(|error| format!("the session could not be started: {} could not be run: {}", program, error))?;
+        .map_err(|error| {
+            format!(
+                "the session could not be started: {} could not be run: {}",
+                program, error
+            )
+        })?;
     held.session(child.id());
     let status = child.wait();
     held.ended();

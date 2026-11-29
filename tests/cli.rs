@@ -93,8 +93,9 @@ const USAGE: &str = "usage:
             is. -q (--quiet) leaves out the ok lines, and not a warning or a
             fault. --color[=<when>], as wb status takes it (always, never or
             auto, the default: only on a terminal, with NO_COLOR not set or
-            empty and TERM not dumb), colours the word ok green, warning yellow and fault red, and
-            the closing line red; the rest of each line is as before
+            empty and TERM not dumb), colours the word ok green, warning
+            yellow and fault red, and the closing line red; the rest of each
+            line is as before
   upgrade   pin the repository to the installed revision: copy its files over
             .watchbill/revision/, removing those it does not have, and its
             manifest to .watchbill/revision.sha256, set the lines watchbill:

@@ -1407,13 +1407,21 @@ fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
 /// Runs `shell` in `folder` with a pseudo-terminal as its standard input, output and error (Python's `pty`), with
 /// `TERM=xterm`, the variables given, and no `NO_COLOR` but what is given. Gives what was written to the terminal.
 fn on_a_terminal(folder: &Path, shell: &str, vars: &[(&str, &str)]) -> String {
-    const SCRIPT: &str = "import os, pty, sys
+    const SCRIPT: &str = "import os, pty, select, signal, sys, time
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(sys.argv[1])
     os.execv('/bin/sh', ['sh', '-c', sys.argv[2]])
 out = b''
+deadline = time.time() + 60
 while True:
+    left = deadline - time.time()
+    if left <= 0:
+        os.kill(pid, signal.SIGKILL)
+        sys.stderr.write('wb did not end in 60 seconds')
+        sys.exit(1)
+    if not select.select([fd], [], [], left)[0]:
+        continue
     try:
         data = os.read(fd, 4096)
     except OSError:
@@ -1442,12 +1450,29 @@ sys.stdout.buffer.write(out)
     text(&run.stdout)
 }
 
+/// Whether a pseudo-terminal can be had: `python3` starts and has `pty`. Where it does not, a test says so on standard
+/// error and returns, as a test that needs a sandbox does where bubblewrap cannot make one: the build asks for no
+/// python3.
+fn terminal_is_there() -> bool {
+    let works = std::process::Command::new("python3")
+        .args(["-I", "-c", "import pty, select"])
+        .output()
+        .is_ok_and(|run| run.status.success());
+    if !works {
+        eprintln!("the test runs wb in a pseudo-terminal, and python3 cannot be started here: it is not run");
+    }
+    works
+}
+
 fn wb_path() -> String {
     format!("'{}'", env!("CARGO_BIN_EXE_wb"))
 }
 
 #[test]
 fn test_WB_CMD_87_the_program_reads_no_color_on_a_terminal_and_empty_is_not_set() {
+    if !terminal_is_there() {
+        return;
+    }
     let bench = bench();
     let doctor = format!("{} doctor 2>&1", wb_path());
     let coloured = on_a_terminal(&bench.repo.path, &doctor, &[]);
@@ -1465,6 +1490,9 @@ fn test_WB_CMD_87_the_program_reads_no_color_on_a_terminal_and_empty_is_not_set(
 
 #[test]
 fn test_WB_CMD_87_the_program_reads_no_color_for_wb_status_too() {
+    if !terminal_is_there() {
+        return;
+    }
     let bench = bench();
     // A plan in the flow: its branch holds a commit that the default branch does not.
     let back = text(
@@ -1490,6 +1518,9 @@ fn test_WB_CMD_87_the_program_reads_no_color_for_wb_status_too() {
 
 #[test]
 fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal() {
+    if !terminal_is_there() {
+        return;
+    }
     let bench = bench();
     let out = bench.repo.path.join("out.txt");
     let err = bench.repo.path.join("err.txt");

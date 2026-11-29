@@ -3265,7 +3265,7 @@ fn run_start(
         );
     }
     // A session that ended with 0 and committed nothing (#398), said on one line: where it had no network, that may be why.
-    // Not where it left something for `wb` to post: a review sends its findings that way, not as a commit.
+    // Not where it left something for `wb` to post: a reviewer sends its findings, and a fixer its answers, that way, not as a commit.
     let left_nothing = written.is_none() && matches!(description, Ok(None));
     if ended_well
         && left_nothing

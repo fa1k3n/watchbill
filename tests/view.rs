@@ -8287,10 +8287,20 @@ fn test_WB_PUSH_5_a_push_git_refuses_ends_with_1_says_why_and_opens_no_change() 
 
 #[test]
 fn test_WB_BUILD_176_the_change_of_a_plan_names_closes_for_each_job_of_from_and_none_for_another() {
-    if !sandbox("test_WB_BUILD_176") {
-        return;
-    }
+    // It runs everywhere: under a stand-in for bubblewrap that makes no sandbox, as `pass_through`, and names the view
+    // `VIEW` and the folder bound at /run/watchbill `RUN`, where the session writes its description.
     let (bench, _origin) = pushing();
+    if !read(&config(&bench.repo.path))
+        .lines()
+        .any(|line| line.starts_with("tracker:"))
+    {
+        with_line(&bench, "tracker: github");
+    }
+    let stand_in = bench.at("bwrap-run");
+    script(
+        &stand_in,
+        "here=$(pwd -P)\nVIEW=\nRUN=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --) shift; break ;;\n    --bind|--ro-bind)\n      if [ -z \"$VIEW\" ] && [ \"$3\" = \"$here\" ]; then VIEW=\"$2\"; fi\n      if [ \"$3\" = /run/watchbill ]; then RUN=\"$2\"; fi\n      shift 3 ;;\n    *) shift ;;\n  esac\ndone\nexport VIEW RUN\nexec \"$@\"\n",
+    );
     // The plan 54 of three jobs: two taken in by `--from`, and one of `-m` whose source is written as the tracker's.
     plan_named_from_tracker(&bench.repo.path, "54", "The text of issue 14.", "github 14");
     plan_named_from(&bench.repo.path, "54", "Brakes: the front one.", "github 99");
@@ -8298,9 +8308,9 @@ fn test_WB_BUILD_176_the_change_of_a_plan_names_closes_for_each_job_of_from_and_
     planner_read(&bench.repo.path, "54");
     next_second();
     plan_accept_again(&bench);
-    build_session(&bench, Some("What changed, and why.\n"));
+    bench.session("cd \"$VIEW\" && echo 'int fresh;' > src/new.c && git add src/new.c && git -c commit.gpgsign=false commit -q -m 'A new file' && printf 'What changed, and why.\\n' > \"$RUN/description\"\n");
 
-    ok(&bench.start(&["start", "coder", "54"]));
+    ok(&bench.start_by(&stand_in, &["start", "coder", "54"]));
 
     assert_eq!(
         bench.left("description"),

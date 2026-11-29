@@ -1160,7 +1160,7 @@ fn test_WB_BUILD_176_the_change_names_closes_for_each_from_job_and_none_for_a_jo
 // ---- WB-BUILD-176: a job is known to be of --from by what its commit records ----
 
 #[test]
-fn test_WB_BUILD_176_a_job_of_from_records_it_beside_its_text_and_the_plan_carries_it() {
+fn test_WB_JOB_3_a_job_of_from_records_it_beside_its_text_and_the_plan_carries_it() {
     let bench = bench();
     let fourteen = bench.add(&["--from", "github", "14"]);
     let typed = bench.add(&["-m", "As if from the tracker.", "--source", "github 99"]);
@@ -1257,9 +1257,20 @@ fn test_WB_JOB_65_a_copy_or_a_symbolic_ref_of_a_plan_is_no_plan_and_list_passes_
         "{}",
         refused.err
     );
+    // Neither is listed as a plan: each is under Not read, as a job's ref not as wb writes it is (#364).
     let status = bench.wb(&["status"]);
+    assert_eq!(status.code, 1, "{}{}", status.out, status.err);
+    let (_, below) = status
+        .out
+        .split_once("Not read:\n")
+        .unwrap_or_else(|| panic!("{}", status.out));
     assert!(
-        !status.out.contains("copy") && !status.out.contains("\tsym"),
+        below.contains("refs/watchbill/plans/copy") && below.contains("refs/watchbill/plans/sym"),
+        "{}",
+        below
+    );
+    assert!(
+        !status.out.contains("\tcopy") && !status.out.contains("\tsym"),
         "{}",
         status.out
     );
@@ -1307,7 +1318,7 @@ fn listed(bench: &Bench) -> (String, String) {
 }
 
 #[test]
-fn test_WB_TASK_74_status_lists_a_plan_named_by_b_in_each_state_with_the_state() {
+fn test_WB_STATUS_105_status_lists_a_plan_named_by_b_in_each_state_with_its_letter_and_hint() {
     let bench = bench();
     let one = bench.job(ONE);
     ok(&bench.wb(&["plan", "-b", "fixes", &one]));
@@ -1318,6 +1329,15 @@ fn test_WB_TASK_74_status_lists_a_plan_named_by_b_in_each_state_with_the_state()
     assert!(line.contains("no file"), "{}", line);
     let short = bench.wb(&["status", "--porcelain"]);
     assert!(short.out.contains(" L fixes"), "{}", short.out);
+    // WB-STATUS-106: the hint of the planner.
+    assert!(
+        bench
+            .wb(&["status"])
+            .out
+            .contains("(use \"wb start planner <plan>...\" to plan it)"),
+        "{}",
+        bench.wb(&["status"]).out
+    );
 
     // Written: a person accepts it.
     bench.on_branch("fixes");
@@ -1331,6 +1351,9 @@ fn test_WB_TASK_74_status_lists_a_plan_named_by_b_in_each_state_with_the_state()
         .wb(&["status"])
         .out
         .contains("(use \"wb accept <plan>...\" to accept the plan)"));
+    // WB-STATUS-109: planned (P), and a plan's file to accept (P).
+    let short = bench.wb(&["status", "--porcelain"]);
+    assert!(short.out.contains("PP fixes"), "{}", short.out);
 
     // Accepted: an agent moves.
     ok(&bench.wb(&["accept", "fixes"]));
@@ -1358,7 +1381,7 @@ fn test_WB_TASK_74_status_lists_a_plan_named_by_b_in_each_state_with_the_state()
 }
 
 #[test]
-fn test_WB_TASK_74_status_lists_a_plan_named_by_its_hash_by_its_first_12_hex_digits() {
+fn test_WB_STATUS_105_status_lists_a_plan_named_by_its_hash_by_its_first_12_hex_digits() {
     let bench = bench();
     let one = bench.job(ONE);
     ok(&bench.wb(&["plan", &one]));
@@ -1368,4 +1391,74 @@ fn test_WB_TASK_74_status_lists_a_plan_named_by_its_hash_by_its_first_12_hex_dig
 
     assert!(said.out.contains(&format!("\t{}", &name[..12])), "{}", said.out);
     assert!(!said.out.contains(&name), "{}", said.out);
+}
+
+// ---- WB-STATUS-116 and WB-JOB-72: a plan's ref replaced by a copy is said, and its job is held ----
+
+#[test]
+fn test_WB_STATUS_116_a_plan_s_ref_replaced_by_a_copy_is_listed_under_not_read_and_status_ends_with_1() {
+    let bench = bench();
+    let (one, two) = (bench.job(ONE), bench.job(TWO));
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    ok(&bench.wb(&["plan", "-b", "other", &two]));
+    // What a forced fetch does where someone pushed the tip of `other` to the ref of `fixes`.
+    bench.git(&["update-ref", &format!("{}fixes", PLANS), &bench.tip("other")]);
+
+    let said = bench.wb(&["status"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let (_, below) = said
+        .out
+        .split_once("Not read:\n")
+        .unwrap_or_else(|| panic!("{}", said.out));
+    let line = below
+        .lines()
+        .find(|line| line.contains("refs/watchbill/plans/fixes"))
+        .unwrap_or_else(|| panic!("{}", below));
+    assert!(line.contains("other"), "{}", line);
+    let porcelain = bench.wb(&["status", "--porcelain"]);
+    assert!(
+        porcelain.out.contains("** refs/watchbill/plans/fixes"),
+        "{}",
+        porcelain.out
+    );
+}
+
+#[test]
+fn test_WB_JOB_72_a_job_that_a_copy_of_a_plan_s_ref_holds_is_refused_naming_the_ref_and_a_left_out_of_a() {
+    let bench = bench();
+    let (one, two) = (bench.job(ONE), bench.job(TWO));
+    ok(&bench.wb(&["plan", "-b", "other", &two]));
+    bench.git(&["update-ref", &format!("{}fixes", PLANS), &bench.tip("other")]);
+    // `other` removed, the copy alone holds the job.
+    ok(&bench.wb(&["plan", "remove", "other"]));
+
+    let said = bench.wb(&["plan", "-b", "third", &two]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.err.contains("refs/watchbill/plans/fixes"), "{}", said.err);
+    assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", &format!("{}third", PLANS)]));
+    ok(&bench.wb(&["plan", "-ab", "fourth"]));
+    assert_eq!(bench.jobs_of("fourth"), [one]);
+}
+
+// ---- WB-BUILD-176: a job of another adapter than the repository's tracker closes nothing ----
+
+#[test]
+fn test_WB_BUILD_176_a_job_of_another_adapter_than_the_tracker_gets_no_closes() {
+    let bench = bench();
+    let fourteen = bench.add(&["--from", "github", "14"]);
+    ok(&bench.wb(&["plan", "-b", "fixes", &fourteen]));
+    // A job taken in by `--from gitlab 21` elsewhere, in this repository whose tracker is github.
+    plan_named_from_tracker(&bench.repo.path, "fixes", "The text of gitlab's 21.", "gitlab 21");
+    assert!(
+        bench.plan_yml("fixes").contains("from: 'gitlab 21'"),
+        "{}",
+        bench.plan_yml("fixes")
+    );
+
+    let lines = watchbill::plan::closing_lines(bench.repo.path.to_str().unwrap(), "fixes");
+
+    assert_eq!(lines, "Closes #14\n");
+    assert!(!lines.contains("#21"), "{}", lines);
 }

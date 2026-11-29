@@ -133,3 +133,13 @@ What `wb status` says of the issues in the flow. It only reads: it writes nothin
 | WB-STATUS-133 | The line of a plan in `wb status` that needs a person shall say `needs a person` with the role and the round of the session and `wb status <plan>`, and hold no word of the session's `needs_person`. Issue: #368. | T | Draft |
 | WB-STATUS-134 | `wb status <plan>` shall print the session's `needs_person` in full under a heading of its own, and print none that fails the check of `issue::is_unsafe`, saying so. Issue: #368. | T | Draft |
 | WB-STATUS-135 | A line of `wb status --porcelain` shall hold no word of a session's `needs_person`. Issue: #368. | T | Draft |
+| WB-STATUS-136 | `wb status --format json` shall print one JSON object to a line, each with `"format":1`: first the repository, then each job in the order of the long form, with the fields the README names for format 1. A later `wb` only adds fields; a field that changes its meaning or goes away is format 2. Issue: #378. | T | Draft |
+| WB-STATUS-137 | `--format` shall take `json` alone, and with any other value, or with `-s`, `--short` or `--porcelain`, end with 2 and print nothing on standard output. Issue: #378. | T | Draft |
+| WB-STATUS-138 | The JSON output shall hold no colour and no hint, whatever `--color` and `status_hints` say. Issue: #378. | T | Draft |
+| WB-STATUS-139 | Every string in the JSON output shall be valid JSON, whatever characters the value holds. Issue: #378. | T | Draft |
+| WB-STATUS-140 | The repository's line of the JSON output shall name in `watch` the paths whose change can change what `wb status` prints. Issue: #378. | T | Draft |
+| WB-STATUS-141 | `wb log <job> --format json` shall print one JSON object to an entry, each with `"format":1` and its kind, oldest first. Issue: #380. | T | Draft |
+| WB-STATUS-142 | `wb log --format` shall take `json` alone, and end with 2 for any other value or with `--oneline`. Issue: #380. | T | Draft |
+| WB-STATUS-143 | A commit that does not count shall give a `not_counted` line of the JSON form of `wb log`, with its reason, and be said on standard error. Issue: #380. | T | Draft |
+| WB-STATUS-144 | The README and `wb-log.1` shall describe the JSON form of `wb log` and name it among the plumbing. Issue: #380. | I | Draft |
+| WB-STATUS-145 | A stamp's line of the JSON form of `wb log` shall hold its prompt parts and whether each is the same at the pinned revision, its base, and, where this machine holds the lines of its start, the files of the commits that came back and the count of its view's paths, each with where it was read from. Issue: #380. | T | Draft |

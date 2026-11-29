@@ -153,3 +153,7 @@ What `wb start <role> <issue>` checks, posts and starts. One path for a person a
 | WB-BUILD-188 | Where the plan's branch is checked out, a take-back or an acceptance shall move the working tree with it, and shall be refused with 1, naming the paths and writing nothing, where a local change is in the way. Issue: #299. | T | Draft |
 | WB-BUILD-189 | `--ignore-branch` of `wb start` shall be used wrongly (2), naming #299. Issue: #299. | T | Draft |
 | WB-BUILD-190 | `wb status` shall say the plan's branch and its head, whatever branch is checked out. Issue: #299. | T | Draft |
+| WB-BUILD-191 | `wb start <role> <job> -n --format json` shall print one JSON object, with `"format":1`, saying whether the role would start, each check that does not hold, each guard a flag would pass, and the runner and view it would start with. Issue: #381. | T | Draft |
+| WB-BUILD-192 | `wb start <job> -n --format json` shall print one such object to each role of the rule table, in its order. Issue: #381. | T | Draft |
+| WB-BUILD-193 | `wb start --format` shall take `json` alone and only with `-n`, and end with 2 otherwise. Issue: #381. | T | Draft |
+| WB-BUILD-194 | `wb start -n --format json` shall post, sign, write and start nothing. Issue: #381. | T | Draft |

@@ -33,3 +33,39 @@ Eight bells is 1.0. It holds all a release holds, and more, since from it on wha
 - **What is kept stays readable.** From 1.0, every record `wb` writes (stamps, plans, jobs, questions, answers, leases) is read by every later `wb`. A form of a record, a JSON form, a kind of adapter or a plumbing command changes only by adding; a change that takes anything away is the next major.
 
 Each later major asks the same of itself, with its own promise.
+
+## The purpose of each named release
+
+Proposed on 2026-11-29, to be questioned and defined. Each is a statement of what the release is for, and a test that tells where an issue belongs. None is a decision until the owner marks it so here, with the date.
+
+### Eight bells (1.0): trust
+
+**Purpose, proposed.** A team doing embedded work can let agents work an issue from plan to change, under rules a person sets and the program enforces, and anyone can verify afterwards what happened, from git alone.
+
+**The test, proposed.** An issue belongs to eight bells only if 1.0 cannot be claimed without it: a goal of the README held, every row verified on the build that ships, the breakout done, reconstruction passing, an agreed element of the extension's target, or the promise that records stay readable. An issue that makes Watchbill better, but is not needed for it to be trusted, belongs to dead reckoning.
+
+**Open questions.**
+- Is a tier of model (#339) part of trust, or of steering?
+- Which elements of the extension's target are agreed for 1.0, and which wait?
+- Is the test above the whole test, or does the owner keep a list of exceptions, each with why?
+
+### Dead reckoning (2.0): steering by the record
+
+**Vision, proposed.** Watchbill knows where the work is from what it recorded on the way, and steers by it.
+
+**Mission, proposed.** From its own records, Watchbill tells a team how long work will take, what it will need and where it will wait; routes each job to the model and the machine that can do it; and gives the organisation the evidence to plan its people and its hardware.
+
+**What it rests on.** Eight bells' promise: it can steer by records only because, from 1.0, they stay readable.
+
+**Learning from misses, proposed.** Watchbill gets better by counting what its records show when a decision is made, never by keeping a score or changing itself:
+
+- A miss is a record already there: a second planner round, an acceptance voided, a plan mended by hand, rounds or time past the estimate, findings that point back to the plan.
+- What is counted changes the routing (which tier, which model, which machine), never what the agents are told. A pattern of misses may show a person where a prompt is weak; changing it is a change of the revision, by a person.
+- A person sets the thresholds in the rule table; the program applies them and says what it counted, so anyone can check it, and another machine counts the same.
+- Too few records to say is said. It never steps below a floor, and never sends classed code to a model it may not reach.
+
+**Open questions.**
+- What counts as a miss, exactly, for each role, and who decides it?
+- Over how many records, and how far back?
+- Does a count only suggest, or may a rule of the rule table act on it alone?
+- Where is the line between steering and the extension's views of the same records?

@@ -54,6 +54,7 @@ fn test_WB_STATUS_147_a_difference_in_the_last_line_feed_or_in_the_number_of_lin
     held(&root.path, "{\"a\":1}\n");
     let err = golden::compare(&root.path, "status", "case", "{\"a\":1}", false).expect_err("no line feed fails");
     assert!(err.contains(file_of(&root.path).to_str().unwrap()), "{}", err);
+    assert!(err.contains("(end of file)"), "{}", err);
     let err =
         golden::compare(&root.path, "status", "case", "{\"a\":1}\n{\"b\":2}\n", false).expect_err("a line more fails");
     assert!(err.contains("line 2"), "{}", err);

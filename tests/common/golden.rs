@@ -29,7 +29,11 @@ pub fn compare(root: &Path, command: &str, case: &str, output: &str, write: bool
     loop {
         let (a, b) = (held_lines.next(), output_lines.next());
         if a != b {
-            let show = |line: Option<&str>| line.map_or("(no line)".to_string(), |line| line.to_string());
+            let show = |line: Option<&str>| match line {
+                None => "(no line)".to_string(),
+                Some("") => "(end of file)".to_string(),
+                Some(line) => line.to_string(),
+            };
             return Err(format!(
                 "{} differs at line {}:\n  file:   {}\n  output: {}\nWB_GOLDEN=write replaces the file",
                 file.display(),

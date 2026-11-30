@@ -3494,10 +3494,11 @@ fn test_WB_STATUS_136_where_no_state_folder_is_known_running_and_kept_are_null_n
 // ---- #387: the JSON of `wb status` is held in files, `tests/golden/status/<case>.json`, byte for byte ----
 
 /// What the output of `wb status --format json` holds that is not the same from one run to the next, each replaced by one
-/// fixed word and nothing else: the folder of the repository (the test's own, in the temporary folder), and the version
-/// and the revision the repository is pinned to (they change with each release and each change of the revision), and a
-/// commit's name of forty hexadecimal digits (it holds the time the test ran).
-fn fixed_for_golden(folder: &Path, out: &str) -> String {
+/// fixed word and nothing else: the version and the revision the repository is pinned to (they change with each release
+/// and each change of the revision), and the commit names the case gives (each holds the time the test ran), each
+/// replaced by `<commit>`. A commit not named, or another value of forty hexadecimal digits, stays and fails the
+/// comparison.
+fn fixed_for_golden(folder: &Path, out: &str, commits: &[String]) -> String {
     let written = read(&config(folder));
     let value = |key: &str| {
         written
@@ -3507,25 +3508,12 @@ fn fixed_for_golden(folder: &Path, out: &str) -> String {
             .unwrap_or_else(|| panic!("no {} in {}", key, written))
     };
     let (version, revision) = (value("watchbill"), value("revision"));
-    let out = out
-        .replace(folder.to_str().unwrap(), "<repository>")
+    let mut fixed = out
         .replace(&format!("\"version\":\"{}\"", version), "\"version\":\"<version>\"")
         .replace(&format!("\"revision\":\"{}\"", revision), "\"revision\":\"<revision>\"");
-    // Each run of exactly forty hexadecimal digits is a commit's name.
-    let mut fixed = String::new();
-    let mut rest = out.as_str();
-    while let Some(first) = rest.chars().next() {
-        let run = rest.chars().take_while(char::is_ascii_hexdigit).count();
-        if run == 40 {
-            fixed.push_str("<commit>");
-            rest = &rest[40..];
-        } else if run > 0 {
-            fixed.push_str(&rest[..run]);
-            rest = &rest[run..];
-        } else {
-            fixed.push(first);
-            rest = &rest[first.len_utf8()..];
-        }
+    for commit in commits {
+        assert!(fixed.contains(commit.as_str()), "{} is not in {}", commit, out);
+        fixed = fixed.replace(commit.as_str(), "<commit>");
     }
     fixed
 }
@@ -3538,10 +3526,10 @@ fn set_up_on_main() -> Folder {
 }
 
 /// Compares `wb status --format json` in the folder with `tests/golden/status/<case>.json`.
-fn golden_status(folder: &Folder, case: &str) {
+fn golden_status(folder: &Folder, case: &str, commits: &[String]) {
     let (out, _, run) = json_of(&folder.path, None, &[]);
     assert!(!out.is_empty(), "{}", text(&run.stderr));
-    common::golden::check("status", case, &fixed_for_golden(&folder.path, &out));
+    common::golden::check("status", case, &fixed_for_golden(&folder.path, &out, commits));
 }
 
 #[test]
@@ -3551,7 +3539,7 @@ fn test_WB_STATUS_146_a_job_waiting_on_a_person_is_the_file_waiting_on_a_person(
     comments(&folder.path, "176", &["[stamp] coder round 1"]);
     stamps_on_ref(&folder.path, "176", &["[questions] 176.coder q1\n\nq1: Which one?\n"]);
     branch(&folder.path, "176", true);
-    golden_status(&folder, "waiting_on_a_person");
+    golden_status(&folder, "waiting_on_a_person", &[]);
 }
 
 #[test]
@@ -3560,7 +3548,7 @@ fn test_WB_STATUS_146_a_job_in_the_flow_is_the_file_in_the_flow() {
     open(&folder.path, &["183"]);
     comments(&folder.path, "183", &["[stamp] tester round 1"]);
     branch(&folder.path, "183", true);
-    golden_status(&folder, "in_the_flow");
+    golden_status(&folder, "in_the_flow", &[]);
 }
 
 #[test]
@@ -3574,11 +3562,12 @@ fn test_WB_STATUS_146_a_job_not_read_is_the_file_not_read() {
         "7",
         &["[stamp] coder round 1\ntime: 2000-01-01T00:00:00Z\n"],
     );
-    golden_status(&folder, "not_read");
+    let commit = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/7"]).trim().to_string();
+    golden_status(&folder, "not_read", &[commit]);
 }
 
 #[test]
 fn test_WB_STATUS_146_a_repository_with_nothing_to_do_is_the_file_nothing_to_do() {
     let folder = set_up_on_main();
-    golden_status(&folder, "nothing_to_do");
+    golden_status(&folder, "nothing_to_do", &[]);
 }

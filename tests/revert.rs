@@ -1052,3 +1052,25 @@ fn test_WB_REVERT_19_after_a_checkout_the_plan_s_file_is_accepted_only_on_the_cu
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("after a checkout"), "{}", text(&run.stderr));
 }
+
+#[test]
+fn test_WB_REVERT_23_the_end_of_a_session_that_ends_after_a_checkout_does_not_count() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    // A reviewer's session, stamped and still running when the checkout is written.
+    let reviewer = stamp_with_no_end(&folder.path, "174", "[stamp] reviewer round 1");
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    stamps_on_ref(
+        &folder.path,
+        "174",
+        &[&format!("[end] {}\nbranch: plan-174\nhead: {}\n", reviewer, head)],
+    );
+    let out = status_of(&folder.path);
+    assert!(
+        out.contains(&format!("next start: makes plan-174-2 from {}\n", short(&done[0].1))),
+        "{}",
+        out
+    );
+    assert!(out.contains("not counted: an end of a session that does not follow its own stamp"), "{}", out);
+}

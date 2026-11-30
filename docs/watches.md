@@ -49,11 +49,11 @@ Proposed on 2026-11-29, to be questioned and defined. Each is a statement of wha
 - Which elements of the extension's target are agreed for 1.0, and which wait?
 - Is the test above the whole test, or does the owner keep a list of exceptions, each with why?
 
-### Dead reckoning (2.0): steering by the record
+### Dead reckoning (2.0): steering by the record, checked against what is found
 
-**Vision, proposed.** Watchbill knows where the work is from what it recorded on the way, and steers by it.
+**Vision, proposed.** Watchbill knows where the work stands from what it recorded on the way, and checks it against what it finds. A navigator works out the ship's place from the log, and corrects it with a sounding or a fix.
 
-**Mission, proposed.** From its own records, Watchbill tells a team how long work will take, what it will need and where it will wait; routes each job to the model and the machine that can do it; and gives the organisation the evidence to plan its people and its hardware.
+**Mission, proposed.** From its own records, Watchbill tells a team how long work will take, what it will need and where it will wait; routes each job to the model and the machine that can do it; and gives the organisation the evidence to plan its people and its hardware. An explorer tries what nobody wrote down, on what is built, so that the record holds what was found as well as what was planned (#474).
 
 **What it rests on.** Eight bells' promise: it can steer by records only because, from 1.0, they stay readable.
 
@@ -64,8 +64,27 @@ Proposed on 2026-11-29, to be questioned and defined. Each is a statement of wha
 - A person sets the thresholds in the rule table; the program applies them and says what it counted, so anyone can check it, and another machine counts the same.
 - Too few records to say is said. It never steps below a floor, and never sends classed code to a model it may not reach.
 
+**Checked against what is found, proposed.** The record says what was planned and done; an observation says what is true of what was built:
+
+- The explorer (#474) works on a build or a running service without a script, under a charter, and writes down each finding with the steps that repeat it. A finding becomes a job, or a test that fails until it is fixed. It is the same role whatever it explores: a hardware rig, a load on a service, a REST server, a pentest.
+- Whether a build is affected by a published vulnerability: a rule finds the component and its version in the build; a session reads the advisory, the code and the configuration, and says whether the vulnerable code is there and can be reached; a person signs the answer; an explorer may prove it with a test that fails until it is fixed.
+- A finding is a record like any other, so it also feeds the steering: findings that point back to the plan are misses.
+
 **Open questions.**
+- Is the explorer in dead reckoning, or in a minor release after eight bells?
 - What counts as a miss, exactly, for each role, and who decides it?
 - Over how many records, and how far back?
 - Does a count only suggest, or may a rule of the rule table act on it alone?
 - Where is the line between steering and the extension's views of the same records?
+
+## Between the named releases
+
+Proposed on 2026-11-30, to be questioned and defined.
+
+**A named major is the release to stay on; the minors after it lead to the next.** The major is supported for long: its later releases are patches, and change nothing it promised. The minor releases after it carry what is new for the next major, as previews, for a team that wants it early. What a preview brings is settled, and kept, when the next major is released.
+
+**Open questions.**
+- How long a named major is supported, and what a patch to it may carry.
+- Whether a preview's records fall under the major's promise that every record stays readable, or are marked as a preview's and may change until the next major.
+- Whether a preview is a minor release of its own, or a feature turned on in one.
+- What the extension does with a preview of `wb`.

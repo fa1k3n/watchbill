@@ -322,9 +322,8 @@ pub fn beyond_of(on: &str, findings: &[Finding], commits: &[Commit], tests: &[St
 /// marker took back, what changed from its base to the base of the stamp after it. None where a base cannot be read.
 pub fn tests_of(root: &str, ledger: &crate::stamps::Ledger) -> Result<Vec<String>, String> {
     let counting: Vec<&crate::stamps::Entry> = ledger
-        .entries
-        .iter()
-        .filter(|entry| entry.counts.is_ok() && entry.kind == crate::stamps::Kind::Stamp)
+        .live()
+        .filter(|entry| entry.kind == crate::stamps::Kind::Stamp)
         .collect();
     let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
     let gone = crate::starter::taken_back(&firsts);

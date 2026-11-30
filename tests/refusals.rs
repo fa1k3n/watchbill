@@ -89,8 +89,8 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     // answer: no open question of that name.
     put(at, ".tracker/174.bodies", &format!("{}\0", PLANNER));
     refused_as(&wb(at, &["answer", "174", "q9", "1"], ""), "wb answer", "limit");
-    // revert: the planner is taken back by git.
-    refused_as(&wb(at, &["revert", "174", "planner"], ""), "wb revert", "limit");
+    // checkout: no session of the plan has this hash (#366).
+    refused_as(&wb(at, &["checkout", "174", "abcdef0"], ""), "wb checkout", "limit");
     // upgrade: the repository is pinned to a version newer than the installed one.
     let yml = read(&config(at)).replace(&format!("watchbill: {}", REVISION), "watchbill: 999.0.0");
     fs::write(config(at), yml).unwrap();
@@ -106,7 +106,7 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     for args in [
         &["plan", "accept"][..],
         &["view", "174"],
-        &["revert", "174"],
+        &["checkout", "174"],
         &["prompt"],
         &["start"],
     ] {

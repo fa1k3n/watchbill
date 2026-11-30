@@ -403,6 +403,18 @@ pub fn taken_back(text: &str) -> Vec<bool> {
     let mut kept: Vec<usize> = Vec::new();
     let mut gone = vec![false; lines.len()];
     for (at, line) in lines.iter().enumerate() {
+        // A checkout of a change with no plan (#366) keeps the stamp it names and takes back what follows it.
+        if let Some((role, n)) = role_and_round("[checkout] ", line) {
+            if let Some(held) = kept
+                .iter()
+                .rposition(|held| role_and_round("[stamp] ", lines[*held]) == Some((role.clone(), n)))
+            {
+                for dropped in kept.drain(held + 1..) {
+                    gone[dropped] = true;
+                }
+            }
+            continue;
+        }
         match role_and_round("[revert] ", line) {
             Some((role, n)) if role != "planner" => {
                 if let Some(held) = kept
@@ -422,7 +434,8 @@ pub fn taken_back(text: &str) -> Vec<bool> {
 
 /// The first lines of comments that still count (#142), one to a line. A line `[revert] <role> round <n>` takes
 /// back the last `[stamp] <role> round <n>` before it and every line after that stamp, up to the marker: stamps,
-/// questions and answers, whatever their role. The marker goes too. A marker with no such stamp before it counts
+/// questions and answers, whatever their role. A line `[checkout] <role> round <n>` of a change (#366) keeps that
+/// stamp and takes back every line after it, up to the marker. The marker goes too. A marker with no such stamp before it counts
 /// for nothing. A marker is read only as the whole of a first line, as a stamp is. A marker of the planner is
 /// not read (`taken_back`).
 pub fn counted(text: &str) -> Vec<String> {
@@ -430,7 +443,11 @@ pub fn counted(text: &str) -> Vec<String> {
     text.lines()
         .map(|line| line.trim_end_matches('\r'))
         .zip(gone)
-        .filter(|(line, gone)| !gone && role_and_round("[revert] ", line).is_none_or(|(role, _)| role == "planner"))
+        .filter(|(line, gone)| {
+            !gone
+                && role_and_round("[revert] ", line).is_none_or(|(role, _)| role == "planner")
+                && role_and_round("[checkout] ", line).is_none()
+        })
         .map(|(line, _)| line.to_string())
         .collect()
 }

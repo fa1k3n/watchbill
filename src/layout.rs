@@ -111,22 +111,21 @@ pub const COMMANDS: [Command; 19] = [
     },
 ];
 
-/// The commands not built yet: the command, the release it is planned for and the issue that builds it.
-/// The piece that builds one removes its row, and adds its arm to the dispatch in `src/lib.rs`. After 0.0.9 the
-/// releases are 0.10.0, 0.11.0, 0.12.0, 0.13.0 and 1.0.0, as the owner named them; `run` moved to 0.13.0.
-pub const PLANNED: [(&str, &str, u32); 1] = [("run", "0.13.0", 183)];
+/// The commands not built yet: the command and the issue that builds it, and no release (#384): the milestone of the
+/// issue says when. The piece that builds one removes its row, and adds its arm to the dispatch in `src/lib.rs`.
+pub const PLANNED: [(&str, u32); 1] = [("run", 183)];
 
 /// Whether the layout has this command.
 pub fn is_command(name: &str) -> bool {
     COMMANDS.iter().any(|command| command.name == name)
 }
 
-/// What a planned command says: `wb <name> is planned for <release> (#<plan>)`, or none when it is built.
+/// What a planned command says: `wb <name> is not built yet (#<issue>)`, or none when it is built.
 pub fn planned(name: &str) -> Option<String> {
     PLANNED
         .iter()
         .find(|row| row.0 == name)
-        .map(|(name, release, issue)| format!("wb {} is planned for {} (#{})", name, release, issue))
+        .map(|(name, issue)| format!("wb {} is not built yet (#{})", name, issue))
 }
 
 /// What `wb help` prints: the groups, each with its commands, one line each.
@@ -136,7 +135,7 @@ pub fn help() -> String {
         text.push_str(&format!("\n{}\n", group));
         for command in COMMANDS.iter().filter(|command| command.group == group) {
             let line = match PLANNED.iter().find(|row| row.0 == command.name) {
-                Some((_, release, issue)) => format!("{} (planned for {}, #{})", command.summary, release, issue),
+                Some((_, issue)) => format!("{} (not built yet, #{})", command.summary, issue),
                 None => command.summary.to_string(),
             };
             text.push_str(&format!("  {:<9} {}\n", command.name, line));
@@ -149,7 +148,7 @@ pub fn help() -> String {
 }
 
 /// What `wb help <command>` prints, or none when the command is not in the layout. A built command
-/// has its usage lines and its paragraph from `usage`; a planned one says what it is planned for.
+/// has its usage lines and its paragraph from `usage`; a planned one says it is not built yet.
 pub fn help_of(name: &str, usage: &str) -> Option<String> {
     if name == "help" {
         return Some(

@@ -6,9 +6,9 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 |---|---|---|---|
 | WB-CMD-1 | `wb` shall have the commands `init`, `check`, `doctor`, `upgrade`, `plan`, `accept`, `start`, `run`, `status`, `view`, `log`, `answer`, `revert`, `clean`, `prompt`, `revision` and `compare`. Issue: #171, #234. | T | Implemented |
 | WB-CMD-2 | A command that is not built yet shall end with 2, write nothing, and ask nothing of the network. Issue: #171. | T | Implemented |
-| WB-CMD-3 | A command that is not built yet shall say on standard error the release it is planned for and the issue that builds it. Issue: #171. | T | Implemented |
+| WB-CMD-3 | A command that is not built yet shall say on standard error the release it is planned for and the issue that builds it. Issue: #171. Replaced by WB-CMD-90 (#384). | T | Deprecated |
 | WB-CMD-4 | `wb help` shall print the groups set up, work, see, take back and plumbing, in that order, each with its commands. Issue: #171. | T | Implemented |
-| WB-CMD-5 | `wb help` shall name the release and the issue of each command that is not built yet. Issue: #171. | T | Implemented |
+| WB-CMD-5 | `wb help` shall name the release and the issue of each command that is not built yet. Issue: #171. Replaced by WB-CMD-96 (#384). | T | Deprecated |
 | WB-CMD-6 | `wb help <command>` shall print the usage and the help of that command. Issue: #171. | T | Implemented |
 | WB-CMD-7 | `wb help` with a command that is not known shall end with 2. Issue: #171. | T | Implemented |
 | WB-CMD-8 | `wb --help`, and `wb` with no command, shall print what `wb help` prints. Issue: #171. | T | Implemented |
@@ -64,7 +64,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-58 | `wb doctor` shall list the ports that listen in `/proc/net/tcp` and `tcp6`, read through a cap, once each, 20 at most: as a warning that says `wb` cannot tell whether it has a login where an endpoint of the default runner's `reach` has its port, and otherwise as an `ok` that a session in a view does not reach it (#195); a port shall never make it end with 1. Issue: #178, #195. | T | Implemented |
 | WB-CMD-59 | `wb doctor` shall write nothing, run no pattern but `needs`, read `watchbill.yml` as `HEAD` has it and ask nothing of the network. Issue: #178. | T | Implemented |
 | WB-CMD-60 | The usage, `wb help doctor` (with `-q` and `--quiet`), the man page `wb-doctor.1` and `wb.1`, the spec, the completion, the README and `docs/words.md` shall name `wb doctor` as built. Issue: #178. | T | Implemented |
-| WB-CMD-61 | The README shall name the version `wb` is built as in its Status line, shall say each planned command is planned for the release `wb help` says, and shall say nothing is "planned for" a release that is the built version or older. Issue: #357. | T | Implemented |
+| WB-CMD-61 | The README shall name the version `wb` is built as in its Status line, shall say each planned command is planned for the release `wb help` says, and shall say nothing is "planned for" a release that is the built version or older. Issue: #357. Replaced by WB-CMD-91 (#384). | T | Deprecated |
 | WB-CMD-73 | `wb <word>`, where the word is no command, shall write `wb: no command '<word>'` and then the text of `wb --help` to standard error, and end with 2. Issue: #363. | T | Draft |
 | WB-CMD-74 | A command given an option it does not know shall write its error and then its own usage alone to standard error, and end with 2. Issue: #363. | T | Draft |
 | WB-CMD-75 | No command given wrongly shall append the usage of another command: for each command that takes options. Issue: #363. | T | Draft |
@@ -76,9 +76,11 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-87 | `NO_COLOR` set and not empty shall turn `--color=auto` off, in `wb doctor` and in `wb status`. Issue: #354. | T | Implemented |
 | WB-CMD-88 | `--color` given twice, or with a value not known, shall end with 2. Issue: #354. | T | Implemented |
 | WB-CMD-89 | The usage of every command shall say `<plan>`, never `<issue>`. Issue: #362. | T | Implemented |
-| WB-CMD-90 | A command that is not built yet shall say so on standard error, naming the issue that builds it and no release. It replaces WB-CMD-3. Issue: #384. | T | Draft |
-| WB-CMD-91 | The README, `docs/words.md`, the man pages and `wb help` shall name no release that a piece or a command is planned for. It replaces WB-CMD-61. Issue: #384. | T | Draft |
+| WB-CMD-90 | A command that is not built yet shall say so on standard error, naming the issue that builds it and no release. It replaces WB-CMD-3. Issue: #384. | T | Implemented |
+| WB-CMD-91 | The README, `docs/words.md`, the man pages and `wb help` shall name no release that a piece or a command is planned for. It replaces WB-CMD-61. Issue: #384. | T | Implemented |
 | WB-CMD-92 | `wb doctor` shall give a `fault:` for a runner with no `reach`, naming both lines to add, and end with 1. It replaces the clause of WB-VIEW-152 on a runner with no `reach`. Issue: #398. | T | Implemented |
 | WB-CMD-93 | `wb doctor` shall give no fault and no warning for `reach` of a runner with `reach: []`. It replaces the last sentence of WB-VIEW-144. Issue: #398. | T | Implemented |
 | WB-CMD-94 | The summary of `wb doctor` shall count the faults and the warnings apart: `1 check is wrong, 2 warnings`. Issue: #398. | T | Implemented |
 | WB-CMD-95 | `wb doctor` shall print no `ok:` line without `-v`, and the lines of before #398 with it. Issue: #398. | T | Implemented |
+| WB-CMD-96 | `wb help` shall name the issue of each command that is not built yet, and no release. It replaces WB-CMD-5. Issue: #384. | T | Implemented |
+| WB-CMD-97 | The README shall name the version `wb` is built as in its Status line, and shall name each built command there. It replaces a clause of WB-CMD-61. Issue: #384. | T | Implemented |

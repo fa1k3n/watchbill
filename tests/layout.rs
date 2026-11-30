@@ -17,9 +17,8 @@ const GROUPS: [(&str, &[&str]); 5] = [
     ("plumbing", &["prompt", "revision", "compare"]),
 ];
 
-/// The commands not built yet: the command, the release and the issue. The releases have the names the owner
-/// gave them after 0.0.9: 0.10.0, 0.11.0, 0.12.0, 0.13.0 and 1.0.0. Only `run` is not built, and it moved to 0.13.0 (#357).
-const PLANNED: [(&str, &str, &str); 1] = [("run", "0.13.0", "#183")];
+/// The commands not built yet: the command and the issue that builds it, and no release (#384). Only `run` is not built.
+const PLANNED: [(&str, &str); 1] = [("run", "#183")];
 
 fn built() -> Vec<&'static str> {
     let planned: Vec<&str> = PLANNED.iter().map(|row| row.0).collect();
@@ -32,7 +31,7 @@ fn built() -> Vec<&'static str> {
 
 #[test]
 fn test_WB_CMD_2_a_planned_command_ends_with_2_and_writes_nothing() {
-    for (name, _, _) in PLANNED {
+    for (name, _) in PLANNED {
         let folder = folder();
         for extra in [&[][..], &["--any", "thing"][..]] {
             let mut args = vec![name];
@@ -49,14 +48,14 @@ fn test_WB_CMD_2_a_planned_command_ends_with_2_and_writes_nothing() {
 }
 
 #[test]
-fn test_WB_CMD_3_a_planned_command_says_its_release_and_its_issue_on_standard_error() {
-    for (name, release, issue) in PLANNED {
+fn test_WB_CMD_90_a_planned_command_says_its_issue_and_no_release_on_standard_error() {
+    for (name, issue) in PLANNED {
         let folder = folder();
         let run = wb(&folder.path, &[name], "");
 
         assert_eq!(
             text(&run.stderr),
-            format!("wb {} is planned for {} ({})\n", name, release, issue),
+            format!("wb {} is not built yet ({})\n", name, issue),
             "{}",
             name
         );
@@ -104,7 +103,7 @@ fn test_WB_CMD_4_help_holds_each_group_in_order_and_each_command_under_its_group
 }
 
 #[test]
-fn test_WB_CMD_5_help_names_the_release_of_each_planned_command() {
+fn test_WB_CMD_96_help_names_the_issue_of_each_planned_command() {
     let folder = folder();
     let help = text(&wb(&folder.path, &["help"], "").stdout);
     let line_of = |name: &str| {
@@ -114,15 +113,11 @@ fn test_WB_CMD_5_help_names_the_release_of_each_planned_command() {
             .to_string()
     };
 
-    for (name, release, issue) in PLANNED {
+    for (name, issue) in PLANNED {
         let line = line_of(name);
+        assert!(line.contains(&format!("(not built yet, {})", issue)), "{}", line);
         assert!(
-            line.contains(&format!("planned for {}, {})", release, issue)),
-            "{}",
-            line
-        );
-        assert!(
-            !line.contains("(planned for") || !line.contains("))"),
+            !line.contains("planned") && !line.contains("))"),
             "nested parentheses: {}",
             line
         );
@@ -152,14 +147,14 @@ fn test_WB_CMD_6_help_of_a_built_command_prints_its_usage_line_and_its_help() {
 }
 
 #[test]
-fn test_WB_CMD_6_help_of_a_planned_command_prints_its_release() {
+fn test_WB_CMD_6_help_of_a_planned_command_prints_its_issue() {
     let folder = folder();
-    for (name, release, issue) in PLANNED {
+    for (name, issue) in PLANNED {
         let run = wb(&folder.path, &["help", name], "");
 
         assert_eq!(code(&run), Some(0), "{}", name);
         assert!(
-            text(&run.stdout).contains(&format!("wb {} is planned for {} ({})", name, release, issue)),
+            text(&run.stdout).contains(&format!("wb {} is not built yet ({})", name, issue)),
             "{}",
             name
         );
@@ -208,7 +203,7 @@ fn test_WB_CMD_9_the_usage_the_help_and_the_commands_come_from_one_list() {
         let name = line.split_whitespace().nth(1).unwrap();
         assert!(name.starts_with("--") || built().contains(&name), "{}", line);
     }
-    for (name, _, _) in PLANNED {
+    for (name, _) in PLANNED {
         assert!(!usage.contains(&format!("\n  wb {}", name)), "{}", name);
     }
     // The list in the library is the layout.
@@ -335,14 +330,14 @@ fn test_WB_CMD_15_the_usage_lists_the_built_commands_in_the_order_of_help() {
     assert_eq!(listed, built(), "{}", usage);
 }
 
-// ---- WB-CMD-61: the README says what is built and what is planned ----
+// ---- WB-CMD-97: the README says what is built ----
 
 fn readme() -> String {
     fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md")).unwrap()
 }
 
 #[test]
-fn test_WB_CMD_61_the_status_line_names_the_version_and_the_built_commands() {
+fn test_WB_CMD_97_the_status_line_names_the_version_and_the_built_commands() {
     let readme = readme();
     let status = readme
         .lines()
@@ -363,15 +358,6 @@ fn test_WB_CMD_61_the_status_line_names_the_version_and_the_built_commands() {
     }
 }
 
-/// The numbers of a version such as `0.12.0`, to compare as numbers.
-fn version_of(word: &str) -> Option<Vec<u32>> {
-    let parts: Vec<&str> = word.split('.').collect();
-    if parts.len() != 3 {
-        return None;
-    }
-    parts.iter().map(|part| part.parse().ok()).collect()
-}
-
 /// The versions that follow "planned for " on a line.
 fn planned_for(line: &str) -> Vec<String> {
     line.split("planned for ")
@@ -383,46 +369,63 @@ fn planned_for(line: &str) -> Vec<String> {
                 .trim_end_matches('.')
                 .to_string()
         })
+        .filter(|word| word.contains('.'))
+        .collect()
+}
+
+/// The releases that follow "planned for" in a text, its lines joined so that a wrapped line is seen.
+fn named_releases(name: &str, text: &str) -> Vec<String> {
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    planned_for(&joined)
+        .into_iter()
+        .map(|version| format!("{}: planned for {}", name, version))
         .collect()
 }
 
 #[test]
-fn test_WB_CMD_61_a_planned_command_is_planned_for_the_release_wb_help_says() {
-    let readme = readme();
-    for (name, release, _) in PLANNED {
-        for line in readme
-            .lines()
-            .filter(|line| line.contains(&format!("`wb {}`", name)) || line.contains(&format!("`{}` (planned", name)))
-        {
-            for version in planned_for(line) {
-                assert_eq!(version, release, "{} is planned for {}: {}", name, release, line);
-            }
+fn test_WB_CMD_91_the_README_the_words_the_man_pages_and_help_name_no_release_that_something_is_planned_for() {
+    let mut found = named_releases("README.md", &readme());
+    let words = fs::read_to_string(format!("{}/docs/words.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    found.extend(named_releases("docs/words.md", &words));
+    let man = format!("{}/packaging/man", env!("CARGO_MANIFEST_DIR"));
+    for entry in fs::read_dir(&man).unwrap() {
+        let path = entry.unwrap().path();
+        found.extend(named_releases(
+            &path.display().to_string(),
+            &fs::read_to_string(&path).unwrap(),
+        ));
+    }
+    let folder = folder();
+    for args in [&["help"][..], &["--help"][..]] {
+        found.extend(named_releases(
+            &format!("wb {}", args.join(" ")),
+            &text(&wb(&folder.path, args, "").stdout),
+        ));
+    }
+    for (_, names) in GROUPS {
+        for name in names {
+            let run = wb(&folder.path, &["help", name], "");
+            found.extend(named_releases(&format!("wb help {}", name), &text(&run.stdout)));
         }
     }
+    for (name, _) in PLANNED {
+        found.extend(named_releases("wb run", &text(&wb(&folder.path, &[name], "").stderr)));
+    }
+    assert!(found.is_empty(), "{:#?}", found);
 }
 
 #[test]
-fn test_WB_CMD_61_no_line_of_the_README_plans_for_a_release_that_is_built() {
-    let built = version_of(env!("CARGO_PKG_VERSION")).unwrap();
-    for line in readme().lines() {
-        for version in planned_for(line) {
-            if let Some(numbers) = version_of(&version) {
-                assert!(
-                    numbers > built,
-                    "planned for {}, built is {}: {}",
-                    version,
-                    env!("CARGO_PKG_VERSION"),
-                    line
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn test_WB_CMD_61_a_line_planned_for_a_built_release_is_seen() {
-    // The probe: the line the README had before #357.
-    let planned = planned_for("#83, planned for 0.12.0).");
-    assert_eq!(planned, vec!["0.12.0".to_string()]);
-    assert!(version_of(&planned[0]).unwrap() <= version_of(env!("CARGO_PKG_VERSION")).unwrap());
+fn test_WB_CMD_91_a_line_planned_for_a_release_is_seen() {
+    // The probe: the line the README had before #357, and a word that is no release.
+    assert_eq!(planned_for("#83, planned for 0.12.0)."), vec!["0.12.0".to_string()]);
+    assert_eq!(
+        planned_for("`run` (planned for 0.13.0, #183)"),
+        vec!["0.13.0".to_string()]
+    );
+    assert!(planned_for("planned for the officer, #86").is_empty());
+    // A line that wraps between the words and the release.
+    assert_eq!(
+        named_releases("probe", "run is planned for\n    0.13.0 (#183)"),
+        vec!["probe: planned for 0.13.0".to_string()]
+    );
 }

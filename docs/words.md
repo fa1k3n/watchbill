@@ -1,6 +1,6 @@
 # The words of `wb`
 
-The words `wb` and its documents use, one line each, and how they are like git. This is for 0.13.0. A command that is not built yet is marked with the release it is planned for, as `wb help` marks it. The README says what each does: [README.md](../README.md).
+The words `wb` and its documents use, one line each, and how they are like git. A command that is not built yet is marked with its issue, as `wb help` marks it. The README says what each does: [README.md](../README.md).
 
 ## The words
 
@@ -33,7 +33,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`), `--ignore-kept` (a kept view) and `--ignore-branch` (a checkout on a branch that is neither the stamp's nor the default branch) of `wb start`, and `--no-commit` of `wb accept` and `wb plan accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
 - **Plumbing and porcelain:** output that is fixed, for scripts, and wording, for people.
 - **Captain:** the person who decides what is built.
-- **Officer:** the watch officer, the agent role that is given plans and hands them on. Not built (#86, planned for 0.13.0).
+- **Officer:** the watch officer, the agent role that is given plans and hands them on. Not built (#86).
 
 ## Likeness with git
 
@@ -57,7 +57,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `plan remove` | `git remote remove`, `git worktree remove` | a marker added, nothing rewritten |
 | `accept` | `git tag -s` | a person's word, committed |
 | `start` | `git worktree add`, then run | makes a view, no history |
-| `run` (planned for 0.13.0, #183) | `git rebase` | stops at gates, no `--continue` |
+| `run` (not built yet, #183) | `git rebase` | stops at gates, no `--continue` |
 | `answer` | resolving, then continuing | writes a signed commit on the plan's ref, and posts a copy where `issue_comment` is set up; a plan begun before the refs is answered at the tracker |
 | `revert` | `git revert` | takes back a step and every step after it, by a signed marker on the plan's ref, with a copy posted where `issue_comment` is set up; nothing is deleted |
 | `clean` | `git clean`, `git worktree prune` | removes the kept views whose work is all taken back, and says each first; `-n` and `--dry-run` as git; a view named is removed with its work, no `--force` |
@@ -67,7 +67,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `view <path>` | `git check-ignore -v` | says the list and the line |
 | `upgrade` | `git submodule update` | shows what changes first; `-n` and `--dry-run` as git, and it commits nothing |
 | `doctor` | none in git | checks the machine: what Watchbill needs on it, one line to a check, and the ports that listen |
-| `help` | `git help` | `wb help <command>` says more of one and `wb help <role>` the detail of one role; a command not built is marked with its release |
+| `help` | `git help` | `wb help <command>` says more of one and `wb help <role>` the detail of one role; a command not built is marked with its issue |
 
 | Thing | Nearest in git | Differs in |
 |---|---|---|
@@ -83,7 +83,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | adapter (not built) | remote | declarative, for each tool |
 | `--ignore-local` | `--force` | waives one named guard only |
 
-Only `run` is not built: it is planned for 0.13.0 (#183).
+Only `run` is not built (#183).
 
 ## `wb status` and `git status`
 

@@ -32,7 +32,7 @@ const USAGE: &str = "usage:
             or <role> <plan> --take-back
             or --list [-v | --verbose]
   wb status [<plan>] [--stage <word>] [-s | --short | --porcelain]
-            [--color[=<when>]] [-q | --quiet]
+            [--format json] [--color[=<when>]] [-q | --quiet]
             or --session <hash> [-q | --quiet]
   wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]
             or --kept [-v | --verbose]

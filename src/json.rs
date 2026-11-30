@@ -31,7 +31,12 @@ impl Value {
 
     /// An object from its keys and values, in this order.
     pub fn object(fields: Vec<(&str, Value)>) -> Value {
-        Value::Object(fields.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
+        Value::Object(
+            fields
+                .into_iter()
+                .map(|(key, value)| (key.to_string(), value))
+                .collect(),
+        )
     }
 
     /// The value as one line of JSON, with a line feed after it.

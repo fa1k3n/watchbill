@@ -1005,7 +1005,12 @@ fn test_WB_STATUS_136_a_job_in_no_plan_is_a_line_of_kind_job_after_the_repositor
     let lines = common::json::lines(&said.out);
     assert_eq!(lines.len(), 3, "{}", said.out);
     for line in &lines {
-        assert_eq!(line.at("format"), &common::json::Json::Num("1".to_string()), "{}", said.out);
+        assert_eq!(
+            line.at("format"),
+            &common::json::Json::Num("1".to_string()),
+            "{}",
+            said.out
+        );
     }
     assert_eq!(lines[0].at("kind").as_str(), Some("repository"));
     // The name as the long form shows it, the source, and no reason: each field is there in every line of a job.
@@ -1015,10 +1020,7 @@ fn test_WB_STATUS_136_a_job_in_no_plan_is_a_line_of_kind_job_after_the_repositor
     assert!(lines[1].at("not_read").is_null(), "{}", said.out);
     assert_eq!(lines[2].at("kind").as_str(), Some("job"));
     assert_eq!(lines[2].at("name").as_str(), Some("brakes"));
-    assert_eq!(
-        lines[2].at("source").as_str(),
-        Some("https://tracker.example.org/1")
-    );
+    assert_eq!(lines[2].at("source").as_str(), Some("https://tracker.example.org/1"));
 }
 
 #[test]

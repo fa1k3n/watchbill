@@ -246,7 +246,10 @@ fn waits_for(found: &Found) -> Value {
     let of = |role: &str, reason: Option<&str>| {
         Value::object(vec![
             ("role", text(role)),
-            ("reason", Value::text_or_null(reason.filter(|reason| !reason.is_empty()))),
+            (
+                "reason",
+                Value::text_or_null(reason.filter(|reason| !reason.is_empty())),
+            ),
         ])
     };
     if found.closed.is_some() {

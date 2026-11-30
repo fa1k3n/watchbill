@@ -17,7 +17,7 @@ _wb_flags_rm="--quiet"
 _wb_flags_plan="--all --name --quiet"
 _wb_flags_accept="--no-commit --quiet"
 _wb_flags_start="--runner --prompt --ignore-local --ignore-kept --ignore-branch --no-push --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
-_wb_flags_status="--stage --session --short --porcelain --color --quiet"
+_wb_flags_status="--stage --session --short --porcelain --format --color --quiet"
 _wb_flags_view="--in --out --kept --verbose --quiet"
 _wb_flags_log="--oneline --quiet"
 _wb_flags_answer="--change --show --suggested --quiet"
@@ -103,8 +103,18 @@ _wb() {
         return 0
     fi
 
+    # The only value of --format of wb status (#378): after --format=
+    if [[ $command == status && $prev == "=" && ${COMP_WORDS[COMP_CWORD - 2]:-} == --format ]]; then
+        COMPREPLY=($(compgen -W "json" -- "$cur"))
+        return 0
+    fi
+
     # The value of a flag that takes one: the stage words of wb status, and nothing for the others.
     case $prev in
+    --format)
+        COMPREPLY=($(compgen -W "json" -- "$cur"))
+        return 0
+        ;;
     --stage)
         stage=${cur//\\/}
         for word in "${_wb_stages[@]}"; do

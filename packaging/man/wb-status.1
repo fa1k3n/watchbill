@@ -3,7 +3,7 @@
 wb\-status \- list the plans in the flow and where each stands
 .SH SYNOPSIS
 .nf
-\fBwb\fR status [<plan>] [\-\-stage <word>] [\-s | \-\-short | \-\-porcelain] [\-\-color[=<when>]] [\-q | \-\-quiet]
+\fBwb\fR status [<plan>] [\-\-stage <word>] [\-s | \-\-short | \-\-porcelain] [\-\-format json] [\-\-color[=<when>]] [\-q | \-\-quiet]
 .br
 or \-\-session <hash> [\-q | \-\-quiet]
 .fi
@@ -34,6 +34,9 @@ Print one line for each plan, as git status \-s does.
 .B \-\-porcelain
 Print the same lines with no colour, for a script.
 .TP
+.B \-\-format json
+Print one JSON object to a line, format 1, for a script or an editor's extension: no colour and no hint, and standard error is not part of it. Any other value, none, or \-s, \-\-short, \-\-porcelain or \-\-session with it ends with 2 and prints nothing on standard output. See FORMAT.
+.TP
 .B \-\-color
 Colour the lines: \-\-color=always, \-\-color=never or \-\-color=auto (the default: only on a terminal, with NO_COLOR not set or empty and TERM not dumb); alone it is always.
 .TP
@@ -42,6 +45,15 @@ Print one session from git alone: its stamp, its base, the commits that a note n
 .TP
 .B \-q, \-\-quiet
 Taken, and changes nothing: what the command prints is what a script reads.
+.SH FORMAT
+.PP
+With \-\-format json each line holds "format":1. A later wb may add a field; a client ignores each it does not know. A field that changes its meaning or goes away is "format":2. A string is the value as it is, never escaped as the long form escapes it, except needs_person and the source of a job.
+.PP
+The first line is "kind":"repository", with default_branch (its short name), pinned ({"version","revision"}, each null where not read), installed_is_pinned (whether the installed wb is that version and revision) and watch: the paths, from the root of the repository or absolute, whose change can change what wb status prints (the refs of the jobs, the plans, the notes, the branches and origin, packed\-refs, and the state folder of this machine). A client watches them and runs wb status again.
+.PP
+Then one line "kind":"plan" to each plan, in the order of the long form (waiting for you, in the flow, done, then not read). Each field is always there: number (a string), branch (or null), stage (planned, accepted, tested, built, reviewed, fixed, or null), move (person or agent, null for a plan that is done), person_move (null, or question, needs_person, waits, accept, look), waits_for (null, or {"role","reason"}: the role the rule table names next with a null reason, or person with the reason), changes (the open changes), questions (the names of the open questions), needs_person (null, or the reason as the long form says it), unpushed (a number), rounds (each round that counts, oldest first: role, round, model, ran in seconds, time; each null where not known), running (each session that runs: role, round, runner, since in seconds since 1970, quiet in seconds; runner is null while no start records it), kept (each view kept with work not taken back: role, round, view, uncommitted, commits as {"commit","subject"}, unread) and not_read (null, or why the plan could not be read: then stage is null, move is person and person_move is look).
+.PP
+A job in no plan is a line "kind":"job" with name, source and not_read, after the plans; a ref of a job that could not be read has a null source and the reason in not_read.
 .SH EXIT STATUS
 .TP
 .B 0

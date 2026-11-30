@@ -4,9 +4,9 @@ What `wb revert` posts, and how `wb` reads the marker. Nothing at the tracker is
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|
-| WB-REVERT-1 | `wb revert <plan> <role>` shall write one marker whose first line is `[revert] <role> round <n>`, for the last round of that role, or the round of `--round`: since #236 a commit on the plan's ref, signed and pushed as a stamp is (WB-BUILD-45, WB-BUILD-50 to WB-BUILD-53), and its copy posted through `issue_comment` where the pattern is there; for a change with no plan, the comment posted through `change_comment`. Issue: #142, #236. | T | Implemented |
+| WB-REVERT-1 | `wb revert <plan> <role>` shall write one marker whose first line is `[revert] <role> round <n>`, for the last round of that role, or the round of `--round`: since #236 a commit on the plan's ref, signed and pushed as a stamp is (WB-BUILD-45, WB-BUILD-50 to WB-BUILD-53), and its copy posted through `issue_comment` where the pattern is there; for a change with no plan, the comment posted through `change_comment`. Issue: #142, #236. | T | Verified |
 | WB-REVERT-2 | A `[stamp]`, `[question]` or `[answer]` from the reverted stamp up to the marker shall not count for the round that `wb start <role>` and `wb prompt` work out, nor for `wb status`. Issue: #142. | T | Implemented |
-| WB-REVERT-3 | `wb revert` shall leave the branch, the plan's file, its acceptance and the change as they are, and say on standard error that taking commits back is git's. Issue: #142. | T | Implemented |
+| WB-REVERT-3 | `wb revert` shall leave the branch, the plan's file, its acceptance and the change as they are, and say on standard error that taking commits back is git's. Issue: #142. | T | Verified |
 | WB-REVERT-4 | `wb revert <plan> planner` shall be refused with 1, saying that the plan's file and its acceptance are taken back with git. Issue: #142. | T | Implemented |
 | WB-REVERT-5 | `wb revert` shall refuse with 1 a role that has no stamp on the plan that still counts. Issue: #142. | T | Implemented |
 | WB-REVERT-6 | A `[revert]` line shall count only as the first line of a comment. Issue: #142. | T | Implemented |

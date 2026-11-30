@@ -1072,5 +1072,9 @@ fn test_WB_REVERT_23_the_end_of_a_session_that_ends_after_a_checkout_does_not_co
         "{}",
         out
     );
-    assert!(out.contains("not counted: an end of a session that does not follow its own stamp"), "{}", out);
+    assert!(
+        out.contains("not counted: an end of a session that does not follow its own stamp"),
+        "{}",
+        out
+    );
 }

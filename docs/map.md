@@ -1,0 +1,318 @@
+# The map of the code
+
+This map says where each thing of `wb` is.
+Read it first, before any search.
+Each file of `src/` and `tests/` is named here by its whole path, and a test holds that true (WB-CMD-98, WB-CMD-99).
+Where a file comes, goes or changes its purpose, the map is changed in the same pull request.
+The areas are the files of `requirements/`: STATUS is `requirements/status.md`, and so on.
+The functions named are the main ones, not all.
+
+## Where is …
+
+- **The command line and the usage:** `src/lib.rs` holds `USAGE`, `run` (the dispatch) and the reading of words (`next`, `named`, `quiet_of`); each command's own words are in `src/command/`.
+- **The commands, built and planned:** `src/layout.rs`, the one list that the help, the usage and the dispatch are made from.
+- **The exit statuses:** `run` in `src/lib.rs` returns them, and `src/main.rs` ends with them; `used` in `src/command/shared.rs` gives 2 for a command used wrongly.
+- **The refusals, limit or guard:** `src/refusal.rs` (`limit`, `guard`, `say`).
+- **The help of each role:** `help_on` in `src/command/help.rs`, with `detail` in `src/purpose.rs`.
+- **The loader of YAML:** `load` in `src/yamlfile.rs`, the only reader of YAML.
+- **The rule table and the model table:** `load` and `load_revision` in `src/rules.rs`.
+- **The signing and its checks:** `src/signers.rs` (`sign`, `verify`, `verify_commit`, `signing_ready`, `make`).
+- **The stamps:** `src/stamps.rs` (`make`, `read`, `push`, `record`); the level of a stamp is in `src/command/level.rs`, the faults of its values in `src/command/stamps.rs`.
+- **The view:** `src/view.rs` and the files of `src/view/`; `make` in `src/view/make.rs` makes one, `run` in `src/view/run.rs` runs the sandbox.
+- **The take-back:** `take_back` in `src/view/back.rs`, which reads the commits with `src/view/commits.rs` and checks them with `src/view/vet.rs`; `run_take_back` in `src/command/take_back.rs` runs it after a session.
+- **The bounded read of a file a session wrote:** `src/bounded.rs`.
+- **The JSON forms:** none is built yet. The forms for scripts so far are `wb status --porcelain` (`src/status.rs`, `src/command/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms join the map with #387.
+- **The prompt of a role:** `assemble` in `src/prompt.rs`.
+- **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
+- **The test helpers:** `tests/common/`.
+
+## The command line
+
+- `src/main.rs`: the program; it hands the words to `run` and ends with its exit status.
+  In a view it is also the way out of the sandbox, by `forward` in `src/reach.rs`.
+  Areas: CMD. Tests: `tests/cli.rs`.
+- `src/lib.rs`: the command `wb`: its modules, `USAGE`, `VERSION`, and `run`, which reads the first word and dispatches.
+  Functions: `run`, `guarded`, `word`, `run_command`, `next`, `named`, `quiet_of`.
+  Areas: CMD. Tests: `tests/cli.rs`, `tests/options.rs`, `tests/short_flags.rs`.
+- `src/layout.rs`: the command layout: the groups, the commands, and those not built yet.
+  Functions: `is_command`, `planned`, `help`, `help_of`.
+  Areas: CMD. Tests: `tests/layout.rs`, `tests/completion.rs`, `tests/manpages.rs`.
+- `src/refusal.rs`: each refusal is a limit or a guard, and says which; also the quiet flag.
+  Functions: `limit`, `guard`, `say`, `inform`, `set_quiet`, `quiet`.
+  Areas: CMD. Tests: `tests/refusals.rs`.
+- `src/command/mod.rs`: the commands of `wb`, one module to an area.
+- `src/command/shared.rs`: what every command uses: the plan a prefix names, the home folder, the roles, and the words of a refusal.
+  Functions: `used`, `whole_plan`, `home_folder`, `renamed_role`, `value_of`.
+- `src/command/color.rs`: whether the output is in colour (`--color`).
+  Functions: `color_is_on`, `color_is_wanted`.
+- `src/command/help.rs`: the help of `wb`, of each command and of each role.
+  Functions: `run_help`, `help_on`.
+  Areas: CMD, ROLE. Tests: `tests/layout.rs`, `tests/purpose.rs`.
+- `src/command/words.rs`: the words of `wb start`, `wb prompt` and `wb list`, and the line that reads them.
+  Functions: `read_words`.
+- The command line of one command each, which reads its words and calls the module that does the work:
+  `src/command/accept.rs` (`run_accept`),
+  `src/command/add.rs` (`run_add`, `add`),
+  `src/command/answer.rs` (`run_answer`),
+  `src/command/check.rs` (`run_check`, `check_on`),
+  `src/command/clean.rs` (`run_clean`, and `run_view_kept` for `wb view --kept`),
+  `src/command/compare.rs` (`run_compare`),
+  `src/command/doctor.rs` (`run_doctor`, `doctor`),
+  `src/command/init.rs` (`run_init`, `init_on`),
+  `src/command/list.rs` (`run_list`),
+  `src/command/log.rs` (`run_log`),
+  `src/command/plan.rs` (`run_plan`, `plan`),
+  `src/command/prompt.rs` (`run_prompt`, `prompt`, `print`),
+  `src/command/revert.rs` (`run_revert`),
+  `src/command/revision.rs` (`run_revision`, `revision`),
+  `src/command/rm.rs` (`run_rm`, `rm`),
+  `src/command/status.rs` (`run_status`),
+  `src/command/upgrade.rs` (`run_upgrade`),
+  `src/command/view.rs` (`run_view`, `view_command`).
+  Their tests are those of the module each calls, below, and `tests/short_flags.rs`.
+
+## The revision and the pin
+
+- `src/manifest.rs`: the manifest of the revision: its files, the SHA-256 of each, and the hash of the revision.
+  Functions: `manifest`, `files`, `hash_of`, `revision_hash`, `released`.
+  Areas: REV. Tests: `tests/manifest.rs`, with `tests/fixtures/`.
+- `src/check.rs`: `wb check`: whether a repository is still at its pinned revision, and the installed `wb` is that revision.
+  Functions: `check`.
+  Areas: CHECK. Tests: `tests/check.rs`.
+- `src/compare.rs`: `wb compare`: what changed between two revisions.
+  Functions: `compare`.
+  Areas: REV. Tests: `tests/compare.rs`.
+- `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, and says first what it will write.
+  Functions: `upgrade`, `compare`.
+  Areas: UPGRADE. Tests: `tests/upgrade.rs`.
+- `src/init.rs`: `wb init`: sets Watchbill up in a repository: `.watchbill/watchbill.yml` and the revision.
+  Functions: `init`, `render`, `read_pin`, `repository_root`.
+  Areas: INIT, PIN. Tests: `tests/init.rs`, `tests/pin.rs`, `tests/render.rs`, `tests/options.rs`.
+- `src/detect.rs`: what `wb init` proposes, read from the repository itself: its folder, `origin`, the files of a CI driver.
+  Functions: `detect`, `parse_remote`, `git_output`, `project_name`, `ci_files`.
+  Areas: INIT. Tests: `tests/detect.rs`.
+- `src/style.rs`: the project's code style that `wb init` finds with no model, written into `.watchbill/project/all.md`.
+  Functions: `facts`, `fit`.
+  Areas: INIT. Tests: `tests/survey.rs`.
+- `src/survey.rs`: `wb init --survey`: what needs judgement of the code style, drafted by a model on this machine alone.
+  Functions: `survey`, `warn`.
+  Areas: INIT, CONF. Tests: `tests/survey.rs`.
+- `src/doctor.rs`: `wb doctor`: what this machine needs to run Watchbill for this repository, one line to a check.
+  Functions: `doctor`, `programs_of`.
+  Areas: CMD. Tests: `tests/doctor.rs`.
+- `src/yamlfile.rs`: the one loader of YAML: plain values only, and a key written twice, a tag, a merge key and an alias refused.
+  Functions: `load`, `load_bytes`, `load_following`, `reading`.
+  Areas: RULE. Tests: `tests/yamlfile.rs`.
+- `src/rules.rs`: the rule table and the model table of the revision, read and checked; nothing here acts on a rule.
+  Functions: `load`, `load_revision`, `now_named`, `renamed`.
+  Areas: RULE. Tests: `tests/rules.rs`.
+- `src/word.rs`: the characters Python's `re` takes as word characters, for the checks of `src/rules.rs`.
+  Functions: `is_word`.
+  Areas: RULE. Tests: `tests/rules.rs`.
+- `src/confidentiality.rs`: the organisation's file, the level of a repository, and whether a runner is cleared for the planner.
+  Functions: `read`, `repository_level`, `clear_planner`.
+  Areas: CONF. Tests: `tests/confidentiality.rs`.
+
+## The prompt and the roles
+
+- `src/prompt.rs`: the prompt of an assignment: the role's text of the revision, then the project's own text, with the placeholders filled.
+  Functions: `assemble`, `assemble_with`, `require_role`, `derive`, `role_names`, `project_refusals`, `stamp`.
+  Areas: PROMPT. Tests: `tests/prompt.rs`, `tests/prompt_command.rs`, `tests/issue_prompt.rs`, `tests/origin.rs`, `tests/head.rs`, `tests/roles.rs`, `tests/roles_ref.rs`, `tests/renamed.rs`.
+- `src/purpose.rs`: the purpose of a role, the first line of its role file, and the detail that `wb help <role>` prints.
+  Functions: `split`, `detail`, `clears`.
+  Areas: ROLE. Tests: `tests/purpose.rs`.
+- `src/findings.rs`: the findings of the reviewer and the fixups of the fixer.
+  Functions: `findings_in`, `name_of`, `fixup_of`, `check`.
+  Areas: ROLE. Tests: `tests/findings.rs`.
+- `src/answer.rs`: `wb answer`: the open questions of an issue, shown one at a time, and the answers posted.
+  Functions: `answer`, `open_questions`, `waits_for`.
+  Areas: ANSWER. Tests: `tests/answer.rs`, `tests/thread.rs`.
+- `src/brought.rs`: the planner reads its issue without a login: `wb` brings the issue into the view, and posts the planner's questions after.
+  Functions: `bring_in`, `bring_in_for`, `post_questions`, `post_written`.
+  Areas: BUILD, VIEW, ANSWER. Tests: `tests/alone.rs`, `tests/view.rs`.
+
+## The plans, the jobs and the acceptances
+
+- `src/job.rs`: `wb add` and `wb rm`: a job is a text taken in as `git add` takes content, named by its hash.
+  Functions: `add`, `rm`, `edit`, `lookup`, `live`.
+  Areas: JOB. Tests: `tests/jobs.rs`, `tests/plan.rs`.
+- `src/plan.rs`: the plans: a plan groups jobs under one name, as a signed commit on `refs/watchbill/plans/<plan>`; `wb plan` and its acceptance.
+  Functions: `make`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `git`.
+  Areas: JOB, TASK. Tests: `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`.
+- `src/issue.rs`: the plan's file `.watchbill/plans/<plan>.yml`, read through the loader and held to its form, and `wb accept <plan>`.
+  Functions: `read`, `is_accepted`, `accept_as`, `planner_gate`, `commit_command`, `committed`.
+  Areas: TASK. Tests: `tests/issue.rs`, `tests/accept_commit.rs`, `tests/committed.rs`, `tests/needs.rs`, `tests/alone.rs`, `tests/plan_words.rs`.
+- `src/finished.rs`: the final acceptance: `wb accept <name>` accepts the work, and the job is done.
+  Functions: `accept`, `holding`, `path_of`.
+  Areas: TASK, STATUS. Tests: `tests/finished.rs`.
+- `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits.
+  Functions: `load`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
+  Areas: TASK. Tests: `tests/signed.rs`.
+- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock.
+  Functions: `make`, `read`, `ready`, `push`, `record`, `round_held`.
+  Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
+- `src/notes.rs`: the notes in `refs/notes/watchbill` that name the commits of a session.
+  Functions: `text`, `after`.
+  Areas: STATUS. Tests: `tests/session.rs`, `tests/log.rs`.
+- `src/revert.rs`: `wb revert`: takes an issue back to before a step by one marker that deletes nothing.
+  Functions: `revert`.
+  Areas: REVERT. Tests: `tests/revert.rs`.
+
+## The session
+
+- `src/command/start.rs`: `wb start`: it makes the view, runs the session and posts what it leaves.
+  Functions: `start`, `start_on`, `run_start`.
+  Areas: BUILD. Tests: `tests/starter.rs`, `tests/view.rs`.
+- `src/command/handout.rs`: what a start or a prompt is handed: the issue, the stamp, the view and the runner.
+  Functions: `hand_out`, `stamp_of`, `view_paths`, `view_hash`.
+  Areas: BUILD. Tests: `tests/starter.rs`, `tests/stamped.rs`.
+- `src/command/prepared.rs`: the view made for a session before its stamp is posted.
+  Functions: `prepare_view`, `resolve_binds`, `reach_list`.
+  Areas: VIEW. Tests: `tests/view.rs`.
+- `src/command/level.rs`: the level a stamp is made at.
+  Functions: `stamp_level`.
+  Areas: BUILD. Tests: `tests/stamped.rs`.
+- `src/command/stamps.rs`: the faults of the values of a stamp.
+  Functions: `stamp_fault`, `stamp_fault_in`, `one_line`.
+  Areas: BUILD. Tests: `tests/stamped.rs`.
+- `src/command/take_back.rs`: the take-back after a session, and the fixer's round, from what the session leaves.
+  Functions: `run_take_back`, `fixer_round`, `fixer_vet`, `notes_held`.
+  Areas: VIEW, PUSH, ROLE. Tests: `tests/view.rs`, `tests/findings.rs`.
+- `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, posts the stamp and starts the session.
+  Functions: `run`, `run_capped`, `read_stamps`, `counted`, `classed`, `session`.
+  Areas: BUILD. Tests: `tests/starter.rs`, `tests/head.rs`.
+- `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs.
+  Functions: `install`, `hold`, `terminate_session`, `kill_session`.
+  Areas: INIT, BUILD, VIEW. Tests: `tests/init.rs`, `tests/starter.rs`, `tests/view.rs`.
+- `src/watchdog.rs`: a session that runs long or does nothing is seen, and ended past a hard limit.
+  Functions: `limits_for`, `limits_of`, `fault`, `newest_within`.
+  Areas: BUILD, RULE, STATUS. Tests: `tests/watchdog.rs`.
+- `src/sessions.rs`: the lines a start leaves on the machine, for each start: diagnostics, not a record.
+  Functions: `state_folder`, `append`, `append_back`.
+  Areas: MON. Tests: `tests/starter.rs`, `tests/view.rs`.
+- `src/kept.rs`: a view kept with work not taken back, and a session cut off.
+  Functions: `scan`, `scan_all`, `find`, `cut_off`, `refusal`.
+  Areas: MON, STATUS, VIEW. Tests: `tests/clean.rs`, `tests/view.rs`, `tests/status.rs`.
+- `src/hooks.rs`: a runner's hooks in a view: names each hook whose program the sandbox does not hold.
+  Functions: `unheld`, `said`.
+  Areas: VIEW. Tests: `tests/hooks.rs`.
+- `src/reach.rs`: the network of a view: a session reaches only its runner's endpoints, through `wb` as a forwarder.
+  Functions: `entry`, `endpoint`, `use_forwarder`, `forward`.
+  Areas: VIEW. Tests: `tests/reach.rs`, `tests/plain.rs`.
+- `src/push.rs`: the push of the plan's branch after a session, and the draft change it opens.
+  Functions: `after`, `login_of`, `read_description`, `say_commands`.
+  Areas: PUSH. Tests: `tests/view.rs`, `tests/thread.rs`.
+- `src/bounded.rs`: the one reader of a file a session can write: only plain files, read through a cap.
+  Functions: `read_text`, `read_plain`, `open_plain`, `read_following`.
+  Areas: BUILD. Tests: `tests/bounded.rs`.
+
+## The view
+
+- `src/view.rs`: the view: a session sees only the paths its plan's file lists for it, and the program keeps that limit; this file joins the parts below.
+  Areas: VIEW. Tests: `tests/view.rs`, `tests/plain.rs`, `tests/view_command.rs`.
+- `src/view/make.rs`: making a view: its folder, its branch and its repository, filled from the objects of `HEAD`.
+  Functions: `make`, `make_onto`, `make_whole`, `discard`, `remove`, `branch_of`.
+- `src/view/judge.rs`: the folders of `HEAD`, and the verdict on whether a path is in the view of a role.
+  Functions: `judge`, `by_folder`, `facts`.
+- `src/view/paths.rs`: the paths of a view, and the local changes in the checkout that a view would not carry.
+  Functions: `paths`, `local_changes`, `list`, `hash`.
+- `src/view/sandbox.rs`: the words of bubblewrap's command line: the layout, the binds, and the logins taken out.
+  Functions: `arguments`, `arguments_in`, `arguments_out`, `without_logins`.
+- `src/view/run.rs`: running the sandbox: starting bubblewrap, watching the session, and finding the last change.
+  Functions: `run`, `run_watched`, `run_reaching`, `new_session`, `last_change`.
+- `src/view/back.rs`: the take-back of what a session did, the work left in the view, and what is said of it.
+  Functions: `take_back`, `take_back_later`, `work_left`, `tidy`.
+- `src/view/commits.rs`: the commits of the view read one by one, and those that pass put on the branch.
+  Functions: `commits`, `uncommitted`, `subject_capped`.
+- `src/view/vet.rs`: the checks of what a commit of the view changes: its paths, names, modes and the lists of the plan.
+  Functions: `changes_of`, `not_allowed`, `not_standard`, `covered`, `refused_by_git`.
+- `src/view/git.rs`: git run on the repositories of a view, with deadlines and bounds on its time and its output.
+  Functions: `git`, `run_git`, `bounded`, `deadline`.
+- `src/view/shared.rs`: the small helpers of the view: names, small files, the view's `HEAD`, git on its objects.
+  Functions: `is_object`, `small_file`, `head_of`, `short`.
+
+## Where things stand
+
+- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms.
+  Functions: `status`, `inspect`, `stage_words`, `in_flow`.
+  Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
+- `src/log.rs`: `wb log <plan>`: the history of an issue in the flow, from the plan's ref and git alone.
+  Functions: `run`.
+  Areas: STATUS. Tests: `tests/log.rs`.
+- `src/session_status.rs`: `wb status --session <hash>`: what one session was given, how it ended and what came back.
+  Functions: `run`, `sessions`, `named_by_notes`.
+  Areas: STATUS. Tests: `tests/session.rs`.
+
+## The tests
+
+Each test file, with the areas its tests cover.
+The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
+
+| File | Areas |
+|---|---|
+| `tests/accept_commit.rs` | TASK |
+| `tests/alone.rs` | PROMPT, TASK |
+| `tests/answer.rs` | ANSWER |
+| `tests/bounded.rs` | BUILD |
+| `tests/check.rs` | CHECK |
+| `tests/clean.rs` | VIEW, CMD |
+| `tests/cli.rs` | INIT, PKG |
+| `tests/committed.rs` | TASK, PROMPT |
+| `tests/compare.rs` | REV |
+| `tests/completion.rs` | CMD, PKG |
+| `tests/confidentiality.rs` | CONF |
+| `tests/detect.rs` | INIT |
+| `tests/doctor.rs` | CMD, VIEW |
+| `tests/findings.rs` | ROLE |
+| `tests/finished.rs` | TASK, STATUS |
+| `tests/grouped.rs` | JOB, TASK, BUILD, STATUS |
+| `tests/head.rs` | BUILD, PROMPT |
+| `tests/hooks.rs` | VIEW |
+| `tests/init.rs` | INIT, ANSWER, PUSH |
+| `tests/issue_prompt.rs` | PROMPT, TASK |
+| `tests/issue.rs` | TASK |
+| `tests/jobs.rs` | JOB |
+| `tests/layout.rs` | CMD |
+| `tests/log.rs` | STATUS |
+| `tests/manifest.rs` | REV |
+| `tests/manpages.rs` | CMD, PKG |
+| `tests/needs.rs` | TASK |
+| `tests/options.rs` | INIT |
+| `tests/origin.rs` | PROMPT, CMD |
+| `tests/package.rs` | PKG |
+| `tests/person.rs` | STATUS |
+| `tests/pin.rs` | PIN |
+| `tests/plain.rs` | VIEW |
+| `tests/plan.rs` | JOB, STATUS, VIEW |
+| `tests/plans.rs` | JOB, TASK |
+| `tests/plan_words.rs` | TASK, PROMPT, CONF, UPGRADE |
+| `tests/prompt_command.rs` | PROMPT |
+| `tests/prompt.rs` | PROMPT, CONF |
+| `tests/purpose.rs` | ROLE |
+| `tests/reach.rs` | VIEW |
+| `tests/refusals.rs` | CMD |
+| `tests/release.rs` | PKG |
+| `tests/renamed.rs` | ROLE |
+| `tests/render.rs` | INIT |
+| `tests/revert.rs` | REVERT |
+| `tests/roles_ref.rs` | PROMPT |
+| `tests/roles.rs` | ROLE |
+| `tests/rules.rs` | RULE |
+| `tests/session.rs` | STATUS |
+| `tests/short_flags.rs` | CMD |
+| `tests/signed.rs` | TASK |
+| `tests/stamped.rs` | BUILD, JOB |
+| `tests/starter.rs` | BUILD, MON |
+| `tests/status.rs` | STATUS |
+| `tests/survey.rs` | INIT, CONF |
+| `tests/thread.rs` | ANSWER, STATUS |
+| `tests/upgrade.rs` | UPGRADE |
+| `tests/view_command.rs` | VIEW, PROMPT |
+| `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE |
+| `tests/watchdog.rs` | BUILD, RULE, STATUS |
+| `tests/yamlfile.rs` | RULE |
+
+`tests/view.rs` is the largest file by far: search it by the ID of a row, not by reading it.
+
+- `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process.
+- `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`.

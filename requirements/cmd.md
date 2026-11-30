@@ -84,5 +84,5 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-95 | `wb doctor` shall print no `ok:` line without `-v`, and the lines of before #398 with it. Issue: #398. | T | Implemented |
 | WB-CMD-96 | `wb help` shall name the issue of each command that is not built yet, and no release. It replaces WB-CMD-5. Issue: #384. | T | Implemented |
 | WB-CMD-97 | The README shall name the version `wb` is built as in its Status line, and shall name each built command there. It replaces a clause of WB-CMD-61. Issue: #384. | T | Implemented |
-| WB-CMD-98 | docs/map.md shall name every file of `src/` and `tests/`. Issue: #455. | T | Draft |
-| WB-CMD-99 | docs/map.md shall name no file of `src/` or `tests/` that is not there. Issue: #455. | T | Draft |
+| WB-CMD-98 | docs/map.md shall name every file of `src/` and `tests/`. Issue: #455. | T | Implemented |
+| WB-CMD-99 | docs/map.md shall name no file of `src/` or `tests/` that is not there. Issue: #455. | T | Implemented |

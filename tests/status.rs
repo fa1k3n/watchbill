@@ -3562,7 +3562,9 @@ fn test_WB_STATUS_146_a_job_not_read_is_the_file_not_read() {
         "7",
         &["[stamp] coder round 1\ntime: 2000-01-01T00:00:00Z\n"],
     );
-    let commit = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/7"]).trim().to_string();
+    let commit = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/7"])
+        .trim()
+        .to_string();
     golden_status(&folder, "not_read", &[commit]);
 }
 

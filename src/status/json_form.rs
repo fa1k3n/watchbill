@@ -37,8 +37,8 @@ pub(super) struct Gathered<'a> {
     pub failed: &'a [NotRead],
     /// The jobs in no plan.
     pub added: &'a [crate::job::Listed],
-    /// The refs of jobs that could not be read, each as how it is shown and why.
-    pub added_failed: &'a [(String, String)],
+    /// The refs that are not jobs that were read, each as how it is shown, why, and its whole refname as git lists it.
+    pub added_failed: &'a [(String, String, String)],
 }
 
 /// Every line of the form, each ending in a line feed.
@@ -56,8 +56,8 @@ pub(super) fn lines(gathered: &Gathered) -> String {
     for failed in gathered.failed {
         text.push_str(&not_read_plan(failed, gathered.state.is_some()).line());
     }
-    for (name, why) in gathered.added_failed {
-        text.push_str(&ref_line(name, why).line());
+    for (_, why, full) in gathered.added_failed {
+        text.push_str(&ref_line(full, why).line());
     }
     text
 }
@@ -115,18 +115,22 @@ fn repository(gathered: &Gathered) -> Value {
 }
 
 /// The paths whose change can change what `wb status` prints: the refs of the jobs, the plans and the branches, the
-/// notes ref, the file of packed refs, `HEAD`, `watchbill.yml` and the plans' folder of the working tree (what
+/// notes ref, the file of packed refs (shared by the worktrees), the `HEAD` of the worktree `wb` runs in, `watchbill.yml` and the plans' folder of the working tree (what
 /// `plan::state_for` reads), and the state folder of this machine, where the sessions and the views are kept. From the
 /// root of the repository where they are in it, else absolute.
 fn watch(root: &str, state: Option<&Path>) -> Vec<String> {
-    let folder = super::git(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
-        .map(|bytes| String::from_utf8_lossy(&bytes).trim().to_string())
-        .filter(|folder| !folder.is_empty())
-        .unwrap_or_else(|| format!("{}/.git", root));
-    let folder = match folder.strip_prefix(&format!("{}/", root.trim_end_matches('/'))) {
+    // The refs are shared by the worktrees of a repository; `HEAD` is the one of the worktree `wb` runs in.
+    let dir = |flag: &str| {
+        super::git(root, &["rev-parse", "--path-format=absolute", flag])
+            .map(|bytes| String::from_utf8_lossy(&bytes).trim().to_string())
+            .filter(|folder| !folder.is_empty())
+            .unwrap_or_else(|| format!("{}/.git", root))
+    };
+    let inside_root = |folder: String| match folder.strip_prefix(&format!("{}/", root.trim_end_matches('/'))) {
         Some(inside) => inside.to_string(),
         None => folder,
     };
+    let (folder, own) = (inside_root(dir("--git-common-dir")), inside_root(dir("--git-dir")));
     let mut paths: Vec<String> = [
         crate::job::PREFIX,
         crate::plan::PREFIX,
@@ -138,7 +142,7 @@ fn watch(root: &str, state: Option<&Path>) -> Vec<String> {
     .map(|name| format!("{}/{}", folder, name.trim_end_matches('/')))
     .collect();
     paths.push(format!("{}/packed-refs", folder));
-    paths.push(format!("{}/HEAD", folder));
+    paths.push(format!("{}/HEAD", own));
     paths.push("watchbill.yml".to_string());
     paths.push(".watchbill/plans".to_string());
     if let Some(state) = state {
@@ -164,10 +168,11 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         ("stage", Value::text_or_null(found.stage().map(|stage| stage.0))),
         (
             "move",
-            match (&found.closed, person) {
-                (Some(_), _) => Value::Null,
-                (None, Some(_)) => text("person"),
-                (None, None) => text("agent"),
+            // The same word as `waits_for` names: a person moves where it names the person.
+            match (&found.closed, person, found.next) {
+                (Some(_), _, _) => Value::Null,
+                (None, Some(_), _) | (None, None, Some(super::PERSON)) => text("person"),
+                (None, None, _) => text("agent"),
             },
         ),
         ("person_move", Value::text_or_null(person.map(person_word))),
@@ -241,9 +246,7 @@ fn kept_of(root: &str, state: &Path, number_of: &str) -> Value {
                         Value::Array(
                             view.commits
                                 .iter()
-                                .map(|(commit, subject)| {
-                                    Value::object(vec![("commit", text(commit)), ("subject", text(subject))])
-                                })
+                                .map(|(commit, _)| Value::object(vec![("commit", text(commit))]))
                                 .collect(),
                         ),
                     ),
@@ -267,8 +270,9 @@ fn person_word(letter: char) -> &'static str {
 
 /// Who the plan waits for: `person` with a fixed word for why (`question`, `needs_person`, `answer`, `accept`, `look`)
 /// and, where one names it, the question or the answer; or the role that an answer waits for, with the word `answer` and
-/// its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason. Null where
-/// the plan is done or no role follows. No word of a session is here.
+/// its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
+/// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
+/// It agrees with `move`. No word of a session is here.
 fn waits_for(found: &Found) -> Value {
     let of = |role: &str, reason: Option<&str>, name: Option<&str>| {
         Value::object(vec![
@@ -292,6 +296,7 @@ fn waits_for(found: &Found) -> Value {
         Some(_) => of("person", Some("look"), None),
         None => match (&found.waits, found.next) {
             (Some((role, name)), _) => of(role, Some("answer"), Some(name)),
+            (None, Some(super::PERSON)) => of(super::PERSON, Some("rounds"), None),
             (None, Some(role)) => of(role, None, None),
             (None, None) => Value::Null,
         },
@@ -335,7 +340,14 @@ fn not_read_plan(failed: &NotRead, state_known: bool) -> Value {
         ("stage", Value::Null),
         ("move", text("person")),
         ("person_move", text("look")),
-        ("waits_for", Value::Null),
+        (
+            "waits_for",
+            Value::object(vec![
+                ("role", text(super::PERSON)),
+                ("reason", text("look")),
+                ("name", Value::Null),
+            ]),
+        ),
         ("changes", Value::Array(Vec::new())),
         ("questions", Value::Array(Vec::new())),
         ("needs_person", Value::Null),
@@ -372,7 +384,8 @@ fn job_line(job: &crate::job::Listed) -> Value {
     ])
 }
 
-/// A ref that is not a job that was read, with its name as the long form shows it and why it is not read.
+/// A ref that is not a job that was read, with its whole refname as git lists it, raw, and why it is not read. Where the
+/// refs of the jobs cannot be listed at all, the name is the prefix `refs/watchbill/jobs/`.
 fn ref_line(name: &str, why: &str) -> Value {
     Value::object(vec![
         ("format", Value::Number(FORMAT)),

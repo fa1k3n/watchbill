@@ -146,8 +146,8 @@ struct Found {
     /// The role and the round of the session whose needs_person `person` gives (#378): never its words. The round is
     /// none where no stamp of the role counts.
     asked_by: Option<(String, Option<u64>)>,
-    /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows: none
-    /// where no role does (the plan has no stage yet, or the last round of the review has been fixed).
+    /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
+    /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
     next: Option<&'static str>,
 }
 
@@ -162,10 +162,13 @@ fn review_rounds() -> i64 {
     })
 }
 
+/// The word for a person where a role is named (#378).
+const PERSON: &str = "person";
+
 /// The role whose step follows `step` (#378): the tester after the acceptance, the coder after the tests, the reviewer
 /// after the build, the fixer after a review, and the reviewer again after a fix while `reviews` is below the rounds of
-/// review that the rule table allows. After the last round the fix is checked by a person (`always_to_a_person`): no role.
-/// Whether a review left a `must` finding to fix is on the change, not on the plan's ref: the fixer's start says it.
+/// review that the rule table allows. After the last round the fix is checked by a person (`always_to_a_person`):
+/// `person`. Whether a review left a `must` finding to fix is on the change, not on the plan's ref.
 fn next_role(step: &str, reviews: i64, allowed: i64) -> Option<&'static str> {
     match step {
         "Accepted" => Some("tester"),
@@ -173,6 +176,8 @@ fn next_role(step: &str, reviews: i64, allowed: i64) -> Option<&'static str> {
         "Built" => Some("reviewer"),
         "Reviewed" => Some("fixer"),
         "Fixed" if reviews < allowed => Some("reviewer"),
+        // After the last round a person checks the fix (`always_to_a_person`): the most restrictive default.
+        "Fixed" => Some(PERSON),
         _ => None,
     }
 }
@@ -1303,16 +1308,20 @@ pub fn status(
     };
     // A ref of 0.12.0 is read by no command (#365): listed under Not read, with how to take its text in again.
     if only.is_none() {
-        added_failed.extend(crate::plan::old_refs(root));
+        added_failed.extend(
+            crate::plan::old_refs(root)
+                .into_iter()
+                .map(|(full, why)| (full.clone(), why, full)),
+        );
         // A ref under refs/watchbill/plans/ that is not as wb writes a plan's ref: a symbolic ref or a copy (#365).
         added_failed.extend(
             crate::plan::not_plans(root)
                 .into_iter()
-                .map(|(full, why, _)| (full, why)),
+                .map(|(full, why, _)| (full.clone(), why, full)),
         );
     }
     let added: Vec<crate::job::Listed> = if stage.is_none() { added } else { Vec::new() };
-    for (shown, why) in &added_failed {
+    for (shown, why, _) in &added_failed {
         let what = if shown.starts_with(crate::plan::OLD_PREFIX) {
             "the ref"
         } else {
@@ -1368,7 +1377,7 @@ pub fn status(
             });
         }
         if show_failed {
-            for (number, _) in failed.iter().chain(&added_failed) {
+            for number in failed.iter().map(|(number, _)| number).chain(added_failed.iter().map(|(shown, _, _)| shown)) {
                 text.push_str(&if color {
                     format!("\x1b[31m**\x1b[m {}\n", number)
                 } else {
@@ -1504,7 +1513,7 @@ pub fn status(
             .chain(
                 added_failed
                     .iter()
-                    .map(|(shown, why)| format!("  {}  {}\n", shown, issue::shown(why))),
+                    .map(|(shown, why, _)| format!("  {}  {}\n", shown, issue::shown(why))),
             )
             .collect();
         sections.push(format!("{}:\n{}", NOT_READ, lines));

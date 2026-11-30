@@ -1382,12 +1382,12 @@ pub fn rm(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
 }
 
 /// The jobs in no plan, in the order they were added, for `wb status`; and each ref under `PREFIX` that could not be
-/// read, as how it is shown and why. A job taken out is not listed, and neither is a job in a plan that is not removed
+/// read, as how it is shown, why, and its whole refname as git lists it (#378; the prefix where the refs cannot be listed). A job taken out is not listed, and neither is a job in a plan that is not removed
 /// (#365).
-pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
+pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String, String)>) {
     let all = match refs(root) {
         Ok(all) => all,
-        Err(why) => return (Vec::new(), vec![(PREFIX.to_string(), why)]),
+        Err(why) => return (Vec::new(), vec![(PREFIX.to_string(), why, PREFIX.to_string())]),
     };
     if all.is_empty() {
         return (Vec::new(), Vec::new());
@@ -1398,7 +1398,13 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
             let why = format!("no signature of a job can be checked: {}", why);
             let failed = all
                 .iter()
-                .map(|(_, full)| (full.strip_prefix(PREFIX).unwrap_or(full).to_string(), why.clone()))
+                .map(|(_, full)| {
+                    (
+                        full.strip_prefix(PREFIX).unwrap_or(full).to_string(),
+                        why.clone(),
+                        full.clone(),
+                    )
+                })
                 .collect();
             return (Vec::new(), failed);
         }
@@ -1412,7 +1418,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
         // A symbolic ref, or a job one names, is not as `wb` writes it.
         if object.starts_with(SYMBOLIC) {
             if let Some(why) = symbolic_fault(&all, full) {
-                failed.push((crate::issue::shown(name), why));
+                failed.push((crate::issue::shown(name), why, full.clone()));
             }
             continue;
         }
@@ -1427,7 +1433,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
                     hash: job.job.hash.clone(),
                 }),
                 Ok(_) => {}
-                Err(why) => failed.push((name.chars().take(SHOWN).collect(), why)),
+                Err(why) => failed.push((name.chars().take(SHOWN).collect(), why, full.clone())),
             }
             continue;
         }
@@ -1441,6 +1447,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
             failed.push((
                 crate::issue::shown(name),
                 format!("{} is not as wb writes it: it is not the name of a job", full),
+                full.clone(),
             ));
         }
     }

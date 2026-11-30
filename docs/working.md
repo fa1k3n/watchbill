@@ -14,7 +14,8 @@ This is the practice behind the rules of [CLAUDE.md](../CLAUDE.md). It holds for
 
 The owner may give one session the running of a milestone. That session:
 
-- briefs a builder for each piece, in a worktree of its own, as its working folder ([Work that can be followed](#work-that-can-be-followed));
+- briefs a builder for each piece, in a worktree of its own, as its working folder ([Work that can be followed](#work-that-can-be-followed)), and names in the brief the files and functions to start from ([What a session costs](#what-a-session-costs));
+- runs each piece as a session per phase: the tests, the code, the answer to the review, each a fresh session that starts from the issue, the last phase's note and the diff;
 - has each piece reviewed by a fresh session, then answered, then looked at a second time;
 - runs `packaging/rpm.sh` once at the head, posts `[ready]`, and merges with a squash.
 
@@ -33,6 +34,9 @@ It never merges a change to CLAUDE.md or to this file, never merges a piece the 
 Every builder is given this, with the issue's number, its branch from the current `origin/main`, and its row IDs.
 
 - Read CLAUDE.md and the whole issue with its comments (`gh issue view <n> --comments`). A later `[session]` comment overrides the body.
+- **Start from the pointers** of the brief: the files and functions it names. Read the part of a file you need, not the whole of a large one.
+- **One phase:** do the phase the brief gives (the tests, the code, or the answer to the review) and end. Before ending, write the note of the phase as one `[session]` comment on the issue (see [What a session costs](#what-a-session-costs)).
+- **Quiet output:** a test run, a build or a container writes to a file under `/var/tmp`, and only its summary and its failures come back (see [What a session costs](#what-a-session-costs)).
 - **Tests first:** one commit with the new tests, red, the failing names in its message. Then the code, until green. A test that cannot be red before its code says why in the commit message.
 - **Rows:** only the IDs given. Rows reserved as Draft for the issue are used as they stand. A changed row is named in the pull request.
 - **An existing test** is changed only where the issue allows it. Each is named in a `[session]` comment on the issue and in the pull request, with why. No test may come to check less than it did.
@@ -54,9 +58,22 @@ Every builder is given this, with the issue's number, its branch from the curren
   - an existing test changed without leave;
   - the rules of CLAUDE.md broken: exit statuses, a command that reads and writes, the network, crates, flags as git's, British spelling, plain sentences.
 - For a piece about trust, try to break it with probe tests in the worktree, never committed.
+- **Quiet output,** as the builder: what is run writes to a file, and only its summary and its failures come back.
 - Write one comment, its first line `[review]`, each finding numbered and marked **must** (blocks the merge) or **note**, with a suggested answer. Say what was run.
 - **The second look** reads the author's `[answer]` and the new commits only. It ends with "nothing blocks", or with the findings that still block.
 - A reviewer changes no code and pushes nothing.
+
+## What a session costs
+
+A session pays for its whole context again on each turn. Its cost is its turns times its context, far more than what it writes. Summed from the transcripts of this repository up to 2026-11-30: about 5 billion tokens read again, against 21 million written. The largest builders ran 300 to 440 turns, at 500k of context on average and up to 840k at the end (#454).
+
+- **A session per phase.** The tests, the code, the answer to a review and a fix are each a fresh session. A phase ends with its note: one `[session]` comment on the issue, its first line `[session] <phase> done`, that says what was done, the commits, the files and functions that matter, and what is left. The next phase starts from the issue, that note and the diff, never from the last one's history. A phase that grows past about 200k of context ends early with its note, and a fresh session goes on.
+- **Quiet output.** A test run, a build or a container writes to a file, and only its summary and its failures come back:
+  ```sh
+  cargo test -q … > /var/tmp/wb-<n>-test.txt 2>&1; grep -E 'FAILED|panicked|^test result' /var/tmp/wb-<n>-test.txt
+  ```
+  A whole log is read only where the summary does not say enough, and then the part that matters. The same for `podman run`, `rpm.sh` and the checks of a pull request (`gh run view --log-failed`, then the lines of the failure).
+- **Pointers in the brief.** The issue no longer carries a `Start:` line (#400), so the brief names the files and functions to start from. A builder that must search for where things are spends its turns on that.
 
 ## Releases
 

@@ -3304,7 +3304,7 @@ fn test_WB_STATUS_136_the_model_and_the_time_a_round_ran_and_the_session_that_ru
     .unwrap();
     // A session that runs: its process is one that is read as `wb`.
     let program = state.path.join("wb");
-    let mut running = stand_in("/usr/bin/sleep", &program, &["60"]);
+    let mut running = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);
     session(
         &state.path,
         "tester",

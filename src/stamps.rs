@@ -856,14 +856,16 @@ pub enum Next {
 }
 
 impl Ledger {
-    /// An end counts only where its stamp is the newest stamp that counts before it, and only the first end of that
-    /// stamp (#366): an end written later, as by a second start or by hand, would name another head for the session.
+    /// An end counts only where its stamp is the newest stamp that counts before it, with no checkout between them, and
+    /// only the first end of that stamp (#366): an end written later, as by a second start or by hand, would name another
+    /// head for the session, and the end of a session still running when a checkout was written would undo the checkout.
     fn ends_in_place(&mut self) {
         let mut newest: Option<String> = None;
         let mut ended: Vec<String> = Vec::new();
         for entry in self.entries.iter_mut().filter(|entry| entry.counts.is_ok()) {
             match entry.kind {
                 Kind::Stamp => newest = Some(entry.commit.clone()),
+                Kind::Checkout => newest = None,
                 Kind::End => {
                     let session = session_named(&entry.first, END).unwrap_or_default().to_string();
                     if newest.as_deref() != Some(session.as_str()) || ended.contains(&session) {

@@ -2249,7 +2249,7 @@ It replaced `wb revert` in revision 0.13.0, which is no longer known: `wb revert
   Until that branch is made, `wb status` reads no branch of the plan: the plan's file and its acceptance are those of the new line, which is not there yet, so it says no `accepted:` line and works the stage out from the plan's ref alone.
 - **A start on another branch:** after a checkout, `wb start` on a branch that is not the one the plan's ref says, as with `--branch`, is refused with 1: it would run on what the checkout took back.
 - **A kept view:** where the take-back keeps the view, the end of the session is not recorded, as what it did is not all on the branch, and `wb checkout` cannot go back to that session.
-- **An end counts** only right after its own stamp, and only the first end of it: an end written later names no head for the session.
+- **An end counts** only right after its own stamp, with no checkout between them, and only the first end of it: an end written later names no head for the session, and the end of a session still running when a checkout was written would undo the checkout.
 - **A new line:** the first `wb start` after a checkout to a session that is not the last of its branch makes a new branch at the head that session left: the pattern `branch` with `-<n>` added, `plan-fixes-2`, then `-3`, the lowest that no record on the ref names and that is no branch here or at `origin`.
   It says so first, makes it with `git branch`, and stops with 1, asking for it to be checked out: the view and the plan's file are read from the checkout's `HEAD`, so no session runs from another tree.
   A branch of that name the person made at that head is taken as it is.

@@ -1377,7 +1377,11 @@ pub fn status(
             });
         }
         if show_failed {
-            for number in failed.iter().map(|(number, _)| number).chain(added_failed.iter().map(|(shown, _, _)| shown)) {
+            for number in failed
+                .iter()
+                .map(|(number, _)| number)
+                .chain(added_failed.iter().map(|(shown, _, _)| shown))
+            {
                 text.push_str(&if color {
                     format!("\x1b[31m**\x1b[m {}\n", number)
                 } else {

@@ -3142,7 +3142,10 @@ fn json_reader_of_the_tests_takes_valid_json_and_refuses_the_rest() {
 /// The folder of a linked worktree of `folder`, made beside it.
 fn linked_worktree(folder: &Path) -> std::path::PathBuf {
     let linked = folder.with_file_name(format!("{}-linked", folder.file_name().unwrap().to_string_lossy()));
-    git(folder, &["worktree", "add", "-q", "-b", "linked-work", linked.to_str().unwrap()]);
+    git(
+        folder,
+        &["worktree", "add", "-q", "-b", "linked-work", linked.to_str().unwrap()],
+    );
     linked
 }
 
@@ -3171,7 +3174,12 @@ fn test_WB_STATUS_140_in_a_linked_worktree_watch_names_its_own_head_and_the_shar
     assert!(all.contains(&format!("{}/HEAD", own)), "{} not in {:?}", own, watch);
     assert!(!all.contains(&format!("{}/HEAD", shared)), "{} in {:?}", shared, watch);
     // The refs and the packed refs are shared.
-    for end in ["refs/watchbill/jobs", "refs/watchbill/plans", "refs/heads", "packed-refs"] {
+    for end in [
+        "refs/watchbill/jobs",
+        "refs/watchbill/plans",
+        "refs/heads",
+        "packed-refs",
+    ] {
         let path = format!("{}/{}", shared, end);
         assert!(all.contains(&path), "{} not in {:?}", path, watch);
     }
@@ -3309,7 +3317,12 @@ fn test_WB_STATUS_136_waits_for_follows_the_rounds_of_the_rule_table() {
     assert_eq!(waits(plan_line(&lines, "61")), (Some("reviewer"), None), "{}", out);
     assert_eq!(plan_line(&lines, "62").at("stage").as_str(), Some("fixed"), "{}", out);
     // After the fix of the last round a person looks: the most restrictive default, and `move` says so too.
-    assert_eq!(waits(plan_line(&lines, "62")), (Some("person"), Some("rounds")), "{}", out);
+    assert_eq!(
+        waits(plan_line(&lines, "62")),
+        (Some("person"), Some("rounds")),
+        "{}",
+        out
+    );
     assert_eq!(plan_line(&lines, "62").at("move").as_str(), Some("person"), "{}", out);
     assert_eq!(plan_line(&lines, "61").at("move").as_str(), Some("agent"), "{}", out);
 }

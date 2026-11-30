@@ -970,16 +970,19 @@ fn test_WB_REVERT_2_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_
 }
 
 #[test]
-fn test_WB_REVERT_2_wb_revert_writes_a_marker_that_takes_back_the_questions_of_the_stamp() {
+fn test_WB_REVERT_15_wb_checkout_writes_a_marker_that_takes_back_the_questions_after_the_session() {
     let folder = no_tracker();
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    let planner = session_on_ref(&folder.path, "54", "[stamp] planner round 1", "plan-54", &head);
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    assert!(out_of(&status(&folder.path, &["54"])).contains("questions open: "));
 
     // No `issue_comment` is set up, so no copy of the marker is posted: the marker on the ref alone decides.
-    let run = wb(&folder.path, &["revert", "54", "tester"], "");
+    let run = wb(&folder.path, &["checkout", "54", &planner], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(
-        err_of(&run).contains("no copy of the marker is posted"),
+        err_of(&run).contains("no copy of the checkout is posted"),
         "{}",
         err_of(&run)
     );

@@ -195,7 +195,7 @@ fn test_WB_PROMPT_84_the_readme_has_a_section_before_you_start_on_signing_that_n
     );
     assert!(section.contains(".watchbill/signers"), "the list is not named");
     assert!(
-        section.contains("no start, acceptance, answer, plan commit or revert of an issue"),
+        section.contains("no start, acceptance, answer, plan commit or checkout of a plan"),
         "the list of what needs signing is not said"
     );
     assert!(

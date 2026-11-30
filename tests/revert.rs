@@ -1,6 +1,7 @@
-//! `wb revert` (#142): taking an issue back to before a step by a marker, run as a person runs it, in a
-//! repository made for the test. The patterns of `watchbill.yml` are small commands that read and append
-//! files of a folder `.tracker/` that git does not see: stand-ins, never the network.
+//! Taking a plan back: `wb checkout` (#366), which moves a plan back to where a session left it, and the `[revert]`
+//! markers that `wb revert` wrote until 0.13.0 (#142), which a plan's ref still holds and `wb` still reads. Run as a
+//! person runs it, in a repository made for the test. The patterns of `watchbill.yml` are small commands that read and
+//! append files of a folder `.tracker/` that git does not see: stand-ins, never the network.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
@@ -109,73 +110,647 @@ fn round_of_review(folder: &Path) -> String {
         .to_string()
 }
 
-fn revert_review(folder: &Path) -> Output {
-    wb(folder, &["revert", "174", "reviewer"], "")
+/// The stamps of two planner rounds, with times long before the acceptance, as a planner's stamp holds one: a planner
+/// round after the acceptance voids it.
+const PLANNER_1: &str = "[stamp] planner round 1\ntime: 2020-01-01T00:00:00Z";
+const PLANNER_2: &str = "[stamp] planner round 2\ntime: 2020-01-02T00:00:00Z";
+
+/// A `[revert]` marker on the plan's ref of 174, as `wb revert` wrote it until 0.13.0: the record is still read.
+fn marker(folder: &Path, line: &str) {
+    stamps_on_ref(folder, "174", &[line]);
 }
 
-// ---- WB-REVERT-1: the marker is posted, after it is said ----
+/// The branch `plan-174`, made from `HEAD` where it is not there, and checked out.
+fn on_plan_branch(folder: &Path) {
+    let there = git_text(folder, &["branch", "--list", "plan-174"]);
+    if there.trim().is_empty() {
+        git(folder, &["checkout", "-q", "-b", "plan-174"]);
+    } else {
+        git(folder, &["checkout", "-q", "plan-174"]);
+    }
+}
+
+/// A session of plan 174 on the branch checked out: a commit of its own, then its stamp and its end on the ref, as
+/// `wb start` leaves them (#366). The stamp's hash, and the head it left.
+fn session(folder: &Path, stamp: &str) -> (String, String) {
+    let subject = format!("The work of {}", stamp);
+    git(folder, &["commit", "-q", "--allow-empty", "-m", &subject]);
+    let head = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
+    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_string();
+    (session_on_ref(folder, "174", stamp, &branch, &head), head)
+}
+
+/// The sessions of plan 174 on its branch `plan-174`, one for each stamp, in order: each stamp's hash and the head it left.
+fn sessions(folder: &Path, stamps: &[&str]) -> Vec<(String, String)> {
+    fs::create_dir_all(folder.join(".tracker")).unwrap();
+    on_plan_branch(folder);
+    stamps.iter().map(|stamp| session(folder, stamp)).collect()
+}
+
+fn checkout(folder: &Path, session: &str) -> Output {
+    wb(folder, &["checkout", "174", session], "")
+}
+
+/// The message of the newest commit on the plan's ref of 174.
+fn tip_message(folder: &Path) -> String {
+    git_text(folder, &["log", "-1", "--format=%B", "refs/watchbill/plans/174"])
+}
+
+/// The branches of the repository and where each is.
+fn branches(folder: &Path) -> String {
+    git_text(
+        folder,
+        &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"],
+    )
+}
+
+fn status_of(folder: &Path) -> String {
+    text(&wb(folder, &["status", "174"], "").stdout)
+}
+
+fn short(hash: &str) -> &str {
+    &hash[..12]
+}
+
+// ---- WB-REVERT-14: the checkout is a signed commit on the plan's ref, pushed, and moves no branch ----
 
 #[test]
-fn test_WB_REVERT_1_it_posts_the_marker_for_the_last_round() {
+fn test_WB_REVERT_14_checkout_writes_a_signed_checkout_commit_naming_the_session_and_pushes_it() {
     let folder = set_up();
-    comments(
+    let bare = push_beside(&folder.path);
+    let done = sessions(
         &folder.path,
-        "174",
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+        ],
+    );
+
+    let run = checkout(&folder.path, &done[0].0);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(
+        tip_message(&folder.path).starts_with(&format!("[checkout] {}\n", done[0].0)),
+        "{}",
+        tip_message(&folder.path)
+    );
+    let line = format!("[checkout] {}  (on refs/watchbill/plans/174, signed by", done[0].0);
+    assert!(status_of(&folder.path).contains(&line), "{}", status_of(&folder.path));
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
+    assert_eq!(git_text(&bare, &["rev-parse", "refs/watchbill/plans/174"]), tip);
+}
+
+#[test]
+fn test_WB_REVERT_14_an_earlier_session_is_named_by_its_hash() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
         &[
             "[stamp] reviewer round 1",
             "[stamp] fixer round 1",
             "[stamp] reviewer round 2",
         ],
     );
-    let run = revert_review(&folder.path);
+    let run = checkout(&folder.path, &done[1].0);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(tip_message(&folder.path).starts_with(&format!("[checkout] {}\n", done[1].0)));
     assert!(
-        tracker(&folder.path, "174.bodies").starts_with("[revert] reviewer round 2\n"),
+        tracker(&folder.path, "174.bodies").starts_with(&format!("[checkout] {}\n", done[1].0)),
         "{}",
         tracker(&folder.path, "174.bodies")
     );
 }
 
 #[test]
-fn test_WB_REVERT_1_round_names_an_earlier_round() {
+fn test_WB_REVERT_14_the_branches_the_files_and_the_commits_stay() {
     let folder = set_up();
-    comments(
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] reviewer round 1"]);
+    let before = (held(&folder.path), branches(&folder.path));
+    let run = checkout(&folder.path, &done[0].0);
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!((held(&folder.path), branches(&folder.path)), before);
+    assert!(text(&run.stderr).contains("moves no branch"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_REVERT_14_it_says_what_it_will_write_and_post_before_it_does() {
+    let folder = set_up_with("cat > /dev/null; exit 3");
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] reviewer round 1"]);
+    let run = checkout(&folder.path, &done[0].0);
+    let said = text(&run.stderr);
+    // The posting fails here, and what was to be written and posted was said all the same.
+    let marker = format!("[checkout] {}", done[0].0);
+    let written = said.find("will write").unwrap_or_else(|| panic!("{}", said));
+    assert!(said[written..].contains(&marker), "{}", said);
+    assert!(
+        said.contains("will post") && said.contains("`issue_comment`"),
+        "{}",
+        said
+    );
+}
+
+#[test]
+fn test_WB_REVERT_14_a_failing_issue_comment_ends_with_1_and_moves_no_branch() {
+    let folder = set_up_with("cat > /dev/null; exit 3");
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] reviewer round 1"]);
+    let before = (held(&folder.path), branches(&folder.path));
+    let before_comments = tracker(&folder.path, "174.comments");
+    let run = checkout(&folder.path, &done[0].0);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("issue_comment"), "{}", text(&run.stderr));
+    assert_eq!(tracker(&folder.path, "174.comments"), before_comments);
+    assert_eq!((held(&folder.path), branches(&folder.path)), before);
+}
+
+#[test]
+fn test_WB_REVERT_14_a_planner_session_is_checked_out_as_any_other() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &[PLANNER_1, PLANNER_2, "[stamp] tester round 1"]);
+    let run = checkout(&folder.path, &done[0].0);
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(tip_message(&folder.path).starts_with(&format!("[checkout] {}\n", done[0].0)));
+}
+
+// ---- WB-PUSH-13: the checkout's copy names its commit ----
+
+#[test]
+fn test_WB_PUSH_13_the_copy_of_a_checkout_ends_with_the_hash_of_its_commit() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] reviewer round 1"]);
+
+    let run = checkout(&folder.path, &done[0].0);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let posted = tracker(&folder.path, "174.bodies");
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
+    assert_eq!(
+        posted.lines().last(),
+        Some(format!("commit: {}", tip.trim()).as_str()),
+        "{}",
+        posted
+    );
+}
+
+// ---- WB-REVERT-15: after a checkout, what came after the session does not count ----
+
+#[test]
+fn test_WB_REVERT_15_the_review_is_round_1_again_and_a_fix_follows_no_review() {
+    let folder = set_up();
+    let done = sessions(
         &folder.path,
+        &[
+            "[stamp] tester round 1",
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+        ],
+    );
+    assert_eq!(round_of_review(&folder.path), "2");
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    assert_eq!(round_of_review(&folder.path), "1");
+    let place = folder_named("organisation");
+    let organisation = place.path.join("organisation.yml");
+    fs::write(&organisation, ORGANISATION).unwrap();
+    let args = [
+        "start",
+        "fixer",
         "174",
+        "--runner",
+        "claude-code",
+        "--change",
+        "9",
+        "--branch",
+        "plan-174",
+        "--issue_address",
+        "a",
+        "--change_address",
+        "b",
+    ];
+    let run = start_with(&folder.path, &organisation, false, &args);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("no reviewer stamp"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_REVERT_15_the_session_itself_still_counts() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
         &[
             "[stamp] reviewer round 1",
             "[stamp] fixer round 1",
             "[stamp] reviewer round 2",
         ],
     );
-    let run = wb(&folder.path, &["revert", "174", "reviewer", "--round", "1"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(tracker(&folder.path, "174.bodies").starts_with("[revert] reviewer round 1\n"));
+    assert_eq!(code(&checkout(&folder.path, &done[1].0)), Some(0));
+    assert_eq!(round_of_review(&folder.path), "2");
 }
 
 #[test]
-fn test_WB_REVERT_1_a_round_with_no_stamp_is_refused() {
+fn test_WB_REVERT_15_a_question_after_the_session_is_no_longer_open_in_status() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] reviewer round 1"]);
-    let run = wb(&folder.path, &["revert", "174", "reviewer", "--round", "3"], "");
+    let done = sessions(&folder.path, &["[stamp] tester round 1"]);
+    stamps_on_ref(&folder.path, "174", &["[stamp] reviewer round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "174",
+        &["[questions] 174.reviewer q1\n\nq1: Which one?\n"],
+    );
+    assert!(
+        status_of(&folder.path).contains("questions open: "),
+        "{}",
+        status_of(&folder.path)
+    );
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    assert!(
+        !status_of(&folder.path).contains("questions open"),
+        "{}",
+        status_of(&folder.path)
+    );
+}
+
+#[test]
+fn test_WB_REVERT_15_status_puts_the_plan_at_the_session_and_says_what_is_kept_after_it() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+        ],
+    );
+    let run = wb(&folder.path, &["status", "174", "--stage", "Reviewed"], "");
+    assert!(text(&run.stdout).contains("174"), "{}", text(&run.stdout));
+    assert_eq!(code(&checkout(&folder.path, &done[1].0)), Some(0));
+    let run = wb(&folder.path, &["status", "174", "--stage", "Built"], "");
+    assert!(text(&run.stdout).contains("174"), "{}", text(&run.stdout));
+    let out = status_of(&folder.path);
+    assert!(
+        out.contains(&format!(
+            "checked out: {} coder round 1, on plan-174 at {}\n",
+            short(&done[1].0),
+            short(&done[1].1)
+        )),
+        "{}",
+        out
+    );
+    assert!(
+        out.contains(&format!(
+            "after it, kept: {} reviewer round 1, on plan-174\n",
+            short(&done[2].0)
+        )),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_REVERT_15_a_later_planner_is_taken_back_too() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
+        &[
+            PLANNER_1,
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+            PLANNER_2,
+        ],
+    );
+    assert_eq!(code(&checkout(&folder.path, &done[3].0)), Some(0));
+    assert_eq!(round_of_review(&folder.path), "2");
+    let out = status_of(&folder.path);
+    assert!(
+        out.contains(&format!(
+            "after it, kept: {} planner round 2, on plan-174\n",
+            short(&done[4].0)
+        )),
+        "{}",
+        out
+    );
+}
+
+// ---- WB-REVERT-18: back to a kept line ----
+
+/// Plan 174 with two sessions on `plan-174`, a checkout to the first, and a session on the new line `plan-174-2`
+/// made from the head the first left. The hashes of the three sessions.
+fn two_lines(folder: &Path) -> Vec<String> {
+    let done = sessions(folder, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(folder, &done[0].0)), Some(0));
+    git(folder, &["checkout", "-q", "-b", "plan-174-2", &done[0].1]);
+    let (third, _) = session(folder, "[stamp] coder round 1");
+    vec![done[0].0.clone(), done[1].0.clone(), third]
+}
+
+#[test]
+fn test_WB_REVERT_18_checkout_of_a_session_on_the_old_line_makes_its_branch_current_again() {
+    let folder = set_up();
+    let done = two_lines(&folder.path);
+    assert!(
+        status_of(&folder.path).contains("next start: on plan-174-2\n"),
+        "{}",
+        status_of(&folder.path)
+    );
+
+    let run = checkout(&folder.path, &done[1]);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(
+        status_of(&folder.path).contains("next start: on plan-174\n"),
+        "{}",
+        status_of(&folder.path)
+    );
+    // Both branches are there, and the plan's ref says which is current.
+    git(&folder.path, &["checkout", "-q", "plan-174"]);
+    let run = wb(
+        &folder.path,
+        &[
+            "prompt",
+            "reviewer",
+            "174",
+            "--change",
+            "9",
+            "--issue_address",
+            "a",
+            "--change_address",
+            "b",
+        ],
+        "",
+    );
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(text(&run.stdout).contains("plan-174"), "{}", text(&run.stdout));
+    assert!(!text(&run.stdout).contains("plan-174-2"), "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_REVERT_18_a_second_checkout_brings_back_what_the_first_took_back() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
+        &[
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+        ],
+    );
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    assert_eq!(round_of_review(&folder.path), "2");
+    assert_eq!(code(&checkout(&folder.path, &done[2].0)), Some(0));
+    assert_eq!(round_of_review(&folder.path), "3");
+}
+
+#[test]
+fn test_WB_REVERT_18_after_a_checkout_to_a_session_that_is_not_the_last_the_next_start_makes_a_new_line() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    assert!(
+        status_of(&folder.path).contains(&format!("next start: makes plan-174-2 from {}\n", short(&done[0].1))),
+        "{}",
+        status_of(&folder.path)
+    );
+    // A checkout to the last session of the line goes on on it.
+    assert_eq!(code(&checkout(&folder.path, &done[1].0)), Some(0));
+    assert!(
+        status_of(&folder.path).contains("next start: on plan-174\n"),
+        "{}",
+        status_of(&folder.path)
+    );
+}
+
+// ---- WB-REVERT-19: a line made from before the acceptance is not accepted ----
+
+#[test]
+fn test_WB_REVERT_19_a_line_made_from_before_the_acceptance_is_not_accepted() {
+    let folder = set_up();
+    fs::create_dir_all(folder.path.join(".tracker")).unwrap();
+    git(&folder.path, &["checkout", "-q", "-b", "plan-177"]);
+    put(
+        &folder.path,
+        ".watchbill/plans/177.yml",
+        &BARE_ISSUE.replace("{issue}", "177"),
+    );
+    git(&folder.path, &["add", "--", ".watchbill/plans/177.yml"]);
+    git(&folder.path, &["commit", "-q", "-m", "The plan's file of 177"]);
+    let planned = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    let planner = session_on_ref(&folder.path, "177", "[stamp] planner round 1", "plan-177", &planned);
+    let run = wb(&folder.path, &["accept", "--no-commit", "177"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    git(&folder.path, &["add", "--", ".watchbill/plans/177.accepted"]);
+    git(&folder.path, &["commit", "-q", "-m", "The acceptance of 177"]);
+    let accepted = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    session_on_ref(&folder.path, "177", "[stamp] tester round 1", "plan-177", &accepted);
+    let holds = "refs/heads/plan-177: .watchbill/plans/177.yml and .watchbill/plans/177.accepted, which holds for it";
+    let out = text(&wb(&folder.path, &["status", "177"], "").stdout);
+    assert!(out.contains(holds), "{}", out);
+
+    let run = wb(&folder.path, &["checkout", "177", &planner], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // The new line, made by hand at the head the planner left, as the next start takes it.
+    git(&folder.path, &["checkout", "-q", "-b", "plan-177-2", &planned]);
+
+    let out = text(&wb(&folder.path, &["status", "177"], "").stdout);
+    assert!(!out.contains(holds), "{}", out);
+    assert!(
+        out.contains("refs/heads/plan-177-2: .watchbill/plans/177.yml, and .watchbill/plans/177.accepted is not there or does not hold for it"),
+        "{}",
+        out
+    );
+}
+
+// ---- WB-REVERT-20: a prefix of 7 hex digits ----
+
+#[test]
+fn test_WB_REVERT_20_a_prefix_of_7_hex_digits_names_the_session() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] reviewer round 1"]);
+    let run = checkout(&folder.path, &done[0].0[..7]);
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(tip_message(&folder.path).starts_with(&format!("[checkout] {}\n", done[0].0)));
+}
+
+// ---- WB-REVERT-21: a prefix two sessions share ----
+// Two signed stamps that share 7 hex digits cannot be made here: it takes some 2^14 signed commits, and a ref holds at
+// most 4096. So the matching that `wb checkout` runs is tested on hashes made for the test, and its refusal ends with 1
+// as every other refusal of a session does (WB-REVERT-23).
+
+#[test]
+fn test_WB_REVERT_21_a_prefix_two_sessions_share_is_refused_and_lists_them() {
+    let one = format!("abcdef01{}", "1".repeat(32));
+    let two = format!("abcdef02{}", "2".repeat(32));
+    let three = format!("12345678{}", "3".repeat(32));
+    let sessions = vec![one.clone(), two.clone(), three.clone()];
+    let why = watchbill::checkout::find(&sessions, "abcdef0").unwrap_err();
+    assert!(
+        why.contains(&one) && why.contains(&two) && !why.contains(&three),
+        "{}",
+        why
+    );
+    assert_eq!(watchbill::checkout::find(&sessions, "abcdef01"), Ok(one));
+    assert_eq!(watchbill::checkout::find(&sessions, &three), Ok(three));
+    assert!(watchbill::checkout::find(&sessions, "fedcba9").is_err());
+}
+
+// ---- WB-REVERT-22: a plan whose work is accepted ----
+// (tests/finished.rs: a done job, by its acceptance or by a merge.)
+
+// ---- WB-REVERT-23: a session not on the ref, or with no recorded end ----
+
+#[test]
+fn test_WB_REVERT_23_a_session_not_on_the_ref_is_refused_and_nothing_is_written() {
+    let folder = set_up();
+    sessions(&folder.path, &["[stamp] reviewer round 1"]);
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
+    // A commit of the repository, which is no session.
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    let run = checkout(&folder.path, &head);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("no session"), "{}", text(&run.stderr));
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]), tip);
     assert_eq!(tracker(&folder.path, "174.bodies"), "");
 }
 
 #[test]
-fn test_WB_REVERT_1_a_failing_issue_comment_ends_with_1_and_nothing_changes() {
-    let folder = set_up_with("cat > /dev/null; exit 3");
-    comments(&folder.path, "174", &["[stamp] reviewer round 1"]);
-    let before = held(&folder.path);
-    let before_comments = tracker(&folder.path, "174.comments");
-    let run = revert_review(&folder.path);
+fn test_WB_REVERT_23_the_end_record_itself_is_not_a_session() {
+    let folder = set_up();
+    sessions(&folder.path, &["[stamp] reviewer round 1"]);
+    let end = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"])
+        .trim()
+        .to_string();
+    let run = checkout(&folder.path, &end);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("issue_comment"), "{}", text(&run.stderr));
-    assert_eq!(tracker(&folder.path, "174.comments"), before_comments);
-    assert_eq!(held(&folder.path), before);
 }
 
-// ---- WB-REVERT-2: what the marker takes back ----
+#[test]
+fn test_WB_REVERT_23_a_session_with_no_recorded_end_is_refused_and_says_so() {
+    let folder = set_up();
+    on_plan_branch(&folder.path);
+    let old = stamp_with_no_end(&folder.path, "174", "[stamp] reviewer round 1");
+    sessions(&folder.path, &["[stamp] fixer round 1"]);
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
+    let run = checkout(&folder.path, &old);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("end is not recorded"),
+        "{}",
+        text(&run.stderr)
+    );
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]), tip);
+}
+
+// ---- WB-REVERT-24: a change with no plan ----
+
+#[test]
+fn test_WB_REVERT_24_change_posts_the_marker_on_the_change_and_makes_no_branch() {
+    let folder = set_up();
+    put(
+        &folder.path,
+        ".tracker/change-9.comments",
+        "[stamp] reviewer round 1\n[stamp] fixer round 1\n",
+    );
+    let before = branches(&folder.path);
+    let run = wb(&folder.path, &["checkout", "--change", "9", "reviewer.1"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("change_comment"), "{}", text(&run.stderr));
+    assert!(tracker(&folder.path, "change-9.bodies").starts_with("[checkout] reviewer round 1\n"));
+    assert_eq!(tracker(&folder.path, "174.bodies"), "");
+    assert_eq!(branches(&folder.path), before);
+}
+
+#[test]
+fn test_WB_REVERT_24_after_the_marker_the_fix_after_the_review_does_not_count() {
+    let folder = set_up();
+    put(
+        &folder.path,
+        ".tracker/change-9.comments",
+        "[stamp] reviewer round 1\n[stamp] fixer round 1\n[stamp] reviewer round 2\n[checkout] reviewer round 1\n",
+    );
+    let place = folder_named("organisation");
+    let organisation = place.path.join("organisation.yml");
+    fs::write(&organisation, ORGANISATION).unwrap();
+    let run = prompt_with(
+        &folder.path,
+        &organisation,
+        &["reviewer", "--change", "9", "--change_address", "b", "--branch", "x"],
+    );
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("round 2"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_REVERT_24_a_session_of_a_change_with_no_stamp_is_refused() {
+    let folder = set_up();
+    put(&folder.path, ".tracker/change-9.comments", "[stamp] reviewer round 1\n");
+    let run = wb(&folder.path, &["checkout", "--change", "9", "fixer.1"], "");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert_eq!(tracker(&folder.path, "change-9.bodies"), "");
+}
+
+// ---- WB-REVERT-25: wb revert is no longer known ----
+
+#[test]
+fn test_WB_REVERT_25_wb_revert_ends_with_2_and_names_wb_checkout() {
+    let folder = set_up();
+    sessions(&folder.path, &["[stamp] reviewer round 1"]);
+    for args in [
+        &["revert", "174", "reviewer"][..],
+        &["revert"],
+        &["revert", "--change", "9", "reviewer"],
+    ] {
+        let run = wb(&folder.path, args, "");
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("wb checkout"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
+    }
+    assert_eq!(tracker(&folder.path, "174.bodies"), "");
+}
+
+// ---- WB-CMD-100: wb checkout used wrongly ----
+
+#[test]
+fn test_WB_CMD_100_checkout_is_used_wrongly_with_no_session_a_session_that_is_not_hex_or_an_unknown_option() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] reviewer round 1"]);
+    for args in [
+        &["checkout"][..],
+        &["checkout", "174"],
+        &["checkout", "174", "reviewer"],
+        &["checkout", "174", "abc123"],
+        &["checkout", "174", "ABCDEF0"],
+        &["checkout", "174", &done[0].0, "--nope"],
+        &["checkout", "174", &done[0].0, "--round", "1"],
+        &["checkout", "174", &done[0].0, "--change", "9"],
+        &["checkout", "--change", "9", "reviewer"],
+        &["checkout", "--change", "9", "reviewer.0"],
+    ] {
+        let run = wb(&folder.path, args, "");
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            !text(&run.stderr).contains("no command"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
+    }
+    assert_eq!(tracker(&folder.path, "174.bodies"), "");
+}
+
+#[test]
+fn test_WB_CMD_100_a_change_that_is_not_a_plain_name_ends_with_2() {
+    let folder = set_up();
+    let run = wb(&folder.path, &["checkout", "--change", "a;b", "reviewer.1"], "");
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("not a change"), "{}", text(&run.stderr));
+}
+
+// ---- WB-REVERT-2: a [revert] marker of 0.12.0 still takes back what it took back ----
 
 #[test]
 fn test_WB_REVERT_2_the_review_is_round_1_again_and_a_fix_follows_no_review() {
@@ -186,7 +761,7 @@ fn test_WB_REVERT_2_the_review_is_round_1_again_and_a_fix_follows_no_review() {
         &["[stamp] reviewer round 1", "[stamp] fixer round 1"],
     );
     assert_eq!(round_of_review(&folder.path), "2");
-    assert_eq!(code(&revert_review(&folder.path)), Some(0));
+    marker(&folder.path, "[revert] reviewer round 1");
     assert_eq!(round_of_review(&folder.path), "1");
     let branch = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"]);
     // The organisation's file is the test's own, so that no file of this machine is read.
@@ -225,8 +800,7 @@ fn test_WB_REVERT_2_an_earlier_round_takes_the_later_rounds_and_the_fix_with_it(
             "[stamp] reviewer round 2",
         ],
     );
-    let run = wb(&folder.path, &["revert", "174", "reviewer", "--round", "1"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    marker(&folder.path, "[revert] reviewer round 1");
     assert_eq!(round_of_review(&folder.path), "1");
 }
 
@@ -258,7 +832,7 @@ fn test_WB_REVERT_2_a_question_after_the_reverted_stamp_is_no_longer_open_in_sta
     );
     let before = text(&wb(&folder.path, &["status", "174"], "").stdout);
     assert!(before.contains("questions open: "), "{}", before);
-    assert_eq!(code(&revert_review(&folder.path)), Some(0));
+    marker(&folder.path, "[revert] reviewer round 1");
     let after = text(&wb(&folder.path, &["status", "174"], "").stdout);
     assert!(!after.contains("questions open"), "{}", after);
 }
@@ -277,83 +851,9 @@ fn test_WB_REVERT_2_status_puts_the_issue_at_the_step_before() {
     );
     let run = wb(&folder.path, &["status", "174", "--stage", "Reviewed"], "");
     assert!(text(&run.stdout).contains("174"), "{}", text(&run.stdout));
-    assert_eq!(code(&revert_review(&folder.path)), Some(0));
+    marker(&folder.path, "[revert] reviewer round 1");
     let run = wb(&folder.path, &["status", "174", "--stage", "Built"], "");
     assert!(text(&run.stdout).contains("174"), "{}", text(&run.stdout));
-}
-
-// ---- WB-REVERT-3: nothing else is touched ----
-
-#[test]
-fn test_WB_REVERT_3_the_branch_the_files_and_the_commits_stay_and_git_is_named() {
-    let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] reviewer round 1"]);
-    let before = held(&folder.path);
-    let run = revert_review(&folder.path);
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(held(&folder.path), before);
-    assert!(text(&run.stderr).contains("git"), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("commits"), "{}", text(&run.stderr));
-}
-
-// ---- WB-REVERT-4: the planner is git's ----
-
-#[test]
-fn test_WB_REVERT_4_the_planner_is_refused_with_the_words_about_git() {
-    let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] planner round 1"]);
-    let run = wb(&folder.path, &["revert", "174", "planner"], "");
-    assert_eq!(code(&run), Some(1));
-    let said = text(&run.stderr);
-    assert!(said.contains("git") && said.contains("acceptance"), "{}", said);
-    assert_eq!(tracker(&folder.path, "174.bodies"), "");
-}
-
-// ---- WB-REVERT-5: no stamp, no role ----
-
-#[test]
-fn test_WB_REVERT_5_a_role_with_no_stamp_is_refused_by_name() {
-    let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] coder round 1"]);
-    let run = wb(&folder.path, &["revert", "174", "reviewer"], "");
-    assert_eq!(code(&run), Some(1));
-    assert!(text(&run.stderr).contains("reviewer"), "{}", text(&run.stderr));
-    assert_eq!(tracker(&folder.path, "174.bodies"), "");
-}
-
-#[test]
-fn test_WB_REVERT_9_a_role_the_revision_does_not_have_ends_with_2() {
-    let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] reviewer round 1"]);
-    let run = wb(&folder.path, &["revert", "174", "captain"], "");
-    assert_eq!(code(&run), Some(2));
-    assert!(
-        text(&run.stderr).contains("captain") && !text(&run.stderr).contains("no command"),
-        "{}",
-        text(&run.stderr)
-    );
-    assert_eq!(tracker(&folder.path, "174.bodies"), "");
-}
-
-#[test]
-fn test_WB_REVERT_5_it_is_used_wrongly_with_no_role_or_an_unknown_option() {
-    let folder = set_up();
-    let none = wb(&folder.path, &["revert"], "");
-    assert_eq!(code(&none), Some(2));
-    assert!(!text(&none.stderr).contains("no command"), "{}", text(&none.stderr));
-    assert_eq!(code(&wb(&folder.path, &["revert", "174"], "")), Some(2));
-    assert_eq!(
-        code(&wb(&folder.path, &["revert", "174", "reviewer", "--nope"], "")),
-        Some(2)
-    );
-    assert_eq!(
-        code(&wb(&folder.path, &["revert", "174", "reviewer", "--round", "0"], "")),
-        Some(2)
-    );
-    assert_eq!(
-        code(&wb(&folder.path, &["revert", "174", "reviewer", "--change", "9"], "")),
-        Some(2)
-    );
 }
 
 // ---- WB-REVERT-6: only the first line counts ----
@@ -373,8 +873,8 @@ fn test_WB_REVERT_6_a_marker_quoted_in_the_text_of_a_comment_counts_for_nothing(
         ],
     );
     assert_eq!(round_of_review(&folder.path), "2");
-    // The stamp is still there to take back, and the marker posted is the first and only one that counts.
-    assert_eq!(code(&revert_review(&folder.path)), Some(0));
+    // The stamp is still there to take back, and a marker whose first line it is counts.
+    marker(&folder.path, "[revert] reviewer round 1");
     assert_eq!(round_of_review(&folder.path), "1");
 }
 
@@ -387,98 +887,6 @@ fn test_WB_REVERT_6_a_comment_whose_first_line_is_a_marker_counts() {
         &["[stamp] reviewer round 1", "[revert] reviewer round 1"],
     );
     assert_eq!(round_of_review(&folder.path), "1");
-}
-
-// ---- WB-REVERT-7: a change with no plan ----
-
-#[test]
-fn test_WB_REVERT_7_change_posts_the_marker_on_the_change_by_change_comment() {
-    let folder = set_up();
-    put(&folder.path, ".tracker/change-9.comments", "[stamp] reviewer round 1\n");
-    let run = wb(&folder.path, &["revert", "--change", "9", "reviewer"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("change_comment"), "{}", text(&run.stderr));
-    assert!(tracker(&folder.path, "change-9.bodies").starts_with("[revert] reviewer round 1\n"));
-    assert_eq!(tracker(&folder.path, "174.bodies"), "");
-}
-
-// ---- WB-REVERT-8: it says what it will post, before it posts ----
-
-#[test]
-fn test_WB_REVERT_8_it_says_what_it_will_post_and_by_which_pattern_before_posting() {
-    let folder = set_up_with("cat > /dev/null; exit 3");
-    comments(
-        &folder.path,
-        "174",
-        &[
-            "[stamp] reviewer round 1",
-            "[stamp] fixer round 1",
-            "[stamp] reviewer round 2",
-        ],
-    );
-    let run = revert_review(&folder.path);
-    let said = text(&run.stderr);
-    // The posting fails here, and what was to be posted was said all the same.
-    assert!(
-        said.contains("will post") && said.contains("[revert] reviewer round 2") && said.contains("`issue_comment`"),
-        "{}",
-        said
-    );
-}
-
-// ---- WB-REVERT-10: a later planner took the plan back ----
-
-#[test]
-fn test_WB_REVERT_10_a_stamp_before_a_later_planner_is_refused_and_nothing_is_posted() {
-    let folder = set_up();
-    comments(
-        &folder.path,
-        "174",
-        &[
-            "[stamp] planner round 1",
-            "[stamp] tester round 1",
-            "[stamp] coder round 1",
-            "[stamp] reviewer round 1",
-            "[stamp] planner round 2",
-        ],
-    );
-    let run = revert_review(&folder.path);
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    let said = text(&run.stderr);
-    assert!(
-        said.contains("later planner") && said.contains("took the plan back"),
-        "{}",
-        said
-    );
-    assert_eq!(tracker(&folder.path, "174.bodies"), "");
-}
-
-#[test]
-fn test_WB_REVERT_10_a_stamp_after_the_last_planner_is_taken_back() {
-    let folder = set_up();
-    comments(
-        &folder.path,
-        "174",
-        &[
-            "[stamp] planner round 1",
-            "[stamp] reviewer round 1",
-            "[stamp] planner round 2",
-            "[stamp] tester round 1",
-            "[stamp] reviewer round 2",
-        ],
-    );
-    let run = wb(&folder.path, &["revert", "174", "reviewer", "--round", "2"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-}
-
-// ---- WB-REVERT-11: a change that is not a plain name is used wrongly ----
-
-#[test]
-fn test_WB_REVERT_11_a_change_that_is_not_a_plain_name_ends_with_2() {
-    let folder = set_up();
-    let run = wb(&folder.path, &["revert", "--change", "a;b", "reviewer"], "");
-    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("not a change"), "{}", text(&run.stderr));
 }
 
 // ---- WB-REVERT-12: a marker of the planner counts for nothing ----
@@ -524,33 +932,149 @@ fn test_WB_REVERT_13_status_of_one_issue_marks_the_lines_that_were_taken_back() 
     assert!(!line("[revert] reviewer round 1").contains("taken back"), "{}", out);
 }
 
-// ---- WB-REVERT-5: the second revert of one round ----
+// ---- The review of #366 ----
 
 #[test]
-fn test_WB_REVERT_5_a_second_revert_of_the_same_round_finds_no_stamp_that_counts() {
+fn test_WB_REVERT_17_after_a_checkout_a_start_on_another_branch_is_refused_and_writes_nothing() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] reviewer round 1"]);
-    assert_eq!(code(&revert_review(&folder.path)), Some(0));
-    let run = revert_review(&folder.path);
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
+    let place = folder_named("organisation");
+    let organisation = place.path.join("organisation.yml");
+    fs::write(&organisation, ORGANISATION).unwrap();
+    let args = [
+        "start",
+        "coder",
+        "174",
+        "--runner",
+        "claude-code",
+        "--branch",
+        "plan-174",
+        "--issue_address",
+        "a",
+        "--change_address",
+        "b",
+    ];
+    let run = start_with(&folder.path, &organisation, true, &args);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("after a checkout, the next start of plan 174 goes on plan-174-2"),
+        "{}",
+        text(&run.stderr)
+    );
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]), tip);
 }
 
-// ---- WB-PUSH-13: the marker's copy names the commit ----
+#[test]
+fn test_WB_REVERT_15_the_json_form_and_the_sessions_leave_out_what_a_checkout_took_back() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+        ],
+    );
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    let json = text(&wb(&folder.path, &["status", "174", "--format", "json"], "").stdout);
+    let rounds = json
+        .split("\"rounds\":")
+        .nth(1)
+        .and_then(|rest| rest.split("\"running\"").next())
+        .unwrap_or_else(|| panic!("{}", json));
+    assert!(rounds.contains("\"tester\""), "{}", rounds);
+    assert!(
+        !rounds.contains("\"coder\"") && !rounds.contains("\"reviewer\""),
+        "{}",
+        rounds
+    );
+    let out = status_of(&folder.path);
+    let line = |role: &str| {
+        out.lines()
+            .find(|line| line.starts_with(&format!("  {} round 1, ", role)))
+            .unwrap_or_else(|| panic!("{}", out))
+            .to_string()
+    };
+    assert!(!line("tester").contains("kept"), "{}", out);
+    for role in ["coder", "reviewer"] {
+        assert!(
+            line(role).ends_with(&format!(", after the checkout to {}: kept", short(&done[0].0))),
+            "{}",
+            out
+        );
+    }
+}
 
 #[test]
-fn test_WB_PUSH_13_the_copy_of_a_marker_ends_with_the_hash_of_its_commit() {
+fn test_WB_REVERT_23_an_end_written_after_a_later_stamp_does_not_count() {
     let folder = set_up();
-    comments(&folder.path, "174", &["[stamp] reviewer round 1"]);
-
-    let run = revert_review(&folder.path);
-
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let posted = tracker(&folder.path, "174.bodies");
-    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
-    assert_eq!(
-        posted.lines().last(),
-        Some(format!("commit: {}", tip.trim()).as_str()),
+    let done = sessions(
+        &folder.path,
+        &[
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+        ],
+    );
+    // A second end of the first session, signed, written after the later ones.
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    stamps_on_ref(
+        &folder.path,
+        "174",
+        &[&format!("[end] {}\nbranch: plan-174\nhead: {}\n", done[0].0, head)],
+    );
+    assert!(
+        status_of(&folder.path).contains("not counted: an end of a session that does not follow its own stamp"),
         "{}",
-        posted
+        status_of(&folder.path)
+    );
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    assert_eq!(round_of_review(&folder.path), "2");
+}
+
+#[test]
+fn test_WB_REVERT_19_after_a_checkout_the_plan_s_file_is_accepted_only_on_the_current_branch() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    git(&folder.path, &["checkout", "-q", "-b", "plan-174-2", &done[0].1]);
+    git(&folder.path, &["checkout", "-q", "plan-174"]);
+    put(
+        &folder.path,
+        ".watchbill/plans/174.yml",
+        &format!("{}# again\n", BARE_ISSUE.replace("{issue}", "174")),
+    );
+    git(&folder.path, &["rm", "-q", "--", ".watchbill/plans/174.accepted"]);
+    git(&folder.path, &["commit", "-q", "-a", "-m", "The plan's file again"]);
+    let run = wb(&folder.path, &["accept", "174"], "");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("after a checkout"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_REVERT_23_the_end_of_a_session_that_ends_after_a_checkout_does_not_count() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    // A reviewer's session, stamped and still running when the checkout is written.
+    let reviewer = stamp_with_no_end(&folder.path, "174", "[stamp] reviewer round 1");
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    stamps_on_ref(
+        &folder.path,
+        "174",
+        &[&format!("[end] {}\nbranch: plan-174\nhead: {}\n", reviewer, head)],
+    );
+    let out = status_of(&folder.path);
+    assert!(
+        out.contains(&format!("next start: makes plan-174-2 from {}\n", short(&done[0].1))),
+        "{}",
+        out
+    );
+    assert!(
+        out.contains("not counted: an end of a session that does not follow its own stamp"),
+        "{}",
+        out
     );
 }

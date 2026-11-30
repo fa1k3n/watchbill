@@ -85,9 +85,9 @@ pub const COMMANDS: [Command; 19] = [
         summary: "answer the open questions of a plan",
     },
     Command {
-        name: "revert",
+        name: "checkout",
         group: "take back",
-        summary: "take a plan back to before a step",
+        summary: "move a plan back to where a session left it",
     },
     Command {
         name: "clean",

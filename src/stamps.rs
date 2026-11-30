@@ -73,6 +73,10 @@ pub enum Kind {
     /// The answers of a fixer's round that its check let through (#406, the review of #438): its reasons and the files of
     /// a fixup beyond its finding, `[fixer] <plan> round <n>`.
     Fixer,
+    /// The end of a session (#366): `[end] <the stamp's hash>`, with the branch and the head the take-back left.
+    End,
+    /// A checkout of `wb checkout` (#366): `[checkout] <the stamp's hash>`.
+    Checkout,
     /// A commit over the cap, which is not read.
     Unread,
 }
@@ -91,9 +95,27 @@ fn kind_of(first: &str) -> Option<Kind> {
         Some(Kind::NeedsPerson)
     } else if first.starts_with("[fixer] ") {
         Some(Kind::Fixer)
+    } else if session_named(first, END).is_some() {
+        Some(Kind::End)
+    } else if session_named(first, CHECKOUT).is_some() {
+        Some(Kind::Checkout)
     } else {
         None
     }
+}
+
+/// The start of the first line of the end of a session (#366).
+pub const END: &str = "[end] ";
+
+/// The start of the first line of a checkout (#366).
+pub const CHECKOUT: &str = "[checkout] ";
+
+/// The session that a first line `<start><hash>` names: its whole hash, 40 or 64 lower-case hex digits.
+pub fn session_named<'a>(first: &'a str, start: &str) -> Option<&'a str> {
+    first
+        .trim_end_matches('\r')
+        .strip_prefix(start)
+        .filter(|hash| crate::finished::is_object(hash))
 }
 
 /// The most a message of a questions commit or an answers commit may be: a commit over `CAP` is not read, and breaks
@@ -163,6 +185,9 @@ pub struct Entry {
     /// Whether it does not count while the plan is there, but would where the plan is removed: it is signed, of this
     /// issue and repository, with a good `base:`, and holds `job: none`, wherever it is on the ref (#329).
     pub again: bool,
+    /// Where it counts and a checkout took it back (#366): the session the plan was taken back to. It is kept, and
+    /// counts again where a later checkout comes back to a session after it.
+    pub gone: Option<String>,
 }
 
 /// Why a stamp or a marker does not count where the list is missing: the reason is said once, as `Ledger::missing`.
@@ -187,13 +212,17 @@ pub struct Ledger {
 }
 
 impl Ledger {
-    /// The first lines of the commits that count, one to a line, in the order they were written.
-    pub fn lines(&self) -> String {
+    /// The commits that count and that no checkout took back (#366), in the order they were written.
+    pub fn live(&self) -> impl Iterator<Item = &Entry> {
         self.entries
             .iter()
-            .filter(|entry| entry.counts.is_ok())
-            .map(|entry| format!("{}\n", entry.first))
-            .collect()
+            .filter(|entry| entry.counts.is_ok() && entry.gone.is_none())
+    }
+
+    /// The first lines of the commits that count, one to a line, in the order they were written; what a checkout took
+    /// back left out (#366).
+    pub fn lines(&self) -> String {
+        self.live().map(|entry| format!("{}\n", entry.first)).collect()
     }
 
     /// The role and the round of each stamp that counts, with what a marker took back left out (`starter::counted`).
@@ -224,9 +253,8 @@ impl Ledger {
 
     /// The whole messages of the stamps and markers that count, in order: what the times of the planner's stamps are read from.
     pub fn bodies(&self) -> Vec<String> {
-        self.entries
-            .iter()
-            .filter(|entry| entry.counts.is_ok() && matches!(entry.kind, Kind::Stamp | Kind::Marker))
+        self.live()
+            .filter(|entry| matches!(entry.kind, Kind::Stamp | Kind::Marker))
             .map(|entry| entry.message.clone())
             .collect()
     }
@@ -246,9 +274,8 @@ impl Ledger {
     /// in order, a commit of questions or answers in the form of its copy and the others as they are, so that a marker
     /// takes back what follows the stamp it names (`answer::open_questions`).
     pub fn comments(&self) -> Vec<String> {
-        self.entries
-            .iter()
-            .filter(|entry| entry.counts.is_ok() && entry.kind != Kind::NeedsPerson)
+        self.live()
+            .filter(|entry| !matches!(entry.kind, Kind::NeedsPerson | Kind::End | Kind::Checkout))
             .map(|entry| {
                 if matches!(entry.kind, Kind::Questions | Kind::Answers | Kind::Fixer) {
                     copy_of(&entry.message)
@@ -262,7 +289,7 @@ impl Ledger {
     /// The commits of questions and answers that count and that no marker took back, in order, each in the form of its
     /// copy: what a session is brought of its own questions and answers.
     pub fn thread(&self) -> Vec<String> {
-        let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
+        let counting: Vec<&Entry> = self.live().collect();
         let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
         let gone = crate::starter::taken_back(&firsts);
         counting
@@ -304,7 +331,7 @@ impl Ledger {
 
     /// The newest of the stamps and the needs_person commits that count and that no marker took back.
     fn newest_person_entry(&self) -> Option<&Entry> {
-        let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
+        let counting: Vec<&Entry> = self.live().collect();
         let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
         let gone = crate::starter::taken_back(&firsts);
         counting
@@ -318,7 +345,7 @@ impl Ledger {
     /// The jobs the last planner round read (#365): the `job:` lines of the newest `[stamp] planner` that counts and that
     /// no marker took back, `job: none` as none. `None` where no planner's stamp counts.
     pub fn planner_jobs(&self) -> Option<Vec<String>> {
-        let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
+        let counting: Vec<&Entry> = self.live().collect();
         let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
         let gone = crate::starter::taken_back(&firsts);
         let newest = counting
@@ -356,17 +383,23 @@ impl Ledger {
         let mut lines = Vec::new();
         for entry in &self.entries {
             let shown = crate::issue::shown(&crate::starter::said_now(&entry.first));
-            let line = match &entry.counts {
-                Err(why) => format!(
+            let line = match (&entry.counts, &entry.gone) {
+                (Err(why), _) => format!(
                     "{}  (on {}, not counted: {})",
                     shown,
                     self.full,
                     crate::issue::shown(why)
                 ),
-                Ok(_) if counting.next().unwrap_or(false) => {
+                (Ok(_), Some(to)) => format!(
+                    "{}  (on {}, after the checkout to {}: kept, and not counted)",
+                    shown,
+                    self.full,
+                    short_hash(to)
+                ),
+                (Ok(_), None) if counting.next().unwrap_or(false) => {
                     format!("{}  (on {}, taken back by a [revert] marker)", shown, self.full)
                 }
-                Ok(by) => format!("{}  (on {}, signed by {})", shown, self.full, crate::issue::shown(by)),
+                (Ok(by), None) => format!("{}  (on {}, signed by {})", shown, self.full, crate::issue::shown(by)),
             };
             // What ran (#336), for a stamp that counts and has the line; a stamp made before has none.
             let ran = entry
@@ -618,6 +651,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
                     message: String::new(),
                     counts,
                     again: false,
+                    gone: None,
                 });
                 continue;
             }
@@ -641,10 +675,12 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             Some(Kind::Questions) => ("a questions commit", Some("start")),
             Some(Kind::NeedsPerson) => ("a needs_person commit", Some("start")),
             Some(Kind::Fixer) => ("a fixer's answers commit", Some("start")),
+            Some(Kind::End) => ("the end of a session", Some("start")),
+            Some(Kind::Checkout) => ("a checkout", Some("start")),
             Some(Kind::Answers) => ("an answer commit", Some("answer")),
             _ if is_plan_commit(&first) => ("a commit of wb plan", Some("accept")),
             _ => (
-                "neither a stamp, a marker of wb revert, a commit of wb plan, a questions commit nor an answer commit",
+                "neither a stamp, a marker, a commit of wb plan, a questions commit, an answer commit, the end of a session nor a checkout",
                 None,
             ),
         };
@@ -745,6 +781,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             message,
             counts,
             again,
+            gone: None,
         });
     }
     // The first commit that is not as `wb` writes it, on the line of first parents from the oldest (the review of #328):
@@ -783,7 +820,217 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         }
         ledger.broken = Some(said(format!("its commit {} {}", commit, crate::issue::shown(&why))));
     }
+    ledger.ends_in_place();
+    ledger.take_back_checkouts();
     Ok(ledger)
+}
+
+/// The first 12 hex digits of a hash, as `wb status` shows a session.
+pub fn short_hash(hash: &str) -> &str {
+    hash.get(..12).unwrap_or(hash)
+}
+
+/// The value of the line `<key>: <value>` of a message, the first of them.
+fn value_in<'a>(message: &'a str, key: &str) -> Option<&'a str> {
+    message
+        .lines()
+        .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
+}
+
+/// Where a session ended (#366): the branch and the head that its end records.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ended {
+    /// The stamp's hash, which names the session.
+    pub session: String,
+    pub branch: String,
+    pub head: String,
+}
+
+/// Where the next start of the plan goes, as the records on its ref say it (#366).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// On this branch, as the newest stamp, end or checkout names it.
+    On(String),
+    /// On a new line, made from the head the session `from` left on the branch `old`, which goes on after it.
+    New(Ended),
+}
+
+impl Ledger {
+    /// An end counts only where its stamp is the newest stamp that counts before it, with no checkout between them, and
+    /// only the first end of that stamp (#366): an end written later, as by a second start or by hand, would name another
+    /// head for the session, and the end of a session still running when a checkout was written would undo the checkout.
+    fn ends_in_place(&mut self) {
+        let mut newest: Option<String> = None;
+        let mut ended: Vec<String> = Vec::new();
+        for entry in self.entries.iter_mut().filter(|entry| entry.counts.is_ok()) {
+            match entry.kind {
+                Kind::Stamp => newest = Some(entry.commit.clone()),
+                Kind::Checkout => newest = None,
+                Kind::End => {
+                    let session = session_named(&entry.first, END).unwrap_or_default().to_string();
+                    if newest.as_deref() != Some(session.as_str()) || ended.contains(&session) {
+                        entry.counts = Err(
+                            "an end of a session that does not follow its own stamp, or a second end of it".to_string(),
+                        );
+                    } else {
+                        ended.push(session);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Takes back what a checkout took back (#366): what counts after a checkout is what counted when the end of its
+    /// session was written, with that session's own questions, needs_person and fixer's answers written right after its
+    /// end, and what is written after the checkout. A checkout of a session with no end that counts takes nothing back.
+    fn take_back_checkouts(&mut self) {
+        let mut active: Vec<usize> = Vec::new();
+        let mut ended: std::collections::HashMap<String, Vec<usize>> = std::collections::HashMap::new();
+        let mut last_end: Option<String> = None;
+        let mut to: Option<String> = None;
+        for (at, entry) in self.entries.iter().enumerate() {
+            if entry.counts.is_err() {
+                continue;
+            }
+            match entry.kind {
+                Kind::Checkout => {
+                    if let Some(kept) = session_named(&entry.first, CHECKOUT).and_then(|target| ended.get(target)) {
+                        active = kept.clone();
+                        to = session_named(&entry.first, CHECKOUT).map(str::to_string);
+                    }
+                    last_end = None;
+                    active.push(at);
+                }
+                Kind::End => {
+                    active.push(at);
+                    last_end = session_named(&entry.first, END).map(str::to_string);
+                    if let Some(session) = &last_end {
+                        ended.insert(session.clone(), active.clone());
+                    }
+                }
+                Kind::Questions | Kind::NeedsPerson | Kind::Fixer if last_end.is_some() => {
+                    active.push(at);
+                    if let Some(kept) = last_end.as_ref().and_then(|session| ended.get_mut(session)) {
+                        kept.push(at);
+                    }
+                }
+                _ => {
+                    last_end = None;
+                    active.push(at);
+                }
+            }
+        }
+        let Some(to) = to else { return };
+        for (at, entry) in self.entries.iter_mut().enumerate() {
+            if entry.counts.is_ok() && !active.contains(&at) {
+                entry.gone = Some(to.clone());
+            }
+        }
+    }
+
+    /// The sessions on the ref: the hash of each stamp that counts, whether a checkout took it back or not, oldest first.
+    pub fn sessions(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.counts.is_ok() && entry.kind == Kind::Stamp)
+            .map(|entry| entry.commit.clone())
+            .collect()
+    }
+
+    /// The entry of the stamp `session`, where it counts.
+    pub fn stamp_of(&self, session: &str) -> Option<&Entry> {
+        self.entries
+            .iter()
+            .find(|entry| entry.counts.is_ok() && entry.kind == Kind::Stamp && entry.commit == session)
+    }
+
+    /// Where the session `session` ended: the newest end of it that counts and holds a branch and a head.
+    pub fn end_of(&self, session: &str) -> Option<Ended> {
+        self.entries
+            .iter()
+            .rev()
+            .filter(|entry| entry.counts.is_ok() && entry.kind == Kind::End)
+            .filter(|entry| session_named(&entry.first, END) == Some(session))
+            .find_map(|entry| {
+                let branch = value_in(&entry.message, "branch")?;
+                let head = value_in(&entry.message, "head").filter(|head| crate::finished::is_object(head))?;
+                Some(Ended {
+                    session: session.to_string(),
+                    branch: branch.to_string(),
+                    head: head.to_string(),
+                })
+            })
+    }
+
+    /// The session the newest checkout that counts went to, where its end is recorded.
+    pub fn checked_out(&self) -> Option<Ended> {
+        self.entries
+            .iter()
+            .rev()
+            .filter(|entry| entry.counts.is_ok() && entry.kind == Kind::Checkout)
+            .find_map(|entry| self.end_of(session_named(&entry.first, CHECKOUT)?))
+    }
+
+    /// The branches the stamps and the ends that count name, each once, in the order they are first named.
+    pub fn branches(&self) -> Vec<String> {
+        let mut named: Vec<String> = Vec::new();
+        for entry in self
+            .entries
+            .iter()
+            .filter(|entry| entry.counts.is_ok() && matches!(entry.kind, Kind::Stamp | Kind::End))
+        {
+            if let Some(branch) = value_in(&entry.message, "branch").filter(|branch| !branch.is_empty()) {
+                if !named.iter().any(|one| one == branch) {
+                    named.push(branch.to_string());
+                }
+            }
+        }
+        named
+    }
+
+    /// Where the next start goes (#366), or none where no checkout counts on the ref: then the pattern `branch` says
+    /// it, as before. After a checkout, the newest stamp, end or checkout that counts says it: a checkout to a session
+    /// whose end is the newest end of its branch goes on on that branch, and a checkout to an earlier one needs a new line.
+    pub fn next(&self) -> Option<Next> {
+        if !self
+            .entries
+            .iter()
+            .any(|entry| entry.counts.is_ok() && entry.kind == Kind::Checkout)
+        {
+            return None;
+        }
+        let mut next: Option<Next> = None;
+        for entry in self.entries.iter().filter(|entry| entry.counts.is_ok()) {
+            match entry.kind {
+                Kind::Stamp | Kind::End => {
+                    if let Some(branch) = value_in(&entry.message, "branch").filter(|branch| !branch.is_empty()) {
+                        next = Some(Next::On(branch.to_string()));
+                    }
+                }
+                Kind::Checkout => {
+                    let Some(ended) = session_named(&entry.first, CHECKOUT).and_then(|session| self.end_of(session))
+                    else {
+                        continue;
+                    };
+                    let newest = self
+                        .entries
+                        .iter()
+                        .rev()
+                        .filter(|one| one.counts.is_ok() && one.kind == Kind::End)
+                        .find(|one| value_in(&one.message, "branch") == Some(ended.branch.as_str()))
+                        .and_then(|one| session_named(&one.first, END));
+                    next = Some(if newest == Some(ended.session.as_str()) {
+                        Next::On(ended.branch.clone())
+                    } else {
+                        Next::New(ended)
+                    });
+                }
+                _ => {}
+            }
+        }
+        next
+    }
 }
 
 /// The role of a first line that `wb start` writes for a needs_person on the ref of `issue`: `[needs_person] <plan>`
@@ -842,6 +1089,8 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
         Kind::Answers => Some("an answer commit's"),
         Kind::NeedsPerson => Some("a needs_person commit's"),
         Kind::Fixer => Some("a fixer's answers commit's"),
+        Kind::End => Some("the end of a session's"),
+        Kind::Checkout => Some("a checkout's"),
         Kind::Stamp | Kind::Unread => None,
     };
     if let Some(whose) = same {
@@ -1145,6 +1394,10 @@ pub enum Held<'a> {
     NeedsPerson,
     /// The answers of a fixer's round (#406): the tree of the commit before, as it is.
     Fixer,
+    /// The end of a session (#366): the tree of the commit before, as it is.
+    End,
+    /// A checkout of `wb checkout` (#366): the tree of the commit before, as it is.
+    Checkout,
 }
 
 impl Held<'_> {
@@ -1156,6 +1409,8 @@ impl Held<'_> {
             Held::Answers => "answer commit",
             Held::NeedsPerson => "needs_person commit",
             Held::Fixer => "fixer's answers commit",
+            Held::End => "end of the session",
+            Held::Checkout => "checkout",
         }
     }
 }
@@ -1197,14 +1452,30 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
     let full = full(job);
     let old = tip(root, &full)?;
     let tree = match (held, &old) {
-        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson | Held::Fixer, Some(commit)) => git_line(
+        (
+            Held::Marker
+            | Held::Questions
+            | Held::Answers
+            | Held::NeedsPerson
+            | Held::Fixer
+            | Held::End
+            | Held::Checkout,
+            Some(commit),
+        ) => git_line(
             root,
             &["rev-parse", "--verify", "-q", &format!("{}^{{tree}}", commit)],
             None,
         )?,
-        (Held::Marker | Held::Questions | Held::Answers | Held::NeedsPerson | Held::Fixer, None) => {
-            crate::plan::mktree(root, &[])?
-        }
+        (
+            Held::Marker
+            | Held::Questions
+            | Held::Answers
+            | Held::NeedsPerson
+            | Held::Fixer
+            | Held::End
+            | Held::Checkout,
+            None,
+        ) => crate::plan::mktree(root, &[])?,
         (Held::Stamp { view, issue }, _) => {
             let mut top = match &old {
                 Some(commit) => {
@@ -1389,15 +1660,14 @@ pub fn commit_of(root: &str, name: &str, text: &str) -> Option<String> {
 }
 
 /// What a start says where a later step failed after origin took its stamp `commit` (the review of #322): the stamp holds
-/// the round, and `wb revert` takes it back.
-pub fn round_held(job: &str, commit: &str, message: &str) -> String {
-    let role = message.split(' ').nth(1).unwrap_or("<role>");
+/// the round, and `wb checkout` to the session before it takes it back (#366).
+pub fn round_held(job: &str, commit: &str, _message: &str) -> String {
     format!(
-        "The stamp {} is on {} and holds the round: take it back with `wb revert {} {}` if the round is to be run again.",
+        "The stamp {} is on {} and holds the round: to run the round again, move the plan back to the session before it with `wb checkout {} <session>` (`wb log {} --oneline` lists them).",
         commit,
         full(job),
         job,
-        role
+        job
     )
 }
 
@@ -1453,6 +1723,16 @@ pub fn write(
             "fixer's answers commit",
             "The fixer's answers are not written on the ref, and not posted",
             "another start or answer went first",
+        ),
+        Held::End => (
+            "end of the session",
+            "The end of the session is not recorded, and wb checkout cannot come back to it",
+            "another start or answer went first",
+        ),
+        Held::Checkout => (
+            "checkout",
+            "Nothing is posted",
+            "another start, answer or checkout went first",
         ),
     };
     say(name, root, job, held, signing, err);

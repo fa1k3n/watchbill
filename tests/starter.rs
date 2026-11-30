@@ -2374,7 +2374,8 @@ fn test_WB_PROMPT_85_the_stamp_has_ran_after_model_from_the_runner_s_model_line(
         posted
     );
     // The signed commit on the plan's ref holds it.
-    let message = git_out(&bench, &["log", "-1", "--format=%B", "refs/watchbill/plans/54"]);
+    // The stamp, before the end of the session that `wb start` writes after it (#366).
+    let message = git_out(&bench, &["log", "-1", "--format=%B", "refs/watchbill/plans/54^"]);
     assert_eq!(after_model(&message), "ran: a stand-in", "{}", message);
     // So does `wb prompt --stamp` for the runner, for every role.
     for (role, words) in [
@@ -2468,7 +2469,8 @@ fn test_WB_PROMPT_85_wb_status_and_session_show_ran() {
     let bench = bench();
     bench.changes("plan-54", &["174"]);
     ok(&bench.start(true, &["start", "reviewer", "54"]));
-    let commit = git_out(&bench, &["rev-parse", "refs/watchbill/plans/54"])
+    // The stamp, before the end of the session that `wb start` writes after it (#366).
+    let commit = git_out(&bench, &["rev-parse", "refs/watchbill/plans/54^"])
         .trim()
         .to_string();
 

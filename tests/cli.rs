@@ -40,7 +40,7 @@ const USAGE: &str = "usage:
   wb log <plan> [--oneline] [-q | --quiet]
   wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
-  wb revert (<plan> | --change <n>) <role> [--round <n>] [-q | --quiet]
+  wb checkout (<plan> <session> | --change <n> <role>.<round>) [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
             [-q | --quiet]
   wb prompt <role> [<plan>] [--plan <text>] [--change <text>]
@@ -517,8 +517,11 @@ const USAGE: &str = "usage:
             listed and said to be notes, which are not signed: they count for
             nothing and are no entry. The questions, the answers and a
             needs_person commit are entries that name which, or the reason; a
-            [revert] marker says what it took back, and a stamp it took back
-            stays and says so. A commit that does not
+            [revert] marker of 0.12.0 says what it took back, and a stamp it
+            took back stays and says so. The end of a session names its
+            session, branch and head, and a checkout names its session; an
+            entry written after a session that a checkout went back to stays
+            and says so. A commit that does not
             count is no entry: it is said on standard error, and a plan's ref
             that is not as wb writes it prints nothing and says so, as wb
             status does. --oneline gives one line to each entry. Ends with 0
@@ -527,22 +530,35 @@ const USAGE: &str = "usage:
             set up. It only reads: it writes nothing and asks nothing of the
             network or of a tracker. -q (--quiet) is taken and changes
             nothing: what it prints is what a script reads
-  revert    take a plan back to before a step, deleting nothing:
-            wb revert <plan> <role> [--round <n>] writes one marker whose
-            first line is [revert] <role> round <n>, for the last stamp of the
-            role, or round <n>, as a commit on refs/watchbill/plans/<plan>, signed
-            and pushed to origin as a stamp is, and posts its copy by
-            issue_comment of watchbill.yml where it is there. From that stamp
-            up to the marker no stamp, question or answer counts, for wb start
-            <role>, wb prompt and wb status. wb revert --change <n> <role>
-            posts it on a change with no plan, by change_comment.
-            The branch, the plan's file and its acceptance, and the change are
-            not touched: taking commits back is git's. The planner is taken
-            back with git, not by a marker. A plan that is done is refused. Ends
-            with 0 when the marker is written, 1 when it was refused or its
+  checkout  move a plan back to where a session left it, as git checkout
+            moves to a commit: nothing is undone and nothing is deleted.
+            wb checkout <plan> <session> names the session by the hash of its
+            stamp, a commit on refs/watchbill/plans/<plan>, whole or by 7 or
+            more of its first hex digits (wb log <plan> --oneline lists them).
+            It says what it will write, then writes one commit on that ref,
+            [checkout] <session>, signed and pushed to origin as a stamp is,
+            and posts its copy by issue_comment of watchbill.yml where it is
+            there. It moves no branch. After it, no stamp, question or answer
+            written after the session counts, for wb start, wb prompt, wb
+            status and wb accept: it is kept, and a later checkout to a session
+            after it brings it back. wb start records where each session
+            ended, its branch and the head it left. The first wb start after a
+            checkout to a session that is not the last of its branch makes a
+            new branch from that head, the pattern branch with -2, -3 added,
+            says so, and asks for it to be checked out; the branch of the old
+            line stays as it is, and its change may be closed: wb closes
+            nothing. A checkout to a session on another branch makes that
+            branch current again. The plan's file and the acceptances are
+            files on the branch, so they follow it. Refused: a plan whose work
+            is accepted or merged, a session not on the ref, a prefix that two
+            sessions share (it names them), and a session whose end is not
+            recorded, such as one of 0.12.0. wb checkout --change <n>
+            <role>.<round> posts the marker [checkout] <role> round <n> on a
+            change with no plan, by change_comment, and makes no branch. Ends
+            with 0 when the checkout is written, 1 when it was refused or its
             writing failed, 2 when it was used wrongly or the repository is not
-            set up. -q (--quiet) is taken and changes nothing: what it says,
-            that the commits stay, is what a person must know
+            set up. -q (--quiet) is taken and changes nothing: what it says is
+            what a person must know
   clean     remove the views kept on this machine for this repository that
             have nothing left in them: those whose session ended and that hold
             no commit not taken back (a commit a take-back took is taken) and

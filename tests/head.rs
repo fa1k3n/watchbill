@@ -135,6 +135,12 @@ fn bench() -> Bench {
 
 type Command = fn(&Bench) -> Output;
 
+/// A reviewer's session of 54 on the plan's ref, with its end on `plan-54` at `HEAD` (#366): its stamp's hash.
+fn ended_session(bench: &Bench) -> String {
+    let head = git_text(&bench.repo.path, &["rev-parse", "HEAD"]).expect("HEAD names a commit");
+    session_on_ref(&bench.repo.path, "54", "[stamp] reviewer round 1", "plan-54", &head)
+}
+
 /// The commands that run a pattern or read `needs`, each as a function of the bench.
 fn commands() -> Vec<(&'static str, Command)> {
     vec![
@@ -143,10 +149,11 @@ fn commands() -> Vec<(&'static str, Command)> {
             start_with(&b.repo.path, &b.org, true, &["start", "reviewer", "54"])
         }),
         ("wb answer", |b| wb(&b.repo.path, &["answer", "54", "--suggested"], "")),
-        // Since #236 the stamp a marker takes back is a commit on the plan's ref; the marker's copy is posted by `issue_comment`.
-        ("wb revert", |b| {
-            stamps_on_ref(&b.repo.path, "54", &["[stamp] reviewer round 1"]);
-            wb(&b.repo.path, &["revert", "54", "reviewer"], "")
+        // Since #366 a session is named by its stamp, a commit on the plan's ref with its end after it; the copy of the
+        // checkout is posted by `issue_comment`.
+        ("wb checkout", |b| {
+            let stamp = ended_session(b);
+            wb(&b.repo.path, &["checkout", "54", &stamp], "")
         }),
         ("wb accept of the plan's file", |b| {
             put(&b.repo.path, ".watchbill/plans/54.yml", ISSUE);
@@ -274,8 +281,8 @@ fn test_WB_BUILD_40_no_option_that_a_command_takes_lifts_the_refusal() {
             wb(&bench.repo.path, &["answer", "54", "--suggested"], ""),
         ),
         (
-            "wb revert 54 review --round 1",
-            wb(&bench.repo.path, &["revert", "54", "reviewer", "--round", "1"], ""),
+            "wb checkout 54 <session>",
+            wb(&bench.repo.path, &["checkout", "54", &ended_session(&bench)], ""),
         ),
         (
             "wb start reviewer 54 --change 9 --runner stand-in",
@@ -372,7 +379,8 @@ fn test_WB_BUILD_39_wb_prompt_with_the_file_committed_runs_the_pattern_that_work
 fn test_WB_BUILD_41_the_refusal_names_the_file_and_says_what_a_person_does() {
     let bench = bench();
     bench.add("needs: 'true'");
-    let run = wb(&bench.repo.path, &["revert", "54", "reviewer"], "");
+    let stamp = ended_session(&bench);
+    let run = wb(&bench.repo.path, &["checkout", "54", &stamp], "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     held_words(&run);
     assert!(text(&run.stderr).contains("HEAD"), "{}", text(&run.stderr));
@@ -1143,7 +1151,7 @@ fn put_thing(bench: &Bench, kind: &str) {
 }
 
 #[test]
-fn test_WB_BUILD_106_accept_answer_and_revert_refuse_a_thing_in_the_place_of_watchbill_yml_with_1() {
+fn test_WB_BUILD_106_accept_answer_and_checkout_refuse_a_thing_in_the_place_of_watchbill_yml_with_1() {
     for kind in ["a FIFO", "a folder", "a link to /dev/zero"] {
         let bench = bench();
         put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
@@ -1156,7 +1164,7 @@ fn test_WB_BUILD_106_accept_answer_and_revert_refuse_a_thing_in_the_place_of_wat
         for words in [
             &["accept", "--no-commit", "54"][..],
             &["answer", "54", "--suggested"],
-            &["revert", "54", "reviewer"],
+            &["checkout", "54", "abcdef0"],
         ] {
             let run = wb_within(&bench.repo.path, words, 10);
             assert_eq!(code(&run), Some(1), "{} {:?}: {}", kind, words, text(&run.stderr));
@@ -1179,14 +1187,14 @@ fn test_WB_BUILD_106_accept_answer_and_revert_refuse_a_thing_in_the_place_of_wat
 }
 
 #[test]
-fn test_WB_BUILD_106_accept_answer_and_revert_still_end_with_2_where_watchbill_yml_is_not_there() {
+fn test_WB_BUILD_106_accept_answer_and_checkout_still_end_with_2_where_watchbill_yml_is_not_there() {
     let bench = bench();
     put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
     fs::remove_file(config(&bench.repo.path)).unwrap();
     for words in [
         &["accept", "--no-commit", "54"][..],
         &["answer", "54", "--suggested"],
-        &["revert", "54", "reviewer"],
+        &["checkout", "54", "abcdef0"],
     ] {
         let run = wb_within(&bench.repo.path, words, 10);
         assert_eq!(code(&run), Some(2), "{:?}: {}", words, text(&run.stderr));

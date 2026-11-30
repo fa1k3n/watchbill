@@ -429,3 +429,134 @@ fn test_WB_CMD_91_a_line_planned_for_a_release_is_seen() {
         vec!["probe: planned for 0.13.0".to_string()]
     );
 }
+
+// ---- WB-CMD-98 and WB-CMD-99: docs/map.md names every file of src/ and tests/, and only those ----
+
+/// The folders whose files the map may name by the folder alone (#455).
+const NAMED_BY_FOLDER: [&str; 3] = ["tests/common/", "tests/fixtures/", "tests/golden/"];
+
+/// The text of docs/map.md, or a plain failure where it is not there.
+fn map_text() -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/map.md");
+    match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => panic!(
+            "docs/map.md cannot be read ({}): the map of the code is not there",
+            error
+        ),
+    }
+}
+
+/// The words the map writes in backticks, line by line, outside fenced blocks.
+fn backticked(map: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut fenced = false;
+    for line in map.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        names.extend(line.split('`').skip(1).step_by(2).map(|name| name.to_string()));
+    }
+    names
+}
+
+/// Every file below `src/` and `tests/`, as a path from the root of the repository, sorted.
+fn repository_files(root: &std::path::Path) -> Vec<String> {
+    fn walk(root: &std::path::Path, folder: &str, files: &mut Vec<String>) {
+        let entries =
+            fs::read_dir(root.join(folder)).unwrap_or_else(|error| panic!("{} cannot be read: {}", folder, error));
+        for entry in entries {
+            let entry = entry.unwrap_or_else(|error| panic!("{} cannot be read: {}", folder, error));
+            let name = format!("{}/{}", folder, entry.file_name().to_string_lossy());
+            if entry.path().is_dir() {
+                walk(root, &name, files);
+            } else {
+                files.push(name);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for folder in ["src", "tests"] {
+        walk(root, folder, &mut files);
+    }
+    files.sort();
+    files
+}
+
+/// The files the map does not name: by their path, or by a folder of NAMED_BY_FOLDER that holds them.
+fn left_out(map: &str, files: &[String]) -> Vec<String> {
+    let names = backticked(map);
+    let named = |name: &str| names.iter().any(|written| written == name);
+    files
+        .iter()
+        .filter(|file| {
+            !named(file)
+                && !NAMED_BY_FOLDER
+                    .iter()
+                    .any(|folder| file.starts_with(folder) && named(folder))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The names the map writes under `src/` or `tests/` that are neither a file nor a folder below the root.
+fn not_there(map: &str, root: &std::path::Path) -> Vec<String> {
+    backticked(map)
+        .into_iter()
+        .filter(|name| name.starts_with("src/") || name.starts_with("tests/"))
+        .filter(|name| !root.join(name).exists())
+        .collect()
+}
+
+#[test]
+fn test_WB_CMD_98_the_map_names_every_file_of_src_and_tests() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let missing = left_out(&map_text(), &repository_files(root));
+    assert!(
+        missing.is_empty(),
+        "docs/map.md does not name these files:\n{}",
+        missing.join("\n")
+    );
+}
+
+#[test]
+fn test_WB_CMD_98_a_file_left_out_of_the_map_is_found() {
+    let map = "- `src/lib.rs`: the library.\n- `tests/fixtures/`: the files the tests read.\n- `tests/common/`.\n";
+    let files = [
+        "src/lib.rs".to_string(),
+        "src/main.rs".to_string(),
+        "tests/common/mod.rs".to_string(),
+        "tests/fixtures/small/a".to_string(),
+        "tests/golden/view/one.json".to_string(),
+    ];
+    assert_eq!(
+        left_out(map, &files),
+        vec!["src/main.rs".to_string(), "tests/golden/view/one.json".to_string()]
+    );
+    // A folder outside NAMED_BY_FOLDER does not stand for its files, and a fenced block names nothing.
+    let map = "`src/command/`\n```\n`src/main.rs`\n```\n";
+    let files = ["src/command/check.rs".to_string(), "src/main.rs".to_string()];
+    assert_eq!(left_out(map, &files), files.to_vec());
+}
+
+#[test]
+fn test_WB_CMD_99_the_map_names_no_file_that_is_not_there() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let gone = not_there(&map_text(), root);
+    assert!(
+        gone.is_empty(),
+        "docs/map.md names what is not there:\n{}",
+        gone.join("\n")
+    );
+}
+
+#[test]
+fn test_WB_CMD_99_a_name_in_the_map_that_is_not_there_is_found() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let map = "`src/lib.rs`, `src/nothing.rs`, `src/command/`, `tests/layout.rs`, `wb view`, `docs/nothing.md`";
+    assert_eq!(not_there(map, root), vec!["src/nothing.rs".to_string()]);
+}

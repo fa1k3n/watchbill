@@ -2887,7 +2887,20 @@ fn test_WB_STATUS_136_waits_for_names_the_next_role_or_person_with_the_reason() 
     assert_eq!(waits(plan_line(&lines, "179")), (Some("reviewer"), None));
     assert_eq!(waits(plan_line(&lines, "177")), (Some("fixer"), None));
     // A plan with a question open waits for a person, and the reason is the question.
-    assert_eq!(waits(plan_line(&lines, "176")), (Some("person"), Some("176.coder.q1")));
+    assert_eq!(waits(plan_line(&lines, "176")), (Some("person"), Some("question")));
+    assert_eq!(plan_line(&lines, "176").at("waits_for").at("name").as_str(), Some("176.coder.q1"));
+    assert_eq!(
+        plan_line(&lines, "175").at("waits_for").at("reason"),
+        &Json::Null,
+        "{}",
+        out
+    );
+    assert_eq!(
+        plan_line(&lines, "175").at("waits_for").at("name"),
+        &Json::Null,
+        "{}",
+        out
+    );
     assert_eq!(
         plan_line(&lines, "176").at("questions").strings(),
         ["176.coder.q1"],
@@ -2895,7 +2908,7 @@ fn test_WB_STATUS_136_waits_for_names_the_next_role_or_person_with_the_reason() 
         out
     );
     assert!(plan_line(&lines, "175").at("questions").strings().is_empty());
-    assert_eq!(waits(plan_line(&lines, "184")).0, Some("person"));
+    assert_eq!(waits(plan_line(&lines, "184")), (Some("person"), Some("accept")));
 }
 
 #[test]
@@ -2981,13 +2994,18 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
     );
     assert_eq!(a.at("changes").strings(), ["178"]);
     assert!(b.at("changes").strings().is_empty());
-    assert_eq!(a.at("needs_person").as_str(), Some("The CRC part is not there."));
-    // A needs_person with no reason is the empty string; none at all is null.
-    assert_eq!(b.at("needs_person").as_str(), Some(""));
+    // No word of the session: the role and the round of the session that asked, or null (the owner, 2026-11-30).
+    for needs in [a, b] {
+        assert_eq!(needs.at("needs_person").at("role").as_str(), Some("coder"), "{}", out);
+        assert_eq!(needs.at("needs_person").at("round").as_u64(), Some(1), "{}", out);
+    }
     assert!(c.at("needs_person").is_null());
+    assert!(!out.contains("CRC"), "a session's words are in the output: {}", out);
+    assert_eq!(waits(a), (Some("person"), Some("needs_person")));
     assert_eq!(a.at("person_move").as_str(), Some("needs_person"));
     assert_eq!(c.at("person_move").as_str(), Some("waits"));
-    assert_eq!(waits(c), (Some("person"), Some("56.coder.q3")));
+    assert_eq!(waits(c), (Some("person"), Some("answer")));
+    assert_eq!(c.at("waits_for").at("name").as_str(), Some("56.coder.q3"));
     assert_eq!(c.at("unpushed").as_u64(), Some(1));
     assert_eq!(a.at("unpushed").as_u64(), Some(0));
 }
@@ -3080,13 +3098,15 @@ fn test_WB_STATUS_139_a_quote_a_backslash_a_control_character_and_one_beyond_fff
     assert_eq!(kept.len(), 1, "{}", out);
     assert_eq!(kept[0].at("view").as_str(), Some(view.to_str().unwrap()));
     assert_eq!(kept[0].at("uncommitted").strings(), ["a\"b\\c\u{7}\u{1d11e}.c"]);
-    // A reason the long form escapes still reaches the line as one string.
-    let reason = plan_line(&lines, "4").at("needs_person").as_str().expect("a reason");
-    assert!(reason.contains('\u{1d11e}') && reason.contains("no"), "{:?}", reason);
+    // The words of the session are not in the line: the role and the round of the session that asked.
+    let who = plan_line(&lines, "4").at("needs_person");
+    assert_eq!(who.at("role").as_str(), Some("coder"), "{}", out);
+    assert_eq!(who.at("round").as_u64(), Some(1), "{}", out);
+    assert!(!out.contains("say"), "{}", out);
 }
 
 #[test]
-fn test_WB_STATUS_139_the_reader_of_the_tests_takes_valid_json_and_refuses_the_rest() {
+fn json_reader_of_the_tests_takes_valid_json_and_refuses_the_rest() {
     let good = json::parse("{\"a\":[1,-2.5e3,true,false,null,\"\\\"\\\\\\n\\u0007\\ud834\\udd1e\"],\"b\":{}}").unwrap();
     assert_eq!(good.at("a").as_array().unwrap().len(), 6);
     assert_eq!(
@@ -3137,6 +3157,197 @@ fn test_WB_STATUS_140_the_watch_paths_name_the_job_refs_the_notes_ref_and_the_st
         want,
         watch
     );
+    // What `plan::state_for` and the patterns read from the working tree, and `HEAD`, which says what the default
+    // branch's list and the patterns are read from.
+    for path in ["watchbill.yml", ".watchbill/plans"] {
+        assert!(watch.contains(&path), "{} not in {:?}", path, watch);
+    }
+    assert!(has("HEAD"), "{:?}", watch);
     // The paths of the repository are from its root, or absolute; none is empty.
     assert!(watch.iter().all(|path| !path.is_empty()), "{:?}", watch);
+}
+
+/// The `waits for:` line of `wb status <plan>`, as the role and what follows it in the brackets.
+fn long_waits(folder: &Path, state: Option<&Path>, number: &str) -> Option<(String, String)> {
+    let run = run_status_in(folder, state, &[number]);
+    let out = text(&run.stdout);
+    let line = out.lines().find_map(|line| line.strip_prefix("waits for: "))?;
+    let (role, rest) = line.split_once(" (")?;
+    Some((role.to_string(), rest.trim_end_matches(')').to_string()))
+}
+
+#[test]
+fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
+    let folder = set_up();
+    add_patterns(&folder.path, "change_of_branch: \"cat .tracker/{branch}.change\"\n");
+    open(&folder.path, &["54", "55", "56", "57"]);
+    comments(&folder.path, "54", &["[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+    );
+    comments(
+        &folder.path,
+        "55",
+        &["[stamp] coder round 1", "[questions] 55.coder q3", "[answers] 55.coder q3>person"],
+    );
+    comments(
+        &folder.path,
+        "56",
+        &["[stamp] coder round 1", "[questions] 56.coder q3", "[answers] 56.coder q3>tester"],
+    );
+    comments(&folder.path, "57", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    for number in ["54", "55", "56", "57"] {
+        put(&folder.path, &format!(".tracker/plan-{}-work.change", number), "");
+        branch(&folder.path, number, true);
+    }
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    for number in ["54", "55", "56", "57"] {
+        let json = plan_line(&lines, number).at("waits_for");
+        match long_waits(&folder.path, None, number) {
+            // Where the long form names who waits, the JSON names the same role.
+            Some((role, name)) => {
+                assert_eq!(json.at("role").as_str(), Some(role.as_str()), "{}: {}", number, out);
+                if number == "56" {
+                    assert_eq!(name, "56.coder.q3");
+                    assert_eq!(json.at("name").as_str(), Some(name.as_str()), "{}", out);
+                }
+            }
+            None => assert_eq!(json.at("role").as_str(), Some("reviewer"), "{}: {}", number, out),
+        }
+    }
+    // An answer that waits for a role keeps the answer's name; one for a person has the word `answer`.
+    assert_eq!(waits(plan_line(&lines, "55")), (Some("person"), Some("answer")));
+    assert_eq!(waits(plan_line(&lines, "56")), (Some("tester"), Some("answer")));
+    assert_eq!(waits(plan_line(&lines, "54")), (Some("person"), Some("needs_person")));
+}
+
+#[test]
+fn test_WB_STATUS_136_waits_for_follows_the_rounds_of_the_rule_table() {
+    let folder = set_up();
+    open(&folder.path, &["61", "62"]);
+    comments(
+        &folder.path,
+        "61",
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+        ],
+    );
+    comments(
+        &folder.path,
+        "62",
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+            "[stamp] fixer round 2",
+        ],
+    );
+    for number in ["61", "62"] {
+        branch(&folder.path, number, true);
+    }
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    // `review_rounds` is 2: after the fix of round 1 the reviewer follows, after the fix of round 2 no role does.
+    assert_eq!(plan_line(&lines, "61").at("stage").as_str(), Some("fixed"), "{}", out);
+    assert_eq!(waits(plan_line(&lines, "61")), (Some("reviewer"), None), "{}", out);
+    assert_eq!(plan_line(&lines, "62").at("stage").as_str(), Some("fixed"), "{}", out);
+    assert!(plan_line(&lines, "62").at("waits_for").is_null(), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_136_the_model_and_the_time_a_round_ran_and_the_session_that_runs() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    let body = "[stamp] coder round 1\nmodel: claude-x\ntime: 2000-01-01T00:00:00Z\n";
+    stamps_from_lines(
+        &folder.path,
+        "3",
+        &["[stamp] tester round 1", "[stamp] coder round 1"],
+        &[body],
+    );
+    branch(&folder.path, "3", true);
+    // The whole message of the stamp's commit, as the session's `stamp` file holds it.
+    let stamp = git_text(&folder.path, &["log", "-1", "--format=%B", "refs/watchbill/plans/3"]);
+    let state = common::folder();
+    // A session of the round, whose stamp file is the stamp's whole text, and that ran 42 seconds.
+    session(
+        &state.path,
+        "coder",
+        "3",
+        1,
+        "outcome: ended\nstatus: 0\nseconds: 42\n",
+        Some(TAKEN),
+    );
+    fs::write(
+        state.path.join("watchbill/sessions/2026-11-24T100100Z-coder-3/stamp"),
+        &stamp,
+    )
+    .unwrap();
+    // A session that runs: its process is one that is read as `wb`.
+    let program = state.path.join("wb");
+    let mut running = stand_in("/usr/bin/sleep", &program, &["60"]);
+    session(
+        &state.path,
+        "tester",
+        "3",
+        2,
+        &format!("outcome: running\npid: {}\nsince: 1700000000\n", running.id()),
+        Some(NOTHING),
+    );
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let _ = running.kill();
+    let _ = running.wait();
+    let lines = json::lines(&out);
+    let line = plan_line(&lines, "3");
+    let rounds = line.at("rounds").as_array().unwrap();
+    assert_eq!(rounds.len(), 2, "{}", out);
+    assert_eq!(rounds[1].at("model").as_str(), Some("claude-x"), "{}", out);
+    assert_eq!(rounds[1].at("ran").as_u64(), Some(42), "{}", out);
+    assert_eq!(rounds[1].at("time").as_str(), Some("2000-01-01T00:00:00Z"), "{}", out);
+    let runs = line.at("running").as_array().unwrap();
+    assert_eq!(runs.len(), 1, "{}", out);
+    assert_eq!(runs[0].at("role").as_str(), Some("tester"), "{}", out);
+    assert_eq!(runs[0].at("round").as_u64(), Some(2), "{}", out);
+    assert_eq!(runs[0].at("since").as_u64(), Some(1700000000), "{}", out);
+    // `quiet` needs the view of the session to be read, which a test with no sandbox has not: null, and there.
+    assert!(runs[0].at("runner").is_null() && runs[0].get("quiet").is_some(), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_136_where_no_state_folder_is_known_running_and_kept_are_null_not_an_empty_list() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    comments(&folder.path, "3", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    branch(&folder.path, "3", true);
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .args(["status", "--format", "json"])
+        .current_dir(&folder.path)
+        .env_clear()
+        .envs(
+            env()
+                .into_iter()
+                .filter(|(name, _)| name != "HOME" && name != "XDG_STATE_HOME"),
+        )
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    let out = text(&run.stdout);
+    let lines = json::lines(&out);
+    let line = plan_line(&lines, "3");
+    assert!(line.at("running").is_null(), "{}", out);
+    assert!(line.at("kept").is_null(), "{}", out);
+    // The repository's line has no path of the state folder.
+    assert!(
+        !lines[0].at("watch").strings().iter().any(|path| path.ends_with("/watchbill")),
+        "{}",
+        out
+    );
 }

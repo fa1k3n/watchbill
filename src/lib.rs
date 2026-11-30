@@ -21,6 +21,7 @@ pub mod init;
 pub mod interrupt;
 pub mod issue;
 pub mod job;
+pub mod json;
 pub mod kept;
 pub mod layout;
 pub mod log;

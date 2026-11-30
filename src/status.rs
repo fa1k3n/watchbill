@@ -26,6 +26,8 @@ use std::io::Write;
 
 use crate::{answer, issue, prompt, starter};
 
+mod json_form;
+
 /// The steps of the flow, in order, as they are worked out. A step is shown to a person as its stage word.
 pub const STEPS: [&str; 7] = [
     "Not planned",
@@ -87,6 +89,8 @@ pub enum Form {
     Long,
     Short,
     Porcelain,
+    /// `--format json` (#378): one JSON object to a line, format 1.
+    Json,
 }
 
 /// What a listing looks like: its form, and whether it is coloured (never in the porcelain form).
@@ -137,6 +141,8 @@ struct Found {
     broken: Option<String>,
     /// The state of a plan of `wb plan` (#365): no file, written, stale, accepted, or not accepted and why.
     plan_state: Option<crate::plan::State>,
+    /// The rounds that count (#378), each as its role, its number and the whole message of its stamp, oldest first.
+    rounds: Vec<(String, u64, String)>,
 }
 
 impl Found {
@@ -965,6 +971,23 @@ fn read_issue(
         .person()
         .filter(|_| closed.is_none())
         .map(|reason| reason_line(&reason));
+    // The rounds that count, for the JSON form (#378): a stamp that counts, that no `[revert]` took back and that did not
+    // bring nothing back.
+    let gone_all = starter::taken_back(&ledger.lines());
+    let rounds: Vec<(String, u64, String)> = ledger
+        .entries
+        .iter()
+        .filter(|entry| entry.counts.is_ok())
+        .zip(gone_all)
+        .filter(|(entry, gone)| entry.kind == crate::stamps::Kind::Stamp && !gone)
+        .filter_map(|(entry, _)| {
+            starter::stamps_in(&format!("{}\n", entry.first))
+                .into_iter()
+                .next()
+                .map(|(role, round)| (role, round, entry.message.clone()))
+        })
+        .filter(|(role, round, _)| !empty.iter().any(|(name, number)| name == role && number == round))
+        .collect();
     let tracker_unread = !on_ref && comments.is_none();
     let tracker_not_read = on_ref && !questions.is_empty();
     let (started, broken) = (
@@ -992,6 +1015,7 @@ fn read_issue(
         started,
         broken,
         plan_state: crate::plan::state_for(root, number),
+        rounds,
     })
 }
 
@@ -1023,6 +1047,17 @@ struct Patterns {
     comments: Option<String>,
     change_of_branch: Option<String>,
     issue_address: Option<String>,
+}
+
+/// The order of the jobs in the long form and the JSON form (#284): by stage, then by number, the jobs with no stage first.
+fn sort_key(found: &Found) -> (usize, (u8, u64, String)) {
+    (
+        STAGES
+            .iter()
+            .position(|stage| stage.0 == found.step)
+            .map_or(0, |at| at + 1),
+        order(&found.number),
+    )
 }
 
 /// Numbers in the order of their value, then the other names in the order of their letters.
@@ -1139,6 +1174,8 @@ pub fn status(
     issues.dedup();
 
     let mut failed: Vec<(String, String)> = Vec::new();
+    // The same, as they are and not escaped, for the JSON form (#378).
+    let mut failed_raw: Vec<json_form::NotRead> = Vec::new();
     // For one issue whose ref is not as `wb` writes it: the diagnosis, which commit does not count and why. It is never
     // taken as counting, and no stage is said (#284).
     let mut diagnosis: Vec<String> = Vec::new();
@@ -1170,13 +1207,25 @@ pub fn status(
                         .filter(|line| *line != reason)
                         .collect();
                 }
+                failed_raw.push(json_form::NotRead {
+                    number: number.clone(),
+                    why: found.broken.clone().unwrap_or_default(),
+                    branch: found.branch.clone(),
+                });
                 failed.push((
                     issue::shown(&number),
                     issue::shown(found.broken.as_deref().unwrap_or("")),
                 ));
             }
             Ok(found) => read.push(found),
-            Err(why) => failed.push((issue::shown(&number), issue::shown(&why))),
+            Err(why) => {
+                failed_raw.push(json_form::NotRead {
+                    number: number.clone(),
+                    why: why.clone(),
+                    branch: None,
+                });
+                failed.push((issue::shown(&number), issue::shown(&why)));
+            }
         }
     }
 
@@ -1234,6 +1283,26 @@ pub fn status(
         crate::refusal::answer();
         1
     };
+    // The JSON form: one object to a line, the repository first (#378).
+    if look.form == Form::Json {
+        let mut jobs = jobs;
+        jobs.sort_by_key(|found| sort_key(found));
+        let text = json_form::lines(&json_form::Gathered {
+            root,
+            default: &default,
+            state,
+            jobs: &jobs,
+            failed: if show_failed { &failed_raw } else { &[] },
+            added: &added,
+            added_failed: if show_failed { &added_failed } else { &[] },
+        });
+        let _ = out.write_all(text.as_bytes());
+        for (number, why) in &failed {
+            let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
+        }
+        kept_count(root, only, state, err);
+        return failed_code;
+    }
     // The short and the porcelain forms: one line for each job, and nothing else on standard output (#284).
     if look.form != Form::Long {
         let color = look.color && look.form == Form::Short;
@@ -1273,15 +1342,7 @@ pub fn status(
     let mut sections: Vec<String> = Vec::new();
     // By stage, then by number: the jobs with no stage first (#284).
     let mut jobs = jobs;
-    jobs.sort_by_key(|found| {
-        (
-            STAGES
-                .iter()
-                .position(|stage| stage.0 == found.step)
-                .map_or(0, |at| at + 1),
-            order(&found.number),
-        )
-    });
+    jobs.sort_by_key(|found| sort_key(found));
     let widths = Widths::of(&jobs);
     for (heading, code) in [(WAITING, "31"), (FLOW, "32"), (DONE, "")] {
         let here: Vec<&&Found> = jobs

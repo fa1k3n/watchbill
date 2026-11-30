@@ -2747,7 +2747,7 @@ fn json_fixture() -> (Folder, Folder) {
         1,
         ENDED,
         Some(&format!(
-            "uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
+            "taken: 1b2c3d4 Write the code\nuncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
             view.display()
         )),
     );
@@ -2802,7 +2802,13 @@ fn test_WB_STATUS_136_the_first_line_is_the_repository_and_each_line_has_format_
     let hash = pinned.at("revision").as_str().expect("the revision is a string");
     assert_eq!(hash.len(), 64, "{}", hash);
     assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{}", hash);
-    assert!(read(&config(&folder.path)).contains(&format!("revision: {}\n", hash)));
+    // `wb init` quotes a hash that starts with a digit.
+    let written = read(&config(&folder.path));
+    assert!(
+        written.contains(&format!("revision: {}\n", hash)) || written.contains(&format!("revision: '{}'\n", hash)),
+        "{}",
+        written
+    );
     assert_eq!(repository.at("installed_is_pinned").as_bool(), Some(true));
     assert!(repository.at("watch").as_array().is_some_and(|paths| !paths.is_empty()));
 }

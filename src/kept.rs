@@ -221,6 +221,8 @@ pub struct Kept {
     pub more: usize,
     /// The paths left uncommitted, each written escaped.
     pub uncommitted: Vec<String>,
+    /// The same paths as they are, not escaped, where they are known (#378): `wb status --format json` writes them.
+    pub raw_uncommitted: Vec<String>,
     /// Why the view could not be read, where it could not: what it holds is then not known.
     pub unread: Option<String>,
 }
@@ -266,6 +268,7 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
         fulls: Vec::new(),
         more: 0,
         uncommitted,
+        raw_uncommitted: Vec::new(),
         unread,
     };
     let back = small(&session.folder.join("back"));
@@ -278,6 +281,7 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
         let mut commits = Vec::new();
         let mut fulls: Vec<String> = Vec::new();
         let mut uncommitted = Vec::new();
+        let mut raw_uncommitted: Vec<String> = Vec::new();
         for line in back.lines() {
             if let Some(rest) = line
                 .strip_prefix("refused: ")
@@ -288,6 +292,7 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
                 fulls.push(commit.to_string());
             } else if let Some(path) = line.strip_prefix("uncommitted: ") {
                 uncommitted.push(path.to_string());
+                raw_uncommitted.push(path.to_string());
             }
         }
         // The view is read too, where it can be: a commit made in it after a take-back is named by no line of `back`
@@ -309,9 +314,10 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
                         // The paths the view holds now, beside those `back` names (#176): one written after a take-back
                         // is named by no line of `back`.
                         for path in &left.uncommitted {
-                            let path = crate::issue::shown(path);
-                            if !uncommitted.contains(&path) {
-                                uncommitted.push(path);
+                            let shown = crate::issue::shown(path);
+                            if !uncommitted.contains(&shown) {
+                                uncommitted.push(shown);
+                                raw_uncommitted.push(path.clone());
                             }
                         }
                     }
@@ -323,6 +329,7 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
         return (!commits.is_empty() || !uncommitted.is_empty()).then(|| Kept {
             more,
             fulls,
+            raw_uncommitted,
             ..made(folder, commits, uncommitted, unread)
         });
     }
@@ -358,9 +365,11 @@ fn kept_of(root: &str, state: &Path, session: &Session, look: bool) -> Option<Ke
                 .map(|(commit, subject)| (view::short(&commit).to_string(), subject))
                 .collect();
             let uncommitted: Vec<String> = left.uncommitted.iter().map(|path| crate::issue::shown(path)).collect();
+            let raw_uncommitted = left.uncommitted.clone();
             (!commits.is_empty() || !uncommitted.is_empty()).then(|| Kept {
                 more: left.more,
                 fulls,
+                raw_uncommitted,
                 ..made(place.view.folder.clone(), commits, uncommitted, None)
             })
         }
@@ -521,6 +530,7 @@ fn read_again(root: &str, session: &Session, place: &Place) -> Option<Kept> {
         fulls: Vec::new(),
         more,
         uncommitted,
+        raw_uncommitted: Vec::new(),
         unread,
     };
     match view::work_left(root, &place.view, &taken_of(&session.folder)) {
@@ -534,6 +544,7 @@ fn read_again(root: &str, session: &Session, place: &Place) -> Option<Kept> {
                 .collect();
             Some(Kept {
                 fulls,
+                raw_uncommitted: left.uncommitted.clone(),
                 ..made(
                     commits,
                     left.more,
@@ -879,6 +890,8 @@ pub struct Running {
     pub round: String,
     /// How long it has run, in seconds, from the line `since:` of its `outcome`, where it has one.
     pub ran: Option<u64>,
+    /// When it began, in seconds since 1970, from the line `since:` of its `outcome` (#378).
+    pub since: Option<u64>,
     /// How long since its view last changed, in seconds, or why it was not read; none where `ran` is none.
     pub quiet: Option<Result<u64, String>>,
 }
@@ -914,6 +927,7 @@ pub fn running(root: &str, state: &Path, issue: &str) -> Vec<Running> {
                 role: session.role.clone(),
                 round: session.round(),
                 ran: since.map(|since| now.saturating_sub(since)),
+                since,
                 quiet,
             }
         })

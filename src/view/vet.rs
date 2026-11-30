@@ -1,7 +1,7 @@
 //! The checks of what a commit of the view changes: its paths, names, modes and the lists of the plan.
 
-use super::back::short;
 use super::git::git;
+use super::shared::short;
 use crate::starter::parts;
 use std::fs;
 use std::path::{Path, PathBuf};

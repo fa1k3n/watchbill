@@ -1,8 +1,9 @@
 //! Reading the commits of the view one by one, and putting the ones that pass on the branch.
 
-use super::back::{head_of, short, Back, Taken, Vet};
+use super::back::{Back, Taken, Vet};
 use super::git::{git, line, run_git_status};
 use super::make::{checked_out, checked_out_elsewhere, new_folder, remove, tip_of, View};
+use super::shared::{head_of, short};
 use super::vet::{
     changes_of, covered, not_allowed, not_standard, raw_of, untracked_in_checkout, Allowed, Change, Raw, Rule,
 };

@@ -1,7 +1,7 @@
 //! Making a view: its folder, its branch and its repository, filled from the objects of `HEAD`.
 
-use super::back::short;
 use super::git::{git, line, run_git_status};
+use super::shared::short;
 use crate::starter::parts;
 use std::fs;
 use std::io::Write;
@@ -41,6 +41,11 @@ pub(crate) fn remove(folder: &Path) -> std::io::Result<()> {
         }
     }
     fs::remove_dir_all(folder)
+}
+
+/// Removes a view that no session ran in.
+pub fn discard(view: &View) {
+    let _ = remove(&view.folder);
 }
 
 /// A view made: its folder, the one commit it was made with, the commit of the checkout it was made from, and

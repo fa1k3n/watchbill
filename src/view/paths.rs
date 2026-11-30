@@ -1,7 +1,7 @@
 //! The paths of a view, and the local changes in the checkout that a view would not carry.
 
-use super::back::SHOWN;
 use super::git::{git, line};
+use super::shared::SHOWN;
 use std::fs;
 use std::path::Path;
 

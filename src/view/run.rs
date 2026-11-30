@@ -1,9 +1,9 @@
 //! Running the sandbox: starting bubblewrap, watching the session, and finding the last change in the view.
 
-use super::back::{head_of, on_view, short, test_seconds, VIEW_DEADLINE};
 use super::git::{bounded, deadline, line};
 use super::make::View;
 use super::sandbox::{arguments_reaching, system, without_logins, Layout, Plan, UNSHARE};
+use super::shared::{head_of, on_view, short, test_seconds, VIEW_DEADLINE};
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write;

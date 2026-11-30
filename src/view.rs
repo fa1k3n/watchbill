@@ -26,22 +26,22 @@ mod make;
 mod paths;
 mod run;
 mod sandbox;
+mod shared;
 mod vet;
 
 pub use back::{
-    discard, in_repository, objects_readable, take_back, take_back_later, take_back_later_of, tidy, work_left, Back,
-    Left, Vet,
+    in_repository, objects_readable, take_back, take_back_later, take_back_later_of, tidy, work_left, Back, Left, Vet,
 };
-pub(crate) use back::{head_of, is_object, short, small_file};
 pub use judge::{by_folder, facts, judge, Facts, Folder, Verdict};
 pub(crate) use make::remove;
-pub use make::{branch_of, make, make_onto, make_whole, make_whole_onto, on_branch, OnBranch, Size, View};
+pub use make::{branch_of, discard, make, make_onto, make_whole, make_whole_onto, on_branch, OnBranch, Size, View};
 pub use paths::{hash, list, local_changes, local_changes_whole, local_message, paths, Local};
 pub use run::{last_change, new_session, run, run_in, run_out, run_reaching, run_saying, run_watched, works};
 pub use sandbox::{
     arguments, arguments_in, arguments_out, arguments_reaching, without_logins, Layout, Plan, BROUGHT, BROUGHT_FOLDER,
     CHANGE_COMMENT, DESCRIPTION, LOGINS, NEEDS_PERSON, OUT_FOLDER, QUESTIONS, SYSTEM,
 };
+pub(crate) use shared::{head_of, is_object, short, small_file};
 pub use vet::{covered, refused_by_git, Allowed, Covered};
 
 /// bubblewrap, at the path the distribution's package puts it. It is fixed in `wb`, as the organisation's file

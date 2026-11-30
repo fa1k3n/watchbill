@@ -1,10 +1,12 @@
 //! The folders of `HEAD` and the verdict on whether a path is in the view of a role.
 
-use super::back::SHOWN;
 use super::git::{git, run_git_status};
+use super::shared::SHOWN;
 use super::vet::{covered, refused_by_git};
 use crate::starter::parts;
 use std::path::Path;
+
+// ---- `wb view` (#173): what a view holds, read without making it ----
 
 /// What `HEAD` of the checkout holds at or below each path: the path, its mode and its kind (`blob`, `tree`,
 /// `commit`), as `ls-tree` gives them. `recursive` lists the files below the paths, or the whole tree where

@@ -1,5 +1,5 @@
-//! Flags take git's short forms (#285): `-n` for `--dry-run` of `wb upgrade` and `--no-commit` of `wb accept` and
-//! `wb plan accept`, and `-q` / `--quiet` for every command, which leaves out the lines that only inform and never a
+//! Flags take git's short forms (#285): `-n` for `--dry-run` of `wb upgrade` and `--no-commit` of `wb accept`,
+//! and `-q` / `--quiet` for every command, which leaves out the lines that only inform and never a
 //! refusal, what a command says before it writes, or the output a script reads.
 
 // A test is named after the requirement it covers, and the ID has capitals.
@@ -159,14 +159,14 @@ fn test_WB_CMD_37_upgrade_n_and_dry_run_together_are_given_twice() {
     assert!(!folder.path.join(".watchbill/revision/roles/fixer.md").exists());
 }
 
-// ---- WB-CMD-38: wb accept -n and wb plan accept -n ----
+// ---- WB-CMD-38: wb accept -n ----
 
 #[test]
 fn test_WB_CMD_38_accept_n_does_what_no_commit_does() {
     let folder = on_the_branch();
     let before = count(&folder.path);
 
-    let run = wb(&folder.path, &["plan", "accept", "-n", "54"], "");
+    let run = wb(&folder.path, &["accept", "-n", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(folder.path.join(ACCEPTED).exists());
@@ -181,14 +181,14 @@ fn test_WB_CMD_38_accept_n_passes_the_commit_checks_as_no_commit_does_and_no_oth
     put(&folder.path, "other.txt", "staged\n");
     git(&folder.path, &["add", "--", "other.txt"]);
 
-    let long = wb(&folder.path, &["plan", "accept", "--no-commit", "54"], "");
+    let long = wb(&folder.path, &["accept", "--no-commit", "54"], "");
     let long_out = out_of(&long);
     fs::remove_file(folder.path.join(ACCEPTED)).unwrap();
     // Since #323 each acceptance is a signed tag too, named by the acceptance: the first run's goes with it.
     for tag in say(&folder.path, &["tag", "--list", "watchbill/accept/54/*"]).lines() {
         git(&folder.path, &["tag", "-d", tag]);
     }
-    let short = wb(&folder.path, &["plan", "accept", "-n", "54"], "");
+    let short = wb(&folder.path, &["accept", "-n", "54"], "");
 
     // The time of the acceptance is the one thing that differs between two runs, and with it the name of its tag.
     let tag = "refs/tags/watchbill/accept/54/";
@@ -267,17 +267,19 @@ impl Bench {
         git(&self.repo.path, &["add", "--", YML]);
         git(&self.repo.path, &["commit", "-q", "-m", "The plan's file (54)"]);
         git(&self.repo.path, &["update-ref", "refs/remotes/origin/plan-54", "HEAD"]);
+        // Since #365 a plan's file is accepted only after a planner round that read every job of its plan.
+        planner_read(&self.repo.path, "54");
     }
 }
 
 #[test]
-fn test_WB_CMD_38_plan_accept_n_does_what_no_commit_does() {
+fn test_WB_CMD_38_accept_n_of_a_plan_s_file_does_what_no_commit_does() {
     let bench = bench();
-    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
+    plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
     let before = count(&bench.repo.path);
 
-    let run = wb(&bench.repo.path, &["plan", "accept", "-n", "54"], "");
+    let run = wb(&bench.repo.path, &["accept", "-n", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(bench.repo.path.join(ACCEPTED).exists());
@@ -296,7 +298,7 @@ const COMMANDS: [&[&str]; 21] = [
     &["plan", "list"],
     &["plan", "show", "54"],
     &["plan", "edit", "54"],
-    &["plan", "accept", "54"],
+    &["plan", "-b", "fixes", "54"],
     &["plan", "remove", "54"],
     &["accept", "54"],
     &["start", "coder", "54"],
@@ -496,7 +498,7 @@ fn test_WB_CMD_40_a_refusal_is_said_with_q() {
 fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
     let folder = on_the_branch();
 
-    let run = wb(&folder.path, &["plan", "accept", "-q", "54"], "");
+    let run = wb(&folder.path, &["accept", "-q", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
@@ -522,7 +524,7 @@ fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
 fn test_WB_CMD_40_accept_n_q_keeps_the_command_to_commit_the_acceptance() {
     let folder = on_the_branch();
 
-    let run = wb(&folder.path, &["plan", "accept", "-n", "-q", "54"], "");
+    let run = wb(&folder.path, &["accept", "-n", "-q", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(out_of(&run).contains("will write"), "{}", out_of(&run));
@@ -538,7 +540,7 @@ fn test_WB_CMD_40_accept_n_q_keeps_the_command_to_commit_the_acceptance() {
 fn test_WB_CMD_40_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
     let folder = set_up();
 
-    let run = wb(&folder.path, &["plan", "accept", "-q", "54"], "");
+    let run = wb(&folder.path, &["accept", "-q", "54"], "");
 
     assert_ne!(code(&run), Some(0));
     assert!(!err_of(&run).is_empty());
@@ -567,7 +569,7 @@ fn test_WB_CMD_40_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
 #[test]
 fn test_WB_CMD_40_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
-    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
+    plan_named(&bench.repo.path, "54", "The brakes hold.");
 
     let run = wb(&bench.repo.path, &["plan", "remove", "-q", "54"], "");
 
@@ -579,13 +581,13 @@ fn test_WB_CMD_40_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote
 #[test]
 fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
     let bench = bench();
-    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
+    plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
 
-    let run = wb(&bench.repo.path, &["plan", "accept", "54", "-q"], "");
+    let run = wb(&bench.repo.path, &["accept", "54", "-q"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("wb plan accept: will write"), "{}", out_of(&run));
+    assert!(out_of(&run).contains("wb accept: will write"), "{}", out_of(&run));
     assert!(
         !out_of(&run).contains("is accepted.") && !out_of(&run).contains("committed .watchbill"),
         "{}",
@@ -598,7 +600,7 @@ fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
 #[test]
 fn test_WB_CMD_41_where_nothing_only_informs_q_changes_nothing() {
     let bench = bench();
-    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
+    plan_named(&bench.repo.path, "54", "The brakes hold.");
     for words in [
         &["status"][..],
         &["plan", "list"][..],
@@ -629,7 +631,8 @@ fn built() -> Vec<String> {
 }
 
 /// The commands whose usage names `-n`, with the flag of each.
-const WITH_N: [&str; 4] = ["upgrade", "accept", "plan", "clean"];
+// `wb plan accept` and its `-n` went with #365: `wb accept` accepts the plan's file.
+const WITH_N: [&str; 3] = ["upgrade", "accept", "clean"];
 
 fn help(command: &str) -> String {
     watchbill::layout::help_of(command, watchbill::USAGE).unwrap()
@@ -659,8 +662,10 @@ fn test_WB_CMD_42_the_usage_names_n_for_dry_run_and_no_commit() {
     }
     assert!(help("upgrade").contains("[--dry-run | -n]"), "{}", help("upgrade"));
     assert!(help("accept").contains("[--no-commit | -n]"), "{}", help("accept"));
+    // No `-n` is left in `wb plan`: its `-a` and `-b` are git's `commit -a` and `checkout -b` (#365).
+    assert!(!help("plan").contains("--no-commit"), "{}", help("plan"));
     assert!(
-        help("plan").contains("accept <name> [--no-commit | -n]"),
+        help("plan").contains("(-a | --all | <job>...) [-b <name> | --name <name>]"),
         "{}",
         help("plan")
     );
@@ -704,11 +709,8 @@ fn test_WB_CMD_43_each_man_page_names_q_and_quiet_and_n_where_the_usage_does() {
             synopsis
         );
     }
-    for (command, long) in [
-        ("upgrade", "--dry-run"),
-        ("accept", "--no-commit"),
-        ("plan", "--no-commit"),
-    ] {
+    // `wb plan accept -n` went with #365: `wb accept -n` takes its place.
+    for (command, long) in [("upgrade", "--dry-run"), ("accept", "--no-commit")] {
         let text = fs::read_to_string(root().join(format!("packaging/man/wb-{}.1", command))).unwrap();
         let line = format!(".B {}, \\-n", roff(long));
         assert!(
@@ -832,7 +834,7 @@ fn test_WB_CMD_44_a_single_dash_word_is_completed_from_the_short_forms() {
 #[test]
 fn test_WB_CMD_39_q_before_the_role_or_the_subcommand_is_taken() {
     let bench = bench();
-    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
+    plan_named(&bench.repo.path, "54", "The brakes hold.");
 
     let before = wb(&bench.repo.path, &["start", "-q", "--list"], "");
     let after = wb(&bench.repo.path, &["start", "--list", "-q"], "");
@@ -972,7 +974,7 @@ fn editing(folder: &Path, editor: &str, args: &[&str]) -> Output {
 
 fn planned_bench() -> Bench {
     let bench = bench();
-    plan_of_0_12(&bench.repo.path, "54", "The brakes hold.");
+    plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
     bench
 }
@@ -1009,7 +1011,7 @@ fn test_WB_CMD_40_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is
 #[test]
 fn test_WB_CMD_40_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() {
     let bench = planned_bench();
-    let run = wb(&bench.repo.path, &["plan", "accept", "54"], "");
+    let run = wb(&bench.repo.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
 
     let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", "54", "-q"]);

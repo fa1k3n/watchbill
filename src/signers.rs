@@ -6,7 +6,7 @@
 //! tree, to say what does not hold before it is merged.
 //!
 //! A person's acceptance is a tag signed with an SSH key, on one exact object: the blob of the
-//! plan's file for `wb plan accept`, the commit that `.finished` names for `wb accept`. `wb` checks the signature
+//! plan's file for `wb accept`, the commit that `.finished` names for `wb accept`. `wb` checks the signature
 //! itself, with `ssh-keygen -Y find-principals` and `ssh-keygen -Y verify`, against files of git's form made from the
 //! list in a folder of its own under `$TMPDIR`, removed after: no setting of git decides what is trusted. A signature
 //! that does not check counts for nothing.

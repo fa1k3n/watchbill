@@ -1,13 +1,14 @@
 //! The stamps on the plan's ref (#236; `docs/revision.md`, points 12 and 15).
 //!
-//! A stamp is a commit on `refs/watchbill/<name>`, after the commit before it on the ref. Its message is the stamp's
+//! A stamp is a commit on `refs/watchbill/plans/<name>` (#365), after the commit before it on the ref. Its message is the stamp's
 //! lines, the first `[stamp] <role> round <n>`; its tree holds the job's tree (what the commit before held), the view's
 //! list as `view` and the plan's file as `issue.yml`. A marker of `wb revert` is a commit of the same kind whose first
 //! line is `[revert] <role> round <n>`, and whose tree is the one before it. Each is signed by the starter, and counts
 //! only where its signature checks against a key of `.watchbill/signers` of the default branch with the role `start`.
 //! Where the default branch holds no list, none counts and none is written (#323). Each also holds one line
-//! `issue: <name>`, one `base:` that is a commit this repository has, and the `job:` lines of the plan that the commit
+//! `plan: <name>`, one `base:` that is a commit this repository has, and the `job:` lines of the plan that the commit
 //! before it holds: one signed in another repository and put on this ref is "a stamp of another repository" (#324).
+//! The `job:` lines of a planner's stamp are the jobs it read: a plan whose jobs differ from them now is stale (#365).
 //!
 //! Every commit the ref reaches is read, not only the first parents (#327). The ref is as `wb` writes it only where it
 //! is one line of commits, with no merge, each signed by a key of the list with the role it needs: `start` for a stamp
@@ -297,6 +298,34 @@ impl Ledger {
         }
     }
 
+    /// The jobs the last planner round read (#365): the `job:` lines of the newest `[stamp] planner` that counts and that
+    /// no marker took back, `job: none` as none. `None` where no planner's stamp counts.
+    pub fn planner_jobs(&self) -> Option<Vec<String>> {
+        let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
+        let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
+        let gone = crate::starter::taken_back(&firsts);
+        let newest = counting
+            .iter()
+            .zip(gone)
+            .filter(|(entry, gone)| {
+                !gone
+                    && entry.kind == Kind::Stamp
+                    && crate::starter::role_and_round("[stamp] ", &entry.first)
+                        .is_some_and(|(role, _)| crate::rules::now_named(&role) == "planner")
+            })
+            .map(|(entry, _)| entry)
+            .next_back()?;
+        Some(
+            newest
+                .message
+                .lines()
+                .filter_map(|line| line.strip_prefix("job:"))
+                .map(|rest| rest.strip_prefix(' ').unwrap_or(rest).to_string())
+                .filter(|job| job != "none")
+                .collect(),
+        )
+    }
+
     /// Whether a `[stamp] planner` counts.
     pub fn has_planner(&self) -> bool {
         self.stamps().iter().any(|(role, _)| role == "planner")
@@ -452,6 +481,15 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         broken: None,
         plan_commit: false,
     };
+    // A symbolic ref is never followed (#365): what it names is another plan's ref, not this one.
+    if let Ok(target) = git_line(root, &["symbolic-ref", "-q", &full], None) {
+        ledger.broken = Some(format!(
+            "{} is not as wb writes it: it is a symbolic ref, to {}. Nothing on it counts until a person repairs the ref (see the README)",
+            full,
+            crate::issue::shown(&target)
+        ));
+        return Ok(ledger);
+    }
     let Ok(object) = git_line(root, &["rev-parse", "--verify", "-q", &full], None) else {
         return Ok(ledger);
     };
@@ -519,9 +557,13 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             Some((commit.clone(), String::from_utf8_lossy(tree).to_string()))
         })
         .collect();
-    // The plan as the walked tip holds it (#234, the review of #328): what every stamp's `job:` lines are checked
-    // against, so that a signed stamp brought onto the ref from elsewhere is held to this repository's job.
+    // The plan as the walked tip holds it (#234, the review of #328), and as the commit before each holds it (#365): a
+    // stamp's `job:` lines are checked against the jobs of the plan it was written after, so that a job taken out or
+    // replaced later does not make the stamps before it another repository's; where the tip holds a plan, a stamp
+    // written where there was none does not count.
     let sources = crate::plan::source_hashes_at(root, &tip);
+    let tip_live = !sources.is_empty();
+    let mut before_of: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
     // Where the tip holds a plan removed: the commit that removed it and the sources it had (#329).
     let removed = if sources.is_empty() {
         crate::plan::removed_plan(root, &tip)
@@ -632,6 +674,18 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         }
         if is_plan_commit(&first) {
             ledger.plan_commit = true;
+            // A commit of `wb plan` names its plan (#365): one of another plan, as on a copy of its ref, is not this one's.
+            let named = first.splitn(3, ' ').nth(2).unwrap_or("");
+            if checking && named != name {
+                note(
+                    &commit,
+                    format!(
+                        "is a commit of wb plan of another plan, {}, and this is the ref of {}",
+                        crate::issue::shown(named),
+                        crate::issue::shown(name)
+                    ),
+                );
+            }
         }
         let Some(kind) = kind else { continue };
         let signed = match (&keys, verdict) {
@@ -651,15 +705,22 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         };
         // The header alone names the issue, the job and the base of a commit of questions or answers.
         let held = held_lines(&message, kind);
+        let expected = match parents.first() {
+            Some(parent) => before_of
+                .entry(parent.clone())
+                .or_insert_with(|| crate::plan::source_hashes_at(root, parent))
+                .clone(),
+            None => Vec::new(),
+        };
         let counts = signed.and_then(|by| {
             of_this_issue(&held, name)?;
-            of_this_repository(root, &held, &sources, label.as_ref())?;
+            of_this_repository(root, &held, &expected, tip_live, label.as_ref())?;
             Ok(by)
         });
         let again = counts.is_err()
             && signed_ok
             && of_this_issue(&held, name).is_ok()
-            && of_this_repository(root, &held, &[], None).is_ok();
+            && of_this_repository(root, &held, &[], false, None).is_ok();
         ledger.entries.push(Entry {
             commit,
             kind,
@@ -796,11 +857,12 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
     Ok(())
 }
 
-/// Whether a first line is that of a commit of `wb plan`: `plan add <name>` or `plan remove <name>`.
+/// Whether a first line is that of a commit of `wb plan`: `plan add <name>` or `plan remove <name>`, or of `wb rm` or
+/// `wb add -e` on a plan's ref (#365), `plan rm <name>` or `plan replace <name>`.
 pub fn is_plan_commit(first: &str) -> bool {
-    first
-        .strip_prefix("plan add ")
-        .or_else(|| first.strip_prefix("plan remove "))
+    ["plan add ", "plan remove ", "plan rm ", "plan replace "]
+        .iter()
+        .find_map(|start| first.strip_prefix(start))
         .is_some_and(|name| !name.is_empty())
 }
 
@@ -863,13 +925,16 @@ fn of_this_issue(message: &str, name: &str) -> Result<(), String> {
 }
 
 /// Checks that a message was written for this repository (WB-BUILD-163 to 165): its one `base:` is a commit object this
-/// repository has, and its `job:` lines are `job: none` where the tip of the ref holds no plan (or a removed one), and
-/// else a non-empty prefix, in order, of the tip's `sources`: a later `wb plan add` only adds a source at the end, so
-/// the stamps before it stay counted. A genuine stamp of another repository, put on this ref, fails one of the two.
+/// repository has, and its `job:` lines are `job: none` where the commit before it holds no plan (or a removed one) and
+/// the tip holds none either, and else a non-empty prefix, in order, of the jobs of the plan the commit before it holds
+/// (`sources`): a later `wb plan` only adds a job at the end, and `wb rm` or `wb add -e` (#365) changes the plan after
+/// the stamp, so the stamps before stay counted. A genuine stamp of another repository, put on this ref, fails one of
+/// the two.
 fn of_this_repository(
     root: &str,
     message: &str,
     sources: &[String],
+    tip_live: bool,
     removed: Option<&(String, Vec<String>)>,
 ) -> Result<(), String> {
     const OTHER: &str = "a stamp of another repository";
@@ -896,23 +961,21 @@ fn of_this_repository(
         .filter_map(|line| line.strip_prefix("job:"))
         .map(|rest| rest.strip_prefix(' ').unwrap_or(rest))
         .collect();
+    let prefix_of = |jobs: &[String]| {
+        !held.is_empty() && held.len() <= jobs.len() && held.iter().zip(jobs).all(|(held, job)| *held == job.as_str())
+    };
+    // Lines that are a start of the jobs of the plan removed on this ref are that plan's own stamps (#329).
+    if let Some((short, before)) = removed {
+        if prefix_of(sources) || (sources.is_empty() && prefix_of(before)) {
+            return Err(format!("{}{}", MADE_UNDER, short));
+        }
+    }
     let fits = if sources.is_empty() {
-        held == ["none"]
+        !tip_live && held == ["none"]
     } else {
-        !held.is_empty()
-            && held.len() <= sources.len()
-            && held.iter().zip(sources).all(|(held, source)| *held == source.as_str())
+        prefix_of(sources)
     };
     if !fits {
-        // Lines that are a start of the sources of the plan removed on this ref are that plan's own stamps (#329).
-        if let Some((short, before)) = removed {
-            if !held.is_empty()
-                && held.len() <= before.len()
-                && held.iter().zip(before).all(|(held, source)| *held == source.as_str())
-            {
-                return Err(format!("{}{}", MADE_UNDER, short));
-            }
-        }
         return Err(format!(
             "{}: its lines `job:` are not those of the plan this repository holds on its ref",
             OTHER
@@ -1030,7 +1093,7 @@ pub struct Made {
     pub commit: String,
     /// The commit before it on the ref, where there was one.
     pub old: Option<String>,
-    /// The refs moved to it: every name of the job at the commit before, or the plan's ref alone.
+    /// The refs moved to it: the plan's ref alone (#365).
     pub moved: Vec<String>,
 }
 
@@ -1167,27 +1230,8 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
         }
         Err(why) => return Err(format!("the signature of the {} could not be checked: {}", word, why)),
     }
-    let moved = match &old {
-        Some(commit) => {
-            let at = git_line(
-                root,
-                &[
-                    "for-each-ref",
-                    "--points-at",
-                    commit,
-                    "--format=%(refname)",
-                    crate::plan::PREFIX,
-                ],
-                None,
-            )?;
-            let mut moved: Vec<String> = at.lines().map(str::to_string).collect();
-            if !moved.contains(&full) {
-                moved.push(full.clone());
-            }
-            moved
-        }
-        None => vec![full.clone()],
-    };
+    // The plan's own ref alone (#365): a plan has one name, and a copy of its ref is no plan.
+    let moved = vec![full.clone()];
     Ok(Made {
         full,
         commit,
@@ -1309,7 +1353,7 @@ pub fn record(root: &str, made: &Made) -> Result<(), String> {
             None => input.push_str(&format!("create {} {}\n", full, made.commit)),
         }
     }
-    signers::git(root, &["update-ref", "--stdin"], Some(input.as_bytes())).map(|_| ())
+    signers::git(root, &["update-ref", "--no-deref", "--stdin"], Some(input.as_bytes())).map(|_| ())
 }
 
 /// The newest stamp that counts on the plan's ref of `name` whose whole message is `text`, as a start leaves it in the
@@ -1348,12 +1392,12 @@ fn questions_not_pushed(made: &Made, other: &str, said: &str, behind: bool) -> S
     let text = "the questions are in the text below, and the next round of the planner also writes its own again from its file";
     if behind {
         return format!(
-            "{}: origin refused the questions commit {} as not a fast-forward of its {} ({}). To get the questions asked, fetch the ref first with `git fetch origin {}:{}` (a fetch of the name alone does not bring it where the repository lacks the fetch line `+refs/watchbill/*:refs/watchbill/*` that `wb init` adds); until then nothing asks them: {}",
+            "{}: origin refused the questions commit {} as not a fast-forward of its {} ({}). To get the questions asked, fetch the ref first with `git fetch origin {}:{}` (a fetch of the name alone does not bring it where the repository lacks the fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` that `wb init` adds); until then nothing asks them: {}",
             other, made.commit, full, said, full, full, text
         );
     }
     format!(
-        "the questions commit could not be pushed to origin: {}. To get the questions asked, push it by hand: `git push origin {}:{}`; once it is pushed, the questions are on the ref and asked. Where the repository lacks the fetch line `+refs/watchbill/*:refs/watchbill/*` that `wb init` adds, that push does not move the local ref, and the person fetches it with `git fetch origin {}:{}`. Until it is pushed nothing asks them: {}",
+        "the questions commit could not be pushed to origin: {}. To get the questions asked, push it by hand: `git push origin {}:{}`; once it is pushed, the questions are on the ref and asked. Where the repository lacks the fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` that `wb init` adds, that push does not move the local ref, and the person fetches it with `git fetch origin {}:{}`. Until it is pushed nothing asks them: {}",
         said, made.commit, full, full, full, text
     )
 }

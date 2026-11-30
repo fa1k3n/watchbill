@@ -142,7 +142,10 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
     if !prompt::is_plain_name(issue) {
         return limit(err, format!("'{}' is not the name of a plan.", issue.escape_debug()));
     }
+    // A plan of `wb plan` posts nothing to the tracker (#365).
+    let quiet_plan = crate::plan::posts_nothing(root, issue);
     let post = match prompt::pattern_of(root, "issue_comment") {
+        Ok(_) if quiet_plan => None,
         Ok(post) => post,
         Err(why) => return limit(err, format!("{}", why)),
     };
@@ -212,6 +215,14 @@ fn on_ref(root: &str, issue: &str, role: &str, round: Option<u64>, err: &mut dyn
         Err(why) => return limit(err, format!("{}.", why)),
     };
     match post {
+        None if quiet_plan => {
+            let _ = writeln!(
+                err,
+                "{}: the marker is the commit on {}.",
+                crate::plan::posts_nothing_said("wb revert", "marker", issue),
+                ledger.full
+            );
+        }
         None => {
             let _ = writeln!(err, "wb revert: watchbill.yml has no `issue_comment`, so no copy of the marker is posted: the marker is the commit on {}.", ledger.full);
         }

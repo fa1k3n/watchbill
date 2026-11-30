@@ -513,13 +513,9 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
         Ok(found) if found.is_file() => crate::bounded::read_text(&accepted, MAX_BYTES).ok(),
         _ => None,
     };
-    // The command that accepts it: `wb plan accept` where a plan of the name is there (#290).
+    // The command that accepts it: `wb accept`, plan or not (#365).
     let root_text = root.display().to_string();
-    let accepting = if crate::plan::is_plan(&root_text, issue) {
-        "wb plan accept"
-    } else {
-        "wb accept"
-    };
+    let accepting = "wb accept";
     let Some(body) = body else {
         return Err(format!(
             "the plan's file {} is not accepted. To accept it, run `{} {}`. No prompt is handed out.",
@@ -533,32 +529,25 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
         ));
     }
     // The acceptance is its signed tag, which must check (#235); with no `.watchbill/signers` nothing counts (#323).
-    // A source added to the plan after the acceptance voids it, as an edit does (#290); where both hold, both are said.
+    // The tag names the jobs of the plan, so a job added, edited or taken out after the acceptance voids it (#365).
     let keys = crate::signers::load(&root_text);
-    let after = crate::plan::sources_after_acceptance(&root_text, issue, &body);
-    let source = format!(
-        "the plan {} has a job added after the acceptance. Remove {}/{}.accepted and run `wb plan accept {}` again",
-        issue, FOLDER, issue, issue
-    );
     match crate::signers::file_signed(&root_text, &keys, issue, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
             let add = crate::signers::missing(&keys, "accept")
                 .map(|_| format!(" {}.", crate::signers::add_a_key("accept")))
                 .unwrap_or_default();
-            let also = if after {
-                format!(" And {}.", source)
+            // A job of the plan changed after the acceptance (#365): the planner reads the jobs again first.
+            let again = if crate::plan::is_plan(&root_text, issue) && why.contains("after the acceptance") {
+                format!(
+                    " Run `wb start planner {}`, remove {}/{}.accepted, and run `wb accept {}` again.",
+                    issue, FOLDER, issue, issue
+                )
             } else {
                 String::new()
             };
             return Err(format!(
                 "the plan's file {} is not accepted: {}.{}{} No prompt is handed out.",
-                shown, why, add, also
-            ));
-        }
-        crate::signers::Signed::Good(_) if after => {
-            return Err(format!(
-                "the plan's file {} is not accepted: {}. No prompt is handed out.",
-                shown, source
+                shown, why, add, again
             ));
         }
         crate::signers::Signed::Good(_) => {}
@@ -617,7 +606,7 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
 /// The gate of a planner round after the acceptance (#290), for a command that hands out a prompt of the issue or
 /// starts its session, after `for_prompt` found `used` accepted: a planner round started at or after the acceptance
 /// voids it, as `wb status` reads it. The planner's stamps are read from the plan's ref (#236), for every issue, with or
-/// without a plan, and never from a comment. `Err` with why, which names `wb plan accept`, where it is void or the ref
+/// without a plan, and never from a comment. `Err` with why, which names `wb accept`, where it is void or the ref
 /// cannot be read.
 pub fn planner_gate(root: &Path, issue: &str, used: &Used) -> Result<(), String> {
     let root_text = root.display().to_string();
@@ -627,7 +616,7 @@ pub fn planner_gate(root: &Path, issue: &str, used: &Used) -> Result<(), String>
         return Ok(());
     }
     Err(format!(
-        "the plan's file {} is not accepted: a planner round started at or after its acceptance, so it was planned again after it. Remove {}/{}.accepted and run `wb plan accept {}` again. No prompt is handed out.",
+        "the plan's file {} is not accepted: a planner round started at or after its acceptance, so it was planned again after it. Remove {}/{}.accepted and run `wb accept {}` again. No prompt is handed out.",
         used.path, FOLDER, issue, issue
     ))
 }
@@ -840,7 +829,8 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
     })
 }
 
-/// `wb plan accept <plan>` in the repository at `root`, with every line said under the command `name`: 0 it is accepted,
+/// The acceptance of the plan's file of `<plan>` (`wb accept`, #365) in the repository at `root`, with every line said
+/// under the command `name`: 0 it is accepted,
 /// 1 it is refused, 2 Watchbill is not set up here. It says what it will write before it writes, and never writes over
 /// an acceptance. With `commit` it also commits the acceptance alone, on the plan's branch (#157), and refuses before
 /// it writes when the checkout is not on that branch or the plan's file is not as `HEAD` has it. Without `commit`
@@ -1291,6 +1281,16 @@ fn notice(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) {
+    // A plan of `wb plan` posts nothing to the tracker (#365): the acceptance is its signed tag, and `wb status` says it.
+    if crate::plan::posts_nothing(root, issue) {
+        let _ = writeln!(
+            out,
+            "{}: no [accepted] notice is posted: {} is a plan of wb plan, and a plan posts nothing to the tracker.",
+            name,
+            crate::plan::shown(issue)
+        );
+        return;
+    }
     let line = match crate::prompt::pattern_of(root, "issue_comment") {
         Ok(Some(line)) => line,
         Ok(None) => {

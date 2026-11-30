@@ -275,7 +275,7 @@ fn issue_file(bench: &Bench, issue: &str, changes: &str) {
         .replace("{issue}", issue)
         .replace("changes: []", &format!("changes: {}", changes));
     put(&bench.repo.path, &format!(".watchbill/plans/{}.yml", issue), &file);
-    let run = wb(&bench.repo.path, &["plan", "accept", "--no-commit", "--", issue], "");
+    let run = wb(&bench.repo.path, &["accept", "--no-commit", "--", issue], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&bench.repo.path, &["add", "--", ".watchbill/plans"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "The plan's file"]);
@@ -907,7 +907,7 @@ fn test_WB_BUILD_11_with_no_issue_comments_the_round_of_an_issue_is_worked_out_f
     let run = bench.start(true, &["start", "coder", "54"]);
     ok(&run);
     assert!(
-        text(&run.stderr).contains("round 1 (no coder stamp on refs/watchbill/54)"),
+        text(&run.stderr).contains("round 1 (no coder stamp on refs/watchbill/plans/54)"),
         "{}",
         text(&run.stderr)
     );
@@ -990,7 +990,7 @@ fn test_WB_BUILD_13_the_round_and_the_change_and_where_they_came_from_are_said_b
     ok(&run);
     let err = text(&run.stderr);
     let worked = err
-        .find("round 2 (1 reviewer stamp on refs/watchbill/54)")
+        .find("round 2 (1 reviewer stamp on refs/watchbill/plans/54)")
         .unwrap_or_else(|| panic!("{}", err));
     let change = err
         .find("plan 54, change 174 (from the branch plan-54)")
@@ -1647,7 +1647,7 @@ fn test_WB_BUILD_195_a_runner_with_no_reach_is_refused_before_anything_is_posted
         bench.calls()
     );
     assert!(!err.contains("in a view of"), "{}", err);
-    // No stamp is made on refs/watchbill/54 or any ref, and no view is made below the state folder.
+    // No stamp is made on refs/watchbill/plans/54 or any ref, and no view is made below the state folder.
     assert!(before.is_some() && before == refs(), "{:?} {:?}", before, refs());
     let views = state.path.join("watchbill/views");
     assert!(
@@ -2374,7 +2374,7 @@ fn test_WB_PROMPT_85_the_stamp_has_ran_after_model_from_the_runner_s_model_line(
         posted
     );
     // The signed commit on the plan's ref holds it.
-    let message = git_out(&bench, &["log", "-1", "--format=%B", "refs/watchbill/54"]);
+    let message = git_out(&bench, &["log", "-1", "--format=%B", "refs/watchbill/plans/54"]);
     assert_eq!(after_model(&message), "ran: a stand-in", "{}", message);
     // So does `wb prompt --stamp` for the runner, for every role.
     for (role, words) in [
@@ -2468,7 +2468,9 @@ fn test_WB_PROMPT_85_wb_status_and_session_show_ran() {
     let bench = bench();
     bench.changes("plan-54", &["174"]);
     ok(&bench.start(true, &["start", "reviewer", "54"]));
-    let commit = git_out(&bench, &["rev-parse", "refs/watchbill/54"]).trim().to_string();
+    let commit = git_out(&bench, &["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string();
 
     let status = wb(&bench.repo.path, &["status", "54"], "");
     let out = text(&status.stdout);

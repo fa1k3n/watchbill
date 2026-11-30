@@ -7,7 +7,8 @@
 //! `wb add -e` puts a new job in the place of one, and `wb rm` takes one out by a marker: nothing is rewritten, and a
 //! name and a hash stay taken. Every commit on these refs is signed by a key that `.watchbill/signers` of the default
 //! branch holds with `accept`, as a commit of `wb plan` is (#327), and a ref that is not as `wb` writes it is neither
-//! read nor written on. The jobs are local: no command of `wb` pushes or fetches them.
+//! read nor written on. The jobs are local: no command of `wb` pushes or fetches them. A job in a plan (#365) is taken
+//! out of it by `wb rm`, and replaced in it by `wb add -e`, by a signed commit on the plan's ref in the same transaction.
 
 use std::io::{BufRead, Read, Write};
 use std::path::Path;
@@ -64,6 +65,9 @@ struct Job {
     time: String,
     /// The job whose place it took, where `wb add -e` made it.
     replaces: Option<String>,
+    /// The adapter and the number, where `wb add --from` took it in (#365): what a plan's change closes. A job of `-F` or
+    /// `-m` has none, whatever its source says, and so has a job taken in before #365.
+    from: Option<String>,
 }
 
 /// A job as its refs hold it, read and checked.
@@ -150,6 +154,9 @@ fn job_yml(job: &Job) -> String {
         yaml_value(if job.kept { "kept" } else { "hash only" })
     ));
     text.push_str(&format!("source: {}\n", yaml_value(&job.source)));
+    if let Some(from) = &job.from {
+        text.push_str(&format!("from: {}\n", yaml_value(from)));
+    }
     text.push_str(&format!("level: {}\n", yaml_value(&job.level)));
     text.push_str(&format!("by: {}\n", yaml_value(&job.by)));
     text.push_str(&format!("time: {}\n", yaml_value(&job.time)));
@@ -166,8 +173,11 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
     let doc = yamlfile::load_bytes(format!("{}:{}", label, FILE), bytes).map_err(|why| why.to_string())?;
     let fail = |why: yamlfile::YamlError| why.to_string();
     const FIELDS: [&str; 6] = ["hash", "text", "source", "level", "by", "time"];
-    doc.only(&[], &["hash", "text", "source", "level", "by", "time", "replaces"])
-        .map_err(fail)?;
+    doc.only(
+        &[],
+        &["hash", "text", "source", "from", "level", "by", "time", "replaces"],
+    )
+    .map_err(fail)?;
     doc.need(&[], &FIELDS).map_err(fail)?;
     let field = |key: &str| doc.text(&[Part::from(key)]).map_err(fail);
     let kept = match field("text")?.as_str() {
@@ -188,6 +198,11 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
     } else {
         None
     };
+    let from = if doc.has(&[Part::from("from")]) {
+        Some(field("from")?)
+    } else {
+        None
+    };
     Ok(Job {
         hash: field("hash")?,
         kept,
@@ -196,6 +211,7 @@ fn read_job(root: &str, commit: &str, label: &str) -> Result<Job, String> {
         by: field("by")?,
         time: field("time")?,
         replaces,
+        from,
     })
 }
 
@@ -460,6 +476,68 @@ fn find(root: &str, given: &str, list: &crate::signers::List) -> Result<Held, St
                 .join(", ")
         )),
     }
+}
+
+/// A job as `wb plan` reads it (#365): its hash, names, whether its text is kept, its source, level, who added it and
+/// when, and whether it was taken out.
+pub(crate) struct Info {
+    pub hash: String,
+    pub names: Vec<String>,
+    pub kept: bool,
+    pub source: String,
+    pub level: String,
+    pub by: String,
+    pub time: String,
+    pub removed: bool,
+    /// Where `wb add --from` took it in (#365).
+    pub from: Option<String>,
+}
+
+impl Info {
+    /// How the job is shown: by its first name, else by its first 12 hex digits.
+    pub fn shown(&self) -> String {
+        match self.names.first() {
+            Some(name) => crate::issue::shown(name),
+            None => self.hash.chars().take(SHOWN).collect(),
+        }
+    }
+}
+
+fn info_of(held: Held) -> Info {
+    Info {
+        hash: held.job.hash,
+        names: held.names,
+        kept: held.job.kept,
+        source: held.job.source,
+        level: held.job.level,
+        by: held.job.by,
+        time: held.job.time,
+        removed: held.removed.is_some(),
+        from: held.job.from,
+    }
+}
+
+/// The job that `given` names, checked against `list` as `wb add` checks it: `Err` says why there is none.
+pub(crate) fn lookup(root: &str, given: &str, list: &crate::signers::List) -> Result<Info, String> {
+    find(root, given, list).map(info_of)
+}
+
+/// Every job that is not taken out, in the order the jobs were added. A ref that is not as `wb` writes it is refused.
+pub(crate) fn live(root: &str, list: &crate::signers::List) -> Result<Vec<Info>, String> {
+    let all = refs(root)?;
+    let mut found = Vec::new();
+    for (object, full) in &all {
+        let name = full.strip_prefix(PREFIX).unwrap_or(full);
+        if object.starts_with(SYMBOLIC) || !is_hash(name) {
+            continue;
+        }
+        let job = held(root, full, &all, list)?;
+        if job.removed.is_none() {
+            found.push(info_of(job));
+        }
+    }
+    found.sort_by(|a, b| (a.time.as_str(), a.hash.as_str()).cmp(&(b.time.as_str(), b.hash.as_str())));
+    Ok(found)
 }
 
 /// The list of keys that every commit of a job is checked against, and the identity that signs a new one (#327).
@@ -920,6 +998,10 @@ pub fn add(
         by,
         time,
         replaces: None,
+        from: match &add.text {
+            Text::From(adapter, number) => Some(format!("{} {}", adapter, number)),
+            _ => None,
+        },
     };
     say_add(out, &job, &made, &signing);
 
@@ -984,6 +1066,28 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
                 old.shown()
             ),
         );
+    }
+    // A job of a plan whose work has started is not changed (#365): before the editor is opened.
+    let in_plan = match crate::plan::holding(root, &old.job.hash) {
+        Ok(in_plan) => in_plan,
+        Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
+    };
+    if let Some(plan) = &in_plan {
+        match crate::plan::work_started(root, plan, crate::sessions::state_folder().as_deref()) {
+            Ok(started) if started.is_empty() => {}
+            Ok(started) => {
+                return limit(
+                    err,
+                    format!(
+                        "the job {} is in the plan {}, whose work has started: {}. A job of a plan is changed only before its work starts. Nothing opened.",
+                        old.shown(),
+                        crate::plan::shown(plan),
+                        started.join("; ")
+                    ),
+                )
+            }
+            Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
+        }
     }
     let before = match git(root, &["cat-file", "blob", &format!("{}:{}", old.tip, TEXT)], None) {
         Ok(before) => before,
@@ -1096,6 +1200,8 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         by: by.clone(),
         time: time.clone(),
         replaces: Some(old.job.hash.clone()),
+        // The new text takes the old job's place, and keeps where it came from.
+        from: old.job.from.clone(),
     };
     let marker = format!("by: {}\ntime: {}\nreplaced by: {}\n", by, time, hash);
     let old_full = format!("{}{}", PREFIX, old.job.hash);
@@ -1138,6 +1244,22 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         Ok(written) => return failed(err, format!("git wrote the text as {}, not {}", written, hash)),
         Err(why) => return failed(err, why),
     }
+    // The new job takes the old one's place in its plan, in the same order (#365): said, and made, before a ref moves.
+    let new_info = Info {
+        hash: hash.clone(),
+        names: old.names.clone(),
+        kept: true,
+        source: job.source.clone(),
+        level: job.level.clone(),
+        by: job.by.clone(),
+        time: job.time.clone(),
+        removed: false,
+        from: job.from.clone(),
+    };
+    let changed = match crate::plan::change_job(root, &old.job.hash, Some(&new_info), &signing.list, out) {
+        Ok(changed) => changed,
+        Err(why) => return failed(err, why),
+    };
     let new = match job_tree(root, &job).and_then(|tree| {
         commit(
             root,
@@ -1165,6 +1287,9 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         lines.push(format!("update {}{} {} {}", PREFIX, name, new, old.tip));
     }
     lines.push(format!("update {} {} {}", old_full, removed, old.tip));
+    if let Some(changed) = &changed {
+        lines.push(changed.line.clone());
+    }
     if let Err(why) = update_refs(root, &lines) {
         return failed(err, why);
     }
@@ -1173,6 +1298,12 @@ pub fn edit(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -
         crate::refusal::inform(out, format_args!("Wrote {}{}: moved to commit {}.", PREFIX, name, new));
     }
     crate::refusal::inform(out, format_args!("Wrote {}: moved to commit {}.", old_full, removed));
+    if let Some(changed) = &changed {
+        crate::refusal::inform(
+            out,
+            format_args!("Wrote {}: moved to commit {}.", changed.plan, changed.commit),
+        );
+    }
     0
 }
 
@@ -1215,26 +1346,41 @@ pub fn rm(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
     for full in &moved {
         let _ = writeln!(out, "  the ref {} moved to it from that commit", full);
     }
+    // A job of a plan is taken out of it too, by a signed commit on the plan's ref (#365), until the plan's work starts.
+    let changed = match crate::plan::change_job(root, &job.job.hash, None, &signing.list, out) {
+        Ok(changed) => changed,
+        Err(why) => return limit(err, why),
+    };
     crate::interrupt::writing();
     let removed = match marker_commit(root, &job.tip, &marker, &format!("rm {}\n", job.job.hash), &signing) {
         Ok(removed) => removed,
         Err(why) => return crate::refusal::limit(err, RM, format_args!("{}. No ref is written.", why)),
     };
-    let lines: Vec<String> = moved
+    let mut lines: Vec<String> = moved
         .iter()
         .map(|full| format!("update {} {} {}", full, removed, job.tip))
         .collect();
+    if let Some(changed) = &changed {
+        lines.push(changed.line.clone());
+    }
     if let Err(why) = update_refs(root, &lines) {
         return crate::refusal::limit(err, RM, format_args!("{}. No ref is written.", why));
     }
     for full in &moved {
         crate::refusal::inform(out, format_args!("Wrote {}: moved to commit {}.", full, removed));
     }
+    if let Some(changed) = &changed {
+        crate::refusal::inform(
+            out,
+            format_args!("Wrote {}: moved to commit {}.", changed.plan, changed.commit),
+        );
+    }
     0
 }
 
 /// The jobs in no plan, in the order they were added, for `wb status`; and each ref under `PREFIX` that could not be
-/// read, as how it is shown and why. A job taken out is not listed. Until plans hold jobs (#365), every job is in no plan.
+/// read, as how it is shown and why. A job taken out is not listed, and neither is a job in a plan that is not removed
+/// (#365).
 pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
     let all = match refs(root) {
         Ok(all) => all,
@@ -1256,6 +1402,8 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
     };
     let mut listed = Vec::new();
     let mut failed = Vec::new();
+    // A job in a plan that is not removed is planned (#365).
+    let planned = crate::plan::planned_hashes(root);
     for (object, full) in &all {
         let name = full.strip_prefix(PREFIX).unwrap_or(full);
         // A symbolic ref, or a job one names, is not as `wb` writes it.
@@ -1267,7 +1415,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
         }
         if is_hash(name) {
             match held(root, full, &all, &list) {
-                Ok(job) if job.removed.is_none() => listed.push(Listed {
+                Ok(job) if job.removed.is_none() && !planned.contains(&job.job.hash) => listed.push(Listed {
                     shown: job.shown(),
                     source: crate::issue::shown(&job.job.source),
                     time: job.job.time.clone(),

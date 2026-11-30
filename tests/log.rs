@@ -1,5 +1,5 @@
 //! `wb log <issue>` (#177): the history of an issue in the flow, from the plan's ref and git alone. Each step is a
-//! commit of `refs/watchbill/<issue>` that counts (#236, #238, #327): a stamp, a marker of `wb revert`, a commit of
+//! commit of `refs/watchbill/plans/<issue>` that counts (#236, #238, #327): a stamp, a marker of `wb revert`, a commit of
 //! questions or of answers. The commits taken back are named by notes (#237), which are not signed, and the outcome
 //! of a session is read from the lines of its start on this machine (#124). Run as a person runs it, in a repository
 //! made for the test; the commits are written as the tests of the ref write them (`stamps_on_ref`).
@@ -45,7 +45,7 @@ fn git_text(folder: &Path, args: &[&str]) -> String {
 }
 
 fn tip(folder: &Path, issue: &str) -> String {
-    git_text(folder, &["rev-parse", &format!("refs/watchbill/{}", issue)])
+    git_text(folder, &["rev-parse", &format!("refs/watchbill/plans/{}", issue)])
 }
 
 fn stamp_text(role: &str, round: u32, model: &str, time: &str) -> String {
@@ -376,7 +376,11 @@ fn test_WB_STATUS_99_a_ref_that_is_not_as_wb_writes_it_prints_no_entry_and_says_
     let (out, err, status) = log(&folder.path, &["12"]);
     assert_eq!(status, Some(1), "{}", err);
     assert_eq!(out, "");
-    assert!(err.contains("refs/watchbill/12 is not as wb writes it"), "{}", err);
+    assert!(
+        err.contains("refs/watchbill/plans/12 is not as wb writes it"),
+        "{}",
+        err
+    );
 }
 
 #[test]
@@ -399,7 +403,7 @@ fn test_WB_STATUS_99_a_stamp_of_another_issue_is_no_entry_the_others_are_printed
     for commit in &commits {
         assert!(out.contains(commit.as_str()), "{} is not printed: {}", commit, out);
     }
-    assert!(err.contains(&format!("{} on refs/watchbill/12 is not counted, and is no entry: a stamp of another plan: it names plan 99, not 12", strange)), "{}", err);
+    assert!(err.contains(&format!("{} on refs/watchbill/plans/12 is not counted, and is no entry: a stamp of another plan: it names plan 99, not 12", strange)), "{}", err);
     assert!(!err.contains("not as wb writes it"), "{}", err);
 }
 
@@ -421,7 +425,7 @@ fn test_WB_STATUS_99_an_issue_with_no_ref_has_no_history_and_ends_with_1() {
     let (out, err, status) = log(&folder.path, &["12"]);
     assert_eq!(status, Some(1), "{}", err);
     assert_eq!(out, "");
-    assert!(err.contains("refs/watchbill/12 holds no commit"), "{}", err);
+    assert!(err.contains("refs/watchbill/plans/12 holds no commit"), "{}", err);
 }
 
 // ---- WB-STATUS-100: --oneline ----

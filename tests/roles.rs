@@ -1856,7 +1856,7 @@ fn test_WB_ROLE_76_every_role_gives_its_model_and_effort_from_its_stamp() {
         let text = after_fields(role);
         // The stamp is a signed commit on the plan's ref (#236, #338), not a comment.
         assert!(
-            text.contains("Your model and effort are in your stamp: a signed commit on `refs/watchbill/<plan>`"),
+            text.contains("Your model and effort are in your stamp: a signed commit on `refs/watchbill/plans/<plan>`"),
             "{}: {}",
             role,
             text

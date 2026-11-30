@@ -14,7 +14,7 @@ _wb_flags_doctor="--verbose --color --quiet"
 _wb_flags_upgrade="--dry-run --quiet"
 _wb_flags_add="--file --message --from --name --source --level --hash-only --edit --quiet"
 _wb_flags_rm="--quiet"
-_wb_flags_plan="--no-commit --quiet"
+_wb_flags_plan="--all --name --quiet"
 _wb_flags_accept="--no-commit --quiet"
 _wb_flags_start="--runner --prompt --ignore-local --ignore-kept --ignore-branch --no-push --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
 _wb_flags_status="--stage --session --short --porcelain --color --quiet"
@@ -34,7 +34,7 @@ _wb_short_doctor="-q -v"
 _wb_short_upgrade="-n -q"
 _wb_short_add="-F -e -m -q"
 _wb_short_rm="-q"
-_wb_short_plan="-n -q"
+_wb_short_plan="-a -b -q"
 _wb_short_accept="-n -q"
 _wb_short_start="-q -v"
 _wb_short_status="-q -s"
@@ -166,12 +166,13 @@ _wb() {
 
     case $command in
     plan)
-        # The subcommands, then the plans for those that take the name of a plan (#290).
+        # The subcommands, then the plans for those that take the name of a plan (#290); the jobs of wb plan itself are
+        # not offered (#365).
         case $position in
-        0) COMPREPLY=($(compgen -W "list show edit accept remove" -- "$cur")) ;;
+        0) COMPREPLY=($(compgen -W "list show edit remove" -- "$cur")) ;;
         1)
             case ${COMP_WORDS[2]} in
-            show | edit | accept | remove) _wb_add_plans ;;
+            show | edit | remove) _wb_add_plans ;;
             esac
             ;;
         esac

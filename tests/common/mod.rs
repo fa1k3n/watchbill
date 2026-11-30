@@ -233,7 +233,7 @@ pub fn commit_config_keeping_refs(folder: &Path) {
 /// Gives each of the issues a file with no requirement, accepted, and commits the files and the acceptances
 /// alone in one commit, so that a role may be handed out for the issue (#97). Gives git an identity. Since #323
 /// nothing that needs a signature counts without `.watchbill/signers`: the repository signs with Ada's key of the
-/// test (`signing`), and each acceptance is the signed tag that `wb plan accept` makes.
+/// test (`signing`), and each acceptance is the signed tag that `wb accept` makes of a plan's file (#365).
 pub fn issues_ready(folder: &Path, issues: &[&str]) {
     git(folder, &["config", "user.name", "Ada Lovelace"]);
     git(folder, &["config", "user.email", "ada@example.org"]);
@@ -247,7 +247,7 @@ pub fn issues_ready(folder: &Path, issues: &[&str]) {
             &format!(".watchbill/plans/{}.yml", issue),
             &BARE_ISSUE.replace("{issue}", issue),
         );
-        let run = wb(folder, &["plan", "accept", "--no-commit", "--", issue], "");
+        let run = wb(folder, &["accept", "--no-commit", "--", issue], "");
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
         added.push(format!(".watchbill/plans/{}.yml", issue));
         added.push(format!(".watchbill/plans/{}.accepted", issue));
@@ -414,7 +414,8 @@ pub fn stand_in(source: &str, program: &Path, args: &[&str]) -> std::process::Ch
     unreachable!()
 }
 
-/// Writes each of `messages` as a commit on the plan's ref of `issue`, `refs/watchbill/<issue>`, after the one before,
+/// Writes each of `messages` as a commit on the plan's ref of `issue`, `refs/watchbill/plans/<issue>` (#365), after the
+/// one before,
 /// with the tree of the commit before (empty for the first), signed with the key git signs with: a stamp or a marker as
 /// `wb start` and `wb revert` write one (#236). Since #323 an unsigned one counts for nothing, so the repository signs
 /// with Ada's key of the test, and has her line in `.watchbill/signers` where it has no list (`signing`). A message is a
@@ -437,7 +438,7 @@ pub fn unsigned_stamps_on_ref(folder: &Path, issue: &str, messages: &[&str]) {
 }
 
 fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, as_given: bool) {
-    let full = format!("refs/watchbill/{}", issue);
+    let full = format!("refs/watchbill/plans/{}", issue);
     let run = |args: &[&str], input: &[u8]| -> String {
         let mut child = Command::new("git")
             .arg("-C")
@@ -529,7 +530,7 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
                     let job = ask(&[
                         "cat-file".to_string(),
                         "blob".to_string(),
-                        format!("{}:job.yml", commit),
+                        format!("{}:plan.yml", commit),
                     ]);
                     String::from_utf8_lossy(&job.stdout)
                         .lines()
@@ -587,7 +588,7 @@ pub fn push_beside(repo: &Path) -> PathBuf {
 /// held. A line of another kind is left to the comments. `bodies` gives a whole message for a first line where it has
 /// one (a planner's `time:`); a line with none is given a time long past, as a stamp whose time is not read stood.
 pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str]) {
-    let full = format!("refs/watchbill/{}", issue);
+    let full = format!("refs/watchbill/plans/{}", issue);
     // The stamps and markers on the ref go; a plan's commits under them stay.
     let read = |args: &[&str]| {
         let run = Command::new("git")
@@ -917,9 +918,9 @@ pub fn git_in_env(folder: &Path, vars: &[(String, String)], args: &[&str], input
         .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
 }
 
-/// A plan as `wb plan add <name> -m <message>` of 0.12.0 wrote it (#234, #290), which no command writes since #364: the
-/// ref `refs/watchbill/<name>`, a commit signed with the key git signs with, whose tree holds `job.yml` and the text
-/// under `sources/<hash>`. Other text under a name that is there is a commit after the one before, every ref of it
+/// A plan as `wb plan add <name> -m <message>` of 0.12.0 wrote it (#234, #290), which no command writes since #364 and no
+/// command reads since #365: the ref `refs/watchbill/<name>`, a commit signed with the key git signs with, whose tree
+/// holds `job.yml` and the text under `sources/<hash>`. Other text under a name that is there is a commit after the one before, every ref of it
 /// moved; a ref that holds stamps and no job gets the job after them; text that is a job of another plan, not removed,
 /// gives that plan the name too; the same text again changes nothing. git runs in `folder` with the tests' environment.
 pub fn plan_of_0_12(folder: &Path, name: &str, message: &str) {
@@ -1072,4 +1073,162 @@ pub fn plan_of_0_12_by(
     }
     let top = vec![format!("040000 tree {}\tsources", mktree(&sources_of(None)))];
     write(None, top, &new_yml, &source_message, Some(&full));
+}
+
+/// A plan of `name` as `wb plan -b <name>` writes it (#365), with a job of the text `message` after the jobs it holds:
+/// the ref `refs/watchbill/plans/<name>`, a commit signed with the key git signs with, whose tree holds `plan.yml` and
+/// the text of each job under `jobs/<hash>`. The text is a blob of the repository, and no ref of the job is written: a
+/// plan holds what the planner and the roles read. The same text again changes nothing. git runs in `folder` with the
+/// tests' environment.
+pub fn plan_named(folder: &Path, name: &str, message: &str) {
+    plan_named_from(folder, name, message, "none");
+}
+
+/// As `plan_named`, with the source of the job given, as `wb add --source` or `--from` gives it.
+pub fn plan_named_from(folder: &Path, name: &str, message: &str, source: &str) {
+    let run = |args: &[&str], input: &[u8]| -> Option<String> {
+        let run = git_with(folder, args, &[], input);
+        run.status
+            .success()
+            .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
+    };
+    plan_named_by(&run, folder, name, message, source);
+}
+
+/// As `plan_named_from`, with git run by `run`, which gives what git printed where it ended with 0: a test whose git
+/// runs with an environment of its own gives its own.
+pub fn plan_named_by(
+    run: &dyn Fn(&[&str], &[u8]) -> Option<String>,
+    folder: &Path,
+    name: &str,
+    message: &str,
+    source: &str,
+) {
+    plan_named_with(run, folder, name, message, source, None);
+}
+
+/// As `plan_named`, with a job taken in by `wb add --from <adapter> <number>` (#365): its source and its record `from:`
+/// are `from`, as `wb add --from` writes them.
+pub fn plan_named_from_tracker(folder: &Path, name: &str, message: &str, from: &str) {
+    let run = |args: &[&str], input: &[u8]| -> Option<String> {
+        let run = git_with(folder, args, &[], input);
+        run.status
+            .success()
+            .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
+    };
+    plan_named_with(&run, folder, name, message, from, Some(from));
+}
+
+fn plan_named_with(
+    run: &dyn Fn(&[&str], &[u8]) -> Option<String>,
+    folder: &Path,
+    name: &str,
+    message: &str,
+    source: &str,
+    from: Option<&str>,
+) {
+    let must =
+        |args: &[&str], input: &[u8]| -> String { run(args, input).unwrap_or_else(|| panic!("git {:?} failed", args)) };
+    let yaml = |value: &str| watchbill::init::yaml_value(value);
+    let text = format!("{}\n", message.trim_end());
+    let hash = must(&["hash-object", "-w", "--stdin"], text.as_bytes());
+    let full = format!("refs/watchbill/plans/{}", name);
+    let level = fs::read_to_string(config(folder))
+        .unwrap_or_default()
+        .lines()
+        .find_map(|line| line.strip_prefix("confidentiality: ").map(str::to_string))
+        .unwrap_or_else(|| "confidential".to_string());
+    let by = format!(
+        "{} <{}>",
+        must(&["config", "user.name"], b""),
+        must(&["config", "user.email"], b"")
+    );
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let time = watchbill::prompt::utc(seconds);
+    let recorded = from
+        .map(|from| format!("    from: {}\n", yaml(from)))
+        .unwrap_or_default();
+    let entry = format!(
+        "  - hash: {}\n    text: kept\n    source: {}\n{}    level: {}\n    by: {}\n    time: {}\n",
+        yaml(&hash),
+        yaml(source),
+        recorded,
+        yaml(&level),
+        yaml(&by),
+        yaml(&time)
+    );
+    let tip = run(&["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)], b"");
+    let old = tip
+        .as_deref()
+        .and_then(|tip| run(&["cat-file", "blob", &format!("{}:plan.yml", tip)], b""));
+    let yml = match &old {
+        Some(old) if old.contains(&format!("hash: {}\n", yaml(&hash))) => return,
+        Some(old) => format!("{}\n{}", old, entry),
+        None => format!(
+            "# A plan of Watchbill, written by `wb plan` (docs/revision.md, point 15).\nby: {}\ntime: {}\njobs:\n{}",
+            yaml(&by),
+            yaml(&time),
+            entry
+        ),
+    };
+    let mut top: Vec<String> = match &tip {
+        Some(tip) => must(&["ls-tree", &format!("{}^{{tree}}", tip)], b"")
+            .lines()
+            .filter(|line| !line.ends_with("\tplan.yml") && !line.ends_with("\tjobs"))
+            .map(str::to_string)
+            .collect(),
+        None => Vec::new(),
+    };
+    let mut texts: Vec<String> = tip
+        .as_deref()
+        .and_then(|tip| run(&["ls-tree", &format!("{}:jobs", tip)], b""))
+        .map(|listed| listed.lines().map(str::to_string).collect())
+        .unwrap_or_default();
+    texts.push(format!("100644 blob {}\t{}", hash, hash));
+    let mktree = |entries: &[String]| -> String {
+        let input: String = entries.iter().map(|entry| format!("{}\n", entry)).collect();
+        must(&["mktree"], input.as_bytes())
+    };
+    top.push(format!("040000 tree {}\tjobs", mktree(&texts)));
+    let blob = must(&["hash-object", "-w", "--stdin"], yml.as_bytes());
+    top.push(format!("100644 blob {}\tplan.yml", blob));
+    let tree = mktree(&top);
+    let message = format!("plan add {}\n\njob {}\n", name, hash);
+    let mut args = vec!["commit-tree", "-S", tree.as_str()];
+    if let Some(tip) = &tip {
+        args.push("-p");
+        args.push(tip);
+    }
+    let commit = must(&args, message.as_bytes());
+    let line = match &tip {
+        Some(tip) => format!("update {} {} {}\n", full, commit, tip),
+        None => format!("create {} {}\n", full, commit),
+    };
+    must(&["update-ref", "--stdin"], line.as_bytes());
+}
+
+/// A planner round on the plan of `name` (#365), where its ref holds a plan of `wb plan`: a `[stamp] planner round 1`
+/// whose `job:` lines are the jobs the plan holds now and whose `time:` is long past, signed with the key git signs
+/// with, as `wb start planner` writes it. A plan's file is accepted only where the last planner round read every job of
+/// the plan as it is now. Where the ref holds no plan, nothing is written.
+pub fn planner_read(folder: &Path, name: &str) {
+    let held = git_with(
+        folder,
+        &["cat-file", "-e", &format!("refs/watchbill/plans/{}:plan.yml", name)],
+        &[],
+        b"",
+    );
+    if !held.status.success() {
+        return;
+    }
+    commits_on_ref(
+        folder,
+        name,
+        &["[stamp] planner round 1\nrole: planner\ntime: 2000-01-01T00:00:00Z\n"],
+        true,
+        false,
+    );
 }

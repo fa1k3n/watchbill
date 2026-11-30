@@ -12,7 +12,7 @@ The two tables of the first revision and the one loader that reads YAML. What a 
 | WB-RULE-6 | The officer's row shall say that the officer holds no other role on an issue it has handed out and never merges. Issue: #5. | T | Implemented |
 | WB-RULE-7 | The rule table shall name the queues the officer may take an unassigned issue from, and the first table shall name none. Issue: #5. | T | Implemented |
 | WB-RULE-8 | The model table `revision/models.yml` shall give one model ID and one effort for each role that has a prompt, and for no other role. Replaced by WB-RULE-40. Issue: #5. | T | Deprecated |
-| WB-RULE-9 | The first model table shall give `claude-sonnet-5-5` at medium effort for tester, coder and fixer, and `claude-opus-5-5` at high effort for reviewer. Issue: #5. | T | Implemented |
+| WB-RULE-9 | The first model table shall give `claude-sonnet-5-5` at medium effort for tester, coder and fixer, and `claude-opus-5-5` at high effort for reviewer. Issue: #5. | T | Verified |
 | WB-RULE-10 | A rule table in which one role excludes another and the other does not exclude the first shall be refused. Issue: #5. | T | Implemented |
 | WB-RULE-11 | A role's row that lacks one of its fields shall be refused, and the message shall name the role and the field. Issue: #5. | T | Implemented |
 | WB-RULE-12 | A key that is not known shall be refused at any depth, and the message shall name where it stands. Issue: #5. | T | Implemented |

@@ -931,3 +931,124 @@ fn test_WB_REVERT_13_status_of_one_issue_marks_the_lines_that_were_taken_back() 
     assert!(!line("[stamp] tester round 1").contains("taken back"), "{}", out);
     assert!(!line("[revert] reviewer round 1").contains("taken back"), "{}", out);
 }
+
+// ---- The review of #366 ----
+
+#[test]
+fn test_WB_REVERT_17_after_a_checkout_a_start_on_another_branch_is_refused_and_writes_nothing() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
+    let place = folder_named("organisation");
+    let organisation = place.path.join("organisation.yml");
+    fs::write(&organisation, ORGANISATION).unwrap();
+    let args = [
+        "start",
+        "coder",
+        "174",
+        "--runner",
+        "claude-code",
+        "--branch",
+        "plan-174",
+        "--issue_address",
+        "a",
+        "--change_address",
+        "b",
+    ];
+    let run = start_with(&folder.path, &organisation, true, &args);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("after a checkout, the next start of plan 174 goes on plan-174-2"),
+        "{}",
+        text(&run.stderr)
+    );
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]), tip);
+}
+
+#[test]
+fn test_WB_REVERT_15_the_json_form_and_the_sessions_leave_out_what_a_checkout_took_back() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+        ],
+    );
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    let json = text(&wb(&folder.path, &["status", "174", "--format", "json"], "").stdout);
+    let rounds = json
+        .split("\"rounds\":")
+        .nth(1)
+        .and_then(|rest| rest.split("\"running\"").next())
+        .unwrap_or_else(|| panic!("{}", json));
+    assert!(rounds.contains("\"tester\""), "{}", rounds);
+    assert!(
+        !rounds.contains("\"coder\"") && !rounds.contains("\"reviewer\""),
+        "{}",
+        rounds
+    );
+    let out = status_of(&folder.path);
+    let line = |role: &str| {
+        out.lines()
+            .find(|line| line.starts_with(&format!("  {} round 1, ", role)))
+            .unwrap_or_else(|| panic!("{}", out))
+            .to_string()
+    };
+    assert!(!line("tester").contains("kept"), "{}", out);
+    for role in ["coder", "reviewer"] {
+        assert!(
+            line(role).ends_with(&format!(", after the checkout to {}: kept", short(&done[0].0))),
+            "{}",
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_REVERT_23_an_end_written_after_a_later_stamp_does_not_count() {
+    let folder = set_up();
+    let done = sessions(
+        &folder.path,
+        &[
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+        ],
+    );
+    // A second end of the first session, signed, written after the later ones.
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    stamps_on_ref(
+        &folder.path,
+        "174",
+        &[&format!("[end] {}\nbranch: plan-174\nhead: {}\n", done[0].0, head)],
+    );
+    assert!(
+        status_of(&folder.path).contains("not counted: an end of a session that does not follow its own stamp"),
+        "{}",
+        status_of(&folder.path)
+    );
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    assert_eq!(round_of_review(&folder.path), "2");
+}
+
+#[test]
+fn test_WB_REVERT_19_after_a_checkout_the_plan_s_file_is_accepted_only_on_the_current_branch() {
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    git(&folder.path, &["checkout", "-q", "-b", "plan-174-2", &done[0].1]);
+    git(&folder.path, &["checkout", "-q", "plan-174"]);
+    put(
+        &folder.path,
+        ".watchbill/plans/174.yml",
+        &format!("{}# again\n", BARE_ISSUE.replace("{issue}", "174")),
+    );
+    git(&folder.path, &["rm", "-q", "--", ".watchbill/plans/174.accepted"]);
+    git(&folder.path, &["commit", "-q", "-a", "-m", "The plan's file again"]);
+    let run = wb(&folder.path, &["accept", "174"], "");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("after a checkout"), "{}", text(&run.stderr));
+}

@@ -11420,3 +11420,25 @@ fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_
         message_of(&bench, &stamp)
     );
 }
+
+#[test]
+fn test_WB_REVERT_16_where_the_take_back_keeps_the_view_no_end_is_written() {
+    if !sandbox("test_WB_REVERT_16") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    bench.session(
+        "echo 'the third secret' > src/secret.c && git add src/secret.c && git commit -q -m 'Out of the view'\n",
+    );
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(
+        text_of(&run.stderr).contains("the end of the session is not recorded"),
+        "{}",
+        text_of(&run.stderr)
+    );
+    let messages = bench.git_text(&["log", "--format=%s", "refs/watchbill/plans/54"]);
+    assert!(!messages.lines().any(|line| line.starts_with("[end] ")), "{}", messages);
+}

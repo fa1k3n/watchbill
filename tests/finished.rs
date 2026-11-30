@@ -88,8 +88,12 @@ const BUILT: [&str; 2] = ["[stamp] tester round 1", "[stamp] coder round 1"];
 /// The end of the newest stamp on the plan's ref of 54, as `wb start` writes it since #366, on the branch checked out
 /// at its head: the stamp's hash, by which `wb checkout` names the session.
 fn ended(folder: &Path) -> String {
-    let stamp = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"]).trim().to_string();
-    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"]).trim().to_string();
+    let stamp = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string();
+    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_string();
     let head = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
     stamps_on_ref(
         folder,
@@ -101,7 +105,9 @@ fn ended(folder: &Path) -> String {
 
 /// The newest stamp on the plan's ref of 54.
 fn newest_stamp(folder: &Path) -> String {
-    git_text(folder, &["rev-parse", "refs/watchbill/plans/54"]).trim().to_string()
+    git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string()
 }
 
 fn done_job() -> Folder {
@@ -432,6 +438,20 @@ fn test_WB_TASK_54_checkout_of_a_done_job_ends_with_1_and_posts_nothing() {
         err_of(&run)
     );
     assert!(!folder.path.join(".tracker/54.bodies").exists());
+}
+
+#[test]
+fn test_WB_REVERT_22_checkout_of_a_plan_whose_work_is_accepted_ends_with_1_and_writes_nothing() {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    let stamp = ended(&folder.path);
+    let run = wb(&folder.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let before = git_text(&folder.path, &["for-each-ref"]);
+    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    assert!(err_of(&run).contains("accepted"), "{}", err_of(&run));
+    assert_eq!(git_text(&folder.path, &["for-each-ref"]), before);
 }
 
 #[test]

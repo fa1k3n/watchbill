@@ -211,7 +211,9 @@ pub fn run(
             let _ = writeln!(err, "{}: {}", name, shown(missing));
         }
     }
-    let gone = starter::taken_back(&ledger.lines());
+    // What a `[revert]` marker took back, among the commits that count, as before #366.
+    let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
+    let gone = starter::taken_back(&firsts);
     // Everything is read before anything is printed: a note that cannot be read leaves nothing half said.
     let mut notes: Vec<Option<Named>> = Vec::new();
     for entry in &counting {
@@ -292,6 +294,14 @@ pub fn run(
                 Kind::Answers => format!("{} answers {}", short, after_tag(&entry.first)),
                 Kind::Fixer => format!("{} fixer answers {}", short, after_tag(&entry.first)),
                 Kind::Unread => format!("{} commit that is not read", short),
+                Kind::End => format!(
+                    "{} end of {}, on {} at {}",
+                    short,
+                    stamps::short_hash(&after_tag(&entry.first)),
+                    shown(&field(&entry.message, "branch").unwrap_or_default()),
+                    stamps::short_hash(&field(&entry.message, "head").unwrap_or_default())
+                ),
+                Kind::Checkout => format!("{} checkout to {}", short, stamps::short_hash(&after_tag(&entry.first))),
                 Kind::NeedsPerson => {
                     let (who, reason) = needs_person(entry, issue);
                     let mut line = format!("{} needs_person", short);
@@ -317,6 +327,9 @@ pub fn run(
             }
             if taken {
                 line.push_str(", taken back by a [revert] marker");
+            }
+            if let Some(to) = &entry.gone {
+                line.push_str(&format!(", after the checkout to {}: kept", stamps::short_hash(to)));
             }
             text.push_str(&line);
             text.push('\n');
@@ -354,6 +367,22 @@ pub fn run(
                 text.push_str(&format!("    Answers: {}\n", after_tag(&entry.first)));
             }
             Kind::Unread => text.push_str(&format!("commit {}\n    A commit that is not read\n", commit)),
+            Kind::End => {
+                text.push_str(&format!("end {}\n", commit));
+                text.push_str(&format!("    Session: {}\n", after_tag(&entry.first)));
+                text.push_str(&format!(
+                    "    Branch: {}\n",
+                    shown(&field(&entry.message, "branch").unwrap_or_default())
+                ));
+                text.push_str(&format!(
+                    "    Head: {}\n",
+                    field(&entry.message, "head").unwrap_or_default()
+                ));
+            }
+            Kind::Checkout => {
+                text.push_str(&format!("checkout {}\n", commit));
+                text.push_str(&format!("    Session: {}\n", after_tag(&entry.first)));
+            }
             Kind::Fixer => {
                 text.push_str(&format!("fixer answers {}\n", commit));
                 text.push_str(&format!("    Answers: {}\n", after_tag(&entry.first)));
@@ -370,6 +399,9 @@ pub fn run(
         text.push_str(&format!("    Signed: by {} (on {})\n", shown(by), ledger.full));
         if taken {
             text.push_str("    Taken back: by a [revert] marker\n");
+        }
+        if let Some(to) = &entry.gone {
+            text.push_str(&format!("    After the checkout to {}: kept, and not counted\n", to));
         }
         if entry.kind == Kind::Marker && dropped.is_empty() {
             let (full, _) = nothing_because(&counting, at, &role, round);

@@ -1026,14 +1026,14 @@ fn test_WB_CMD_40_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() 
 }
 
 #[test]
-fn test_WB_CMD_40_revert_says_nothing_that_only_confirms() {
-    // The closing line says that the commits stay and that taking them back is git's: a person has to know it.
-    let source = fs::read_to_string(root().join("src/revert.rs")).unwrap();
+fn test_WB_CMD_40_checkout_says_nothing_that_only_confirms() {
+    // What it says, that it moves no branch and where the next start goes, a person has to know.
+    let source = fs::read_to_string(root().join("src/checkout.rs")).unwrap();
     assert!(
         !source.contains("refusal::inform"),
-        "wb revert says nothing that only confirms"
+        "wb checkout says nothing that only confirms"
     );
-    assert!(source.contains("Taking commits back is git's"));
+    assert!(source.contains("wb checkout moves no branch"));
 }
 
 // ---- WB-CMD-42 and 44: wb init names -y ----

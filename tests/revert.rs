@@ -110,6 +110,11 @@ fn round_of_review(folder: &Path) -> String {
         .to_string()
 }
 
+/// The stamps of two planner rounds, with times long before the acceptance, as a planner's stamp holds one: a planner
+/// round after the acceptance voids it.
+const PLANNER_1: &str = "[stamp] planner round 1\ntime: 2020-01-01T00:00:00Z";
+const PLANNER_2: &str = "[stamp] planner round 2\ntime: 2020-01-02T00:00:00Z";
+
 /// A `[revert]` marker on the plan's ref of 174, as `wb revert` wrote it until 0.13.0: the record is still read.
 fn marker(folder: &Path, line: &str) {
     stamps_on_ref(folder, "174", &[line]);
@@ -131,12 +136,15 @@ fn session(folder: &Path, stamp: &str) -> (String, String) {
     let subject = format!("The work of {}", stamp);
     git(folder, &["commit", "-q", "--allow-empty", "-m", &subject]);
     let head = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
-    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"]).trim().to_string();
+    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_string();
     (session_on_ref(folder, "174", stamp, &branch, &head), head)
 }
 
 /// The sessions of plan 174 on its branch `plan-174`, one for each stamp, in order: each stamp's hash and the head it left.
 fn sessions(folder: &Path, stamps: &[&str]) -> Vec<(String, String)> {
+    fs::create_dir_all(folder.join(".tracker")).unwrap();
     on_plan_branch(folder);
     stamps.iter().map(|stamp| session(folder, stamp)).collect()
 }
@@ -152,7 +160,10 @@ fn tip_message(folder: &Path) -> String {
 
 /// The branches of the repository and where each is.
 fn branches(folder: &Path) -> String {
-    git_text(folder, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"])
+    git_text(
+        folder,
+        &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"],
+    )
 }
 
 fn status_of(folder: &Path) -> String {
@@ -171,7 +182,11 @@ fn test_WB_REVERT_14_checkout_writes_a_signed_checkout_commit_naming_the_session
     let bare = push_beside(&folder.path);
     let done = sessions(
         &folder.path,
-        &["[stamp] tester round 1", "[stamp] coder round 1", "[stamp] reviewer round 1"],
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+        ],
     );
 
     let run = checkout(&folder.path, &done[0].0);
@@ -193,7 +208,11 @@ fn test_WB_REVERT_14_an_earlier_session_is_named_by_its_hash() {
     let folder = set_up();
     let done = sessions(
         &folder.path,
-        &["[stamp] reviewer round 1", "[stamp] fixer round 1", "[stamp] reviewer round 2"],
+        &[
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+        ],
     );
     let run = checkout(&folder.path, &done[1].0);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -249,10 +268,7 @@ fn test_WB_REVERT_14_a_failing_issue_comment_ends_with_1_and_moves_no_branch() {
 #[test]
 fn test_WB_REVERT_14_a_planner_session_is_checked_out_as_any_other() {
     let folder = set_up();
-    let done = sessions(
-        &folder.path,
-        &["[stamp] planner round 1", "[stamp] planner round 2", "[stamp] tester round 1"],
-    );
+    let done = sessions(&folder.path, &[PLANNER_1, PLANNER_2, "[stamp] tester round 1"]);
     let run = checkout(&folder.path, &done[0].0);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(tip_message(&folder.path).starts_with(&format!("[checkout] {}\n", done[0].0)));
@@ -285,7 +301,11 @@ fn test_WB_REVERT_15_the_review_is_round_1_again_and_a_fix_follows_no_review() {
     let folder = set_up();
     let done = sessions(
         &folder.path,
-        &["[stamp] tester round 1", "[stamp] reviewer round 1", "[stamp] fixer round 1"],
+        &[
+            "[stamp] tester round 1",
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+        ],
     );
     assert_eq!(round_of_review(&folder.path), "2");
     assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
@@ -318,7 +338,11 @@ fn test_WB_REVERT_15_the_session_itself_still_counts() {
     let folder = set_up();
     let done = sessions(
         &folder.path,
-        &["[stamp] reviewer round 1", "[stamp] fixer round 1", "[stamp] reviewer round 2"],
+        &[
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+        ],
     );
     assert_eq!(code(&checkout(&folder.path, &done[1].0)), Some(0));
     assert_eq!(round_of_review(&folder.path), "2");
@@ -334,9 +358,17 @@ fn test_WB_REVERT_15_a_question_after_the_session_is_no_longer_open_in_status() 
         "174",
         &["[questions] 174.reviewer q1\n\nq1: Which one?\n"],
     );
-    assert!(status_of(&folder.path).contains("questions open: "), "{}", status_of(&folder.path));
+    assert!(
+        status_of(&folder.path).contains("questions open: "),
+        "{}",
+        status_of(&folder.path)
+    );
     assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
-    assert!(!status_of(&folder.path).contains("questions open"), "{}", status_of(&folder.path));
+    assert!(
+        !status_of(&folder.path).contains("questions open"),
+        "{}",
+        status_of(&folder.path)
+    );
 }
 
 #[test]
@@ -344,7 +376,11 @@ fn test_WB_REVERT_15_status_puts_the_plan_at_the_session_and_says_what_is_kept_a
     let folder = set_up();
     let done = sessions(
         &folder.path,
-        &["[stamp] tester round 1", "[stamp] coder round 1", "[stamp] reviewer round 1"],
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+        ],
     );
     let run = wb(&folder.path, &["status", "174", "--stage", "Reviewed"], "");
     assert!(text(&run.stdout).contains("174"), "{}", text(&run.stdout));
@@ -362,7 +398,10 @@ fn test_WB_REVERT_15_status_puts_the_plan_at_the_session_and_says_what_is_kept_a
         out
     );
     assert!(
-        out.contains(&format!("after it, kept: {} reviewer round 1, on plan-174\n", short(&done[2].0))),
+        out.contains(&format!(
+            "after it, kept: {} reviewer round 1, on plan-174\n",
+            short(&done[2].0)
+        )),
         "{}",
         out
     );
@@ -374,18 +413,21 @@ fn test_WB_REVERT_15_a_later_planner_is_taken_back_too() {
     let done = sessions(
         &folder.path,
         &[
-            "[stamp] planner round 1",
+            PLANNER_1,
             "[stamp] tester round 1",
             "[stamp] coder round 1",
             "[stamp] reviewer round 1",
-            "[stamp] planner round 2",
+            PLANNER_2,
         ],
     );
     assert_eq!(code(&checkout(&folder.path, &done[3].0)), Some(0));
     assert_eq!(round_of_review(&folder.path), "2");
     let out = status_of(&folder.path);
     assert!(
-        out.contains(&format!("after it, kept: {} planner round 2, on plan-174\n", short(&done[4].0))),
+        out.contains(&format!(
+            "after it, kept: {} planner round 2, on plan-174\n",
+            short(&done[4].0)
+        )),
         "{}",
         out
     );
@@ -407,17 +449,35 @@ fn two_lines(folder: &Path) -> Vec<String> {
 fn test_WB_REVERT_18_checkout_of_a_session_on_the_old_line_makes_its_branch_current_again() {
     let folder = set_up();
     let done = two_lines(&folder.path);
-    assert!(status_of(&folder.path).contains("next start: on plan-174-2\n"), "{}", status_of(&folder.path));
+    assert!(
+        status_of(&folder.path).contains("next start: on plan-174-2\n"),
+        "{}",
+        status_of(&folder.path)
+    );
 
     let run = checkout(&folder.path, &done[1]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(status_of(&folder.path).contains("next start: on plan-174\n"), "{}", status_of(&folder.path));
+    assert!(
+        status_of(&folder.path).contains("next start: on plan-174\n"),
+        "{}",
+        status_of(&folder.path)
+    );
     // Both branches are there, and the plan's ref says which is current.
     git(&folder.path, &["checkout", "-q", "plan-174"]);
     let run = wb(
         &folder.path,
-        &["prompt", "reviewer", "174", "--change", "9", "--issue_address", "a", "--change_address", "b"],
+        &[
+            "prompt",
+            "reviewer",
+            "174",
+            "--change",
+            "9",
+            "--issue_address",
+            "a",
+            "--change_address",
+            "b",
+        ],
         "",
     );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -430,7 +490,11 @@ fn test_WB_REVERT_18_a_second_checkout_brings_back_what_the_first_took_back() {
     let folder = set_up();
     let done = sessions(
         &folder.path,
-        &["[stamp] reviewer round 1", "[stamp] fixer round 1", "[stamp] reviewer round 2"],
+        &[
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+        ],
     );
     assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
     assert_eq!(round_of_review(&folder.path), "2");
@@ -450,7 +514,11 @@ fn test_WB_REVERT_18_after_a_checkout_to_a_session_that_is_not_the_last_the_next
     );
     // A checkout to the last session of the line goes on on it.
     assert_eq!(code(&checkout(&folder.path, &done[1].0)), Some(0));
-    assert!(status_of(&folder.path).contains("next start: on plan-174\n"), "{}", status_of(&folder.path));
+    assert!(
+        status_of(&folder.path).contains("next start: on plan-174\n"),
+        "{}",
+        status_of(&folder.path)
+    );
 }
 
 // ---- WB-REVERT-19: a line made from before the acceptance is not accepted ----
@@ -458,8 +526,13 @@ fn test_WB_REVERT_18_after_a_checkout_to_a_session_that_is_not_the_last_the_next
 #[test]
 fn test_WB_REVERT_19_a_line_made_from_before_the_acceptance_is_not_accepted() {
     let folder = set_up();
+    fs::create_dir_all(folder.path.join(".tracker")).unwrap();
     git(&folder.path, &["checkout", "-q", "-b", "plan-177"]);
-    put(&folder.path, ".watchbill/plans/177.yml", &BARE_ISSUE.replace("{issue}", "177"));
+    put(
+        &folder.path,
+        ".watchbill/plans/177.yml",
+        &BARE_ISSUE.replace("{issue}", "177"),
+    );
     git(&folder.path, &["add", "--", ".watchbill/plans/177.yml"]);
     git(&folder.path, &["commit", "-q", "-m", "The plan's file of 177"]);
     let planned = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
@@ -511,7 +584,11 @@ fn test_WB_REVERT_21_a_prefix_two_sessions_share_is_refused_and_lists_them() {
     let three = format!("12345678{}", "3".repeat(32));
     let sessions = vec![one.clone(), two.clone(), three.clone()];
     let why = watchbill::checkout::find(&sessions, "abcdef0").unwrap_err();
-    assert!(why.contains(&one) && why.contains(&two) && !why.contains(&three), "{}", why);
+    assert!(
+        why.contains(&one) && why.contains(&two) && !why.contains(&three),
+        "{}",
+        why
+    );
     assert_eq!(watchbill::checkout::find(&sessions, "abcdef01"), Ok(one));
     assert_eq!(watchbill::checkout::find(&sessions, &three), Ok(three));
     assert!(watchbill::checkout::find(&sessions, "fedcba9").is_err());
@@ -540,7 +617,9 @@ fn test_WB_REVERT_23_a_session_not_on_the_ref_is_refused_and_nothing_is_written(
 fn test_WB_REVERT_23_the_end_record_itself_is_not_a_session() {
     let folder = set_up();
     sessions(&folder.path, &["[stamp] reviewer round 1"]);
-    let end = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]).trim().to_string();
+    let end = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"])
+        .trim()
+        .to_string();
     let run = checkout(&folder.path, &end);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
 }
@@ -554,7 +633,11 @@ fn test_WB_REVERT_23_a_session_with_no_recorded_end_is_refused_and_says_so() {
     let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
     let run = checkout(&folder.path, &old);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("end is not recorded"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("end is not recorded"),
+        "{}",
+        text(&run.stderr)
+    );
     assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]), tip);
 }
 
@@ -591,7 +674,7 @@ fn test_WB_REVERT_24_after_the_marker_the_fix_after_the_review_does_not_count() 
     let run = prompt_with(
         &folder.path,
         &organisation,
-        &["reviewer", "--change", "9", "--change_address", "b"],
+        &["reviewer", "--change", "9", "--change_address", "b", "--branch", "x"],
     );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("round 2"), "{}", text(&run.stderr));
@@ -612,10 +695,19 @@ fn test_WB_REVERT_24_a_session_of_a_change_with_no_stamp_is_refused() {
 fn test_WB_REVERT_25_wb_revert_ends_with_2_and_names_wb_checkout() {
     let folder = set_up();
     sessions(&folder.path, &["[stamp] reviewer round 1"]);
-    for args in [&["revert", "174", "reviewer"][..], &["revert"], &["revert", "--change", "9", "reviewer"]] {
+    for args in [
+        &["revert", "174", "reviewer"][..],
+        &["revert"],
+        &["revert", "--change", "9", "reviewer"],
+    ] {
         let run = wb(&folder.path, args, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
-        assert!(text(&run.stderr).contains("wb checkout"), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("wb checkout"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
     }
     assert_eq!(tracker(&folder.path, "174.bodies"), "");
 }
@@ -640,7 +732,12 @@ fn test_WB_CMD_100_checkout_is_used_wrongly_with_no_session_a_session_that_is_no
     ] {
         let run = wb(&folder.path, args, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
-        assert!(!text(&run.stderr).contains("no command"), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            !text(&run.stderr).contains("no command"),
+            "{:?}: {}",
+            args,
+            text(&run.stderr)
+        );
     }
     assert_eq!(tracker(&folder.path, "174.bodies"), "");
 }

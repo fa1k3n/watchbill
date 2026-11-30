@@ -458,6 +458,15 @@ pub(crate) fn is_of(pattern: &str, issue: &str, name: &str) -> bool {
     pattern.contains(issue::PLAN_WORD) && (name == start || name.starts_with(&format!("{}-", start)))
 }
 
+/// The branch the next start of `number` goes on, where a checkout counts on its ref (#366).
+pub(crate) fn current_of(root: &str, number: &str) -> Option<String> {
+    let ledger = crate::stamps::read(root, number).ok()?;
+    crate::checkout::next_line(root, number, &ledger)
+        .ok()
+        .flatten()
+        .map(|line| line.branch)
+}
+
 /// The plan that a branch is of, by the pattern: what stands where `{plan}` stands, up to the digits' end.
 fn issue_of(pattern: &str, name: &str) -> Option<String> {
     let (before, _) = pattern.split_once(issue::PLAN_WORD)?;
@@ -478,9 +487,11 @@ fn on_branches(
 ) -> (bool, Option<String>) {
     let file = format!("{}/{}.yml", issue::FOLDER, number);
     let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
+    let current = current_of(root, number);
     let mine: Vec<&Branch> = all
         .iter()
         .filter(|branch| is_of(pattern, number, &branch.name))
+        .filter(|branch| current.as_ref().is_none_or(|current| *current == branch.name))
         .collect();
     if mine.is_empty() {
         from.push(format!("no branch of the plan, from the pattern `branch`: {}", pattern));
@@ -548,9 +559,11 @@ pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(
     let file = format!("{}/{}.yml", issue::FOLDER, number);
     let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
     let mut first = None;
+    let current = current_of(root, number);
     for branch in branches(root)
         .iter()
         .filter(|branch| is_of(pattern, number, &branch.name))
+        .filter(|branch| current.as_ref().is_none_or(|current| *current == branch.name))
     {
         let Some(bytes) = git(root, &["show", &format!("{}:{}", branch.full, file)]) else {
             continue;
@@ -889,9 +902,12 @@ fn read_issue(
         .map(|body| file_line(body))
         .collect();
     // The branch that is shown: the first of the plan's branches in the flow, a local one before one at `origin`.
-    let shown = all
-        .iter()
-        .find(|branch| is_of(pattern, number, &branch.name) && flow.contains(&branch.full));
+    let current = current_of(root, number);
+    let shown = all.iter().find(|branch| {
+        is_of(pattern, number, &branch.name)
+            && current.as_ref().is_none_or(|current| *current == branch.name)
+            && flow.contains(&branch.full)
+    });
     let (mut changes, mut unpushed) = (Vec::new(), 0);
     let mut not_in_flow = None;
     match shown {
@@ -1496,6 +1512,18 @@ pub fn status(
     }
     // One issue: a source that changed since `wb plan add` took it in is said, and nothing is taken in (#240). A pattern
     // that fails is said on standard error, and the status is the same.
+    // One plan after a checkout (#366): the session it is at, what is kept after it, and where the next start goes.
+    if let (Some(number), None) = (only, stage) {
+        if let Ok(ledger) = crate::stamps::read(root, number) {
+            let lines: String = crate::checkout::said(root, number, &ledger)
+                .iter()
+                .map(|line| format!("{}\n", line))
+                .collect();
+            if !lines.is_empty() {
+                sections.push(lines);
+            }
+        }
+    }
     if let (Some(number), None) = (only, stage) {
         match crate::plan::changed_source(root, number) {
             Ok(Some(line)) => sections.push(format!("{}\n", line)),

@@ -982,7 +982,7 @@ fn test_WB_REVERT_15_wb_checkout_writes_a_marker_that_takes_back_the_questions_a
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(
-        err_of(&run).contains("no copy of the marker is posted"),
+        err_of(&run).contains("no copy of the checkout is posted"),
         "{}",
         err_of(&run)
     );

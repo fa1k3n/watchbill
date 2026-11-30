@@ -11,7 +11,7 @@
 
 A harness for AI agents in embedded software development, deployed at a fixed revision onto a project that already exists.
 
-**Status: 0.13.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb add`, `wb rm`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb revert`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
+**Status: 0.13.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb add`, `wb rm`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb checkout`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
 For a plan with an accepted file the session runs in a view: only the files its work needs, and none of the history.
 A person starts each role.
 Nothing hands work from one role to the next yet.
@@ -162,7 +162,7 @@ A command that is not built yet is in the layout: it ends with 2, writes nothing
 | set up | `init`, `check`, `doctor` ([Checking the machine](#checking-the-machine)), `upgrade` |
 | work | `plan` ([Taking a job in](#taking-a-job-in)), `accept`, `start`, `run` (not built yet, #183) |
 | see | `status`, `view` ([Seeing a view first](#seeing-a-view-first)), `log` ([Seeing the history of a plan](#seeing-the-history-of-a-plan)), `answer` |
-| take back | `revert`, `clean` ([Taking away what is done](#taking-away-what-is-done)) |
+| take back | `checkout`, `clean` ([Taking away what is done](#taking-away-what-is-done)) |
 | plumbing | `prompt`, `revision`, `compare`, `status --format json` |
 
 When a piece comes is said by its issue's milestone, not here.
@@ -190,7 +190,7 @@ They hold in every command.
   They print on standard output as before, and a refusal of `prompt` or `revision` prints nothing there: the label is on standard error alone.
   The rest is porcelain, and its words may change.
 - **A command that posts refuses everything when any part is wrong.**
-  `wb start` checks everything before it posts its stamp, `wb revert` before its marker, and `wb answer` takes every answer before it posts the first comment.
+  `wb start` checks everything before it posts its stamp, `wb checkout` before its checkout, and `wb answer` takes every answer before it posts the first comment.
 - **No `wb config`.**
   The files are edited by hand.
 - **Short forms are git's (#285).**
@@ -208,7 +208,7 @@ They hold in every command.
 `wb` needs git to sign with an SSH key.
 Two settings of git say so: `gpg.format` is `ssh`, and `user.signingkey` names the key.
 The default branch's `.watchbill/signers` holds its public key, with the roles the person needs ([The signed acceptance](#the-signed-acceptance)).
-Without these, no start, acceptance, answer, plan commit or revert of an issue works (#323).
+Without these, no start, acceptance, answer, plan commit or checkout of a plan works (#323).
 
 - **`wb` only reads the two settings.**
   It never sets them, and it writes nothing of a person's signing setup.
@@ -1287,7 +1287,7 @@ wb view 54 src/brake.c        # in or out, for each role, and why
 `wb log <plan>` prints what was done to a plan, as `git log` prints a branch (#177): one entry for each commit of its ref that counts, oldest first.
 A stamp says its role, round, model, effort, revision and time, and who signed it; where this machine holds the lines of its start, how the session ended, else that it is not known here.
 The commits that a note names for a stamp are listed and said to be notes: a note is not signed, so they count for nothing and are no entry.
-The questions and the answers are entries that say which, and a `needs_person` commit is an entry with its role and its reason, cut as `wb status` cuts it; a commit that a note names and that does not descend from the stamp's base is marked `Not from Base`; a `[revert]` marker says what it took back, and the stamp it took back stays in the log and says so.
+The questions and the answers are entries that say which, and a `needs_person` commit is an entry with its role and its reason, cut as `wb status` cuts it; a commit that a note names and that does not descend from the stamp's base is marked `Not from Base`; the end of a session names its session, branch and head, a checkout names its session, and an entry written after a session that a checkout went back to says so; a `[revert]` marker says what it took back, and the stamp it took back stays in the log and says so.
 A commit that does not count is no entry and is said on standard error, and a ref that is not as `wb` writes it prints nothing, as `wb status` says it.
 `--oneline` gives one line to each entry.
 It reads git alone and writes nothing, and ends with 0 when the history is printed, 1 when the plan has none, a commit did not count or git could not be read, and 2 when it was used wrongly or the repository is not set up.
@@ -1301,7 +1301,7 @@ wb log 54 --oneline   # one line to each step
 ### Taking away what is done
 
 `wb clean` is a new command (#176): none of the others takes away what `wb` left on the machine.
-`wb status` and `wb view --kept` show it; `wb start <role> <plan> --take-back` takes one role's work back and removes only that view; `wb revert` is about the comments of a plan.
+`wb status` and `wb view --kept` show it; `wb start <role> <plan> --take-back` takes one role's work back and removes only that view; `wb checkout` moves a plan back to a session.
 In the trial of 0.0.9 every view was kept, and a person removed them by hand with `rm -rf`.
 
 ```
@@ -1429,7 +1429,7 @@ Run it anywhere inside the repository.
 The role is a word after `start`, never a command of its own.
 The old form, `wb coder 54`, ends with 2 and says the new one with the same words: `use: wb start coder 54`.
 A word after `start` that is no role of the revision ends with 2 and names the roles.
-A role named as it was until 0.13.0, `build`, `review` or `fix`, ends with 2 and says its new name, `coder`, `reviewer` or `fixer`, in `wb start`, `wb prompt` and `wb revert` (#406).
+A role named as it was until 0.13.0, `build`, `review` or `fix`, ends with 2 and says its new name, `coder`, `reviewer` or `fixer`, in `wb start` and `wb prompt` (#406).
 
 ### What it checks
 
@@ -1660,13 +1660,13 @@ The ref is made by the first stamp where `wb plan add` made none.
   The `[stamp]` comment is a copy posted where `issue_comment` is set up; `wb` never reads it back.
 - **The ref as `wb` writes it** (#327).
   `wb` reads every commit the ref reaches, not only the first parents.
-  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker of `wb revert` or the questions of a session (#238), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
+  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session, a checkout or the questions of a session (#238, #366), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
   A symbolic ref under `refs/watchbill/plans/` is not as `wb` writes it either, and is never followed (#365).
   The tree of a stamp is the tree of the commit before it with only `view` and `issue.yml` put in, changed or taken out, and the tree of a marker, of the questions of a session and of an answer is the tree before it as it is: a stamp cannot change the plan.
   A merge, an unsigned commit, one signed by another key or without the role, one over 64 KiB, a stamp, a marker, a commit of questions or of answers whose tree is not so, or a commit of any other kind (the one-question forms `[question]` and `[answer]` of 0.0.8 are none of `wb`'s) makes the ref not as `wb` writes it, and so does a ref that names a tag or a tree, not a commit, and a shallow repository (`git rev-parse --is-shallow-repository`), where git cannot read every commit.
   A graft of this machine (`.git/info/grafts`) is not read, as a replace ref is not.
   Where the ref is not as `wb` writes it, nothing on it counts: no stamp, no marker, and no plan the stamps are checked against, and the acceptance of the plan's file counts as void, since a planner round after it cannot be told.
-  `wb status <plan>` and `wb plan show` name the first such commit on one line; `wb start`, `wb prompt` and `wb revert` of the plan, and `wb plan remove` and `wb accept` on the ref, refuse with 1 before they write anything.
+  `wb status <plan>` and `wb plan show` name the first such commit on one line; `wb start`, `wb prompt` and `wb checkout` of the plan, and `wb plan remove` and `wb accept` on the ref, refuse with 1 before they write anything.
   On such a ref `wb plan list` and `wb plan show` do not believe a tip that says the plan is removed: they say the ref is not as `wb` writes it, and show the plan as unknown.
   `wb` does not repair the ref: a person does.
 - **What it does not see.**
@@ -1684,7 +1684,7 @@ The ref is made by the first stamp where `wb plan add` made none.
   The `base:` and `job:` checks keep a stamp signed elsewhere, and put on this ref with its chain, from counting.
   They cannot tell a fork or a clone of the same project from it: a `base:` both hold, and the same jobs, pass.
   What is left is the list of keys, which a fork may copy.
-- **A marker of `wb revert`** is a commit of the same kind on the ref ([Taking a step back](#taking-a-step-back)).
+- **A checkout of `wb checkout`, and the end of a session,** are commits of the same kind on the ref, as is a marker of `wb revert` of 0.12.0 ([Taking a step back](#taking-a-step-back)).
 
 ### A session that runs long
 
@@ -1768,7 +1768,7 @@ issue_text: 'gh issue view {issue} --repo example/brake-controller --json body -
 - **Only as `HEAD` has it** (#186).
   `wb` runs a pattern of `watchbill.yml`, reads `needs` and `build_files` from it, and fills a prompt from it, only while `.watchbill/watchbill.yml` in the working tree is the file that `HEAD` has.
   It reads the file of `HEAD` once, with no replace refs, and takes every pattern from those bytes.
-  `wb start`, `wb prompt`, `wb answer`, `wb revert` and `wb accept`, which hand something out or write, are refused with 1, naming the file, before anything runs or is posted, where the file differs from `HEAD`, is staged and not committed, or is not in `HEAD` at all.
+  `wb start`, `wb prompt`, `wb answer`, `wb checkout` and `wb accept`, which hand something out or write, are refused with 1, naming the file, before anything runs or is posted, where the file differs from `HEAD`, is staged and not committed, or is not in `HEAD` at all.
   **`wb status` and `wb view` only read, so they say in one line on standard error that the file differs from `HEAD` and go on (#254): every pattern they run and every key they read comes from the file as `HEAD` has it, never the working tree's, so a pattern changed only in the working tree is not run.
   A file that is missing from the working tree but is in `HEAD` counts as differing: they say so and go on with the file of `HEAD`.
   Where the file is not in `HEAD` at all they end with 2, as for a repository that is not set up.
@@ -1949,7 +1949,7 @@ Skipping a review is a person's choice; a limit is not.
 
 Where a plan is to be closed everywhere, `wb accept` is run before the merge: a merged plan with no final acceptance, in a clone that holds none of its branches, is not known to be done, and no pattern of the tracker decides it.
 A plan is done by this acceptance or by a merge ([Where each plan stands](#where-each-plan-stands)).
-Then `wb status` does not list it, `wb revert` of it ends with 1, and `wb clean` removes the views of it whose commits are all in the default branch and that hold nothing uncommitted (#176).
+Then `wb status` does not list it, `wb checkout` of it ends with 1, and `wb clean` removes the views of it whose commits are all in the default branch and that hold nothing uncommitted (#176).
 
 ## Where each plan stands
 
@@ -2227,34 +2227,42 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
 
 ## Taking a step back
 
-`wb revert <plan> <role>` takes a plan back to before a step, for example to run reviewer round 1 again.
-It deletes nothing at the tracker: it posts one marker, and from then on `wb` reads the plan as if that step and every step after it had not been done.
-Deleting comments would rewrite the history that an assessor reads, and the questions and answers in it are what a person decided.
+`wb checkout <plan> <session>` moves a plan back to where a session left it, as `git checkout <commit>` does: nothing is undone and nothing is lost (#366).
+Work started from there goes on a new branch, and the later sessions stay where they are, to go back to.
+It replaced `wb revert` in revision 0.13.0, which is no longer known: `wb revert` ends with 2 and names `wb checkout`.
 
-- **The marker** has the first line `[revert] <role> round <n>`.
-  For a plan (#236) it is a commit on the plan's ref after the stamps, signed and pushed as a stamp is: `wb revert` finds the last `[stamp] <role> round <n>` there that counts, says what it will write, writes it, and posts its copy through `issue_comment` where `watchbill.yml` has it.
-  For a change with no plan it is a comment, posted through `change_comment`.
-  `--round <n>` names an earlier round of that role; it is a whole number from 1.
-- **What it means:** the stamp it names, and every `[stamp]`, `[questions]`, `[answers]`, `[question]` and `[answer]` after it up to the marker, no longer count, whatever their role.
-  Reverting reviewer round 1 after fixer round 1 takes the fixer's round back too, since the fixer answered that review.
-  An `[answer]` after that stamp is taken back too, also one that answers a question asked before it: that question is then open again, as the owner decided (#142).
-  A stamp before it counts as before, so the next reviewer after `wb revert 174 reviewer` is round 1 again if it was the first.
-- **Who reads it:** the round that `wb start <role>` and `wb prompt` work out ([the round and the change](#the-round-and-the-change)), the check that the fixer follows the reviewer, the step and the open questions of `wb status`, and the questions `wb answer` shows.
-  A marker is read only from the first line of a comment, as a stamp is, so a marker quoted in a comment's text counts for nothing, and so does one with no such stamp before it, and so does a `[revert] planner` posted by hand.
-  `wb status <plan>` marks the lines a marker took back in what it was worked out from.
-- **A change with no plan:** `wb revert --change <n> <role>` posts the marker on the change, through `change_comment`, and reads the stamps from `change_comments`.
-- **What it does not touch:** the branch, the plan's file and its acceptance, and the change.
-  The commits of the steps taken back stay on the branch, and taking them back is git's; `wb revert` says so on standard error.
-- **A later planner:** when a `[stamp] planner` stands after the stamp to be reverted, that stamp no longer counts, since the new planner took the plan back ([where each plan stands](#where-each-plan-stands)).
-  `wb revert` is then refused with 1, saying so, and posts nothing.
-- **The planner** is not taken back by a marker.
-  The plan's file and its acceptance are files of the repository, and git takes them back.
-  `wb revert <plan> planner` is refused with 1, and says so.
-- **Refused with 1:** a role with no stamp on the plan that still counts (naming the role), a marker that cannot be signed or pushed (as a stamp, WB-BUILD-45, WB-BUILD-52, WB-BUILD-53), for a change with no plan a missing `change_comments` or `change_comment`, a pattern that ends with anything but 0.
-- **The exit status:** 0 when the marker is posted; 1 when it was refused or the posting failed; 2 when it was used wrongly (no plan or role, a role the revision does not have, an option that is not known, a `--change` that is not a plain name, `--round` that is not a whole number from 1, a plan and `--change` together) or Watchbill is not set up.
-- **Who may revert:** for a plan, whoever can push the plan's ref to `origin` and sign with a key that `.watchbill/signers` of the default branch holds with `start` (#236), as for a stamp; with no list, `wb revert` of a plan is refused with 1 (#323).
+- **The session** is named by the hash of its stamp, a commit on the plan's ref, whole or by 7 or more of its first lower-case hex digits, as git names a commit.
+  `wb log <plan> --oneline` lists them.
+  A prefix that two sessions share is refused with 1, naming both.
+- **The end of each session is recorded.**
+  After the take-back and the push, `wb start` writes a signed commit on the plan's ref, `[end] <the stamp's hash>`, with `branch:` and `head:`: the branch the take-back left and its head, the last commit taken back, or, for a session that committed nothing, the head it found.
+  `wb checkout` reads only these records, never the notes of `refs/notes/watchbill`, which are not signed.
+  A session of 0.12.0, or one that did not end, has none, and `wb checkout` of it is refused with 1 and says so.
+- **The checkout** is a signed commit on the plan's ref, `[checkout] <the stamp's hash>`, with `plan:`, `job:` and `base:` as a stamp has, pushed as a stamp is.
+  `wb checkout` says first what it will write, writes it, and posts its copy through `issue_comment` where `watchbill.yml` has it and the plan posts.
+  It moves no branch.
+- **What it means:** after it, nothing written after the session counts, for `wb start`, `wb prompt`, `wb status` and `wb accept`: no stamp, question or answer.
+  What counts is what counted when the session's end was written, with that session's own questions, needs_person and fixer's answers, which `wb start` writes right after its end.
+  Nothing is deleted: the later records stay on the ref, kept, and `wb status <plan>` marks each as after the checkout.
+  A later checkout to a session after it brings them back.
+- **Where the plan is:** `wb status <plan>` says `checked out: <session> <role> round <n>, on <branch> at <head>`, one line `after it, kept:` for each session kept after it, and `next start:` with the branch the next start goes on, or the new branch it makes and from which head.
+- **A new line:** the first `wb start` after a checkout to a session that is not the last of its branch makes a new branch at the head that session left: the pattern `branch` with `-<n>` added, `plan-fixes-2`, then `-3`, the lowest that no record on the ref names and that is no branch here or at `origin`.
+  It says so first, makes it with `git branch`, and stops with 1, asking for it to be checked out: the view and the plan's file are read from the checkout's `HEAD`, so no session runs from another tree.
+  A branch of that name the person made at that head is taken as it is.
+  The next start, on it, runs as any start, and its push is an ordinary one: no branch is ever moved backwards, and nothing is pushed with force.
+- **The old line** stays as it is, with its change.
+  `wb` says that its change may be closed, and closes nothing; deleting an old branch is the person's, with git or at the git server.
+- **Back to a kept line:** `wb checkout` of a session on another line makes that line's branch current again, where that session is the last of it.
+- **Everything else follows the branch:** the plan's file, its acceptance and the acceptance of the work are files on the branch, so a line made from before the acceptance is not accepted, and a line made from before a planner round has the plan's file of that time.
+  After a checkout, `wb start`, `wb prompt`, `wb status` and `wb accept` read the branch the plan's ref says is current, even where other branches of the pattern are there; `wb accept` on another branch is refused with 1.
+- **Refused with 1:** a plan whose work is accepted or merged, a session not on the plan's ref, a prefix two sessions share, a session whose end is not recorded, a plan's ref that is not as `wb` writes it, a checkout that cannot be signed or pushed (as a stamp, WB-BUILD-45, WB-BUILD-52, WB-BUILD-53), and a pattern that ends with anything but 0.
+- **A change with no plan:** its stamps are comments, with no commit, so its session is named `<role>.<round>`.
+  `wb checkout --change <n> <role>.<round>` posts the comment `[checkout] <role> round <n>` through `change_comment`; after the last `[stamp] <role> round <n>` before it, no stamp, question or answer up to it counts.
+  No branch is made.
+- **A `[revert]` marker of 0.12.0** is still read as it was: the stamp it names, and every stamp, question and answer after it up to the marker, do not count; a `[revert] planner` counts for nothing.
+- **The exit status:** 0 when the checkout is written; 1 when it was refused or the writing failed; 2 when it was used wrongly (no plan or session, a session that is not 7 to 64 lower-case hex digits, an option that is not known, for `--change` a session that is not `<role>.<round>` or a change that is not a plain name) or Watchbill is not set up.
+- **Who may check out:** for a plan, whoever can push the plan's ref to `origin` and sign with a key that `.watchbill/signers` of the default branch holds with `start`, as for a stamp; with no list, `wb checkout` of a plan is refused with 1 (#323).
   For a change with no plan, any person who can post a comment.
-  Who may revert once the roles have accounts is not yet settled (#83).
 
 ## Taking it on one role at a time
 
@@ -2396,9 +2404,9 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   An acceptance whose tag is not there, unsigned, signed by a key not in the list, by a key without `accept`, whose signature does not check, or that names other jobs (text taken in after the acceptance) counts for nothing.
   `wb status <plan>` says which under `Worked out from:`, `wb plan show` says `not accepted (<why>)`, and `wb prompt` and `wb start` hand out no prompt of the plan, with 1.
   An acceptance of the work whose tag does not check does not make the job done.
-- **Without the file,** nothing that needs a signature counts: no acceptance of a plan's file or of the work, no stamp and no marker of `wb revert`, signed or not, among them an `.accepted` written by hand.
+- **Without the file,** nothing that needs a signature counts: no acceptance of a plan's file or of the work, no stamp, no end of a session, no checkout and no marker of `wb revert` of 0.12.0, signed or not, among them an `.accepted` written by hand.
   `wb status <plan>` says once `no .watchbill/signers on <branch>: nothing is signed, so nothing counts`.
-  `wb accept`, `wb accept`, `wb start` of a plan and `wb revert` of a plan end with 1 before they write anything, naming the file and how to add a key.
+  `wb accept`, `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and how to add a key.
   The same holds where no default branch is found, and where the file holds no key line (`.watchbill/signers on <branch> holds no key`): no tag is made.
   `wb check` ends with 1 where the file is not in the working tree or holds no key line, and `wb prompt` and `wb start`, which run that check, hand out nothing.
   `wb init` does not write the file, as it cannot know a key: its last lines say that it is needed before the first acceptance, and how to write a line of it.

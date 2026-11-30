@@ -415,6 +415,46 @@ pub(crate) fn run_start(
             refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)),
         );
     }
+    // 1b'. A new line (#366): the first start after a checkout to a session that is not the last of its branch makes the
+    // branch of the new line at the head the session left, says so first, and stops: the view and the plan's file are
+    // read from the checkout's `HEAD`, so the person checks the new branch out, and the next start runs on it.
+    if let (Some(issue), Some(stamped)) = (&job, value_of(&handed.values, "branch")) {
+        let line = stamps::read(root, issue).and_then(|ledger| crate::checkout::next_line(root, issue, &ledger));
+        match line {
+            Ok(Some(crate::checkout::Line {
+                branch,
+                from: Some(from),
+                made: false,
+            })) if branch == stamped => {
+                let _ = writeln!(
+                    err,
+                    "{}: will make the branch {} at {}, where the session {} left {}: a new line, after the checkout. It moves no other branch, and nothing is pushed until a session on it ends",
+                    name,
+                    issue::shown(&branch),
+                    from.head,
+                    stamps::short_hash(&from.session),
+                    issue::shown(&from.branch)
+                );
+                let made = crate::checkout::make_branch(root, &branch, &from.head, err);
+                let _ = writeln!(err, "{}: {}", name, crate::checkout::old_line_said(&from.branch));
+                let why = match made {
+                    Ok(()) => format!(
+                        "the branch {0} is made at {1}, and the view and the plan's file are read from the checkout's HEAD, so no session is started from another tree. Check out {0} (git checkout {0}), and start again",
+                        issue::shown(&branch),
+                        stamps::short_hash(&from.head)
+                    ),
+                    Err(why) => format!(
+                        "the branch {} could not be made: {}. No session is started",
+                        issue::shown(&branch),
+                        why
+                    ),
+                };
+                return refused(&mut lines, err, "branch", &why);
+            }
+            Ok(_) => {}
+            Err(why) => return refused(&mut lines, err, "branch", &why),
+        }
+    }
     // 1c. The branch checked out (#296, #298): the commits come back onto the stamp's branch, whichever is checked
     // out. Where that branch is there, the view is its tree or nothing: a checkout whose `HEAD` is not its commit is a
     // limit. A checkout on another branch is said, for the person may mean that branch; the default branch passes
@@ -1188,6 +1228,34 @@ pub(crate) fn run_start(
     if noted != 0 {
         // not a refusal: what stopped the notes is said by `notes::after` as a limit.
         code = 1;
+    }
+    // The end of the session (#366): the branch and the head the take-back left it at, the last commit taken back or
+    // the head it found, as a signed commit on the plan's ref. What `wb checkout` reads, never the notes, which are
+    // not signed. Before the session's questions and answers are written, which belong to it.
+    if let (Some(issue), Some(signing), Some(stamp)) = (&job, &signing, &stamp_commit) {
+        let head = back
+            .taken
+            .last()
+            .map(|(commit, _)| commit.clone())
+            .or_else(|| prepared.at.clone())
+            .unwrap_or_else(|| prepared.view.head.clone());
+        let message = format!(
+            "{}{}\n{}branch: {}\nhead: {}\n",
+            stamps::END,
+            stamp,
+            crate::checkout::header(root, issue),
+            prepared.view.branch_name(),
+            head
+        );
+        if let Err(why) = stamps::write(name, root, issue, &message, &stamps::Held::End, signing, err) {
+            refusal::limit(
+                err,
+                name,
+                format_args!("the end of the session is not recorded: {}", why),
+            );
+            // not a refusal: the limit is said just above, after the session; the code says it too.
+            code = 1;
+        }
     }
     if !back.taken.is_empty() {
         // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.

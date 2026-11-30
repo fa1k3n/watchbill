@@ -179,13 +179,31 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
         Kind::Marker => {
             return none(
                 err,
-                format!("{} is a marker of wb revert on {}, not a stamp.", stamp, ledger.full),
+                format!(
+                    "{} is a marker of wb revert of 0.12.0 on {}, not a stamp.",
+                    stamp, ledger.full
+                ),
             )
         }
         Kind::Questions => {
             return none(
                 err,
                 format!("{} is a questions commit on {}, not a stamp.", stamp, ledger.full),
+            )
+        }
+        Kind::End => {
+            return none(
+                err,
+                format!("{} is the end of a session on {}, not a stamp.", stamp, ledger.full),
+            )
+        }
+        Kind::Checkout => {
+            return none(
+                err,
+                format!(
+                    "{} is a checkout of wb checkout on {}, not a stamp.",
+                    stamp, ledger.full
+                ),
             )
         }
         Kind::Answers => {

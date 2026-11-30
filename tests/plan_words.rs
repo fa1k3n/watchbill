@@ -357,7 +357,9 @@ fn test_WB_CMD_89_the_usage_of_every_command_says_plan_and_never_issue() {
     let help = wb(&folder.path, &["--help"], "");
     assert_eq!(code(&help), Some(0), "{}", both(&help));
     assert!(!both(&help).contains("<issue>"), "{}", both(&help));
-    for command in ["accept", "start", "status", "view", "log", "answer", "checkout", "prompt"] {
+    for command in [
+        "accept", "start", "status", "view", "log", "answer", "checkout", "prompt",
+    ] {
         let usage = text(&wb(&folder.path, &["help", command], "").stdout);
         let line = usage
             .lines()

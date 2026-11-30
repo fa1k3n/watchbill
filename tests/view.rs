@@ -6589,7 +6589,8 @@ fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_at_the_gate_and_
     // A planner round whose session leaves the plan's file as it was. A plan posts nothing to the tracker (#365): its
     // stamp is the commit on the plan's ref, and the tracker is given its first line by hand.
     ok(&bench.start(&["start", "planner", "54"]));
-    let stamp = bench.git_text(&["log", "-1", "--format=%B", "refs/watchbill/plans/54"]);
+    // The newest commit on the ref but the end of the session (#366).
+    let stamp = ref_tip_message(&bench);
     assert!(
         stamp.starts_with("[stamp] planner round 2\n") && stamp.contains("\ntime: "),
         "{}",
@@ -6896,6 +6897,8 @@ fn ref_messages(bench: &Bench) -> Vec<String> {
                 .map(|(_, message)| message.to_string())
                 .unwrap_or_default()
         })
+        // The end of each session, which `wb start` writes since #366, is read by the tests of WB-REVERT-16.
+        .filter(|message| !message.starts_with("[end] "))
         .collect()
 }
 
@@ -10097,10 +10100,8 @@ fn test_WB_VIEW_36_each_commit_taken_back_carries_a_note_naming_the_stamp_commit
 
     ok(&bench.start(&["start", "coder", "54"]));
 
-    let stamp = bench
-        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
-        .trim()
-        .to_string();
+    // The stamp, before the end of the session that `wb start` writes after it (#366).
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
     assert!(bench
         .git_text(&["log", "-1", "--format=%s", &stamp])
         .starts_with("[stamp] coder round 1"));
@@ -10299,10 +10300,8 @@ fn test_WB_VIEW_38_and_39_a_clone_that_fetched_with_the_lines_wb_init_wrote_find
     let head = bench.head();
     two_commits(&bench);
     ok(&bench.start(&["start", "coder", "54"]));
-    let stamp = bench
-        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
-        .trim()
-        .to_string();
+    // The stamp, before the end of the session that `wb start` writes after it (#366).
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
     let commits = commits_after(&bench, &head);
     // The branch was pushed by the start, and the notes after it.
     assert!(git_in(&origin.path, &["rev-parse", "refs/heads/plan-54"]).0);
@@ -10338,9 +10337,9 @@ fn test_WB_VIEW_38_and_39_a_clone_that_fetched_with_the_lines_wb_init_wrote_find
             Some(format!("stamp: {}\nrole: coder\n", stamp))
         );
     }
-    // And the stamp the notes name is there, signed, on the plan's ref.
+    // And the stamp the notes name is there, signed, on the plan's ref, before the end of its session (#366).
     assert_eq!(
-        git_in(&clone.path, &["rev-parse", "refs/watchbill/plans/54"]).1.trim(),
+        git_in(&clone.path, &["rev-parse", "refs/watchbill/plans/54^"]).1.trim(),
         stamp
     );
 }
@@ -11209,7 +11208,18 @@ fn test_WB_ROLE_133_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_pla
 /// The tip of the plan's ref of 54 and its message.
 fn ref_tip_message(bench: &Bench) -> String {
     let tip = tip_of(bench, "refs/watchbill/plans/54");
-    git_text(&bench.repo.path, &["log", "-1", "--format=%B", &tip]).unwrap()
+    // The newest commit but the end of a session, which `wb start` writes last since #366 (WB-REVERT-16).
+    let newest = git_text(&bench.repo.path, &["log", "--format=%H %s", &tip])
+        .unwrap()
+        .lines()
+        .find(|line| {
+            !line
+                .split_once(' ')
+                .is_some_and(|(_, subject)| subject.starts_with("[end] "))
+        })
+        .map(|line| line.split(' ').next().unwrap_or_default().to_string())
+        .unwrap();
+    git_text(&bench.repo.path, &["log", "-1", "--format=%B", &newest]).unwrap()
 }
 
 #[test]
@@ -11295,11 +11305,7 @@ fn on_ref_starting(bench: &Bench, first: &str) -> String {
     let commits = bench.git_text(&["rev-list", "refs/watchbill/plans/54"]);
     commits
         .lines()
-        .find(|commit| {
-            bench
-                .git_text(&["log", "-1", "--format=%B", commit])
-                .starts_with(first)
-        })
+        .find(|commit| bench.git_text(&["log", "-1", "--format=%B", commit]).starts_with(first))
         .unwrap_or_else(|| panic!("no commit on the ref starts with {}", first))
         .to_string()
 }
@@ -11359,7 +11365,8 @@ fn test_WB_REVERT_16_a_session_that_committed_nothing_records_the_head_it_found(
 }
 
 #[test]
-fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_recorded_head_and_its_push_is_no_force() {
+fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_recorded_head_and_its_push_is_no_force()
+{
     if !sandbox("test_WB_REVERT_17") {
         return;
     }
@@ -11380,9 +11387,17 @@ fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_
 
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     let err = text_of(&run.stderr);
-    assert!(err.contains(&format!("will make the branch plan-54-2 at {}", tested)), "{}", err);
+    assert!(
+        err.contains(&format!("will make the branch plan-54-2 at {}", tested)),
+        "{}",
+        err
+    );
     assert!(err.contains("Check out plan-54-2"), "{}", err);
-    assert!(err.contains("may be closed") && err.contains("closes nothing"), "{}", err);
+    assert!(
+        err.contains("may be closed") && err.contains("closes nothing"),
+        "{}",
+        err
+    );
     assert_eq!(bench.git_text(&["rev-parse", "plan-54-2"]).trim(), tested);
     assert_eq!(bench.git_text(&["rev-parse", "plan-54"]).trim(), built);
 
@@ -11399,5 +11414,9 @@ fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_
     assert!(refs.contains(&format!("refs/heads/plan-54-2 {}\n", line)), "{}", refs);
     assert!(refs.contains(&format!("refs/heads/plan-54 {}\n", built)), "{}", refs);
     let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
-    assert!(message_of(&bench, &stamp).contains("\nbranch: plan-54-2\n"), "{}", message_of(&bench, &stamp));
+    assert!(
+        message_of(&bench, &stamp).contains("\nbranch: plan-54-2\n"),
+        "{}",
+        message_of(&bench, &stamp)
+    );
 }

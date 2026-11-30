@@ -20,6 +20,7 @@ pub(crate) mod prompt;
 pub(crate) mod revert;
 pub(crate) mod revision;
 pub(crate) mod rm;
+pub(crate) mod shared;
 pub(crate) mod stamps;
 pub(crate) mod start;
 pub(crate) mod status;

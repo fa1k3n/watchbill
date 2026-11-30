@@ -1,6 +1,7 @@
-//! `wb list`.
+//! `wb list`: its command line.
 
-use super::words::{used, Machine, STARTED};
+use super::shared::{used, STARTED};
+use super::start::Machine;
 use crate::confidentiality;
 use crate::init;
 use crate::issue;

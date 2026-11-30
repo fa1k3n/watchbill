@@ -1,6 +1,6 @@
-//! `wb revision`.
+//! `wb revision`: its command line.
 
-use super::words::used;
+use super::shared::used;
 use crate::manifest;
 use crate::refusal;
 use crate::{named, next, quiet_of, Quiet, USAGE, VERSION};

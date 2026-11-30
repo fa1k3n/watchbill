@@ -1,8 +1,6 @@
-//! `wb revert`.
-//!
-//! It is not the module `crate::revert`, which holds what the command works on.
+//! `wb revert`: its command line, not the module `crate::revert`.
 
-use super::words::{renamed_role, whole_plan_of, STARTED};
+use super::shared::{renamed_role, whole_plan_of, STARTED};
 use crate::bounded;
 use crate::init;
 use crate::issue;

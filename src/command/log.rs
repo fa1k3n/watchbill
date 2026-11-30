@@ -1,8 +1,6 @@
-//! `wb log`.
-//!
-//! It is not the module `crate::log`, which holds what the command works on.
+//! `wb log`: its command line, not the module `crate::log`.
 
-use super::words::{used, whole_plan_of};
+use super::shared::{used, whole_plan_of};
 use crate::init;
 use crate::issue;
 use crate::log;

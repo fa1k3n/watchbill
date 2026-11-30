@@ -1,8 +1,9 @@
 //! What a start or a prompt is handed: the issue, the stamp, the view and the runner.
 
 use super::level::stamp_level;
+use super::shared::{used, value_of};
 use super::stamps::{one_line, stamp_fault_in};
-use super::words::{used, value_of, Words};
+use super::words::Words;
 use crate::check;
 use crate::confidentiality;
 use crate::init;

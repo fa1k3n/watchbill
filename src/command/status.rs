@@ -1,9 +1,7 @@
-//! `wb status`.
-//!
-//! It is not the module `crate::status`, which holds what the command works on.
+//! `wb status`: its command line, not the module `crate::status`.
 
 use super::color::{color_is_wanted, color_value};
-use super::words::whole_plan_of;
+use super::shared::whole_plan_of;
 use crate::init;
 use crate::issue;
 use crate::session_status;

@@ -1,4 +1,4 @@
-//! `wb accept`.
+//! `wb accept`: its command line.
 
 use crate::init;
 use crate::issue;

@@ -3,10 +3,13 @@
 use super::handout::{
     allowed_of, hand_out, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_paths,
 };
+use super::list::run_list;
 use super::prepared::{prepare_view, reach_list, Prepared};
 use super::prompt::print;
+use super::shared::{home_folder, old_form, renamed_role, STARTED};
+use super::shared::{used, value_of, whole_plan};
 use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, notes_held, run_take_back};
-use super::words::{read_words, used, value_of, whole_plan, Machine};
+use super::words::read_words;
 use crate::brought;
 use crate::confidentiality;
 use crate::findings;
@@ -20,15 +23,143 @@ use crate::prompt;
 use crate::push;
 use crate::reach;
 use crate::refusal;
+use crate::rules;
 use crate::sessions;
 use crate::signers;
 use crate::stamps;
 use crate::starter;
 use crate::view;
 use crate::watchdog;
+use crate::{named, next, quiet_of, word, Quiet, Word, USAGE};
 use lexopt::Parser;
+use std::ffi::OsString;
 use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+
+/// `wb start <role>`, with the role and the words after it, in the repository of `folder`, with the organisation's
+/// file at `organisation`, and `terminal` the answer to whether standard input and output are a terminal
+/// (#84), and `state` the state folder the lines of the start are written below, or none (#124). `run` gives
+/// the folder it runs in, the path fixed in `wb`, what the terminal says, and `sessions::state_folder`; this
+/// is so that a test can give its own, as `prompt` does.
+pub fn start(
+    args: &[OsString],
+    folder: &Path,
+    organisation: &Path,
+    terminal: bool,
+    state: Option<&Path>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let home = home_folder();
+    let machine = Machine {
+        organisation,
+        terminal,
+        state,
+        sandbox: Path::new(view::BWRAP),
+        home: home.as_deref(),
+    };
+    start_on(args, folder, &machine, out, err)
+}
+
+/// What `wb start <role>` takes from the machine it runs on. `run` gives the path of the organisation's file fixed in
+/// `wb`, what the terminal says, `sessions::state_folder`, bubblewrap at `view::BWRAP` and `$HOME`; a test gives
+/// its own.
+pub struct Machine<'a> {
+    /// The organisation's file (#93).
+    pub organisation: &'a Path,
+    /// Whether standard input and output are a terminal (#84).
+    pub terminal: bool,
+    /// The state folder the lines of the start (#124) and the views (#126) are written below, or none.
+    pub state: Option<&'a Path>,
+    /// bubblewrap, which a session in a view runs in (#126).
+    pub sandbox: &'a Path,
+    /// The home folder that `~/` of a runner's `binds` names, or none.
+    pub home: Option<&'a Path>,
+}
+
+/// `wb start <role>`, as `start` runs it, on the machine `machine` says.
+pub fn start_on(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    refusal::begin();
+    let code = start_words(args, folder, machine, out, err);
+    refusal::ended(code, err)
+}
+
+fn start_words(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let mut parser = Parser::from_args(args.iter().cloned());
+    match next(&mut parser) {
+        Ok(Some(Word::Value(value))) if value.to_str() == Some("start") => {
+            run_start_word(&mut parser, Some(folder), machine, out, err)
+        }
+        Ok(Some(Word::Value(value))) if value.to_str().is_some_and(|role| STARTED.contains(&role)) => {
+            old_form(args, err)
+        }
+        _ => {
+            let _ = write!(
+                err,
+                "wb: no command '{}'\n\n{}",
+                word(args.first().map(|arg| arg.as_bytes()).unwrap_or_default()),
+                USAGE
+            );
+            2
+        }
+    }
+}
+
+/// `wb start <role> …`: the word after `start` is the role, or the start is refused with 2, naming the roles.
+pub(crate) fn run_start_word(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    machine: &Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let roles = STARTED.join(", ");
+    // `-q` is taken before the role too, as git takes an option before its arguments.
+    let mut quiet: Option<&'static str> = None;
+    let first = loop {
+        match next(parser) {
+            Ok(Some(found)) => match quiet_of(&found, &mut quiet) {
+                Quiet::Taken => continue,
+                Quiet::Twice(why) => return used(err, "wb start", &why),
+                Quiet::Not => break Ok(Some(found)),
+            },
+            other => break other,
+        }
+    };
+    match first {
+        Ok(Some(Word::Long(option))) if option == "list" => {
+            run_list((true, false), quiet, parser, folder, machine, out, err)
+        }
+        Ok(Some(Word::Long(option))) if option == "verbose" => {
+            run_list((false, true), quiet, parser, folder, machine, out, err)
+        }
+        Ok(Some(Word::Short('v'))) => run_list((false, true), quiet, parser, folder, machine, out, err),
+        Ok(Some(Word::Value(value))) if value.to_str().is_some_and(|role| STARTED.contains(&role)) => {
+            let role = word(value.as_bytes());
+            run_start(&role, quiet, parser, folder, machine, out, err)
+        }
+        // A role named as it was until 0.13.0 is not taken (#406): the new name is said.
+        Ok(Some(Word::Value(value))) if value.to_str().and_then(rules::renamed).is_some() => {
+            let old = word(value.as_bytes());
+            used(err, "wb start", &renamed_role(&old))
+        }
+        Ok(None) => used(err, "wb start", &format!("a role is needed: {}", roles)),
+        Ok(Some(found)) => {
+            let given = named(found, parser);
+            used(
+                err,
+                "wb start",
+                &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles),
+            )
+        }
+        Err(given) => used(
+            err,
+            "wb start",
+            &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles),
+        ),
+    }
+}
 
 /// Whether a round given to `wb start <role>` can stand in the first line of a stamp, to be read back: a whole
 /// number from 1, with no leading zero.

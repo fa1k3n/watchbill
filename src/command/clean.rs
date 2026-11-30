@@ -1,6 +1,6 @@
-//! `wb view --kept` and `wb clean`.
+//! `wb view --kept` and `wb clean`: their command lines.
 
-use super::words::used;
+use super::shared::used;
 use crate::issue;
 use crate::kept;
 use crate::refusal;

@@ -1,6 +1,6 @@
-//! `wb add`.
+//! `wb add`: its command line.
 
-use super::words::used;
+use super::shared::used;
 use crate::init;
 use crate::job;
 use crate::refusal;

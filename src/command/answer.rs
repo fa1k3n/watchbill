@@ -1,8 +1,6 @@
-//! `wb answer`.
-//!
-//! It is not the module `crate::answer`, which holds what the command works on.
+//! `wb answer`: its command line, not the module `crate::answer`.
 
-use super::words::whole_plan_of;
+use super::shared::whole_plan_of;
 use crate::answer;
 use crate::bounded;
 use crate::init;

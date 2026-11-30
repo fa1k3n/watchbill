@@ -1,9 +1,7 @@
-//! `wb view`.
-//!
-//! It is not the module `crate::view`, which holds what the command works on.
+//! `wb view`: its command line, not the module `crate::view`.
 
 use super::clean::run_view_kept;
-use super::words::{used, STARTED};
+use super::shared::{used, STARTED};
 use crate::init;
 use crate::issue;
 use crate::refusal;

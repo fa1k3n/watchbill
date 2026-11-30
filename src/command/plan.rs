@@ -1,9 +1,7 @@
-//! `wb plan`.
-//!
-//! It is not the module `crate::plan`, which holds what the command works on.
+//! `wb plan`: its command line, not the module `crate::plan`.
 
 use super::add::set_up_root;
-use super::words::used;
+use super::shared::used;
 use crate::init;
 use crate::plan::{self};
 use crate::refusal;

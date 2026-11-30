@@ -1,7 +1,7 @@
 //! The view that is made for a session before it is posted.
 
 use super::handout::now;
-use super::words::Machine;
+use super::start::Machine;
 use crate::confidentiality;
 use crate::issue;
 use crate::prompt;

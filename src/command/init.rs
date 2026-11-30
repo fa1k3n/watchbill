@@ -1,8 +1,7 @@
-//! `wb init`.
-//!
-//! It is not the module `crate::init`, which holds what the command works on.
+//! `wb init`: its command line, not the module `crate::init`.
 
-use super::words::{used, Machine};
+use super::shared::used;
+use super::start::Machine;
 use crate::init;
 use crate::interrupt;
 use crate::manifest;

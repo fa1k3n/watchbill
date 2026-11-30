@@ -1,8 +1,6 @@
-//! `wb check`.
-//!
-//! It is not the module `crate::check`, which holds what the command works on.
+//! `wb check`: its command line, not the module `crate::check`.
 
-use super::words::used;
+use super::shared::used;
 use crate::check;
 use crate::init;
 use crate::manifest;

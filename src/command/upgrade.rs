@@ -1,8 +1,6 @@
-//! `wb upgrade`.
-//!
-//! It is not the module `crate::upgrade`, which holds what the command works on.
+//! `wb upgrade`: its command line, not the module `crate::upgrade`.
 
-use super::words::used;
+use super::shared::used;
 use crate::init;
 use crate::interrupt;
 use crate::manifest;

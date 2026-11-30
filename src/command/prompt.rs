@@ -1,9 +1,8 @@
-//! `wb prompt`, and the print of a prompt.
-//!
-//! It is not the module `crate::prompt`, which holds what the command works on.
+//! `wb prompt` and the print of a prompt: the command line, not the module `crate::prompt`.
 
 use super::handout::{hand_out, now, stamp_of, Handed};
-use super::words::{read_words, whole_plan, Words};
+use super::shared::whole_plan;
+use super::words::{read_words, Words};
 use crate::prompt::{self};
 use crate::refusal;
 use lexopt::Parser;

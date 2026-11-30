@@ -1,6 +1,6 @@
 //! The help of `wb`, of the commands and of the roles.
 
-use super::words::STARTED;
+use super::shared::STARTED;
 use crate::init;
 use crate::layout;
 use crate::prompt;

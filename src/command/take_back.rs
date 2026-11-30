@@ -1,7 +1,8 @@
 //! The take-back of a session and the fixer, which work from what a session leaves.
 
 use super::handout::{allowed_of, view_hash};
-use super::words::{used, Words};
+use super::shared::used;
+use super::words::Words;
 use crate::brought;
 use crate::findings;
 use crate::init;

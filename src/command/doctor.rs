@@ -1,9 +1,7 @@
-//! `wb doctor`.
-//!
-//! It is not the module `crate::doctor`, which holds what the command works on.
+//! `wb doctor`: its command line, not the module `crate::doctor`.
 
 use super::color::{color_is_wanted, color_value};
-use super::words::used;
+use super::shared::used;
 use crate::doctor::{self};
 use crate::refusal;
 use crate::{named, next, quiet_of, root_for, Quiet, Word};

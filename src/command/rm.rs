@@ -1,7 +1,7 @@
-//! `wb rm`.
+//! `wb rm`: its command line.
 
 use super::add::set_up_root;
-use super::words::used;
+use super::shared::used;
 use crate::job;
 use crate::refusal;
 use crate::{named, next, quiet_of, word, Quiet, Word};

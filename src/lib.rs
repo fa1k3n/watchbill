@@ -76,14 +76,15 @@ pub use command::revision::revision;
 use command::revision::run_revision;
 pub use command::rm::rm;
 use command::rm::run_rm;
+use command::shared::{home_folder, old_form, STARTED};
+use command::start::run_start_word;
+pub use command::start::start;
+pub use command::start::start_on;
+pub use command::start::Machine;
 use command::status::run_status;
 use command::upgrade::run_upgrade;
 use command::view::run_view;
 pub use command::view::view_command;
-pub use command::words::start;
-pub use command::words::start_on;
-pub use command::words::Machine;
-use command::words::{home_folder, old_form, run_start_word, STARTED};
 
 /// The version of the package.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

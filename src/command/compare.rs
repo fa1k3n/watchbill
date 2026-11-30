@@ -1,8 +1,6 @@
-//! `wb compare`.
-//!
-//! It is not the module `crate::compare`, which holds what the command works on.
+//! `wb compare`: its command line, not the module `crate::compare`.
 
-use super::words::used;
+use super::shared::used;
 use crate::compare;
 use crate::{named, next, quiet_of, word, Quiet, Word, VERSION};
 use lexopt::Parser;

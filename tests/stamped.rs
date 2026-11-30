@@ -245,10 +245,23 @@ impl Bench {
         .unwrap();
     }
 
-    /// The commits of the plan's ref, newest first.
+    /// The commits of the plan's ref, newest first, but the end of each session, which `wb start` writes after it
+    /// since #366 and the tests of WB-REVERT-16 read.
     fn on_ref(&self) -> Vec<String> {
-        let run = self.run_in("git", &["rev-list", "--first-parent", JOB], &self.repo.path);
-        text(&run.stdout).lines().map(str::to_string).collect()
+        let run = self.run_in(
+            "git",
+            &["log", "--first-parent", "--format=%H %s", JOB],
+            &self.repo.path,
+        );
+        text(&run.stdout)
+            .lines()
+            .filter(|line| {
+                !line
+                    .split_once(' ')
+                    .is_some_and(|(_, subject)| subject.starts_with("[end] "))
+            })
+            .map(|line| line.split(' ').next().unwrap_or_default().to_string())
+            .collect()
     }
 
     /// The message of a commit.
@@ -501,7 +514,17 @@ fn test_WB_BUILD_43_a_second_start_names_the_first_stamp_before_it() {
     ok(&bench.start(&["tester", "54"]));
     let commits = bench.on_ref();
     assert_eq!(commits.len(), 2, "{:?}", commits);
-    assert_eq!(bench.git(&["rev-parse", &format!("{}^", commits[0])]).trim(), first);
+    // Between the two stamps is the end of the first session (#366), and the second is written after it.
+    let between = bench
+        .git(&["rev-parse", &format!("{}^", commits[0])])
+        .trim()
+        .to_string();
+    assert!(
+        bench.message(&between).starts_with(&format!("[end] {}\n", first)),
+        "{}",
+        bench.message(&between)
+    );
+    assert_eq!(bench.git(&["rev-parse", &format!("{}^", between)]).trim(), first);
     assert!(
         bench.message(&commits[0]).contains("\njob: none\n"),
         "{}",
@@ -600,7 +623,12 @@ fn test_WB_JOB_64_a_start_that_pushes_its_stamp_pushes_no_job_and_fetches_none()
 
     ok(&bench.start(&["tester", "54"]));
 
-    assert_eq!(bench.git_in(&origin, &["rev-parse", JOB]).trim(), bench.on_ref()[0]);
+    // The plan's ref at origin is the local one: the stamp, and the end of the session after it (#366).
+    assert_eq!(bench.git_in(&origin, &["rev-parse", JOB]).trim(), tip_of(&bench));
+    bench.git_in(
+        &origin,
+        &["cat-file", "-e", &format!("{}^{{commit}}", bench.on_ref()[0])],
+    );
     assert_eq!(
         bench.git_in(
             &origin,
@@ -620,7 +648,12 @@ fn test_WB_BUILD_45_a_start_pushes_its_stamp_to_origin_before_the_session() {
     let origin = bench._origin.as_ref().unwrap().path.clone();
     let said = bench.start(&["tester", "54"]);
     ok(&said);
-    assert_eq!(bench.git_in(&origin, &["rev-parse", JOB]).trim(), bench.on_ref()[0]);
+    // The plan's ref at origin is the local one: the stamp, and the end of the session after it (#366).
+    assert_eq!(bench.git_in(&origin, &["rev-parse", JOB]).trim(), tip_of(&bench));
+    bench.git_in(
+        &origin,
+        &["cat-file", "-e", &format!("{}^{{commit}}", bench.on_ref()[0])],
+    );
     let pushed = said
         .err
         .find("pushed it to origin")
@@ -906,12 +939,18 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_list_revert_of_an_issue_is_refused_with_1_and_writes_no_marker() {
+fn test_WB_TASK_56_with_no_list_checkout_of_a_plan_is_refused_with_1_and_writes_no_marker() {
     let bench = bench_listed(true, false, false);
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
+    let stamp = bench.on_ref()[0].clone();
+    unsigned_stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[&format!("[end] {}\nbranch: plan-54\nhead: {}\n", stamp, bench.head())],
+    );
     let before = bench.git(&["for-each-ref"]);
 
-    let run = bench.wb(&["revert", "54", "reviewer"]);
+    let run = bench.wb(&["checkout", "54", &stamp]);
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(
@@ -982,10 +1021,23 @@ fn test_WB_TASK_58_with_no_list_a_stamp_commit_signed_or_not_counts_for_nothing(
 #[test]
 fn test_WB_TASK_58_with_no_list_a_marker_takes_nothing_back() {
     let bench = bench(false, false);
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
-    let run = bench.wb(&["revert", "54", "reviewer"]);
+    let first = session_on_ref(
+        &bench.repo.path,
+        "54",
+        "[stamp] reviewer round 1\nrole: reviewer\n",
+        "plan-54",
+        &bench.head(),
+    );
+    session_on_ref(
+        &bench.repo.path,
+        "54",
+        "[stamp] fixer round 1\nrole: fixer\n",
+        "plan-54",
+        &bench.head(),
+    );
+    let run = bench.wb(&["checkout", "54", &first]);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    // With the list gone from `main`, the stamp and the marker both count for nothing.
+    // With the list gone from `main`, the stamp and the checkout both count for nothing.
     bench.git(&["checkout", "-q", "main"]);
     bench.git(&["rm", "-q", "--", SIGNERS]);
     bench.git(&["commit", "-q", "-m", "No keys"]);
@@ -993,7 +1045,10 @@ fn test_WB_TASK_58_with_no_list_a_marker_takes_nothing_back() {
     bench.git(&["checkout", "-q", "plan-54"]);
     let status = bench.status();
     assert!(
-        status.contains("[revert] reviewer round 1  (on refs/watchbill/plans/54, not counted"),
+        status.contains(&format!(
+            "[checkout] {}  (on refs/watchbill/plans/54, not counted",
+            first
+        )),
         "{}",
         status
     );
@@ -1179,19 +1234,21 @@ fn test_WB_BUILD_48_a_signed_stamp_of_another_issue_under_an_unsigned_child_is_n
 }
 
 #[test]
-fn test_WB_BUILD_48_the_marker_of_wb_revert_names_its_issue_and_job() {
+fn test_WB_BUILD_48_the_marker_of_wb_checkout_names_its_plan_and_job() {
     let bench = bench(false, false);
-    stamps_on_ref(
+    let stamp = session_on_ref(
         &bench.repo.path,
         "54",
-        &["[stamp] reviewer round 1\nrole: reviewer\nissue: 54\n"],
+        "[stamp] reviewer round 1\nrole: reviewer\nissue: 54\n",
+        "plan-54",
+        &bench.head(),
     );
 
-    let run = bench.wb(&["revert", "54", "reviewer"]);
+    let run = bench.wb(&["checkout", "54", &stamp]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let marker = bench.message(&bench.on_ref()[0]);
-    assert!(marker.starts_with("[revert] reviewer round 1\n"), "{}", marker);
+    assert!(marker.starts_with(&format!("[checkout] {}\n", stamp)), "{}", marker);
     assert!(
         marker.contains("\nplan: 54\n") && marker.contains("\njob: none\n"),
         "{}",
@@ -1278,6 +1335,15 @@ fn raw_stamp(bench: &Bench, message: &str) -> String {
 
 /// A bench with Ada's line, with `accept` and `start`, on `main`, and git signing with her key: since #327 a commit of
 /// `wb plan` is signed by a key with `accept`, so her line keeps `accept` as `bench` writes it.
+/// The stamp of the tester's session on the plan's ref of 54, by which `wb checkout` names it (#366).
+fn tester_stamp(bench: &Bench) -> String {
+    bench
+        .on_ref()
+        .into_iter()
+        .find(|commit| bench.message(commit).starts_with("[stamp] tester round 1\n"))
+        .expect("the tester's stamp is on the ref")
+}
+
 fn listed() -> Bench {
     bench(false, false)
 }
@@ -1499,22 +1565,25 @@ fn test_WB_BUILD_163_a_stamp_with_two_base_lines_is_not_counted_and_one_with_thi
 }
 
 #[test]
-fn test_WB_BUILD_163_the_marker_of_wb_revert_holds_the_base_and_counts() {
+fn test_WB_BUILD_163_the_marker_of_wb_checkout_holds_the_base_and_counts() {
     let bench = listed();
     ok(&bench.start(&["tester", "54"]));
     let base = bench.head();
+    let stamp = tester_stamp(&bench);
 
-    let run = bench.wb(&["revert", "54", "tester"]);
+    let run = bench.wb(&["checkout", "54", &stamp]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let marker = bench.message(&bench.on_ref()[0]);
     assert!(
-        marker.starts_with("[revert] tester round 1\n") && marker.contains(&format!("\nbase: {}\n", base)),
+        marker.starts_with(&format!("[checkout] {}\n", stamp)) && marker.contains(&format!("\nbase: {}\n", base)),
         "{}",
         marker
     );
     assert!(
-        bench.status().contains("taken back by a [revert] marker"),
+        bench
+            .status()
+            .contains(&format!("[checkout] {}  (on refs/watchbill/plans/54, signed by", stamp)),
         "{}",
         bench.status()
     );
@@ -1764,13 +1833,14 @@ fn test_WB_BUILD_163_a_start_with_no_commit_at_head_is_refused_with_1_before_any
 }
 
 #[test]
-fn test_WB_BUILD_163_a_revert_with_no_commit_at_head_is_refused_with_1_and_writes_no_marker() {
+fn test_WB_BUILD_163_a_checkout_with_no_commit_at_head_is_refused_with_1_and_writes_no_marker() {
     let bench = listed();
     ok(&bench.start(&["tester", "54"]));
     let tip = tip_of(&bench);
+    let stamp = tester_stamp(&bench);
     bench.git(&["checkout", "-q", "--orphan", "lone"]);
 
-    let run = bench.wb(&["revert", "54", "tester"]);
+    let run = bench.wb(&["checkout", "54", &stamp]);
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("HEAD"), "{}", text(&run.stderr));
@@ -1967,7 +2037,7 @@ fn test_WB_BUILD_166_an_unsigned_commit_on_top_of_signed_stamps_counts_for_nothi
     );
     assert!(!lines[0].contains(&newest), "{}", lines[0]);
     start_refused(&bench);
-    let run = bench.wb(&["revert", "54", "tester"]);
+    let run = bench.wb(&["checkout", "54", "abcdef0"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(
         text(&run.stderr).contains("is not as wb writes it"),
@@ -2473,7 +2543,12 @@ fn test_WB_BUILD_166_a_graft_of_this_machine_hides_no_stamp() {
     // A graft that makes the tip a commit with no parent, on this machine alone.
     let git_dir = bench.git(&["rev-parse", "--absolute-git-dir"]).trim().to_string();
     fs::create_dir_all(Path::new(&git_dir).join("info")).unwrap();
-    fs::write(Path::new(&git_dir).join("info/grafts"), format!("{}\n", tip_of(&bench))).unwrap();
+    // The stamp, before the end of the session that `wb start` writes after it (#366).
+    fs::write(
+        Path::new(&git_dir).join("info/grafts"),
+        format!("{}\n", bench.on_ref()[0]),
+    )
+    .unwrap();
 
     let status = bench.status();
 
@@ -2484,9 +2559,11 @@ fn test_WB_BUILD_166_a_graft_of_this_machine_hides_no_stamp() {
     );
     ok(&bench.start(&["tester", "54"]));
     assert!(
-        bench.message(&tip_of(&bench)).starts_with("[stamp] tester round 3\n"),
+        bench
+            .message(&bench.on_ref()[0])
+            .starts_with("[stamp] tester round 3\n"),
         "{}",
-        bench.message(&tip_of(&bench))
+        bench.message(&bench.on_ref()[0])
     );
 }
 
@@ -2584,7 +2661,8 @@ fn test_WB_BUILD_166_a_commit_over_64_kib_makes_the_ref_not_as_wb_writes_it() {
 fn test_WB_BUILD_166_a_stamp_signed_by_a_key_with_accept_alone_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
-    let stamp = tip_of(&bench);
+    // The stamp, before the end of the session that `wb start` writes after it (#366).
+    let stamp = bench.on_ref()[0].clone();
     bench.signers("ada", "accept");
 
     let lines = not_as_written(&bench);

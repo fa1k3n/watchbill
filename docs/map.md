@@ -54,6 +54,7 @@ The functions named are the main ones, not all.
   `src/command/accept.rs` (`run_accept`),
   `src/command/add.rs` (`run_add`, `add`),
   `src/command/answer.rs` (`run_answer`),
+  `src/command/checkout.rs` (`run_checkout`),
   `src/command/check.rs` (`run_check`, `check_on`),
   `src/command/clean.rs` (`run_clean`, and `run_view_kept` for `wb view --kept`),
   `src/command/compare.rs` (`run_compare`),
@@ -63,7 +64,6 @@ The functions named are the main ones, not all.
   `src/command/log.rs` (`run_log`),
   `src/command/plan.rs` (`run_plan`, `plan`),
   `src/command/prompt.rs` (`run_prompt`, `prompt`, `print`),
-  `src/command/revert.rs` (`run_revert`),
   `src/command/revision.rs` (`run_revision`, `revision`),
   `src/command/rm.rs` (`run_rm`, `rm`),
   `src/command/status.rs` (`run_status`),
@@ -148,15 +148,15 @@ The functions named are the main ones, not all.
 - `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits.
   Functions: `load`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
   Areas: TASK. Tests: `tests/signed.rs`.
-- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock.
-  Functions: `make`, `read`, `ready`, `push`, `record`, `round_held`.
+- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366).
+  Functions: `make`, `read`, `ready`, `push`, `record`, `round_held`, `next`, `end_of`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
 - `src/notes.rs`: the notes in `refs/notes/watchbill` that name the commits of a session.
   Functions: `text`, `after`.
   Areas: STATUS. Tests: `tests/session.rs`, `tests/log.rs`.
-- `src/revert.rs`: `wb revert`: takes an issue back to before a step by one marker that deletes nothing.
-  Functions: `revert`.
-  Areas: REVERT. Tests: `tests/revert.rs`.
+- `src/checkout.rs`: `wb checkout`: moves a plan back to where a session left it by one signed commit on its ref, and works out where the next start goes after it, on a new line or a kept one (#366).
+  Functions: `checkout`, `find`, `next_line`, `said`, `header`, `make_branch`.
+  Areas: REVERT. Tests: `tests/revert.rs`, `tests/view.rs`.
 
 ## The session
 
@@ -301,7 +301,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/release.rs` | PKG |
 | `tests/renamed.rs` | ROLE |
 | `tests/render.rs` | INIT |
-| `tests/revert.rs` | REVERT |
+| `tests/revert.rs` | REVERT, CMD, PUSH |
 | `tests/roles_ref.rs` | PROMPT |
 | `tests/roles.rs` | ROLE |
 | `tests/rules.rs` | RULE |
@@ -315,7 +315,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/thread.rs` | ANSWER, STATUS |
 | `tests/upgrade.rs` | UPGRADE |
 | `tests/view_command.rs` | VIEW, PROMPT |
-| `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE |
+| `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE, REVERT |
 | `tests/watchdog.rs` | BUILD, RULE, STATUS |
 | `tests/yamlfile.rs` | RULE |
 

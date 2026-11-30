@@ -167,6 +167,20 @@ pub fn accept(
             format_args!("the checkout is on no branch. Nothing written."),
         );
     };
+    // After a checkout the plan's ref says which branch is the plan's (#366): the work of another line is not accepted.
+    if let Some(current) = crate::status::current_of(root, issue).filter(|current| *current != branch) {
+        return crate::refusal::limit(
+            err,
+            NAME,
+            format_args!(
+                "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}. Nothing written.",
+                issue::shown(issue),
+                issue::shown(&current),
+                issue::shown(&branch),
+                issue::shown(&current)
+            ),
+        );
+    }
     match crate::status::git(root, &["status", "--porcelain", "--untracked-files=no"]) {
         Some(changed) if changed.is_empty() => {}
         Some(_) => {

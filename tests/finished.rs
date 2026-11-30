@@ -85,6 +85,31 @@ fn job(folder: &Path, stamps: &[&str]) {
 
 const BUILT: [&str; 2] = ["[stamp] tester round 1", "[stamp] coder round 1"];
 
+/// The end of the newest stamp on the plan's ref of 54, as `wb start` writes it since #366, on the branch checked out
+/// at its head: the stamp's hash, by which `wb checkout` names the session.
+fn ended(folder: &Path) -> String {
+    let stamp = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string();
+    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_string();
+    let head = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
+    stamps_on_ref(
+        folder,
+        "54",
+        &[&format!("[end] {}\nbranch: {}\nhead: {}\n", stamp, branch, head)],
+    );
+    stamp
+}
+
+/// The newest stamp on the plan's ref of 54.
+fn newest_stamp(folder: &Path) -> String {
+    git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string()
+}
+
 fn done_job() -> Folder {
     let folder = set_up();
     job(&folder.path, &BUILT);
@@ -402,9 +427,10 @@ fn test_WB_TASK_76_wb_accept_of_a_file_not_accepted_with_no_plan_accepts_the_fil
 }
 
 #[test]
-fn test_WB_TASK_54_revert_of_a_done_job_ends_with_1_and_posts_nothing() {
+fn test_WB_TASK_54_checkout_of_a_done_job_ends_with_1_and_posts_nothing() {
     let folder = done_job();
-    let run = wb(&folder.path, &["revert", "54", "coder"], "");
+    let stamp = newest_stamp(&folder.path);
+    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(
         err_of(&run).contains("limit:") && err_of(&run).contains("done"),
@@ -415,13 +441,28 @@ fn test_WB_TASK_54_revert_of_a_done_job_ends_with_1_and_posts_nothing() {
 }
 
 #[test]
-fn test_WB_TASK_54_revert_of_a_merged_job_ends_with_1_too() {
+fn test_WB_REVERT_22_checkout_of_a_plan_whose_work_is_accepted_ends_with_1_and_writes_nothing() {
     let folder = set_up();
     job(&folder.path, &BUILT);
+    let stamp = ended(&folder.path);
+    let run = wb(&folder.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let before = git_text(&folder.path, &["for-each-ref"]);
+    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    assert!(err_of(&run).contains("accepted"), "{}", err_of(&run));
+    assert_eq!(git_text(&folder.path, &["for-each-ref"]), before);
+}
+
+#[test]
+fn test_WB_TASK_54_checkout_of_a_merged_job_ends_with_1_too() {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    let stamp = ended(&folder.path);
     let main = default_branch(&folder.path);
     git(&folder.path, &["checkout", "-q", &main]);
     git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    let run = wb(&folder.path, &["revert", "54", "coder"], "");
+    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("merged"), "{}", err_of(&run));
     assert!(!folder.path.join(".tracker/54.bodies").exists());
@@ -696,7 +737,8 @@ fn test_WB_STATUS_96_a_branch_made_where_the_file_and_its_acceptance_are_already
     comments(&folder.path, "54", &["[stamp] tester round 1"]);
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert!(!out.contains("Done") && !out.contains("merged:"), "{}", out);
-    let run = wb(&folder.path, &["revert", "54", "tester"], "");
+    let stamp = ended(&folder.path);
+    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(folder.path.join(".tracker/54.bodies").exists());
 }
@@ -715,7 +757,8 @@ fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_dele
         "{}",
         out
     );
-    let run = wb(&folder.path, &["revert", "54", "coder"], "");
+    let stamp = newest_stamp(&folder.path);
+    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(!folder.path.join(".tracker/54.bodies").exists());
 }
@@ -750,7 +793,9 @@ fn test_WB_TASK_52_new_work_on_a_branch_of_the_issue_after_the_record_was_merged
     );
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert!(one.starts_with("Plans in the flow:\n"), "{}", one);
-    let run = wb(&folder.path, &["revert", "54", "coder"], "");
+    git(&folder.path, &["checkout", "-q", "plan-54-work"]);
+    let stamp = ended(&folder.path);
+    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
 }
 

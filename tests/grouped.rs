@@ -1089,7 +1089,11 @@ fn test_WB_BUILD_174_start_planner_gives_the_planner_every_job_and_its_push_take
     let brought = read(&view.path.join(".watchbill/issue/fixes.md"));
     assert!(brought.contains(ONE), "{}", brought);
     assert!(brought.contains("The text of issue 14."), "{}", brought);
-    let stamp = bench.tip("fixes");
+    // The stamp, before the end of the session that `wb start` writes after it (#366).
+    let stamp = bench
+        .git(&["rev-parse", &format!("{}^", bench.tip("fixes"))])
+        .trim()
+        .to_string();
     assert_eq!(bench.git(&["rev-parse", &format!("{}^", stamp)]).trim(), plan);
     let message = bench.message(&stamp);
     assert!(message.starts_with("[stamp] planner round 1\n"), "{}", message);
@@ -1101,7 +1105,7 @@ fn test_WB_BUILD_174_start_planner_gives_the_planner_every_job_and_its_push_take
     assert_eq!(bench.at_origin(), format!("{}fixes\n", PLANS));
     assert_eq!(
         bench
-            .git_in(&bench.origin.path, &["rev-parse", &format!("{}fixes", PLANS)])
+            .git_in(&bench.origin.path, &["rev-parse", &format!("{}fixes^", PLANS)])
             .trim(),
         stamp
     );

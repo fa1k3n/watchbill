@@ -1042,7 +1042,7 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
     let status = bench.status();
     assert!(!status.starts_with("Done:\n"), "{}", status);
     assert!(!status.contains("accepted: the work"), "{}", status);
-    let run = bench.wb(&["revert", "54", "coder"]);
+    let run = bench.wb(&["checkout", "54", "abcdef0"]);
     assert!(!err_of(&run).contains("is done"), "{}", err_of(&run));
 }
 

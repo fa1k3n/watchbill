@@ -12,7 +12,7 @@ use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 
-/// `wb status [<plan>] [--stage <word>] [-s | --porcelain] [--color[=<when>]]` (#139, #284): where each job stands, as
+/// `wb status [<plan>] [--stage <word>] [-s | --porcelain | --format json] [--color[=<when>]]` (#139, #284): where each job stands, as
 /// `git status` says it, and `wb status --session <hash>` (#239): what one session was given, how it ended and what came
 /// back. It only reads.
 pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -30,6 +30,8 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
     // Of `--short` and `--porcelain` the one given last wins, as in git.
     let mut last: Option<status::Form> = None;
     let mut color: Option<String> = None;
+    // `--format json` (#378), given once.
+    let mut format = false;
     loop {
         let found = match next(parser) {
             Ok(None) => break,
@@ -57,6 +59,25 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
             Word::Long(option) if option == "porcelain" => {
                 porcelain = true;
                 last = Some(status::Form::Porcelain);
+            }
+            Word::Long(option) if option == "format" && format => {
+                return used(err, "'--format' is given once".to_string())
+            }
+            Word::Long(option) if option == "format" => {
+                // The only value is `json`: the word is docker's, as git has none (#280).
+                match parser.value() {
+                    Ok(value) if value.as_bytes() == b"json" => format = true,
+                    Ok(value) => {
+                        return used(
+                            err,
+                            format!(
+                                "'--format' takes 'json' alone, not '{}'",
+                                word(value.as_bytes()).escape_debug()
+                            ),
+                        )
+                    }
+                    Err(_) => return used(err, "'--format' needs a format: json".to_string()),
+                }
             }
             Word::Long(option) if option == "color" && color.is_some() => {
                 return used(err, "'--color' is given once".to_string())
@@ -106,6 +127,12 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
     if session.is_some() && (issue.is_some() || stage.is_some()) {
         return used(err, "'--session' takes no plan and no --stage".to_string());
     }
+    if format && (short.is_some() || porcelain) {
+        return used(err, "'--format' takes no --short and no --porcelain".to_string());
+    }
+    if format && session.is_some() {
+        return used(err, "'--session' takes no --format".to_string());
+    }
     if session.is_some() && (short.is_some() || porcelain || color.is_some()) {
         return used(
             err,
@@ -113,11 +140,16 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
         );
     }
     // Whether the lines are coloured (#284): as git, only on a terminal for `auto`, which is the default; never in the porcelain form.
-    let form = last.unwrap_or(status::Form::Long);
+    let form = if format {
+        status::Form::Json
+    } else {
+        last.unwrap_or(status::Form::Long)
+    };
+    // `--color` is given and checked all the same, but the JSON form holds no colour (#378).
     let colored = color_is_wanted(color.as_deref(), false);
     let look = status::Look {
         form,
-        color: colored && form != status::Form::Porcelain,
+        color: colored && !matches!(form, status::Form::Porcelain | status::Form::Json),
     };
     if let Some(issue) = &issue {
         if !issue::is_name(issue) {

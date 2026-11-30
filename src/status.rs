@@ -26,6 +26,8 @@ use std::io::Write;
 
 use crate::{answer, issue, prompt, starter};
 
+mod json_form;
+
 /// The steps of the flow, in order, as they are worked out. A step is shown to a person as its stage word.
 pub const STEPS: [&str; 7] = [
     "Not planned",
@@ -87,6 +89,8 @@ pub enum Form {
     Long,
     Short,
     Porcelain,
+    /// `--format json` (#378): one JSON object to a line, format 1.
+    Json,
 }
 
 /// What a listing looks like: its form, and whether it is coloured (never in the porcelain form).
@@ -137,6 +141,45 @@ struct Found {
     broken: Option<String>,
     /// The state of a plan of `wb plan` (#365): no file, written, stale, accepted, or not accepted and why.
     plan_state: Option<crate::plan::State>,
+    /// The rounds that count (#378), each as its role, its number and the whole message of its stamp, oldest first.
+    rounds: Vec<(String, u64, String)>,
+    /// The role and the round of the session whose needs_person `person` gives (#378): never its words. The round is
+    /// none where no stamp of the role counts.
+    asked_by: Option<(String, Option<u64>)>,
+    /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
+    /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
+    next: Option<&'static str>,
+}
+
+/// The rounds of review that the rule table allows (`review_rounds`), of the revision installed. The most restrictive,
+/// one, where the table cannot be read.
+fn review_rounds() -> i64 {
+    static ROUNDS: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+    *ROUNDS.get_or_init(|| {
+        crate::rules::load_revision()
+            .map(|rules| rules.review_rounds)
+            .unwrap_or(1)
+    })
+}
+
+/// The word for a person where a role is named (#378).
+const PERSON: &str = "person";
+
+/// The role whose step follows `step` (#378): the tester after the acceptance, the coder after the tests, the reviewer
+/// after the build, the fixer after a review, and the reviewer again after a fix while `reviews` is below the rounds of
+/// review that the rule table allows. After the last round the fix is checked by a person (`always_to_a_person`):
+/// `person`. Whether a review left a `must` finding to fix is on the change, not on the plan's ref.
+fn next_role(step: &str, reviews: i64, allowed: i64) -> Option<&'static str> {
+    match step {
+        "Accepted" => Some("tester"),
+        "Tested" => Some("coder"),
+        "Built" => Some("reviewer"),
+        "Reviewed" => Some("fixer"),
+        "Fixed" if reviews < allowed => Some("reviewer"),
+        // After the last round a person checks the fix (`always_to_a_person`): the most restrictive default.
+        "Fixed" => Some(PERSON),
+        _ => None,
+    }
 }
 
 impl Found {
@@ -965,6 +1008,33 @@ fn read_issue(
         .person()
         .filter(|_| closed.is_none())
         .map(|reason| reason_line(&reason));
+    // The rounds that count, for the JSON form (#378): a stamp that counts, that no `[revert]` took back and that did not
+    // bring nothing back.
+    let gone_all = starter::taken_back(&ledger.lines());
+    let rounds: Vec<(String, u64, String)> = ledger
+        .entries
+        .iter()
+        .filter(|entry| entry.counts.is_ok())
+        .zip(gone_all)
+        .filter(|(entry, gone)| entry.kind == crate::stamps::Kind::Stamp && !gone)
+        .filter_map(|(entry, _)| {
+            starter::stamps_in(&format!("{}\n", entry.first))
+                .into_iter()
+                .next()
+                .map(|(role, round)| (role, round, entry.message.clone()))
+        })
+        .filter(|(role, round, _)| !empty.iter().any(|(name, number)| name == role && number == round))
+        .collect();
+    let asked_by = ledger.person_role(number).filter(|_| closed.is_none()).map(|role| {
+        let round = stamps
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == role)
+            .map(|(_, round)| *round);
+        (role, round)
+    });
+    let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
+    let next = next_role(step, reviews, review_rounds());
     let tracker_unread = !on_ref && comments.is_none();
     let tracker_not_read = on_ref && !questions.is_empty();
     let (started, broken) = (
@@ -992,6 +1062,9 @@ fn read_issue(
         started,
         broken,
         plan_state: crate::plan::state_for(root, number),
+        rounds,
+        asked_by,
+        next,
     })
 }
 
@@ -1023,6 +1096,17 @@ struct Patterns {
     comments: Option<String>,
     change_of_branch: Option<String>,
     issue_address: Option<String>,
+}
+
+/// The order of the jobs in the long form and the JSON form (#284): by stage, then by number, the jobs with no stage first.
+fn sort_key(found: &Found) -> (usize, (u8, u64, String)) {
+    (
+        STAGES
+            .iter()
+            .position(|stage| stage.0 == found.step)
+            .map_or(0, |at| at + 1),
+        order(&found.number),
+    )
 }
 
 /// Numbers in the order of their value, then the other names in the order of their letters.
@@ -1139,6 +1223,8 @@ pub fn status(
     issues.dedup();
 
     let mut failed: Vec<(String, String)> = Vec::new();
+    // The same, as they are and not escaped, for the JSON form (#378).
+    let mut failed_raw: Vec<json_form::NotRead> = Vec::new();
     // For one issue whose ref is not as `wb` writes it: the diagnosis, which commit does not count and why. It is never
     // taken as counting, and no stage is said (#284).
     let mut diagnosis: Vec<String> = Vec::new();
@@ -1170,13 +1256,25 @@ pub fn status(
                         .filter(|line| *line != reason)
                         .collect();
                 }
+                failed_raw.push(json_form::NotRead {
+                    number: number.clone(),
+                    why: found.broken.clone().unwrap_or_default(),
+                    branch: found.branch.clone(),
+                });
                 failed.push((
                     issue::shown(&number),
                     issue::shown(found.broken.as_deref().unwrap_or("")),
                 ));
             }
             Ok(found) => read.push(found),
-            Err(why) => failed.push((issue::shown(&number), issue::shown(&why))),
+            Err(why) => {
+                failed_raw.push(json_form::NotRead {
+                    number: number.clone(),
+                    why: why.clone(),
+                    branch: None,
+                });
+                failed.push((issue::shown(&number), issue::shown(&why)));
+            }
         }
     }
 
@@ -1210,16 +1308,20 @@ pub fn status(
     };
     // A ref of 0.12.0 is read by no command (#365): listed under Not read, with how to take its text in again.
     if only.is_none() {
-        added_failed.extend(crate::plan::old_refs(root));
+        added_failed.extend(
+            crate::plan::old_refs(root)
+                .into_iter()
+                .map(|(full, why)| (full.clone(), why, full)),
+        );
         // A ref under refs/watchbill/plans/ that is not as wb writes a plan's ref: a symbolic ref or a copy (#365).
         added_failed.extend(
             crate::plan::not_plans(root)
                 .into_iter()
-                .map(|(full, why, _)| (full, why)),
+                .map(|(full, why, _)| (full.clone(), why, full)),
         );
     }
     let added: Vec<crate::job::Listed> = if stage.is_none() { added } else { Vec::new() };
-    for (shown, why) in &added_failed {
+    for (shown, why, _) in &added_failed {
         let what = if shown.starts_with(crate::plan::OLD_PREFIX) {
             "the ref"
         } else {
@@ -1234,6 +1336,26 @@ pub fn status(
         crate::refusal::answer();
         1
     };
+    // The JSON form: one object to a line, the repository first (#378).
+    if look.form == Form::Json {
+        let mut jobs = jobs;
+        jobs.sort_by_key(|found| sort_key(found));
+        let text = json_form::lines(&json_form::Gathered {
+            root,
+            default: &default,
+            state,
+            jobs: &jobs,
+            failed: if show_failed { &failed_raw } else { &[] },
+            added: &added,
+            added_failed: if show_failed { &added_failed } else { &[] },
+        });
+        let _ = out.write_all(text.as_bytes());
+        for (number, why) in &failed {
+            let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
+        }
+        kept_count(root, only, state, err);
+        return failed_code;
+    }
     // The short and the porcelain forms: one line for each job, and nothing else on standard output (#284).
     if look.form != Form::Long {
         let color = look.color && look.form == Form::Short;
@@ -1255,7 +1377,11 @@ pub fn status(
             });
         }
         if show_failed {
-            for (number, _) in failed.iter().chain(&added_failed) {
+            for number in failed
+                .iter()
+                .map(|(number, _)| number)
+                .chain(added_failed.iter().map(|(shown, _, _)| shown))
+            {
                 text.push_str(&if color {
                     format!("\x1b[31m**\x1b[m {}\n", number)
                 } else {
@@ -1273,15 +1399,7 @@ pub fn status(
     let mut sections: Vec<String> = Vec::new();
     // By stage, then by number: the jobs with no stage first (#284).
     let mut jobs = jobs;
-    jobs.sort_by_key(|found| {
-        (
-            STAGES
-                .iter()
-                .position(|stage| stage.0 == found.step)
-                .map_or(0, |at| at + 1),
-            order(&found.number),
-        )
-    });
+    jobs.sort_by_key(|found| sort_key(found));
     let widths = Widths::of(&jobs);
     for (heading, code) in [(WAITING, "31"), (FLOW, "32"), (DONE, "")] {
         let here: Vec<&&Found> = jobs
@@ -1399,7 +1517,7 @@ pub fn status(
             .chain(
                 added_failed
                     .iter()
-                    .map(|(shown, why)| format!("  {}  {}\n", shown, issue::shown(why))),
+                    .map(|(shown, why, _)| format!("  {}  {}\n", shown, issue::shown(why))),
             )
             .collect();
         sections.push(format!("{}:\n{}", NOT_READ, lines));

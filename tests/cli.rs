@@ -31,7 +31,8 @@ const USAGE: &str = "usage:
             [--ignore-branch] [--no-push] [-q | --quiet] [the options of prompt]
             or <role> <plan> --take-back
             or --list [-v | --verbose]
-  wb status [<plan>] [--stage <word>] [-s | --short | --porcelain]
+  wb status [<plan>] [--stage <word>]
+            [-s | --short | --porcelain | --format json]
             [--color[=<when>]] [-q | --quiet]
             or --session <hash> [-q | --quiet]
   wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]

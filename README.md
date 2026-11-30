@@ -163,7 +163,7 @@ A command that is not built yet is in the layout: it ends with 2, writes nothing
 | work | `plan` ([Taking a job in](#taking-a-job-in)), `accept`, `start`, `run` (not built yet, #183) |
 | see | `status`, `view` ([Seeing a view first](#seeing-a-view-first)), `log` ([Seeing the history of a plan](#seeing-the-history-of-a-plan)), `answer` |
 | take back | `revert`, `clean` ([Taking away what is done](#taking-away-what-is-done)) |
-| plumbing | `prompt`, `revision`, `compare` |
+| plumbing | `prompt`, `revision`, `compare`, `status --format json` |
 
 When a piece comes is said by its issue's milestone, not here.
 A man page for each command is built.
@@ -186,7 +186,7 @@ They hold in every command.
   So does a person's own no, or input that ended.
   An end with 2 is used wrongly or not set up, and has no label.
 - **The plumbing keeps fixed output.**
-  The plumbing is `prompt`, `revision`, `compare` and the output of `check`.
+  The plumbing is `prompt`, `revision`, `compare`, the output of `check` and `wb status --format json` (#378).
   They print on standard output as before, and a refusal of `prompt` or `revision` prints nothing there: the label is on standard error alone.
   The rest is porcelain, and its words may change.
 - **A command that posts refuses everything when any part is wrong.**
@@ -2002,6 +2002,47 @@ Plans in the flow:
   `wb status -s <plan>` prints that plan's line, or nothing where it has none, as git prints nothing for a clean path; `--stage` keeps the lines of that stage word.
   **`--porcelain`** prints the same lines for a script: fixed, never coloured whatever `--color` says, with no hint.
   Of `--short` and `--porcelain` the one given last wins, as in git.
+- **`--format json`** (#378) is plumbing: one JSON object to a line, for an editor's extension or a script, in a form that a later `wb` only adds to.
+  `--format` takes `json` alone, given once, as `--format json` or `--format=json`; any other value, none, or `-s`, `--short`, `--porcelain` or `--session` with it ends with 2 and prints nothing on standard output.
+  The word is docker's (`docker ps --format json`), as git has none (#280).
+  Standard output holds JSON lines alone, UTF-8, each a whole object ending in a line feed, with no colour and no hint whatever `--color` and `status_hints` say.
+  What goes to standard error is not part of the form, and the exit status is that of the long form.
+  A string is the value as it is, never as the long form escapes it: JSON escapes every character itself, and a client shows a string with care (it may hold a bidirectional control or U+2028).
+  A path or a name that is not valid UTF-8 is written with U+FFFD in place of each byte that is not, and so is not the real path.
+  No word of a session is in any line: `needs_person` and `reason` below say who and why, and a client runs `wb status <plan>` for the words.
+  The one thing a session chose that is in a line is a path: the paths of a kept view, as git and the long form name them.
+  Every line holds `"format":1`.
+  A later `wb` may add a field, and a client ignores each field it does not know.
+  A field that changes its meaning or goes away is `"format":2`, which the owner decides.
+  A plan with `<plan>` or `--stage` is read as the long form reads it.
+  The first line is the repository, `"kind":"repository"`:
+  - `default_branch`: its short name, `main`;
+  - `pinned`: `{"version":…,"revision":…}`, the version and the hash of the revision written in `watchbill.yml`, each null where it is not read;
+  - `installed_is_pinned`: whether the installed `wb` is that version and that revision;
+  - `watch`: the paths whose change can change what `wb status` prints, from the root of the repository or absolute: the refs of the jobs, the plans, the notes, the branches and `origin`, `packed-refs` of the repository and the `HEAD` of the worktree `wb` runs in (in a linked worktree its own, the refs being shared), `watchbill.yml` and `.watchbill/plans` of the working tree (what the state of a plan is read from), and the state folder of this machine, absolute, where it is known.
+    A client watches them and runs `wb status` again; it never polls.
+  Then one line to each plan, `"kind":"plan"`, in the order of the long form: the plans that wait for you, then those in the flow, then those done (only with `<plan>`); then the jobs in no plan; then the plans that could not be read; then the refs that are not jobs.
+  Each field is always there:
+  - `number`: the plan's name, a string; `branch`: its branch, or null;
+  - `stage`: the stage word (`planned`, `accepted`, `tested`, `built`, `reviewed`, `fixed`), or null;
+  - `move`: `person` or `agent`, or null for a plan that is done;
+  - `person_move`: why a person must move, or null: `question`, `needs_person`, `waits` (an answer waits for a person), `accept`, `look`;
+  - `waits_for`: null, or `{"role":…,"reason":…,"name":…}`.
+    For a person the role is `person` and the reason one of `question`, `needs_person`, `answer`, `accept`, `look`, `rounds` (the last round of review is fixed), with `name` the first open question or the answer that waits, else null.
+    For an answer that waits for a role it is that role, the reason `answer` and the answer's name.
+    Otherwise it is the role whose step follows the stage (`tester`, `coder`, `reviewer`, `fixer`), with a null reason and name; after the fix of the last round of review that the rule table allows (`review_rounds`, of the installed revision) a person checks it: `{"role":"person","reason":"rounds","name":null}`, and `move` is `person`.
+    Whether a review left a finding to fix is on the change, not on the plan's ref, so after a review it names the fixer, whose session answers each finding and has none to answer after a review with none;
+    `move` and `waits_for` never disagree: `move` is `person` where `waits_for` names the person, `agent` where it names a role;
+  - `changes`: the open changes, as the numbers the pattern prints; `questions`: the names of the open questions;
+  - `needs_person`: null, or `{"role":…,"round":…}`, the role and the round of the session that ended needing a person, the round null where no stamp of the role counts; the words are in `wb status <plan>`;
+  - `unpushed`: how many commits are not pushed;
+  - `rounds`: each round that counts, oldest first, `{"role","round","model","ran","time"}`: `model` and `time` as its stamp holds them, `ran` in seconds from the lines of its start on this machine, each null where not known;
+  - `running`: each session that runs, `{"role","round","runner","since","quiet"}`: `since` in seconds since 1970 so that a client draws its progress on its own clock, `quiet` in seconds or null where it cannot be read, and `runner` null, since no start records it yet; null itself, and so is `kept`, where no state folder is known (no absolute `XDG_STATE_HOME` or `HOME`), which is not the same as none;
+  - `kept`: each view kept with work not taken back, `{"role","round","view","uncommitted","commits","unread"}`: the folder as it is, the paths left uncommitted as they are, each commit as `{"commit"}` alone (its short name; `git log` or `wb status <plan>` gives the subject), and why it could not be read, or null;
+  - `not_read`: null, or why the plan could not be read; then `stage` is null, `move` is `person`, `person_move` is `look` and `waits_for` is `{"role":"person","reason":"look","name":null}`.
+  A job that `wb add` took in and no plan holds is a line `"kind":"job"`: `name`, its first name or null where it has none (the long form shows its first 12 hex digits), `hash`, the whole hash, and `source`, as the person gave it.
+  A ref under `refs/watchbill/` that is not a job that was read (a job that could not be read, an old ref of 0.12.0, a ref of a plan that is not as `wb` writes it) is a line `"kind":"ref"`: `ref`, its whole refname as git lists it, as it is (for a job, `refs/watchbill/jobs/<whole hash>`; where the refs of the jobs cannot be listed at all, the prefix `refs/watchbill/jobs/`), and `not_read`, why.
+  A line of kind `job` is always a job that was read.
 - **Jobs not planned** (#364).
   After the plans, `wb status` lists each job that `wb add` took in and no plan holds, under the heading `Jobs not planned`, in the order they were added: its name, or its first 12 hex digits where it has none, and its source, in green where there is colour, as git colours what was added.
   In the short and porcelain forms each is one line, `J  <name> <source>`: a job has no stage.

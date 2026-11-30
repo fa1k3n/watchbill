@@ -992,6 +992,106 @@ fn test_WB_JOB_63_status_lists_each_job_in_no_plan_under_jobs_not_planned_in_the
 }
 
 #[test]
+fn test_WB_STATUS_136_a_job_in_no_plan_is_a_line_of_kind_job_after_the_repository_in_the_order_they_were_added() {
+    let bench = bench();
+    bench.added(OTHER, &[]);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    bench.added(TEXT, &["--name", "brakes", "--source", "https://tracker.example.org/1"]);
+    let other = bench.hash_of(OTHER);
+    let brakes = bench.hash_of(TEXT);
+
+    let said = bench.wb(&["status", "--format", "json"]);
+
+    ok(&said);
+    let lines = common::json::lines(&said.out);
+    assert_eq!(lines.len(), 3, "{}", said.out);
+    for line in &lines {
+        assert_eq!(
+            line.at("format"),
+            &common::json::Json::Num("1".to_string()),
+            "{}",
+            said.out
+        );
+    }
+    assert_eq!(lines[0].at("kind").as_str(), Some("repository"));
+    // The name as it is, null where the job has none, the whole hash, the source: each field is there in every line.
+    assert_eq!(lines[1].at("kind").as_str(), Some("job"));
+    assert!(lines[1].at("name").is_null(), "{}", said.out);
+    assert_eq!(lines[1].at("hash").as_str(), Some(other.as_str()));
+    assert!(lines[1].at("source").as_str().is_some(), "{}", said.out);
+    assert_eq!(lines[2].at("kind").as_str(), Some("job"));
+    assert_eq!(lines[2].at("name").as_str(), Some("brakes"));
+    assert_eq!(lines[2].at("hash").as_str(), Some(brakes.as_str()));
+    assert_eq!(lines[2].at("source").as_str(), Some("https://tracker.example.org/1"));
+    for line in &lines[1..] {
+        assert_eq!(
+            line.keys(),
+            ["format", "kind", "name", "hash", "source"],
+            "{}",
+            said.out
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_136_the_name_and_the_source_of_a_job_are_written_as_they_are_not_as_the_long_form_shows_them() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes", "--source", "a\"b\\c"]);
+
+    let said = bench.wb(&["status", "--format", "json"]);
+
+    ok(&said);
+    let lines = common::json::lines(&said.out);
+    assert_eq!(lines[1].at("source").as_str(), Some("a\"b\\c"), "{}", said.out);
+}
+
+#[test]
+fn test_WB_STATUS_136_a_ref_that_is_not_a_job_is_a_line_of_kind_ref_with_its_name_and_why_it_is_not_read() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    let tree = bench.git(&["rev-parse", &format!("{}{}^{{tree}}", JOBS, bench.hash_of(TEXT))]);
+    let unsigned = bench.git(&["commit-tree", "--no-gpg-sign", "-m", "x", tree.trim()]);
+    let fake = "feed".repeat(10);
+    bench.git(&["update-ref", &format!("{}{}", JOBS, fake), unsigned.trim()]);
+    // A ref of 0.12.0.
+    bench.git(&["update-ref", "refs/watchbill/old/jobs", unsigned.trim()]);
+
+    let said = bench.wb(&["status", "--format", "json"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let lines = common::json::lines(&said.out);
+    let refs: Vec<_> = lines
+        .iter()
+        .filter(|line| line.at("kind").as_str() == Some("ref"))
+        .collect();
+    assert_eq!(refs.len(), 2, "{}", said.out);
+    for line in &refs {
+        assert_eq!(line.keys(), ["format", "kind", "ref", "not_read"], "{}", said.out);
+        assert!(
+            line.at("not_read").as_str().is_some_and(|why| !why.is_empty()),
+            "{}",
+            said.out
+        );
+    }
+    assert!(
+        refs.iter()
+            .any(|line| line.at("ref").as_str() == Some(&format!("{}{}", JOBS, fake))),
+        "{}",
+        said.out
+    );
+    assert!(
+        refs.iter()
+            .any(|line| line.at("ref").as_str() == Some("refs/watchbill/old/jobs")),
+        "{}",
+        said.out
+    );
+    // A line of kind job is always a job that was read.
+    for line in lines.iter().filter(|line| line.at("kind").as_str() == Some("job")) {
+        assert!(line.at("hash").as_str().is_some(), "{}", said.out);
+    }
+}
+
+#[test]
 fn test_WB_JOB_63_short_and_porcelain_give_one_line_to_each_job() {
     let bench = bench();
     bench.added(OTHER, &[]);

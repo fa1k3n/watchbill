@@ -21,7 +21,7 @@ The functions named are the main ones, not all.
 - **The view:** `src/view.rs` and the files of `src/view/`; `make` in `src/view/make.rs` makes one, `run` in `src/view/run.rs` runs the sandbox.
 - **The take-back:** `take_back` in `src/view/back.rs`, which reads the commits with `src/view/commits.rs` and checks them with `src/view/vet.rs`; `run_take_back` in `src/command/take_back.rs` runs it after a session.
 - **The bounded read of a file a session wrote:** `src/bounded.rs`.
-- **The JSON forms:** none is built yet. The forms for scripts so far are `wb status --porcelain` (`src/status.rs`, `src/command/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms join the map with #387.
+- **The JSON forms:** `wb status --format json` (format 1), written by `src/status/json_form.rs` with the writer of `src/json.rs`; the flag is read in `run_status` in `src/command/status.rs`. The forms for scripts besides it are `wb status --porcelain` (`src/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms join the map with #387.
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
 - **The test helpers:** `tests/common/`.
@@ -236,6 +236,12 @@ The functions named are the main ones, not all.
 - `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms.
   Functions: `status`, `inspect`, `stage_words`, `in_flow`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
+- `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
+  Functions: `lines`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
+  Areas: STATUS. Tests: `tests/status.rs`, `tests/jobs.rs`.
+- `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.
+  Functions: `Value::line`.
+  Areas: STATUS. Tests: `tests/status.rs`.
 - `src/log.rs`: `wb log <plan>`: the history of an issue in the flow, from the plan's ref and git alone.
   Functions: `run`.
   Areas: STATUS. Tests: `tests/log.rs`.

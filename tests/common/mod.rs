@@ -1234,3 +1234,24 @@ pub fn planner_read(folder: &Path, name: &str) {
         false,
     );
 }
+
+/// A session on the plan's ref of `plan` as `wb start` leaves it since #366: its stamp, the first line `stamp` and any
+/// lines after it, then its end, `[end] <the stamp's hash>` with the branch it left and the head of that branch, as
+/// `stamps_on_ref` writes them. The stamp's commit, by which `wb checkout` names the session.
+pub fn session_on_ref(folder: &Path, plan: &str, stamp: &str, branch: &str, head: &str) -> String {
+    stamps_on_ref(folder, plan, &[stamp]);
+    let full = format!("refs/watchbill/plans/{}", plan);
+    let hash = git_text(folder, &["rev-parse", &full]).expect("the stamp is on the plan's ref");
+    stamps_on_ref(
+        folder,
+        plan,
+        &[&format!("[end] {}\nbranch: {}\nhead: {}\n", hash, branch, head)],
+    );
+    hash
+}
+
+/// A stamp on the plan's ref of `plan` with no end after it, as a session of 0.12.0 left it: its commit.
+pub fn stamp_with_no_end(folder: &Path, plan: &str, stamp: &str) -> String {
+    stamps_on_ref(folder, plan, &[stamp]);
+    git_text(folder, &["rev-parse", &format!("refs/watchbill/plans/{}", plan)]).expect("the stamp is on the plan's ref")
+}

@@ -86,3 +86,4 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-97 | The README shall name the version `wb` is built as in its Status line, and shall name each built command there. It replaces a clause of WB-CMD-61. Issue: #384. | T | Implemented |
 | WB-CMD-98 | docs/map.md shall name every file of `src/` and `tests/`. Issue: #455. | T | Implemented |
 | WB-CMD-99 | docs/map.md shall name no file of `src/` or `tests/` that is not there. Issue: #455. | T | Implemented |
+| WB-CMD-100 | `wb checkout` shall end with 2 when it is used wrongly: no plan or no session, an option it does not know, a session that is not 7 to 64 lower-case hex digits, or for `--change` a session that is not `<role>.<round>` or a change that is not a plain name. Issue: #366. | T | Draft |

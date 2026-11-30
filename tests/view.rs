@@ -11287,3 +11287,117 @@ fn test_WB_ROLE_133_the_fixups_taken_before_a_commit_refused_are_named_beyond_th
         message
     );
 }
+
+// ---- #366: the end of each session is recorded, and the first start after a checkout makes a new line ----
+
+/// The commit on the plan's ref of 54 whose message starts with `first`, the newest of them.
+fn on_ref_starting(bench: &Bench, first: &str) -> String {
+    let commits = bench.git_text(&["rev-list", "refs/watchbill/plans/54"]);
+    commits
+        .lines()
+        .find(|commit| {
+            bench
+                .git_text(&["log", "-1", "--format=%B", commit])
+                .starts_with(first)
+        })
+        .unwrap_or_else(|| panic!("no commit on the ref starts with {}", first))
+        .to_string()
+}
+
+/// The message of a commit.
+fn message_of(bench: &Bench, commit: &str) -> String {
+    bench.git_text(&["log", "-1", "--format=%B", commit])
+}
+
+#[test]
+fn test_WB_REVERT_16_a_session_s_take_back_writes_a_signed_end_naming_the_branch_and_the_last_commit_taken_back() {
+    if !sandbox("test_WB_REVERT_16") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
+    let end = on_ref_starting(&bench, &format!("[end] {}\n", stamp));
+    let tip = bench.git_text(&["rev-parse", "plan-54"]).trim().to_string();
+    let message = message_of(&bench, &end);
+    assert!(
+        message.contains("\nbranch: plan-54\n") && message.contains(&format!("\nhead: {}\n", tip)),
+        "{}",
+        message
+    );
+    let status = text_of(&wb_state(&bench, &["status", "54"]).stdout);
+    assert!(
+        status.contains(&format!("[end] {}  (on refs/watchbill/plans/54, signed by", stamp)),
+        "{}",
+        status
+    );
+}
+
+#[test]
+fn test_WB_REVERT_16_a_session_that_committed_nothing_records_the_head_it_found() {
+    if !sandbox("test_WB_REVERT_16") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    let found = bench.head();
+    bench.session("exit 0\n");
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
+    let message = message_of(&bench, &on_ref_starting(&bench, &format!("[end] {}\n", stamp)));
+    assert!(
+        message.contains("\nbranch: plan-54\n") && message.contains(&format!("\nhead: {}\n", found)),
+        "{}",
+        message
+    );
+}
+
+#[test]
+fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_recorded_head_and_its_push_is_no_force() {
+    if !sandbox("test_WB_REVERT_17") {
+        return;
+    }
+    let (bench, origin) = pushing();
+    bench.session("echo '/* more */' >> tests/test_brake.c && git commit -q -a -m 'A test'\n");
+    ok(&bench.start(&["start", "tester", "54"]));
+    let tested = bench.git_text(&["rev-parse", "plan-54"]).trim().to_string();
+    let tester = on_ref_starting(&bench, "[stamp] tester round 1\n");
+    build_session(&bench, Some("What changed.\n"));
+    ok(&bench.start(&["start", "coder", "54"]));
+    let built = bench.git_text(&["rev-parse", "plan-54"]).trim().to_string();
+    assert_ne!(built, tested);
+    let run = wb_state(&bench, &["checkout", "54", &tester]);
+    ok(&run);
+
+    // The first start makes the new line, says so first, and asks for it to be checked out.
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(err.contains(&format!("will make the branch plan-54-2 at {}", tested)), "{}", err);
+    assert!(err.contains("Check out plan-54-2"), "{}", err);
+    assert!(err.contains("may be closed") && err.contains("closes nothing"), "{}", err);
+    assert_eq!(bench.git_text(&["rev-parse", "plan-54-2"]).trim(), tested);
+    assert_eq!(bench.git_text(&["rev-parse", "plan-54"]).trim(), built);
+
+    // On it, the start runs, and the new branch is pushed as any branch is; the old line stays as it was.
+    bench.git_text(&["checkout", "-q", "plan-54-2"]);
+    build_session(&bench, Some("What changed again.\n"));
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let line = bench.git_text(&["rev-parse", "plan-54-2"]).trim().to_string();
+    assert_eq!(bench.git_text(&["rev-parse", &format!("{}^", line)]).trim(), tested);
+    assert_eq!(bench.git_text(&["rev-parse", "plan-54"]).trim(), built);
+    let refs = refs_of(&origin);
+    assert!(refs.contains(&format!("refs/heads/plan-54-2 {}\n", line)), "{}", refs);
+    assert!(refs.contains(&format!("refs/heads/plan-54 {}\n", built)), "{}", refs);
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
+    assert!(message_of(&bench, &stamp).contains("\nbranch: plan-54-2\n"), "{}", message_of(&bench, &stamp));
+}

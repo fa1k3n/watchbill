@@ -306,7 +306,7 @@ const COMMANDS: [&[&str]; 21] = [
     &["status"],
     &["view", "54", "coder"],
     &["answer", "54"],
-    &["revert", "54", "coder"],
+    &["checkout", "54", "abcdef0"],
     &["clean"],
     &["prompt", "coder", "54"],
     &["revision"],

@@ -13,7 +13,7 @@ const GROUPS: [(&str, &[&str]); 5] = [
     ("set up", &["init", "check", "doctor", "upgrade"]),
     ("work", &["add", "rm", "plan", "accept", "start", "run"]),
     ("see", &["status", "view", "log", "answer"]),
-    ("take back", &["revert", "clean"]),
+    ("take back", &["checkout", "clean"]),
     ("plumbing", &["prompt", "revision", "compare"]),
 ];
 

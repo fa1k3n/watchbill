@@ -251,12 +251,13 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
             return refusal::limit(err, name, said);
         }
     };
-    // Whether a `[revert]` marker took it back: counted among the stamps and markers that count, as `Ledger::said` does.
+    // Whether a `[revert]` marker took it back: counted among the stamps and markers that count and that no checkout took
+    // back (#366), as `Ledger::said` does.
     let counting: Vec<usize> = ledger
         .entries
         .iter()
         .enumerate()
-        .filter(|(_, entry)| entry.counts.is_ok())
+        .filter(|(_, entry)| entry.counts.is_ok() && entry.gone.is_none())
         .map(|(at, _)| at)
         .collect();
     let gone = crate::starter::taken_back(&ledger.lines());
@@ -295,6 +296,9 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
     }
     if taken_back {
         text.push_str("Taken back: by a [revert] marker\n");
+    }
+    if let Some(to) = &entry.gone {
+        text.push_str(&format!("After the checkout to {}: kept, and not counted\n", to));
     }
     match base {
         Some(base) => text.push_str(&format!("Base: {}\n", shown(&base))),
@@ -355,10 +359,18 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
 /// first, with its role and round, its time and the start of its hash; below it how it ended and what came back, from the
 /// lines its start left on this machine (diagnostics, nothing is decided from them; a note, which is not signed, is not read).
 pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<String> {
+    // What a `[revert]` took back, among what no checkout took back (#366); what a checkout took back is said as kept.
+    let live: Vec<&stamps::Entry> = ledger.live().collect();
+    let reverted: Vec<&str> = live
+        .iter()
+        .zip(crate::starter::taken_back(&ledger.lines()))
+        .filter(|(_, gone)| *gone)
+        .map(|(entry, _)| entry.commit.as_str())
+        .collect();
     let counting: Vec<&stamps::Entry> = ledger.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
-    let gone = crate::starter::taken_back(&ledger.lines());
     let mut lines = Vec::new();
-    for (entry, gone) in counting.iter().zip(gone) {
+    for entry in counting {
+        let gone = reverted.contains(&entry.commit.as_str());
         if entry.kind != Kind::Stamp {
             continue;
         }
@@ -385,7 +397,11 @@ pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<Str
             round,
             time,
             short,
-            if gone { ", taken back by a [revert] marker" } else { "" }
+            match (&entry.gone, gone) {
+                (Some(to), _) => format!(", after the checkout to {}: kept", stamps::short_hash(to)),
+                (None, true) => ", taken back by a [revert] marker".to_string(),
+                (None, false) => String::new(),
+            }
         ));
         let ended = match crate::kept::ended(state, &entry.message) {
             Ended::Unknown => "not known on this machine".to_string(),

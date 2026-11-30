@@ -820,6 +820,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
         }
         ledger.broken = Some(said(format!("its commit {} {}", commit, crate::issue::shown(&why))));
     }
+    ledger.ends_in_place();
     ledger.take_back_checkouts();
     Ok(ledger)
 }
@@ -855,6 +856,29 @@ pub enum Next {
 }
 
 impl Ledger {
+    /// An end counts only where its stamp is the newest stamp that counts before it, and only the first end of that
+    /// stamp (#366): an end written later, as by a second start or by hand, would name another head for the session.
+    fn ends_in_place(&mut self) {
+        let mut newest: Option<String> = None;
+        let mut ended: Vec<String> = Vec::new();
+        for entry in self.entries.iter_mut().filter(|entry| entry.counts.is_ok()) {
+            match entry.kind {
+                Kind::Stamp => newest = Some(entry.commit.clone()),
+                Kind::End => {
+                    let session = session_named(&entry.first, END).unwrap_or_default().to_string();
+                    if newest.as_deref() != Some(session.as_str()) || ended.contains(&session) {
+                        entry.counts = Err(
+                            "an end of a session that does not follow its own stamp, or a second end of it".to_string(),
+                        );
+                    } else {
+                        ended.push(session);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Takes back what a checkout took back (#366): what counts after a checkout is what counted when the end of its
     /// session was written, with that session's own questions, needs_person and fixer's answers written right after its
     /// end, and what is written after the checkout. A checkout of a session with no end that counts takes nothing back.
@@ -1634,15 +1658,14 @@ pub fn commit_of(root: &str, name: &str, text: &str) -> Option<String> {
 }
 
 /// What a start says where a later step failed after origin took its stamp `commit` (the review of #322): the stamp holds
-/// the round, and `wb revert` takes it back.
-pub fn round_held(job: &str, commit: &str, message: &str) -> String {
-    let role = message.split(' ').nth(1).unwrap_or("<role>");
+/// the round, and `wb checkout` to the session before it takes it back (#366).
+pub fn round_held(job: &str, commit: &str, _message: &str) -> String {
     format!(
-        "The stamp {} is on {} and holds the round: take it back with `wb revert {} {}` if the round is to be run again.",
+        "The stamp {} is on {} and holds the round: to run the round again, move the plan back to the session before it with `wb checkout {} <session>` (`wb log {} --oneline` lists them).",
         commit,
         full(job),
         job,
-        role
+        job
     )
 }
 

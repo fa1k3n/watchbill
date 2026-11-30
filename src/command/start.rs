@@ -451,6 +451,19 @@ pub(crate) fn run_start(
                 };
                 return refused(&mut lines, err, "branch", &why);
             }
+            // After a checkout the plan's ref says which branch the next start goes on: another branch, as by
+            // `--branch`, would run on what the checkout took back, and is a limit.
+            Ok(Some(line)) if line.branch != stamped => {
+                let why = format!(
+                    "after a checkout, the next start of plan {} goes on {}, not on {}: a session on {} would run on what the checkout took back. Give no --branch, or --branch {}",
+                    issue::shown(issue),
+                    issue::shown(&line.branch),
+                    issue::shown(stamped),
+                    issue::shown(stamped),
+                    issue::shown(&line.branch)
+                );
+                return refused(&mut lines, err, "branch", &why);
+            }
             Ok(_) => {}
             Err(why) => return refused(&mut lines, err, "branch", &why),
         }
@@ -1104,6 +1117,7 @@ pub(crate) fn run_start(
         err,
     );
     let kept = view::tidy(name, &prepared.view, &back, err);
+    let kept_view = kept.is_some();
     lines.write("back", &back.text(kept.as_deref()), err);
     if back.refused_any() {
         // not a refusal: what was refused at the take-back is said by `view::take_back` as a limit.
@@ -1232,7 +1246,16 @@ pub(crate) fn run_start(
     // The end of the session (#366): the branch and the head the take-back left it at, the last commit taken back or
     // the head it found, as a signed commit on the plan's ref. What `wb checkout` reads, never the notes, which are
     // not signed. Before the session's questions and answers are written, which belong to it.
-    if let (Some(issue), Some(signing), Some(stamp)) = (&job, &signing, &stamp_commit) {
+    // Where the take-back kept the view, what the session did is not all on the branch yet, and a record of its head would
+    // be wrong: none is written, and the session cannot be checked out to.
+    if let (Some(_), Some(_), true) = (&job, &stamp_commit, kept_view) {
+        let _ = writeln!(
+            err,
+            "{}: the view is kept, so the end of the session is not recorded, and wb checkout cannot go back to it",
+            name
+        );
+    }
+    if let (Some(issue), Some(signing), Some(stamp), false) = (&job, &signing, &stamp_commit, kept_view) {
         let head = back
             .taken
             .last()

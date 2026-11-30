@@ -1024,13 +1024,11 @@ fn read_issue(
         .person()
         .filter(|_| closed.is_none())
         .map(|reason| reason_line(&reason));
-    // The rounds that count, for the JSON form (#378): a stamp that counts, that no `[revert]` took back and that did not
-    // bring nothing back.
+    // The rounds that count, for the JSON form (#378): a stamp that counts, that no checkout (#366) and no `[revert]`
+    // took back, and that did not bring nothing back.
     let gone_all = starter::taken_back(&ledger.lines());
     let rounds: Vec<(String, u64, String)> = ledger
-        .entries
-        .iter()
-        .filter(|entry| entry.counts.is_ok())
+        .live()
         .zip(gone_all)
         .filter(|(entry, gone)| entry.kind == crate::stamps::Kind::Stamp && !gone)
         .filter_map(|(entry, _)| {

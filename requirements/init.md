@@ -29,7 +29,7 @@ What `wb init` does today: it sets Watchbill up in a git repository. What it wri
 | WB-INIT-23 | `wb init` shall say which file it wrote. Issue: #2. Changed by #7: it says each file it wrote. | T | Implemented |
 | WB-INIT-24 | `wb init` shall end with 0 when it has written the file. Issue: #2. | T | Implemented |
 | WB-INIT-25 | `wb` shall print the usage and end with 2 when it is given no command, a command it does not know, or an option `wb init` does not know. Issue: #2. | T | Implemented |
-| WB-INIT-26 | `wb --version` shall print the version of the package and end with 0. Issue: #2. | T | Implemented |
+| WB-INIT-26 | `wb --version` shall print the version of the package and end with 0. Issue: #2. | T | Verified |
 | WB-INIT-27 | `wb --help` shall print the usage and end with 0. Issue: #2. | T | Implemented |
 | WB-INIT-28 | `wb init` shall keep the proposal for an answer when the line is empty. Issue: #2. | T | Implemented |
 | WB-INIT-29 | `wb init` shall write none as the repository when the git server is none. Issue: #2. | T | Implemented |

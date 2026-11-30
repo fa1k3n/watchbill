@@ -4,7 +4,7 @@ The files of a revision as the package carries them, their manifest, and `wb rev
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|
-| WB-REV-1 | The installed package shall hold every file under `revision/`, also when it is installed from the RPM. Issue: #6. | D | Implemented |
+| WB-REV-1 | The installed package shall hold every file under `revision/`, also when it is installed from the RPM. Issue: #6. | D | Verified |
 | WB-REV-2 | The manifest shall have one line per file of the revision, in the form `sha256sum` prints, sorted by path. Issue: #6. | T | Implemented |
 | WB-REV-3 | The hash of the revision shall be the SHA-256 of the manifest. Issue: #6. | T | Implemented |
 | WB-REV-4 | A file of the revision that has CRLF line endings or is not UTF-8 shall be refused by name. Issue: #6. | T | Implemented |
@@ -12,7 +12,7 @@ The files of a revision as the package carries them, their manifest, and `wb rev
 | WB-REV-6 | `sha256sum -c` on the manifest, run in the folder that holds `revision/`, shall pass. Issue: #6. | T | Implemented |
 | WB-REV-7 | Every prompt file named by a role of the rule table shall exist, and every prompt file shall be named by a role. Issue: #6. | T | Implemented |
 | WB-REV-8 | `revisions.txt` shall hold each released version of the package with the hash of its revision, and the current version shall not stand there with another hash than the computed one. Issue: #6. | T | Implemented |
-| WB-REV-9 | `wb revision` shall print the version of the package, the hash of the revision and the manifest, and end with 0. Issue: #6. | T | Implemented |
+| WB-REV-9 | `wb revision` shall print the version of the package, the hash of the revision and the manifest, and end with 0. Issue: #6. | T | Verified |
 | WB-REV-10 | `wb revision` shall write nothing. Issue: #6. | T | Implemented |
 | WB-REV-11 | A file of the revision that is empty or does not end with a line break shall be refused by name. Issue: #6. | T | Implemented |
 | WB-REV-12 | `wb revision` shall end with 2 and print no revision when it is given an argument. Issue: #6. | T | Implemented |
@@ -31,7 +31,7 @@ The files of a revision as the package carries them, their manifest, and `wb rev
 | WB-REV-25 | No option and no environment variable shall change the folder `wb` reads the revision from. Issue: #24. | T | Implemented |
 | WB-REV-26 | No file of the revision shall name a file that is not in the repository, such as `rules.py`. Issue: #38. | T | Implemented |
 | WB-REV-27 | `wb compare [--from <path>] <revision> <revision>` shall name a revision by its version or by its full hash, read the installed revision and, with `--from`, the revision the repository at `<path>` is pinned to (its `.watchbill/revision/`), and end with 0 and print nothing when the two are the same. Issue: #179. | T | Implemented |
-| WB-REV-28 | `wb compare` shall, when the revisions differ, print one line for each file `added:`, `removed:` or `changed:` with its path, sorted by path, then one empty line and the unified diff of each changed file in the same order, headed `--- a/` and `+++ b/` with the path, a being the first revision; and end with 1. Issue: #179. | T | Implemented |
+| WB-REV-28 | `wb compare` shall, when the revisions differ, print one line for each file `added:`, `removed:` or `changed:` with its path, sorted by path, then one empty line and the unified diff of each changed file in the same order, headed `--- a/` and `+++ b/` with the path, a being the first revision; and end with 1. Issue: #179. | T | Verified |
 | WB-REV-29 | `wb compare` shall end with 2 and print nothing on standard output when a revision is not found: a version or hash that is not the installed one or the pinned one, a version that names two different revisions, or a repository with no `.watchbill/` or no line `revision:`. Issue: #179. | T | Implemented |
 | WB-REV-30 | `wb compare` shall print the same for a revision named by its version and by its hash. Issue: #179. | T | Implemented |
 | WB-REV-31 | `wb compare` shall read the files of a revision as `wb revision` does and refuse what it reads, with 1, `wb compare: limit: ` on standard error and nothing on standard output: a link (never followed), a hidden file, a file not in the fixed form, files that are not the revision the line `revision:` names, a revision it cannot read, a git that fails, and files that changed while they were read. Issue: #179. | T | Implemented |

@@ -21,7 +21,7 @@ The functions named are the main ones, not all.
 - **The view:** `src/view.rs` and the files of `src/view/`; `make` in `src/view/make.rs` makes one, `run` in `src/view/run.rs` runs the sandbox.
 - **The take-back:** `take_back` in `src/view/back.rs`, which reads the commits with `src/view/commits.rs` and checks them with `src/view/vet.rs`; `run_take_back` in `src/command/take_back.rs` runs it after a session.
 - **The bounded read of a file a session wrote:** `src/bounded.rs`.
-- **The JSON forms:** `wb status --format json` (format 1), written by `src/status/json_form.rs` with the writer of `src/json.rs`; the flag is read in `run_status` in `src/command/status.rs`. The forms for scripts besides it are `wb status --porcelain` (`src/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms join the map with #387.
+- **The JSON forms:** `wb status --format json` (format 1), written by `src/status/json_form.rs` with the writer of `src/json.rs`; the flag is read in `run_status` in `src/command/status.rs`. The forms for scripts besides it are `wb status --porcelain` (`src/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms, which the extension reads, are in `tests/golden/`, a folder for each command and a file for each case; the helper that compares with them is `tests/common/golden.rs`, tested by `tests/golden.rs` (`WB_GOLDEN=write` writes the files).
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
 - **The test helpers:** `tests/common/`.
@@ -271,6 +271,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/doctor.rs` | CMD, VIEW |
 | `tests/findings.rs` | ROLE |
 | `tests/finished.rs` | TASK, STATUS |
+| `tests/golden.rs` | STATUS |
 | `tests/grouped.rs` | JOB, TASK, BUILD, STATUS |
 | `tests/head.rs` | BUILD, PROMPT |
 | `tests/hooks.rs` | VIEW |
@@ -321,4 +322,5 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 `tests/view.rs` is the largest file by far: search it by the ID of a row, not by reading it.
 
 - `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process.
+- `tests/golden/`: the example files of the JSON forms, one folder for each command; the extension reads them (#387).
 - `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`.

@@ -404,7 +404,16 @@ fn test_WB_CMD_34_a_1_with_no_refusal_said_and_no_answer_marked_fails_in_a_test_
 
 #[test]
 fn test_WB_CMD_34_each_entry_of_a_command_passes_its_status_through_refusal_ended() {
-    let lib = fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs")).unwrap();
+    let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut lib = fs::read_to_string(src.join("lib.rs")).unwrap();
+    let mut files: Vec<PathBuf> = fs::read_dir(src.join("command"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    for file in files {
+        lib.push_str(&fs::read_to_string(file).unwrap());
+    }
     for entry in [
         "pub fn run(",
         "pub fn prompt(",

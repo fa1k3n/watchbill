@@ -1,0 +1,29 @@
+//! The commands of `wb`, one module to an area.
+
+pub(crate) mod accept;
+pub(crate) mod add;
+pub(crate) mod answer;
+pub(crate) mod check;
+pub(crate) mod clean;
+pub(crate) mod color;
+pub(crate) mod compare;
+pub(crate) mod doctor;
+pub(crate) mod handout;
+pub(crate) mod help;
+pub(crate) mod init;
+pub(crate) mod level;
+pub(crate) mod list;
+pub(crate) mod log;
+pub(crate) mod plan;
+pub(crate) mod prepared;
+pub(crate) mod prompt;
+pub(crate) mod revert;
+pub(crate) mod revision;
+pub(crate) mod rm;
+pub(crate) mod stamps;
+pub(crate) mod start;
+pub(crate) mod status;
+pub(crate) mod take_back;
+pub(crate) mod upgrade;
+pub(crate) mod view;
+pub(crate) mod words;

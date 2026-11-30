@@ -1,0 +1,449 @@
+//! The take-back of a session and the fixer, which work from what a session leaves.
+
+use super::handout::{allowed_of, view_hash};
+use super::words::{used, Words};
+use crate::brought;
+use crate::findings;
+use crate::init;
+use crate::issue;
+use crate::kept;
+use crate::notes;
+use crate::prompt;
+use crate::push;
+use crate::refusal;
+use crate::sessions;
+use crate::stamps;
+use crate::starter;
+use crate::view;
+use std::io::Write;
+use std::path::Path;
+
+/// Why the notes are not pushed after a session (#237), or none: they go only where `wb` pushed the branch in this
+/// start, and nowhere that it holds the branch back (WB-PUSH-4, 10, 15, 16).
+pub(crate) fn notes_held(no_push: bool, pushed: Option<&str>) -> Option<&'static str> {
+    if no_push {
+        return Some("--no-push was given");
+    }
+    if pushed.is_some_and(|text| text.starts_with("pushed: ")) {
+        return None;
+    }
+    Some("the branch was not pushed by this start, and the notes go only where the branch does")
+}
+
+/// The check of a fixer's commits before they are taken back (#406, the review of #438), as `view::Vet`: for the plan or
+/// the change `on` and its `round`, against the findings of the round, the reasons of `answers`, and the tester's tests of
+/// the plan's ref `job`. Where the tests cannot be read, it refuses.
+pub(crate) fn fixer_vet<'a>(
+    root: &'a str,
+    on: &'a str,
+    job: Option<&'a str>,
+    round: &'a str,
+    of_round: &'a [findings::Finding],
+    answers: Option<&'a str>,
+    taking_back: bool,
+) -> impl Fn(&[(String, String, Vec<String>)]) -> Result<(), String> + 'a {
+    move |seen: &[(String, String, Vec<String>)]| {
+        let tests = match job {
+            Some(job) => stamps::read(root, job).and_then(|ledger| findings::tests_of(root, &ledger)),
+            None => Ok(Vec::new()),
+        }
+        .map_err(|why| {
+            format!(
+                "the tester's tests of the plan could not be read, so the fixer's round {} is refused: {}",
+                round, why
+            )
+        })?;
+        let commits: Vec<findings::Commit> = seen
+            .iter()
+            .map(|(commit, subject, files)| findings::Commit {
+                commit: commit.clone(),
+                subject: subject.clone(),
+                files: files.clone(),
+            })
+            .collect();
+        // A take-back has no answers, so no reason (the second look at #438): the way on is said.
+        let way_on = if taking_back {
+            ". A take-back has no answers, so every finding needs a fixup here: start a new session of the fixer, with --ignore-kept, to answer it again"
+        } else {
+            ""
+        };
+        findings::check(on, of_round, answers, &commits, &tests)
+            .map(|_| ())
+            .map_err(|why| format!("the fixer's round {} is refused: {}{}", round, why.join("; "), way_on))
+    }
+}
+
+/// The files of the fixups taken back that their finding does not name (`findings::beyond_of`), where the round was not
+/// checked whole: at a take-back, or before a commit refused (the second look at #438). Each is said, and for a plan they
+/// are written as a signed commit `[fixer] <plan> round <n>` on its ref, as the answers of a round are. None, nothing.
+pub(crate) fn name_beyond(
+    name: &str,
+    root: &str,
+    on: &str,
+    job: Option<&str>,
+    round: &str,
+    of_round: &[findings::Finding],
+    back: &view::Back,
+    err: &mut dyn Write,
+) -> Result<(), String> {
+    let mut commits = Vec::new();
+    for (commit, subject) in &back.taken {
+        commits.push(findings::Commit {
+            commit: commit.clone(),
+            subject: subject.clone(),
+            files: findings::files_of(root, commit)?,
+        });
+    }
+    let tests = match job {
+        Some(job) => findings::tests_of(root, &stamps::read(root, job)?)?,
+        None => Vec::new(),
+    };
+    let beyond = findings::beyond_of(on, of_round, &commits, &tests);
+    if beyond.is_empty() {
+        return Ok(());
+    }
+    for line in &beyond {
+        let _ = writeln!(err, "{}: {}, which its finding does not name", name, line);
+    }
+    let Some(plan) = job else { return Ok(()) };
+    let signing = stamps::ready(root)?;
+    let ledger = stamps::read(root, plan)?;
+    if let Some(why) = &ledger.broken {
+        return Err(why.clone());
+    }
+    let copy = format!(
+        "[fixer] {} round {}\n{}",
+        plan,
+        round,
+        beyond.iter().map(|line| format!("{}\n", line)).collect::<String>()
+    );
+    let message = stamps::thread_message(root, plan, &copy)?;
+    stamps::write(name, root, plan, &message, &stamps::Held::Fixer, &signing, err)
+        .map(|_| ())
+        .map_err(|why| {
+            format!(
+                "the files beyond their finding are not written on the plan's ref: {}",
+                why
+            )
+        })
+}
+
+/// The check of the fixer's round (#406, `findings::check`), for the plan or the change `on`: the commits taken back, the
+/// findings of its round, the reasons of its answers and the tester's tests of the plan's ref `job`. The lines that name
+/// a fixup's file beyond its finding, or why the round is refused, in one line.
+pub(crate) fn fixer_round(
+    root: &str,
+    on: &str,
+    job: Option<&str>,
+    of_round: &[findings::Finding],
+    written: &brought::Written,
+    back: &view::Back,
+) -> Result<Vec<String>, String> {
+    let mut commits = Vec::new();
+    for (commit, subject) in &back.taken {
+        commits.push(findings::Commit {
+            commit: commit.clone(),
+            subject: subject.clone(),
+            files: findings::files_of(root, commit)?,
+        });
+    }
+    let tests = match job {
+        Some(job) => findings::tests_of(root, &stamps::read(root, job)?)?,
+        None => Vec::new(),
+    };
+    let answers = written.change_comment.as_ref().ok().and_then(|text| text.as_deref());
+    findings::check(on, of_round, answers, &commits, &tests).map_err(|why| why.join("; "))
+}
+
+/// Why the fixer's answers are held back after its session (#153), or none: only where a commit came back, taken or
+/// refused, and the branch was not pushed. A fixer that commits nothing answers with reasons alone, and they are posted.
+pub(crate) fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -> Option<String> {
+    if back.taken.is_empty() && !back.refused_any() {
+        return None;
+    }
+    if pushed.is_some_and(|text| text.starts_with("pushed: ")) {
+        return None;
+    }
+    Some(match issue {
+        None => "there is no plan, so there is no plan's branch to push the fixer's commits to, and its answers would name commits the change does not hold".to_string(),
+        Some(_) => "the fixer's branch was not pushed, so its answers would name commits the change does not hold".to_string(),
+    })
+}
+
+/// `wb start <role> <plan> --take-back` (#223): takes back the commits of the newest kept view of that role and
+/// issue, through the checks of the end of a session (`view::take_back_later`), and starts and posts nothing. What it
+/// will take is said first. Ends with 0 when all of the view was taken and it is removed, 1 when anything was refused
+/// or left, 2 when it is used wrongly.
+pub(crate) fn run_take_back(
+    name: &str,
+    role: &str,
+    words: &Words,
+    folder: Option<&Path>,
+    state: Option<&Path>,
+    err: &mut dyn Write,
+) -> i32 {
+    let others = words.print
+        || words.stamp
+        || words.parts
+        || words.runner.is_some()
+        || words.ignore_local
+        || words.ignore_kept
+        || words.ignore_branch
+        || words.no_push
+        || words.values.iter().any(|(given, _)| *given != "plan");
+    if others {
+        return used(
+            err,
+            name,
+            "'--take-back' is used with the role and the plan alone: it starts and posts nothing",
+        );
+    }
+    let Some(issue) = words.get("plan") else {
+        return used(
+            err,
+            name,
+            "'--take-back' needs the plan: give it as the word after the role, or as '--plan'",
+        );
+    };
+    if !prompt::is_plain_name(issue) {
+        return used(err, name, &prompt::not_plain("plan"));
+    }
+    let found_root = match folder {
+        None => init::repository_root(None),
+        Some(folder) => init::repository_root_of(folder),
+    };
+    let root = match found_root {
+        Err(why) => {
+            let _ = writeln!(err, "{}: {}.", name, why);
+            return 2;
+        }
+        Ok(None) => {
+            let _ = writeln!(
+                err,
+                "{}: this folder is not in a git repository. Watchbill is set up in one.",
+                name
+            );
+            return 2;
+        }
+        Ok(Some(root)) => root,
+    };
+    let refuse = |err: &mut dyn Write, why: &str| refusal::limit(err, name, why);
+    let Some(state) = state else {
+        return refuse(err, "neither XDG_STATE_HOME nor HOME names an absolute folder, and the views are kept below the state folder of Watchbill");
+    };
+    let kept = match kept::find(state, role, issue) {
+        Ok(kept) => kept,
+        Err(why) => return refuse(err, &why),
+    };
+    // What may come back, as at the end of a session: by the issue's accepted file, or by the rule of the planner
+    // or of a role with no plan's file (#202); never the build files of watchbill.yml. The rule is the one the
+    // session ran under, as its stamp's `view:` says it: where HEAD now gives another, nothing is taken.
+    let file = if role == "planner" {
+        None
+    } else {
+        match issue::for_prompt(Path::new(&root), issue) {
+            Ok(file) => file,
+            Err(why) => return refuse(err, &why),
+        }
+    };
+    let stamp_text = crate::bounded::read_plain(&kept.session.join("stamp"), crate::bounded::TEXT_CAP)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+    let stamped = stamp_text.as_deref().and_then(|text| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("view: ").map(str::to_string))
+    });
+    let now = view_hash(role, file.as_ref());
+    match stamped {
+        Some(stamped) if stamped == now => {}
+        Some(stamped) => {
+            return refuse(
+                err,
+                &format!(
+                    "the stamp of the kept view says `view: {}`, and the plan's file in HEAD gives `view: {}`: the rule its session ran under is not the one HEAD gives, so nothing is taken back",
+                    issue::shown(&stamped),
+                    now
+                ),
+            )
+        }
+        None => return refuse(err, "the stamp of the kept view has no line `view:` that can be read, so what may come back is not known, and nothing is taken back"),
+    }
+    let allowed = allowed_of(role, file.as_ref(), Some(issue));
+    let build_files = match starter::settings(&root).and_then(|settings| issue::build_files_of(&settings)) {
+        Ok(found) => found.unwrap_or_default(),
+        Err(why) => return refuse(err, &why),
+    };
+    // What will be taken, said first: the view, its role and round, each commit with its subject.
+    let shown_view = issue::shown(&kept.view.folder.display().to_string());
+    let taken = kept::taken_of(&kept.session);
+    let (commits, more, left) = match view::work_left(&root, &kept.view, &taken) {
+        Ok(found) => (found.commits, found.more, found.uncommitted),
+        Err(why) => {
+            return refuse(
+                err,
+                &format!(
+                    "the view {} was not read, and nothing is taken back: {}",
+                    shown_view,
+                    issue::shown(&why)
+                ),
+            )
+        }
+    };
+    // The count is the one `work_left` made: the commits named and the ones more.
+    let total = commits.len() + more;
+    match view::objects_readable(&root, &kept.view) {
+        Ok(()) => {}
+        Err(why) => {
+            return refuse(
+                err,
+                &format!(
+                    "the view {} was not read, and nothing is taken back: {}",
+                    shown_view,
+                    issue::shown(&why)
+                ),
+            )
+        }
+    };
+    let _ = writeln!(
+        err,
+        "{}: will take back {}, kept by the {} round {}, onto {}:",
+        name,
+        shown_view,
+        issue::shown(role),
+        kept.round,
+        kept.view.branch_name()
+    );
+    for (commit, subject) in &commits {
+        let _ = writeln!(err, "{}:   {} {}", name, view::short(commit), subject);
+    }
+    if commits.is_empty() {
+        let _ = writeln!(
+            err,
+            "{}:   no commit{}",
+            name,
+            if taken.is_empty() {
+                ""
+            } else {
+                ": every commit of the view was taken before"
+            }
+        );
+    }
+    if total > commits.len() {
+        let _ = writeln!(err, "{}:   and {} more", name, total - commits.len());
+    }
+    for path in &left {
+        let _ = writeln!(err, "{}:   uncommitted, and not taken: {}", name, issue::shown(path));
+    }
+    // A fixer's view is checked as the end of its session checks it (#406, the review of #438), against the findings of
+    // its round on its change. Its answers went with its session, so every finding needs a fixup here.
+    let change_of_stamp = stamp_text.as_deref().and_then(|text| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("change: ").map(str::to_string))
+    });
+    let of_round = match (role, change_of_stamp.as_deref()) {
+        ("fixer", Some(change)) if prompt::is_plain_name(change) => {
+            match brought::findings_of(&root, issue, change, &kept.round) {
+                Ok(found) => found,
+                Err(why) => {
+                    return refuse(
+                        err,
+                        &format!("the findings of the fixer's round could not be read, so nothing is taken back: {}", why),
+                    )
+                }
+            }
+        }
+        ("fixer", _) => {
+            return refuse(
+                err,
+                "the stamp of the kept view names no change, so the findings of the fixer's round cannot be read, and nothing is taken back",
+            )
+        }
+        _ => Vec::new(),
+    };
+    let fixer_vet = fixer_vet(&root, issue, Some(issue), &kept.round, &of_round, None, true);
+    let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
+    let list = kept.session.join("back");
+    let back = view::take_back_later_of(
+        name,
+        &root,
+        &kept.view,
+        &allowed,
+        &build_files,
+        total,
+        &taken,
+        Some(&list),
+        vet,
+        err,
+    );
+    // The fixups taken back are named where they go beyond their finding, and recorded, as at the end of a session
+    // (the second look at #438).
+    let mut beyond_failed = false;
+    if role == "fixer" && !back.taken.is_empty() {
+        if let Err(why) = name_beyond(name, &root, issue, Some(issue), &kept.round, &of_round, &back, err) {
+            refusal::limit(err, name, format_args!("{}", why));
+            beyond_failed = true;
+        }
+    }
+    let still = view::tidy(name, &kept.view, &back, err);
+    let written = sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())));
+    if let Err(error) = &written {
+        let held = if back.taken.is_empty() {
+            ""
+        } else {
+            "the commits are on the branch, but "
+        };
+        refusal::limit(
+            err,
+            name,
+            format_args!(
+                "{}the lines of this take-back could not be written in {}: {}",
+                held,
+                kept.session.display(),
+                error
+            ),
+        );
+    }
+    for (commit, _) in &back.taken {
+        refusal::inform(
+            err,
+            format_args!(
+                "{}: to see what the commit changes, run:\n  git show --stat {}",
+                name, commit
+            ),
+        );
+    }
+    // A note on each commit taken back, naming the stamp that the kept session wrote (#237): the commit of the plan's ref
+    // whose message is the text of the session's `stamp`. Where none is found, no note is written.
+    let taken_now: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
+    let stamp_commit = stamp_text
+        .as_deref()
+        .and_then(|text| stamps::commit_of(&root, issue, text));
+    let noted = notes::after(
+        &notes::Session {
+            name,
+            root: &root,
+            role,
+            stamp: stamp_commit.as_deref().ok_or(
+                "no stamp on the plan's ref has the text of the kept session's stamp, so there is no commit to name",
+            ),
+            taken: &taken_now,
+            held: Some("wb pushes at the end of a session, and --take-back is not one"),
+        },
+        err,
+    );
+    if !back.taken.is_empty() {
+        // A take-back is not the end of a session (#151): the person, who is there, pushes.
+        let _ = writeln!(
+            err,
+            "{}: nothing is pushed: wb pushes at the end of a session, and --take-back is not one.",
+            name
+        );
+        push::say_commands(name, role, &root, kept.view.branch_name(), err);
+    }
+    if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
+        0
+    } else {
+        // not a refusal: each thing not taken, the lines not written and a note not written is said above as a limit.
+        1
+    }
+}

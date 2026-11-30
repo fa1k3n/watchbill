@@ -1,0 +1,1105 @@
+//! `wb start`, which makes the view, runs the session and posts what it leaves.
+
+use super::handout::{
+    allowed_of, hand_out, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_paths,
+};
+use super::prepared::{prepare_view, reach_list, Prepared};
+use super::prompt::print;
+use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, notes_held, run_take_back};
+use super::words::{read_words, used, value_of, whole_plan, Machine};
+use crate::brought;
+use crate::confidentiality;
+use crate::findings;
+use crate::hooks;
+use crate::interrupt;
+use crate::issue;
+use crate::kept;
+use crate::notes;
+use crate::plan;
+use crate::prompt;
+use crate::push;
+use crate::reach;
+use crate::refusal;
+use crate::sessions;
+use crate::signers;
+use crate::stamps;
+use crate::starter;
+use crate::view;
+use crate::watchdog;
+use lexopt::Parser;
+use std::io::Write;
+use std::path::Path;
+
+/// Whether a round given to `wb start <role>` can stand in the first line of a stamp, to be read back: a whole
+/// number from 1, with no leading zero.
+fn is_round(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(|c| c.is_ascii_digit()) && !value.starts_with('0')
+}
+
+/// Standard error, with what is said on it kept, so that the lines of a start (#124) hold what `wb prompt`
+/// refused, said as it says it.
+struct Kept<'a> {
+    inner: &'a mut dyn Write,
+    kept: Vec<u8>,
+}
+
+impl Write for Kept<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.inner.write(bytes)?;
+        self.kept.extend_from_slice(&bytes[..written]);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// The refusal in what `name` said: the last line that starts with `<name>: `, without it. What was worked
+/// out is said before a refusal, and what `wb check` says follows its own.
+fn refusal_in(name: &str, said: &[u8]) -> String {
+    let said = String::from_utf8_lossy(said);
+    let start = format!("{}: ", name);
+    said.lines()
+        .filter_map(|line| line.strip_prefix(&start))
+        .next_back()
+        .or_else(|| said.lines().next())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// `wb start <role> [<plan>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
+/// table lets the role start, that no classed code is in its way, that the runner has `start`, and that it
+/// runs at a terminal, and for an issue with an accepted file that its view can be made (#126); then the stamp
+/// is posted by `issue_comment` (or `change_comment`), and the session is started by the runner's `start`, in
+/// its view in bubblewrap where it has one, and its commits are taken back. The first fault ends it, and nothing
+/// is posted or started. With `--prompt`, `--stamp` or `--parts` it does what `wb prompt` does, and writes
+/// nothing.
+///
+/// From the checks on, each start leaves its lines in a new folder below `state` (#124): the stamp, posted
+/// or as it would have been, the outcome (`sessions`), and for a view `view` and `back`.
+pub(crate) fn run_start(
+    role: &str,
+    quiet: Option<&'static str>,
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    machine: &Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let (organisation, terminal, state) = (machine.organisation, machine.terminal, machine.state);
+    let name = format!("wb start {}", role);
+    let name = name.as_str();
+    let mut words = match read_words(parser, quiet, name, Some(role), err) {
+        Ok(words) => words,
+        Err(status) => return status,
+    };
+    if let Err(why) = whole_plan(&mut words.values, folder) {
+        return refusal::limit(err, name, format_args!("{}. Nothing written.", why));
+    }
+    if words.take_back {
+        return run_take_back(name, role, &words, folder, state, err);
+    }
+    if words.prints() {
+        return match hand_out(name, &words, folder, organisation, false, err) {
+            Ok(handed) => print(name, &words, &handed, out, err),
+            Err(status) => status,
+        };
+    }
+    // The file of the change's description is named by `wb` (#151): a session it starts writes it where `wb` reads it.
+    if words.get("description").is_some() {
+        return used(err, name, "'--description' is taken only with --prompt, --stamp or --parts: the file of the change's description is named by wb");
+    }
+    // So are the folder of what `wb` brings in, and the files it posts from (#153).
+    if let Some(given) = prompt::NAMED_BY_WB
+        .iter()
+        .find(|placeholder| words.get(placeholder).is_some())
+    {
+        let why = format!("'--{}' is taken only with --prompt, --stamp or --parts: the files a session reads and writes are named by wb", given);
+        return used(err, name, &why);
+    }
+    // The stamp's first line is read back by the next start: the round is a whole number.
+    if let Some(round) = words.get("round") {
+        if !is_round(round) {
+            return used(
+                err,
+                name,
+                "the value of '--round' is a whole number from 1, written without a leading zero",
+            );
+        }
+    }
+    // The issue, or the change of a reviewer or a fixer with no plan, fills the pattern that posts the stamp.
+    let alone = words.alone();
+    let (post, word, on) = match (words.get("plan"), words.get("change")) {
+        (Some(issue), _) => ("issue_comment", "issue", issue.to_string()),
+        (None, Some(change)) if alone => ("change_comment", "change", change.to_string()),
+        _ => ("issue_comment", "issue", String::new()),
+    };
+    // The value is named by its option: `--plan` for the plan, which fills `{issue}` of the tracker's pattern (#362).
+    if !on.is_empty() && !prompt::is_plain_name(&on) {
+        return used(
+            err,
+            name,
+            &prompt::not_plain(if word == "issue" { "plan" } else { word }),
+        );
+    }
+    // The runner: the one given, else the organisation's `default`.
+    if words.runner.is_none() {
+        match confidentiality::read(organisation) {
+            Ok(found) => match found.default {
+                Some(default) => words.runner = Some(default),
+                None => {
+                    let why = format!(
+                        "no runner is given, and the organisation's file {} names no `default`: give '--runner <name>'",
+                        organisation.display()
+                    );
+                    return used(err, name, &why);
+                }
+            },
+            Err(_) if !organisation.exists() => {
+                let why = format!(
+                    "no runner is given, and there is no organisation's file {} to name a `default`: give '--runner <name>'",
+                    organisation.display()
+                );
+                return used(err, name, &why);
+            }
+            Err(why) => return refusal::limit(err, name, why),
+        }
+    }
+    let runner = words.runner.clone().unwrap_or_default();
+    // The lines of this start (#124), from here on. The clock is read once: the folder's time is the stamp's.
+    let seconds = now();
+    let mut lines = sessions::Lines::new(name, state, seconds.clone(), role, words.get("plan"));
+    // 1. Everything `wb prompt` checks. What it refuses is said as `wb prompt` says it, and kept for the lines.
+    let mut kept = Kept {
+        inner: err,
+        kept: Vec::new(),
+    };
+    let handed = hand_out(name, &words, folder, organisation, true, &mut kept);
+    let said = kept.kept;
+    let handed = match handed {
+        Ok(handed) => handed,
+        Err(status) => {
+            let message = refusal_in(name, &said);
+            lines.close(
+                None,
+                sessions::Outcome::Refused {
+                    check: "prompt",
+                    status,
+                    message,
+                },
+                err,
+            );
+            return status;
+        }
+    };
+    let root = handed.root.as_str();
+    // The local changes the view would miss (#172), looked at now so that the stamp says what is ignored; they stop
+    // the start at the view's check, below.
+    let local = local_of(role, &handed, root);
+    let ignored = match &local {
+        Some(Ok(found)) if words.ignore_local && !found.is_empty() && found.iter().all(|local| !local.changes) => {
+            Some(found.len())
+        }
+        _ => None,
+    };
+    // The views of this issue kept with work not taken back (#222), from any role: they stop the start, below, unless
+    // `--ignore-kept` passes them, and then the stamp says how many.
+    let kept_views = match (words.get("plan"), state) {
+        (Some(issue), Some(state)) if !words.ignore_kept => kept::scan(root, state, issue),
+        _ => Vec::new(),
+    };
+    // `--ignore-kept` runs no git on any view: it counts them, for the stamp.
+    let kept_ignored = match (words.get("plan"), state) {
+        (Some(issue), Some(state)) if words.ignore_kept => {
+            Some(kept::count(root, state, issue)).filter(|count| *count > 0)
+        }
+        _ => None,
+    };
+    // The stamp, as it will be posted; made now, so that a start refused before it is posted leaves it.
+    let round = value_of(&handed.values, "round").map(str::to_string);
+    let stamp = match &round {
+        Some(round) => stamp_of(role, &handed, &runner, ignored, kept_ignored, seconds)
+            .map(|stamp| format!("[stamp] {} round {}\n{}", role, round, stamp)),
+        None => Err("no round was given or worked out. Give --round".to_string()),
+    };
+    // A refusal at a check of the start, said and kept in the lines.
+    let said = |lines: &mut sessions::Lines, err: &mut dyn Write, check: &'static str, message: String| {
+        let code = refusal::say(err, name, &message);
+        lines.close(
+            stamp.as_deref().ok(),
+            sessions::Outcome::Refused {
+                check,
+                status: code,
+                message,
+            },
+            err,
+        );
+        code
+    };
+    let refused = |lines: &mut sessions::Lines, err: &mut dyn Write, check: &'static str, why: &str| {
+        said(lines, err, check, refusal::limit_text(why))
+    };
+    // 1a. The stamp of an issue is a commit on its job's ref (#236): git must sign it with a key that `.watchbill/signers`
+    // of the default branch holds with `start`, and with no list the start is refused (#323). Before anything is written.
+    // A reviewer or a fixer of a change with no plan has no job: its stamp is posted on the change, as before.
+    let job = words.get("plan").map(str::to_string);
+    let signing = match &job {
+        None => None,
+        Some(_) => match stamps::ready(root) {
+            Ok(signing) => Some(signing),
+            Err(why) => {
+                return refused(
+                    &mut lines,
+                    err,
+                    "sign",
+                    &format!("{}. Nothing is written, and no session is started", why),
+                )
+            }
+        },
+    };
+    // A plan's ref that is not as `wb` writes it (#327): nothing on it counts, and no stamp is written after it until a
+    // person repairs it.
+    if let Some(issue) = &job {
+        match stamps::not_as_written(root, issue) {
+            Ok(None) => {}
+            Ok(Some(why)) | Err(why) => {
+                return refused(
+                    &mut lines,
+                    err,
+                    "sign",
+                    &format!("{}. Nothing is written, and no session is started", why),
+                )
+            }
+        }
+    }
+    // 1b. A view kept with work not taken back (#222): what a session left there is not on the branch, and the next
+    // session would not see it. Before anything is posted. Only `--ignore-kept` passes it.
+    if !kept_views.is_empty() && kept_ignored.is_none() {
+        let issue = words.get("plan").unwrap_or_default();
+        return said(
+            &mut lines,
+            err,
+            "kept",
+            refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)),
+        );
+    }
+    // 1c. The branch checked out (#296, #298): the commits come back onto the stamp's branch, whichever is checked
+    // out. Where that branch is there, the view is its tree or nothing: a checkout whose `HEAD` is not its commit is a
+    // limit. A checkout on another branch is said, for the person may mean that branch; the default branch passes
+    // only where the stamp's branch is not there yet, as for a planner. Only `--ignore-branch` passes the guard.
+    if let Some(stamped) = value_of(&handed.values, "branch") {
+        match view::on_branch(root, stamped) {
+            view::OnBranch::Fine => {}
+            view::OnBranch::Limit(why) => return refused(&mut lines, err, "branch", &why),
+            view::OnBranch::Guard(_) if words.ignore_branch => {}
+            view::OnBranch::Guard(why) => {
+                return said(&mut lines, err, "branch", refusal::guard_text("--ignore-branch", why))
+            }
+        }
+    }
+    // 2. The rule table: the fixer follows the reviewer. The number of rounds is no rule for a person (#84).
+    if role == "fixer" {
+        let stamps = match (&handed.stamps, &job) {
+            (Some(stamps), _) => stamps.clone(),
+            // From the plan's ref (#236), where the round was given.
+            (None, Some(issue)) => match stamps::read(root, issue) {
+                Ok(ledger) => ledger.as_stamps(),
+                Err(why) => return refused(&mut lines, err, "rule", &why),
+            },
+            (None, None) => {
+                let (key, word) = if alone {
+                    ("change_comments", "change")
+                } else {
+                    ("issue_comments", "issue")
+                };
+                let line = match prompt::pattern_of(root, key) {
+                    Ok(Some(line)) => line,
+                    Ok(None) => {
+                        let why = format!(
+                            "the fixer follows the reviewer (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see the README)",
+                            key
+                        );
+                        return refused(&mut lines, err, "rule", &why);
+                    }
+                    Err(why) => return refused(&mut lines, err, "rule", &why.to_string()),
+                };
+                let at = format!("{} {}", word, on);
+                match starter::read_stamps(root, key, &line.replace(&format!("{{{}}}", word), &on), &at) {
+                    Ok(stamps) => stamps,
+                    Err(why) => return refused(&mut lines, err, "rule", &why),
+                }
+            }
+        };
+        if stamps.count("reviewer") == 0 {
+            return refused(&mut lines, err, "rule", &starter::no_review(&stamps.on, &stamps.key));
+        }
+    }
+    // The limits of the session (#267): the rule table's, or lower ones of `watchbill.yml`, never higher.
+    let limits = match watchdog::limits_for(root, role) {
+        Ok(limits) => limits,
+        Err(why) => return refused(&mut lines, err, "rule", &why),
+    };
+    // 3. The class: no classed code is worked on here before #65. The planner changes only the plan's file.
+    if role != "planner" {
+        let changes = handed.file.as_ref().map(|file| file.issue.changes.as_slice());
+        if let Err(why) = starter::class(root, changes) {
+            return refused(&mut lines, err, "class", &why);
+        }
+    }
+    // 4. The runner's `start`, filled, and each word one that a program can be handed.
+    let organisation_file = match confidentiality::read(organisation) {
+        Ok(found) => found,
+        Err(why) => return refused(&mut lines, err, "start", &why),
+    };
+    let Some(chosen) = organisation_file.runners.iter().find(|one| one.name == runner) else {
+        let names: Vec<&str> = organisation_file.runners.iter().map(|one| one.name.as_str()).collect();
+        let why = format!(
+            "the organisation's file {} names no runner '{}'. Its runners are: {}.",
+            organisation.display(),
+            runner.escape_debug(),
+            names.join(", ")
+        );
+        return refused(&mut lines, err, "start", &why);
+    };
+    let Some(start) = &chosen.start else {
+        let why = format!(
+            "the runner '{}' has no `start` in the organisation's file {}, so wb starts no session on it. Use --prompt, and start the session by hand.",
+            runner,
+            organisation.display()
+        );
+        return refused(&mut lines, err, "start", &why);
+    };
+    // A runner with no `reach` key is not set up for a session in a view (#398): `reach: []` says no network on purpose.
+    if let Some(why) = chosen.no_reach(organisation) {
+        return refused(&mut lines, err, "start", &why);
+    }
+    let model = match model_of(role, handed.cleared.as_ref()) {
+        Ok(model) => model,
+        Err(why) => return refused(&mut lines, err, "start", &why),
+    };
+    let filled = starter::fill(start, &model.model, &model.effort, &handed.found.text);
+    if let Some((index, _)) = filled
+        .iter()
+        .enumerate()
+        .find(|(_, word)| word.len() + 1 > starter::LONGEST_WORD)
+    {
+        let why = format!(
+            "word {} of the runner's `start` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
+            index,
+            filled[index].len()
+        );
+        return refused(&mut lines, err, "start", &why);
+    }
+    // In the sandbox a program that is not there is said only on the terminal, by `env`: one named by its path is
+    // looked for first, before anything is posted (#202).
+    if let Some(program) = filled.first().filter(|program| program.starts_with('/')) {
+        if !Path::new(program).is_file() {
+            let why = format!(
+                "the runner's program {} is not there, so no session can be started with it. Install it, or change `start` of the runner '{}' in the organisation's file {}",
+                program.escape_debug(),
+                runner,
+                organisation.display()
+            );
+            return refused(&mut lines, err, "start", &why);
+        }
+    }
+    // 5. A terminal: no session is started out of a person's sight before the sandbox (#65).
+    if !terminal {
+        return refused(
+            &mut lines,
+            err,
+            "terminal",
+            "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt.",
+        );
+    }
+    // 6. The CI (#127): a reviewer starts only on a change whose CI is green. The word is kept in the lines of the
+    // start, whatever it is. The reviewer's prompt does not get it, and never the CI's log.
+    if role == "reviewer" {
+        let change = value_of(&handed.values, "change");
+        let found = starter::ci(root, change);
+        lines.open(stamp.as_deref().ok(), err);
+        let kept = match &found {
+            Ok(Some(ci)) => ci.word(),
+            Ok(None) => "not read",
+            Err(_) => "unread",
+        };
+        lines.write("ci", &format!("ci: {}\n", kept), err);
+        match found {
+            Err(why) => return refused(&mut lines, err, "ci", &why),
+            Ok(None) => {
+                let _ = writeln!(err, "{}: watchbill.yml has no `change_checks`, so the CI was not read. The reviewer starts on a change whose CI nobody has looked at.", name);
+            }
+            Ok(Some(ci)) => {
+                if let Some(why) = ci.refusal(change.unwrap_or_default()) {
+                    return refused(&mut lines, err, "ci", &why);
+                }
+            }
+        }
+    }
+    // 7. The view (#126): every session runs in one, in bubblewrap (#202): of the paths of its plan's file, or of
+    // every file of `HEAD`. A local change to a file of it stops the start (#172) before its binds, the sandbox and
+    // the view itself are made sure of; none of it is posted.
+    match &local {
+        Some(Err(why)) => {
+            return refused(
+                &mut lines,
+                err,
+                "local",
+                &format!("the local changes to the view could not be looked at: {}", why),
+            )
+        }
+        Some(Ok(found)) if !found.is_empty() && ignored.is_none() => {
+            // Only a change under `reads` is passed, by `--ignore-local`: a change under `changes` is a limit.
+            let message = view::local_message(found, words.ignore_local);
+            let message = if found.iter().any(|local| local.changes) {
+                refusal::limit_text(message)
+            } else {
+                refusal::guard_text("--ignore-local", message)
+            };
+            return said(&mut lines, err, "local", message);
+        }
+        _ => {}
+    }
+    let paths = view_paths(role, &handed);
+    let layout = match (role, &paths) {
+        ("planner", _) => view::Layout::Planner,
+        (_, Some(_)) => view::Layout::Listed,
+        (_, None) => view::Layout::Whole,
+    };
+    // The commits come back onto the stamp's branch (#296), or onto the branch checked out where it names none.
+    let onto = value_of(&handed.values, "branch");
+    let prepared = match prepare_view(
+        root,
+        role,
+        words.get("plan"),
+        paths.as_deref(),
+        onto,
+        &chosen.binds,
+        machine,
+    ) {
+        Ok(found) => found,
+        Err(why) => return refused(&mut lines, err, "view", &why),
+    };
+    // A view made and not run in is removed, whatever ends the start, and the folder of what the session writes for
+    // `wb` with it (#151).
+    let discard = |prepared: &Prepared| {
+        view::discard(&prepared.view);
+        push::remove_out(&prepared.out);
+    };
+    // A program named by its path lies under what the sandbox holds, as it is there: the system's folders and the
+    // runner's binds, once they are made sure of (#202).
+    if let Some(why) = filled
+        .first()
+        .and_then(|program| outside_the_sandbox(program, &prepared.binds))
+    {
+        discard(&prepared);
+        let why = format!(
+            "{}. Bind it in `binds` of the runner '{}' in the organisation's file {}",
+            why,
+            runner,
+            organisation.display()
+        );
+        return refused(&mut lines, err, "start", &why);
+    }
+    // The planner has no login (#295): its issue, and the questions and answers under it, are read here, as the
+    // person and outside the sandbox, and brought into its view before anything is posted. The stamp holds the hash.
+    let brought = match (role, value_of(&handed.values, "plan")) {
+        ("planner", Some(issue)) => match brought::bring_in(root, issue, &prepared.view.folder) {
+            Ok(found) => {
+                // A job with no stamp on its ref yet: what the tracker holds is said, before the stamp is written (#333).
+                if let Some(notice) = &found.notice {
+                    let _ = writeln!(err, "{}: {}", name, notice);
+                }
+                Some(found)
+            }
+            Err(why) => {
+                discard(&prepared);
+                return refused(&mut lines, err, "issue", &why);
+            }
+        },
+        _ => None,
+    };
+    // Every other role has no login either (#153): what it reads is read here, as the person and outside the sandbox,
+    // and brought into the sandbox outside its view, before anything is posted.
+    let session_of = || brought::Session {
+        role,
+        issue: value_of(&handed.values, "plan"),
+        change: value_of(&handed.values, "change"),
+        branch: value_of(&handed.values, "branch"),
+        paths: paths.as_deref(),
+        round: value_of(&handed.values, "round"),
+    };
+    // The findings of the fixer's round (#406), from the reviewer's comments it is brought: what its round is checked
+    // against after the session.
+    let mut of_round: Vec<findings::Finding> = Vec::new();
+    if brought::BROUGHT_FOR.contains(&role) {
+        match brought::bring_in_for(root, &session_of(), &prepared.out) {
+            Ok(found) => {
+                if let Some(notice) = &found.notice {
+                    let _ = writeln!(err, "{}: {}", name, notice);
+                }
+                of_round = found.findings;
+            }
+            Err(why) => {
+                discard(&prepared);
+                return refused(&mut lines, err, "issue", &why);
+            }
+        }
+    }
+    let stamp: Result<String, String> = match (&stamp, &brought) {
+        (Ok(text), Some(found)) => Ok(prompt::with_issue_text(text, &found.hash)),
+        (Ok(text), None) => Ok(text.clone()),
+        (Err(why), _) => Err(why.clone()),
+    };
+    // What the session reaches (#195): the stamp of a start says it, before its parts.
+    let stamp: Result<String, String> = stamp.map(|text| prompt::with_reach(&text, &chosen.reach));
+    // The pattern that posts the stamp. From here, a fault leaves the stamp not posted, and no view.
+    let not_posted = |lines: &mut sessions::Lines, err: &mut dyn Write, why: &str| {
+        discard(&prepared);
+        let message = refusal::limit_text(why);
+        let code = refusal::say(err, name, &message);
+        lines.close(
+            stamp.as_deref().ok(),
+            sessions::Outcome::NotPosted { status: code, message },
+            err,
+        );
+        code
+    };
+    // The stamp of an issue is a commit on its job's ref (#236), and the comment only a copy of it, posted where a
+    // tracker is set up; the stamp of a change with no plan is the comment, as before.
+    let quiet_plan = job.as_deref().is_some_and(|issue| plan::posts_nothing(root, issue));
+    let line = match (prompt::pattern_of(root, post), &job) {
+        // A plan of `wb plan` posts nothing to the tracker (#365).
+        (_, Some(_)) if quiet_plan => None,
+        (Ok(Some(line)), _) => Some(line),
+        (Ok(None), Some(_)) => None,
+        (Ok(None), None) => {
+            let why = format!("watchbill.yml has no `{}`, so the stamp cannot be posted, and no session is started without it. Add the line (see the README), or use --prompt.", post);
+            return not_posted(&mut lines, err, &why);
+        }
+        (Err(why), _) => return not_posted(&mut lines, err, &why.to_string()),
+    };
+    let stamp = match &stamp {
+        Ok(stamp) => stamp,
+        Err(why) => return not_posted(&mut lines, err, why),
+    };
+    // The stamp of an issue names it, whatever the prompt holds (the review of #322): the commit, its copy and the lines
+    // of the start hold the same text.
+    let named_stamp = match &job {
+        Some(issue) => stamps::with_issue(stamp, issue),
+        None => stamp.clone(),
+    };
+    let stamp = &named_stamp;
+    lines.open(Some(stamp), err);
+    // `outcome` says `running` first (#222), before `folder` is written (#176): a view is never without the mark of a
+    // `wb` that is alive, so a `wb clean` that is told its name does not take the view of a session that is starting.
+    lines.running(err);
+    if let Some(paths) = &paths {
+        lines.write("view", &view::list(paths), err);
+    }
+    lines.write("reach", &reach_list(&chosen.reach), err);
+    // Where the view is, and what it was made from (#222): a `wb` ended before its session leaves no `back`, and the
+    // view is found by this file.
+    if let Some(text) = kept::folder_text(&prepared.view, words.get("plan")) {
+        lines.write("folder", &text, err);
+    }
+    if let (Some(Ok(found)), Some(_)) = (&local, ignored) {
+        let named: String = found
+            .iter()
+            .map(|local| format!("{}\n", issue::shown(&local.path)))
+            .collect();
+        lines.write("local", &named, err);
+    }
+    // The way out of the view (#195), for a runner with `reach`: the proxy listens before the stamp is posted, so that a
+    // proxy that cannot be started leaves the stamp not posted.
+    let net = if chosen.reach.is_empty() {
+        None
+    } else {
+        let folder = prepared.out.join(reach::SOCKET_FOLDER);
+        let started = reach::program().and_then(|exe| {
+            reach::Proxy::start(&folder, &chosen.reach, lines.file("refused").as_deref()).map(|proxy| (proxy, exe))
+        });
+        match started {
+            Ok((proxy, exe)) => Some((proxy, reach::Net { folder, exe })),
+            Err(why) => return not_posted(&mut lines, err, &why),
+        }
+    };
+    // The stamp of an issue: a commit on the plan's ref, pushed with no force before the session (#236). A push that
+    // another start went before is refused, and nothing is started: the push is the lock.
+    // Where origin took the stamp, what a later failure says: the stamp holds the round (the review of #322).
+    let mut pushed_stamp: Option<String> = None;
+    // The commit of the stamp, which the note on each commit taken back names (#237): none for a stamp that is a comment.
+    let mut stamp_commit: Option<String> = None;
+    if let (Some(issue), Some(signing)) = (&job, &signing) {
+        let view_list = paths.as_ref().map(|paths| view::list(paths));
+        let file = handed.file.as_ref().and_then(|_| {
+            signers::git(
+                root,
+                &["cat-file", "blob", &format!("HEAD:{}", issue_file_of(issue))],
+                None,
+            )
+            .ok()
+        });
+        let held = stamps::Held::Stamp {
+            view: view_list.as_deref(),
+            issue: file.as_deref(),
+        };
+        match stamps::write(name, root, issue, stamp, &held, signing, err) {
+            Ok((commit, local)) => {
+                if !local {
+                    pushed_stamp = Some(stamps::round_held(issue, &commit, stamp));
+                }
+                stamp_commit = Some(commit);
+            }
+            Err(why) => {
+                discard(&prepared);
+                let message = refusal::limit_text(why);
+                let code = refusal::say(err, name, &message);
+                lines.close(None, sessions::Outcome::NotPosted { status: code, message }, err);
+                return code;
+            }
+        }
+    }
+    let posted = match &line {
+        None if quiet_plan => {
+            let _ = writeln!(
+                err,
+                "{}: the stamp is the commit on {}.",
+                plan::posts_nothing_said(name, "stamp", &on),
+                stamps::full(&on)
+            );
+            Ok(Vec::new())
+        }
+        None => {
+            let _ = writeln!(
+                err,
+                "{}: watchbill.yml has no `{}`, so no copy of the stamp is posted: the stamp is the commit on {}.",
+                name,
+                post,
+                stamps::full(&on)
+            );
+            Ok(Vec::new())
+        }
+        Some(line) => {
+            // The copy of a stamp that is a commit names it (#240); the stamp of a change with no plan is the comment.
+            let copy = match &stamp_commit {
+                Some(commit) => stamps::with_commit(stamp, commit),
+                None => stamp.clone(),
+            };
+            let _ = write!(
+                err,
+                "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}",
+                name, word, on, post, copy
+            );
+            starter::run(
+                root,
+                post,
+                &line.replace(&format!("{{{}}}", word), &on),
+                Some(copy.as_bytes()),
+            )
+        }
+    };
+    match posted {
+        Ok(said) => {
+            let _ = err.write_all(&said);
+        }
+        Err(why) => {
+            discard(&prepared);
+            let held = pushed_stamp
+                .as_deref()
+                .map(|said| format!(" {}", said))
+                .unwrap_or_default();
+            let message = refusal::limit_text(format!(
+                "{}. The stamp may not be posted, and no session is started.{}",
+                why, held
+            ));
+            let code = refusal::say(err, name, &message);
+            lines.close(None, sessions::Outcome::NotPosted { status: code, message }, err);
+            return code;
+        }
+    }
+    // A runner's hooks (#160) are looked at before the signals are held, so that a slow look can be ended (#317). The
+    // folders of the organisation's file are covered in the sandbox, as `view::arguments_out` covers them.
+    let named = {
+        let path = std::env::var_os("PATH");
+        let fixed = Path::new(confidentiality::ORGANISATION_FILE)
+            .parent()
+            .filter(|folder| folder.is_dir());
+        let given = organisation.parent().filter(|folder| folder.is_dir());
+        let covered: Vec<std::path::PathBuf> = [fixed, given].into_iter().flatten().map(Path::to_path_buf).collect();
+        let sandbox = hooks::Sandbox {
+            checkout: Path::new(root),
+            view: &prepared.view.folder,
+            home: machine.home,
+            binds: &prepared.binds,
+            covered: &covered,
+            path: path.as_deref(),
+        };
+        hooks::said(filled.first().map(String::as_str).unwrap_or_default(), root, &sandbox)
+    };
+    let began = std::time::Instant::now();
+    // The signals stay held until the commits are taken back and `back` and `outcome` are written (#221).
+    let _held = interrupt::hold();
+    // A view of the whole tree (#202) is said: what it holds, and for a role with no plan's file what it is not.
+    if let Some(size) = &prepared.size {
+        refusal::inform(
+            err,
+            format_args!(
+                "{}: the view holds the whole tree of HEAD: {} files, {} bytes",
+                name, size.files, size.bytes
+            ),
+        );
+        if layout == view::Layout::Whole {
+            let _ = writeln!(
+                err,
+                "{}: there is no plan's file, so the session runs in a view of every file of HEAD, with .watchbill/ read-only and no history: a change not committed is not in it, and the limits of its prompt on what it reads rest on the prompt alone",
+                name
+            );
+        }
+    }
+    // A runner's hooks (#160): each that will fail in the view is named before the session, which starts all the same.
+    for line in &named {
+        let _ = writeln!(err, "{}: {}", name, line);
+    }
+    if !named.is_empty() {
+        let _ = writeln!(
+            err,
+            "{}: the session starts all the same. A hook's program and what it reads go in `binds` of the runner '{}' in the organisation's file {}, read-only (see the README, A runner's hooks)",
+            name,
+            runner,
+            organisation.display()
+        );
+    }
+    // What the session reaches (#195), said before it starts.
+    if chosen.reach.is_empty() {
+        let _ = writeln!(
+            err,
+            "{}: the session reaches no network: the runner '{}' has no reach",
+            name, runner
+        );
+    } else {
+        let all: Vec<String> = chosen.reach.iter().map(ToString::to_string).collect();
+        let _ = writeln!(
+            err,
+            "{}: the session reaches only {}, through wb's proxy (reach of the runner '{}')",
+            name,
+            all.join(", "),
+            runner
+        );
+    }
+    // What ran (#336), said where it is not the stamp's model: the runner's `model` line, on `ran:` of the stamp.
+    if chosen.model != model.model {
+        let _ = writeln!(
+            err,
+            "{}: the stamp's model is {}, and the runner '{}' runs {} (its model line, on ran: of the stamp)",
+            name,
+            model.model,
+            runner,
+            issue::shown(&chosen.model)
+        );
+    }
+    let _ = writeln!(
+        err,
+        "{}: starts {} on the runner {}, in a view of {} at {}, in bubblewrap",
+        name,
+        role,
+        runner,
+        prepared.view.folder.display(),
+        root
+    );
+    let organisation_folder = organisation.parent().filter(|folder| folder.is_dir());
+    let plan = view::Plan {
+        view: &prepared.view.folder,
+        checkout: Path::new(root),
+        binds: prepared.binds.clone(),
+        organisation: organisation_folder,
+        home: machine.home,
+        new_session: view::new_session(),
+        words: &filled,
+    };
+    // The `wb` that waits is the watchdog (#267): what the view holds now is where its quiet starts from.
+    let mut watch = watchdog::Watchdog::new(
+        limits,
+        &prepared.view.folder,
+        paths.as_deref().unwrap_or(&[]),
+        lines.folder(),
+    );
+    let (proxy, net) = match net {
+        Some((proxy, net)) => (Some(proxy), Some(net)),
+        None => (None, None),
+    };
+    let ran = view::run_reaching(
+        machine.sandbox,
+        &plan,
+        layout,
+        Some(&prepared.out),
+        net.as_ref(),
+        Some(&mut watch),
+        name,
+        err,
+    );
+    // The proxy ends with the session (#195), before anything is taken back, and its refusals are said once.
+    if let Some(count) = proxy.map(reach::Proxy::stop).filter(|count| *count > 0) {
+        let named = match lines.file("refused").filter(|file| file.is_file()) {
+            Some(file) => format!("each is named in {}", file.display()),
+            None => "the lines of this start were not written, so they are not named".to_string(),
+        };
+        let _ = writeln!(
+            err,
+            "{}: the proxy refused {} {} that the session asked for, as reach of the runner '{}' does not let {} through; {}",
+            name,
+            count,
+            if count == 1 { "connection" } else { "connections" },
+            runner,
+            if count == 1 { "it" } else { "them" },
+            named
+        );
+    }
+    let status = match ran {
+        Ok(status) => status,
+        Err(why) => {
+            push::remove_out(&prepared.out);
+            let message = refusal::limit_text(&why);
+            let code = refusal::say(err, name, &message);
+            let back = view::Back {
+                failed: Some(why),
+                ..Default::default()
+            };
+            let kept = view::tidy(name, &prepared.view, &back, err);
+            lines.write("back", &back.text(kept.as_deref()), err);
+            lines.close(
+                None,
+                sessions::Outcome::Refused {
+                    check: "start",
+                    status: code,
+                    message,
+                },
+                err,
+            );
+            return code;
+        }
+    };
+    let seconds = began.elapsed().as_secs();
+    if !status.success() {
+        refusal::answer();
+    }
+    // not a refusal: a session that did not end with 0 is an answer, marked above, and it is said below.
+    let mut code = if status.success() { 0 } else { 1 };
+    if code != 0 {
+        let _ = writeln!(err, "{}: the session did not end with 0", name);
+    }
+    // A session ended at `max_minutes` (#267) ends `wb` with 1 however it ended: the limit was said when it was met. It
+    // did not end well, so nothing that waits on a good end follows from it.
+    let limit = watch.ended().then_some("max_minutes");
+    if limit.is_some() {
+        // not a refusal: the limit is said by `view::run_watched` as a limit, when it is met.
+        code = 1;
+    }
+    let ended_well = status.success() && limit.is_none();
+    // What the session wrote for `wb` (#151), read before its folder goes, and before the take-back: the fixer's answers
+    // are part of the check of its round.
+    let description = push::read_description(&prepared.out);
+    let mut written = brought::read_written(&prepared.out);
+    // The fixer's commits are checked before any is put on the branch (#406, the review of #438): where the round does
+    // not hold, none comes back, the view is kept, and the next start is stopped by it.
+    let on_of_round = value_of(&handed.values, "plan")
+        .or(value_of(&handed.values, "change"))
+        .unwrap_or_default()
+        .to_string();
+    let answers_of_round: Option<String> = written.change_comment.as_ref().ok().and_then(|text| text.clone());
+    let fixer_vet = fixer_vet(
+        root,
+        &on_of_round,
+        job.as_deref(),
+        value_of(&handed.values, "round").unwrap_or("1"),
+        &of_round,
+        answers_of_round.as_deref(),
+        false,
+    );
+    let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
+    // What the session committed in its view comes back onto the branch, as far as it keeps to what may come back.
+    let allowed = allowed_of(role, handed.file.as_ref(), words.get("plan"));
+    let list = lines.file("back");
+    let back = view::take_back(
+        name,
+        root,
+        &prepared.view,
+        prepared.at.as_deref(),
+        &allowed,
+        &prepared.build_files,
+        list.as_deref(),
+        vet,
+        err,
+    );
+    let kept = view::tidy(name, &prepared.view, &back, err);
+    lines.write("back", &back.text(kept.as_deref()), err);
+    if back.refused_any() {
+        // not a refusal: what was refused at the take-back is said by `view::take_back` as a limit.
+        code = 1;
+    }
+    push::remove_out(&prepared.out);
+    // The fixer's round is checked in code (#406): every commit a fixup of a finding of its round, every finding answered
+    // by a fixup or a reason, and no fixup on a test its finding does not name. Where it does not hold, nothing is pushed
+    // and the answers are not posted; a fixup's file beyond its finding is named in the answers.
+    let mut refused_round: Option<String> = None;
+    if role == "fixer" && !back.refused_any() {
+        match fixer_round(root, &on_of_round, job.as_deref(), &of_round, &written, &back) {
+            Ok(beyond) if beyond.is_empty() => {}
+            Ok(beyond) => {
+                for line in &beyond {
+                    let _ = writeln!(err, "{}: {}, which its finding does not name", name, line);
+                }
+                let named: String = beyond.iter().map(|line| format!("{}\n", line)).collect();
+                written.change_comment = match written.change_comment {
+                    Ok(Some(text)) => Ok(Some(format!("{}\n\n{}", text.trim_end(), named))),
+                    Ok(None) => Ok(Some(named)),
+                    Err(why) => Err(why),
+                };
+            }
+            Err(why) => {
+                refusal::limit(
+                    err,
+                    name,
+                    format_args!(
+                        "the fixer's round {} is refused: {}. Nothing is pushed, and its answers are not posted",
+                        value_of(&handed.values, "round").unwrap_or("1"),
+                        why
+                    ),
+                );
+                // not a refusal: the limit is said just above, after the session; the code says it too.
+                code = 1;
+                refused_round = Some(format!("the fixer's round was refused: {}", why));
+            }
+        }
+    }
+    // Where a later commit was refused and the ones before it were taken (the second look at #438), the files of those
+    // beyond their finding are said, and recorded on the plan's ref, as at the end of a round that holds.
+    if role == "fixer" && back.refused_any() && !back.taken.is_empty() {
+        if let Err(why) = name_beyond(
+            name,
+            root,
+            &on_of_round,
+            job.as_deref(),
+            value_of(&handed.values, "round").unwrap_or("1"),
+            &of_round,
+            &back,
+            err,
+        ) {
+            refusal::limit(err, name, format_args!("{}", why));
+            // not a refusal: the limit is said just above, after the session; the code says it too.
+            code = 1;
+        }
+    }
+    // How to look at what was taken (#159): the commits keep who wrote them, the tests, the checks.
+    for (commit, _) in &back.taken {
+        refusal::inform(
+            err,
+            format_args!(
+                "{}: to see what the commit changes, run:\n  git show --stat {}",
+                name, commit
+            ),
+        );
+    }
+    // A session that ended with 0 and committed nothing (#398), said on one line: where it had no network, that may be why.
+    // Not where it left something for `wb` to post: a reviewer sends its findings, and a fixer its answers, that way, not as a commit.
+    let left_nothing = written.is_none() && matches!(description, Ok(None));
+    if ended_well
+        && left_nothing
+        && back.taken.is_empty()
+        && back.refused.is_none()
+        && back.after.is_empty()
+        && back.failed.is_none()
+    {
+        let network = if chosen.reach.is_empty() {
+            ", and the session reached no network"
+        } else {
+            ""
+        };
+        refusal::inform(err, format_args!("{}: the {} committed nothing{}", name, role, network));
+    }
+    // The push and the change (#151): by `wb`, as the person, outside the sandbox, or said where `wb` does not push.
+    let ended = push::Ended {
+        name,
+        role,
+        root,
+        issue: value_of(&handed.values, "plan"),
+        branch: prepared.view.branch_name(),
+        back: &back,
+        ended_well,
+        no_push: words.no_push,
+        held: refused_round.clone(),
+        description,
+    };
+    let pushed = push::after(&ended, err);
+    if let Some(text) = &pushed.lines {
+        lines.write("push", text, err);
+    }
+    if pushed.code != 0 {
+        // not a refusal: what stopped the push or the change is said by `push::after` as a limit.
+        code = 1;
+    }
+    // A note on each commit taken back, naming the stamp, and the notes pushed after the branch (#237).
+    let taken: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
+    let noted = notes::after(
+        &notes::Session {
+            name,
+            root,
+            role,
+            stamp: stamp_commit
+                .as_deref()
+                .ok_or("the stamp of a change with no plan is a comment, not a commit, so there is no commit to name"),
+            taken: &taken,
+            held: notes_held(words.no_push, pushed.lines.as_deref()),
+        },
+        err,
+    );
+    if noted != 0 {
+        // not a refusal: what stopped the notes is said by `notes::after` as a limit.
+        code = 1;
+    }
+    if !back.taken.is_empty() {
+        // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
+        // They are read from the last commit taken back, not from the working tree, which need not hold it (#296).
+        // They are written as a commit on the plan's ref after the stamp, and the copy is posted (#238).
+        if let (true, Some(issue), Some((commit, _)), Some(signing)) = (
+            role == "planner",
+            value_of(&handed.values, "plan"),
+            back.taken.last(),
+            signing.as_ref(),
+        ) {
+            if let Err(why) = brought::post_questions(name, root, issue, commit, signing, err) {
+                refusal::limit(
+                    err,
+                    name,
+                    format_args!("the questions of the plan's file are not posted: {}", why),
+                );
+                // not a refusal: the limit is said just above, after the session; the code says it too.
+                code = 1;
+            }
+        }
+    }
+    // What the session wrote for `wb` to post (#153): its questions, the reviewer's findings or the fixer's answers, and
+    // what only a person can settle. After the commits are taken back and the push.
+    let posted = brought::post_written(
+        &brought::Ended {
+            name,
+            root,
+            session: session_of(),
+            round: value_of(&handed.values, "round"),
+            ended_well,
+            held: refused_round
+                .clone()
+                .or_else(|| fix_held_back(&back, value_of(&handed.values, "plan"), pushed.lines.as_deref())),
+            signing: signing.as_ref(),
+        },
+        written,
+        err,
+    );
+    if posted != 0 {
+        // not a refusal: what could not be posted is said by `brought::post_written` as a limit.
+        code = 1;
+    }
+    lines.close(None, sessions::Outcome::Ended { status, seconds, limit }, err);
+    code
+}

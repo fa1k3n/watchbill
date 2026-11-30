@@ -630,7 +630,8 @@ wb rm brakes                  # take it out
 - **The jobs are local,** as git's index is.
   No command of `wb` pushes or fetches `refs/watchbill/jobs/`: the shared backlog is the tracker.
   A person who wants to hand a job over pushes its ref with git.
-- **`wb plan add`** took a job in until 0.13.0. It is no longer known: it ends with 2 and names `wb add`.
+- **`wb plan add`** took a job in until 0.13.0.
+  It is no longer known: it ends with 2 and names `wb add`.
   The plans that `wb plan add` of 0.12.0 wrote, `refs/watchbill/<name>`, are read by no command since #365: `wb status` lists each under "Not read", and says how to take its text in again with `wb add`.
 
 The exit status: 0 the job is taken in, taken out, or nothing changes; 1 it was refused, and nothing is written; 2 it was used wrongly, no adapter is set up for `--from`, or the repository is not set up.
@@ -718,7 +719,8 @@ wb accept fixes               # accept the work
 - **The planner reads every job.**
   `wb start planner <plan>` of a plan brings its jobs into `.watchbill/issue/<plan>.md` of the view, in the order of the plan, and runs no `issue_text`.
   One job is its text as it is; with more, each is under a line `--- job <n>: <hash>, from <source> ---`, and a job kept as its hash alone says so.
-- **`wb plan accept`** accepted the plan's file until 0.13.0. It is no longer known: it ends with 2 and names `wb accept`, which accepts what waits ([A plan is done](#a-plan-is-done)).
+- **`wb plan accept`** accepted the plan's file until 0.13.0.
+  It is no longer known: it ends with 2 and names `wb accept`, which accepts what waits ([A plan is done](#a-plan-is-done)).
 - **Nothing is posted to the tracker for a plan**, removed or not.
   No `[accepted]` notice and no copy of a stamp, a marker, a question or an answer, whatever `issue_comment` holds.
   Nothing `wb` decides is read from a post: rounds and steps come from the signed stamps, the acceptance from its signed tag, questions and answers from commits on the plan's ref, and what waits for a person from `wb status`.
@@ -2588,7 +2590,8 @@ What a revision is, and each decision behind it, is in [docs/revision.md](docs/r
 
 ## Licence
 
-Watchbill is licensed under the Apache License, Version 2.0. The text is in [LICENSE](LICENSE) and the holder of the copyright is named in [NOTICE](NOTICE).
+Watchbill is licensed under the Apache License, Version 2.0.
+The text is in [LICENSE](LICENSE) and the holder of the copyright is named in [NOTICE](NOTICE).
 
 ## Not decided
 

@@ -2942,12 +2942,6 @@ fn test_WB_STATUS_136_the_rounds_the_kept_view_and_why_a_plan_is_not_read() {
         Some(state.path.join("watchbill/views/view-1").to_str().unwrap())
     );
     assert_eq!(kept[0].at("uncommitted").strings(), ["src/a.c", "src/b.c"]);
-    // A commit is its short name alone: the subject is a session's words, and none is in a line.
-    let commits = kept[0].at("commits").as_array().unwrap();
-    assert_eq!(commits.len(), 1, "{}", out);
-    assert_eq!(commits[0].keys(), ["commit"], "{}", out);
-    assert_eq!(commits[0].at("commit").as_str(), Some("1b2c3d4"), "{}", out);
-    assert!(!out.contains("Write the code"), "{}", out);
     assert!(plan_line(&lines, "175").at("kept").as_array().unwrap().is_empty());
     // A plan not read has no stage and says why, and the others say nothing of it.
     let broken = plan_line(&lines, "7");
@@ -3318,6 +3312,34 @@ fn test_WB_STATUS_136_waits_for_follows_the_rounds_of_the_rule_table() {
     assert_eq!(waits(plan_line(&lines, "62")), (Some("person"), Some("rounds")), "{}", out);
     assert_eq!(plan_line(&lines, "62").at("move").as_str(), Some("person"), "{}", out);
     assert_eq!(plan_line(&lines, "61").at("move").as_str(), Some("agent"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_136_a_commit_of_a_kept_view_is_its_short_name_alone_with_no_subject() {
+    let folder = mock_up();
+    let state = common::folder();
+    let view = state.path.join("watchbill/views/view-1");
+    fs::create_dir_all(&view).unwrap();
+    session(
+        &state.path,
+        "coder",
+        "179",
+        1,
+        ENDED,
+        Some(&format!(
+            "not taken: 1b2c3d4e5f60718293a4b5c6d7e8f90123456789 QuokkaSubject of the session\nview: kept {}\n",
+            view.display()
+        )),
+    );
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let kept = plan_line(&lines, "179").at("kept").as_array().unwrap();
+    assert_eq!(kept.len(), 1, "{}", out);
+    let commits = kept[0].at("commits").as_array().unwrap();
+    assert_eq!(commits.len(), 1, "{}", out);
+    assert_eq!(commits[0].keys(), ["commit"], "{}", out);
+    assert_eq!(commits[0].at("commit").as_str(), Some("1b2c3d4e5f60"), "{}", out);
+    assert!(!out.contains("Quokka"), "{}", out);
 }
 
 /// `move` and `waits_for` of every plan line say the same: a person moves where `waits_for` names the person, an agent

@@ -3490,3 +3490,95 @@ fn test_WB_STATUS_136_where_no_state_folder_is_known_running_and_kept_are_null_n
         out
     );
 }
+
+// ---- #387: the JSON of `wb status` is held in files, `tests/golden/status/<case>.json`, byte for byte ----
+
+/// What the output of `wb status --format json` holds that is not the same from one run to the next, each replaced by one
+/// fixed word and nothing else: the folder of the repository (the test's own, in the temporary folder), and the version
+/// and the revision the repository is pinned to (they change with each release and each change of the revision), and a
+/// commit's name of forty hexadecimal digits (it holds the time the test ran).
+fn fixed_for_golden(folder: &Path, out: &str) -> String {
+    let written = read(&config(folder));
+    let value = |key: &str| {
+        written
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{}: ", key)))
+            .map(|value| value.trim().trim_matches('\'').to_string())
+            .unwrap_or_else(|| panic!("no {} in {}", key, written))
+    };
+    let (version, revision) = (value("watchbill"), value("revision"));
+    let out = out
+        .replace(folder.to_str().unwrap(), "<repository>")
+        .replace(&format!("\"version\":\"{}\"", version), "\"version\":\"<version>\"")
+        .replace(&format!("\"revision\":\"{}\"", revision), "\"revision\":\"<revision>\"");
+    // Each run of exactly forty hexadecimal digits is a commit's name.
+    let mut fixed = String::new();
+    let mut rest = out.as_str();
+    while let Some(first) = rest.chars().next() {
+        let run = rest.chars().take_while(char::is_ascii_hexdigit).count();
+        if run == 40 {
+            fixed.push_str("<commit>");
+            rest = &rest[40..];
+        } else if run > 0 {
+            fixed.push_str(&rest[..run]);
+            rest = &rest[run..];
+        } else {
+            fixed.push(first);
+            rest = &rest[first.len_utf8()..];
+        }
+    }
+    fixed
+}
+
+/// A repository set up as `set_up` does, on a default branch named `main`, whatever git's own setting is.
+fn set_up_on_main() -> Folder {
+    let folder = set_up();
+    git(&folder.path, &["branch", "-m", "main"]);
+    folder
+}
+
+/// Compares `wb status --format json` in the folder with `tests/golden/status/<case>.json`.
+fn golden_status(folder: &Folder, case: &str) {
+    let (out, _, run) = json_of(&folder.path, None, &[]);
+    assert!(!out.is_empty(), "{}", text(&run.stderr));
+    common::golden::check("status", case, &fixed_for_golden(&folder.path, &out));
+}
+
+#[test]
+fn test_WB_STATUS_146_a_job_waiting_on_a_person_is_the_file_waiting_on_a_person() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["176"]);
+    comments(&folder.path, "176", &["[stamp] coder round 1"]);
+    stamps_on_ref(&folder.path, "176", &["[questions] 176.coder q1\n\nq1: Which one?\n"]);
+    branch(&folder.path, "176", true);
+    golden_status(&folder, "waiting_on_a_person");
+}
+
+#[test]
+fn test_WB_STATUS_146_a_job_in_the_flow_is_the_file_in_the_flow() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["183"]);
+    comments(&folder.path, "183", &["[stamp] tester round 1"]);
+    branch(&folder.path, "183", true);
+    golden_status(&folder, "in_the_flow");
+}
+
+#[test]
+fn test_WB_STATUS_146_a_job_not_read_is_the_file_not_read() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["7"]);
+    comments(&folder.path, "7", &[]);
+    branch(&folder.path, "7", true);
+    unsigned_stamps_on_ref(
+        &folder.path,
+        "7",
+        &["[stamp] coder round 1\ntime: 2000-01-01T00:00:00Z\n"],
+    );
+    golden_status(&folder, "not_read");
+}
+
+#[test]
+fn test_WB_STATUS_146_a_repository_with_nothing_to_do_is_the_file_nothing_to_do() {
+    let folder = set_up_on_main();
+    golden_status(&folder, "nothing_to_do");
+}

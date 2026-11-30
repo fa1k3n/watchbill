@@ -34,6 +34,7 @@ It never merges a change to CLAUDE.md or to this file, never merges a piece the 
 Every builder is given this, with the issue's number, its branch from the current `origin/main`, and its row IDs.
 
 - Read CLAUDE.md and the whole issue with its comments (`gh issue view <n> --comments`). A later `[session]` comment overrides the body.
+- **Read [docs/map.md](map.md) first,** before any search: it says where each thing of `wb` is. Where a file of `src/` or `tests/` comes, goes or changes its purpose, change the map in the same pull request as the code.
 - **Start from the pointers** of the brief: the files and functions it names. Read the part of a file you need, not the whole of a large one.
 - **One phase:** do the phase the brief gives (the tests, the code, or the answer to the review) and end. Before ending, write the note of the phase as one `[session]` comment on the issue (see [What a session costs](#what-a-session-costs)).
 - **Quiet output:** a test run, a build or a container writes to a file under `/var/tmp`, and only its summary and its failures come back (see [What a session costs](#what-a-session-costs)).
@@ -50,6 +51,7 @@ Every builder is given this, with the issue's number, its branch from the curren
 
 - A fresh session, one level above the builder (CLAUDE.md). It starts from the issue and the diff. It reads the pull request's body only to check its claims.
 - Work in a worktree of its own on the piece's branch, detached, as its working folder, never the builder's ([Work that can be followed](#work-that-can-be-followed)). Remove it at the end.
+- **Read [docs/map.md](map.md) first,** before any search. A pull request where a file of `src/` or `tests/` comes, goes or changes its purpose changes the map too.
 - Look for:
   - what the issue asks that is missing or different;
   - bugs;

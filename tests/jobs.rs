@@ -992,6 +992,36 @@ fn test_WB_JOB_63_status_lists_each_job_in_no_plan_under_jobs_not_planned_in_the
 }
 
 #[test]
+fn test_WB_STATUS_136_a_job_in_no_plan_is_a_line_of_kind_job_after_the_repository_in_the_order_they_were_added() {
+    let bench = bench();
+    bench.added(OTHER, &[]);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    bench.added(TEXT, &["--name", "brakes", "--source", "https://tracker.example.org/1"]);
+    let other = bench.hash_of(OTHER);
+
+    let said = bench.wb(&["status", "--format", "json"]);
+
+    ok(&said);
+    let lines = common::json::lines(&said.out);
+    assert_eq!(lines.len(), 3, "{}", said.out);
+    for line in &lines {
+        assert_eq!(line.at("format"), &common::json::Json::Num("1".to_string()), "{}", said.out);
+    }
+    assert_eq!(lines[0].at("kind").as_str(), Some("repository"));
+    // The name as the long form shows it, the source, and no reason: each field is there in every line of a job.
+    assert_eq!(lines[1].at("kind").as_str(), Some("job"));
+    assert_eq!(lines[1].at("name").as_str(), Some(&other[..12]));
+    assert!(lines[1].at("source").as_str().is_some(), "{}", said.out);
+    assert!(lines[1].at("not_read").is_null(), "{}", said.out);
+    assert_eq!(lines[2].at("kind").as_str(), Some("job"));
+    assert_eq!(lines[2].at("name").as_str(), Some("brakes"));
+    assert_eq!(
+        lines[2].at("source").as_str(),
+        Some("https://tracker.example.org/1")
+    );
+}
+
+#[test]
 fn test_WB_JOB_63_short_and_porcelain_give_one_line_to_each_job() {
     let bench = bench();
     bench.added(OTHER, &[]);

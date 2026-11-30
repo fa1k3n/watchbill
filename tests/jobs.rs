@@ -1024,7 +1024,12 @@ fn test_WB_STATUS_136_a_job_in_no_plan_is_a_line_of_kind_job_after_the_repositor
     assert_eq!(lines[2].at("hash").as_str(), Some(brakes.as_str()));
     assert_eq!(lines[2].at("source").as_str(), Some("https://tracker.example.org/1"));
     for line in &lines[1..] {
-        assert_eq!(line.keys(), ["format", "kind", "name", "hash", "source"], "{}", said.out);
+        assert_eq!(
+            line.keys(),
+            ["format", "kind", "name", "hash", "source"],
+            "{}",
+            said.out
+        );
     }
 }
 
@@ -1055,15 +1060,29 @@ fn test_WB_STATUS_136_a_ref_that_is_not_a_job_is_a_line_of_kind_ref_with_its_nam
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
     let lines = common::json::lines(&said.out);
-    let refs: Vec<_> = lines.iter().filter(|line| line.at("kind").as_str() == Some("ref")).collect();
+    let refs: Vec<_> = lines
+        .iter()
+        .filter(|line| line.at("kind").as_str() == Some("ref"))
+        .collect();
     assert_eq!(refs.len(), 2, "{}", said.out);
     for line in &refs {
         assert_eq!(line.keys(), ["format", "kind", "ref", "not_read"], "{}", said.out);
-        assert!(line.at("not_read").as_str().is_some_and(|why| !why.is_empty()), "{}", said.out);
+        assert!(
+            line.at("not_read").as_str().is_some_and(|why| !why.is_empty()),
+            "{}",
+            said.out
+        );
     }
-    assert!(refs.iter().any(|line| line.at("ref").as_str() == Some(&fake[..12])), "{}", said.out);
     assert!(
-        refs.iter().any(|line| line.at("ref").as_str().is_some_and(|name| name.starts_with("refs/watchbill/old/"))),
+        refs.iter().any(|line| line.at("ref").as_str() == Some(&fake[..12])),
+        "{}",
+        said.out
+    );
+    assert!(
+        refs.iter().any(|line| line
+            .at("ref")
+            .as_str()
+            .is_some_and(|name| name.starts_with("refs/watchbill/old/"))),
         "{}",
         said.out
     );

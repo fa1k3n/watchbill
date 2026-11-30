@@ -277,15 +277,7 @@ impl Ledger {
     /// reason of a needs_person commit that no stamp of any role came after, or none. What a marker of `wb revert` took
     /// back counts for nothing, a stamp that it took back closes nothing, and a questions or answers commit closes nothing.
     pub fn person(&self) -> Option<String> {
-        let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
-        let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
-        let gone = crate::starter::taken_back(&firsts);
-        let newest = counting
-            .iter()
-            .zip(gone)
-            .filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Stamp | Kind::NeedsPerson))
-            .map(|(entry, _)| entry)
-            .next_back()?;
+        let newest = self.newest_person_entry()?;
         if newest.kind == Kind::NeedsPerson {
             Some(
                 copy_of(&newest.message)
@@ -296,6 +288,31 @@ impl Ledger {
         } else {
             None
         }
+    }
+
+    /// The role of the session whose needs_person `person` gives: the role its first line names, `planner` where it
+    /// names none. None where no person is waited for. No word of the session is read (#378).
+    pub fn person_role(&self, issue: &str) -> Option<String> {
+        let newest = self
+            .newest_person_entry()
+            .filter(|entry| entry.kind == Kind::NeedsPerson)?;
+        Some(match needs_person_role(&newest.first, issue) {
+            Some(Some(role)) => crate::rules::now_named(role).to_string(),
+            _ => "planner".to_string(),
+        })
+    }
+
+    /// The newest of the stamps and the needs_person commits that count and that no marker took back.
+    fn newest_person_entry(&self) -> Option<&Entry> {
+        let counting: Vec<&Entry> = self.entries.iter().filter(|entry| entry.counts.is_ok()).collect();
+        let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
+        let gone = crate::starter::taken_back(&firsts);
+        counting
+            .into_iter()
+            .zip(gone)
+            .filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Stamp | Kind::NeedsPerson))
+            .map(|(entry, _)| entry)
+            .next_back()
     }
 
     /// The jobs the last planner round read (#365): the `job:` lines of the newest `[stamp] planner` that counts and that

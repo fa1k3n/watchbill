@@ -2888,7 +2888,10 @@ fn test_WB_STATUS_136_waits_for_names_the_next_role_or_person_with_the_reason() 
     assert_eq!(waits(plan_line(&lines, "177")), (Some("fixer"), None));
     // A plan with a question open waits for a person, and the reason is the question.
     assert_eq!(waits(plan_line(&lines, "176")), (Some("person"), Some("question")));
-    assert_eq!(plan_line(&lines, "176").at("waits_for").at("name").as_str(), Some("176.coder.q1"));
+    assert_eq!(
+        plan_line(&lines, "176").at("waits_for").at("name").as_str(),
+        Some("176.coder.q1")
+    );
     assert_eq!(
         plan_line(&lines, "175").at("waits_for").at("reason"),
         &Json::Null,
@@ -3190,12 +3193,20 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
     comments(
         &folder.path,
         "55",
-        &["[stamp] coder round 1", "[questions] 55.coder q3", "[answers] 55.coder q3>person"],
+        &[
+            "[stamp] coder round 1",
+            "[questions] 55.coder q3",
+            "[answers] 55.coder q3>person",
+        ],
     );
     comments(
         &folder.path,
         "56",
-        &["[stamp] coder round 1", "[questions] 56.coder q3", "[answers] 56.coder q3>tester"],
+        &[
+            "[stamp] coder round 1",
+            "[questions] 56.coder q3",
+            "[answers] 56.coder q3>tester",
+        ],
     );
     comments(&folder.path, "57", &["[stamp] tester round 1", "[stamp] coder round 1"]);
     for number in ["54", "55", "56", "57"] {
@@ -3318,7 +3329,11 @@ fn test_WB_STATUS_136_the_model_and_the_time_a_round_ran_and_the_session_that_ru
     assert_eq!(runs[0].at("round").as_u64(), Some(2), "{}", out);
     assert_eq!(runs[0].at("since").as_u64(), Some(1700000000), "{}", out);
     // `quiet` needs the view of the session to be read, which a test with no sandbox has not: null, and there.
-    assert!(runs[0].at("runner").is_null() && runs[0].get("quiet").is_some(), "{}", out);
+    assert!(
+        runs[0].at("runner").is_null() && runs[0].get("quiet").is_some(),
+        "{}",
+        out
+    );
 }
 
 #[test]
@@ -3346,7 +3361,11 @@ fn test_WB_STATUS_136_where_no_state_folder_is_known_running_and_kept_are_null_n
     assert!(line.at("kept").is_null(), "{}", out);
     // The repository's line has no path of the state folder.
     assert!(
-        !lines[0].at("watch").strings().iter().any(|path| path.ends_with("/watchbill")),
+        !lines[0]
+            .at("watch")
+            .strings()
+            .iter()
+            .any(|path| Path::new(path).is_absolute()),
         "{}",
         out
     );

@@ -95,8 +95,11 @@ impl Held {
 pub struct Listed {
     pub shown: String,
     pub source: String,
+    /// Its first name as it is, none where it has none; its source as it is; its whole hash (#378).
+    pub name: Option<String>,
+    pub raw_source: String,
+    pub hash: String,
     time: String,
-    hash: String,
 }
 
 /// Whether a text is hex digits, as git writes them.
@@ -1418,6 +1421,8 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String)>) {
                 Ok(job) if job.removed.is_none() && !planned.contains(&job.job.hash) => listed.push(Listed {
                     shown: job.shown(),
                     source: crate::issue::shown(&job.job.source),
+                    name: job.names.first().cloned(),
+                    raw_source: job.job.source.clone(),
                     time: job.job.time.clone(),
                     hash: job.job.hash.clone(),
                 }),

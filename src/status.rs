@@ -143,6 +143,38 @@ struct Found {
     plan_state: Option<crate::plan::State>,
     /// The rounds that count (#378), each as its role, its number and the whole message of its stamp, oldest first.
     rounds: Vec<(String, u64, String)>,
+    /// The role and the round of the session whose needs_person `person` gives (#378): never its words. The round is
+    /// none where no stamp of the role counts.
+    asked_by: Option<(String, Option<u64>)>,
+    /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows: none
+    /// where no role does (the plan has no stage yet, or the last round of the review has been fixed).
+    next: Option<&'static str>,
+}
+
+/// The rounds of review that the rule table allows (`review_rounds`), of the revision installed. The most restrictive,
+/// one, where the table cannot be read.
+fn review_rounds() -> i64 {
+    static ROUNDS: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+    *ROUNDS.get_or_init(|| {
+        crate::rules::load_revision()
+            .map(|rules| rules.review_rounds)
+            .unwrap_or(1)
+    })
+}
+
+/// The role whose step follows `step` (#378): the tester after the acceptance, the coder after the tests, the reviewer
+/// after the build, the fixer after a review, and the reviewer again after a fix while `reviews` is below the rounds of
+/// review that the rule table allows. After the last round the fix is checked by a person (`always_to_a_person`): no role.
+/// Whether a review left a `must` finding to fix is on the change, not on the plan's ref: the fixer's start says it.
+fn next_role(step: &str, reviews: i64, allowed: i64) -> Option<&'static str> {
+    match step {
+        "Accepted" => Some("tester"),
+        "Tested" => Some("coder"),
+        "Built" => Some("reviewer"),
+        "Reviewed" => Some("fixer"),
+        "Fixed" if reviews < allowed => Some("reviewer"),
+        _ => None,
+    }
 }
 
 impl Found {
@@ -988,6 +1020,16 @@ fn read_issue(
         })
         .filter(|(role, round, _)| !empty.iter().any(|(name, number)| name == role && number == round))
         .collect();
+    let asked_by = ledger.person_role(number).filter(|_| closed.is_none()).map(|role| {
+        let round = stamps
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == role)
+            .map(|(_, round)| *round);
+        (role, round)
+    });
+    let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
+    let next = next_role(step, reviews, review_rounds());
     let tracker_unread = !on_ref && comments.is_none();
     let tracker_not_read = on_ref && !questions.is_empty();
     let (started, broken) = (
@@ -1016,6 +1058,8 @@ fn read_issue(
         broken,
         plan_state: crate::plan::state_for(root, number),
         rounds,
+        asked_by,
+        next,
     })
 }
 

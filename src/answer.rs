@@ -701,7 +701,8 @@ pub fn answer(
                     format_args!("{}, so no question or answer on {} counts.", why, ledger.full),
                 );
             }
-            if *asked != Asked::Show {
+            // A plan of `wb plan` posts nothing to the tracker (#365).
+            if *asked != Asked::Show && !crate::plan::posts_nothing(root, value) {
                 match prompt::pattern_of(root, post) {
                     Ok(line) => copy = line.map(|line| line.replace(&format!("{{{}}}", word), value)),
                     Err(why) => return crate::refusal::limit(err, "wb answer", format_args!("{}", why)),
@@ -1008,6 +1009,14 @@ pub fn answer(
             }
         }
         match &copy {
+            None if crate::plan::posts_nothing(root, value) => {
+                let _ = writeln!(
+                    err,
+                    "{}: they are the commits on {}.",
+                    crate::plan::posts_nothing_said("wb answer", "answers", value),
+                    ledger.full
+                );
+            }
             None => {
                 let _ = writeln!(err, "wb answer: watchbill.yml has no `{}`, so no copy of the answers is posted: they are the commits on {}.", post, ledger.full);
             }
@@ -1094,12 +1103,8 @@ pub fn answer(
         }
         let role = kept[0].0.role();
         let file = format!("{}/{}.yml", issue::FOLDER, value);
-        // The command that accepts it: `wb plan accept` where a plan of the name is there (#290).
-        let accepting = if crate::plan::is_plan(root, value) {
-            "wb plan accept"
-        } else {
-            "wb accept"
-        };
+        // The command that accepts it: `wb accept`, plan or not (#365).
+        let accepting = "wb accept";
         let said = match (on, role.as_str()) {
             (On::Change(_), _) => format!(
                 "the answer to {} changes the plan's file, and change {} has no plan: change its description, which is its spec, before the role is started again. wb answer does not change it.",

@@ -21,11 +21,11 @@ const USAGE: &str = "usage:
             -F is --file and -m is --message
             or (-e | --edit) <job> [-q | --quiet]
   wb rm <job> [-q | --quiet]
-  wb plan list [-q | --quiet]
-            or show <name> [-q | --quiet]
-            or edit <name> [-q | --quiet]
-            or accept <name> [--no-commit | -n] [-q | --quiet]
-            or remove <name> [-q | --quiet]
+  wb plan (-a | --all | <job>...) [-b <name> | --name <name>] [-q | --quiet]
+            or list [-q | --quiet]
+            or show <plan> [-q | --quiet]
+            or edit <plan> [-q | --quiet]
+            or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
             [--ignore-branch] [--no-push] [-q | --quiet] [the options of prompt]
@@ -106,6 +106,10 @@ const USAGE: &str = "usage:
             manifest to .watchbill/revision.sha256, set the lines watchbill:
             and revision: of watchbill.yml, and add each pattern the installed
             wb init would write that the file lacks; no other line is changed.
+            It puts the fetch line of the plans, +refs/watchbill/plans/*, in
+            place of +refs/watchbill/*:refs/watchbill/* of 0.12.0, and says so,
+            and names on standard error each ref of 0.12.0 under
+            refs/watchbill/, which wb reads no more, and changes none.
             It says each write first, then writes, runs the check of wb check
             and says the command that commits the change: it commits nothing.
             --dry-run (-n) says the same and writes nothing. Ends with 0 when it is
@@ -132,7 +136,8 @@ const USAGE: &str = "usage:
             under its hash, and the job is named by its hash: the ref
             refs/watchbill/jobs/<hash>, a signed commit whose tree holds job.yml
             and the text. job.yml holds the hash, --source <address> or none,
-            the level, the git identity of the person and the time. --name
+            for --from the adapter and the number as from:, the level, the git
+            identity of the person and the time. --name
             <name> names the job by that name too, the ref
             refs/watchbill/jobs/<name>. A name may hold /; a name that git
             check-ref-format refuses, one that meets another as a folder, one
@@ -154,8 +159,10 @@ const USAGE: &str = "usage:
             removes after. A changed text is a new job that
             takes the old one's place, with its source and its level: its names
             move to it, and the old job is taken out by a marker that names the
-            new. The old text stays in the history. Where nothing changed, or
-            the editor fails, nothing is written. Every commit of a job is
+            new. The old text stays in the history. A job in a plan is put in
+            its place in the plan too, in the same order, by a signed commit on
+            the plan's ref, until the plan's work starts. Where nothing changed,
+            or the editor fails, nothing is written. Every commit of a job is
             signed by the key git signs with, which .watchbill/signers of the
             default branch holds with accept, and a job whose ref is not as wb
             writes it is refused. The jobs are local: wb never pushes or fetches
@@ -171,59 +178,80 @@ const USAGE: &str = "usage:
             with the person's git identity and the time, signed as a commit of
             wb add is, and every ref of the job moved to it in one transaction.
             Nothing is rewritten, and its name and its hash stay taken: wb add
-            of its text is refused. The job is named as wb add -e names it. It
-            says what it will write first. A job taken out is not listed by wb
-            status. Ends with 0 when it is done, 1 when it is refused (no such
-            job, a prefix that several jobs have, a job taken out already), 2
+            of its text is refused. The job is named as wb add -e names it. A
+            job in a plan is taken out of the plan too, by a signed commit on
+            the plan's ref in the same transaction, until the plan's work
+            starts, and the last job of a plan stays in it. It says what it
+            will write first. A job taken out is not listed by wb status. Ends
+            with 0 when it is done, 1 when it is refused (no such job, a prefix
+            that several jobs have, a job taken out already, a job of a plan
+            whose work has started), 2
             when it was used wrongly or the repository is not set up. -q
             (--quiet) leaves out the lines that confirm what was written
-  plan      the plans, kept in git (docs/revision.md, point 15). A plan of
-            0.12.0 is the ref refs/watchbill/<name>, a commit whose tree holds
-            job.yml and the text of each of its jobs under sources/<hash>. wb
-            plan add wrote it until 0.13.0, and is no longer known: wb add takes
-            a job in. The plans of 0.12.0 are read as they are. wb plan list
-            prints each plan once, by its first name, one to a line, and nothing
-            else; a plan removed is not listed, the jobs of wb add are left
-            out, and a ref under refs/watchbill/ that is not a plan is passed
-            over and said on standard error. A plan whose tip says removed, on
-            a ref that is not as wb writes it, is said on standard error as
-            unknown. wb plan show <name> prints the
-            plan's names, each job with its hash, where it came from, whether
-            its text is kept, its level, who added it and when, then the plan's
-            file .watchbill/plans/<name>.yml, read where wb status reads it (the
-            plan's branch, else the working tree), and says which, and its
-            state: not planned, not accepted, not accepted (edited after the
-            acceptance), not accepted (a job added after the acceptance), not
-            accepted (planned again after the acceptance), or accepted by whom
-            and when; the planner's stamps are read from the plan's ref. Where
-            the tip of a ref that is not as wb writes it says the plan is
-            removed, it prints the plan's name, the line that names the first
-            commit that is not as wb writes it, and state: unknown, and ends
-            with 0 as it does for a bad ref with a live plan. A job or a [stamp]
-            planner of the same second as the acceptance or later voids it, and
-            no prompt of the plan is handed out until wb plan accept again; a
-            stamp that a [revert] took back counts for nothing. wb plan edit
-            <name> opens the plan's file in the editor git would use
-            (GIT_EDITOR, core.editor, VISUAL, EDITOR), on the plan's branch,
-            from the file as HEAD has it, and commits it alone with the message
-            Edit the plan's file (<name>); where nothing changed it commits
-            nothing, and where the editor fails, the file no longer holds its
-            form or names another plan, it commits nothing and leaves the edit.
-            wb plan accept <name> [--no-commit | -n] accepts the plan's file,
-            also one with no job taken in, as above. wb plan remove <name> adds
-            a commit with the marker removed after the plan's, moves every name
-            of it there, and rewrites nothing; the name stays taken. It says
-            first, for each ref it moves, which rounds stop counting and which
-            count again. It is refused while a branch of any of its names holds
-            work the default branch does not, or this machine keeps a view of it
-            with work not taken back. A name with / has no plan's file until
-            point 15, and show, edit and remove of a name that is no plan are
-            refused. Ends with 0 when it is done or nothing changes, 1 when it
-            is refused, 2 when it was used wrongly or the repository is not set
-            up. -q (--quiet) leaves out the lines that confirm what a subcommand
-            wrote and the lines that say there is nothing to do, and not what it
-            says before it writes, a refusal, that an acceptance holds no
-            longer, or what list and show print
+  plan      group jobs into a plan, the unit of work, as git commit groups what
+            was added (docs/revision.md, point 15). wb plan <job>... makes a
+            plan of the jobs named, as wb add -e names a job, in that order;
+            -a (--all) takes every job in no plan, in the order they were
+            added, and is used wrongly with a job named. With neither, it is
+            used wrongly. -b <name> (--name) names the plan, as its branch is
+            named; a plan of that name that is there takes the jobs after its
+            own. With no name the plan is named by its hash, shown by its first
+            12 hex digits and named by a prefix of 7 or more that one plan alone
+            has. A plan is not named list, show, edit or remove, nor by 7 or
+            more hex digits and nothing else. A job is in one plan at a time: a
+            job in a plan that is not removed is refused, naming that plan. No
+            job in no plan for -a ends with 1 and nothing to plan. The plan is
+            the ref refs/watchbill/plans/<plan>, a signed commit whose tree holds
+            plan.yml, which lists its jobs by hash in their order, each with its
+            name, source, level, who added it and when, and the text of each job
+            under jobs/<hash>. It says first the plan's name and its jobs, writes
+            the ref locally only, and starts and pushes nothing: the planner's
+            stamp, pushed as the lock, takes the plan to origin. wb rm and wb add
+            -e of a job in a plan take it out, or put the new job in its place,
+            by a signed commit on the plan's ref, until the plan's work starts:
+            its branch holds a commit the default branch does not, or this
+            machine keeps a view of it with work not taken back; the last job of
+            a plan stays in it. wb plan list prints each plan once, by its
+            name, one to a line, and nothing else; a plan removed is not listed,
+            and a ref under refs/watchbill/plans/ that is not a plan, a
+            symbolic ref or a copy of another plan's ref, is passed over and
+            said on standard error. A plan whose tip says removed, on a
+            ref that is not as wb writes it, is said on standard error as
+            unknown. wb plan show <plan> prints each job of the plan with its
+            hash, its name, its source, whether its text is kept, its level, who
+            added it and when, then the plan's file .watchbill/plans/<plan>.yml,
+            read where wb status reads it (the plan's branch, else the working
+            tree), and says which, and its state: no file (no planner round has
+            written it), written, stale (<job> changed) where a job was added,
+            edited or taken out after the last planner round, accepted by whom
+            and when, or not accepted with the reason where the signed tag of an
+            acceptance does not check, the file changed after it, or a planner
+            round came after it; the planner's stamps are read from the plan's
+            ref. Where the tip of a ref that is not as wb writes it says the plan
+            is removed, it prints the plan's name, the line that names the first
+            commit that is not as wb writes it, and state: unknown, and ends with
+            0 as it does for a bad ref with a live plan. A [stamp] planner of the
+            same second as the acceptance or later voids it; a stamp that a
+            [revert] took back counts for nothing. wb plan edit <plan> opens the
+            plan's file in the editor git would use (GIT_EDITOR, core.editor,
+            VISUAL, EDITOR), on the plan's branch, from the file as HEAD has it,
+            and commits it alone with the message Edit the plan's file (<plan>);
+            where nothing changed it commits nothing, and where the editor fails,
+            the file no longer holds its form or names another plan, it commits
+            nothing and leaves the edit. wb plan remove <plan> adds a commit with
+            the marker removed after the plan's, moves its ref there, and
+            rewrites nothing; the name stays taken, and its jobs may be planned
+            again. It says first which rounds stop counting and which count
+            again. It is refused while the plan's branch holds work the default
+            branch does not, or this machine keeps a view of it with work not
+            taken back. wb plan accept is no longer known: wb accept accepts the
+            plan's file. A ref of 0.12.0, refs/watchbill/<name> with job.yml and
+            sources/, is read no more. Ends with 0 when it is done or
+            nothing changes, 1 when it is refused, 2 when it was used wrongly or
+            the repository is not set up. -q (--quiet) leaves out the lines that
+            confirm what a subcommand wrote and the lines that say there is
+            nothing to do, and not what it says before it writes, a refusal,
+            that an acceptance holds no longer, or what list and show print
   prompt    print the prompt of a role on standard output and nothing else: the
             role's text of the pinned revision with each placeholder filled
             from the option of its name, such as --plan for {plan}, then the
@@ -263,14 +291,15 @@ const USAGE: &str = "usage:
             classed code is in its way (classed: of
             watchbill.yml), that the runner has start in the organisation's
             file, and that standard input and output are a terminal; then
-            write the stamp of a plan as a commit on refs/watchbill/<plan>,
+            write the stamp of a plan as a commit on refs/watchbill/plans/<plan>,
             signed by a key of .watchbill/signers with start (refused where
             the default branch has no list, or one with no key line), and push
             it to origin with no force: a push refused as not a
             fast-forward ends with 1 and starts nothing, and with no origin
             the stamp stays local, said. Its copy is posted by
-            issue_comment of watchbill.yml where it is there (a reviewer or a
-            fixer of a change with no plan posts the stamp by change_comment),
+            issue_comment of watchbill.yml where it is there, but for a plan of
+            wb plan, which posts nothing (a reviewer or a fixer of a change with
+            no plan posts the stamp by change_comment),
             and the runner's start is run in the root of the checkout. The
             runner is --runner, or the organisation's default. The round is
             worked out from the stamp commits on the plan's ref (from
@@ -294,12 +323,13 @@ const USAGE: &str = "usage:
             comes back, the view is kept, nothing is pushed and its answers
             are not posted. A file of a fixup that its finding does not name
             is named in its answers, which for a plan are a signed commit on
-            refs/watchbill/<plan>, and the comment its copy. After the tester,
+            refs/watchbill/plans/<plan>, and the comment its copy. After the tester,
             the coder or the fixer of a plan whose commits all came back, and
             whose session ended with 0, it pushes the branch to origin with
             git, never with force, and after a coder with no change open it
             opens one as a draft by draft_change, with
-            the description the session wrote; without change_of_branch and
+            the description the session wrote and a line Closes #<n> for each
+            job of the plan taken in by --from; without change_of_branch and
             draft_change, or with --no-push, it says the commands and runs
             neither. --take-back, given with the role
             and the plan alone, starts and posts nothing: it says what it will
@@ -333,30 +363,37 @@ const USAGE: &str = "usage:
             revision is not found or it was used wrongly. Writes nothing. -q
             (--quiet) is taken and changes nothing: what it prints is what a
             script reads
-  accept    accept the work of a plan. The plan's file
-            .watchbill/plans/<plan>.yml is accepted by wb plan accept, which
-            does this: read it, hold it to its form, refuse it while it holds a
-            question, say what will be written, and write
-            .watchbill/plans/<plan>.accepted with the SHA-256 of the file, the
-            git user.name and user.email, and the time in UTC. An acceptance
-            that is there is never written over. Then commit it alone, on the
-            plan's branch, with nothing else: it refuses first when the checkout
-            is not on that branch or the plan's file is not committed as it is.
-            --no-commit (-n) only writes it and says the commit. Where the
-            plan's file is not accepted, with jobs taken in or not, wb accept
-            ends with 2 and names wb plan accept <name>. Where it is accepted as
-            it stands, it accepts the work: it says first accepting the work
-            <commit> (not run: <roles>), then writes
-            .watchbill/plans/<plan>.finished with the head commit of the branch,
-            who and when, and commits it alone. It ends with 1 when no role has
-            committed work, a question is open, a view is kept with work not
-            taken back, or the change touches classed code, which needs a person
-            as verifier. A later commit on the branch voids it. The plan is then
-            done. Ends with 0 when it is accepted, 1 when it is refused, 2 when
-            it was used wrongly or the repository is not set up. -q (--quiet)
-            leaves out the check of the lists and the lines that confirm the
-            write and the commit, and not what it will write or commit, the
-            command to commit or push, or a refusal
+  accept    accept what waits for a person on a plan: its plan's file while it
+            is written, the work once the plan is accepted and the work is
+            there. The two never wait at once. It says first which it accepts.
+            A plan's file is .watchbill/plans/<plan>.yml; accepting it reads it,
+            holds it to its form, refuses it while it holds a question, says
+            what will be written, and writes .watchbill/plans/<plan>.accepted
+            with the SHA-256 of the file, the git user.name and user.email, and
+            the time in UTC, and its signed tag, which names the jobs of the
+            plan. An acceptance that is there is never written over. Then it
+            commits it alone, on the plan's branch, with nothing else: it
+            refuses first when the checkout is not on that branch or the plan's
+            file is not committed as it is. A plan's file is accepted only where
+            the last planner round read every job of the plan as it is now: a
+            plan that is stale ends with 1 and names wb start planner <plan>, and
+            a job added, edited or taken out after an acceptance voids it.
+            Accepting the work says first accepting the work <commit> (not run:
+            <roles>), then writes .watchbill/plans/<plan>.finished with the head
+            commit of the branch, who and when, and its signed tag, and commits
+            it alone. It ends with 1 when no role has committed work, a question
+            is open, a view is kept with work not taken back, or the change
+            touches classed code, which needs a person as verifier. A later
+            commit on the branch voids it. The plan is then done. Where nothing
+            waits, it ends with 1 and says the plan's state. A name with no plan
+            whose file is written by hand is accepted the same way: its file
+            where it is not accepted as it stands, else the work. --no-commit
+            (-n) only writes the acceptance and says the commit. A plan posts
+            nothing to the tracker. Ends with 0 when it is accepted, 1 when it is
+            refused, 2 when it was used wrongly or the repository is not set
+            up. -q (--quiet) leaves out the check of the lists and the lines that
+            confirm the write and the commit, and not what it will write or
+            commit, the command to commit or push, or a refusal
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
             is open, a session ended needing a person, an answer waits for a
@@ -383,7 +420,13 @@ const USAGE: &str = "usage:
             -s gives each one line, J, its name and its source. A job taken out
             is not listed, and a job is not listed with <plan> or --stage. A job
             whose ref is not as wb writes it is listed under Not read, by its
-            name or its first 12 hex digits. --porcelain prints the same
+            name or its first 12 hex digits, and so is a ref of 0.12.0,
+            refs/watchbill/<name>, which wb reads no more, with how to take its
+            text in again with wb add and to delete the ref. Each plan of wb
+            plan that is not removed is listed by its name, whatever its name,
+            with its state: no file or stale (L, a person runs the planner),
+            written or not accepted (P), accepted (an agent moves); <plan>
+            prints it on a line plan:. --porcelain prints the same
             with no colour, for a script; of --short and --porcelain the one
             given last wins, as in git. --color[=<when>], the flag of git diff
             and git log (always, never or auto, the default: only on a terminal;
@@ -464,7 +507,8 @@ const USAGE: &str = "usage:
             and changes nothing: what it prints is what a script reads
   log       show what was done to a plan, as git log shows a branch, from
             the plan's ref and git alone: wb log <plan> prints one entry for
-            each commit of refs/watchbill/<plan> that counts, oldest first. A
+            each commit of refs/watchbill/plans/<plan> that counts, oldest
+            first. A
             stamp says its role, round, model, effort, revision and time, who
             signed it, and, where this machine holds the lines of its start,
             how the session ended, else 'not known on this machine'; the
@@ -485,7 +529,7 @@ const USAGE: &str = "usage:
   revert    take a plan back to before a step, deleting nothing:
             wb revert <plan> <role> [--round <n>] writes one marker whose
             first line is [revert] <role> round <n>, for the last stamp of the
-            role, or round <n>, as a commit on refs/watchbill/<plan>, signed
+            role, or round <n>, as a commit on refs/watchbill/plans/<plan>, signed
             and pushed to origin as a stamp is, and posts its copy by
             issue_comment of watchbill.yml where it is there. From that stamp
             up to the marker no stamp, question or answer counts, for wb start
@@ -527,7 +571,7 @@ const USAGE: &str = "usage:
             other text is the answer in words; a number that is not a choice
             is asked again. Then it says what it will write or post. For a
             plan whose ref holds a stamp, a commit of wb plan or a questions
-            commit it writes one commit per role on refs/watchbill/<plan>,
+            commit it writes one commit per role on refs/watchbill/plans/<plan>,
             signed with a key of .watchbill/signers that holds the role
             answer, pushes it, and posts a copy by issue_comment where that
             is set up, and needs neither issue_comment_bodies nor

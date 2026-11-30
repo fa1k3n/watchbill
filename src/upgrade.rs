@@ -826,6 +826,10 @@ pub fn upgrade(
         Ok(fetch) => fetch,
         Err(why) => return refused(err, &why),
     };
+    // The refs of 0.12.0 are read by no command (#365): each is named, and none is changed.
+    for (full, why) in crate::plan::old_refs(root) {
+        let _ = writeln!(err, "wb upgrade: {} is {}. It is left as it is.", full, why);
+    }
     if steps.is_empty() && lines.is_empty() {
         if fetch.is_empty() {
             crate::refusal::inform(

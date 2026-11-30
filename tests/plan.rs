@@ -21,7 +21,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const FETCH: &str = "+refs/watchbill/*:refs/watchbill/*";
+const FETCH: &str = "+refs/watchbill/plans/*:refs/watchbill/plans/*";
 const TEXT: &str = "The brakes hold the train on a slope of 4 %.\n";
 
 struct Bench {
@@ -920,15 +920,17 @@ fn test_WB_JOB_45_help_plan_says_each_subcommand_and_its_statuses() {
     // The words are read across the line breaks of the usage.
     let help = text(&run.stdout).split_whitespace().collect::<Vec<_>>().join(" ");
     for word in [
+        "wb plan (-a | --all | <job>...) [-b <name> | --name <name>]",
         "wb plan list",
-        "wb plan show <name>",
-        "wb plan edit <name>",
-        "wb plan accept <name> [--no-commit | -n]",
-        "wb plan remove <name>",
+        "wb plan show <plan>",
+        "wb plan edit <plan>",
+        "wb plan accept is no longer known: wb accept accepts the plan's file",
+        "wb plan remove <plan>",
         "GIT_EDITOR",
-        "planned again after the acceptance",
-        "a job added after the acceptance",
+        "a planner round came after it",
+        "stale (<job> changed) where a job was added, edited or taken out after the last planner round",
         "removed",
+        "Ends with 0 when it is done or nothing changes, 1 when it is refused, 2 when it was used wrongly",
     ] {
         assert!(help.contains(word), "{}: {}", word, help);
     }
@@ -1088,13 +1090,17 @@ fn test_WB_JOB_25_the_key_jobs_of_the_organisations_file_is_held_to_its_form() {
 fn test_WB_JOB_26_plan_with_no_subcommand_or_one_not_known_ends_with_2_naming_each() {
     let folder = folder();
 
+    // Since #365 a word that is no subcommand is a job of `wb plan`: here, where Watchbill is not set up, 2 all the same.
     for args in [&["plan"][..], &["plan", "frob"][..], &["plan", "--from"][..]] {
         let run = wb(&folder.path, args, "");
 
         assert_eq!(code(&run), Some(2), "{:?}", args);
         assert_eq!(text(&run.stdout), "", "{:?}", args);
+        if args.len() == 2 && args[1] == "frob" {
+            continue;
+        }
         assert!(
-            text(&run.stderr).contains("list, show, edit, accept, remove"),
+            text(&run.stderr).contains("list, show, edit, remove"),
             "{:?}: {}",
             args,
             text(&run.stderr)
@@ -1305,7 +1311,7 @@ fn test_WB_VIEW_40_upgrade_leaves_the_fetch_line_of_the_notes_where_it_is_there(
     );
 }
 
-// ---- WB-STATUS-52: a source that changed since wb plan add of 0.12.0 is said, and nothing is taken in ----
+// ---- WB-STATUS-52: a job that changed since it was taken in is said, and nothing is taken in ----
 
 /// What `wb status <name>` printed, and what it ended with.
 fn status_of(bench: &Bench, name: &str) -> (String, i32) {
@@ -1325,11 +1331,11 @@ fn change_text(bench: &Bench) {
     );
 }
 
-/// The text of issue 54 as `issue_text` prints it, taken in as the plan `54` of 0.12.0 with the command that read it as
+/// The text of issue 54 as `issue_text` prints it, taken in as a job of the plan `54` with the command that read it as
 /// its source, which is how a person who piped the text in named it.
 fn taken_in(bench: &Bench) {
     let command = format!("{} 54", bench.at("text.sh").display());
-    plan_of_0_12_from(&bench.repo.path, "54", "The text of issue 54.", &command);
+    plan_named_from(&bench.repo.path, "54", "The text of issue 54.", &command);
 }
 
 #[test]
@@ -1359,12 +1365,12 @@ fn test_WB_STATUS_52_status_says_a_source_read_by_issue_text_has_changed_and_tak
 #[test]
 fn test_WB_STATUS_52_a_job_taken_in_by_from_is_looked_at_under_the_tracker_and_the_number() {
     let bench = bench();
-    // As `wb plan add --from github 54` of 0.12.0 took it in: named <tracker>/<number>, with the command as its source.
-    let command = format!("{} 54", bench.at("text.sh").display());
-    plan_of_0_12_from(&bench.repo.path, "github/54", "The text of issue 54.", &command);
+    // As `wb add --from github 54` takes it in (#364), its source the tracker and the number, in a plan of another name
+    // (#365): the plan's name is no number of the tracker.
+    plan_named_from(&bench.repo.path, "brakes", "The text of issue 54.", "github 54");
     change_text(&bench);
 
-    let (shown, status) = status_of(&bench, "54");
+    let (shown, status) = status_of(&bench, "brakes");
 
     assert_eq!(status, 0, "{}", shown);
     assert!(shown.contains("job changed"), "{}", shown);
@@ -1399,7 +1405,7 @@ fn test_WB_STATUS_52_with_no_issue_text_nothing_is_said_and_nothing_is_run() {
 #[test]
 fn test_WB_STATUS_52_a_source_that_issue_text_did_not_read_is_not_run_or_said_to_have_changed() {
     let bench = bench();
-    plan_of_0_12_from(&bench.repo.path, "54", TEXT, "https://tracker.example/54");
+    plan_named_from(&bench.repo.path, "54", TEXT, "https://tracker.example/54");
     change_text(&bench);
 
     let (shown, status) = status_of(&bench, "54");

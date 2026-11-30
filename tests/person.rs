@@ -67,7 +67,7 @@ fn test_WB_STATUS_121_status_says_it_waits_for_a_person_and_the_reason_from_the_
     let out = out_of(&run);
     assert!(out.contains(&format!("waits for: person ({})\n", REASON)), "{}", out);
     assert!(
-        out.contains("[needs_person] 54.coder  (on refs/watchbill/54, signed by ada@example.org)"),
+        out.contains("[needs_person] 54.coder  (on refs/watchbill/plans/54, signed by ada@example.org)"),
         "{}",
         out
     );
@@ -337,7 +337,7 @@ fn test_WB_STATUS_124_a_commit_signed_by_a_key_without_start_counts_for_nothing(
     // The line of the needs_person commit itself says it, not only the stamp's.
     let line = out
         .lines()
-        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/54, not counted:"))
+        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/plans/54, not counted:"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("without the role start"), "{}", line);
 }
@@ -363,7 +363,7 @@ fn test_WB_STATUS_124_a_commit_that_names_another_issue_counts_for_nothing() {
     assert!(!out.contains("waits for: person"), "{}", out);
     let line = out
         .lines()
-        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/54, not counted:"))
+        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/plans/54, not counted:"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("it names plan 55, not 54"), "{}", line);
 }
@@ -388,7 +388,7 @@ fn test_WB_STATUS_124_a_commit_whose_base_is_no_commit_here_counts_for_nothing()
     assert!(!out.contains("waits for: person"), "{}", out);
     let line = out
         .lines()
-        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/54, not counted:"))
+        .find(|line| line.contains("[needs_person] 54.coder  (on refs/watchbill/plans/54, not counted:"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("a stamp of another repository"), "{}", line);
 }

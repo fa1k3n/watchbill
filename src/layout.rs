@@ -47,12 +47,12 @@ pub const COMMANDS: [Command; 19] = [
     Command {
         name: "plan",
         group: "work",
-        summary: "list, show, edit, accept or remove a plan",
+        summary: "group jobs into a plan, or list, show, edit or remove one",
     },
     Command {
         name: "accept",
         group: "work",
-        summary: "accept the work of a plan",
+        summary: "accept what waits on a plan: its file, or its work",
     },
     Command {
         name: "start",

@@ -155,7 +155,7 @@ fn bench_with(limits: &str) -> Bench {
     signing(&repo.path);
     git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
     put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
-    let run = wb(&repo.path, &["plan", "accept", "54", "--no-commit"], "");
+    let run = wb(&repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&repo.path, &["add", "--", ".watchbill/plans"]);
     git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);

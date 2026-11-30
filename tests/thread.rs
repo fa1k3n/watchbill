@@ -24,7 +24,7 @@ issue_comment_bodies: \"cat .tracker/{issue}.bodies\"
 issue_comment: \"sh .tracker/post.sh {issue}\"
 ";
 
-const POST: &str = "n=$(ls .tracker | grep -c \"^posted-$1-\")\ncat > \".tracker/posted-$1-$n\"\ngit rev-parse -q --verify \"refs/watchbill/$1\" > \".tracker/ref-$1-$n\"\necho \"POSTED $1\" >&2\n";
+const POST: &str = "n=$(ls .tracker | grep -c \"^posted-$1-\")\ncat > \".tracker/posted-$1-$n\"\ngit rev-parse -q --verify \"refs/watchbill/plans/$1\" > \".tracker/ref-$1-$n\"\necho \"POSTED $1\" >&2\n";
 
 const ROLES: &str = "accept,start,answer";
 
@@ -76,7 +76,12 @@ fn git_text(folder: &Path, args: &[&str]) -> String {
 fn tip(folder: &Path, issue: &str) -> String {
     git_text(
         folder,
-        &["rev-parse", "-q", "--verify", &format!("refs/watchbill/{}", issue)],
+        &[
+            "rev-parse",
+            "-q",
+            "--verify",
+            &format!("refs/watchbill/plans/{}", issue),
+        ],
     )
     .trim()
     .to_string()
@@ -164,7 +169,7 @@ fn test_WB_STATUS_43_the_commit_of_questions_is_one_of_the_lines_status_worked_i
 
     let out = out_of(&run);
     assert!(
-        out.contains("[questions] 54.tester q1 q2  (on refs/watchbill/54, signed by ada@example.org)"),
+        out.contains("[questions] 54.tester q1 q2  (on refs/watchbill/plans/54, signed by ada@example.org)"),
         "{}",
         out
     );
@@ -423,7 +428,9 @@ fn test_WB_ANSWER_22_wb_answer_writes_a_signed_commit_on_the_job_s_ref_and_the_q
     let out = out_of(&status(&folder.path, &["54"]));
     assert!(!out.contains("questions open: "), "{}", out);
     assert!(
-        out.contains("[answers] 54.tester q1>tester q2>tester  (on refs/watchbill/54, signed by ada@example.org)"),
+        out.contains(
+            "[answers] 54.tester q1>tester q2>tester  (on refs/watchbill/plans/54, signed by ada@example.org)"
+        ),
         "{}",
         out
     );
@@ -486,7 +493,12 @@ fn test_WB_ANSWER_22_the_commit_is_pushed_to_origin_with_no_force() {
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
     git(
         &folder.path,
-        &["push", "-q", "origin", "refs/watchbill/54:refs/watchbill/54"],
+        &[
+            "push",
+            "-q",
+            "origin",
+            "refs/watchbill/plans/54:refs/watchbill/plans/54",
+        ],
     );
 
     let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "mm"], "");
@@ -495,7 +507,12 @@ fn test_WB_ANSWER_22_the_commit_is_pushed_to_origin_with_no_force() {
     let now = tip(&folder.path, "54");
     let at_origin = git_text(
         &folder.path,
-        &["--git-dir", bare.to_str().unwrap(), "rev-parse", "refs/watchbill/54"],
+        &[
+            "--git-dir",
+            bare.to_str().unwrap(),
+            "rev-parse",
+            "refs/watchbill/plans/54",
+        ],
     );
     assert_eq!(at_origin.trim(), now);
     assert!(err_of(&run).contains("pushed it to origin"), "{}", err_of(&run));
@@ -637,7 +654,7 @@ fn test_WB_ANSWER_23_a_copy_that_cannot_be_posted_ends_with_1_and_the_commit_sta
     assert_eq!(code(&run), Some(1), "{}", err_of(&run));
     assert_ne!(tip(&folder.path, "54"), before);
     assert!(
-        err_of(&run).contains("is on refs/watchbill/54") && err_of(&run).contains("copy may not be posted"),
+        err_of(&run).contains("is on refs/watchbill/plans/54") && err_of(&run).contains("copy may not be posted"),
         "{}",
         err_of(&run)
     );
@@ -693,7 +710,7 @@ fn test_WB_ANSWER_27_an_answer_commit_that_is_unsigned_answers_nothing_and_statu
     assert!(!out.contains("waits for"), "{}", out);
     assert!(out.starts_with("Not read:\n  54  "), "{}", out);
     assert!(
-        out.contains("[answers] 54.tester q1>tester q2>tester  (on refs/watchbill/54, not counted: "),
+        out.contains("[answers] 54.tester q1>tester q2>tester  (on refs/watchbill/plans/54, not counted: "),
         "{}",
         out
     );
@@ -751,7 +768,9 @@ fn test_WB_ANSWER_28_with_no_list_an_answer_commit_answers_nothing_and_status_sa
         out
     );
     assert!(
-        out.contains("[answers] 54.tester q1>tester q2>tester  (on refs/watchbill/54, not counted: nothing is signed)"),
+        out.contains(
+            "[answers] 54.tester q1>tester q2>tester  (on refs/watchbill/plans/54, not counted: nothing is signed)"
+        ),
         "{}",
         out
     );
@@ -846,7 +865,7 @@ fn test_WB_ANSWER_21_a_questions_commit_with_a_tree_other_than_the_one_before_it
         .unwrap();
     commit.stdin.take().unwrap().write_all(message.as_bytes()).unwrap();
     let made = text(&commit.wait_with_output().unwrap().stdout).trim().to_string();
-    git(&folder.path, &["update-ref", "refs/watchbill/54", &made]);
+    git(&folder.path, &["update-ref", "refs/watchbill/plans/54", &made]);
 
     let out = out_of(&status(&folder.path, &["54"]));
 
@@ -866,7 +885,10 @@ fn test_WB_ANSWER_21_a_questions_commit_of_another_job_put_under_this_ref_counts
         "99",
         &["[stamp] tester round 1", &ASKED.replace("54.tester", "99.tester")],
     );
-    git(&folder.path, &["update-ref", "refs/watchbill/54", "refs/watchbill/99"]);
+    git(
+        &folder.path,
+        &["update-ref", "refs/watchbill/plans/54", "refs/watchbill/plans/99"],
+    );
 
     let out = out_of(&status(&folder.path, &["54"]));
 
@@ -918,7 +940,7 @@ fn test_WB_REVERT_2_a_questions_commit_after_the_reverted_stamp_is_taken_back_by
     let out = out_of(&status(&folder.path, &["54"]));
     assert!(!out.contains("questions open: "), "{}", out);
     assert!(
-        out.contains("[questions] 54.tester q1 q2  (on refs/watchbill/54, taken back by a [revert] marker)"),
+        out.contains("[questions] 54.tester q1 q2  (on refs/watchbill/plans/54, taken back by a [revert] marker)"),
         "{}",
         out
     );
@@ -978,7 +1000,7 @@ fn test_WB_ANSWER_26_wb_accept_reads_the_open_questions_from_the_ref_and_not_fro
     );
     git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
     git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
-    let run = wb(&folder.path, &["plan", "accept", "54"], "");
+    let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     put(&folder.path, "src/work.c", "int work;\n");
     git(&folder.path, &["add", "--", "src/work.c"]);
@@ -1119,7 +1141,7 @@ fn accepted_work(folder: &Path) {
     put(folder, ".watchbill/plans/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
     git(folder, &["add", "--", ".watchbill/plans/54.yml"]);
     git(folder, &["commit", "-q", "-m", "The plan's file (54)"]);
-    let run = wb(folder, &["plan", "accept", "54"], "");
+    let run = wb(folder, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     put(folder, "src/work.c", "int work;\n");
     git(folder, &["add", "--", "src/work.c"]);
@@ -1229,7 +1251,7 @@ fn test_WB_ANSWER_52_an_issue_begun_before_has_its_questions_and_answers_read_fr
 fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_holds_a_plan_commit() {
     let folder = watched();
     // A plan of 0.12.0, as `wb plan add` of 0.12.0 wrote it: no command writes one since #364.
-    plan_of_0_12(&folder.path, "54", "Brakes: the front one.");
+    plan_named(&folder.path, "54", "Brakes: the front one.");
     put(&folder.path, ".tracker/54.comments", FORGED);
     put(&folder.path, ".tracker/54.bodies", &format!("{}\0", ASKED));
 
@@ -1264,7 +1286,10 @@ fn test_WB_PUSH_13_the_copy_of_each_answer_commit_names_its_own_commit() {
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let first = read(&folder.path.join(".tracker/posted-54-0"));
     let second = read(&folder.path.join(".tracker/posted-54-1"));
-    let commits = git_text(&folder.path, &["rev-list", "--first-parent", "-2", "refs/watchbill/54"]);
+    let commits = git_text(
+        &folder.path,
+        &["rev-list", "--first-parent", "-2", "refs/watchbill/plans/54"],
+    );
     let commits: Vec<&str> = commits.lines().collect();
     assert_eq!(
         first.lines().last(),

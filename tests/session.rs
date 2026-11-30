@@ -66,7 +66,7 @@ fn stamp(folder: &Path, issue: &str, role: &str) -> (String, String) {
         &[&format!("[stamp] {} round 1\ntime: 2026-11-24T10:00:00Z\n", role)],
     );
     (
-        git_text(folder, &["rev-parse", &format!("refs/watchbill/{}", issue)]),
+        git_text(folder, &["rev-parse", &format!("refs/watchbill/plans/{}", issue)]),
         base,
     )
 }
@@ -168,7 +168,7 @@ fn test_WB_STATUS_46_a_session_with_two_commits_prints_the_stamp_the_base_and_bo
     assert!(lines.contains(&"  plan: 12"), "{}", out);
     assert!(lines.contains(&format!("  base: {}", session.base).as_str()), "{}", out);
     assert!(out.contains(&session.stamp), "{}", out);
-    assert!(out.contains("refs/watchbill/12"), "{}", out);
+    assert!(out.contains("refs/watchbill/plans/12"), "{}", out);
     // The base on a line of its own, where a person or a script takes it.
     assert!(lines.contains(&format!("Base: {}", session.base).as_str()), "{}", out);
     // Both commits, the older first, and the last of them.
@@ -249,7 +249,7 @@ fn test_WB_STATUS_46_a_commit_is_listed_only_where_a_note_names_this_stamp() {
         "12",
         &["[stamp] coder round 1\ntime: 2026-11-24T11:00:00Z\n"],
     );
-    let other = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
+    let other = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/12"]);
     let theirs = commits_with_notes(&folder.path, "12-b", &other, "coder", &["Write the code"]);
     // A commit with no note at all.
     git(&folder.path, &["checkout", "-q", "plan-12-b-work"]);
@@ -585,7 +585,7 @@ fn test_WB_STATUS_50_what_is_not_a_stamp_that_counts_is_named_for_what_it_is_and
     let (folder, session) = with_two_commits();
     // The commit the stamp was made from, a commit taken back, a marker, and the tree of the stamp.
     stamps_on_ref(&folder.path, "12", &["[revert] tester round 1\n"]);
-    let marker = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
+    let marker = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/12"]);
     let tree = git_text(&folder.path, &["rev-parse", &format!("{}^{{tree}}", session.stamp)]);
     for (hash, what) in [
         (&session.base, "is not on a plan's ref (its message names no plan)"),
@@ -612,7 +612,7 @@ fn test_WB_STATUS_50_a_stamp_that_does_not_count_is_refused_with_why_and_a_note_
         "12",
         &["[stamp] tester round 1\ntime: 2026-11-24T10:00:00Z\n"],
     );
-    let stamp = git_text(&folder.path, &["rev-parse", "refs/watchbill/12"]);
+    let stamp = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/12"]);
     let commits = commits_with_notes(&folder.path, "12", &stamp, "tester", &["Write the first test"]);
     let (out, err, status) = self::status(&folder.path, &["--session", &stamp]);
     assert_eq!(status, Some(1), "{}", err);
@@ -633,7 +633,11 @@ fn test_WB_STATUS_50_a_ref_that_is_not_as_wb_writes_it_shows_no_session() {
     let (out, err, status) = self::status(&folder.path, &["--session", &session.stamp]);
     assert_eq!(status, Some(1), "{}", err);
     assert_eq!(out, "");
-    assert!(err.contains("refs/watchbill/12 is not as wb writes it"), "{}", err);
+    assert!(
+        err.contains("refs/watchbill/plans/12 is not as wb writes it"),
+        "{}",
+        err
+    );
 }
 
 #[test]

@@ -312,6 +312,23 @@ fn push(root: &str, refspec: &str, err: &mut dyn Write) -> Result<(), String> {
     }
 }
 
+/// The description of a change with the lines `closing` after it (#365): `Closes #<n>` for each job of the plan that
+/// came from the tracker, after one blank line. As it is where there are none.
+pub fn with_closing(description: &str, closing: &str) -> String {
+    if closing.is_empty() {
+        return description.to_string();
+    }
+    let mut text = description.to_string();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    text.push_str(closing);
+    text
+}
+
 /// After a build that was pushed: the change of the branch, opened as a draft where none is open. The status it
 /// adds, and the line `change:` of the file `push`.
 fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String) {
@@ -364,6 +381,9 @@ fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String)
         }
         Err(why) => return not_opened(err, why.clone()),
     };
+    // The tie-back to the tracker (#365): the tracker's issue of each job of the plan taken in by `--from`, in the
+    // closing form of the git server, so that it closes them when the change is merged.
+    let description = with_closing(&description, &crate::plan::closing_lines(ended.root, issue));
     let line = match pattern("draft_change") {
         Ok(line) => line,
         Err(why) => return not_opened(err, why),

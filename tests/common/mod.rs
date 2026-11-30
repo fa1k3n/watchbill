@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod json;
+
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;

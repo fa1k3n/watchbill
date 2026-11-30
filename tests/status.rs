@@ -2691,3 +2691,446 @@ fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_status_under
         assert!(!out.contains(old), "{} is in {}", old, out);
     }
 }
+
+// ---- #378: `wb status --format json` is plumbing: one JSON line to a repository and to each plan, format 1 ----
+
+use common::json::{self, Json};
+
+/// `wb status --format json` and the rest of `args`: what it wrote on standard output, its exit status and its output.
+fn json_of(folder: &Path, state: Option<&Path>, args: &[&str]) -> (String, Option<i32>, std::process::Output) {
+    let mut all = vec!["--format", "json"];
+    all.extend_from_slice(args);
+    let run = run_status_in(folder, state, &all);
+    (text(&run.stdout), code(&run), run)
+}
+
+/// Every field a line of a plan holds in format 1 (#378), each present even where it is null or empty.
+const PLAN_FIELDS: [&str; 16] = [
+    "format",
+    "kind",
+    "number",
+    "branch",
+    "stage",
+    "move",
+    "person_move",
+    "waits_for",
+    "changes",
+    "questions",
+    "needs_person",
+    "unpushed",
+    "rounds",
+    "running",
+    "kept",
+    "not_read",
+];
+
+/// The mock-up of #284 with plan 7, whose ref an unsigned stamp breaks (it is not read), and a kept view of the coder's
+/// round 1 of plan 179, with a state folder of the test's own.
+fn json_fixture() -> (Folder, Folder) {
+    let folder = mock_up();
+    open(&folder.path, &["7"]);
+    comments(&folder.path, "7", &[]);
+    branch(&folder.path, "7", true);
+    unsigned_stamps_on_ref(
+        &folder.path,
+        "7",
+        &["[stamp] coder round 1\ntime: 2000-01-01T00:00:00Z\n"],
+    );
+    let state = common::folder();
+    let view = state.path.join("watchbill/views/view-1");
+    fs::create_dir_all(&view).unwrap();
+    session(&state.path, "tester", "179", 1, ENDED, Some(TAKEN));
+    session(
+        &state.path,
+        "coder",
+        "179",
+        1,
+        ENDED,
+        Some(&format!(
+            "uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
+            view.display()
+        )),
+    );
+    (folder, state)
+}
+
+fn plan_line<'a>(lines: &'a [Json], number: &str) -> &'a Json {
+    lines
+        .iter()
+        .find(|line| line.get("number").and_then(Json::as_str) == Some(number))
+        .unwrap_or_else(|| panic!("no line for plan {}: {:?}", number, lines))
+}
+
+fn waits(line: &Json) -> (Option<&str>, Option<&str>) {
+    let waits = line.at("waits_for");
+    (
+        waits.get("role").and_then(Json::as_str),
+        waits.get("reason").and_then(Json::as_str),
+    )
+}
+
+#[test]
+fn test_WB_STATUS_136_the_first_line_is_the_repository_and_each_line_has_format_1() {
+    let (folder, state) = json_fixture();
+    let (out, status, _) = json_of(&folder.path, Some(&state.path), &[]);
+    // Plan 7 is not read, so the exit status is that of the long form.
+    assert_eq!(status, Some(1), "{}", out);
+    let lines = json::lines(&out);
+    assert_eq!(lines.len(), 8, "{}", out);
+    for line in &lines {
+        assert_eq!(line.at("format"), &Json::Num("1".to_string()), "{}", out);
+    }
+    let repository = &lines[0];
+    assert_eq!(repository.at("kind").as_str(), Some("repository"));
+    for field in [
+        "format",
+        "kind",
+        "default_branch",
+        "pinned",
+        "installed_is_pinned",
+        "watch",
+    ] {
+        assert!(repository.get(field).is_some(), "{}: {:?}", field, repository);
+    }
+    // The default branch as a short name: `main`, not `refs/heads/main`.
+    let full = common::default_branch(&folder.path).expect("a default branch");
+    let short = full.rsplit('/').next().unwrap();
+    assert_eq!(repository.at("default_branch").as_str(), Some(short));
+    // The version and the revision it is pinned to, and that the installed `wb` is that revision.
+    let pinned = repository.at("pinned");
+    assert_eq!(pinned.at("version").as_str(), Some(REVISION));
+    let hash = pinned.at("revision").as_str().expect("the revision is a string");
+    assert_eq!(hash.len(), 64, "{}", hash);
+    assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{}", hash);
+    assert!(read(&config(&folder.path)).contains(&format!("revision: {}\n", hash)));
+    assert_eq!(repository.at("installed_is_pinned").as_bool(), Some(true));
+    assert!(repository.at("watch").as_array().is_some_and(|paths| !paths.is_empty()));
+}
+
+#[test]
+fn test_WB_STATUS_136_the_plans_follow_in_the_order_of_the_long_form_with_every_field() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let numbers: Vec<&str> = lines[1..]
+        .iter()
+        .map(|line| line.at("number").as_str().expect("the number is a string"))
+        .collect();
+    // The order of `WAITING` and `FLOW` above, and what is not read last.
+    assert_eq!(numbers, ["184", "176", "175", "183", "179", "177", "7"], "{}", out);
+    for line in &lines[1..] {
+        assert_eq!(line.at("kind").as_str(), Some("plan"), "{:?}", line);
+        for field in PLAN_FIELDS {
+            assert!(line.get(field).is_some(), "{} missing in {:?}", field, line);
+        }
+        assert!(line.at("changes").as_array().is_some(), "{:?}", line);
+        assert!(line.at("questions").as_array().is_some(), "{:?}", line);
+        assert!(line.at("rounds").as_array().is_some(), "{:?}", line);
+        assert!(line.at("running").as_array().is_some(), "{:?}", line);
+        assert!(line.at("kept").as_array().is_some(), "{:?}", line);
+        assert!(line.at("unpushed").as_u64().is_some(), "{:?}", line);
+    }
+    let stages: Vec<Option<&str>> = lines[1..].iter().map(|line| line.at("stage").as_str()).collect();
+    assert_eq!(
+        stages,
+        [
+            Some("planned"),
+            Some("built"),
+            Some("accepted"),
+            Some("tested"),
+            Some("built"),
+            Some("reviewed"),
+            None
+        ]
+    );
+    for (number, branch) in [("184", "plan-184-work"), ("175", "plan-175-work"), ("7", "plan-7-work")] {
+        assert_eq!(plan_line(&lines, number).at("branch").as_str(), Some(branch));
+    }
+}
+
+#[test]
+fn test_WB_STATUS_136_whose_move_it_is_and_why_a_person_must_move() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let person = |number: &str| {
+        let line = plan_line(&lines, number);
+        (
+            line.at("move").as_str().map(str::to_string),
+            line.at("person_move").as_str().map(str::to_string),
+        )
+    };
+    assert_eq!(person("184"), (Some("person".to_string()), Some("accept".to_string())));
+    assert_eq!(
+        person("176"),
+        (Some("person".to_string()), Some("question".to_string()))
+    );
+    for number in ["175", "183", "179", "177"] {
+        assert_eq!(person(number), (Some("agent".to_string()), None), "{}", number);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_136_waits_for_names_the_next_role_or_person_with_the_reason() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    // The role the rule table names next, and no reason.
+    assert_eq!(waits(plan_line(&lines, "175")), (Some("tester"), None));
+    assert_eq!(waits(plan_line(&lines, "183")), (Some("coder"), None));
+    assert_eq!(waits(plan_line(&lines, "179")), (Some("reviewer"), None));
+    assert_eq!(waits(plan_line(&lines, "177")), (Some("fixer"), None));
+    // A plan with a question open waits for a person, and the reason is the question.
+    assert_eq!(waits(plan_line(&lines, "176")), (Some("person"), Some("176.coder.q1")));
+    assert_eq!(
+        plan_line(&lines, "176").at("questions").strings(),
+        ["176.coder.q1"],
+        "{}",
+        out
+    );
+    assert!(plan_line(&lines, "175").at("questions").strings().is_empty());
+    assert_eq!(waits(plan_line(&lines, "184")).0, Some("person"));
+}
+
+#[test]
+fn test_WB_STATUS_136_the_rounds_the_kept_view_and_why_a_plan_is_not_read() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    // The rounds that count: role, round, model, ran and time, oldest first.
+    let rounds = plan_line(&lines, "179").at("rounds").as_array().unwrap();
+    assert_eq!(rounds.len(), 2, "{}", out);
+    for (round, role) in rounds.iter().zip(["tester", "coder"]) {
+        assert_eq!(round.at("role").as_str(), Some(role));
+        assert_eq!(round.at("round").as_u64(), Some(1));
+        assert_eq!(round.at("time").as_str(), Some("2000-01-01T00:00:00Z"));
+        assert!(
+            round.get("model").is_some() && round.get("ran").is_some(),
+            "{:?}",
+            round
+        );
+    }
+    // A kept view: its role and round, where it is and what it holds.
+    let kept = plan_line(&lines, "179").at("kept").as_array().unwrap();
+    assert_eq!(kept.len(), 1, "{}", out);
+    assert_eq!(kept[0].at("role").as_str(), Some("coder"));
+    assert_eq!(kept[0].at("round").as_u64(), Some(1));
+    assert_eq!(
+        kept[0].at("view").as_str(),
+        Some(state.path.join("watchbill/views/view-1").to_str().unwrap())
+    );
+    assert_eq!(kept[0].at("uncommitted").strings(), ["src/a.c", "src/b.c"]);
+    assert!(plan_line(&lines, "175").at("kept").as_array().unwrap().is_empty());
+    // A plan not read has no stage and says why, and the others say nothing of it.
+    let broken = plan_line(&lines, "7");
+    assert!(broken.at("stage").is_null());
+    assert!(
+        broken
+            .at("not_read")
+            .as_str()
+            .is_some_and(|why| why.contains("not as wb writes it")),
+        "{:?}",
+        broken
+    );
+    assert!(plan_line(&lines, "175").at("not_read").is_null());
+}
+
+#[test]
+fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answer_for_a_person() {
+    let folder = set_up();
+    add_patterns(&folder.path, "change_of_branch: \"cat .tracker/{branch}.change\"\n");
+    open(&folder.path, &["54", "55", "56"]);
+    comments(&folder.path, "54", &["[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+    );
+    comments(&folder.path, "55", &["[stamp] coder round 1"]);
+    stamps_on_ref(&folder.path, "55", &["[needs_person] 55.coder\n\n"]);
+    comments(
+        &folder.path,
+        "56",
+        &[
+            "[stamp] coder round 1",
+            "[questions] 56.coder q3",
+            "[answers] 56.coder q3>person",
+        ],
+    );
+    put(&folder.path, ".tracker/plan-54-work.change", "178\n");
+    put(&folder.path, ".tracker/plan-55-work.change", "");
+    put(&folder.path, ".tracker/plan-56-work.change", "");
+    for issue in ["54", "55", "56"] {
+        branch(&folder.path, issue, true);
+    }
+    commit_on(&folder.path, "plan-56-work", "a.txt");
+    let (out, status, _) = json_of(&folder.path, None, &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    let lines = json::lines(&out);
+    assert_eq!(lines.len(), 4, "{}", out);
+    let (a, b, c) = (
+        plan_line(&lines, "54"),
+        plan_line(&lines, "55"),
+        plan_line(&lines, "56"),
+    );
+    assert_eq!(a.at("changes").strings(), ["178"]);
+    assert!(b.at("changes").strings().is_empty());
+    assert_eq!(a.at("needs_person").as_str(), Some("The CRC part is not there."));
+    // A needs_person with no reason is the empty string; none at all is null.
+    assert_eq!(b.at("needs_person").as_str(), Some(""));
+    assert!(c.at("needs_person").is_null());
+    assert_eq!(a.at("person_move").as_str(), Some("needs_person"));
+    assert_eq!(c.at("person_move").as_str(), Some("waits"));
+    assert_eq!(waits(c), (Some("person"), Some("56.coder.q3")));
+    assert_eq!(c.at("unpushed").as_u64(), Some(1));
+    assert_eq!(a.at("unpushed").as_u64(), Some(0));
+}
+
+#[test]
+fn test_WB_STATUS_136_a_repository_with_no_plan_gives_the_repository_line_alone() {
+    let folder = set_up();
+    let (out, status, _) = json_of(&folder.path, None, &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    let lines = json::lines(&out);
+    assert_eq!(lines.len(), 1, "{}", out);
+    assert_eq!(lines[0].at("kind").as_str(), Some("repository"));
+}
+
+#[test]
+fn test_WB_STATUS_137_a_format_that_is_not_json_or_given_with_a_short_form_ends_with_2_and_prints_nothing() {
+    let folder = mock_up();
+    for args in [
+        &["--format", "yaml"][..],
+        &["--format=yaml"][..],
+        &["--format"][..],
+        &["--format", "JSON"][..],
+        &["--format", "json", "--short"][..],
+        &["--format", "json", "-s"][..],
+        &["--format", "json", "--porcelain"][..],
+        &["--porcelain", "--format", "json"][..],
+        &["--format", "json", "--format", "json"][..],
+    ] {
+        let run = run_status(&folder.path, args);
+        assert_eq!(code(&run), Some(2), "{:?}", args);
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        assert!(!run.stderr.is_empty(), "{:?}", args);
+    }
+    // `--format=json` is the same as `--format json`.
+    let run = run_status(&folder.path, &["--format=json"]);
+    assert_eq!(code(&run), Some(0));
+    assert_eq!(text(&run.stdout).lines().count(), 7);
+}
+
+#[test]
+fn test_WB_STATUS_138_the_json_holds_no_colour_and_no_hint_whatever_color_and_status_hints_say() {
+    let folder = mock_up();
+    add_patterns(&folder.path, "status_hints: true\n");
+    for args in [&["--color=always"][..], &["--color"][..], &[][..]] {
+        let (out, status, run) = json_of(&folder.path, None, args);
+        assert_eq!(status, Some(0), "{:?}", args);
+        assert!(!out.contains('\u{1b}'), "{:?}: {:?}", args, out);
+        assert!(!out.contains("(use"), "{:?}: {:?}", args, out);
+        assert!(!text(&run.stderr).contains('\u{1b}'), "{:?}", args);
+        assert_eq!(json::lines(&out).len(), 7, "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_139_a_quote_a_backslash_a_control_character_and_one_beyond_ffff_are_valid_json() {
+    let folder = set_up();
+    open(&folder.path, &["3", "4"]);
+    comments(&folder.path, "3", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    comments(&folder.path, "4", &["[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "4",
+        &["[needs_person] 4.coder\n\nsay \"no\" \\ and \u{1d11e}\n"],
+    );
+    branch(&folder.path, "3", true);
+    branch(&folder.path, "4", true);
+    // A folder of a view is named by a person's machine: any character a file name may hold.
+    let state = common::folder();
+    let name = "v\"q\\b\u{1}\u{1d11e}";
+    let view = state.path.join("watchbill/views").join(name);
+    fs::create_dir_all(&view).unwrap();
+    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
+    session(
+        &state.path,
+        "coder",
+        "3",
+        1,
+        ENDED,
+        Some(&format!(
+            "uncommitted: a\"b\\c\u{7}\u{1d11e}.c\nview: kept {}\n",
+            view.display()
+        )),
+    );
+    let (out, status, _) = json_of(&folder.path, Some(&state.path), &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    // The reader fails on anything that is not valid JSON: a raw control character, a lone surrogate, a bad escape.
+    let lines = json::lines(&out);
+    assert!(!out.bytes().any(|byte| byte < 0x20 && byte != b'\n'), "{:?}", out);
+    let kept = plan_line(&lines, "3").at("kept").as_array().unwrap();
+    assert_eq!(kept.len(), 1, "{}", out);
+    assert_eq!(kept[0].at("view").as_str(), Some(view.to_str().unwrap()));
+    assert_eq!(kept[0].at("uncommitted").strings(), ["a\"b\\c\u{7}\u{1d11e}.c"]);
+    // A reason the long form escapes still reaches the line as one string.
+    let reason = plan_line(&lines, "4").at("needs_person").as_str().expect("a reason");
+    assert!(reason.contains('\u{1d11e}') && reason.contains("no"), "{:?}", reason);
+}
+
+#[test]
+fn test_WB_STATUS_139_the_reader_of_the_tests_takes_valid_json_and_refuses_the_rest() {
+    let good = json::parse("{\"a\":[1,-2.5e3,true,false,null,\"\\\"\\\\\\n\\u0007\\ud834\\udd1e\"],\"b\":{}}").unwrap();
+    assert_eq!(good.at("a").as_array().unwrap().len(), 6);
+    assert_eq!(
+        good.at("a").as_array().unwrap()[5].as_str(),
+        Some("\"\\\n\u{7}\u{1d11e}")
+    );
+    assert_eq!(good.at("b"), &Json::Object(Vec::new()));
+    for bad in [
+        "",
+        "{",
+        "{\"a\":1,}",
+        "{\"a\":1}x",
+        "{\"a\":1,\"a\":2}",
+        "{'a':1}",
+        "[1,]",
+        "\"a\u{1}b\"",
+        "\"\\x\"",
+        "\"\\ud834\"",
+        "\"\\udd1e\"",
+        "01",
+        "1.",
+        "+1",
+        "nul",
+        "{\"a\" 1}",
+    ] {
+        assert!(json::parse(bad).is_err(), "{:?} was read", bad);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_140_the_watch_paths_name_the_job_refs_the_notes_ref_and_the_state_folder() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let watch = lines[0].at("watch").strings();
+    let has = |end: &str| watch.iter().any(|path| path.ends_with(end));
+    assert!(has("refs/watchbill/jobs"), "{:?}", watch);
+    assert!(has("refs/watchbill/plans"), "{:?}", watch);
+    assert!(has("refs/notes/watchbill"), "{:?}", watch);
+    assert!(has("refs/heads"), "{:?}", watch);
+    assert!(has("refs/remotes/origin"), "{:?}", watch);
+    assert!(has("packed-refs"), "{:?}", watch);
+    // The state folder of this machine, where the sessions and the views are kept, is absolute.
+    let want = state.path.join("watchbill");
+    assert!(
+        watch.iter().any(|path| Path::new(path) == want),
+        "{:?} not in {:?}",
+        want,
+        watch
+    );
+    // The paths of the repository are from its root, or absolute; none is empty.
+    assert!(watch.iter().all(|path| !path.is_empty()), "{:?}", watch);
+}

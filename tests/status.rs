@@ -2942,6 +2942,12 @@ fn test_WB_STATUS_136_the_rounds_the_kept_view_and_why_a_plan_is_not_read() {
         Some(state.path.join("watchbill/views/view-1").to_str().unwrap())
     );
     assert_eq!(kept[0].at("uncommitted").strings(), ["src/a.c", "src/b.c"]);
+    // A commit is its short name alone: the subject is a session's words, and none is in a line.
+    let commits = kept[0].at("commits").as_array().unwrap();
+    assert_eq!(commits.len(), 1, "{}", out);
+    assert_eq!(commits[0].keys(), ["commit"], "{}", out);
+    assert_eq!(commits[0].at("commit").as_str(), Some("1b2c3d4"), "{}", out);
+    assert!(!out.contains("Write the code"), "{}", out);
     assert!(plan_line(&lines, "175").at("kept").as_array().unwrap().is_empty());
     // A plan not read has no stage and says why, and the others say nothing of it.
     let broken = plan_line(&lines, "7");
@@ -3139,6 +3145,44 @@ fn json_reader_of_the_tests_takes_valid_json_and_refuses_the_rest() {
     }
 }
 
+/// The folder of a linked worktree of `folder`, made beside it.
+fn linked_worktree(folder: &Path) -> std::path::PathBuf {
+    let linked = folder.with_file_name(format!("{}-linked", folder.file_name().unwrap().to_string_lossy()));
+    git(folder, &["worktree", "add", "-q", "-b", "linked-work", linked.to_str().unwrap()]);
+    linked
+}
+
+#[test]
+fn test_WB_STATUS_140_in_a_linked_worktree_watch_names_its_own_head_and_the_shared_refs() {
+    let (folder, state) = json_fixture();
+    let linked = linked_worktree(&folder.path);
+    let (out, _, _) = json_of(&linked, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let watch = lines[0].at("watch").strings();
+    let own = git_text(&linked, &["rev-parse", "--path-format=absolute", "--git-dir"]);
+    let shared = git_text(&linked, &["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    let (own, shared) = (own.trim(), shared.trim());
+    assert_ne!(own, shared);
+    let all: Vec<String> = watch
+        .iter()
+        .map(|path| {
+            if Path::new(path).is_absolute() {
+                path.to_string()
+            } else {
+                linked.join(path).display().to_string()
+            }
+        })
+        .collect();
+    // `git switch` in this worktree moves its own `HEAD`, not that of the main worktree.
+    assert!(all.contains(&format!("{}/HEAD", own)), "{} not in {:?}", own, watch);
+    assert!(!all.contains(&format!("{}/HEAD", shared)), "{} in {:?}", shared, watch);
+    // The refs and the packed refs are shared.
+    for end in ["refs/watchbill/jobs", "refs/watchbill/plans", "refs/heads", "packed-refs"] {
+        let path = format!("{}/{}", shared, end);
+        assert!(all.contains(&path), "{} not in {:?}", path, watch);
+    }
+}
+
 #[test]
 fn test_WB_STATUS_140_the_watch_paths_name_the_job_refs_the_notes_ref_and_the_state_folder() {
     let (folder, state) = json_fixture();
@@ -3270,7 +3314,48 @@ fn test_WB_STATUS_136_waits_for_follows_the_rounds_of_the_rule_table() {
     assert_eq!(plan_line(&lines, "61").at("stage").as_str(), Some("fixed"), "{}", out);
     assert_eq!(waits(plan_line(&lines, "61")), (Some("reviewer"), None), "{}", out);
     assert_eq!(plan_line(&lines, "62").at("stage").as_str(), Some("fixed"), "{}", out);
-    assert!(plan_line(&lines, "62").at("waits_for").is_null(), "{}", out);
+    // After the fix of the last round a person looks: the most restrictive default, and `move` says so too.
+    assert_eq!(waits(plan_line(&lines, "62")), (Some("person"), Some("rounds")), "{}", out);
+    assert_eq!(plan_line(&lines, "62").at("move").as_str(), Some("person"), "{}", out);
+    assert_eq!(plan_line(&lines, "61").at("move").as_str(), Some("agent"), "{}", out);
+}
+
+/// `move` and `waits_for` of every plan line say the same: a person moves where `waits_for` names the person, an agent
+/// where it names a role, and neither where the plan is done.
+fn assert_move_and_waits_agree(lines: &[Json], out: &str) {
+    for line in lines.iter().filter(|line| line.at("kind").as_str() == Some("plan")) {
+        let role = line.at("waits_for").get("role").and_then(Json::as_str);
+        match line.at("move").as_str() {
+            Some("person") => assert_eq!(role, Some("person"), "{:?}: {}", line, out),
+            Some("agent") => assert!(role.is_some_and(|role| role != "person"), "{:?}: {}", line, out),
+            _ => assert!(line.at("waits_for").is_null(), "{:?}: {}", line, out),
+        }
+    }
+}
+
+#[test]
+fn test_WB_STATUS_136_move_and_waits_for_never_disagree_on_any_plan_of_the_fixtures() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    assert_move_and_waits_agree(&json::lines(&out), &out);
+    let folder = set_up();
+    open(&folder.path, &["61", "62", "63"]);
+    let rounds = [
+        "[stamp] tester round 1",
+        "[stamp] coder round 1",
+        "[stamp] reviewer round 1",
+        "[stamp] fixer round 1",
+        "[stamp] reviewer round 2",
+        "[stamp] fixer round 2",
+    ];
+    comments(&folder.path, "61", &rounds[..4]);
+    comments(&folder.path, "62", &rounds);
+    comments(&folder.path, "63", &rounds[..3]);
+    for number in ["61", "62", "63"] {
+        branch(&folder.path, number, true);
+    }
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    assert_move_and_waits_agree(&json::lines(&out), &out);
 }
 
 #[test]

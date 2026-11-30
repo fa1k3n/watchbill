@@ -1074,15 +1074,14 @@ fn test_WB_STATUS_136_a_ref_that_is_not_a_job_is_a_line_of_kind_ref_with_its_nam
         );
     }
     assert!(
-        refs.iter().any(|line| line.at("ref").as_str() == Some(&fake[..12])),
+        refs.iter()
+            .any(|line| line.at("ref").as_str() == Some(&format!("{}{}", JOBS, fake))),
         "{}",
         said.out
     );
     assert!(
-        refs.iter().any(|line| line
-            .at("ref")
-            .as_str()
-            .is_some_and(|name| name.starts_with("refs/watchbill/old/"))),
+        refs.iter()
+            .any(|line| line.at("ref").as_str() == Some("refs/watchbill/old/jobs")),
         "{}",
         said.out
     );

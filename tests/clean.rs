@@ -579,8 +579,9 @@ fn test_WB_VIEW_127_view_kept_writes_nothing() {
 #[test]
 fn test_WB_VIEW_127_view_kept_takes_no_other_word_and_ends_with_2() {
     let bench = bench();
+    // #368: `wb view --kept <plan>` takes one plan (WB-VIEW-173); a second word is used wrongly.
     for args in [
-        &["view", "--kept", "54"][..],
+        &["view", "--kept", "54", "55"][..],
         &["view", "54", "tester", "--kept"][..],
         &["view", "--kept", "--in"][..],
         &["view", "--kept", "--kept"][..],
@@ -1307,7 +1308,7 @@ fn test_WB_VIEW_134_clean_is_a_built_command_with_its_usage_and_help() {
         watchbill::USAGE
     );
     assert!(
-        watchbill::USAGE.contains("\n            or --kept [-v | --verbose]\n"),
+        watchbill::USAGE.contains("\n            or --kept [<plan>] [-v | --verbose]\n"),
         "{}",
         watchbill::USAGE
     );
@@ -1361,4 +1362,217 @@ fn test_WB_VIEW_134_the_man_pages_the_completion_and_the_readme_name_them() {
         readme.contains("wb clean") && readme.contains("wb view --kept"),
         "README.md"
     );
+}
+
+// ---- WB-VIEW-173 and 174 (#368): `wb view --kept <plan>` lists the views of that plan alone ----
+
+/// Views kept for the plans 54, 55 and 540: two of 54 (the older with an uncommitted path), one each of the others.
+fn three_plans(bench: &Bench) -> [PathBuf; 4] {
+    let (first, _) = keep(
+        bench,
+        &Keep {
+            commits: &["One", "Two"],
+            uncommitted: &["a.txt"],
+            ..Keep::new("2026-11-22T100000Z-tester-54")
+        },
+    );
+    let (second, _) = keep(
+        bench,
+        &Keep {
+            round: 2,
+            commits: &["Tests"],
+            ..Keep::new("2026-11-22T110000Z-coder-54")
+        },
+    );
+    let (other, _) = keep(
+        bench,
+        &Keep {
+            commits: &["Other"],
+            ..Keep::new("2026-11-22T120000Z-coder-55")
+        },
+    );
+    let (longer, _) = keep(
+        bench,
+        &Keep {
+            commits: &["Longer"],
+            ..Keep::new("2026-11-22T130000Z-coder-540")
+        },
+    );
+    [first, second, other, longer]
+}
+
+#[test]
+fn test_WB_VIEW_173_view_kept_with_a_plan_lists_the_views_of_that_plan_alone_as_view_kept_lists_them_all() {
+    let bench = bench();
+    let [first, second, other, longer] = three_plans(&bench);
+
+    let run = wb_in(&bench, &["view", "--kept", "54"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(
+        out_of(&run),
+        format!(
+            "{} tester round 1 plan 54 2 commits not taken 1 paths uncommitted\n{} coder round 2 plan 54 1 commits not taken 0 paths uncommitted\n",
+            first.display(),
+            second.display()
+        )
+    );
+    assert_eq!(err_of(&run), "");
+    // The other plans are listed by their own name, and a plan whose number starts with 54 is another plan.
+    let run = wb_in(&bench, &["view", "--kept", "55"]);
+    assert_eq!(
+        out_of(&run),
+        format!(
+            "{} coder round 1 plan 55 1 commits not taken 0 paths uncommitted\n",
+            other.display()
+        )
+    );
+    let run = wb_in(&bench, &["view", "--kept", "540"]);
+    assert_eq!(
+        out_of(&run),
+        format!(
+            "{} coder round 1 plan 540 1 commits not taken 0 paths uncommitted\n",
+            longer.display()
+        )
+    );
+    // Without a plan every view is listed, as before.
+    assert_eq!(out_of(&wb_in(&bench, &["view", "--kept"])).lines().count(), 4);
+}
+
+#[test]
+fn test_WB_VIEW_173_a_plan_with_no_view_kept_prints_nothing_and_ends_with_0() {
+    let bench = bench();
+    three_plans(&bench);
+
+    let run = wb_in(&bench, &["view", "--kept", "99"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(out_of(&run), "");
+    assert_eq!(err_of(&run), "");
+}
+
+#[test]
+fn test_WB_VIEW_173_a_view_with_nothing_left_in_it_and_a_view_not_read_are_listed_for_their_plan() {
+    let bench = bench();
+    let (done_view, _) = done(&bench, "2026-11-22T100000Z-coder-54");
+    let (third, _) = keep(
+        &bench,
+        &Keep {
+            commits: &["Tests"],
+            ..Keep::new("2026-11-22T120000Z-tester-54")
+        },
+    );
+    fifo_for_head(&third);
+
+    let run = wb_bounded(&bench, &["view", "--kept", "54"], 15).expect("wb view --kept 54 did not end in 15 seconds");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(
+        out_of(&run),
+        format!(
+            "{} coder round 1 plan 54 0 commits not taken 0 paths uncommitted\n{} tester round 1 plan 54 not read\n",
+            done_view.display(),
+            third.display()
+        )
+    );
+}
+
+#[test]
+fn test_WB_VIEW_173_a_view_of_another_repository_is_not_listed_for_the_plan() {
+    let bench = bench();
+    let other = repository(None);
+    git(&other.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&other.path, &["config", "user.email", "ada@example.org"]);
+    git(&other.path, &["config", "commit.gpgsign", "false"]);
+    put(&other.path, "src/brake.c", "int brake(void) { return 2; }\n");
+    git(&other.path, &["add", "--", "src/brake.c"]);
+    git(&other.path, &["commit", "-q", "-m", "Another code"]);
+    keep_in(
+        &other.path,
+        &bench.state.path,
+        &Keep {
+            commits: &["Elsewhere"],
+            ..Keep::new("2026-11-22T100000Z-coder-54")
+        },
+    );
+
+    let run = wb_in(&bench, &["view", "--kept", "54"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(out_of(&run), "");
+}
+
+#[test]
+fn test_WB_VIEW_174_with_v_after_or_before_the_plan_each_view_of_it_has_its_details() {
+    let bench = bench();
+    let [first, second, other, _] = three_plans(&bench);
+    let short = out_of(&wb_in(&bench, &["view", "--kept", "54"]));
+
+    for args in [
+        &["view", "--kept", "54", "-v"][..],
+        &["view", "--kept", "-v", "54"][..],
+        &["view", "--kept", "54", "--verbose"][..],
+    ] {
+        let run = wb_in(&bench, args);
+        assert_eq!(code(&run), Some(0), "{:?}: {}", args, err_of(&run));
+        let out = out_of(&run);
+        // The line of each view as without `-v`, and below each the lines of detail that `wb view --kept -v` gives.
+        let one = block(&out, &first);
+        assert_eq!(one.first().copied(), short.lines().next(), "{:?}: {}", args, out);
+        assert!(
+            one.iter().any(|line| line.starts_with("  why: ")),
+            "{:?}: {}",
+            args,
+            out
+        );
+        assert_eq!(
+            one.iter().filter(|line| line.starts_with("  commit ")).count(),
+            2,
+            "{:?}: {}",
+            args,
+            out
+        );
+        assert!(one.contains(&"  uncommitted a.txt"), "{:?}: {}", args, out);
+        let two = block(&out, &second);
+        assert_eq!(two.first().copied(), short.lines().nth(1), "{:?}: {}", args, out);
+        assert!(two.iter().any(|line| line.ends_with(" Tests")), "{:?}: {}", args, out);
+        // Nothing of another plan.
+        assert!(!out.contains(&other.display().to_string()), "{:?}: {}", args, out);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_173_view_kept_with_a_plan_writes_nothing() {
+    let bench = bench();
+    three_plans(&bench);
+    let (state, repo) = (tree(&bench.state.path), tree(&bench.repo.path));
+    let refs = git_out(&bench.repo.path, &["for-each-ref"]);
+
+    for args in [&["view", "--kept", "54"][..], &["view", "--kept", "54", "-v"][..]] {
+        let run = wb_in(&bench, args);
+        assert_eq!(code(&run), Some(0), "{:?}: {}", args, err_of(&run));
+    }
+
+    assert_eq!(tree(&bench.state.path), state);
+    assert_eq!(tree(&bench.repo.path), repo);
+    assert_eq!(git_out(&bench.repo.path, &["for-each-ref"]), refs);
+}
+
+#[test]
+fn test_WB_VIEW_173_the_plan_is_one_word_that_is_a_plan_and_nothing_else_goes_with_it() {
+    let bench = bench();
+    three_plans(&bench);
+    for args in [
+        &["view", "--kept", "54", "55"][..],
+        &["view", "--kept", "54", "--in"][..],
+        &["view", "--kept", "54", "--kept"][..],
+        &["view", "--kept", "54", "--out", "x"][..],
+        &["view", "--kept", "../54"][..],
+        &["view", "--kept", ""][..],
+    ] {
+        let run = wb_in(&bench, args);
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, err_of(&run));
+        assert_eq!(out_of(&run), "", "{:?}", args);
+        assert!(err_of(&run).starts_with("wb view: "), "{:?}: {}", args, err_of(&run));
+    }
 }

@@ -71,6 +71,11 @@ class States(unittest.TestCase):
         self.assertEqual(sb.state(story(20)), sb.GREEN_OPEN)
         self.assertEqual(story(20).tests[0].outcome, sb.ONGOING_GREEN)
 
+    def test_an_ongoing_test_that_robot_skipped_on_failure_is_ongoing(self):
+        output = OUTPUT.replace("</suite>", test_xml("Skipped", ["story-40", "ongoing"], "SKIP") + "</suite>")
+        by_story, _ = sb.parse_output(output)
+        self.assertEqual(by_story[40][0].outcome, sb.ONGOING)
+
     def test_a_test_that_names_no_story_is_set_apart(self):
         _, orphans = board()
         self.assertEqual([test.name for test in orphans], ["No story"])

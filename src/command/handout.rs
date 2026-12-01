@@ -37,6 +37,8 @@ pub(crate) struct Handed {
     /// from, which the view is made from.
     job: Vec<String>,
     base: String,
+    /// What a dry run did not work out, for it asks the network (#367).
+    pub(crate) skipped: Vec<String>,
 }
 
 /// Everything `wb prompt` checks and does before it prints, for the words given: the check of `wb check`,
@@ -50,6 +52,20 @@ pub(crate) fn hand_out(
     folder: Option<&Path>,
     organisation: &Path,
     starting: bool,
+    err: &mut dyn Write,
+) -> Result<Handed, i32> {
+    hand_out_in(name, words, folder, organisation, starting, false, err)
+}
+
+/// As `hand_out`; where `offline` is set (a dry run, #367) no pattern of the project's is run: what one would work out
+/// is left, a stand-in value is put in its place, and `Handed::skipped` says why.
+pub(crate) fn hand_out_in(
+    name: &str,
+    words: &Words,
+    folder: Option<&Path>,
+    organisation: &Path,
+    starting: bool,
+    offline: bool,
     err: &mut dyn Write,
 ) -> Result<Handed, i32> {
     let role = words.role.as_str();
@@ -144,6 +160,7 @@ pub(crate) fn hand_out(
         change: holds.contains(&"change"),
         classed: holds.contains(&"classed") || holds.contains(&"classed_touched"),
         strict: starting,
+        offline,
     };
     let before = values.len();
     let (values, worked) = match prompt::derive_with(&root, role, &values, need) {
@@ -249,6 +266,7 @@ pub(crate) fn hand_out(
         file,
         requirements_given,
         stamps: worked.stamps,
+        skipped: worked.skipped,
         level,
         job,
         base,

@@ -561,8 +561,13 @@ fn read_again(root: &str, session: &Session, place: &Place) -> Option<Kept> {
 /// checkout commit is one of this repository's, whether or not anything is left in them. A session that runs has its
 /// view named, and not read.
 pub fn entries(root: &str, state: &Path) -> Vec<Entry> {
+    entries_of(root, state, None)
+}
+
+/// The same for the views of one plan only (#368), where `plan` is given: only the sessions of that plan are read.
+pub fn entries_of(root: &str, state: &Path, plan: Option<&str>) -> Vec<Entry> {
     let mut found: Vec<Entry> = Vec::new();
-    for session in sessions(state, None) {
+    for session in sessions(state, plan) {
         let running = session.running() == Some(true);
         let kept = if running {
             None
@@ -641,6 +646,18 @@ pub fn entries(root: &str, state: &Path) -> Vec<Entry> {
             && kept.fulls.len() == kept.commits.len()
             && kept.fulls.iter().all(|commit| crate::status::in_default(root, commit));
     }
+    found
+}
+
+/// The folders of the lines of the starts of `plan` on this machine, oldest first, those of a session that runs left
+/// out (#368). Nothing in them is read but their names and their `outcome`.
+pub fn session_folders(state: &Path, plan: &str) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = sessions(state, Some(plan))
+        .into_iter()
+        .filter(|session| session.running() != Some(true))
+        .map(|session| session.folder)
+        .collect();
+    found.reverse();
     found
 }
 

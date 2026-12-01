@@ -827,3 +827,144 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
         out_of(&run)
     );
 }
+
+// ---- #368: `wb status <plan>` of a plan that is done says what it left behind (WB-STATUS-130) ----
+
+/// The lines of the section `Left behind:`, the last of the long form, each indented by two spaces.
+fn left_of(out: &str) -> Vec<String> {
+    let (_, after) = out
+        .split_once("\nLeft behind:\n")
+        .unwrap_or_else(|| panic!("no section `Left behind:` in {:?}", out));
+    let lines: Vec<String> = after.lines().map(str::to_string).collect();
+    for line in &lines {
+        assert!(line.starts_with("  "), "{:?} in {:?}", line, out);
+    }
+    lines
+}
+
+const LOCAL: &str = "  branch: plan-54-work  (remove with: git branch -d plan-54-work)";
+const REMOTE: &str =
+    "  branch: origin/plan-54-work, as of the last fetch  (remove with: git push origin --delete plan-54-work)";
+
+/// The branch of the job as `origin` has it, as the remote-tracking ref says it.
+fn at_origin(folder: &Path) {
+    let tip = git_text(folder, &["rev-parse", "plan-54-work"]);
+    git(folder, &["update-ref", "refs/remotes/origin/plan-54-work", tip.trim()]);
+}
+
+#[test]
+fn test_WB_STATUS_130_a_merged_job_lists_its_branch_local_and_at_origin() {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    at_origin(&folder.path);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+
+    let run = wb(&folder.path, &["status", "54"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(out.starts_with("Done:\n\t54\n"), "{}", out);
+    let left = left_of(&out);
+    assert_eq!(&left[..2], &[LOCAL.to_string(), REMOTE.to_string()], "{}", out);
+    // The refs of the plan come after its branches, kept on purpose.
+    assert!(
+        left[2..]
+            .iter()
+            .any(|line| line == "  ref: refs/watchbill/plans/54  (kept on purpose)"),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_STATUS_130_a_job_whose_work_is_accepted_lists_its_branch_too() {
+    let folder = done_job();
+    at_origin(&folder.path);
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+
+    assert!(out.starts_with("Done:\n\t54  plan-54-work"), "{}", out);
+    let left = left_of(&out);
+    assert_eq!(&left[..2], &[LOCAL.to_string(), REMOTE.to_string()], "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_130_only_the_branch_that_is_there_is_listed_and_a_branch_that_is_gone_is_not() {
+    // Merged, and the branch at `origin` is gone: the local one is said alone.
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+    let left = left_of(&out_of(&wb(&folder.path, &["status", "54"], "")));
+    assert_eq!(left.first().map(String::as_str), Some(LOCAL));
+    assert!(!left.iter().any(|line| line.contains("origin/")), "{:?}", left);
+
+    // Merged, and both are gone: no branch is said.
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+    assert!(
+        !left_of(&out).iter().any(|line| line.starts_with("  branch: ")),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_STATUS_132_the_status_of_a_done_job_still_writes_nothing_and_fetches_nothing() {
+    let folder = done_job();
+    at_origin(&folder.path);
+    git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);
+    let before = snapshot(&folder.path);
+
+    let run = wb(&folder.path, &["status", "54"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(out_of(&run).contains("\nLeft behind:\n"), "{}", out_of(&run));
+    assert!(!err_of(&run).contains("fetch"), "{}", err_of(&run));
+    assert!(!folder.path.join(".git/FETCH_HEAD").exists());
+    assert_eq!(snapshot(&folder.path), before);
+}
+
+#[test]
+fn test_WB_STATUS_130_a_branch_of_another_plan_that_starts_with_this_plan_s_name_is_not_listed() {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+    // The plan `54-fix` is another plan, and its branch `plan-54-fix` starts with `plan-54-`.
+    plan_named(&folder.path, "54-fix", "Another job");
+    git(&folder.path, &["branch", "plan-54-fix"]);
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+
+    let left = left_of(&out);
+    assert_eq!(left.first().map(String::as_str), Some(LOCAL), "{}", out);
+    assert!(!left.iter().any(|line| line.contains("plan-54-fix")), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_130_a_branch_that_the_records_name_is_listed_though_the_pattern_does_not_match_it() {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+    git(&folder.path, &["branch", "hand-made"]);
+    let stamp = newest_stamp(&folder.path);
+    let tip = head(&folder.path);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[&format!("[end] {}\nbranch: hand-made\nhead: {}\n", stamp, tip)],
+    );
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+
+    let left = left_of(&out);
+    assert!(
+        left.contains(&"  branch: hand-made  (remove with: git branch -d hand-made)".to_string()),
+        "{}",
+        out
+    );
+    assert!(left.contains(&LOCAL.to_string()), "{}", out);
+}

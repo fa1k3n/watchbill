@@ -9,6 +9,7 @@ pub(crate) mod clean;
 pub(crate) mod color;
 pub(crate) mod compare;
 pub(crate) mod doctor;
+pub(crate) mod dry;
 pub(crate) mod handout;
 pub(crate) mod help;
 pub(crate) mod init;

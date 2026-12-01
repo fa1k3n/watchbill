@@ -10153,7 +10153,11 @@ fn test_WB_VIEW_36_each_commit_taken_back_carries_a_note_naming_the_stamp_commit
             ],
         );
     }
-    assert_eq!(said(&bench), before);
+    // #368, the owner's fourth word: `Left behind:` lists the notes ref, so a note adds a line there; only what is above is compared.
+    let after = said(&bench);
+    let above = |text: &str| text.split("\nLeft behind:\n").next().unwrap().to_string();
+    assert_eq!(after.0, before.0);
+    assert_eq!(above(&after.1), above(&before.1));
 }
 
 #[test]

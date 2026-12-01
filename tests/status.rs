@@ -2248,7 +2248,11 @@ fn test_WB_STATUS_112_a_note_that_names_a_stamp_changes_nothing_of_what_its_sess
         ],
     );
     // A note is not signed: what came back is read from the lines of the start, never from a note.
-    assert_eq!(said(&folder.path, &["3"]), before);
+    // #368, the owner's fourth word: `Left behind:` lists the notes ref, so a note adds a line there; only what is above is compared.
+    let above = |said: &(String, Option<i32>)| said.0.split("\nLeft behind:\n").next().unwrap().to_string();
+    let after = said(&folder.path, &["3"]);
+    assert_eq!(above(&after), above(&before));
+    assert_eq!(after.1, before.1);
 }
 
 #[test]

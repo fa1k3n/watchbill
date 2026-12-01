@@ -136,6 +136,9 @@ class WbLibrary:
         return run.stdout.strip()
 
     def _blob(self, text):
+        """git's hash of a job's text as `wb add -m` takes it: the words and a line feed, as `git commit -m` does."""
+        if not text.endswith("\n"):
+            text += "\n"
         run = subprocess.run(["git", "hash-object", "--stdin"], cwd=self.folder, input=text,
                              capture_output=True, text=True, check=True)
         return run.stdout.strip()

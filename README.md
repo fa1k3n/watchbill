@@ -1424,6 +1424,15 @@ wb start reviewer --change 174        # a change with no plan
 ```
 
 Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--prompt`, `--ignore-local`, `--ignore-kept`, `--ignore-branch` and `--no-push` ([The view](#the-view)); `wb start <role> <plan> --take-back` takes a kept view back and takes no other option.
+
+`wb start <role> <plan> -n` (`--dry-run`) says every reason the start is refused, in one run, and writes nothing.
+Each check is made in the order of a start, and none ends the run.
+A reason is a line on standard output, `blocked: limit: <why>` or `blocked: guard: <why>`; a guard names the flag that passes it, a limit none, and a guard that a flag given passes is not said.
+A check that asks the network, as the CI of a reviewer by `change_checks`, is not made, and is said as `not checked: <why>`.
+Where nothing blocks, the first line is `would start <role> on <plan>`, then `runner: <name>` and `view: <hash>`, and it ends with 0; where something blocks, it ends with 1.
+It makes no view, no line of a start, no stamp, no post and no branch, and it does not read the planner's issue.
+With `--prompt`, `--stamp`, `--parts`, `--show-origin` or `--take-back` it is used wrongly (2).
+`wb status <plan>` hints at it under a plan that is stale, or written and not accepted.
 Run it anywhere inside the repository.
 
 The role is a word after `start`, never a command of its own.

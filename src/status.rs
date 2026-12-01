@@ -222,6 +222,13 @@ impl Found {
         }
     }
 
+    /// Whether a plan of `wb plan` is stale, or written and not accepted: the tester, the first agent step after the
+    /// acceptance, cannot start for the plan's own state (#367).
+    fn blocks_the_tester(&self) -> bool {
+        use crate::plan::State;
+        self.closed.is_none() && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
+    }
+
     /// Whether the list has a line for the job (#284): it has a stage or a person to move, and is not done.
     fn listed(&self) -> bool {
         // A plan of `wb plan` is listed in every state (#365), as `wb status` says what waits for a person.
@@ -1448,6 +1455,14 @@ pub fn status(
                 text.push_str(&format!("\t\x1b[{}m{}\x1b[m\n", code, row));
             } else {
                 text.push_str(&format!("\t{}\n", row));
+            }
+            // One plan that cannot start its first agent step for its own state (#367): stale, or written and not
+            // accepted. A dry run says why, in every check of a start.
+            if hints && only.is_some() && found.blocks_the_tester() {
+                text.push_str(&format!(
+                    "  (use \"wb start tester {} -n\" to see why it cannot start)\n",
+                    issue::shown(&found.number)
+                ));
             }
         }
         sections.push(text);

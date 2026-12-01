@@ -148,12 +148,12 @@ What `wb start <role> <plan>` checks, posts and starts. One path for a person an
 | WB-BUILD-174 | `wb start planner <plan>` shall give the planner every job of the plan, and its stamp's push shall take the plan's ref to `origin`. Issue: #365. | T | Implemented |
 | WB-BUILD-175 | A plan shall post nothing to the tracker: no `[accepted]` notice and no copy of a stamp, whatever `issue_comment` holds. Issue: #365. | T | Implemented |
 | WB-BUILD-176 | The build's change shall name `Closes #<n>` for each job of the plan taken in by `--from`, and none for a job of `-F` or `-m`. Issue: #365. | T | Implemented |
-| WB-BUILD-177 | `wb start -n` on a plan that is blocked shall print every reason, and end with 1. Issue: #367. | T | Draft |
-| WB-BUILD-178 | `wb start -n` shall print, for a guard that blocks, the flag that passes it. Issue: #367. | T | Draft |
-| WB-BUILD-179 | `wb start -n` with every check holding shall print `would start`, end with 0, and start no session. Issue: #367. | T | Draft |
-| WB-BUILD-180 | `wb start -n` shall write nothing: refs, branches, files and the state folder are as before. Issue: #367. | T | Draft |
-| WB-BUILD-181 | `wb start -n --take-back` shall end with 2. Issue: #367. | T | Draft |
-| WB-BUILD-182 | `wb status` shall print, under a plan that is blocked, a hint naming `wb start -n`. Issue: #367. | T | Draft |
+| WB-BUILD-177 | `wb start -n` on a plan that is blocked shall print every reason, and end with 1. Issue: #367. | T | Implemented |
+| WB-BUILD-178 | `wb start -n` shall print, for a guard that blocks, the flag that passes it. Issue: #367. | T | Implemented |
+| WB-BUILD-179 | `wb start -n` with every check holding shall print `would start`, end with 0, and start no session. Issue: #367. | T | Implemented |
+| WB-BUILD-180 | `wb start -n` shall write nothing: refs, branches, files and the state folder are as before. Issue: #367. | T | Implemented |
+| WB-BUILD-181 | `wb start -n --take-back` shall end with 2. Issue: #367. | T | Implemented |
+| WB-BUILD-182 | `wb status` shall print, under a plan that is blocked, a hint naming `wb start -n`. Issue: #367. | T | Implemented |
 | WB-BUILD-183 | While `wb start planner` waits for a session, a file written in the view and not committed shall count as a change, and the quiet shall be counted again from it. Issue: #372. | T | Draft |
 | WB-BUILD-184 | For a session of a role whose view has no list of paths, the watchdog shall look at the whole view but its `.git`, by metadata alone, under the bounds of WB-BUILD-157. Issue: #372. | T | Draft |
 | WB-BUILD-185 | A view with a list of paths shall be looked at as before #372. Issue: #372. | T | Draft |

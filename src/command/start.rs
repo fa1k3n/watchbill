@@ -117,8 +117,24 @@ pub(crate) fn run_start_word(
     let roles = STARTED.join(", ");
     // `-q` is taken before the role too, as git takes an option before its arguments.
     let mut quiet: Option<&'static str> = None;
+    // So is `-n` (#367).
+    let mut dry = false;
     let first = loop {
         match next(parser) {
+            Ok(Some(Word::Short('n'))) => {
+                if dry {
+                    return used(err, "wb start", "'--dry-run' is given twice");
+                }
+                dry = true;
+                continue;
+            }
+            Ok(Some(Word::Long(option))) if option == "dry-run" => {
+                if dry {
+                    return used(err, "wb start", "'--dry-run' is given twice");
+                }
+                dry = true;
+                continue;
+            }
             Ok(Some(found)) => match quiet_of(&found, &mut quiet) {
                 Quiet::Taken => continue,
                 Quiet::Twice(why) => return used(err, "wb start", &why),
@@ -137,7 +153,7 @@ pub(crate) fn run_start_word(
         Ok(Some(Word::Short('v'))) => run_list((false, true), quiet, parser, folder, machine, out, err),
         Ok(Some(Word::Value(value))) if value.to_str().is_some_and(|role| STARTED.contains(&role)) => {
             let role = word(value.as_bytes());
-            run_start(&role, quiet, parser, folder, machine, out, err)
+            run_start(&role, quiet, dry, parser, folder, machine, out, err)
         }
         // A role named as it was until 0.13.0 is not taken (#406): the new name is said.
         Ok(Some(Word::Value(value))) if value.to_str().and_then(rules::renamed).is_some() => {
@@ -188,7 +204,7 @@ impl Write for Kept<'_> {
 
 /// The refusal in what `name` said: the last line that starts with `<name>: `, without it. What was worked
 /// out is said before a refusal, and what `wb check` says follows its own.
-fn refusal_in(name: &str, said: &[u8]) -> String {
+pub(crate) fn refusal_in(name: &str, said: &[u8]) -> String {
     let said = String::from_utf8_lossy(said);
     let start = format!("{}: ", name);
     said.lines()
@@ -212,6 +228,7 @@ fn refusal_in(name: &str, said: &[u8]) -> String {
 pub(crate) fn run_start(
     role: &str,
     quiet: Option<&'static str>,
+    dry_before: bool,
     parser: &mut Parser,
     folder: Option<&Path>,
     machine: &Machine,
@@ -225,6 +242,11 @@ pub(crate) fn run_start(
         Ok(words) => words,
         Err(status) => return status,
     };
+    // `-n` taken before the role, and the words it is not used with (#367).
+    words.dry_run |= dry_before;
+    if let Some(clash) = words.dry_run_clash() {
+        return used(err, name, &format!("'{}' and '--dry-run' are not used together", clash));
+    }
     if let Err(why) = whole_plan(&mut words.values, folder) {
         return refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
@@ -298,6 +320,20 @@ pub(crate) fn run_start(
         }
     }
     let runner = words.runner.clone().unwrap_or_default();
+    // A dry run (#367): every check, none ends it, and nothing is written, posted or started.
+    if words.dry_run {
+        let dry = super::dry::Dry {
+            name,
+            role,
+            words: &words,
+            runner: &runner,
+            folder,
+            machine,
+            post,
+            on: &on,
+        };
+        return super::dry::dry_start(&dry, out, err);
+    }
     // The lines of this start (#124), from here on. The clock is read once: the folder's time is the stamp's.
     let seconds = now();
     let mut lines = sessions::Lines::new(name, state, seconds.clone(), role, words.get("plan"));

@@ -1535,6 +1535,8 @@ fn test_WB_BUILD_182_the_list_has_no_hint_at_a_dry_run_and_status_hints_false_tu
     let mut yml = read(&config(&bench.repo.path));
     yml.push_str("status_hints: false\n");
     fs::write(config(&bench.repo.path), yml).unwrap();
+    // `wb status` reads the settings as `HEAD` has them (#254): the line is committed.
+    bench.git(&["commit", "-q", "-a", "-m", "No hints"]);
 
     assert_eq!(dry_run_hints(&bench, &["status", "fixes"]), Vec::<String>::new());
 }

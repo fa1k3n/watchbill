@@ -193,8 +193,8 @@ The functions named are the main ones, not all.
 - `src/sessions.rs`: the lines a start leaves on the machine, for each start: diagnostics, not a record.
   Functions: `state_folder`, `append`, `append_back`.
   Areas: MON. Tests: `tests/starter.rs`, `tests/view.rs`.
-- `src/kept.rs`: a view kept with work not taken back, and a session cut off.
-  Functions: `scan`, `scan_all`, `find`, `cut_off`, `refusal`.
+- `src/kept.rs`: a view kept with work not taken back, and a session cut off; the views and the session folders of one plan (`entries_of`, `session_folders`, #368).
+  Functions: `scan`, `scan_all`, `find`, `cut_off`, `refusal`, `entries_of`, `session_folders`.
   Areas: MON, STATUS, VIEW. Tests: `tests/clean.rs`, `tests/view.rs`, `tests/status.rs`.
 - `src/hooks.rs`: a runner's hooks in a view: names each hook whose program the sandbox does not hold.
   Functions: `unheld`, `said`.
@@ -240,6 +240,7 @@ The functions named are the main ones, not all.
   Functions: `status`, `inspect`, `stage_words`, `in_flow`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
+- `src/status/left_behind.rs`: the section `Left behind:` of `wb status <plan>`: what a plan leaves (views, old lines, the branch of a done plan, refs, session folders) and how each is removed (#368).
   Functions: `lines`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/jobs.rs`.
 - `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.

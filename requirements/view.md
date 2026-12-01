@@ -142,8 +142,8 @@ What a session of the tester, the build, the review or the fix sees when `wb sta
 | WB-VIEW-158 | For a runner with a plain endpoint, a session in a view shall be handed `HTTP_PROXY` and `http_proxy` as for any `reach`, with `NO_PROXY` and `no_proxy` taken out, and shall reach the plain endpoint through the proxy and no other way. Issue: #336. | T | Implemented |
 | WB-VIEW-159 | `wb doctor` shall say each plain endpoint of the default runner's `reach` as a warning that what passes to it is not encrypted, that it is on this machine, and that `wb` cannot tell whether it has a login. Issue: #336. | T | Implemented |
 | WB-VIEW-160 | The README shall say that an entry of `reach` may be `http://<host>:<port>`, on this machine alone, and that what passes to it is not encrypted; its runner `goose-local` shall have `reach: [http://localhost:11434]`. Issue: #336. | T | Implemented |
-| WB-VIEW-173 | `wb view --kept <plan>` shall list that plan's views alone. Issue: #368. | T | Draft |
-| WB-VIEW-174 | `wb view --kept <plan> -v` shall give the details of each. Issue: #368. | T | Draft |
+| WB-VIEW-173 | `wb view --kept <plan>` shall list that plan's views alone. Issue: #368. | T | Implemented |
+| WB-VIEW-174 | `wb view --kept <plan> -v` shall give the details of each. Issue: #368. | T | Implemented |
 | WB-VIEW-179 | When a session of the build ends, `wb start coder` shall refuse with 1 a commit that changes a path that a commit of the tester on the plan's branch changed, name the path and the tester's commit, and put neither it nor any later commit on the branch. Issue: #371. | T | Draft |
 | WB-VIEW-180 | A commit of the build that deletes a file the tester committed shall be refused as WB-VIEW-179 says. Issue: #371. | T | Draft |
 | WB-VIEW-181 | When a session of the fixer ends, `wb start fixer` shall hold its commits to the rule of WB-VIEW-179. Issue: #371. | T | Draft |

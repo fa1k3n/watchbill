@@ -4220,9 +4220,21 @@ fn added_job(folder: &Path, name: Option<&str>, message: &str) -> String {
         args.extend(["--name", name]);
     }
     args.extend(["-m", message]);
-    let run = wb(folder, &args, "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let said = text(&run.stdout);
+    // In this process, with an organisation's file of the test: the real `/etc/watchbill` is not read, and a machine
+    // without one (a container) gives the same files.
+    let words: Vec<std::ffi::OsString> = args[1..].iter().map(std::ffi::OsString::from).collect();
+    let org_folder = common::folder();
+    let org = org_folder.path.join("organisation.yml");
+    fs::write(
+        &org,
+        "levels: [public, internal, confidential]\nrunners:\n  stand-in:\n    tools: this machine\n    model: a stand-in\n    agreement: none\n    up_to: internal\n    start: ['/bin/true']\n    reach: []\ndefault: stand-in\n",
+    )
+    .unwrap();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut input = std::io::Cursor::new(Vec::new());
+    let ran = watchbill::add(&words, folder, &org, &mut input, &mut out, &mut err);
+    assert_eq!(ran, 0, "{}", text(&err));
+    let said = text(&out);
     let after = said.split("its hash is ").nth(1).unwrap_or_else(|| panic!("{}", said));
     after.split('.').next().unwrap().to_string()
 }

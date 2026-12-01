@@ -625,6 +625,9 @@ wb rm brakes                  # take it out
   The last job of a plan stays in it: `wb plan remove` removes the plan.
 - **The jobs not planned** are listed by `wb status` under the heading "Jobs not planned", by their names or their first 12 hex digits, with their sources ([Where each plan stands](#where-each-plan-stands)).
   A job taken out is not listed, and neither is a job in a plan.
+- **`wb add -n`** (`--dry-run`, git's word in `git add -n`) makes every check `wb add` makes and writes nothing (#422).
+  It says, a key and its value to a line, the job's name (`name:`, by its hash, and by `--name` where one is given), its level (`level:`), what decided it (`decided by:`: the `--level` given, else the line `confidentiality:` of `watchbill.yml`, else the organisation's most restrictive level), and whether the text is a job already (`already a job:`).
+  It ends with 0 where `wb add` would go through, and with 1 and the reason where it would be refused.
 - **It only queues.**
   It runs no prompt and starts no session.
   With `-F` and `-m` it asks nothing of the network and runs no pattern.
@@ -665,6 +668,10 @@ wb accept fixes               # accept the work
 - **A job is in one plan at a time.**
   A job in a plan that is not removed is refused (1), naming that plan.
   A job of a plan removed may be planned again.
+- **`wb plan -n`** (`--dry-run`) makes every check `wb plan` makes and writes nothing (#422).
+  It says, a key and its value to a line, the plan's name (`plan:`; with no `-b`, that it is named by its hash when it is written), its jobs in order (`job:`, those of a plan that is there first), its level (`level:`, the highest of its jobs'), and each runner of the organisation's file whose planner `wb start planner` would clear for this repository (`runner:`).
+  It ends with 0 where `wb plan` would go through, and with 1 and the reason where it would be refused.
+  With no organisation's file it still ends with 0, and says that no runner may run the planner.
 - **The store.**
   A plan is `refs/watchbill/plans/<plan>`.
   Its commit's tree holds `plan.yml`, which lists its jobs by hash in their order, each with its name, its source, whether its text is kept, its level, who added it and when, and the text of each job kept, under `jobs/<hash>`: the plan's ref carries all that the planner and the roles read.

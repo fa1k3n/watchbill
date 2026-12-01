@@ -75,8 +75,8 @@ What `wb plan add` takes in and how a plan and its jobs are kept in git: each jo
 | WB-JOB-73 | `wb rm` and `wb add -e` of a job whose plan's work has started shall end with 1. Issue: #365. | T | Implemented |
 | WB-JOB-74 | `wb upgrade` shall replace the old fetch line with `+refs/watchbill/plans/*:refs/watchbill/plans/*`, saying so first. Issue: #365. | T | Implemented |
 | WB-JOB-75 | A ref of 0.12.0 shall be listed under "Not read", and `wb upgrade` shall name it and change nothing. Issue: #365. | T | Implemented |
-| WB-JOB-76 | `wb add -n` shall say the job's name, its level and each thing that decided it, and whether the text is a job already, and write nothing. Issue: #422. | T | Draft |
-| WB-JOB-77 | `wb plan -n` shall say the plan's name, its jobs in order, its level and the runners its planner may run on, and write nothing. Issue: #422. | T | Draft |
-| WB-JOB-78 | `wb add -n` and `wb plan -n` shall end with 0 where the command would go through, and with 1 and the reason where it would be refused. Issue: #422. | T | Draft |
-| WB-JOB-79 | Neither `wb add -n` nor `wb plan -n` shall write a ref, an object or a file. Issue: #422. | T | Draft |
+| WB-JOB-76 | `wb add -n` shall say the job's name, its level and each thing that decided it, and whether the text is a job already, and write nothing. Issue: #422. | T | Implemented |
+| WB-JOB-77 | `wb plan -n` shall say the plan's name, its jobs in order, its level and the runners its planner may run on, and write nothing. Issue: #422. | T | Implemented |
+| WB-JOB-78 | `wb add -n` and `wb plan -n` shall end with 0 where the command would go through, and with 1 and the reason where it would be refused. Issue: #422. | T | Implemented |
+| WB-JOB-79 | Neither `wb add -n` nor `wb plan -n` shall write a ref, an object or a file. Issue: #422. | T | Implemented |
 | WB-JOB-81 | `wb add --from <adapter>` with no `issue_text` shall name `issue_text` alone, and where `watchbill:` is older than the package, name `wb upgrade`. Issue: #397. | T | Draft |

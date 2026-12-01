@@ -52,6 +52,8 @@ pub struct Add {
     pub source: Option<String>,
     pub level: Option<String>,
     pub hash_only: bool,
+    /// `-n` (`--dry-run`, #422): every check is made, what it would take in is said, and nothing is written.
+    pub dry_run: bool,
 }
 
 /// A job as `job.yml` holds it.
@@ -763,6 +765,25 @@ fn say_add(out: &mut dyn Write, job: &Job, made: &[String], signing: &Signing) {
     }
 }
 
+/// What `wb add -n` (#422) says, a key and its value to a line: the job's name by its hash and by `--name`, its level,
+/// what decided it, and whether the text is a job already, shown as `already`.
+fn say_dry_run(out: &mut dyn Write, hash: &str, name: Option<&str>, level: &str, decided: &str, already: Option<&str>) {
+    let _ = writeln!(out, "name: {}", hash);
+    if let Some(name) = name {
+        let _ = writeln!(out, "name: {}", crate::issue::shown(name));
+    }
+    let _ = writeln!(out, "level: {}", level);
+    let _ = writeln!(out, "decided by: {}", decided);
+    match already {
+        Some(shown) => {
+            let _ = writeln!(out, "already a job: yes, {}", shown);
+        }
+        None => {
+            let _ = writeln!(out, "already a job: no");
+        }
+    }
+}
+
 /// Runs `wb add` in the repository at `root`, with a relative `-F` read from `folder`, and the organisation's file at
 /// `organisation`. 0 the job is taken in or nothing changes; 1 refused; 2 not set up, or no adapter for `--from`.
 pub fn add(
@@ -846,9 +867,23 @@ pub fn add(
             )
         }
     };
-    let repository = match crate::confidentiality::repository_level(Path::new(root), &found) {
+    let (repository, given) = match crate::confidentiality::repository_level_given(Path::new(root), &found) {
         Ok(level) => level,
         Err(why) => return limit(err, &why),
+    };
+    // What decided the level, said by `-n` (#422): the --level given, else the repository's level.
+    let decided = match &add.level {
+        Some(level) => format!("--level {}, given", level),
+        None if given => format!(
+            "confidentiality: {} of {}, the level of the repository",
+            repository, place
+        ),
+        None => format!(
+            "the most restrictive level of the organisation's file {}, `{}`, as {} has no confidentiality:",
+            organisation.display(),
+            repository,
+            place
+        ),
     };
     let level = match &add.level {
         None => repository.clone(),
@@ -948,6 +983,18 @@ pub fn add(
                 ),
             );
         }
+        if add.dry_run {
+            // The same text again changes nothing: the job there keeps its names and its level.
+            say_dry_run(
+                out,
+                &hash,
+                add.name.as_deref(),
+                &there.job.level,
+                &format!("the job {} that is there, taken in at that level", there.shown()),
+                Some(&there.shown()),
+            );
+            return 0;
+        }
         crate::refusal::inform(
             out,
             format_args!(
@@ -1006,6 +1053,10 @@ pub fn add(
             _ => None,
         },
     };
+    if add.dry_run {
+        say_dry_run(out, &hash, add.name.as_deref(), &job.level, &decided, None);
+        return 0;
+    }
     say_add(out, &job, &made, &signing);
 
     crate::interrupt::writing();

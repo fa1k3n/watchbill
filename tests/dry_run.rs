@@ -402,7 +402,7 @@ fn test_WB_JOB_76_add_n_says_the_name_by_its_hash_the_level_of_the_repository_an
     let said = bench.add(&["-n", "-m", ONE]);
 
     ok(&said);
-    assert_eq!(values(&said.out, "name:"), [hash.clone()], "{}", said.out);
+    assert_eq!(values(&said.out, "name:"), [hash.as_str()], "{}", said.out);
     assert_eq!(values(&said.out, "level:"), ["internal"], "{}", said.out);
     // With no --level, the repository's level decides it: the line confidentiality: of watchbill.yml.
     let decided = values(&said.out, "decided by:");

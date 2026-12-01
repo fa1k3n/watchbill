@@ -62,7 +62,7 @@ The functions named are the main ones, not all.
   `src/command/init.rs` (`run_init`, `init_on`),
   `src/command/list.rs` (`run_list`),
   `src/command/log.rs` (`run_log`),
-  `src/command/plan.rs` (`run_plan`, `plan`),
+  `src/command/plan.rs` (`run_plan`, `plan`, `plan_on`),
   `src/command/prompt.rs` (`run_prompt`, `prompt`, `print`),
   `src/command/revision.rs` (`run_revision`, `revision`),
   `src/command/rm.rs` (`run_rm`, `rm`),

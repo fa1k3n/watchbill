@@ -844,12 +844,82 @@ pub struct Make {
     pub all: bool,
     pub name: Option<String>,
     pub jobs: Vec<String>,
+    /// `-n` (`--dry-run`, #422): every check is made, what it would make is said, and nothing is written.
+    pub dry_run: bool,
+}
+
+/// What `wb plan -n` (#422) says, a key and its value to a line: the plan's name (`named` false: it is named by its hash
+/// when it is written, and that hash holds the time), its jobs in order, its level, the highest of its jobs', and the
+/// runners of the organisation's file at `organisation` that `wb start planner` would clear for this repository.
+fn say_dry_run(root: &str, named: bool, name: &str, jobs: &[PlanJob], organisation: &Path, out: &mut dyn Write) {
+    if named {
+        let _ = writeln!(out, "plan: {}", crate::issue::shown(name));
+    } else {
+        let _ = writeln!(
+            out,
+            "plan: named by its hash when it is written, and that hash holds the time"
+        );
+    }
+    for job in jobs {
+        let _ = writeln!(
+            out,
+            "job: {}  {}  level {}",
+            job.hash.chars().take(SHOWN).collect::<String>(),
+            job.name
+                .as_deref()
+                .map(crate::issue::shown)
+                .unwrap_or_else(|| "-".to_string()),
+            crate::issue::shown(&job.level)
+        );
+    }
+    let found = match crate::confidentiality::read(organisation) {
+        Ok(found) => found,
+        Err(why) => {
+            // `wb plan` needs no organisation's file, and `-n` goes through without one: it ranks no level, and clears
+            // no runner.
+            let mut levels: Vec<&str> = jobs.iter().map(|job| job.level.as_str()).collect();
+            levels.sort_unstable();
+            levels.dedup();
+            match levels.as_slice() {
+                [one] => {
+                    let _ = writeln!(out, "level: {}", crate::issue::shown(one));
+                }
+                _ => {
+                    let _ = writeln!(out, "level: not known: the organisation's file ranks the levels");
+                }
+            }
+            let _ = writeln!(out, "No runner may run the planner: {}", why.trim_end_matches('.'));
+            return;
+        }
+    };
+    let highest = jobs
+        .iter()
+        .map(|job| job.level.as_str())
+        .max_by_key(|level| found.rank(level).unwrap_or(usize::MAX));
+    if let Some(level) = highest {
+        let _ = writeln!(out, "level: {}", crate::issue::shown(level));
+    }
+    let mut none = true;
+    for runner in &found.runners {
+        if crate::confidentiality::clear_planner(organisation, Path::new(root), &runner.name).is_ok() {
+            let _ = writeln!(out, "runner: {}", runner.name);
+            none = false;
+        }
+    }
+    if none {
+        let _ = writeln!(
+            out,
+            "No runner may run the planner of this repository: the organisation's file {} clears none for its level",
+            organisation.display()
+        );
+    }
 }
 
 /// `wb plan [-a | <job>...] [-b <name>]` in the repository at `root`: makes the plan of the jobs, or adds them to the plan
 /// of the name that is there, locally, by a signed commit on its ref. It says first the plan's name and its jobs, and
-/// starts and pushes nothing. 0 when it is made, 1 when it is refused.
-pub fn make(root: &str, made: &Make, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// starts and pushes nothing. 0 when it is made, 1 when it is refused. With `-n`, the organisation's file at
+/// `organisation` gives the runners its planner may run on.
+pub fn make(root: &str, made: &Make, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "wb plan";
     let limit = |err: &mut dyn Write, why: &str| {
         crate::refusal::limit(
@@ -989,6 +1059,10 @@ pub fn make(root: &str, made: &Make, out: &mut dyn Write, err: &mut dyn Write) -
     let full = format!("{}{}", PREFIX, name);
     if base.is_none() && git(root, &["rev-parse", "--verify", "-q", &full], None).is_ok() {
         return limit(err, &format!("{} is there already", full));
+    }
+    if made.dry_run {
+        say_dry_run(root, made.name.is_some(), &name, &all_jobs, organisation, out);
+        return 0;
     }
     // It says first the plan's name and its jobs, then what it writes.
     let _ = writeln!(

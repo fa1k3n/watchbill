@@ -17,11 +17,13 @@ const USAGE: &str = "usage:
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb add (-F <file> | -m <text>... | --from <adapter> <number>) [--name <name>]
-            [--source <address>] [--level <level>] [--hash-only] [-q | --quiet]
+            [--source <address>] [--level <level>] [--hash-only]
+            [--dry-run | -n] [-q | --quiet]
             -F is --file and -m is --message
             or (-e | --edit) <job> [-q | --quiet]
   wb rm <job> [-q | --quiet]
-  wb plan (-a | --all | <job>...) [-b <name> | --name <name>] [-q | --quiet]
+  wb plan (-a | --all | <job>...) [-b <name> | --name <name>] [--dry-run | -n]
+            [-q | --quiet]
             or list [-q | --quiet]
             or show <plan> [-q | --quiet]
             or edit <plan> [-q | --quiet]
@@ -167,7 +169,12 @@ const USAGE: &str = "usage:
             signed by the key git signs with, which .watchbill/signers of the
             default branch holds with accept, and a job whose ref is not as wb
             writes it is refused. The jobs are local: wb never pushes or fetches
-            refs/watchbill/jobs/. It says what it will write first, asks
+            refs/watchbill/jobs/. --dry-run (-n) says, a key and its value to a
+            line, the job's name by its hash and by --name, its level and what
+            decided it (the --level given, else the repository's level), and
+            whether the text is a job already; it makes every check wb add
+            makes, ends as wb add would, and writes nothing. It says what it
+            will write first, asks
             nothing of the network unless --from runs a pattern, and only
             queues: it runs no prompt and starts no session. Ends with 0 when
             the job is taken in or nothing changes, 1 when it is refused, 2 when
@@ -207,7 +214,12 @@ const USAGE: &str = "usage:
             name, source, level, who added it and when, and the text of each job
             under jobs/<hash>. It says first the plan's name and its jobs, writes
             the ref locally only, and starts and pushes nothing: the planner's
-            stamp, pushed as the lock, takes the plan to origin. wb rm and wb add
+            stamp, pushed as the lock, takes the plan to origin. --dry-run (-n)
+            says, a key and its value to a line, the plan's name, its jobs in
+            order, its level, the highest of its jobs', and each runner of the
+            organisation's file whose planner wb start planner would clear for
+            this repository; it makes every check wb plan makes, ends as wb
+            plan would, and writes nothing. wb rm and wb add
             -e of a job in a plan take it out, or put the new job in its place,
             by a signed commit on the plan's ref, until the plan's work starts:
             its branch holds a commit the default branch does not, or this

@@ -4,7 +4,7 @@ This is interface 1.0 of the adapters.
 It says what an adapter is, the operations of each kind, what `wb` gives each and what each answers.
 A session that builds an adapter, or `wb`'s side of one, reads this page for the interface.
 The conformance suites of the package `watchbill-adapters` are written against it and nothing else.
-The owner decided what it holds on 2026-12-01 (#188, #429, #441, #476).
+What it holds was decided with the owner on 2026-11-29 and 2026-12-01 (#188, #429, #441).
 `wb` reads no adapter yet (#188).
 
 ## What an adapter is
@@ -69,7 +69,7 @@ A pattern of `watchbill.yml` may win over an operation, but never fills a gap.
 
 `wb` holds every answer to the shape this table gives for its operation.
 The file does not repeat the shape.
-An answer out of shape is a fault of the adapter, and is recorded as one.
+An answer out of shape is refused, and recorded as a fault of the adapter.
 
 ## For every kind
 
@@ -107,7 +107,7 @@ An operation that fails ends with one error word, never with the tool's own text
 The adapter's `errors` map the tool's failure to a word.
 Each entry gives an exit status (`exit`), a pattern of the tool's standard error (`output`), or both, and the `word`.
 The first entry that matches wins.
-The list ends with `otherwise`.
+The file's list ends with `otherwise`.
 An operation's own `errors` are tried before the file's.
 
 ### Names
@@ -124,6 +124,8 @@ Two files with one name are refused, naming both.
 
 - `/usr/share/watchbill/adapters/`: the package's.
   Each file is held to the digest RPM recorded for its path, and `wb` runs only the bytes it hashed.
+  The RPM is signed, and `dnf` checks it at install.
+  Root can change RPM's records too: the digest finds a changed file, and claims nothing against root.
 - `/etc/watchbill/adapters/`: the organisation's own, written by its administrator.
   The organisation stands behind it, as behind `organisation.yml`.
 - `.watchbill/adapters/` of the repository: the team's own.

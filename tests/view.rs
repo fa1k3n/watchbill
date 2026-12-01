@@ -7886,7 +7886,14 @@ fn test_WB_VIEW_120_a_commit_taken_is_not_named_again_as_not_taken_by_status_the
     let bench = bench();
     let (_folder, _) = taken_once(&bench);
     let out = text_of(&wb_state(&bench, &["status", "54"]).stdout);
-    assert!(!out.contains("not taken") && !out.contains("A taken commit"), "{}", out);
+    // #368: the line of `wb view --kept` under `Left behind:`, the last section, says `0 commits not taken`.
+    let above = out.split("\nLeft behind:\n").next().unwrap();
+    assert!(
+        !above.contains("not taken") && !above.contains("A taken commit"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("A taken commit"), "{}", out);
     let err = text_of(&bench.start(&["start", "coder", "54"]).stderr);
     assert!(err.contains("left.txt") && !err.contains("A taken commit"), "{}", err);
     let before = bench.head();

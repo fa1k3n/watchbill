@@ -1188,6 +1188,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
   A round with no start on this machine, or with a start that left no `back`, counts by its stamp: `wb` writes no trailer on the commits it takes back, so another machine cannot tell a round from the branch.
   The review and the planner are not held to a commit.
   A view with no commit not taken and nothing left uncommitted is not named.
+  `wb status <plan>` ends with `Left behind:` (#368), a line to each thing the plan leaves, as `<what>  (<how it is removed>)`: each view kept for it (the line of `wb view --kept`, `wb clean <folder>`), each branch of a line that is not current, here (`git branch -d`) and at `origin` as of the last fetch (`git push origin --delete`), the change open on it (`close it at the tracker`), for a plan that is done each branch of it that is still there, its refs and signed tags (`kept on purpose`) and the folders of its sessions in the state folder (`rm -r`); `nothing` where nothing is left. It reads only: nothing is removed, fetched or written.
   They read the state folder of this machine only, and the view as described next.
   They write nothing but that temporary repository.
 - **How it is read.**
@@ -1273,7 +1274,7 @@ wb view 54 src/brake.c        # in or out, for each role, and why
   `watchbill.yml` is read as `HEAD` has it (#186): where the working tree's file differs, `wb view` says so in one line on standard error and goes on with the file of `HEAD` (#254); a file missing from the working tree but in `HEAD` counts as differing; where it is not in `HEAD`, it ends with 2.
   A word that is not known, or a path that starts with `/`, holds `..` or names the root, ends with 2.
 
-- **`wb view --kept`** lists the views kept on this machine for this repository (#176), one to a line, and takes no other word but `-v`.
+- **`wb view --kept [<plan>]`** lists the views kept on this machine for this repository (#176), or for one plan (#368), one to a line, and takes no other word but a plan and `-v`.
   A kept view is the folder a session left, with work in it that was not taken back, or with nothing left.
   For each view whose session does not run it prints `<folder> <role> round <n> plan <plan> <k> commits not taken <m> paths uncommitted`, or `<folder> <role> round <n> plan <plan> not read` where git could not read the view within its bound, and nothing else, so that a script can read it.
   The words are fixed.
@@ -1979,7 +1980,7 @@ Plans in the flow:
   The plans come by stage (`planned` first, `fixed` last, a plan with no stage before them), and by number within a stage, as the example shows; and the columns (the number, the branch, the open change) are as wide as the widest plan on either heading; a column no plan has is left out.
   The lines under the first heading are red and those under the second green when the output is coloured, as git colours what is not staged and what is: whose move it is is also said by the heading, so nothing rests on colour alone.
   Then comes `Not read`, with why, for a plan that could not be read.
-- **The stage is a word on each line**, `planned`, `accepted`, `tested`, `built`, `reviewed` or `fixed`, then what a person needs to know: `1 question open` or `2 questions open`, `waits for person (<question>)`, `2 not pushed` and `needs a person: <reason>` (`needs a person` where the reason is empty), separated by commas, the reason last since it may be long.
+- **The stage is a word on each line**, `planned`, `accepted`, `tested`, `built`, `reviewed` or `fixed`, then what a person needs to know: `1 question open` or `2 questions open`, `waits for person (<question>)`, `2 not pushed` and `needs a person (<role> round <n>: wb status <plan>)`, separated by commas. No word of a session is on a line: the reason is read in `wb status <plan>`.
   No letter stands for a stage in the long form.
   A plan with no plan's file on its branch has no line, and neither has a plan that is done, unless a person must look: `wb` has begun it (its ref holds a stamp, a marker, a questions or a needs_person commit, counted or not), it has a question or a needs_person open, or commits are not pushed.
   It then waits under `Plans waiting for you` with no stage word (`no plan's file yet`).
@@ -2069,7 +2070,7 @@ Plans in the flow:
   The forms of revision 0.0.8 are still read: a question `[question] <name>`, closed by an `[answer] <name> …` line, and `[answer] <plan> suggested`, which closes every question asked before it.
   Other words after `[answers] <plan>.<role>` close nothing.
 - **A session that needs a person** (#311).
-  A plan whose last session ended with a `needs_person` that is not `none` is under `Plans waiting for you`, with `needs a person: <reason>` on its line; the reason is one line (each run of white space as one space, escaped, then cut so that the line is at most 200 characters as printed, with `...` at the end of a cut one, and never inside an escape; an empty reason prints `needs a person` alone).
+  A plan whose last session ended with a `needs_person` that is not `none` is under `Plans waiting for you`, with `needs a person (<role> round <n>: wb status <plan>)` on its line, and no word of the session's reason (#368). `wb status <plan>` prints `waits for: person (<reason>)`, the reason as one line (each run of white space as one space, escaped, then cut so that the line is at most 200 characters as printed, with `...` at the end of a cut one, and never inside an escape), and the whole reason under `Needs a person:`, each line as written and indented by two spaces; a reason that holds a character that a prompt never holds is not printed, and the heading says so.
   `wb status <plan>` prints `waits for: person (<reason>)`.
   After such a session `wb start` writes the text as a commit on the plan's ref, `[needs_person] <plan>.<role>`, signed with the role `start`, after the stamp and the questions commit and before it posts the comment of #153; it is read as a questions commit is, so an unsigned one breaks the ref, and so does one whose first line is not `[needs_person] <plan>` or `[needs_person] <plan>.<role>` for its own plan, as `wb start` writes it; one signed without `start`, or naming another plan or repository, counts for nothing.
   Where the commit cannot be written, `wb start` says so as a limit with the text whole, and posts the comment all the same.

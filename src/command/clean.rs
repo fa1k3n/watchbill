@@ -13,8 +13,14 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 /// `wb view --kept` (#176): the views kept on this machine for this repository, each with why it was kept and what
-/// is left in it. Only the state folder and the objects of a view are read.
-pub(crate) fn run_view_kept(folder: Option<&Path>, verbose: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// is left in it. Only the state folder and the objects of a view are read. With a plan (#368), the views of that plan.
+pub(crate) fn run_view_kept(
+    folder: Option<&Path>,
+    plan: Option<&str>,
+    verbose: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let root = match root_for("wb view", folder, err) {
         Ok(root) => root,
         Err(code) => return code,
@@ -22,7 +28,7 @@ pub(crate) fn run_view_kept(folder: Option<&Path>, verbose: bool, out: &mut dyn 
     let Some(state) = sessions::state_folder() else {
         return 0;
     };
-    for entry in kept::entries(&root, &state).iter().filter(|entry| !entry.runs) {
+    for entry in kept::entries_of(&root, &state, plan).iter().filter(|entry| !entry.runs) {
         let _ = writeln!(out, "{}", entry.line());
         if verbose {
             for line in entry.details() {

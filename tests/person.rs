@@ -601,7 +601,11 @@ fn test_WB_STATUS_134_a_reason_that_holds_a_character_a_prompt_never_holds_is_no
             bad,
             out
         );
-        assert!(!out.contains("second line"), "{:?}: {}", bad, out);
+        // Corrected (#368): the line `waits for: person (...)` stays as it is, escaped and cut, so a word of the reason is
+        // on it (WB-STATUS-118); the block under the heading is what must hold none of it.
+        let block = out.split("\nNeeds a person:\n").nth(1).unwrap_or_default();
+        let block = block.split("\n\n").next().unwrap_or_default();
+        assert!(!block.contains("second line"), "{:?}: {}", bad, out);
         // The line of the plan says it as it says any reason: the role, the round, and where to read more.
         assert!(
             out.contains("needs a person (coder round 1: wb status 54)"),

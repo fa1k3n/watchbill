@@ -95,10 +95,23 @@ pub(crate) fn run_view(
         }
     }
     if kept {
-        if inside || outside || !words.is_empty() {
-            return used(err, name, "'--kept' takes no other word but '-v'");
+        if inside || outside || words.len() > 1 {
+            return used(err, name, "'--kept' takes no other word but a plan and '-v'");
         }
-        return run_view_kept(folder, verbose, out, err);
+        // One plan after it (#368): its views alone.
+        if let Some(plan) = words.first() {
+            if !issue::is_name(plan) {
+                return used(
+                    err,
+                    name,
+                    &format!(
+                        "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
+                        plan.escape_debug()
+                    ),
+                );
+            }
+        }
+        return run_view_kept(folder, words.first().map(String::as_str), verbose, out, err);
     }
     if verbose {
         return used(err, name, "'--verbose' goes with '--kept'");

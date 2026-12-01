@@ -1308,7 +1308,7 @@ fn test_WB_VIEW_134_clean_is_a_built_command_with_its_usage_and_help() {
         watchbill::USAGE
     );
     assert!(
-        watchbill::USAGE.contains("\n            or --kept [-v | --verbose]\n"),
+        watchbill::USAGE.contains("\n            or --kept [<plan>] [-v | --verbose]\n"),
         "{}",
         watchbill::USAGE
     );

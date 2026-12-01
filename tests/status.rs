@@ -1836,7 +1836,9 @@ fn test_WB_STATUS_83_a_view_named_beside_its_round_is_not_named_again_on_a_kept_
         Some(&format!("uncommitted: src/a.c\nview: kept {}\n", view.display())),
     );
     let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-    assert_eq!(out.matches(&view.display().to_string()).count(), 1, "{}", out);
+    // #368: the view is also listed under `Left behind:`, the last section; it is named once above it.
+    let above = out.split("\nLeft behind:\n").next().unwrap();
+    assert_eq!(above.matches(&view.display().to_string()).count(), 1, "{}", out);
     assert!(!out.contains("kept: coder round 1"), "{}", out);
 }
 
@@ -3756,19 +3758,22 @@ fn test_WB_STATUS_127_a_view_of_a_session_that_runs_is_not_a_thing_left_behind()
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
     let view = kept_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-3", &["Work"]);
-    // The session has not ended and its `wb` is this test process: it runs.
+    // The session has not ended and its `wb` is alive (a process whose program is called `wb`, as in tests/clean.rs).
+    let place = folder_named("running");
+    let mut child = stand_in("/bin/sh", &place.path.join("wb"), &["-c", "while :; do sleep 1; done"]);
     fs::write(
         state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-3/outcome"),
-        "outcome: running\n",
-    )
-    .unwrap();
-    fs::write(
-        state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-3/pid"),
-        format!("{}\n", std::process::id()),
+        format!(
+            "outcome: running\npid: {}\nstarted: {}\n",
+            child.id(),
+            watchbill::kept::start_time(child.id()).unwrap()
+        ),
     )
     .unwrap();
 
     let (out, _) = status_in(&folder.path, &state.path, &["3"]);
+    let _ = child.kill();
+    let _ = child.wait();
 
     assert!(
         !left_of(&out)

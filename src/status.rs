@@ -27,6 +27,7 @@ use std::io::Write;
 use crate::{answer, issue, prompt, starter};
 
 mod json_form;
+mod left_behind;
 
 /// The steps of the flow, in order, as they are worked out. A step is shown to a person as its stage word.
 pub const STEPS: [&str; 7] = [
@@ -117,6 +118,9 @@ struct Found {
     waits: Option<(String, String)>,
     /// The reason of a needs_person that no stamp has come after, as one line, escaped and cut (#311).
     person: Option<String>,
+    /// The same reason as it was written, for the block `Needs a person:` of `wb status <plan>` (#368). It is never on a
+    /// line.
+    person_raw: Option<String>,
     /// The lines it was worked out from, for `wb status <plan>`.
     from: Vec<String>,
     /// The rounds that are known to have brought nothing back (#300), as the role and the number.
@@ -251,12 +255,21 @@ impl Found {
         if self.unpushed > 0 {
             parts.push(format!("{} not pushed", self.unpushed));
         }
-        // The reason is last: it may be long.
-        if let Some(reason) = &self.person {
-            parts.push(if reason.is_empty() {
-                "needs a person".to_string()
-            } else {
-                format!("needs a person: {}", reason)
+        // The line holds no word of a session's (#368): the role, the round, and where the reason is read.
+        if self.person.is_some() {
+            parts.push(match &self.asked_by {
+                Some((role, Some(round))) => format!(
+                    "needs a person ({} round {}: wb status {})",
+                    issue::shown(role),
+                    round,
+                    issue::shown(&self.number)
+                ),
+                Some((role, None)) => format!(
+                    "needs a person ({}: wb status {})",
+                    issue::shown(role),
+                    issue::shown(&self.number)
+                ),
+                None => format!("needs a person (wb status {})", issue::shown(&self.number)),
             });
         }
         parts.join(", ")
@@ -1020,10 +1033,8 @@ fn read_issue(
     let questions = answer::open_names(number, &counted);
     let waits = answer::waits_for(number, &counted);
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
-    let person = ledger
-        .person()
-        .filter(|_| closed.is_none())
-        .map(|reason| reason_line(&reason));
+    let person_raw = ledger.person().filter(|_| closed.is_none());
+    let person = person_raw.as_deref().map(reason_line);
     // The rounds that count, for the JSON form (#378): a stamp that counts, that no checkout (#366) and no `[revert]`
     // took back, and that did not bring nothing back.
     let gone_all = starter::taken_back(&ledger.lines());
@@ -1078,8 +1089,38 @@ fn read_issue(
         plan_state: crate::plan::state_for(root, number),
         rounds,
         asked_by,
+        person_raw,
         next,
     })
+}
+
+/// What stands where a reason is not printed (#368).
+const NOT_PRINTED: &str = "not printed: it holds a character that a prompt never holds";
+
+/// The block `Needs a person:` of `wb status <plan>` (#368): the reason line by line as it was written, each indented by
+/// two spaces, a blank line left blank, nothing cut. A reason that holds a character that a prompt never holds is not
+/// printed, and the block says so. None where the reason is empty.
+fn reason_block(reason: &str) -> Option<String> {
+    let mut lines: Vec<&str> = reason.lines().collect();
+    while lines.last().is_some_and(|line| line.trim().is_empty()) {
+        lines.pop();
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let mut block = String::from("Needs a person:\n");
+    if reason.chars().any(|c| issue::is_unsafe(c, true)) {
+        block.push_str(&format!("  {}\n", NOT_PRINTED));
+        return Some(block);
+    }
+    for line in lines {
+        if line.is_empty() {
+            block.push('\n');
+        } else {
+            block.push_str(&format!("  {}\n", line));
+        }
+    }
+    Some(block)
 }
 
 /// A reason as one line (#311): each run of white space as one space, escaped as every text of `wb status` is, and cut
@@ -1589,20 +1630,41 @@ pub fn status(
     {
         sections.push(format!("waits for: person ({})\n", reason));
     }
+    // One issue: the reason itself, in full, as the session wrote it (#368). It is on no line of a plan.
+    if let (
+        Some(_),
+        None,
+        Some(Found {
+            person_raw: Some(reason),
+            ..
+        }),
+    ) = (only, stage, read.first())
+    {
+        if let Some(block) = reason_block(reason) {
+            sections.push(block);
+        }
+    }
     // One issue: the lines it was worked out from, below what was printed of it.
     if let (Some(_), false, Some(found)) = (only, sections.is_empty(), read.first()) {
         let lines: String = found.from.iter().map(|line| format!("  {}\n", line)).collect();
         sections.push(format!("Worked out from:\n{}", lines));
     }
+    let mut entries: Vec<crate::kept::Entry> = Vec::new();
     // What the sessions of this machine left (#222): the views kept with work not taken back, and the sessions cut
     // off, of one issue below what was printed of it; for the list, only the count of the views, on standard error.
     // Only the state folder of this machine and the objects of a view are read, and the view's settings never.
     if let Some(state) = state {
         if let (Some(number), None) = (only, stage) {
-            let kept = crate::kept::scan(root, state, number);
+            // The views of the plan are read once, for these lines and for `Left behind:` (#368).
+            entries = crate::kept::entries_of(root, state, Some(number));
+            let kept: Vec<&crate::kept::Kept> = entries
+                .iter()
+                .filter(|entry| !entry.runs)
+                .filter_map(|entry| entry.work.as_ref())
+                .collect();
             // A round that brought nothing back is said, with the view kept for it where there is one (#300).
             // How to start again over a view that was read (#284), as a hint, where the hints are on.
-            let hint = |view: &crate::kept::Kept| {
+            let hint = |view: &&crate::kept::Kept| {
                 let said = format!(
                     "  (use \"wb start {} {} --ignore-kept\" to start again, or remove the folder)",
                     issue::shown(&view.role),
@@ -1623,7 +1685,7 @@ pub fn status(
                 lines.extend(view.and_then(hint));
             }
             // A view named beside its round is not named again on a `kept:` line.
-            let named = |view: &crate::kept::Kept| {
+            let named = |view: &&crate::kept::Kept| {
                 read.first().is_some_and(|found| {
                     found
                         .empty
@@ -1646,6 +1708,14 @@ pub fn status(
                 sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
             }
         }
+    }
+    // One plan: what it left behind, and how each thing is removed (#368). It is the last section.
+    if let (Some(number), None) = (only, stage) {
+        let lines = left_behind::lines(root, number, read.first(), &patterns, &all, state, &entries);
+        sections.push(format!(
+            "Left behind:\n{}",
+            lines.iter().map(|line| format!("  {}\n", line)).collect::<String>()
+        ));
     }
     kept_count(root, only, state, err);
     let _ = out.write_all(sections.join("\n").as_bytes());

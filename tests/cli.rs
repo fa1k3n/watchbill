@@ -36,7 +36,7 @@ const USAGE: &str = "usage:
             [--color[=<when>]] [-q | --quiet]
             or --session <hash> [-q | --quiet]
   wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]
-            or --kept [-v | --verbose]
+            or --kept [<plan>] [-v | --verbose]
   wb log <plan> [--oneline] [-q | --quiet]
   wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
@@ -449,8 +449,12 @@ const USAGE: &str = "usage:
             prints other text now: a person takes the new text in with wb add,
             and wb status takes nothing in. A plan whose last session ended
             needing a person, written as a signed commit on its ref, says needs
-            a person: <reason> on its line, and <plan> prints waits for: person
-            (<reason>); it stays until the next start of any role on the plan,
+            a person (<role> round <n>: wb status <plan>) on its line, with no
+            word of the session's, and <plan> prints waits for: person
+            (<reason>) and the whole reason under Needs a person: (not printed
+            where it
+            holds a character that a prompt never holds); it stays until the
+            next start of any role on the plan,
             and a questions commit, an answers commit, a flag or a comment does
             not close it. <plan> prints that plan, in the flow or not, with its
             title (issue_address), each session (its stamp, how it ended, what
@@ -465,7 +469,13 @@ const USAGE: &str = "usage:
             did. With no plan it says on standard error how many such views are
             kept on this machine. A view of over 200 commits is said as the
             first 200 and 'and <k> more', and each view is read within 20
-            seconds. Ends with 0 when every plan could be read, 1 when a pattern
+            seconds. For one plan it ends with Left behind:, a line for each
+            view kept for it, each branch of a line that is not current (here,
+            and at origin as of the last fetch) with the change open on it,
+            the branch of a plan that is done, its refs (kept on purpose) and
+            the lines of its sessions, each with how it is removed, or nothing.
+            It removes nothing and fetches nothing.
+            Ends with 0 when every plan could be read, 1 when a pattern
             failed for one (it is listed under Not read), 2 when it was used
             wrongly or the repository is not set up. Writes nothing but a
             temporary repository in $TMPDIR, removed after, where it reads a
@@ -490,8 +500,9 @@ const USAGE: &str = "usage:
             same for what the view leaves out. A folder is a path from the
             root, with or without a closing /. The level and the line view:
             are in wb prompt <role> <plan> --stamp.
-            wb view --kept takes no other word but -v. It lists the views
-            kept on this machine for this repository whose session does not
+            wb view --kept takes no other word but a plan and -v. It lists the
+            views kept on this machine for this repository (for the plan, where
+            one is given) whose session does not
             run, one to a line: the folder, the role, round <n>, plan
             <plan>, and <k> commits not taken <m> paths uncommitted, or not
             read where git could not read the view. -v (--verbose) adds below

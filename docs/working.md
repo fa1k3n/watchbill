@@ -129,6 +129,17 @@ How `wb` is developed is shaped so that a tool that only watches can tell which 
 4. **Each step on GitHub says what it is** on the first line of its comment: `[review]`, `[answer]`, `[ready]` on a pull request, and `[session]` on an issue.
 5. **The session that runs a release works on `main`** and coordinates. Its own commits are never on an issue's branch.
 
+## Stories and their children
+
+Proposed by the owner on 2026-12-01 (#505), to be questioned and defined.
+
+- **A story is written for people.** It states the problem, the goal, its named release (a major: eight bells, dead reckoning), its acceptance tests in plain words, and when it is done. It has no Run line. Its milestone is the major release.
+- **A child is a piece for a session.** It is a sub-issue of one story, with its Run line, its rows and its tests, planned to a minor milestone. A child that changes what its story promises says so on the story.
+- **Triage needs the acceptance tests.** A story enters a named release only once its acceptance tests are written. A test that cannot be written means the story is not understood yet. Coding the tests is the story's first child, and they are red first, as every test is.
+- **The nightly runs them** (#506). Each story is `accepted` (its tests pass, it is closed), `expected red` (open, a test fails), `green, still open` (look: a weak test, or done), `regression` (closed, a test fails) or `no test yet`. The nightly fails only on a regression. A named release is not cut while one of its stories is anything but `accepted`.
+- **What is seen** (#507): a page of the named releases and their stories, and a pill for each release in the README, rebuilt each night from the test run and the milestones. Nothing is kept between runs.
+- **Done is checked twice.** A story is closed when its acceptance tests pass and a person has checked that the goal holds, not when its children are closed.
+
 ## Words
 
 - Flags take git's word, then docker's, and git's where they differ (CLAUDE.md).

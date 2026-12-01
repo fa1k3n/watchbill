@@ -123,15 +123,15 @@ An issue that changes a verdict changes its row.
 | 1. Fits the workflow | Partly: any tracker and git server with a command line, by a pattern the team writes. `wb init` writes the patterns for GitHub and GitLab only. The CI and the requirements tool are names and nothing more. `wb` installs on Fedora and Enterprise Linux only | |
 | 2. What the agents are told | Held for what `wb` hands out: the pinned revision, `wb check`. `wb start <role>` posts the stamp and starts the session with that prompt itself. A session started by hand is the word of the one who started it, and so is the effort of a runner whose `start` cannot set it | |
 | 3. Rules enforced | Partly: the pinned revision, the acceptance, the planner's runner and the placeholders are checked in code. What a session of a plan with an accepted file reads and changes is held by its view, and what the planner and a role with no plan's file change by theirs (#202). No other limit of the rule table is | #28 names each limit and what holds it; then #88 and the pieces #28 writes |
-| 4. People keep the decisions | Partly: `wb accept` asks for a person's word, but cannot tell a person from an agent under one account. That an agent cannot merge rests on the git server's settings | The roles' accounts, #83, and the acceptance read at the tracker, #88. No issue yet checks that a role's account cannot merge |
-| 5. Duties separated | Partly: the rule table says it, and nothing knows who holds which role | #83 and #88, for work that is handed on. No issue yet for a session a person starts |
+| 4. People keep the decisions | Partly: `wb accept` asks for a person's word, signed by a key of `.watchbill/signers` (#235), which a session in a view cannot reach. That an agent cannot merge rests on the git server's settings, which are the organisation's | Signed records rebuilt from git (#496) |
+| 5. Duties separated | Partly: the rule table says it, and the stamps say which session held which role | #88 and #493, for work that is handed on |
 | 6. Sees only the code it needs | Partly: a session that `wb start <role>` starts for a plan with an accepted file runs in a view, in bubblewrap. It sees the paths of its lists and no history, and its commits come back only where `changes` allows ([The view](#the-view)). `wb accept` checks that the lists hold what each file needs to build, by the team's own command `needs` ([below](#the-lists-checked-at-acceptance)). The planner and a session for a plan with no file run in a view of every file of `HEAD`, with no history (#202). A session started by hand sees the whole checkout. What still leaks is [said below](#what-still-leaks) | No issue yet for a session started by hand |
 | 7. Code goes only where allowed | Partly: checked for the planner. A session in a view reaches only the endpoints its runner's `reach` names ([The network of a view](#the-view)) | The other roles, #11. No issue yet for a local model for them |
 | 8. Starts small | Held: `wb start <role>` starts any role alone, for a plan with no file, and a reviewer or a fixer of a change with no plan, and posts the stamp on the plan's ref or the change ([one role at a time](#taking-it-on-one-role-at-a-time)) | |
 | 9. Starts strict, opens up | Not yet: one level for the whole repository, and no level given means the strictest | #11, #65, and a level for each path, which has no issue yet |
 | 10. Shown to an assessor | Partly: what the agents are told can be read. The rule table says more than the program enforces | #28 |
 | 11. Needs no other product | Held: one RPM, `git`, and a build with the network off | |
-| 12. Work is handed on by the program | Not yet: a person starts each role. `wb status` says where each plan stands, and nothing more | `wb handover` (#88), the roles' accounts (#83), `wb listen` (#85), the officer (#86) and `wb run` (#183) |
+| 12. Work is handed on by the program | Not yet: a person starts each role. `wb status` says where each plan stands, and nothing more | `wb handover` (#88), the officer (#86) and `wb run` (#183), which a build server runs from a timer |
 
 ### Not goals
 
@@ -1151,7 +1151,6 @@ No session that `wb start` starts runs as the person with the checkout writable.
     So it does after the planner, the reviewer, a reviewer or a fixer of a change with no plan, a session that did not end with 0, a commit refused, work left uncommitted, `--no-push`, a `watchbill.yml` without both lines, and `--take-back`, which is not the end of a session.
   - **Whose account.**
     The person's own login of `gh`, `glab` and git, outside the sandbox.
-    The account of each role is #83.
     The session never sees either: the variables `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `GH_CONFIG_DIR`, `GITLAB_TOKEN`, `GLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`, `GLAB_CONFIG_DIR`, `OAUTH_TOKEN`, `GLAB_CLIENT_CERT_PASSWORD`, `CI_JOB_TOKEN`, `CI_REGISTRY_PASSWORD`, `CI_DEPENDENCY_PROXY_PASSWORD`, `CI_JOB_JWT`, `CI_JOB_JWT_V2`, `SSH_AUTH_SOCK`, `SSH_ASKPASS` and `DBUS_SESSION_BUS_ADDRESS` (the session bus leads to the keyring `gh` keeps its login in) are not handed in.
     They are named one by one, never by an ending such as `_TOKEN`, which would take the runner's own login of its model too.
     A runner's bind is refused with 1 before anything is posted where it holds or lies in `~/.config/gh`, `~/.config/glab-cli`, `~/.ssh`, `~/.git-credentials`, `~/.config/git/credentials`, `~/.netrc`, the same three of `gh`, `glab` and git below `XDG_CONFIG_HOME`, the folder `GH_CONFIG_DIR` or `GLAB_CONFIG_DIR` names, `keyring`, `gnupg`, `gcr` or `bus` below `XDG_RUNTIME_DIR`, or the folder of the socket `SSH_AUTH_SOCK` names, and where it is `XDG_RUNTIME_DIR` or a folder that holds it.
@@ -1398,7 +1397,7 @@ It does not keep everything:
   `wb` controls only what it starts and what it sends, and its extension's chat (`@wb`) only what `wb` lets it.
   Keeping classed code from the other tools is the organisation's, with their own settings.
 - **A stamp is a comment.**
-  Anyone who can comment on the issue can write one, until each role has an account of its own (#83).
+  Anyone who can comment on the issue can write one, until `wb` reads who wrote an answer and takes only those who may answer (#484).
 - **A session started by hand**, outside `wb`, runs as the person, with a shell, and writes the checkout itself: it can change and commit `.watchbill/watchbill.yml`, move a ref or write a hook (`.git/hooks/` runs when `wb accept` commits).
   Every session that `wb start` starts runs in a box (#202): none has the checkout's `.git`, the planner can write nothing under `.watchbill/` but `.watchbill/plans/` and gets back its plan's file alone, and a role with no plan's file cannot write `.watchbill/`, and gets back nothing under it or under `build_files`.
   `wb` runs the patterns of the file as the person, so it runs them only while the file is as `HEAD` has it ([The patterns](#the-patterns)).
@@ -1937,7 +1936,7 @@ The person answers the questions with `wb answer`, and merges.
 
 ### What it does not do
 
-- Start a session without a terminal, for the listener (#85).
+- Start a session without a terminal, for `wb run` (#183).
 - Keep the session's last message and hand it on (#88).
 - Know whether a session of the same role already runs on the plan (#88).
 - Say what the session does with its prompt.
@@ -2096,7 +2095,7 @@ Plans in the flow:
   A commit that does not count shuts the tracker out all the same, so a comment cannot take its place: a forged `[questions]` comment opens no question for a plan whose ref holds a stamp.
 - **Who answered, at the tracker.**
   `issue_comments` prints the first line of each comment and no author, so `wb` cannot yet tell an answer of a person from another.
-  Until it reads who wrote a comment (#83), each `[answers]` and `[answer]` line counts as a person's; a line that starts with `[question]` or `[questions]` is never an answer.
+  Until it reads who wrote a comment (#484), each `[answers]` and `[answer]` line counts as a person's; a line that starts with `[question]` or `[questions]` is never an answer.
   It reads first lines only, so an answer below the first line of a comment is not seen, which errs towards "open"; and a choice number is not held against the choices of the question (`wb answer` holds it when it posts): `[answer] 5.q1 7` closes `5.q1` whatever its choices are.
 - **The stamps** are the commits on the plan's ref that count (#236).
   `wb status <plan>` lists each under `Worked out from:`, with whether it counts and why not (unsigned, a key without `start`, a stamp of another plan, a commit over 64 KiB).
@@ -2310,7 +2309,7 @@ Then the team adds the rest when it is ready:
 - **The planner and the acceptance:** once a plan has a file, the chain's gates bind.
   The file must be accepted, and the file and its acceptance committed, before any role of the plan is handed out.
 - **The hand-on** from one role to the next always needs the whole chain: an accepted file for every plan.
-  It is not built yet: `wb handover` (#88), the listener (#85) and the officer (#86).
+  It is not built yet: `wb handover` (#88), `wb run` (#183) and the officer (#86).
 
 ## The plan's file and its acceptance
 

@@ -16,7 +16,7 @@
 //! the branch of the plan with `git show`, never by switching branches.
 //!
 //! `issue_comments` prints only the first line of each comment and no author. An answer therefore cannot be told
-//! from a person's: until the program reads who wrote a comment (#83), every `[answers]` and `[answer]` line counts
+//! from a person's: until the program reads who wrote a comment (#484), every `[answers]` and `[answer]` line counts
 //! as a person's. A line that starts with `[question]` or `[questions]` is never an answer. The questions and the
 //! answers are read from first lines alone (`answer::open_names`, #145): `[questions] <plan>.<role> q1 q2` names
 //! every question of its comment, as `[answers]` names every answer. A choice number that is not one of the

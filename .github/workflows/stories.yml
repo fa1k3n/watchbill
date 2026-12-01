@@ -1,0 +1,96 @@
+# Each night: the acceptance tests of every story of the named releases (acceptance/, Robot Framework), each
+# story's state, the page and the pills of the README (#506, #507, docs/working.md). Until #412 the tests run on a
+# wb built by cargo, not on the installed RPM. Fails only where a test that is not marked ongoing fails.
+name: stories
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stories
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools that the checkout needs
+        run: dnf install -y git-core tar gzip findutils util-linux
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The container runs as root, so git is told the folder is safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Rust and the crates, from the distribution's packages
+        run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: The tests make commits, so git is told who makes them
+        run: git config --global user.name ci && git config --global user.email ci@invalid
+      - name: Robot Framework, from Fedora's packages
+        run: dnf install -y python3-robotframework
+      - name: wb, built by cargo until #412 runs the tests on the installed RPM
+        run: cargo build
+      - name: The acceptance tests; a failing one is a result here, and the board decides what fails the night
+        run: WB="$PWD/target/debug/wb" robot --outputdir results acceptance/stories || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results
+          path: results
+
+  board:
+    needs: acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}stories/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: results
+          path: results
+      - name: The stories of the named releases, from the milestones of releases.tsv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: acceptance/storyboard/stories.sh "$GITHUB_REPOSITORY" acceptance/storyboard/releases.tsv > stories.tsv
+      - name: The storyboard
+        id: board
+        run: |
+          set -u
+          mkdir -p site/stories/robot
+          cp results/log.html results/report.html site/stories/robot/ 2>/dev/null || true
+          code=0
+          python3 acceptance/storyboard/storyboard.py acceptance/storyboard/releases.tsv stories.tsv \
+            results/output.xml site/stories "nightly $(date -u +%Y-%m-%dT%H:%MZ), commit ${GITHUB_SHA:0:7}" || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "## The named releases"
+            for pill in site/stories/pills/*.json; do echo "- $(cat "$pill")"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" -le 1 ]
+      - uses: actions/configure-pages@v5 # not pinned to a commit yet: this session could not read the action's tags
+      - uses: actions/upload-pages-artifact@v4 # not pinned to a commit yet
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4 # not pinned to a commit yet
+      - name: A test that is not ongoing and fails, fails the night
+        if: steps.board.outputs.code == '1'
+        run: |
+          echo "An acceptance test that is not marked ongoing fails: see the page and the log of the tests."
+          exit 1

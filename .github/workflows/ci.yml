@@ -89,8 +89,13 @@ jobs:
         run: dnf install -y codespell ShellCheck rpmlint
       - name: The spelling (.codespellrc)
         run: codespell
-      - name: The scripts of packaging/
-        run: shellcheck packaging/*.sh
+      - name: The scripts of packaging/ and acceptance/
+        run: shellcheck packaging/*.sh acceptance/storyboard/*.sh
+      - name: The acceptance tests (acceptance/, #506), read without running them, and the tests of the storyboard
+        run: |
+          dnf install -y python3-robotframework
+          robot --dryrun --output NONE --report NONE --log NONE acceptance/stories
+          python3 -m unittest discover -s acceptance/storyboard
       - name: The spec of the RPM
         run: rpmlint packaging/watchbill.spec
 

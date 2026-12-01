@@ -188,12 +188,10 @@ fn test_WB_STATUS_118_the_list_puts_the_job_under_the_heading_for_a_person_with_
 
     let out = out_of(&status(&folder, &[]));
 
+    // #368: the line says the role and the round, and holds no word of the reason.
     assert_eq!(
         out,
-        format!(
-            "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person: {}\n",
-            REASON
-        )
+        "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
     );
 }
 
@@ -207,10 +205,7 @@ fn test_WB_STATUS_118_the_stage_word_takes_the_job_and_the_heading_of_before_is_
         let run = status(&folder, &["--stage", word]);
         assert_eq!(
             out_of(&run),
-            format!(
-                "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person: {}\n",
-                REASON
-            ),
+            "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n",
             "{}: {}",
             word,
             text(&run.stderr)
@@ -242,14 +237,18 @@ fn test_WB_STATUS_118_the_reason_is_one_escaped_line_cut_at_200_characters() {
         ],
     );
 
-    let out = out_of(&status(&folder, &[]));
+    // #368: the line of the plan holds no word of the reason; the line `waits for:` of `wb status <plan>` says it, cut.
+    let out = out_of(&status(&folder, &["54"]));
 
     let line = out
         .lines()
-        .find(|line| line.contains("needs a person: Line one."))
+        .find(|line| line.contains("waits for: person (Line one."))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(!out.contains('\u{1b}'), "{:?}", out);
-    let reason = line.split_once("needs a person: ").unwrap().1;
+    let reason = line
+        .strip_prefix("waits for: person (")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or_else(|| panic!("{}", line));
     let escaped = "Line one. Line two \\u{1b}[31m ";
     assert!(reason.starts_with(escaped), "{}", reason);
     assert!(reason.ends_with("..."), "{}", reason);
@@ -271,22 +270,24 @@ fn test_WB_STATUS_118_the_cut_is_made_after_the_escape_and_never_inside_one() {
     let reason = format!("{}{}", "a".repeat(190), "\u{1b}".repeat(300));
     stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", &reason)]);
 
-    for args in [&[][..], &["54"][..]] {
-        let out = out_of(&status(&folder, args));
+    // #368: the cut is that of the line `waits for:` of `wb status <plan>`.
+    let out = out_of(&status(&folder, &["54"]));
 
-        let printed = out
-            .lines()
-            .find(|line| line.contains("needs a person: aaaa"))
-            .unwrap_or_else(|| panic!("{}", out));
-        let shown = printed.split_once("needs a person: ").unwrap().1;
-        assert!(
-            shown.chars().count() <= 200,
-            "{} characters: {}",
-            shown.chars().count(),
-            shown
-        );
-        assert_eq!(shown, format!("{}{}...", "a".repeat(190), "\\u{1b}"), "{}", shown);
-    }
+    let printed = out
+        .lines()
+        .find(|line| line.contains("waits for: person (aaaa"))
+        .unwrap_or_else(|| panic!("{}", out));
+    let shown = printed
+        .strip_prefix("waits for: person (")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or_else(|| panic!("{}", printed));
+    assert!(
+        shown.chars().count() <= 200,
+        "{} characters: {}",
+        shown.chars().count(),
+        shown
+    );
+    assert_eq!(shown, format!("{}{}...", "a".repeat(190), "\\u{1b}"), "{}", shown);
 }
 
 #[test]
@@ -303,7 +304,7 @@ fn test_WB_STATUS_118_an_empty_reason_says_needs_a_person_alone_with_no_trailing
 
     assert_eq!(
         out,
-        "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person\n"
+        "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
     );
     // For the one issue it still says it waits.
     assert!(out_of(&status(&folder, &["54"])).contains("waits for: person ()\n"));
@@ -479,12 +480,182 @@ fn test_WB_STATUS_119_the_usage_the_manual_and_the_readme_name_what_a_needs_pers
     assert!(text(&bad.stderr).contains("not read"), "{}", text(&bad.stderr));
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     for (file, needle) in [
-        ("packaging/man/wb-status.1", "needs a person: <reason>"),
+        (
+            "packaging/man/wb-status.1",
+            "needs a person (<role> round <n>: wb status <plan>)",
+        ),
         ("packaging/man/wb-status.1", "until the next start of any role"),
-        ("README.md", "`needs a person: <reason>`"),
+        ("README.md", "`needs a person (<role> round <n>: wb status <plan>)`"),
         ("README.md", "until the next start of any role"),
         ("packaging/wb.bash", "\"not read\""),
     ] {
         assert!(read(&root.join(file)).contains(needle), "{} lacks {}", file, needle);
     }
+}
+
+// ---- #368: the line of a plan holds no session's words (WB-STATUS-133 to 135) ----
+
+/// A reason that is long, in words that no line of `wb status` may say, and holds the marker `Quokka`.
+fn long_reason() -> String {
+    format!(
+        "Quokka review of change 15, round 1: a person has to confirm both points. {}",
+        "This is the second sentence of the reason and it goes on. ".repeat(12)
+    )
+}
+
+#[test]
+fn test_WB_STATUS_133_the_line_of_a_plan_that_needs_a_person_says_the_role_the_round_and_where_to_read_more() {
+    let folder = set_up();
+    in_flow(&folder);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", &needs("coder", &long_reason())],
+    );
+
+    let list = out_of(&status(&folder, &[]));
+
+    assert_eq!(
+        list,
+        "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
+    );
+    let one = out_of(&status(&folder, &["54"]));
+    assert!(
+        one.lines().any(|line| line.trim_start()
+            == "54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)"),
+        "{}",
+        one
+    );
+}
+
+#[test]
+fn test_WB_STATUS_133_no_line_of_the_list_holds_a_word_of_the_reason() {
+    let folder = set_up();
+    in_flow(&folder);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", &needs("coder", &long_reason())],
+    );
+
+    // The list, the short form and the porcelain form: the line of a plan.
+    for args in [&[][..], &["--stage", "built"][..], &["-s"][..], &["--porcelain"][..]] {
+        let out = out_of(&status(&folder, args));
+        assert!(
+            !out.contains("Quokka") && !out.contains("review of change"),
+            "{:?}: {}",
+            args,
+            out
+        );
+    }
+    // In `wb status <plan>` the line of the plan holds none.
+    let one = out_of(&status(&folder, &["54"]));
+    let line = one
+        .lines()
+        .find(|line| line.contains("needs a person"))
+        .unwrap_or_else(|| panic!("{}", one));
+    assert!(
+        !line.contains("Quokka") && !line.contains("review of change"),
+        "{}",
+        line
+    );
+}
+
+#[test]
+fn test_WB_STATUS_134_the_plan_prints_the_reason_in_full_under_a_heading_of_its_own() {
+    let folder = set_up();
+    in_flow(&folder);
+    let reason = format!("First line of the reason.\n\n\tSecond paragraph: {}\n", "y".repeat(600));
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", &reason)]);
+
+    let out = out_of(&status(&folder, &["54"]));
+
+    // Each line as the session wrote it, indented by two spaces, a blank line left blank, and nothing cut.
+    let block = format!(
+        "\nNeeds a person:\n  First line of the reason.\n\n  \tSecond paragraph: {}\n",
+        "y".repeat(600)
+    );
+    assert!(out.contains(&block), "{}", out);
+    // The list has no such heading and no reason.
+    let list = out_of(&status(&folder, &[]));
+    assert!(
+        !list.contains("Needs a person:") && !list.contains("First line"),
+        "{}",
+        list
+    );
+}
+
+#[test]
+fn test_WB_STATUS_134_a_reason_that_holds_a_character_a_prompt_never_holds_is_not_printed_and_the_plan_says_so() {
+    for bad in ["\u{1b}[31m", "\u{202e}", "\u{7}", "\u{2028}", "\r"] {
+        let folder = set_up();
+        in_flow(&folder);
+        let reason = format!("Quokka before {} and after\nsecond line\n", bad);
+        stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", &reason)]);
+
+        let out = out_of(&status(&folder, &["54"]));
+
+        assert!(
+            out.contains("\nNeeds a person:\n  not printed: it holds a character that a prompt never holds\n"),
+            "{:?}: {}",
+            bad,
+            out
+        );
+        assert!(!out.contains("second line"), "{:?}: {}", bad, out);
+        // The line of the plan says it as it says any reason: the role, the round, and where to read more.
+        assert!(
+            out.contains("needs a person (coder round 1: wb status 54)"),
+            "{:?}: {}",
+            bad,
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_134_a_reason_with_line_breaks_and_tabs_alone_is_printed() {
+    let folder = set_up();
+    in_flow(&folder);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", &needs("coder", "One.\n\tTwo.\n")],
+    );
+
+    let out = out_of(&status(&folder, &["54"]));
+
+    assert!(out.contains("\nNeeds a person:\n  One.\n  \tTwo.\n"), "{}", out);
+    assert!(!out.contains("not printed"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_134_a_plan_that_waits_for_no_one_has_no_such_heading() {
+    let folder = set_up();
+    in_flow(&folder);
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
+    // The next stamp of any role closes it.
+    stamps_on_ref(&folder.path, "54", &["[stamp] reviewer round 1"]);
+
+    let out = out_of(&status(&folder, &["54"]));
+
+    assert!(!out.contains("Needs a person:") && !out.contains(REASON), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_135_a_line_of_porcelain_holds_no_word_of_the_reason() {
+    let folder = set_up();
+    in_flow(&folder);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", &needs("coder", &long_reason())],
+    );
+
+    let run = status(&folder, &["--porcelain"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // Two columns, the stage letter and the letter of why a person must move, then the number and the branch.
+    assert_eq!(out_of(&run), "BN 54 plan-54-work\n");
+    let colour = out_of(&status(&folder, &["--porcelain", "--color=always"]));
+    assert!(!colour.contains("Quokka") && !colour.contains("needs"), "{}", colour);
 }

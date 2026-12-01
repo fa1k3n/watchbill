@@ -14,7 +14,7 @@ Named or not, each release of `wb` and of the extension, and each set released t
 
 1. **Every milestone in it is closed**, in each repository.
 2. **Each release is a CI build promoted, never a build of its own** (#410), verified by a person against the written test cases (#399), the record of each run in `verification/runs/`.
-3. **The releases fit together:** the lowest `wb` the extension reads is the `wb` released with it or older; the adapters' range of `wb` holds it.
+3. **The releases fit together:** the lowest `wb` the extension reads is the `wb` released with it or older; the interface the adapters need is one that `wb` provides (`watchbill-adapter-interface`, #188).
 4. **The nightly system test is green** on the builds (#412), as far as it is built by then.
 5. **The target is walked:** each element of the extension's pictures that the release builds is marked built in the table of elements, and each that differs has its decision.
 6. **The goals are checked:** each issue in it is listed under a goal of the README, or under a decision of the owner that added one.

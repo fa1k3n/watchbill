@@ -2970,6 +2970,17 @@ fn test_WB_STATUS_136_the_rounds_the_kept_view_and_why_a_plan_is_not_read() {
 }
 
 #[test]
+fn test_WB_STATUS_150_a_plan_that_could_not_be_read_holds_jobs_as_an_empty_list() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let broken = plan_line(&lines, "7");
+    assert!(broken.at("not_read").as_str().is_some(), "{:?}", broken);
+    let jobs = broken.at("jobs").as_array();
+    assert!(jobs.is_some_and(|jobs| jobs.is_empty()), "{:?}", broken);
+}
+
+#[test]
 fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answer_for_a_person() {
     let folder = set_up();
     add_patterns(&folder.path, "change_of_branch: \"cat .tracker/{branch}.change\"\n");

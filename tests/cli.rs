@@ -28,7 +28,8 @@ const USAGE: &str = "usage:
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [--ignore-branch] [--no-push] [-q | --quiet] [the options of prompt]
+            [--ignore-branch] [--no-push] [-n | --dry-run] [-q | --quiet]
+            [the options of prompt]
             or <role> <plan> --take-back
             or --list [-v | --verbose]
   wb status [<plan>] [--stage <word>]
@@ -337,7 +338,13 @@ const USAGE: &str = "usage:
             take, then takes back the commits of the newest view of that role
             and plan that was kept, through the checks of the end of a
             session; 0 when all of it is taken and the view removed, 1 when
-            anything is refused or left. --list, given alone, prints the
+            anything is refused or left. -n (--dry-run), given with the role and the plan, says every
+            reason the start is refused, one to a line, and writes nothing:
+            each check is made in the order of a start and none ends the
+            run, a check that asks the network is said as not checked, and
+            where nothing blocks the first line is would start <role> on
+            <plan>; 0 when nothing blocks, 1 when anything does, 2 with
+            --prompt, --stamp, --parts, --show-origin or --take-back. --list, given alone, prints the
             roles of the pinned revision that start starts, one to a line and
             nothing else. With -v (--verbose) each line adds whether the role
             runs in a view or in the whole tree, and whether the

@@ -63,6 +63,22 @@ class WbLibrary:
         if text not in self.result.stderr:
             raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
 
+    def exit_status_should_not_be(self, status):
+        if self.result.returncode == int(status):
+            raise AssertionError(f"wb ended with {status}.\nstdout: {self.result.stdout}\nstderr: {self.result.stderr}")
+
+    def standard_output_should_contain(self, text):
+        if text not in self.result.stdout:
+            raise AssertionError(f"{text!r} is not in what wb wrote on standard output: {self.result.stdout!r}")
+
+    def standard_output_should_not_contain(self, text):
+        if text in self.result.stdout:
+            raise AssertionError(f"{text!r} is in what wb wrote on standard output: {self.result.stdout!r}")
+
+    def standard_output_should_be_empty(self):
+        if self.result.stdout:
+            raise AssertionError(f"wb wrote on standard output: {self.result.stdout!r}")
+
     def every_line_of_standard_output_should_carry_format_1(self):
         lines = [line for line in self.result.stdout.splitlines() if line.strip()]
         if not lines:

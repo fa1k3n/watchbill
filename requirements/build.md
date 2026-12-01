@@ -1,6 +1,6 @@
 # The starter
 
-What `wb start <role> <plan>` checks, posts and starts. One path for a person and, after the sandbox, for the listener ([listen.md](listen.md)).
+What `wb start <role> <plan>` checks, posts and starts. One path for a person and for `wb run` (#183).
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|

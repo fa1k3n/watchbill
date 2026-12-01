@@ -11442,3 +11442,380 @@ fn test_WB_REVERT_16_where_the_take_back_keeps_the_view_no_end_is_written() {
     let messages = bench.git_text(&["log", "--format=%s", "refs/watchbill/plans/54"]);
     assert!(!messages.lines().any(|line| line.starts_with("[end] ")), "{}", messages);
 }
+
+// ---- WB-BUILD-177 to 181: `wb start <role> <plan> -n` says every reason a start is refused, and writes nothing (#367) ----
+//
+// The words of a dry run are those of a refusal, one to a line on standard output: `blocked: <limit or guard: ...>`,
+// `not checked: <why>`, and, where every check holds, `would start <role> on <plan>` with the lines `runner: <name>`
+// and `view: <the stamp's view>`. Standard error says nothing of them. The sandbox is a stand-in, so that the tests
+// hold where bubblewrap cannot make one.
+
+/// `wb start` as `start_by` runs it, with a stand-in for bubblewrap, and the answer to the terminal given.
+fn start_dry(bench: &Bench, terminal: bool, args: &[&str]) -> Output {
+    use std::os::unix::process::ExitStatusExt;
+    let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
+    let sandbox = pass_through(bench);
+    let organisation = bench.organisation();
+    let machine = watchbill::Machine {
+        organisation: &organisation,
+        terminal,
+        state: Some(&bench.state.path),
+        sandbox: &sandbox,
+        home: Some(&bench.home.path),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = watchbill::start_on(&args, &bench.repo.path, &machine, &mut out, &mut err);
+    Output {
+        status: std::process::ExitStatus::from_raw(status << 8),
+        stdout: out,
+        stderr: err,
+    }
+}
+
+/// `wb start coder 54 -n` and the words after it.
+fn dry_54(bench: &Bench, more: &[&str]) -> Output {
+    let mut args = vec!["start", "coder", "54", "-n"];
+    args.extend_from_slice(more);
+    start_dry(bench, true, &args)
+}
+
+/// The lines of a text that start with `prefix`.
+fn lines_with<'a>(said: &'a str, prefix: &str) -> Vec<&'a str> {
+    said.lines().filter(|line| line.starts_with(prefix)).collect()
+}
+
+/// Every file below `folder` (but `.git`), with its text, and every folder, one to a line, in order.
+fn tree_text(folder: &Path) -> String {
+    let mut found: Vec<String> = Vec::new();
+    let mut open = vec![folder.to_path_buf()];
+    while let Some(at) = open.pop() {
+        let Ok(entries) = fs::read_dir(&at) else { continue };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.file_name().is_some_and(|name| name == ".git") {
+                continue;
+            }
+            let shown = path.strip_prefix(folder).unwrap().display().to_string();
+            if path.is_dir() {
+                found.push(format!("{}/", shown));
+                open.push(path);
+            } else {
+                found.push(format!(
+                    "{}: {}",
+                    shown,
+                    String::from_utf8_lossy(&fs::read(&path).unwrap_or_default())
+                ));
+            }
+        }
+    }
+    found.sort();
+    found.join("\n")
+}
+
+/// What a dry run must leave as it was: the refs, the branches, the checkout's files and what git says of them, and
+/// the state folder.
+fn everything_as_it_is(bench: &Bench) -> [String; 6] {
+    [
+        bench.git_text(&["for-each-ref"]),
+        bench.git_text(&["branch", "-a", "-v"]),
+        bench.git_text(&["status", "--porcelain", "--ignored", "-uall"]),
+        bench.head(),
+        tree_text(&bench.repo.path),
+        tree_text(&bench.state.path),
+    ]
+}
+
+/// The plan's acceptance taken out and committed: a start of 54 is refused at the first check, as for a plan whose
+/// acceptance is void.
+fn plan_not_accepted(bench: &Bench) {
+    git(&bench.repo.path, &["rm", "-q", "--", ".watchbill/plans/54.accepted"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "The acceptance taken out"]);
+}
+
+/// A view of the tester's round 1 kept with a commit not taken back.
+fn kept_tester_view(bench: &Bench, uncommitted: &[&str]) -> PathBuf {
+    keep(
+        bench,
+        &Keep {
+            session: "2026-11-22T100000Z-tester-54",
+            role: "tester",
+            round: 1,
+            commits: &["Tests"],
+            uncommitted,
+            outcome: RAN,
+        },
+    )
+    .0
+}
+
+#[test]
+fn test_WB_BUILD_177_a_plan_with_two_blocks_prints_both_ends_with_1_and_writes_nothing() {
+    let bench = bench();
+    plan_not_accepted(&bench);
+    // A local change to a file the view holds: a second block, which a start sees only after the first.
+    put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
+    let before = everything_as_it_is(&bench);
+
+    let run = dry_54(&bench, &[]);
+
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
+    let blocked = lines_with(&said, "blocked: ");
+    assert_eq!(blocked.len(), 2, "{}", said);
+    assert!(blocked[0].contains("wb accept 54"), "{}", said);
+    assert!(blocked[1].contains("src/brake.h"), "{}", said);
+    assert!(!said.contains("would start"), "{}", said);
+    // The answer is on standard output, and a refusal is not said twice on standard error.
+    assert!(!text_of(&run.stderr).contains("blocked: "), "{}", text_of(&run.stderr));
+    assert_eq!(everything_as_it_is(&bench), before);
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_177_a_kept_view_and_a_local_change_are_both_said_in_the_order_of_a_start() {
+    let bench = bench();
+    kept_tester_view(&bench, &[]);
+    put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
+
+    let run = dry_54(&bench, &[]);
+
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
+    let blocked = lines_with(&said, "blocked: ");
+    assert_eq!(blocked.len(), 2, "{}", said);
+    // In the order of `wb start`: the kept view (1b) before the local change (7).
+    assert!(blocked[0].contains("is kept"), "{}", said);
+    assert!(blocked[1].contains("src/brake.h"), "{}", said);
+}
+
+#[test]
+fn test_WB_BUILD_177_a_check_after_the_first_that_does_not_hold_is_said_too_the_terminal_among_them() {
+    let bench = bench();
+    plan_not_accepted(&bench);
+
+    let run = start_dry(&bench, false, &["start", "coder", "54", "--dry-run"]);
+
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
+    let blocked = lines_with(&said, "blocked: ");
+    assert!(blocked.iter().any(|line| line.contains("wb accept 54")), "{}", said);
+    assert!(blocked.iter().any(|line| line.contains("not a terminal")), "{}", said);
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_178_a_guard_says_the_flag_that_passes_it_and_a_limit_says_none() {
+    let bench = bench();
+    // A change under `reads` is a guard, `--ignore-local` passes it.
+    put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
+    let said = text_of(&dry_54(&bench, &[]).stdout);
+    let blocked = lines_with(&said, "blocked: ");
+    assert_eq!(blocked.len(), 1, "{}", said);
+    assert!(
+        blocked[0].starts_with("blocked: guard: ") && blocked[0].contains("--ignore-local"),
+        "{}",
+        said
+    );
+    // A file untracked under `changes` is a limit: no flag passes it.
+    let bench = self::bench();
+    put(&bench.repo.path, "src/new.c", "int added;\n");
+    let said = text_of(&dry_54(&bench, &[]).stdout);
+    let blocked = lines_with(&said, "blocked: ");
+    assert_eq!(blocked.len(), 1, "{}", said);
+    assert!(
+        blocked[0].starts_with("blocked: limit: ") && !blocked[0].contains("--ignore-"),
+        "{}",
+        said
+    );
+    // A kept view is a guard, `--ignore-kept` passes it.
+    let bench = self::bench();
+    kept_tester_view(&bench, &[]);
+    let said = text_of(&dry_54(&bench, &[]).stdout);
+    let blocked = lines_with(&said, "blocked: ");
+    assert_eq!(blocked.len(), 1, "{}", said);
+    assert!(
+        blocked[0].starts_with("blocked: guard: ") && blocked[0].contains("--ignore-kept"),
+        "{}",
+        said
+    );
+}
+
+#[test]
+fn test_WB_BUILD_178_a_guard_that_the_flag_given_passes_is_not_said_as_blocked() {
+    let bench = bench();
+    put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
+    kept_tester_view(&bench, &[]);
+
+    let run = dry_54(&bench, &["--ignore-local"]);
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
+    let blocked = lines_with(&said, "blocked: ");
+    assert_eq!(blocked.len(), 1, "{}", said);
+    assert!(
+        blocked[0].contains("--ignore-kept") && !blocked[0].contains("src/brake.h"),
+        "{}",
+        said
+    );
+
+    let run = dry_54(&bench, &["--ignore-local", "--ignore-kept"]);
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(0), "{}{}", said, text_of(&run.stderr));
+    assert!(lines_with(&said, "blocked: ").is_empty(), "{}", said);
+    assert_eq!(lines_with(&said, "would start coder on 54").len(), 1, "{}", said);
+}
+
+#[test]
+fn test_WB_BUILD_179_where_every_check_holds_it_says_would_start_the_runner_and_the_view_and_starts_nothing() {
+    let bench = bench();
+    let before = everything_as_it_is(&bench);
+
+    let run = dry_54(&bench, &[]);
+
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(0), "{}{}", said, text_of(&run.stderr));
+    assert_eq!(said.lines().next(), Some("would start coder on 54"), "{}", said);
+    assert!(said.lines().any(|line| line == "runner: stand-in"), "{}", said);
+    let view = format!("view: {}", view_line_of(&bench, "coder", "54"));
+    assert!(said.lines().any(|line| line == view), "{} not in {}", view, said);
+    assert!(lines_with(&said, "blocked: ").is_empty(), "{}", said);
+    // No session, no stamp, no post, no view, no lines of a start, and no ask of the network.
+    assert!(!bench.started());
+    assert!(!bench.any_posted());
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+    assert!(bench.below("views").is_empty());
+    assert!(bench.below("sessions").is_empty());
+    assert!(!bench.at("network").exists());
+    assert_eq!(everything_as_it_is(&bench), before);
+    // The runner given is the one said.
+    let run = dry_54(&bench, &["--runner", "stand-in"]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_BUILD_179_the_long_word_is_dry_run_and_the_flag_is_taken_before_the_role_too() {
+    let bench = bench();
+    let said = text_of(&start_dry(&bench, true, &["start", "coder", "54", "--dry-run"]).stdout);
+    assert_eq!(said.lines().next(), Some("would start coder on 54"), "{}", said);
+    let said = text_of(&start_dry(&bench, true, &["start", "-n", "coder", "54"]).stdout);
+    assert_eq!(said.lines().next(), Some("would start coder on 54"), "{}", said);
+    assert!(!bench.started());
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_that_is_blocked_writes_nothing_either() {
+    let bench = bench();
+    put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
+    plan_not_accepted(&bench);
+    kept_tester_view(&bench, &["tests/new_test.c"]);
+    let before = everything_as_it_is(&bench);
+    let sessions = bench.below("sessions");
+
+    let run = dry_54(&bench, &[]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stdout));
+    assert!(!lines_with(&text_of(&run.stdout), "blocked: ").is_empty());
+    assert_eq!(everything_as_it_is(&bench), before);
+    assert_eq!(bench.below("sessions"), sessions);
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+    assert!(!bench.at("network").exists());
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_of_the_planner_posts_nothing_and_does_not_read_the_issue() {
+    let bench = bench();
+    let before = everything_as_it_is(&bench);
+
+    let run = start_dry(&bench, true, &["start", "planner", "54", "-n"]);
+
+    // Whatever the checks say of the planner, the tracker is not asked for the issue's text or its comments.
+    assert!(
+        matches!(code(&run), Some(0) | Some(1)),
+        "{}{}",
+        text_of(&run.stdout),
+        text_of(&run.stderr)
+    );
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+    assert!(!bench.at("network").exists());
+    assert_eq!(everything_as_it_is(&bench), before);
+}
+
+#[test]
+fn test_WB_BUILD_180_a_check_that_needs_the_network_is_said_not_checked_and_is_not_run() {
+    let bench = bench();
+    let l = bench.log.path.to_str().unwrap().to_string();
+    script(
+        &bench.at("checks.sh"),
+        &format!("echo \"checks $1\" >> {l}/calls\necho green\nexit 0\n"),
+    );
+    with_line(&bench, &format!("change_checks: '{}/checks.sh {{change}}'", l));
+    let before = everything_as_it_is(&bench);
+
+    let run = start_dry(
+        &bench,
+        true,
+        &["start", "reviewer", "54", "-n", "--change", "174", "--round", "1"],
+    );
+
+    let said = text_of(&run.stdout);
+    let not_checked = lines_with(&said, "not checked: ");
+    assert_eq!(not_checked.len(), 1, "{}{}", said, text_of(&run.stderr));
+    assert!(not_checked[0].contains("change_checks"), "{}", said);
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("checks ")),
+        "{:?}",
+        bench.calls()
+    );
+    assert!(!bench.at("network").exists());
+    assert_eq!(everything_as_it_is(&bench), before);
+}
+
+#[test]
+fn test_WB_BUILD_181_a_dry_run_with_take_back_is_used_wrongly_and_takes_nothing_back() {
+    let bench = bench();
+    let folder = kept_tester_view(&bench, &[]);
+    let before = everything_as_it_is(&bench);
+
+    for words in [
+        &["start", "tester", "54", "-n", "--take-back"][..],
+        &["start", "tester", "54", "--take-back", "--dry-run"],
+        &["start", "tester", "54", "--take-back", "-n"],
+    ] {
+        let run = start_dry(&bench, true, words);
+
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(2), "{:?}: {}", words, err);
+        // Its first line, before the usage, names the two words, and is no unknown option: `-n` is a word of `wb start`.
+        let reason = err.lines().next().unwrap_or_default();
+        assert!(
+            reason.contains("--take-back") && reason.contains("--dry-run") && !reason.contains("is not known"),
+            "{:?}: {}",
+            words,
+            err
+        );
+        assert_eq!(text_of(&run.stdout), "");
+    }
+    assert!(folder.exists());
+    assert_eq!(everything_as_it_is(&bench), before);
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_181_a_dry_run_with_prompt_stamp_or_parts_is_used_wrongly() {
+    let bench = bench();
+    let before = everything_as_it_is(&bench);
+    for flag in ["--prompt", "--stamp", "--parts"] {
+        let run = start_dry(&bench, true, &["start", "coder", "54", "-n", flag]);
+
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(2), "{}: {}", flag, err);
+        let reason = err.lines().next().unwrap_or_default();
+        assert!(
+            reason.contains(flag) && reason.contains("--dry-run") && !reason.contains("is not known"),
+            "{}: {}",
+            flag,
+            err
+        );
+        assert_eq!(text_of(&run.stdout), "");
+    }
+    assert_eq!(everything_as_it_is(&bench), before);
+}

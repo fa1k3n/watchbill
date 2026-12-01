@@ -85,10 +85,10 @@ class Pills(unittest.TestCase):
         self.assertEqual(pill["message"], "2 of 5 accepted")
         self.assertEqual(pill["color"], "red")
 
-    def test_a_pill_is_orange_while_stories_are_open_and_green_when_all_are_accepted(self):
+    def test_a_pill_is_blue_while_stories_are_open_and_green_when_all_are_accepted(self):
         stories, _ = board()
         release = sb.parse_releases(RELEASES)[1]
-        self.assertEqual(json.loads(sb.pill(release, stories))["color"], "orange")
+        self.assertEqual(json.loads(sb.pill(release, stories))["color"], "blue")
         done = sb.attach(sb.parse_stories("30\tclosed\t2.0.0\tDone\n"), {30: [sb.Test("t", sb.PASSED)]})
         self.assertEqual(json.loads(sb.pill(release, done)), {
             "schemaVersion": 1, "label": "Dead reckoning (2.0)", "message": "1 of 1 accepted", "color": "brightgreen"})

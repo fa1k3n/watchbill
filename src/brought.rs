@@ -97,6 +97,66 @@ fn write_new(path: &Path, bytes: &[u8], place: &str) -> Result<(), String> {
         .map_err(|error| format!("{} could not be written in {}: {}", path.display(), place, error))
 }
 
+/// What `bring_in` needs, as far as it asks nothing of the network (a dry run, #367): the refusals it makes before it
+/// reads, in its words, and the patterns it would run, in the order it runs them. Nothing is read from the tracker and
+/// nothing is written. `HEAD` holding the folder of what is brought in is a check of the made view, and is not made.
+pub fn check_bring_in(root: &str, issue: &str) -> Result<Vec<&'static str>, String> {
+    let mut would = Vec::new();
+    let planned = crate::plan::planner_text(root, issue)?;
+    if planned.is_none() {
+        pattern(root, "issue_text")?;
+        would.push("issue_text");
+    }
+    let ledger = crate::stamps::read(root, issue)?;
+    if !ledger.on_ref() {
+        pattern(root, "issue_comment_bodies")?;
+        would.push("issue_comment_bodies");
+    }
+    Ok(would)
+}
+
+/// The same for `bring_in_for` (#367): the patterns it needs are there, and the diff of the change can be had (its
+/// branch, the default branch, the merge base), which asks git alone. Where the change is not known the refusal is
+/// `bring_in_for`'s own.
+pub fn check_bring_in_for(root: &str, session: &Session) -> Result<Vec<&'static str>, String> {
+    let role = session.role;
+    let mut would = Vec::new();
+    if session.issue.is_some() {
+        needed(root, "issue_text", role)?;
+        would.push("issue_text");
+    }
+    let alone = match (crate::prompt::ALONE.contains(&role), session.change) {
+        (true, Some(_)) => true,
+        (true, None) => {
+            return Err(format!(
+                "the change of the {} is not known, and wb brings in its description",
+                role
+            ))
+        }
+        _ => false,
+    };
+    if alone {
+        needed(root, "change_text", role)?;
+        needed(root, "change_comment_bodies", role)?;
+        would.push("change_text");
+        would.push("change_comment_bodies");
+    }
+    if let Some(on) = session.on() {
+        let on_ref = match (on.word, session.issue) {
+            ("issue", Some(issue)) => Some(crate::stamps::read(root, issue)?).filter(|ledger| ledger.on_ref()),
+            _ => None,
+        };
+        if on_ref.is_none() && !(alone && on.word == "change") {
+            needed(root, on.bodies, role)?;
+            would.push(on.bodies);
+        }
+        if alone {
+            diff_of(root, session.branch, Some(&[]))?;
+        }
+    }
+    Ok(would)
+}
+
 /// Reads the issue's text of `issue` by `issue_text` and its comments by `issue_comment_bodies`, as the person, in the root
 /// of the checkout, each through the cap of a text file, and writes the issue's text and its questions and answers
 /// into `.watchbill/issue/` of the view at `view`. Refused, with nothing written, where `HEAD` holds that folder, a

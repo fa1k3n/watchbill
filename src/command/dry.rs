@@ -1,13 +1,16 @@
 //! `wb start <role> <plan> -n`: every reason a start is refused, said in one run, and nothing written (#367).
 
-use super::handout::{hand_out, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_hash};
+use super::handout::{hand_out_in, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_hash};
 use super::prepared::resolve_binds;
+use super::shared::value_of;
 use super::start::{refusal_in, Machine};
 use super::words::Words;
+use crate::brought;
 use crate::confidentiality;
 use crate::init;
 use crate::issue;
 use crate::kept;
+use crate::plan;
 use crate::prompt;
 use crate::refusal;
 use crate::stamps;
@@ -75,10 +78,14 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     let job = words.get("plan").map(str::to_string);
     // 1. Everything `wb prompt` checks. What is said of it other than the refusal is not said here.
     let mut said = Vec::new();
-    let handed = hand_out(name, words, folder, organisation, true, &mut said);
+    let handed = hand_out_in(name, words, folder, organisation, true, true, &mut said);
     let (handed, root) = match handed {
         Ok(handed) => {
             let root = handed.root.clone();
+            // What a start works out by a pattern that asks the network is left: said, in the place of its check.
+            for why in &handed.skipped {
+                report.skip(why);
+            }
             (Some(handed), root)
         }
         Err(2) => {
@@ -221,10 +228,18 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                     } else {
                         "issue_comments"
                     };
-                    report.skip(&format!(
-                        "that a review came before the fixer is read by `{}` of watchbill.yml, which asks the network, and a dry run asks it of nothing",
-                        key
-                    ));
+                    // The pattern being there is no question of the network: a start refuses it as a limit.
+                    match prompt::pattern_of(&root, key) {
+                        Ok(Some(_)) => report.skip(&format!(
+                            "that a review came before the fixer is read by `{}` of watchbill.yml, which asks the network, and a dry run asks it of nothing",
+                            key
+                        )),
+                        Ok(None) => report.limit(format!(
+                            "the fixer follows the reviewer (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see the README)",
+                            key
+                        )),
+                        Err(why) => report.limit(why.to_string()),
+                    }
                 }
                 None
             }
@@ -255,6 +270,8 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     // 4. The runner's `start`, filled.
     let mut sandbox_binds: Option<Vec<(std::path::PathBuf, bool)>> = None;
     let mut program: Option<String> = None;
+    let mut binds_of: Option<Vec<confidentiality::Bind>> = None;
+    let mut has_reach = false;
     match confidentiality::read(organisation) {
         Err(why) => report.limit(why),
         Ok(found) => match found.runners.iter().find(|one| one.name == runner) {
@@ -268,6 +285,11 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                 ));
             }
             Some(chosen) => {
+                // A runner with no `reach` key is not set up for a session in a view (#398), said straight after its `start`.
+                if let Some(why) = chosen.no_reach(organisation) {
+                    report.limit(why);
+                }
+                has_reach = !chosen.reach.is_empty();
                 match &chosen.start {
                     None => report.limit(format!(
                         "the runner '{}' has no `start` in the organisation's file {}, so wb starts no session on it. Use --prompt, and start the session by hand.",
@@ -316,13 +338,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                         program = filled.first().cloned();
                     }
                 }
-                if let Some(why) = chosen.no_reach(organisation) {
-                    report.limit(why);
-                }
-                match resolve_binds(&root, &chosen.binds, machine) {
-                    Ok(binds) => sandbox_binds = Some(binds),
-                    Err(why) => report.limit(why),
-                }
+                binds_of = Some(chosen.binds.clone());
             }
         },
     }
@@ -374,6 +390,13 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
         _ => {}
     }
+    // The view's own checks, in the order of `prepare_view`: the runner's binds first.
+    if let Some(binds) = &binds_of {
+        match resolve_binds(&root, binds, machine) {
+            Ok(binds) => sandbox_binds = Some(binds),
+            Err(why) => report.limit(why),
+        }
+    }
     if state.is_none() {
         report.limit("neither XDG_STATE_HOME nor HOME names an absolute folder, and a view is made below the state folder of Watchbill");
     }
@@ -398,20 +421,59 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             ));
         }
     }
-    // The stamp, and the pattern that posts it. Neither is written or run.
+    // What is brought in (#295, #153): the checks that ask nothing of the network are made, in `bring_in`'s words; the
+    // patterns it would run are not.
     if let Some(handed) = &handed {
-        if !handed.values.iter().any(|(given, _)| *given == "round") {
-            report.limit("no round was given or worked out. Give --round");
-        } else if let Err(why) = stamp_of(role, handed, runner, ignored, kept_ignored, now()) {
-            report.limit(why);
+        let issue = value_of(&handed.values, "plan");
+        let would = match (role, issue) {
+            ("planner", Some(issue)) => Some(brought::check_bring_in(&root, issue)),
+            _ if brought::BROUGHT_FOR.contains(&role) => Some(brought::check_bring_in_for(
+                &root,
+                &brought::Session {
+                    role,
+                    issue,
+                    change: value_of(&handed.values, "change"),
+                    branch: value_of(&handed.values, "branch"),
+                    paths: None,
+                    round: value_of(&handed.values, "round"),
+                },
+            )),
+            _ => None,
+        };
+        match would {
+            Some(Err(why)) => report.limit(why),
+            Some(Ok(would)) if !would.is_empty() => {
+                let named: Vec<String> = would.iter().map(|key| format!("`{}`", key)).collect();
+                report.skip(&format!(
+                    "what wb brings into the session is read by {} of watchbill.yml, which ask the network, and a dry run asks it of nothing",
+                    named.join(", ")
+                ));
+            }
+            _ => {}
         }
+    }
+    // The pattern that posts the stamp comes before the stamp itself. Neither is written or run.
+    if let Some(handed) = &handed {
+        let quiet_plan = job.as_deref().is_some_and(|issue| plan::posts_nothing(&root, issue));
         match prompt::pattern_of(&root, post) {
+            _ if quiet_plan => {}
             Err(why) => report.limit(why),
             Ok(None) if job.is_none() => report.limit(format!(
                 "watchbill.yml has no `{}`, so the stamp cannot be posted, and no session is started without it. Add the line (see the README), or use --prompt.",
                 post
             )),
             Ok(_) => {}
+        }
+        if !handed.values.iter().any(|(given, _)| *given == "round") {
+            report.limit("no round was given or worked out. Give --round");
+        } else if let Err(why) = stamp_of(role, handed, runner, ignored, kept_ignored, now()) {
+            report.limit(why);
+        }
+        // The way out of the view (#195) is a program of `wb` that is bound: where it is not there, no start goes on.
+        if has_reach {
+            if let Err(why) = crate::reach::program() {
+                report.limit(why);
+            }
         }
     }
     finish(role, &job, on, handed.as_ref(), runner, report, out)

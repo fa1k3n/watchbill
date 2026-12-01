@@ -338,15 +338,16 @@ const USAGE: &str = "usage:
             take, then takes back the commits of the newest view of that role
             and plan that was kept, through the checks of the end of a
             session; 0 when all of it is taken and the view removed, 1 when
-            anything is refused or left. -n (--dry-run), given with the role and the plan, says every
-            reason the start is refused, one to a line, and writes nothing:
-            each check is made in the order of a start and none ends the
-            run, a check that asks the network is said as not checked, and
-            where nothing blocks the first line is would start <role> on
-            <plan>; 0 when nothing blocks, 1 when anything does, 2 with
-            --prompt, --stamp, --parts, --show-origin or --take-back. --list, given alone, prints the
-            roles of the pinned revision that start starts, one to a line and
-            nothing else. With -v (--verbose) each line adds whether the role
+            anything is refused or left. -n (--dry-run), given with the
+            role and its plan or change, says every reason the start is
+            refused, one to a line, and writes nothing: each check is made in
+            the order of a start and none ends the run, a check that asks the
+            network is said as not checked, and where nothing blocks the
+            first line is would start <role> on <plan>; 0 when nothing
+            blocks, 1 when anything does, 2 with --prompt, --stamp, --parts,
+            --show-origin, --take-back, --list or -v. --list, given alone,
+            prints the roles of the pinned revision that start starts, one to
+            a line and nothing else. With -v (--verbose) each line adds whether the role
             runs in a view or in the whole tree, and whether the
             organisation's file clears a runner for it, for the planner a
             runner with start and planner up to the level of the repository,

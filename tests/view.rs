@@ -11727,13 +11727,8 @@ fn test_WB_BUILD_180_a_dry_run_of_the_planner_posts_nothing_and_does_not_read_th
 
     let run = start_dry(&bench, true, &["start", "planner", "54", "-n"]);
 
-    // Whatever the checks say of the planner, the tracker is not asked for the issue's text or its comments.
-    assert!(
-        matches!(code(&run), Some(0) | Some(1)),
-        "{}{}",
-        text_of(&run.stdout),
-        text_of(&run.stderr)
-    );
+    // The tracker is not asked for the issue's text or its comments, and the run ends with 0.
+    assert_eq!(code(&run), Some(0), "{}{}", text_of(&run.stdout), text_of(&run.stderr));
     assert!(bench.calls().is_empty(), "{:?}", bench.calls());
     assert!(!bench.at("network").exists());
     assert_eq!(everything_as_it_is(&bench), before);
@@ -11757,9 +11752,12 @@ fn test_WB_BUILD_180_a_check_that_needs_the_network_is_said_not_checked_and_is_n
     );
 
     let said = text_of(&run.stdout);
-    let not_checked = lines_with(&said, "not checked: ");
+    // One line for the CI; what is brought in has a line of its own.
+    let not_checked: Vec<&str> = lines_with(&said, "not checked: ")
+        .into_iter()
+        .filter(|line| line.contains("change_checks"))
+        .collect();
     assert_eq!(not_checked.len(), 1, "{}{}", said, text_of(&run.stderr));
-    assert!(not_checked[0].contains("change_checks"), "{}", said);
     assert!(
         !bench.calls().iter().any(|call| call.starts_with("checks ")),
         "{:?}",
@@ -11899,7 +11897,11 @@ fn test_WB_BUILD_180_a_dry_run_of_the_fixer_of_a_change_without_change_comments_
     let bench = bench();
     without_line(&bench, "change_comments");
 
-    let run = start_dry(&bench, true, &["start", "fixer", "-n", "--change", "174", "--round", "1"]);
+    let run = start_dry(
+        &bench,
+        true,
+        &["start", "fixer", "-n", "--change", "174", "--round", "1"],
+    );
 
     let said = said_of(&run);
     assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
@@ -11956,12 +11958,10 @@ fn test_WB_BUILD_180_a_dry_run_says_what_brought_in_reads_is_not_checked_where_t
 #[test]
 fn test_WB_BUILD_177_the_runners_reach_is_checked_straight_after_its_start_before_its_program() {
     let bench = bench();
-    let text = read(&bench.organisation())
-        .replace("    reach: []\n", "")
-        .replace(
-            &format!("'{}/session.sh'", bench.log.path.display()),
-            "'/nonexistent/run.sh'",
-        );
+    let text = read(&bench.organisation()).replace("    reach: []\n", "").replace(
+        &format!("'{}/session.sh'", bench.log.path.display()),
+        "'/nonexistent/run.sh'",
+    );
     fs::write(bench.organisation(), text).unwrap();
 
     let run = start_dry(&bench, true, &["start", "coder", "54", "-n"]);
@@ -12024,5 +12024,9 @@ fn test_WB_BUILD_181_a_dry_run_with_show_origin_is_used_wrongly() {
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(2), "{}", err);
     let reason = err.lines().next().unwrap_or_default();
-    assert!(reason.contains("--show-origin") && reason.contains("--dry-run"), "{}", err);
+    assert!(
+        reason.contains("--show-origin") && reason.contains("--dry-run"),
+        "{}",
+        err
+    );
 }

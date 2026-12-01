@@ -144,6 +144,13 @@ pub(crate) fn run_start_word(
         }
     };
     match first {
+        // `-n` is used with a role and its plan only (#367): a list is not a start.
+        Ok(Some(Word::Long(option))) if dry && (option == "list" || option == "verbose") => used(
+            err,
+            "wb start",
+            &format!("'--{}' and '--dry-run' are not used together", option),
+        ),
+        Ok(Some(Word::Short('v'))) if dry => used(err, "wb start", "'-v' and '--dry-run' are not used together"),
         Ok(Some(Word::Long(option))) if option == "list" => {
             run_list((true, false), quiet, parser, folder, machine, out, err)
         }

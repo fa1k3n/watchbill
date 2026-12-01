@@ -39,8 +39,8 @@ jobs:
         run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
       - name: The tests make commits, so git is told who makes them
         run: git config --global user.name ci && git config --global user.email ci@invalid
-      - name: Robot Framework, from Fedora's packages
-        run: dnf install -y python3-robotframework
+      - name: Robot Framework, from Fedora's packages, and ssh-keygen, which wb needs installed (WB-PKG-24)
+        run: dnf install -y python3-robotframework openssh-clients
       - name: wb, built by cargo until #412 runs the tests on the installed RPM
         run: cargo build
       - name: The acceptance tests. A failing test tagged ongoing is skipped; on a pull request any other failing test fails the run, at night the board decides

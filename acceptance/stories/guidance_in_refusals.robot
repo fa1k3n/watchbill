@@ -23,6 +23,7 @@ Where Watchbill is not set up, the refusal names the step that sets it up
 Where Watchbill is set up and nothing differs, wb check holds and says nothing
     [Documentation]    Passing: check ends with 0 when all of it holds, and says nothing then.
     In A Repository Set Up For Watchbill
+    A Person Who May Sign Is Named
     Run Wb    check
     Exit Status Should Be    0
     Standard Output Should Be Empty

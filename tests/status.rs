@@ -4194,3 +4194,165 @@ fn test_WB_STATUS_129_a_change_of_branch_that_fails_for_an_old_line_is_said_as_t
     );
     assert!(!out.contains("change: #"), "{}", out);
 }
+
+// ---- #516: the example files hold each move of a person and a round running; a plan's line lists its jobs ----
+//
+// WB-STATUS-149: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and `named_by_its_job` of
+// `tests/golden/status/`, each from the helper of #387. WB-STATUS-150: a plan's line holds `jobs`.
+
+/// As `golden_status`, with the state folder the test gives, and the words of the output that differ from one run to the
+/// next as `(what, fixed word)`: the state folder, and the name of a plan that is the hash of its first `plan.yml`.
+fn golden_status_fixed(folder: &Folder, state: Option<&Path>, case: &str, fixed: &[(String, &str)]) {
+    let (out, _, run) = json_of(&folder.path, state, &[]);
+    assert!(!out.is_empty(), "{}", text(&run.stderr));
+    let mut out = fixed_for_golden(&folder.path, &out, &[]);
+    for (what, word) in fixed {
+        assert!(out.contains(what.as_str()), "{} is not in {}", what, out);
+        out = out.replace(what.as_str(), word);
+    }
+    common::golden::check("status", case, &out);
+}
+
+/// `wb add` of a job of the text, named `name` where one is given: its whole hash, as `wb add` says it.
+fn added_job(folder: &Path, name: Option<&str>, message: &str) -> String {
+    let mut args = vec!["add"];
+    if let Some(name) = name {
+        args.extend(["--name", name]);
+    }
+    args.extend(["-m", message]);
+    let run = wb(folder, &args, "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let said = text(&run.stdout);
+    let after = said.split("its hash is ").nth(1).unwrap_or_else(|| panic!("{}", said));
+    after.split('.').next().unwrap().to_string()
+}
+
+/// `wb plan` of the jobs, as `wb plan -b <name>` where a name is given.
+fn planned(folder: &Path, name: Option<&str>, jobs: &[&str]) {
+    let mut args = vec!["plan"];
+    if let Some(name) = name {
+        args.extend(["-b", name]);
+    }
+    args.extend(jobs);
+    let run = wb(folder, &args, "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_STATUS_149_a_plan_to_accept_is_the_file_plan_to_accept() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["184"]);
+    comments(&folder.path, "184", &[]);
+    branch(&folder.path, "184", false);
+    golden_status(&folder, "plan_to_accept", &[]);
+}
+
+#[test]
+fn test_WB_STATUS_149_a_session_that_ended_needing_a_person_is_the_file_needs_a_person() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &["[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+    );
+    branch(&folder.path, "54", true);
+    golden_status(&folder, "needs_a_person", &[]);
+}
+
+#[test]
+fn test_WB_STATUS_149_a_plan_that_waits_for_an_answer_is_the_file_waits() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["56"]);
+    comments(
+        &folder.path,
+        "56",
+        &[
+            "[stamp] coder round 1",
+            "[questions] 56.coder q3",
+            "[answers] 56.coder q3>person",
+        ],
+    );
+    branch(&folder.path, "56", true);
+    golden_status(&folder, "waits", &[]);
+}
+
+#[test]
+fn test_WB_STATUS_149_a_plan_with_a_round_running_is_the_file_running() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["3"]);
+    comments(&folder.path, "3", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    branch(&folder.path, "3", true);
+    let state = common::folder();
+    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
+    session(&state.path, "coder", "3", 1, ENDED, Some(TAKEN));
+    // A session that runs: its process is one that is read as `wb`; its `since` is the same in each run.
+    let program = state.path.join("wb");
+    let mut running = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);
+    session(
+        &state.path,
+        "reviewer",
+        "3",
+        1,
+        &format!("outcome: running\npid: {}\nsince: 1700000000\n", running.id()),
+        Some(NOTHING),
+    );
+    golden_status_fixed(
+        &folder,
+        Some(&state.path),
+        "running",
+        &[(state.path.display().to_string(), "<state>")],
+    );
+    let _ = running.kill();
+    let _ = running.wait();
+}
+
+#[test]
+fn test_WB_STATUS_149_a_plan_named_by_its_hash_whose_one_job_has_a_name_is_the_file_named_by_its_job() {
+    let folder = set_up_on_main();
+    added_job(&folder.path, Some("brakes"), "Brake on a command.");
+    planned(&folder.path, None, &["brakes"]);
+    let names = git_text(
+        &folder.path,
+        &["for-each-ref", "--format=%(refname:strip=3)", "refs/watchbill/plans/"],
+    );
+    let name = names.trim().to_string();
+    assert!(
+        name.len() >= 7 && name.chars().all(|c| c.is_ascii_hexdigit()),
+        "the plan is named by a hash: {:?}",
+        names
+    );
+    golden_status_fixed(&folder, None, "named_by_its_job", &[(name, "<plan>")]);
+}
+
+#[test]
+fn test_WB_STATUS_150_a_plans_line_holds_its_jobs_with_their_names_and_whole_hashes_in_the_plans_order() {
+    let folder = set_up_on_main();
+    let named = added_job(&folder.path, Some("brakes"), "Brake on a command.");
+    let unnamed = added_job(&folder.path, None, "Hold the brake.");
+    assert_eq!(
+        (named.len() >= 40, unnamed.len() >= 40),
+        (true, true),
+        "{} {}",
+        named,
+        unnamed
+    );
+    // The order of `plan.yml` is the order the jobs are given, not the order they were added.
+    planned(&folder.path, Some("work"), &[&unnamed, "brakes"]);
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    let line = plan_line(&lines, "work");
+    let jobs = line
+        .at("jobs")
+        .as_array()
+        .unwrap_or_else(|| panic!("no jobs in {:?}", line));
+    assert_eq!(jobs.len(), 2, "{}", out);
+    assert!(jobs[0].at("name").is_null(), "{}", out);
+    assert_eq!(jobs[0].at("hash").as_str(), Some(unnamed.as_str()), "{}", out);
+    assert_eq!(jobs[1].at("name").as_str(), Some("brakes"), "{}", out);
+    assert_eq!(jobs[1].at("hash").as_str(), Some(named.as_str()), "{}", out);
+    for job in jobs {
+        assert_eq!(job.keys(), ["name", "hash"], "{}", out);
+    }
+}

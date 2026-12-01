@@ -80,3 +80,7 @@ What `wb plan add` takes in and how a plan and its jobs are kept in git: each jo
 | WB-JOB-78 | `wb add -n` and `wb plan -n` shall end with 0 where the command would go through, and with 1 and the reason where it would be refused. Issue: #422. | T | Draft |
 | WB-JOB-79 | Neither `wb add -n` nor `wb plan -n` shall write a ref, an object or a file. Issue: #422. | T | Draft |
 | WB-JOB-81 | `wb add --from <adapter>` with no `issue_text` shall name `issue_text` alone, and where `watchbill:` is older than the package, name `wb upgrade`. Issue: #397. | T | Draft |
+| WB-JOB-82 | `wb add --rename <job> <name>` shall name the job by `<name>`, as `--name` does, and take the ref of its old name away, where it had one. Issue: #517. | T | Draft |
+| WB-JOB-83 | The rename shall be a signed commit on the job's ref, `Renamed: <old> -> <new>` or `Named: <new>`. Issue: #517. | T | Draft |
+| WB-JOB-84 | A name that another job holds shall be refused, naming that job, and nothing written. Issue: #517. | T | Draft |
+| WB-JOB-85 | A job in a plan shall show its new name in `wb plan show`, and the plan's `plan.yml` shall not change. Issue: #517. | T | Draft |

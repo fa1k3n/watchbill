@@ -1095,8 +1095,8 @@ fn test_WB_STATUS_136_a_ref_that_is_not_a_job_is_a_line_of_kind_ref_with_its_nam
 
 /// `wb status --format json` in the repository, compared with `tests/golden/status/<case>.json`. The version and the
 /// revision the repository is pinned to change with each release, each replaced by one fixed word as the cases of
-/// #387 do (`fixed_for_golden` of `tests/status.rs`); the lines of a job and of a ref hold no time and no commit.
-fn golden_status(bench: &Bench, case: &str) {
+/// #387 do (`fixed_for_golden` of `tests/status.rs`); the lines of a job hold no time.
+fn golden_status(bench: &Bench, case: &str, commits: &[String]) {
     let said = bench.wb(&["status", "--format", "json"]);
     assert!(!said.out.is_empty(), "{}", said.err);
     let written = read(&config(&bench.repo.path));
@@ -1107,13 +1107,21 @@ fn golden_status(bench: &Bench, case: &str) {
             .map(|value| value.trim().trim_matches('\'').to_string())
             .unwrap_or_else(|| panic!("no {} in {}", key, written))
     };
-    let fixed = said
+    let mut fixed = said
         .out
-        .replace(&format!("\"version\":\"{}\"", value("watchbill")), "\"version\":\"<version>\"")
+        .replace(
+            &format!("\"version\":\"{}\"", value("watchbill")),
+            "\"version\":\"<version>\"",
+        )
         .replace(
             &format!("\"revision\":\"{}\"", value("revision")),
             "\"revision\":\"<revision>\"",
         );
+    // The commits the case names hold the time the test ran: each is one fixed word.
+    for commit in commits {
+        assert!(fixed.contains(commit.as_str()), "{} is not in {}", commit, said.out);
+        fixed = fixed.replace(commit.as_str(), "<commit>");
+    }
     common::golden::check("status", case, &fixed);
 }
 
@@ -1123,7 +1131,7 @@ fn test_WB_STATUS_148_a_job_in_no_plan_is_the_file_job_not_planned() {
     bench.added(OTHER, &[]);
     std::thread::sleep(std::time::Duration::from_millis(1100));
     bench.added(TEXT, &["--name", "brakes", "--source", "https://tracker.example.org/1"]);
-    golden_status(&bench, "job_not_planned");
+    golden_status(&bench, "job_not_planned", &[]);
 }
 
 #[test]
@@ -1135,7 +1143,7 @@ fn test_WB_STATUS_148_a_ref_that_is_not_a_job_is_the_file_job_ref_not_read() {
     bench.git(&["update-ref", &format!("{}{}", JOBS, "feed".repeat(10)), unsigned.trim()]);
     // The job itself is left out of the case: only the ref that is not a job is its subject.
     bench.git(&["update-ref", "-d", &format!("{}{}", JOBS, bench.hash_of(TEXT))]);
-    golden_status(&bench, "job_ref_not_read");
+    golden_status(&bench, "job_ref_not_read", &[unsigned.trim().to_string()]);
 }
 
 #[test]

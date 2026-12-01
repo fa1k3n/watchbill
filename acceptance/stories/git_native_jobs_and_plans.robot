@@ -13,7 +13,8 @@ ${TEXT}           The brake controller holds its torque when the pedal is releas
 
 *** Test Cases ***
 A job's hash is git hash-object of its text
-    [Documentation]    #520: a job is a blob, named by git's own hash of its text.
+    [Documentation]    Passing: a job is already named by git's own hash of its text, and its ref holds the blob.
+    [Tags]    -ongoing
     Run Wb    add    -m    ${TEXT}
     Exit Status Should Be    0
     The Job Of The Text Should Be Its Blob    ${TEXT}

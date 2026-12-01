@@ -127,7 +127,13 @@ fn the_page_shows_each_release_its_stories_their_states_and_tests_and_escapes_wh
     assert!(html.starts_with("<!doctype html>"));
     assert!(html.contains("Eight bells (1.0)") && html.contains("Dead reckoning (2.0)"));
     assert!(html.contains("https://github.com/Fa1k3n/watchbill/issues/11"));
-    for word in ["accepted", "expected red", "green, still open", "regression", "no test yet"] {
+    for word in [
+        "accepted",
+        "expected red",
+        "green, still open",
+        "regression",
+        "no test yet",
+    ] {
         assert!(html.contains(word), "{} in {}", word, html);
     }
     assert!(html.contains("acceptance_20_a") && html.contains("not coded"));
@@ -167,17 +173,34 @@ fn the_program_writes_the_page_the_pills_and_the_states_and_ends_with_1_on_a_reg
     fs::write(dir.join("results.txt"), "test acceptance_10_a ... FAILED\n").unwrap();
     let out = dir.join("site");
     let run = Command::new(bin())
-        .args([dir.join("releases.tsv"), dir.join("stories.tsv"), dir.join("results.txt"), out.clone()])
+        .args([
+            dir.join("releases.tsv"),
+            dir.join("stories.tsv"),
+            dir.join("results.txt"),
+            out.clone(),
+        ])
         .arg("nightly")
         .output()
         .unwrap();
     assert_eq!(run.status.code(), Some(1), "{}", String::from_utf8_lossy(&run.stderr));
-    assert!(fs::read_to_string(out.join("index.html")).unwrap().contains("regression"));
-    assert!(fs::read_to_string(out.join("pills/1.0.0.json")).unwrap().contains("0 of 1 accepted"));
-    assert!(fs::read_to_string(out.join("pills/2.0.0.json")).unwrap().contains("0 of 1 accepted"));
-    assert!(fs::read_to_string(out.join("pills/regressions.json")).unwrap().contains("\"message\":\"1\""));
+    assert!(fs::read_to_string(out.join("index.html"))
+        .unwrap()
+        .contains("regression"));
+    assert!(fs::read_to_string(out.join("pills/1.0.0.json"))
+        .unwrap()
+        .contains("0 of 1 accepted"));
+    assert!(fs::read_to_string(out.join("pills/2.0.0.json"))
+        .unwrap()
+        .contains("0 of 1 accepted"));
+    assert!(fs::read_to_string(out.join("pills/regressions.json"))
+        .unwrap()
+        .contains("\"message\":\"1\""));
     let states = fs::read_to_string(out.join("stories.json")).unwrap();
-    assert!(states.contains("\"number\":10") && states.contains("\"state\":\"regression\""), "{}", states);
+    assert!(
+        states.contains("\"number\":10") && states.contains("\"state\":\"regression\""),
+        "{}",
+        states
+    );
     assert!(String::from_utf8_lossy(&run.stderr).contains("#10"));
 }
 
@@ -188,7 +211,12 @@ fn the_program_ends_with_0_with_no_regression_and_2_when_used_wrongly() {
     fs::write(dir.join("stories.tsv"), "11\topen\t1.0.0\tB\tacceptance_11_a\n").unwrap();
     fs::write(dir.join("results.txt"), "").unwrap();
     let ok = Command::new(bin())
-        .args([dir.join("releases.tsv"), dir.join("stories.tsv"), dir.join("results.txt"), dir.join("site")])
+        .args([
+            dir.join("releases.tsv"),
+            dir.join("stories.tsv"),
+            dir.join("results.txt"),
+            dir.join("site"),
+        ])
         .arg("nightly")
         .output()
         .unwrap();

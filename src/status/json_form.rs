@@ -189,6 +189,7 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
             }),
         ),
         ("unpushed", Value::Number(found.unpushed)),
+        ("jobs", jobs_of(root, number_of)),
         (
             "rounds",
             Value::Array(
@@ -203,6 +204,21 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         ("kept", kept),
         ("not_read", Value::Null),
     ])
+}
+
+/// The jobs of the plan as its `plan.yml` lists them, in its order: the name, or null, and the whole hash (#516).
+fn jobs_of(root: &str, number_of: &str) -> Value {
+    Value::Array(
+        crate::plan::named_sources(root, number_of)
+            .iter()
+            .map(|(name, hash)| {
+                Value::object(vec![
+                    ("name", Value::text_or_null(name.as_deref())),
+                    ("hash", text(hash)),
+                ])
+            })
+            .collect(),
+    )
 }
 
 /// The sessions of this machine that run on the plan.

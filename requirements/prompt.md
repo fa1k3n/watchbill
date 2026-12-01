@@ -93,3 +93,5 @@ How a prompt is put together from the revision and the project's own text, and t
 | WB-PROMPT-87 | No role file of the revision and no usage of `wb` shall hold `{issue}` for the plan. Issue: #362. | I | Implemented |
 | WB-PROMPT-88 | `placeholders.md` shall list `{plan}`. Issue: #362. | T | Implemented |
 | WB-PROMPT-89 | `wb prompt` shall take `--plan`, and shall end with 2 when given `--issue`. Issue: #362. | T | Implemented |
+| WB-PROMPT-90 | The stamp of a session that `wb start` starts shall hold one line for each file in `{brought}`, with its SHA-256, its origin and its class (`trusted`, `work`, `evidence`, `answer`, `untrusted`). Issue: #490. | T | Draft |
+| WB-PROMPT-91 | A stamp written before WB-PROMPT-90 shall be read as before, with no line of origin, and nothing said to be missing. Issue: #490. | T | Draft |

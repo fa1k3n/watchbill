@@ -1466,3 +1466,77 @@ fn test_WB_BUILD_176_a_job_of_another_adapter_than_the_tracker_gets_no_closes() 
     assert_eq!(lines, "Closes #14\n");
     assert!(!lines.contains("#21"), "{}", lines);
 }
+
+// ---- WB-BUILD-182: `wb status <plan>` hints at `wb start <role> <plan> -n` under a plan that is blocked (#367) ----
+//
+// A plan is blocked where its first agent step, the tester, cannot start for the plan's own state: it is stale, or its
+// file is written and not accepted. The hint is a line of git's form, under the plan's line, and only for one plan.
+
+const HINT: &str = "  (use \"wb start tester fixes -n\" to see why it cannot start)";
+
+/// The lines of `wb status fixes` that hint at a dry run.
+fn dry_run_hints(bench: &Bench, args: &[&str]) -> Vec<String> {
+    let said = bench.wb(args);
+    assert_eq!(said.code, 0, "{}{}", said.out, said.err);
+    said.out
+        .lines()
+        .filter(|line| line.contains("wb start ") && line.contains(" -n\""))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn test_WB_BUILD_182_status_of_a_stale_plan_hints_at_the_dry_run_under_the_plan() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    planned(&bench, &[&one]);
+    let two = bench.job(TWO);
+    ok(&bench.wb(&["plan", "-b", "fixes", &two]));
+    assert!(
+        bench.state("fixes").starts_with("state: stale ("),
+        "{}",
+        bench.show("fixes")
+    );
+
+    let said = bench.wb(&["status", "fixes"]);
+
+    assert_eq!(said.code, 0, "{}{}", said.out, said.err);
+    let lines: Vec<&str> = said.out.lines().collect();
+    let hint = lines
+        .iter()
+        .position(|line| *line == HINT)
+        .unwrap_or_else(|| panic!("{}", said.out));
+    // Under the plan's line, which names its state.
+    assert!(hint > 0 && lines[hint - 1].contains("stale ("), "{}", said.out);
+    assert_eq!(dry_run_hints(&bench, &["status", "fixes"]).len(), 1);
+}
+
+#[test]
+fn test_WB_BUILD_182_status_of_a_written_plan_hints_and_of_an_accepted_plan_does_not() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    planned(&bench, &[&one]);
+    assert_eq!(dry_run_hints(&bench, &["status", "fixes"]), [HINT]);
+
+    ok(&bench.wb(&["accept", "fixes"]));
+
+    assert_eq!(dry_run_hints(&bench, &["status", "fixes"]), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_BUILD_182_the_list_has_no_hint_at_a_dry_run_and_status_hints_false_turns_it_off() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    planned(&bench, &[&one]);
+    // The list is not of one plan: its hints are those of the heading.
+    assert_eq!(dry_run_hints(&bench, &["status"]), Vec::<String>::new());
+    assert_eq!(dry_run_hints(&bench, &["status", "fixes"]).len(), 1);
+
+    let mut yml = read(&config(&bench.repo.path));
+    yml.push_str("status_hints: false\n");
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    // `wb status` reads the settings as `HEAD` has them (#254): the line is committed.
+    bench.git(&["commit", "-q", "-a", "-m", "No hints"]);
+
+    assert_eq!(dry_run_hints(&bench, &["status", "fixes"]), Vec::<String>::new());
+}

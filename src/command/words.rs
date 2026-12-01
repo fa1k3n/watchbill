@@ -33,6 +33,8 @@ pub(crate) struct Words {
     /// `--no-push` of `wb start <role>`: the branch is not pushed and no change is opened after the session; the
     /// commands are said, as before #151.
     pub(crate) no_push: bool,
+    /// `-n` or `--dry-run` of `wb start <role> <plan>`: say every reason the start is refused, and write nothing (#367).
+    pub(crate) dry_run: bool,
 }
 
 impl Words {
@@ -43,6 +45,26 @@ impl Words {
     /// Only what `wb prompt` does: print, and post and start nothing.
     pub(crate) fn prints(&self) -> bool {
         self.print || self.stamp || self.parts || self.show_origin
+    }
+
+    /// The word of `wb start <role>` that a dry run is not used with (#367): it prints, or it takes a view back.
+    pub(crate) fn dry_run_clash(&self) -> Option<&'static str> {
+        if !self.dry_run {
+            return None;
+        }
+        if self.take_back {
+            Some("--take-back")
+        } else if self.print {
+            Some("--prompt")
+        } else if self.stamp {
+            Some("--stamp")
+        } else if self.parts {
+            Some("--parts")
+        } else if self.show_origin {
+            Some("--show-origin")
+        } else {
+            None
+        }
     }
 
     /// A reviewer or a fixer of a change with no plan (#116).
@@ -67,7 +89,7 @@ pub(crate) fn read_words(
     let mut values: Vec<(&'static str, String)> = Vec::new();
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
-    let (mut ignore_branch, mut no_push, mut show_origin) = (false, false, false);
+    let (mut ignore_branch, mut no_push, mut show_origin, mut dry_run) = (false, false, false, false);
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -91,7 +113,8 @@ pub(crate) fn read_words(
                             || option == "ignore-kept"
                             || option == "ignore-branch"
                             || option == "take-back"
-                            || option == "no-push")) =>
+                            || option == "no-push"
+                            || option == "dry-run")) =>
             {
                 let flag = match option.as_str() {
                     "parts" => &mut parts,
@@ -101,6 +124,7 @@ pub(crate) fn read_words(
                     "ignore-kept" => &mut ignore_kept,
                     "ignore-branch" => &mut ignore_branch,
                     "no-push" => &mut no_push,
+                    "dry-run" => &mut dry_run,
                     "take-back" => &mut take_back,
                     _ => &mut print,
                 };
@@ -108,6 +132,12 @@ pub(crate) fn read_words(
                     return Err(used(err, name, &format!("'--{}' is given twice", option)));
                 }
                 *flag = true;
+            }
+            Word::Short('n') if starter => {
+                if dry_run {
+                    return Err(used(err, name, "'--dry-run' is given twice"));
+                }
+                dry_run = true;
             }
             Word::Long(option) if option == "runner" => {
                 let Ok(value) = parser.value() else {
@@ -228,5 +258,6 @@ pub(crate) fn read_words(
         take_back,
         ignore_branch,
         no_push,
+        dry_run,
     })
 }

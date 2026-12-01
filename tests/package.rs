@@ -81,9 +81,13 @@ fn test_WB_PKG_7_the_package_installs_wb_and_watchbill() {
 fn test_WB_PKG_7_no_file_of_the_repository_is_python() {
     let mut found = Vec::new();
     files_below(&root(), &mut found);
+    // The acceptance tests are apart from the code, in Robot Framework with keywords in Python, and are no part of
+    // the package (#506).
+    let acceptance = root().join("acceptance");
     let python: Vec<_> = found
         .iter()
         .filter(|path| path.extension().is_some_and(|e| e == "py"))
+        .filter(|path| !path.starts_with(&acceptance))
         .collect();
     assert!(python.is_empty(), "{:?}", python);
     for name in ["setup.cfg", "pyproject.toml"] {

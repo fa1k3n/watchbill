@@ -44,13 +44,16 @@ class WbLibrary:
         self._git("commit", "-q", "-m", "Set up")
 
     def a_person_who_may_sign_is_named(self):
-        """An SSH key made for the test, named in .watchbill/signers for accept and start, and committed."""
+        """An SSH key made for the test, git's key to sign with in this repository, named in .watchbill/signers for
+        accept and start, and committed."""
         key = os.path.join(self.folder, ".git", "ada")
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "ada", "-f", key], check=True)
         with open(key + ".pub", encoding="utf-8") as file:
             kind, value = file.read().split()[:2]
         with open(os.path.join(self.folder, ".watchbill", "signers"), "w", encoding="utf-8") as file:
             file.write(f'ada@example.org roles="accept,start" {kind} {value}\n')
+        self._git("config", "gpg.format", "ssh")
+        self._git("config", "user.signingkey", key)
         self._git("add", "--", ".watchbill/signers")
         self._git("commit", "-q", "-m", "Ada may sign")
 

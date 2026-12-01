@@ -298,12 +298,8 @@ fn test_WB_STATUS_118_the_cut_is_not_made_inside_an_escape_for_a_character_that_
         .strip_prefix("waits for: person (")
         .and_then(|rest| rest.strip_suffix(')'))
         .unwrap_or_else(|| panic!("{}", printed));
-    assert!(shown.chars().count() <= 200, "{}", shown);
-    assert!(shown.ends_with("..."), "{}", shown);
-    let body = shown.strip_suffix("...").unwrap_or(shown);
-    let tail = body.trim_start_matches('a');
-    assert!(tail.chars().all(|c| c == '\\'), "{}", shown);
-    assert_eq!(tail.chars().count() % 2, 0, "{}", shown);
+    // Seven places are left after the letters: three whole escaped backslashes (six), and a fourth would pass 197.
+    assert_eq!(shown, format!("{}{}...", "a".repeat(190), "\\\\".repeat(3)));
 }
 
 #[test]

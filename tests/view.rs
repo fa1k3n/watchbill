@@ -11819,3 +11819,210 @@ fn test_WB_BUILD_181_a_dry_run_with_prompt_stamp_or_parts_is_used_wrongly() {
     }
     assert_eq!(everything_as_it_is(&bench), before);
 }
+
+// ---- the answer to the review of #478: a dry run asks the network of nothing, and keeps the order of a start ----
+
+/// The standard output of a dry run.
+fn said_of(run: &Output) -> String {
+    text_of(&run.stdout)
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_without_change_does_not_run_change_of_branch_and_says_not_checked() {
+    let bench = bench();
+
+    let run = start_dry(&bench, true, &["start", "reviewer", "54", "-n", "--round", "1"]);
+
+    let said = said_of(&run);
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("changes ")),
+        "{:?}",
+        bench.calls()
+    );
+    let not_checked = lines_with(&said, "not checked: ");
+    assert!(
+        not_checked.iter().any(|line| line.contains("change_of_branch")),
+        "{}{}",
+        said,
+        text_of(&run.stderr)
+    );
+    assert_eq!(code(&run), Some(0), "{}{}", said, text_of(&run.stderr));
+    assert!(!bench.at("network").exists());
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_without_change_of_branch_is_a_limit_as_a_start_says_it() {
+    let bench = bench();
+    without_line(&bench, "change_of_branch");
+
+    let run = start_dry(&bench, true, &["start", "reviewer", "54", "-n", "--round", "1"]);
+
+    let said = said_of(&run);
+    assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
+    assert!(
+        lines_with(&said, "blocked: limit: ")
+            .iter()
+            .any(|line| line.contains("change_of_branch")),
+        "{}",
+        said
+    );
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_without_round_does_not_run_change_comments_and_says_not_checked() {
+    let bench = bench();
+    for role in ["reviewer", "fixer"] {
+        let run = start_dry(&bench, true, &["start", role, "-n", "--change", "174"]);
+
+        let said = said_of(&run);
+        assert!(
+            !bench.calls().iter().any(|call| call.starts_with("comments ")),
+            "{}: {:?}",
+            role,
+            bench.calls()
+        );
+        assert!(
+            lines_with(&said, "not checked: ")
+                .iter()
+                .any(|line| line.contains("change_comments")),
+            "{}: {}{}",
+            role,
+            said,
+            text_of(&run.stderr)
+        );
+        assert!(!bench.at("network").exists());
+    }
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_of_the_fixer_of_a_change_without_change_comments_is_a_limit() {
+    let bench = bench();
+    without_line(&bench, "change_comments");
+
+    let run = start_dry(&bench, true, &["start", "fixer", "-n", "--change", "174", "--round", "1"]);
+
+    let said = said_of(&run);
+    assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
+    assert!(
+        lines_with(&said, "blocked: limit: ")
+            .iter()
+            .any(|line| line.contains("the fixer follows the reviewer") && line.contains("change_comments")),
+        "{}",
+        said
+    );
+    let real = start_dry(&bench, true, &["start", "fixer", "--change", "174", "--round", "1"]);
+    assert_eq!(code(&real), Some(1), "{}", text_of(&real.stderr));
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_of_the_coder_and_the_planner_without_issue_text_is_blocked_as_a_start_is() {
+    let bench = bench();
+    without_line(&bench, "issue_text");
+    for role in ["coder", "planner"] {
+        let run = start_dry(&bench, true, &["start", role, "54", "-n"]);
+
+        let said = said_of(&run);
+        assert_eq!(code(&run), Some(1), "{}: {}{}", role, said, text_of(&run.stderr));
+        assert!(
+            lines_with(&said, "blocked: limit: ")
+                .iter()
+                .any(|line| line.contains("watchbill.yml has no `issue_text`")),
+            "{}: {}",
+            role,
+            said
+        );
+    }
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_180_a_dry_run_says_what_brought_in_reads_is_not_checked_where_the_patterns_are_there() {
+    let bench = bench();
+
+    let run = start_dry(&bench, true, &["start", "coder", "54", "-n"]);
+
+    let said = said_of(&run);
+    assert_eq!(code(&run), Some(0), "{}{}", said, text_of(&run.stderr));
+    assert!(
+        lines_with(&said, "not checked: ")
+            .iter()
+            .any(|line| line.contains("issue_text")),
+        "{}",
+        said
+    );
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_177_the_runners_reach_is_checked_straight_after_its_start_before_its_program() {
+    let bench = bench();
+    let text = read(&bench.organisation())
+        .replace("    reach: []\n", "")
+        .replace(
+            &format!("'{}/session.sh'", bench.log.path.display()),
+            "'/nonexistent/run.sh'",
+        );
+    fs::write(bench.organisation(), text).unwrap();
+
+    let run = start_dry(&bench, true, &["start", "coder", "54", "-n"]);
+
+    let said = said_of(&run);
+    let blocked = lines_with(&said, "blocked: ");
+    let reach = blocked.iter().position(|line| line.contains("has no `reach`"));
+    let program = blocked.iter().position(|line| line.contains("/nonexistent/run.sh"));
+    assert!(reach.is_some() && program.is_some() && reach < program, "{}", said);
+}
+
+#[test]
+fn test_WB_BUILD_177_a_bind_s_refusal_follows_the_terminal_and_the_local_change_as_in_a_start() {
+    let bench = bench();
+    let good = format!(
+        "binds: [{{writable: '{}'}}, '{}', '~/.runner']",
+        bench.log.path.display(),
+        bench.ro.path.display()
+    );
+    let text = read(&bench.organisation()).replace(&good, &format!("binds: ['{}']", bench.root()));
+    fs::write(bench.organisation(), text).unwrap();
+    put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
+
+    let run = start_dry(&bench, false, &["start", "coder", "54", "-n"]);
+
+    let said = said_of(&run);
+    let blocked = lines_with(&said, "blocked: ");
+    let terminal = blocked.iter().position(|line| line.contains("not a terminal"));
+    let local = blocked.iter().position(|line| line.contains("--ignore-local"));
+    let bind = blocked.iter().position(|line| line.contains("bind"));
+    assert!(
+        terminal.is_some() && local.is_some() && bind.is_some() && terminal < local && local < bind,
+        "{}",
+        said
+    );
+}
+
+#[test]
+fn test_WB_BUILD_181_a_dry_run_with_list_or_verbose_is_used_wrongly() {
+    let bench = bench();
+    for words in [
+        &["start", "-n", "--list"][..],
+        &["start", "--list", "-n"],
+        &["start", "-n", "-v"],
+        &["start", "-v", "--dry-run"],
+    ] {
+        let run = start_dry(&bench, true, words);
+
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(2), "{:?}: {}{}", words, said_of(&run), err);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_181_a_dry_run_with_show_origin_is_used_wrongly() {
+    let bench = bench();
+
+    let run = start_dry(&bench, true, &["start", "coder", "54", "-n", "--show-origin"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(2), "{}", err);
+    let reason = err.lines().next().unwrap_or_default();
+    assert!(reason.contains("--show-origin") && reason.contains("--dry-run"), "{}", err);
+}

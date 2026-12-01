@@ -368,6 +368,7 @@ fn not_read_plan(failed: &NotRead, state_known: bool) -> Value {
         ("questions", Value::Array(Vec::new())),
         ("needs_person", Value::Null),
         ("unpushed", Value::Number(0)),
+        ("jobs", Value::Array(Vec::new())),
         ("rounds", Value::Array(Vec::new())),
         (
             "running",

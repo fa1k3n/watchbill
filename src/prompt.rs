@@ -829,12 +829,17 @@ pub struct Need {
     pub classed: bool,
     /// A pattern that is needed and not there is refused, where without it the value would only be missing.
     pub strict: bool,
+    /// A dry run (#367): a pattern that would be run is not, and a stand-in value is put where its answer would be;
+    /// `Worked::skipped` says what was left. A pattern that is not there is a limit, as in a start.
+    pub offline: bool,
 }
 
 /// What was worked out from the patterns: the lines that say it, and the stamps that were read.
 #[derive(Clone, Debug, Default)]
 pub struct Worked {
     pub said: Vec<String>,
+    /// What a dry run did not work out, for it asks the network: why, one to an item.
+    pub skipped: Vec<String>,
     pub stamps: Option<crate::starter::Stamps>,
 }
 
@@ -1026,6 +1031,14 @@ pub fn derive_with(
                 .into())
             }
             None => {}
+            Some(_) if need.offline => {
+                plain(word, value)?;
+                values.push(("round", "1".to_string()));
+                worked.skipped.push(format!(
+                    "the round is worked out from the stamps that `{}` of watchbill.yml prints, which asks the network, and a dry run asks it of nothing",
+                    key
+                ));
+            }
             Some(found) => {
                 plain(word, value)?;
                 let stamps = crate::starter::read_stamps(root, key, &found.replace(&format!("{{{}}}", word), value), &format!("{} {}", word, value))
@@ -1046,6 +1059,13 @@ pub fn derive_with(
                     "the change is worked out by `change_of_branch` of watchbill.yml, and it has none. Add the line (see the README), or give --change".to_string(),
                 )
                 .into())
+            }
+            (Some(_), Some(branch)) if need.offline && is_plain_name(&branch) => {
+                values.push(("change", "unknown".to_string()));
+                worked.skipped.push(
+                    "the change is worked out by `change_of_branch` of watchbill.yml, which asks the network, and a dry run asks it of nothing"
+                        .to_string(),
+                );
             }
             (Some(found), Some(branch)) => {
                 if !is_plain_name(&branch) {

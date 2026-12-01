@@ -50,6 +50,9 @@ The functions named are the main ones, not all.
   Areas: CMD, ROLE. Tests: `tests/layout.rs`, `tests/purpose.rs`.
 - `src/command/words.rs`: the words of `wb start`, `wb prompt` and `wb list`, and the line that reads them.
   Functions: `read_words`.
+- `src/command/dry.rs`: `wb start <role> <plan> -n`: every check of a start, none ending the run, and nothing written.
+  Functions: `dry_start`.
+  Areas: BUILD. Tests: `tests/view.rs`, `tests/grouped.rs`.
 - The command line of one command each, which reads its words and calls the module that does the work:
   `src/command/accept.rs` (`run_accept`),
   `src/command/add.rs` (`run_add`, `add`),

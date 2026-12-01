@@ -1,0 +1,13 @@
+# The acceptance tests
+
+Each story of a named release (`docs/working.md`, #505) has acceptance tests here, in Robot Framework. They run `wb` as a process, as a team meets it, and know nothing of its code: they are kept apart from `wb`'s own tests, which are Rust's (`cargo test`).
+
+- One suite to a story, in `stories/`. Each test carries the tag `story-<number>` of its story.
+- A test of a part not built yet carries the tag `ongoing`. It is expected to fail; once it passes, the tag comes off.
+- A test that fails without `ongoing` is a failure, and fails the night.
+- The keywords are in `WbLibrary.py`. They run the `wb` named by `WB`, or `wb` on the PATH.
+
+Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. A pull request that changes `acceptance/` runs them too (#511).
+
+Each night, `.github/workflows/stories.yml` runs them and `storyboard/` gives each story its state, a page and a pill for each named release (#506, #507).
+- A test that needs the organisation's file writes `/etc/watchbill/organisation.yml` for itself and takes it away at its end. It needs the right to write there, as the CI container has, and refuses where a file is there already.

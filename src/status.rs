@@ -16,7 +16,7 @@
 //! the branch of the plan with `git show`, never by switching branches.
 //!
 //! `issue_comments` prints only the first line of each comment and no author. An answer therefore cannot be told
-//! from a person's: until the program reads who wrote a comment (#83), every `[answers]` and `[answer]` line counts
+//! from a person's: until the program reads who wrote a comment (#484), every `[answers]` and `[answer]` line counts
 //! as a person's. A line that starts with `[question]` or `[questions]` is never an answer. The questions and the
 //! answers are read from first lines alone (`answer::open_names`, #145): `[questions] <plan>.<role> q1 q2` names
 //! every question of its comment, as `[answers]` names every answer. A choice number that is not one of the
@@ -224,6 +224,13 @@ impl Found {
         } else {
             None
         }
+    }
+
+    /// Whether a plan of `wb plan` is stale, or written and not accepted: the tester, the first agent step after the
+    /// acceptance, cannot start for the plan's own state (#367).
+    fn blocks_the_tester(&self) -> bool {
+        use crate::plan::State;
+        self.closed.is_none() && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
     }
 
     /// Whether the list has a line for the job (#284): it has a stage or a person to move, and is not done.
@@ -1496,6 +1503,14 @@ pub fn status(
                 text.push_str(&format!("\t\x1b[{}m{}\x1b[m\n", code, row));
             } else {
                 text.push_str(&format!("\t{}\n", row));
+            }
+            // One plan that cannot start its first agent step for its own state (#367): stale, or written and not
+            // accepted. A dry run says why, in every check of a start.
+            if hints && only.is_some() && found.blocks_the_tester() {
+                text.push_str(&format!(
+                    "  (use \"wb start tester {} -n\" to see why it cannot start)\n",
+                    issue::shown(&found.number)
+                ));
             }
         }
         sections.push(text);

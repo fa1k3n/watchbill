@@ -129,6 +129,17 @@ How `wb` is developed is shaped so that a tool that only watches can tell which 
 4. **Each step on GitHub says what it is** on the first line of its comment: `[review]`, `[answer]`, `[ready]` on a pull request, and `[session]` on an issue.
 5. **The session that runs a release works on `main`** and coordinates. Its own commits are never on an issue's branch.
 
+## Stories and their children
+
+Proposed by the owner on 2026-12-01 (#505), to be questioned and defined.
+
+- **A story is written for people.** It states the problem, the goal, its named release (a major: eight bells, dead reckoning), its acceptance tests in plain words, and when it is done. It has no Run line. Its milestone is the major release.
+- **A child is a piece for a session.** It is a sub-issue of one story, with its Run line, its rows and its tests, planned to a minor milestone. A child that changes what its story promises says so on the story.
+- **Triage needs the acceptance tests.** A story enters a named release only once its acceptance tests are written. A test that cannot be written means the story is not understood yet. Coding the tests is the story's first child, and they are red first, as every test is.
+- **The nightly runs them** (#506): Robot Framework, in `acceptance/`, apart from the code. Each test carries the tag `story-<number>`, and `ongoing` while what it tests is not built; the tag comes off once it passes. A story is `accepted` (closed, every test passes), `green, still open` (every test passes: look, it may be done), `ongoing` (a test of what is not built fails, as expected), `failing` (a test that is not ongoing fails) or `no test yet`. The nightly fails only where a story is failing. A named release is not cut while one of its stories is anything but `accepted`.
+- **What is seen** (#507): a page of the named releases and their stories, and a pill for each release in the README, rebuilt each night from the test run and the milestones. Nothing is kept between runs.
+- **Done is checked twice.** A story is closed when its acceptance tests pass and a person has checked that the goal holds, not when its children are closed.
+
 ## Words
 
 - Flags take git's word, then docker's, and git's where they differ (CLAUDE.md).

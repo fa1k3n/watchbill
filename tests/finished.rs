@@ -925,3 +925,46 @@ fn test_WB_STATUS_132_the_status_of_a_done_job_still_writes_nothing_and_fetches_
     assert!(!folder.path.join(".git/FETCH_HEAD").exists());
     assert_eq!(snapshot(&folder.path), before);
 }
+
+#[test]
+fn test_WB_STATUS_130_a_branch_of_another_plan_that_starts_with_this_plan_s_name_is_not_listed() {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+    // The plan `54-work` is another plan, and its branch `plan-54-work-work` starts with `plan-54-work-`.
+    plan_named(&folder.path, "54-work", "Another job");
+    git(&folder.path, &["branch", "plan-54-work-work"]);
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+
+    let left = left_of(&out);
+    assert_eq!(left.first().map(String::as_str), Some(LOCAL), "{}", out);
+    assert!(!out.contains("plan-54-work-work"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_130_a_branch_that_the_records_name_is_listed_though_the_pattern_does_not_match_it() {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+    git(&folder.path, &["branch", "hand-made"]);
+    let stamp = newest_stamp(&folder.path);
+    let tip = head(&folder.path);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[&format!("[end] {}\nbranch: hand-made\nhead: {}\n", stamp, tip)],
+    );
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+
+    let left = left_of(&out);
+    assert!(
+        left.contains(&"  branch: hand-made  (remove with: git branch -d hand-made)".to_string()),
+        "{}",
+        out
+    );
+    assert!(left.contains(&LOCAL.to_string()), "{}", out);
+}

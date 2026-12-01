@@ -237,40 +237,57 @@ fn test_WB_STATUS_118_the_reason_is_one_escaped_line_cut_at_200_characters() {
         ],
     );
 
-    // #368: the line of the plan holds no word of the reason; the line `waits for:` of `wb status <plan>` says it, cut.
+    // #368: the line of the plan holds no word of the reason; and a reason that holds a character that a prompt never
+    // holds (here an escape) is printed nowhere: the line `waits for:` says it is not printed (the owner, 2026-12-01).
+    let out = out_of(&status(&folder, &["54"]));
+
+    assert!(!out.contains('\u{1b}'), "{:?}", out);
+    assert!(!out.contains("Line one."), "{:?}", out);
+    assert!(
+        out.contains("\nwaits for: person (not printed: it holds a character that a prompt never holds)\n"),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_STATUS_118_a_long_reason_of_safe_characters_is_cut_at_200_characters() {
+    let folder = set_up();
+    in_flow(&folder);
+    let long = "x".repeat(300);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[
+            "[stamp] coder round 1",
+            &needs("coder", &format!("Line one.\n\nLine   two\n{}", long)),
+        ],
+    );
+
     let out = out_of(&status(&folder, &["54"]));
 
     let line = out
         .lines()
         .find(|line| line.contains("waits for: person (Line one."))
         .unwrap_or_else(|| panic!("{}", out));
-    assert!(!out.contains('\u{1b}'), "{:?}", out);
     let reason = line
         .strip_prefix("waits for: person (")
         .and_then(|rest| rest.strip_suffix(')'))
         .unwrap_or_else(|| panic!("{}", line));
-    let escaped = "Line one. Line two \\u{1b}[31m ";
-    assert!(reason.starts_with(escaped), "{}", reason);
+    assert!(reason.starts_with("Line one. Line two xxx"), "{}", reason);
     assert!(reason.ends_with("..."), "{}", reason);
-    // At most 200 characters as printed, the three points among them.
     assert_eq!(reason.chars().count(), 200, "{}", reason);
-    assert_eq!(
-        reason.chars().filter(|c| *c == 'x').count(),
-        197 - escaped.chars().count(),
-        "{}",
-        reason
-    );
 }
 
 #[test]
-fn test_WB_STATUS_118_the_cut_is_made_after_the_escape_and_never_inside_one() {
+fn test_WB_STATUS_118_the_cut_is_not_made_inside_an_escape_for_a_character_that_is_shown_escaped() {
     let folder = set_up();
     in_flow(&folder);
-    // 190 letters, then escapes of six characters each: the cut at 197 falls inside the second escape.
-    let reason = format!("{}{}", "a".repeat(190), "\u{1b}".repeat(300));
+    // 190 letters and then a backslash each: `shown` writes a backslash as two characters, and the cut at 197 never
+    // splits one.
+    let reason = format!("{}{}", "a".repeat(190), "\\".repeat(300));
     stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", &reason)]);
 
-    // #368: the cut is that of the line `waits for:` of `wb status <plan>`.
     let out = out_of(&status(&folder, &["54"]));
 
     let printed = out
@@ -281,13 +298,12 @@ fn test_WB_STATUS_118_the_cut_is_made_after_the_escape_and_never_inside_one() {
         .strip_prefix("waits for: person (")
         .and_then(|rest| rest.strip_suffix(')'))
         .unwrap_or_else(|| panic!("{}", printed));
-    assert!(
-        shown.chars().count() <= 200,
-        "{} characters: {}",
-        shown.chars().count(),
-        shown
-    );
-    assert_eq!(shown, format!("{}{}...", "a".repeat(190), "\\u{1b}"), "{}", shown);
+    assert!(shown.chars().count() <= 200, "{}", shown);
+    assert!(shown.ends_with("..."), "{}", shown);
+    let body = shown.strip_suffix("...").unwrap_or(shown);
+    let tail = body.trim_start_matches('a');
+    assert!(tail.chars().all(|c| c == '\\'), "{}", shown);
+    assert_eq!(tail.chars().count() % 2, 0, "{}", shown);
 }
 
 #[test]
@@ -601,11 +617,15 @@ fn test_WB_STATUS_134_a_reason_that_holds_a_character_a_prompt_never_holds_is_no
             bad,
             out
         );
-        // Corrected (#368): the line `waits for: person (...)` stays as it is, escaped and cut, so a word of the reason is
-        // on it (WB-STATUS-118); the block under the heading is what must hold none of it.
-        let block = out.split("\nNeeds a person:\n").nth(1).unwrap_or_default();
-        let block = block.split("\n\n").next().unwrap_or_default();
-        assert!(!block.contains("second line"), "{:?}: {}", bad, out);
+        // Nowhere is a word of it: the line `waits for:` says it is not printed, as the block does (the owner, 2026-12-01).
+        assert!(!out.contains("second line"), "{:?}: {}", bad, out);
+        assert!(!out.contains("Quokka"), "{:?}: {}", bad, out);
+        assert!(
+            out.contains("\nwaits for: person (not printed: it holds a character that a prompt never holds)\n"),
+            "{:?}: {}",
+            bad,
+            out
+        );
         // The line of the plan says it as it says any reason: the role, the round, and where to read more.
         assert!(
             out.contains("needs a person (coder round 1: wb status 54)"),

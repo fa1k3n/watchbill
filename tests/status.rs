@@ -4061,3 +4061,132 @@ fn test_WB_STATUS_132_it_writes_nothing_and_fetches_nothing_for_what_is_left_beh
     );
     assert_eq!(before, after);
 }
+
+/// The hashes of the jobs that the plan ref holds, as `plan_named` writes them: a blob under `jobs/<hash>`.
+fn job_hashes_of(folder: &Path, plan: &str) -> Vec<String> {
+    git_text(
+        folder,
+        &["ls-tree", "--name-only", &format!("refs/watchbill/plans/{}:jobs", plan)],
+    )
+    .lines()
+    .map(str::to_string)
+    .collect()
+}
+
+#[test]
+fn test_WB_STATUS_127_the_refs_of_its_jobs_are_listed_after_the_plan_s_ref() {
+    let folder = set_up();
+    plan_named(&folder.path, "55", "A job of the plan");
+    plan_named(&folder.path, "56", "A job of another plan");
+    let hashes = job_hashes_of(&folder.path, "55");
+    let others = job_hashes_of(&folder.path, "56");
+    assert_eq!((hashes.len(), others.len()), (1, 1));
+    // A job's ref is a commit of `wb add`; here any commit will do, and a named ref beside it at the same commit.
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    git(
+        &folder.path,
+        &["update-ref", &format!("refs/watchbill/jobs/{}", hashes[0]), &head],
+    );
+    git(&folder.path, &["update-ref", "refs/watchbill/jobs/github/55", &head]);
+    // A job of another plan, at another commit: not listed.
+    git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Another"]);
+    let other = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    git(
+        &folder.path,
+        &["update-ref", &format!("refs/watchbill/jobs/{}", others[0]), &other],
+    );
+    git(&folder.path, &["update-ref", "refs/watchbill/jobs/github/56", &other]);
+
+    let (out, status) = stdout(&folder.path, &["status", "55"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    let left = left_of(&out);
+    let expected = kept_on_purpose(&[
+        "refs/watchbill/plans/55".to_string(),
+        format!("refs/watchbill/jobs/{}", hashes[0]),
+        "refs/watchbill/jobs/github/55".to_string(),
+    ]);
+    assert_eq!(left, expected, "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_127_the_notes_ref_is_listed_where_a_note_names_a_commit_of_the_plan() {
+    let folder = two_lines();
+    let stamps = git_text(&folder.path, &["log", "--format=%H %s", "refs/watchbill/plans/54"]);
+    let stamp = stamps
+        .lines()
+        .find(|line| line.contains("[stamp]"))
+        .and_then(|line| line.split(' ').next())
+        .unwrap_or_else(|| panic!("{}", stamps))
+        .to_string();
+    // No note: not listed.
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    assert!(!out.contains("refs/notes/watchbill"), "{}", out);
+    // A note that names no stamp of the plan: not listed.
+    git(
+        &folder.path,
+        &[
+            "notes",
+            "--ref=refs/notes/watchbill",
+            "add",
+            "-m",
+            "stamp: 0123abc\nrole: coder",
+            "HEAD",
+        ],
+    );
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    assert!(!out.contains("refs/notes/watchbill"), "{}", out);
+    // A note that names a stamp of the plan: listed, after the tags of the plan.
+    git(
+        &folder.path,
+        &[
+            "notes",
+            "--ref=refs/notes/watchbill",
+            "add",
+            "-f",
+            "-m",
+            &format!("stamp: {}\nrole: coder", stamp),
+            "HEAD",
+        ],
+    );
+
+    let (out, status) = stdout(&folder.path, &["status", "54"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    let left = left_of(&out);
+    let notes = left
+        .iter()
+        .position(|line| line == "  ref: refs/notes/watchbill  (kept on purpose)")
+        .unwrap_or_else(|| panic!("{}", out));
+    let tag = left
+        .iter()
+        .rposition(|line| line.starts_with("  ref: refs/tags/watchbill/"))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert!(tag < notes, "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_129_a_change_of_branch_that_fails_for_an_old_line_is_said_as_the_list_says_it_and_ends_with_1() {
+    let folder = two_lines();
+    fs::remove_file(folder.path.join(".tracker/plan-54.change")).unwrap();
+
+    let run = wb(&folder.path, &["status", "54"], "");
+
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    // The same words as the list: under Not read, the plan and the pattern.
+    assert!(
+        out.contains("\nNot read:\n  54  `change_of_branch` of watchbill.yml ended with 1\n"),
+        "{}",
+        out
+    );
+    // What is known of the old line is still said, and no change is said open.
+    assert!(
+        left_of(&out)
+            .iter()
+            .any(|line| line == "  branch: plan-54  (remove with: git branch -d plan-54)"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("change: #"), "{}", out);
+}

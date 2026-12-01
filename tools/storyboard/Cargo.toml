@@ -1,0 +1,9 @@
+[package]
+name = "storyboard"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The report of the named releases, their stories and acceptance tests, for this repository's CI (#506, #507). Not part of wb."
+license = "Apache-2.0"
+
+[dependencies]

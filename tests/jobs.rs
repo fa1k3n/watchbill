@@ -1096,6 +1096,9 @@ fn test_WB_STATUS_136_a_ref_that_is_not_a_job_is_a_line_of_kind_ref_with_its_nam
 /// `wb status --format json` in the repository, compared with `tests/golden/status/<case>.json`. The version and the
 /// revision the repository is pinned to change with each release, each replaced by one fixed word as the cases of
 /// #387 do (`fixed_for_golden` of `tests/status.rs`); the lines of a job hold no time.
+///
+/// This follows `fixed_for_golden` in `tests/status.rs` and must stay in step with it: a fixed word added to one is
+/// added to the other, or the two sets of example files disagree on what is fixed.
 fn golden_status(bench: &Bench, case: &str, commits: &[String]) {
     let said = bench.wb(&["status", "--format", "json"]);
     assert!(!said.out.is_empty(), "{}", said.err);
@@ -1128,9 +1131,10 @@ fn golden_status(bench: &Bench, case: &str, commits: &[String]) {
 #[test]
 fn test_WB_STATUS_148_a_job_in_no_plan_is_the_file_job_not_planned() {
     let bench = bench();
-    bench.added(OTHER, &[]);
-    std::thread::sleep(std::time::Duration::from_millis(1100));
+    // The job whose hash sorts later is added first, so the order by time differs from the order by hash.
     bench.added(TEXT, &["--name", "brakes", "--source", "https://tracker.example.org/1"]);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    bench.added(OTHER, &[]);
     golden_status(&bench, "job_not_planned", &[]);
 }
 

@@ -940,7 +940,7 @@ fn test_WB_STATUS_130_a_branch_of_another_plan_that_starts_with_this_plan_s_name
 
     let left = left_of(&out);
     assert_eq!(left.first().map(String::as_str), Some(LOCAL), "{}", out);
-    assert!(!out.contains("plan-54-fix"), "{}", out);
+    assert!(!left.iter().any(|line| line.contains("plan-54-fix")), "{}", out);
 }
 
 #[test]

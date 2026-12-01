@@ -1034,7 +1034,14 @@ fn read_issue(
     let waits = answer::waits_for(number, &counted);
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person_raw = ledger.person().filter(|_| closed.is_none());
-    let person = person_raw.as_deref().map(reason_line);
+    // A reason that holds a character that a prompt never holds is printed nowhere, and the line says so (#368).
+    let person = person_raw.as_deref().map(|reason| {
+        if reason.chars().any(|c| issue::is_unsafe(c, true)) {
+            NOT_PRINTED.to_string()
+        } else {
+            reason_line(reason)
+        }
+    });
     // The rounds that count, for the JSON form (#378): a stamp that counts, that no checkout (#366) and no `[revert]`
     // took back, and that did not bring nothing back.
     let gone_all = starter::taken_back(&ledger.lines());
@@ -1384,7 +1391,7 @@ pub fn status(
         };
         let _ = writeln!(err, "wb status: {} {} was not read: {}", what, shown, issue::shown(why));
     }
-    let failed_code = if failed.is_empty() && added_failed.is_empty() {
+    let mut failed_code = if failed.is_empty() && added_failed.is_empty() {
         0
     } else {
         // The issue is listed under Not read, and the rest is printed: not a refusal.
@@ -1711,7 +1718,15 @@ pub fn status(
     }
     // One plan: what it left behind, and how each thing is removed (#368). It is the last section.
     if let (Some(number), None) = (only, stage) {
-        let lines = left_behind::lines(root, number, read.first(), &patterns, &all, state, &entries);
+        let (lines, why) = left_behind::lines(root, number, read.first(), &patterns, &all, state, &entries);
+        // What could not be read is said as the list says it: under Not read, and the status is 1 (#368).
+        if let Some(why) = why {
+            if !failed.iter().any(|(shown, _)| shown == &issue::shown(number)) {
+                sections.push(format!("{}:\n  {}  {}\n", NOT_READ, issue::shown(number), why));
+            }
+            crate::refusal::answer();
+            failed_code = 1;
+        }
         sections.push(format!(
             "Left behind:\n{}",
             lines.iter().map(|line| format!("  {}\n", line)).collect::<String>()

@@ -129,6 +129,73 @@ class WbLibrary:
             if '"format":1' not in line:
                 raise AssertionError(f'a line without "format":1: {line!r}')
 
+    def _git_text(self, *args):
+        run = subprocess.run(["git", *args], cwd=self.folder, capture_output=True, text=True)
+        if run.returncode != 0:
+            raise AssertionError(f"git {' '.join(args)} ended with {run.returncode}: {run.stderr}")
+        return run.stdout.strip()
+
+    def _blob(self, text):
+        run = subprocess.run(["git", "hash-object", "--stdin"], cwd=self.folder, input=text,
+                             capture_output=True, text=True, check=True)
+        return run.stdout.strip()
+
+    def _the_only_plan(self):
+        refs = self._git_text("for-each-ref", "--format=%(refname)", "refs/watchbill/plans/").splitlines()
+        if len(refs) != 1:
+            raise AssertionError(f"not one plan: {refs}")
+        return refs[0]
+
+    def the_job_of_the_text_should_be_its_blob(self, text):
+        """The job of a text is named by git's hash of that text, and its ref holds the blob."""
+        blob = self._blob(text)
+        tree = self._git_text("ls-tree", "-r", f"refs/watchbill/jobs/{blob}")
+        if blob not in tree:
+            raise AssertionError(f"the job's ref does not hold the blob {blob}: {tree}")
+
+    def the_job_of_the_text_should_have_intakes(self, text, count):
+        """The job's ref is a line of one signed commit to an intake."""
+        blob = self._blob(text)
+        found = self._git_text("rev-list", "--count", f"refs/watchbill/jobs/{blob}")
+        if int(found) != int(count):
+            raise AssertionError(f"the job has {found} intakes, not {count}")
+
+    def the_only_plan_should_hold_the_job_of_the_text_and_no_plan_yml(self, text):
+        names = self._git_text("ls-tree", "-r", "--name-only", self._the_only_plan()).splitlines()
+        if f"jobs/{self._blob(text)}" not in names:
+            raise AssertionError(f"jobs/<the blob> is not in the plan's tree: {names}")
+        if "plan.yml" in names:
+            raise AssertionError("the plan's tree holds plan.yml")
+
+    def the_only_plan_should_be_named_by_its_first_commit_and_have_the_alias(self, alias):
+        ref = self._the_only_plan()
+        root = self._git_text("rev-list", "--first-parent", ref).splitlines()[-1]
+        if not ref.endswith("/" + root):
+            raise AssertionError(f"the plan's ref {ref} is not named by its first commit {root}")
+        parents = self._git_text("rev-list", "--parents", "-n", "1", root).split()[1:]
+        if parents:
+            raise AssertionError(f"the plan's first commit has parents: {parents}")
+        held = self._git_text("rev-parse", f"refs/watchbill/aliases/{alias}")
+        if held != root:
+            raise AssertionError(f"the alias {alias} holds {held}, not the plan's first commit {root}")
+
+    def each_job_of_the_only_plan_should_have_its_intake_as_a_parent(self):
+        """Every blob under jobs/ of a plan commit is held in the tree of a parent other than the first, of the
+        commit that added it."""
+        ref = self._the_only_plan()
+        for commit in self._git_text("rev-list", "--first-parent", ref).splitlines():
+            line = self._git_text("rev-list", "--parents", "-n", "1", commit).split()
+            first, others = line[1:2], line[2:]
+            now = set(self._git_text("ls-tree", "--name-only", f"{commit}:jobs").splitlines()) if self._has_jobs(commit) else set()
+            before = set(self._git_text("ls-tree", "--name-only", f"{first[0]}:jobs").splitlines()) if first and self._has_jobs(first[0]) else set()
+            for blob in now - before:
+                if not any(blob in self._git_text("ls-tree", "-r", other) for other in others):
+                    raise AssertionError(f"commit {commit} adds the job {blob} with no parent that holds it")
+
+    def _has_jobs(self, commit):
+        run = subprocess.run(["git", "cat-file", "-e", f"{commit}:jobs"], cwd=self.folder, capture_output=True)
+        return run.returncode == 0
+
     def close_the_folder(self):
         if self.wrote_organisation:
             os.remove(self.ORGANISATION)

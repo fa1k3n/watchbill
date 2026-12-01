@@ -146,7 +146,7 @@ def pill(release, stories):
     elif accepted == len(mine):
         color = "brightgreen"
     else:
-        color = "orange"
+        color = "blue"
     return _endpoint(release.label(), message, color)
 
 

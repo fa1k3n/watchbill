@@ -27,7 +27,9 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Fixup:** a commit of the fixer that answers one finding, its subject `fixup: <plan>.review.f<n>`. Every finding has a fixup or a reason, `wb` checks the fixer's round in code before its commits come back, and writes its answers as a signed commit on the plan's ref (#406).
 - **Change:** a pull request or a merge request.
 - **Pattern:** a shell line in `watchbill.yml` that asks the tracker or the git server. A plan read from its ref needs none for its questions and stamps.
-- **Adapter:** a file for each tool that gives every pattern. Proposed, not built.
+- **Adapter:** a YAML file for one tool that gives every operation of the kinds it names ([adapters.md](adapters.md)). `wb` reads none yet (#188).
+- **Kind:** a group of operations an adapter implements whole: `tracker`, `change` and `ci` in interface 1.0 ([adapters.md](adapters.md)).
+- **Interface:** `wb`'s list of the kinds, their operations, what `wb` gives each and what each answers, as major.minor ([adapters.md](adapters.md)). An adapter names the lowest it needs.
 - **The lines:** the local folder each start leaves: the stamp and the outcome.
 - **Limit:** a refusal that protects the process, or a fault `wb` cannot go past, such as a pattern that failed or a file that cannot be written. Never passed by a flag. Said as `<command>: limit: <why>` (#180).
 - **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`), `--ignore-kept` (a kept view) and `--ignore-branch` (a checkout on a branch that is neither the stamp's nor the default branch) of `wb start`, and `--no-commit` of `wb accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.

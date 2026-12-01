@@ -10,3 +10,4 @@ Each story of a named release (`docs/working.md`, #505) has acceptance tests her
 Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. A pull request that changes `acceptance/` runs them too (#511).
 
 Each night, `.github/workflows/stories.yml` runs them and `storyboard/` gives each story its state, a page and a pill for each named release (#506, #507).
+- A test that needs the organisation's file writes `/etc/watchbill/organisation.yml` for itself and takes it away at its end. It needs the right to write there, as the CI container has, and refuses where a file is there already.

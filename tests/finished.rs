@@ -932,15 +932,15 @@ fn test_WB_STATUS_130_a_branch_of_another_plan_that_starts_with_this_plan_s_name
     job(&folder.path, &BUILT);
     git(&folder.path, &["checkout", "-q", "main"]);
     git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    // The plan `54-work` is another plan, and its branch `plan-54-work-work` starts with `plan-54-work-`.
-    plan_named(&folder.path, "54-work", "Another job");
-    git(&folder.path, &["branch", "plan-54-work-work"]);
+    // The plan `54-fix` is another plan, and its branch `plan-54-fix` starts with `plan-54-`.
+    plan_named(&folder.path, "54-fix", "Another job");
+    git(&folder.path, &["branch", "plan-54-fix"]);
 
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
 
     let left = left_of(&out);
     assert_eq!(left.first().map(String::as_str), Some(LOCAL), "{}", out);
-    assert!(!out.contains("plan-54-work-work"), "{}", out);
+    assert!(!out.contains("plan-54-fix"), "{}", out);
 }
 
 #[test]

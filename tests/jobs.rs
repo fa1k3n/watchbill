@@ -1091,6 +1091,53 @@ fn test_WB_STATUS_136_a_ref_that_is_not_a_job_is_a_line_of_kind_ref_with_its_nam
     }
 }
 
+// ---- #486: the lines of kinds `job` and `ref` are held in files, `tests/golden/status/<case>.json`, byte for byte ----
+
+/// `wb status --format json` in the repository, compared with `tests/golden/status/<case>.json`. The version and the
+/// revision the repository is pinned to change with each release, each replaced by one fixed word as the cases of
+/// #387 do (`fixed_for_golden` of `tests/status.rs`); the lines of a job and of a ref hold no time and no commit.
+fn golden_status(bench: &Bench, case: &str) {
+    let said = bench.wb(&["status", "--format", "json"]);
+    assert!(!said.out.is_empty(), "{}", said.err);
+    let written = read(&config(&bench.repo.path));
+    let value = |key: &str| {
+        written
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{}: ", key)))
+            .map(|value| value.trim().trim_matches('\'').to_string())
+            .unwrap_or_else(|| panic!("no {} in {}", key, written))
+    };
+    let fixed = said
+        .out
+        .replace(&format!("\"version\":\"{}\"", value("watchbill")), "\"version\":\"<version>\"")
+        .replace(
+            &format!("\"revision\":\"{}\"", value("revision")),
+            "\"revision\":\"<revision>\"",
+        );
+    common::golden::check("status", case, &fixed);
+}
+
+#[test]
+fn test_WB_STATUS_148_a_job_in_no_plan_is_the_file_job_not_planned() {
+    let bench = bench();
+    bench.added(OTHER, &[]);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    bench.added(TEXT, &["--name", "brakes", "--source", "https://tracker.example.org/1"]);
+    golden_status(&bench, "job_not_planned");
+}
+
+#[test]
+fn test_WB_STATUS_148_a_ref_that_is_not_a_job_is_the_file_job_ref_not_read() {
+    let bench = bench();
+    bench.added(TEXT, &[]);
+    let tree = bench.git(&["rev-parse", &format!("{}{}^{{tree}}", JOBS, bench.hash_of(TEXT))]);
+    let unsigned = bench.git(&["commit-tree", "--no-gpg-sign", "-m", "x", tree.trim()]);
+    bench.git(&["update-ref", &format!("{}{}", JOBS, "feed".repeat(10)), unsigned.trim()]);
+    // The job itself is left out of the case: only the ref that is not a job is its subject.
+    bench.git(&["update-ref", "-d", &format!("{}{}", JOBS, bench.hash_of(TEXT))]);
+    golden_status(&bench, "job_ref_not_read");
+}
+
 #[test]
 fn test_WB_JOB_63_short_and_porcelain_give_one_line_to_each_job() {
     let bench = bench();

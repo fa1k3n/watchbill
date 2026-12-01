@@ -73,6 +73,11 @@ jobs:
         run: cargo fmt --check
       - name: The lints (the [lints] of Cargo.toml)
         run: cargo clippy --all-targets -- -D warnings
+      - name: The storyboard of this repository's CI (tools/storyboard, #506), its formatting, lints and tests
+        run: |
+          cargo fmt --check --manifest-path tools/storyboard/Cargo.toml
+          cargo clippy --manifest-path tools/storyboard/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path tools/storyboard/Cargo.toml
 
   documents:
     runs-on: ubuntu-latest
@@ -89,8 +94,8 @@ jobs:
         run: dnf install -y codespell ShellCheck rpmlint
       - name: The spelling (.codespellrc)
         run: codespell
-      - name: The scripts of packaging/
-        run: shellcheck packaging/*.sh
+      - name: The scripts of packaging/ and tools/
+        run: shellcheck packaging/*.sh tools/storyboard/*.sh
       - name: The spec of the RPM
         run: rpmlint packaging/watchbill.spec
 

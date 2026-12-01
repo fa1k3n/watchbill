@@ -8,6 +8,7 @@
 # Watchbill
 
 [![CI](https://github.com/Fa1k3n/watchbill/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Fa1k3n/watchbill/actions/workflows/ci.yml)
+[![Eight bells (1.0)](https://img.shields.io/endpoint?url=https%3A%2F%2Ffa1k3n.github.io%2Fwatchbill%2Fstories%2Fpills%2F1.0.0.json)](https://fa1k3n.github.io/watchbill/stories/) [![Dead reckoning (2.0)](https://img.shields.io/endpoint?url=https%3A%2F%2Ffa1k3n.github.io%2Fwatchbill%2Fstories%2Fpills%2F2.0.0.json)](https://fa1k3n.github.io/watchbill/stories/) [![Regressions](https://img.shields.io/endpoint?url=https%3A%2F%2Ffa1k3n.github.io%2Fwatchbill%2Fstories%2Fpills%2Fregressions.json)](https://fa1k3n.github.io/watchbill/stories/)
 
 A harness for AI agents in embedded software development, deployed at a fixed revision onto a project that already exists.
 

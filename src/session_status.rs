@@ -212,6 +212,24 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
                 format!("{} is an answer commit on {}, not a stamp.", stamp, ledger.full),
             )
         }
+        Kind::File | Kind::Edit => {
+            return none(
+                err,
+                format!(
+                    "{} is a commit of the plan's file on {}, not a stamp.",
+                    stamp, ledger.full
+                ),
+            )
+        }
+        Kind::Finished => {
+            return none(
+                err,
+                format!(
+                    "{} is the acceptance of the work on {}, not a stamp.",
+                    stamp, ledger.full
+                ),
+            )
+        }
         Kind::NeedsPerson => {
             return none(
                 err,

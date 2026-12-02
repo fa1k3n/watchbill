@@ -653,6 +653,7 @@ wb plan -ab fixes             # every job in no plan, into the plan "fixes"
 wb start planner fixes        # the planner writes the plan's file; its stamp pushes the plan
 wb plan show fixes            # read it
 wb accept fixes               # accept the plan's file
+git checkout plan-fixes       # the branch the planner round made, where it was not there
 wb start tester fixes         # the work
 wb accept fixes               # accept the work
 ```
@@ -694,14 +695,13 @@ wb accept fixes               # accept the work
   The fetch line is forced, and `wb plan`, `wb rm` and `wb add -e` write the plan's ref locally only: where the planner's stamp took the plan to `origin`, a `git fetch` of `origin` puts the ref back where `origin` has it, until the next planner round pushes it.
   Take a job into a plan before its planner round, or run the planner again after.
 - **`wb plan show <plan>`** prints each job of the plan with its hash, its name, its source, whether its text is kept, its level, who added it and when; then the plan's file and its state, and the file itself.
-  It reads the file and its acceptance where `wb status` reads them: on the plan's branch, by the pattern `branch`, local before `origin`; with no branch of it, in the working tree.
-  It says which:
+  It reads the file and its acceptance from the plan's ref alone, never from a branch or the working tree (#404), and says so:
 
   ```
   plan fixes
   job 1: 3b18e512dba79e4c8300dd08aeb37f8e728b8dad  name -  from github 14  kept  level internal  by Ada Lovelace <ada@example.org>  2026-11-24T09:12:40Z
   job 2: 9c0e7f1a42d3b5e6f7081922a3b4c5d6e7f80912  name -  from github 15  kept  level internal  by Ada Lovelace <ada@example.org>  2026-11-24T09:12:52Z
-  plan's file: .watchbill/plans/fixes.yml, read from refs/heads/plan-fixes
+  plan's file: .watchbill/plans/fixes.yml, read from refs/watchbill/plans/fixes
   state: accepted by Ada Lovelace <ada@example.org> at 2026-11-24T10:02:11Z
   ```
 
@@ -712,14 +712,14 @@ wb accept fixes               # accept the work
   A job added, edited (`wb add -e`) or taken out (`wb rm`) after that round makes the plan stale: `wb accept` refuses with 1 and names `wb start planner <plan>`.
   The signed tag of an acceptance names the jobs, so an acceptance made before the change is void.
 - **After the acceptance.**
-  A planner round voids it, even where the file comes out the same, as a new round is a person asking for the plan to be looked at again: a `[stamp] planner` whose `time:` is the same as the acceptance's or later, read from the stamp commits on the plan's ref.
+  A planner round voids it, even where the file comes out the same, as a new round is a person asking for the plan to be looked at again: a `[stamp] planner` after the commit of the acceptance's tag on the plan's ref.
   A stamp that a `[revert]` took back counts for nothing.
   `wb plan show` and `wb status` say so, and `wb start` and `wb prompt` hand out no prompt of the plan and start no session of it.
-  To accept again, remove `.accepted` and run `wb accept`: an acceptance is never written over.
-- **`wb plan edit <plan>`** opens the plan's file in the editor git would use (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`), and commits the edit alone, as the person, with the message `Edit the plan's file (<plan>)`.
-  As `wb accept`, it needs the checkout on the plan's branch and the file as `HEAD` has it, and says so before it opens anything.
+  To accept again, run `wb accept`: it makes a new tag, and the old one stays.
+- **`wb plan edit <plan>`** opens a copy of the plan's file of the plan's ref in the editor git would use (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`), and writes the edit on the plan's ref as one commit `[edit] <plan>`, signed by the person with the role `accept` (#404).
+  It needs the checkout on the plan's branch, and says so before it opens anything; nothing is committed on the branch.
   Where nothing changed, it commits nothing.
-  Where the editor fails, or the file no longer holds its form or names another plan, it commits nothing and leaves the edit in the working tree.
+  Where the editor fails, or the file no longer holds its form or names another plan, it commits nothing, keeps the edited copy and says where.
   Where the file was accepted, it says that the acceptance holds no longer.
 - **`wb plan remove <plan>`** takes a plan out by a marker: a commit after the plan's whose tree adds `removed`, with the person's git identity and the time, and its ref moved to it.
   Nothing is rewritten, and the name stays taken; its jobs may be planned again.
@@ -815,7 +815,7 @@ An option given always wins over the derived value, and the stamp holds each val
 - From revision 0.0.8 the key `breakdown` of `watchbill.yml` is read by nothing (#116).
   A `watchbill.yml` that still has it is refused by `wb prompt` and `wb check`, with 1, the line named and the words to remove it.
 - From revision 0.13.0 what `wb` works on is a plan: one job or more under one name, where an issue is only the tracker's thing (#362).
-  The plan's file is in `.watchbill/plans/`.
+  The plan's file is in `.watchbill/plans/`; since #404 it lives on the plan's ref, and that folder is in `.gitignore`.
   A plan's file, `.accepted` or `.finished` still under `.watchbill/issues/` is refused by name with 1, with the command that moves it, as `mkdir -p .watchbill/plans && git mv .watchbill/issues/54.yml .watchbill/plans/54.yml`, and nothing is read or written for that plan until it is moved.
   `wb upgrade` names each file under `.watchbill/issues/` on standard error, and moves none: a plan's files are on its branch, which `wb upgrade` does not touch.
   The pattern `branch` takes `{plan}`, and one that holds `{issue}` is refused by name with 1, with `{plan}` to write in its place.
@@ -868,13 +868,13 @@ A repository set up with such addresses keeps its `watchbill.yml`, as `wb` never
 
 ### A plan with a file
 
-The flow of a plan is: the planner reads its issue or its jobs and writes `.watchbill/plans/<plan>.yml`; a person accepts it with `wb accept <plan>`, a plan of `wb plan` or a file written by hand; then the four roles are handed out: `wb prompt tester <plan>`, `build`, `review` and `fix`.
+The flow of a plan is: the planner reads its issue or its jobs and writes `.watchbill/plans/<plan>.yml`, which `wb` writes on the plan's ref; a person accepts it with `wb accept <plan>`, a plan of `wb plan` or a file written by hand; then the four roles are handed out: `wb prompt tester <plan>`, `build`, `review` and `fix`.
 For these four, `wb prompt` looks for the plan's file ([below](#the-plans-file-and-its-acceptance)):
 
 - **No file:** the role is handed out, and works from the issue's own numbered items (#116).
   A person may start any role alone.
   The chain's gates bind once a file is there.
-- **A file that is accepted and committed:** the file and its acceptance must both be committed in `HEAD` and be the same in the working tree, or `wb prompt` prints nothing on standard output, names the file, says to commit it, and ends with 1.
+- **A file that is accepted on the plan's ref:** the file and its acceptance are read from the plan's ref alone, never from `HEAD` or the working tree (#404). Where the ref holds no file and `HEAD` or the working tree holds `.watchbill/plans/<plan>.yml`, `wb prompt` prints nothing on standard output, names that file and the ref, says that the next planner round or `wb plan edit <plan>` writes it there, and ends with 1. The rule of #97, that the file and its acceptance are committed in `HEAD`, went with #404.
   The history then holds what the plan was read as before the work it allows.
   `{requirements}` is its IDs and texts, one to a line (`- 54.1: <text>`).
   Two parts follow the role's text, before the fixed line and the project's own text: the interface, and what the role may change (`changes`) and read (its own list of `reads`).
@@ -1221,7 +1221,10 @@ No session that `wb start` starts runs as the person with the checkout writable.
     A build, `needs` and the tests may write in it, a `Cargo.lock` or a `target/` among them; what they write stays in the view and goes with it, and a path left uncommitted beside its plan's file is neither said nor keeps the view.
     A write under `.watchbill/` but `.watchbill/plans/`, `.watchbill/watchbill.yml` among them, fails inside the sandbox.
     Only its plan's file, `.watchbill/plans/<plan>.yml`, comes back, as a plain file and by the same take-back as any view: a commit that changes any other path, another plan's file or a `Cargo.lock` too, is refused with 1, naming the path, and nothing of it or after it is taken.
-    Its prompt says to commit and push nothing, as those of the tester, the coder and the fixer do, and `wb` says `git push origin <branch>` after it takes the commit back.
+    The planner commits it with `git add -f`, as `.watchbill/plans/` is in `.gitignore`.
+    `wb` puts nothing on a branch: it takes the file of the last commit and writes it on the plan's ref as one commit `[file] <plan>`, signed with `start`, after the round's stamp, and pushes the ref with no force, as the stamp is pushed (#404).
+    Its prompt says to push nothing, as those of the tester, the coder and the fixer do, and nothing is said for a person to push.
+    A plan begun before, whose file is on its branch alone, has it read from the branch once by the next round and written on the ref, with a line that says so; `wb` removes nothing from the branch.
     Any local change in the checkout stops it before anything is posted: a file changed, staged or deleted, a file marked unchanged that is changed, and an untracked file that git does not ignore, each named.
     `--ignore-local` passes them all but a change to its plan's file, which is never passed, untracked and ignored too; the stamp then says `local: ignored <n>`.
     An ignored file elsewhere, such as a build folder, does not stop it.
@@ -1233,8 +1236,8 @@ No session that `wb start` starts runs as the person with the checkout writable.
   - **Nothing untracked is written over.**
     At every take-back, of any view, a commit that adds a path the checkout holds and does not track, ignored or not, is refused with 1, naming the path: the fast-forward would write over it without a word.
     Such a path cannot be known before the start.
-  - **Taking it back later** works as for any kept view, by the rule its session ran under: the stamp's `view:` says it, and where the plan's file in `HEAD` now gives another `view:`, nothing is taken, and `wb` says both.
-    Then `wb start planner <plan> --take-back` takes back the planner's plan's file alone, and a role whose plan has no file takes back by the rule above.
+  - **Taking it back later** works as for any kept view, by the rule its session ran under: the stamp's `view:` says it, and where the plan's file on the plan's ref now gives another `view:`, nothing is taken, and `wb` says both.
+    Then `wb start planner <plan> --take-back` takes back the planner's plan's file alone, onto the plan's ref, and a role whose plan has no file takes back by the rule above.
 - **The stamp** has the line `view:`, after `time:`: the SHA-256 of the list of paths, one to a line, as the file `view` of the lines holds it, or `none` for a view of the whole tree.
   `wb prompt --stamp` gives the same line: it says what was handed out, as the model and the effort do.
   For a session in a view the line `level:` follows it (#209).
@@ -1923,8 +1926,8 @@ Where a `start` leaves out `{model}` or `{effort}`, the stamp's model or effort 
 With `classed` written, and the patterns of `watchbill.yml` in place:
 
 ```sh
-wb start planner 54     # writes .watchbill/plans/54.yml on the branch plan-54
-wb accept 54   # the person accepts it, and wb commits the acceptance
+wb start planner 54     # writes the plan's file on refs/watchbill/plans/54, and pushes it
+wb accept 54   # the person accepts it with a signed tag
 wb start tester 54        # the tests, red
 wb answer 54        # the person answers what a session asked, any time it asked
 wb start coder 54         # the code, committed; wb pushes it and opens the change as a draft
@@ -1958,14 +1961,15 @@ The two never wait at once, and it says first which it accepts.
 Where nothing waits, it ends with 1 and says the plan's state.
 Where the plan's file is accepted as it stands, and a role has committed work on the branch of the plan, a person says that the work is as wanted, at any stage: after the coder alone, or after the reviewer and the fixer.
 It says first `accepting the work <commit> (not run: <roles>)`, the commit being the head of the branch, and the roles whose stamp does not count.
-It then writes `.watchbill/plans/<plan>.finished`, beside `.accepted`, and commits it alone on the branch of the plan: the lines `commit:`, `by:`, `time:` and, where a role did not run, `not run:`.
-A record is never written over: after a later commit voided it, it is removed in a commit of its own, and `wb accept` is run again.
-It holds while the tip of the branch is the commit that added it, whose parent is the commit it names: any later commit voids it.
+It then writes the record on the plan's ref as one commit `[finished] <plan>`, signed by the person with the role `accept`, and nothing on the branch (#404): the lines `commit:`, `by:`, `time:` and, where a role did not run, `not run:`.
+An acceptance that holds is not made again: `wb accept` refuses with 1.
+The record holds while the tip of a branch of the plan is the commit it names: any later commit voids it, and `wb accept` then writes a new record, the newest being read.
+Until #404 the record was `.watchbill/plans/<plan>.finished`, committed on the branch; such a file is no longer read.
 It also makes a signed tag on the commit the record names, and the record counts only where that tag checks against `.watchbill/signers` of the default branch; with no list there, `wb accept` ends with 1 and writes nothing (#323, [The signed acceptance](#the-signed-acceptance)).
 
 It ends with 1, writing nothing, where a limit is not passed: no tester, coder or fixer stamp counts (no role has committed work); a question is open; a view is kept with work not taken back; the change of the branch touches classed code, which needs a person as verifier (`classed_code.verifier` of the rule table); the checkout is not on the branch of the plan or differs from `HEAD`; there is no `issue_comments` to read the roles from (only for a plan with no stamp, no commit of `wb plan` and no questions commit on its ref, #238, #333; for any other the roles and the questions are read from the ref, and no `issue_comments` is run).
 Skipping a review is a person's choice; a limit is not.
-`--no-commit` writes the record and says the commit, which then is not an acceptance until it is committed.
+`--no-commit` (`-n`) keeps git's meaning: `wb accept` says the acceptance it would write on the plan's ref, writes no commit and no tag, and pushes nothing, so the plan is not done (#404, the review of #548).
 
 Where a plan is to be closed everywhere, `wb accept` is run before the merge: a merged plan with no final acceptance, in a clone that holds none of its branches, is not known to be done, and no pattern of the tracker decides it.
 A plan is done by this acceptance or by a merge ([Where each plan stands](#where-each-plan-stands)).
@@ -2324,6 +2328,10 @@ Then the team adds the rest when it is ready:
 ## The plan's file and its acceptance
 
 A plan has one file, `.watchbill/plans/<plan>.yml`, which the planner writes or a person does ([docs/revision.md](docs/revision.md), point 13).
+It lives on the plan's ref, `refs/watchbill/plans/<plan>`, as the entry `file.yml` of its tree, and never on the plan's branch (#404).
+A planner round writes it there as one commit `[file] <plan>`, signed with `start`, after the round's stamp, and pushes it with the stamp.
+`wb plan edit` writes a person's edit as one commit `[edit] <plan>`, signed with `accept`.
+`wb init` and `wb upgrade` add the line `.watchbill/plans/` to `.gitignore`, saying so first, so that a file left behind by a view or by hand is not committed.
 It is the project's file, not the revision's: `wb check` does not fail on it.
 `wb` reads it through the one loader, so values are plain text, and holds it to this form:
 
@@ -2356,40 +2364,38 @@ questions: [<what the issue leaves open>]
   A path is relative to the root of the repository, has no `..`, and names nothing under `.watchbill/`.
 
 `wb accept <plan>` accepts the file.
-It reads it, names the first fault of form, and refuses while `questions` holds anything, naming them.
+It reads it from the plan's ref, names the first fault of form, and refuses while `questions` holds anything, naming them.
 It checks the lists ([below](#the-lists-checked-at-acceptance)).
-Then it says what it will write, writes `.watchbill/plans/<plan>.accepted`, and commits it:
+Then it says what it will make, and signs a tag on the commit of the plan's ref that holds the file:
 
 ```
 $ wb accept 54
-wb accept: will write .watchbill/plans/54.accepted:
+wb accept: will make the signed tag refs/tags/watchbill/accept/54/9e107d9d372b on the commit 3f9a1c2e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39, with the message:
+Accept the issue's file (54)
+
 sha256: 5d41402abc4b2a76b9719d911017c592ae0a1b3c1e2f8d3b0a7c9e4f6d2b8a11
+job: none
 by: Ada Lovelace <ada@example.org>
 time: 2026-11-18T09:30:00Z
 
-wb accept: .watchbill/plans/54.yml is accepted.
-wb accept: will commit .watchbill/plans/54.accepted alone, with the message "Accept the plan's file (54)", as Ada Lovelace <ada@example.org>.
-wb accept: committed .watchbill/plans/54.accepted alone (3f9a1c2). What was staged before stays staged.
-wb accept: wb pushes nothing. Push the branch plan-54 so that the history elsewhere holds the acceptance.
+wb accept: the plan's file of 54 is accepted.
+wb accept: made the signed tag refs/tags/watchbill/accept/54/9e107d9d372b. wb pushes nothing: push it with
+  git push origin refs/tags/watchbill/accept/54/9e107d9d372b
 ```
 
-The commit is made by `wb accept`, alone, so the history holds the acceptance before any work it allows.
-Only that one file is committed: whatever else is staged stays staged.
-It is made as the `user.name` and `user.email` of git, on the plan's branch.
-Before it writes anything, `wb accept` refuses with 1 when the checkout is not on that branch (the pattern `branch` of `watchbill.yml`, naming both), or when the plan's file is not committed in `HEAD` or differs from it: the acceptance holds for the file as the history has it.
-When the commit fails (a hook, a signing key), the acceptance stays written and is unstaged again, `wb accept` says so and ends with 1, and the person commits it with the command it prints.
-A commit that holds more than the acceptance (a hook of git added a file) is refused with 1 and named.
-`wb` pushes nothing.
-`wb accept --no-commit` keeps the form of 0.0.9: it writes the acceptance and prints the command, and makes none of those refusals.
+The tag is the acceptance (#404).
+`wb accept` writes no file and commits nothing, so any branch may be checked out, and what is staged stays staged.
+Until #404 it wrote `.watchbill/plans/<plan>.accepted` and committed it on the plan's branch; such a file is no longer read.
+`wb accept --no-commit` (`-n`) makes the tag and posts no `[accepted]` notice.
 
 `by` is the `user.name` and `user.email` of git, and `time` is UTC.
 Without both, `wb accept` refuses.
-An acceptance that is there is never written over: remove it first.
-`wb accept` writes nothing but the acceptance, commits nothing but that file, and asks nothing of the network; `needs` is the team's own command.
+An acceptance that holds is not made again: `wb accept` refuses with 1.
+`wb accept` writes nothing but the tag and asks nothing of the network; `needs` is the team's own command.
 
-A plan's file counts as accepted only while the SHA-256 in its acceptance is that of the file as it is.
+A plan's file counts as accepted only while the SHA-256 in its acceptance is that of the file on the tip of the plan's ref, and no planner round, `[file]` or `[edit]` came after the tag.
 The function `watchbill::issue::is_accepted` answers that.
-One byte changed, and it is not accepted: it is accepted again by removing the `.accepted` and running `wb accept`.
+One byte changed, and it is not accepted: `wb accept` accepts it again, with a new tag.
 
 What acceptance cannot stop without the project's keys: the hash stops a change after the acceptance, not a false acceptance.
 Where a person and the agents share one account, an agent can run `wb accept` itself, or write the `sha256:` line by hand to match a file it changed ([docs/revision.md](docs/revision.md), point 13).
@@ -2416,9 +2422,9 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   A person adds a key by a change that a person merges.
   A file there that does not hold its form makes every acceptance count for nothing, and `wb status` says why.
 - **The tags.**
-  `wb accept` makes `refs/tags/watchbill/accept/<name>/<12 hex digits>` on the blob of the plan's file, with the message `Accept the issue's file (<name>)` and the lines `sha256:`, `job:` (the hash of each job of the plan, or `none`), `by:` and `time:`.
+  `wb accept` makes `refs/tags/watchbill/accept/<name>/<12 hex digits>` on the commit of the plan's ref that holds the plan's file, with the message `Accept the issue's file (<name>)` and the lines `sha256:`, `job:` (the hash of each job of the plan, or `none`), `by:` and `time:`.
   `wb accept` makes `refs/tags/watchbill/finished/<name>/<12 hex digits>` on the commit its record names, with the message `Accept the work (<name>)` and the record's lines.
-  The 12 hex digits are the first of the SHA-256 of the `.accepted` or `.finished` it is made with, which stay and are still read.
+  The 12 hex digits are the first of the SHA-256 of the text of the acceptance or of the record it is made with; since #404 no file holds either.
   Each says the tag before it makes it, and the command that pushes it: `wb` pushes nothing.
 - **Signing.**
   Git signs: `wb` runs `git tag -s`.
@@ -2429,7 +2435,7 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   An acceptance whose tag is not there, unsigned, signed by a key not in the list, by a key without `accept`, whose signature does not check, or that names other jobs (text taken in after the acceptance) counts for nothing.
   `wb status <plan>` says which under `Worked out from:`, `wb plan show` says `not accepted (<why>)`, and `wb prompt` and `wb start` hand out no prompt of the plan, with 1.
   An acceptance of the work whose tag does not check does not make the job done.
-- **Without the file,** nothing that needs a signature counts: no acceptance of a plan's file or of the work, no stamp, no end of a session, no checkout and no marker of `wb revert` of 0.12.0, signed or not, among them an `.accepted` written by hand.
+- **Without the file,** nothing that needs a signature counts: no acceptance of a plan's file or of the work, no stamp, no end of a session, no checkout and no marker of `wb revert` of 0.12.0, signed or not; an `.accepted` written by hand is not read at all.
   `wb status <plan>` says once `no .watchbill/signers on <branch>: nothing is signed, so nothing counts`.
   `wb accept`, `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and how to add a key.
   The same holds where no default branch is found, and where the file holds no key line (`.watchbill/signers on <branch> holds no key`): no tag is made.

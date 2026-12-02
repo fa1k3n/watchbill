@@ -1,5 +1,6 @@
 //! No role after the planner until the plan's file and its acceptance are committed (#97), run as a
-//! person runs it, in a repository made for the test.
+//! person runs it, in a repository made for the test. Since #404 they are committed on the plan's ref: the file a
+//! `[file]` commit there, its acceptance a signed tag on that commit; nothing in the working tree or `HEAD` is read.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
@@ -56,18 +57,19 @@ fn set_up() -> Folder {
     folder
 }
 
+/// Forced: `wb init` ignores `.watchbill/plans/` since #404, and a test puts a file there as a branch made before it.
 fn commit(folder: &Path, files: &[&str]) {
-    let mut add = vec!["add", "--"];
+    let mut add = vec!["add", "-f", "--"];
     add.extend(files);
     git(folder, &add);
     git(folder, &["commit", "-q", "-m", "x"]);
 }
 
-/// The revision's files are committed, the file of issue 54 is written and accepted, and nothing of the issue is committed.
+/// The revision's files are committed, and the file of plan 54 is on its plan's ref and accepted there (#404).
 fn accepted_apart() -> Folder {
     let folder = set_up();
     commit(&folder.path, &[".watchbill"]);
-    put(&folder.path, YML, GOOD);
+    file_on_ref(&folder.path, "54", GOOD);
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     folder
@@ -89,7 +91,6 @@ fn refused(run: &Output, named: &str) {
 #[test]
 fn test_WB_TASK_13_a_file_and_an_acceptance_that_are_committed_hand_out_the_prompt() {
     let folder = accepted_apart();
-    commit(&folder.path, &[YML, ACCEPTED]);
     for role in ROLES {
         let run = prompt(&folder.path, role, &[]);
         assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
@@ -105,23 +106,55 @@ fn test_WB_TASK_13_a_file_and_an_acceptance_that_are_committed_hand_out_the_prom
 
 #[test]
 fn test_WB_TASK_13_an_acceptance_that_is_written_and_not_committed_is_refused_with_its_name() {
-    let folder = accepted_apart();
-    commit(&folder.path, &[YML]);
-    for role in ROLES {
-        for extra in [&[][..], &["--parts"], &["--stamp"]] {
-            let run = prompt(&folder.path, role, extra);
-            refused(&run, ACCEPTED);
-            assert!(text(&run.stderr).contains("commit"), "{}", text(&run.stderr));
+    // Since #404 the acceptance is a tag on the plan's ref: a `.accepted` written in the working tree, as before, and
+    // committed in `HEAD`, is not one.
+    let folder = set_up();
+    commit(&folder.path, &[".watchbill"]);
+    file_on_ref(&folder.path, "54", GOOD);
+    put(
+        &folder.path,
+        ACCEPTED,
+        &format!(
+            "sha256: {}\nby: Ada Lovelace <ada@example.org>\ntime: 2026-11-18T10:00:00Z\n",
+            watchbill::manifest::hash_bytes(GOOD.as_bytes())
+        ),
+    );
+    for committed in [false, true] {
+        if committed {
+            commit(&folder.path, &[ACCEPTED]);
+        }
+        for role in ROLES {
+            for extra in [&[][..], &["--parts"], &["--stamp"]] {
+                let run = prompt(&folder.path, role, extra);
+                refused(&run, "is not accepted");
+                assert!(text(&run.stderr).contains("wb accept 54"), "{}", text(&run.stderr));
+            }
         }
     }
 }
 
 #[test]
 fn test_WB_TASK_13_a_file_that_is_not_committed_is_refused_with_its_name() {
-    let folder = accepted_apart();
-    commit(&folder.path, &[ACCEPTED]);
+    // Since #404 a file is committed on the plan's ref: one in the working tree or in `HEAD` alone is named, and the
+    // role is not handed out as for a plan with no file.
+    let folder = set_up();
+    commit(&folder.path, &[".watchbill"]);
+    put(&folder.path, YML, GOOD);
     for role in ROLES {
-        refused(&prompt(&folder.path, role, &[]), YML);
+        refused(
+            &prompt(&folder.path, role, &[]),
+            &format!("{} is in the working tree", YML),
+        );
+    }
+    commit(&folder.path, &[YML]);
+    for role in ROLES {
+        let run = prompt(&folder.path, role, &[]);
+        refused(&run, &format!("{} is in HEAD", YML));
+        assert!(
+            text(&run.stderr).contains("not on refs/watchbill/plans/54"),
+            "{}",
+            text(&run.stderr)
+        );
     }
 }
 
@@ -129,47 +162,42 @@ fn test_WB_TASK_13_a_file_that_is_not_committed_is_refused_with_its_name() {
 fn test_WB_TASK_13_nothing_is_committed_when_the_repository_has_no_commit_yet() {
     let folder = set_up();
     put(&folder.path, YML, GOOD);
-    assert_eq!(code(&wb(&folder.path, &["accept", "54", "--no-commit"], "")), Some(0));
+    // Since #404 there is no plan's ref to accept on: `wb accept` refuses, and nothing is committed or tagged.
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]);
+    assert_eq!(code(&wb(&folder.path, &["accept", "54", "--no-commit"], "")), Some(1));
+    assert_eq!(git_text(&folder.path, &["rev-parse", "HEAD"]), head);
+    assert_eq!(acceptance_tags(&folder.path, "54"), "");
     refused(&prompt(&folder.path, "coder", &[]), YML);
 }
 
 #[test]
 fn test_WB_TASK_13_a_file_changed_in_the_working_tree_after_its_commit_is_refused() {
     let folder = accepted_apart();
-    commit(&folder.path, &[YML, ACCEPTED]);
-    // Accepted again, so that only the commit can tell that the file is not as it was.
+    // Since #404 the working tree is not read: what is handed out is the file of the plan's ref, as accepted.
     put(&folder.path, YML, &GOOD.replace("reads the file", "reads a file"));
-    std::fs::remove_file(folder.path.join(ACCEPTED)).unwrap();
-    let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     for role in ROLES {
-        refused(&prompt(&folder.path, role, &[]), YML);
+        let run = prompt(&folder.path, role, &[]);
+        assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
+        assert!(!text(&run.stdout).contains("reads a file"), "{}", role);
+    }
+    // Written again on the plan's ref, it is refused until it is accepted again.
+    file_on_ref(&folder.path, "54", &GOOD.replace("reads the file", "reads a file"));
+    for role in ROLES {
+        refused(&prompt(&folder.path, role, &[]), "is not accepted");
     }
 }
 
 #[test]
 fn test_WB_TASK_13_a_checkout_that_git_calls_clean_is_not_refused_for_its_line_ends() {
+    // Since #404 the file is read from the plan's ref as its bytes are there, whatever `.gitattributes` makes of a
+    // checkout: no line end is changed on the way.
     let folder = set_up();
     commit(&folder.path, &[".watchbill"]);
     put(&folder.path, ".gitattributes", ".watchbill/plans/* text eol=crlf\n");
     commit(&folder.path, &[".gitattributes"]);
-    put(&folder.path, YML, GOOD);
-    commit(&folder.path, &[YML]);
-    // The checkout writes the file with CRLF; the acceptance is made of it as it is, then checked out the same way.
-    std::fs::remove_file(folder.path.join(YML)).unwrap();
-    git(&folder.path, &["checkout", "--", YML]);
-    assert!(read(&folder.path.join(YML)).contains("\r\n"));
+    file_on_ref(&folder.path, "54", GOOD);
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    commit(&folder.path, &[ACCEPTED]);
-    std::fs::remove_file(folder.path.join(ACCEPTED)).unwrap();
-    git(&folder.path, &["checkout", "--", ACCEPTED]);
-    let status = std::process::Command::new("git")
-        .args(["status", "--porcelain"])
-        .current_dir(&folder.path)
-        .output()
-        .unwrap();
-    assert_eq!(text(&status.stdout), "", "git calls the checkout clean");
     for role in ROLES {
         let run = prompt(&folder.path, role, &[]);
         assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
@@ -179,16 +207,23 @@ fn test_WB_TASK_13_a_checkout_that_git_calls_clean_is_not_refused_for_its_line_e
 #[test]
 fn test_WB_TASK_13_an_acceptance_changed_in_the_working_tree_after_its_commit_is_refused_with_its_name() {
     let folder = accepted_apart();
-    commit(&folder.path, &[YML, ACCEPTED]);
-    // The line of the hash still holds, so only the commit tells that the file is not as it was.
-    let mut body = read(&folder.path.join(ACCEPTED));
-    body.push_str("note: changed later\n");
-    put(&folder.path, ACCEPTED, &body);
-    // Since #323 an acceptance counts only by its signed tag: the changed one is signed too, so that only its commit
-    // is what does not hold.
-    sign_acceptance(&folder.path, "54");
+    // Since #404 the acceptance is its tag: a `.accepted` written beside it, changed or not, is not read.
+    put(&folder.path, ACCEPTED, "sha256: 0\nnote: changed later\n");
     for role in ROLES {
-        refused(&prompt(&folder.path, role, &[]), ACCEPTED);
+        let run = prompt(&folder.path, role, &[]);
+        assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
+    }
+    // A tag whose lines are changed after it was signed is not an acceptance.
+    let tag = acceptance_tags(&folder.path, "54").trim().to_string();
+    let short = tag.strip_prefix("refs/tags/").unwrap().to_string();
+    let raw = git_text(&folder.path, &["cat-file", "tag", &tag]).unwrap();
+    let forged = raw.replace("Ada Lovelace", "Eve");
+    let made = git_with(&folder.path, &["mktag"], &[], format!("{}\n", forged).as_bytes());
+    assert!(made.status.success(), "{}", text(&made.stderr));
+    let object = text(&made.stdout).trim().to_string();
+    git(&folder.path, &["update-ref", &format!("refs/tags/{}", short), &object]);
+    for role in ROLES {
+        refused(&prompt(&folder.path, role, &[]), "is not accepted");
     }
 }
 
@@ -287,20 +322,18 @@ fn test_WB_TASK_18_breakdown_none_is_refused_for_each_role() {
 
 #[test]
 fn test_WB_TASK_16_wb_accept_says_that_the_acceptance_is_committed_alone_with_the_command() {
+    // Since #404 the acceptance is a signed tag on the plan's ref and nothing is committed: the command said is the
+    // push of that tag alone, after the acceptance.
     let folder = set_up();
-    put(&folder.path, YML, GOOD);
+    file_on_ref(&folder.path, "54", GOOD);
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let said = text(&run.stdout);
-    assert!(said.contains("alone"), "{}", said);
+    let tag = acceptance_tags(&folder.path, "54").trim().to_string();
+    assert!(said.contains(&format!("git push origin {}", tag)), "{}", said);
+    assert!(!said.contains("git add") && !said.contains("git commit"), "{}", said);
     assert!(
-        said.contains(&format!("git add {} && git commit", ACCEPTED)),
-        "{}",
-        said
-    );
-    assert!(said.contains(&format!("-- {}", ACCEPTED)), "{}", said);
-    assert!(
-        said.find("is accepted").unwrap() < said.find("alone").unwrap(),
+        said.find("is accepted").unwrap() < said.find("git push").unwrap(),
         "{}",
         said
     );

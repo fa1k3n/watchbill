@@ -830,8 +830,28 @@ pub fn upgrade(
     for (full, why) in crate::plan::old_refs(root) {
         let _ = writeln!(err, "wb upgrade: {} is {}. It is left as it is.", full, why);
     }
+    // The line of `.gitignore` that keeps a plan's file out of a commit (#404), where it is not there.
+    let ignore = match crate::issue::ignore_line_missing(Path::new(root)) {
+        Ok(missing) => missing,
+        Err(why) => {
+            let _ = writeln!(err, "wb upgrade: {}.", why);
+            false
+        }
+    };
+    let ignore_said = format!(
+        "  add     the line {} to {}",
+        crate::issue::IGNORED,
+        crate::issue::GITIGNORE
+    );
+    let add_ignore = |err: &mut dyn Write| -> Result<(), i32> {
+        if !ignore {
+            return Ok(());
+        }
+        crate::issue::add_ignore_line(Path::new(root))
+            .map_err(|why| crate::refusal::limit(err, "wb upgrade", format_args!("{}", why)))
+    };
     if steps.is_empty() && lines.is_empty() {
-        if fetch.is_empty() {
+        if fetch.is_empty() && !ignore {
             crate::refusal::inform(
                 out,
                 format_args!("wb upgrade: the repository is at the installed revision, version {}, revision {}. Nothing to do: nothing written.", version, pin.hash),
@@ -853,17 +873,27 @@ pub fn upgrade(
                 "It writes this:"
             }
         );
-        let _ = writeln!(out, "  add {}", crate::plan::fetch_said(root, &fetch));
+        if !fetch.is_empty() {
+            let _ = writeln!(out, "  add {}", crate::plan::fetch_said(root, &fetch));
+        }
+        if ignore {
+            let _ = writeln!(out, "{}", ignore_said);
+        }
         if dry_run {
             let _ = writeln!(out, "--dry-run: Nothing written.");
             return 0;
         }
         crate::interrupt::writing();
-        if let Err(why) = crate::plan::add_fetch(root, &fetch) {
-            return refused(
-                err,
-                &format!("the fetch line {} could not be added: {}", fetch.join(" and "), why),
-            );
+        if !fetch.is_empty() {
+            if let Err(why) = crate::plan::add_fetch(root, &fetch) {
+                return refused(
+                    err,
+                    &format!("the fetch line {} could not be added: {}", fetch.join(" and "), why),
+                );
+            }
+        }
+        if let Err(code) = add_ignore(err) {
+            return code;
         }
         crate::refusal::inform(out, format_args!("\nWritten."));
         return 0;
@@ -923,6 +953,9 @@ pub fn upgrade(
     if !fetch.is_empty() {
         let _ = writeln!(out, "  add {}", crate::plan::fetch_said(root, &fetch));
     }
+    if ignore {
+        let _ = writeln!(out, "{}", ignore_said);
+    }
     if dry_run {
         let _ = writeln!(out, "--dry-run: Nothing written.");
         return 0;
@@ -955,6 +988,9 @@ pub fn upgrade(
                 ),
             );
         }
+    }
+    if let Err(code) = add_ignore(err) {
+        return code;
     }
     crate::refusal::inform(out, format_args!("\nWritten.\n\nThe check of wb check:"));
     // not a refusal: the check after the upgrade is an answer, which `check` marks; it ends with 1 where it does not hold.

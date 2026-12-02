@@ -1365,3 +1365,60 @@ fn test_WB_TASK_61_init_writes_no_list_and_its_last_lines_name_it_and_how_to_wri
     let quiet = text(&wb(&folder.path, &["init", "--yes", "-q"], "").stdout);
     assert!(quiet.contains(".watchbill/signers"), "{}", quiet);
 }
+
+// ---- WB-INIT-76: wb init writes .watchbill/plans/ into .gitignore, and writes over no line that is there (#404) ----
+
+/// The line that keeps the plans' files out of a commit (#404): a plan's file lives on the plan's ref, and one left in
+/// the working tree by a view or by hand is not committed.
+const IGNORED: &str = ".watchbill/plans/";
+
+#[test]
+fn test_WB_INIT_76_init_writes_the_plans_folder_into_a_new_gitignore_and_says_so() {
+    let folder = repository(None);
+
+    let run = wb(&folder.path, &["init", "--yes"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(read(&folder.path.join(".gitignore")), format!("{}\n", IGNORED));
+    let out = text(&run.stdout);
+    assert!(out.contains(".gitignore") && out.contains(IGNORED), "{}", out);
+    // git leaves a plan's file out of what it would add.
+    put(&folder.path, ".watchbill/plans/54.yml", "issue: '54'\n");
+    let ignored = Command::new("git")
+        .arg("-C")
+        .arg(&folder.path)
+        .args(["check-ignore", "-q", ".watchbill/plans/54.yml"])
+        .env_clear()
+        .envs(env())
+        .status()
+        .unwrap();
+    assert!(ignored.success());
+
+    // An init that writes nothing writes no .gitignore either.
+    let other = repository(None);
+    let run = wb(&other.path, &["init"], &lines(&["", "", "", "", "", "", "no"]));
+    assert_eq!(code(&run), Some(1));
+    assert!(!other.path.join(".gitignore").exists());
+}
+
+#[test]
+fn test_WB_INIT_76_init_adds_the_line_after_the_lines_that_are_there_and_writes_over_none() {
+    for (before, after) in [
+        ("build/\n*.o\n", "build/\n*.o\n.watchbill/plans/\n"),
+        ("build/", "build/\n.watchbill/plans/\n"),
+        // The line is there already: nothing is added, and nothing changed.
+        (
+            "build/\n.watchbill/plans/\n# the end\n",
+            "build/\n.watchbill/plans/\n# the end\n",
+        ),
+    ] {
+        let folder = repository(None);
+        put(&folder.path, ".gitignore", before);
+
+        let run = wb(&folder.path, &["init", "--yes"], "");
+
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        assert_eq!(read(&folder.path.join(".gitignore")), after, "{:?}", before);
+        assert!(config(&folder.path).exists());
+    }
+}

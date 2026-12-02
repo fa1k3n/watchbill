@@ -233,35 +233,98 @@ pub fn commit_config_keeping_refs(folder: &Path) {
     }
 }
 
-/// Gives each of the issues a file with no requirement, accepted, and commits the files and the acceptances
-/// alone in one commit, so that a role may be handed out for the issue (#97). Gives git an identity. Since #323
-/// nothing that needs a signature counts without `.watchbill/signers`: the repository signs with Ada's key of the
-/// test (`signing`), and each acceptance is the signed tag that `wb accept` makes of a plan's file (#365).
+/// Gives each of the issues a file with no requirement on its plan's ref, accepted, so that a role may be handed out
+/// for the issue. Gives git an identity. Since #323 nothing that needs a signature counts without
+/// `.watchbill/signers`: the repository signs with Ada's key of the test (`signing`). Since #404 the file is a signed
+/// commit `[file] <issue>` on `refs/watchbill/plans/<issue>`, as a planner round writes it, and each acceptance is
+/// the signed tag that `wb accept` makes on that commit; nothing is committed on the branch.
 pub fn issues_ready(folder: &Path, issues: &[&str]) {
     git(folder, &["config", "user.name", "Ada Lovelace"]);
     git(folder, &["config", "user.email", "ada@example.org"]);
     git(folder, &["config", "commit.gpgsign", "false"]);
     commit_config(folder);
     signing(folder);
-    let mut added = Vec::new();
     for issue in issues {
-        put(
-            folder,
-            &format!(".watchbill/plans/{}.yml", issue),
-            &BARE_ISSUE.replace("{issue}", issue),
-        );
+        file_on_ref(folder, issue, &BARE_ISSUE.replace("{issue}", issue));
         let run = wb(folder, &["accept", "--no-commit", "--", issue], "");
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        added.push(format!(".watchbill/plans/{}.yml", issue));
-        added.push(format!(".watchbill/plans/{}.accepted", issue));
     }
-    let mut add = vec!["add", "--"];
-    add.extend(added.iter().map(|path| path.as_str()));
-    git(folder, &add);
-    git(
+}
+
+/// The names of the tags of the acceptances of the plan's file of `plan` (#404), one to a line: empty where there is none.
+pub fn acceptance_tags(folder: &Path, plan: &str) -> String {
+    git_text(
         folder,
-        &["commit", "-q", "-m", "The plans' files and their acceptances"],
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            &format!("refs/tags/watchbill/accept/{}/", plan),
+        ],
+    )
+    .unwrap_or_default()
+}
+
+/// Writes `text` as the plan's file of `issue` on its plan's ref (#404), as a planner round of `wb` writes it: one
+/// commit `[file] <issue>` after the tip, its tree the tip's with `file.yml` alone put in, signed with the key git signs
+/// with (`signing`, which this runs first). The commit.
+pub fn file_on_ref(folder: &Path, issue: &str, text: &str) -> String {
+    signing(folder);
+    let full = format!("refs/watchbill/plans/{}", issue);
+    let out = |args: &[&str], input: &[u8]| -> String {
+        let run = git_with(folder, args, &[], input);
+        assert!(
+            run.status.success(),
+            "git {:?}: {}",
+            args,
+            String::from_utf8_lossy(&run.stderr)
+        );
+        String::from_utf8_lossy(&run.stdout).trim_end().to_string()
+    };
+    let blob = out(&["hash-object", "-w", "--no-filters", "--stdin"], text.as_bytes());
+    let tip = git_text(folder, &["rev-parse", "--verify", "-q", &full]).map(|tip| tip.trim().to_string());
+    let mut entries: Vec<String> = match &tip {
+        Some(tip) => out(&["ls-tree", tip], b"")
+            .lines()
+            .filter(|entry| !entry.ends_with("\tfile.yml"))
+            .map(str::to_string)
+            .collect(),
+        None => Vec::new(),
+    };
+    entries.push(format!("100644 blob {}\tfile.yml", blob));
+    let mut listed = entries.join("\n");
+    listed.push('\n');
+    let tree = out(&["mktree"], listed.as_bytes());
+    let head = out(&["rev-parse", "HEAD"], b"");
+    let message = format!("[file] {0}\nplan: {0}\njob: none\nbase: {1}\n", issue, head);
+    let mut args = vec!["commit-tree", tree.as_str(), "-S", "-F", "-"];
+    if let Some(tip) = &tip {
+        args.extend(["-p", tip.as_str()]);
+    }
+    // A repository with no identity of git (WB-TASK-9) still gets its file: git then takes one from the machine, and a
+    // machine with none (a container) refuses the commit, so the bench names one there.
+    let named = ["user.name", "user.email"]
+        .iter()
+        .all(|key| git_text(folder, &["config", key]).is_some_and(|value| !value.trim().is_empty()));
+    let who: &[(&str, &str)] = if named {
+        &[]
+    } else {
+        &[
+            ("GIT_AUTHOR_NAME", "Ada Lovelace"),
+            ("GIT_AUTHOR_EMAIL", "ada@example.org"),
+            ("GIT_COMMITTER_NAME", "Ada Lovelace"),
+            ("GIT_COMMITTER_EMAIL", "ada@example.org"),
+        ]
+    };
+    let run = git_with(folder, &args, who, message.as_bytes());
+    assert!(
+        run.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&run.stderr)
     );
+    let commit = String::from_utf8_lossy(&run.stdout).trim_end().to_string();
+    out(&["update-ref", &full, &commit], b"");
+    commit
 }
 
 /// Runs `wb prompt` in the test process, through `watchbill::prompt`, with the organisation's file at
@@ -606,9 +669,33 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
         Some(String::from_utf8_lossy(&run.stdout).trim().to_string())
             .filter(|out| run.status.success() && !out.is_empty())
     };
+    // Since #404 the plan's file is a `[file]` commit on the ref too, with the tags of its acceptances on it: one among
+    // the stamps is taken off with them, and put back after the new ones, its tags made again on it as they were.
+    let mut files: Vec<(Vec<u8>, Vec<(String, Vec<u8>)>)> = Vec::new();
     while let Some(tip) = read(&["rev-parse", "--verify", "-q", &full]) {
         let first = read(&["log", "-1", "--format=%s", &tip]).unwrap_or_default();
-        if !first.starts_with("[stamp] ") && !first.starts_with("[revert] ") {
+        if first.starts_with("[file] ") {
+            let bytes = git_with(folder, &["cat-file", "blob", &format!("{}:file.yml", tip)], &[], b"").stdout;
+            let listed = read(&[
+                "for-each-ref",
+                "--format=%(refname)",
+                "--points-at",
+                &tip,
+                &format!("refs/tags/watchbill/accept/{}/", issue),
+            ])
+            .unwrap_or_default();
+            let tags = listed
+                .lines()
+                .map(|tag| {
+                    let raw = git_with(folder, &["cat-file", "tag", tag], &[], b"").stdout;
+                    let raw = String::from_utf8_lossy(&raw).to_string();
+                    let message = raw.split_once("\n\n").map(|(_, rest)| rest).unwrap_or("");
+                    let message = message.split("-----BEGIN ").next().unwrap_or("");
+                    (tag.to_string(), message.as_bytes().to_vec())
+                })
+                .collect();
+            files.insert(0, (bytes, tags));
+        } else if !first.starts_with("[stamp] ") && !first.starts_with("[revert] ") {
             break;
         }
         match read(&["rev-parse", "--verify", "-q", &format!("{}^", tip)]) {
@@ -632,10 +719,27 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
         .collect();
     let messages: Vec<&str> = messages.iter().map(String::as_str).collect();
     stamps_on_ref(folder, issue, &messages);
+    for (bytes, tags) in files {
+        let commit = file_on_ref(folder, issue, &String::from_utf8_lossy(&bytes));
+        for (tag, message) in tags {
+            let short = tag.strip_prefix("refs/tags/").unwrap_or(&tag);
+            let run = git_with(
+                folder,
+                &["tag", "-s", "-f", "--cleanup=verbatim", "-F", "-", short, &commit],
+                &[],
+                &message,
+            );
+            assert!(
+                run.status.success(),
+                "git tag: {}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+        }
+    }
 }
 
 /// The output of git in `folder` with `envs` beside those of `env`, and `input` on standard input.
-fn git_with(folder: &Path, args: &[&str], envs: &[(&str, &str)], input: &[u8]) -> Output {
+pub fn git_with(folder: &Path, args: &[&str], envs: &[(&str, &str)], input: &[u8]) -> Output {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(folder)
@@ -871,25 +975,23 @@ pub fn signing_as(folder: &Path, roles: &str) {
     }
 }
 
-/// The signed tag of the acceptance `.watchbill/plans/<issue>.accepted` that a test wrote by hand, as `wb plan accept`
-/// makes it for an issue with no plan (#235): on the blob of the plan's file, signed with the key git signs with
-/// (`signing`, which this runs first). Since #323 an acceptance with no tag counts for nothing.
+/// The signed tag of the acceptance `.watchbill/plans/<issue>.accepted` that a test wrote by hand, as `wb accept`
+/// makes it (#235): since #404 the plan's file the test wrote is put on the plan's ref (`file_on_ref`) and the tag is on
+/// that commit, signed with the key git signs with (`signing`, which this runs first). Since #323 an acceptance with no
+/// tag counts for nothing.
 pub fn sign_acceptance(folder: &Path, issue: &str) {
     signing(folder);
-    let file =
-        fs::read(folder.join(format!(".watchbill/plans/{}.yml", issue))).expect("the plan's file could not be read");
+    let file = read(&folder.join(format!(".watchbill/plans/{}.yml", issue)));
     let body = read(&folder.join(format!(".watchbill/plans/{}.accepted", issue)));
-    let blob = String::from_utf8_lossy(
-        &git_with(folder, &["hash-object", "-w", "--no-filters", "--stdin"], &[], &file).stdout,
-    )
-    .trim()
-    .to_string();
+    // Since #404 the file is read from the plan's ref and its tag is on the commit there that holds it: the file the test
+    // wrote is put there, and the `.accepted` it wrote gives the tag's lines alone.
+    let commit = file_on_ref(folder, issue, &file);
     let tag = watchbill::signers::tag_of(watchbill::signers::ACCEPT_TAGS, issue, body.as_bytes());
     let message = watchbill::signers::file_message(issue, &body, &[]);
     let short = tag.strip_prefix("refs/tags/").unwrap();
     let run = git_with(
         folder,
-        &["tag", "-s", "-f", "--cleanup=verbatim", "-F", "-", short, &blob],
+        &["tag", "-s", "-f", "--cleanup=verbatim", "-F", "-", short, &commit],
         &[],
         message.as_bytes(),
     );

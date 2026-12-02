@@ -53,12 +53,14 @@ fn needs(folder: &Folder, command: &str) {
     add(folder, &format!("needs: '{}'\n", command.replace('\'', "''")));
 }
 
+/// The plan's file of 54 on its plan's ref (#404).
 fn with_issue(folder: &Folder, issue_file: &str) {
-    put(&folder.path, ".watchbill/plans/54.yml", issue_file);
+    file_on_ref(&folder.path, "54", issue_file);
 }
 
-fn accepted(folder: &Folder) -> std::path::PathBuf {
-    folder.path.join(".watchbill/plans/54.accepted")
+/// Whether the plan's file of 54 is accepted: a tag of its acceptance is there (#404).
+fn accepted(folder: &Folder) -> bool {
+    !acceptance_tags(&folder.path, "54").trim().is_empty()
 }
 
 /// Every plain file under a folder, with its bytes, sorted by path.
@@ -91,7 +93,7 @@ fn refused(folder: &Folder) -> String {
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     assert_eq!(snapshot(&folder.path), before, "something was written");
-    assert!(!accepted(folder).exists());
+    assert!(!accepted(folder));
     text(&run.stderr)
 }
 
@@ -99,7 +101,7 @@ fn refused(folder: &Folder) -> String {
 fn taken(folder: &Folder) -> String {
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert!(accepted(folder).is_file());
+    assert!(accepted(folder));
     text(&run.stdout)
 }
 

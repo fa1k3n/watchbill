@@ -964,19 +964,25 @@ fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
 }
 
 #[test]
-fn test_WB_ROLE_50_the_planner_commits_the_file_alone_on_the_branch() {
+fn test_WB_ROLE_50_the_planner_commits_the_file_alone_in_its_view() {
+    // Since #404 the planner commits on the branch of its view, and the file goes on the plan's ref, not on {branch}.
     let point = planner_point(
         "## What you produce",
-        "- Commit the file alone, on the branch {branch},",
+        "- Commit the file alone, on the branch your view is on,",
     );
     assert!(
         point.contains("The commit holds that file and nothing else."),
         "{}",
         point
     );
+    assert!(
+        point.contains("`git add -f .watchbill/plans/{plan}.yml`") && point.contains("in `.gitignore`"),
+        "{}",
+        point
+    );
     let end = part("planner", "## How you end");
     assert!(
-        end.contains("Stop when the plan's file is committed alone on {branch}"),
+        end.contains("Stop when the plan's file is committed alone in your view"),
         "{}",
         end
     );
@@ -1106,7 +1112,7 @@ fn test_WB_ROLE_57_the_last_message_of_the_planner_has_its_fields_in_order() {
     let questions = field_line("planner", "questions");
     assert!(questions.contains("how many questions the file holds"), "{}", questions);
     let file = field_line("planner", "file");
-    assert!(file.contains("the commit that holds it"), "{}", file);
+    assert!(file.contains("the commit in your view that holds it"), "{}", file);
 }
 
 // The level of a finding stands where the program reads it (#82, for `wb handover` of #88).
@@ -1191,14 +1197,17 @@ fn stop_line(role: &str) -> String {
 // The planner runs in a view with no remote too (#202), and pushes nothing.
 
 #[test]
-fn test_WB_ROLE_102_the_planner_commits_on_the_branch_and_pushes_nothing() {
+fn test_WB_ROLE_102_the_planner_commits_in_its_view_and_pushes_nothing() {
+    // Since #404 the program writes the file on the plan's ref after the session, and pushes it with the stamp.
     let body = part("planner", "## What you produce");
     let point = body
         .split('\n')
-        .find(|line| line.contains("You push nothing and open no change: a person pushes the branch."));
-    let point = point.unwrap_or_else(|| panic!("no point says that a person pushes: {}", body));
+        .find(|line| line.ends_with("You push nothing and open no change."));
+    let point = point.unwrap_or_else(|| panic!("no point says that the planner pushes nothing: {}", body));
     assert!(
-        point.to_lowercase().contains("commit") && point.contains("{branch}"),
+        point.to_lowercase().contains("commit")
+            && point.contains("`refs/watchbill/plans/{plan}`, not on {branch}")
+            && point.contains("writes it there after your stamp, and pushes it"),
         "{}",
         point
     );
@@ -1209,7 +1218,7 @@ fn test_WB_ROLE_102_the_planner_commits_on_the_branch_and_pushes_nothing() {
         never
     );
     let stop = stop_line("planner");
-    assert!(stop.contains("committed alone on {branch}"), "{}", stop);
+    assert!(stop.contains("committed alone in your view"), "{}", stop);
     assert!(!stop.contains("push"), "{}", stop);
     for line in prompt("planner").split('\n') {
         let lower = line.to_lowercase();
@@ -1218,6 +1227,7 @@ fn test_WB_ROLE_102_the_planner_commits_on_the_branch_and_pushes_nothing() {
             "you push nothing",
             "you never push",
             "a person pushes",
+            "the program takes the file from your last commit, writes it there after your stamp, and pushes it",
         ];
         let rest = allowed
             .iter()
@@ -1227,9 +1237,11 @@ fn test_WB_ROLE_102_the_planner_commits_on_the_branch_and_pushes_nothing() {
 }
 
 #[test]
-fn test_WB_ROLE_103_the_last_message_of_the_planner_names_the_commit_on_the_branch() {
+fn test_WB_ROLE_103_the_last_message_of_the_planner_names_the_commit_in_its_view() {
+    // Since #404 the commit is in the planner's view; the program writes the file on the plan's ref.
     let file = field_line("planner", "file");
-    assert!(file.contains("the commit that holds it, on {branch}"), "{}", file);
+    assert!(file.contains("the commit in your view that holds it"), "{}", file);
+    assert!(!file.contains("{branch}"), "{}", file);
     assert!(!file.contains("push"), "{}", file);
 }
 
@@ -1921,16 +1933,26 @@ fn test_WB_ROLE_94_the_review_is_told_the_classed_paths_and_those_the_change_tou
 
 #[test]
 fn test_WB_ROLE_95_the_review_names_the_issues_file_and_its_acceptance_as_the_process_own_files_and_no_finding() {
+    // Since #404 the plan's file and its acceptance are on the plan's ref; a file a plan begun before left on the
+    // branch is not read, and no finding.
     let text = prompt("reviewer");
-    assert!(text.contains(".watchbill/plans/{plan}.yml"), "{}", text);
-    assert!(text.contains(".watchbill/plans/{plan}.accepted"), "{}", text);
     assert!(
-        text.contains("They are not part of what the issue asks and are not a finding."),
+        text.contains("The plan's file lives on the plan's ref, `refs/watchbill/plans/{plan}`, not on the branch"),
         "{}",
         text
     );
     assert!(
-        text.contains("A change to the plan's file after the acceptance is a finding"),
+        text.contains("its acceptance is a signed tag that a person makes with `wb accept`"),
+        "{}",
+        text
+    );
+    assert!(
+        text.contains("`.watchbill/plans/{plan}.yml` or `.accepted`"),
+        "{}",
+        text
+    );
+    assert!(
+        text.contains("is not read: it is not part of what the issue asks and is not a finding."),
         "{}",
         text
     );
@@ -2033,16 +2055,18 @@ fn test_WB_ROLE_107_the_planner_s_view_is_writable_but_for_watchbill_and_only_it
 }
 
 #[test]
-fn test_WB_ROLE_108_the_program_puts_the_commit_on_the_branch_and_makes_it_where_it_is_not_there() {
+fn test_WB_ROLE_108_the_program_takes_the_file_from_the_commit_to_the_plan_s_ref_and_not_to_the_branch() {
+    // Since #404 nothing of the planner goes on {branch}: the file goes on the plan's ref.
     let point = planner_point(
         "## What you produce",
-        "- Commit the file alone, on the branch {branch},",
+        "- Commit the file alone, on the branch your view is on,",
     );
     assert!(
-        point.contains("the program puts your commit on {branch}, and makes that branch where it is not there"),
+        point.contains("not on {branch}: after your session the program takes the file from your last commit, writes it there after your stamp"),
         "{}",
         point
     );
+    assert!(!point.contains("puts your commit on {branch}"), "{}", point);
 }
 
 #[test]

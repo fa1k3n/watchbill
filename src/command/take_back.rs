@@ -238,7 +238,8 @@ pub(crate) fn run_take_back(
     };
     // What may come back, as at the end of a session: by the issue's accepted file, or by the rule of the planner
     // or of a role with no plan's file (#202); never the build files of watchbill.yml. The rule is the one the
-    // session ran under, as its stamp's `view:` says it: where HEAD now gives another, nothing is taken.
+    // session ran under, as its stamp's `view:` says it: where the plan's file on its ref now gives another (#404),
+    // nothing is taken.
     let file = if role == "planner" {
         None
     } else {
@@ -261,7 +262,7 @@ pub(crate) fn run_take_back(
             return refuse(
                 err,
                 &format!(
-                    "the stamp of the kept view says `view: {}`, and the plan's file in HEAD gives `view: {}`: the rule its session ran under is not the one HEAD gives, so nothing is taken back",
+                    "the stamp of the kept view says `view: {}`, and the plan's file on its ref gives `view: {}`: the rule its session ran under is not the one the plan's file gives now, so nothing is taken back",
                     issue::shown(&stamped),
                     now
                 ),
@@ -364,7 +365,7 @@ pub(crate) fn run_take_back(
     let fixer_vet = fixer_vet(&root, issue, Some(issue), &kept.round, &of_round, None, true);
     let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
     let list = kept.session.join("back");
-    let back = view::take_back_later_of(
+    let mut back = view::take_back_later_of(
         name,
         &root,
         &kept.view,
@@ -383,6 +384,20 @@ pub(crate) fn run_take_back(
         if let Err(why) = name_beyond(name, &root, issue, Some(issue), &kept.round, &of_round, &back, err) {
             refusal::limit(err, name, format_args!("{}", why));
             beyond_failed = true;
+        }
+    }
+    // The planner's file goes on the plan's ref, as at the end of a session (#404); nothing goes on the branch. Where it
+    // cannot be written, the view is still kept, and the file is not lost (the review of #548).
+    if let (true, Some(file)) = (role == "planner", back.file.clone()) {
+        let written = stamps::ready(&root).and_then(|signing| {
+            super::start::plan_file_on_ref(name, &root, issue, kept.view.branch_name(), Some(&file), &signing, err)
+        });
+        if let Err(why) = written {
+            refusal::limit(err, name, format_args!("{}", why));
+            beyond_failed = true;
+            if back.failed.is_none() {
+                back.failed = Some(why);
+            }
         }
     }
     let still = view::tidy(name, &kept.view, &back, err);

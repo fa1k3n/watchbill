@@ -9,7 +9,7 @@ The functions named are the main ones, not all.
 
 ## Where is …
 
-- **The command line and the usage:** `src/lib.rs` holds `USAGE`, `run` (the dispatch) and the reading of words (`next`, `named`, `quiet_of`); each command's own words are in `src/command/`.
+- **The command line and the usage:** `src/lib.rs` holds `USAGE`, `usage_of` (the usage of one command alone, which an error prints; a word that is no command prints `wb --help`), `run` (the dispatch) and the reading of words (`next`, `named`, `quiet_of`); each command's own words are in `src/command/`.
 - **The commands, built and planned:** `src/layout.rs`, the one list that the help, the usage and the dispatch are made from.
 - **The exit statuses:** `run` in `src/lib.rs` returns them, and `src/main.rs` ends with them; `used` in `src/command/shared.rs` gives 2 for a command used wrongly.
 - **The refusals, limit or guard:** `src/refusal.rs` (`limit`, `guard`, `say`).
@@ -32,8 +32,8 @@ The functions named are the main ones, not all.
   In a view it is also the way out of the sandbox, by `forward` in `src/reach.rs`.
   Areas: CMD. Tests: `tests/cli.rs`.
 - `src/lib.rs`: the command `wb`: its modules, `USAGE`, `VERSION`, and `run`, which reads the first word and dispatches.
-  Functions: `run`, `guarded`, `word`, `run_command`, `next`, `named`, `quiet_of`.
-  Areas: CMD. Tests: `tests/cli.rs`, `tests/options.rs`, `tests/short_flags.rs`.
+  Functions: `run`, `guarded`, `word`, `run_command`, `usage_of`, `next`, `named`, `quiet_of`.
+  Areas: CMD. Tests: `tests/cli.rs`, `tests/options.rs`, `tests/short_flags.rs`, `tests/usage_after_error.rs`.
 - `src/layout.rs`: the command layout: the groups, the commands, and those not built yet.
   Functions: `is_command`, `planned`, `help`, `help_of`.
   Areas: CMD. Tests: `tests/layout.rs`, `tests/completion.rs`, `tests/manpages.rs`.

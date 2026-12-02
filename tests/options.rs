@@ -11,7 +11,6 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::{Command, Output};
-use watchbill::USAGE;
 
 /// Runs `wb` in the folder with words that may not be UTF-8, and nothing on standard input.
 fn wb_os(folder: &Path, args: &[&[u8]]) -> Output {
@@ -26,11 +25,11 @@ fn wb_os(folder: &Path, args: &[&[u8]]) -> Output {
 }
 
 fn not_known(word: &str) -> String {
-    format!("wb init: '{}' is not known\n\n{}", word, USAGE)
+    format!("wb init: '{}' is not known\n\n{}", word, usage_alone("init"))
 }
 
 fn no_command(word: &str) -> String {
-    format!("wb: no command '{}'\n\n{}", word, USAGE)
+    format!("wb: no command '{}'\n\n{}", word, watchbill::layout::help())
 }
 
 /// The run was refused as it was used wrongly: 2, nothing on standard output, and nothing written.
@@ -109,7 +108,7 @@ fn test_WB_INIT_39_dash_dash_after_revision_does_as_revision() {
     assert_eq!(code(&run), Some(2));
     assert_eq!(
         text(&run.stderr),
-        format!("wb revision: '--x' is not known\n\n{}", USAGE)
+        format!("wb revision: '--x' is not known\n\n{}", usage_alone("revision"))
     );
 }
 
@@ -173,7 +172,7 @@ fn test_WB_INIT_41_revision_refuses_an_option_with_its_value() {
     assert_eq!(text(&run.stdout), "");
     assert_eq!(
         text(&run.stderr),
-        format!("wb revision: '--all=yes' is not known\n\n{}", USAGE)
+        format!("wb revision: '--all=yes' is not known\n\n{}", usage_alone("revision"))
     );
 }
 
@@ -227,7 +226,7 @@ fn test_WB_INIT_42_revision_names_an_option_written_with_others_alone() {
     assert_eq!(text(&run.stdout), "");
     assert_eq!(
         text(&run.stderr),
-        format!("wb revision: '-a' is not known\n\n{}", USAGE)
+        format!("wb revision: '-a' is not known\n\n{}", usage_alone("revision"))
     );
 }
 
@@ -244,6 +243,6 @@ fn test_WB_INIT_41_an_unknown_short_option_is_named_with_its_value() {
     assert_eq!(code(&run), Some(2));
     assert_eq!(
         text(&run.stderr),
-        format!("wb revision: '-y=x' is not known\n\n{}", USAGE)
+        format!("wb revision: '-y=x' is not known\n\n{}", usage_alone("revision"))
     );
 }

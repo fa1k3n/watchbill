@@ -7,7 +7,7 @@ use crate::interrupt;
 use crate::manifest;
 use crate::refusal;
 use crate::survey;
-use crate::{named, next, quiet_of, Quiet, Word, USAGE, VERSION};
+use crate::{named, next, quiet_of, Quiet, Word, usage_of, VERSION};
 use lexopt::Parser;
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
@@ -93,7 +93,7 @@ pub(crate) fn run_init(
             }
             Err(refused) => refused,
         };
-        let _ = write!(err, "wb init: '{}' is not known\n\n{}", refused, USAGE);
+        let _ = write!(err, "wb init: '{}' is not known\n\n{}", refused, usage_of("init"));
         return 2;
     }
     if survey && yes {

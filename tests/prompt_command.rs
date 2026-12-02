@@ -457,7 +457,7 @@ fn test_WB_PROMPT_15_an_option_that_is_no_placeholder_ends_with_2_and_the_usage(
             text(&run.stderr)
         );
         assert!(
-            text(&run.stderr).ends_with(&format!("\n\n{}", USAGE)),
+            text(&run.stderr).ends_with(&format!("\n\n{}", usage_alone("prompt"))),
             "{:?}: {}",
             args,
             text(&run.stderr)
@@ -488,7 +488,7 @@ fn test_WB_PROMPT_15_a_missing_role_a_third_word_and_a_repeated_option_end_with_
             text(&run.stderr)
         );
         assert!(
-            text(&run.stderr).ends_with(&format!("\n\n{}", USAGE)),
+            text(&run.stderr).ends_with(&format!("\n\n{}", usage_alone("prompt"))),
             "{:?}: {}",
             args,
             text(&run.stderr)
@@ -519,7 +519,7 @@ fn test_WB_PROMPT_15_an_empty_value_is_refused_by_name_and_ends_with_2() {
             args,
             err
         );
-        assert!(err.ends_with(&format!("\n\n{}", USAGE)), "{:?}: {}", args, err);
+        assert!(err.ends_with(&format!("\n\n{}", usage_alone("prompt"))), "{:?}: {}", args, err);
     }
 }
 
@@ -1299,7 +1299,7 @@ fn test_WB_PROMPT_31_an_issue_word_with_the_option_issue_ends_with_2_and_prints_
             args,
             text(&run.stderr)
         );
-        assert!(text(&run.stderr).ends_with(&format!("\n\n{}", USAGE)), "{:?}", args);
+        assert!(text(&run.stderr).ends_with(&format!("\n\n{}", usage_alone("prompt"))), "{:?}", args);
     }
 }
 
@@ -1708,7 +1708,7 @@ fn test_WB_PROMPT_45_the_options_task_and_task_address_are_not_known_and_end_wit
         let err = text(&run.stderr);
         assert!(err.starts_with("wb prompt: '--task"), "{:?}: {}", args, err);
         assert!(err.contains("is not known"), "{:?}: {}", args, err);
-        assert!(err.ends_with(&format!("\n\n{}", USAGE)), "{:?}: {}", args, err);
+        assert!(err.ends_with(&format!("\n\n{}", usage_alone("prompt"))), "{:?}: {}", args, err);
     }
 }
 

@@ -11,7 +11,6 @@ use common::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use watchbill::USAGE;
 
 const REST: [&str; 4] = ["--branch", "plan-42", "--issue_address", "tracker 42"];
 
@@ -192,7 +191,7 @@ fn test_WB_CONF_17_the_planner_with_no_runner_is_refused_with_2_and_the_usage() 
     assert_eq!(text(&run.stdout), "");
     let err = text(&run.stderr);
     assert!(
-        err.starts_with("wb prompt: ") && err.contains("--runner") && err.ends_with(USAGE),
+        err.starts_with("wb prompt: ") && err.contains("--runner") && err.ends_with(&usage_alone("prompt")),
         "{}",
         err
     );
@@ -358,7 +357,7 @@ fn test_WB_CONF_23_a_runner_that_is_empty_given_twice_or_not_one_line_is_used_wr
         assert_eq!(code(&run), Some(2), "{:?}: {}", extra, text(&run.stderr));
         assert_eq!(text(&run.stdout), "");
         assert!(
-            text(&run.stderr).contains("--runner") && text(&run.stderr).ends_with(USAGE),
+            text(&run.stderr).contains("--runner") && text(&run.stderr).ends_with(&usage_alone("prompt")),
             "{}",
             text(&run.stderr)
         );

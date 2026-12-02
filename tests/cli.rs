@@ -737,7 +737,7 @@ fn test_WB_INIT_25_a_command_that_is_not_known_ends_with_2_and_the_usage_on_stan
         assert_eq!(text(&run.stdout), "", "{:?}", word);
         assert_eq!(
             text(&run.stderr),
-            format!("wb: no command '{}'\n\n{}", word, USAGE),
+            format!("wb: no command '{}'\n\n{}", word, watchbill::layout::help()),
             "{:?}",
             word
         );
@@ -749,7 +749,7 @@ fn test_WB_INIT_25_only_the_first_word_is_the_command() {
     let run = wb(&["begin", "--version"]);
 
     assert_eq!(run.status.code(), Some(2));
-    assert_eq!(text(&run.stderr), format!("wb: no command 'begin'\n\n{}", USAGE));
+    assert_eq!(text(&run.stderr), format!("wb: no command 'begin'\n\n{}", watchbill::layout::help()));
 
     // Words after a known option change nothing, as in the Python `wb`.
     let run = wb(&["--version", "begin"]);
@@ -806,7 +806,7 @@ fn test_WB_INIT_25_a_word_that_is_not_utf_8_is_written_as_python_writes_it() {
 
     assert_eq!(run.status.code(), Some(2));
     assert_eq!(text(&run.stdout), "");
-    assert_eq!(text(&run.stderr), format!("wb: no command 'a\\udcffb'\n\n{}", USAGE));
+    assert_eq!(text(&run.stderr), format!("wb: no command 'a\\udcffb'\n\n{}", watchbill::layout::help()));
 }
 
 // A fault in `wb` itself: the panic hook is quiet, and the command ends with 1 and one line.

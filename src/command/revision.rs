@@ -3,7 +3,7 @@
 use super::shared::used;
 use crate::manifest;
 use crate::refusal;
-use crate::{named, next, quiet_of, Quiet, USAGE, VERSION};
+use crate::{named, next, quiet_of, Quiet, usage_of, VERSION};
 use lexopt::Parser;
 use std::ffi::OsString;
 use std::io::Write;
@@ -30,7 +30,7 @@ pub(crate) fn run_revision(parser: &mut Parser, base: &Path, out: &mut dyn Write
             },
             Err(refused) => refused,
         };
-        let _ = write!(err, "wb revision: '{}' is not known\n\n{}", refused, USAGE);
+        let _ = write!(err, "wb revision: '{}' is not known\n\n{}", refused, usage_of("revision"));
         return 2;
     }
     match manifest::manifest(base) {

@@ -948,7 +948,7 @@ fn test_WB_CMD_60_the_usage_and_the_help_name_the_command_and_it_takes_q() {
         help
     );
     assert!(!help.contains("doctor (planned"), "{}", help);
-    let usage = text(&wb(&folder.path, &["nonsense"], "").stderr);
+    let usage = text(&wb(&folder.path, &["doctor", "--bogus"], "").stderr);
     assert!(
         usage
             .lines()
@@ -1383,7 +1383,7 @@ fn test_WB_CMD_88_color_given_twice_or_with_a_value_not_known_ends_with_2() {
 #[test]
 fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_flag() {
     let folder = folder();
-    let usage = text(&wb(&folder.path, &["nonsense"], "").stderr);
+    let usage = text(&wb(&folder.path, &["doctor", "--bogus"], "").stderr);
     assert!(
         usage
             .lines()

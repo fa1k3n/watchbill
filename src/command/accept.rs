@@ -6,7 +6,7 @@ use crate::plan;
 use crate::refusal;
 use crate::sessions;
 use crate::signers;
-use crate::{named, next, quiet_of, word, Quiet, Word, USAGE};
+use crate::{named, next, quiet_of, word, Quiet, Word, usage_of};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -15,7 +15,7 @@ use std::path::Path;
 /// `wb accept <plan>` (#365): accepts what waits for a person, the plan's file or the work (`plan::accept`).
 pub(crate) fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
-        let _ = write!(err, "wb accept: {}\n\n{}", why, USAGE);
+        let _ = write!(err, "wb accept: {}\n\n{}", why, usage_of("accept"));
         2
     };
     let mut issue: Option<String> = None;

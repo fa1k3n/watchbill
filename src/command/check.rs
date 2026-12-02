@@ -6,7 +6,7 @@ use crate::init;
 use crate::manifest;
 use crate::refusal;
 use crate::survey;
-use crate::{named, next, quiet_of, Quiet, Word, USAGE, VERSION};
+use crate::{named, next, quiet_of, Quiet, Word, usage_of, VERSION};
 use lexopt::Parser;
 use std::ffi::OsString;
 use std::io::Write;
@@ -70,7 +70,7 @@ pub(crate) fn run_check(
             }
             Err(refused) => refused,
         };
-        let _ = write!(err, "wb check: '{}' is not known\n\n{}", refused, USAGE);
+        let _ = write!(err, "wb check: '{}' is not known\n\n{}", refused, usage_of("check"));
         return 2;
     }
     let found = match folder {

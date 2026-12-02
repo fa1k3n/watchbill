@@ -7,7 +7,7 @@ use crate::init;
 use crate::issue;
 use crate::prompt;
 use crate::rules;
-use crate::{named, next, quiet_of, word, Quiet, Word, USAGE};
+use crate::{named, next, quiet_of, word, Quiet, Word, usage_of};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -47,7 +47,7 @@ fn role_round(given: &str) -> Result<(String, u64), String> {
 /// `wb checkout <plan> <session>` and `wb checkout --change <n> <role>.<round>` (#366).
 pub(crate) fn run_checkout(parser: &mut Parser, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
-        let _ = write!(err, "wb checkout: {}\n\n{}", why, USAGE);
+        let _ = write!(err, "wb checkout: {}\n\n{}", why, usage_of("checkout"));
         2
     };
     let mut values: Vec<String> = Vec::new();

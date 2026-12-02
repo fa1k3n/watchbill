@@ -365,7 +365,7 @@ pub(crate) fn run_take_back(
     let fixer_vet = fixer_vet(&root, issue, Some(issue), &kept.round, &of_round, None, true);
     let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
     let list = kept.session.join("back");
-    let back = view::take_back_later_of(
+    let mut back = view::take_back_later_of(
         name,
         &root,
         &kept.view,
@@ -386,14 +386,18 @@ pub(crate) fn run_take_back(
             beyond_failed = true;
         }
     }
-    // The planner's file goes on the plan's ref, as at the end of a session (#404); nothing goes on the branch.
-    if let (true, Some(file)) = (role == "planner", back.file.as_deref()) {
+    // The planner's file goes on the plan's ref, as at the end of a session (#404); nothing goes on the branch. Where it
+    // cannot be written, the view is still kept, and the file is not lost (the review of #548).
+    if let (true, Some(file)) = (role == "planner", back.file.clone()) {
         let written = stamps::ready(&root).and_then(|signing| {
-            super::start::plan_file_on_ref(name, &root, issue, kept.view.branch_name(), Some(file), &signing, err)
+            super::start::plan_file_on_ref(name, &root, issue, kept.view.branch_name(), Some(&file), &signing, err)
         });
         if let Err(why) = written {
             refusal::limit(err, name, format_args!("{}", why));
             beyond_failed = true;
+            if back.failed.is_none() {
+                back.failed = Some(why);
+            }
         }
     }
     let still = view::tidy(name, &kept.view, &back, err);

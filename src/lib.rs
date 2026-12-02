@@ -519,7 +519,9 @@ pub const USAGE: &str = "usage:
             waits, it ends with 1 and says the plan's state. A name with no plan
             whose file is written by hand is accepted the same way: its file
             where it is not accepted as it stands, else the work. --no-commit
-            (-n) only holds back the [accepted] notice. A plan posts
+            (-n) holds back the [accepted] notice of the file; of the work it
+            says what it would write, and writes and pushes nothing, so the
+            plan is not done. A plan posts
             nothing to the tracker. Ends with 0 when it is accepted, 1 when it is
             refused, 2 when it was used wrongly or the repository is not set
             up. -q (--quiet) leaves out the check of the lists and the lines that

@@ -653,6 +653,7 @@ wb plan -ab fixes             # every job in no plan, into the plan "fixes"
 wb start planner fixes        # the planner writes the plan's file; its stamp pushes the plan
 wb plan show fixes            # read it
 wb accept fixes               # accept the plan's file
+git checkout plan-fixes       # the branch the planner round made, where it was not there
 wb start tester fixes         # the work
 wb accept fixes               # accept the work
 ```
@@ -1968,7 +1969,7 @@ It also makes a signed tag on the commit the record names, and the record counts
 
 It ends with 1, writing nothing, where a limit is not passed: no tester, coder or fixer stamp counts (no role has committed work); a question is open; a view is kept with work not taken back; the change of the branch touches classed code, which needs a person as verifier (`classed_code.verifier` of the rule table); the checkout is not on the branch of the plan or differs from `HEAD`; there is no `issue_comments` to read the roles from (only for a plan with no stamp, no commit of `wb plan` and no questions commit on its ref, #238, #333; for any other the roles and the questions are read from the ref, and no `issue_comments` is run).
 Skipping a review is a person's choice; a limit is not.
-`--no-commit` changes nothing for the work since #404: the record is a commit on the plan's ref, and no command is said.
+`--no-commit` (`-n`) keeps git's meaning: `wb accept` says the acceptance it would write on the plan's ref, writes no commit and no tag, and pushes nothing, so the plan is not done (#404, the review of #548).
 
 Where a plan is to be closed everywhere, `wb accept` is run before the merge: a merged plan with no final acceptance, in a clone that holds none of its branches, is not known to be done, and no pattern of the tracker decides it.
 A plan is done by this acceptance or by a merge ([Where each plan stands](#where-each-plan-stands)).

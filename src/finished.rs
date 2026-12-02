@@ -102,8 +102,8 @@ pub fn holding(root: &str, issue: &str, full: &str) -> Option<(Record, String)> 
 }
 
 /// `wb accept <plan>` where the plan's file is accepted: 0 the work is accepted, 1 it is refused, 2 Watchbill is not
-/// set up here. It says first which acceptance it writes, and refuses where one holds already. Nothing is committed on
-/// the branch, so `commit` (`--no-commit` where false) changes nothing (#404).
+/// set up here. It says first which acceptance it writes, and refuses where one holds already. The acceptance is a
+/// commit on the plan's ref (#404); with `commit` false (`--no-commit`) it is said, and neither made nor pushed.
 pub fn accept(
     root: &str,
     issue: &str,
@@ -312,6 +312,20 @@ pub fn accept(
         body.push_str(&format!("not run: {}\n", not_run.join(", ")));
     }
     let _ = writeln!(out, "{}: accepting {}", NAME, said(&head, &not_run));
+    // `--no-commit` keeps git's meaning (the review of #548): no commit is made and nothing is pushed. What would be
+    // written is said, and the plan is not done.
+    if !commit {
+        let _ = writeln!(
+            out,
+            "{}: would write the acceptance on {}:\n{}{}: --no-commit: nothing is written, nothing is pushed, and the work is not accepted. Run `wb accept {}` to write it.",
+            NAME,
+            crate::stamps::full(issue),
+            body,
+            NAME,
+            issue::shown(issue)
+        );
+        return 0;
+    }
     // The signed tag on the commit the record names, made and checked before the record is written (#235).
     let mut tag: Option<(String, String)> = None;
     if let crate::signers::Keys::List(_) = &keys {

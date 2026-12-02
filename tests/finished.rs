@@ -909,9 +909,14 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     let run = wb(&other.path, &["accept", "-n", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(head(&other.path), before);
-    assert!(record(&other.path).is_some());
+    // `-n` is `--no-commit`: no record is written, and it says so (the review of #548).
+    assert!(record(&other.path).is_none());
     assert!(!other.path.join(RECORD).exists());
-    assert!(!out_of(&run).contains("git add"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("--no-commit: nothing is written"),
+        "{}",
+        out_of(&run)
+    );
 }
 
 // ---- #368: `wb status <plan>` of a plan that is done says what it left behind (WB-STATUS-130) ----

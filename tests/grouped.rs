@@ -2149,7 +2149,8 @@ fn test_WB_BUILD_200_the_tester_starts_from_the_plan_s_file_on_the_ref_with_no_p
 }
 
 #[test]
-fn test_WB_BUILD_200_from_the_default_branch_the_planner_round_makes_the_plan_s_branch_and_the_tester_needs_no_branch() {
+fn test_WB_BUILD_200_from_the_default_branch_the_planner_round_makes_the_plan_s_branch_and_the_tester_needs_no_branch()
+{
     if !sandboxed("test_WB_BUILD_200") {
         return;
     }
@@ -2180,10 +2181,16 @@ fn test_WB_BUILD_200_from_the_default_branch_the_planner_round_makes_the_plan_s_
         ""
     );
 
-    // The start of work as the README gives it: accept, then the tester with no --branch.
+    // The start of work as the README gives it: accept, then the tester with no --branch. From main it finds the
+    // branch, and the guard of #296 asks for it to be checked out, as before #404.
     next_second();
     bench.accept_on_main();
     bench.session_commits_nothing();
+    let from_main = bench.start(&["tester", "fixes"]);
+    assert_eq!(from_main.code, 1, "{}{}", from_main.out, from_main.err);
+    assert!(!from_main.err.contains("Give --branch"), "{}", from_main.err);
+    assert!(from_main.err.contains("Check out plan-fixes"), "{}", from_main.err);
+    bench.git(&["checkout", "-q", "plan-fixes"]);
     let tester = bench.start(&["tester", "fixes"]);
 
     ok(&tester);

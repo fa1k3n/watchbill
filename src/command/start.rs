@@ -1147,7 +1147,7 @@ pub(crate) fn run_start(
     // What the session committed in its view comes back onto the branch, as far as it keeps to what may come back.
     let allowed = allowed_of(role, handed.file.as_ref(), words.get("plan"));
     let list = lines.file("back");
-    let back = view::take_back(
+    let mut back = view::take_back(
         name,
         root,
         &prepared.view,
@@ -1158,6 +1158,42 @@ pub(crate) fn run_start(
         vet,
         err,
     );
+    // The planner's plan's file goes on the plan's ref after its stamp (#404), and is pushed with it; nothing goes on the
+    // branch. Its questions are read from these bytes. It is written before the view is tidied: where it cannot be
+    // written (signing, a push refused, origin out of reach), the view is kept and named, as work not taken back keeps
+    // it, so that the take-back writes it later and nothing of the file is lost (the review of #548).
+    let mut planned: Option<Vec<u8>> = None;
+    if let (true, Some(issue), Some(signing), Some(_)) = (role == "planner", &job, &signing, &stamp_commit) {
+        match plan_file_on_ref(
+            name,
+            root,
+            issue,
+            prepared.view.branch_name(),
+            back.file.as_deref(),
+            signing,
+            err,
+        ) {
+            Ok(written) => planned = written,
+            Err(why) => {
+                refusal::limit(err, name, format_args!("{}", why));
+                // not a refusal: the limit is said just above, after the session; the code says it too.
+                code = 1;
+                if back.file.is_some() && back.failed.is_none() {
+                    back.failed = Some(why);
+                }
+            }
+        }
+    }
+    // The planner round makes the plan's branch where it is not there (the review of #548), as the round made it before
+    // #404 with its commit, so that the roles after it find it: at the commit the round was started from, said first.
+    // Nothing is committed on it, and nothing of it is pushed.
+    if role == "planner" {
+        if let Err(why) = make_branch(name, root, &prepared.view, err) {
+            refusal::limit(err, name, format_args!("{}", why));
+            // not a refusal: the limit is said just above, after the session; the code says it too.
+            code = 1;
+        }
+    }
     let kept = view::tidy(name, &prepared.view, &back, err);
     let kept_view = kept.is_some();
     lines.write("back", &back.text(kept.as_deref()), err);
@@ -1286,27 +1322,6 @@ pub(crate) fn run_start(
         // not a refusal: what stopped the notes is said by `notes::after` as a limit.
         code = 1;
     }
-    // The planner's plan's file goes on the plan's ref after its stamp (#404), and is pushed with it; nothing goes on the
-    // branch. Its questions are read from these bytes.
-    let mut planned: Option<Vec<u8>> = None;
-    if let (true, Some(issue), Some(signing), Some(_)) = (role == "planner", &job, &signing, &stamp_commit) {
-        match plan_file_on_ref(
-            name,
-            root,
-            issue,
-            prepared.view.branch_name(),
-            back.file.as_deref(),
-            signing,
-            err,
-        ) {
-            Ok(written) => planned = written,
-            Err(why) => {
-                refusal::limit(err, name, format_args!("{}", why));
-                // not a refusal: the limit is said just above, after the session; the code says it too.
-                code = 1;
-            }
-        }
-    }
     // The end of the session (#366): the branch and the head the take-back left it at, the last commit taken back or
     // the head it found, as a signed commit on the plan's ref. What `wb checkout` reads, never the notes, which are
     // not signed. Before the session's questions and answers are written, which belong to it.
@@ -1390,6 +1405,45 @@ pub(crate) fn run_start(
     code
 }
 
+/// Makes the branch of the view `view` of a planner round where it is not there (the review of #548): at the commit
+/// the view was made from, the round's base, and says so first. Nothing is committed on it, and nothing of it is
+/// pushed. A branch that is there is left as it is.
+fn make_branch(name: &str, root: &str, view: &view::View, err: &mut dyn Write) -> Result<(), String> {
+    let there = signers::git(
+        root,
+        &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", view.branch)],
+        None,
+    )
+    .is_ok();
+    if there {
+        return Ok(());
+    }
+    let _ = writeln!(
+        err,
+        "{}: the plan's branch {} is not there, so it is made at {}, the commit the round was started from; nothing is committed on it, and nothing of it is pushed",
+        name,
+        view.branch_name(),
+        view::short(&view.head)
+    );
+    let zero = "0".repeat(view.head.len());
+    signers::git(
+        root,
+        &["update-ref", "-m", "wb: planner round", &view.branch, &view.head, &zero],
+        None,
+    )
+    .map(|_| ())
+    .map_err(|why| {
+        format!(
+            "the plan's branch {} could not be made at {}: {}. Make it with `git branch {} {}`",
+            view.branch_name(),
+            view.head,
+            why,
+            view.branch_name(),
+            view.head
+        )
+    })
+}
+
 /// Writes the plan's file of a planner round on the plan's ref of `issue` (#404): `written`, the file the session's
 /// last commit that came back holds, as one signed commit `[file] <plan>` after the stamp, pushed with no force. Where
 /// the ref holds no file yet and the plan's branch `branch` does, as a planner before #404 left it, the branch's file
@@ -1406,15 +1460,12 @@ pub(crate) fn plan_file_on_ref(
 ) -> Result<Option<Vec<u8>>, String> {
     let now = issue::on_ref(root, issue)?.map(|(_, bytes)| bytes);
     let path = issue_file_of(issue);
+    // The size is checked before the branch's file is read (the review of #548): one larger than 1 MiB is not read.
     let before = match now {
         Some(_) => None,
-        None => signers::git(
-            root,
-            &["cat-file", "blob", &format!("refs/heads/{}:{}", branch, path)],
-            None,
-        )
-        .ok()
-        .filter(|bytes| bytes.len() as u64 <= issue::MAX_BYTES),
+        None => issue::blob_within(root, &format!("refs/heads/{}:{}", branch, path))
+            .ok()
+            .flatten(),
     };
     let Some(bytes) = written.map(<[u8]>::to_vec).or_else(|| before.clone()) else {
         return Ok(None);

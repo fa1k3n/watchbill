@@ -805,6 +805,19 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
                     ),
                 );
             }
+            // A commit of `wb plan` keeps the plan's file of the commit before it (#404, the review of #548): only a
+            // commit of the plan's file or an edit of it writes the file.
+            if checking && parents.len() <= 1 {
+                let parent_tree = match parents.first() {
+                    None => Some(None),
+                    Some(parent) => trees.get(parent).map(|tree| Some(tree.as_str())),
+                };
+                if let (Some(tree), Some(parent_tree)) = (trees.get(&commit), parent_tree) {
+                    if let Err(why) = file_kept(root, tree, parent_tree) {
+                        note(&commit, format!("is a commit of wb plan, and {}", why));
+                    }
+                }
+            }
         }
         let Some(kind) = kind else { continue };
         let signed = match (&keys, verdict) {
@@ -1222,6 +1235,25 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
         ));
     }
     Ok(())
+}
+
+/// Whether the tree `tree` holds the entry `file.yml` of the tree `parent` (none for the first commit) as it is: the
+/// same object and mode, or none in both. Why not, where it does not.
+fn file_kept(root: &str, tree: &str, parent: Option<&str>) -> Result<(), String> {
+    let entry = |tree: Option<&str>| -> Result<Vec<u8>, String> {
+        match tree {
+            Some(tree) => signers::git(root, &["ls-tree", "-z", tree, "--", FILE_ENTRY], None),
+            None => Ok(Vec::new()),
+        }
+    };
+    if entry(Some(tree))? == entry(parent)? {
+        Ok(())
+    } else {
+        Err(format!(
+            "its tree changes {} of the tree of the commit before it, as only a commit of the plan's file or an edit of it does",
+            FILE_ENTRY
+        ))
+    }
 }
 
 /// Whether a first line is that of a commit of `wb plan`: `plan add <name>` or `plan remove <name>`, or of `wb rm` or
@@ -1900,7 +1932,15 @@ pub fn write(
                 other, word, made.commit, made.full, said, nothing
             ))
         }
-        Pushed::Failed(said) => return Err(format!("the {} could not be pushed to origin, so it holds no lock: {}. {}", word, said, nothing)),
+        Pushed::Failed(said) => {
+            // The plan's file and the acceptance of the work are no lock: they are said as not pushed (the review of #548).
+            let lock = if matches!(held, Held::File { .. } | Held::Finished) {
+                ""
+            } else {
+                ", so it holds no lock"
+            };
+            return Err(format!("the {} could not be pushed to origin{}: {}. {}", word, lock, said, nothing));
+        }
     };
     record(root, &made).map_err(|why| {
         let held = match (local, held) {

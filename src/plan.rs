@@ -1851,13 +1851,10 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     let branch = crate::issue::current_branch(root).unwrap_or_default();
     let from_branch = match &on_ref {
         Some(_) => None,
-        None => git(
-            root,
-            &["cat-file", "blob", &format!("refs/heads/{}:{}", branch, file)],
-            None,
-        )
-        .ok()
-        .filter(|bytes| bytes.len() as u64 <= crate::issue::MAX_BYTES),
+        // The size is checked before the branch's file is read (the review of #548): one larger than 1 MiB is not read.
+        None => crate::issue::blob_within(root, &format!("refs/heads/{}:{}", branch, file))
+            .ok()
+            .flatten(),
     };
     let Some(before) = on_ref.clone().or_else(|| from_branch.clone()) else {
         return limit(

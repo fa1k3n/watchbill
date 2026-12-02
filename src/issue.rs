@@ -459,20 +459,39 @@ pub fn on_ref(root: &str, plan: &str) -> Result<Option<(String, Vec<u8>)>, Strin
 /// The plan's file that the commit `commit` of a plan's ref holds, within `MAX_BYTES`, or none.
 pub fn file_at(root: &str, commit: &str) -> Result<Option<Vec<u8>>, String> {
     let entry = format!("{}:{}", commit, crate::stamps::FILE_ENTRY);
-    let Ok(kind) = crate::signers::git(root, &["cat-file", "-t", &entry], None) else {
+    blob_within(root, &entry).map_err(|why| match why {
+        Within::Larger => format!(
+            "the plan's file on {} is larger than 1 MiB, and a plan's file is not",
+            crate::view::short(commit)
+        ),
+        Within::Failed(why) => why,
+    })
+}
+
+/// Why `blob_within` read no blob.
+pub enum Within {
+    /// The blob is larger than `MAX_BYTES`, and was not read.
+    Larger,
+    /// git could not tell its size or read it.
+    Failed(String),
+}
+
+/// The blob that `entry` (`<commit>:<path>`) names, read only after its size is seen to be within `MAX_BYTES`
+/// (the review of #548): none where it names nothing or no blob, and `Within::Larger` where it is larger, unread.
+pub fn blob_within(root: &str, entry: &str) -> Result<Option<Vec<u8>>, Within> {
+    let Ok(kind) = crate::signers::git(root, &["cat-file", "-t", entry], None) else {
         return Ok(None);
     };
     if String::from_utf8_lossy(&kind).trim() != "blob" {
         return Ok(None);
     }
-    let size = crate::signers::git(root, &["cat-file", "-s", &entry], None)?;
+    let size = crate::signers::git(root, &["cat-file", "-s", entry], None).map_err(Within::Failed)?;
     if String::from_utf8_lossy(&size).trim().parse::<u64>().unwrap_or(u64::MAX) > MAX_BYTES {
-        return Err(format!(
-            "the plan's file on {} is larger than 1 MiB, and a plan's file is not",
-            crate::view::short(commit)
-        ));
+        return Err(Within::Larger);
     }
-    crate::signers::git(root, &["cat-file", "blob", &entry], None).map(Some)
+    crate::signers::git(root, &["cat-file", "blob", entry], None)
+        .map(Some)
+        .map_err(Within::Failed)
 }
 
 /// The text of the newest acceptance of the plan's file `bytes` of `plan` (#404): the `sha256:`, `by:` and `time:` of

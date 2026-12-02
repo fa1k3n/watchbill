@@ -7626,7 +7626,8 @@ fn test_WB_VIEW_110_with_main_checked_out_the_commits_taken_back_make_the_issue_
         text_of(&run.stderr)
     );
 
-    // The planner's file makes no branch and moves none (#404): it is on the plan's ref, and the plan is planned.
+    // The planner's file is on the plan's ref (#404), and the plan is planned. The round makes the branch where it is
+    // not there, at the commit it was started from, with nothing on it (the review of #548).
     // `wb status` reads the issue's title by `issue_address` as `HEAD` has it: the bench's stand-in prints one (#295).
     let bench = on_main();
     let main = bench.head();
@@ -7635,7 +7636,7 @@ fn test_WB_VIEW_110_with_main_checked_out_the_commits_taken_back_make_the_issue_
     let run = bench.start_by(&pass_through(&bench), &["start", "planner", "7"]);
     ok(&run);
     planner_file_on_ref(&bench, "7", &main, "issue: 7\n");
-    assert!(bench.git_text(&["branch", "--list", "plan-7"]).is_empty());
+    assert_eq!(bench.git_text(&["rev-parse", "plan-7"]).trim(), main);
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
     assert_eq!(tree_of(&bench), tree);
     assert!(
@@ -7673,13 +7674,15 @@ fn test_WB_VIEW_110_in_bubblewrap_with_main_checked_out_the_commits_taken_back_m
     assert_eq!(bench.head(), main);
     assert_eq!(bench.left("branch"), "refs/heads/plan-54\n");
 
-    // The planner in bubblewrap: its file on the plan's ref, and no branch made (#404).
+    // The planner in bubblewrap: its file on the plan's ref (#404), and the branch made at main with nothing on it (the
+    // review of #548).
     let bench = on_main();
     let main = bench.head();
     planner_7(&bench, "");
     ok(&bench.start(&["start", "planner", "7"]));
     planner_file_on_ref(&bench, "7", &main, "issue: 7\n");
-    assert!(bench.git_text(&["branch", "--list", "plan-7"]).is_empty());
+    assert_eq!(bench.git_text(&["rev-parse", "plan-7"]).trim(), main);
+    assert_eq!(bench.head(), main);
     assert_eq!(bench.left("branch"), "refs/heads/plan-7\n");
 }
 

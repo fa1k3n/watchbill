@@ -85,13 +85,13 @@ class WbLibrary:
 
     def gh_is_not_signed_in(self):
         """A stand-in `gh` first on the PATH of `wb`, which answers as a signed-out `gh` does: it says on standard
-        error that it is not logged in, and ends with 4."""
+        error that it is not logged in (in its own words, which never hold the step), and ends with 4."""
         self.stand_ins = tempfile.mkdtemp(prefix="wb-acceptance-bin-")
         path = os.path.join(self.stand_ins, "gh")
         with open(path, "w", encoding="utf-8") as file:
             file.write(
                 "#!/bin/sh\n"
-                "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2\n"
+                "echo 'You are not logged into any GitHub hosts.' >&2\n"
                 "exit 4\n"
             )
         os.chmod(path, 0o755)
@@ -125,12 +125,16 @@ class WbLibrary:
         if text not in self.result.stderr:
             raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
 
+    GH_TEXT = "You are not logged into any GitHub hosts."
+
     def the_refusal_should_say(self, text):
-        """The refusal's own line, the first line of standard error, holds the text. A word elsewhere in the output
-        does not count (#546)."""
+        """The refusal's own line, the first line of standard error, starts with `wb add:` and holds the text. A word
+        elsewhere in the output does not count (#546). The text of the stand-in `gh` is never on the terminal."""
         lines = self.result.stderr.splitlines()
-        if not lines or text not in lines[0]:
-            raise AssertionError(f"{text!r} is not in the refusal's own line: {self.result.stderr!r}")
+        if not lines or not lines[0].startswith("wb add:") or text not in lines[0]:
+            raise AssertionError(f"{text!r} is not in the refusal's own line, after `wb add:`: {self.result.stderr!r}")
+        if self.GH_TEXT in self.result.stderr:
+            raise AssertionError(f"the tool's own text is on standard error: {self.result.stderr!r}")
 
     def exit_status_should_not_be(self, status):
         if self.result.returncode == int(status):

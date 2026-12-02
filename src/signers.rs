@@ -479,6 +479,13 @@ impl Scratch {
     }
 }
 
+impl Scratch {
+    /// Keeps the folder and what it holds: it is not removed when the scratch is dropped.
+    pub(crate) fn keep(self) {
+        std::mem::forget(self);
+    }
+}
+
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -955,15 +962,27 @@ pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str
     if git(root, &["merge-base", "--is-ancestor", &commit, &full], None).is_err() {
         return void(&format!("its commit is not on {}", full));
     }
-    let after = git_line(root, &["log", "--format=%s", &format!("{}..{}", commit, full)]).unwrap_or_default();
-    let again = after.lines().any(|first| {
-        first.starts_with(crate::stamps::FILE)
-            || first.starts_with(crate::stamps::EDIT)
-            || crate::starter::role_and_round("[stamp] ", first)
-                .is_some_and(|(role, _)| crate::rules::now_named(&role) == "planner")
-    });
-    if again {
+    let after = git_line(root, &["log", "--format=%H %s", &format!("{}..{}", commit, full)]).unwrap_or_default();
+    let after: Vec<(&str, &str)> = after.lines().filter_map(|line| line.split_once(' ')).collect();
+    if after
+        .iter()
+        .any(|(_, first)| first.starts_with(crate::stamps::FILE) || first.starts_with(crate::stamps::EDIT))
+    {
         return void("the plan's file was written again since the acceptance");
+    }
+    // A planner round after it voids it, unless a `[revert]` took the round back (WB-JOB-42).
+    let Ok(ledger) = crate::stamps::read(root, name) else {
+        return void(&format!("{} cannot be read", full));
+    };
+    let counted = ledger.stamps();
+    let planned = ledger.live().any(|entry| {
+        after.iter().any(|(hash, _)| *hash == entry.commit)
+            && crate::starter::role_and_round("[stamp] ", &entry.first).is_some_and(|(role, round)| {
+                crate::rules::now_named(&role) == "planner" && counted.contains(&(role.clone(), round))
+            })
+    });
+    if planned {
+        return void("planned again after the acceptance");
     }
     checked(root, keys, &tag, "commit", &commit, &file_message(name, body, &jobs))
 }

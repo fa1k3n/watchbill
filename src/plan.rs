@@ -1506,16 +1506,16 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: Option<&[u8]>, body: Opt
     if line_of(body, "sha256") != Some(crate::manifest::hash_bytes(bytes).as_str()) {
         return Ok(State::Void("edited after the acceptance".to_string()));
     }
+    let time = accepted_time(body);
+    if planner_after(&ledger.bodies(), &time) {
+        return Ok(State::Void("planned again after the acceptance".to_string()));
+    }
     // The acceptance is its signed tag (#235), which names the jobs, and counts for nothing without
     // `.watchbill/signers` (#323).
     if let crate::signers::Signed::Void(why) =
         crate::signers::file_signed(root, &crate::signers::load(root), name, bytes, body)
     {
         return Ok(State::Void(why));
-    }
-    let time = accepted_time(body);
-    if planner_after(&ledger.bodies(), &time) {
-        return Ok(State::Void("planned again after the acceptance".to_string()));
     }
     Ok(State::Accepted(line_of(body, "by").unwrap_or("").to_string(), time))
 }
@@ -1886,8 +1886,13 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     };
     let _ = writeln!(out, "{}: opens the plan's file of {} from {} in {}.", COMMAND, shown(name), full, crate::issue::shown(&editor));
     let _ = out.flush();
+    // Where the edit is not committed, it is kept, and where is said.
+    let kept = |scratch: crate::signers::Scratch| {
+        scratch.keep();
+        format!("The edit is kept in {}.", crate::issue::shown(&path.display().to_string()))
+    };
     if let Err(why) = run_editor(root, &editor, &path) {
-        return limit(err, format!("{}. Nothing committed.", why));
+        return limit(err, format!("{}. Nothing committed. {}", why, kept(scratch)));
     }
     let Some(after) = plain(root, &path.display().to_string()) else {
         return limit(
@@ -1906,7 +1911,12 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         Err(why) => {
             return limit(
                 err,
-                format!("{} no longer holds its form: {}. Nothing committed.", file, why.trim_end_matches('.')),
+                format!(
+                    "{} no longer holds its form: {}. Nothing committed. {}",
+                    file,
+                    why.trim_end_matches('.'),
+                    kept(scratch)
+                ),
             );
         }
         // As `wb accept` holds it: the file names the plan.
@@ -1914,10 +1924,11 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
             return limit(
                 err,
                 format!(
-                    "{} says the plan is {}, not {}. Nothing committed.",
+                    "{} says the plan is {}, not {}. Nothing committed. {}",
                     file,
                     crate::issue::shown(&read.issue),
-                    name
+                    name,
+                    kept(scratch)
                 ),
             );
         }

@@ -1,53 +1,68 @@
 issue: '303-compare-from-git'
 from: dba8dbb21716ad887559171905d297e513dd802d644a9197cfce54e4d9684133
 requirements:
-  - id: 303-compare-from-git.1
+  - id: WB-REV-35
     text: >-
-      In a checkout whose tree holds `share/watchbill/revision/` and `share/watchbill/revisions.txt`, `wb compare` shall find a revision named by version or by hash by the commit whose files hash to it, so that a revision that is neither installed nor pinned in a repository at hand can be compared.
+      In a checkout whose tree holds `share/watchbill/revision/` and `share/watchbill/revisions.txt`, `wb compare` shall find a revision named by version or by hash by the commit whose files hash to it, so that a revision that is neither installed nor pinned in a repository at hand can be compared. Which checkout, and how the commit of a name is found, are open (303-compare-from-git.q1, 303-compare-from-git.q2). Issue: #303.
     source: >-
       Goal; Change, point 1; Tests first, "a revision read from a commit of a stand-in checkout"
-  - id: 303-compare-from-git.2
+  - id: WB-REV-36
     text: >-
-      The files of a revision found in history shall be read from git (`git cat-file`), never from the working tree.
+      The files of a revision found in history shall be read from git (`git cat-file`), never from the working tree. Issue: #303.
     source: >-
       Change, point 1, "read from git (`git cat-file`), never from the working tree"
-  - id: 303-compare-from-git.3
+  - id: WB-REV-37
     text: >-
-      What is read from git shall be bounded. What it bounds is open (303-compare-from-git.q3); where no test can show it, the review reads the code for it.
+      What is read from git shall be bounded: each file read from git is read only after its size is seen to be within the cap of a revision's file (16 MiB, `REVISION_CAP`), as the installed files are, and only the commits that change `share/watchbill/` are looked at, with no cap on how many. Issue: #303.
     source: >-
-      Change, point 1, "bounded"
-  - id: 303-compare-from-git.4
+      Change, point 1, "bounded"; the answer to 303-compare-from-git.q3 (1)
+  - id: WB-REV-38
     text: >-
-      A revision read from git shall be held to the checks of #179 on its files, as `wb revision` reads them, the files in their fixed form, and a file that is not (a link, a hidden file, a file not UTF-8, with CR or with no line break at the end) refused by name with 1 and `wb compare: limit: ` on standard error, and nothing on standard output.
+      A revision read from git shall be held to the checks of #179 on its files, as `wb revision` reads them: the files in their fixed form, and a file that is not (a link, a hidden file, a file not UTF-8, with CR or with no line break at the end) refused by name with 1 and `wb compare: limit: ` on standard error, and nothing on standard output. Issue: #303.
     source: >-
-      Change, point 2, "the files in their fixed form"
-  - id: 303-compare-from-git.5
+      Change, point 2, "the files in their fixed form", "a refusal ends with 1 and `limit:`"
+  - id: WB-REV-39
     text: >-
-      The hash that `revisions.txt` says for a version shall be matched; a commit whose files do not give the hash is refused with 1, `wb compare: limit: ` on standard error and nothing on standard output.
+      The hash that `revisions.txt` says for a version shall be matched; a commit whose files do not give the hash is refused with 1, `wb compare: limit: ` on standard error and nothing on standard output. Issue: #303.
     source: >-
       Change, point 2, "the hash said in `revisions.txt` matched", "a refusal ends with 1 and `limit:`"; Tests first, "a commit whose files do not give the hash, refused (1)"
-  - id: 303-compare-from-git.6
+  - id: WB-REV-40
     text: >-
-      A name not found, such as a version not in history, shall end with 2 and print nothing on standard output.
+      A name not found, such as a version not in history, shall end with 2 and print nothing on standard output. Issue: #303.
     source: >-
       Change, point 2, "a name not found with 2"; Tests first, "a version not in history (2)"
     guard: test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_nothing_on_standard_output
-  - id: 303-compare-from-git.7
+  - id: WB-REV-41
     text: >-
-      `wb compare` shall write nothing and ask nothing of the network, also when it reads a revision from git.
+      `wb compare` shall write nothing and ask nothing of the network, also when it reads a revision from git. Issue: #303.
     source: >-
       Change, point 3
     guard: test_WB_REV_33_it_writes_nothing_and_asks_nothing_of_the_network
+  - id: WB-REV-42
+    text: >-
+      History shall be searched only for a name that is not the installed revision or the one at `--from`: a name that is one of them answers as it does without history. Issue: #303.
+    source: >-
+      The answer to 303-compare-from-git.q4 (1)
+  - id: WB-REV-43
+    text: >-
+      When a side is read from git, the diff of a changed file shall still be made by git with the fixed options and no configuration, from git's objects and the installed file, with nothing written, so that the output is that of #179; the row of #179 on the diff (WB-REV-32) names it. Whether this is a row of its own or WB-REV-32 widened is open (303-compare-from-git.q9). Issue: #303.
+    source: >-
+      Change, point 3, "It writes nothing"; the answer to 303-compare-from-git.q5 (1)
   - id: 303-compare-from-git.8
     text: >-
-      The rows of `requirements/rev.md` (`WB-REV`) for this change shall be Implemented. Held by a reading of the table.
+      The rows of `requirements/rev.md` (`WB-REV`) for this change shall be new rows from WB-REV-35, one for each requirement, each with "Issue: #303", and Implemented. Held by a reading of the table.
     source: >-
-      Done when, point 2
+      Done when, point 2; the answer to 303-compare-from-git.q6 (1)
   - id: 303-compare-from-git.9
     text: >-
       The tests shall pass on the Rust that Enterprise Linux 9 packages (1.97) and on the newest at hand. Shown by the runs of CI, not by a test.
     source: >-
       Done when, point 1
+  - id: 303-compare-from-git.10
+    text: >-
+      The man page `packaging/man/wb-compare.1` and the section on `wb compare` in `README.md` shall say that a revision can be read from the history of a checkout of Watchbill, and no longer that only the installed revision and the one at `--from` are read. Held by a reading of the pages, and by the tests of the man pages and the README that are there.
+    source: >-
+      The answer to 303-compare-from-git.q7 (1)
 interface: |
   `wb` run as a process, as a person runs it (tests/common/mod.rs: `wb(folder, args, typed) -> Output`,
   `code`, `text`, `folder_named`, `repository_named`, `git(folder, args)`, `put`, `read`, `REVISION`):
@@ -75,13 +90,13 @@ interface: |
     pub const RELEASED_FILE: &str = "revisions.txt";
   The cap of a file of the revision (src/bounded.rs): pub const REVISION_CAP: u64 = 16 MiB.
   A stand-in checkout is a repository made by the test, with `share/watchbill/revision/` and
-  `share/watchbill/revisions.txt` committed.
-changes: [src/compare.rs, src/command/compare.rs, tests/compare.rs, requirements/rev.md]
+  `share/watchbill/revisions.txt` committed; which folder `wb` reads it from is open (303-compare-from-git.q1).
+changes: [src/compare.rs, src/command/compare.rs, tests/compare.rs, requirements/rev.md, packaging/man/wb-compare.1, README.md]
 reads:
-  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, src/manifest.rs, src/bounded.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, packaging/man/wb-compare.1, docs/revision.md]
-  coder: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, packaging/man/wb-compare.1, docs/revision.md]
-  reviewer: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, share/watchbill/revisions.txt, packaging/man/wb-compare.1, docs/revision.md]
-  fixer: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, packaging/man/wb-compare.1, docs/revision.md]
+  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, src/manifest.rs, src/bounded.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+  coder: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manpages.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+  reviewer: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/manpages.rs, share/watchbill/revisions.txt, docs/revision.md]
+  fixer: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manpages.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
 existing_tests_changed: []
 questions:
   - |
@@ -103,43 +118,27 @@ questions:
 
     Suggested: 2, because it names one commit for a version, so that "a commit whose files do not give the hash" is a case the test can make.
   - |
-    303-compare-from-git.q3: What does "bounded" bound: the size of each file read from git, or also how much history is searched?
-    Why it matters: in a long history the search may read many commits; a bound on them makes a name past it end with an answer rather than a long wait.
+    303-compare-from-git.q8: Does the change also bring the help of `wb compare` (what `wb help` prints) up to date, as the answer to q7 does for the man page and the README?
+    Why it matters: the help says, as the man page does now, that the installed revision is one and the other is that of the repository at `--from`; a test holds each sentence of the help to be in the man page, so the man page can change that sentence only if the help changes with it.
 
-    1. (planner) Each file read from git is read only after its size is seen to be within the cap of a revision's file (16 MiB), as the installed files are; only the commits that change `share/watchbill/` are looked at, with no cap on how many.
-    2. (planner) As 1, and at most a fixed number of commits is looked at; past it the command is refused with 1 and `limit:`.
+    1. (planner) Yes: the help, in `src/lib.rs`, is in the change, and says what the man page says.
+    2. (planner) No: the help stays as it is, and the man page keeps its sentences and adds to them.
 
-    Suggested: 1, because the issue puts "bounded" on reading from git, and the commits that change the revision are few.
+    Suggested: 1, because the help is what most people read first, and a help that says less than the command does misleads as the man page would.
   - |
-    303-compare-from-git.q4: Is history searched for a name that is the installed revision, or the revision at `--from`, already?
-    Why it matters: a version can be in history with another hash than the installed files give (as in a checkout ahead of what is installed), and #179 ends with 2 for a version that names two different revisions.
+    303-compare-from-git.q9: Is the diff made from git's objects (the answer to q5, which says the row WB-REV-32 names it) a new row, or WB-REV-32 widened?
+    Why it matters: the answer to q6 asks for new rows from WB-REV-35 for this change, and the answer to q5 names the row of #179 on the diff; the change writes one or the other into the table, or both.
 
-    1. (planner) History is searched only for a name that is not the installed revision or the one at `--from`.
-    2. (planner) History is always searched, and a version that names two different revisions ends with 2, as it does now.
+    1. (planner) WB-REV-32 is widened to name the diff from git's objects, with "Issue: #179, #303", and no new row is made for it.
+    2. (planner) A new row from WB-REV-35 holds it, and WB-REV-32 stays as it is.
+    3. (planner) Both: a new row holds it, and WB-REV-32 is widened to name it too.
 
-    Suggested: 1, because what is held today then answers as it does today.
+    Suggested: 1, because the answer to q5 names WB-REV-32, and one behaviour then has one row.
   - |
-    303-compare-from-git.q5: How is the diff of a changed file made when a side is read from git, given that `wb compare` writes nothing?
-    Why it matters: today the diff is `git diff --no-index` on two files on disk; a file read from git is not on disk, and putting it there would write.
+    303-compare-from-git.q10: May the change change `src/manifest.rs`, which the issue names under Start, so that the files read from git are held to the same checks of the fixed form as the installed ones?
+    Why it matters: the checks of the fixed form (a hidden file, a file not UTF-8, with CR or with no line break at the end) read files on disk; without a change there, `wb compare` holds its own copy of them for what it reads from git.
 
-    1. (planner) The diff is still made by git with the fixed options and no configuration, from git's objects and the installed file, with nothing written; the row of #179 on the diff (WB-REV-32) names it.
-    2. (planner) The files read from git are written to a temporary folder outside the repository and removed after; "writes nothing" holds for the repository and the installed files.
-    3. (planner) The diff is made by `wb` itself with the same form, for every comparison.
+    1. (planner) Yes: `src/manifest.rs` is in the change, to share its checks with what is read from git, and what it does for the installed files stays the same.
+    2. (planner) No: `src/manifest.rs` stays as it is, and `src/compare.rs` holds the checks for what is read from git.
 
-    Suggested: 1, because it keeps the output of #179 and writes nothing.
-  - |
-    303-compare-from-git.q6: Which rows of `requirements/rev.md` hold this change: new rows, or the rows of #179 widened?
-    Why it matters: the requirements of this plan take the IDs of the rows, and WB-REV-28 is Verified by a person.
-
-    1. (planner) New rows from WB-REV-35, one for each requirement, each with "Issue: #303".
-    2. (planner) WB-REV-27, 29, 31 and 33 widened, each naming #303 too.
-
-    Suggested: 1, because a row a person verified stays as they verified it.
-  - |
-    303-compare-from-git.q7: Does the change also bring the man page of `wb compare` and its section of the README up to date?
-    Why it matters: both say now that only the installed revision and the one at `--from` are read, which is no longer so after the change; the issue does not name them.
-
-    1. (planner) Yes: `packaging/man/wb-compare.1` and the section on `wb compare` in `README.md` are in the change.
-    2. (planner) No: another issue does it.
-
-    Suggested: 1, because a page that says less than the command does misleads the person who reads it.
+    Suggested: 1, because one check for both keeps the two the same, and the issue starts from that file.

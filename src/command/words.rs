@@ -70,22 +70,17 @@ impl Words {
         }
     }
 
-    /// The tester and the coder work for a plan: the organisation's file is read first (#545), and then a plan that
-    /// is not given is used wrongly. Only the reviewer and the fixer take a change alone, with no plan (#116).
+    /// Only the reviewer and the fixer take a change alone, with no plan (#116). The tester and the coder work for
+    /// a plan, and are used wrongly without one; the organisation's file is read first (#545).
     pub(crate) fn plan_asked(&self, name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
         let role = self.role.as_str();
-        if role == "tester" || role == "coder" {
-            // A stamp is not a prompt handed out: where the plan is given it says the level is not known (WB-PROMPT-63).
-            if self.get("plan").is_none() || !self.stamp {
-                file_first(name, organisation, err)?;
-            }
-            if self.get("plan").is_none() {
-                let why = format!(
-                    "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",
-                    role
-                );
-                return Err(used(err, name, &why));
-            }
+        if self.get("plan").is_none() && (role == "tester" || role == "coder") {
+            file_first(name, organisation, err)?;
+            let why = format!(
+                "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",
+                role
+            );
+            return Err(used(err, name, &why));
         }
         Ok(())
     }
@@ -96,8 +91,8 @@ impl Words {
     }
 }
 
-/// With no organisation's file nothing is cleared: a role that works for a plan is refused with 1 and the file named, before
-/// anything else is said (#545).
+/// With no organisation's file nothing is cleared: a refusal that is about to be made for the plan is 1 with the file named, and the
+/// plan is not said (#545).
 pub(crate) fn file_first(name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
     if !organisation.exists() {
         if let Err(why) = confidentiality::read(organisation) {

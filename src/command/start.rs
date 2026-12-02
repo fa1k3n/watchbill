@@ -325,7 +325,7 @@ pub(crate) fn run_start(
                     "no runner is given, and there is no organisation's file {} to name a `default`: give '--runner <name>'",
                     organisation.display()
                 );
-                return used(err, name, &why);
+                return refusal::limit(err, name, why);
             }
             Err(why) => return refusal::limit(err, name, why),
         }

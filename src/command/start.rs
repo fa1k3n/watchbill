@@ -17,6 +17,7 @@ use crate::hooks;
 use crate::interrupt;
 use crate::issue;
 use crate::kept;
+use crate::layout;
 use crate::notes;
 use crate::plan;
 use crate::prompt;
@@ -30,7 +31,7 @@ use crate::stamps;
 use crate::starter;
 use crate::view;
 use crate::watchdog;
-use crate::{named, next, quiet_of, word, Quiet, Word, USAGE};
+use crate::{named, next, quiet_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::ffi::OsString;
 use std::io::Write;
@@ -99,7 +100,7 @@ fn start_words(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dy
                 err,
                 "wb: no command '{}'\n\n{}",
                 word(args.first().map(|arg| arg.as_bytes()).unwrap_or_default()),
-                USAGE
+                layout::help()
             );
             2
         }

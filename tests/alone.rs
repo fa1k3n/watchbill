@@ -10,7 +10,6 @@ mod common;
 use common::*;
 use std::path::Path;
 use std::process::Output;
-use watchbill::USAGE;
 
 const GH: &str = "git@github.com:example/brake-controller.git";
 const ROLES: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
@@ -317,7 +316,7 @@ fn refused_for_the_branch(folder: &Path, case: &str) {
         assert_eq!(text(&found.stdout), "", "{}", case);
         let why = text(&found.stderr);
         assert!(why.contains("Give --branch"), "{}: {}", case, why);
-        assert!(why.ends_with(USAGE), "{}: {}", case, why);
+        assert!(why.ends_with(&usage_alone("prompt")), "{}: {}", case, why);
     }
 }
 
@@ -354,7 +353,7 @@ fn test_WB_PROMPT_54_the_tester_and_the_build_with_no_issue_end_with_2_and_the_u
             assert_eq!(text(&found.stdout), "", "{} {:?}", role, extra);
             let why = text(&found.stderr);
             assert!(
-                why.starts_with("wb prompt: ") && why.ends_with(USAGE),
+                why.starts_with("wb prompt: ") && why.ends_with(&usage_alone("prompt")),
                 "{} {:?}: {}",
                 role,
                 extra,

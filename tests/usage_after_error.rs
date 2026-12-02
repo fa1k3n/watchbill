@@ -153,6 +153,19 @@ fn test_WB_CMD_74_the_usage_after_an_error_is_the_first_lines_of_help_of_the_com
     assert!(err.ends_with(&usage), "{}", err);
 }
 
+#[test]
+fn test_WB_CMD_74_revert_prints_its_message_and_the_usage_of_checkout_alone() {
+    let folder = set_up();
+    let result = run(&folder.path, &["revert"]);
+    let err = text(&result.stderr);
+    assert_eq!(code(&result), Some(2), "{}", err);
+    assert_eq!(text(&result.stdout), "");
+    let (message, usage) = err.split_once("\n\n").expect("no empty line after the message");
+    assert!(message.starts_with("wb: no command 'revert'"), "{}", err);
+    assert!(message.contains("wb checkout"), "{}", err);
+    assert_eq!(usage, usage_of(&folder.path, "checkout"), "{}", err);
+}
+
 // WB-CMD-75: no command appends the usage of another.
 
 #[test]

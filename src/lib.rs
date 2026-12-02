@@ -113,7 +113,9 @@ pub(crate) fn usage_of(name: &str) -> String {
     }
 }
 
-/// What `wb --help` prints. The words are those of the Python `wb`.
+/// The whole usage of every command, which `wb help <command>` reads and `wb help` prints. An error
+/// after a wrong use prints the usage of one command alone (`usage_of`), never this. The words are
+/// those of the Python `wb`.
 pub const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]

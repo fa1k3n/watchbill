@@ -1,0 +1,27 @@
+**Run:** model sonnet · effort medium · needs none · depends on #179
+**Start:** `src/compare.rs` (#179, PR #302), `src/manifest.rs`, `share/watchbill/revisions.txt`
+**Review:** a fresh session, model opus · effort medium
+
+## Goal
+
+`wb compare` reads a revision from git history where it runs in a checkout of Watchbill itself, so a revision that is neither installed nor pinned in a repository at hand can be compared.
+
+## Why
+
+#179 asked for it ("or from git history where `share/watchbill/revision/` is at hand"). PR #302 built the installed revision and `--from <path>` only, the narrower reading, and left this part out, so that #179 could close in 0.12.0.
+
+## Change
+
+- In a checkout whose tree holds `share/watchbill/revision/` and `share/watchbill/revisions.txt`, a revision named by version or hash is found by the commit whose files hash to it, and read from git (`git cat-file`), bounded, never from the working tree.
+- The checks of #179 hold: the files in their fixed form, the hash said in `revisions.txt` matched, a refusal ends with 1 and `limit:`, a name not found with 2.
+- It writes nothing and asks nothing of the network.
+
+## Tests first
+
+To be written with the piece: a revision read from a commit of a stand-in checkout; a commit whose files do not give the hash, refused (1); a version not in history (2).
+
+## Done when
+
+- The tests pass on the Rust that Enterprise Linux 9 packages and on the newest at hand.
+- The rows (`WB-REV`) are Implemented.
+

@@ -1,0 +1,11 @@
+# A plan of Watchbill, written by `wb plan` (docs/revision.md, point 15).
+by: 'Johan Falkenström <7572726+fa1k3n@users.noreply.github.com>'
+time: '2026-12-02T17:48:37Z'
+jobs:
+  - hash: '71ef0a7014f24ab9ea23889153ec0fd68ae0ddc4'
+    text: kept
+    source: 'github 303'
+    from: 'github 303'
+    level: public
+    by: 'Johan Falkenström <7572726+fa1k3n@users.noreply.github.com>'
+    time: '2026-12-02T17:48:34Z'

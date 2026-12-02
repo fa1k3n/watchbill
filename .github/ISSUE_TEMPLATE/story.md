@@ -5,7 +5,6 @@ about: A goal for people to read. It belongs to a named release. Its children ar
 
 <!-- No Run line. A story is written for people. Its milestone is the major release. -->
 
-**Release:** <the named release, a major>
 **Target:** none | for the extension: <picture>, fa1k3n/watchbill-vscode#<n>, touches goal <n> or non-goal <name>
 
 ## The problem

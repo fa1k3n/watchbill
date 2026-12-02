@@ -5,6 +5,7 @@ about: One piece for one session, a sub-issue of one story. The issue says what 
 
 **Run:** model <fable | opus | sonnet | haiku> · effort <low | medium | high> · needs <none | the owner: why>
 **Target:** none | for the extension: <picture>, fa1k3n/watchbill-vscode#<n>, touches goal <n> or non-goal <name>
+**Review:** <a fresh session, model … · effort …, or the owner>
 
 <!--
 Run line: once the child is planned with `wb` (`wb plan`, accepted with `wb accept`),
@@ -30,10 +31,16 @@ Dependencies are the tracker's links, not text. The story is the parent
 - The tests pass on the Rust that Enterprise Linux 9 packages and on the newest at hand.
 - The requirements of this piece are Implemented.
 
+## Tests first
+
 <!--
-Until the child is planned with `wb`, the rows, the tests first and the files to
-start from are written here. After that they are the plan, in the repository.
+One point per test, in words. Each is red before the code. Once the child is
+planned with `wb`, the list moves into the plan and this section is dropped.
+Until then the brief of the session names the files to start from; once planned,
+the plan does.
 -->
+
+- <One point per test, in words. Each is red before the code.>
 
 ## Not in this piece
 

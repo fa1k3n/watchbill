@@ -65,7 +65,7 @@ The functions named are the main ones, not all.
   `src/command/init.rs` (`run_init`, `init_on`),
   `src/command/list.rs` (`run_list`),
   `src/command/log.rs` (`run_log`),
-  `src/command/plan.rs` (`run_plan`, `plan`),
+  `src/command/plan.rs` (`run_plan`, `plan`, `plan_on`),
   `src/command/prompt.rs` (`run_prompt`, `prompt`, `print`),
   `src/command/revision.rs` (`run_revision`, `revision`),
   `src/command/rm.rs` (`run_rm`, `rm`),
@@ -138,10 +138,10 @@ The functions named are the main ones, not all.
 
 - `src/job.rs`: `wb add` and `wb rm`: a job is a text taken in as `git add` takes content, named by its hash.
   Functions: `add`, `rm`, `edit`, `lookup`, `live`.
-  Areas: JOB. Tests: `tests/jobs.rs`, `tests/plan.rs`.
+  Areas: JOB. Tests: `tests/jobs.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
 - `src/plan.rs`: the plans: a plan groups jobs under one name, as a signed commit on `refs/watchbill/plans/<plan>`; `wb plan` and its acceptance.
   Functions: `make`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `git`.
-  Areas: JOB, TASK. Tests: `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`.
+  Areas: JOB, TASK. Tests: `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
 - `src/issue.rs`: the plan's file `.watchbill/plans/<plan>.yml`, read through the loader and held to its form, and `wb accept <plan>`.
   Functions: `read`, `is_accepted`, `accept_as`, `planner_gate`, `commit_command`, `committed`.
   Areas: TASK. Tests: `tests/issue.rs`, `tests/accept_commit.rs`, `tests/committed.rs`, `tests/needs.rs`, `tests/alone.rs`, `tests/plan_words.rs`.
@@ -273,6 +273,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/confidentiality.rs` | CONF |
 | `tests/detect.rs` | INIT |
 | `tests/doctor.rs` | CMD, VIEW |
+| `tests/dry_run.rs` | JOB |
 | `tests/findings.rs` | ROLE |
 | `tests/finished.rs` | TASK, STATUS |
 | `tests/golden.rs` | STATUS |

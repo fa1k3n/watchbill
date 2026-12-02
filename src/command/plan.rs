@@ -16,8 +16,26 @@ use std::path::Path;
 /// `wb plan`, with the words after `plan`, in the repository of `folder`. `run` gives the folder it runs in; this is so
 /// that a test can give its own, as `prompt` does.
 pub fn plan(args: &[OsString], folder: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    plan_on(
+        args,
+        folder,
+        Path::new(crate::confidentiality::ORGANISATION_FILE),
+        out,
+        err,
+    )
+}
+
+/// `wb plan` as `plan` runs it, with the organisation's file at `organisation`: `-n` says from it the runners its
+/// planner may run on (#422). This is so that a test can give its own, as `add` takes it.
+pub fn plan_on(args: &[OsString], folder: &Path, organisation: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     refusal::begin();
-    let code = run_plan(&mut Parser::from_args(args.iter().cloned()), Some(folder), out, err);
+    let code = run_plan(
+        &mut Parser::from_args(args.iter().cloned()),
+        Some(folder),
+        organisation,
+        out,
+        err,
+    );
     refusal::ended(code, err)
 }
 
@@ -89,7 +107,13 @@ fn run_plan_of(
 
 /// `wb plan [-a | <job>...] [-b <name>]` (#365), which makes a plan of jobs, or `wb plan <subcommand>` (#290): a word of
 /// `PLAN_SUBCOMMANDS` first is the subcommand.
-pub(crate) fn run_plan(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub(crate) fn run_plan(
+    parser: &mut Parser,
+    folder: Option<&Path>,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     const NAME: &str = "wb plan";
     // `-q` is taken before the subcommand too, as git takes an option before its arguments.
     let mut quiet: Option<&'static str> = None;
@@ -135,9 +159,10 @@ pub(crate) fn run_plan(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn
             )
         }
         Ok(Some(found)) => Some(found),
-        Err(given) => return used(err, NAME, &format!("'{}' is not known: wb plan takes -a, -b and the jobs, or a subcommand: {}", given.escape_debug(), PLAN_SUBCOMMANDS)),
+        Err(given) => return used(err, NAME, &format!("'{}' is not known: wb plan takes -a, -b, -n and the jobs, or a subcommand: {}", given.escape_debug(), PLAN_SUBCOMMANDS)),
     };
     let mut all = false;
+    let mut dry_run = false;
     let mut plan_name: Option<String> = None;
     let mut jobs: Vec<String> = Vec::new();
     loop {
@@ -151,7 +176,7 @@ pub(crate) fn run_plan(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn
                         err,
                         NAME,
                         &format!(
-                            "'{}' is not known: wb plan takes -a, -b and the jobs, or a subcommand: {}",
+                            "'{}' is not known: wb plan takes -a, -b, -n and the jobs, or a subcommand: {}",
                             refused.escape_debug(),
                             PLAN_SUBCOMMANDS
                         ),
@@ -167,6 +192,8 @@ pub(crate) fn run_plan(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn
         match word_found {
             Word::Short('a') if !all => all = true,
             Word::Long(option) if option == "all" && !all => all = true,
+            Word::Short('n') if !dry_run => dry_run = true,
+            Word::Long(option) if option == "dry-run" && !dry_run => dry_run = true,
             Word::Short('b') if plan_name.is_some() => return used(err, NAME, "the name of the plan is given twice"),
             Word::Long(ref option) if option == "name" && plan_name.is_some() => {
                 return used(err, NAME, "the name of the plan is given twice")
@@ -186,7 +213,7 @@ pub(crate) fn run_plan(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn
                     err,
                     NAME,
                     &format!(
-                        "'{}' is not known: wb plan takes -a, -b and the jobs, or a subcommand: {}",
+                        "'{}' is not known: wb plan takes -a, -b, -n and the jobs, or a subcommand: {}",
                         refused.escape_debug(),
                         PLAN_SUBCOMMANDS
                     ),
@@ -217,6 +244,7 @@ pub(crate) fn run_plan(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn
         all,
         name: plan_name,
         jobs,
+        dry_run,
     };
-    plan::make(&root, &made, out, err)
+    plan::make(&root, &made, organisation, out, err)
 }

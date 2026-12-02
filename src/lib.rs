@@ -68,8 +68,8 @@ use command::help::run_help;
 pub use command::init::init_on;
 use command::init::run_init;
 use command::log::run_log;
-pub use command::plan::plan;
 use command::plan::run_plan;
+pub use command::plan::{plan, plan_on};
 pub(crate) use command::prepared::resolve_binds;
 pub use command::prompt::prompt;
 use command::prompt::run_prompt;
@@ -123,11 +123,13 @@ pub const USAGE: &str = "usage:
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb add (-F <file> | -m <text>... | --from <adapter> <number>) [--name <name>]
-            [--source <address>] [--level <level>] [--hash-only] [-q | --quiet]
+            [--source <address>] [--level <level>] [--hash-only]
+            [--dry-run | -n] [-q | --quiet]
             -F is --file and -m is --message
             or (-e | --edit) <job> [-q | --quiet]
   wb rm <job> [-q | --quiet]
-  wb plan (-a | --all | <job>...) [-b <name> | --name <name>] [-q | --quiet]
+  wb plan (-a | --all | <job>...) [-b <name> | --name <name>] [--dry-run | -n]
+            [-q | --quiet]
             or list [-q | --quiet]
             or show <plan> [-q | --quiet]
             or edit <plan> [-q | --quiet]
@@ -276,7 +278,13 @@ pub const USAGE: &str = "usage:
             writes it is refused. The jobs are local: wb never pushes or fetches
             refs/watchbill/jobs/. It says what it will write first, asks
             nothing of the network unless --from runs a pattern, and only
-            queues: it runs no prompt and starts no session. Ends with 0 when
+            queues: it runs no prompt and starts no session. --dry-run (-n)
+            says, a key and its value to a line, the job's name by its hash and
+            by --name, its level and what decided it (the --level given, else
+            the repository's level), and whether the text is a job already; it
+            makes every check wb add makes, ends as wb add would, and writes
+            nothing, and with --from it still runs the pattern issue_text, which
+            is the team's. Ends with 0 when
             the job is taken in or nothing changes, 1 when it is refused, 2 when
             it was used wrongly or the repository is not set up. -q (--quiet)
             leaves out the lines that confirm what was written and that say
@@ -314,7 +322,12 @@ pub const USAGE: &str = "usage:
             name, source, level, who added it and when, and the text of each job
             under jobs/<hash>. It says first the plan's name and its jobs, writes
             the ref locally only, and starts and pushes nothing: the planner's
-            stamp, pushed as the lock, takes the plan to origin. wb rm and wb add
+            stamp, pushed as the lock, takes the plan to origin. --dry-run (-n)
+            says, a key and its value to a line, the plan's name, its jobs in
+            order, its level, the highest of its jobs', and each runner of the
+            organisation's file whose planner wb start planner would clear for
+            this repository; it makes every check wb plan makes, ends as wb
+            plan would, and writes nothing. wb rm and wb add
             -e of a job in a plan take it out, or put the new job in its place,
             by a signed commit on the plan's ref, until the plan's work starts:
             its branch holds a commit the default branch does not, or this
@@ -972,7 +985,13 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
             err,
         ),
         "rm" => run_rm(&mut parser, None, out, err),
-        "plan" => run_plan(&mut parser, None, out, err),
+        "plan" => run_plan(
+            &mut parser,
+            None,
+            Path::new(confidentiality::ORGANISATION_FILE),
+            out,
+            err,
+        ),
         "accept" => run_accept(&mut parser, out, err),
         "status" => run_status(&mut parser, out, err),
         "log" => run_log(&mut parser, out, err),

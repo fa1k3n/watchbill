@@ -829,7 +829,11 @@ fn test_WB_PROMPT_63_with_no_organisation_s_file_the_stamp_is_refused_with_1_nam
         let stamp = prompt_with(&bench.repo.path, &none, &["coder", "54", "--round", "1", "--stamp"]);
         assert_eq!(code(&stamp), Some(1), "{}", text(&stamp.stderr));
         assert_eq!(text(&stamp.stdout), "");
-        assert!(text(&stamp.stderr).contains(none.to_str().unwrap()), "{}", text(&stamp.stderr));
+        assert!(
+            text(&stamp.stderr).contains(none.to_str().unwrap()),
+            "{}",
+            text(&stamp.stderr)
+        );
     };
     let yml = read(&config(&bench.repo.path)).replace("confidentiality: public\n", "");
     fs::write(config(&bench.repo.path), yml).unwrap();

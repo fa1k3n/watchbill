@@ -212,7 +212,7 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
     // (#333), and nothing of it is brought in or counted.
     let notice = if comments.is_some() {
         tracker_notice(issue, &bodies)
-    } else if ledger.plan_commit && ledger.entries.is_empty() && ledger.broken.is_none() {
+    } else if ledger.plan_commit && !ledger.has_session() && ledger.broken.is_none() {
         notice_alone(root, issue)
     } else {
         None

@@ -300,12 +300,14 @@ impl Ledger {
     /// The plan's file and the work's end on the ref (#404) are not among them: `wb plan edit` writes the file of a plan
     /// begun before there, and its questions stay those of the tracker until its first stamp.
     pub fn on_ref(&self) -> bool {
-        self.broken.is_some()
-            || self.plan_commit
-            || self
-                .entries
-                .iter()
-                .any(|entry| !matches!(entry.kind, Kind::File | Kind::Edit | Kind::Finished))
+        self.broken.is_some() || self.plan_commit || self.has_session()
+    }
+
+    /// Whether the ref holds a commit of a session: anything but the plan's file, an edit of it, or the work's end (#404).
+    pub fn has_session(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| !matches!(entry.kind, Kind::File | Kind::Edit | Kind::Finished))
     }
 
     /// What the questions and answers are read from, as the whole comments of the tracker are: each commit that counts,

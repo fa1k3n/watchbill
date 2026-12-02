@@ -238,7 +238,8 @@ pub(crate) fn run_take_back(
     };
     // What may come back, as at the end of a session: by the issue's accepted file, or by the rule of the planner
     // or of a role with no plan's file (#202); never the build files of watchbill.yml. The rule is the one the
-    // session ran under, as its stamp's `view:` says it: where HEAD now gives another, nothing is taken.
+    // session ran under, as its stamp's `view:` says it: where the plan's file on its ref now gives another (#404),
+    // nothing is taken.
     let file = if role == "planner" {
         None
     } else {
@@ -261,7 +262,7 @@ pub(crate) fn run_take_back(
             return refuse(
                 err,
                 &format!(
-                    "the stamp of the kept view says `view: {}`, and the plan's file in HEAD gives `view: {}`: the rule its session ran under is not the one HEAD gives, so nothing is taken back",
+                    "the stamp of the kept view says `view: {}`, and the plan's file on its ref gives `view: {}`: the rule its session ran under is not the one the plan's file gives now, so nothing is taken back",
                     issue::shown(&stamped),
                     now
                 ),

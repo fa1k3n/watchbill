@@ -108,10 +108,12 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
     };
     // The plan's file, for what a start reads from it where the acceptance does not hold: its paths and its `changes`.
+    // Read from the plan's ref, where it lives (#404), never from the working tree.
     let file_read = match (&handed, &job) {
-        (None, Some(plan)) if issue::is_name(plan) && issue::ROLES.contains(&role) => {
-            issue::read(Path::new(&root).join(issue_file_of(plan))).ok()
-        }
+        (None, Some(plan)) if issue::is_name(plan) && issue::ROLES.contains(&role) => issue::on_ref(&root, plan)
+            .ok()
+            .flatten()
+            .and_then(|(_, bytes)| issue::read_text(&issue::shown_on_ref(plan), &bytes).ok()),
         _ => None,
     };
     // The local changes the view would miss (#172).

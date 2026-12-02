@@ -283,7 +283,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/init.rs` | INIT, ANSWER, PUSH |
 | `tests/issue_prompt.rs` | PROMPT, TASK |
 | `tests/issue.rs` | TASK |
-| `tests/jobs.rs` | JOB |
+| `tests/jobs.rs` | JOB, STATUS |
 | `tests/layout.rs` | CMD |
 | `tests/log.rs` | STATUS |
 | `tests/manifest.rs` | REV |

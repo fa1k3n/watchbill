@@ -76,6 +76,7 @@ pub(crate) fn run_add(
     let mut source: Option<String> = None;
     let mut level: Option<String> = None;
     let mut hash_only = false;
+    let mut dry_run = false;
     let wanted = |parser: &mut Parser, flag: &str| -> Result<String, String> {
         parser
             .value()
@@ -126,6 +127,14 @@ pub(crate) fn run_add(
                 hash_only = true;
                 Ok(())
             }
+            Word::Short('n') if !dry_run => {
+                dry_run = true;
+                Ok(())
+            }
+            Word::Long(option) if option == "dry-run" && !dry_run => {
+                dry_run = true;
+                Ok(())
+            }
             Word::Value(value) => {
                 given.push(word(value.as_bytes()));
                 Ok(())
@@ -143,7 +152,8 @@ pub(crate) fn run_add(
             || job_name.is_some()
             || source.is_some()
             || level.is_some()
-            || hash_only;
+            || hash_only
+            || dry_run;
         if others {
             return used(
                 err,
@@ -240,6 +250,7 @@ pub(crate) fn run_add(
         source,
         level,
         hash_only,
+        dry_run,
     };
     job::add(&root, &base, organisation, &add, input, out, err)
 }

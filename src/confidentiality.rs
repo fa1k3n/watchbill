@@ -422,6 +422,12 @@ fn read_document(doc: &Document) -> Result<Organisation, YamlError> {
 /// the most restrictive level where it is missing. A level that is not on the organisation's list is
 /// refused by name, and so are `levels` and `runners`: they are the organisation's.
 pub fn repository_level(root: &Path, organisation: &Organisation) -> Result<String, String> {
+    repository_level_given(root, organisation).map(|(level, _)| level)
+}
+
+/// The level of the repository at `root`, as `repository_level` works it out, and whether the line `confidentiality:`
+/// of `.watchbill/watchbill.yml` gave it (`false`: it is missing, and the most restrictive level is taken).
+pub fn repository_level_given(root: &Path, organisation: &Organisation) -> Result<(String, bool), String> {
     let config = root.join(crate::init::CONFIG_FOLDER).join(crate::init::CONFIG_FILE);
     let doc = yamlfile::load(&config).map_err(|why| why.to_string())?;
     for key in ["levels", "runners"] {
@@ -438,7 +444,7 @@ pub fn repository_level(root: &Path, organisation: &Organisation) -> Result<Stri
     }
     let place = at(&["confidentiality"]);
     if !doc.has(&place) {
-        return Ok(organisation.strictest().to_string());
+        return Ok((organisation.strictest().to_string(), false));
     }
     let level = doc.text(&place).map_err(|why| why.to_string())?;
     if organisation.rank(&level).is_none() {
@@ -454,7 +460,7 @@ pub fn repository_level(root: &Path, organisation: &Organisation) -> Result<Stri
             )
             .to_string());
     }
-    Ok(level)
+    Ok((level, true))
 }
 
 /// What the planner is handed out with: the level in force, and the model and effort of the runner's planner.

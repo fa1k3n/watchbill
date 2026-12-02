@@ -7,7 +7,7 @@ use crate::init;
 use crate::issue;
 use crate::prompt;
 use crate::rules;
-use crate::{named, next, quiet_of, word, Quiet, Word, usage_of};
+use crate::{named, next, quiet_of, usage_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;

@@ -6,7 +6,7 @@ use crate::init;
 use crate::manifest;
 use crate::refusal;
 use crate::survey;
-use crate::{named, next, quiet_of, Quiet, Word, usage_of, VERSION};
+use crate::{named, next, quiet_of, usage_of, Quiet, Word, VERSION};
 use lexopt::Parser;
 use std::ffi::OsString;
 use std::io::Write;

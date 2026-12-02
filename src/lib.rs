@@ -94,7 +94,12 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// `name` is the command, or the words of an error that start with it (`wb status`). A name that is
 /// no command gives what `wb --help` prints.
 pub(crate) fn usage_of(name: &str) -> String {
-    let command = name.strip_prefix("wb ").unwrap_or(name).split_whitespace().next().unwrap_or("");
+    let command = name
+        .strip_prefix("wb ")
+        .unwrap_or(name)
+        .split_whitespace()
+        .next()
+        .unwrap_or("");
     match layout::help_of(command, USAGE) {
         Some(text) => {
             let alone: String = text.split_inclusive('\n').take_while(|line| *line != "\n").collect();

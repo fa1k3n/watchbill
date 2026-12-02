@@ -7,7 +7,7 @@ use crate::issue;
 use crate::session_status;
 use crate::sessions;
 use crate::status;
-use crate::{given_once, named, next, quiet_of, word, Quiet, Word, usage_of};
+use crate::{given_once, named, next, quiet_of, usage_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;

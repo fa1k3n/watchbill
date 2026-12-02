@@ -6,7 +6,7 @@ use crate::plan;
 use crate::refusal;
 use crate::sessions;
 use crate::signers;
-use crate::{named, next, quiet_of, word, Quiet, Word, usage_of};
+use crate::{named, next, quiet_of, usage_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;

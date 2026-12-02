@@ -791,7 +791,11 @@ fn test_WB_BUILD_10_with_no_runner_and_no_default_it_is_refused_with_2_and_the_u
     bench.organisation(&org(&bench.log.path, None));
     let run = bench.start(true, &["start", "coder", "54"]);
     refused(&bench, &run, 2, &["--runner", "default"]);
-    assert!(text(&run.stderr).ends_with(&usage_alone("start")), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).ends_with(&usage_alone("start")),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -800,7 +804,11 @@ fn test_WB_BUILD_10_with_no_runner_and_no_organisation_s_file_it_is_refused_with
     fs::remove_file(&bench.org).unwrap();
     let run = bench.start(true, &["start", "coder", "54"]);
     refused(&bench, &run, 2, &["--runner", bench.org.to_str().unwrap()]);
-    assert!(text(&run.stderr).ends_with(&usage_alone("start")), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).ends_with(&usage_alone("start")),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -1188,7 +1196,12 @@ fn test_WB_BUILD_22_a_round_that_is_not_a_whole_number_from_1_is_used_wrongly() 
     for round in ["0", "-1", "x", "1.5", "01", " 1"] {
         let run = bench.start(true, &["start", "coder", "54", "--round", round]);
         refused(&bench, &run, 2, &["--round"]);
-        assert!(text(&run.stderr).ends_with(&usage_alone("start")), "{}: {}", round, text(&run.stderr));
+        assert!(
+            text(&run.stderr).ends_with(&usage_alone("start")),
+            "{}: {}",
+            round,
+            text(&run.stderr)
+        );
     }
 }
 

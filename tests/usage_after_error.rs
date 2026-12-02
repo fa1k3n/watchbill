@@ -75,9 +75,19 @@ fn assert_usage_of(folder: &Path, args: &[&str], command: &str) {
     // No line of the usage of another command.
     let own = opens_of(&usage);
     for line in opens_of(&err) {
-        assert!(own.contains(&line), "wb {}: a line of another command: {}", args.join(" "), line);
+        assert!(
+            own.contains(&line),
+            "wb {}: a line of another command: {}",
+            args.join(" "),
+            line
+        );
     }
-    assert!(err.lines().count() < 30, "wb {}: {} lines", args.join(" "), err.lines().count());
+    assert!(
+        err.lines().count() < 30,
+        "wb {}: {} lines",
+        args.join(" "),
+        err.lines().count()
+    );
 }
 
 // WB-CMD-73: a word that is no command.
@@ -208,9 +218,18 @@ fn test_WB_CMD_76_help_of_a_command_prints_its_usage_and_paragraph_as_before() {
     for command in COMMANDS {
         let run_help = run(&folder.path, &["help", command]);
         assert_eq!(code(&run_help), Some(0), "{}", command);
-        assert_eq!(text(&run_help.stdout), layout::help_of(command, USAGE).unwrap(), "{}", command);
+        assert_eq!(
+            text(&run_help.stdout),
+            layout::help_of(command, USAGE).unwrap(),
+            "{}",
+            command
+        );
         assert_eq!(text(&run_help.stderr), "", "{}", command);
     }
     let status = text(&run(&folder.path, &["help", "status"]).stdout);
-    assert!(status.starts_with("usage:\n  wb status [<plan>] [--stage <word>]\n"), "{}", status);
+    assert!(
+        status.starts_with("usage:\n  wb status [<plan>] [--stage <word>]\n"),
+        "{}",
+        status
+    );
 }

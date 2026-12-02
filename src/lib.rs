@@ -351,8 +351,8 @@ pub const USAGE: &str = "usage:
             ref. Where the tip of a ref that is not as wb writes it says the plan
             is removed, it prints the plan's name, the line that names the first
             commit that is not as wb writes it, and state: unknown, and ends with
-            0 as it does for a bad ref with a live plan. A [stamp] planner of the
-            same second as the acceptance or later voids it; a stamp that a
+            0 as it does for a bad ref with a live plan. A [stamp] planner after
+            the acceptance's tag on the plan's ref voids it; a stamp that a
             [revert] took back counts for nothing. wb plan edit <plan> opens the
             plan's file in the editor git would use (GIT_EDITOR, core.editor,
             VISUAL, EDITOR), with the plan's branch checked out, as a copy of the
@@ -360,7 +360,7 @@ pub const USAGE: &str = "usage:
             signed by the person with the role accept;
             where nothing changed it commits nothing, and where the editor fails,
             the file no longer holds its form or names another plan, it commits
-            nothing and leaves the edit. wb plan remove <plan> adds a commit with
+            nothing, keeps the edited copy and says where. wb plan remove <plan> adds a commit with
             the marker removed after the plan's, moves its ref there, and
             rewrites nothing; the name stays taken, and its jobs may be planned
             again. It says first which rounds stop counting and which count

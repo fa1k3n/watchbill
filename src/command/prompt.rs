@@ -134,6 +134,9 @@ pub(crate) fn run_prompt(
         Ok(words) => words,
         Err(status) => return status,
     };
+    if let Err(status) = words.file_then_plan(name, organisation, err) {
+        return status;
+    }
     if let Err(why) = whole_plan(&mut words.values, folder) {
         return refusal::limit(err, name, format_args!("{}. Nothing read.", why));
     }

@@ -2,12 +2,15 @@
 
 use super::shared::{renamed_role, used, value_of};
 use super::stamps::{one_line, stamp_fault};
+use crate::confidentiality;
 use crate::prompt;
+use crate::refusal;
 use crate::rules;
 use crate::{named, next, quiet_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 
 /// What `wb prompt <role> …` or `wb start <role> …` was given.
 pub(crate) struct Words {
@@ -65,6 +68,26 @@ impl Words {
         } else {
             None
         }
+    }
+
+    /// The organisation's file is read before a plan is asked for (#545): with no file nothing is cleared, and the
+    /// refusal is 1 with the file named. Only the reviewer and the fixer take a change alone, with no plan (#116);
+    /// the tester and the coder work for a plan, and are used wrongly without one.
+    pub(crate) fn file_then_plan(&self, name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
+        if !organisation.exists() {
+            if let Err(why) = confidentiality::read(organisation) {
+                return Err(refusal::limit(err, name, why));
+            }
+        }
+        let role = self.role.as_str();
+        if self.get("plan").is_none() && (role == "tester" || role == "coder") {
+            let why = format!(
+                "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",
+                role
+            );
+            return Err(used(err, name, &why));
+        }
+        Ok(())
     }
 
     /// A reviewer or a fixer of a change with no plan (#116).
@@ -225,19 +248,6 @@ pub(crate) fn read_words(
             return Err(used(err, name, "the plan word is empty"));
         }
         values.push(("plan", word));
-    }
-    // Only the reviewer and the fixer take a change alone, with no plan (#116). The tester and the coder
-    // work for a plan, and are used wrongly without one.
-    let has_issue = values.iter().any(|(given, _)| *given == "plan");
-    if !has_issue && (role == "tester" || role == "coder") {
-        return Err(used(
-            err,
-            name,
-            &format!(
-                "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",
-                role
-            ),
-        ));
     }
     // A stamp printed, or posted by `wb start <role>`, holds each value as one line.
     if stamp || !prints {

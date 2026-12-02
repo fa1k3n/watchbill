@@ -1,17 +1,19 @@
 ---
 name: A story
-about: What a named release promises a team, written for people. Its children are the pieces.
+about: A goal for people to read. It belongs to a named release. Its children are the pieces.
 ---
 
-**Story** for <Eight bells (1.0) | Dead reckoning (2.0)>. Its children are the technical pieces, each planned to a minor release; they are listed as sub-issues. The Run line is the children's (`docs/working.md`).
+<!-- No Run line. A story is written for people. Its milestone is the major release. -->
+
+**Target:** none | for the extension: <picture>, fa1k3n/watchbill-vscode#<n>, touches goal <n> or non-goal <name>
 
 ## The problem
 
-<What a team cannot do today, or cannot trust.>
+<What is wrong or missing, and for whom.>
 
 ## The goal
 
-<One or two sentences: what holds when the story is done, and for whom.>
+<What there is when the story is done.>
 
 ## Rows
 
@@ -21,10 +23,13 @@ What the story promises, as rows of `requirements/story.md`, each Draft, Ver `R`
 
 ## Acceptance tests
 
-Run each night. `ongoing` until what they test is built; a failure once it is. Written in plain words here; coded as the story's first child, in `acceptance/stories/`, with the tags `story-<this>` and the ID of the row each covers.
-
-- <A test, in words: what a team does and what it sees. Covers WB-STORY-n.>
+- <One point per test, in plain words, and the row it covers (WB-STORY-n). A test that cannot be written means the story is not understood yet.>
 
 ## Done when
 
-- Every acceptance test above passes in the nightly build, every row from this story is Implemented or Deprecated, and a person has checked that the goal holds.
+- Every acceptance test passes (tag `story-<number>`), and every row from this story is Implemented or Deprecated.
+- A person has checked that the goal holds.
+
+## Not in this story
+
+- <What is left out on purpose.>

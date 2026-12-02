@@ -3619,7 +3619,9 @@ fn golden_status_of(folder: &Folder, plan: &str, case: &str) {
 #[test]
 fn test_WB_STATUS_151_a_plan_that_is_done_is_the_file_done() {
     let folder = set_up_on_main();
-    comments(&folder.path, "9", &[]);
+    // A round of work after the acceptance: with the plan's file on its ref (#404), the merge is told by the work its
+    // branch holds after the base of that round.
+    comments(&folder.path, "9", &["[stamp] coder round 1"]);
     branch(&folder.path, "9", true);
     commit_on(&folder.path, "plan-9-work", "work.txt");
     git(&folder.path, &["merge", "-q", "--no-edit", "plan-9-work"]);

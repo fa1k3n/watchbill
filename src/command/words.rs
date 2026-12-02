@@ -75,7 +75,10 @@ impl Words {
     pub(crate) fn plan_asked(&self, name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
         let role = self.role.as_str();
         if role == "tester" || role == "coder" {
-            file_first(name, organisation, err)?;
+            // A stamp is not a prompt handed out: where the plan is given it says the level is not known (WB-PROMPT-63).
+            if self.get("plan").is_none() || !self.stamp {
+                file_first(name, organisation, err)?;
+            }
             if self.get("plan").is_none() {
                 let why = format!(
                     "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",

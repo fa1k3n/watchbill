@@ -49,6 +49,8 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: The needs of the build, as the top of packaging/rpm.sh lists them
         run: dnf install -y --setopt=tsflags= rpm-build git-core cargo rust cargo-rpm-macros rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: The organisation's file that the tests read (#545), as a machine of the organisation has it
+        run: install -D -m 0644 tests/machine/organisation.yml /etc/watchbill/organisation.yml
       - name: Build the RPMs
         run: packaging/rpm.sh "$GITHUB_WORKSPACE/build/rpm"
       - name: Install the RPM and ask it for its revision

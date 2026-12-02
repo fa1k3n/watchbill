@@ -789,13 +789,13 @@ fn test_WB_BUILD_10_with_no_runner_and_no_default_it_is_refused_with_2_and_the_u
 }
 
 #[test]
-fn test_WB_BUILD_10_with_no_runner_and_no_organisation_s_file_it_is_refused_with_2_naming_the_file() {
+fn test_WB_BUILD_10_with_no_runner_and_no_organisation_s_file_it_is_refused_with_1_naming_the_file() {
     let bench = bench();
     fs::remove_file(&bench.org).unwrap();
     let run = bench.start(true, &["start", "coder", "54"]);
-    refused(&bench, &run, 2, &["--runner", bench.org.to_str().unwrap()]);
+    refused(&bench, &run, 1, &[bench.org.to_str().unwrap()]);
     assert!(
-        text(&run.stderr).ends_with(&usage_alone("start")),
+        !text(&run.stderr).contains(&usage_alone("start")),
         "{}",
         text(&run.stderr)
     );

@@ -2,7 +2,7 @@
 
 use super::handout::{hand_out, now, stamp_of, Handed};
 use super::shared::whole_plan;
-use super::words::{read_words, Words};
+use super::words::{file_first, read_words, Words};
 use crate::prompt::{self};
 use crate::refusal;
 use lexopt::Parser;
@@ -130,6 +130,9 @@ pub(crate) fn run_prompt(
     err: &mut dyn Write,
 ) -> i32 {
     let name = "wb prompt";
+    if let Err(status) = file_first(name, organisation, err) {
+        return status;
+    }
     let mut words = match read_words(parser, None, name, None, err) {
         Ok(words) => words,
         Err(status) => return status,

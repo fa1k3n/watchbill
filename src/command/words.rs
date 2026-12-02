@@ -2,12 +2,15 @@
 
 use super::shared::{renamed_role, used, value_of};
 use super::stamps::{one_line, stamp_fault};
+use crate::confidentiality;
 use crate::prompt;
+use crate::refusal;
 use crate::rules;
 use crate::{named, next, quiet_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 
 /// What `wb prompt <role> …` or `wb start <role> …` was given.
 pub(crate) struct Words {
@@ -71,6 +74,18 @@ impl Words {
     pub(crate) fn alone(&self) -> bool {
         self.get("plan").is_none() && prompt::ALONE.contains(&self.role.as_str()) && self.get("change").is_some()
     }
+}
+
+/// With no organisation's file no AI is allowed (docs/revision.md, point 11): `wb prompt` and `wb start` refuse for
+/// the file, with 1, before they read a word, a role or a plan (#545). Where the file is there, or is a thing that
+/// the checks after it refuse, nothing is said here.
+pub(crate) fn file_first(name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
+    if !organisation.exists() {
+        if let Err(why) = confidentiality::read(organisation) {
+            return Err(refusal::limit(err, name, why));
+        }
+    }
+    Ok(())
 }
 
 /// Reads the words of `wb prompt`, where the first word is the role, or of `wb start <role>`, where `role` is given

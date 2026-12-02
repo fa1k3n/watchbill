@@ -9,7 +9,7 @@ use super::prompt::print;
 use super::shared::{home_folder, old_form, renamed_role, STARTED};
 use super::shared::{used, value_of, whole_plan};
 use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, notes_held, run_take_back};
-use super::words::read_words;
+use super::words::{file_first, read_words};
 use crate::brought;
 use crate::confidentiality;
 use crate::findings;
@@ -246,6 +246,9 @@ pub(crate) fn run_start(
     let (organisation, terminal, state) = (machine.organisation, machine.terminal, machine.state);
     let name = format!("wb start {}", role);
     let name = name.as_str();
+    if let Err(status) = file_first(name, organisation, err) {
+        return status;
+    }
     let mut words = match read_words(parser, quiet, name, Some(role), err) {
         Ok(words) => words,
         Err(status) => return status,

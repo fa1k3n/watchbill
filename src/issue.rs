@@ -908,10 +908,9 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
 
 /// The acceptance of the plan's file of `<plan>` (`wb accept`, #365) in the repository at `root`, with every line said
 /// under the command `name`: 0 it is accepted,
-/// 1 it is refused, 2 Watchbill is not set up here. It says what it will write before it writes, and never writes over
-/// an acceptance. With `commit` it also commits the acceptance alone, on the plan's branch (#157), and refuses before
-/// it writes when the checkout is not on that branch or the plan's file is not as `HEAD` has it. Without `commit`
-/// (`--no-commit`) it writes the acceptance and says the commit.
+/// 1 it is refused, 2 Watchbill is not set up here. The plan's file is read from the plan's ref, and the acceptance is a
+/// signed tag on the commit of the ref that holds it (#404), said before it is made; nothing is written in the working
+/// tree or committed. With `commit` the `[accepted]` notice is posted; without it (`--no-commit`) it is not.
 pub(crate) fn accept_as(
     name: &str,
     root: &str,
@@ -955,6 +954,23 @@ pub(crate) fn accept_as(
         }
         Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),
     };
+    // After a checkout the plan's ref says which branch is the plan's (#366, WB-REVERT-19): the file is accepted on that
+    // line alone, not on a line the checkout left.
+    if let (Some(current), Some(branch)) = (crate::status::current_of(root, issue), current_branch(root)) {
+        if current != branch {
+            return crate::refusal::limit(
+                err,
+                name,
+                format_args!(
+                    "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}. Nothing written.",
+                    self::shown(issue),
+                    self::shown(&current),
+                    self::shown(&branch),
+                    self::shown(&current)
+                ),
+            );
+        }
+    }
     let hash = crate::manifest::hash_bytes(&bytes);
     let read = match read_bytes(Path::new(&shown), bytes.clone()) {
         Ok((read, _)) => read,

@@ -442,10 +442,10 @@ fn signature_start(raw: &[u8]) -> Option<usize> {
 }
 
 /// A folder of its own under `$TMPDIR`, readable by this user alone, removed when it is dropped.
-struct Scratch(std::path::PathBuf);
+pub(crate) struct Scratch(pub(crate) std::path::PathBuf);
 
 impl Scratch {
-    fn new() -> Result<Scratch, String> {
+    pub(crate) fn new() -> Result<Scratch, String> {
         use std::os::unix::fs::DirBuilderExt;
         let base = std::env::temp_dir();
         let nanos = std::time::SystemTime::now()
@@ -472,7 +472,7 @@ impl Scratch {
         ))
     }
 
-    fn write(&self, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    pub(crate) fn write(&self, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
         let path = self.0.join(name);
         std::fs::write(&path, bytes).map_err(|error| format!("{} could not be written ({})", path.display(), error))?;
         Ok(path)
@@ -940,20 +940,32 @@ pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str
     if let Keys::Missing(why) = keys {
         return Signed::Void(why.clone());
     }
-    let blob = match blob_of(root, bytes, false) {
-        Ok(blob) => blob,
-        Err(why) => {
-            return Signed::Void(format!(
-                "git could not give the blob of the plan's file ({}), so the acceptance counts for nothing",
-                why
-            ))
-        }
-    };
     let jobs = crate::plan::source_hashes(root, name);
-    // The tag is named by `.accepted` as `wb` wrote it: a checkout that writes it with CRLF (a `text eol=crlf` of
-    // `.gitattributes`) does not change which tag it names.
     let tag = tag_of(ACCEPT_TAGS, name, body.replace("\r\n", "\n").as_bytes());
-    checked(root, keys, &tag, "blob", &blob, &file_message(name, body, &jobs))
+    // The tag is on a commit of the plan's ref that holds the file it accepts (#404); the ref goes on from it, and no
+    // planner round and no edit came after it.
+    let Ok(commit) = git_line(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", tag)]) else {
+        return Signed::Void(format!("{} is not there, so the acceptance counts for nothing", tag));
+    };
+    let void = |why: &str| Signed::Void(format!("{}: {}, so the acceptance counts for nothing", tag, why));
+    if crate::issue::file_at(root, &commit).ok().flatten().as_deref() != Some(bytes) {
+        return void("its commit does not hold the plan's file as it is now");
+    }
+    let full = crate::stamps::full(name);
+    if git(root, &["merge-base", "--is-ancestor", &commit, &full], None).is_err() {
+        return void(&format!("its commit is not on {}", full));
+    }
+    let after = git_line(root, &["log", "--format=%s", &format!("{}..{}", commit, full)]).unwrap_or_default();
+    let again = after.lines().any(|first| {
+        first.starts_with(crate::stamps::FILE)
+            || first.starts_with(crate::stamps::EDIT)
+            || crate::starter::role_and_round("[stamp] ", first)
+                .is_some_and(|(role, _)| crate::rules::now_named(&role) == "planner")
+    });
+    if again {
+        return void("the plan's file was written again since the acceptance");
+    }
+    checked(root, keys, &tag, "commit", &commit, &file_message(name, body, &jobs))
 }
 
 /// The signature of the acceptance of the work of `name`, whose record is `body` and names `commit`, against `keys`.

@@ -216,7 +216,8 @@ pub(super) fn commits(
             );
             // A path that the checkout holds untracked, ignored or not, would be written over by the fast-forward without
             // a word (#202): it is refused, whatever may come back.
-            if faults.is_empty() {
+            // The planner's file goes on the plan's ref, not into the checkout (#404): nothing is written over there.
+            if faults.is_empty() && !matches!(rule, Rule::IssueFile(_)) {
                 for change in found.iter().filter(|change| change.mode != "000000") {
                     if let Some(found) = untracked_in_checkout(root, &view.head, &change.path)? {
                         faults.push(format!(
@@ -272,6 +273,29 @@ pub(super) fn commits(
             back.refused = Some((commit.clone(), raw.subject(), why));
             return Ok(());
         }
+    }
+    // The planner's commits change its plan's file alone, which lives on the plan's ref (#404): what comes back is the
+    // file as the last of them holds it, which `wb start` writes there. Nothing is put on the branch.
+    if let Rule::IssueFile(file) = &rule {
+        let last = wanted
+            .iter()
+            .rev()
+            .flat_map(|(_, _, found)| found.iter())
+            .find(|change| parts(&change.path) == parts(file));
+        back.file = match last {
+            Some(change) if change.mode != "000000" => {
+                let size = line(&git(store, &["cat-file", "-s", &change.object], &[], None)?);
+                if size.parse::<u64>().unwrap_or(u64::MAX) > crate::issue::MAX_BYTES {
+                    return Err(format!(
+                        "{} is larger than 1 MiB, and a plan's file is not, so nothing is taken back",
+                        crate::issue::shown(file)
+                    ));
+                }
+                Some(git(store, &["cat-file", "blob", &change.object], &[], None)?)
+            }
+            _ => None,
+        };
+        return Ok(());
     }
     // The branch moved on since the view was made: what it changed must not meet what the commits change.
     if let Some(origin) = origin.filter(|origin| *origin != view.head) {

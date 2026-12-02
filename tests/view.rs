@@ -7445,8 +7445,16 @@ fn test_WB_BUILD_146_the_questions_are_read_from_the_commit_taken_back_not_the_w
     // The questions are written as a commit on the plan's ref (#238), signed as a start signs.
     let signing = watchbill::stamps::ready(&bench.root()).expect("the bench signs as the starter");
 
-    let posted =
-        watchbill::brought::post_questions("wb start planner", &bench.root(), "54", &commit, &signing, &mut err);
+    // Since #404 the questions are read from the bytes the round writes on the plan's ref: those of the commit.
+    let bytes = bench.git_text(&["cat-file", "blob", &format!("{}:.watchbill/plans/54.yml", commit)]);
+    let posted = watchbill::brought::post_questions(
+        "wb start planner",
+        &bench.root(),
+        "54",
+        bytes.as_bytes(),
+        &signing,
+        &mut err,
+    );
 
     assert_eq!(posted, Ok(()), "{}", text_of(&err));
     assert_eq!(posts_on_54(&bench), 1, "{:?}", bench.calls());

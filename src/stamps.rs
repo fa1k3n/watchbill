@@ -48,6 +48,16 @@ pub const VIEW_ENTRY: &str = "view";
 /// The entry of a stamp's tree that holds the plan's file.
 pub const ISSUE_ENTRY: &str = "issue.yml";
 
+/// The entry of the tree of the plan's ref that holds the plan's file (#404): not `<plan>.yml`, as a plan may be named
+/// `plan` or `issue`, whose files are entries of the tree already.
+pub const FILE_ENTRY: &str = "file.yml";
+
+/// The start of the first line of the commit of a planner round that writes the plan's file (#404): `[file] <plan>`.
+pub const FILE: &str = "[file] ";
+
+/// The start of the first line of the commit of `wb plan edit` (#404): `[edit] <plan>`.
+pub const EDIT: &str = "[edit] ";
+
 /// What a stamp is, as `signers::signing_ready` says it.
 pub const STAMP_SIGNED: &str = "a stamp is a commit signed by the starter";
 
@@ -77,6 +87,10 @@ pub enum Kind {
     End,
     /// A checkout of `wb checkout` (#366): `[checkout] <the stamp's hash>`.
     Checkout,
+    /// The plan's file as a planner round wrote it (#404): `[file] <plan>`, its tree the parent's but for `file.yml`.
+    File,
+    /// The plan's file as a person edited it with `wb plan edit` (#404): `[edit] <plan>`, its tree as a `File`'s.
+    Edit,
     /// A commit over the cap, which is not read.
     Unread,
 }
@@ -99,6 +113,10 @@ fn kind_of(first: &str) -> Option<Kind> {
         Some(Kind::End)
     } else if session_named(first, CHECKOUT).is_some() {
         Some(Kind::Checkout)
+    } else if first.starts_with(FILE) {
+        Some(Kind::File)
+    } else if first.starts_with(EDIT) {
+        Some(Kind::Edit)
     } else {
         None
     }
@@ -127,7 +145,7 @@ pub const MESSAGE_LIMIT: usize = 48 * 1024;
 /// taken for one of the header.
 fn held_lines(message: &str, kind: Kind) -> String {
     match kind {
-        Kind::Questions | Kind::Answers | Kind::NeedsPerson | Kind::Fixer => {
+        Kind::Questions | Kind::Answers | Kind::NeedsPerson | Kind::Fixer | Kind::File | Kind::Edit => {
             let mut kept: Vec<&str> = Vec::new();
             for (at, line) in message.split('\n').enumerate() {
                 if at > 0 && line.trim_end_matches('\r').is_empty() {
@@ -275,7 +293,12 @@ impl Ledger {
     /// takes back what follows the stamp it names (`answer::open_questions`).
     pub fn comments(&self) -> Vec<String> {
         self.live()
-            .filter(|entry| !matches!(entry.kind, Kind::NeedsPerson | Kind::End | Kind::Checkout))
+            .filter(|entry| {
+                !matches!(
+                    entry.kind,
+                    Kind::NeedsPerson | Kind::End | Kind::Checkout | Kind::File | Kind::Edit
+                )
+            })
             .map(|entry| {
                 if matches!(entry.kind, Kind::Questions | Kind::Answers | Kind::Fixer) {
                     copy_of(&entry.message)
@@ -677,6 +700,8 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             Some(Kind::Fixer) => ("a fixer's answers commit", Some("start")),
             Some(Kind::End) => ("the end of a session", Some("start")),
             Some(Kind::Checkout) => ("a checkout", Some("start")),
+            Some(Kind::File) => ("a commit of the plan's file", Some("start")),
+            Some(Kind::Edit) => ("an edit of the plan's file", Some("accept")),
             Some(Kind::Answers) => ("an answer commit", Some("answer")),
             _ if is_plan_commit(&first) => ("a commit of wb plan", Some("accept")),
             _ => (
@@ -705,6 +730,23 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
                     &commit,
                     format!(
                         "is a fixer's answers commit, and its first line is not `[fixer] {} round <n>`",
+                        crate::issue::shown(name)
+                    ),
+                );
+            }
+            // The plan's file is written with the first line `[file] <plan>` or `[edit] <plan>` (#404).
+            let start = match kind {
+                Some(Kind::File) => Some(FILE),
+                Some(Kind::Edit) => Some(EDIT),
+                _ => None,
+            };
+            if let Some(start) = start.filter(|start| first.strip_prefix(*start) != Some(name)) {
+                note(
+                    &commit,
+                    format!(
+                        "is {}, and its first line is not `{}{}`",
+                        what,
+                        start,
                         crate::issue::shown(name)
                     ),
                 );
@@ -909,7 +951,7 @@ impl Ledger {
                         ended.insert(session.clone(), active.clone());
                     }
                 }
-                Kind::Questions | Kind::NeedsPerson | Kind::Fixer if last_end.is_some() => {
+                Kind::Questions | Kind::NeedsPerson | Kind::Fixer | Kind::File if last_end.is_some() => {
                     active.push(at);
                     if let Some(kept) = last_end.as_ref().and_then(|session| ended.get_mut(session)) {
                         kept.push(at);
@@ -1091,7 +1133,7 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
         Kind::Fixer => Some("a fixer's answers commit's"),
         Kind::End => Some("the end of a session's"),
         Kind::Checkout => Some("a checkout's"),
-        Kind::Stamp | Kind::Unread => None,
+        Kind::Stamp | Kind::File | Kind::Edit | Kind::Unread => None,
     };
     if let Some(whose) = same {
         return if mine == before {
@@ -1102,6 +1144,22 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
                 whose
             ))
         };
+    }
+    // The tree of a commit of the plan's file is its parent's with `file.yml` alone put in or changed, a plain file (#404).
+    if matches!(kind, Kind::File | Kind::Edit) {
+        let is_file = |entry: &String| name_of(entry) == FILE_ENTRY;
+        let others =
+            |entries: &[String]| -> Vec<String> { entries.iter().filter(|entry| !is_file(entry)).cloned().collect() };
+        if !mine.iter().any(|entry| is_file(entry) && entry.starts_with("100644 blob ")) {
+            return Err(format!("its tree holds no {} as a plain file", FILE_ENTRY));
+        }
+        if others(&mine) != others(&before) {
+            return Err(format!(
+                "its tree changes more than {} of the tree of the commit before it",
+                FILE_ENTRY
+            ));
+        }
+        return Ok(());
     }
     if mine
         .iter()
@@ -1321,6 +1379,14 @@ pub fn ready_for_answer(root: &str) -> Result<Signing, String> {
     ready_as(root, "answer", ("answer commit", "an answer commit", ANSWER_SIGNED))
 }
 
+/// What an edit of the plan's file is, as `signers::signing_ready` says it (#404).
+pub const EDIT_SIGNED: &str = "an edit of the plan's file is a commit signed by the person who accepts";
+
+/// As `ready`, for the commit of `wb plan edit` (#404): the key git signs with must be held by the list with `accept`.
+pub fn ready_for_edit(root: &str) -> Result<Signing, String> {
+    ready_as(root, "accept", ("edit", "an edit", EDIT_SIGNED))
+}
+
 /// `ready` for the `role` a commit needs, with the words `(noun, noun with its article, what it is)` a refusal uses.
 fn ready_as(root: &str, role: &'static str, (noun, with_article, what): (&str, &str, &str)) -> Result<Signing, String> {
     // The commit names the commit of `HEAD` it is made from (`base:`), and none counts without one (WB-BUILD-163): where
@@ -1398,6 +1464,9 @@ pub enum Held<'a> {
     End,
     /// A checkout of `wb checkout` (#366): the tree of the commit before, as it is.
     Checkout,
+    /// The plan's file (#404): the tree of the commit before, with `bytes` as `file.yml`; by a planner round, or by a
+    /// person's `wb plan edit` where `edit` is true.
+    File { bytes: &'a [u8], edit: bool },
 }
 
 impl Held<'_> {
@@ -1411,6 +1480,8 @@ impl Held<'_> {
             Held::Fixer => "fixer's answers commit",
             Held::End => "end of the session",
             Held::Checkout => "checkout",
+            Held::File { edit: false, .. } => "plan's file",
+            Held::File { edit: true, .. } => "edit of the plan's file",
         }
     }
 }
@@ -1476,6 +1547,15 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
             | Held::Checkout,
             None,
         ) => crate::plan::mktree(root, &[])?,
+        (Held::File { bytes, .. }, _) => {
+            let mut top = match &old {
+                Some(commit) => crate::plan::entries(root, &format!("{}^{{tree}}", commit), &[FILE_ENTRY])?,
+                None => Vec::new(),
+            };
+            let blob = signers::blob_of(root, bytes, true)?;
+            top.push(format!("100644 blob {}\t{}", blob, FILE_ENTRY));
+            crate::plan::mktree(root, &top)?
+        }
         (Held::Stamp { view, issue }, _) => {
             let mut top = match &old {
                 Some(commit) => {
@@ -1733,6 +1813,16 @@ pub fn write(
             "checkout",
             "Nothing is posted",
             "another start, answer or checkout went first",
+        ),
+        Held::File { edit: false, .. } => (
+            "plan's file",
+            "The plan's file is not written on the ref",
+            "another start or answer went first",
+        ),
+        Held::File { edit: true, .. } => (
+            "edit of the plan's file",
+            "The edit is not written on the ref",
+            "another start or answer went first",
         ),
     };
     say(name, root, job, held, signing, err);

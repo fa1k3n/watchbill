@@ -1,7 +1,6 @@
 //! The plan's file and its acceptance (`docs/revision.md`, point 13): `.watchbill/plans/<plan>.yml`
 //! read through the one loader and held to its form, and `wb accept <plan>`.
 
-use crate::bounded::read_plain;
 use crate::yamlfile::{load, Document, Part, Value, YamlError};
 use std::fs;
 use std::io::Write;
@@ -256,6 +255,11 @@ pub fn read(path: impl AsRef<Path>) -> Result<Issue, String> {
     issue_of(&document)
 }
 
+/// As `read`, for the bytes of a plan's file that is not in the working tree (#404), named `shown` in what is said.
+pub fn read_text(shown: &str, bytes: &[u8]) -> Result<Issue, String> {
+    read_bytes(Path::new(shown), bytes.to_vec()).map(|(issue, _)| issue)
+}
+
 /// As `read`, for the bytes of the file that were read already, with where each path of its lists stands.
 fn read_bytes(path: &Path, bytes: Vec<u8>) -> Result<(Issue, Vec<Listed>), String> {
     let document = crate::yamlfile::load_bytes(path, bytes).map_err(fault)?;
@@ -376,12 +380,76 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
     })
 }
 
-fn file_of(root: &Path, issue: &str) -> std::path::PathBuf {
-    root.join(FOLDER).join(format!("{}.yml", issue))
+/// The plan's file of `plan` where it lives (#404): `file.yml` of the tip of the plan's ref, read with no replace
+/// object, no graft and no fetch, within `MAX_BYTES`. The commit of the tip and the bytes; `Ok(None)` where there is no
+/// ref or its tip holds no file.
+pub fn on_ref(root: &str, plan: &str) -> Result<Option<(String, Vec<u8>)>, String> {
+    let full = crate::stamps::full(plan);
+    let Ok(tip) = crate::signers::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)], None)
+    else {
+        return Ok(None);
+    };
+    let tip = String::from_utf8_lossy(&tip).trim().to_string();
+    file_at(root, &tip).map(|found| found.map(|bytes| (tip, bytes)))
 }
 
-fn accepted_of(root: &Path, issue: &str) -> std::path::PathBuf {
-    root.join(FOLDER).join(format!("{}.accepted", issue))
+/// The plan's file that the commit `commit` of a plan's ref holds, within `MAX_BYTES`, or none.
+pub fn file_at(root: &str, commit: &str) -> Result<Option<Vec<u8>>, String> {
+    let entry = format!("{}:{}", commit, crate::stamps::FILE_ENTRY);
+    let Ok(kind) = crate::signers::git(root, &["cat-file", "-t", &entry], None) else {
+        return Ok(None);
+    };
+    if String::from_utf8_lossy(&kind).trim() != "blob" {
+        return Ok(None);
+    }
+    let size = crate::signers::git(root, &["cat-file", "-s", &entry], None)?;
+    if String::from_utf8_lossy(&size).trim().parse::<u64>().unwrap_or(u64::MAX) > MAX_BYTES {
+        return Err(format!(
+            "the plan's file on {} is larger than 1 MiB, and a plan's file is not",
+            crate::view::short(commit)
+        ));
+    }
+    crate::signers::git(root, &["cat-file", "blob", &entry], None).map(Some)
+}
+
+/// The text of the newest acceptance of the plan's file `bytes` of `plan` (#404): the `sha256:`, `by:` and `time:` of
+/// the message of a tag under `refs/tags/watchbill/accept/<plan>/`, which is named by them and whose SHA-256 is that of
+/// `bytes`. Whether its signature and its commit hold is `signers::file_signed`'s.
+pub fn accepted_on_ref(root: &str, plan: &str, bytes: &[u8]) -> Option<String> {
+    let hash = crate::manifest::hash_bytes(bytes);
+    let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
+    let listed = crate::signers::git(root, &["for-each-ref", "--format=%(refname)", &prefix], None).ok()?;
+    let mut found: Vec<String> = String::from_utf8_lossy(&listed)
+        .lines()
+        .filter_map(|tag| {
+            let raw = crate::signers::git(root, &["cat-file", "tag", tag], None).ok()?;
+            let text = String::from_utf8_lossy(&raw).to_string();
+            let line = |key: &str| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
+                    .map(str::to_string)
+            };
+            let body = format!("sha256: {}\nby: {}\ntime: {}\n", line("sha256")?, line("by")?, line("time")?);
+            (crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) == tag
+                && line("sha256").as_deref() == Some(hash.as_str()))
+            .then_some(body)
+        })
+        .collect();
+    found.sort_by_key(|body| crate::plan::accepted_time(body));
+    found.pop()
+}
+
+/// The name the plan's file of `plan` is said by: its path in a planner's view, which is where a planner writes it
+/// (#404); `wb` reads it from the plan's ref alone.
+pub fn shown_on_ref(plan: &str) -> String {
+    format!("{}/{}.yml", FOLDER, plan)
+}
+
+/// The plan's file of `plan` on its ref and the text of its acceptance there, where there is one (#404).
+pub fn file_and_acceptance(root: &str, plan: &str) -> Option<(Vec<u8>, Option<String>)> {
+    let (_, bytes) = on_ref(root, plan).ok().flatten()?;
+    let body = accepted_on_ref(root, plan, &bytes);
+    Some((bytes, body))
 }
 
 /// A folder on the way to the issue files that is a link, or is there and is not a folder: it is named,
@@ -406,22 +474,10 @@ pub fn is_accepted(root: &Path, issue: &str) -> bool {
     if !is_name(issue) || way_fault(root).is_some() || old_place(root, issue).is_some() {
         return false;
     }
-    let plain = |path: &Path| fs::symlink_metadata(path).map(|found| found.is_file()).unwrap_or(false);
-    let (file, accepted) = (file_of(root, issue), accepted_of(root, issue));
-    if !plain(&file) || !plain(&accepted) {
-        return false;
-    }
-    let (Ok(bytes), Ok(text)) = (
-        read_plain(&file, MAX_BYTES),
-        crate::bounded::read_text(&accepted, MAX_BYTES),
-    ) else {
+    let root = root.display().to_string();
+    let Some((bytes, Some(text))) = file_and_acceptance(&root, issue) else {
         return false;
     };
-    let hash = crate::manifest::hash_bytes(&bytes);
-    if text.lines().find_map(|line| line.strip_prefix("sha256: ")) != Some(hash.as_str()) {
-        return false;
-    }
-    let root = root.display().to_string();
     !matches!(
         crate::signers::file_signed(&root, &crate::signers::load(&root), issue, &bytes, &text),
         crate::signers::Signed::Void(_)
@@ -474,47 +530,18 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     if let Some(why) = old_place(root, issue) {
         return Err(format!("{}. No prompt is handed out.", why));
     }
-    let shown = format!("{}/{}.yml", FOLDER, issue);
-    let file = file_of(root, issue);
-    match fs::symlink_metadata(&file) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(format!(
-                "{} cannot be read ({}). No prompt is handed out.",
-                shown, error
-            ))
-        }
-        Ok(found) if !found.is_file() => {
-            return Err(format!("{} is not a plain file. No prompt is handed out.", shown))
-        }
-        Ok(_) => {}
-    }
-    // The file is read once, up to the limit and one byte more: these bytes give the hash, the form
-    // and the prompt, so what was checked is what is handed out.
-    let too_big = || {
-        format!(
-            "{} is larger than 1 MiB, and a plan's file is not. No prompt is handed out.",
-            shown
-        )
-    };
-    let bytes = match read_plain(&file, MAX_BYTES) {
-        Ok(bytes) => bytes,
-        Err(crate::bounded::Fault::TooBig(_)) => return Err(too_big()),
-        Err(error) => {
-            return Err(format!(
-                "{} cannot be read ({}). No prompt is handed out.",
-                shown, error
-            ))
-        }
+    // The plan's file lives on the plan's ref (#404), never in the working tree. It is read once: these bytes give the
+    // hash, the form and the prompt, so what was checked is what is handed out.
+    let shown = shown_on_ref(issue);
+    let root_text = root.display().to_string();
+    let bytes = match on_ref(&root_text, issue) {
+        Ok(Some((_, bytes))) => bytes,
+        Ok(None) => return Ok(None),
+        Err(why) => return Err(format!("{}. No prompt is handed out.", why)),
     };
     let hash = crate::manifest::hash_bytes(&bytes);
-    let accepted = accepted_of(root, issue);
-    let body = match fs::symlink_metadata(&accepted) {
-        Ok(found) if found.is_file() => crate::bounded::read_text(&accepted, MAX_BYTES).ok(),
-        _ => None,
-    };
+    let body = accepted_on_ref(&root_text, issue, &bytes);
     // The command that accepts it: `wb accept`, plan or not (#365).
-    let root_text = root.display().to_string();
     let accepting = "wb accept";
     let Some(body) = body else {
         return Err(format!(
@@ -522,12 +549,7 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
             shown, accepting, issue
         ));
     };
-    if body.lines().find_map(|line| line.strip_prefix("sha256: ")) != Some(hash.as_str()) {
-        return Err(format!(
-            "the plan's file {} is not accepted: it changed since its acceptance. Remove {}/{}.accepted and run `{} {}` again. No prompt is handed out.",
-            shown, FOLDER, issue, accepting, issue
-        ));
-    }
+    let file = Path::new(&shown).to_path_buf();
     // The acceptance is its signed tag, which must check (#235); with no `.watchbill/signers` nothing counts (#323).
     // The tag names the jobs of the plan, so a job added, edited or taken out after the acceptance voids it (#365).
     let keys = crate::signers::load(&root_text);
@@ -539,8 +561,8 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
             // A job of the plan changed after the acceptance (#365): the planner reads the jobs again first.
             let again = if crate::plan::is_plan(&root_text, issue) && why.contains("after the acceptance") {
                 format!(
-                    " Run `wb start planner {}`, remove {}/{}.accepted, and run `wb accept {}` again.",
-                    issue, FOLDER, issue, issue
+                    " Run `wb start planner {}`, and run `wb accept {}` again.",
+                    issue, issue
                 )
             } else {
                 String::new()
@@ -616,8 +638,8 @@ pub fn planner_gate(root: &Path, issue: &str, used: &Used) -> Result<(), String>
         return Ok(());
     }
     Err(format!(
-        "the plan's file {} is not accepted: a planner round started at or after its acceptance, so it was planned again after it. Remove {}/{}.accepted and run `wb accept {}` again. No prompt is handed out.",
-        used.path, FOLDER, issue, issue
+        "the plan's file {} is not accepted: a planner round started at or after its acceptance, so it was planned again after it. Run `wb accept {}` again. No prompt is handed out.",
+        used.path, issue
     ))
 }
 
@@ -861,43 +883,27 @@ pub(crate) fn accept_as(
     if let Some(why) = old_place(base, issue) {
         return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
-    let file = file_of(base, issue);
-    let shown = format!("{}/{}.yml", FOLDER, issue);
-    match fs::symlink_metadata(&file) {
-        Ok(found) if found.is_file() => {}
-        Ok(_) => {
+    // The plan's file lives on the plan's ref (#404): it is read there, whichever branch is checked out.
+    let shown = shown_on_ref(issue);
+    let (tip, bytes) = match on_ref(root, issue) {
+        Ok(Some(found)) => found,
+        Ok(None) => {
             return crate::refusal::limit(
                 err,
                 name,
-                format_args!("{} is not a plain file. Nothing written.", shown),
+                format_args!(
+                    "the plan's file of {} is not on {}: no planner round has written it. Nothing written.",
+                    issue,
+                    crate::stamps::full(issue)
+                ),
             );
         }
-        Err(_) => {
-            return crate::refusal::limit(
-                err,
-                name,
-                format_args!("{} is not there, or cannot be read. Nothing written.", shown),
-            );
-        }
-    }
-    let bytes = match read_plain(&file, MAX_BYTES) {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            return crate::refusal::limit(
-                err,
-                name,
-                format_args!("{} cannot be read ({}). Nothing written.", shown, error),
-            );
-        }
+        Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),
     };
     let hash = crate::manifest::hash_bytes(&bytes);
-    let read = match read(&file) {
-        Ok(read) => read,
-        Err(why) => {
-            // The file is named from the root of the repository, as every other message is.
-            let why = why.replace(&format!("{}/", root.trim_end_matches('/')), "");
-            return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
-        }
+    let read = match read_bytes(Path::new(&shown), bytes.clone()) {
+        Ok((read, _)) => read,
+        Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),
     };
     if read.issue != issue {
         return crate::refusal::limit(
@@ -964,10 +970,17 @@ pub(crate) fn accept_as(
             );
         }
     }
-    let accepted = accepted_of(base, issue);
-    let shown_accepted = format!("{}/{}.accepted", FOLDER, issue);
-    if fs::symlink_metadata(&accepted).is_ok() {
-        return crate::refusal::limit(err, name, format_args!("{} is there already, and is never written over. To accept the file again, remove it first. Nothing written.", shown_accepted));
+    // An acceptance that holds for the file as it is now is not made twice (#404).
+    if let Some(body) = accepted_on_ref(root, issue, &bytes) {
+        if let crate::signers::Signed::Good(by) =
+            crate::signers::file_signed(root, &crate::signers::load(root), issue, &bytes, &body)
+        {
+            return crate::refusal::limit(
+                err,
+                name,
+                format_args!("the plan's file of {} is accepted already ({}). Nothing written.", issue, by),
+            );
+        }
     }
     // The acceptance is also a signed tag (#235): git must sign with an SSH key. Without `.watchbill/signers` on the
     // default branch nothing that needs a signature counts, so it is refused (#323).
@@ -988,25 +1001,6 @@ pub(crate) fn accept_as(
         crate::signers::Keys::Missing(_) => {
             let why = crate::signers::missing(&keys, "accept").unwrap_or_default();
             return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
-        }
-    }
-    if commit {
-        match ready_to_commit(root, issue) {
-            Ok(()) => {}
-            Err(NotReady::Fault(why)) => {
-                return crate::refusal::limit(err, name, format_args!("{} Nothing written. --no-commit skips the commit, and this with it: it writes the acceptance and commits nothing.", why));
-            }
-            Err(NotReady::Guard(why)) => {
-                return crate::refusal::guard(
-                    err,
-                    name,
-                    "--no-commit",
-                    format_args!(
-                        "{} Nothing written. Or give --no-commit to write the acceptance and commit nothing.",
-                        why
-                    ),
-                );
-            }
         }
     }
     let identity =
@@ -1082,189 +1076,35 @@ pub(crate) fn accept_as(
         );
     }
 
-    // The file is the one that was read and held to its form.
-    if read_plain(&file, MAX_BYTES)
-        .map(|again| crate::manifest::hash_bytes(&again))
-        .ok()
-        .as_deref()
-        != Some(hash.as_str())
-    {
+    // The file is the one that was read and held to its form: the ref has not moved since.
+    if on_ref(root, issue).ok().flatten().map(|(now, _)| now).as_deref() != Some(tip.as_str()) {
         return crate::refusal::limit(
             err,
             name,
-            format_args!("{} changed while it was read. Nothing written.", shown),
+            format_args!("{} moved while the plan's file was read. Nothing written.", crate::stamps::full(issue)),
         );
     }
-    // The signed tag on the blob of the file, made and checked before the acceptance is written (#235).
-    let mut tag: Option<(String, String)> = None;
-    if let crate::signers::Keys::List(_) = &keys {
-        let blob = match crate::signers::blob_of(root, &bytes, true) {
-            Ok(blob) => blob,
-            Err(why) => {
-                return crate::refusal::limit(
-                    err,
-                    name,
-                    format_args!("git could not write the blob of {} ({}). Nothing written.", shown, why),
-                )
-            }
-        };
-        let made = crate::signers::tag_of(crate::signers::ACCEPT_TAGS, issue, body.as_bytes());
-        let message = crate::signers::file_message(issue, &body, &crate::plan::source_hashes(root, issue));
-        if let Err(why) = crate::signers::make(root, &keys, name, &made, "blob", &blob, &message, out) {
-            return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
-        }
-        let object = crate::signers::object_of(root, &made).unwrap_or_default();
-        tag = Some((made, object));
+    // The acceptance is a signed tag on the commit of the plan's ref that holds the file (#235, #404); no file is
+    // written and nothing is committed.
+    let made = crate::signers::tag_of(crate::signers::ACCEPT_TAGS, issue, body.as_bytes());
+    let message = crate::signers::file_message(issue, &body, &crate::plan::source_hashes(root, issue));
+    if let Err(why) = crate::signers::make(root, &keys, name, &made, "commit", &tip, &message, out) {
+        return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
-    let unmake = |tag: &Option<(String, String)>| {
-        if let Some((made, object)) = tag {
-            crate::signers::unmake(root, made, object);
-        }
-    };
-    let _ = writeln!(out, "{}: will write {}:\n{}", name, shown_accepted, body);
-    // Whole or not at all: the acceptance is written to a file of its own in the same folder, then
-    // linked to its name, which fails when the name is there. A file left by a crash is another name.
-    let issues = base.join(FOLDER);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since| since.subsec_nanos())
-        .unwrap_or(0);
-    let mut written = None;
-    for attempt in 0..100u32 {
-        let part = issues.join(format!(
-            ".{}.accepted.{}-{}-{}",
-            issue,
-            std::process::id(),
-            nanos,
-            attempt
-        ));
-        match fs::OpenOptions::new().write(true).create_new(true).open(&part) {
-            Ok(opened) => {
-                written = Some((part, opened));
-                break;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => {
-                unmake(&tag);
-                return crate::refusal::limit(
-                    err,
-                    name,
-                    format_args!("{} cannot be written ({}). Nothing written.", shown_accepted, error),
-                );
-            }
-        }
-    }
-    let Some((part, mut opened)) = written else {
-        unmake(&tag);
-        return crate::refusal::limit(
-            err,
-            name,
-            format_args!("{} cannot be written. Nothing written.", shown_accepted),
-        );
-    };
-    let result = opened.write_all(body.as_bytes()).and_then(|_| opened.sync_all());
-    drop(opened);
-    let result = result.and_then(|_| fs::hard_link(&part, &accepted));
-    let _ = fs::remove_file(&part);
-    if let Err(error) = result {
-        unmake(&tag);
-        return crate::refusal::limit(
-            err,
-            name,
-            format_args!("{} could not be written ({}). Nothing written.", shown_accepted, error),
-        );
-    }
-    crate::refusal::inform(out, format_args!("{}: {} is accepted.", name, shown));
-    // Said with `-q` too: the tag is the acceptance (with no list there is none, #323), and only the person can push it.
-    let push_tag = tag.as_ref().map(|(made, _)| format!("git push origin {}", made));
-    if let Some(command) = &push_tag {
-        let _ = writeln!(
-            out,
-            "{}: made the signed tag {}. wb pushes nothing: push it with\n  {}",
-            name,
-            tag.as_ref().map(|(made, _)| made.as_str()).unwrap_or(""),
-            command
-        );
-    }
-    if !commit {
-        // Said with `-q` too: the commit is a limit (#97), and the person has to make it.
-        let _ = writeln!(
-            out,
-            "{}: commit the acceptance alone, so the history holds it before any work it allows:\n  {}",
-            name,
-            commit_command(issue)
-        );
-        if tag.is_some() {
-            let _ = writeln!(
-                out,
-                "{}: no [accepted] notice is posted, as nothing is committed.",
-                name
-            );
-        }
-        return 0;
-    }
+    crate::refusal::inform(out, format_args!("{}: the plan's file of {} is accepted.", name, issue));
+    // Said with `-q` too: the tag is the acceptance, and only the person can push it.
     let _ = writeln!(
         out,
-        "{}: will commit {} alone, with the message \"{}\", as {} <{}>.",
-        name,
-        shown_accepted,
-        commit_message(issue),
-        user,
-        email
+        "{}: made the signed tag {}. wb pushes nothing: push it with\n  git push origin {}",
+        name, made, made
     );
-    let _ = out.flush();
-    match commit_alone(root, issue, &user, &email) {
-        Ok(held) => {
-            let short = crate::detect::git_output(&["-C", root, "rev-parse", "--short", "HEAD"], None)
-                .filter(|run| run.status.success())
-                .map(|run| String::from_utf8_lossy(&run.stdout).trim().to_string())
-                .unwrap_or_default();
-            let branch = current_branch(root).unwrap_or_default();
-            if held.iter().any(|path| path != &shown_accepted) {
-                return crate::refusal::limit(
-                    err,
-                    name,
-                    format_args!(
-                        "the commit {} is not alone: it holds {}. A hook of git added files to it. Nothing more is done: undo or amend it as you decide.",
-                        short,
-                        held.iter().map(|path| self::shown(path)).collect::<Vec<_>>().join(", ")
-                    ),
-                );
-            }
-            crate::refusal::inform(
-                out,
-                format_args!(
-                    "{}: committed {} alone ({}). What was staged before stays staged.",
-                    name, shown_accepted, short
-                ),
-            );
-            let _ = writeln!(
-                out,
-                "{}: wb pushes nothing. Push the branch {} so that the history elsewhere holds the acceptance.",
-                name, branch
-            );
-            if let Some((made, _)) = &tag {
-                // The commit of the acceptance, which the notice names (#240).
-                let commit = crate::detect::git_output(&["-C", root, "rev-parse", "HEAD"], None)
-                    .filter(|run| run.status.success())
-                    .map(|run| String::from_utf8_lossy(&run.stdout).trim().to_string())
-                    .filter(|commit| !commit.is_empty());
-                notice(name, root, issue, &hash, made, commit.as_deref(), &body, out, err);
-            }
-            0
-        }
-        Err(why) => {
-            let code = crate::refusal::limit(err, name, format_args!("the commit failed: {}", why));
-            let _ = writeln!(
-                err,
-                "{}: {} is written and stays, and is unstaged again. Commit it alone, so the history holds it before any work it allows:\n  {}",
-                name,
-                shown_accepted,
-                commit_command(issue)
-            );
-            code
-        }
+    if !commit {
+        let _ = writeln!(out, "{}: no [accepted] notice is posted, as --no-commit was given.", name);
+        return 0;
     }
+    // The commit of the acceptance, which the notice names (#240).
+    notice(name, root, issue, &hash, &made, Some(&tip), &body, out, err);
+    0
 }
 
 /// Posts the `[accepted]` notice of a signed acceptance that is committed (#235), by `issue_comment` of `watchbill.yml`,
@@ -1353,11 +1193,6 @@ fn notice(
     }
 }
 
-/// The message of the commit of an acceptance.
-fn commit_message(issue: &str) -> String {
-    format!("Accept the plan's file ({})", issue)
-}
-
 /// The branch the checkout is on, or none when it is detached or git could not be run.
 pub(crate) fn current_branch(root: &str) -> Option<String> {
     let run = crate::detect::git_output(&["-C", root, "symbolic-ref", "--short", "-q", "HEAD"], None)?;
@@ -1412,30 +1247,6 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
             )));
         }
     }
-    let path = format!("{}/{}.yml", FOLDER, issue);
-    let ask = |args: &[&str]| -> Result<bool, NotReady> {
-        let mut all = vec!["--no-replace-objects", "-C", root];
-        all.extend(args);
-        crate::detect::git_output(&all, None)
-            .map(|run| run.status.success())
-            .ok_or_else(|| NotReady::Fault("git could not be run.".to_string()))
-    };
-    let todo = format!(
-        "Commit it alone on the branch of the plan first: git add {} && git commit -m \"The plan's file ({})\" -- {}.",
-        path, issue, path
-    );
-    if !ask(&["cat-file", "-e", &format!("HEAD:{}", path)])? {
-        return Err(NotReady::Guard(format!(
-            "the plan's file {} is not committed in HEAD. {} The acceptance holds for the file as the history has it.",
-            path, todo
-        )));
-    }
-    if !ask(&["diff", "--quiet", "HEAD", "--", &path])? {
-        return Err(NotReady::Guard(format!(
-            "the plan's file {} differs from HEAD. {} The acceptance holds for the file as the history has it.",
-            path, todo
-        )));
-    }
     Ok(())
 }
 
@@ -1444,20 +1255,6 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
 pub(crate) enum NotReady {
     Fault(String),
     Guard(String),
-}
-
-/// Commits the acceptance of the issue alone: `git add` of the one file, then `git commit --only` of it,
-/// so what else is staged stays staged and out of the commit. The author is the name and email of the line
-/// `by:`, whatever the environment says. Ok holds the paths the commit holds. When the commit fails, the
-/// acceptance is unstaged again, so the index is as it was; Err holds what git said.
-fn commit_alone(root: &str, issue: &str, name: &str, email: &str) -> Result<Vec<String>, String> {
-    commit_path(
-        root,
-        &format!("{}/{}.accepted", FOLDER, issue),
-        &commit_message(issue),
-        name,
-        email,
-    )
 }
 
 /// Commits the one new file `path` alone with `message`, as `commit_alone` does for an acceptance (#282 uses it for
@@ -1540,52 +1337,3 @@ pub fn no_breakdown(document: &Document) -> Result<(), String> {
     Err(document.fail(&place, &why, true).to_string())
 }
 
-/// What the commit command for the acceptance of an issue is, as `wb accept` says it and as a refusal says it.
-pub fn commit_command(issue: &str) -> String {
-    let path = format!("{}/{}.accepted", FOLDER, issue);
-    format!(
-        "git add {} && git commit -m \"Accept the plan's file ({})\" -- {}",
-        path, issue, path
-    )
-}
-
-/// Whether the plan's file and its acceptance are committed in `HEAD` and are the same in the working
-/// tree (#97). The first that is not is named, with what to do.
-pub fn committed(root: &Path, issue: &str) -> Result<(), String> {
-    for (path, what) in [
-        (format!("{}/{}.yml", FOLDER, issue), "the plan's file"),
-        (format!("{}/{}.accepted", FOLDER, issue), "its acceptance"),
-    ] {
-        let root_text = root.display().to_string();
-        let todo = if path.ends_with(".yml") {
-            format!(
-                "Commit it alone on the branch of the plan: git add {} && git commit -m \"The plan's file ({})\" -- {}",
-                path, issue, path
-            )
-        } else {
-            format!("Commit it alone: {}", commit_command(issue))
-        };
-        // Git itself says what is committed and what is changed, with its own line ends and filters.
-        let ask = |args: &[&str]| -> Result<bool, String> {
-            let mut all = vec!["--no-replace-objects", "-C", root_text.as_str()];
-            all.extend(args);
-            crate::detect::git_output(&all, None)
-                .map(|run| run.status.success())
-                .ok_or_else(|| "git could not be run. No prompt is handed out.".to_string())
-        };
-        let spec = format!("HEAD:{}", path);
-        if !ask(&["cat-file", "-e", &spec])? {
-            return Err(format!(
-                "{} {} is not committed in HEAD. {}. No prompt is handed out.",
-                what, path, todo
-            ));
-        }
-        if !ask(&["diff", "--quiet", "HEAD", "--", &path])? {
-            return Err(format!(
-                "{} {} differs from HEAD. {}. No prompt is handed out.",
-                what, path, todo
-            ));
-        }
-    }
-    Ok(())
-}

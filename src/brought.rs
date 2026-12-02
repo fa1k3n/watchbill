@@ -374,75 +374,19 @@ fn comment_of(issue: &str, questions: &[Question]) -> String {
     format!("[questions] {} {}\n{}", issue, names.join(" "), parts.join("\n"))
 }
 
-/// The plan's file of `issue` in `commit` of the checkout at `root`, read through the cap of a plan's file.
-fn file_in(root: &str, commit: &str, issue: &str) -> Result<Vec<u8>, String> {
-    use std::io::Read;
-    use std::process::{Command, Stdio};
-    let place = format!("{}/{}.yml", crate::issue::FOLDER, issue);
-    let mut command = Command::new("git");
-    command.arg("-C").arg(root).args([
-        "--no-replace-objects",
-        "cat-file",
-        "blob",
-        &format!("{}:{}", commit, place),
-    ]);
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(key);
-        }
-    }
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| format!("git could not be run to read {}: {}", place, error))?;
-    let mut bytes = Vec::new();
-    let read = match child.stdout.take() {
-        Some(out) => out
-            .take(crate::issue::MAX_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map(|_| ()),
-        None => Ok(()),
-    };
-    if bytes.len() as u64 > crate::issue::MAX_BYTES {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(format!(
-            "{} in the commit {} is over 1 MiB",
-            place,
-            crate::view::short(commit)
-        ));
-    }
-    let status = child
-        .wait()
-        .map_err(|error| format!("git could not be waited for: {}", error))?;
-    read.map_err(|error| format!("{} could not be read: {}", place, error))?;
-    if !status.success() {
-        return Err(format!(
-            "{} is not a file of the commit {} taken back",
-            place,
-            crate::view::short(commit)
-        ));
-    }
-    Ok(bytes)
-}
-
-/// Posts the questions of the plan's file of `issue`, as `commit` holds it, the last commit taken back from the
-/// planner's view, that the issue does not hold yet (#295): by `issue_comment`, after it is said on `err`. A file
-/// with no new question posts nothing. The error says why nothing was posted; it holds nothing raw.
+/// Posts the questions of the plan's file of `issue`, `bytes` as the planner's round wrote it on the plan's ref
+/// (#404), that the issue does not hold yet (#295): by `issue_comment`, after it is said on `err`. A file with no new
+/// question posts nothing. The error says why nothing was posted; it holds nothing raw.
 pub fn post_questions(
     name: &str,
     root: &str,
     issue: &str,
-    commit: &str,
+    bytes: &[u8],
     signing: &crate::stamps::Signing,
     err: &mut dyn Write,
 ) -> Result<(), String> {
-    let path = Path::new(root)
-        .join(crate::issue::FOLDER)
-        .join(format!("{}.yml", issue));
-    let document = crate::yamlfile::load_bytes(&path, file_in(root, commit, issue)?)
+    let path = Path::new(&crate::issue::shown_on_ref(issue)).to_path_buf();
+    let document = crate::yamlfile::load_bytes(&path, bytes.to_vec())
         .map_err(|why| crate::issue::shown(&why.to_string()))?;
     let place = [crate::yamlfile::Part::from("questions")];
     let written = if document.has(&place) {

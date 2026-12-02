@@ -572,38 +572,6 @@ fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str) -> bool {
     )
 }
 
-/// Where `wb status` reads the plan's file of `number` (#290, for `wb plan show`): the first branch of the issue, by
-/// `pattern`, local before `origin`, whose acceptance holds for its file, else the first that holds the file. Its ref,
-/// the file, and the text of the acceptance on it, where there is one.
-pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(String, Vec<u8>, Option<String>)> {
-    let file = format!("{}/{}.yml", issue::FOLDER, number);
-    let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let mut first = None;
-    let current = current_of(root, number);
-    for branch in branches(root)
-        .iter()
-        .filter(|branch| is_of(pattern, number, &branch.name))
-        .filter(|branch| current.as_ref().is_none_or(|current| *current == branch.name))
-    {
-        let Some(bytes) = git(root, &["show", &format!("{}:{}", branch.full, file)]) else {
-            continue;
-        };
-        let hash = crate::manifest::hash_bytes(&bytes);
-        let body = git(root, &["show", &format!("{}:{}", branch.full, accepted)])
-            .map(|text| String::from_utf8_lossy(&text).to_string());
-        if body
-            .as_deref()
-            .is_some_and(|text| text.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str()))
-        {
-            return Some((branch.full.clone(), bytes, body));
-        }
-        if first.is_none() {
-            first = Some((branch.full.clone(), bytes, body));
-        }
-    }
-    first
-}
-
 /// Whether the acceptance `body` of the issue `number` is void (#290): where a `[stamp] planner` counts on the plan's ref,
 /// one whose time is not before it (#236). A job of its plan changed after it voids its tag (#365), which is read with
 /// the file. What decided it is said in `from`.

@@ -416,7 +416,12 @@ pub fn file_at(root: &str, commit: &str) -> Result<Option<Vec<u8>>, String> {
 /// the message of a tag under `refs/tags/watchbill/accept/<plan>/`, which is named by them and whose SHA-256 is that of
 /// `bytes`. Whether its signature and its commit hold is `signers::file_signed`'s.
 pub fn accepted_on_ref(root: &str, plan: &str, bytes: &[u8]) -> Option<String> {
-    let hash = crate::manifest::hash_bytes(bytes);
+    newest_acceptance(root, plan, Some(&crate::manifest::hash_bytes(bytes)))
+}
+
+/// The text of the newest acceptance of `plan` whose tag its body names, of the file whose SHA-256 is `hash` where one
+/// is given, else of any file: an acceptance of a file edited since is said as void, not passed over.
+fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<String> {
     let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
     let listed = crate::signers::git(root, &["for-each-ref", "--format=%(refname)", &prefix], None).ok()?;
     let mut found: Vec<String> = String::from_utf8_lossy(&listed)
@@ -431,7 +436,7 @@ pub fn accepted_on_ref(root: &str, plan: &str, bytes: &[u8]) -> Option<String> {
             };
             let body = format!("sha256: {}\nby: {}\ntime: {}\n", line("sha256")?, line("by")?, line("time")?);
             (crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) == tag
-                && line("sha256").as_deref() == Some(hash.as_str()))
+                && hash.is_none_or(|hash| line("sha256").as_deref() == Some(hash)))
             .then_some(body)
         })
         .collect();
@@ -445,10 +450,11 @@ pub fn shown_on_ref(plan: &str) -> String {
     format!("{}/{}.yml", FOLDER, plan)
 }
 
-/// The plan's file of `plan` on its ref and the text of its acceptance there, where there is one (#404).
+/// The plan's file of `plan` on its ref and the text of its newest acceptance there, where there is one (#404): of this
+/// file or of one before it, so that a reader holds its SHA-256 and its tag to the file.
 pub fn file_and_acceptance(root: &str, plan: &str) -> Option<(Vec<u8>, Option<String>)> {
     let (_, bytes) = on_ref(root, plan).ok().flatten()?;
-    let body = accepted_on_ref(root, plan, &bytes);
+    let body = newest_acceptance(root, plan, None);
     Some((bytes, body))
 }
 

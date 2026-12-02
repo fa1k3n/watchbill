@@ -354,7 +354,42 @@ impl Bench {
         }
     }
 
-    /// The plan's file of `plan` committed alone on its branch.
+    /// A commit on the branch of `plan` that the default branch does not hold: the plan's work has started.
+    fn commit_work(&self, plan: &str) {
+        self.on_branch(plan);
+        put(&self.repo.path, "work.txt", "Work.\n");
+        self.git(&["add", "--", "work.txt"]);
+        self.git(&["commit", "-q", "-m", "Work"]);
+    }
+
+    /// A planner round of `plan` whose session writes the plan's file with no question, which goes on the plan's ref
+    /// (#404); the session after it commits nothing again.
+    fn planner_round(&self, plan: &str) {
+        self.on_branch(plan);
+        self.planner_writes(plan, &BARE_ISSUE.replace("{issue}", plan));
+        ok(&self.start(&["planner", plan]));
+        let l = self.log.path.display().to_string();
+        script(
+            &self.log.path.join("start.sh"),
+            &format!("echo start >> {l}/calls\ncat .watchbill/issue/*.md >> {l}/brought 2>/dev/null\nexit 0\n"),
+        );
+    }
+
+    /// The acceptance tags of the plan's file of `plan`.
+    fn accept_tags(&self, plan: &str) -> usize {
+        self.git(&["for-each-ref", "--format=%(refname)", &format!("refs/tags/watchbill/accept/{}/", plan)])
+            .lines()
+            .count()
+    }
+
+    /// Whether the plan's ref of `plan` holds an acceptance of the work, `[finished] <plan>` (#404).
+    fn finished_on_ref(&self, plan: &str) -> bool {
+        self.git(&["log", "--format=%s", &format!("{}{}", PLANS, plan)])
+            .lines()
+            .any(|first| first.split(" plan: ").next() == Some(format!("[finished] {}", plan).as_str()))
+    }
+
+    /// The plan's file of `plan` committed alone on its branch, as a planner before #404 left it.
     fn commit_plan_file(&self, plan: &str) {
         self.on_branch(plan);
         self.plan_file(plan);
@@ -721,7 +756,7 @@ fn test_WB_JOB_73_rm_and_add_e_of_a_job_whose_plan_has_work_on_its_branch_end_wi
     let (one, two) = (bench.job(ONE), bench.job(TWO));
     ok(&bench.wb(&["plan", "-b", "fixes", &one, &two]));
     // The plan's branch holds a commit that the default branch does not: its work has started.
-    bench.commit_plan_file("fixes");
+    bench.commit_work("fixes");
     bench.git(&["checkout", "-q", "main"]);
     bench.editor("printf 'And at night.\\n' >> \"$1\"\n");
     let before = bench.git(&["for-each-ref"]);
@@ -858,15 +893,13 @@ fn test_WB_JOB_75_upgrade_names_each_ref_of_0_12_and_changes_none() {
 
 // ---- WB-TASK-74 and 75: stale after a job changed, accepted after a new planner round ----
 
-/// A plan `fixes` of the jobs, its planner round run, and its plan's file written in the working tree on its branch.
+/// A plan `fixes` of the jobs, its branch checked out, and its planner round run, which writes its plan's file on the
+/// plan's ref (#404).
 fn planned(bench: &Bench, jobs: &[&str]) {
     let mut args = vec!["plan", "-b", "fixes"];
     args.extend(jobs);
     ok(&bench.wb(&args));
-    bench.on_branch("fixes");
-    ok(&bench.start(&["planner", "fixes"]));
-    // As the planner does: its file is the first commit of the plan's branch.
-    bench.commit_plan_file("fixes");
+    bench.planner_round("fixes");
     next_second();
 }
 
@@ -874,7 +907,7 @@ fn accept_refused_stale(bench: &Bench) {
     let said = bench.wb(&["accept", "-n", "fixes"]);
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
     assert!(said.err.contains("wb start planner fixes"), "{}", said.err);
-    assert!(!bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
+    assert_eq!(bench.accept_tags("fixes"), 0);
 }
 
 #[test]
@@ -904,8 +937,9 @@ fn test_WB_TASK_74_once_the_planner_s_file_is_committed_rm_and_edit_are_refused_
     let (one, two, three) = (bench.job(ONE), bench.job(TWO), bench.job(THREE));
     planned(&bench, &[&one, &two]);
     bench.editor("printf 'And at night.\\n' >> \"$1\"\n");
-    // The planner's commit on the plan's branch is work started: a job of the plan is changed no more (#404 moves the
-    // plan's file off the branch).
+    // The planner commits nothing on the branch (#404): a commit of work there is work started, and a job of the plan
+    // is changed no more.
+    bench.commit_work("fixes");
     let before = bench.tip("fixes");
     for args in [vec!["rm", one.as_str()], vec!["add", "-e", two.as_str()]] {
         let said = bench.wb(&args);
@@ -971,7 +1005,7 @@ fn test_WB_TASK_75_after_a_new_planner_round_of_a_stale_plan_accept_accepts_it()
     let said = bench.wb(&["accept", "fixes"]);
 
     ok(&said);
-    assert!(bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
+    assert_eq!(bench.accept_tags("fixes"), 1);
     assert!(
         bench.state("fixes").starts_with("state: accepted by "),
         "{}",
@@ -987,9 +1021,7 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     let one = bench.job(ONE);
     let plan = bench.wb(&["plan", "-b", "fixes", &one]);
     ok(&plan);
-    bench.on_branch("fixes");
-    ok(&bench.start(&["planner", "fixes"]));
-    bench.commit_plan_file("fixes");
+    bench.planner_round("fixes");
     next_second();
 
     let said = bench.wb(&["accept", "fixes"]);
@@ -997,7 +1029,7 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     ok(&said);
     let first = said.out.lines().next().unwrap_or_default();
     assert!(first.contains("plan's file"), "{}", said.out);
-    assert!(bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
+    assert!(!bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
     let tags = bench.git(&["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/"]);
     assert_eq!(tags.lines().count(), 1, "{}", tags);
     assert!(
@@ -1013,7 +1045,8 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     ok(&said);
     let first = said.out.lines().next().unwrap_or_default();
     assert!(first.contains("work"), "{}", said.out);
-    assert!(bench.repo.path.join(".watchbill/plans/fixes.finished").exists());
+    assert!(bench.finished_on_ref("fixes"), "{}{}", said.out, said.err);
+    assert!(!bench.repo.path.join(".watchbill/plans/fixes.finished").exists());
     let tags = bench.git(&["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/finished/"]);
     assert_eq!(tags.lines().count(), 1, "{}", tags);
 }
@@ -1032,8 +1065,7 @@ fn test_WB_TASK_77_accept_with_nothing_waiting_ends_with_1_and_says_the_state() 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
     assert!(said.err.contains("no file"), "{}", said.err);
 
-    ok(&bench.start(&["planner", "fixes"]));
-    bench.commit_plan_file("fixes");
+    bench.planner_round("fixes");
     next_second();
     ok(&bench.wb(&["accept", "fixes"]));
     let said = bench.wb(&["accept", "fixes"]);
@@ -1120,10 +1152,8 @@ fn test_WB_BUILD_175_a_plan_posts_no_copy_of_a_stamp_and_no_accepted_where_issue
     let bench = bench();
     let one = bench.job(ONE);
     ok(&bench.wb(&["plan", "-b", "fixes", &one]));
-    bench.on_branch("fixes");
 
-    ok(&bench.start(&["planner", "fixes"]));
-    bench.commit_plan_file("fixes");
+    bench.planner_round("fixes");
     next_second();
     ok(&bench.wb(&["accept", "fixes"]));
 
@@ -1344,9 +1374,7 @@ fn test_WB_STATUS_105_status_lists_a_plan_named_by_b_in_each_state_with_its_lett
     );
 
     // Written: a person accepts it.
-    bench.on_branch("fixes");
-    ok(&bench.start(&["planner", "fixes"]));
-    bench.commit_plan_file("fixes");
+    bench.planner_round("fixes");
     next_second();
     let (heading, line) = listed(&bench);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
@@ -1365,13 +1393,9 @@ fn test_WB_STATUS_105_status_lists_a_plan_named_by_b_in_each_state_with_its_lett
     assert_eq!(heading, "Plans in the flow:", "{}", line);
     assert!(line.contains("accepted by "), "{}", line);
 
-    // A reason of #235: the plan's file changed after its acceptance.
-    put(
-        &bench.repo.path,
-        ".watchbill/plans/fixes.yml",
-        &format!("{}# changed\n", BARE_ISSUE.replace("{issue}", "fixes")),
-    );
-    bench.git(&["commit", "-q", "-a", "-m", "The plan's file changed"]);
+    // A reason of #235: the plan's file changed after its acceptance, by `wb plan edit` on the plan's ref (#404).
+    bench.editor("printf '# changed\\n' >> \"$1\"\n");
+    ok(&bench.wb(&["plan", "edit", "fixes"]));
     let (heading, line) = listed(&bench);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
     assert!(line.contains("not accepted (edited after the acceptance)"), "{}", line);

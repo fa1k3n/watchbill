@@ -2314,3 +2314,92 @@ fn test_WB_PROMPT_94_with_the_organisation_s_file_and_no_plan_the_plan_is_asked_
     assert!(err.contains("handed out for a plan"), "{}", err);
     assert!(err.ends_with(&usage_alone("prompt")), "{}", err);
 }
+
+// ---- WB-PROMPT-92, 93: with no organisation's file, every word is refused for the file first (#545) ----
+
+/// A repository with the plan's branch `plan-54`, and the path of an organisation's file that is not there.
+fn with_a_branch_and_no_file() -> (Folder, Folder, PathBuf) {
+    let folder = set_up_github();
+    branches(&folder.path, &["plan-54"]);
+    let (place, organisation) = no_organisation();
+    (folder, place, organisation)
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_prompt_is_refused_for_the_file_whatever_the_role_and_the_words() {
+    let (folder, _place, organisation) = with_a_branch_and_no_file();
+    for args in [
+        &["coder"][..],
+        &["coder", "no-such-plan"],
+        &["coder", "54"],
+        &["tester", "54"],
+        &["coder", "--bogus"],
+        &["coder", "a b"],
+        &["planner"],
+        &["reviewer", "--change", "3"],
+        &["fixer", "--change", "3"],
+        &["coder", "54", "--parts"],
+        &["coder", "54", "--show-origin"],
+        &["coder", "54", "--stamp"],
+        &["coder", "54", "--runner", "x"],
+    ] {
+        let run = prompt_with(&folder.path, &organisation, args);
+        not_allowed(&run, "prompt", &organisation);
+    }
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_start_is_refused_for_the_file_whatever_the_role_and_the_words() {
+    let (folder, _place, organisation) = with_a_branch_and_no_file();
+    for args in [
+        &["start", "coder"][..],
+        &["start", "coder", "no-such-plan"],
+        &["start", "coder", "54"],
+        &["start", "-n", "coder", "54"],
+        &["start", "coder", "54", "-n"],
+        &["start", "coder", "54", "--prompt"],
+        &["start", "coder", "54", "--stamp"],
+        &["start", "coder", "54", "--parts"],
+        &["start", "coder", "54", "--show-origin"],
+        &["start", "coder", "54", "--runner", "x"],
+        &["start", "coder", "54", "--bogus"],
+        &["start", "planner"],
+        &["start", "reviewer", "--change", "3"],
+    ] {
+        let run = start_with(&folder.path, &organisation, true, args);
+        not_allowed(&run, "start", &organisation);
+    }
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_the_organisation_s_file_a_plan_with_a_branch_is_still_handed_out() {
+    let folder = set_up_github();
+    branches(&folder.path, &["plan-54"]);
+    let (_place, organisation) = cleared(&folder.path);
+
+    let run = prompt_with(&folder.path, &organisation, &["coder", "54"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(!text(&run.stdout).is_empty());
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_the_organisation_s_file_a_bad_flag_is_still_used_wrongly_with_the_usage() {
+    let folder = set_up();
+    let (_place, organisation) = cleared(&folder.path);
+
+    let run = prompt_with(&folder.path, &organisation, &["coder", "--bogus"]);
+
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), "");
+}
+
+#[test]
+fn test_WB_PROMPT_93_with_no_organisation_s_file_wb_start_with_a_plan_that_is_not_there_is_refused_for_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = start_with(&folder.path, &organisation, true, &["start", "coder", "no-such-plan"]);
+
+    not_allowed(&run, "start", &organisation);
+}

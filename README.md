@@ -631,6 +631,7 @@ wb rm brakes                  # take it out
 - **It only queues.**
   It runs no prompt and starts no session.
   With `-F` and `-m` it asks nothing of the network and runs no pattern.
+  With `--from`, `-n` still runs the pattern `issue_text`, as `wb add --from` does: what the pattern does is the team's.
 - **The jobs are local,** as git's index is.
   No command of `wb` pushes or fetches `refs/watchbill/jobs/`: the shared backlog is the tracker.
   A person who wants to hand a job over pushes its ref with git.
@@ -671,7 +672,7 @@ wb accept fixes               # accept the work
 - **`wb plan -n`** (`--dry-run`) makes every check `wb plan` makes and writes nothing (#422).
   It says, a key and its value to a line, the plan's name (`plan:`; with no `-b`, that it is named by its hash when it is written), its jobs in order (`job:`, those of a plan that is there first), its level (`level:`, the highest of its jobs'), and each runner of the organisation's file whose planner `wb start planner` would clear for this repository (`runner:`).
   It ends with 0 where `wb plan` would go through, and with 1 and the reason where it would be refused.
-  With no organisation's file it still ends with 0, and says that no runner may run the planner.
+  Where no runner may run the planner it says `runner: none,` and the reason, and with no organisation's file it still ends with 0.
 - **The store.**
   A plan is `refs/watchbill/plans/<plan>`.
   Its commit's tree holds `plan.yml`, which lists its jobs by hash in their order, each with its name, its source, whether its text is kept, its level, who added it and when, and the text of each job kept, under `jobs/<hash>`: the plan's ref carries all that the planner and the roles read.

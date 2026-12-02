@@ -942,10 +942,13 @@ pub fn add(
         Ok(hash) => hash,
         Err(why) => return limit(err, &why),
     };
-    crate::refusal::inform(
-        out,
-        format_args!("{}: the text is {} bytes, and its hash is {}.", ADD, bytes.len(), hash),
-    );
+    // `-n` says a key and its value to a line and nothing else: the hash is `name:`.
+    if !add.dry_run {
+        crate::refusal::inform(
+            out,
+            format_args!("{}: the text is {} bytes, and its hash is {}.", ADD, bytes.len(), hash),
+        );
+    }
 
     // Every commit of a job is signed, and every job read is checked against the list (#327): before anything else.
     let signing = match signing(root) {

@@ -888,7 +888,7 @@ fn say_dry_run(root: &str, named: bool, name: &str, jobs: &[PlanJob], organisati
                     let _ = writeln!(out, "level: not known: the organisation's file ranks the levels");
                 }
             }
-            let _ = writeln!(out, "No runner may run the planner: {}", why.trim_end_matches('.'));
+            let _ = writeln!(out, "runner: none, {}", why.trim_end_matches('.'));
             return;
         }
     };
@@ -899,19 +899,24 @@ fn say_dry_run(root: &str, named: bool, name: &str, jobs: &[PlanJob], organisati
     if let Some(level) = highest {
         let _ = writeln!(out, "level: {}", crate::issue::shown(level));
     }
-    let mut none = true;
+    // Where none is cleared, the reason is the one `clear_planner` gives for the first runner: the repository's level
+    // that the organisation's file does not list, or what that runner lacks.
+    let mut cleared = false;
+    let mut why = None;
     for runner in &found.runners {
-        if crate::confidentiality::clear_planner(organisation, Path::new(root), &runner.name).is_ok() {
-            let _ = writeln!(out, "runner: {}", runner.name);
-            none = false;
+        match crate::confidentiality::clear_planner(organisation, Path::new(root), &runner.name) {
+            Ok(_) => {
+                let _ = writeln!(out, "runner: {}", runner.name);
+                cleared = true;
+            }
+            Err(refused) => {
+                why.get_or_insert(refused);
+            }
         }
     }
-    if none {
-        let _ = writeln!(
-            out,
-            "No runner may run the planner of this repository: the organisation's file {} clears none for its level",
-            organisation.display()
-        );
+    if !cleared {
+        let why = why.unwrap_or_else(|| format!("the organisation's file {} names no runner", organisation.display()));
+        let _ = writeln!(out, "runner: none, {}", why.trim_end_matches('.'));
     }
 }
 

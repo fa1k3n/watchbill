@@ -652,3 +652,92 @@ fn test_WB_JOB_79_plan_n_writes_no_ref_no_object_and_no_file() {
     ok(&bench.plan(&["-b", "fixes", &two]));
     assert_ne!(bench.held(), before);
 }
+
+// ---- Answers to the review of #515 (#422): the output is a key and its value to a line; two answers that had no test ----
+
+/// Every line of what `-n` says is a key and its value: the word before the first colon is one of the keys.
+fn only_keys(out: &str, keys: &[&str]) {
+    assert!(!out.is_empty());
+    for line in out.lines() {
+        let key = line.split(':').next().unwrap_or("");
+        assert!(
+            keys.contains(&key) && line.contains(": "),
+            "not a key and its value: {:?} in {}",
+            line,
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_76_add_n_says_a_key_and_its_value_to_every_line_and_nothing_else() {
+    let bench = bench();
+
+    let said = bench.add(&["-n", "-m", ONE, "--name", "brakes"]);
+
+    ok(&said);
+    only_keys(&said.out, &["name", "level", "decided by", "already a job"]);
+}
+
+#[test]
+fn test_WB_JOB_77_plan_n_says_a_key_and_its_value_to_every_line_also_where_no_runner_may_run_the_planner() {
+    let bench = bench();
+    let one = bench.job(ONE);
+
+    // The repository's level is not on the organisation's list: no runner is cleared, and the reason is the level's.
+    let yml = read(&config(&bench.repo.path)).replace("confidentiality: internal", "confidentiality: secret");
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    let said = bench.plan(&["-n", "-b", "fixes", &one]);
+
+    ok(&said);
+    only_keys(&said.out, &["plan", "job", "level", "runner"]);
+    let runners = values(&said.out, "runner:");
+    assert_eq!(runners.len(), 1, "{}", said.out);
+    assert!(runners[0].starts_with("none, "), "{}", said.out);
+    assert!(
+        runners[0].contains("secret"),
+        "the reason names the level: {}",
+        said.out
+    );
+    assert!(!runners[0].contains("clears none for its level"), "{}", said.out);
+    assert_eq!(bench.refs(PLANS), "");
+}
+
+// These two were written after the code, which was there already: they could not be red first.
+#[test]
+fn test_WB_JOB_76_add_n_with_no_confidentiality_line_says_the_most_restrictive_level_decided_it() {
+    let bench = bench();
+    let yml = read(&config(&bench.repo.path)).replace("confidentiality: internal\n", "");
+    assert!(!yml.contains("confidentiality:"));
+    fs::write(config(&bench.repo.path), yml).unwrap();
+
+    let none = bench.add(&["-n", "-m", ONE]);
+
+    ok(&none);
+    assert_eq!(values(&none.out, "level:"), ["confidential"], "{}", none.out);
+    let decided = values(&none.out, "decided by:");
+    assert_eq!(decided.len(), 1, "{}", none.out);
+    assert!(
+        decided[0].contains("most restrictive") && decided[0].contains("no confidentiality:"),
+        "{}",
+        none.out
+    );
+    assert_eq!(bench.refs(JOBS), "");
+}
+
+#[test]
+fn test_WB_JOB_78_plan_n_with_no_organisation_file_ends_with_0_and_says_no_runner_is_known() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    fs::remove_file(&bench.org).unwrap();
+
+    let said = bench.plan(&["-n", "-b", "fixes", &one]);
+
+    ok(&said);
+    only_keys(&said.out, &["plan", "job", "level", "runner"]);
+    assert_eq!(values(&said.out, "level:"), ["internal"], "{}", said.out);
+    let runners = values(&said.out, "runner:");
+    assert_eq!(runners.len(), 1, "{}", said.out);
+    assert!(runners[0].starts_with("none, "), "{}", said.out);
+    assert_eq!(bench.refs(PLANS), "");
+}

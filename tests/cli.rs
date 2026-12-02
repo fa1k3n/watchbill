@@ -170,14 +170,15 @@ const USAGE: &str = "usage:
             signed by the key git signs with, which .watchbill/signers of the
             default branch holds with accept, and a job whose ref is not as wb
             writes it is refused. The jobs are local: wb never pushes or fetches
-            refs/watchbill/jobs/. --dry-run (-n) says, a key and its value to a
-            line, the job's name by its hash and by --name, its level and what
-            decided it (the --level given, else the repository's level), and
-            whether the text is a job already; it makes every check wb add
-            makes, ends as wb add would, and writes nothing. It says what it
-            will write first, asks
+            refs/watchbill/jobs/. It says what it will write first, asks
             nothing of the network unless --from runs a pattern, and only
-            queues: it runs no prompt and starts no session. Ends with 0 when
+            queues: it runs no prompt and starts no session. --dry-run (-n)
+            says, a key and its value to a line, the job's name by its hash and
+            by --name, its level and what decided it (the --level given, else
+            the repository's level), and whether the text is a job already; it
+            makes every check wb add makes, ends as wb add would, and writes
+            nothing, and with --from it still runs the pattern issue_text, which
+            is the team's. Ends with 0 when
             the job is taken in or nothing changes, 1 when it is refused, 2 when
             it was used wrongly or the repository is not set up. -q (--quiet)
             leaves out the lines that confirm what was written and that say

@@ -1323,3 +1323,10 @@ pub fn stamp_with_no_end(folder: &Path, plan: &str, stamp: &str) -> String {
     stamps_on_ref(folder, plan, &[stamp]);
     git_text(folder, &["rev-parse", &format!("refs/watchbill/plans/{}", plan)]).expect("the stamp is on the plan's ref")
 }
+
+/// The usage of one command alone: the usage lines of `wb help <command>`, up to the first empty line.
+/// This is what an error of the command prints after its message (#363).
+pub fn usage_alone(command: &str) -> String {
+    let help = watchbill::layout::help_of(command, watchbill::USAGE).unwrap();
+    help.split_inclusive('\n').take_while(|line| *line != "\n").collect()
+}

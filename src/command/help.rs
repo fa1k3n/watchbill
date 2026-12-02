@@ -84,7 +84,7 @@ pub fn help_on(args: &[OsString], folder: &Path, organisation: &Path, out: &mut 
                 err,
                 "wb: no command '{}'\n\n{}",
                 word(args.first().map(|arg| arg.as_bytes()).unwrap_or_default()),
-                USAGE
+                layout::help()
             );
             2
         }

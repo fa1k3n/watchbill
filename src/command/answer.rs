@@ -6,7 +6,7 @@ use crate::bounded;
 use crate::init;
 use crate::issue;
 use crate::prompt;
-use crate::{named, next, quiet_of, word, Quiet, Word, USAGE};
+use crate::{named, next, quiet_of, usage_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::{BufRead, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -20,7 +20,7 @@ pub(crate) fn run_answer(
     err: &mut dyn Write,
 ) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
-        let _ = write!(err, "wb answer: {}\n\n{}", why, USAGE);
+        let _ = write!(err, "wb answer: {}\n\n{}", why, usage_of("answer"));
         2
     };
     let mut values: Vec<String> = Vec::new();

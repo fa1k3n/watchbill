@@ -449,7 +449,7 @@ fn test_WB_REV_34_a_wrong_use_ends_with_2_and_prints_the_usage() {
         let said = text(&run.stderr);
         assert!(said.starts_with("wb compare: "), "{:?}: {}", args, said);
         assert!(
-            said.contains(&format!("\n\n{}", watchbill::USAGE)),
+            said.contains(&format!("\n\n{}", usage_alone("compare"))),
             "{:?}: {}",
             args,
             said

@@ -7,7 +7,7 @@ use crate::issue;
 use crate::session_status;
 use crate::sessions;
 use crate::status;
-use crate::{given_once, named, next, quiet_of, word, Quiet, Word, USAGE};
+use crate::{given_once, named, next, quiet_of, usage_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -17,7 +17,7 @@ use std::os::unix::ffi::OsStrExt;
 /// back. It only reads.
 pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let used = |err: &mut dyn Write, why: String| {
-        let _ = write!(err, "wb status: {}\n\n{}", why, USAGE);
+        let _ = write!(err, "wb status: {}\n\n{}", why, usage_of("status"));
         2
     };
     let mut issue: Option<String> = None;

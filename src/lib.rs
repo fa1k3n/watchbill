@@ -90,7 +90,32 @@ pub use command::view::view_command;
 /// The version of the package.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// What `wb --help` prints. The words are those of the Python `wb`.
+/// The usage of one command alone: the usage lines of `wb help <command>`, up to the first empty line.
+/// `name` is the command, or the words of an error that start with it (`wb status`). A name that is
+/// no command gives what `wb --help` prints.
+pub(crate) fn usage_of(name: &str) -> String {
+    let command = name
+        .strip_prefix("wb ")
+        .unwrap_or(name)
+        .split_whitespace()
+        .next()
+        .unwrap_or("");
+    match layout::help_of(command, USAGE) {
+        Some(text) => {
+            let alone: String = text.split_inclusive('\n').take_while(|line| *line != "\n").collect();
+            if alone.is_empty() {
+                text
+            } else {
+                alone
+            }
+        }
+        None => layout::help(),
+    }
+}
+
+/// The whole usage of every command, which `wb help <command>` reads and `wb help` prints. An error
+/// after a wrong use prints the usage of one command alone (`usage_of`), never this. The words are
+/// those of the Python `wb`.
 pub const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]
@@ -882,17 +907,17 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
                 let _ = write!(
                     err,
                     "wb: no command 'revert' since revision 0.13.0: wb checkout <plan> <session> moves a plan back to where a session left it (`wb log <plan> --oneline` lists the sessions)\n\n{}",
-                    USAGE
+                    usage_of("checkout")
                 );
                 return 2;
             }
             _ => {
-                let _ = write!(err, "wb: no command '{}'\n\n{}", word(value.as_bytes()), USAGE);
+                let _ = write!(err, "wb: no command '{}'\n\n{}", word(value.as_bytes()), layout::help());
                 return 2;
             }
         },
         _ => {
-            let _ = write!(err, "wb: no command '{}'\n\n{}", first(), USAGE);
+            let _ = write!(err, "wb: no command '{}'\n\n{}", first(), layout::help());
             return 2;
         }
     };

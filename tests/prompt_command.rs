@@ -578,10 +578,8 @@ fn test_WB_PROMPT_11_parts_prints_one_line_per_part_and_sha256sum_passes_at_the_
 fn test_WB_PROMPT_11_with_no_project_text_parts_prints_the_line_of_the_role_and_of_the_issues_file() {
     let folder = set_up();
 
-    // The tester with no plan is used wrongly (#116): refused, nothing printed. The organisation's file is read
-    // first (#545), so it is there.
-    let (_place, organisation) = cleared(&folder.path);
-    let run = prompt_with(&folder.path, &organisation, &["tester", "--parts"]);
+    // The tester with no plan is used wrongly (#116): refused, nothing printed.
+    let run = wb(&folder.path, &["prompt", "tester", "--parts"], "");
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
 
@@ -653,19 +651,14 @@ fn test_WB_PROMPT_17_a_run_changes_nothing_under_the_repository() {
             with_where(&["prompt", "coder", "--parts", "--plan", "1", "--requirements", "R"]),
             0,
         ),
+        // The build with no plan is used wrongly since #116.
+        (vec!["prompt", "coder"], 2),
         (vec!["prompt", "nobody"], 1),
     ] {
         let run = wb(&folder.path, &args, "");
         assert_eq!(code(&run), Some(status), "{:?}: {}", args, text(&run.stderr));
         assert_same_snapshot(&before, &snapshot(&folder.path), &format!("{:?}", args));
     }
-    // The build with no plan is used wrongly since #116; the organisation's file is read first (#545), so it is
-    // there. `cleared` writes `watchbill.yml`, so the snapshot is taken after it.
-    let (_place, organisation) = cleared(&folder.path);
-    let before = snapshot(&folder.path);
-    let run = prompt_with(&folder.path, &organisation, &["coder"]);
-    assert_eq!(code(&run), Some(2), "coder: {}", text(&run.stderr));
-    assert_same_snapshot(&before, &snapshot(&folder.path), "coder");
 }
 
 /// The placeholders of the list of the package, `- `{name}`: ` lines, in order.
@@ -1403,9 +1396,8 @@ fn test_WB_PROMPT_49_two_local_branches_are_refused_with_both_named_and_nothing_
 fn test_WB_PROMPT_49_no_local_branch_is_refused_the_same_way() {
     let folder = set_up_github();
     branches(&folder.path, &["plan-6-other"]);
-    let (_place, organisation) = cleared(&folder.path);
 
-    let run = prompt_with(&folder.path, &organisation, &["coder", "54"]);
+    let run = wb(&folder.path, &["prompt", "coder", "54"], "");
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
@@ -1909,9 +1901,8 @@ fn test_WB_PROMPT_49_the_tester_on_a_longer_branch_names_it_in_the_prompt_and_th
 fn test_WB_PROMPT_49_the_tester_with_no_branch_there_is_refused_with_1_and_nothing_on_standard_output() {
     let folder = set_up_github();
     branches(&folder.path, &["plan-6-other"]);
-    let (_place, organisation) = cleared(&folder.path);
 
-    let run = prompt_with(&folder.path, &organisation, &["tester", "42"]);
+    let run = wb(&folder.path, &["prompt", "tester", "42"], "");
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");

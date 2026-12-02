@@ -3,7 +3,7 @@
 use super::level::stamp_level;
 use super::shared::{used, value_of};
 use super::stamps::{one_line, stamp_fault_in};
-use super::words::{file_first, Words};
+use super::words::Words;
 use crate::check;
 use crate::confidentiality;
 use crate::init;
@@ -89,16 +89,6 @@ pub(crate) fn hand_out_in(
         Ok(Some(root)) => root,
     };
     let refused = |err: &mut dyn Write, why: &dyn std::fmt::Display| refusal::limit(err, name, why);
-    // The tester and the coder work for a plan: where the plan has no branch, the organisation's file is read first
-    // (#545), and with none the refusal is for the file.
-    let plan_refused = |err: &mut dyn Write, why: &dyn std::fmt::Display| {
-        if (role == "tester" || role == "coder") && why.to_string().starts_with("no local branch") {
-            if let Err(status) = file_first(name, organisation, err) {
-                return status;
-            }
-        }
-        refusal::limit(err, name, why)
-    };
     // `wb prompt` and a start read the patterns of `watchbill.yml`, and only while it is as `HEAD` has it (#186).
     if let Err(why) = starter::held(&root) {
         return Err(refused(err, &format!("{}.", why)));
@@ -176,7 +166,7 @@ pub(crate) fn hand_out_in(
     let (values, worked) = match prompt::derive_with(&root, role, &values, need) {
         Ok(found) => found,
         Err(prompt::Derive::Used(why)) => return Err(used(err, name, &why)),
-        Err(prompt::Derive::Refused(why)) => return Err(plan_refused(err, &why)),
+        Err(prompt::Derive::Refused(why)) => return Err(refused(err, &why)),
     };
     // A planner round after the acceptance voids it (#290), as `wb status` reads it: from the stamps on the plan's ref
     // (#236), with or without a plan.

@@ -9,7 +9,7 @@ use super::prompt::print;
 use super::shared::{home_folder, old_form, renamed_role, STARTED};
 use super::shared::{used, value_of, whole_plan};
 use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, notes_held, run_take_back};
-use super::words::read_words;
+use super::words::{file_first, read_words};
 use crate::brought;
 use crate::confidentiality;
 use crate::findings;
@@ -246,13 +246,13 @@ pub(crate) fn run_start(
     let (organisation, terminal, state) = (machine.organisation, machine.terminal, machine.state);
     let name = format!("wb start {}", role);
     let name = name.as_str();
+    if let Err(status) = file_first(name, organisation, err) {
+        return status;
+    }
     let mut words = match read_words(parser, quiet, name, Some(role), err) {
         Ok(words) => words,
         Err(status) => return status,
     };
-    if let Err(status) = words.plan_asked(name, organisation, err) {
-        return status;
-    }
     // `-n` taken before the role, and the words it is not used with (#367).
     words.dry_run |= dry_before;
     if let Some(clash) = words.dry_run_clash() {
@@ -325,7 +325,7 @@ pub(crate) fn run_start(
                     "no runner is given, and there is no organisation's file {} to name a `default`: give '--runner <name>'",
                     organisation.display()
                 );
-                return refusal::limit(err, name, why);
+                return used(err, name, &why);
             }
             Err(why) => return refusal::limit(err, name, why),
         }

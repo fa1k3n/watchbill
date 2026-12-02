@@ -338,6 +338,8 @@ fn test_WB_PROMPT_54_with_no_issue_the_fix_is_refused_with_2_when_the_branch_che
 #[test]
 fn test_WB_PROMPT_54_the_tester_and_the_build_with_no_issue_end_with_2_and_the_usage() {
     let folder = set_up();
+    // The organisation's file is read first (#545): here it is there.
+    let (_place, organisation) = cleared(&folder.path);
     for role in ["tester", "coder"] {
         for extra in [
             &[][..],
@@ -348,7 +350,7 @@ fn test_WB_PROMPT_54_the_tester_and_the_build_with_no_issue_end_with_2_and_the_u
         ] {
             let mut args = vec![role];
             args.extend(extra);
-            let found = run(&folder.path, &args);
+            let found = prompt_with(&folder.path, &organisation, &args);
             assert_eq!(code(&found), Some(2), "{} {:?}: {}", role, extra, text(&found.stderr));
             assert_eq!(text(&found.stdout), "", "{} {:?}", role, extra);
             let why = text(&found.stderr);

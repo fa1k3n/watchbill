@@ -1396,8 +1396,9 @@ fn test_WB_PROMPT_49_two_local_branches_are_refused_with_both_named_and_nothing_
 fn test_WB_PROMPT_49_no_local_branch_is_refused_the_same_way() {
     let folder = set_up_github();
     branches(&folder.path, &["plan-6-other"]);
+    let (_place, organisation) = cleared(&folder.path);
 
-    let run = wb(&folder.path, &["prompt", "coder", "54"], "");
+    let run = prompt_with(&folder.path, &organisation, &["coder", "54"]);
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");
@@ -1901,8 +1902,9 @@ fn test_WB_PROMPT_49_the_tester_on_a_longer_branch_names_it_in_the_prompt_and_th
 fn test_WB_PROMPT_49_the_tester_with_no_branch_there_is_refused_with_1_and_nothing_on_standard_output() {
     let folder = set_up_github();
     branches(&folder.path, &["plan-6-other"]);
+    let (_place, organisation) = cleared(&folder.path);
 
-    let run = wb(&folder.path, &["prompt", "tester", "42"], "");
+    let run = prompt_with(&folder.path, &organisation, &["tester", "42"]);
 
     assert_eq!(code(&run), Some(1));
     assert_eq!(text(&run.stdout), "");

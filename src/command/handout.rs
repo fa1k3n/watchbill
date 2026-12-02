@@ -89,10 +89,10 @@ pub(crate) fn hand_out_in(
         Ok(Some(root)) => root,
     };
     let refused = |err: &mut dyn Write, why: &dyn std::fmt::Display| refusal::limit(err, name, why);
-    // The tester and the coder work for a plan: where the plan is what is refused, the organisation's file is read first
+    // The tester and the coder work for a plan: where the plan has no branch, the organisation's file is read first
     // (#545), and with none the refusal is for the file.
     let plan_refused = |err: &mut dyn Write, why: &dyn std::fmt::Display| {
-        if role == "tester" || role == "coder" {
+        if (role == "tester" || role == "coder") && why.to_string().starts_with("no local branch") {
             if let Err(status) = file_first(name, organisation, err) {
                 return status;
             }
@@ -153,7 +153,7 @@ pub(crate) fn hand_out_in(
     if let (true, Some(issue)) = (issue::ROLES.contains(&role), words.get("plan")) {
         match issue::for_prompt(Path::new(&root), issue) {
             Ok(found) => file = found,
-            Err(why) => return Err(plan_refused(err, &why)),
+            Err(why) => return Err(refused(err, &why)),
         }
     }
     if let Some(file) = &file {

@@ -39,7 +39,7 @@ pub fn ignore_line_missing(root: &Path) -> Result<bool, String> {
             GITIGNORE, IGNORED
         )),
         Ok(_) => {
-            let bytes = read_plain(&path, 64 * 1024 * 1024)
+            let bytes = crate::bounded::read_plain(&path, 64 * 1024 * 1024)
                 .map_err(|error| format!("{} cannot be read: {}", GITIGNORE, error))?;
             Ok(!bytes
                 .split(|byte| *byte == b'\n')
@@ -65,7 +65,7 @@ pub fn add_ignore_line(root: &Path) -> Result<(), String> {
         Err(error) => Err(failed(error)),
         Ok(found) if !found.is_file() => Err(format!("{} is not a plain file", GITIGNORE)),
         Ok(_) => {
-            let bytes = read_plain(&path, 64 * 1024 * 1024)
+            let bytes = crate::bounded::read_plain(&path, 64 * 1024 * 1024)
                 .map_err(|error| format!("{} cannot be read: {}", GITIGNORE, error))?;
             let before = if bytes.is_empty() || bytes.ends_with(b"\n") {
                 ""

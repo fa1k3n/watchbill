@@ -3597,6 +3597,37 @@ fn test_WB_STATUS_146_a_repository_with_nothing_to_do_is_the_file_nothing_to_do(
     golden_status(&folder, "nothing_to_do", &[]);
 }
 
+// ---- #531: the example files of a plan that is done, and of an open plan with no next role ----
+//
+// WB-STATUS-151: the file `done.json`. WB-STATUS-152: the file `no_next_role.json`. Neither line is in the list: a plan
+// that is done is printed for `wb status <plan>` alone, and so is a plan with no stage and no move of a person.
+
+/// As `golden_status`, for `wb status --format json <plan>`.
+fn golden_status_of(folder: &Folder, plan: &str, case: &str) {
+    let (out, _, run) = json_of(&folder.path, None, &[plan]);
+    assert!(!out.is_empty(), "{}", text(&run.stderr));
+    assert!(out.contains("\"kind\":\"plan\""), "{}", out);
+    common::golden::check("status", case, &fixed_for_golden(&folder.path, &out, &[]));
+}
+
+#[test]
+fn test_WB_STATUS_151_a_plan_that_is_done_is_the_file_done() {
+    let folder = set_up_on_main();
+    comments(&folder.path, "9", &[]);
+    branch(&folder.path, "9", true);
+    commit_on(&folder.path, "plan-9-work", "work.txt");
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-9-work"]);
+    golden_status_of(&folder, "9", "done");
+}
+
+#[test]
+fn test_WB_STATUS_152_an_open_plan_with_no_next_role_is_the_file_no_next_role() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["10"]);
+    comments(&folder.path, "10", &[]);
+    golden_status_of(&folder, "10", "no_next_role");
+}
+
 // ---- #368: `wb status <plan>` says what a plan has left behind (WB-STATUS-127 to 132) ----
 //
 // The section is the last of the long form of one plan: `Left behind:`, then a line to a thing, indented by two spaces,

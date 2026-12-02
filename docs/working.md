@@ -33,7 +33,7 @@ It never merges a change to CLAUDE.md or to this file, never merges a piece the 
 
 Every builder is given this, with the issue's number, its branch from the current `origin/main`, and its row IDs.
 
-- Read CLAUDE.md and the whole issue with its comments (`gh issue view <n> --comments`). A later `[session]` comment overrides the body.
+- Read CLAUDE.md and the whole issue with its comments (`gh issue view <n> --comments`). A later `[session]` comment overrides the body. For a child planned with `wb`, read its accepted plan as well.
 - **Read [docs/map.md](map.md) first,** before any search: it says where each thing of `wb` is. Where a file of `src/` or `tests/` comes, goes or changes its purpose, change the map in the same pull request as the code.
 - **Start from the pointers** of the brief: the files and functions it names. Read the part of a file you need, not the whole of a large one.
 - **One phase:** do the phase the brief gives (the tests, the code, or the answer to the review) and end. Before ending, write the note of the phase as one `[session]` comment on the issue (see [What a session costs](#what-a-session-costs)).
@@ -134,11 +134,22 @@ How `wb` is developed is shaped so that a tool that only watches can tell which 
 Proposed by the owner on 2026-12-01 (#505), to be questioned and defined.
 
 - **A story is written for people.** It states the problem, the goal, its named release (a major: eight bells, dead reckoning), its acceptance tests in plain words, and when it is done. It has no Run line. Its milestone is the major release.
-- **A child is a piece for a session.** It is a sub-issue of one story, with its Run line, its rows and its tests, planned to a minor milestone. A child that changes what its story promises says so on the story.
+- **A child is a piece for a session.** It is a sub-issue of one story, with its Run line, its rows and its tests, planned to a minor milestone. A child that changes what its story promises says so on the story. The templates are `story.md` and `child.md` in `.github/ISSUE_TEMPLATE/`.
+- **A child planned with `wb`** (#400) says what is wanted and when it is done. The rows, the tests first and the files to start from are its plan, in the repository, written by the planner and accepted by a person with `wb accept`. Its Run line then holds only what `wb` cannot know: what the session needs from a person. The model and effort of each role come from the runners and the rule table. A plan names a tier (#403), never a model or a runner.
+- **Dependencies are the tracker's links,** not text: the story is the parent (a GitHub sub-issue), and between children GitHub's "blocked by". A child is started only when the issues that block it are closed.
 - **Triage needs the acceptance tests.** A story enters a named release only once its acceptance tests are written. A test that cannot be written means the story is not understood yet. Coding the tests is the story's first child, and they are red first, as every test is.
 - **The nightly runs them** (#506): Robot Framework, in `acceptance/`, apart from the code. Each test carries the tag `story-<number>`, and `ongoing` while what it tests is not built; the tag comes off once it passes. A story is `accepted` (closed, every test passes), `green, still open` (every test passes: look, it may be done), `ongoing` (a test of what is not built fails, as expected), `failing` (a test that is not ongoing fails) or `no test yet`. The nightly fails only where a story is failing. A named release is not cut while one of its stories is anything but `accepted`.
 - **What is seen** (#507): a page of the named releases and their stories, and a pill for each release in the README, rebuilt each night from the test run and the milestones. Nothing is kept between runs.
 - **Done is checked twice.** A story is closed when its acceptance tests pass and a person has checked that the goal holds, not when its children are closed.
+
+## Which wb builds wb
+
+`wb` is built with a `wb` of a fixed revision of `main`, never with the branch being built, so a broken change cannot stop its own fix (#400).
+
+- The revision is built with `packaging/rpm.sh` and installed with `dnf`, as a team installs `wb`.
+- The RPM of the revision before is kept, to go back to.
+- The revision moves forward only by a choice someone makes. It is written on the issue that moves it: the revision, and why.
+- A session that finds a fault in the installed `wb` does not mend it in place. It raises an issue, and goes on with the revision it has, or goes back.
 
 ## Words
 

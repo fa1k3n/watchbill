@@ -12,6 +12,10 @@ about: One piece for one session. The issue is the spec.
 
 <One or two sentences: what there is when the piece is done, and for whom.>
 
+## Rows
+
+- <WB-AREA-n, from WB-STORY-m: the "shall", as Draft in `requirements/`. A row of upkeep may come from none.>
+
 ## Change
 
 - <One point per file or behaviour.>

@@ -1066,6 +1066,15 @@ pub fn make(root: &str, made: &Make, organisation: &Path, out: &mut dyn Write, e
         return limit(err, &format!("{} is there already", full));
     }
     if made.dry_run {
+        // The refusal that `plan_tree` makes, a read: the text of each job kept must be in this repository.
+        for job in all_jobs.iter().filter(|job| job.kept) {
+            if git(root, &["cat-file", "-e", &format!("{}^{{blob}}", job.hash)], None).is_err() {
+                return limit(
+                    err,
+                    &format!("the text of the job {} is not in this repository", job.shown()),
+                );
+            }
+        }
         say_dry_run(root, made.name.is_some(), &name, &all_jobs, organisation, out);
         return 0;
     }

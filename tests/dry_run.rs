@@ -741,3 +741,21 @@ fn test_WB_JOB_78_plan_n_with_no_organisation_file_ends_with_0_and_says_no_runne
     assert!(runners[0].starts_with("none, "), "{}", said.out);
     assert_eq!(bench.refs(PLANS), "");
 }
+
+// A read that `wb plan` makes after the point where it would write: the text of a job kept must be in the repository.
+#[test]
+fn test_WB_JOB_78_plan_n_ends_with_1_where_the_text_of_a_job_is_not_in_the_repository_as_plan_does() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    let hash = bench.hash_of(&format!("{}\n", ONE));
+    let object = bench.repo.path.join(".git/objects").join(&hash[..2]).join(&hash[2..]);
+    fs::remove_file(&object).unwrap();
+
+    let said = bench.plan(&["-n", "-b", "fixes", &one]);
+    let real = bench.plan(&["-b", "fixes", &one]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.err.contains("not in this repository"), "{}", said.err);
+    assert_eq!(real.code, said.code, "{}{}", real.out, real.err);
+    assert_eq!(bench.refs(PLANS), "");
+}

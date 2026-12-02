@@ -483,16 +483,18 @@ pub const USAGE: &str = "usage:
             plan that is stale ends with 1 and names wb start planner <plan>, and
             a job added, edited or taken out after an acceptance voids it.
             Accepting the work says first accepting the work <commit> (not run:
-            <roles>), then writes .watchbill/plans/<plan>.finished with the head
-            commit of the branch, who and when, and its signed tag, and commits
-            it alone. It ends with 1 when no role has committed work, a question
-            is open, a view is kept with work not taken back, or the change
+            <roles>), then writes the acceptance on the plan's ref as
+            [finished] <plan>, signed by the person with the role accept, with
+            the head commit of the branch, who and when, and its signed tag;
+            nothing is committed on the branch. It ends with 1 when no role has
+            committed work, a question is open, a view is kept with work not taken back, or the change
             touches classed code, which needs a person as verifier. A later
-            commit on the branch voids it. The plan is then done. Where nothing
+            commit on the branch voids it, and an acceptance that holds is not
+            made again. The plan is then done. Where nothing
             waits, it ends with 1 and says the plan's state. A name with no plan
             whose file is written by hand is accepted the same way: its file
             where it is not accepted as it stands, else the work. --no-commit
-            (-n) only writes the acceptance and says the commit. A plan posts
+            (-n) only holds back the [accepted] notice. A plan posts
             nothing to the tracker. Ends with 0 when it is accepted, 1 when it is
             refused, 2 when it was used wrongly or the repository is not set
             up. -q (--quiet) leaves out the check of the lists and the lines that

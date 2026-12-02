@@ -1257,63 +1257,6 @@ pub(crate) enum NotReady {
     Guard(String),
 }
 
-/// Commits the one new file `path` alone with `message`, as `commit_alone` does for an acceptance (#282 uses it for
-/// the record of the final acceptance).
-pub(crate) fn commit_path(
-    root: &str,
-    path: &str,
-    message: &str,
-    name: &str,
-    email: &str,
-) -> Result<Vec<String>, String> {
-    let path = path.to_string();
-    let run = |args: &[&str]| -> Result<String, String> {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(root)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .output()
-            .map_err(|error| format!("git could not be run ({})", error))?;
-        if output.status.success() {
-            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
-        }
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let said: String = said.trim().chars().filter(|c| !c.is_control() || *c == '\n').collect();
-        Err(if said.is_empty() {
-            format!("git ended with {}", output.status)
-        } else {
-            said
-        })
-    };
-    let unstage = || {
-        // The acceptance is a new file: with a HEAD the index is reset to it, with none the entry is removed.
-        let has_head = run(&["rev-parse", "--verify", "-q", "HEAD"]).is_ok();
-        let _ = if has_head {
-            run(&["reset", "-q", "--", &path])
-        } else {
-            run(&["rm", "--cached", "--quiet", "--", &path])
-        };
-    };
-    if let Err(why) = run(&["add", "--", &path]) {
-        unstage();
-        return Err(why);
-    }
-    let author = format!("{} <{}>", name, email);
-    if let Err(why) = run(&[
-        "commit", "-q", "-m", message, "--author", &author, "--only", "--", &path,
-    ]) {
-        unstage();
-        return Err(why);
-    }
-    let held = run(&["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "HEAD"])?;
-    Ok(held.lines().map(|line| line.to_string()).collect())
-}
-
 /// Refuses the key `breakdown` of `watchbill.yml` by name (#116). Until revision 0.0.8, `breakdown: none`
 /// let a project hand out roles with no plan's file (#97). Since then a role is handed out without one,
 /// and nothing reads the key. The line is named, with the words to remove it. `wb check` and `wb prompt`

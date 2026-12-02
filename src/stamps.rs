@@ -58,6 +58,9 @@ pub const FILE: &str = "[file] ";
 /// The start of the first line of the commit of `wb plan edit` (#404): `[edit] <plan>`.
 pub const EDIT: &str = "[edit] ";
 
+/// The start of the first line of the acceptance of the work (#282, #404): `[finished] <plan>`.
+pub const FINISHED: &str = "[finished] ";
+
 /// What a stamp is, as `signers::signing_ready` says it.
 pub const STAMP_SIGNED: &str = "a stamp is a commit signed by the starter";
 
@@ -91,6 +94,8 @@ pub enum Kind {
     File,
     /// The plan's file as a person edited it with `wb plan edit` (#404): `[edit] <plan>`, its tree as a `File`'s.
     Edit,
+    /// The acceptance of the work (#282, #404): `[finished] <plan>`, its tree the parent's, its record after the header.
+    Finished,
     /// A commit over the cap, which is not read.
     Unread,
 }
@@ -117,6 +122,8 @@ fn kind_of(first: &str) -> Option<Kind> {
         Some(Kind::File)
     } else if first.starts_with(EDIT) {
         Some(Kind::Edit)
+    } else if first.starts_with(FINISHED) {
+        Some(Kind::Finished)
     } else {
         None
     }
@@ -145,7 +152,13 @@ pub const MESSAGE_LIMIT: usize = 48 * 1024;
 /// taken for one of the header.
 fn held_lines(message: &str, kind: Kind) -> String {
     match kind {
-        Kind::Questions | Kind::Answers | Kind::NeedsPerson | Kind::Fixer | Kind::File | Kind::Edit => {
+        Kind::Questions
+        | Kind::Answers
+        | Kind::NeedsPerson
+        | Kind::Fixer
+        | Kind::File
+        | Kind::Edit
+        | Kind::Finished => {
             let mut kept: Vec<&str> = Vec::new();
             for (at, line) in message.split('\n').enumerate() {
                 if at > 0 && line.trim_end_matches('\r').is_empty() {
@@ -296,7 +309,7 @@ impl Ledger {
             .filter(|entry| {
                 !matches!(
                     entry.kind,
-                    Kind::NeedsPerson | Kind::End | Kind::Checkout | Kind::File | Kind::Edit
+                    Kind::NeedsPerson | Kind::End | Kind::Checkout | Kind::File | Kind::Edit | Kind::Finished
                 )
             })
             .map(|entry| {
@@ -702,6 +715,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             Some(Kind::Checkout) => ("a checkout", Some("start")),
             Some(Kind::File) => ("a commit of the plan's file", Some("start")),
             Some(Kind::Edit) => ("an edit of the plan's file", Some("accept")),
+            Some(Kind::Finished) => ("the acceptance of the work", Some("accept")),
             Some(Kind::Answers) => ("an answer commit", Some("answer")),
             _ if is_plan_commit(&first) => ("a commit of wb plan", Some("accept")),
             _ => (
@@ -738,6 +752,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             let start = match kind {
                 Some(Kind::File) => Some(FILE),
                 Some(Kind::Edit) => Some(EDIT),
+                Some(Kind::Finished) => Some(FINISHED),
                 _ => None,
             };
             if let Some(start) = start.filter(|start| first.strip_prefix(*start) != Some(name)) {
@@ -865,6 +880,21 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
     ledger.ends_in_place();
     ledger.take_back_checkouts();
     Ok(ledger)
+}
+
+/// The `base:` of the first stamp that counts of a role after the planner, after the last planner round (#404): the
+/// commit the work on the plan's branch started from.
+pub fn work_base(ledger: &Ledger) -> Option<String> {
+    let live: Vec<&Entry> = ledger.live().filter(|entry| entry.kind == Kind::Stamp).collect();
+    let is_planner = |entry: &&Entry| {
+        crate::starter::role_and_round("[stamp] ", &entry.first)
+            .is_some_and(|(role, _)| crate::rules::now_named(&role) == "planner")
+    };
+    let since = live.iter().rposition(is_planner).map_or(0, |at| at + 1);
+    live[since..]
+        .iter()
+        .find_map(|entry| value_in(&entry.message, "base").filter(|base| crate::finished::is_object(base)))
+        .map(str::to_string)
 }
 
 /// The first 12 hex digits of a hash, as `wb status` shows a session.
@@ -1133,6 +1163,7 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
         Kind::Fixer => Some("a fixer's answers commit's"),
         Kind::End => Some("the end of a session's"),
         Kind::Checkout => Some("a checkout's"),
+        Kind::Finished => Some("the acceptance of the work's"),
         Kind::Stamp | Kind::File | Kind::Edit | Kind::Unread => None,
     };
     if let Some(whose) = same {
@@ -1387,6 +1418,15 @@ pub fn ready_for_edit(root: &str) -> Result<Signing, String> {
     ready_as(root, "accept", ("edit", "an edit", EDIT_SIGNED))
 }
 
+/// What an acceptance of the work is, as `signers::signing_ready` says it (#404).
+pub const FINISHED_SIGNED: &str = "an acceptance of the work is a commit signed by the person who accepts";
+
+/// As `ready`, for the commit of the acceptance of the work (#404): the key git signs with must be held by the list
+/// with `accept`.
+pub fn ready_for_finished(root: &str) -> Result<Signing, String> {
+    ready_as(root, "accept", ("acceptance", "an acceptance", FINISHED_SIGNED))
+}
+
 /// `ready` for the `role` a commit needs, with the words `(noun, noun with its article, what it is)` a refusal uses.
 fn ready_as(root: &str, role: &'static str, (noun, with_article, what): (&str, &str, &str)) -> Result<Signing, String> {
     // The commit names the commit of `HEAD` it is made from (`base:`), and none counts without one (WB-BUILD-163): where
@@ -1467,6 +1507,8 @@ pub enum Held<'a> {
     /// The plan's file (#404): the tree of the commit before, with `bytes` as `file.yml`; by a planner round, or by a
     /// person's `wb plan edit` where `edit` is true.
     File { bytes: &'a [u8], edit: bool },
+    /// The acceptance of the work (#282, #404): the tree of the commit before, as it is.
+    Finished,
 }
 
 impl Held<'_> {
@@ -1482,6 +1524,7 @@ impl Held<'_> {
             Held::Checkout => "checkout",
             Held::File { edit: false, .. } => "plan's file",
             Held::File { edit: true, .. } => "edit of the plan's file",
+            Held::Finished => "acceptance of the work",
         }
     }
 }
@@ -1530,7 +1573,8 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
             | Held::NeedsPerson
             | Held::Fixer
             | Held::End
-            | Held::Checkout,
+            | Held::Checkout
+            | Held::Finished,
             Some(commit),
         ) => git_line(
             root,
@@ -1544,7 +1588,8 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
             | Held::NeedsPerson
             | Held::Fixer
             | Held::End
-            | Held::Checkout,
+            | Held::Checkout
+            | Held::Finished,
             None,
         ) => crate::plan::mktree(root, &[])?,
         (Held::File { bytes, .. }, _) => {
@@ -1822,6 +1867,11 @@ pub fn write(
         Held::File { edit: true, .. } => (
             "edit of the plan's file",
             "The edit is not written on the ref",
+            "another start or answer went first",
+        ),
+        Held::Finished => (
+            "acceptance of the work",
+            "The work is not accepted",
             "another start or answer went first",
         ),
     };

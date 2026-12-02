@@ -385,6 +385,16 @@ pub(crate) fn run_take_back(
             beyond_failed = true;
         }
     }
+    // The planner's file goes on the plan's ref, as at the end of a session (#404); nothing goes on the branch.
+    if let (true, Some(file)) = (role == "planner", back.file.as_deref()) {
+        let written = stamps::ready(&root).and_then(|signing| {
+            super::start::plan_file_on_ref(name, &root, issue, kept.view.branch_name(), Some(file), &signing, err)
+        });
+        if let Err(why) = written {
+            refusal::limit(err, name, format_args!("{}", why));
+            beyond_failed = true;
+        }
+    }
     let still = view::tidy(name, &kept.view, &back, err);
     let written = sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())));
     if let Err(error) = &written {

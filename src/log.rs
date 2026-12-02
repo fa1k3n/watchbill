@@ -296,6 +296,7 @@ pub fn run(
                 Kind::Unread => format!("{} commit that is not read", short),
                 Kind::File => format!("{} plan's file", short),
                 Kind::Edit => format!("{} edit of the plan's file", short),
+                Kind::Finished => format!("{} acceptance of the work", short),
                 Kind::End => format!(
                     "{} end of {}, on {} at {}",
                     short,
@@ -371,6 +372,7 @@ pub fn run(
             Kind::Unread => text.push_str(&format!("commit {}\n    A commit that is not read\n", commit)),
             Kind::File => text.push_str(&format!("file {}\n    The plan's file of a planner round\n", commit)),
             Kind::Edit => text.push_str(&format!("edit {}\n    The plan's file as a person edited it\n", commit)),
+            Kind::Finished => text.push_str(&format!("finished {}\n    The acceptance of the work\n", commit)),
             Kind::End => {
                 text.push_str(&format!("end {}\n", commit));
                 text.push_str(&format!("    Session: {}\n", after_tag(&entry.first)));

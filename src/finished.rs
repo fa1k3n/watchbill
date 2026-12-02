@@ -1,22 +1,22 @@
 //! The final acceptance (#282): `wb accept <name>` where the plan's file is accepted accepts the work. A person says
 //! that the work is as wanted, at any stage after a role has committed; the job is then done.
 //!
-//! The record is `.watchbill/plans/<plan>.finished`, beside `.accepted`, committed alone on the plan's branch. It
-//! names the head commit of the branch, who accepted and when, and the roles that did not run. It holds while the tip
-//! of the branch is the one commit that added it, whose parent is the commit it names: a later commit voids it. A
-//! signed tag beside it is #235's.
+//! The record is a signed commit on the plan's ref (#404), `[finished] <plan>`, its tree its parent's and its record
+//! after the header. It names the head commit of the branch, who accepted and when, and the roles that did not run. It
+//! holds while the tip of a branch of the plan is the commit it names: a later commit voids it. A signed tag on that
+//! commit beside it is #235's. Nothing is written on the branch.
 //!
 //! The command refuses where a limit is not passed: an open question, a kept view holding work, no role that has
 //! committed work, a change that touches classed code (a person is the verifier, `classed_code.verifier` of the rule
 //! table), a checkout off the branch of the plan.
 
-use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 use crate::issue::{self, FOLDER};
 
-/// The path of the record of `issue`, from the root of the repository.
+/// The path the record of `issue` had on the plan's branch before #404, from the root of the repository: a branch that
+/// still holds it holds it as a file of the plan's, not as work.
 pub fn path_of(issue: &str) -> String {
     format!("{}/{}.finished", FOLDER, issue)
 }
@@ -69,34 +69,41 @@ pub fn said(commit: &str, not_run: &[String]) -> String {
     }
 }
 
-/// The record that holds on the ref `full`, with its text: it is committed there, and the tip is the one commit after
-/// the commit it names, which changed the record alone. Its signature is not looked at here.
-pub fn holding(root: &str, issue: &str, full: &str) -> Option<(Record, String)> {
-    let path = path_of(issue);
-    let body = crate::status::git(root, &["show", &format!("{}:{}", full, path)])?;
-    let body = String::from_utf8_lossy(&body).to_string();
-    let record = parse(&body)?;
-    let listed = crate::status::git(root, &["rev-list", &format!("{}..{}", record.commit, full)])?;
-    let listed = String::from_utf8_lossy(&listed).to_string();
-    let commits: Vec<&str> = listed.lines().collect();
-    let [tip] = commits.as_slice() else { return None };
-    let parent = crate::status::git(root, &["rev-parse", &format!("{}^", tip)])?;
-    if String::from_utf8_lossy(&parent).trim() != record.commit {
-        return None;
-    }
-    let names = crate::status::git(
-        root,
-        &["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", tip],
-    )?;
-    (String::from_utf8_lossy(&names).lines().collect::<Vec<_>>() == [path.as_str()]).then_some((record, body))
+/// The text of the record of a `[finished]` commit's message: what follows the header, after its first blank line.
+fn record_of(message: &str) -> String {
+    message
+        .replace("\r\n", "\n")
+        .split_once("\n\n")
+        .map(|(_, body)| body.to_string())
+        .unwrap_or_default()
 }
 
-fn commit_message(issue: &str) -> String {
-    format!("Accept the work ({})", issue)
+/// The newest acceptance of the work of `issue` that counts on the plan's ref (#404), with its text. Its tag is not
+/// looked at here.
+pub fn newest(root: &str, issue: &str) -> Option<(Record, String)> {
+    let ledger = crate::stamps::read(root, issue).ok()?;
+    let entry = ledger
+        .live()
+        .filter(|entry| entry.kind == crate::stamps::Kind::Finished)
+        .last()?;
+    let body = record_of(&entry.message);
+    parse(&body).map(|record| (record, body))
+}
+
+/// Whether the record names the tip of the ref `full`: the acceptance holds there, and no commit came after it.
+pub fn names_tip(root: &str, record: &Record, full: &str) -> bool {
+    crate::status::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)])
+        .is_some_and(|tip| String::from_utf8_lossy(&tip).trim() == record.commit)
+}
+
+/// The record that holds on the ref `full`, with its text: the newest on the plan's ref, which names the tip of `full`.
+pub fn holding(root: &str, issue: &str, full: &str) -> Option<(Record, String)> {
+    newest(root, issue).filter(|(record, _)| names_tip(root, record, full))
 }
 
 /// `wb accept <plan>` where the plan's file is accepted: 0 the work is accepted, 1 it is refused, 2 Watchbill is not
-/// set up here. It says first which acceptance it writes, and never writes over a record.
+/// set up here. It says first which acceptance it writes, and refuses where one holds already. Nothing is committed on
+/// the branch, so `commit` (`--no-commit` where false) changes nothing (#404).
 pub fn accept(
     root: &str,
     issue: &str,
@@ -124,11 +131,7 @@ pub fn accept(
     if let Some(why) = issue::old_place(base, issue) {
         return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why));
     }
-    let path = path_of(issue);
-    let record = base.join(&path);
-    if fs::symlink_metadata(&record).is_ok() {
-        return crate::refusal::limit(err, NAME, format_args!("{} is there already, and is never written over. Nothing written. Where a later commit voided it, remove it in a commit of its own and run wb accept again.", path));
-    }
+    let _ = commit;
     // The acceptance is also a signed tag (#235); without `.watchbill/signers` on the default branch it is refused (#323).
     let keys = crate::signers::load(root);
     match &keys {
@@ -181,6 +184,10 @@ pub fn accept(
             ),
         );
     }
+    let signing = match crate::stamps::ready_for_finished(root) {
+        Ok(signing) => signing,
+        Err(why) => return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why)),
+    };
     match crate::status::git(root, &["status", "--porcelain", "--untracked-files=no"]) {
         Some(changed) if changed.is_empty() => {}
         Some(_) => {
@@ -200,6 +207,16 @@ pub fn accept(
     else {
         return crate::refusal::limit(err, NAME, format_args!("git gave no HEAD. Nothing written."));
     };
+    if let Some((record, _)) = holding(root, issue, &format!("refs/heads/{}", branch)) {
+        return crate::refusal::limit(
+            err,
+            NAME,
+            format_args!(
+                "{} is accepted already, and holds while no commit comes after it. Nothing written.",
+                said(&record.commit, &record.not_run)
+            ),
+        );
+    }
     let seen = match crate::status::inspect(root, issue, state) {
         Ok(seen) => seen,
         Err(why) => return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why)),
@@ -319,52 +336,23 @@ pub fn accept(
             crate::signers::unmake(root, made, object);
         }
     };
-    let _ = writeln!(out, "{}: will write {}:\n{}", NAME, path, body);
-    // Whole or not at all: a file of its own, linked to the name, which fails where the name is there.
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since| since.subsec_nanos())
-        .unwrap_or(0);
-    let mut written = None;
-    for attempt in 0..100u32 {
-        let part = base.join(FOLDER).join(format!(
-            ".{}.finished.{}-{}-{}",
-            issue,
-            std::process::id(),
-            nanos,
-            attempt
-        ));
-        match fs::OpenOptions::new().write(true).create_new(true).open(&part) {
-            Ok(opened) => {
-                written = Some((part, opened));
-                break;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => {
-                unmake(&tag);
-                return crate::refusal::limit(
-                    err,
-                    NAME,
-                    format_args!("{} cannot be written ({}). Nothing written.", path, error),
-                );
-            }
+    let message = match crate::stamps::thread_message(
+        root,
+        issue,
+        &format!("{}{}\n{}", crate::stamps::FINISHED, issue, body),
+    ) {
+        Ok(message) => message,
+        Err(why) => {
+            unmake(&tag);
+            return crate::refusal::limit(err, NAME, format_args!("the acceptance is not written: {}. Nothing written.", why));
         }
-    }
-    let Some((part, mut opened)) = written else {
-        unmake(&tag);
-        return crate::refusal::limit(err, NAME, format_args!("{} cannot be written. Nothing written.", path));
     };
-    let result = opened.write_all(body.as_bytes()).and_then(|_| opened.sync_all());
-    drop(opened);
-    let result = result.and_then(|_| fs::hard_link(&part, &record));
-    let _ = fs::remove_file(&part);
-    if let Err(error) = result {
+    let _ = writeln!(out, "{}: will write the acceptance on {}:\n{}", NAME, crate::stamps::full(issue), body);
+    let _ = out.flush();
+    crate::interrupt::writing();
+    if let Err(why) = crate::stamps::write(NAME, root, issue, &message, &crate::stamps::Held::Finished, &signing, err) {
         unmake(&tag);
-        return crate::refusal::limit(
-            err,
-            NAME,
-            format_args!("{} could not be written ({}). Nothing written.", path, error),
-        );
+        return crate::refusal::limit(err, NAME, format_args!("{}", why));
     }
     crate::refusal::inform(
         out,
@@ -378,45 +366,5 @@ pub fn accept(
             NAME, made, made
         );
     }
-    let command = format!(
-        "git add {} && git commit -m \"{}\" -- {}",
-        path,
-        commit_message(issue),
-        path
-    );
-    if !commit {
-        let _ = writeln!(
-            out,
-            "{}: commit the record alone, so the history holds it:\n  {}",
-            NAME, command
-        );
-        return 0;
-    }
-    let _ = writeln!(
-        out,
-        "{}: will commit {} alone, with the message \"{}\", as {} <{}>.",
-        NAME,
-        path,
-        commit_message(issue),
-        user,
-        email
-    );
-    let _ = out.flush();
-    match issue::commit_path(root, &path, &commit_message(issue), &user, &email) {
-        Ok(held) if held.iter().all(|one| *one == path) => {
-            crate::refusal::inform(out, format_args!("{}: committed {} alone.", NAME, path));
-            let _ = writeln!(out, "{}: wb pushes nothing. Push the branch {} so that the history elsewhere holds it.", NAME, issue::shown(&branch));
-            0
-        }
-        Ok(held) => crate::refusal::limit(
-            err,
-            NAME,
-            format_args!("the commit is not alone: it holds {}. A hook of git added files to it. Nothing more is done: undo or amend it as you decide.", held.iter().map(|one| issue::shown(one)).collect::<Vec<_>>().join(", ")),
-        ),
-        Err(why) => {
-            let code = crate::refusal::limit(err, NAME, format_args!("the commit failed: {}", why));
-            let _ = writeln!(err, "{}: {} is written and stays, and is unstaged again. Commit it alone:\n  {}", NAME, path, command);
-            code
-        }
-    }
+    0
 }

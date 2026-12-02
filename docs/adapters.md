@@ -4,7 +4,7 @@ This is interface 1.0 of the adapters.
 It says what an adapter is, the operations of each kind, what `wb` gives each and what each answers.
 A session that builds an adapter, or `wb`'s side of one, reads this page for the interface.
 The conformance suites of the package `watchbill-adapters` are written against it and nothing else.
-What it holds was decided with the owner on 2026-11-29 and 2026-12-01 (#188, #429, #441).
+What it holds was decided with the owner on 2026-11-29, 2026-12-01 and 2026-12-02 (#188, #429, #441, #551).
 `wb` reads no adapter yet (#188).
 
 ## What an adapter is
@@ -19,7 +19,9 @@ A file holds these keys:
 - `implements`: the adapter's claim, which `wb` holds it to.
   - `interface`: the interface it is written to, as major.minor in quotes (`"1.0"`), the lowest it needs.
   - `kinds`: a list of the kinds it implements (`[tracker, change, ci]`).
-- `tools`: the programs it calls.
+- `tools`: the programs it calls, each with:
+  - `sign_in`: how a person signs in to it, as text (`sign_in: gh auth login`). `wb` shows it and never runs it. A tool with no sign-in has none;
+  - `signed_in`: optional, an operation that says whether the person is signed in, with `run` and `errors` as any other, and no `result` (see [Is the person signed in](#is-the-person-signed-in)).
 - `values`: what `watchbill.yml` must give, each one word (`repository: owner/name`).
 - `errors`: the tool's failures mapped to the error words below. Shared by every operation.
 - `operations`: one entry for each operation of its kinds, each with:
@@ -66,6 +68,7 @@ A pattern of `watchbill.yml` may win over an operation, but never fills a gap.
 | change | `change_of_branch` | `{branch}` | a number, or nothing |
 | change | `draft_change` | `{branch}`, the description on standard input | the address of the change |
 | ci | `change_checks` | `{change}` | `green`, `red` or `pending` |
+| any tool's | `signed_in` | nothing | success, or an error word |
 
 `wb` holds every answer to the shape this table gives for its operation.
 The file does not repeat the shape.
@@ -90,8 +93,9 @@ An operation runs as the person, outside the view.
 `wb` runs it with `jq` on the tool's output, with no shell.
 Where an operation turns the tool's answer into `wb`'s word, the program is in `result`, so the step that decides the word is in one place.
 A filter of the tool's own that only picks a field may stay in `run`.
+An operation with no `result` answers by its exit status where the table of the kinds says so: 0 is success, and any other status goes through `errors`.
 
-The tool's own text goes to the session's record, never to the terminal.
+The tool's own text goes to the session's record, or to a file where there is no session, never to the terminal (see [What the person reads](#what-the-person-reads)).
 
 ### The error words
 
@@ -103,12 +107,46 @@ An operation that fails ends with one error word, never with the tool's own text
 - `unreachable`
 - `rate_limited`
 - `refused`
+- `not_installed`
 
-The adapter's `errors` map the tool's failure to a word.
+`not_installed` is given by `wb` itself, where a program of the operation's `run` cannot be started.
+No adapter maps it: there is no exit status or standard error to match.
+The adapter's `errors` map the tool's failure to the other six words.
 Each entry gives an exit status (`exit`), a pattern of the tool's standard error (`output`), or both, and the `word`.
 The first entry that matches wins.
 The file's list ends with `otherwise`.
 An operation's own `errors` are tried before the file's.
+
+### What the person reads
+
+An operation that fails is refused with 1, and the person reads one sentence.
+It names the command, the adapter, the operation's object, the tool and the error word in plain words, then the step.
+Where there is no session, the sentence ends by naming the file that holds the tool's text.
+For `not_signed_in` the step is the tool's `sign_in`.
+For `not_installed` the step is that the tool is to be installed.
+For example:
+
+```
+wb add: the adapter github could not read issue 12, because gh is not signed in. Sign in with: gh auth login. The tool's own words are in .git/watchbill/gh-12.txt
+```
+
+The words are written here until the message catalogue (#529) holds them.
+
+The tool's own text is never written to the terminal.
+In a session it goes to the session's record.
+Where there is no session (`wb add --from`), it goes to a file under `.git/watchbill/` of the repository, and the refusal names that file.
+
+In a build, `not_installed`, `not_signed_in` and `unreachable` end the round.
+The plan waits for a person, as `wb status` shows, with the same sentence.
+
+### Is the person signed in
+
+A tool may give an operation `signed_in` (`gh auth status`).
+It answers success, which is exit status 0, or an error word, usually `not_signed_in`.
+Its own `errors` are tried before the file's, as for any operation.
+`wb doctor` runs it only with a flag that names it, as it asks the network.
+For each adapter of `watchbill.yml` and each of its tools, it prints `signed in` for a success, or `not_signed_in` with the tool's `sign_in`, or `unreachable`.
+Without the flag, `wb doctor` asks nothing of the network.
 
 ### Names
 
@@ -134,7 +172,7 @@ Two files with one name are refused, naming both.
 ## The GitHub adapter
 
 The example, from the patterns `wb init` writes today.
-Its error patterns are a first guess, which the conformance suite fixes against recorded answers of `gh`.
+Its error patterns, and the exit status of `gh auth status`, are a first guess, which the conformance suite fixes against recorded answers of `gh`.
 
 ```yaml
 name: github
@@ -142,7 +180,15 @@ implements:
   interface: "1.0"
   kinds: [tracker, change, ci]
 
-tools: [gh, jq]
+tools:
+  gh:
+    sign_in: gh auth login
+    signed_in:
+      run: [gh, auth, status]
+      errors:
+        - exit: 1
+          word: not_signed_in
+  jq: {}
 values:
   repository: owner/name
 

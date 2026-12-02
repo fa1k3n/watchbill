@@ -43,16 +43,16 @@ requirements:
       History shall be searched only for a name that is not the installed revision or the one at `--from`: a name that is one of them answers as it does without history. Issue: #303.
     source: >-
       The answer to 303-compare-from-git.q4 (1)
-  - id: WB-REV-43
+  - id: WB-REV-32
     text: >-
-      When a side is read from git, the diff of a changed file shall still be made by git with the fixed options and no configuration, from git's objects and the installed file, with nothing written, so that the output is that of #179; the row of #179 on the diff (WB-REV-32) names it. Whether this is a row of its own or WB-REV-32 widened is open (303-compare-from-git.q9). Issue: #303.
+      The output of `wb compare` shall not change with the git configuration, the attributes or the external diff of the person, also when a side is read from git: the diff of a changed file is still made by git with the fixed options and no configuration, from git's objects and the installed file, with nothing written, so that the output is that of #179. The row WB-REV-32 is widened to name the diff from git's objects, with "Issue: #179, #303", and no new row is made for it. Issue: #179, #303.
     source: >-
-      Change, point 3, "It writes nothing"; the answer to 303-compare-from-git.q5 (1)
+      Change, point 3, "It writes nothing"; the answers to 303-compare-from-git.q5 (1) and 303-compare-from-git.q9 (1)
   - id: 303-compare-from-git.8
     text: >-
-      The rows of `requirements/rev.md` (`WB-REV`) for this change shall be new rows from WB-REV-35, one for each requirement, each with "Issue: #303", and Implemented. Held by a reading of the table.
+      The rows of `requirements/rev.md` (`WB-REV`) for this change shall be new rows from WB-REV-35, one for each requirement, each with "Issue: #303", and Implemented; the row WB-REV-32 is widened as its requirement says, with "Issue: #179, #303", and stays Implemented. Held by a reading of the table.
     source: >-
-      Done when, point 2; the answer to 303-compare-from-git.q6 (1)
+      Done when, point 2; the answers to 303-compare-from-git.q6 (1) and 303-compare-from-git.q9 (1)
   - id: 303-compare-from-git.9
     text: >-
       The tests shall pass on the Rust that Enterprise Linux 9 packages (1.97) and on the newest at hand. Shown by the runs of CI, not by a test.
@@ -63,6 +63,18 @@ requirements:
       The man page `packaging/man/wb-compare.1` and the section on `wb compare` in `README.md` shall say that a revision can be read from the history of a checkout of Watchbill, and no longer that only the installed revision and the one at `--from` are read. Held by a reading of the pages, and by the tests of the man pages and the README that are there.
     source: >-
       The answer to 303-compare-from-git.q7 (1)
+  - id: 303-compare-from-git.11
+    text: >-
+      The help of `wb compare` (what `wb help compare` prints, in `src/lib.rs`) shall say what the man page says: that a revision can be read from the history of a checkout of Watchbill, and no longer that only the installed revision and the one at `--from` are read. Each sentence of the help stays in the man page.
+    source: >-
+      The answer to 303-compare-from-git.q8 (1)
+    guard: test_WB_CMD_25_each_sentence_of_the_help_is_in_the_page
+  - id: 303-compare-from-git.12
+    text: >-
+      The checks of the fixed form in `src/manifest.rs` (a hidden file, a file not UTF-8, with CR or with no line break at the end) shall be shared with what is read from git, so that the files read from git are held to the same checks as the installed ones; what `src/manifest.rs` does for the installed files stays the same.
+    source: >-
+      Change, point 2, "the files in their fixed form"; the answer to 303-compare-from-git.q10 (1)
+    guard: test_WB_REV_4_a_file_with_crlf_is_refused_and_named
 interface: |
   `wb` run as a process, as a person runs it (tests/common/mod.rs: `wb(folder, args, typed) -> Output`,
   `code`, `text`, `folder_named`, `repository_named`, `git(folder, args)`, `put`, `read`, `REVISION`):
@@ -81,7 +93,7 @@ interface: |
     pub(crate) fn run_compare(parser: &mut lexopt::Parser, package: &Path, out: &mut dyn Write,
                               err: &mut dyn Write) -> i32
 
-  What the tests read of the revision (src/manifest.rs, as it is now):
+  What the tests read of the revision (src/manifest.rs, as it is now; the change may add to it, and these stay as they are):
     pub fn manifest(base: impl AsRef<Path>) -> Result<String, ManifestError>
     pub fn hash_of(text: &str) -> String
     pub fn revision_hash(base: impl AsRef<Path>) -> Result<String, ManifestError>
@@ -89,14 +101,16 @@ interface: |
     pub const MANIFEST_FILE: &str = "revision.sha256";
     pub const RELEASED_FILE: &str = "revisions.txt";
   The cap of a file of the revision (src/bounded.rs): pub const REVISION_CAP: u64 = 16 MiB.
+  The help of a command (src/layout.rs): pub fn help_of(name: &str, usage: &str) -> Option<String>,
+  read from watchbill::USAGE (src/lib.rs).
   A stand-in checkout is a repository made by the test, with `share/watchbill/revision/` and
   `share/watchbill/revisions.txt` committed; which folder `wb` reads it from is open (303-compare-from-git.q1).
-changes: [src/compare.rs, src/command/compare.rs, tests/compare.rs, requirements/rev.md, packaging/man/wb-compare.1, README.md]
+changes: [src/compare.rs, src/command/compare.rs, src/manifest.rs, src/lib.rs, tests/compare.rs, requirements/rev.md, packaging/man/wb-compare.1, README.md]
 reads:
-  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, src/manifest.rs, src/bounded.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
-  coder: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manpages.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
-  reviewer: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/manpages.rs, share/watchbill/revisions.txt, docs/revision.md]
-  fixer: [src/manifest.rs, src/bounded.rs, src/signers.rs, src/lib.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manpages.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, src/bounded.rs, src/layout.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+  coder: [src/bounded.rs, src/signers.rs, src/layout.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manifest.rs, tests/manpages.rs, tests/layout.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+  reviewer: [src/bounded.rs, src/signers.rs, src/layout.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/manifest.rs, tests/manpages.rs, tests/layout.rs, share/watchbill/revisions.txt, docs/revision.md]
+  fixer: [src/bounded.rs, src/signers.rs, src/layout.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manifest.rs, tests/manpages.rs, tests/layout.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
 existing_tests_changed: []
 questions:
   - |
@@ -117,28 +131,3 @@ questions:
     3. (planner) The commit of a version is its tag `v<version>`; its files must give the hash `revisions.txt` says, or it is refused with 1.
 
     Suggested: 2, because it names one commit for a version, so that "a commit whose files do not give the hash" is a case the test can make.
-  - |
-    303-compare-from-git.q8: Does the change also bring the help of `wb compare` (what `wb help` prints) up to date, as the answer to q7 does for the man page and the README?
-    Why it matters: the help says, as the man page does now, that the installed revision is one and the other is that of the repository at `--from`; a test holds each sentence of the help to be in the man page, so the man page can change that sentence only if the help changes with it.
-
-    1. (planner) Yes: the help, in `src/lib.rs`, is in the change, and says what the man page says.
-    2. (planner) No: the help stays as it is, and the man page keeps its sentences and adds to them.
-
-    Suggested: 1, because the help is what most people read first, and a help that says less than the command does misleads as the man page would.
-  - |
-    303-compare-from-git.q9: Is the diff made from git's objects (the answer to q5, which says the row WB-REV-32 names it) a new row, or WB-REV-32 widened?
-    Why it matters: the answer to q6 asks for new rows from WB-REV-35 for this change, and the answer to q5 names the row of #179 on the diff; the change writes one or the other into the table, or both.
-
-    1. (planner) WB-REV-32 is widened to name the diff from git's objects, with "Issue: #179, #303", and no new row is made for it.
-    2. (planner) A new row from WB-REV-35 holds it, and WB-REV-32 stays as it is.
-    3. (planner) Both: a new row holds it, and WB-REV-32 is widened to name it too.
-
-    Suggested: 1, because the answer to q5 names WB-REV-32, and one behaviour then has one row.
-  - |
-    303-compare-from-git.q10: May the change change `src/manifest.rs`, which the issue names under Start, so that the files read from git are held to the same checks of the fixed form as the installed ones?
-    Why it matters: the checks of the fixed form (a hidden file, a file not UTF-8, with CR or with no line break at the end) read files on disk; without a change there, `wb compare` holds its own copy of them for what it reads from git.
-
-    1. (planner) Yes: `src/manifest.rs` is in the change, to share its checks with what is read from git, and what it does for the installed files stays the same.
-    2. (planner) No: `src/manifest.rs` stays as it is, and `src/compare.rs` holds the checks for what is read from git.
-
-    Suggested: 1, because one check for both keeps the two the same, and the issue starts from that file.

@@ -297,8 +297,15 @@ impl Ledger {
     /// its first questions commit, and the tracker is not read for them: a commit that does not count shuts it out all
     /// the same, so that a comment cannot take its place. A job with no such commit, or no ref, is one begun before, and
     /// its questions and answers are read from the tracker.
+    /// The plan's file and the work's end on the ref (#404) are not among them: `wb plan edit` writes the file of a plan
+    /// begun before there, and its questions stay those of the tracker until its first stamp.
     pub fn on_ref(&self) -> bool {
-        self.broken.is_some() || self.plan_commit || !self.entries.is_empty()
+        self.broken.is_some()
+            || self.plan_commit
+            || self
+                .entries
+                .iter()
+                .any(|entry| !matches!(entry.kind, Kind::File | Kind::Edit | Kind::Finished))
     }
 
     /// What the questions and answers are read from, as the whole comments of the tracker are: each commit that counts,

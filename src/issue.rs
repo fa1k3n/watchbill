@@ -490,6 +490,17 @@ pub fn is_accepted(root: &Path, issue: &str) -> bool {
     )
 }
 
+/// Where a plan's file of `plan` is left off its plan's ref (#404): "in HEAD" where `HEAD` holds it, "in the working
+/// tree" where only the working tree does, else none.
+fn left_off_ref(root: &Path, plan: &str) -> Option<&'static str> {
+    let path = shown_on_ref(plan);
+    let root_text = root.display().to_string();
+    if crate::signers::git(&root_text, &["cat-file", "-e", &format!("HEAD:{}", path)], None).is_ok() {
+        return Some("in HEAD");
+    }
+    fs::symlink_metadata(root.join(&path)).is_ok().then_some("in the working tree")
+}
+
 /// The roles that are given the plan's file in their prompts.
 pub const ROLES: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
@@ -542,7 +553,20 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     let root_text = root.display().to_string();
     let bytes = match on_ref(&root_text, issue) {
         Ok(Some((_, bytes))) => bytes,
-        Ok(None) => return Ok(None),
+        Ok(None) => {
+            // A plan's file left where it was before #404, in the working tree or committed on the branch, is not
+            // read; nor is the role handed out as for a plan with none, so that it never runs without the plan.
+            return match left_off_ref(root, issue) {
+                Some(place) => Err(format!(
+                    "the plan's file of {0} is not on {1}, and {2} is {3}: a plan's file is read from {1} alone. The next planner round, or `wb plan edit {0}`, writes it there. No prompt is handed out.",
+                    self::shown(issue),
+                    crate::stamps::full(issue),
+                    shown,
+                    place
+                )),
+                None => Ok(None),
+            };
+        }
         Err(why) => return Err(format!("{}. No prompt is handed out.", why)),
     };
     let hash = crate::manifest::hash_bytes(&bytes);
@@ -550,9 +574,15 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     // The command that accepts it: `wb accept`, plan or not (#365).
     let accepting = "wb accept";
     let Some(body) = body else {
+        // An acceptance of a file before this one: the file was written again on the ref after it (#404).
+        let changed = if newest_acceptance(&root_text, issue, None).is_some() {
+            ": it was changed after its acceptance"
+        } else {
+            ""
+        };
         return Err(format!(
-            "the plan's file {} is not accepted. To accept it, run `{} {}`. No prompt is handed out.",
-            shown, accepting, issue
+            "the plan's file {} is not accepted{}. To accept it, run `{} {}`. No prompt is handed out.",
+            shown, changed, accepting, issue
         ));
     };
     let file = Path::new(&shown).to_path_buf();

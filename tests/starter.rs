@@ -269,16 +269,14 @@ fn refused(bench: &Bench, run: &Output, status: i32, named: &[&str]) {
     assert!(!bench.started(), "started: {:?}", bench.calls());
 }
 
-/// A plan's file with the given `changes`, accepted, and committed with its acceptance.
+/// A plan's file with the given `changes` on the plan's ref, accepted there (#404).
 fn issue_file(bench: &Bench, issue: &str, changes: &str) {
     let file = BARE_ISSUE
         .replace("{issue}", issue)
         .replace("changes: []", &format!("changes: {}", changes));
-    put(&bench.repo.path, &format!(".watchbill/plans/{}.yml", issue), &file);
+    file_on_ref(&bench.repo.path, issue, &file);
     let run = wb(&bench.repo.path, &["accept", "--no-commit", "--", issue], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&bench.repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&bench.repo.path, &["commit", "-q", "-m", "The plan's file"]);
 }
 
 // ---- WB-BUILD-1: what `wb prompt` refuses, `wb start <role>` refuses with the same message and status ----
@@ -329,11 +327,7 @@ fn test_WB_BUILD_1_a_check_that_does_not_hold_is_refused_as_wb_prompt_refuses_it
 #[test]
 fn test_WB_BUILD_1_an_issue_s_file_that_is_not_accepted_is_refused_as_wb_prompt_refuses_it() {
     let bench = bench();
-    put(
-        &bench.repo.path,
-        ".watchbill/plans/54.yml",
-        &BARE_ISSUE.replace("{issue}", "54"),
-    );
+    file_on_ref(&bench.repo.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     same_as_prompt(&bench, "coder", &["54"]);
 }
 
@@ -440,11 +434,7 @@ fn test_WB_BUILD_4_the_checks_are_made_in_order_and_the_first_fault_ends_it() {
 #[test]
 fn test_WB_BUILD_4_a_check_of_wb_prompt_comes_before_the_rule_table() {
     let bench = bench();
-    put(
-        &bench.repo.path,
-        ".watchbill/plans/54.yml",
-        &BARE_ISSUE.replace("{issue}", "54"),
-    );
+    file_on_ref(&bench.repo.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     // No review stamp either: the plan's file is named, not the rule.
     let run = bench.start(true, &["start", "fixer", "54", "--round", "1", "--change", "174"]);
     refused(&bench, &run, 1, &["not accepted"]);
@@ -1516,11 +1506,7 @@ fn test_WB_MON_3_a_start_refused_after_the_checks_of_wb_prompt_holds_the_stamp_t
 fn test_WB_MON_3_a_start_refused_at_the_checks_of_wb_prompt_holds_no_stamp() {
     let bench = bench();
     let state = folder_named("state");
-    put(
-        &bench.repo.path,
-        ".watchbill/plans/54.yml",
-        &BARE_ISSUE.replace("{issue}", "54"),
-    );
+    file_on_ref(&bench.repo.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     let run = start_at(&bench, &state.path, true, &["start", "coder", "54"]);
     assert_eq!(code(&run), Some(1));
     let folder = only(&state.path);

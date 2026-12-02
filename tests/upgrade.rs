@@ -47,6 +47,8 @@ fn set_up(address: &str) -> Folder {
     git(&folder.path, &["config", "commit.gpgsign", "false"]);
     let run = wb(&folder.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // The `.gitignore` that `wb init` writes (#404) is committed with the rest.
+    git(&folder.path, &["add", "--", ".gitignore"]);
     commit_all(&folder.path, "Watchbill");
     // `wb check`, which the upgrade runs after its writes, holds only with `.watchbill/signers` (#323).
     signing(&folder.path);
@@ -850,7 +852,7 @@ fn older_with_gitignore(text: Option<&str>) -> Folder {
             git(&folder.path, &["commit", "-q", "-m", "What git ignores"]);
         }
         None => {
-            // What `wb init` wrote is not committed by `set_up`: taken away, there is none.
+            // What `wb init` wrote, and `set_up` committed, taken away: there is none.
             let _ = fs::remove_file(&path);
         }
     }

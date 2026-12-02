@@ -20,6 +20,66 @@ pub const PLAN_WORD: &str = "{plan}";
 /// The pattern `branch` that `wb init` writes, and that holds where `watchbill.yml` has none (#362).
 pub const DEFAULT_BRANCH: &str = "plan-{plan}";
 
+/// The line of `.gitignore` that `wb init` and `wb upgrade` write (#404): a plan's file lives on the plan's ref, and one
+/// left in the working tree by a view or by hand is not committed.
+pub const IGNORED: &str = ".watchbill/plans/";
+
+/// The path of the file of git's ignore rules, from the root.
+pub const GITIGNORE: &str = ".gitignore";
+
+/// Whether `.gitignore` at `root` lacks the line `IGNORED` (#404): `Ok(true)` where it must be added (no file, or no line
+/// equal to it), `Ok(false)` where a line is it already, `Err` where `.gitignore` is there and is not a plain file, which
+/// is never written through.
+pub fn ignore_line_missing(root: &Path) -> Result<bool, String> {
+    let path = root.join(GITIGNORE);
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(format!("{} cannot be looked at: {}", GITIGNORE, error)),
+        Ok(found) if !found.is_file() => Err(format!(
+            "{} is not a plain file, so the line {} is not added to it",
+            GITIGNORE, IGNORED
+        )),
+        Ok(_) => {
+            let bytes = read_plain(&path, 64 * 1024 * 1024)
+                .map_err(|error| format!("{} cannot be read: {}", GITIGNORE, error))?;
+            Ok(!bytes
+                .split(|byte| *byte == b'\n')
+                .any(|line| line.strip_suffix(b"\r").unwrap_or(line) == IGNORED.as_bytes()))
+        }
+    }
+}
+
+/// Adds the line `IGNORED` at the end of `.gitignore` at `root`, after a line break where the file lacks one at its end,
+/// or makes the file with that line alone where there is none (#404). No line that is there is changed.
+pub fn add_ignore_line(root: &Path) -> Result<(), String> {
+    let path = root.join(GITIGNORE);
+    let failed = |error: std::io::Error| format!("{} could not be written: {}", GITIGNORE, error);
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map_err(failed)?;
+            file.write_all(format!("{}\n", IGNORED).as_bytes()).map_err(failed)
+        }
+        Err(error) => Err(failed(error)),
+        Ok(found) if !found.is_file() => Err(format!("{} is not a plain file", GITIGNORE)),
+        Ok(_) => {
+            let bytes = read_plain(&path, 64 * 1024 * 1024)
+                .map_err(|error| format!("{} cannot be read: {}", GITIGNORE, error))?;
+            let before = if bytes.is_empty() || bytes.ends_with(b"\n") {
+                ""
+            } else {
+                "\n"
+            };
+            let mut file = fs::OpenOptions::new().append(true).open(&path).map_err(failed)?;
+            file.write_all(format!("{}{}\n", before, IGNORED).as_bytes())
+                .map_err(failed)
+        }
+    }
+}
+
 /// The files of a plan, by their endings: the plan's file, its acceptance and the record of the work.
 const ENDINGS: [&str; 3] = ["yml", "accepted", "finished"];
 

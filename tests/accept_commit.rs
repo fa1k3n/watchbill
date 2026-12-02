@@ -1,5 +1,6 @@
-//! `wb accept` commits the acceptance itself, alone, on the plan's branch (#157), run as a person runs it,
-//! in a repository made for the test.
+//! `wb accept` of a plan's file commits nothing (#404): the file is on the plan's ref, and the acceptance is the signed
+//! tag on the ref's commit that holds it. Run as a person runs it, in a repository made for the test. Before #404 it
+//! committed `.accepted` alone on the plan's branch (#157), and refused a checkout on another branch: that refusal goes.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
@@ -31,7 +32,7 @@ questions: []
 
 const YML: &str = ".watchbill/plans/54.yml";
 const ACCEPTED: &str = ".watchbill/plans/54.accepted";
-const MESSAGE: &str = "Accept the plan's file (54)";
+const TAGS: &str = "refs/tags/watchbill/accept/54/";
 
 /// What git says, as the repository's own git, with its output.
 fn say(folder: &Path, args: &[&str]) -> String {
@@ -47,7 +48,7 @@ fn say(folder: &Path, args: &[&str]) -> String {
     text(&run.stdout)
 }
 
-/// A repository set up by `wb init --yes`, on the branch `plan-54`, with the plan's file committed alone.
+/// A repository set up by `wb init --yes`, on the branch `plan-54`, with the plan's file on the plan's ref (#404).
 fn on_the_branch() -> Folder {
     let folder = repository(None);
     git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
@@ -60,14 +61,17 @@ fn on_the_branch() -> Folder {
     // An acceptance is refused without `.watchbill/signers` on the default branch (#323).
     signing(&folder.path);
     git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
-    put(&folder.path, YML, GOOD);
-    git(&folder.path, &["add", "--", YML]);
-    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
+    file_on_ref(&folder.path, "54", GOOD);
     folder
 }
 
 fn count(folder: &Path) -> usize {
     say(folder, &["rev-list", "--count", "HEAD"]).trim().parse().unwrap()
+}
+
+/// The acceptance tags of plan 54, one to a line.
+fn tags(folder: &Path) -> String {
+    say(folder, &["for-each-ref", "--format=%(refname)", TAGS])
 }
 
 /// Every file under a folder with its bytes, apart from `.git`.
@@ -94,56 +98,63 @@ fn files(folder: &Path) -> Vec<(String, Vec<u8>)> {
     found
 }
 
+/// A hook of git that writes `ran` beside the repository where it runs, and ends with `code`.
+fn hook(folder: &Path, name: &str, code: u8) -> std::path::PathBuf {
+    let ran = folder.join("..").join(format!("{}-ran", name));
+    let path = folder.join(".git/hooks").join(name);
+    fs::write(&path, format!("#!/bin/sh\ntouch {}\nexit {}\n", ran.display(), code)).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    ran
+}
+
 #[test]
-fn test_WB_TASK_23_the_acceptance_is_committed_alone_with_the_message_and_the_author() {
+fn test_WB_TASK_23_the_acceptance_is_a_tag_signed_as_the_person_and_nothing_is_committed() {
     let folder = on_the_branch();
-    let before = count(&folder.path);
+    let (before, head) = (count(&folder.path), say(&folder.path, &["rev-parse", "HEAD"]));
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert_eq!(count(&folder.path), before + 1);
+    assert_eq!(count(&folder.path), before);
+    assert_eq!(say(&folder.path, &["rev-parse", "HEAD"]), head);
+    let tag = tags(&folder.path);
+    assert_eq!(tag.lines().count(), 1, "{}", tag);
     assert_eq!(
-        say(&folder.path, &["show", "--name-only", "--format=", "HEAD"]).trim(),
-        ACCEPTED
-    );
-    assert_eq!(say(&folder.path, &["log", "-1", "--format=%s"]).trim(), MESSAGE);
-    assert_eq!(
-        say(&folder.path, &["log", "-1", "--format=%an <%ae>"]).trim(),
+        say(&folder.path, &["for-each-ref", "--format=%(taggername) %(taggeremail)", TAGS]).trim(),
         "Ada Lovelace <ada@example.org>"
+    );
+    assert!(
+        say(&folder.path, &["cat-file", "tag", tag.trim()]).contains("by: Ada Lovelace <ada@example.org>\n"),
+        "{}",
+        tag
     );
     assert_eq!(say(&folder.path, &["status", "--porcelain"]), "");
     let status = wb(&folder.path, &["status", "54"], "");
     let said = text(&status.stdout);
-    assert!(
-        said.contains("\t54  plan-54") && said.contains("  accepted"),
-        "{}",
-        said
-    );
+    assert!(said.contains("  accepted"), "{}", said);
 }
 
 #[test]
-fn test_WB_TASK_23_wb_accept_pushes_nothing_and_says_the_branch_is_to_be_pushed() {
+fn test_WB_TASK_23_wb_accept_pushes_nothing_and_says_the_tag_is_to_be_pushed() {
     let folder = on_the_branch();
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let said = text(&run.stdout);
-    assert!(said.contains("plan-54") && said.contains("push"), "{}", said);
+    assert!(said.contains(&format!("git push origin {}", TAGS)), "{}", said);
 }
 
 #[test]
-fn test_WB_TASK_24_what_was_staged_before_stays_staged_and_is_not_in_the_commit() {
+fn test_WB_TASK_24_what_was_staged_before_stays_staged_and_nothing_is_committed() {
     let folder = on_the_branch();
     put(&folder.path, "src/other.rs", "fn other() {}\n");
     git(&folder.path, &["add", "--", "src/other.rs"]);
+    let commits = count(&folder.path);
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert_eq!(
-        say(&folder.path, &["show", "--name-only", "--format=", "HEAD"]).trim(),
-        ACCEPTED
-    );
+    assert_eq!(count(&folder.path), commits);
     assert_eq!(
         say(&folder.path, &["diff", "--cached", "--name-only"]).trim(),
         "src/other.rs"
@@ -151,132 +162,67 @@ fn test_WB_TASK_24_what_was_staged_before_stays_staged_and_is_not_in_the_commit(
 }
 
 #[test]
-fn test_WB_TASK_25_it_says_what_it_will_commit_before_it_commits() {
+fn test_WB_TASK_25_it_says_what_it_will_make_before_it_says_it_is_made() {
     let folder = on_the_branch();
-    // The hook copies what `wb` has said so far, at the moment of the commit.
-    let said_file = folder.path.join("..").join("said-so-far");
-    let out = folder.path.join("..").join("stdout");
-    let hook = folder.path.join(".git/hooks/pre-commit");
-    fs::write(
-        &hook,
-        format!("#!/bin/sh\ncp {} {}\nexit 0\n", out.display(), said_file.display()),
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
 
-    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
-        .args(["accept", "54"])
-        .current_dir(&folder.path)
-        .env_clear()
-        .envs(env())
-        .stdout(fs::File::create(&out).unwrap())
-        .output()
-        .unwrap();
+    let run = wb(&folder.path, &["accept", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let before = fs::read_to_string(&said_file).expect("the hook did not run");
-    assert!(
-        before.contains("will commit") && before.contains(ACCEPTED) && before.contains(MESSAGE),
-        "{}",
-        before
-    );
-    assert!(!before.contains("committed .watchbill"), "{}", before);
+    let said = text(&run.stdout);
+    let will = said.find("will make the signed tag").unwrap_or_else(|| panic!("{}", said));
+    let done = said.find("is accepted").unwrap_or_else(|| panic!("{}", said));
+    assert!(will < done, "{}", said);
+    assert!(said[will..].contains(TAGS), "{}", said);
 }
 
 #[test]
-fn test_WB_TASK_26_not_on_the_issues_branch_refuses_with_both_branches_named_and_writes_nothing() {
+fn test_WB_TASK_27_a_plan_s_file_in_the_working_tree_or_on_the_branch_is_not_read() {
     let folder = on_the_branch();
-    git(&folder.path, &["checkout", "-q", "-b", "other-work"]);
+    // The branch and the working tree hold another file: the ref's is the one accepted (#404).
+    let other = GOOD.replace("The tool reads the file.", "The tool reads it.");
+    put(&folder.path, YML, &other);
+    git(&folder.path, &["add", "-f", "--", YML]);
+    git(&folder.path, &["commit", "-q", "-m", "Another file"]);
+    put(&folder.path, YML, &GOOD.replace("The tool reads the file.", "The tool reads none."));
     let before = files(&folder.path);
+
+    let run = wb(&folder.path, &["accept", "54"], "");
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    let tag = tags(&folder.path);
+    let hash = watchbill::manifest::hash_bytes(GOOD.as_bytes());
+    assert!(
+        say(&folder.path, &["cat-file", "tag", tag.trim()]).contains(&format!("sha256: {}\n", hash)),
+        "{}",
+        tag
+    );
+    assert_eq!(files(&folder.path), before);
+}
+
+#[test]
+fn test_WB_TASK_28_no_hook_of_a_commit_runs_and_a_failing_one_changes_nothing() {
+    let folder = on_the_branch();
+    let ran = hook(&folder.path, "pre-commit", 1);
     let commits = count(&folder.path);
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    let said = text(&run.stderr);
-    assert!(said.contains("other-work") && said.contains("plan-54"), "{}", said);
-    assert_eq!(files(&folder.path), before);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(!ran.exists(), "a hook of a commit ran");
     assert_eq!(count(&folder.path), commits);
+    assert_eq!(tags(&folder.path).lines().count(), 1);
 }
 
 #[test]
-fn test_WB_TASK_27_an_issues_file_that_is_not_committed_refuses_with_1_and_writes_nothing() {
-    let folder = on_the_branch();
-    git(&folder.path, &["rm", "-q", "--cached", "--", YML]);
-    git(&folder.path, &["commit", "-q", "-m", "Drop it"]);
-    let before = files(&folder.path);
-
-    let run = wb(&folder.path, &["accept", "54"], "");
-
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(
-        text(&run.stderr).contains(YML) && text(&run.stderr).contains("commit"),
-        "{}",
-        text(&run.stderr)
-    );
-    assert_eq!(files(&folder.path), before);
-}
-
-#[test]
-fn test_WB_TASK_27_an_issues_file_changed_since_head_refuses_with_1_and_writes_nothing() {
-    let folder = on_the_branch();
-    put(
-        &folder.path,
-        YML,
-        &GOOD.replace("The tool reads the file.", "The tool reads it."),
-    );
-    let before = files(&folder.path);
-
-    let run = wb(&folder.path, &["accept", "54"], "");
-
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(
-        text(&run.stderr).contains(YML) && text(&run.stderr).contains("commit"),
-        "{}",
-        text(&run.stderr)
-    );
-    assert_eq!(files(&folder.path), before);
-}
-
-#[test]
-fn test_WB_TASK_28_a_commit_that_fails_leaves_the_acceptance_says_so_and_ends_with_1() {
-    let folder = on_the_branch();
-    let hook = folder.path.join(".git/hooks/pre-commit");
-    fs::write(&hook, "#!/bin/sh\necho hook says no >&2\nexit 1\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
-    let commits = count(&folder.path);
-
-    let run = wb(&folder.path, &["accept", "54"], "");
-
-    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert!(folder.path.join(ACCEPTED).is_file());
-    assert_eq!(count(&folder.path), commits);
-    let said = text(&run.stdout) + &text(&run.stderr);
-    assert!(said.contains("commit") && said.contains("fail"), "{}", said);
-    assert!(said.contains("git add"), "{}", said);
-    assert_eq!(
-        say(&folder.path, &["diff", "--cached", "--name-only"]),
-        "",
-        "the acceptance was left staged"
-    );
-    assert!(said.contains("unstaged"), "{}", said);
-}
-
-#[test]
-fn test_WB_TASK_28_what_was_staged_before_stays_staged_after_a_failed_commit() {
+fn test_WB_TASK_28_what_was_staged_before_stays_staged_with_a_failing_hook() {
     let folder = on_the_branch();
     put(&folder.path, "src/other.rs", "fn other() {}\n");
     git(&folder.path, &["add", "--", "src/other.rs"]);
-    let hook = folder.path.join(".git/hooks/pre-commit");
-    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    hook(&folder.path, "pre-commit", 1);
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
-    assert_eq!(code(&run), Some(1));
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
         say(&folder.path, &["diff", "--cached", "--name-only"]).trim(),
         "src/other.rs"
@@ -284,24 +230,20 @@ fn test_WB_TASK_28_what_was_staged_before_stays_staged_after_a_failed_commit() {
 }
 
 #[test]
-fn test_WB_TASK_28_a_hook_that_adds_another_file_is_refused_and_says_what_the_commit_holds() {
+fn test_WB_TASK_28_a_hook_that_would_add_a_file_adds_nothing() {
     let folder = on_the_branch();
     put(&folder.path, "src/z.rs", "fn z() {}\n");
-    let hook = folder.path.join(".git/hooks/pre-commit");
-    fs::write(&hook, "#!/bin/sh\ngit add -- src/z.rs\nexit 0\n").unwrap();
+    let path = folder.path.join(".git/hooks/pre-commit");
+    fs::write(&path, "#!/bin/sh\ngit add -- src/z.rs\nexit 0\n").unwrap();
     use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let commits = count(&folder.path);
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
-    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
-    let said = text(&run.stdout) + &text(&run.stderr);
-    assert!(said.contains("src/z.rs") && said.contains("not alone"), "{}", said);
-    assert!(
-        !said.contains("committed .watchbill/plans/54.accepted alone"),
-        "{}",
-        said
-    );
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(count(&folder.path), commits);
+    assert_eq!(say(&folder.path, &["diff", "--cached", "--name-only"]), "");
 }
 
 /// `wb accept 54` run with more of the environment set.
@@ -317,101 +259,54 @@ fn wb_with(folder: &Path, extra: &[(&str, &str)]) -> std::process::Output {
 }
 
 #[test]
-fn test_WB_TASK_23_the_author_is_the_identity_of_the_line_by_whatever_the_environment_says() {
+fn test_WB_TASK_23_the_acceptance_names_the_identity_of_git_whatever_the_environment_says() {
     let folder = on_the_branch();
     let run = wb_with(
         &folder.path,
-        &[("GIT_AUTHOR_NAME", "Mallory"), ("GIT_AUTHOR_EMAIL", "m@example.org")],
+        &[
+            ("GIT_AUTHOR_NAME", "Mallory"),
+            ("GIT_AUTHOR_EMAIL", "m@example.org"),
+            ("GIT_COMMITTER_NAME", "Mallory"),
+            ("GIT_COMMITTER_EMAIL", "m@example.org"),
+        ],
     );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(
-        say(&folder.path, &["log", "-1", "--format=%an <%ae>"]).trim(),
-        "Ada Lovelace <ada@example.org>"
-    );
-}
-
-#[test]
-fn test_WB_TASK_26_the_branch_of_the_issue_with_words_after_it_is_taken() {
-    let folder = on_the_branch();
-    git(&folder.path, &["branch", "-m", "plan-54-words"]);
-    let run = wb(&folder.path, &["accept", "54"], "");
-    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-}
-
-#[test]
-fn test_WB_TASK_26_the_branch_of_issue_541_is_not_the_branch_of_54() {
-    let folder = on_the_branch();
-    git(&folder.path, &["branch", "-m", "plan-541"]);
-    let before = files(&folder.path);
-    let run = wb(&folder.path, &["accept", "54"], "");
-    assert_eq!(code(&run), Some(1));
-    assert!(
-        text(&run.stderr).contains("plan-541") && text(&run.stderr).contains("plan-54"),
-        "{}",
-        text(&run.stderr)
-    );
-    assert_eq!(files(&folder.path), before);
-}
-
-#[test]
-fn test_WB_TASK_26_a_detached_head_is_refused_and_nothing_is_written() {
-    let folder = on_the_branch();
-    git(&folder.path, &["checkout", "-q", "--detach"]);
-    let before = files(&folder.path);
-    let run = wb(&folder.path, &["accept", "54"], "");
-    assert_eq!(code(&run), Some(1));
-    assert!(text(&run.stderr).contains("plan-54"), "{}", text(&run.stderr));
-    assert_eq!(files(&folder.path), before);
-}
-
-#[test]
-fn test_WB_TASK_26_without_a_pattern_branch_it_refuses_with_1_and_no_commit_still_accepts() {
-    let folder = on_the_branch();
-    let yml = read(&config(&folder.path));
-    let without: String = yml
-        .lines()
-        .filter(|line| !line.starts_with("branch:"))
-        .map(|line| format!("{}\n", line))
-        .collect();
-    assert_ne!(yml, without);
-    put(&folder.path, ".watchbill/watchbill.yml", &without);
-    commit_config(&folder.path);
-    let before = files(&folder.path);
-    let run = wb(&folder.path, &["accept", "54"], "");
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(text(&run.stderr).contains("branch"), "{}", text(&run.stderr));
-    assert_eq!(files(&folder.path), before);
-    let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let tag = tags(&folder.path);
+    let body = say(&folder.path, &["cat-file", "tag", tag.trim()]);
+    assert!(body.contains("by: Ada Lovelace <ada@example.org>\n"), "{}", body);
+    assert!(!body.contains("by: Mallory"), "{}", body);
 }
 
 #[test]
 fn test_WB_TASK_6_a_refusal_on_the_plain_path_says_nothing_of_a_write_and_commits_nothing() {
     let folder = on_the_branch();
     let asking = GOOD.replace("questions: []", "questions: [what?]");
-    put(&folder.path, YML, &asking);
-    git(&folder.path, &["add", "--", YML]);
-    git(&folder.path, &["commit", "-q", "-m", "A question"]);
+    file_on_ref(&folder.path, "54", &asking);
     let before = files(&folder.path);
     let commits = count(&folder.path);
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
     assert_eq!(code(&run), Some(1));
-    assert!(!text(&run.stdout).contains("will write"), "{}", text(&run.stdout));
+    assert!(!text(&run.stdout).contains("will make"), "{}", text(&run.stdout));
     assert_eq!(files(&folder.path), before);
     assert_eq!(count(&folder.path), commits);
+    assert_eq!(tags(&folder.path), "");
 }
 
 #[test]
-fn test_WB_TASK_8_on_the_plain_path_an_acceptance_that_is_there_is_never_written_over() {
+fn test_WB_TASK_8_on_the_plain_path_an_acceptance_that_is_there_is_never_made_again() {
     let folder = on_the_branch();
+    // A `.accepted` of before #404 is neither read nor written over.
     put(&folder.path, ACCEPTED, "sha256: old\n");
-    let commits = count(&folder.path);
+    let run = wb(&folder.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let (listed, commits) = (tags(&folder.path), count(&folder.path));
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
     assert_eq!(code(&run), Some(1));
+    assert_eq!(tags(&folder.path), listed);
     assert_eq!(read(&folder.path.join(ACCEPTED)), "sha256: old\n");
     assert_eq!(count(&folder.path), commits);
 }
@@ -439,50 +334,35 @@ fn test_WB_TASK_9_on_the_plain_path_no_identity_refuses_with_1_and_writes_nothin
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     assert_eq!(files(&folder.path), before);
     assert_eq!(count(&folder.path), commits);
+    assert_eq!(tags(&folder.path), "");
 }
 
 #[test]
-fn test_WB_TASK_30_the_plain_path_writes_nothing_but_the_acceptance_and_commits_nothing_but_that_file() {
+fn test_WB_TASK_30_the_plain_path_writes_nothing_in_the_checkout_and_commits_nothing() {
     let folder = on_the_branch();
     let before = files(&folder.path);
+    let head = say(&folder.path, &["rev-parse", "HEAD"]);
 
     let run = wb(&folder.path, &["accept", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    let after = files(&folder.path);
-    let new: Vec<&String> = after
-        .iter()
-        .map(|(name, _)| name)
-        .filter(|name| !before.iter().any(|(old, _)| &old == name))
-        .collect();
-    assert_eq!(new, [&ACCEPTED.to_string()]);
-    assert_eq!(
-        after
-            .iter()
-            .filter(|(name, bytes)| before.iter().any(|(old, was)| old == name && was != bytes))
-            .count(),
-        0
-    );
-    assert_eq!(
-        say(&folder.path, &["show", "--name-only", "--format=", "HEAD"]).trim(),
-        ACCEPTED
-    );
+    assert_eq!(files(&folder.path), before);
+    assert_eq!(say(&folder.path, &["rev-parse", "HEAD"]), head);
+    assert_eq!(say(&folder.path, &["status", "--porcelain"]), "");
+    assert_eq!(tags(&folder.path).lines().count(), 1);
 }
 
 #[test]
-fn test_WB_TASK_29_no_commit_writes_the_acceptance_commits_nothing_and_prints_the_command() {
+fn test_WB_TASK_29_no_commit_makes_the_tag_commits_nothing_and_prints_no_command_to_commit() {
     let folder = on_the_branch();
     let commits = count(&folder.path);
 
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    assert!(folder.path.join(ACCEPTED).is_file());
+    assert_eq!(tags(&folder.path).lines().count(), 1);
+    assert!(!folder.path.join(ACCEPTED).exists());
     assert_eq!(count(&folder.path), commits);
     let said = text(&run.stdout);
-    assert!(
-        said.contains(&format!("git add {} && git commit", ACCEPTED)),
-        "{}",
-        said
-    );
+    assert!(!said.contains("git commit"), "{}", said);
 }

@@ -9,7 +9,7 @@ tracker: github
 requirements: requirements/*.md
 ci: github-actions
 classed: []
-build_files: ['.github/workflows']
+build_files: ['.github/workflows', Cargo.toml, build.rs, packaging/watchbill.spec, packaging/rpm.sh, packaging/check-tag.sh]
 issue_comment: 'gh issue comment {issue} --repo fa1k3n/watchbill --body-file -'
 issue_comments: 'gh api repos/fa1k3n/watchbill/issues/{issue}/comments --paginate --jq ''.[].body | split("\n")[0]'''
 change_comment: 'gh pr comment {change} --repo fa1k3n/watchbill --body-file -'

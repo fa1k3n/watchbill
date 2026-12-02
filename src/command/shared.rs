@@ -4,7 +4,7 @@ use crate::init;
 use crate::plan;
 use crate::refusal;
 use crate::rules;
-use crate::{word, USAGE};
+use crate::{usage_of, word};
 use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -80,7 +80,7 @@ pub(crate) fn renamed_role(old: &str) -> String {
 
 /// Says that a command was used wrongly, then the usage, and gives 2.
 pub(crate) fn used(err: &mut dyn Write, name: &str, why: &str) -> i32 {
-    let _ = write!(err, "{}: {}\n\n{}", name, why, USAGE);
+    let _ = write!(err, "{}: {}\n\n{}", name, why, usage_of(name));
     2
 }
 

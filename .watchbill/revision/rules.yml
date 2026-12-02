@@ -1,0 +1,143 @@
+# The rule table of the first revision. Read by src/rules.rs, which refuses it if it is wrong.
+# The program enforces this table. A prompt repeats a limit so that the agent knows it,
+# and no limit rests on the prompt alone.
+
+# At most this many rounds of review on one change.
+review_rounds: 2
+
+# At most this many times a session is asked for its last message: at its end, and again when
+# that message lacks a field its role's prompt names under how it ends. The fields are checked
+# by name, not by what they say.
+last_message_asks: 2
+
+# What always goes to a person, whatever else the table says.
+always_to_a_person:
+  - change_to_an_existing_test
+  - change_under_watchbill_folder
+  - verification_of_classed_code
+  - finding_open_after_last_round
+  - last_message_without_its_fields_after_last_ask
+  - requirement_added_to_a_change
+  - check_of_a_fix_after_last_round
+  - merge
+
+# The one rule for classed code. Which paths are classed is the project's to say.
+classed_code:
+  verifier: person
+
+# The queues the officer may take an unassigned issue from. None in the first revision.
+officer_queues: []
+
+# A requirement that a person adds to a change under review goes, on the same change, to these
+# roles in this order, before the next round of review. That round covers it. A fix that a person
+# allows after the last round is checked by that person, with the test that shows it: it is not
+# another round.
+added_requirement_goes_to: [tester, coder]
+
+# For each role: the step and what it produces, what it may read, what it may do,
+# the roles the same team member may not also hold on one change, the prompt file, and the
+# limits of a session in minutes: past quiet_minutes with nothing changed in its view the
+# program says so, and past max_minutes it ends the session. The settings of a project may set
+# them lower for a role, never higher.
+roles:
+  planner:
+    step: Read the issue and the code, and write the plan's file. The planner comes before the tester. No other role of the plan is started until a person has accepted the plan's file.
+    produces: The plan's file, committed alone on the branch of the plan, with what the issue leaves open under its questions and not answered.
+    reads:
+      - The issue with its comments, the answers of a person among them.
+      - The code in the checkout, without a list. It is the one role that does, so that the others can have one.
+      - The settings of the project's checks.
+      - The project's instructions for how code is written and checked.
+    may:
+      - Write the plan's file.
+      - Commit the plan's file alone on the branch of the plan.
+      - Post its questions on the issue, in one comment per session.
+    may_not_also_hold: [tester, coder, reviewer, fixer, officer]
+    prompt: roles/planner.md
+    quiet_minutes: 30
+    max_minutes: 240
+
+  tester:
+    step: Write the tests from the requirement, before the code exists.
+    produces: Tests that each carry a requirement ID and fail for the right reason, in a commit that holds only tests.
+    reads:
+      - The issue with its comments, the answers of a person among them, and the rows of its requirements.
+      - The files the plan names, and the tests among them with their helpers.
+      - The interface of what is tested that the plan names, not its body.
+    may:
+      - Add new tests on the branch of the plan.
+      - Commit the tests.
+      - Run the tests against a stand-in that gives a wrong answer, in a scratch copy it never commits.
+      - Post its questions on the issue, in one comment per session.
+    may_not_also_hold: [planner, coder, reviewer, fixer, officer]
+    prompt: roles/tester.md
+    quiet_minutes: 30
+    max_minutes: 240
+
+  coder:
+    step: Make the tester's tests pass.
+    produces: The smallest change that meets the requirements, committed on the branch of the plan with the project's checks passing, and the description of the change. The program pushes it after the session and opens the change as a draft with that description, or a person does, with the commands the program prints.
+    reads:
+      - The issue with its comments, the answers of a person among them, and the rows of its requirements.
+      - The tester's tests and their helpers.
+      - The files the plan names.
+      - The project's instructions for how code is written and checked.
+    may:
+      - Change the files the plan names.
+      - Run the checks of the project.
+      - Commit its work on the branch of the plan.
+      - Post its questions on the issue, in one comment per session.
+    may_not_also_hold: [planner, tester, reviewer, fixer, officer]
+    prompt: roles/coder.md
+    quiet_minutes: 30
+    max_minutes: 240
+
+  reviewer:
+    step: Judge the change clause by clause, from outside, and report.
+    produces: Numbered findings, each must or note and named <plan>.review.f<n>, with for each clause the test that would fail if it were not met.
+    reads:
+      - The issue with its comments, the answers of a person among them, and the rows of its requirements.
+      - The diff of the change first, then its description and commit messages as claims to check.
+      - The result of its checks.
+      - The files the plan names, and the tests among them with their helpers, the tester's tests too.
+      - What the changed code calls.
+      - In round 2, the findings, the answers and each fixup since, beside its finding.
+    may:
+      - Break the code in a scratch copy it never commits, to see a test fail on its own.
+      - Post its findings on the change.
+      - Post its questions on the issue, in one comment per session.
+    may_not_also_hold: [planner, tester, coder, fixer, officer]
+    prompt: roles/reviewer.md
+    quiet_minutes: 30
+    max_minutes: 240
+
+  fixer:
+    step: Answer each finding with a fixup or a reason.
+    produces: "One answer for each finding, and fixups, commits each with the subject `fixup: <plan>.review.f<n>` for the one finding it answers. The program checks them after the session, and writes the answers as a signed commit on the plan's ref."
+    reads:
+      - The issue with its comments, the answers of a person among them, and the rows of its requirements.
+      - The findings of the round and the diff of the change.
+      - The files the plan names, and the files and tests the findings name, with the helpers of those tests.
+    may:
+      - Commit fixups on the branch of the change.
+      - Add a test beside a weak one, written first.
+      - Post its answers on the change.
+      - Post its questions on the issue, in one comment per session.
+    may_not_also_hold: [planner, tester, coder, reviewer, officer]
+    prompt: roles/fixer.md
+    quiet_minutes: 30
+    max_minutes: 240
+
+  officer:
+    step: Hand issues on, and judge what takes judgement before and between the pieces.
+    produces: Proposals of handover and the brief for the one who gets the piece, which the program checks and performs.
+    reads:
+      - The issues and their state at the tracker.
+      - The rule table and the model table.
+    may:
+      - Propose a handover to the program.
+      - Assign an issue through its own account, once the program has checked the handover.
+    may_not_also_hold: [planner, tester, coder, reviewer, fixer]
+    prompt: none
+    quiet_minutes: 30
+    max_minutes: 240

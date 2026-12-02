@@ -9,6 +9,7 @@ tracker: github
 requirements: requirements/*.md
 ci: github-actions
 classed: []
+confidentiality: public
 build_files: ['.github/workflows', Cargo.toml, build.rs, packaging/watchbill.spec, packaging/rpm.sh, packaging/check-tag.sh]
 issue_comment: 'gh issue comment {issue} --repo fa1k3n/watchbill --body-file -'
 issue_comments: 'gh api repos/fa1k3n/watchbill/issues/{issue}/comments --paginate --jq ''.[].body | split("\n")[0]'''
@@ -23,4 +24,4 @@ draft_change: 'gh pr create --repo fa1k3n/watchbill --head {branch} --draft --fi
 issue_address: 'gh issue view {issue} --repo fa1k3n/watchbill; gh issue view {issue} --repo fa1k3n/watchbill --comments'
 issue_text: 'gh issue view {issue} --repo fa1k3n/watchbill --json body --jq .body'
 change_address: 'gh pr view {change} --repo fa1k3n/watchbill; gh pr view {change} --repo fa1k3n/watchbill --comments'
-branch: 'plan-{plan}'
+branch: 'issue-{plan}'

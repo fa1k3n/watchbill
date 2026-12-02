@@ -64,15 +64,10 @@ fn set_up() -> Folder {
 /// A repository with the file of issue 54, accepted.
 fn accepted_with(file: &str) -> Folder {
     let folder = set_up();
-    put(&folder.path, ".watchbill/plans/54.yml", file);
+    // The file is on the plan's ref and its acceptance is a tag there, as no role is handed out without (#97, #404).
+    file_on_ref(&folder.path, "54", file);
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    // The file and its acceptance are committed, as no role is handed out without (#97).
-    git(
-        &folder.path,
-        &["add", "--", ".watchbill/plans/54.yml", ".watchbill/plans/54.accepted"],
-    );
-    git(&folder.path, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "x"]);
     folder
 }
 
@@ -191,7 +186,20 @@ fn test_WB_PROMPT_30_parts_and_stamp_name_the_issue_file_and_its_hash_after_the_
     assert_eq!(lines.len(), 2, "{}", parts);
     assert!(lines[0].ends_with("  .watchbill/revision/roles/coder.md"), "{}", parts);
     assert_eq!(lines[1], line);
-    assert!(sha256sum_passes(&folder.path, &parts), "sha256sum -c failed");
+    // Since #404 the plan's file is on the plan's ref and not in the working tree: `sha256sum -c` checks the role's
+    // text there, and the file's hash is that of the bytes on the ref.
+    assert!(
+        sha256sum_passes(&folder.path, &format!("{}\n", lines[0])),
+        "sha256sum -c failed"
+    );
+    let on_ref = git_with(
+        &folder.path,
+        &["cat-file", "blob", "refs/watchbill/plans/54:file.yml"],
+        &[],
+        b"",
+    );
+    assert!(on_ref.status.success());
+    assert_eq!(on_ref.stdout, GOOD.as_bytes());
     let stamp = ok(&prompt(&folder.path, "coder", &["--stamp"]));
     assert!(stamp.contains(&format!("part: {}\n", line)), "{}", stamp);
 }
@@ -217,7 +225,7 @@ fn test_WB_PROMPT_41_an_option_for_the_requirements_wins_and_the_stamp_says_so()
 #[test]
 fn test_WB_PROMPT_27_a_file_that_is_not_accepted_hands_out_nothing_and_ends_with_1() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/plans/54.yml", GOOD);
+    file_on_ref(&folder.path, "54", GOOD);
     let before = snapshot(&folder.path);
     for role in ROLES {
         for extra in [&[][..], &["--parts"], &["--stamp"]] {
@@ -235,11 +243,8 @@ fn test_WB_PROMPT_27_a_file_that_is_not_accepted_hands_out_nothing_and_ends_with
 #[test]
 fn test_WB_PROMPT_27_a_file_changed_after_its_acceptance_hands_out_nothing_and_ends_with_1() {
     let folder = accepted_with(GOOD);
-    put(
-        &folder.path,
-        ".watchbill/plans/54.yml",
-        &GOOD.replace("reads the file", "reads a file"),
-    );
+    // Written again on the plan's ref after its acceptance (#404).
+    file_on_ref(&folder.path, "54", &GOOD.replace("reads the file", "reads a file"));
     for role in ROLES {
         let run = prompt(&folder.path, role, &[]);
         assert_eq!(code(&run), Some(1), "{}", role);
@@ -402,7 +407,7 @@ fn test_WB_PROMPT_44_an_issue_file_over_one_mebibyte_is_refused_with_a_message()
     let folder = set_up();
     let mut big = GOOD.to_string();
     big.push_str(&format!("# {}\n", "x".repeat(1024 * 1024)));
-    put(&folder.path, ".watchbill/plans/54.yml", &big);
+    file_on_ref(&folder.path, "54", &big);
     let before = snapshot(&folder.path);
     for extra in [&[][..], &["--parts"]] {
         let run = prompt(&folder.path, "coder", extra);

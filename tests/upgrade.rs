@@ -47,6 +47,8 @@ fn set_up(address: &str) -> Folder {
     git(&folder.path, &["config", "commit.gpgsign", "false"]);
     let run = wb(&folder.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // The `.gitignore` that `wb init` writes (#404) is committed with the rest.
+    git(&folder.path, &["add", "--", ".gitignore"]);
     commit_all(&folder.path, "Watchbill");
     // `wb check`, which the upgrade runs after its writes, holds only with `.watchbill/signers` (#323).
     signing(&folder.path);
@@ -835,4 +837,91 @@ fn test_WB_ROLE_128_an_old_role_of_session_limits_or_an_old_project_text_is_not_
         text(&run.stderr)
     );
     assert_eq!(snapshot(&folder.path), before);
+}
+
+// ---- WB-UPGRADE-16: wb upgrade adds .watchbill/plans/ to .gitignore, saying so first, and writes over no line (#404) ----
+
+/// An older repository whose `.gitignore` is `text`, committed, or which has none.
+fn older_with_gitignore(text: Option<&str>) -> Folder {
+    let folder = set_up(GITHUB);
+    let path = folder.path.join(".gitignore");
+    match text {
+        Some(text) => {
+            fs::write(&path, text).unwrap();
+            git(&folder.path, &["add", "--", ".gitignore"]);
+            git(&folder.path, &["commit", "-q", "-m", "What git ignores"]);
+        }
+        None => {
+            // What `wb init` wrote, and `set_up` committed, taken away: there is none.
+            let _ = fs::remove_file(&path);
+        }
+    }
+    make_older(&folder.path, &[]);
+    folder
+}
+
+#[test]
+fn test_WB_UPGRADE_16_upgrade_adds_the_line_after_those_there_and_says_so_first() {
+    for (before, expected) in [
+        (Some("build/\n"), "build/\n.watchbill/plans/\n"),
+        (Some("build/\n*.o"), "build/\n*.o\n.watchbill/plans/\n"),
+        (None, ".watchbill/plans/\n"),
+    ] {
+        let folder = older_with_gitignore(before);
+
+        let run = upgrade(&folder.path, &[]);
+
+        assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+        assert_eq!(read(&folder.path.join(".gitignore")), expected, "{:?}", before);
+        // Said before it is written.
+        let out = text(&run.stdout);
+        let written = out.find("\nWritten.").unwrap_or_else(|| panic!("{}", out));
+        let said = plan(&run);
+        let line = said
+            .iter()
+            .find(|line| line.contains(".gitignore") && line.contains(".watchbill/plans/"))
+            .unwrap_or_else(|| panic!("{:?}", said));
+        assert!(out.find(line.as_str()).unwrap() < written, "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_UPGRADE_16_dry_run_says_the_line_and_writes_no_gitignore() {
+    let folder = older_with_gitignore(Some("build/\n"));
+    let before = snapshot(&folder.path);
+
+    let dry = upgrade(&folder.path, &["--dry-run"]);
+
+    assert_eq!(code(&dry), Some(0), "{}{}", text(&dry.stdout), text(&dry.stderr));
+    assert!(
+        plan(&dry)
+            .iter()
+            .any(|line| line.contains(".gitignore") && line.contains(".watchbill/plans/")),
+        "{}",
+        text(&dry.stdout)
+    );
+    assert_eq!(snapshot(&folder.path), before);
+    assert_eq!(read(&folder.path.join(".gitignore")), "build/\n");
+}
+
+#[test]
+fn test_WB_UPGRADE_16_a_gitignore_that_holds_the_line_is_neither_said_nor_changed() {
+    let held = "build/\n.watchbill/plans/\n# the end\n";
+    let folder = older_with_gitignore(Some(held));
+
+    let run = upgrade(&folder.path, &[]);
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(read(&folder.path.join(".gitignore")), held);
+    assert!(
+        !plan(&run).iter().any(|line| line.contains(".gitignore")),
+        "{:?}",
+        plan(&run)
+    );
+    // The same upgrade of a repository whose .gitignore lacks it says and adds it: the line is left out above
+    // because it is there, not because no upgrade writes it.
+    let other = older_with_gitignore(Some("build/\n"));
+    let run = upgrade(&other.path, &[]);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(read(&other.path.join(".gitignore")), "build/\n.watchbill/plans/\n");
 }

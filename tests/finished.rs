@@ -33,7 +33,7 @@ fn set_up() -> Folder {
     file.write_all(PATTERNS.as_bytes()).unwrap();
     put(&folder.path, "src/brake.c", "int brake(void) { return 1; }\n");
     put(&folder.path, ".git/info/exclude", ".tracker/\n");
-    git(&folder.path, &["add", "--", ".watchbill", "src/brake.c"]);
+    git(&folder.path, &["add", "--", ".gitignore", ".watchbill", "src/brake.c"]);
     git(&folder.path, &["commit", "-q", "-m", "Set up"]);
     git(&folder.path, &["branch", "-M", "main"]);
     // An acceptance and a stamp count only against `.watchbill/signers` of `main` (#323).
@@ -69,18 +69,46 @@ fn head(folder: &Path) -> String {
     git_text(folder, &["rev-parse", "HEAD"]).trim().to_string()
 }
 
-/// Job 54: on its branch, the plan's file accepted and committed, and a commit of work. The checkout stays there.
+/// The record of the newest acceptance of the work of 54 on its plan's ref (#404): what follows the header of its
+/// `[finished] 54` commit. None where there is none.
+fn record(folder: &Path) -> Option<String> {
+    let listed = git_text(folder, &["log", "--format=%H %s", "refs/watchbill/plans/54"]);
+    let commit = listed
+        .lines()
+        .find(|line| {
+            line.split_once(' ')
+                .is_some_and(|(_, first)| first.starts_with("[finished] 54"))
+        })?
+        .split_once(' ')?
+        .0
+        .to_string();
+    let message = git_text(folder, &["log", "-1", "--format=%B", &commit]);
+    message
+        .split_once("\n\n")
+        .map(|(_, body)| body.trim_end_matches('\n').to_string() + "\n")
+}
+
+/// Job 54: the plan's file on its plan's ref (#404), accepted, and on its branch a commit of work. The checkout stays
+/// there.
 fn job(folder: &Path, stamps: &[&str]) {
     git(folder, &["checkout", "-q", "-b", "plan-54-work"]);
-    put(folder, ".watchbill/plans/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
-    git(folder, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(folder, &["commit", "-q", "-m", "The plan's file (54)"]);
+    file_on_ref(folder, "54", &BARE_ISSUE.replace("{issue}", "54"));
     let run = wb(folder, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let base = head(folder);
     put(folder, "src/work.c", "int work;\n");
     git(folder, &["add", "--", "src/work.c"]);
     git(folder, &["commit", "-q", "-m", "The work"]);
-    comments(folder, "54", stamps);
+    // Each stamp names the commit its session started from, as `wb` writes it: since #404 the branch holds no commit
+    // of the plan's file, and the work is told from that base (`wb status`, a merged job).
+    let all: String = stamps.iter().map(|line| format!("{}\n", line)).collect();
+    put(folder, ".tracker/54.comments", &all);
+    let bodies: Vec<String> = stamps
+        .iter()
+        .map(|line| format!("{}\nbase: {}\ntime: 2000-01-01T00:00:00Z\n", line, base))
+        .collect();
+    let bodies: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    stamps_from_lines(folder, "54", stamps, &bodies);
 }
 
 const BUILT: [&str; 2] = ["[stamp] tester round 1", "[stamp] coder round 1"];
@@ -88,9 +116,19 @@ const BUILT: [&str; 2] = ["[stamp] tester round 1", "[stamp] coder round 1"];
 /// The end of the newest stamp on the plan's ref of 54, as `wb start` writes it since #366, on the branch checked out
 /// at its head: the stamp's hash, by which `wb checkout` names the session.
 fn ended(folder: &Path) -> String {
-    let stamp = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
-        .trim()
-        .to_string();
+    // The newest stamp, not the ref's tip: since #404 the plan's file and the work's end are commits there too.
+    let stamp = git_text(
+        folder,
+        &[
+            "log",
+            "-1",
+            "--format=%H",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/54",
+        ],
+    )
+    .trim()
+    .to_string();
     let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
         .trim()
         .to_string();
@@ -105,9 +143,19 @@ fn ended(folder: &Path) -> String {
 
 /// The newest stamp on the plan's ref of 54.
 fn newest_stamp(folder: &Path) -> String {
-    git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
-        .trim()
-        .to_string()
+    // Since #404 the plan's file and the work's end are commits on the ref too, after the stamps.
+    git_text(
+        folder,
+        &[
+            "log",
+            "-1",
+            "--format=%H",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/54",
+        ],
+    )
+    .trim()
+    .to_string()
 }
 
 fn done_job() -> Folder {
@@ -160,11 +208,23 @@ fn test_WB_TASK_43_accept_says_first_that_it_accepts_the_work_and_which_roles_di
         "{}",
         out
     );
-    assert!(folder.path.join(RECORD).is_file());
+    // The record is a commit on the plan's ref (#404), its tree its parent's; nothing is committed on the branch.
+    assert!(record(&folder.path).is_some());
+    assert_eq!(head(&folder.path), before);
     assert_eq!(
-        git_text(&folder.path, &["show", "--name-only", "--format=%P", "HEAD"]).trim(),
-        format!("{}\n\n{}", before, RECORD)
+        git_text(
+            &folder.path,
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "-r",
+                "refs/watchbill/plans/54"
+            ]
+        ),
+        ""
     );
+    assert!(!folder.path.join(RECORD).exists());
     assert!(git_text(&folder.path, &["status", "--porcelain"]).is_empty());
 }
 
@@ -187,7 +247,7 @@ fn test_WB_TASK_43_with_every_role_run_the_words_name_no_role_left_out() {
         out_of(&run).lines().next().unwrap(),
         format!("wb accept: accepting the work {}", &before[..12])
     );
-    assert!(!read(&folder.path.join(RECORD)).contains("not run"));
+    assert!(!record(&folder.path).unwrap().contains("not run"));
 }
 
 #[test]
@@ -196,7 +256,7 @@ fn test_WB_TASK_44_the_record_binds_the_head_commit_and_says_who_when_and_what_d
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
     assert_eq!(code(&wb(&folder.path, &["accept", "54"], "")), Some(0));
-    let record = read(&folder.path.join(RECORD));
+    let record = record(&folder.path).unwrap();
     let lines: Vec<&str> = record.lines().collect();
     assert_eq!(lines.len(), 4, "{}", record);
     assert_eq!(lines[0], format!("commit: {}", before));
@@ -221,7 +281,7 @@ fn test_WB_TASK_45_before_any_role_committed_it_ends_with_1_and_writes_nothing()
         "{}",
         err_of(&run)
     );
-    assert!(!folder.path.join(RECORD).exists());
+    assert!(record(&folder.path).is_none());
     assert_eq!(snapshot(&folder.path), before);
     // A review alone is not a commit of work.
     comments(&folder.path, "54", &["[stamp] reviewer round 1"]);
@@ -237,7 +297,7 @@ fn test_WB_TASK_46_with_an_open_question_it_ends_with_1_naming_it() {
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("q1"), "{}", err_of(&run));
-    assert!(!folder.path.join(RECORD).exists());
+    assert!(record(&folder.path).is_none());
 }
 
 /// A view of the repository kept for a session with a path left uncommitted, in the state folder given.
@@ -286,7 +346,7 @@ fn test_WB_TASK_47_with_a_view_kept_that_holds_work_it_ends_with_1_naming_the_vi
     let run = wb_state(&folder.path, &state.path, &["accept", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains(&view.display().to_string()), "{}", err_of(&run));
-    assert!(!folder.path.join(RECORD).exists());
+    assert!(record(&folder.path).is_none());
 }
 
 #[test]
@@ -334,7 +394,7 @@ fn test_WB_TASK_49_off_the_branch_of_the_issue_or_with_no_issue_comments_it_ends
     git(&bare.path, &["config", "commit.gpgsign", "false"]);
     assert_eq!(code(&wb(&bare.path, &["init", "--yes"], "")), Some(0));
     put(&bare.path, "src/brake.c", "int brake(void) { return 1; }\n");
-    git(&bare.path, &["add", "--", ".watchbill", "src/brake.c"]);
+    git(&bare.path, &["add", "--", ".gitignore", ".watchbill", "src/brake.c"]);
     git(&bare.path, &["commit", "-q", "-m", "Set up"]);
     git(&bare.path, &["branch", "-M", "main"]);
     // An acceptance is refused without `.watchbill/signers` on `main` (#323).
@@ -345,36 +405,47 @@ fn test_WB_TASK_49_off_the_branch_of_the_issue_or_with_no_issue_comments_it_ends
     let run = wb(&bare.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("issue_comments"), "{}", err_of(&run));
-    assert!(!bare.path.join(RECORD).exists());
+    assert!(record(&bare.path).is_none());
 }
 
 #[test]
 fn test_WB_TASK_50_a_record_that_is_there_is_never_written_over() {
     let folder = done_job();
-    let record = read(&folder.path.join(RECORD));
+    let held = record(&folder.path).unwrap();
     let commits = git_text(&folder.path, &["rev-list", "--count", "HEAD"]);
+    let tip = newest_stamp(&folder.path);
     let run = wb(&folder.path, &["accept", "54"], "");
+    // An acceptance of the work that holds is not made again (#404): the record is a commit on the plan's ref.
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("54.finished"), "{}", err_of(&run));
-    assert_eq!(read(&folder.path.join(RECORD)), record);
+    assert!(err_of(&run).contains("accepted already"), "{}", err_of(&run));
+    assert_eq!(record(&folder.path).unwrap(), held);
+    assert_eq!(newest_stamp(&folder.path), tip);
     assert_eq!(git_text(&folder.path, &["rev-list", "--count", "HEAD"]), commits);
 }
 
 #[test]
-fn test_WB_TASK_51_no_commit_writes_the_record_commits_nothing_and_says_the_command() {
+fn test_WB_TASK_51_no_commit_writes_no_record_pushes_nothing_says_what_it_would_write_and_the_plan_is_not_done() {
     let folder = set_up();
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/54"]);
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(folder.path.join(RECORD).is_file());
+    // No record is written: the plan's ref, the branch and the tags are as they were (#404, the review of #548).
+    assert!(record(&folder.path).is_none());
     assert_eq!(head(&folder.path), before);
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/54"]), tip);
+    assert_eq!(
+        git_text(&folder.path, &["for-each-ref", "refs/tags/watchbill/finished/"]),
+        ""
+    );
+    // What it would write is said.
     assert!(
-        out_of(&run).contains("git add .watchbill/plans/54.finished"),
+        out_of(&run).contains(&format!("commit: {}\n", before)),
         "{}",
         out_of(&run)
     );
-    // Not committed, so not an acceptance yet: the job is still in the list.
+    // Not written, so not an acceptance yet: the job is still in the list.
     assert!(out_of(&wb(&folder.path, &["status"], "")).contains("54"));
 }
 
@@ -394,21 +465,29 @@ fn test_WB_TASK_52_a_commit_after_the_record_voids_it() {
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert!(one.starts_with("Plans in the flow:\n"), "{}", one);
     assert!(!one.contains("accepted: the work"), "{}", one);
-    // It can be accepted again: the record is void, but it is there, and is never written over.
-    assert_eq!(code(&wb(&folder.path, &["accept", "54"], "")), Some(1));
+    // It can be accepted again (#404): the void record stays on the plan's ref, and a new one names the new head.
+    let void = record(&folder.path).unwrap();
+    assert_eq!(code(&wb(&folder.path, &["accept", "54"], "")), Some(0));
+    let new = record(&folder.path).unwrap();
+    assert_ne!(new, void);
+    assert!(new.starts_with(&format!("commit: {}\n", head(&folder.path))), "{}", new);
+    let firsts = git_text(&folder.path, &["log", "--format=%s", "refs/watchbill/plans/54"]);
+    assert_eq!(
+        firsts
+            .lines()
+            .filter(|first| first.starts_with("[finished] 54"))
+            .count(),
+        2,
+        "{}",
+        firsts
+    );
 }
 
 #[test]
 fn test_WB_TASK_76_wb_accept_of_a_file_not_accepted_with_no_plan_accepts_the_file_first_and_writes_no_record() {
     let folder = set_up();
     git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
-    put(
-        &folder.path,
-        ".watchbill/plans/54.yml",
-        &BARE_ISSUE.replace("{issue}", "54"),
-    );
-    git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
+    file_on_ref(&folder.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     // Since #365 `wb accept` accepts what waits: here the plan's file, as `wb plan accept` did, and says so first.
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
@@ -418,12 +497,21 @@ fn test_WB_TASK_76_wb_accept_of_a_file_not_accepted_with_no_plan_accepts_the_fil
         out_of(&run)
     );
     assert!(
-        out_of(&run).contains("will write .watchbill/plans/54.accepted"),
+        out_of(&run).contains("will make the signed tag refs/tags/watchbill/accept/54/"),
         "{}",
         out_of(&run)
     );
-    assert!(folder.path.join(".watchbill/plans/54.accepted").is_file());
-    assert!(!folder.path.join(RECORD).exists());
+    assert_eq!(
+        git_text(
+            &folder.path,
+            &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/54/"]
+        )
+        .lines()
+        .count(),
+        1
+    );
+    assert!(!folder.path.join(".watchbill/plans/54.accepted").exists());
+    assert!(record(&folder.path).is_none());
 }
 
 #[test]
@@ -531,12 +619,8 @@ fn test_WB_STATUS_92_wb_status_of_a_job_prints_one_line_for_each_acceptance_by_i
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
-    let hash: String = read(&folder.path.join(".watchbill/plans/54.accepted"))
-        .lines()
-        .next()
-        .unwrap()
-        .strip_prefix("sha256: ")
-        .unwrap()
+    // Since #404 the acceptance is a tag on the plan's ref, of the file there: its SHA-256 is that of the file.
+    let hash: String = watchbill::manifest::hash_bytes(BARE_ISSUE.replace("{issue}", "54").as_bytes())
         .chars()
         .take(12)
         .collect();
@@ -767,8 +851,9 @@ fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_dele
 fn test_WB_TASK_50_the_refusal_says_how_to_accept_again() {
     let folder = done_job();
     let run = wb(&folder.path, &["accept", "54"], "");
+    // Since #404 the record is a commit on the plan's ref, and nothing is removed: a commit after it voids it.
     assert!(
-        err_of(&run).contains("remove it in a commit of its own"),
+        err_of(&run).contains("to accept the work again, commit after it on the branch"),
         "{}",
         err_of(&run)
     );
@@ -807,8 +892,12 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
     assert!(out.starts_with("wb accept: accepting the work "), "{}", out);
+    // Since #404 the record is written on the plan's ref and nothing is committed on the branch: what is said first is
+    // the tag and the record, and what is said to run is the push of the tag.
     assert!(
-        out.contains("will write") && out.contains("will commit") && out.contains("Push the branch"),
+        out.contains("will make the signed tag")
+            && out.contains("will write the acceptance on refs/watchbill/plans/54")
+            && out.contains("git push origin refs/tags/watchbill/finished/54/"),
         "{}",
         out
     );
@@ -820,9 +909,11 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     let run = wb(&other.path, &["accept", "-n", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(head(&other.path), before);
-    assert!(other.path.join(RECORD).is_file());
+    // `-n` is `--no-commit`: no record is written, and it says so (the review of #548).
+    assert!(record(&other.path).is_none());
+    assert!(!other.path.join(RECORD).exists());
     assert!(
-        out_of(&run).contains("git add .watchbill/plans/54.finished"),
+        out_of(&run).contains("--no-commit: nothing is written"),
         "{}",
         out_of(&run)
     );

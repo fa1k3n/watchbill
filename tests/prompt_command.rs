@@ -563,12 +563,42 @@ fn test_WB_PROMPT_11_parts_prints_one_line_per_part_and_sha256sum_passes_at_the_
         ]
     );
     assert!(!out.contains("Everyone"), "{}", out);
-    let sums = folder.path.join("sums.txt");
-    fs::write(&sums, &out).unwrap();
+    parts_check(&folder.path, &out);
+}
+
+/// Checks the part lines `lines` as `sha256sum -c` does at the root of `folder`. The plan's file is on its plan's ref
+/// since #404, not in the working tree: its line is checked against the bytes of the ref, and the others by `sha256sum`.
+fn parts_check(folder: &Path, lines: &str) {
+    let mut rest = String::new();
+    let mut plans = 0;
+    for line in lines.lines() {
+        let (hash, path) = line.split_once("  ").unwrap();
+        match path
+            .strip_prefix(".watchbill/plans/")
+            .and_then(|name| name.strip_suffix(".yml"))
+        {
+            Some(plan) => {
+                let bytes = git_with(
+                    folder,
+                    &["cat-file", "blob", &format!("refs/watchbill/plans/{}:file.yml", plan)],
+                    &[],
+                    b"",
+                );
+                assert!(bytes.status.success(), "the plan's file of {} is not on its ref", plan);
+                assert_eq!(hash, watchbill::manifest::hash_bytes(&bytes.stdout), "{}", line);
+                assert!(!folder.join(path).exists(), "{} is in the working tree", path);
+                plans += 1;
+            }
+            None => rest.push_str(&format!("{}\n", line)),
+        }
+    }
+    assert_eq!(plans, 1, "{}", lines);
+    let sums = folder.join("sums.txt");
+    fs::write(&sums, rest).unwrap();
     let check = Command::new("sha256sum")
         .arg("-c")
         .arg(&sums)
-        .current_dir(&folder.path)
+        .current_dir(folder)
         .output()
         .unwrap();
     assert!(check.status.success(), "{}{}", text(&check.stdout), text(&check.stderr));
@@ -959,16 +989,8 @@ fn test_WB_PROMPT_21_the_part_lines_are_the_lines_of_parts_in_order() {
     let expected: Vec<String> = parts.lines().map(|line| line.to_string()).collect();
     assert_eq!(lines.len(), 4);
     assert_eq!(lines, expected);
-    // `sha256sum` takes them with `part: ` taken off.
-    let sums = folder.path.join("sums.txt");
-    fs::write(&sums, lines.join("\n") + "\n").unwrap();
-    let check = Command::new("sha256sum")
-        .arg("-c")
-        .arg(&sums)
-        .current_dir(&folder.path)
-        .output()
-        .unwrap();
-    assert!(check.status.success(), "{}{}", text(&check.stdout), text(&check.stderr));
+    // `sha256sum` takes them with `part: ` taken off; the plan's file is checked against its ref (#404).
+    parts_check(&folder.path, &(lines.join("\n") + "\n"));
 }
 
 #[test]
@@ -2027,9 +2049,10 @@ fn classed_repository(classed: Option<&str>, changed: &[&str]) -> Folder {
     commit_config(&folder.path);
     git(&folder.path, &["branch", "-M", "main"]);
     git(&folder.path, &["checkout", "-q", "-b", "plan-1"]);
+    // Forced: `wb init` ignores `.watchbill/plans/` since #404, and a branch made before it may hold files there.
     for path in changed {
         put(&folder.path, path, "changed\n");
-        git(&folder.path, &["add", "--", path]);
+        git(&folder.path, &["add", "-f", "--", path]);
     }
     git(&folder.path, &["commit", "-q", "-m", "The change"]);
     folder
@@ -2096,18 +2119,9 @@ fn test_WB_PROMPT_68_classed_touched_says_it_cannot_be_told_and_why_where_the_di
     let run = wb(&folder.path, &review_words(), "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     assert!(text(&run.stderr).contains("no default branch"), "{}", text(&run.stderr));
-    // An issue with no file needs no acceptance (WB-TASK-17): T-1's file taken out, the review is handed out.
-    git(
-        &folder.path,
-        &[
-            "rm",
-            "-q",
-            "--",
-            ".watchbill/plans/T-1.yml",
-            ".watchbill/plans/T-1.accepted",
-        ],
-    );
-    git(&folder.path, &["commit", "-q", "-m", "No file of T-1"]);
+    // An issue with no file needs no acceptance (WB-TASK-17): T-1's file taken out with its plan's ref (#404), the review
+    // is handed out.
+    git(&folder.path, &["update-ref", "-d", "refs/watchbill/plans/T-1"]);
     let run = wb(&folder.path, &review_words(), "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     // The review as before, without the parts that come of the plan's file: the interface and the lists.
@@ -2146,28 +2160,19 @@ fn test_WB_PROMPT_69_the_two_placeholders_are_on_the_list_and_wb_check_takes_the
 
 #[test]
 fn test_WB_PROMPT_67_only_the_files_of_this_issue_are_left_out_of_classed_touched() {
-    // With no `classed` every path is classed. The files of issue 1 are on its branch by design and are left
+    // With no `classed` every path is classed. The files of issue 1, which a branch made before #404 holds, are left
     // out; those of issue 9 are not, and a folder of the same name deeper down is not the plan's file.
     let folder = classed_repository(
         None,
         &[
             "src/a.rs",
+            ".watchbill/plans/1.yml",
+            ".watchbill/plans/1.accepted",
             ".watchbill/plans/9.yml",
             ".watchbill/plans/9.accepted",
             ".watchbill/plans/x/1.yml",
         ],
     );
-    git(
-        &folder.path,
-        &[
-            "rm",
-            "-q",
-            "--",
-            ".watchbill/plans/1.yml",
-            ".watchbill/plans/1.accepted",
-        ],
-    );
-    git(&folder.path, &["commit", "-q", "-m", "The plan's files go"]);
     let mut words = review_words();
     let at = words.iter().position(|word| *word == "T-1").unwrap();
     words[at] = "1";

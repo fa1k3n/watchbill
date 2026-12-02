@@ -5,8 +5,8 @@
 //! tip of the default branch has it, so a branch cannot add a key for itself; `wb check` reads the one of the working
 //! tree, to say what does not hold before it is merged.
 //!
-//! A person's acceptance is a tag signed with an SSH key, on one exact object: the blob of the
-//! plan's file for `wb accept`, the commit that `.finished` names for `wb accept`. `wb` checks the signature
+//! A person's acceptance is a tag signed with an SSH key, on one exact object: for `wb accept` of the plan's file the
+//! commit of the plan's ref that holds it, for `wb accept` of the work the commit its record names (#404). `wb` checks the signature
 //! itself, with `ssh-keygen -Y find-principals` and `ssh-keygen -Y verify`, against files of git's form made from the
 //! list in a folder of its own under `$TMPDIR`, removed after: no setting of git decides what is trusted. A signature
 //! that does not check counts for nothing.
@@ -442,10 +442,10 @@ fn signature_start(raw: &[u8]) -> Option<usize> {
 }
 
 /// A folder of its own under `$TMPDIR`, readable by this user alone, removed when it is dropped.
-struct Scratch(std::path::PathBuf);
+pub(crate) struct Scratch(pub(crate) std::path::PathBuf);
 
 impl Scratch {
-    fn new() -> Result<Scratch, String> {
+    pub(crate) fn new() -> Result<Scratch, String> {
         use std::os::unix::fs::DirBuilderExt;
         let base = std::env::temp_dir();
         let nanos = std::time::SystemTime::now()
@@ -472,10 +472,17 @@ impl Scratch {
         ))
     }
 
-    fn write(&self, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    pub(crate) fn write(&self, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
         let path = self.0.join(name);
         std::fs::write(&path, bytes).map_err(|error| format!("{} could not be written ({})", path.display(), error))?;
         Ok(path)
+    }
+}
+
+impl Scratch {
+    /// Keeps the folder and what it holds: it is not removed when the scratch is dropped.
+    pub(crate) fn keep(self) {
+        std::mem::forget(self);
     }
 }
 
@@ -651,7 +658,7 @@ pub enum Signed {
 }
 
 /// The tag of an acceptance: under `prefix`, the name, and the first 12 hex digits of the SHA-256 of `body`, the
-/// `.accepted` or `.finished` it is made with.
+/// text of the acceptance or of the record it is made with.
 pub fn tag_of(prefix: &str, name: &str, body: &[u8]) -> String {
     format!("{}{}/{}", prefix, name, &crate::manifest::hash_bytes(body)[..12])
 }
@@ -934,26 +941,63 @@ fn checked(root: &str, keys: &Keys, tag: &str, kind: &str, target: &str, message
     }
 }
 
-/// The signature of the acceptance `body` (the text of `.accepted`) of the plan's file of `name`, whose bytes are
+/// The signature of the acceptance `body` (the message of its tag) of the plan's file of `name`, whose bytes are
 /// `bytes`, against `keys`.
 pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str) -> Signed {
     if let Keys::Missing(why) = keys {
         return Signed::Void(why.clone());
     }
-    let blob = match blob_of(root, bytes, false) {
-        Ok(blob) => blob,
-        Err(why) => {
-            return Signed::Void(format!(
-                "git could not give the blob of the plan's file ({}), so the acceptance counts for nothing",
-                why
-            ))
-        }
-    };
     let jobs = crate::plan::source_hashes(root, name);
-    // The tag is named by `.accepted` as `wb` wrote it: a checkout that writes it with CRLF (a `text eol=crlf` of
-    // `.gitattributes`) does not change which tag it names.
     let tag = tag_of(ACCEPT_TAGS, name, body.replace("\r\n", "\n").as_bytes());
-    checked(root, keys, &tag, "blob", &blob, &file_message(name, body, &jobs))
+    // The tag is on a commit of the plan's ref that holds the file it accepts (#404); the ref goes on from it, and no
+    // planner round and no edit came after it.
+    if git_line(root, &["rev-parse", "--verify", "-q", &tag]).is_err() {
+        return Signed::Void(format!("{} is not there, so the acceptance counts for nothing", tag));
+    }
+    let void = |why: &str| Signed::Void(format!("{}: {}, so the acceptance counts for nothing", tag, why));
+    let Ok(commit) = git_line(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", tag)]) else {
+        return void("it is not on a commit of the plan's ref");
+    };
+    if crate::issue::file_at(root, &commit).ok().flatten().as_deref() != Some(bytes) {
+        return void("its commit does not hold the plan's file as it is now");
+    }
+    let full = crate::stamps::full(name);
+    if git(root, &["merge-base", "--is-ancestor", &commit, &full], None).is_err() {
+        return void(&format!("its commit is not on {}", full));
+    }
+    let after = git_line(root, &["log", "--format=%H %s", &format!("{}..{}", commit, full)]).unwrap_or_default();
+    let after: Vec<(&str, &str)> = after.lines().filter_map(|line| line.split_once(' ')).collect();
+    if after
+        .iter()
+        .any(|(_, first)| first.starts_with(crate::stamps::FILE) || first.starts_with(crate::stamps::EDIT))
+    {
+        return void("the plan's file was written again since the acceptance");
+    }
+    // A checkout after it back to a session before it goes on a line made before the acceptance, which is not accepted
+    // (WB-REVERT-19), as a planner round or an edit after it.
+    let back = after
+        .iter()
+        .filter_map(|(_, first)| first.strip_prefix(crate::stamps::CHECKOUT))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .any(|session| git(root, &["merge-base", "--is-ancestor", session, &commit], None).is_ok());
+    if back {
+        return void("a checkout after the acceptance went back to a session before it");
+    }
+    // A planner round after it voids it, unless a `[revert]` took the round back (WB-JOB-42).
+    let Ok(ledger) = crate::stamps::read(root, name) else {
+        return void(&format!("{} cannot be read", full));
+    };
+    let counted = ledger.stamps();
+    let planned = ledger.live().any(|entry| {
+        after.iter().any(|(hash, _)| *hash == entry.commit)
+            && crate::starter::role_and_round("[stamp] ", &entry.first).is_some_and(|(role, round)| {
+                crate::rules::now_named(&role) == "planner" && counted.contains(&(role.clone(), round))
+            })
+    });
+    if planned {
+        return void("planned again after the acceptance");
+    }
+    checked(root, keys, &tag, "commit", &commit, &file_message(name, body, &jobs))
 }
 
 /// The signature of the acceptance of the work of `name`, whose record is `body` and names `commit`, against `keys`.

@@ -156,7 +156,7 @@ fn commands() -> Vec<(&'static str, Command)> {
             wb(&b.repo.path, &["checkout", "54", &stamp], "")
         }),
         ("wb accept of the plan's file", |b| {
-            put(&b.repo.path, ".watchbill/plans/54.yml", ISSUE);
+            file_on_ref(&b.repo.path, "54", ISSUE);
             wb(&b.repo.path, &["accept", "--no-commit", "54"], "")
         }),
         // The acceptance of the work, for a file that is accepted (written by hand here, as `wb accept` writes it).
@@ -269,7 +269,7 @@ fn test_WB_BUILD_39_the_same_file_committed_is_run_as_before() {
 fn test_WB_BUILD_40_no_option_that_a_command_takes_lifts_the_refusal() {
     let bench = bench();
     bench.add("needs: 'true'");
-    put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
+    file_on_ref(&bench.repo.path, "54", ISSUE);
     let by_start = |words: &[&str]| start_with(&bench.repo.path, &bench.org, true, words);
     let runs: Vec<(&str, Output)> = vec![
         (
@@ -402,12 +402,12 @@ const DRIFT: &str = ".watchbill/watchbill.yml differs from HEAD";
 /// The bench with the accepted file of issue 54 and the code it names committed: `wb view` reads them.
 fn view_bench() -> Bench {
     let bench = bench();
-    put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
+    file_on_ref(&bench.repo.path, "54", ISSUE);
     let run = wb(&bench.repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     put(&bench.repo.path, "src/brake.c", "int brake_hold(void) { return 1; }\n");
     put(&bench.repo.path, "build/Makefile", "all:\n");
-    git(&bench.repo.path, &["add", "--", ".watchbill/plans", "src", "build"]);
+    git(&bench.repo.path, &["add", "--", "src", "build"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "The issue and the code"]);
     bench
 }
@@ -502,9 +502,9 @@ fn test_WB_BUILD_59_wb_status_takes_the_branch_pattern_from_head_not_the_working
     let bench = bench();
     git(&bench.repo.path, &["checkout", "-q", "-b", "plan-77"]);
     put(&bench.repo.path, "a.txt", "a\n");
-    // The plan's file is on the branch: a job not broken down has no line in the list (#284).
-    put(&bench.repo.path, ".watchbill/plans/77.yml", "issue: '77'\n");
-    git(&bench.repo.path, &["add", "--", "a.txt", ".watchbill/plans/77.yml"]);
+    // The plan's file is on the plan's ref (#404): a job not broken down has no line in the list (#284).
+    file_on_ref(&bench.repo.path, "77", "issue: '77'\n");
+    git(&bench.repo.path, &["add", "--", "a.txt"]);
     git(&bench.repo.path, &["commit", "-q", "-m", "Work"]);
     git(&bench.repo.path, &["checkout", "-q", "main"]);
     bench.add("branch: 'other-{plan}'");
@@ -590,6 +590,10 @@ fn test_WB_BUILD_61_wb_view_reads_build_files_from_head_not_the_working_tree_and
 #[test]
 fn test_WB_BUILD_63_a_file_missing_from_the_working_tree_but_in_head_counts_as_differing_and_the_commands_go_on() {
     let bench = view_bench();
+    // Since #404 plan 54 is accepted on its ref and no commit of the default branch ends it, so `wb status` lists it
+    // and runs `issue_address` for it: HEAD's pattern is one that runs.
+    bench.change("issue_address", "issue_address: 'echo {issue}'");
+    bench.commit();
     fs::remove_file(config(&bench.repo.path)).unwrap();
     let status = wb(&bench.repo.path, &["status"], "");
     assert_eq!(code(&status), Some(0), "{}", text(&status.stderr));
@@ -1154,7 +1158,7 @@ fn put_thing(bench: &Bench, kind: &str) {
 fn test_WB_BUILD_106_accept_answer_and_checkout_refuse_a_thing_in_the_place_of_watchbill_yml_with_1() {
     for kind in ["a FIFO", "a folder", "a link to /dev/zero"] {
         let bench = bench();
-        put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
+        file_on_ref(&bench.repo.path, "54", ISSUE);
         // The work is accepted where the file is: the acceptance is written before the thing is put in place.
         assert_eq!(
             code(&wb_within(&bench.repo.path, &["accept", "--no-commit", "54"], 10)),

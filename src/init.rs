@@ -596,6 +596,21 @@ pub fn init(
     if !fetch.is_empty() {
         talk.say(&format!("\nand add {}.", crate::plan::fetch_said(root, &fetch)));
     }
+    // The line that keeps a plan's file out of a commit (#404): the file lives on the plan's ref.
+    let ignore = match crate::issue::ignore_line_missing(Path::new(root)) {
+        Ok(missing) => missing,
+        Err(why) => {
+            talk.say(&format!("\n{}.", why));
+            false
+        }
+    };
+    if ignore {
+        talk.say(&format!(
+            "\nand add the line {} to {}, so that a plan's file left in the working tree is not committed: it lives on the plan's ref.",
+            crate::issue::IGNORED,
+            crate::issue::GITIGNORE
+        ));
+    }
     talk.say("");
     if !yes {
         match talk.ask("Is this OK? (yes) ") {
@@ -649,6 +664,16 @@ pub fn init(
         talk.inform(&format!("Wrote {}.", path));
     }
     talk.say("Keep them under version control with the code.");
+    if ignore {
+        if let Err(why) = crate::issue::add_ignore_line(Path::new(root)) {
+            return crate::refusal::limit(err, "wb init", format_args!("{}. The files are written.", why));
+        }
+        talk.inform(&format!(
+            "Added the line {} to {}.",
+            crate::issue::IGNORED,
+            crate::issue::GITIGNORE
+        ));
+    }
     if !fetch.is_empty() {
         let shown = fetch.join(" and ");
         if let Err(why) = crate::plan::add_fetch(root, &fetch) {

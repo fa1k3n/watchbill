@@ -68,18 +68,14 @@ fn package() -> PathBuf {
 #[test]
 fn test_WB_TASK_70_a_plan_is_read_from_watchbill_plans_and_accepted_there() {
     let folder = set_up();
-    put(&folder.path, ".watchbill/plans/54.yml", &bare());
+    // Since #404 the plan's file is on the plan's ref, and its acceptance a tag there.
+    file_on_ref(&folder.path, "54", &bare());
 
     let run = wb(&folder.path, &["accept", "--no-commit", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", both(&run));
-    assert!(folder.path.join(".watchbill/plans/54.accepted").is_file());
+    assert!(!acceptance_tags(&folder.path, "54").trim().is_empty());
     assert!(!folder.path.join(".watchbill/issues").exists());
-    commit(
-        &folder.path,
-        &[".watchbill/plans/54.yml", ".watchbill/plans/54.accepted"],
-        "The plan of 54 and its acceptance",
-    );
     let parts = wb(
         &folder.path,
         &["prompt", "coder", "54", "--branch", "plan-54", "--parts"],

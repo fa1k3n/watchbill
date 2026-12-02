@@ -195,13 +195,6 @@ pub(crate) fn hand_out_in(
             };
         }
     }
-    // A plan's file that is there is used only when it and its acceptance are committed (#97). An issue
-    // with no file is handed out as it is: a person may start any role alone (#116).
-    if let (Some(_), Some((_, issue))) = (&file, values.iter().find(|(given, _)| *given == "plan")) {
-        if let Err(why) = issue::committed(Path::new(&root), issue) {
-            return Err(refused(err, &why));
-        }
-    }
     // A value derived that is not one plain line is not the caller's fault: refused, with where it came from.
     if words.stamp || starting {
         let derived = &values[before..];

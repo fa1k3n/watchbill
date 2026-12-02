@@ -97,8 +97,8 @@ fn comments(folder: &Path, issue: &str, lines: &[&str]) {
     }
 }
 
-/// Makes the branch `issue-<issue>-work` with the plan's file, and its acceptance when `accepted`, and goes
-/// back to the branch it was on.
+/// Makes the branch `plan-<issue>-work`, writes the plan's file on the plan's ref, accepts it when `accepted`, and
+/// goes back to the branch it was on.
 fn branch(folder: &Path, issue: &str, accepted: bool) {
     let back = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
         .trim()
@@ -113,21 +113,17 @@ fn branch(folder: &Path, issue: &str, accepted: bool) {
             vec!["checkout", "-q", "-b", &name]
         },
     );
-    put(
-        folder,
-        &format!(".watchbill/plans/{}.yml", issue),
-        &BARE_ISSUE.replace("{issue}", issue),
-    );
-    let mut added = vec![format!(".watchbill/plans/{}.yml", issue)];
+    // The plan's file is on the plan's ref, and its acceptance a tag there (#404). The branch holds a commit of its own,
+    // in place of the plan's file it held before, so that it is in the flow until it is merged.
+    file_on_ref(folder, issue, &BARE_ISSUE.replace("{issue}", issue));
     if accepted {
         let run = wb(folder, &["accept", "--no-commit", "--", issue], "");
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        added.push(format!(".watchbill/plans/{}.accepted", issue));
     }
-    let mut add = vec!["add", "--"];
-    add.extend(added.iter().map(String::as_str));
-    git(folder, &add);
-    git(folder, &["commit", "-q", "-m", "The plan's file"]);
+    let work = format!("work-{}.txt", issue);
+    put(folder, &work, "work\n");
+    git(folder, &["add", "--", &work]);
+    git(folder, &["commit", "-q", "-m", "Work"]);
     git(folder, &["checkout", "-q", &back]);
     at_origin(folder, &name);
 }
@@ -289,16 +285,12 @@ fn test_WB_STATUS_2_an_issue_file_that_is_not_accepted_as_it_stands_is_planned_o
     open(&folder.path, &["3"]);
     comments(&folder.path, "3", &[]);
     branch(&folder.path, "3", true);
-    // The file is changed on the branch after its acceptance: the hash no longer holds.
-    git(&folder.path, &["checkout", "-q", "plan-3-work"]);
-    put(
+    // The file is written again on the plan's ref after its acceptance (#404): the hash no longer holds.
+    file_on_ref(
         &folder.path,
-        ".watchbill/plans/3.yml",
+        "3",
         &format!("{}# changed\n", BARE_ISSUE.replace("{issue}", "3")),
     );
-    git(&folder.path, &["commit", "-q", "-a", "-m", "Changed"]);
-    git(&folder.path, &["checkout", "-q", "-"]);
-    at_origin(&folder.path, "plan-3-work");
     let (out, _) = stdout(&folder.path, &["status"]);
     assert_eq!(
         out,
@@ -350,10 +342,19 @@ fn test_WB_STATUS_18_an_acceptance_that_is_written_and_not_committed_gives_plann
     open(&folder.path, &["2"]);
     comments(&folder.path, "2", &[]);
     branch(&folder.path, "2", false);
+    // Since #404 the acceptance is a tag on the plan's ref: a `.accepted` written in the working tree and on the branch,
+    // as before, counts for nothing.
     git(&folder.path, &["checkout", "-q", "plan-2-work"]);
-    let run = wb(&folder.path, &["accept", "--no-commit", "--", "2"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(folder.path.join(".watchbill/plans/2.accepted").exists());
+    let file = BARE_ISSUE.replace("{issue}", "2");
+    put(&folder.path, ".watchbill/plans/2.yml", &file);
+    put(
+        &folder.path,
+        ".watchbill/plans/2.accepted",
+        &format!(
+            "sha256: {}\nby: Ada Lovelace <ada@example.org>\ntime: 2026-11-20T10:00:00Z\n",
+            watchbill::manifest::hash_bytes(file.as_bytes())
+        ),
+    );
     git(&folder.path, &["checkout", "-q", "-"]);
     let (out, _) = stdout(&folder.path, &["status"]);
     assert_eq!(
@@ -546,8 +547,7 @@ fn test_WB_STATUS_5_one_issue_prints_its_heading_and_its_line_and_what_they_were
         "[stamp] coder round 1",
         "[questions] 176.coder q1",
         "plan-176-work",
-        ".watchbill/plans/176.yml",
-        ".watchbill/plans/176.accepted",
+        "refs/watchbill/plans/176: the plan's file and an acceptance, which holds for it",
     ] {
         assert!(out.contains(line), "{} not in {}", line, out);
     }
@@ -569,7 +569,7 @@ fn test_WB_STATUS_24_one_issue_prints_the_heading_worked_out_from_and_its_lines_
         "{}",
         out
     );
-    assert!(out.contains("\n\nWorked out from:\n  refs/heads/plan-1-work: no .watchbill/plans/1.yml\n  refs/remotes/origin/plan-1-work: no .watchbill/plans/1.yml\n  [stamp] tester round 1  (on refs/watchbill/plans/1, signed by ada@example.org)\n"), "{}", out);
+    assert!(out.contains("\n\nWorked out from:\n  refs/watchbill/plans/1: no plan's file\n  [stamp] tester round 1  (on refs/watchbill/plans/1, signed by ada@example.org)\n"), "{}", out);
     // The full list has no such heading.
     let (out, _) = stdout(&folder.path, &["status"]);
     assert!(!out.contains("Worked out from"), "{}", out);
@@ -944,7 +944,7 @@ fn test_WB_STATUS_32_an_issue_that_is_merged_or_deleted_is_not_listed_with_its_f
     for gone in ["refs/heads/plan-42-work", "refs/remotes/origin/plan-42-work"] {
         git(&folder.path, &["update-ref", "-d", gone]);
     }
-    assert!(folder.path.join(".watchbill/plans/42.yml").exists());
+    assert!(folder.path.join("work-42.txt").exists());
     let (out, status) = stdout(&folder.path, &["status"]);
     assert_eq!(status, Some(0));
     assert_eq!(out, "Plans in the flow:\n\t43  plan-43-work  fixed\n");
@@ -1133,12 +1133,13 @@ change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch\
 ",
     );
     // 1 is not accepted, 2 is accepted with a planner's stamp before the acceptance, 3 is accepted with none.
+    // Since #404 the plan's file and its acceptance come after the planner's stamp on the plan's ref.
     open(&folder.path, &["1"]);
-    branch(&folder.path, "2", true);
-    branch(&folder.path, "3", true);
     comments(&folder.path, "1", &["[stamp] planner round 1"]);
     comments(&folder.path, "2", &["[stamp] planner round 1"]);
     comments(&folder.path, "3", &[]);
+    branch(&folder.path, "2", true);
+    branch(&folder.path, "3", true);
     put(
         &folder.path,
         ".tracker/2.bodies",
@@ -2185,7 +2186,16 @@ fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_
     let (out, status) = said(&folder.path, &["179"]);
     assert_eq!(status, Some(0));
     assert!(out.contains("\naccepted: the plan's file "), "{}", out);
-    let tip = git_text(&folder.path, &["rev-list", "--reverse", "refs/watchbill/plans/179"]);
+    // The stamps alone: since #404 the plan's file is a commit on the ref too.
+    let tip = git_text(
+        &folder.path,
+        &[
+            "rev-list",
+            "--reverse",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/179",
+        ],
+    );
     let stamps: Vec<&str> = tip.lines().collect();
     let first: String = stamps[stamps.len() - 2].chars().take(12).collect();
     let second: String = stamps[stamps.len() - 1].chars().take(12).collect();
@@ -3428,8 +3438,18 @@ fn test_WB_STATUS_136_the_model_and_the_time_a_round_ran_and_the_session_that_ru
         &[body],
     );
     branch(&folder.path, "3", true);
-    // The whole message of the stamp's commit, as the session's `stamp` file holds it.
-    let stamp = git_text(&folder.path, &["log", "-1", "--format=%B", "refs/watchbill/plans/3"]);
+    // The whole message of the stamp's commit, as the session's `stamp` file holds it. Since #404 the plan's file is a
+    // commit on the ref after it.
+    let stamp = git_text(
+        &folder.path,
+        &[
+            "log",
+            "-1",
+            "--format=%B",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/3",
+        ],
+    );
     let state = common::folder();
     // A session of the round, whose stamp file is the stamp's whole text, and that ran 42 seconds.
     session(
@@ -3613,7 +3633,9 @@ fn golden_status_of(folder: &Folder, plan: &str, case: &str) {
 #[test]
 fn test_WB_STATUS_151_a_plan_that_is_done_is_the_file_done() {
     let folder = set_up_on_main();
-    comments(&folder.path, "9", &[]);
+    // A round of work after the acceptance: with the plan's file on its ref (#404), the merge is told by the work its
+    // branch holds after the base of that round.
+    comments(&folder.path, "9", &["[stamp] coder round 1"]);
     branch(&folder.path, "9", true);
     commit_on(&folder.path, "plan-9-work", "work.txt");
     git(&folder.path, &["merge", "-q", "--no-edit", "plan-9-work"]);
@@ -4051,8 +4073,7 @@ fn test_WB_STATUS_131_a_plan_with_nothing_left_behind_says_nothing() {
     let folder = set_up();
     open(&folder.path, &["1"]);
     comments(&folder.path, "1", &[]);
-    branch(&folder.path, "1", false);
-
+    // No plan's file: since #404 it is a commit on the plan's ref, and that ref is kept on purpose, which is said.
     let (out, status) = stdout(&folder.path, &["status", "1"]);
 
     assert_eq!(status, Some(0), "{}", out);

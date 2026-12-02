@@ -996,13 +996,8 @@ fn test_WB_REVERT_15_wb_checkout_writes_a_marker_that_takes_back_the_questions_a
 fn test_WB_ANSWER_26_wb_accept_reads_the_open_questions_from_the_ref_and_not_from_the_tracker() {
     let folder = set_up();
     git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
-    put(
-        &folder.path,
-        ".watchbill/plans/54.yml",
-        &BARE_ISSUE.replace("{issue}", "54"),
-    );
-    git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
+    // The plan's file is on the plan's ref (#404), not on the branch.
+    file_on_ref(&folder.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     put(&folder.path, "src/work.c", "int work;\n");
@@ -1141,9 +1136,8 @@ fn test_WB_ANSWER_48_wb_answer_of_a_job_with_no_stamp_and_no_job_ref_still_needs
 /// A branch `plan-54-work` with the plan's file accepted and one commit of work, as `wb accept` needs.
 fn accepted_work(folder: &Path) {
     git(folder, &["checkout", "-q", "-b", "plan-54-work"]);
-    put(folder, ".watchbill/plans/54.yml", &BARE_ISSUE.replace("{issue}", "54"));
-    git(folder, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(folder, &["commit", "-q", "-m", "The plan's file (54)"]);
+    // The plan's file is on the plan's ref (#404), not on the branch.
+    file_on_ref(folder, "54", &BARE_ISSUE.replace("{issue}", "54"));
     let run = wb(folder, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     put(folder, "src/work.c", "int work;\n");
@@ -1183,18 +1177,15 @@ fn test_WB_ANSWER_51_status_gives_a_job_whose_ref_holds_a_stamp_its_stage_with_n
 ) {
     let folder = no_tracker();
     git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
-    put(
-        &folder.path,
-        ".watchbill/plans/54.yml",
-        &BARE_ISSUE.replace("{issue}", "54"),
-    );
-    git(&folder.path, &["add", "--", ".watchbill/plans/54.yml"]);
-    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
+    // The plan's file is on the plan's ref after the planner's stamp (#404), and the branch holds a commit of its own in
+    // place of the file it held before.
+    git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Work"]);
     git(
         &folder.path,
         &["update-ref", "refs/remotes/origin/plan-54-work", "HEAD"],
     );
     stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
+    file_on_ref(&folder.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
 
     let run = status(&folder.path, &[]);
 

@@ -32,7 +32,6 @@ existing_tests_changed: []
 questions: []
 ";
 
-const YML: &str = ".watchbill/plans/54.yml";
 const ACCEPTED: &str = ".watchbill/plans/54.accepted";
 const ORG: &str = "levels: [public, internal, confidential]
 runners:
@@ -88,13 +87,12 @@ fn set_up() -> Folder {
     folder
 }
 
-/// A set-up repository on the branch `plan-54`, with the plan's file committed alone.
+/// A set-up repository on the branch `plan-54`, with the plan's file on the plan's ref (#404), and nothing of it on the
+/// branch.
 fn on_the_branch() -> Folder {
     let folder = set_up();
     git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
-    put(&folder.path, YML, GOOD);
-    git(&folder.path, &["add", "--", YML]);
-    git(&folder.path, &["commit", "-q", "-m", "The plan's file (54)"]);
+    file_on_ref(&folder.path, "54", GOOD);
     folder
 }
 
@@ -169,9 +167,16 @@ fn test_WB_CMD_38_accept_n_does_what_no_commit_does() {
     let run = wb(&folder.path, &["accept", "-n", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(folder.path.join(ACCEPTED).exists());
+    // Since #404 the acceptance is the tag on the plan's ref: no `.accepted`, no commit, and no notice, as with
+    // `--no-commit`.
+    assert!(!folder.path.join(ACCEPTED).exists());
+    assert!(!acceptance_tags(&folder.path, "54").is_empty());
     assert_eq!(count(&folder.path), before);
-    assert!(out_of(&run).contains("commit the acceptance alone"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("no [accepted] notice is posted, as --no-commit was given"),
+        "{}",
+        out_of(&run)
+    );
 }
 
 #[test]
@@ -183,7 +188,8 @@ fn test_WB_CMD_38_accept_n_passes_the_commit_checks_as_no_commit_does_and_no_oth
 
     let long = wb(&folder.path, &["accept", "--no-commit", "54"], "");
     let long_out = out_of(&long);
-    fs::remove_file(folder.path.join(ACCEPTED)).unwrap();
+    // Since #404 no `.accepted` is written: the tag is the acceptance.
+    assert!(!folder.path.join(ACCEPTED).exists());
     // Since #323 each acceptance is a signed tag too, named by the acceptance: the first run's goes with it.
     for tag in say(&folder.path, &["tag", "--list", "watchbill/accept/54/*"]).lines() {
         git(&folder.path, &["tag", "-d", tag]);
@@ -258,17 +264,16 @@ impl Bench {
         (status, text(&out), text(&err))
     }
 
-    /// The branch `plan-54` from `main` with the plan's file committed alone, checked out. A planner's round lasts
-    /// more than a second: the round starts in the next second.
+    /// The branch `plan-54` from `main`, checked out, and the plan's file on the plan's ref (#404). A planner's round
+    /// lasts more than a second: the round starts in the next second.
     fn planned(&self) {
         std::thread::sleep(std::time::Duration::from_millis(1100));
         git(&self.repo.path, &["checkout", "-q", "-b", "plan-54", "main"]);
-        put(&self.repo.path, YML, &BARE_ISSUE.replace("{issue}", "54"));
-        git(&self.repo.path, &["add", "--", YML]);
-        git(&self.repo.path, &["commit", "-q", "-m", "The plan's file (54)"]);
         git(&self.repo.path, &["update-ref", "refs/remotes/origin/plan-54", "HEAD"]);
-        // Since #365 a plan's file is accepted only after a planner round that read every job of its plan.
+        // Since #365 a plan's file is accepted only after a planner round that read every job of its plan; the round
+        // writes the file on the ref after its stamp.
         planner_read(&self.repo.path, "54");
+        file_on_ref(&self.repo.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     }
 }
 
@@ -282,7 +287,9 @@ fn test_WB_CMD_38_accept_n_of_a_plan_s_file_does_what_no_commit_does() {
     let run = wb(&bench.repo.path, &["accept", "-n", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(bench.repo.path.join(ACCEPTED).exists());
+    // Since #404 the acceptance is the tag on the plan's ref, and nothing is written on the branch.
+    assert!(!bench.repo.path.join(ACCEPTED).exists());
+    assert!(!acceptance_tags(&bench.repo.path, "54").is_empty());
     assert_eq!(count(&bench.repo.path), before);
 }
 
@@ -497,13 +504,16 @@ fn test_WB_CMD_40_a_refusal_is_said_with_q() {
 #[test]
 fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
     let folder = on_the_branch();
+    let head = say(&folder.path, &["rev-parse", "HEAD"]);
 
     let run = wb(&folder.path, &["accept", "-q", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
+    // Since #404 what it writes is the signed tag on the plan's ref, said first; nothing is committed.
+    let tag = acceptance_tags(&folder.path, "54");
     assert!(
-        out.contains("will write .watchbill/plans/54.accepted") && out.contains("will commit"),
+        out.contains(&format!("will make the signed tag {} on the commit", tag)),
         "{}",
         out
     );
@@ -512,12 +522,13 @@ fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
         "{}",
         out
     );
-    assert!(out.contains("wb pushes nothing. Push the branch"), "{}", out);
-    assert!(folder.path.join(ACCEPTED).exists());
-    assert_eq!(
-        say(&folder.path, &["log", "-1", "--format=%s"]),
-        "Accept the plan's file (54)\n"
+    assert!(
+        out.contains(&format!("wb pushes nothing: push it with\n  git push origin {}", tag)),
+        "{}",
+        out
     );
+    assert!(!folder.path.join(ACCEPTED).exists());
+    assert_eq!(say(&folder.path, &["rev-parse", "HEAD"]), head);
 }
 
 #[test]
@@ -527,9 +538,12 @@ fn test_WB_CMD_40_accept_n_q_keeps_the_command_to_commit_the_acceptance() {
     let run = wb(&folder.path, &["accept", "-n", "-q", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("will write"), "{}", out_of(&run));
+    // Since #404 nothing is committed: `-n` keeps the push of the tag and that no notice is posted.
+    let tag = acceptance_tags(&folder.path, "54");
+    assert!(out_of(&run).contains("will make the signed tag"), "{}", out_of(&run));
     assert!(
-        out_of(&run).contains("commit the acceptance alone") && out_of(&run).contains("git commit"),
+        out_of(&run).contains("no [accepted] notice is posted, as --no-commit was given")
+            && out_of(&run).contains(&format!("git push origin {}", tag)),
         "{}",
         out_of(&run)
     );
@@ -587,7 +601,11 @@ fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
     let run = wb(&bench.repo.path, &["accept", "54", "-q"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("wb accept: will write"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("wb accept: will make the signed tag"),
+        "{}",
+        out_of(&run)
+    );
     assert!(
         !out_of(&run).contains("is accepted.") && !out_of(&run).contains("committed .watchbill"),
         "{}",
@@ -999,13 +1017,26 @@ const CHANGE: &str = "sed -i 's/^  none$/  none, changed/'";
 fn test_WB_CMD_40_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is_committed() {
     let bench = planned_bench();
     let before = count(&bench.repo.path);
+    let on_ref = |folder: &Path| -> usize {
+        say(folder, &["rev-list", "--count", "refs/watchbill/plans/54"])
+            .trim()
+            .parse()
+            .unwrap()
+    };
+    let ref_before = on_ref(&bench.repo.path);
 
     let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", "54", "-q"]);
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
-    assert!(out_of(&run).contains("will commit"), "{}", out_of(&run));
-    assert!(!out_of(&run).contains("committed .watchbill"), "{}", out_of(&run));
-    assert_eq!(count(&bench.repo.path), before + 1);
+    // Since #404 the edit is a commit on the plan's ref, said first, and nothing is committed on the branch.
+    assert!(
+        err_of(&run).contains("will write the edit of the plan's file as a commit on refs/watchbill/plans/54"),
+        "{}",
+        err_of(&run)
+    );
+    assert!(!out_of(&run).contains("committed the edit"), "{}", out_of(&run));
+    assert_eq!(count(&bench.repo.path), before);
+    assert_eq!(on_ref(&bench.repo.path), ref_before + 1);
 }
 
 #[test]

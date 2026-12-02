@@ -410,16 +410,25 @@ fn test_WB_REVERT_15_status_puts_the_plan_at_the_session_and_says_what_is_kept_a
 #[test]
 fn test_WB_REVERT_15_a_later_planner_is_taken_back_too() {
     let folder = set_up();
-    let done = sessions(
+    let mut done = sessions(&folder.path, &[PLANNER_1]);
+    // Since #404 the acceptance is a tag on the plan's ref, and a planner round after it there voids it: the first
+    // round writes the file again on the ref, and it is accepted, as a plan goes.
+    file_on_ref(
+        &folder.path,
+        "174",
+        &format!("{}# planned\n", BARE_ISSUE.replace("{issue}", "174")),
+    );
+    let run = wb(&folder.path, &["accept", "--no-commit", "174"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    done.extend(sessions(
         &folder.path,
         &[
-            PLANNER_1,
             "[stamp] tester round 1",
             "[stamp] coder round 1",
             "[stamp] reviewer round 1",
             PLANNER_2,
         ],
-    );
+    ));
     assert_eq!(code(&checkout(&folder.path, &done[3].0)), Some(0));
     assert_eq!(round_of_review(&folder.path), "2");
     let out = status_of(&folder.path);
@@ -528,22 +537,20 @@ fn test_WB_REVERT_19_a_line_made_from_before_the_acceptance_is_not_accepted() {
     let folder = set_up();
     fs::create_dir_all(folder.path.join(".tracker")).unwrap();
     git(&folder.path, &["checkout", "-q", "-b", "plan-177"]);
-    put(
-        &folder.path,
-        ".watchbill/plans/177.yml",
-        &BARE_ISSUE.replace("{issue}", "177"),
-    );
-    git(&folder.path, &["add", "--", ".watchbill/plans/177.yml"]);
-    git(&folder.path, &["commit", "-q", "-m", "The plan's file of 177"]);
+    // The planner's round, then its file on the plan's ref (#404), accepted there: the tag is on the commit of the file,
+    // after the planner's session.
     let planned = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
     let planner = session_on_ref(&folder.path, "177", "[stamp] planner round 1", "plan-177", &planned);
+    file_on_ref(&folder.path, "177", &BARE_ISSUE.replace("{issue}", "177"));
     let run = wb(&folder.path, &["accept", "--no-commit", "177"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&folder.path, &["add", "--", ".watchbill/plans/177.accepted"]);
-    git(&folder.path, &["commit", "-q", "-m", "The acceptance of 177"]);
-    let accepted = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
-    session_on_ref(&folder.path, "177", "[stamp] tester round 1", "plan-177", &accepted);
-    let holds = "refs/heads/plan-177: .watchbill/plans/177.yml and .watchbill/plans/177.accepted, which holds for it";
+    git(
+        &folder.path,
+        &["commit", "-q", "--allow-empty", "-m", "The work of the tester"],
+    );
+    let tested = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    session_on_ref(&folder.path, "177", "[stamp] tester round 1", "plan-177", &tested);
+    let holds = "signed by ada@example.org, with the role accept";
     let out = text(&wb(&folder.path, &["status", "177"], "").stdout);
     assert!(out.contains(holds), "{}", out);
 
@@ -552,13 +559,31 @@ fn test_WB_REVERT_19_a_line_made_from_before_the_acceptance_is_not_accepted() {
     // The new line, made by hand at the head the planner left, as the next start takes it.
     git(&folder.path, &["checkout", "-q", "-b", "plan-177-2", &planned]);
 
+    // The checkout went back to before the acceptance: on the new line it does not hold.
     let out = text(&wb(&folder.path, &["status", "177"], "").stdout);
     assert!(!out.contains(holds), "{}", out);
     assert!(
-        out.contains("refs/heads/plan-177-2: .watchbill/plans/177.yml, and .watchbill/plans/177.accepted is not there or does not hold for it"),
+        out.contains(
+            "a checkout after the acceptance went back to a session before it, so the acceptance counts for nothing"
+        ),
         "{}",
         out
     );
+    let run = wb(
+        &folder.path,
+        &[
+            "prompt",
+            "tester",
+            "177",
+            "--branch",
+            "plan-177-2",
+            "--issue_address",
+            "a",
+        ],
+        "",
+    );
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("is not accepted"), "{}", text(&run.stderr));
 }
 
 // ---- WB-REVERT-20: a prefix of 7 hex digits ----
@@ -1041,13 +1066,13 @@ fn test_WB_REVERT_19_after_a_checkout_the_plan_s_file_is_accepted_only_on_the_cu
     assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
     git(&folder.path, &["checkout", "-q", "-b", "plan-174-2", &done[0].1]);
     git(&folder.path, &["checkout", "-q", "plan-174"]);
-    put(
+    // The plan's file written again on the plan's ref (#404), and accepted with the checkout on the line the checkout
+    // left.
+    file_on_ref(
         &folder.path,
-        ".watchbill/plans/174.yml",
+        "174",
         &format!("{}# again\n", BARE_ISSUE.replace("{issue}", "174")),
     );
-    git(&folder.path, &["rm", "-q", "--", ".watchbill/plans/174.accepted"]);
-    git(&folder.path, &["commit", "-q", "-a", "-m", "The plan's file again"]);
     let run = wb(&folder.path, &["accept", "174"], "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("after a checkout"), "{}", text(&run.stderr));

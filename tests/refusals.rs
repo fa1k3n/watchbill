@@ -139,9 +139,10 @@ fn test_WB_CMD_27_a_refusal_of_wb_revision_starts_with_limit() {
 #[test]
 fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
     let folder = set_up();
-    put(
+    // The plan's file is read from the plan's ref (#404).
+    file_on_ref(
         &folder.path,
-        ".watchbill/plans/175.yml",
+        "175",
         &BARE_ISSUE
             .replace("{issue}", "175")
             .replace("questions: []\n", "questions:\n  - Which name?\n  - Which value?\n"),
@@ -161,28 +162,28 @@ fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
 
 // ---- WB-CMD-28 and WB-CMD-29: a guard names its flag, and the flag passes it ----
 
-/// A repository set up as `set_up` makes it, on `main`, with the plan's file of 54 there and not committed.
+/// A repository set up as `set_up` makes it, on `main`, with the plan's file of 54 on the plan's ref (#404) and no
+/// branch of 54.
 fn not_on_the_branch() -> Folder {
     let folder = set_up();
-    put(
-        &folder.path,
-        ".watchbill/plans/54.yml",
-        &BARE_ISSUE.replace("{issue}", "54"),
-    );
+    file_on_ref(&folder.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     folder
 }
 
 #[test]
-fn test_WB_CMD_28_the_guard_of_wb_accept_names_no_commit_a_flag_of_wb_accept() {
+fn test_WB_CMD_28_wb_accept_of_the_plan_s_file_on_another_branch_is_no_guard_and_help_names_no_commit() {
+    // Since #404 the acceptance commits nothing on the branch, and the guard of a checkout on another branch is gone.
     let folder = not_on_the_branch();
-    let err = refused_as(&wb(&folder.path, &["accept", "54"], ""), "wb accept", "guard");
-    assert!(err.contains("--no-commit"), "{}", err);
+    let run = wb(&folder.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(labelled(&text(&run.stderr), "wb accept").is_none(), "{}", text(&run.stderr));
+    assert!(!acceptance_tags(&folder.path, "54").is_empty());
     let help = wb(&folder.path, &["help", "accept"], "");
     assert!(text(&help.stdout).contains("--no-commit"), "{}", text(&help.stdout));
 }
 
 #[test]
-fn test_WB_CMD_29_no_commit_passes_the_guard_of_wb_accept() {
+fn test_WB_CMD_29_no_commit_of_wb_accept_on_another_branch_posts_no_notice_and_writes_no_file() {
     assert!(watchbill::refusal::GUARDS.contains(&("accept", "--no-commit")));
     let folder = not_on_the_branch();
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
@@ -192,7 +193,10 @@ fn test_WB_CMD_29_no_commit_passes_the_guard_of_wb_accept() {
         "{}",
         text(&run.stderr)
     );
-    assert!(folder.path.join(".watchbill/plans/54.accepted").is_file());
+    // Since #404 the tag on the plan's ref is the acceptance: no `.accepted`, and `--no-commit` posts no notice.
+    assert!(!folder.path.join(".watchbill/plans/54.accepted").exists());
+    assert!(!acceptance_tags(&folder.path, "54").is_empty());
+    assert!(posted(&folder.path, "54").is_empty());
 }
 
 #[test]
@@ -489,7 +493,7 @@ fn test_WB_CMD_32_wb_answer_with_one_answer_wrong_posts_none_and_says_it_as_a_li
 // ---- WB-CMD-35: where wb accept cannot make the commit at all, it is a limit, and --no-commit skips it ----
 
 #[test]
-fn test_WB_CMD_35_with_no_pattern_branch_wb_accept_refuses_as_a_limit_that_names_no_commit() {
+fn test_WB_CMD_35_with_no_pattern_branch_wb_accept_of_the_plan_s_file_commits_nothing_and_holds() {
     let folder = not_on_the_branch();
     let yml = read(&config(&folder.path));
     let without: String = yml
@@ -500,8 +504,18 @@ fn test_WB_CMD_35_with_no_pattern_branch_wb_accept_refuses_as_a_limit_that_names
     assert_ne!(yml, without);
     fs::write(config(&folder.path), without).unwrap();
     commit_config(&folder.path);
-    let err = refused_as(&wb(&folder.path, &["accept", "54"], ""), "wb accept", "limit");
-    assert!(labelled(&err, "wb accept").unwrap().contains("--no-commit"), "{}", err);
-    let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
+    // Since #404 the acceptance of the plan's file is a tag on its ref and commits nothing: no branch is needed.
+    let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(labelled(&text(&run.stderr), "wb accept").is_none(), "{}", text(&run.stderr));
+    assert_eq!(acceptance_tags(&folder.path, "54").lines().count(), 1);
+    // The work, which is accepted on the branch of the plan, cannot be: a limit, with --no-commit too.
+    for words in [&["accept", "54"][..], &["accept", "54", "--no-commit"][..]] {
+        let err = refused_as(&wb(&folder.path, words, ""), "wb accept", "limit");
+        assert!(
+            labelled(&err, "wb accept").unwrap().contains("no pattern `branch`"),
+            "{}",
+            err
+        );
+    }
 }

@@ -616,6 +616,9 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
                     " Run `wb start planner {}`, and run `wb accept {}` again.",
                     issue, issue
                 )
+            } else if why.contains("planned again after the acceptance") {
+                // A planner round after the tag (WB-JOB-42): the person accepts the file again.
+                format!(" Run `wb accept {}` again.", issue)
             } else {
                 String::new()
             };

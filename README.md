@@ -2200,6 +2200,7 @@ wb answer 54 tester.q1 2        # one answer, without asking
 wb answer 54 tester.q1 2 q3 1   # several answers, in one call
 wb answer 54 --suggested q3 2   # every suggestion but the question named
 wb answer 54 q3 "only the first command"   # a question of the planner
+wb answer 54 --amend tester.q1 2           # amend an answer before the next round reads it
 wb answer --change 174          # a change with no plan
 ```
 
@@ -2244,6 +2245,19 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
   For a question of the planner the message is that of the planner: start `wb start planner <plan>` again to fold the answer into the file, and accept the file with `wb accept <plan>`, a plan of `wb plan` or a file written by hand; for a change with no plan, that its description is changed.
   It never changes the file.
   A question of 0.10.0 or before, whose choices name no role, says it with the line `changes the plan's file: yes`, as it did.
+- **`--amend`** (#553) amends answers that were given, as `git commit --amend` does: `wb answer <plan> --amend <question> <answer>...`.
+  It writes a new commit on the plan's ref, signed as an answer is (the role `answer`), with the answers amended alone and a line `amends: <commit>` in its header for each answer commit it takes the place of; the old commit stays where it is.
+  The next round of the role that asked is brought the amended answer and not the one it took the place of.
+  `wb answer <plan> --show` and `wb log` show both, the old one marked `amended`; `wb status <plan>` marks it too, and `wb status --format json` has the field `amended`, the names of the questions, for a plan that has one (format 1, a field added).
+  An answer may be amended until the next round of the role that asked starts.
+  After that it ends with 1, names the round that read it, and writes nothing; so it does for a question that is still open (answer it with no `--amend`), and where any one of the pairs is refused.
+  A round that read an answer and asked the question again by its own `[questions]` has not used it, and the answer is amended.
+  It ends with 2 with no pair, with `--suggested`, `--show` or `--change`, or twice. On a plan whose answers are not on its ref it ends with 1.
+  An empty answer is refused with 1.
+  Under `--amend` a bare `q<n>` that is no question of the planner names the one asked question of that number, while a plain `wb answer` keeps `q<n>` for the planner; `tester.q1` names it whole.
+  A record on the ref that says `amends:` after a round of the role that asked has read the answer amends nothing: `wb status`, `--show`, `wb log` and the next round ignore it as an amendment.
+- **No answer with no letter or digit** (#553): words such as `.`, `..`, `...` or only spaces are a slip and not an answer.
+  Typed, the question is asked again; as a pair, or amended, it ends with 1 and writes nothing.
 - **A change with no plan:** `wb answer --change <n>` reads `change_comment_bodies` and posts through `change_comment`.
 - **What it reads:** for a job with no questions commit on its ref, and for a change, the whole comments, through `issue_comment_bodies` of `watchbill.yml` ([The patterns](#the-patterns)).
   Without it, or without `issue_comment`, it is refused with 1, naming the line, and posts nothing.

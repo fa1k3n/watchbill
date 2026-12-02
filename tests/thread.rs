@@ -1330,3 +1330,116 @@ fn test_WB_PUSH_14_no_pattern_that_reads_a_comment_is_run_for_a_job_whose_ref_ho
     );
     assert!(!out_of(&shown).contains("forged"), "{}", out_of(&shown));
 }
+
+// ---- #553 (WB-ANSWER-64, WB-ANSWER-65): wb status says that an answer was amended ----
+
+/// The plan 54 answered, and one answer amended.
+fn amended() -> Folder {
+    let folder = no_tracker();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    folder
+}
+
+#[test]
+fn test_WB_ANSWER_64_status_marks_the_answer_that_was_amended_and_shows_the_one_that_took_its_place() {
+    let folder = amended();
+
+    let run = status(&folder.path, &["54"]);
+
+    let out = out_of(&run);
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let answers: Vec<&str> = out
+        .lines()
+        .filter(|line| line.contains("[answers] 54.tester"))
+        .collect();
+    assert_eq!(answers.len(), 2, "{}", out);
+    assert_eq!(
+        answers.iter().filter(|line| line.contains("amended")).count(),
+        1,
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("questions open: "),
+        "an amended answer still answers: {}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_64_the_json_form_names_the_questions_whose_answer_was_amended_and_keeps_format_1() {
+    let folder = amended();
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+
+    let out = out_of(&run);
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(out.contains("\"format\":1"), "{}", out);
+    assert!(out.contains("\"amended\":[\"54.tester.q2\"]"), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_64_a_question_amended_twice_is_named_once_in_the_order_first_seen() {
+    let folder = no_tracker();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    for (name, text) in [
+        ("tester.q2", "centimetres"),
+        ("tester.q2", "metres"),
+        ("tester.q1", "2"),
+    ] {
+        let run = answer(&folder.path, &["54", "--amend", name, text], "");
+        assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    }
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(
+        out_of(&run).contains("\"amended\":[\"54.tester.q2\",\"54.tester.q1\"]"),
+        "{}",
+        out_of(&run)
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_64_a_plan_with_no_amended_answer_has_no_such_field() {
+    let folder = no_tracker();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED, ANSWERED]);
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(!out_of(&run).contains("amended"), "{}", out_of(&run));
+}
+
+#[test]
+fn test_WB_ANSWER_65_the_json_form_of_a_plan_with_an_amended_answer_is_the_example_file() {
+    let folder = amended();
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    // A commit holds the time it was made: each is fixed. So are the version and the revision, which change with a release.
+    let mut fixed = out_of(&run);
+    for commit in git_text(&folder.path, &["rev-list", "refs/watchbill/plans/54"]).lines() {
+        fixed = fixed.replace(commit, "<commit>");
+    }
+    let written = read(&config(&folder.path));
+    for (key, field) in [("watchbill", "version"), ("revision", "revision")] {
+        let value = written
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{}: ", key)))
+            .map(|value| value.trim().trim_matches('\'').to_string())
+            .unwrap_or_else(|| panic!("no {} in {}", key, written));
+        fixed = fixed.replace(
+            &format!("\"{}\":\"{}\"", field, value),
+            &format!("\"{}\":\"<{}>\"", field, field),
+        );
+    }
+
+    common::golden::check("status", "answer_amended", &fixed);
+}

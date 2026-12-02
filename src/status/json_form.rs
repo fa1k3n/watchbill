@@ -160,7 +160,7 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         Some(state) => (running_of(root, state, number_of), kept_of(root, state, number_of)),
         None => (Value::Null, Value::Null),
     };
-    Value::object(vec![
+    let mut fields = vec![
         ("format", Value::Number(FORMAT)),
         ("kind", text("plan")),
         ("number", text(number_of)),
@@ -203,7 +203,16 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         ("running", running),
         ("kept", kept),
         ("not_read", Value::Null),
-    ])
+    ];
+    // A field only a plan with an amended answer has (#553): the names of the questions, as `54.tester.q2`.
+    if !found.amended.is_empty() {
+        let at = fields
+            .iter()
+            .position(|(name, _)| *name == "questions")
+            .map_or(0, |at| at + 1);
+        fields.insert(at, ("amended", Value::texts(&found.amended)));
+    }
+    Value::object(fields)
 }
 
 /// The jobs of the plan as its `plan.yml` lists them, in its order: the name, or null, and the whole hash (#516).

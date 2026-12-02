@@ -144,11 +144,10 @@ fn bench() -> Bench {
     signing(&repo.path);
     git(&repo.path, &["branch", "plan-99"]);
     git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
-    put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
+    // The plan's file is on the plan's ref, accepted there; nothing is committed on the branch (#404).
+    file_on_ref(&repo.path, "54", ISSUE_54);
     let run = wb(&repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     git(&repo.path, &["checkout", "-q", "plan-99"]);
     fs::create_dir_all(home.path.join(".claude")).unwrap();
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();

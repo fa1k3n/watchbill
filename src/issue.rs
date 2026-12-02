@@ -419,6 +419,22 @@ pub fn accepted_on_ref(root: &str, plan: &str, bytes: &[u8]) -> Option<String> {
     newest_acceptance(root, plan, Some(&crate::manifest::hash_bytes(bytes)))
 }
 
+/// The tags under `refs/tags/watchbill/accept/<plan>/` that are no tag object, so hold no message and no signature (#404):
+/// with no `.accepted` to name a tag, these are said, as unsigned, where no acceptance holds.
+pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
+    let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
+    let Ok(listed) = crate::signers::git(root, &["for-each-ref", "--format=%(objecttype) %(refname)", &prefix], None)
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&listed)
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(kind, _)| *kind != "tag")
+        .map(|(_, tag)| tag.to_string())
+        .collect()
+}
+
 /// The text of the newest acceptance of `plan` whose tag its body names, of the file whose SHA-256 is `hash` where one
 /// is given, else of any file: an acceptance of a file edited since is said as void, not passed over.
 fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<String> {

@@ -23,7 +23,6 @@ const PATTERNS: &str = "issue_comments: \"cat .tracker/{issue}.comments\"
 issue_comment: \"tee -a .tracker/{issue}.bodies | head -n 1 >> .tracker/{issue}.comments\"
 ";
 
-const YML: &str = ".watchbill/plans/54.yml";
 const ACCEPTED: &str = ".watchbill/plans/54.accepted";
 const RECORD: &str = ".watchbill/plans/54.finished";
 const SIGNERS: &str = ".watchbill/signers";
@@ -184,9 +183,15 @@ impl Bench {
         for line in lines.iter().filter(|line| line.starts_with("[stamp] ")) {
             let parent = self.git_run(&["rev-parse", "--verify", "-q", "refs/watchbill/plans/54"]);
             let parent = text(&parent.stdout).trim().to_string();
-            let tree = self.git_input(&["mktree"], b"").trim().to_string();
-            // Its job and its base, as `wb` writes them (#324): no plan here, and the commit `HEAD` is at.
-            let base = format!("base: {}", self.head());
+            // The tree of the tip, as `wb` writes a stamp: the plan's file on the ref stays (#404).
+            let tree = if parent.is_empty() {
+                self.git_input(&["mktree"], b"").trim().to_string()
+            } else {
+                self.git(&["rev-parse", &format!("{}^{{tree}}", parent)]).trim().to_string()
+            };
+            // Its job and its base, as `wb` writes them (#324): no plan here, and the commit the branch left `main` at, so
+            // that the work on the branch is told as the session's (#404: the branch holds no plan's file to tell it by).
+            let base = format!("base: {}", self.git(&["merge-base", "HEAD", "main"]).trim());
             let mut args = vec![
                 "commit-tree",
                 "-S",
@@ -221,13 +226,14 @@ impl Bench {
         }
     }
 
-    /// The branch of job 54, from `main`, with its plan's file committed. The checkout stays there. Where 54 is a plan of
-    /// `wb plan`, its planner round read its jobs first (#365): a plan's file is accepted only after such a round.
+    /// The branch of job 54, from `main`, with a commit of its own, and the plan's file on the plan's ref (#404), never on
+    /// the branch. The checkout stays there. Where 54 is a plan of `wb plan`, its planner round read its jobs first
+    /// (#365): a plan's file is accepted only after such a round.
     fn job(&self) {
         self.git(&["checkout", "-q", "-b", "plan-54-work", "main"]);
-        self.put(YML, &BARE_ISSUE.replace("{issue}", "54"));
-        self.git(&["add", "--", YML]);
-        self.git(&["commit", "-q", "-m", "The plan's file (54)"]);
+        self.put("docs/54.txt", "The branch of 54.\n");
+        self.git(&["add", "--", "docs/54.txt"]);
+        self.git(&["commit", "-q", "-m", "The branch of 54"]);
         let vars = env_in(&self.home.path);
         if git_in_env(
             &self.repo.path,
@@ -239,21 +245,81 @@ impl Bench {
         {
             planner_read(&self.repo.path, "54");
         }
+        self.file_on_ref(&BARE_ISSUE.replace("{issue}", "54"));
     }
 
-    /// `wb accept 54`, which must end with 0.
+    /// Writes `text` as the plan's file of 54 on its plan's ref (#404), as a planner round of `wb` writes it: one commit
+    /// `[file] 54` after the tip, its tree the tip's with `file.yml` alone put in, signed with the key git signs with here.
+    fn file_on_ref(&self, text: &str) -> String {
+        let full = "refs/watchbill/plans/54";
+        let blob = self.git_input(&["hash-object", "-w", "--no-filters", "--stdin"], text.as_bytes());
+        let tip = self.git_run(&["rev-parse", "--verify", "-q", full]);
+        let tip = String::from_utf8_lossy(&tip.stdout).trim().to_string();
+        let mut entries: Vec<String> = if tip.is_empty() {
+            Vec::new()
+        } else {
+            self.git(&["ls-tree", &tip])
+                .lines()
+                .filter(|entry| !entry.ends_with("\tfile.yml"))
+                .map(str::to_string)
+                .collect()
+        };
+        entries.push(format!("100644 blob {}\tfile.yml", blob.trim()));
+        let listed: String = entries.iter().map(|entry| format!("{}\n", entry)).collect();
+        let tree = self.git_input(&["mktree"], listed.as_bytes()).trim().to_string();
+        let message = format!("[file] 54\nplan: 54\njob: none\nbase: {}\n", self.head());
+        let mut args = vec!["commit-tree", tree.as_str(), "-S", "-F", "-"];
+        if !tip.is_empty() {
+            args.extend(["-p", tip.as_str()]);
+        }
+        let commit = self.git_input(&args, message.as_bytes()).trim().to_string();
+        self.git(&["update-ref", full, &commit]);
+        commit
+    }
+
+    /// The bytes of the plan's file of 54 on its plan's ref (#404).
+    fn file_bytes(&self) -> Vec<u8> {
+        self.git(&["cat-file", "blob", "refs/watchbill/plans/54:file.yml"]).into_bytes()
+    }
+
+    /// The record of the newest acceptance of the work of 54 (#404): the lines of the record in its `[finished] 54`
+    /// commit on the plan's ref, as `.finished` held them before. None where there is none.
+    fn record(&self) -> Option<String> {
+        let found = self.git_run(&["log", "-1", "--format=%B", "--grep=^\\[finished\\] 54", "refs/watchbill/plans/54"]);
+        let message = text(&found.stdout);
+        let lines: String = message
+            .lines()
+            .filter(|line| ["commit: ", "by: ", "time: ", "not run: "].iter().any(|key| line.starts_with(key)))
+            .map(|line| format!("{}\n", line))
+            .collect();
+        (!lines.is_empty()).then_some(lines)
+    }
+
+    /// `wb accept 54`, which must end with 0. The tag it made is kept in the bench's home, for `tag`.
     fn accept(&self) -> Output {
         let run = self.wb(&["accept", "54"]);
         assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+        let out = text(&run.stdout);
+        if let Some((_, after)) = out.split_once("made the signed tag ") {
+            let tag = after.split_once(". ").map(|(tag, _)| tag).unwrap_or(after);
+            fs::write(self.home.path.join("accept-tag"), tag).unwrap();
+        }
         run
     }
 
-    /// The tag of the acceptance of 54 as `.accepted` is now.
+    /// The tag of the newest acceptance of 54 that `accept` made (#404: there is no `.accepted` to name it by).
     fn tag(&self) -> String {
-        format!(
-            "refs/tags/watchbill/accept/54/{}",
-            &hash_bytes(&fs::read(self.at(ACCEPTED)).unwrap())[..12]
-        )
+        read(&self.home.path.join("accept-tag"))
+    }
+
+    /// The text of the acceptance of 54, as `.accepted` held it before #404: the `sha256:`, `by:` and `time:` lines of
+    /// the tag's message.
+    fn accepted_text(&self) -> String {
+        self.message(&self.tag())
+            .lines()
+            .filter(|line| ["sha256: ", "by: ", "time: "].iter().any(|key| line.starts_with(key)))
+            .map(|line| format!("{}\n", line))
+            .collect()
     }
 
     /// The message of a tag, without its signature.
@@ -418,14 +484,21 @@ fn out_of(run: &Output) -> String {
 // ---- WB-TASK-31: the signed tag of the acceptance ----
 
 #[test]
-fn test_WB_TASK_31_plan_accept_makes_a_signed_tag_on_the_blob_of_the_issues_file_named_by_its_acceptance() {
+fn test_WB_TASK_31_plan_accept_makes_a_signed_tag_on_the_commit_of_the_plan_s_ref_that_holds_the_file() {
     let bench = accepted();
     let tag = bench.tag();
     assert_eq!(bench.refs("refs/tags/watchbill/"), std::slice::from_ref(&tag));
     assert_eq!(bench.git(&["cat-file", "-t", &tag]).trim(), "tag");
-    let blob = bench.git(&["rev-parse", &format!("HEAD:{}", YML)]).trim().to_string();
-    assert_eq!(bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim(), blob);
-    assert_eq!(bench.git(&["cat-file", "-t", &blob]).trim(), "blob");
+    // Since #404 the tag is on the commit of the plan's ref that holds the file, not on the file's blob.
+    let tip = bench.git(&["rev-parse", "refs/watchbill/plans/54"]).trim().to_string();
+    let target = bench.git(&["rev-parse", &format!("{}^{{}}", tag)]).trim().to_string();
+    assert_eq!(target, tip);
+    assert_eq!(bench.git(&["cat-file", "-t", &target]).trim(), "commit");
+    assert_eq!(
+        bench.git(&["rev-parse", &format!("{}:file.yml", target)]),
+        bench.git(&["rev-parse", "refs/watchbill/plans/54:file.yml"])
+    );
+    assert!(!bench.at(ACCEPTED).exists());
     assert!(
         git_verifies(&bench, &tag, "ada"),
         "git verify-tag does not pass the tag"
@@ -435,9 +508,9 @@ fn test_WB_TASK_31_plan_accept_makes_a_signed_tag_on_the_blob_of_the_issues_file
 #[test]
 fn test_WB_TASK_31_the_message_holds_the_files_sha256_the_job_the_identity_and_the_time_of_the_acceptance() {
     let bench = accepted();
-    let accepted = read(&bench.at(ACCEPTED));
+    let accepted = bench.accepted_text();
     let line = |key: &str| accepted.lines().find(|line| line.starts_with(key)).unwrap().to_string();
-    let file = hash_bytes(&fs::read(bench.at(YML)).unwrap());
+    let file = hash_bytes(&bench.file_bytes());
     let expected = format!(
         "Accept the issue's file (54)\n\nsha256: {}\njob: none\n{}\n{}\n",
         file,
@@ -477,7 +550,8 @@ fn test_WB_TASK_31_it_says_the_tag_before_it_makes_it_and_says_to_push_it() {
     let said = out
         .find(&format!("will make the signed tag {}", tag))
         .unwrap_or_else(|| panic!("{}", out));
-    assert!(said < out.find("will write").unwrap(), "{}", out);
+    // Since #404 nothing is written but the tag: it is said before it is made.
+    assert!(said < out.find("made the signed tag").unwrap(), "{}", out);
     assert!(out.contains(&format!("git push origin {}", tag)), "{}", out);
 }
 
@@ -491,7 +565,9 @@ fn test_WB_TASK_31_accept_of_the_work_makes_a_signed_tag_on_the_commit_its_recor
     let work = bench.head();
     let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    let record = fs::read(bench.at(RECORD)).unwrap();
+    // The record is in the `[finished] 54` commit on the plan's ref (#404), not in `.finished`.
+    assert!(!bench.at(RECORD).exists());
+    let record = bench.record().expect("no [finished] 54 commit on the plan's ref").into_bytes();
     let tag = format!("refs/tags/watchbill/finished/54/{}", &hash_bytes(&record)[..12]);
     assert_eq!(bench.refs("refs/tags/watchbill/finished/"), std::slice::from_ref(&tag));
     assert_eq!(bench.git(&["cat-file", "-t", &tag]).trim(), "tag");
@@ -546,6 +622,7 @@ fn test_WB_TASK_32_with_no_signing_key_accept_of_the_work_ends_with_1_and_writes
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("user.signingkey"), "{}", err_of(&run));
     assert!(!bench.at(RECORD).exists());
+    assert_eq!(bench.record(), None);
     assert_eq!(snapshot(&bench), before);
 }
 
@@ -641,7 +718,13 @@ fn test_WB_TASK_34_an_acceptance_with_no_tag_counts_for_nothing_where_the_list_i
         "{}",
         status
     );
-    assert!(status.contains(&format!("{} is not there", tag)), "{}", status);
+    // Since #404 the tag is the acceptance, and no `.accepted` names it: with the tag gone, none holds.
+    assert!(
+        status.contains("refs/watchbill/plans/54: the plan's file, and no acceptance holds for it"),
+        "{}",
+        status
+    );
+    assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
 
 #[test]
@@ -704,7 +787,8 @@ fn test_WB_TASK_34_a_signed_tag_of_the_name_on_another_object_counts_for_nothing
     let tag = bench.tag();
     let other = bench.git(&["rev-parse", "HEAD:src/brake.c"]).trim().to_string();
     bench.tag_as(&tag, &["-s"], &bench.message(&tag), &other);
-    void_by(&bench, "it is not on the blob");
+    // Since #404 the tag is on a commit of the plan's ref, not on a blob.
+    void_by(&bench, "it is not on a commit of the plan's ref");
 }
 
 #[test]
@@ -918,16 +1002,26 @@ fn test_WB_TASK_36_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
 #[test]
 fn test_WB_TASK_36_a_tag_checks_by_the_list_of_the_default_branch_not_by_the_one_of_the_checkout() {
     let bench = accepted();
-    // Ada's key leaves the list of `main`, and stays in the working tree and on the plan's branch.
-    bench.signers_on_main(&bench.line("bob@example.org", "accept", "bob"));
-    assert!(read(&bench.at(SIGNERS)).contains("ada@example.org"));
+    // Ada's role accept leaves the list of `main`, and stays in the working tree and on the plan's branch. She keeps
+    // `start` on main, which the commit of the plan's file on its ref needs (#404).
+    let lines = format!(
+        "{}{}",
+        bench.line("ada@example.org", "start", "ada"),
+        bench.line("bob@example.org", "accept", "bob")
+    );
+    bench.signers_on_main(&lines);
+    assert!(read(&bench.at(SIGNERS)).contains("ada@example.org roles=\"accept,start\""));
     let status = bench.status();
     assert!(
         status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
         "{}",
         status
     );
-    assert!(status.contains("not in .watchbill/signers of main"), "{}", status);
+    assert!(
+        status.contains("which .watchbill/signers of main holds without the role accept"),
+        "{}",
+        status
+    );
 }
 
 #[test]
@@ -1009,11 +1103,11 @@ fn test_WB_TASK_36_a_replace_of_the_list_of_main_is_not_trusted() {
 #[test]
 fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_followed() {
     let bench = accepted();
-    let accepted_blob = bench.git(&["rev-parse", &format!("HEAD:{}", YML)]).trim().to_string();
+    // The plan's file is on its ref (#404): an edit there, whose blob is replaced by the one accepted.
+    let accepted_blob = bench.git(&["rev-parse", "refs/watchbill/plans/54:file.yml"]).trim().to_string();
     let edited = BARE_ISSUE.replace("{issue}", "54").replace("  none", "  fn brake()");
-    bench.put(YML, &edited);
-    bench.git(&["commit", "-q", "-a", "-m", "An edit"]);
-    let edited_blob = bench.git(&["rev-parse", &format!("HEAD:{}", YML)]).trim().to_string();
+    bench.file_on_ref(&edited);
+    let edited_blob = bench.git(&["rev-parse", "refs/watchbill/plans/54:file.yml"]).trim().to_string();
     bench.git(&["replace", &edited_blob, &accepted_blob]);
     let status = bench.status();
     assert!(
@@ -1021,7 +1115,9 @@ fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_foll
         "{}",
         status
     );
-    assert!(!status.contains("signed by ada@example.org"), "{}", status);
+    // The commits on the plan's ref are said signed by Ada (#404); the acceptance is not.
+    assert!(!status.contains("signed by ada@example.org, with the role accept"), "{}", status);
+    assert!(status.contains("no acceptance holds for it"), "{}", status);
 }
 
 #[test]
@@ -1033,7 +1129,9 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
     bench.comments(&["[stamp] tester round 1", "[stamp] coder round 1"]);
     let run = bench.wb(&["accept", "54"]);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    // The commit the record names: since #404 nothing is committed on the branch, so it is HEAD.
     let record = bench.head();
+    assert_eq!(bench.record().map(|record| record.lines().next().unwrap_or("").to_string()), Some(format!("commit: {}", record)));
     assert!(bench.status().starts_with("Done:\n"), "{}", bench.status());
     bench.put("src/work.c", "int work = 2;\n");
     bench.git(&["commit", "-q", "-a", "-m", "Later work"]);
@@ -1051,9 +1149,10 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
 /// The line `wb status <plan>` says where the default branch holds no list.
 const NOTHING_COUNTS: &str = "no .watchbill/signers on main: nothing is signed, so nothing counts";
 
-/// An acceptance of 54 written by hand, as `wb accept` writes `.accepted`, with no tag, committed on the branch.
+/// An acceptance of 54 written by hand, as `wb accept` wrote `.accepted` before #404, with no tag, committed on the
+/// branch. Since #404 `wb` reads no `.accepted`: it counts for nothing, list or none.
 fn accepted_by_hand(bench: &Bench) {
-    let hash = hash_bytes(&fs::read(bench.at(YML)).unwrap());
+    let hash = hash_bytes(&bench.file_bytes());
     bench.put(
         ACCEPTED,
         &format!(
@@ -1061,7 +1160,7 @@ fn accepted_by_hand(bench: &Bench) {
             hash
         ),
     );
-    bench.git(&["add", "--", ACCEPTED]);
+    bench.git(&["add", "-f", "--", ACCEPTED]);
     bench.git(&["commit", "-q", "-m", "The acceptance (54), by hand"]);
 }
 
@@ -1110,6 +1209,7 @@ fn test_WB_TASK_56_with_no_list_accept_of_the_work_ends_with_1_writes_nothing_an
     assert!(err.contains(".watchbill/signers"), "{}", err);
     assert!(err.contains("roles=\"accept\""), "{}", err);
     assert!(!bench.at(RECORD).exists());
+    assert_eq!(bench.record(), None);
     assert_eq!(snapshot(&bench), before);
     assert!(bench.refs("refs/tags/").is_empty());
 }
@@ -1299,8 +1399,8 @@ fn test_WB_TASK_38_an_edit_of_the_issues_file_after_its_tag_leaves_it_not_accept
     let bench = accepted();
     assert_eq!(bench.refs("refs/tags/watchbill/accept/").len(), 1);
     let edited = BARE_ISSUE.replace("{issue}", "54").replace("  none", "  fn brake()");
-    bench.put(YML, &edited);
-    bench.git(&["commit", "-q", "-a", "-m", "An edit"]);
+    // The plan's file is edited where it lives, on its ref (#404).
+    bench.file_on_ref(&edited);
     let status = bench.status();
     assert!(
         status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
@@ -1321,14 +1421,14 @@ fn test_WB_TASK_39_plan_accept_posts_the_accepted_notice_by_issue_comment_after_
     bench.job();
     let run = bench.accept();
     let posted = read(&bench.at(".tracker/54.bodies"));
-    let file = hash_bytes(&fs::read(bench.at(YML)).unwrap());
+    let file = hash_bytes(&bench.file_bytes());
     assert!(posted.starts_with("[accepted] 54\n"), "{}", posted);
     assert!(posted.contains(&format!("sha256: {}\n", file)), "{}", posted);
     assert!(posted.contains(&format!("tag: {}\n", bench.tag())), "{}", posted);
-    // It names the commit of the acceptance (#240).
+    // It names the commit of the acceptance (#240): since #404 the commit of the plan's ref that the tag is on.
     assert_eq!(
         posted.lines().last(),
-        Some(format!("commit: {}", bench.git(&["rev-parse", "HEAD"]).trim()).as_str()),
+        Some(format!("commit: {}", bench.git(&["rev-parse", "refs/watchbill/plans/54"]).trim()).as_str()),
         "{}",
         posted
     );
@@ -1358,25 +1458,37 @@ fn test_WB_TASK_39_an_accepted_comment_is_never_read_back() {
         "{}",
         status
     );
-    assert!(status.contains(&format!("{} is not there", tag)), "{}", status);
+    // Since #404 the tag is the acceptance, and no `.accepted` names it: the notice does not stand in for it.
+    assert!(
+        status.contains("refs/watchbill/plans/54: the plan's file, and no acceptance holds for it"),
+        "{}",
+        status
+    );
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
 
-// ---- WB-TASK-40: `.accepted` stays ----
+// ---- WB-TASK-40: since #404 no `.accepted` is written, and the tag alone is the acceptance ----
 
 #[test]
-fn test_WB_TASK_40_the_accepted_file_is_written_beside_the_tag_and_is_still_read() {
-    let bench = accepted();
+fn test_WB_TASK_40_no_accepted_file_is_written_the_tag_alone_is_the_acceptance_and_a_hand_written_one_is_not_read() {
+    let bench = ada_accepts();
+    bench.job();
+    let head = bench.head();
+    bench.accept();
     let tag = bench.tag();
-    assert!(bench.at(ACCEPTED).is_file());
-    assert_eq!(
-        bench.git(&["show", "--name-only", "--format=", "HEAD"]).trim(),
-        ACCEPTED
+    // Nothing is written in the working tree or committed on the branch.
+    assert!(!bench.at(ACCEPTED).exists());
+    assert_eq!(bench.head(), head);
+    assert_eq!(bench.git(&["status", "--porcelain", "--", ".watchbill"]), "");
+    assert!(
+        bench.status().starts_with("Plans in the flow:\n") && bench.status().contains("  accepted"),
+        "{}",
+        bench.status()
     );
-    // With `.accepted` gone, the tag alone is no acceptance.
-    bench.git(&["rm", "-q", "--", ACCEPTED]);
-    bench.git(&["commit", "-q", "-m", "No acceptance"]);
-    assert_eq!(bench.refs("refs/tags/watchbill/accept/"), [tag]);
+    assert_eq!(code(&bench.prompt("tester")), Some(0));
+    // With the tag gone, an `.accepted` written by hand and committed is no acceptance.
+    accepted_by_hand(&bench);
+    bench.git(&["tag", "-d", tag.strip_prefix("refs/tags/").unwrap()]);
     let status = bench.status();
     assert!(
         status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
@@ -1465,7 +1577,9 @@ fn test_WB_PUSH_13_the_accepted_notice_ends_with_the_hash_of_the_commit_of_the_a
     bench.job();
     bench.accept();
     let posted = read(&bench.at(".tracker/54.bodies"));
-    let head = bench.git(&["rev-parse", "HEAD"]).trim().to_string();
+    // Since #404 the commit of the acceptance is the commit of the plan's ref that holds the file, which the tag is on.
+    let head = bench.git(&["rev-parse", "refs/watchbill/plans/54"]).trim().to_string();
+    assert_eq!(bench.git(&["rev-parse", &format!("{}^{{}}", bench.tag())]).trim(), head);
     assert!(posted.starts_with("[accepted] 54\n"), "{}", posted);
     assert_eq!(
         posted.lines().last(),

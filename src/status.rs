@@ -522,6 +522,9 @@ fn on_branches(
     };
     let Some(body) = issue::accepted_on_ref(root, number, &bytes) else {
         from.push(format!("{}: the plan's file, and no acceptance holds for it", full));
+        for tag in issue::unsigned_acceptances(root, number) {
+            from.push(format!("{}: unsigned, so it is no acceptance", tag));
+        }
         return (true, None);
     };
     from.push(format!("{}: the plan's file and an acceptance, which holds for it", full));

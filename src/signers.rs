@@ -951,10 +951,13 @@ pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str
     let tag = tag_of(ACCEPT_TAGS, name, body.replace("\r\n", "\n").as_bytes());
     // The tag is on a commit of the plan's ref that holds the file it accepts (#404); the ref goes on from it, and no
     // planner round and no edit came after it.
-    let Ok(commit) = git_line(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", tag)]) else {
+    if git_line(root, &["rev-parse", "--verify", "-q", &tag]).is_err() {
         return Signed::Void(format!("{} is not there, so the acceptance counts for nothing", tag));
-    };
+    }
     let void = |why: &str| Signed::Void(format!("{}: {}, so the acceptance counts for nothing", tag, why));
+    let Ok(commit) = git_line(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", tag)]) else {
+        return void("it is not on a commit of the plan's ref");
+    };
     if crate::issue::file_at(root, &commit).ok().flatten().as_deref() != Some(bytes) {
         return void("its commit does not hold the plan's file as it is now");
     }

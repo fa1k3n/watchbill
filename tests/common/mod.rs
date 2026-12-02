@@ -300,7 +300,29 @@ pub fn file_on_ref(folder: &Path, issue: &str, text: &str) -> String {
     if let Some(tip) = &tip {
         args.extend(["-p", tip.as_str()]);
     }
-    let commit = out(&args, message.as_bytes());
+    // A repository with no identity of git (WB-TASK-9) still gets its file: git then takes one from the machine, and a
+    // machine with none (a container) refuses the commit, so the bench names one there.
+    let named = ["user.name", "user.email"]
+        .iter()
+        .all(|key| git_text(folder, &["config", key]).is_some_and(|value| !value.trim().is_empty()));
+    let who: &[(&str, &str)] = if named {
+        &[]
+    } else {
+        &[
+            ("GIT_AUTHOR_NAME", "Ada Lovelace"),
+            ("GIT_AUTHOR_EMAIL", "ada@example.org"),
+            ("GIT_COMMITTER_NAME", "Ada Lovelace"),
+            ("GIT_COMMITTER_EMAIL", "ada@example.org"),
+        ]
+    };
+    let run = git_with(folder, &args, who, message.as_bytes());
+    assert!(
+        run.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let commit = String::from_utf8_lossy(&run.stdout).trim_end().to_string();
     out(&["update-ref", &full, &commit], b"");
     commit
 }

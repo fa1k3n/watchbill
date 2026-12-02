@@ -1265,6 +1265,37 @@ fn test_WB_ANSWER_59_a_question_that_is_still_open_is_not_amended() {
     assert_eq!(r_tip(&folder.path), before, "nothing is written");
 }
 
+#[test]
+fn test_WB_ANSWER_59_an_amends_record_written_after_the_round_read_the_answer_amends_nothing() {
+    let folder = r_answered();
+    let old = r_tip(&folder.path);
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 2"]);
+    // A commit as wb never writes it: an answer that amends the one the round read.
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[&format!(
+            "[answers] 54.tester q2>tester\namends: {}\n\nq2: centimetres\n",
+            old
+        )],
+    );
+
+    let run = wb(&folder.path, &["status", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    assert!(!text(&run.stdout).contains("amended"), "{}", text(&run.stdout));
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+    assert!(!text(&run.stdout).contains("amended"), "{}", text(&run.stdout));
+
+    let run = answer(&folder.path, &["54", "--show"], "");
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    assert!(
+        !text(&run.stdout).contains("amended") && !text(&run.stdout).contains("changed"),
+        "{}",
+        text(&run.stdout)
+    );
+}
+
 // ---- WB-ANSWER-60: where the round read the answer and the question is open again, it is amended (#303) ----
 
 /// The state of #303's plan: q1 and q2 answered ".." and "...", the tester's next round could not use them and asked
@@ -1377,6 +1408,18 @@ fn test_WB_ANSWER_62_an_amended_answer_with_no_letter_or_digit_is_refused_too() 
 
     assert_eq!(code(&run), Some(1), "{}", r_err(&run));
     assert_eq!(r_tip(&folder.path), before);
+}
+
+#[test]
+fn test_WB_ANSWER_62_an_empty_answer_under_amend_is_refused_with_1_and_writes_nothing() {
+    let folder = r_answered();
+    let before = r_tip(&folder.path);
+
+    for empty in ["", "  "] {
+        let run = answer(&folder.path, &["54", "--amend", "tester.q1", empty], "");
+        assert_eq!(code(&run), Some(1), "{:?}: {}", empty, r_err(&run));
+        assert_eq!(r_tip(&folder.path), before, "{:?}", empty);
+    }
 }
 
 #[test]

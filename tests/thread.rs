@@ -1383,6 +1383,27 @@ fn test_WB_ANSWER_64_the_json_form_names_the_questions_whose_answer_was_amended_
 }
 
 #[test]
+fn test_WB_ANSWER_64_a_question_amended_twice_is_named_once_in_the_order_first_seen() {
+    let folder = no_tracker();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    for (name, text) in [("tester.q2", "centimetres"), ("tester.q2", "metres"), ("tester.q1", "2")] {
+        let run = answer(&folder.path, &["54", "--amend", name, text], "");
+        assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    }
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(
+        out_of(&run).contains("\"amended\":[\"54.tester.q2\",\"54.tester.q1\"]"),
+        "{}",
+        out_of(&run)
+    );
+}
+
+#[test]
 fn test_WB_ANSWER_64_a_plan_with_no_amended_answer_has_no_such_field() {
     let folder = no_tracker();
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED, ANSWERED]);

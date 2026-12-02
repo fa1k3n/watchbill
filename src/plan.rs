@@ -570,6 +570,15 @@ pub(crate) fn source_hashes(root: &str, name: &str) -> Vec<String> {
     }
 }
 
+/// The name (where it has one) and the hash of each job of the plan of `name`, in its order (#516). None where there
+/// is no plan of the name, or it is removed.
+pub(crate) fn named_sources(root: &str, name: &str) -> Vec<(Option<String>, String)> {
+    match plan_of(root, name) {
+        Some(plan) if !plan.removed => plan.jobs.into_iter().map(|job| (job.name, job.hash)).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The hash of each job of the plan that the commit `commit` holds, in its order: none where it holds no plan, or a
 /// removed one. Read by the commit's id, so that what `stamps::read` walked is what is read (the review of #328).
 pub(crate) fn source_hashes_at(root: &str, commit: &str) -> Vec<String> {

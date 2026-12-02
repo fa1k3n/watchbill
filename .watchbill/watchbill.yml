@@ -1,0 +1,26 @@
+# How Watchbill is set up in this repository. Written by `wb init`.
+# `watchbill` is the version of the package the repository is set up for.
+watchbill: 0.13.0
+revision: '001859ceba52f2483769265ffd8642daa83af02540fa6ed8f79052d1e8cc3f0e'
+project: watchbill
+git_server: github
+repository: fa1k3n/watchbill
+tracker: github
+requirements: requirements/*.md
+ci: github-actions
+classed: []
+build_files: ['.github/workflows', Cargo.toml, build.rs, packaging/watchbill.spec, packaging/rpm.sh, packaging/check-tag.sh]
+issue_comment: 'gh issue comment {issue} --repo fa1k3n/watchbill --body-file -'
+issue_comments: 'gh api repos/fa1k3n/watchbill/issues/{issue}/comments --paginate --jq ''.[].body | split("\n")[0]'''
+change_comment: 'gh pr comment {change} --repo fa1k3n/watchbill --body-file -'
+change_comments: 'gh api repos/fa1k3n/watchbill/issues/{change}/comments --paginate --jq ''.[].body | split("\n")[0]'''
+change_of_branch: 'gh pr list --repo fa1k3n/watchbill --head {branch} --state open --json number --jq ''.[].number'''
+change_checks: 'gh pr checks {change} --repo fa1k3n/watchbill --json bucket --jq ''[.[].bucket] | if length == 0 then "pending" elif any(. == "fail" or . == "cancel") then "red" elif all(. == "pass" or . == "skipping") then "green" else "pending" end'''
+issue_comment_bodies: 'gh api repos/fa1k3n/watchbill/issues/{issue}/comments --paginate --jq ''.[] | .body + "\u0000"'''
+change_comment_bodies: 'gh api repos/fa1k3n/watchbill/issues/{change}/comments --paginate --jq ''.[] | .body + "\u0000"'''
+change_text: 'gh pr view {change} --repo fa1k3n/watchbill --json body --jq .body'
+draft_change: 'gh pr create --repo fa1k3n/watchbill --head {branch} --draft --fill --body-file -'
+issue_address: 'gh issue view {issue} --repo fa1k3n/watchbill; gh issue view {issue} --repo fa1k3n/watchbill --comments'
+issue_text: 'gh issue view {issue} --repo fa1k3n/watchbill --json body --jq .body'
+change_address: 'gh pr view {change} --repo fa1k3n/watchbill; gh pr view {change} --repo fa1k3n/watchbill --comments'
+branch: 'plan-{plan}'

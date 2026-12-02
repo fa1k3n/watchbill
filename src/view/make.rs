@@ -234,7 +234,7 @@ pub fn make_onto(
     base: &str,
     onto: Option<&str>,
 ) -> Result<(View, Option<String>), String> {
-    make_of(root, Some(paths), below, base, onto).map(|(view, _, at)| (view, at))
+    make_of(root, Some(paths), below, base, onto, None).map(|(view, _, at)| (view, at))
 }
 
 /// How much a view of the whole tree holds: its files and their bytes.
@@ -249,17 +249,20 @@ pub struct Size {
 /// never one `git show` for each. `.watchbill/` and `.watchbill/plans/` are folders of the view, made where they
 /// are not there, as the sandbox binds over them; one of them that is anything else, a link above all, is the error.
 pub fn make_whole(root: &str, below: &Path, base: &str) -> Result<(View, Size), String> {
-    make_whole_onto(root, below, base, None).map(|(view, size, _)| (view, size))
+    make_whole_onto(root, below, base, None, None).map(|(view, size, _)| (view, size))
 }
 
 /// The same, with its commits to go back onto the branch `onto`, as `make_onto` says, and the commit of that branch.
+/// `extra`, a path and its bytes, is a file of the view's first commit beside those of `HEAD`, in place of one of
+/// `HEAD` at that path: the plan's file of the plan's ref, for the planner (#404).
 pub fn make_whole_onto(
     root: &str,
     below: &Path,
     base: &str,
     onto: Option<&str>,
+    extra: Option<(&str, &[u8])>,
 ) -> Result<(View, Size, Option<String>), String> {
-    let (view, size, at) = make_of(root, None, below, base, onto)?;
+    let (view, size, at) = make_of(root, None, below, base, onto, extra)?;
     match bind_points(&view.folder) {
         Ok(()) => Ok((view, size, at)),
         Err(why) => {
@@ -300,6 +303,7 @@ fn make_of(
     below: &Path,
     base: &str,
     onto: Option<&str>,
+    extra: Option<(&str, &[u8])>,
 ) -> Result<(View, Size, Option<String>), String> {
     let (checked, head) = branch_of(root)?;
     let branch = match onto {
@@ -308,7 +312,7 @@ fn make_of(
     };
     let at = tip_of(root, &branch)?;
     let folder = new_folder(below, base)?;
-    match fill(Path::new(root), paths, &folder, &branch, &head) {
+    match fill(Path::new(root), paths, &folder, &branch, &head, extra) {
         Ok((commit, size)) => Ok((
             View {
                 folder,
@@ -411,6 +415,7 @@ fn fill(
     folder: &Path,
     branch: &str,
     head: &str,
+    extra: Option<(&str, &[u8])>,
 ) -> Result<(String, Size), String> {
     let short = branch.strip_prefix("refs/heads/").unwrap_or(branch);
     let literal = [("GIT_LITERAL_PATHSPECS", Path::new("1"))];
@@ -483,6 +488,16 @@ fn fill(
             Some(&entries),
         )?;
         git(folder, &["checkout-index", "--all", "--force"], &[], None)?;
+    }
+    if let Some((path, bytes)) = extra {
+        let blob = line(&git(folder, &["hash-object", "-w", "--no-filters", "--stdin"], &[], Some(bytes))?);
+        git(
+            folder,
+            &["update-index", "--add", "--cacheinfo", &format!("100644,{},{}", blob, path)],
+            &literal,
+            None,
+        )?;
+        git(folder, &["checkout-index", "--force", "--", path], &literal, None)?;
     }
     let tree = line(&git(folder, &["write-tree"], &[], None)?);
     let who = [

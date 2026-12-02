@@ -142,8 +142,8 @@ The functions named are the main ones, not all.
 - `src/plan.rs`: the plans: a plan groups jobs under one name, as a signed commit on `refs/watchbill/plans/<plan>`; `wb plan` and its acceptance.
   Functions: `make`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `git`.
   Areas: JOB, TASK. Tests: `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
-- `src/issue.rs`: the plan's file `.watchbill/plans/<plan>.yml`, read through the loader and held to its form, and `wb accept <plan>`.
-  Functions: `read`, `is_accepted`, `accept_as`, `planner_gate`, `commit_command`, `committed`.
+- `src/issue.rs`: the plan's file, `file.yml` on the plan's ref (#404), read through the loader and held to its form, and `wb accept <plan>`, a signed tag on the ref's commit.
+  Functions: `read`, `on_ref`, `accepted_on_ref`, `file_and_acceptance`, `is_accepted`, `accept_as`, `planner_gate`.
   Areas: TASK. Tests: `tests/issue.rs`, `tests/accept_commit.rs`, `tests/committed.rs`, `tests/needs.rs`, `tests/alone.rs`, `tests/plan_words.rs`.
 - `src/finished.rs`: the final acceptance: `wb accept <name>` accepts the work, and the job is done.
   Functions: `accept`, `holding`, `path_of`.

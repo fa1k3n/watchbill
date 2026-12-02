@@ -233,35 +233,58 @@ pub fn commit_config_keeping_refs(folder: &Path) {
     }
 }
 
-/// Gives each of the issues a file with no requirement, accepted, and commits the files and the acceptances
-/// alone in one commit, so that a role may be handed out for the issue (#97). Gives git an identity. Since #323
-/// nothing that needs a signature counts without `.watchbill/signers`: the repository signs with Ada's key of the
-/// test (`signing`), and each acceptance is the signed tag that `wb accept` makes of a plan's file (#365).
+/// Gives each of the issues a file with no requirement on its plan's ref, accepted, so that a role may be handed out
+/// for the issue. Gives git an identity. Since #323 nothing that needs a signature counts without
+/// `.watchbill/signers`: the repository signs with Ada's key of the test (`signing`). Since #404 the file is a signed
+/// commit `[file] <issue>` on `refs/watchbill/plans/<issue>`, as a planner round writes it, and each acceptance is
+/// the signed tag that `wb accept` makes on that commit; nothing is committed on the branch.
 pub fn issues_ready(folder: &Path, issues: &[&str]) {
     git(folder, &["config", "user.name", "Ada Lovelace"]);
     git(folder, &["config", "user.email", "ada@example.org"]);
     git(folder, &["config", "commit.gpgsign", "false"]);
     commit_config(folder);
     signing(folder);
-    let mut added = Vec::new();
     for issue in issues {
-        put(
-            folder,
-            &format!(".watchbill/plans/{}.yml", issue),
-            &BARE_ISSUE.replace("{issue}", issue),
-        );
+        file_on_ref(folder, issue, &BARE_ISSUE.replace("{issue}", issue));
         let run = wb(folder, &["accept", "--no-commit", "--", issue], "");
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        added.push(format!(".watchbill/plans/{}.yml", issue));
-        added.push(format!(".watchbill/plans/{}.accepted", issue));
     }
-    let mut add = vec!["add", "--"];
-    add.extend(added.iter().map(|path| path.as_str()));
-    git(folder, &add);
-    git(
-        folder,
-        &["commit", "-q", "-m", "The plans' files and their acceptances"],
-    );
+}
+
+/// Writes `text` as the plan's file of `issue` on its plan's ref (#404), as a planner round of `wb` writes it: one
+/// commit `[file] <issue>` after the tip, its tree the tip's with `file.yml` alone put in, signed with the key git signs
+/// with (`signing`, which this runs first). The commit.
+pub fn file_on_ref(folder: &Path, issue: &str, text: &str) -> String {
+    signing(folder);
+    let full = format!("refs/watchbill/plans/{}", issue);
+    let out = |args: &[&str], input: &[u8]| -> String {
+        let run = git_with(folder, args, &[], input);
+        assert!(run.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&run.stderr));
+        String::from_utf8_lossy(&run.stdout).trim_end().to_string()
+    };
+    let blob = out(&["hash-object", "-w", "--no-filters", "--stdin"], text.as_bytes());
+    let tip = git_text(folder, &["rev-parse", "--verify", "-q", &full]).map(|tip| tip.trim().to_string());
+    let mut entries: Vec<String> = match &tip {
+        Some(tip) => out(&["ls-tree", tip], b"")
+            .lines()
+            .filter(|entry| !entry.ends_with("\tfile.yml"))
+            .map(str::to_string)
+            .collect(),
+        None => Vec::new(),
+    };
+    entries.push(format!("100644 blob {}\tfile.yml", blob));
+    let mut listed = entries.join("\n");
+    listed.push('\n');
+    let tree = out(&["mktree"], listed.as_bytes());
+    let head = out(&["rev-parse", "HEAD"], b"");
+    let message = format!("[file] {0}\nplan: {0}\njob: none\nbase: {1}\n", issue, head);
+    let mut args = vec!["commit-tree", tree.as_str(), "-S", "-F", "-"];
+    if let Some(tip) = &tip {
+        args.extend(["-p", tip.as_str()]);
+    }
+    let commit = out(&args, message.as_bytes());
+    out(&["update-ref", &full, &commit], b"");
+    commit
 }
 
 /// Runs `wb prompt` in the test process, through `watchbill::prompt`, with the organisation's file at

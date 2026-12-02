@@ -316,8 +316,8 @@ pub const USAGE: &str = "usage:
             unknown. wb plan show <plan> prints each job of the plan with its
             hash, its name, its source, whether its text is kept, its level, who
             added it and when, then the plan's file .watchbill/plans/<plan>.yml,
-            read where wb status reads it (the plan's branch, else the working
-            tree), and says which, and its state: no file (no planner round has
+            read from the plan's ref, where it lives as file.yml, never from a
+            branch or the working tree, and its state: no file (no planner round has
             written it), written, stale (<job> changed) where a job was added,
             edited or taken out after the last planner round, accepted by whom
             and when, or not accepted with the reason where the signed tag of an
@@ -330,8 +330,9 @@ pub const USAGE: &str = "usage:
             same second as the acceptance or later voids it; a stamp that a
             [revert] took back counts for nothing. wb plan edit <plan> opens the
             plan's file in the editor git would use (GIT_EDITOR, core.editor,
-            VISUAL, EDITOR), on the plan's branch, from the file as HEAD has it,
-            and commits it alone with the message Edit the plan's file (<plan>);
+            VISUAL, EDITOR), with the plan's branch checked out, as a copy of the
+            file on the plan's ref, and commits it there as [edit] <plan>,
+            signed by the person with the role accept;
             where nothing changed it commits nothing, and where the editor fails,
             the file no longer holds its form or names another plan, it commits
             nothing and leaves the edit. wb plan remove <plan> adds a commit with
@@ -469,15 +470,15 @@ pub const USAGE: &str = "usage:
   accept    accept what waits for a person on a plan: its plan's file while it
             is written, the work once the plan is accepted and the work is
             there. The two never wait at once. It says first which it accepts.
-            A plan's file is .watchbill/plans/<plan>.yml; accepting it reads it,
-            holds it to its form, refuses it while it holds a question, says
-            what will be written, and writes .watchbill/plans/<plan>.accepted
-            with the SHA-256 of the file, the git user.name and user.email, and
-            the time in UTC, and its signed tag, which names the jobs of the
-            plan. An acceptance that is there is never written over. Then it
-            commits it alone, on the plan's branch, with nothing else: it
-            refuses first when the checkout is not on that branch or the plan's
-            file is not committed as it is. A plan's file is accepted only where
+            A plan's file lives on the plan's ref, refs/watchbill/plans/<plan>,
+            as file.yml; accepting it reads it there, holds it to its form,
+            refuses it while it holds a question, says what will be made, and
+            signs a tag on the ref's commit that holds the file, with the
+            SHA-256 of the file, the git user.name and user.email, the time in
+            UTC and the jobs of the plan. It writes no file and commits nothing,
+            so any branch may be checked out. An acceptance that holds is not
+            made again. A planner round or an edit after the tag voids it, and
+            --no-commit holds back the [accepted] notice. A plan's file is accepted only where
             the last planner round read every job of the plan as it is now: a
             plan that is stale ends with 1 and names wb start planner <plan>, and
             a job added, edited or taken out after an acceptance voids it.

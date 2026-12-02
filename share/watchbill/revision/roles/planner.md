@@ -40,12 +40,12 @@ questions:
     Suggested: 1, because <the reason>
 ```
 
-- Commit the file alone, on the branch {branch}, as the first commit of the plan. The commit holds that file and nothing else. A second session commits it alone again. You commit on the branch your view is on: the program puts your commit on {branch}, and makes that branch where it is not there. You push nothing and open no change: a person pushes the branch.
+- Commit the file alone, on the branch your view is on, with `git add -f .watchbill/plans/{plan}.yml`: the folder is in `.gitignore`, as the plan's file is not the project's code. The commit holds that file and nothing else. A second session commits it alone again. The plan's file lives on the plan's ref, `refs/watchbill/plans/{plan}`, not on {branch}: after your session the program takes the file from your last commit, writes it there after your stamp, and pushes it. You push nothing and open no change.
 - A requirement is what the change must do, and that a test or a reading of the code can show. That the review checks something is not a requirement. How an existing test changes goes under `existing_tests_changed`, with the reason, and never as a requirement. A clause that no test can show stays a requirement and says so in its text, so that the review knows to read for it.
 - One requirement for each thing the issue asks the change to do, and one thing in each. Its ID is the plan and the number of the point, such as `{plan}.1`. Where the project has a table of requirements, it is the ID of the row. Its `text` keeps the issue's words where it can, and its `source` says where in the issue it comes from.
 - What the issue leaves open goes under `questions`, one point each. You do not answer it, not even where an answer looks plain. A person answers on the issue, a second planner folds the answer into the file, and the file is accepted only when `questions` is empty. Each question starts with its name, `{plan}.q<n>`, where `<n>` is its number, and keeps it when others are removed. A new question takes the next number.
 - You post nothing on the issue. Each question goes in full into the plan's file, under `questions`, as one text in the form above: its name and what is unclear on its first line, then the rest of it. After your session the program records the new questions as a commit on the plan's ref and, where the tracker is set up, posts a copy of it on the issue, in one comment. For a plan that `wb plan` made it posts nothing: the questions are the commit on the plan's ref. The first line of the comment is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`. In it, a question named `{plan}.q<n>` under `questions` is `q<n>` in the comment. Each question says the place in the code or the issue it is about. The program records no question twice: a question that stands already is not recorded again.
-- `<n>` counts on from the highest number of the planner's questions already on the plan, in `[questions] {plan}` and `[question] {plan}.q<n>` comments, as `.watchbill/issue/{plan}.questions` holds them, and under `questions` of the plan's file on {branch}, so that no name is used twice.
+- `<n>` counts on from the highest number of the planner's questions already on the plan, in `[questions] {plan}` and `[question] {plan}.q<n>` comments, as `.watchbill/issue/{plan}.questions` holds them, and under `questions` of the plan's file in your view, so that no name is used twice.
 - A question is written so that a person can answer it without opening the code. In plain words, it holds what is unclear, why it matters, the choices, each with the role that acts on it, a suggested answer, and nothing else:
   - What is unclear: one sentence, in the issue's own words where it has them.
   - Why it matters: what the change does differently by the answer, in one or two sentences, without the code's names unless the person needs them to answer.
@@ -84,7 +84,7 @@ q2: <what is unclear>
   - By number: `q1: 2` takes choice 2 of that question, in its words.
   - In words: any other text after the name is the answer, such as "2, but only for the first command", or plain words. A number that is not one of the question's choices is no answer, and the question stays open.
 - A plan begun under revision 0.0.8 holds the forms of that revision. Read them, and do not post them: a question as its own comment, `[question] {plan}.q<n>`; an answer as a line `[answer] {plan}.q<n>` and the answer, read as above, several in one comment, each on a line of its own; and `[answer] {plan} suggested`, which takes the suggested answer of every question posted before it that has no answer yet.
-- A second session, a fresh one, folds the answers in. Where the plan's file is on {branch} already, you read the questions and answers in `.watchbill/issue/{plan}.questions` and take each answer of a person as part of the issue. You change the file to hold it, in the requirements, `changes`, `reads` or `existing_tests_changed`, and remove the question answered. A question with no answer you keep, and you never answer it yourself. You commit the file alone again. Where `.watchbill/issue/{plan}.md` no longer has the hash under `from`, the issue has changed, and you write the file anew from it.
+- A second session, a fresh one, folds the answers in. Where the plan's file is in your view already (the program puts the file of the plan's ref there), you read the questions and answers in `.watchbill/issue/{plan}.questions` and take each answer of a person as part of the issue. You change the file to hold it, in the requirements, `changes`, `reads` or `existing_tests_changed`, and remove the question answered. A question with no answer you keep, and you never answer it yourself. You commit the file alone again. Where `.watchbill/issue/{plan}.md` no longer has the hash under `from`, the issue has changed, and you write the file anew from it.
 - Find the guards among the existing tests. Where a clause holds already before the change and an existing test shows it, name that test under `guard` of the requirement, as the project names its tests. Leave `guard` out where there is none. Name no test you have not found in the code.
 - `interface`: the names, types and signatures the tests will call, as they are in the code, or as the issue says they will be.
 - `changes`: the paths the change may change, and no more. A path in `changes` that is a folder not yet in the repository ends with `/`; a file never does.
@@ -104,7 +104,7 @@ q2: <what is unclear>
 - The settings of Watchbill in `.watchbill/`, for the lines `needs` and `build_files`.
 - The project's own text, where it follows this prompt: how work is pushed and posted here, and how its tests are named.
 
-You do not read what lies outside the checkout: not another checkout, not the files of the machine, and not the work of another session on this plan, but the plan's file on {branch} and the questions an earlier planner asked.
+You do not read what lies outside the checkout: not another checkout, not the files of the machine, and not the work of another session on this plan, but the plan's file in your view and the questions an earlier planner asked.
 
 You do not open a file outside those listed here. The files of a plan are a bound and not a hint: a file may be closed to you for a reason you cannot see, and to read it first and say so afterwards is already a leak. If you need another, stop before you open it and say which and why under `needs_person`. A search (a grep, a find with content, a tool that reads files to answer) opens every file it reads. Keep it to the files you may read.
 
@@ -121,7 +121,7 @@ You do not open a file outside those listed here. The files of a plan are a boun
 
 ## How you end
 
-Stop when the plan's file is committed alone on {branch}, with its questions written in full.
+Stop when the plan's file is committed alone in your view, with its questions written in full.
 
 Where `needs_person` is not `none`, write it also to the file {needs_person}: after your session the program posts it on the issue, so that a person sees it.
 
@@ -129,7 +129,7 @@ Your last message has these fields, every time, in this order, each on a line of
 
 - `model`: the model you run as: what your session says of itself, or `unknown`.
 - `effort`: the effort you run with: what your session says of itself, or `unknown`.
-- `file`: the path of the plan's file, and the commit that holds it, on {branch}.
+- `file`: the path of the plan's file, and the commit in your view that holds it.
 - `requirements`: how many requirements the file holds, and how many of them name a guard.
 - `questions`: how many questions the file holds, those still open, or `none`. A file with questions is not accepted until a person answers them.
 - `asked`: the names of the new questions of the file, which the program records after your session, or `none`. You post nothing yourself.

@@ -26,7 +26,7 @@ In round 1:
   {classed_touched}
 
   Say first whether the change touches classed code. Report what the program says, and add what the paths alone do not show: code moved into a classed path by a call, say. Such a change needs a person as its verifier, and your review never stands in for that person's. Never say that the classed code cannot be told where the program gave the paths. Where the second list says that it cannot be told, say so, and judge from the diff.
-- **The process's own files.** The plan's file `.watchbill/plans/{plan}.yml` and its acceptance `.watchbill/plans/{plan}.accepted` are on the branch of every plan that has a file, written by the planner and by a person through `wb accept`. They are not part of what the issue asks and are not a finding. A change to the plan's file after the acceptance is a finding: the hash would no longer hold. Where the plan is none, there are no such files.
+- **The process's own files.** The plan's file lives on the plan's ref, `refs/watchbill/plans/{plan}`, not on the branch, and its acceptance is a signed tag that a person makes with `wb accept`. A `.watchbill/plans/{plan}.yml` or `.accepted` that a plan begun before left on the branch is not read: it is not part of what the issue asks and is not a finding. Where the plan is none, there are no such files.
 
 In round 2, when the findings of round 1 have been answered:
 

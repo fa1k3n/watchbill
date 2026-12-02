@@ -70,22 +70,19 @@ impl Words {
         }
     }
 
-    /// The organisation's file is read before a plan is asked for (#545): with no file nothing is cleared, and the
-    /// refusal is 1 with the file named. Only the reviewer and the fixer take a change alone, with no plan (#116);
-    /// the tester and the coder work for a plan, and are used wrongly without one.
-    pub(crate) fn file_then_plan(&self, name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
-        if !organisation.exists() {
-            if let Err(why) = confidentiality::read(organisation) {
-                return Err(refusal::limit(err, name, why));
-            }
-        }
+    /// The tester and the coder work for a plan: the organisation's file is read first (#545), and then a plan that
+    /// is not given is used wrongly. Only the reviewer and the fixer take a change alone, with no plan (#116).
+    pub(crate) fn plan_asked(&self, name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
         let role = self.role.as_str();
-        if self.get("plan").is_none() && (role == "tester" || role == "coder") {
-            let why = format!(
-                "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",
-                role
-            );
-            return Err(used(err, name, &why));
+        if role == "tester" || role == "coder" {
+            file_first(name, organisation, err)?;
+            if self.get("plan").is_none() {
+                let why = format!(
+                    "the {} is handed out for a plan: give it as the word after the role, or as '--plan'",
+                    role
+                );
+                return Err(used(err, name, &why));
+            }
         }
         Ok(())
     }
@@ -94,6 +91,17 @@ impl Words {
     pub(crate) fn alone(&self) -> bool {
         self.get("plan").is_none() && prompt::ALONE.contains(&self.role.as_str()) && self.get("change").is_some()
     }
+}
+
+/// With no organisation's file nothing is cleared: a role that works for a plan is refused with 1 and the file named, before
+/// anything else is said (#545).
+pub(crate) fn file_first(name: &str, organisation: &Path, err: &mut dyn Write) -> Result<(), i32> {
+    if !organisation.exists() {
+        if let Err(why) = confidentiality::read(organisation) {
+            return Err(refusal::limit(err, name, why));
+        }
+    }
+    Ok(())
 }
 
 /// Reads the words of `wb prompt`, where the first word is the role, or of `wb start <role>`, where `role` is given

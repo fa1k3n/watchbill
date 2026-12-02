@@ -2287,7 +2287,7 @@ fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_start_coder_with_no_plan_is_
     let folder = set_up();
     let (_place, organisation) = no_organisation();
 
-    let run = start_with(&folder.path, &organisation, true, &["coder"]);
+    let run = start_with(&folder.path, &organisation, true, &["start", "coder"]);
 
     not_allowed(&run, "start", &organisation);
 }

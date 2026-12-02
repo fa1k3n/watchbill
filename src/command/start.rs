@@ -250,7 +250,7 @@ pub(crate) fn run_start(
         Ok(words) => words,
         Err(status) => return status,
     };
-    if let Err(status) = words.file_then_plan(name, organisation, err) {
+    if let Err(status) = words.plan_asked(name, organisation, err) {
         return status;
     }
     // `-n` taken before the role, and the words it is not used with (#367).

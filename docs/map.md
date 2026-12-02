@@ -329,3 +329,4 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 - `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process.
 - `tests/golden/`: the example files of the JSON forms, one folder for each command; the extension reads them (#387).
 - `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`.
+- `tests/machine/organisation.yml`: the organisation's file that a machine running the suite carries at `/etc/watchbill/organisation.yml` (#545); CI and the containers install it (docs/working.md).

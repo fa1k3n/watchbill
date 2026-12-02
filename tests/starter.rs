@@ -208,7 +208,7 @@ fn bench() -> Bench {
         yml.push_str(&format!("{}\n", line));
     }
     fs::write(config(&repo.path), yml).unwrap();
-    git(&repo.path, &["add", "--", ".watchbill"]);
+    git(&repo.path, &["add", "--", ".gitignore", ".watchbill"]);
     git(&repo.path, &["commit", "-q", "-m", "Watchbill"]);
     git(&repo.path, &["branch", "-M", "main"]);
     git(&repo.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);

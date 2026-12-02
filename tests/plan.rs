@@ -228,7 +228,7 @@ fn bench_with(extra: &str) -> Bench {
         yml.push_str(&format!("{}\n", line));
     }
     fs::write(config(&repo.path), yml).unwrap();
-    git(&repo.path, &["add", "--", ".watchbill"]);
+    git(&repo.path, &["add", "--", ".gitignore", ".watchbill"]);
     git(&repo.path, &["commit", "-q", "-m", "Watchbill"]);
     // Since #327 a commit of `wb add` is signed by a key that `.watchbill/signers` of the default branch holds
     // with `accept`: Ada's key of the test, and her line.
@@ -823,7 +823,7 @@ fn set_up() -> Folder {
     git(&folder.path, &["config", "commit.gpgsign", "false"]);
     let run = wb(&folder.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&folder.path, &["add", "--all", "--", ".watchbill"]);
+    git(&folder.path, &["add", "--all", "--", ".gitignore", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Watchbill"]);
     folder
 }

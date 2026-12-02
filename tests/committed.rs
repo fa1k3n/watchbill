@@ -57,8 +57,9 @@ fn set_up() -> Folder {
     folder
 }
 
+/// Forced: `wb init` ignores `.watchbill/plans/` since #404, and a test puts a file there as a branch made before it.
 fn commit(folder: &Path, files: &[&str]) {
-    let mut add = vec!["add", "--"];
+    let mut add = vec!["add", "-f", "--"];
     add.extend(files);
     git(folder, &add);
     git(folder, &["commit", "-q", "-m", "x"]);

@@ -132,7 +132,7 @@ fn bench() -> Bench {
     fs::write(config(&repo.path), yml).unwrap();
     put(&repo.path, "src/brake.c", "int brake(void) { return 1; }\n");
     put(&repo.path, "src/brake.h", "int brake(void);\n");
-    git(&repo.path, &["add", "--", ".watchbill", "src"]);
+    git(&repo.path, &["add", "--", ".gitignore", ".watchbill", "src"]);
     git(&repo.path, &["commit", "-q", "-m", "Watchbill and the code"]);
     git(&repo.path, &["branch", "-M", "main"]);
     git(&repo.path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);

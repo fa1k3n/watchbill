@@ -726,7 +726,13 @@ pub(super) fn uncommitted(
     let tree = rules(root, store, head_of_checkout, notes)?;
     let ignored: std::collections::HashSet<String> = ignored(store, &tree, &others)?.into_iter().collect();
     let mut found: Vec<String> = changed;
-    found.extend(others.into_iter().filter(|path| !ignored.contains(path)));
+    // A path under `.watchbill/plans/` is said even where the checkout ignores the folder, as `wb init` has it do
+    // (#404): a plan's file the planner wrote and did not commit is work not taken, and keeps the view (#295).
+    found.extend(
+        others
+            .into_iter()
+            .filter(|path| path.starts_with(crate::issue::IGNORED) || !ignored.contains(path)),
+    );
     found.sort();
     found.dedup();
     Ok(found)

@@ -459,7 +459,7 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
         );
     }
     bench.sign_with("ada");
-    bench.git(&["add", "--", ".watchbill", "src/brake.c"]);
+    bench.git(&["add", "--", ".gitignore", ".watchbill", "src/brake.c"]);
     bench.git(&["commit", "-q", "-m", "Watchbill"]);
     bench.git(&["branch", "-M", "main"]);
     bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);

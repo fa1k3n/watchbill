@@ -56,7 +56,7 @@ fn on_the_branch() -> Folder {
     git(&folder.path, &["config", "commit.gpgsign", "false"]);
     let run = wb(&folder.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["add", "--", ".gitignore", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Set up"]);
     // An acceptance is refused without `.watchbill/signers` on the default branch (#323).
     signing(&folder.path);

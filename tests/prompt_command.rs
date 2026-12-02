@@ -2027,9 +2027,10 @@ fn classed_repository(classed: Option<&str>, changed: &[&str]) -> Folder {
     commit_config(&folder.path);
     git(&folder.path, &["branch", "-M", "main"]);
     git(&folder.path, &["checkout", "-q", "-b", "plan-1"]);
+    // Forced: `wb init` ignores `.watchbill/plans/` since #404, and a branch made before it may hold files there.
     for path in changed {
         put(&folder.path, path, "changed\n");
-        git(&folder.path, &["add", "--", path]);
+        git(&folder.path, &["add", "-f", "--", path]);
     }
     git(&folder.path, &["commit", "-q", "-m", "The change"]);
     folder

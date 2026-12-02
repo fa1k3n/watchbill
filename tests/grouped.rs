@@ -393,7 +393,7 @@ impl Bench {
     fn commit_plan_file(&self, plan: &str) {
         self.on_branch(plan);
         self.plan_file(plan);
-        self.git(&["add", "--", &format!(".watchbill/plans/{}.yml", plan)]);
+        self.git(&["add", "-f", "--", &format!(".watchbill/plans/{}.yml", plan)]);
         self.git(&["commit", "-q", "-m", "The plan's file"]);
     }
 
@@ -504,7 +504,7 @@ fn bench() -> Bench {
     let key = bench.key("ada");
     bench.git(&["config", "gpg.format", "ssh"]);
     bench.git(&["config", "user.signingkey", key.to_str().unwrap()]);
-    bench.git(&["add", "--", ".watchbill", "src/brake.c"]);
+    bench.git(&["add", "--", ".gitignore", ".watchbill", "src/brake.c"]);
     bench.git(&["commit", "-q", "-m", "Watchbill"]);
     bench.git(&["branch", "-M", "main"]);
     bench.git(&["push", "-q", "origin", "main"]);
@@ -1614,7 +1614,7 @@ impl Bench {
         script(
             &self.log.path.join("start.sh"),
             &format!(
-                "echo start >> {l}/calls\nexec 2>> {l}/session.err\nmkdir -p .watchbill/plans\ncp {l}/planned.yml {path}\ngit add -- {path}\ngit -c user.name=Planner -c user.email=planner@example.org -c commit.gpgsign=false commit -q -m \"The plan's file of {plan}\"\nexit 0\n"
+                "echo start >> {l}/calls\nexec 2>> {l}/session.err\nmkdir -p .watchbill/plans\ncp {l}/planned.yml {path}\ngit add -f -- {path}\ngit -c user.name=Planner -c user.email=planner@example.org -c commit.gpgsign=false commit -q -m \"The plan's file of {plan}\"\nexit 0\n"
             ),
         );
     }

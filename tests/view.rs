@@ -185,7 +185,7 @@ fn bench_for(issue_54: &str) -> Bench {
     put(&repo.path, "build/Makefile", "all:\n");
     git(
         &repo.path,
-        &["add", "--", ".watchbill", "src", "include", "tests", "build"],
+        &["add", "--", ".gitignore", ".watchbill", "src", "include", "tests", "build"],
     );
     git(&repo.path, &["commit", "-q", "-m", "Watchbill and the code"]);
     put(&repo.path, "src/secret.c", "the second secret\n");
@@ -5893,7 +5893,7 @@ fn test_WB_VIEW_76_the_planner_s_commit_of_its_issue_s_file_comes_back_onto_the_
     }
     let bench = on_99();
     let before = bench.head();
-    bench.session("printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add .watchbill/plans/99.yml && git commit -q -m 'The issue file of 99'\n");
+    bench.session("printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add -f .watchbill/plans/99.yml && git commit -q -m 'The issue file of 99'\n");
 
     let run = bench.start(&["start", "planner", "99"]);
 
@@ -5918,7 +5918,7 @@ fn test_WB_VIEW_77_a_commit_of_the_planner_that_changes_any_other_path_is_refuse
     let before = bench.head();
     bench.session(
         "blob=$(echo evil | git hash-object -w --stdin) && git update-index --cacheinfo \"100644,$blob,src/brake.c\"\n\
-         printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add .watchbill/plans/99.yml && git commit -q -m 'Both'\n",
+         printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add -f .watchbill/plans/99.yml && git commit -q -m 'Both'\n",
     );
     let run = bench.start(&["start", "planner", "99"]);
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
@@ -5929,8 +5929,8 @@ fn test_WB_VIEW_77_a_commit_of_the_planner_that_changes_any_other_path_is_refuse
     let bench = on_99();
     let before = bench.head();
     bench.session(
-        "printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add .watchbill/plans/99.yml && git commit -q -m 'The file of 99'\n\
-         printf 'issue: 54\\n' > .watchbill/plans/54.yml && git add .watchbill/plans/54.yml && git commit -q -m 'The file of 54'\n",
+        "printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add -f .watchbill/plans/99.yml && git commit -q -m 'The file of 99'\n\
+         printf 'issue: 54\\n' > .watchbill/plans/54.yml && git add -f .watchbill/plans/54.yml && git commit -q -m 'The file of 54'\n",
     );
     let run = bench.start(&["start", "planner", "99"]);
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
@@ -6509,7 +6509,7 @@ Suggested: 2, because the issue speaks of a deadline.
 /// A session of the planner of 54 that writes `file` as the plan's file and commits it alone, then runs `after`.
 fn planner_writes_then(bench: &Bench, file: &str, after: &str) {
     bench.session(&format!(
-        "cat > .watchbill/plans/54.yml <<'YML'\n{}YML\ngit add .watchbill/plans/54.yml && git commit -q -m 'The issue file of 54'\n{}",
+        "cat > .watchbill/plans/54.yml <<'YML'\n{}YML\ngit add -f .watchbill/plans/54.yml && git commit -q -m 'The issue file of 54'\n{}",
         file, after
     ));
 }
@@ -7349,7 +7349,7 @@ fn test_WB_VIEW_96_a_path_the_planner_left_uncommitted_beside_its_file_is_not_sa
     let bench = on_99();
     bench.session(
         "echo lock > Cargo.lock && echo x >> src/brake.c && echo yes > {log}/wrote\n\
-         printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add .watchbill/plans/99.yml && git commit -q -m 'The issue file of 99'\n",
+         printf 'issue: 99\\n' > .watchbill/plans/99.yml && git add -f .watchbill/plans/99.yml && git commit -q -m 'The issue file of 99'\n",
     );
     let run = bench.start(&["start", "planner", "99"]);
     ok(&run);
@@ -7534,7 +7534,7 @@ fn on_main() -> Bench {
 /// checkout under the stand-in.
 fn planner_7(bench: &Bench, before: &str) {
     bench.session(&format!(
-        "{}cd \"${{VIEW:-.}}\" && git symbolic-ref HEAD > {{log}}/branch && printf 'issue: 7\\n' > .watchbill/plans/7.yml && git add .watchbill/plans/7.yml && git -c commit.gpgsign=false commit -q -m 'The issue file of 7'\n",
+        "{}cd \"${{VIEW:-.}}\" && git symbolic-ref HEAD > {{log}}/branch && printf 'issue: 7\\n' > .watchbill/plans/7.yml && git add -f .watchbill/plans/7.yml && git -c commit.gpgsign=false commit -q -m 'The issue file of 7'\n",
         before
     ));
 }

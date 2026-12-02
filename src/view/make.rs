@@ -490,10 +490,20 @@ fn fill(
         git(folder, &["checkout-index", "--all", "--force"], &[], None)?;
     }
     if let Some((path, bytes)) = extra {
-        let blob = line(&git(folder, &["hash-object", "-w", "--no-filters", "--stdin"], &[], Some(bytes))?);
+        let blob = line(&git(
+            folder,
+            &["hash-object", "-w", "--no-filters", "--stdin"],
+            &[],
+            Some(bytes),
+        )?);
         git(
             folder,
-            &["update-index", "--add", "--cacheinfo", &format!("100644,{},{}", blob, path)],
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("100644,{},{}", blob, path),
+            ],
             &literal,
             None,
         )?;

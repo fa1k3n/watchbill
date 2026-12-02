@@ -527,7 +527,10 @@ fn on_branches(
         }
         return (true, None);
     };
-    from.push(format!("{}: the plan's file and an acceptance, which holds for it", full));
+    from.push(format!(
+        "{}: the plan's file and an acceptance, which holds for it",
+        full
+    ));
     match crate::signers::file_signed(root, &crate::signers::load(root), number, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
             from.push(why);

@@ -185,7 +185,16 @@ fn bench_for(issue_54: &str) -> Bench {
     put(&repo.path, "build/Makefile", "all:\n");
     git(
         &repo.path,
-        &["add", "--", ".gitignore", ".watchbill", "src", "include", "tests", "build"],
+        &[
+            "add",
+            "--",
+            ".gitignore",
+            ".watchbill",
+            "src",
+            "include",
+            "tests",
+            "build",
+        ],
     );
     git(&repo.path, &["commit", "-q", "-m", "Watchbill and the code"]);
     put(&repo.path, "src/secret.c", "the second secret\n");
@@ -4728,7 +4737,12 @@ fn subjects(bench: &Bench, count: usize) -> Vec<String> {
 
 /// The plan's file on the plan's ref of `plan` (#404), or none where the ref holds none.
 fn file_of_ref(bench: &Bench, plan: &str) -> Option<String> {
-    let run = git_with(&bench.repo.path, &["show", &format!("refs/watchbill/plans/{}:file.yml", plan)], &[], b"");
+    let run = git_with(
+        &bench.repo.path,
+        &["show", &format!("refs/watchbill/plans/{}:file.yml", plan)],
+        &[],
+        b"",
+    );
     run.status.success().then(|| text(&run.stdout))
 }
 
@@ -4736,7 +4750,12 @@ fn file_of_ref(bench: &Bench, plan: &str) -> Option<String> {
 fn file_commits(bench: &Bench, plan: &str) -> Vec<String> {
     git_text(
         &bench.repo.path,
-        &["log", "--format=%H", "--grep=^\\[file\\] ", &format!("refs/watchbill/plans/{}", plan)],
+        &[
+            "log",
+            "--format=%H",
+            "--grep=^\\[file\\] ",
+            &format!("refs/watchbill/plans/{}", plan),
+        ],
     )
     .unwrap_or_default()
     .lines()
@@ -4747,7 +4766,10 @@ fn file_commits(bench: &Bench, plan: &str) -> Vec<String> {
 /// The plan's ref of `plan` in the bare repository the bench pushes to, or none.
 fn pushed_ref(bench: &Bench, plan: &str) -> Option<String> {
     let bare = bench.repo.path.parent().unwrap().join("origin.git");
-    git_text(&bare, &["rev-parse", "--verify", "-q", &format!("refs/watchbill/plans/{}", plan)])
+    git_text(
+        &bare,
+        &["rev-parse", "--verify", "-q", &format!("refs/watchbill/plans/{}", plan)],
+    )
 }
 
 /// What the planner's commit of its file left (#404): the branch where it was, and one commit `[file] <plan>` on the
@@ -4758,11 +4780,21 @@ fn planner_file_on_ref(bench: &Bench, plan: &str, branch_before: &str, text: &st
     let commits = file_commits(bench, plan);
     assert!(!commits.is_empty(), "no [file] commit on refs/watchbill/plans/{}", plan);
     assert_eq!(
-        bench.git_text(&["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", &commits[0]]),
+        bench.git_text(&[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "--root",
+            &commits[0]
+        ]),
         "file.yml\n"
     );
     let pushed = pushed_ref(bench, plan).unwrap_or_default();
-    let merged = git_text(&bench.repo.path, &["merge-base", "--is-ancestor", &commits[0], pushed.trim()]);
+    let merged = git_text(
+        &bench.repo.path,
+        &["merge-base", "--is-ancestor", &commits[0], pushed.trim()],
+    );
     assert!(merged.is_some(), "the [file] commit of {} is not pushed", plan);
 }
 
@@ -6389,7 +6421,11 @@ fn test_WB_VIEW_93_take_back_refuses_where_the_stamp_s_view_and_head_differ() {
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     let err = text_of(&run.stderr);
     assert!(err.contains("the plan's file on its ref gives `view: "), "{}", err);
-    assert!(err.contains(&format!("says `view: {}`", stamped.unwrap_or_default())), "{}", err);
+    assert!(
+        err.contains(&format!("says `view: {}`", stamped.unwrap_or_default())),
+        "{}",
+        err
+    );
     assert_eq!(bench.head(), before);
     assert!(folder.exists());
 }
@@ -7577,7 +7613,10 @@ fn test_WB_VIEW_110_with_main_checked_out_the_commits_taken_back_make_the_issue_
         "The brake"
     );
     assert_eq!(bench.git_text(&["rev-parse", "plan-54~1"]).trim(), main);
-    assert_eq!(bench.git_text(&["show", "plan-54:src/brake.c"]), "int brake(void) { return 3; }\n");
+    assert_eq!(
+        bench.git_text(&["show", "plan-54:src/brake.c"]),
+        "int brake(void) { return 3; }\n"
+    );
     assert_eq!(bench.head(), main);
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
     assert_eq!(tree_of(&bench), tree);
@@ -7599,7 +7638,11 @@ fn test_WB_VIEW_110_with_main_checked_out_the_commits_taken_back_make_the_issue_
     assert!(bench.git_text(&["branch", "--list", "plan-7"]).is_empty());
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
     assert_eq!(tree_of(&bench), tree);
-    assert!(!text_of(&run.stderr).contains("git push origin"), "{}", text_of(&run.stderr));
+    assert!(
+        !text_of(&run.stderr).contains("git push origin"),
+        "{}",
+        text_of(&run.stderr)
+    );
     let status = wb_state(&bench, &["status", "7"]);
     let out = text_of(&status.stdout);
     assert!(
@@ -7655,15 +7698,15 @@ fn test_WB_VIEW_111_with_the_issue_s_branch_there_and_main_checked_out_the_commi
     let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54", "--ignore-branch"]);
 
     ok(&run);
-    assert_eq!(
-        bench.git_text(&["log", "-1", "--format=%s", "plan-54"]),
-        "The brake\n"
-    );
+    assert_eq!(bench.git_text(&["log", "-1", "--format=%s", "plan-54"]), "The brake\n");
     assert_eq!(bench.git_text(&["rev-parse", "plan-54~1"]).trim(), main);
     assert_eq!(bench.head(), main);
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
     assert_eq!(tree_of(&bench), tree);
-    assert_eq!(read(&bench.repo.path.join("src/brake.c")), "int brake(void) { return 1; }\n");
+    assert_eq!(
+        read(&bench.repo.path.join("src/brake.c")),
+        "int brake(void) { return 1; }\n"
+    );
     let err = text_of(&run.stderr);
     assert!(
         err.lines()
@@ -7685,7 +7728,10 @@ fn test_WB_VIEW_112_with_the_issue_s_branch_checked_out_the_commit_comes_by_a_fa
     assert_eq!(subjects(&bench, 1), vec!["The brake"]);
     assert_eq!(bench.git_text(&["rev-parse", "HEAD~1"]).trim(), before);
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/plan-54");
-    assert_eq!(read(&bench.repo.path.join("src/brake.c")), "int brake(void) { return 3; }\n");
+    assert_eq!(
+        read(&bench.repo.path.join("src/brake.c")),
+        "int brake(void) { return 3; }\n"
+    );
     assert_eq!(bench.git_text(&["rev-parse", "main"]).trim(), before);
     assert!(
         !text_of(&run.stderr).contains("not checked out"),
@@ -10794,7 +10840,12 @@ fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_ru
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
     // Since #404 the work's end is a `[finished] 54` commit on the plan's ref.
     assert!(!bench
-        .git_text(&["log", "--format=%s", "--grep=^\\[finished\\] 54$", "refs/watchbill/plans/54"])
+        .git_text(&[
+            "log",
+            "--format=%s",
+            "--grep=^\\[finished\\] 54$",
+            "refs/watchbill/plans/54"
+        ])
         .trim()
         .is_empty());
     assert!(

@@ -336,21 +336,36 @@ pub fn accept(
             crate::signers::unmake(root, made, object);
         }
     };
-    let message = match crate::stamps::thread_message(
-        root,
-        issue,
-        &format!("{}{}\n{}", crate::stamps::FINISHED, issue, body),
-    ) {
-        Ok(message) => message,
-        Err(why) => {
-            unmake(&tag);
-            return crate::refusal::limit(err, NAME, format_args!("the acceptance is not written: {}. Nothing written.", why));
-        }
-    };
-    let _ = writeln!(out, "{}: will write the acceptance on {}:\n{}", NAME, crate::stamps::full(issue), body);
+    let message =
+        match crate::stamps::thread_message(root, issue, &format!("{}{}\n{}", crate::stamps::FINISHED, issue, body)) {
+            Ok(message) => message,
+            Err(why) => {
+                unmake(&tag);
+                return crate::refusal::limit(
+                    err,
+                    NAME,
+                    format_args!("the acceptance is not written: {}. Nothing written.", why),
+                );
+            }
+        };
+    let _ = writeln!(
+        out,
+        "{}: will write the acceptance on {}:\n{}",
+        NAME,
+        crate::stamps::full(issue),
+        body
+    );
     let _ = out.flush();
     crate::interrupt::writing();
-    if let Err(why) = crate::stamps::write(NAME, root, issue, &message, &crate::stamps::Held::Finished, &signing, err) {
+    if let Err(why) = crate::stamps::write(
+        NAME,
+        root,
+        issue,
+        &message,
+        &crate::stamps::Held::Finished,
+        &signing,
+        err,
+    ) {
         unmake(&tag);
         return crate::refusal::limit(err, NAME, format_args!("{}", why));
     }

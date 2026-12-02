@@ -194,7 +194,10 @@ impl Bench {
 
     /// The commits of the plan's ref of 54.
     fn on_ref(&self) -> usize {
-        self.git(&["rev-list", "--count", "refs/watchbill/plans/54"]).trim().parse().unwrap()
+        self.git(&["rev-list", "--count", "refs/watchbill/plans/54"])
+            .trim()
+            .parse()
+            .unwrap()
     }
 
     /// The text of the newest acceptance of 54 (#404): the `sha256:`, `by:` and `time:` lines of its signed tag, as
@@ -208,7 +211,11 @@ impl Bench {
         ]);
         let tag = tags.lines().next()?.to_string();
         let raw = self.git(&["cat-file", "tag", &tag]);
-        let line = |key: &str| raw.lines().find(|line| line.starts_with(&format!("{}: ", key))).map(str::to_string);
+        let line = |key: &str| {
+            raw.lines()
+                .find(|line| line.starts_with(&format!("{}: ", key)))
+                .map(str::to_string)
+        };
         Some(format!("{}\n{}\n{}\n", line("sha256")?, line("by")?, line("time")?))
     }
 
@@ -435,7 +442,11 @@ fn test_WB_JOB_30_show_with_no_branch_of_the_plan_reads_the_plan_s_ref_and_not_t
     bench.added(&["add", "54", "-m", "The brakes hold."]);
     planner_read(&bench.repo.path, "54");
     file_on_ref(&bench.repo.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
-    put(&bench.repo.path, YML, &format!("{}# the working tree\n", BARE_ISSUE.replace("{issue}", "54")));
+    put(
+        &bench.repo.path,
+        YML,
+        &format!("{}# the working tree\n", BARE_ISSUE.replace("{issue}", "54")),
+    );
 
     let shown = bench.show("54");
 
@@ -444,7 +455,11 @@ fn test_WB_JOB_30_show_with_no_branch_of_the_plan_reads_the_plan_s_ref_and_not_t
         "{}",
         shown
     );
-    assert!(shown.ends_with(&format!("\n\n{}", BARE_ISSUE.replace("{issue}", "54"))), "{}", shown);
+    assert!(
+        shown.ends_with(&format!("\n\n{}", BARE_ISSUE.replace("{issue}", "54"))),
+        "{}",
+        shown
+    );
 }
 
 // ---- WB-JOB-31: a name that is no plan ----
@@ -498,7 +513,13 @@ fn test_WB_JOB_32_edit_opens_the_editor_git_would_use_and_commits_the_edit_alone
         .git(&["log", "-1", "--format=%B", "refs/watchbill/plans/54"])
         .starts_with("[edit] 54\n"));
     assert_eq!(
-        bench.git(&["diff-tree", "--no-commit-id", "--name-only", "-r", "refs/watchbill/plans/54"]),
+        bench.git(&[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "refs/watchbill/plans/54"
+        ]),
         "file.yml\n"
     );
     assert!(bench
@@ -528,7 +549,13 @@ fn test_WB_JOB_32_edit_leaves_what_is_staged_out_of_its_commit() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert_eq!(
-        bench.git(&["diff-tree", "--no-commit-id", "--name-only", "-r", "refs/watchbill/plans/54"]),
+        bench.git(&[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "refs/watchbill/plans/54"
+        ]),
         "file.yml\n"
     );
     assert_eq!(bench.git(&["diff", "--cached", "--name-only"]), "staged.txt\n");
@@ -678,7 +705,10 @@ fn test_WB_TASK_76_accept_of_a_plan_s_file_writes_and_commits_the_acceptance() {
     let lines: Vec<&str> = body.lines().collect();
     assert_eq!(lines.len(), 3, "{}", body);
     let file = bench.git(&["show", "refs/watchbill/plans/54:file.yml"]);
-    assert_eq!(lines[0], format!("sha256: {}", watchbill::manifest::hash_bytes(file.as_bytes())));
+    assert_eq!(
+        lines[0],
+        format!("sha256: {}", watchbill::manifest::hash_bytes(file.as_bytes()))
+    );
     assert_eq!(lines[1], "by: Ada Lovelace <ada@example.org>");
     assert!(lines[2].starts_with("time: 20") && lines[2].ends_with('Z'), "{}", body);
     assert_eq!(bench.count(), before);
@@ -687,7 +717,7 @@ fn test_WB_TASK_76_accept_of_a_plan_s_file_writes_and_commits_the_acceptance() {
     let out = text(&run.stdout);
     assert!(!out.contains("wb plan accept"), "{}", out);
     assert!(
-        out.contains(&format!("wb accept: will make the signed tag refs/tags/watchbill/accept/54/")),
+        out.contains("wb accept: will make the signed tag refs/tags/watchbill/accept/54/"),
         "{}",
         out
     );
@@ -1005,7 +1035,9 @@ fn test_WB_TASK_76_wb_accept_of_a_plan_whose_file_is_written_accepts_the_file_an
     assert!(bench.acceptance().is_some());
     assert!(!bench.repo.path.join(ACCEPTED).exists());
     assert!(!bench.repo.path.join(".watchbill/plans/54.finished").exists());
-    assert!(!bench.git(&["log", "--format=%s", "refs/watchbill/plans/54"]).contains("[finished] "));
+    assert!(!bench
+        .git(&["log", "--format=%s", "refs/watchbill/plans/54"])
+        .contains("[finished] "));
 }
 
 #[test]
@@ -1029,19 +1061,28 @@ fn test_WB_TASK_76_wb_accept_of_a_name_with_no_plan_and_a_file_not_accepted_acce
 }
 
 #[test]
-fn test_WB_TASK_76_wb_accept_of_a_plan_whose_acceptance_a_planner_round_voided_makes_a_new_tag_and_writes_over_nothing() {
+fn test_WB_TASK_76_wb_accept_of_a_plan_whose_acceptance_a_planner_round_voided_makes_a_new_tag_and_writes_over_nothing()
+{
     let bench = bench();
     bench.added(&["add", "54", "-m", "The brakes hold."]);
     bench.planned();
     bench.comments(&[]);
     bench.accept();
-    let first = bench.git(&["for-each-ref", "--format=%(refname) %(objectname)", "refs/tags/watchbill/accept/54/"]);
+    let first = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname) %(objectname)",
+        "refs/tags/watchbill/accept/54/",
+    ]);
     stamps_on_ref(
         &bench.repo.path,
         "54",
         &[&format!("[stamp] planner round 2\nrole: planner\ntime: {}\n", now())],
     );
-    assert!(bench.state("54").starts_with("state: not accepted ("), "{}", bench.show("54"));
+    assert!(
+        bench.state("54").starts_with("state: not accepted ("),
+        "{}",
+        bench.show("54")
+    );
     next_second();
 
     let run = bench.wb(&["accept", "54"]);
@@ -1049,8 +1090,16 @@ fn test_WB_TASK_76_wb_accept_of_a_plan_whose_acceptance_a_planner_round_voided_m
     // The plan's file waits again, and is accepted by a tag of its own (#404); the tag that is there is never written
     // over.
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let now = bench.git(&["for-each-ref", "--format=%(refname) %(objectname)", "refs/tags/watchbill/accept/54/"]);
+    let now = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname) %(objectname)",
+        "refs/tags/watchbill/accept/54/",
+    ]);
     assert_eq!(now.lines().count(), 2, "{}", now);
     assert!(now.contains(first.trim()), "{}", now);
-    assert!(bench.state("54").starts_with("state: accepted by "), "{}", bench.show("54"));
+    assert!(
+        bench.state("54").starts_with("state: accepted by "),
+        "{}",
+        bench.show("54")
+    );
 }

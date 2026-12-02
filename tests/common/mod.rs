@@ -255,7 +255,11 @@ pub fn issues_ready(folder: &Path, issues: &[&str]) {
 pub fn acceptance_tags(folder: &Path, plan: &str) -> String {
     git_text(
         folder,
-        &["for-each-ref", "--format=%(refname)", &format!("refs/tags/watchbill/accept/{}/", plan)],
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            &format!("refs/tags/watchbill/accept/{}/", plan),
+        ],
     )
     .unwrap_or_default()
 }
@@ -268,7 +272,12 @@ pub fn file_on_ref(folder: &Path, issue: &str, text: &str) -> String {
     let full = format!("refs/watchbill/plans/{}", issue);
     let out = |args: &[&str], input: &[u8]| -> String {
         let run = git_with(folder, args, &[], input);
-        assert!(run.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&run.stderr));
+        assert!(
+            run.status.success(),
+            "git {:?}: {}",
+            args,
+            String::from_utf8_lossy(&run.stderr)
+        );
         String::from_utf8_lossy(&run.stdout).trim_end().to_string()
     };
     let blob = out(&["hash-object", "-w", "--no-filters", "--stdin"], text.as_bytes());
@@ -698,7 +707,11 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
                 &[],
                 &message,
             );
-            assert!(run.status.success(), "git tag: {}", String::from_utf8_lossy(&run.stderr));
+            assert!(
+                run.status.success(),
+                "git tag: {}",
+                String::from_utf8_lossy(&run.stderr)
+            );
         }
     }
 }

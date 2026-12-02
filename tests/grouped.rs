@@ -377,9 +377,13 @@ impl Bench {
 
     /// The acceptance tags of the plan's file of `plan`.
     fn accept_tags(&self, plan: &str) -> usize {
-        self.git(&["for-each-ref", "--format=%(refname)", &format!("refs/tags/watchbill/accept/{}/", plan)])
-            .lines()
-            .count()
+        self.git(&[
+            "for-each-ref",
+            "--format=%(refname)",
+            &format!("refs/tags/watchbill/accept/{}/", plan),
+        ])
+        .lines()
+        .count()
     }
 
     /// Whether the plan's ref of `plan` holds an acceptance of the work, `[finished] <plan>` (#404).

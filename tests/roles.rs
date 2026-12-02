@@ -1941,8 +1941,16 @@ fn test_WB_ROLE_95_the_review_names_the_issues_file_and_its_acceptance_as_the_pr
         "{}",
         text
     );
-    assert!(text.contains("its acceptance is a signed tag that a person makes with `wb accept`"), "{}", text);
-    assert!(text.contains("`.watchbill/plans/{plan}.yml` or `.accepted`"), "{}", text);
+    assert!(
+        text.contains("its acceptance is a signed tag that a person makes with `wb accept`"),
+        "{}",
+        text
+    );
+    assert!(
+        text.contains("`.watchbill/plans/{plan}.yml` or `.accepted`"),
+        "{}",
+        text
+    );
     assert!(
         text.contains("is not read: it is not part of what the issue asks and is not a finding."),
         "{}",

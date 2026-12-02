@@ -573,9 +573,17 @@ fn parts_check(folder: &Path, lines: &str) {
     let mut plans = 0;
     for line in lines.lines() {
         let (hash, path) = line.split_once("  ").unwrap();
-        match path.strip_prefix(".watchbill/plans/").and_then(|name| name.strip_suffix(".yml")) {
+        match path
+            .strip_prefix(".watchbill/plans/")
+            .and_then(|name| name.strip_suffix(".yml"))
+        {
             Some(plan) => {
-                let bytes = git_with(folder, &["cat-file", "blob", &format!("refs/watchbill/plans/{}:file.yml", plan)], &[], b"");
+                let bytes = git_with(
+                    folder,
+                    &["cat-file", "blob", &format!("refs/watchbill/plans/{}:file.yml", plan)],
+                    &[],
+                    b"",
+                );
                 assert!(bytes.status.success(), "the plan's file of {} is not on its ref", plan);
                 assert_eq!(hash, watchbill::manifest::hash_bytes(&bytes.stdout), "{}", line);
                 assert!(!folder.join(path).exists(), "{} is in the working tree", path);

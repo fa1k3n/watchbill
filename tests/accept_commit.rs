@@ -121,7 +121,11 @@ fn test_WB_TASK_23_the_acceptance_is_a_tag_signed_as_the_person_and_nothing_is_c
     let tag = tags(&folder.path);
     assert_eq!(tag.lines().count(), 1, "{}", tag);
     assert_eq!(
-        say(&folder.path, &["for-each-ref", "--format=%(taggername) %(taggeremail)", TAGS]).trim(),
+        say(
+            &folder.path,
+            &["for-each-ref", "--format=%(taggername) %(taggeremail)", TAGS]
+        )
+        .trim(),
         "Ada Lovelace <ada@example.org>"
     );
     assert!(
@@ -169,7 +173,9 @@ fn test_WB_TASK_25_it_says_what_it_will_make_before_it_says_it_is_made() {
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let said = text(&run.stdout);
-    let will = said.find("will make the signed tag").unwrap_or_else(|| panic!("{}", said));
+    let will = said
+        .find("will make the signed tag")
+        .unwrap_or_else(|| panic!("{}", said));
     let done = said.find("is accepted").unwrap_or_else(|| panic!("{}", said));
     assert!(will < done, "{}", said);
     assert!(said[will..].contains(TAGS), "{}", said);
@@ -183,7 +189,11 @@ fn test_WB_TASK_27_a_plan_s_file_in_the_working_tree_or_on_the_branch_is_not_rea
     put(&folder.path, YML, &other);
     git(&folder.path, &["add", "-f", "--", YML]);
     git(&folder.path, &["commit", "-q", "-m", "Another file"]);
-    put(&folder.path, YML, &GOOD.replace("The tool reads the file.", "The tool reads none."));
+    put(
+        &folder.path,
+        YML,
+        &GOOD.replace("The tool reads the file.", "The tool reads none."),
+    );
     let before = files(&folder.path);
 
     let run = wb(&folder.path, &["accept", "54"], "");

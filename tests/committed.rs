@@ -141,13 +141,20 @@ fn test_WB_TASK_13_a_file_that_is_not_committed_is_refused_with_its_name() {
     commit(&folder.path, &[".watchbill"]);
     put(&folder.path, YML, GOOD);
     for role in ROLES {
-        refused(&prompt(&folder.path, role, &[]), &format!("{} is in the working tree", YML));
+        refused(
+            &prompt(&folder.path, role, &[]),
+            &format!("{} is in the working tree", YML),
+        );
     }
     commit(&folder.path, &[YML]);
     for role in ROLES {
         let run = prompt(&folder.path, role, &[]);
         refused(&run, &format!("{} is in HEAD", YML));
-        assert!(text(&run.stderr).contains("not on refs/watchbill/plans/54"), "{}", text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains("not on refs/watchbill/plans/54"),
+            "{}",
+            text(&run.stderr)
+        );
     }
 }
 

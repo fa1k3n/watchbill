@@ -512,13 +512,21 @@ fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
     let out = out_of(&run);
     // Since #404 what it writes is the signed tag on the plan's ref, said first; nothing is committed.
     let tag = acceptance_tags(&folder.path, "54");
-    assert!(out.contains(&format!("will make the signed tag {} on the commit", tag)), "{}", out);
+    assert!(
+        out.contains(&format!("will make the signed tag {} on the commit", tag)),
+        "{}",
+        out
+    );
     assert!(
         !out.contains("is accepted.") && !out.contains("committed .watchbill"),
         "{}",
         out
     );
-    assert!(out.contains(&format!("wb pushes nothing: push it with\n  git push origin {}", tag)), "{}", out);
+    assert!(
+        out.contains(&format!("wb pushes nothing: push it with\n  git push origin {}", tag)),
+        "{}",
+        out
+    );
     assert!(!folder.path.join(ACCEPTED).exists());
     assert_eq!(say(&folder.path, &["rev-parse", "HEAD"]), head);
 }
@@ -593,7 +601,11 @@ fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
     let run = wb(&bench.repo.path, &["accept", "54", "-q"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("wb accept: will make the signed tag"), "{}", out_of(&run));
+    assert!(
+        out_of(&run).contains("wb accept: will make the signed tag"),
+        "{}",
+        out_of(&run)
+    );
     assert!(
         !out_of(&run).contains("is accepted.") && !out_of(&run).contains("committed .watchbill"),
         "{}",
@@ -1006,7 +1018,10 @@ fn test_WB_CMD_40_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is
     let bench = planned_bench();
     let before = count(&bench.repo.path);
     let on_ref = |folder: &Path| -> usize {
-        say(folder, &["rev-list", "--count", "refs/watchbill/plans/54"]).trim().parse().unwrap()
+        say(folder, &["rev-list", "--count", "refs/watchbill/plans/54"])
+            .trim()
+            .parse()
+            .unwrap()
     };
     let ref_before = on_ref(&bench.repo.path);
 

@@ -176,7 +176,11 @@ fn test_WB_CMD_28_wb_accept_of_the_plan_s_file_on_another_branch_is_no_guard_and
     let folder = not_on_the_branch();
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(labelled(&text(&run.stderr), "wb accept").is_none(), "{}", text(&run.stderr));
+    assert!(
+        labelled(&text(&run.stderr), "wb accept").is_none(),
+        "{}",
+        text(&run.stderr)
+    );
     assert!(!acceptance_tags(&folder.path, "54").is_empty());
     let help = wb(&folder.path, &["help", "accept"], "");
     assert!(text(&help.stdout).contains("--no-commit"), "{}", text(&help.stdout));
@@ -185,7 +189,9 @@ fn test_WB_CMD_28_wb_accept_of_the_plan_s_file_on_another_branch_is_no_guard_and
 #[test]
 fn test_WB_CMD_29_no_commit_of_wb_accept_on_another_branch_posts_no_notice_and_writes_no_file() {
     // Since #404 `wb accept` commits nothing on a branch, so `--no-commit` passes no guard.
-    assert!(!watchbill::refusal::GUARDS.iter().any(|(command, _)| *command == "accept"));
+    assert!(!watchbill::refusal::GUARDS
+        .iter()
+        .any(|(command, _)| *command == "accept"));
     let folder = not_on_the_branch();
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -508,7 +514,11 @@ fn test_WB_CMD_35_with_no_pattern_branch_wb_accept_of_the_plan_s_file_commits_no
     // Since #404 the acceptance of the plan's file is a tag on its ref and commits nothing: no branch is needed.
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(labelled(&text(&run.stderr), "wb accept").is_none(), "{}", text(&run.stderr));
+    assert!(
+        labelled(&text(&run.stderr), "wb accept").is_none(),
+        "{}",
+        text(&run.stderr)
+    );
     assert_eq!(acceptance_tags(&folder.path, "54").lines().count(), 1);
     // The work, which is accepted on the branch of the plan, cannot be: a limit, with --no-commit too.
     for words in [&["accept", "54"][..], &["accept", "54", "--no-commit"][..]] {

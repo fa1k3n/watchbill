@@ -544,7 +544,10 @@ fn test_WB_REVERT_19_a_line_made_from_before_the_acceptance_is_not_accepted() {
     file_on_ref(&folder.path, "177", &BARE_ISSUE.replace("{issue}", "177"));
     let run = wb(&folder.path, &["accept", "--no-commit", "177"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "The work of the tester"]);
+    git(
+        &folder.path,
+        &["commit", "-q", "--allow-empty", "-m", "The work of the tester"],
+    );
     let tested = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
     session_on_ref(&folder.path, "177", "[stamp] tester round 1", "plan-177", &tested);
     let holds = "signed by ada@example.org, with the role accept";
@@ -560,13 +563,23 @@ fn test_WB_REVERT_19_a_line_made_from_before_the_acceptance_is_not_accepted() {
     let out = text(&wb(&folder.path, &["status", "177"], "").stdout);
     assert!(!out.contains(holds), "{}", out);
     assert!(
-        out.contains("a checkout after the acceptance went back to a session before it, so the acceptance counts for nothing"),
+        out.contains(
+            "a checkout after the acceptance went back to a session before it, so the acceptance counts for nothing"
+        ),
         "{}",
         out
     );
     let run = wb(
         &folder.path,
-        &["prompt", "tester", "177", "--branch", "plan-177-2", "--issue_address", "a"],
+        &[
+            "prompt",
+            "tester",
+            "177",
+            "--branch",
+            "plan-177-2",
+            "--issue_address",
+            "a",
+        ],
         "",
     );
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));

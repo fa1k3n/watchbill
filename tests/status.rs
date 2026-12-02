@@ -350,7 +350,10 @@ fn test_WB_STATUS_18_an_acceptance_that_is_written_and_not_committed_gives_plann
     put(
         &folder.path,
         ".watchbill/plans/2.accepted",
-        &format!("sha256: {}\nby: Ada Lovelace <ada@example.org>\ntime: 2026-11-20T10:00:00Z\n", watchbill::manifest::hash_bytes(file.as_bytes())),
+        &format!(
+            "sha256: {}\nby: Ada Lovelace <ada@example.org>\ntime: 2026-11-20T10:00:00Z\n",
+            watchbill::manifest::hash_bytes(file.as_bytes())
+        ),
     );
     git(&folder.path, &["checkout", "-q", "-"]);
     let (out, _) = stdout(&folder.path, &["status"]);
@@ -2186,7 +2189,12 @@ fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_
     // The stamps alone: since #404 the plan's file is a commit on the ref too.
     let tip = git_text(
         &folder.path,
-        &["rev-list", "--reverse", "--grep=^\\[stamp\\] ", "refs/watchbill/plans/179"],
+        &[
+            "rev-list",
+            "--reverse",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/179",
+        ],
     );
     let stamps: Vec<&str> = tip.lines().collect();
     let first: String = stamps[stamps.len() - 2].chars().take(12).collect();
@@ -3434,7 +3442,13 @@ fn test_WB_STATUS_136_the_model_and_the_time_a_round_ran_and_the_session_that_ru
     // commit on the ref after it.
     let stamp = git_text(
         &folder.path,
-        &["log", "-1", "--format=%B", "--grep=^\\[stamp\\] ", "refs/watchbill/plans/3"],
+        &[
+            "log",
+            "-1",
+            "--format=%B",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/3",
+        ],
     );
     let state = common::folder();
     // A session of the round, whose stamp file is the stamp's whole text, and that ran 42 seconds.

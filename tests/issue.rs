@@ -55,17 +55,30 @@ fn with_good(folder: &Folder) {
 fn acceptance(folder: &Folder) -> Option<String> {
     let tags = git_text(
         &folder.path,
-        &["for-each-ref", "--sort=-creatordate", "--format=%(refname)", "refs/tags/watchbill/accept/54/"],
+        &[
+            "for-each-ref",
+            "--sort=-creatordate",
+            "--format=%(refname)",
+            "refs/tags/watchbill/accept/54/",
+        ],
     )?;
     let tag = tags.lines().next()?.to_string();
     let raw = git_text(&folder.path, &["cat-file", "tag", &tag])?;
-    let line = |key: &str| raw.lines().find(|line| line.starts_with(&format!("{}: ", key))).map(str::to_string);
+    let line = |key: &str| {
+        raw.lines()
+            .find(|line| line.starts_with(&format!("{}: ", key)))
+            .map(str::to_string)
+    };
     Some(format!("{}\n{}\n{}\n", line("sha256")?, line("by")?, line("time")?))
 }
 
 /// The acceptance tags of plan 54, one to a line.
 fn tags(folder: &Folder) -> String {
-    git_text(&folder.path, &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/54/"]).unwrap_or_default()
+    git_text(
+        &folder.path,
+        &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/54/"],
+    )
+    .unwrap_or_default()
 }
 
 /// Every plain file under a folder, with its bytes, sorted by path.
@@ -140,7 +153,11 @@ fn test_WB_TASK_1_an_issue_that_has_no_file_ends_with_1() {
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     // The file is looked for on the plan's ref alone (#404), which the refusal names.
-    assert!(text(&run.stderr).contains("refs/watchbill/plans/54"), "{}", text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("refs/watchbill/plans/54"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]
@@ -356,7 +373,11 @@ fn test_WB_TASK_6_it_says_what_it_will_write_before_it_writes() {
     let out = text(&run.stdout);
     // The acceptance is the signed tag (#404), named before it is made.
     let tag = tags(&folder);
-    assert!(out.contains(&format!("will make the signed tag {}", tag.trim())), "{}", out);
+    assert!(
+        out.contains(&format!("will make the signed tag {}", tag.trim())),
+        "{}",
+        out
+    );
     for line in acceptance(&folder).unwrap().lines() {
         assert!(out.contains(line), "{} is not said: {}", line, out);
     }
@@ -504,7 +525,10 @@ fn test_WB_TASK_10_one_byte_changed_and_the_file_is_not_accepted() {
     file_on_ref(&folder.path, "54", &GOOD.replace("reads the file", "reads the files"));
     assert!(!is_accepted(&folder.path, "54"));
     file_on_ref(&folder.path, "54", GOOD);
-    assert!(!is_accepted(&folder.path, "54"), "put back after the acceptance, it is not accepted");
+    assert!(
+        !is_accepted(&folder.path, "54"),
+        "put back after the acceptance, it is not accepted"
+    );
     // The tag is named by the text of the acceptance, whose time is to the second: the same file accepted again in the
     // same second would have the name of the first.
     std::thread::sleep(std::time::Duration::from_millis(1100));
@@ -528,7 +552,16 @@ fn test_WB_TASK_10_an_acceptance_that_cannot_be_read_does_not_count() {
         let message = format!("Accept the issue's file (54)\n\n{}", body);
         let run = git_with(
             &folder.path,
-            &["tag", "-s", "-f", "--cleanup=verbatim", "-F", "-", tag.strip_prefix("refs/tags/").unwrap(), tip.trim()],
+            &[
+                "tag",
+                "-s",
+                "-f",
+                "--cleanup=verbatim",
+                "-F",
+                "-",
+                tag.strip_prefix("refs/tags/").unwrap(),
+                tip.trim(),
+            ],
             &[],
             message.as_bytes(),
         );

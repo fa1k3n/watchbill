@@ -386,8 +386,8 @@ pub fn post_questions(
     err: &mut dyn Write,
 ) -> Result<(), String> {
     let path = Path::new(&crate::issue::shown_on_ref(issue)).to_path_buf();
-    let document = crate::yamlfile::load_bytes(&path, bytes.to_vec())
-        .map_err(|why| crate::issue::shown(&why.to_string()))?;
+    let document =
+        crate::yamlfile::load_bytes(&path, bytes.to_vec()).map_err(|why| crate::issue::shown(&why.to_string()))?;
     let place = [crate::yamlfile::Part::from("questions")];
     let written = if document.has(&place) {
         document.texts(&place, true).map_err(|why| why.to_string())?

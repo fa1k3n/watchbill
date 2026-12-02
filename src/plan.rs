@@ -1851,12 +1851,24 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     let branch = crate::issue::current_branch(root).unwrap_or_default();
     let from_branch = match &on_ref {
         Some(_) => None,
-        None => git(root, &["cat-file", "blob", &format!("refs/heads/{}:{}", branch, file)], None)
-            .ok()
-            .filter(|bytes| bytes.len() as u64 <= crate::issue::MAX_BYTES),
+        None => git(
+            root,
+            &["cat-file", "blob", &format!("refs/heads/{}:{}", branch, file)],
+            None,
+        )
+        .ok()
+        .filter(|bytes| bytes.len() as u64 <= crate::issue::MAX_BYTES),
     };
     let Some(before) = on_ref.clone().or_else(|| from_branch.clone()) else {
-        return limit(err, format!("the plan's file of {} is not on {}: the planner writes it, with wb start planner {}. Nothing opened.", shown(name), full, shown(name)));
+        return limit(
+            err,
+            format!(
+                "the plan's file of {} is not on {}: the planner writes it, with wb start planner {}. Nothing opened.",
+                shown(name),
+                full,
+                shown(name)
+            ),
+        );
     };
     // It is edited with the plan's branch checked out, as `wb accept` was before #404.
     if let Err(crate::issue::NotReady::Fault(why) | crate::issue::NotReady::Guard(why)) =
@@ -1884,12 +1896,22 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         Ok(path) => path,
         Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
     };
-    let _ = writeln!(out, "{}: opens the plan's file of {} from {} in {}.", COMMAND, shown(name), full, crate::issue::shown(&editor));
+    let _ = writeln!(
+        out,
+        "{}: opens the plan's file of {} from {} in {}.",
+        COMMAND,
+        shown(name),
+        full,
+        crate::issue::shown(&editor)
+    );
     let _ = out.flush();
     // Where the edit is not committed, it is kept, and where is said.
     let kept = |scratch: crate::signers::Scratch| {
         scratch.keep();
-        format!("The edit is kept in {}.", crate::issue::shown(&path.display().to_string()))
+        format!(
+            "The edit is kept in {}.",
+            crate::issue::shown(&path.display().to_string())
+        )
     };
     if let Err(why) = run_editor(root, &editor, &path) {
         return limit(err, format!("{}. Nothing committed. {}", why, kept(scratch)));
@@ -1897,13 +1919,20 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     let Some(after) = plain(root, &path.display().to_string()) else {
         return limit(
             err,
-            format!("the copy of {} is not a plain file after the editor. Nothing committed.", file),
+            format!(
+                "the copy of {} is not a plain file after the editor. Nothing committed.",
+                file
+            ),
         );
     };
     if after == before && from_branch.is_none() {
         crate::refusal::inform(
             out,
-            format_args!("{}: nothing changed in the plan's file of {}. Nothing committed.", COMMAND, shown(name)),
+            format_args!(
+                "{}: nothing changed in the plan's file of {}. Nothing committed.",
+                COMMAND,
+                shown(name)
+            ),
         );
         return 0;
     }

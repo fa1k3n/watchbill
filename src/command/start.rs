@@ -1290,7 +1290,15 @@ pub(crate) fn run_start(
     // branch. Its questions are read from these bytes.
     let mut planned: Option<Vec<u8>> = None;
     if let (true, Some(issue), Some(signing), Some(_)) = (role == "planner", &job, &signing, &stamp_commit) {
-        match plan_file_on_ref(name, root, issue, prepared.view.branch_name(), back.file.as_deref(), signing, err) {
+        match plan_file_on_ref(
+            name,
+            root,
+            issue,
+            prepared.view.branch_name(),
+            back.file.as_deref(),
+            signing,
+            err,
+        ) {
             Ok(written) => planned = written,
             Err(why) => {
                 refusal::limit(err, name, format_args!("{}", why));

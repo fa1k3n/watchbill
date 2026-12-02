@@ -187,7 +187,9 @@ impl Bench {
             let tree = if parent.is_empty() {
                 self.git_input(&["mktree"], b"").trim().to_string()
             } else {
-                self.git(&["rev-parse", &format!("{}^{{tree}}", parent)]).trim().to_string()
+                self.git(&["rev-parse", &format!("{}^{{tree}}", parent)])
+                    .trim()
+                    .to_string()
             };
             // Its job and its base, as `wb` writes them (#324): no plan here, and the commit the branch left `main` at, so
             // that the work on the branch is told as the session's (#404: the branch holds no plan's file to tell it by).
@@ -279,17 +281,28 @@ impl Bench {
 
     /// The bytes of the plan's file of 54 on its plan's ref (#404).
     fn file_bytes(&self) -> Vec<u8> {
-        self.git(&["cat-file", "blob", "refs/watchbill/plans/54:file.yml"]).into_bytes()
+        self.git(&["cat-file", "blob", "refs/watchbill/plans/54:file.yml"])
+            .into_bytes()
     }
 
     /// The record of the newest acceptance of the work of 54 (#404): the lines of the record in its `[finished] 54`
     /// commit on the plan's ref, as `.finished` held them before. None where there is none.
     fn record(&self) -> Option<String> {
-        let found = self.git_run(&["log", "-1", "--format=%B", "--grep=^\\[finished\\] 54", "refs/watchbill/plans/54"]);
+        let found = self.git_run(&[
+            "log",
+            "-1",
+            "--format=%B",
+            "--grep=^\\[finished\\] 54",
+            "refs/watchbill/plans/54",
+        ]);
         let message = text(&found.stdout);
         let lines: String = message
             .lines()
-            .filter(|line| ["commit: ", "by: ", "time: ", "not run: "].iter().any(|key| line.starts_with(key)))
+            .filter(|line| {
+                ["commit: ", "by: ", "time: ", "not run: "]
+                    .iter()
+                    .any(|key| line.starts_with(key))
+            })
             .map(|line| format!("{}\n", line))
             .collect();
         (!lines.is_empty()).then_some(lines)
@@ -567,7 +580,10 @@ fn test_WB_TASK_31_accept_of_the_work_makes_a_signed_tag_on_the_commit_its_recor
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     // The record is in the `[finished] 54` commit on the plan's ref (#404), not in `.finished`.
     assert!(!bench.at(RECORD).exists());
-    let record = bench.record().expect("no [finished] 54 commit on the plan's ref").into_bytes();
+    let record = bench
+        .record()
+        .expect("no [finished] 54 commit on the plan's ref")
+        .into_bytes();
     let tag = format!("refs/tags/watchbill/finished/54/{}", &hash_bytes(&record)[..12]);
     assert_eq!(bench.refs("refs/tags/watchbill/finished/"), std::slice::from_ref(&tag));
     assert_eq!(bench.git(&["cat-file", "-t", &tag]).trim(), "tag");
@@ -1104,10 +1120,16 @@ fn test_WB_TASK_36_a_replace_of_the_list_of_main_is_not_trusted() {
 fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_followed() {
     let bench = accepted();
     // The plan's file is on its ref (#404): an edit there, whose blob is replaced by the one accepted.
-    let accepted_blob = bench.git(&["rev-parse", "refs/watchbill/plans/54:file.yml"]).trim().to_string();
+    let accepted_blob = bench
+        .git(&["rev-parse", "refs/watchbill/plans/54:file.yml"])
+        .trim()
+        .to_string();
     let edited = BARE_ISSUE.replace("{issue}", "54").replace("  none", "  fn brake()");
     bench.file_on_ref(&edited);
-    let edited_blob = bench.git(&["rev-parse", "refs/watchbill/plans/54:file.yml"]).trim().to_string();
+    let edited_blob = bench
+        .git(&["rev-parse", "refs/watchbill/plans/54:file.yml"])
+        .trim()
+        .to_string();
     bench.git(&["replace", &edited_blob, &accepted_blob]);
     let status = bench.status();
     assert!(
@@ -1116,7 +1138,11 @@ fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_foll
         status
     );
     // The commits on the plan's ref are said signed by Ada (#404); the acceptance is not.
-    assert!(!status.contains("signed by ada@example.org, with the role accept"), "{}", status);
+    assert!(
+        !status.contains("signed by ada@example.org, with the role accept"),
+        "{}",
+        status
+    );
     assert!(status.contains("no acceptance holds for it"), "{}", status);
 }
 
@@ -1131,7 +1157,12 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     // The commit the record names: since #404 nothing is committed on the branch, so it is HEAD.
     let record = bench.head();
-    assert_eq!(bench.record().map(|record| record.lines().next().unwrap_or("").to_string()), Some(format!("commit: {}", record)));
+    assert_eq!(
+        bench
+            .record()
+            .map(|record| record.lines().next().unwrap_or("").to_string()),
+        Some(format!("commit: {}", record))
+    );
     assert!(bench.status().starts_with("Done:\n"), "{}", bench.status());
     bench.put("src/work.c", "int work = 2;\n");
     bench.git(&["commit", "-q", "-a", "-m", "Later work"]);
@@ -1428,7 +1459,13 @@ fn test_WB_TASK_39_plan_accept_posts_the_accepted_notice_by_issue_comment_after_
     // It names the commit of the acceptance (#240): since #404 the commit of the plan's ref that the tag is on.
     assert_eq!(
         posted.lines().last(),
-        Some(format!("commit: {}", bench.git(&["rev-parse", "refs/watchbill/plans/54"]).trim()).as_str()),
+        Some(
+            format!(
+                "commit: {}",
+                bench.git(&["rev-parse", "refs/watchbill/plans/54"]).trim()
+            )
+            .as_str()
+        ),
         "{}",
         posted
     );

@@ -1190,7 +1190,10 @@ fn tree_as_written(root: &str, kind: Kind, tree: &str, parent: Option<&str>) -> 
         let is_file = |entry: &String| name_of(entry) == FILE_ENTRY;
         let others =
             |entries: &[String]| -> Vec<String> { entries.iter().filter(|entry| !is_file(entry)).cloned().collect() };
-        if !mine.iter().any(|entry| is_file(entry) && entry.starts_with("100644 blob ")) {
+        if !mine
+            .iter()
+            .any(|entry| is_file(entry) && entry.starts_with("100644 blob "))
+        {
             return Err(format!("its tree holds no {} as a plain file", FILE_ENTRY));
         }
         if others(&mine) != others(&before) {

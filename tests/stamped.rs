@@ -573,7 +573,12 @@ fn test_WB_BUILD_44_the_stamps_tree_holds_the_jobs_tree_the_views_list_and_the_i
     let source = format!("jobs/{}", blob(&bench, "The brakes hold.\n"));
     // Since #404 the plan's ref holds the plan's file as `file.yml`, and a stamp's tree is its parent's with its own
     // entries: the file stays beside them.
-    assert_eq!(names, ["file.yml", "issue.yml", source.as_str(), "plan.yml", "view"], "{}", tree);
+    assert_eq!(
+        names,
+        ["file.yml", "issue.yml", source.as_str(), "plan.yml", "view"],
+        "{}",
+        tree
+    );
     assert_eq!(
         bench.git(&["cat-file", "blob", &format!("{}:issue.yml", JOB)]),
         bench.git(&["cat-file", "blob", "refs/watchbill/plans/54:file.yml"])

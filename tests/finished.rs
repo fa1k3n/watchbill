@@ -75,12 +75,17 @@ fn record(folder: &Path) -> Option<String> {
     let listed = git_text(folder, &["log", "--format=%H %s", "refs/watchbill/plans/54"]);
     let commit = listed
         .lines()
-        .find(|line| line.split_once(' ').is_some_and(|(_, first)| first.starts_with("[finished] 54")))?
+        .find(|line| {
+            line.split_once(' ')
+                .is_some_and(|(_, first)| first.starts_with("[finished] 54"))
+        })?
         .split_once(' ')?
         .0
         .to_string();
     let message = git_text(folder, &["log", "-1", "--format=%B", &commit]);
-    message.split_once("\n\n").map(|(_, body)| body.trim_end_matches('\n').to_string() + "\n")
+    message
+        .split_once("\n\n")
+        .map(|(_, body)| body.trim_end_matches('\n').to_string() + "\n")
 }
 
 /// Job 54: the plan's file on its plan's ref (#404), accepted, and on its branch a commit of work. The checkout stays
@@ -114,7 +119,13 @@ fn ended(folder: &Path) -> String {
     // The newest stamp, not the ref's tip: since #404 the plan's file and the work's end are commits there too.
     let stamp = git_text(
         folder,
-        &["log", "-1", "--format=%H", "--grep=^\\[stamp\\] ", "refs/watchbill/plans/54"],
+        &[
+            "log",
+            "-1",
+            "--format=%H",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/54",
+        ],
     )
     .trim()
     .to_string();
@@ -135,7 +146,13 @@ fn newest_stamp(folder: &Path) -> String {
     // Since #404 the plan's file and the work's end are commits on the ref too, after the stamps.
     git_text(
         folder,
-        &["log", "-1", "--format=%H", "--grep=^\\[stamp\\] ", "refs/watchbill/plans/54"],
+        &[
+            "log",
+            "-1",
+            "--format=%H",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/54",
+        ],
     )
     .trim()
     .to_string()
@@ -195,7 +212,16 @@ fn test_WB_TASK_43_accept_says_first_that_it_accepts_the_work_and_which_roles_di
     assert!(record(&folder.path).is_some());
     assert_eq!(head(&folder.path), before);
     assert_eq!(
-        git_text(&folder.path, &["diff-tree", "--no-commit-id", "--name-only", "-r", "refs/watchbill/plans/54"]),
+        git_text(
+            &folder.path,
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "-r",
+                "refs/watchbill/plans/54"
+            ]
+        ),
         ""
     );
     assert!(!folder.path.join(RECORD).exists());
@@ -436,7 +462,15 @@ fn test_WB_TASK_52_a_commit_after_the_record_voids_it() {
     assert_ne!(new, void);
     assert!(new.starts_with(&format!("commit: {}\n", head(&folder.path))), "{}", new);
     let firsts = git_text(&folder.path, &["log", "--format=%s", "refs/watchbill/plans/54"]);
-    assert_eq!(firsts.lines().filter(|first| first.starts_with("[finished] 54")).count(), 2, "{}", firsts);
+    assert_eq!(
+        firsts
+            .lines()
+            .filter(|first| first.starts_with("[finished] 54"))
+            .count(),
+        2,
+        "{}",
+        firsts
+    );
 }
 
 #[test]
@@ -458,9 +492,12 @@ fn test_WB_TASK_76_wb_accept_of_a_file_not_accepted_with_no_plan_accepts_the_fil
         out_of(&run)
     );
     assert_eq!(
-        git_text(&folder.path, &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/54/"])
-            .lines()
-            .count(),
+        git_text(
+            &folder.path,
+            &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/54/"]
+        )
+        .lines()
+        .count(),
         1
     );
     assert!(!folder.path.join(".watchbill/plans/54.accepted").exists());

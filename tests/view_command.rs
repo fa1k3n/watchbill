@@ -953,7 +953,8 @@ fn test_WB_VIEW_87_an_issue_s_file_not_accepted_or_not_committed_ends_with_1() {
     assert_eq!(code(&run), Some(1));
     let err = text(&run.stderr);
     assert!(
-        err.contains(".watchbill/plans/55.yml is in the working tree") && err.contains("is not on refs/watchbill/plans/55"),
+        err.contains(".watchbill/plans/55.yml is in the working tree")
+            && err.contains("is not on refs/watchbill/plans/55"),
         "{}",
         err
     );

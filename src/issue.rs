@@ -445,8 +445,11 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
 /// ref or its tip holds no file.
 pub fn on_ref(root: &str, plan: &str) -> Result<Option<(String, Vec<u8>)>, String> {
     let full = crate::stamps::full(plan);
-    let Ok(tip) = crate::signers::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)], None)
-    else {
+    let Ok(tip) = crate::signers::git(
+        root,
+        &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)],
+        None,
+    ) else {
         return Ok(None);
     };
     let tip = String::from_utf8_lossy(&tip).trim().to_string();
@@ -483,8 +486,11 @@ pub fn accepted_on_ref(root: &str, plan: &str, bytes: &[u8]) -> Option<String> {
 /// with no `.accepted` to name a tag, these are said, as unsigned, where no acceptance holds.
 pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
     let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
-    let Ok(listed) = crate::signers::git(root, &["for-each-ref", "--format=%(objecttype) %(refname)", &prefix], None)
-    else {
+    let Ok(listed) = crate::signers::git(
+        root,
+        &["for-each-ref", "--format=%(objecttype) %(refname)", &prefix],
+        None,
+    ) else {
         return Vec::new();
     };
     String::from_utf8_lossy(&listed)
@@ -510,7 +516,12 @@ fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<Strin
                     .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
                     .map(str::to_string)
             };
-            let body = format!("sha256: {}\nby: {}\ntime: {}\n", line("sha256")?, line("by")?, line("time")?);
+            let body = format!(
+                "sha256: {}\nby: {}\ntime: {}\n",
+                line("sha256")?,
+                line("by")?,
+                line("time")?
+            );
             (crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) == tag
                 && hash.is_none_or(|hash| line("sha256").as_deref() == Some(hash)))
             .then_some(body)
@@ -574,7 +585,9 @@ fn left_off_ref(root: &Path, plan: &str) -> Option<&'static str> {
     if crate::signers::git(&root_text, &["cat-file", "-e", &format!("HEAD:{}", path)], None).is_ok() {
         return Some("in HEAD");
     }
-    fs::symlink_metadata(root.join(&path)).is_ok().then_some("in the working tree")
+    fs::symlink_metadata(root.join(&path))
+        .is_ok()
+        .then_some("in the working tree")
 }
 
 /// The roles that are given the plan's file in their prompts.
@@ -1109,7 +1122,10 @@ pub(crate) fn accept_as(
             return crate::refusal::limit(
                 err,
                 name,
-                format_args!("the plan's file of {} is accepted already ({}). Nothing written.", issue, by),
+                format_args!(
+                    "the plan's file of {} is accepted already ({}). Nothing written.",
+                    issue, by
+                ),
             );
         }
     }
@@ -1212,7 +1228,10 @@ pub(crate) fn accept_as(
         return crate::refusal::limit(
             err,
             name,
-            format_args!("{} moved while the plan's file was read. Nothing written.", crate::stamps::full(issue)),
+            format_args!(
+                "{} moved while the plan's file was read. Nothing written.",
+                crate::stamps::full(issue)
+            ),
         );
     }
     // The acceptance is a signed tag on the commit of the plan's ref that holds the file (#235, #404); no file is
@@ -1230,7 +1249,11 @@ pub(crate) fn accept_as(
         name, made, made
     );
     if !commit {
-        let _ = writeln!(out, "{}: no [accepted] notice is posted, as --no-commit was given.", name);
+        let _ = writeln!(
+            out,
+            "{}: no [accepted] notice is posted, as --no-commit was given.",
+            name
+        );
         return 0;
     }
     // The commit of the acceptance, which the notice names (#240).
@@ -1410,4 +1433,3 @@ pub fn no_breakdown(document: &Document) -> Result<(), String> {
     );
     Err(document.fail(&place, &why, true).to_string())
 }
-

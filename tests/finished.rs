@@ -424,19 +424,29 @@ fn test_WB_TASK_50_a_record_that_is_there_is_never_written_over() {
 }
 
 #[test]
-fn test_WB_TASK_51_no_commit_writes_the_record_commits_nothing_and_says_the_command() {
+fn test_WB_TASK_51_no_commit_writes_no_record_pushes_nothing_says_what_it_would_write_and_the_plan_is_not_done() {
     let folder = set_up();
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/54"]);
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(record(&folder.path).is_some());
+    // No record is written: the plan's ref, the branch and the tags are as they were (#404, the review of #548).
+    assert!(record(&folder.path).is_none());
     assert_eq!(head(&folder.path), before);
-    // Nothing is committed on the branch in any case (#404), so no command to commit is said, and the record holds:
-    // the job is done, and not in the list.
-    assert!(!out_of(&run).contains("git add"), "{}", out_of(&run));
-    assert!(!out_of(&run).contains("git commit"), "{}", out_of(&run));
-    assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/54"]), tip);
+    assert_eq!(
+        git_text(&folder.path, &["for-each-ref", "refs/tags/watchbill/finished/"]),
+        ""
+    );
+    // What it would write is said.
+    assert!(
+        out_of(&run).contains(&format!("commit: {}\n", before)),
+        "{}",
+        out_of(&run)
+    );
+    // Not written, so not an acceptance yet: the job is still in the list.
+    assert!(out_of(&wb(&folder.path, &["status"], "")).contains("54"));
 }
 
 #[test]

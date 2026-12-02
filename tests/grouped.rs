@@ -1820,6 +1820,51 @@ fn test_WB_TASK_81_the_push_of_the_plan_s_ref_carries_the_stamp_and_the_file_s_c
     );
 }
 
+// ---- WB-TASK-81: a file's commit that cannot be pushed keeps the view, and the take-back writes it later ----
+
+#[test]
+fn test_WB_TASK_81_a_file_s_commit_that_origin_refuses_keeps_the_view_and_the_take_back_writes_it_later() {
+    if !sandboxed("test_WB_TASK_81") {
+        return;
+    }
+    let bench = bench();
+    let text = plan_text("fixes", "fn brake()");
+    // origin lets the stamp through, and refuses the commit of the plan's file.
+    let hook = bench.origin.path.join("hooks").join("pre-receive");
+    script(
+        &hook,
+        "while read old new ref; do\n  if git log -1 --format=%s \"$new\" | grep -q '^\\[file\\]'; then echo 'no files here' >&2; exit 1; fi\ndone\nexit 0\n",
+    );
+
+    let said = bench.round_one(&text);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(bench.file_commits("fixes").is_empty());
+    assert!(!said.err.contains("holds no lock"), "{}", said.err);
+    // The view is kept and named, with the file in it: nothing of the file is lost.
+    let kept = said
+        .err
+        .lines()
+        .find_map(|line| line.split_once("the view is kept, with what was not taken back: "))
+        .map(|(_, folder)| PathBuf::from(folder.trim()))
+        .unwrap_or_else(|| panic!("the view is not named as kept: {}", said.err));
+    assert!(kept.is_dir(), "{}", kept.display());
+
+    fs::remove_file(&hook).unwrap();
+    let again = bench.start(&["planner", "fixes", "--take-back"]);
+
+    ok(&again);
+    let file = bench.file_commit("fixes");
+    assert_eq!(bench.file_at(&file).as_deref(), Some(text.as_str()));
+    assert!(bench.signed_by_ada(&file));
+    let at_origin = bench
+        .git_in(&bench.origin.path, &["rev-parse", &format!("{}fixes", PLANS)])
+        .trim()
+        .to_string();
+    assert_eq!(at_origin, file);
+    assert!(!kept.exists(), "{}", kept.display());
+}
+
 // ---- WB-TASK-82: a commit on the ref that changes the file and more, or is signed without start, breaks the ref ----
 
 #[test]
@@ -1890,6 +1935,68 @@ fn test_WB_TASK_82_a_file_commit_that_changes_more_than_the_file_or_is_signed_wi
         "{}",
         log.err
     );
+}
+
+#[test]
+fn test_WB_TASK_82_a_commit_of_wb_plan_that_changes_the_plan_s_file_makes_the_ref_not_as_wb_writes_it() {
+    if !sandboxed("test_WB_TASK_82") {
+        return;
+    }
+    let bench = bench();
+    ok(&bench.round_one(&plan_text("fixes", "fn brake()")));
+    let two = bench.job(TWO);
+    ok(&bench.wb(&["plan", "-b", "fixes", &two]));
+    // The commit of wb plan, as wb wrote it: the ref holds.
+    let added = bench.tip("fixes");
+    let log = bench.wb(&["log", "fixes"]);
+    assert_eq!(log.code, 0, "{}{}", log.out, log.err);
+    assert!(!log.err.contains("not as wb writes it"), "{}", log.err);
+    // The same commit made again with another plan's file in its tree, signed by Ada, who holds accept.
+    let parent = bench.git(&["rev-parse", &format!("{}^", added)]).trim().to_string();
+    let tree = bench
+        .git(&["rev-parse", &format!("{}^{{tree}}", added)])
+        .trim()
+        .to_string();
+    let blob = bench.git_input(
+        &["hash-object", "-w", "--stdin"],
+        plan_text("fixes", "fn brake(void)").as_bytes(),
+    );
+    let entries: String = bench
+        .git(&["ls-tree", &tree])
+        .lines()
+        .map(|entry| match entry.ends_with(&format!("\t{}", FILE_ON_REF)) {
+            true => format!("100644 blob {}\t{}\n", blob, FILE_ON_REF),
+            false => format!("{}\n", entry),
+        })
+        .collect();
+    assert!(entries.contains(&blob), "{}", entries);
+    let changed = bench.git_input(&["mktree"], entries.as_bytes());
+    let key = bench.key("ada");
+    let commit = bench.git_input(
+        &[
+            "-c",
+            &format!("user.signingkey={}", key.display()),
+            "commit-tree",
+            &changed,
+            "-p",
+            &parent,
+            "-S",
+            "-F",
+            "-",
+        ],
+        bench.message(&added).as_bytes(),
+    );
+    bench.git(&["update-ref", &format!("{}fixes", PLANS), &commit]);
+
+    let log = bench.wb(&["log", "fixes"]);
+
+    assert_eq!(log.code, 1, "{}{}", log.out, log.err);
+    assert!(
+        log.err.contains("refs/watchbill/plans/fixes is not as wb writes it"),
+        "{}",
+        log.err
+    );
+    assert!(log.err.contains(FILE_ON_REF), "{}", log.err);
 }
 
 // ---- WB-TASK-83: wb plan edit commits on the plan's ref, signed with accept ----
@@ -2041,6 +2148,48 @@ fn test_WB_BUILD_200_the_tester_starts_from_the_plan_s_file_on_the_ref_with_no_p
     assert_eq!(bench.git(&["cat-file", "blob", &format!("{}:issue.yml", stamp)]), text);
 }
 
+#[test]
+fn test_WB_BUILD_200_from_the_default_branch_the_planner_round_makes_the_plan_s_branch_and_the_tester_needs_no_branch() {
+    if !sandboxed("test_WB_BUILD_200") {
+        return;
+    }
+    let bench = bench();
+    let main = bench.git(&["rev-parse", "main"]).trim().to_string();
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", "refs/heads/plan-fixes"]));
+    bench.planner_writes("fixes", &plan_text("fixes", "fn brake()"));
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    let all = format!("{}{}", said.out, said.err);
+    assert!(
+        all.contains("the plan's branch plan-fixes is not there, so it is made at"),
+        "{}",
+        all
+    );
+    // Made at the round's base, with nothing committed on it, and nothing of it pushed; main is still checked out.
+    assert_eq!(bench.git(&["rev-parse", "plan-fixes"]).trim(), main);
+    assert_eq!(bench.git(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+    assert_eq!(
+        bench.git_in(
+            &bench.origin.path,
+            &["for-each-ref", "--format=%(refname)", "refs/heads/plan-fixes"]
+        ),
+        ""
+    );
+
+    // The start of work as the README gives it: accept, then the tester with no --branch.
+    next_second();
+    bench.accept_on_main();
+    bench.session_commits_nothing();
+    let tester = bench.start(&["tester", "fixes"]);
+
+    ok(&tester);
+    assert!(bench.commit_starting("fixes", "[stamp] tester round 1").is_some());
+}
+
 // ---- WB-TASK-86: a plan whose file is on its branch alone has it read once by the next round, and written on the ref ----
 
 #[test]
@@ -2079,4 +2228,29 @@ fn test_WB_TASK_86_a_plan_s_file_on_its_branch_alone_is_read_once_by_the_next_ro
     let all = format!("{}{}", again.out, again.err);
     assert!(!all.contains("is no longer read"), "{}", all);
     assert_eq!(bench.file_commits("fixes").len(), 1);
+}
+
+#[test]
+fn test_WB_TASK_86_a_plan_s_file_on_its_branch_larger_than_1_mib_is_not_read_and_nothing_is_written_on_the_ref() {
+    if !sandboxed("test_WB_TASK_86") {
+        return;
+    }
+    let bench = bench();
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    bench.on_branch("fixes");
+    put(
+        &bench.repo.path,
+        ".watchbill/plans/fixes.yml",
+        &"#".repeat(1024 * 1024 + 1),
+    );
+    bench.git(&["add", "-f", "--", ".watchbill/plans/fixes.yml"]);
+    bench.git(&["commit", "-q", "-m", "A plan's file too large"]);
+    bench.session_commits_nothing();
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    let all = format!("{}{}", said.out, said.err);
+    assert!(!all.contains("is no longer read"), "{}", all);
+    assert!(bench.file_commits("fixes").is_empty());
 }

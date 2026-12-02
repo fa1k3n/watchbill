@@ -114,6 +114,8 @@ struct Found {
     title: Option<String>,
     step: &'static str,
     questions: Vec<String>,
+    /// The questions whose answer was amended (#553), by their whole names.
+    amended: Vec<String>,
     /// The role and the question the newest answer that names a role waits for (#226).
     waits: Option<(String, String)>,
     /// The reason of a needs_person that no stamp has come after, as one line, escaped and cut (#311).
@@ -972,6 +974,7 @@ fn read_issue(
         from.retain(|line| line != missing || !std::mem::replace(&mut said, true));
     }
     let questions = answer::open_names(number, &counted);
+    let amended: Vec<String> = ledger.amended().into_iter().flat_map(|(_, names)| names).collect();
     let waits = answer::waits_for(number, &counted);
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person_raw = ledger.person().filter(|_| closed.is_none());
@@ -1022,6 +1025,7 @@ fn read_issue(
         title,
         step,
         questions,
+        amended,
         waits,
         person,
         from,

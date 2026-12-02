@@ -50,6 +50,8 @@ pub enum Asked {
     Suggested(Vec<(String, String)>),
     /// Answer the questions named, each with the text given, and no other.
     Pairs(Vec<(String, String)>),
+    /// Amend the answers of the questions named (#553): a new signed commit that names the one it takes the place of.
+    Amend(Vec<(String, String)>),
 }
 
 /// A question's suggested answer: one of its choices, or words.
@@ -153,7 +155,7 @@ fn split_name(issue: &str, name: &str) -> Option<(String, u64)> {
 }
 
 /// The names a first line `[questions] …` or `[answers] …` gives, after `start`: the prefix and each `q<n>`.
-fn names_after(issue: &str, start: &str, line: &str) -> Vec<String> {
+pub(crate) fn names_after(issue: &str, start: &str, line: &str) -> Vec<String> {
     let Some(rest) = line.strip_prefix(start) else {
         return Vec::new();
     };
@@ -186,6 +188,49 @@ fn roles_after(issue: &str, line: &str) -> Vec<(String, Option<String>)> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// A first line `[answers] <prefix> q1>role …` without the questions `names` (whole names, as `54.tester.q2`), for an
+/// answer that a later one took the place of (#553).
+pub fn first_without(line: &str, names: &[String]) -> String {
+    let Some(rest) = line.strip_prefix("[answers] ") else {
+        return line.to_string();
+    };
+    let mut words = rest.split_whitespace();
+    let Some(prefix) = words.next() else {
+        return line.to_string();
+    };
+    let mut text = format!("[answers] {}", prefix);
+    for word in words {
+        let taken = number_of(word.split('>').next().unwrap_or_default())
+            .is_some_and(|n| names.contains(&format!("{}.q{}", prefix, n)));
+        if !taken {
+            text.push(' ');
+            text.push_str(word);
+        }
+    }
+    text
+}
+
+/// A copy of an answers commit (its first line, then the lines `q<n>: …`) without the answers to `names` (#553): none
+/// where no answer is left in it.
+pub fn copy_without(copy: &str, names: &[String]) -> Option<String> {
+    let (first, rest) = copy.split_once('\n').unwrap_or((copy, ""));
+    let prefix = first.strip_prefix("[answers] ")?.split_whitespace().next()?;
+    let kept_first = first_without(first, names);
+    kept_first.strip_prefix("[answers] ")?.split_whitespace().nth(1)?;
+    let mut text = format!("{}\n", kept_first);
+    for line in rest.lines() {
+        let taken = line
+            .split_once(':')
+            .and_then(|(head, _)| number_of(head).filter(|_| head.trim() == head))
+            .is_some_and(|n| names.contains(&format!("{}.q{}", prefix, n)));
+        if !taken {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    Some(text)
 }
 
 /// The role and the question the newest answer names (#226): the last word `q<n>>role` of the last first line
@@ -502,6 +547,11 @@ pub fn open_questions(issue: &str, bodies: &[String]) -> Vec<Question> {
 /// What a person's text gives for a question: the line `q<n>: …` and the role of the choice taken, if it has one,
 /// or why it is asked again.
 fn take(question: &Question, typed: &str) -> Result<(String, Option<String>), String> {
+    // Words with no letter or digit, `..` or only spaces, are a slip and not an answer (#553). Nothing typed is the
+    // suggestion; spaces alone are not.
+    if !typed.is_empty() && !typed.chars().any(char::is_alphanumeric) {
+        return Err("An answer needs a letter or a digit.".to_string());
+    }
     let typed = typed.trim();
     let line = |answer: &str| format!("q{}: {}", question.number, answer);
     let role_of = |n: u64| {
@@ -638,6 +688,156 @@ fn named<'a>(on: &str, questions: &'a [Question], word: &str) -> Result<&'a Ques
         .ok_or_else(|| format!("there is no open question {} on {}", issue::shown(&whole), on))
 }
 
+/// An answer to amend (#553): the question, the line `q<n>: …`, the role that acts, and the commit it takes the place of.
+struct Amending {
+    question: Question,
+    line: String,
+    role: Option<String>,
+    commit: String,
+}
+
+/// The text of the answer to `name` in a commit of answers: what follows `q<n>:` on its line.
+fn answer_text(message: &str, name: &str) -> Option<String> {
+    let copy = crate::stamps::copy_of(message);
+    copy.lines().skip(1).find_map(|line| {
+        let (head, rest) = line.split_once(':')?;
+        let n = number_of(head).filter(|_| head.trim() == head)?;
+        name.ends_with(&format!(".q{}", n)).then(|| rest.trim().to_string())
+    })
+}
+
+/// The answers to the questions the pairs name, as `--amend` takes them (#553), or why none is: a question open or
+/// never asked, an answer that a round of the role that asked has read, or an answer that is not taken. One pair
+/// refused holds back them all.
+fn to_amend(ledger: &crate::stamps::Ledger, on: &str, pairs: &[(String, String)]) -> Result<Vec<Amending>, String> {
+    use crate::stamps::Kind;
+    let entries = ledger.counting();
+    // The questions as they were asked last, and where the newest answer to each is.
+    let mut asked: Vec<Question> = Vec::new();
+    let mut answered: Vec<(String, usize)> = Vec::new();
+    for (at, entry) in entries.iter().enumerate() {
+        match entry.kind {
+            Kind::Questions => {
+                for question in questions_of(on, &crate::stamps::copy_of(&entry.message)) {
+                    asked.retain(|known| known.name() != question.name());
+                    asked.push(question);
+                }
+            }
+            Kind::Answers => {
+                for name in names_after(on, "[answers] ", &entry.first) {
+                    answered.retain(|(known, _)| *known != name);
+                    answered.push((name, at));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found: Vec<Amending> = Vec::new();
+    for (word, text) in pairs {
+        let mut name = whole_name(on, word);
+        // A bare `q<n>` that is no question of the planner names the one question of that number that was asked.
+        if !asked.iter().any(|question| question.name() == name) && number_of(word).is_some() {
+            let numbered: Vec<&Question> = asked
+                .iter()
+                .filter(|question| question.name().ends_with(&format!(".{}", word)))
+                .collect();
+            if let [only] = numbered.as_slice() {
+                name = only.name();
+            }
+        }
+        let Some(question) = asked.iter().find(|question| question.name() == name) else {
+            return Err(format!("there is no question {} on {}", issue::shown(&name), on));
+        };
+        let Some((_, at)) = answered.iter().find(|(known, _)| *known == name) else {
+            return Err(format!(
+                "the question {} is open, and has no answer to amend: answer it with wb answer, with no --amend",
+                issue::shown(&name)
+            ));
+        };
+        // A round of the role that asked has read the answer where it started after it, unless the round kept the
+        // question open again by its own questions (#553, the deviation of #303).
+        let asker = question.role();
+        let rounds: Vec<(usize, u64)> = entries
+            .iter()
+            .enumerate()
+            .skip(at + 1)
+            .filter(|(_, entry)| entry.kind == Kind::Stamp)
+            .filter_map(|(later, entry)| {
+                crate::starter::role_and_round("[stamp] ", &entry.first)
+                    .filter(|(role, _)| *role == asker)
+                    .map(|(_, round)| (later, round))
+            })
+            .collect();
+        if let (Some((_, first)), Some((last, _))) = (rounds.first(), rounds.last()) {
+            let kept_open = entries[last + 1..].iter().any(|entry| {
+                entry.kind == Kind::Questions && names_after(on, "[questions] ", &entry.first).contains(&name)
+            });
+            if !kept_open {
+                return Err(format!(
+                    "the answer to {} was read by round {} of the {}, and is amended no more: the {} is asked again in its next round",
+                    issue::shown(&name),
+                    first,
+                    asker,
+                    asker
+                ));
+            }
+        }
+        // A number answers a question that has no choice in words, as the tests of #553 fix; one that has choices must
+        // take one of them.
+        let typed = text.trim();
+        let (line, role) =
+            if question.choices.is_empty() && !typed.is_empty() && typed.chars().all(|c| c.is_ascii_digit()) {
+                (format!("q{}: {}", question.number, typed), None)
+            } else {
+                take(question, text).map_err(|why| why.trim_end_matches('.').to_string())?
+            };
+        let role = if question.roled() {
+            Some(role.unwrap_or_else(|| question.role()))
+        } else {
+            None
+        };
+        found.push(Amending {
+            question: question.clone(),
+            line,
+            role,
+            commit: entries[*at].commit.clone(),
+        });
+    }
+    Ok(found)
+}
+
+/// The answers that a later one took the place of, for `--show` (#553): each with the word that marks it, then the
+/// answer that took its place. Empty where no answer was amended.
+fn amended_text(ledger: &crate::stamps::Ledger, on: &str) -> String {
+    let amended = ledger.amended();
+    if amended.is_empty() {
+        return String::new();
+    }
+    let entries = ledger.counting();
+    let mut text = String::from("Answers that were changed after they were given:\n");
+    for (commit, names) in &amended {
+        let Some(old) = entries.iter().position(|entry| entry.commit == *commit) else {
+            continue;
+        };
+        for name in names {
+            let before = answer_text(&entries[old].message, name).unwrap_or_default();
+            text.push_str(&format!(
+                "  {}: {} (amended)\n",
+                issue::shown(name),
+                issue::shown(&before)
+            ));
+            let now = entries[old + 1..]
+                .iter()
+                .filter(|entry| entry.kind == crate::stamps::Kind::Answers)
+                .rfind(|entry| names_after(on, "[answers] ", &entry.first).contains(name))
+                .and_then(|entry| answer_text(&entry.message, name))
+                .unwrap_or_default();
+            text.push_str(&format!("  {}: {}\n", issue::shown(name), issue::shown(&now)));
+        }
+    }
+    text
+}
+
 /// `wb answer` in the repository at `root`: 0 the answers are posted, or there was no open question; 1 it was
 /// refused, the input ended before every question was answered, or a pattern failed. What it shows and asks goes
 /// to `out`; what it will post, and what it did, to `err`. It never returns 2: a question named twice, by one word or
@@ -668,6 +868,16 @@ pub fn answer(
         },
         _ => None,
     };
+    if matches!(asked, Asked::Amend(_)) && ledger.is_none() {
+        return crate::refusal::limit(
+            err,
+            "wb answer",
+            format_args!(
+                "--amend amends an answer that is a commit on the plan's ref, and {} {} has none. Nothing is written.",
+                word, value
+            ),
+        );
+    }
     let mut commands = Vec::new();
     let mut signing = None;
     // Where a copy of the answers is posted, in the way of the ref: none where no tracker is set up.
@@ -709,7 +919,10 @@ pub fn answer(
                 }
             }
             let questions = open_questions(value, &ledger.comments());
-            if questions.is_empty() {
+            if questions.is_empty() && !matches!(asked, Asked::Amend(_)) {
+                if *asked == Asked::Show {
+                    let _ = out.write_all(amended_text(ledger, value).as_bytes());
+                }
                 crate::refusal::inform(
                     err,
                     format_args!(
@@ -772,8 +985,16 @@ pub fn answer(
             .map(|(at, question)| show(question, at + 1, questions.len()))
             .collect();
         let _ = out.write_all(shown.concat().trim_start_matches('\n').as_bytes());
+        if let Some(ledger) = &ledger {
+            let changed = amended_text(ledger, value);
+            if !changed.is_empty() {
+                let _ = write!(out, "\n{}", changed);
+            }
+        }
         return 0;
     }
+    // The answers to amend (#553), and the commit each takes the place of.
+    let mut amending: Vec<Amending> = Vec::new();
     // Each question answered, with its line `q<n>: …`, in the order asked.
     let mut answered: Vec<(&Question, String, Option<String>)> = Vec::new();
     // Where it is not given, the role that acts on a question whose choices name roles is the one that asked.
@@ -833,6 +1054,20 @@ pub fn answer(
                 }
             } else {
                 answered = taken;
+            }
+        }
+        Asked::Amend(pairs) => {
+            let Some(ledger) = &ledger else {
+                unreachable!("--amend returned above for a plan with no ref")
+            };
+            amending = match to_amend(ledger, value, pairs) {
+                Ok(found) => found,
+                Err(why) => {
+                    return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written.", why));
+                }
+            };
+            for one in &amending {
+                answered.push((&one.question, one.line.clone(), one.role.clone()));
             }
         }
         Asked::Show => unreachable!("--show returned above"),
@@ -924,6 +1159,21 @@ pub fn answer(
             format!("[answers] {} {}\n{}", prefix, names.join(" "), lines)
         })
         .collect();
+    // The commits each text takes the place of (#553): none for answers that amend nothing.
+    let replacing: Vec<Vec<String>> = comments
+        .iter()
+        .map(|(_, kept)| {
+            let mut commits: Vec<String> = Vec::new();
+            for (question, _, _) in kept {
+                if let Some(one) = amending.iter().find(|one| one.question.name() == question.name()) {
+                    if !commits.contains(&one.commit) {
+                        commits.push(one.commit.clone());
+                    }
+                }
+            }
+            commits
+        })
+        .collect();
     if let (Some(ledger), Some(signing)) = (&ledger, &signing) {
         // The answers are commits on the plan's ref (#238), one for each role; then each copy is posted, where a tracker is
         // set up.
@@ -943,12 +1193,15 @@ pub fn answer(
                 "the answers of each"
             }
         );
-        for text in &texts {
+        for (text, replaced) in texts.iter().zip(&replacing) {
             let _ = write!(
                 err,
                 "\n{}",
                 text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
             );
+            for commit in replaced {
+                let _ = writeln!(err, "amends: {}", commit);
+            }
         }
         let _ = writeln!(err);
         // A ref that stopped being as `wb` writes it while the answers were typed: nothing is written on it.
@@ -963,9 +1216,9 @@ pub fn answer(
             }
         }
         let mut messages: Vec<String> = Vec::new();
-        for text in &texts {
+        for (text, replaced) in texts.iter().zip(&replacing) {
             match crate::stamps::thread_message(root, value, text) {
-                Ok(message) => messages.push(message),
+                Ok(message) => messages.push(crate::stamps::with_amends(&message, replaced)),
                 Err(why) => {
                     return crate::refusal::limit(
                         err,

@@ -1175,7 +1175,11 @@ fn test_WB_ANSWER_57_amend_writes_a_new_signed_commit_that_names_the_commit_it_t
     assert!(message.starts_with("[answers] 54.tester q2>tester\n"), "{}", message);
     assert!(message.contains(&format!("\namends: {}\n", old)), "{}", message);
     assert!(message.contains("q2: centimetres\n"), "{}", message);
-    assert!(!message.contains("q1:"), "only the answer amended is written: {}", message);
+    assert!(
+        !message.contains("q1:"),
+        "only the answer amended is written: {}",
+        message
+    );
 }
 
 #[test]
@@ -1290,7 +1294,11 @@ fn test_WB_ANSWER_60_an_answer_the_round_read_and_kept_open_again_is_amended() {
     let now = r_tip(&folder.path);
     assert_ne!(now, before);
     let message = r_message(&folder.path, &now);
-    assert!(message.contains("q1: 1\n") && message.contains("q2: 2\n"), "{}", message);
+    assert!(
+        message.contains("q1: 1\n") && message.contains("q2: 2\n"),
+        "{}",
+        message
+    );
     assert!(message.contains("\namends: "), "{}", message);
 }
 
@@ -1337,7 +1345,7 @@ fn test_WB_ANSWER_61_show_prints_the_amended_answer_marked_and_the_answer_that_t
 fn test_WB_ANSWER_62_an_answer_typed_with_no_letter_or_digit_is_asked_again() {
     let folder = r_asked();
 
-    let run = answer(&folder.path, &["54"], "..\n...\n   \n.\n1\nmillimetres\n");
+    let run = answer(&folder.path, &["54"], "..\n...\n   \n.\n1\nmillimetres\n\n");
 
     assert_eq!(code(&run), Some(0), "{}", r_err(&run));
     let message = r_message(&folder.path, &r_tip(&folder.path));
@@ -1456,10 +1464,16 @@ fn test_WB_ANSWER_66_the_usage_the_man_page_the_completion_and_the_readme_offer_
         .lines()
         .find(|line| line.starts_with("_wb_flags_answer=\""))
         .unwrap();
-    assert!(flags.split_whitespace().any(|word| word.ends_with("--amend")), "{}", flags);
+    assert!(
+        flags.split_whitespace().any(|word| word.ends_with("--amend")),
+        "{}",
+        flags
+    );
     let readme = fs::read_to_string(root.join("README.md")).unwrap();
     assert!(
-        readme.lines().any(|line| line.contains("wb answer") && line.contains("--amend")),
+        readme
+            .lines()
+            .any(|line| line.contains("wb answer") && line.contains("--amend")),
         "the README names wb answer --amend"
     );
 }

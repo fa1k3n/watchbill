@@ -960,7 +960,11 @@ fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_log_under_th
 #[test]
 fn test_WB_ANSWER_61_log_shows_both_answers_and_marks_the_amended_one() {
     let (folder, _) = with_history();
-    let run = wb(&folder.path, &["answer", "12", "--amend", "tester.q1", "centimetres"], "");
+    let run = wb(
+        &folder.path,
+        &["answer", "12", "--amend", "tester.q1", "centimetres"],
+        "",
+    );
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
 
     let (out, _, status) = log(&folder.path, &["12"]);

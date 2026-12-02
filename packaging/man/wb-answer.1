@@ -4,12 +4,18 @@ wb\-answer \- answer the open questions of a plan
 .SH SYNOPSIS
 .nf
 \fBwb\fR answer (<plan> | \-\-change <n>) [\-\-show | [\-\-suggested] [<question> <answer>]...] [\-q | \-\-quiet]
+.br
+or <plan> \-\-amend (<question> <answer>)... [\-q | \-\-quiet]
 .fi
 .SH DESCRIPTION
 .PP
 Answer the open questions of a plan: wb answer <plan> reads the questions from the plan's ref where it holds a stamp, a commit of wb plan or a questions commit (none is open before the first questions commit), else the whole comments by issue_comment_bodies of watchbill.yml, shows each open question in full, one at a time, and asks: Enter takes the suggestion, a number takes that choice, other text is the answer in words; a number that is not a choice is asked again. Then it says what it will write or post. For a plan whose ref holds a stamp, a commit of wb plan or a questions commit it writes one commit per role on refs/watchbill/plans/<plan>, signed with a key of .watchbill/signers that holds the role answer, pushes it, and posts a copy by issue_comment where that is set up, and needs neither issue_comment_bodies nor issue_comment; for a plan begun before, whose ref holds none of them, it posts one [answers] comment per role by issue_comment. Nothing is written or posted before every question is answered, and nothing after Ctrl\-C.
 .PP
 \-\-suggested takes every suggestion and names the questions with none. \-\-show prints every open question in full, as it is laid out when asked, to standard output, and asks nothing, posts nothing and ends with 0; it takes no \-\-suggested and no answer. <question> <answer>, as tester.q1 2 (q1 for the planner), answers a question without asking, and the pairs repeat; with \-\-suggested the suggestion is taken for every question they do not answer.
+.PP
+\-\-amend <question> <answer>... amends answers already given, as git commit \-\-amend does: it writes a new commit on the plan's ref, signed as an answer is, whose header holds a line amends: <commit> for the answer commit it takes the place of, and leaves the old commit where it is. The next round of the role is brought the amended answer and not the one it took the place of; \-\-show and wb log show both, the old one marked amended. An answer may be amended until the next round of the role that asked starts: after that it ends with 1 and names the round, and writes nothing, as it does where the question is open or one pair is wrong. A round that read an answer and asked the question again by its own questions has not used it, and the answer is amended. It takes no \-\-suggested, \-\-show or \-\-change, and needs a plan whose answers are on its ref.
+.PP
+An answer in words with no letter or digit (. or .. or only spaces) is not taken: a typed one is asked again, and a pair ends with 1.
 .PP
 One comment or commit per role is written, or none when a pair is wrong (a question not open, a number not a choice: 1); a question named twice ends with 2. \-\-change <n> answers on a change with no plan, by change_comment_bodies and change_comment. It never changes the plan's file: where an answer does, it says so.
 .PP
@@ -23,6 +29,9 @@ Take every suggestion and name the questions with none.
 .TP
 .B \-\-show
 Print every open question in full, as it is laid out when asked, to standard output, and ask nothing and post nothing. It takes no \-\-suggested and no answer.
+.TP
+.B \-\-amend
+Amend the answers of the questions named, each with the new answer: a new signed commit on the plan's ref that names the one it takes the place of. Allowed until the next round of the role that asked starts.
 .TP
 .B \-\-change <n>
 Answer on a change with no plan, by change_comment_bodies and change_comment.

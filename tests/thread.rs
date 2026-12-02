@@ -1352,7 +1352,10 @@ fn test_WB_ANSWER_64_status_marks_the_answer_that_was_amended_and_shows_the_one_
 
     let out = out_of(&run);
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    let answers: Vec<&str> = out.lines().filter(|line| line.contains("[answers] 54.tester")).collect();
+    let answers: Vec<&str> = out
+        .lines()
+        .filter(|line| line.contains("[answers] 54.tester"))
+        .collect();
     assert_eq!(answers.len(), 2, "{}", out);
     assert_eq!(
         answers.iter().filter(|line| line.contains("amended")).count(),
@@ -1360,7 +1363,11 @@ fn test_WB_ANSWER_64_status_marks_the_answer_that_was_amended_and_shows_the_one_
         "{}",
         out
     );
-    assert!(!out.contains("questions open: "), "an amended answer still answers: {}", out);
+    assert!(
+        !out.contains("questions open: "),
+        "an amended answer still answers: {}",
+        out
+    );
 }
 
 #[test]
@@ -1391,10 +1398,22 @@ fn test_WB_ANSWER_65_the_json_form_of_a_plan_with_an_amended_answer_is_the_examp
     let folder = amended();
     let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    // A commit holds the time it was made: each is fixed.
+    // A commit holds the time it was made: each is fixed. So are the version and the revision, which change with a release.
     let mut fixed = out_of(&run);
     for commit in git_text(&folder.path, &["rev-list", "refs/watchbill/plans/54"]).lines() {
         fixed = fixed.replace(commit, "<commit>");
+    }
+    let written = read(&config(&folder.path));
+    for (key, field) in [("watchbill", "version"), ("revision", "revision")] {
+        let value = written
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{}: ", key)))
+            .map(|value| value.trim().trim_matches('\'').to_string())
+            .unwrap_or_else(|| panic!("no {} in {}", key, written));
+        fixed = fixed.replace(
+            &format!("\"{}\":\"{}\"", field, value),
+            &format!("\"{}\":\"<{}>\"", field, field),
+        );
     }
 
     common::golden::check("status", "answer_amended", &fixed);

@@ -43,6 +43,7 @@ const USAGE: &str = "usage:
   wb log <plan> [--oneline] [-q | --quiet]
   wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
+            or <plan> --amend (<question> <answer>)... [-q | --quiet]
   wb checkout (<plan> <session> | --change <n> <role>.<round>) [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
             [-q | --quiet]

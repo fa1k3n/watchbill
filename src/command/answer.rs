@@ -12,7 +12,7 @@ use std::io::{BufRead, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-/// `wb answer <plan> [--show | --suggested | <question> <answer>]` and `wb answer --change <n> […]` (#145).
+/// `wb answer <plan> [--show | --suggested | [--amend] <question> <answer>]` and `wb answer --change <n> […]` (#145).
 pub(crate) fn run_answer(
     parser: &mut Parser,
     input: &mut dyn BufRead,
@@ -27,6 +27,7 @@ pub(crate) fn run_answer(
     let mut change: Option<String> = None;
     let mut suggested = false;
     let mut show = false;
+    let mut amend = false;
     let mut quiet: Option<&'static str> = None;
     loop {
         let found = match next(parser) {
@@ -47,6 +48,7 @@ pub(crate) fn run_answer(
             },
             Word::Long(option) if option == "suggested" && !suggested => suggested = true,
             Word::Long(option) if option == "show" && !show => show = true,
+            Word::Long(option) if option == "amend" && !amend => amend = true,
             found => {
                 let refused = named(found, parser);
                 return used(err, format!("'{}' is not known", refused));
@@ -62,6 +64,24 @@ pub(crate) fn run_answer(
         return used(
             err,
             "--show reads the questions and answers none, so it takes no --suggested".to_string(),
+        );
+    }
+    if amend && (suggested || show || change.is_some()) {
+        let with = match (suggested, show) {
+            (true, _) => "--suggested",
+            (_, true) => "--show",
+            _ => "--change",
+        };
+        return used(
+            err,
+            format!("--amend amends the answers of a plan, so it takes no {}", with),
+        );
+    }
+    if amend && rest.is_empty() {
+        return used(
+            err,
+            "--amend needs the questions and their new answers: wb answer <plan> --amend <question> <answer>"
+                .to_string(),
         );
     }
     if show && !rest.is_empty() {
@@ -91,6 +111,7 @@ pub(crate) fn run_answer(
         pairs.push((pair[0].clone(), pair[1].clone()));
     }
     let asked = match (suggested, show, pairs.is_empty()) {
+        (_, _, false) if amend => answer::Asked::Amend(pairs),
         (_, true, _) => answer::Asked::Show,
         (true, _, _) => answer::Asked::Suggested(pairs),
         (false, _, true) => answer::Asked::Each,

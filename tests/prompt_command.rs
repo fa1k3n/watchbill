@@ -578,8 +578,10 @@ fn test_WB_PROMPT_11_parts_prints_one_line_per_part_and_sha256sum_passes_at_the_
 fn test_WB_PROMPT_11_with_no_project_text_parts_prints_the_line_of_the_role_and_of_the_issues_file() {
     let folder = set_up();
 
-    // The tester with no plan is used wrongly (#116): refused, nothing printed.
-    let run = wb(&folder.path, &["prompt", "tester", "--parts"], "");
+    // The tester with no plan is used wrongly (#116): refused, nothing printed. The organisation's file is read
+    // first (#545), so it is there.
+    let (_place, organisation) = cleared(&folder.path);
+    let run = prompt_with(&folder.path, &organisation, &["tester", "--parts"]);
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
 
@@ -651,14 +653,19 @@ fn test_WB_PROMPT_17_a_run_changes_nothing_under_the_repository() {
             with_where(&["prompt", "coder", "--parts", "--plan", "1", "--requirements", "R"]),
             0,
         ),
-        // The build with no plan is used wrongly since #116.
-        (vec!["prompt", "coder"], 2),
         (vec!["prompt", "nobody"], 1),
     ] {
         let run = wb(&folder.path, &args, "");
         assert_eq!(code(&run), Some(status), "{:?}: {}", args, text(&run.stderr));
         assert_same_snapshot(&before, &snapshot(&folder.path), &format!("{:?}", args));
     }
+    // The build with no plan is used wrongly since #116; the organisation's file is read first (#545), so it is
+    // there. `cleared` writes `watchbill.yml`, so the snapshot is taken after it.
+    let (_place, organisation) = cleared(&folder.path);
+    let before = snapshot(&folder.path);
+    let run = prompt_with(&folder.path, &organisation, &["coder"]);
+    assert_eq!(code(&run), Some(2), "coder: {}", text(&run.stderr));
+    assert_same_snapshot(&before, &snapshot(&folder.path), "coder");
 }
 
 /// The placeholders of the list of the package, `- `{name}`: ` lines, in order.

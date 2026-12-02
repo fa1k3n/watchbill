@@ -549,8 +549,8 @@ pub(crate) fn way_fault(root: &Path) -> Option<String> {
     None
 }
 
-/// Whether a plan's file is accepted: its `.accepted` is there, the SHA-256 in it is that of the file as it is now,
-/// and its signed tag checks against `.watchbill/signers` of the default branch (#235); with no list, never (#323).
+/// Whether a plan's file is accepted: an acceptance's tag is on the plan's ref, the SHA-256 in it is that of the file
+/// on the ref's tip (#404), and the tag checks against `.watchbill/signers` of the default branch (#235); with no list, never (#323).
 /// Nothing else is looked at.
 pub fn is_accepted(root: &Path, issue: &str) -> bool {
     if !is_name(issue) || way_fault(root).is_some() || old_place(root, issue).is_some() {
@@ -1381,8 +1381,8 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
     Ok(())
 }
 
-/// Why the acceptance cannot be committed by `wb accept`: a fault, where the commit cannot be made here at all, or a
-/// guard, where the checkout is not as the commit needs it. `--no-commit` skips the commit, and both with it (#180).
+/// Why `wb accept` of the work or `wb plan edit` cannot go on in this checkout: a fault, where it cannot be done here at
+/// all, or a guard, where the checkout is not on the plan's branch. Both are refused as a limit since #404.
 pub(crate) enum NotReady {
     Fault(String),
     Guard(String),

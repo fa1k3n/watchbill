@@ -184,7 +184,8 @@ fn test_WB_CMD_28_wb_accept_of_the_plan_s_file_on_another_branch_is_no_guard_and
 
 #[test]
 fn test_WB_CMD_29_no_commit_of_wb_accept_on_another_branch_posts_no_notice_and_writes_no_file() {
-    assert!(watchbill::refusal::GUARDS.contains(&("accept", "--no-commit")));
+    // Since #404 `wb accept` commits nothing on a branch, so `--no-commit` passes no guard.
+    assert!(!watchbill::refusal::GUARDS.iter().any(|(command, _)| *command == "accept"));
     let folder = not_on_the_branch();
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));

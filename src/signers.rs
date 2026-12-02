@@ -5,8 +5,8 @@
 //! tip of the default branch has it, so a branch cannot add a key for itself; `wb check` reads the one of the working
 //! tree, to say what does not hold before it is merged.
 //!
-//! A person's acceptance is a tag signed with an SSH key, on one exact object: the blob of the
-//! plan's file for `wb accept`, the commit that `.finished` names for `wb accept`. `wb` checks the signature
+//! A person's acceptance is a tag signed with an SSH key, on one exact object: for `wb accept` of the plan's file the
+//! commit of the plan's ref that holds it, for `wb accept` of the work the commit its record names (#404). `wb` checks the signature
 //! itself, with `ssh-keygen -Y find-principals` and `ssh-keygen -Y verify`, against files of git's form made from the
 //! list in a folder of its own under `$TMPDIR`, removed after: no setting of git decides what is trusted. A signature
 //! that does not check counts for nothing.
@@ -658,7 +658,7 @@ pub enum Signed {
 }
 
 /// The tag of an acceptance: under `prefix`, the name, and the first 12 hex digits of the SHA-256 of `body`, the
-/// `.accepted` or `.finished` it is made with.
+/// text of the acceptance or of the record it is made with.
 pub fn tag_of(prefix: &str, name: &str, body: &[u8]) -> String {
     format!("{}{}/{}", prefix, name, &crate::manifest::hash_bytes(body)[..12])
 }
@@ -941,7 +941,7 @@ fn checked(root: &str, keys: &Keys, tag: &str, kind: &str, target: &str, message
     }
 }
 
-/// The signature of the acceptance `body` (the text of `.accepted`) of the plan's file of `name`, whose bytes are
+/// The signature of the acceptance `body` (the message of its tag) of the plan's file of `name`, whose bytes are
 /// `bytes`, against `keys`.
 pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str) -> Signed {
     if let Keys::Missing(why) = keys {

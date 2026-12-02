@@ -658,7 +658,7 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
 }
 
 /// The output of git in `folder` with `envs` beside those of `env`, and `input` on standard input.
-fn git_with(folder: &Path, args: &[&str], envs: &[(&str, &str)], input: &[u8]) -> Output {
+pub fn git_with(folder: &Path, args: &[&str], envs: &[(&str, &str)], input: &[u8]) -> Output {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(folder)

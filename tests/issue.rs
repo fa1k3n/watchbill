@@ -45,12 +45,27 @@ fn set_up() -> Folder {
     folder
 }
 
+/// The plan's file of 54 on its plan's ref (#404), as a planner round writes it.
 fn with_good(folder: &Folder) {
-    put(&folder.path, ".watchbill/plans/54.yml", GOOD);
+    file_on_ref(&folder.path, "54", GOOD);
 }
 
-fn accepted(folder: &Folder) -> std::path::PathBuf {
-    folder.path.join(".watchbill/plans/54.accepted")
+/// The text of the newest acceptance of plan 54 (#404): the `sha256:`, `by:` and `time:` lines of its signed tag, as
+/// `.accepted` held them; none where no tag is there.
+fn acceptance(folder: &Folder) -> Option<String> {
+    let tags = git_text(
+        &folder.path,
+        &["for-each-ref", "--sort=-creatordate", "--format=%(refname)", "refs/tags/watchbill/accept/54/"],
+    )?;
+    let tag = tags.lines().next()?.to_string();
+    let raw = git_text(&folder.path, &["cat-file", "tag", &tag])?;
+    let line = |key: &str| raw.lines().find(|line| line.starts_with(&format!("{}: ", key))).map(str::to_string);
+    Some(format!("{}\n{}\n{}\n", line("sha256")?, line("by")?, line("time")?))
+}
+
+/// The acceptance tags of plan 54, one to a line.
+fn tags(folder: &Folder) -> String {
+    git_text(&folder.path, &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/54/"]).unwrap_or_default()
 }
 
 /// Every plain file under a folder, with its bytes, sorted by path.
@@ -79,12 +94,12 @@ fn snapshot(folder: &Path) -> Vec<(String, Vec<u8>)> {
 
 /// A file refused: status 1, the fault named on standard error, and nothing written.
 fn refused(folder: &Folder, issue_file: &str) -> String {
-    put(&folder.path, ".watchbill/plans/54.yml", issue_file);
+    file_on_ref(&folder.path, "54", issue_file);
     let before = snapshot(&folder.path);
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     assert_eq!(snapshot(&folder.path), before, "something was written");
-    assert!(!accepted(folder).exists());
+    assert!(!acceptance(folder).is_some());
     text(&run.stderr)
 }
 
@@ -114,7 +129,7 @@ fn test_WB_TASK_1_a_good_file_is_accepted_and_the_acceptance_is_written() {
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(accepted(&folder).is_file());
+    assert!(acceptance(&folder).is_some());
 }
 
 #[test]
@@ -124,7 +139,8 @@ fn test_WB_TASK_1_an_issue_that_has_no_file_ends_with_1() {
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert!(text(&run.stderr).contains("54.yml"), "{}", text(&run.stderr));
+    // The file is looked for on the plan's ref alone (#404), which the refusal names.
+    assert!(text(&run.stderr).contains("refs/watchbill/plans/54"), "{}", text(&run.stderr));
 }
 
 #[test]
@@ -338,8 +354,10 @@ fn test_WB_TASK_6_it_says_what_it_will_write_before_it_writes() {
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     let out = text(&run.stdout);
-    assert!(out.contains(".watchbill/plans/54.accepted"), "{}", out);
-    for line in read(&accepted(&folder)).lines() {
+    // The acceptance is the signed tag (#404), named before it is made.
+    let tag = tags(&folder);
+    assert!(out.contains(&format!("will make the signed tag {}", tag.trim())), "{}", out);
+    for line in acceptance(&folder).unwrap().lines() {
         assert!(out.contains(line), "{} is not said: {}", line, out);
     }
 }
@@ -366,7 +384,7 @@ fn test_WB_TASK_7_the_acceptance_holds_the_hash_the_identity_and_the_time() {
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let lines: Vec<String> = read(&accepted(&folder)).lines().map(String::from).collect();
+    let lines: Vec<String> = acceptance(&folder).unwrap().lines().map(String::from).collect();
     assert_eq!(lines.len(), 3, "{:?}", lines);
     assert_eq!(lines[0], format!("sha256: {}", manifest::hash_bytes(GOOD.as_bytes())));
     assert_eq!(lines[1], "by: Ada Lovelace <ada@example.org>");
@@ -391,14 +409,18 @@ fn test_WB_TASK_7_the_acceptance_holds_the_hash_the_identity_and_the_time() {
 fn test_WB_TASK_8_an_acceptance_that_is_there_is_never_written_over() {
     let folder = set_up();
     with_good(&folder);
+    // A `.accepted` of before #404 in the working tree is neither read nor written over: the acceptance is a tag.
     put(&folder.path, ".watchbill/plans/54.accepted", "an old one\n");
+    assert_eq!(code(&wb(&folder.path, &["accept", "54", "--no-commit"], "")), Some(0));
+    let (first, listed) = (acceptance(&folder).unwrap(), tags(&folder));
 
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
-    assert_eq!(read(&accepted(&folder)), "an old one\n");
-    assert!(text(&run.stderr).contains("remove"), "{}", text(&run.stderr));
-    assert!(!text(&run.stdout).contains("will write"), "{}", text(&run.stdout));
+    assert_eq!(acceptance(&folder).unwrap(), first);
+    assert_eq!(tags(&folder), listed);
+    assert_eq!(read(&folder.path.join(".watchbill/plans/54.accepted")), "an old one\n");
+    assert!(!text(&run.stdout).contains("will make"), "{}", text(&run.stdout));
 }
 
 #[test]
@@ -406,12 +428,12 @@ fn test_WB_TASK_8_a_second_accept_does_not_change_the_first() {
     let folder = set_up();
     with_good(&folder);
     assert_eq!(code(&wb(&folder.path, &["accept", "54", "--no-commit"], "")), Some(0));
-    let first = read(&accepted(&folder));
+    let first = acceptance(&folder).unwrap();
 
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(1));
-    assert_eq!(read(&accepted(&folder)), first);
+    assert_eq!(acceptance(&folder).unwrap(), first);
 }
 
 #[test]
@@ -419,12 +441,15 @@ fn test_WB_TASK_8_a_link_in_the_place_of_the_acceptance_is_not_written_through()
     let folder = set_up();
     with_good(&folder);
     let target = folder.path.join("elsewhere");
-    std::os::unix::fs::symlink(&target, accepted(&folder)).unwrap();
+    fs::create_dir_all(folder.path.join(".watchbill/plans")).unwrap();
+    std::os::unix::fs::symlink(&target, folder.path.join(".watchbill/plans/54.accepted")).unwrap();
 
+    // Nothing is written in the working tree (#404): the acceptance is a tag, and the link is not followed.
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(!target.exists());
+    assert!(acceptance(&folder).is_some());
 }
 
 #[test]
@@ -455,7 +480,7 @@ fn test_WB_TASK_9_no_identity_at_all_refuses_with_1() {
     let run = wb_without_identity(&folder.path, &["accept", "54", "--no-commit"]);
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(!accepted(&folder).exists());
+    assert!(!acceptance(&folder).is_some());
 }
 
 #[test]
@@ -473,13 +498,20 @@ fn test_WB_TASK_10_one_byte_changed_and_the_file_is_not_accepted() {
     let folder = set_up();
     with_good(&folder);
     assert_eq!(code(&wb(&folder.path, &["accept", "54", "--no-commit"], "")), Some(0));
-    let file = folder.path.join(".watchbill/plans/54.yml");
+    assert!(is_accepted(&folder.path, "54"));
 
-    fs::write(&file, GOOD.replace("reads the file", "reads the files")).unwrap();
+    // Each file is a commit on the plan's ref (#404): one written after the acceptance voids it, even as it was.
+    file_on_ref(&folder.path, "54", &GOOD.replace("reads the file", "reads the files"));
     assert!(!is_accepted(&folder.path, "54"));
-    fs::write(&file, GOOD).unwrap();
-    assert!(is_accepted(&folder.path, "54"), "put back, it is accepted again");
-    fs::write(&file, format!("{}\n", GOOD)).unwrap();
+    file_on_ref(&folder.path, "54", GOOD);
+    assert!(!is_accepted(&folder.path, "54"), "put back after the acceptance, it is not accepted");
+    // The tag is named by the text of the acceptance, whose time is to the second: the same file accepted again in the
+    // same second would have the name of the first.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let again = wb(&folder.path, &["accept", "54", "--no-commit"], "");
+    assert_eq!(code(&again), Some(0), "{}", text(&again.stderr));
+    assert!(is_accepted(&folder.path, "54"), "accepted again");
+    file_on_ref(&folder.path, "54", &format!("{}\n", GOOD));
     assert!(!is_accepted(&folder.path, "54"), "one byte added");
 }
 
@@ -487,8 +519,20 @@ fn test_WB_TASK_10_one_byte_changed_and_the_file_is_not_accepted() {
 fn test_WB_TASK_10_an_acceptance_that_cannot_be_read_does_not_count() {
     let folder = set_up();
     with_good(&folder);
+    // The acceptance is a signed tag on the ref's commit (#404), named by its text; one whose text cannot be read
+    // counts for nothing.
+    signing(&folder.path);
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
     for body in ["", "garbage\n", "sha256: \n", "by: x\n"] {
-        put(&folder.path, ".watchbill/plans/54.accepted", body);
+        let tag = watchbill::signers::tag_of(watchbill::signers::ACCEPT_TAGS, "54", body.as_bytes());
+        let message = format!("Accept the issue's file (54)\n\n{}", body);
+        let run = git_with(
+            &folder.path,
+            &["tag", "-s", "-f", "--cleanup=verbatim", "-F", "-", tag.strip_prefix("refs/tags/").unwrap(), tip.trim()],
+            &[],
+            message.as_bytes(),
+        );
+        assert!(run.status.success(), "{}", text(&run.stderr));
 
         assert!(!is_accepted(&folder.path, "54"), "{:?}", body);
     }
@@ -516,14 +560,10 @@ fn test_WB_TASK_12_nothing_but_the_acceptance_is_written() {
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // The acceptance is a tag (#404): nothing is written in the working tree.
     let after = snapshot(&folder.path);
-    let new: Vec<&str> = after
-        .iter()
-        .filter(|file| !before.contains(file))
-        .map(|file| file.0.as_str())
-        .collect();
-    assert_eq!(new, vec![".watchbill/plans/54.accepted"]);
-    assert_eq!(after.len(), before.len() + 1);
+    assert_eq!(after, before);
+    assert_eq!(tags(&folder).lines().count(), 1);
 }
 
 #[test]
@@ -560,6 +600,7 @@ fn test_WB_TASK_1_a_watchbill_folder_that_is_a_link_is_refused_by_name_and_not_w
 fn test_WB_TASK_1_the_issues_folder_that_is_a_link_is_refused_by_name_and_not_written_through() {
     let folder = set_up();
     with_good(&folder);
+    fs::create_dir_all(folder.path.join(".watchbill/plans")).unwrap();
     fs::rename(folder.path.join(".watchbill/plans"), folder.path.join("elsewhere")).unwrap();
     std::os::unix::fs::symlink("../elsewhere", folder.path.join(".watchbill/plans")).unwrap();
 
@@ -673,12 +714,14 @@ fn test_WB_TASK_8_a_part_file_under_the_name_is_not_taken_as_accepted_and_not_wr
     let folder = set_up();
     with_good(&folder);
     put(&folder.path, ".watchbill/plans/54.accepted", "sha256: ");
+    assert!(!is_accepted(&folder.path, "54"));
 
+    // The acceptance is a tag (#404): the part file is neither read nor written over.
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
-    assert_eq!(code(&run), Some(1));
-    assert!(!is_accepted(&folder.path, "54"));
-    assert_eq!(read(&accepted(&folder)), "sha256: ");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(is_accepted(&folder.path, "54"));
+    assert_eq!(read(&folder.path.join(".watchbill/plans/54.accepted")), "sha256: ");
 }
 
 #[test]

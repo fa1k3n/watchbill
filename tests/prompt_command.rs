@@ -2242,3 +2242,66 @@ fn test_WB_PROMPT_70_a_value_of_several_lines_of_another_placeholder_is_put_in_a
     );
     assert!(!text(&run.stdout).contains("one\n  two"), "{}", text(&run.stdout));
 }
+
+// ---- WB-PROMPT-92..94: the organisation's file is read before the plan is asked for (#545) ----
+
+/// A path where there is no organisation's file, in a folder that is kept by the caller.
+fn no_organisation() -> (Folder, PathBuf) {
+    let place = folder_named("organisation");
+    let path = place.path.join("not-there").join("organisation.yml");
+    (place, path)
+}
+
+/// Refused as not allowed: exit 1, nothing on standard output, the file named, and no usage.
+fn not_allowed(run: &std::process::Output, command: &str, organisation: &Path) {
+    assert_eq!(code(run), Some(1), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), "");
+    let err = text(&run.stderr);
+    assert!(err.contains(organisation.to_str().unwrap()), "file not named: {}", err);
+    assert!(!err.contains(&usage_alone(command)), "usage printed: {}", err);
+    assert!(!err.contains("handed out for a plan"), "plan asked for: {}", err);
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_prompt_coder_with_no_plan_is_refused_with_1_naming_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = prompt_with(&folder.path, &organisation, &["coder"]);
+
+    not_allowed(&run, "prompt", &organisation);
+}
+
+#[test]
+fn test_WB_PROMPT_93_with_no_organisation_s_file_a_plan_that_is_not_there_is_refused_with_1_naming_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = prompt_with(&folder.path, &organisation, &["coder", "no-such-plan"]);
+
+    not_allowed(&run, "prompt", &organisation);
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_start_coder_with_no_plan_is_refused_with_1_naming_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = start_with(&folder.path, &organisation, true, &["coder"]);
+
+    not_allowed(&run, "start", &organisation);
+}
+
+#[test]
+fn test_WB_PROMPT_94_with_the_organisation_s_file_and_no_plan_the_plan_is_asked_for_with_the_usage() {
+    let folder = set_up();
+    let (_place, organisation) = cleared(&folder.path);
+
+    let run = prompt_with(&folder.path, &organisation, &["coder"]);
+
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), "");
+    let err = text(&run.stderr);
+    assert!(err.contains("handed out for a plan"), "{}", err);
+    assert!(err.ends_with(&usage_alone("prompt")), "{}", err);
+}

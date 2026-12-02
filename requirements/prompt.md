@@ -95,3 +95,6 @@ How a prompt is put together from the revision and the project's own text, and t
 | WB-PROMPT-89 | `wb prompt` shall take `--plan`, and shall end with 2 when given `--issue`. Issue: #362. | T | Implemented |
 | WB-PROMPT-90 | The stamp of a session that `wb start` starts shall hold one line for each file in `{brought}`, with its SHA-256, its origin and its class (`trusted`, `work`, `evidence`, `answer`, `untrusted`). Issue: #490. | T | Draft |
 | WB-PROMPT-91 | A stamp written before WB-PROMPT-90 shall be read as before, with no line of origin, and nothing said to be missing. Issue: #490. | T | Draft |
+| WB-PROMPT-92 | With no organisation's file, `wb prompt <role>` and `wb start <role>` shall end with 1 before they ask for a plan or any other word: nothing on standard output, the file named on standard error, and no usage. Issue: #545. | T | Draft |
+| WB-PROMPT-93 | With no organisation's file, a plan that is given and is not there shall be refused as WB-PROMPT-92 says, not for the plan. Issue: #545. | T | Draft |
+| WB-PROMPT-94 | With the organisation's file, `wb prompt tester` and `wb prompt coder` with no plan shall end with 2, ask for the plan and print the usage. Issue: #545. | T | Draft |

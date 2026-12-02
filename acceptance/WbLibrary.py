@@ -19,6 +19,7 @@ class WbLibrary:
         self.folder = None
         self.result = None
         self.wrote_organisation = False
+        self.stand_ins = None
 
     def _git(self, *args):
         subprocess.run(["git", *args], cwd=self.folder, check=True, capture_output=True, text=True)
@@ -82,6 +83,19 @@ class WbLibrary:
             )
         self.wrote_organisation = True
 
+    def gh_is_not_signed_in(self):
+        """A stand-in `gh` first on the PATH of `wb`, which answers as a signed-out `gh` does: it says on standard
+        error that it is not logged in, and ends with 4."""
+        self.stand_ins = tempfile.mkdtemp(prefix="wb-acceptance-bin-")
+        path = os.path.join(self.stand_ins, "gh")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(
+                "#!/bin/sh\n"
+                "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2\n"
+                "exit 4\n"
+            )
+        os.chmod(path, 0o755)
+
     def run_wb(self, *args):
         """Runs `wb` with the words given, in the folder of the test, with nothing on standard input."""
         program = os.environ.get("WB", "wb")
@@ -91,8 +105,14 @@ class WbLibrary:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            env={**os.environ, "NO_COLOR": "1"},
+            env=self._environment(),
         )
+
+    def _environment(self):
+        env = {**os.environ, "NO_COLOR": "1"}
+        if self.stand_ins:
+            env["PATH"] = self.stand_ins + os.pathsep + env.get("PATH", "")
+        return env
 
     def exit_status_should_be(self, status):
         if self.result.returncode != int(status):
@@ -104,6 +124,13 @@ class WbLibrary:
     def standard_error_should_contain(self, text):
         if text not in self.result.stderr:
             raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
+
+    def the_refusal_should_say(self, text):
+        """The refusal's own line, the first line of standard error, holds the text. A word elsewhere in the output
+        does not count (#546)."""
+        lines = self.result.stderr.splitlines()
+        if not lines or text not in lines[0]:
+            raise AssertionError(f"{text!r} is not in the refusal's own line: {self.result.stderr!r}")
 
     def exit_status_should_not_be(self, status):
         if self.result.returncode == int(status):
@@ -203,5 +230,8 @@ class WbLibrary:
         if self.wrote_organisation:
             os.remove(self.ORGANISATION)
             self.wrote_organisation = False
+        if self.stand_ins:
+            shutil.rmtree(self.stand_ins, ignore_errors=True)
+            self.stand_ins = None
         if self.folder:
             shutil.rmtree(self.folder, ignore_errors=True)

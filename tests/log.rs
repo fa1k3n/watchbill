@@ -954,3 +954,24 @@ fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_log_under_th
     );
     assert!(out.contains("needs_person reviewer"), "{}", out);
 }
+
+// ---- #553 (WB-ANSWER-61): wb log shows the amended answer, marked, and the answer that took its place ----
+
+#[test]
+fn test_WB_ANSWER_61_log_shows_both_answers_and_marks_the_amended_one() {
+    let (folder, _) = with_history();
+    let run = wb(&folder.path, &["answer", "12", "--amend", "tester.q1", "centimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+
+    let (out, _, status) = log(&folder.path, &["12"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    let answers: Vec<&str> = out.lines().filter(|line| line.starts_with("    Answers: ")).collect();
+    assert_eq!(answers.len(), 2, "{}", out);
+    assert_eq!(
+        answers.iter().filter(|line| line.contains("amended")).count(),
+        1,
+        "only the answer taken the place of is marked: {}",
+        out
+    );
+}

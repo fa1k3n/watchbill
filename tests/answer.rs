@@ -1072,3 +1072,394 @@ fn test_WB_ANSWER_45_a_word_in_brackets_that_is_no_role_is_a_choice_with_no_role
         ["[answers] 54.coder q3>tester q4>reviewer\nq3: 1\nq4: 1\n"]
     );
 }
+
+// ---- #553: an answer is amended until the next round reads it; an answer with no letter or digit is not taken ----
+//
+// The answers of these tests are commits on the plan's ref (#238), with no tracker. An amended answer is a new signed
+// commit on the ref whose message holds a line `amends: <the commit it takes the place of>`; the old commit stays.
+
+const R_ASKED: &str = "[questions] 54.tester q1 q2
+
+q1: Which brake?
+<details>
+
+Why it matters: the test differs.
+
+1. (tester) The front brake.
+2. (tester) Both.
+
+Suggested: 1, because it is first.
+
+</details>
+
+q2: Which unit?
+";
+
+/// A repository with Ada's key holding `roles`, and no tracker.
+fn r_set_up_with(roles: &str) -> Folder {
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    git(&folder.path, &["config", "commit.gpgsign", "false"]);
+    let run = wb(&folder.path, &["init", "--yes"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    git(&folder.path, &["branch", "-M", "main"]);
+    signing_as(&folder.path, roles);
+    folder
+}
+
+/// The plan 54 with its tester's round 1 and its two questions asked.
+fn r_asked() -> Folder {
+    let folder = r_set_up_with("accept,start,answer");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", R_ASKED]);
+    folder
+}
+
+/// As `r_asked`, and both questions answered with `wb answer`.
+fn r_answered() -> Folder {
+    let folder = r_asked();
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    folder
+}
+
+fn r_git(folder: &Path, args: &[&str]) -> String {
+    let run = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        .env_clear()
+        .envs(env())
+        .stderr(Stdio::null())
+        .output()
+        .expect("git could not be started");
+    text(&run.stdout).trim().to_string()
+}
+
+fn r_tip(folder: &Path) -> String {
+    r_git(folder, &["rev-parse", "-q", "--verify", "refs/watchbill/plans/54"])
+}
+
+/// The message of a commit, from its blank line on.
+fn r_message(folder: &Path, commit: &str) -> String {
+    let raw = r_git(folder, &["cat-file", "commit", commit]);
+    raw.split_once("\n\n")
+        .map(|(_, message)| format!("{}\n", message))
+        .unwrap_or_default()
+}
+
+fn r_err(run: &std::process::Output) -> String {
+    text(&run.stderr)
+}
+
+// ---- WB-ANSWER-57: --amend writes a new signed record that names the one it replaces ----
+
+#[test]
+fn test_WB_ANSWER_57_amend_writes_a_new_signed_commit_that_names_the_commit_it_takes_the_place_of() {
+    let folder = r_answered();
+    let old = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    let now = r_tip(&folder.path);
+    assert_ne!(now, old);
+    assert_eq!(r_git(&folder.path, &["rev-parse", &format!("{}^", now)]), old);
+    assert!(
+        r_git(&folder.path, &["cat-file", "commit", &now]).contains("\ngpgsig "),
+        "the amended answer is signed"
+    );
+    let message = r_message(&folder.path, &now);
+    assert!(message.starts_with("[answers] 54.tester q2>tester\n"), "{}", message);
+    assert!(message.contains(&format!("\namends: {}\n", old)), "{}", message);
+    assert!(message.contains("q2: centimetres\n"), "{}", message);
+    assert!(!message.contains("q1:"), "only the answer amended is written: {}", message);
+}
+
+#[test]
+fn test_WB_ANSWER_57_the_old_answer_is_left_where_it_is() {
+    let folder = r_answered();
+    let old = r_tip(&folder.path);
+    let before = r_message(&folder.path, &old);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    assert_eq!(r_message(&folder.path, &old), before);
+    let held = Command::new("git")
+        .arg("-C")
+        .arg(&folder.path)
+        .args(["merge-base", "--is-ancestor", &old, "refs/watchbill/plans/54"])
+        .env_clear()
+        .envs(env())
+        .output()
+        .unwrap();
+    assert!(held.status.success(), "the old answer is on the ref still");
+}
+
+#[test]
+fn test_WB_ANSWER_57_several_pairs_amend_several_answers_in_one_commit() {
+    let folder = r_answered();
+    let old = r_tip(&folder.path);
+
+    let run = answer(
+        &folder.path,
+        &["54", "--amend", "tester.q1", "2", "tester.q2", "centimetres"],
+        "",
+    );
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    let now = r_tip(&folder.path);
+    assert_eq!(r_git(&folder.path, &["rev-parse", &format!("{}^", now)]), old);
+    let message = r_message(&folder.path, &now);
+    assert!(
+        message.contains("q1: 2\n") && message.contains("q2: centimetres\n"),
+        "{}",
+        message
+    );
+}
+
+// ---- WB-ANSWER-59: after a round has read the answer, --amend is refused ----
+
+#[test]
+fn test_WB_ANSWER_59_amend_after_the_round_of_the_role_that_asked_has_read_the_answer_is_refused_with_1() {
+    let folder = r_answered();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 2"]);
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", r_err(&run));
+    assert!(
+        r_err(&run).contains("round 2") && r_err(&run).contains("tester"),
+        "the round that read it is named: {}",
+        r_err(&run)
+    );
+    assert_eq!(r_tip(&folder.path), before, "nothing is written");
+}
+
+#[test]
+fn test_WB_ANSWER_59_a_round_of_another_role_has_read_nothing_of_it() {
+    let folder = r_answered();
+    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1"]);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+}
+
+#[test]
+fn test_WB_ANSWER_59_a_question_that_is_still_open_is_not_amended() {
+    let folder = r_asked();
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q1", "1"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", r_err(&run));
+    assert_eq!(r_tip(&folder.path), before, "nothing is written");
+}
+
+// ---- WB-ANSWER-60: where the round read the answer and the question is open again, it is amended (#303) ----
+
+/// The state of #303's plan: q1 and q2 answered ".." and "...", the tester's next round could not use them and asked
+/// again what `kept` says.
+fn r_kept_open(kept: &str) -> Folder {
+    let folder = r_asked();
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[
+            "[answers] 54.tester q1>tester q2>tester\n\nq1: ..\nq2: ...\n",
+            "[stamp] tester round 2",
+            kept,
+        ],
+    );
+    folder
+}
+
+#[test]
+fn test_WB_ANSWER_60_an_answer_the_round_read_and_kept_open_again_is_amended() {
+    let folder = r_kept_open("[questions] 54.tester q1 q2\n\nq1: Which brake?\n\nq2: Which unit?\n");
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "q1", "1", "q2", "2"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    let now = r_tip(&folder.path);
+    assert_ne!(now, before);
+    let message = r_message(&folder.path, &now);
+    assert!(message.contains("q1: 1\n") && message.contains("q2: 2\n"), "{}", message);
+    assert!(message.contains("\namends: "), "{}", message);
+}
+
+#[test]
+fn test_WB_ANSWER_60_an_answer_the_round_read_and_used_is_refused_naming_the_round_and_nothing_is_written() {
+    // Only q1 is asked again: the round used the answer of q2.
+    let folder = r_kept_open("[questions] 54.tester q1\n\nq1: Which brake?\n");
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "q1", "1", "q2", "2"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", r_err(&run));
+    assert!(r_err(&run).contains("round 2"), "{}", r_err(&run));
+    assert_eq!(r_tip(&folder.path), before, "no pair is amended where one is refused");
+
+    let run = answer(&folder.path, &["54", "--amend", "q1", "1"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    assert_ne!(r_tip(&folder.path), before);
+}
+
+// ---- WB-ANSWER-61: --show shows both ----
+
+#[test]
+fn test_WB_ANSWER_61_show_prints_the_amended_answer_marked_and_the_answer_that_took_its_place() {
+    let folder = r_answered();
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--show"], "");
+
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    assert!(out.contains("millimetres") && out.contains("centimetres"), "{}", out);
+    let marked: Vec<&str> = out.lines().filter(|line| line.contains("amended")).collect();
+    assert_eq!(marked.len(), 1, "one answer is marked: {}", out);
+    assert_eq!(r_tip(&folder.path), before, "--show writes nothing");
+}
+
+// ---- WB-ANSWER-62: an answer with no letter or digit is not taken ----
+
+#[test]
+fn test_WB_ANSWER_62_an_answer_typed_with_no_letter_or_digit_is_asked_again() {
+    let folder = r_asked();
+
+    let run = answer(&folder.path, &["54"], "..\n...\n   \n.\n1\nmillimetres\n");
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    let message = r_message(&folder.path, &r_tip(&folder.path));
+    assert!(message.contains("q1: 1\nq2: millimetres\n"), "{}", message);
+    assert!(!message.contains(".."), "{}", message);
+}
+
+#[test]
+fn test_WB_ANSWER_62_a_pair_with_no_letter_or_digit_ends_with_1_and_writes_nothing() {
+    let folder = r_asked();
+    let before = r_tip(&folder.path);
+    for given in ["..", "...", ".", "   "] {
+        let run = answer(&folder.path, &["54", "tester.q1", given], "");
+        assert_eq!(code(&run), Some(1), "{:?}: {}", given, r_err(&run));
+        assert_eq!(r_tip(&folder.path), before, "{:?}", given);
+    }
+    // One such pair holds back the others.
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", ".."], "");
+    assert_eq!(code(&run), Some(1), "{}", r_err(&run));
+    assert_eq!(r_tip(&folder.path), before);
+}
+
+#[test]
+fn test_WB_ANSWER_62_an_amended_answer_with_no_letter_or_digit_is_refused_too() {
+    let folder = r_answered();
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", ".."], "");
+
+    assert_eq!(code(&run), Some(1), "{}", r_err(&run));
+    assert_eq!(r_tip(&folder.path), before);
+}
+
+#[test]
+fn test_WB_ANSWER_62_an_answer_in_words_with_a_letter_or_a_digit_is_still_taken() {
+    let folder = r_asked();
+
+    let run = answer(&folder.path, &["54", "tester.q2", "..mm"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+    assert!(r_message(&folder.path, &r_tip(&folder.path)).contains("q2: ..mm\n"));
+}
+
+// ---- WB-ANSWER-63: the same signing and roles as an answer ----
+
+#[test]
+fn test_WB_ANSWER_63_a_key_the_list_holds_without_answer_cannot_amend() {
+    let folder = r_set_up_with("accept,start");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", R_ASKED]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[answers] 54.tester q2>tester\n\nq2: millimetres\n"],
+    );
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", r_err(&run));
+    assert!(r_err(&run).contains("answer"), "{}", r_err(&run));
+    assert_eq!(r_tip(&folder.path), before);
+}
+
+#[test]
+fn test_WB_ANSWER_63_with_no_signing_key_amend_is_refused_naming_the_setting() {
+    let folder = r_answered();
+    git(&folder.path, &["config", "--unset", "user.signingkey"]);
+    let before = r_tip(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", r_err(&run));
+    assert!(r_err(&run).contains("user.signingkey"), "{}", r_err(&run));
+    assert_eq!(r_tip(&folder.path), before);
+}
+
+// ---- WB-ANSWER-66: the command line of --amend, and where it is said ----
+
+#[test]
+fn test_WB_ANSWER_66_amend_used_wrongly_ends_with_2_and_writes_nothing() {
+    let folder = r_answered();
+    let before = r_tip(&folder.path);
+    for args in [
+        vec!["54", "--amend"],
+        vec!["54", "--amend", "tester.q2"],
+        vec!["54", "--amend", "tester.q1", "1", "tester.q2"],
+        vec!["54", "--amend", "--suggested", "tester.q2", "centimetres"],
+        vec!["54", "--amend", "--show"],
+        vec!["54", "--amend", "--show", "tester.q2", "centimetres"],
+        vec!["--change", "7", "--amend", "q1", "1"],
+        vec!["54", "--amend", "tester.q2", "a", "tester.q2", "b"],
+        vec!["54", "--amend", "--amend", "tester.q2", "b"],
+    ] {
+        let run = answer(&folder.path, &args, "");
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, r_err(&run));
+        assert_eq!(r_tip(&folder.path), before, "{:?}", args);
+    }
+    // Used rightly, it is no usage error.
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", r_err(&run));
+}
+
+#[test]
+fn test_WB_ANSWER_66_the_usage_the_man_page_the_completion_and_the_readme_offer_amend() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let usage: Vec<&str> = watchbill::USAGE
+        .lines()
+        .skip_while(|line| !line.starts_with("  wb answer"))
+        .take_while(|line| line.starts_with("  wb answer") || line.starts_with("      "))
+        .collect();
+    assert!(usage.join("\n").contains("--amend"), "{:?}", usage);
+    let page = fs::read_to_string(root.join("packaging/man/wb-answer.1")).unwrap();
+    assert!(page.contains("\\-\\-amend"), "the man page of wb answer names --amend");
+    let completion = fs::read_to_string(root.join("packaging/wb.bash")).unwrap();
+    let flags = completion
+        .lines()
+        .find(|line| line.starts_with("_wb_flags_answer=\""))
+        .unwrap();
+    assert!(flags.split_whitespace().any(|word| word.ends_with("--amend")), "{}", flags);
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    assert!(
+        readme.lines().any(|line| line.contains("wb answer") && line.contains("--amend")),
+        "the README names wb answer --amend"
+    );
+}

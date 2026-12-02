@@ -12196,3 +12196,36 @@ fn test_WB_BUILD_181_a_dry_run_with_show_origin_is_used_wrongly() {
         err
     );
 }
+
+// ---- #553 (WB-ANSWER-58): the next round of the role reads the amended answer ----
+
+#[test]
+fn test_WB_ANSWER_58_the_next_round_is_brought_the_amended_answer_and_not_the_one_it_took_the_place_of() {
+    if !sandbox("test_WB_ANSWER_58") {
+        return;
+    }
+    let bench = bench();
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[
+            "[stamp] tester round 1",
+            "[questions] 54.tester q2\n\nq2: Which unit?\n",
+            "[answers] 54.tester q2>tester\n\nq2: millimetres\n",
+        ],
+    );
+    let amended = wb(
+        &bench.repo.path,
+        &["answer", "54", "--amend", "tester.q2", "centimetres"],
+        "",
+    );
+    assert_eq!(code(&amended), Some(0), "{}", text_of(&amended.stderr));
+    reading_session(&bench);
+
+    ok(&bench.start(&["start", "tester", "54"]));
+
+    let questions = bench.left("in-questions");
+    assert!(questions.contains("q2: centimetres"), "{}", questions);
+    assert!(!questions.contains("millimetres"), "{}", questions);
+    assert!(!questions.contains("amends:"), "{}", questions);
+}

@@ -304,24 +304,27 @@ impl Ledger {
     /// What a marker took back amends nothing.
     pub fn amended(&self) -> Vec<(String, Vec<String>)> {
         let job = self.full.rsplit('/').next().unwrap_or_default();
-        let answers: Vec<&Entry> = self
-            .counting()
-            .into_iter()
-            .filter(|entry| entry.kind == Kind::Answers)
-            .collect();
+        let all = self.counting();
         let mut found: Vec<(String, Vec<String>)> = Vec::new();
-        for (at, later) in answers.iter().enumerate() {
+        for (at, later) in all.iter().enumerate().filter(|(_, entry)| entry.kind == Kind::Answers) {
             let names = crate::answer::names_after(job, "[answers] ", &later.first);
             for commit in amends_of(&later.message) {
-                let Some(old) = answers[..at].iter().find(|old| old.commit == commit) else {
+                let Some(old) = all[..at]
+                    .iter()
+                    .position(|old| old.kind == Kind::Answers && old.commit == commit)
+                else {
                     continue;
                 };
-                let held = crate::answer::names_after(job, "[answers] ", &old.first);
-                for name in names.iter().filter(|name| held.contains(name)) {
-                    match found.iter_mut().find(|(known, _)| *known == old.commit) {
+                let held = crate::answer::names_after(job, "[answers] ", &all[old].first);
+                // An amends that wb would have refused when it was written (a round had read the answer) amends nothing.
+                for name in names
+                    .iter()
+                    .filter(|name| held.contains(name) && crate::answer::read_by(&all[..at], old, job, name).is_none())
+                {
+                    match found.iter_mut().find(|(known, _)| *known == all[old].commit) {
                         Some((_, kept)) if kept.contains(name) => {}
                         Some((_, kept)) => kept.push(name.clone()),
-                        None => found.push((old.commit.clone(), vec![name.clone()])),
+                        None => found.push((all[old].commit.clone(), vec![name.clone()])),
                     }
                 }
             }

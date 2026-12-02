@@ -2252,7 +2252,10 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
   An answer may be amended until the next round of the role that asked starts.
   After that it ends with 1, names the round that read it, and writes nothing; so it does for a question that is still open (answer it with no `--amend`), and where any one of the pairs is refused.
   A round that read an answer and asked the question again by its own `[questions]` has not used it, and the answer is amended.
-  It ends with 2 with no pair, with `--suggested`, `--show` or `--change`, or twice, and needs a plan whose answers are on its ref.
+  It ends with 2 with no pair, with `--suggested`, `--show` or `--change`, or twice. On a plan whose answers are not on its ref it ends with 1.
+  An empty answer is refused with 1.
+  Under `--amend` a bare `q<n>` that is no question of the planner names the one asked question of that number, while a plain `wb answer` keeps `q<n>` for the planner; `tester.q1` names it whole.
+  A record on the ref that says `amends:` after a round of the role that asked has read the answer amends nothing: `wb status`, `--show`, `wb log` and the next round ignore it as an amendment.
 - **No answer with no letter or digit** (#553): words such as `.`, `..`, `...` or only spaces are a slip and not an answer.
   Typed, the question is asked again; as a pair, or amended, it ends with 1 and writes nothing.
 - **A change with no plan:** `wb answer --change <n>` reads `change_comment_bodies` and posts through `change_comment`.

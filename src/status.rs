@@ -974,7 +974,12 @@ fn read_issue(
         from.retain(|line| line != missing || !std::mem::replace(&mut said, true));
     }
     let questions = answer::open_names(number, &counted);
-    let amended: Vec<String> = ledger.amended().into_iter().flat_map(|(_, names)| names).collect();
+    let mut amended: Vec<String> = Vec::new();
+    for name in ledger.amended().into_iter().flat_map(|(_, names)| names) {
+        if !amended.contains(&name) {
+            amended.push(name);
+        }
+    }
     let waits = answer::waits_for(number, &counted);
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person_raw = ledger.person().filter(|_| closed.is_none());

@@ -1388,7 +1388,11 @@ fn test_WB_ANSWER_64_a_question_amended_twice_is_named_once_in_the_order_first_s
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
     let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    for (name, text) in [("tester.q2", "centimetres"), ("tester.q2", "metres"), ("tester.q1", "2")] {
+    for (name, text) in [
+        ("tester.q2", "centimetres"),
+        ("tester.q2", "metres"),
+        ("tester.q1", "2"),
+    ] {
         let run = answer(&folder.path, &["54", "--amend", name, text], "");
         assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     }

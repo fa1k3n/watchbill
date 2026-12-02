@@ -706,6 +706,35 @@ fn answer_text(message: &str, name: &str) -> Option<String> {
     })
 }
 
+/// The first round of the role that asked `name` that read the answer at `entries[at]`, or none where no round has (#553).
+/// A round has read it where one of the role that asked started after it, unless the last such round kept the question
+/// open again by its own questions (the deviation of #303). The one rule of `--amend`, for the writer and the readers.
+pub fn read_by(entries: &[&crate::stamps::Entry], at: usize, on: &str, name: &str) -> Option<u64> {
+    use crate::stamps::Kind;
+    let asker = name
+        .strip_prefix(&format!("{}.", on))
+        .and_then(|rest| rest.rsplit_once('.'))
+        .map_or("planner".to_string(), |(role, _)| {
+            crate::rules::now_named(role).to_string()
+        });
+    let rounds: Vec<(usize, u64)> = entries
+        .iter()
+        .enumerate()
+        .skip(at + 1)
+        .filter(|(_, entry)| entry.kind == Kind::Stamp)
+        .filter_map(|(later, entry)| {
+            crate::starter::role_and_round("[stamp] ", &entry.first)
+                .filter(|(role, _)| *role == asker)
+                .map(|(_, round)| (later, round))
+        })
+        .collect();
+    let ((_, first), (last, _)) = (rounds.first()?, rounds.last()?);
+    let kept_open = entries[last + 1..].iter().any(|entry| {
+        entry.kind == Kind::Questions && names_after(on, "[questions] ", &entry.first).contains(&name.to_string())
+    });
+    (!kept_open).then_some(*first)
+}
+
 /// The answers to the questions the pairs name, as `--amend` takes them (#553), or why none is: a question open or
 /// never asked, an answer that a round of the role that asked has read, or an answer that is not taken. One pair
 /// refused holds back them all.
@@ -754,33 +783,21 @@ fn to_amend(ledger: &crate::stamps::Ledger, on: &str, pairs: &[(String, String)]
                 issue::shown(&name)
             ));
         };
-        // A round of the role that asked has read the answer where it started after it, unless the round kept the
-        // question open again by its own questions (#553, the deviation of #303).
         let asker = question.role();
-        let rounds: Vec<(usize, u64)> = entries
-            .iter()
-            .enumerate()
-            .skip(at + 1)
-            .filter(|(_, entry)| entry.kind == Kind::Stamp)
-            .filter_map(|(later, entry)| {
-                crate::starter::role_and_round("[stamp] ", &entry.first)
-                    .filter(|(role, _)| *role == asker)
-                    .map(|(_, round)| (later, round))
-            })
-            .collect();
-        if let (Some((_, first)), Some((last, _))) = (rounds.first(), rounds.last()) {
-            let kept_open = entries[last + 1..].iter().any(|entry| {
-                entry.kind == Kind::Questions && names_after(on, "[questions] ", &entry.first).contains(&name)
-            });
-            if !kept_open {
-                return Err(format!(
-                    "the answer to {} was read by round {} of the {}, and is amended no more: the {} is asked again in its next round",
-                    issue::shown(&name),
-                    first,
-                    asker,
-                    asker
-                ));
-            }
+        if let Some(first) = read_by(&entries, *at, on, &name) {
+            return Err(format!(
+                "the answer to {} was read by round {} of the {}, and is amended no more: the {} is asked again in its next round",
+                issue::shown(&name),
+                first,
+                asker,
+                asker
+            ));
+        }
+        if text.trim().is_empty() {
+            return Err(format!(
+                "the answer to {} is empty: say what the answer is",
+                issue::shown(&name)
+            ));
         }
         // A number answers a question that has no choice in words, as the tests of #553 fix; one that has choices must
         // take one of them.

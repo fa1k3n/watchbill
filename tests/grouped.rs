@@ -1540,3 +1540,515 @@ fn test_WB_BUILD_182_the_list_has_no_hint_at_a_dry_run_and_status_hints_false_tu
 
     assert_eq!(dry_run_hints(&bench, &["status", "fixes"]), Vec::<String>::new());
 }
+
+// ---- #404: the plan's file lives on the plan's ref, not on the plan's branch ----
+
+/// The entry of the tree of the plan's ref that holds the plan's file (#404). Not `<plan>.yml`, as the issue first had
+/// it: a plan may be named `plan` or `issue`, and `plan.yml` and `issue.yml` are entries of that tree already (the
+/// session note on #404 says so).
+const FILE_ON_REF: &str = "file.yml";
+
+/// What is said where a plan's file is read once from its branch and written on its ref (#404).
+const MOVED: &str = "the plan's file of fixes is now on refs/watchbill/plans/fixes; .watchbill/plans/fixes.yml on plan-fixes is no longer read, and may be removed";
+
+/// Whether bubblewrap can make a sandbox here: the planner's stand-in commits in its view, and under the stand-in for
+/// bubblewrap it would commit in the checkout. A test that needs a sandbox says on standard error that it checked
+/// nothing, and why.
+fn sandboxed(test: &str) -> bool {
+    match watchbill::view::works(Path::new(watchbill::view::BWRAP)) {
+        Ok(()) => true,
+        Err(why) if std::env::var_os("WB_TEST_REQUIRE_SANDBOX").is_some_and(|value| value == "1") => {
+            panic!(
+                "{}: WB_TEST_REQUIRE_SANDBOX=1, and bubblewrap cannot make a sandbox here: {}",
+                test, why
+            )
+        }
+        Err(why) => {
+            eprintln!(
+                "{}: nothing checked, bubblewrap cannot make a sandbox here: {}",
+                test, why
+            );
+            false
+        }
+    }
+}
+
+/// A plan's file of `plan` as a planner writes it, with `interface` as its interface.
+fn plan_text(plan: &str, interface: &str) -> String {
+    BARE_ISSUE
+        .replace("{issue}", plan)
+        .replace("  none\n", &format!("  {}\n", interface))
+}
+
+impl Bench {
+    /// The runner's session from now on writes `text` as the plan's file of `plan` in its view, and commits that file
+    /// alone, as the planner does.
+    fn planner_writes(&self, plan: &str, text: &str) {
+        let l = self.log.path.display().to_string();
+        fs::write(self.log.path.join("planned.yml"), text).unwrap();
+        let path = format!(".watchbill/plans/{}.yml", plan);
+        script(
+            &self.log.path.join("start.sh"),
+            &format!(
+                "echo start >> {l}/calls\nexec 2>> {l}/session.err\nmkdir -p .watchbill/plans\ncp {l}/planned.yml {path}\ngit add -- {path}\ngit -c user.name=Planner -c user.email=planner@example.org -c commit.gpgsign=false commit -q -m \"The plan's file of {plan}\"\nexit 0\n"
+            ),
+        );
+    }
+
+    /// The runner's session from now on commits nothing.
+    fn session_commits_nothing(&self) {
+        let l = self.log.path.display().to_string();
+        script(
+            &self.log.path.join("start.sh"),
+            &format!("echo start >> {l}/calls\nexit 0\n"),
+        );
+    }
+
+    /// The plan `fixes` of one job, its branch checked out, and a planner round whose session writes `text` as its
+    /// plan's file: what the round said.
+    fn round_one(&self, text: &str) -> Said {
+        let one = self.job(ONE);
+        ok(&self.wb(&["plan", "-b", "fixes", &one]));
+        self.on_branch("fixes");
+        self.planner_writes("fixes", text);
+        self.start(&["planner", "fixes"])
+    }
+
+    /// The paths a commit changes against its parent, one to a line.
+    fn changed_by(&self, commit: &str) -> String {
+        self.git(&["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", commit])
+    }
+
+    /// The commits of the plan's ref that change its plan's file, newest first.
+    fn file_commits(&self, plan: &str) -> Vec<String> {
+        self.git(&["rev-list", &format!("{}{}", PLANS, plan)])
+            .lines()
+            .filter(|commit| self.changed_by(commit).lines().any(|path| path == FILE_ON_REF))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The one commit of the plan's ref that changes its plan's file.
+    fn file_commit(&self, plan: &str) -> String {
+        let found = self.file_commits(plan);
+        assert_eq!(
+            found.len(),
+            1,
+            "{:?}: the ref holds\n{}\nthe session said: {}",
+            found,
+            self.git(&["log", "--format=%H %s", &format!("{}{}", PLANS, plan)]),
+            fs::read_to_string(self.log.path.join("session.err")).unwrap_or_default()
+        );
+        found[0].clone()
+    }
+
+    /// The plan's file that a commit of the plan's ref holds, where it holds one.
+    fn file_at(&self, commit: &str) -> Option<String> {
+        let run = self.run_in(
+            "git",
+            &["cat-file", "blob", &format!("{}:{}", commit, FILE_ON_REF)],
+            &self.repo.path,
+        );
+        run.status.success().then(|| text(&run.stdout))
+    }
+
+    /// The commit of the plan's ref whose message starts with `first` and a line break, newest first.
+    fn commit_starting(&self, plan: &str, first: &str) -> Option<String> {
+        self.git(&["rev-list", &format!("{}{}", PLANS, plan)])
+            .lines()
+            .find(|commit| self.message(commit).starts_with(&format!("{}\n", first)))
+            .map(str::to_string)
+    }
+
+    /// Whether the commit or the tag `object` is signed by the key of `name`, as git's `verb` (`verify-commit`,
+    /// `verify-tag`) checks it.
+    fn signed_by(&self, name: &str, verb: &str, object: &str) -> bool {
+        let allowed = self.home.path.join(format!("allowed-{}", name));
+        fs::write(&allowed, format!("{}@example.org {}\n", name, self.public(name))).unwrap();
+        let setting = format!("gpg.ssh.allowedSignersFile={}", allowed.display());
+        self.git_ok(&["-c", &setting, verb, object])
+    }
+
+    /// git in the repository with `input` on standard input, which must end with 0; what it printed, trimmed.
+    fn git_input(&self, args: &[&str], input: &[u8]) -> String {
+        use std::io::Write as _;
+        let mut child = Command::new("git")
+            .args(args)
+            .current_dir(&self.repo.path)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("git could not be started");
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let run = child.wait_with_output().unwrap();
+        assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
+        text(&run.stdout).trim().to_string()
+    }
+
+    /// `.watchbill/signers` on `main`, which is checked out, committed and pushed: Ada with `accept` and `start`, and Bob
+    /// with `accept` alone.
+    fn with_bob(&self) {
+        put(
+            &self.repo.path,
+            ".watchbill/signers",
+            &format!(
+                "ada@example.org roles=\"accept,start\" {}\nbob@example.org roles=\"accept\" {}\n",
+                self.public("ada"),
+                self.public("bob")
+            ),
+        );
+        self.git(&["commit", "-q", "-m", "Bob's key", "--", ".watchbill/signers"]);
+        self.git(&["push", "-q", "origin", "main"]);
+    }
+
+    /// `wb accept fixes` with `main` checked out, which must end with 0.
+    fn accept_on_main(&self) {
+        self.git(&["checkout", "-q", "main"]);
+        ok(&self.wb(&["accept", "fixes"]));
+    }
+}
+
+// ---- WB-TASK-80: a planner round commits the plan's file on the plan's ref, after its stamp, and nothing on the branch ----
+
+#[test]
+fn test_WB_TASK_80_a_planner_round_commits_the_plan_s_file_on_the_plan_s_ref_after_its_stamp_and_nothing_on_the_branch()
+{
+    if !sandboxed("test_WB_TASK_80") {
+        return;
+    }
+    let bench = bench();
+    let main = bench.git(&["rev-parse", "main"]).trim().to_string();
+    let text = plan_text("fixes", "fn brake()");
+
+    let said = bench.round_one(&text);
+
+    ok(&said);
+    // One commit of the plan's ref holds the file, signed, after the round's stamp, and changes nothing else.
+    let file = bench.file_commit("fixes");
+    assert_eq!(bench.file_at(&file).as_deref(), Some(text.as_str()));
+    assert_eq!(bench.changed_by(&file), format!("{}\n", FILE_ON_REF));
+    assert!(bench.signed_by_ada(&file));
+    let stamp = bench
+        .commit_starting("fixes", "[stamp] planner round 1")
+        .expect("no stamp of the planner on the plan's ref");
+    assert_ne!(stamp, file);
+    assert!(bench.git_ok(&["merge-base", "--is-ancestor", &stamp, &file]));
+    // Nothing on the plan's branch: it stands where it was made, and holds no plan's file.
+    assert_eq!(bench.git(&["rev-parse", "plan-fixes"]).trim(), main);
+    let held = bench.git(&["ls-tree", "-r", "--name-only", "plan-fixes"]);
+    assert!(!held.contains(".watchbill/plans/"), "{}", held);
+    // What reads the plan's file reads it from the ref, whatever the working tree holds.
+    let _ = fs::remove_file(bench.repo.path.join(".watchbill/plans/fixes.yml"));
+    assert!(
+        bench.state("fixes").starts_with("state: written"),
+        "{}",
+        bench.show("fixes")
+    );
+}
+
+// ---- WB-TASK-81: the push of the plan's ref carries the stamp and the file's commit; nothing is said for a person ----
+
+#[test]
+fn test_WB_TASK_81_the_push_of_the_plan_s_ref_carries_the_stamp_and_the_file_s_commit_and_nothing_is_said_to_push() {
+    if !sandboxed("test_WB_TASK_81") {
+        return;
+    }
+    let bench = bench();
+
+    let said = bench.round_one(&plan_text("fixes", "fn brake()"));
+
+    ok(&said);
+    let file = bench.file_commit("fixes");
+    let stamp = bench
+        .commit_starting("fixes", "[stamp] planner round 1")
+        .expect("no stamp of the planner on the plan's ref");
+    let at_origin = bench
+        .git_in(&bench.origin.path, &["rev-parse", &format!("{}fixes", PLANS)])
+        .trim()
+        .to_string();
+    for commit in [&stamp, &file] {
+        let held = bench
+            .run_in(
+                "git",
+                &["merge-base", "--is-ancestor", commit, &at_origin],
+                &bench.origin.path,
+            )
+            .status
+            .success();
+        assert!(held, "origin's ref {} does not hold {}", at_origin, commit);
+    }
+    // Nothing is said for a person to push, and nothing of the plan's branch went to origin.
+    let all = format!("{}{}", said.out, said.err);
+    assert!(!all.contains("git push"), "{}", all);
+    assert_eq!(
+        bench.git_in(
+            &bench.origin.path,
+            &["for-each-ref", "--format=%(refname)", "refs/heads/plan-fixes"]
+        ),
+        ""
+    );
+}
+
+// ---- WB-TASK-82: a commit on the ref that changes the file and more, or is signed without start, breaks the ref ----
+
+#[test]
+fn test_WB_TASK_82_a_file_commit_that_changes_more_than_the_file_or_is_signed_without_start_makes_the_ref_not_as_wb_writes_it(
+) {
+    if !sandboxed("test_WB_TASK_82") {
+        return;
+    }
+    let bench = bench();
+    bench.with_bob();
+    ok(&bench.round_one(&plan_text("fixes", "fn brake()")));
+    let file = bench.file_commit("fixes");
+    let parent = bench.git(&["rev-parse", &format!("{}^", file)]).trim().to_string();
+    let tree = bench
+        .git(&["rev-parse", &format!("{}^{{tree}}", file)])
+        .trim()
+        .to_string();
+    let message = bench.message(&file);
+    let full = format!("{}fixes", PLANS);
+    // The file's commit made again on its parent, with its message, a tree and the key of `who`; the ref moved to it.
+    let remade = |tree: &str, who: &str| {
+        let key = bench.key(who);
+        let commit = bench.git_input(
+            &[
+                "-c",
+                &format!("user.signingkey={}", key.display()),
+                "commit-tree",
+                tree,
+                "-p",
+                &parent,
+                "-S",
+                "-F",
+                "-",
+            ],
+            message.as_bytes(),
+        );
+        bench.git(&["update-ref", &full, &commit]);
+    };
+
+    // Made again as wb made it, signed by Ada, who holds start: the ref is as wb writes it.
+    remade(&tree, "ada");
+    let log = bench.wb(&["log", "fixes"]);
+    assert_eq!(log.code, 0, "{}{}", log.out, log.err);
+    assert!(!log.err.contains("not as wb writes it"), "{}", log.err);
+
+    // The file and another entry changed.
+    let listed = bench.git(&["ls-tree", &tree]);
+    let blob = bench.git_input(&["hash-object", "-w", "--stdin"], b"more\n");
+    let more = bench.git_input(
+        &["mktree"],
+        format!("{}100644 blob {}\tmore\n", listed, blob).as_bytes(),
+    );
+    remade(&more, "ada");
+    let log = bench.wb(&["log", "fixes"]);
+    assert_eq!(log.code, 1, "{}{}", log.out, log.err);
+    assert!(
+        log.err.contains("refs/watchbill/plans/fixes is not as wb writes it"),
+        "{}",
+        log.err
+    );
+
+    // The file alone, signed by Bob, who holds accept and not start.
+    remade(&tree, "bob");
+    let log = bench.wb(&["log", "fixes"]);
+    assert_eq!(log.code, 1, "{}{}", log.out, log.err);
+    assert!(
+        log.err.contains("refs/watchbill/plans/fixes is not as wb writes it"),
+        "{}",
+        log.err
+    );
+}
+
+// ---- WB-TASK-83: wb plan edit commits on the plan's ref, signed with accept ----
+
+#[test]
+fn test_WB_TASK_83_plan_edit_commits_the_edit_on_the_plan_s_ref_signed_by_the_person_with_accept() {
+    if !sandboxed("test_WB_TASK_83") {
+        return;
+    }
+    let bench = bench();
+    bench.with_bob();
+    let main = bench.git(&["rev-parse", "main"]).trim().to_string();
+    ok(&bench.round_one(&plan_text("fixes", "fn brake()")));
+    let before = bench.tip("fixes");
+    bench.editor("sed -i 's/^  fn brake()$/  fn brake(void)/' \"$1\"\n");
+    // The person signs with Bob's key, which holds accept and not start.
+    let bob = bench.key("bob");
+    bench.git(&["config", "user.signingkey", bob.to_str().unwrap()]);
+
+    let said = bench.wb(&["plan", "edit", "fixes"]);
+
+    ok(&said);
+    let tip = bench.tip("fixes");
+    assert_ne!(tip, before);
+    assert_eq!(bench.git(&["rev-parse", &format!("{}^", tip)]).trim(), before);
+    assert_eq!(bench.changed_by(&tip), format!("{}\n", FILE_ON_REF));
+    assert_eq!(bench.file_at(&tip), Some(plan_text("fixes", "fn brake(void)")));
+    assert!(bench.signed_by("bob", "verify-commit", &tip));
+    let log = bench.wb(&["log", "fixes"]);
+    assert_eq!(log.code, 0, "{}{}", log.out, log.err);
+    assert!(!log.err.contains("not as wb writes it"), "{}", log.err);
+    // Nothing on the plan's branch.
+    assert_eq!(bench.git(&["rev-parse", "plan-fixes"]).trim(), main);
+}
+
+// ---- WB-TASK-84: wb accept with the default branch checked out signs a tag on the ref's commit, and writes no file ----
+
+#[test]
+fn test_WB_TASK_84_accept_on_the_default_branch_signs_a_tag_on_the_ref_s_commit_and_writes_no_file() {
+    if !sandboxed("test_WB_TASK_84") {
+        return;
+    }
+    let bench = bench();
+    let text = plan_text("fixes", "fn brake()");
+    ok(&bench.round_one(&text));
+    next_second();
+    bench.git(&["checkout", "-q", "main"]);
+    let head = bench.git(&["rev-parse", "HEAD"]);
+    let status = bench.git(&["status", "--porcelain"]);
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    let tags = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname) %(*objecttype) %(*objectname)",
+        "refs/tags/watchbill/accept/fixes/",
+    ]);
+    let found: Vec<&str> = tags.lines().collect();
+    assert_eq!(found.len(), 1, "{}", tags);
+    let parts: Vec<&str> = found[0].split(' ').collect();
+    assert_eq!(parts.get(1), Some(&"commit"), "{}", tags);
+    let accepted = parts[2];
+    assert!(bench.git_ok(&["merge-base", "--is-ancestor", accepted, &format!("{}fixes", PLANS)]));
+    assert_eq!(bench.file_at(accepted), Some(text));
+    assert!(bench.signed_by("ada", "verify-tag", parts[0]));
+    // No file is written, and nothing is committed.
+    assert_eq!(bench.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(bench.git(&["status", "--porcelain"]), status);
+    assert!(!bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
+    assert!(
+        bench.state("fixes").starts_with("state: accepted by "),
+        "{}",
+        bench.show("fixes")
+    );
+}
+
+// ---- WB-TASK-85: a planner round after the acceptance's tag voids it ----
+
+#[test]
+fn test_WB_TASK_85_a_planner_round_after_the_acceptance_s_tag_voids_it() {
+    if !sandboxed("test_WB_TASK_85") {
+        return;
+    }
+    let bench = bench();
+    ok(&bench.round_one(&plan_text("fixes", "fn brake()")));
+    next_second();
+    bench.accept_on_main();
+    assert!(
+        bench.state("fixes").starts_with("state: accepted by "),
+        "{}",
+        bench.show("fixes")
+    );
+    next_second();
+    bench.on_branch("fixes");
+    bench.planner_writes("fixes", &plan_text("fixes", "fn brake(void)"));
+
+    ok(&bench.start(&["planner", "fixes"]));
+
+    let state = bench.state("fixes");
+    assert!(!state.starts_with("state: accepted"), "{}", state);
+    // No tester is handed out on it.
+    bench.session_commits_nothing();
+    let said = bench.start(&["tester", "fixes"]);
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(bench.commit_starting("fixes", "[stamp] tester round 1").is_none());
+    // Accepted again, the new file holds.
+    next_second();
+    bench.accept_on_main();
+    assert!(
+        bench.state("fixes").starts_with("state: accepted by "),
+        "{}",
+        bench.show("fixes")
+    );
+}
+
+// ---- WB-BUILD-200: the tester starts from the plan's file on the ref, with no .watchbill/plans/ in HEAD ----
+
+#[test]
+fn test_WB_BUILD_200_the_tester_starts_from_the_plan_s_file_on_the_ref_with_no_plans_folder_in_head() {
+    if !sandboxed("test_WB_BUILD_200") {
+        return;
+    }
+    let bench = bench();
+    let text = plan_text("fixes", "fn brake()");
+    ok(&bench.round_one(&text));
+    next_second();
+    bench.accept_on_main();
+    bench.on_branch("fixes");
+    let held = bench.git(&["ls-tree", "-r", "--name-only", "HEAD"]);
+    assert!(!held.contains(".watchbill/plans/"), "{}", held);
+    // A file left in the working tree is not what is read.
+    let _ = fs::remove_file(bench.repo.path.join(".watchbill/plans/fixes.yml"));
+    bench.session_commits_nothing();
+
+    let said = bench.start(&["tester", "fixes"]);
+
+    ok(&said);
+    assert_eq!(
+        bench.calls().iter().filter(|call| *call == "start").count(),
+        2,
+        "{:?}",
+        bench.calls()
+    );
+    // The tester's stamp holds the plan's file it was handed: the one on the ref.
+    let stamp = bench
+        .commit_starting("fixes", "[stamp] tester round 1")
+        .expect("no stamp of the tester on the plan's ref");
+    assert_eq!(bench.git(&["cat-file", "blob", &format!("{}:issue.yml", stamp)]), text);
+}
+
+// ---- WB-TASK-86: a plan whose file is on its branch alone has it read once by the next round, and written on the ref ----
+
+#[test]
+fn test_WB_TASK_86_a_plan_s_file_on_its_branch_alone_is_read_once_by_the_next_round_and_written_on_the_ref() {
+    if !sandboxed("test_WB_TASK_86") {
+        return;
+    }
+    let bench = bench();
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    // A plan begun before: its file committed on its branch, as a planner before #404 left it.
+    bench.commit_plan_file("fixes");
+    let branch = bench.git(&["rev-parse", "plan-fixes"]).trim().to_string();
+    let text = BARE_ISSUE.replace("{issue}", "fixes");
+    bench.session_commits_nothing();
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    let all = format!("{}{}", said.out, said.err);
+    assert!(all.contains(MOVED), "{}", all);
+    let file = bench.file_commit("fixes");
+    assert_eq!(bench.file_at(&file), Some(text.clone()));
+    assert!(bench.signed_by_ada(&file));
+    // The branch is not changed: wb removes nothing from it.
+    assert_eq!(bench.git(&["rev-parse", "plan-fixes"]).trim(), branch);
+    assert_eq!(
+        bench.git(&["cat-file", "blob", "plan-fixes:.watchbill/plans/fixes.yml"]),
+        text
+    );
+
+    // Once: the next round reads it from the ref, and says nothing of the branch.
+    next_second();
+    let again = bench.start(&["planner", "fixes"]);
+    ok(&again);
+    let all = format!("{}{}", again.out, again.err);
+    assert!(!all.contains("is no longer read"), "{}", all);
+    assert_eq!(bench.file_commits("fixes").len(), 1);
+}

@@ -212,7 +212,7 @@ pub fn accept(
             err,
             NAME,
             format_args!(
-                "{} is accepted already, and holds while no commit comes after it. Nothing written.",
+                "{} is accepted already, and holds while no commit comes after it: to accept the work again, commit after it on the branch and run wb accept again. Nothing written.",
                 said(&record.commit, &record.not_run)
             ),
         );

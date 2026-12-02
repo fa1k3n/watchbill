@@ -90,10 +90,20 @@ fn job(folder: &Path, stamps: &[&str]) {
     file_on_ref(folder, "54", &BARE_ISSUE.replace("{issue}", "54"));
     let run = wb(folder, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let base = head(folder);
     put(folder, "src/work.c", "int work;\n");
     git(folder, &["add", "--", "src/work.c"]);
     git(folder, &["commit", "-q", "-m", "The work"]);
-    comments(folder, "54", stamps);
+    // Each stamp names the commit its session started from, as `wb` writes it: since #404 the branch holds no commit
+    // of the plan's file, and the work is told from that base (`wb status`, a merged job).
+    let all: String = stamps.iter().map(|line| format!("{}\n", line)).collect();
+    put(folder, ".tracker/54.comments", &all);
+    let bodies: Vec<String> = stamps
+        .iter()
+        .map(|line| format!("{}\nbase: {}\ntime: 2000-01-01T00:00:00Z\n", line, base))
+        .collect();
+    let bodies: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    stamps_from_lines(folder, "54", stamps, &bodies);
 }
 
 const BUILT: [&str; 2] = ["[stamp] tester round 1", "[stamp] coder round 1"];
@@ -101,9 +111,13 @@ const BUILT: [&str; 2] = ["[stamp] tester round 1", "[stamp] coder round 1"];
 /// The end of the newest stamp on the plan's ref of 54, as `wb start` writes it since #366, on the branch checked out
 /// at its head: the stamp's hash, by which `wb checkout` names the session.
 fn ended(folder: &Path) -> String {
-    let stamp = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
-        .trim()
-        .to_string();
+    // The newest stamp, not the ref's tip: since #404 the plan's file and the work's end are commits there too.
+    let stamp = git_text(
+        folder,
+        &["log", "-1", "--format=%H", "--grep=^\\[stamp\\] ", "refs/watchbill/plans/54"],
+    )
+    .trim()
+    .to_string();
     let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
         .trim()
         .to_string();
@@ -118,9 +132,13 @@ fn ended(folder: &Path) -> String {
 
 /// The newest stamp on the plan's ref of 54.
 fn newest_stamp(folder: &Path) -> String {
-    git_text(folder, &["rev-parse", "refs/watchbill/plans/54"])
-        .trim()
-        .to_string()
+    // Since #404 the plan's file and the work's end are commits on the ref too, after the stamps.
+    git_text(
+        folder,
+        &["log", "-1", "--format=%H", "--grep=^\\[stamp\\] ", "refs/watchbill/plans/54"],
+    )
+    .trim()
+    .to_string()
 }
 
 fn done_job() -> Folder {
@@ -554,12 +572,8 @@ fn test_WB_STATUS_92_wb_status_of_a_job_prints_one_line_for_each_acceptance_by_i
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
-    let hash: String = read(&folder.path.join(".watchbill/plans/54.accepted"))
-        .lines()
-        .next()
-        .unwrap()
-        .strip_prefix("sha256: ")
-        .unwrap()
+    // Since #404 the acceptance is a tag on the plan's ref, of the file there: its SHA-256 is that of the file.
+    let hash: String = watchbill::manifest::hash_bytes(BARE_ISSUE.replace("{issue}", "54").as_bytes())
         .chars()
         .take(12)
         .collect();
@@ -790,8 +804,9 @@ fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_dele
 fn test_WB_TASK_50_the_refusal_says_how_to_accept_again() {
     let folder = done_job();
     let run = wb(&folder.path, &["accept", "54"], "");
+    // Since #404 the record is a commit on the plan's ref, and nothing is removed: a commit after it voids it.
     assert!(
-        err_of(&run).contains("remove it in a commit of its own"),
+        err_of(&run).contains("to accept the work again, commit after it on the branch"),
         "{}",
         err_of(&run)
     );
@@ -830,8 +845,12 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
     assert!(out.starts_with("wb accept: accepting the work "), "{}", out);
+    // Since #404 the record is written on the plan's ref and nothing is committed on the branch: what is said first is
+    // the tag and the record, and what is said to run is the push of the tag.
     assert!(
-        out.contains("will write") && out.contains("will commit") && out.contains("Push the branch"),
+        out.contains("will make the signed tag")
+            && out.contains("will write the acceptance on refs/watchbill/plans/54")
+            && out.contains("git push origin refs/tags/watchbill/finished/54/"),
         "{}",
         out
     );
@@ -844,11 +863,8 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(head(&other.path), before);
     assert!(record(&other.path).is_some());
-    assert!(
-        out_of(&run).contains("git add .watchbill/plans/54.finished"),
-        "{}",
-        out_of(&run)
-    );
+    assert!(!other.path.join(RECORD).exists());
+    assert!(!out_of(&run).contains("git add"), "{}", out_of(&run));
 }
 
 // ---- #368: `wb status <plan>` of a plan that is done says what it left behind (WB-STATUS-130) ----

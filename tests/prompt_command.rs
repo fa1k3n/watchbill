@@ -563,12 +563,42 @@ fn test_WB_PROMPT_11_parts_prints_one_line_per_part_and_sha256sum_passes_at_the_
         ]
     );
     assert!(!out.contains("Everyone"), "{}", out);
-    let sums = folder.path.join("sums.txt");
-    fs::write(&sums, &out).unwrap();
+    parts_check(&folder.path, &out);
+}
+
+/// Checks the part lines `lines` as `sha256sum -c` does at the root of `folder`. The plan's file is on its plan's ref
+/// since #404, not in the working tree: its line is checked against the bytes of the ref, and the others by `sha256sum`.
+fn parts_check(folder: &Path, lines: &str) {
+    let mut rest = String::new();
+    let mut plans = 0;
+    for line in lines.lines() {
+        let (hash, path) = line.split_once("  ").unwrap();
+        match path
+            .strip_prefix(".watchbill/plans/")
+            .and_then(|name| name.strip_suffix(".yml"))
+        {
+            Some(plan) => {
+                let bytes = git_with(
+                    folder,
+                    &["cat-file", "blob", &format!("refs/watchbill/plans/{}:file.yml", plan)],
+                    &[],
+                    b"",
+                );
+                assert!(bytes.status.success(), "the plan's file of {} is not on its ref", plan);
+                assert_eq!(hash, watchbill::manifest::hash_bytes(&bytes.stdout), "{}", line);
+                assert!(!folder.join(path).exists(), "{} is in the working tree", path);
+                plans += 1;
+            }
+            None => rest.push_str(&format!("{}\n", line)),
+        }
+    }
+    assert_eq!(plans, 1, "{}", lines);
+    let sums = folder.join("sums.txt");
+    fs::write(&sums, rest).unwrap();
     let check = Command::new("sha256sum")
         .arg("-c")
         .arg(&sums)
-        .current_dir(&folder.path)
+        .current_dir(folder)
         .output()
         .unwrap();
     assert!(check.status.success(), "{}{}", text(&check.stdout), text(&check.stderr));
@@ -959,16 +989,8 @@ fn test_WB_PROMPT_21_the_part_lines_are_the_lines_of_parts_in_order() {
     let expected: Vec<String> = parts.lines().map(|line| line.to_string()).collect();
     assert_eq!(lines.len(), 4);
     assert_eq!(lines, expected);
-    // `sha256sum` takes them with `part: ` taken off.
-    let sums = folder.path.join("sums.txt");
-    fs::write(&sums, lines.join("\n") + "\n").unwrap();
-    let check = Command::new("sha256sum")
-        .arg("-c")
-        .arg(&sums)
-        .current_dir(&folder.path)
-        .output()
-        .unwrap();
-    assert!(check.status.success(), "{}{}", text(&check.stdout), text(&check.stderr));
+    // `sha256sum` takes them with `part: ` taken off; the plan's file is checked against its ref (#404).
+    parts_check(&folder.path, &(lines.join("\n") + "\n"));
 }
 
 #[test]
@@ -2027,9 +2049,10 @@ fn classed_repository(classed: Option<&str>, changed: &[&str]) -> Folder {
     commit_config(&folder.path);
     git(&folder.path, &["branch", "-M", "main"]);
     git(&folder.path, &["checkout", "-q", "-b", "plan-1"]);
+    // Forced: `wb init` ignores `.watchbill/plans/` since #404, and a branch made before it may hold files there.
     for path in changed {
         put(&folder.path, path, "changed\n");
-        git(&folder.path, &["add", "--", path]);
+        git(&folder.path, &["add", "-f", "--", path]);
     }
     git(&folder.path, &["commit", "-q", "-m", "The change"]);
     folder
@@ -2096,18 +2119,9 @@ fn test_WB_PROMPT_68_classed_touched_says_it_cannot_be_told_and_why_where_the_di
     let run = wb(&folder.path, &review_words(), "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
     assert!(text(&run.stderr).contains("no default branch"), "{}", text(&run.stderr));
-    // An issue with no file needs no acceptance (WB-TASK-17): T-1's file taken out, the review is handed out.
-    git(
-        &folder.path,
-        &[
-            "rm",
-            "-q",
-            "--",
-            ".watchbill/plans/T-1.yml",
-            ".watchbill/plans/T-1.accepted",
-        ],
-    );
-    git(&folder.path, &["commit", "-q", "-m", "No file of T-1"]);
+    // An issue with no file needs no acceptance (WB-TASK-17): T-1's file taken out with its plan's ref (#404), the review
+    // is handed out.
+    git(&folder.path, &["update-ref", "-d", "refs/watchbill/plans/T-1"]);
     let run = wb(&folder.path, &review_words(), "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     // The review as before, without the parts that come of the plan's file: the interface and the lists.
@@ -2146,28 +2160,19 @@ fn test_WB_PROMPT_69_the_two_placeholders_are_on_the_list_and_wb_check_takes_the
 
 #[test]
 fn test_WB_PROMPT_67_only_the_files_of_this_issue_are_left_out_of_classed_touched() {
-    // With no `classed` every path is classed. The files of issue 1 are on its branch by design and are left
+    // With no `classed` every path is classed. The files of issue 1, which a branch made before #404 holds, are left
     // out; those of issue 9 are not, and a folder of the same name deeper down is not the plan's file.
     let folder = classed_repository(
         None,
         &[
             "src/a.rs",
+            ".watchbill/plans/1.yml",
+            ".watchbill/plans/1.accepted",
             ".watchbill/plans/9.yml",
             ".watchbill/plans/9.accepted",
             ".watchbill/plans/x/1.yml",
         ],
     );
-    git(
-        &folder.path,
-        &[
-            "rm",
-            "-q",
-            "--",
-            ".watchbill/plans/1.yml",
-            ".watchbill/plans/1.accepted",
-        ],
-    );
-    git(&folder.path, &["commit", "-q", "-m", "The plan's files go"]);
     let mut words = review_words();
     let at = words.iter().position(|word| *word == "T-1").unwrap();
     words[at] = "1";
@@ -2241,4 +2246,156 @@ fn test_WB_PROMPT_70_a_value_of_several_lines_of_another_placeholder_is_put_in_a
         text(&run.stdout)
     );
     assert!(!text(&run.stdout).contains("one\n  two"), "{}", text(&run.stdout));
+}
+
+// ---- WB-PROMPT-92..94: the organisation's file is read before the plan is asked for (#545) ----
+
+/// A path where there is no organisation's file, in a folder that is kept by the caller.
+fn no_organisation() -> (Folder, PathBuf) {
+    let place = folder_named("organisation");
+    let path = place.path.join("not-there").join("organisation.yml");
+    (place, path)
+}
+
+/// Refused as not allowed: exit 1, nothing on standard output, the file named, and no usage.
+fn not_allowed(run: &std::process::Output, command: &str, organisation: &Path) {
+    assert_eq!(code(run), Some(1), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), "");
+    let err = text(&run.stderr);
+    assert!(err.contains(organisation.to_str().unwrap()), "file not named: {}", err);
+    assert!(!err.contains(&usage_alone(command)), "usage printed: {}", err);
+    assert!(!err.contains("handed out for a plan"), "plan asked for: {}", err);
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_prompt_coder_with_no_plan_is_refused_with_1_naming_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = prompt_with(&folder.path, &organisation, &["coder"]);
+
+    not_allowed(&run, "prompt", &organisation);
+}
+
+#[test]
+fn test_WB_PROMPT_93_with_no_organisation_s_file_a_plan_that_is_not_there_is_refused_with_1_naming_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = prompt_with(&folder.path, &organisation, &["coder", "no-such-plan"]);
+
+    not_allowed(&run, "prompt", &organisation);
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_start_coder_with_no_plan_is_refused_with_1_naming_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = start_with(&folder.path, &organisation, true, &["start", "coder"]);
+
+    not_allowed(&run, "start", &organisation);
+}
+
+#[test]
+fn test_WB_PROMPT_94_with_the_organisation_s_file_and_no_plan_the_plan_is_asked_for_with_the_usage() {
+    let folder = set_up();
+    let (_place, organisation) = cleared(&folder.path);
+
+    let run = prompt_with(&folder.path, &organisation, &["coder"]);
+
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), "");
+    let err = text(&run.stderr);
+    assert!(err.contains("handed out for a plan"), "{}", err);
+    assert!(err.ends_with(&usage_alone("prompt")), "{}", err);
+}
+
+// ---- WB-PROMPT-92, 93: with no organisation's file, every word is refused for the file first (#545) ----
+
+/// A repository with the plan's branch `plan-54`, and the path of an organisation's file that is not there.
+fn with_a_branch_and_no_file() -> (Folder, Folder, PathBuf) {
+    let folder = set_up_github();
+    branches(&folder.path, &["plan-54"]);
+    let (place, organisation) = no_organisation();
+    (folder, place, organisation)
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_prompt_is_refused_for_the_file_whatever_the_role_and_the_words() {
+    let (folder, _place, organisation) = with_a_branch_and_no_file();
+    for args in [
+        &["coder"][..],
+        &["coder", "no-such-plan"],
+        &["coder", "54"],
+        &["tester", "54"],
+        &["coder", "--bogus"],
+        &["coder", "a b"],
+        &["planner"],
+        &["reviewer", "--change", "3"],
+        &["fixer", "--change", "3"],
+        &["coder", "54", "--parts"],
+        &["coder", "54", "--show-origin"],
+        &["coder", "54", "--stamp"],
+        &["coder", "54", "--runner", "x"],
+    ] {
+        let run = prompt_with(&folder.path, &organisation, args);
+        not_allowed(&run, "prompt", &organisation);
+    }
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_no_organisation_s_file_wb_start_is_refused_for_the_file_whatever_the_role_and_the_words() {
+    let (folder, _place, organisation) = with_a_branch_and_no_file();
+    for args in [
+        &["start", "coder"][..],
+        &["start", "coder", "no-such-plan"],
+        &["start", "coder", "54"],
+        &["start", "-n", "coder", "54"],
+        &["start", "coder", "54", "-n"],
+        &["start", "coder", "54", "--prompt"],
+        &["start", "coder", "54", "--stamp"],
+        &["start", "coder", "54", "--parts"],
+        &["start", "coder", "54", "--show-origin"],
+        &["start", "coder", "54", "--runner", "x"],
+        &["start", "coder", "54", "--bogus"],
+        &["start", "planner"],
+        &["start", "reviewer", "--change", "3"],
+    ] {
+        let run = start_with(&folder.path, &organisation, true, args);
+        not_allowed(&run, "start", &organisation);
+    }
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_the_organisation_s_file_a_plan_with_a_branch_is_still_handed_out() {
+    let folder = set_up_github();
+    branches(&folder.path, &["plan-54"]);
+    let (_place, organisation) = cleared(&folder.path);
+
+    let run = prompt_with(&folder.path, &organisation, &["coder", "54"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(!text(&run.stdout).is_empty());
+}
+
+#[test]
+fn test_WB_PROMPT_92_with_the_organisation_s_file_a_bad_flag_is_still_used_wrongly_with_the_usage() {
+    let folder = set_up();
+    let (_place, organisation) = cleared(&folder.path);
+
+    let run = prompt_with(&folder.path, &organisation, &["coder", "--bogus"]);
+
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), "");
+}
+
+#[test]
+fn test_WB_PROMPT_93_with_no_organisation_s_file_wb_start_with_a_plan_that_is_not_there_is_refused_for_the_file() {
+    let folder = set_up();
+    let (_place, organisation) = no_organisation();
+
+    let run = start_with(&folder.path, &organisation, true, &["start", "coder", "no-such-plan"]);
+
+    not_allowed(&run, "start", &organisation);
 }

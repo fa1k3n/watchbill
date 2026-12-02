@@ -1429,12 +1429,6 @@ fn plain(root: &str, path: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// The text of the acceptance of `name` in the working tree, where it is a plain file of UTF-8.
-fn accepted_in_tree(root: &str, name: &str) -> Option<String> {
-    let (_, accepted) = files_of(name);
-    plain(root, &accepted).and_then(|body| String::from_utf8(body).ok())
-}
-
 /// The state of a plan (#365), as `wb plan show`, `wb status` and `wb accept` say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum State {
@@ -1512,16 +1506,16 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: Option<&[u8]>, body: Opt
     if line_of(body, "sha256") != Some(crate::manifest::hash_bytes(bytes).as_str()) {
         return Ok(State::Void("edited after the acceptance".to_string()));
     }
+    let time = accepted_time(body);
+    if planner_after(&ledger.bodies(), &time) {
+        return Ok(State::Void("planned again after the acceptance".to_string()));
+    }
     // The acceptance is its signed tag (#235), which names the jobs, and counts for nothing without
     // `.watchbill/signers` (#323).
     if let crate::signers::Signed::Void(why) =
         crate::signers::file_signed(root, &crate::signers::load(root), name, bytes, body)
     {
         return Ok(State::Void(why));
-    }
-    let time = accepted_time(body);
-    if planner_after(&ledger.bodies(), &time) {
-        return Ok(State::Void("planned again after the acceptance".to_string()));
     }
     Ok(State::Accepted(line_of(body, "by").unwrap_or("").to_string(), time))
 }
@@ -1539,31 +1533,23 @@ pub(crate) fn live_names(root: &str) -> Vec<String> {
 /// plan of the name, it is removed, or its state cannot be read.
 pub(crate) fn state_for(root: &str, name: &str) -> Option<State> {
     let plan = plan_of(root, name).filter(|plan| !plan.removed)?;
-    let pattern = crate::prompt::pattern_of(root, "branch")
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
-    let (file, _) = files_of(name);
-    let (bytes, body) = match crate::status::file_of_issue(root, name, &pattern) {
-        Some((_, bytes, body)) => (Some(bytes), body),
-        None => (plain(root, &file), accepted_in_tree(root, name)),
-    };
+    let (bytes, body) = file_on_ref(root, name);
     state_of(root, name, &plan, bytes.as_deref(), body.as_deref()).ok()
+}
+
+/// The plan's file of `name` and its acceptance, as the plan's ref holds them (#404), or none.
+fn file_on_ref(root: &str, name: &str) -> (Option<Vec<u8>>, Option<String>) {
+    match crate::issue::file_and_acceptance(root, name) {
+        Some((bytes, body)) => (Some(bytes), body),
+        None => (None, None),
+    }
 }
 
 /// The state of the plan of `name` (#365), with its plan's file where `wb status` reads it, for `wb status <plan>`:
 /// `None` where there is no plan of the name, or it is removed.
 pub(crate) fn state_said(root: &str, name: &str) -> Option<String> {
     let plan = plan_of(root, name).filter(|plan| !plan.removed)?;
-    let pattern = crate::prompt::pattern_of(root, "branch")
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
-    let (file, _) = files_of(name);
-    let (bytes, body) = match crate::status::file_of_issue(root, name, &pattern) {
-        Some((_, bytes, body)) => (Some(bytes), body),
-        None => (plain(root, &file), accepted_in_tree(root, name)),
-    };
+    let (bytes, body) = file_on_ref(root, name);
     state_of(root, name, &plan, bytes.as_deref(), body.as_deref())
         .ok()
         .map(|state| state.words())
@@ -1680,30 +1666,17 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         text.push_str(&format!("{}\n", why));
     }
     let (file, _) = files_of(name);
-    // Where `wb status` reads it: the plan's branch, by the pattern `branch`; with no branch of it, the working tree.
-    let pattern = match crate::prompt::pattern_of(root, "branch") {
-        Ok(pattern) => pattern.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
-        Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}", why)),
-    };
-    let (bytes, body) = match crate::status::file_of_issue(root, name, &pattern) {
-        Some((full, bytes, body)) => {
+    // Where it lives: the plan's ref (#404), never a branch or the working tree.
+    let full = crate::stamps::full(name);
+    let (bytes, body) = match crate::issue::file_and_acceptance(root, name) {
+        Some((bytes, body)) => {
             text.push_str(&format!("plan's file: {}, read from {}\n", file, esc(&full)));
             (Some(bytes), body)
         }
-        None => match plain(root, &file) {
-            Some(bytes) => {
-                text.push_str(&format!("plan's file: {}, read from the working tree\n", file));
-                (Some(bytes), accepted_in_tree(root, name))
-            }
-            None => {
-                text.push_str(&format!(
-                    "plan's file: {}, on no branch of {} and not in the working tree\n",
-                    file,
-                    shown(name)
-                ));
-                (None, None)
-            }
-        },
+        None => {
+            text.push_str(&format!("plan's file: {}, not on {}\n", file, esc(&full)));
+            (None, None)
+        }
     };
     if bytes
         .as_ref()
@@ -1790,8 +1763,10 @@ pub fn accept(
         );
     }
     let (file, _) = files_of(name);
-    let bytes = plain(root, &file);
-    let body = accepted_in_tree(root, name);
+    let (bytes, body) = match crate::issue::file_and_acceptance(root, name) {
+        Some((bytes, body)) => (Some(bytes), body),
+        None => (None, None),
+    };
     let found = match state_of(root, name, &plan, bytes.as_deref(), body.as_deref()) {
         Ok(found) => found,
         Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why)),
@@ -1866,52 +1841,107 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         return limit(err, format!("{}. Nothing opened, nothing written.", why));
     }
     let (file, _) = files_of(name);
-    let Some(before) = plain(root, &file) else {
-        return limit(err, format!("{} is not there, or is not a plain file: the planner writes it, with wb start planner {}. Nothing opened.", file, shown(name)));
+    // The plan's file lives on the plan's ref (#404). A plan begun before has it on its branch alone: it is read from
+    // there once, and the edit goes on the ref.
+    let full = crate::stamps::full(name);
+    let on_ref = match crate::issue::on_ref(root, name) {
+        Ok(found) => found.map(|(_, bytes)| bytes),
+        Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
     };
-    // It is committed alone, on the plan's branch, from the file as `HEAD` has it: what `wb accept` checks before a commit.
+    let branch = crate::issue::current_branch(root).unwrap_or_default();
+    let from_branch = match &on_ref {
+        Some(_) => None,
+        // The size is checked before the branch's file is read (the review of #548): one larger than 1 MiB is not read.
+        None => crate::issue::blob_within(root, &format!("refs/heads/{}:{}", branch, file))
+            .ok()
+            .flatten(),
+    };
+    let Some(before) = on_ref.clone().or_else(|| from_branch.clone()) else {
+        return limit(
+            err,
+            format!(
+                "the plan's file of {} is not on {}: the planner writes it, with wb start planner {}. Nothing opened.",
+                shown(name),
+                full,
+                shown(name)
+            ),
+        );
+    };
+    // It is edited with the plan's branch checked out, as `wb accept` was before #404.
     if let Err(crate::issue::NotReady::Fault(why) | crate::issue::NotReady::Guard(why)) =
         crate::issue::ready_to_commit(root, name)
     {
         return limit(err, format!("{} Nothing opened, nothing written.", why.trim_end()));
     }
+    if let Some(why) = not_as_written(root, name) {
+        return limit(err, format!("{}. Nothing opened, nothing written.", why));
+    }
+    let signing = match crate::stamps::ready_for_edit(root) {
+        Ok(signing) => signing,
+        Err(why) => return limit(err, format!("{} Nothing opened, nothing written.", why.trim_end())),
+    };
     let editor = match editor(root) {
         Ok(editor) => editor,
         Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
     };
-    let path = Path::new(root).join(&file);
-    let _ = writeln!(out, "{}: opens {} in {}.", COMMAND, file, crate::issue::shown(&editor));
+    // A copy of its own, under `$TMPDIR`: the working tree is not written.
+    let scratch = match crate::signers::Scratch::new() {
+        Ok(scratch) => scratch,
+        Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
+    };
+    let path = match scratch.write(&format!("{}.yml", name), &before) {
+        Ok(path) => path,
+        Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
+    };
+    let _ = writeln!(
+        out,
+        "{}: opens the plan's file of {} from {} in {}.",
+        COMMAND,
+        shown(name),
+        full,
+        crate::issue::shown(&editor)
+    );
     let _ = out.flush();
+    // Where the edit is not committed, it is kept, and where is said.
+    let kept = |scratch: crate::signers::Scratch| {
+        scratch.keep();
+        format!(
+            "The edit is kept in {}.",
+            crate::issue::shown(&path.display().to_string())
+        )
+    };
     if let Err(why) = run_editor(root, &editor, &path) {
-        let left = if why.starts_with("the editor ended") {
-            format!(" Nothing committed: {} is left as the editor left it.", file)
-        } else {
-            " Nothing committed.".to_string()
-        };
-        return limit(err, format!("{}.{}", why, left));
+        return limit(err, format!("{}. Nothing committed. {}", why, kept(scratch)));
     }
-    let Some(after) = plain(root, &file) else {
+    let Some(after) = plain(root, &path.display().to_string()) else {
         return limit(
             err,
-            format!("{} is not a plain file after the editor. Nothing committed.", file),
+            format!(
+                "the copy of {} is not a plain file after the editor. Nothing committed.",
+                file
+            ),
         );
     };
-    if after == before {
+    if after == before && from_branch.is_none() {
         crate::refusal::inform(
             out,
-            format_args!("{}: nothing changed in {}. Nothing committed.", COMMAND, file),
+            format_args!(
+                "{}: nothing changed in the plan's file of {}. Nothing committed.",
+                COMMAND,
+                shown(name)
+            ),
         );
         return 0;
     }
-    match crate::issue::read(&path) {
+    match crate::issue::read_text(&file, &after) {
         Err(why) => {
-            let why = why.replace(&format!("{}/", root.trim_end_matches('/')), "");
             return limit(
                 err,
                 format!(
-                    "{} no longer holds its form: {}. Nothing committed: the edit is left in the working tree.",
+                    "{} no longer holds its form: {}. Nothing committed. {}",
                     file,
-                    why.trim_end_matches('.')
+                    why.trim_end_matches('.'),
+                    kept(scratch)
                 ),
             );
         }
@@ -1920,39 +1950,38 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
             return limit(
                 err,
                 format!(
-                    "{} says the plan is {}, not {}. Nothing committed: the edit is left in the working tree.",
+                    "{} says the plan is {}, not {}. Nothing committed. {}",
                     file,
                     crate::issue::shown(&read.issue),
-                    name
+                    name,
+                    kept(scratch)
                 ),
             );
         }
         Ok(_) => {}
     }
-    let held_before = accepted_in_tree(root, name).is_some();
-    let message = format!("Edit the plan's file ({})", name);
-    let _ = writeln!(
-        out,
-        "{}: will commit {} alone, with the message \"{}\".",
-        COMMAND, file, message
-    );
+    let held_before = crate::issue::is_accepted(Path::new(root), name);
+    let message = match crate::stamps::thread_message(root, name, &format!("{}{}\n", crate::stamps::EDIT, name)) {
+        Ok(message) => message,
+        Err(why) => return limit(err, format!("the edit is not written: {}. Nothing committed.", why)),
+    };
     crate::interrupt::writing();
-    if let Err(why) = git(root, &["commit", "-q", "--only", "-m", &message, "--", &file], None) {
-        return limit(
+    let held = crate::stamps::Held::File {
+        bytes: &after,
+        edit: true,
+    };
+    let commit = match crate::stamps::write(COMMAND, root, name, &message, &held, &signing, err) {
+        Ok((commit, _)) => commit,
+        Err(why) => return limit(err, format!("{}. Nothing committed.", why)),
+    };
+    if from_branch.is_some() {
+        let _ = writeln!(
             err,
-            format!("the commit failed: {}. The edit is left in the working tree.", why),
+            "{}: the plan's file of {} is now on {}; {} on {} is no longer read, and may be removed",
+            COMMAND, name, full, file, branch
         );
     }
-    let held = git_line(
-        root,
-        &["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "HEAD"],
-        None,
-    )
-    .unwrap_or_default();
-    let short = git_line(root, &["rev-parse", "--short", "HEAD"], None).unwrap_or_default();
-    if held.lines().any(|path| path != file) {
-        return limit(err, format!("the commit {} is not alone: a hook of git added files to it. Nothing more is done: undo or amend it as you decide.", short));
-    }
+    let short: String = commit.chars().take(12).collect();
     if held_before {
         if crate::refusal::quiet() {
             // Said with `-q` too: the acceptance no longer holds, and the person has to accept again.
@@ -1961,14 +1990,22 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         crate::refusal::inform(
             out,
             format_args!(
-                "{}: committed {} alone ({}). An acceptance of the file before holds no longer.",
-                COMMAND, file, short
+                "{}: committed the edit of {} on {} ({}). An acceptance of the file before holds no longer.",
+                COMMAND, file, full, short
             ),
         );
     } else {
-        crate::refusal::inform(out, format_args!("{}: committed {} alone ({}).", COMMAND, file, short));
+        crate::refusal::inform(
+            out,
+            format_args!("{}: committed the edit of {} on {} ({}).", COMMAND, file, full, short),
+        );
     }
     0
+}
+
+/// Why the plan's ref of `name` is not as `wb` writes it, where it is not.
+fn not_as_written(root: &str, name: &str) -> Option<String> {
+    crate::stamps::not_as_written(root, name).unwrap_or_else(Some)
 }
 
 /// `wb plan remove <name>`: a marker added after the plan's commit, its ref moved to it, nothing rewritten. `state` is

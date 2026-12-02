@@ -496,8 +496,8 @@ fn issue_of(pattern: &str, name: &str) -> Option<String> {
     (!digits.is_empty() && (after.is_empty() || after.starts_with('-'))).then_some(digits)
 }
 
-/// The plan's file and, where its acceptance holds, the text of the acceptance, on the first branch of the issue that
-/// has them.
+/// The plan's file on the plan's ref (#404) and, where its acceptance holds, the text of the acceptance. Whether the
+/// plan has a branch is said in `from` too.
 fn on_branches(
     root: &str,
     number: &str,
@@ -505,62 +505,42 @@ fn on_branches(
     all: &[Branch],
     from: &mut Vec<String>,
 ) -> (bool, Option<String>) {
-    let file = format!("{}/{}.yml", issue::FOLDER, number);
-    let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let current = current_of(root, number);
-    let mine: Vec<&Branch> = all
-        .iter()
-        .filter(|branch| is_of(pattern, number, &branch.name))
-        .filter(|branch| current.as_ref().is_none_or(|current| *current == branch.name))
-        .collect();
-    if mine.is_empty() {
+    if !all.iter().any(|branch| is_of(pattern, number, &branch.name)) {
         from.push(format!("no branch of the plan, from the pattern `branch`: {}", pattern));
     }
-    let mut has_file = false;
-    // The project's keys, read once, where an acceptance is found to hold by its hash (#235).
-    let mut keys: Option<crate::signers::Keys> = None;
-    for branch in mine {
-        let Some(bytes) = git(root, &["show", &format!("{}:{}", branch.full, file)]) else {
-            from.push(format!("{}: no {}", branch.full, file));
-            // A plan in the folder of before revision 0.13.0 is named, and not read (#362).
-            let old = format!("{}/{}.yml", issue::OLD_FOLDER, number);
-            if git(root, &["cat-file", "-e", &format!("{}:{}", branch.full, old)]).is_some() {
-                from.push(format!(
-                    "{}: {} is in the folder of before revision 0.13.0, and is not read: `{}`",
-                    branch.full,
-                    old,
-                    issue::move_command(&old)
-                ));
-            }
-            continue;
-        };
-        has_file = true;
-        let hash = crate::manifest::hash_bytes(&bytes);
-        let body = git(root, &["show", &format!("{}:{}", branch.full, accepted)])
-            .map(|text| String::from_utf8_lossy(&text).to_string());
-        let held = body
-            .as_deref()
-            .is_some_and(|text| text.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str()));
-        from.push(if held {
-            format!("{}: {} and {}, which holds for it", branch.full, file, accepted)
-        } else {
-            format!(
-                "{}: {}, and {} is not there or does not hold for it",
-                branch.full, file, accepted
-            )
-        });
-        if let (true, Some(text)) = (held, body.as_deref()) {
-            let keys = keys.get_or_insert_with(|| crate::signers::load(root));
-            match crate::signers::file_signed(root, keys, number, &bytes, text) {
-                crate::signers::Signed::Void(why) => from.push(why),
-                crate::signers::Signed::Good(said) => {
-                    from.push(said);
-                    return (true, body);
-                }
-            }
+    let full = crate::stamps::full(number);
+    let bytes = match issue::on_ref(root, number) {
+        Ok(Some((_, bytes))) => bytes,
+        Ok(None) => {
+            from.push(format!("{}: no plan's file", full));
+            return (false, None);
+        }
+        Err(why) => {
+            from.push(format!("{}: {}", full, why));
+            return (false, None);
+        }
+    };
+    let Some(body) = issue::accepted_on_ref(root, number, &bytes) else {
+        from.push(format!("{}: the plan's file, and no acceptance holds for it", full));
+        for tag in issue::unsigned_acceptances(root, number) {
+            from.push(format!("{}: unsigned, so it is no acceptance", tag));
+        }
+        return (true, None);
+    };
+    from.push(format!(
+        "{}: the plan's file and an acceptance, which holds for it",
+        full
+    ));
+    match crate::signers::file_signed(root, &crate::signers::load(root), number, &bytes, &body) {
+        crate::signers::Signed::Void(why) => {
+            from.push(why);
+            (true, None)
+        }
+        crate::signers::Signed::Good(said) => {
+            from.push(said);
+            (true, Some(body))
         }
     }
-    (has_file, None)
 }
 
 /// Whether the acceptance `body` of the plan's file `bytes` of `number` counts by its signature (#235): it does where
@@ -570,38 +550,6 @@ fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str) -> bool {
         crate::signers::file_signed(root, &crate::signers::load(root), number, bytes, body),
         crate::signers::Signed::Void(_)
     )
-}
-
-/// Where `wb status` reads the plan's file of `number` (#290, for `wb plan show`): the first branch of the issue, by
-/// `pattern`, local before `origin`, whose acceptance holds for its file, else the first that holds the file. Its ref,
-/// the file, and the text of the acceptance on it, where there is one.
-pub(crate) fn file_of_issue(root: &str, number: &str, pattern: &str) -> Option<(String, Vec<u8>, Option<String>)> {
-    let file = format!("{}/{}.yml", issue::FOLDER, number);
-    let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let mut first = None;
-    let current = current_of(root, number);
-    for branch in branches(root)
-        .iter()
-        .filter(|branch| is_of(pattern, number, &branch.name))
-        .filter(|branch| current.as_ref().is_none_or(|current| *current == branch.name))
-    {
-        let Some(bytes) = git(root, &["show", &format!("{}:{}", branch.full, file)]) else {
-            continue;
-        };
-        let hash = crate::manifest::hash_bytes(&bytes);
-        let body = git(root, &["show", &format!("{}:{}", branch.full, accepted)])
-            .map(|text| String::from_utf8_lossy(&text).to_string());
-        if body
-            .as_deref()
-            .is_some_and(|text| text.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str()))
-        {
-            return Some((branch.full.clone(), bytes, body));
-        }
-        if first.is_none() {
-            first = Some((branch.full.clone(), bytes, body));
-        }
-    }
-    first
 }
 
 /// Whether the acceptance `body` of the issue `number` is void (#290): where a `[stamp] planner` counts on the plan's ref,
@@ -654,20 +602,12 @@ fn short_ref(full: &str) -> &str {
         .unwrap_or(full)
 }
 
-/// Whether the default branch holds the plan's file and an acceptance that holds for it.
-fn default_holds(root: &str, default: &str, number: &str) -> bool {
-    let file = format!("{}/{}.yml", issue::FOLDER, number);
-    let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let (Some(bytes), Some(body)) = (
-        git(root, &["show", &format!("{}:{}", default, file)]),
-        git(root, &["show", &format!("{}:{}", default, accepted)]),
-    ) else {
+/// Whether the plan's ref holds the plan's file and an acceptance that holds for it (#404).
+fn default_holds(root: &str, number: &str) -> bool {
+    let Some((bytes, Some(body))) = issue::file_and_acceptance(root, number) else {
         return false;
     };
-    let hash = crate::manifest::hash_bytes(&bytes);
-    let body = String::from_utf8_lossy(&body).to_string();
-    body.lines().find_map(|line| line.strip_prefix("sha256: ")) == Some(hash.as_str())
-        && signed_holds(root, number, &bytes, &body)
+    signed_holds(root, number, &bytes, &body)
 }
 
 /// How a job is closed, from git alone (#282): the record of the acceptance of its work holds on a branch of the plan,
@@ -714,33 +654,31 @@ fn closing(
             _ => true,
         }
     };
-    for branch in mine() {
-        if let Some((record, body)) = crate::finished::holding(root, number, &branch.full) {
-            if signed(&record, &body, from) {
-                return Some(work(&record, &branch.name));
+    // The newest acceptance of the work on the plan's ref (#404): it holds on the branch whose tip is the commit it names.
+    let newest = crate::finished::newest(root, number);
+    if let Some((record, body)) = &newest {
+        for branch in mine() {
+            if crate::finished::names_tip(root, record, &branch.full) && signed(record, body, from) {
+                return Some(work(record, &branch.name));
             }
         }
     }
-    // The record reached the default branch with the merge of the branch: no branch is needed then, but a branch of the
-    // issue in the flow, with a commit after it, puts the job back (#282).
-    if !mine().any(|branch| flow.contains(&branch.full)) && default_holds(root, default, number) {
-        let body = git(
-            root,
-            &["show", &format!("{}:{}", default, crate::finished::path_of(number))],
-        )
-        .map(|text| String::from_utf8_lossy(&text).to_string());
-        if let Some((record, body)) = body.and_then(|body| crate::finished::parse(&body).map(|record| (record, body))) {
-            if signed(&record, &body, from) {
-                return Some(work(&record, short_ref(default)));
-            }
+    // The commit it names reached the default branch with the merge of the branch: no branch is needed then, but a
+    // branch of the plan in the flow, with a commit after it, puts the job back (#282).
+    if let Some((record, body)) = &newest {
+        if !mine().any(|branch| flow.contains(&branch.full))
+            && git(root, &["merge-base", "--is-ancestor", &record.commit, default]).is_some()
+            && signed(record, body, from)
+        {
+            return Some(work(record, short_ref(default)));
         }
     }
-    // A branch of the issue is there, none is in the flow, one holds work after the acceptance, and the default branch
-    // holds the file with its acceptance. With no branch left, or one with no work, git does not say that the change
-    // on the default branch was this issue's.
+    // A branch of the plan is there, none is in the flow, one holds work after the base of the plan's first round of
+    // work, and the plan's file holds its acceptance. With no branch left, or one with no work, git does not say that
+    // the change on the default branch was this plan's.
     if mine().next().is_none()
         || mine().any(|branch| flow.contains(&branch.full))
-        || !default_holds(root, default, number)
+        || !default_holds(root, number)
         || !mine().any(|branch| has_work(root, number, &branch.full))
     {
         return None;
@@ -752,20 +690,16 @@ fn closing(
     })
 }
 
-/// Whether the branch `full` holds work after the commit that added the acceptance: a path other than the issue's own
-/// files changes between that commit and the branch's tip. Trees are compared, so a squash does not hide it.
+/// Whether the branch `full` holds work: a path other than the plan's own files of before #404 changes between the base
+/// of the first round of work on the plan's ref (a stamp that counts, of a role after the planner) and the branch's tip.
+/// Trees are compared, so a squash does not hide it.
 fn has_work(root: &str, number: &str, full: &str) -> bool {
-    let accepted = format!("{}/{}.accepted", issue::FOLDER, number);
-    let Some(added) = git(
-        root,
-        &["log", "--diff-filter=A", "--format=%H", "-1", full, "--", &accepted],
-    ) else {
+    let Some(added) = crate::stamps::read(root, number)
+        .ok()
+        .and_then(|ledger| crate::stamps::work_base(&ledger))
+    else {
         return false;
     };
-    let added = String::from_utf8_lossy(&added).trim().to_string();
-    if added.is_empty() {
-        return false;
-    }
     let own: Vec<String> = ["yml", "accepted", "finished"]
         .iter()
         .map(|end| format!("{}/{}.{}", issue::FOLDER, number, end))

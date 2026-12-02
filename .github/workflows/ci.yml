@@ -49,6 +49,8 @@ jobs:
         run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
       - name: The tests make commits, so git is told who makes them
         run: git config --global user.name ci && git config --global user.email ci@invalid
+      - name: The organisation's file that the tests read (#545), as a machine of the organisation has it
+        run: install -D -m 0644 tests/machine/organisation.yml /etc/watchbill/organisation.yml
       - name: Build every target, no warning let through
         run: cargo build --all-targets
       - name: The tests
@@ -133,6 +135,9 @@ jobs:
       - name: The needs of the build, as the top of packaging/rpm.sh lists them
         if: steps.changed.outputs.build == 'yes'
         run: dnf install -y --setopt=tsflags= rpm-build git-core cargo rust cargo-rpm-macros rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: The organisation's file that the tests read (#545), as a machine of the organisation has it
+        if: steps.changed.outputs.build == 'yes'
+        run: install -D -m 0644 tests/machine/organisation.yml /etc/watchbill/organisation.yml
       - name: Build the RPM
         if: steps.changed.outputs.build == 'yes'
         run: packaging/rpm.sh "$GITHUB_WORKSPACE/build/rpm"

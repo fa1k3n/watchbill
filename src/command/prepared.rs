@@ -121,7 +121,16 @@ pub(crate) fn prepare_view(
     let below = state.join("watchbill").join("views");
     let (made, size, at) = match paths {
         Some(paths) => view::make_onto(root, paths, &below, &base, onto).map(|(made, at)| (made, None, at))?,
-        None => view::make_whole_onto(root, &below, &base, onto).map(|(made, size, at)| (made, Some(size), at))?,
+        None => {
+            // The planner's view holds the plan's file as the plan's ref holds it (#404): a second round reads it.
+            let file = match (role, issue) {
+                ("planner", Some(issue)) => issue::on_ref(root, issue)?.map(|(_, bytes)| bytes),
+                _ => None,
+            };
+            let path = issue.map(super::handout::issue_file_of).unwrap_or_default();
+            let extra = file.as_deref().map(|bytes| (path.as_str(), bytes));
+            view::make_whole_onto(root, &below, &base, onto, extra).map(|(made, size, at)| (made, Some(size), at))?
+        }
     };
     let out = match push::make_out(state, &made.folder) {
         Ok(out) => out,

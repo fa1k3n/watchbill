@@ -145,11 +145,10 @@ fn bench() -> Bench {
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
     git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
-    put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
+    // The plan's file is on the plan's ref, accepted there; nothing is committed on the branch (#404).
+    file_on_ref(&repo.path, "54", ISSUE_54);
     let run = wb(&repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();
     // `wb init` and `wb accept` above leave nothing in the log; what is there after is `wb view`'s.
     let _ = fs::remove_file(log.path.join("calls"));
@@ -375,12 +374,10 @@ fn test_WB_VIEW_43_in_a_folder_prints_the_files_of_the_view_in_it_and_a_count_fo
         "changes: [src/brake.c, tests/test_brake.c, src/new.c]",
         "changes: [src/brake.c, docs]",
     );
-    put(&bench.repo.path, ".watchbill/plans/54.yml", &file);
-    fs::remove_file(bench.repo.path.join(".watchbill/plans/54.accepted")).unwrap();
+    // The file written again on the plan's ref and accepted again (#404).
+    file_on_ref(&bench.repo.path, "54", &file);
     let run = wb(&bench.repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&bench.repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&bench.repo.path, &["commit", "-q", "-m", "A folder in changes"]);
     assert_eq!(
         text(&bench.view(&["54", "coder", "--in", "docs"]).stdout),
         "docs/a.md\n1\tdocs/deep/\n"
@@ -821,34 +818,28 @@ fn test_WB_PROMPT_62_a_level_that_is_not_the_organisation_s_is_its_most_restrict
 }
 
 #[test]
-fn test_WB_PROMPT_63_with_no_organisation_s_file_and_no_level_the_stamp_says_not_known_and_nothing_else() {
+fn test_WB_PROMPT_63_with_no_organisation_s_file_the_stamp_is_refused_with_1_naming_the_file_whatever_the_level() {
+    // Since #545 the file is read first: with none, no stamp is handed out, with a level or with none.
     let bench = bench();
+    let none = bench.org.path.join("not-there.yml");
+    let refused = |bench: &Bench| {
+        let stamp = prompt_with(&bench.repo.path, &none, &["coder", "54", "--round", "1", "--stamp"]);
+        assert_eq!(code(&stamp), Some(1), "{}", text(&stamp.stderr));
+        assert_eq!(text(&stamp.stdout), "");
+        assert!(
+            text(&stamp.stderr).contains(none.to_str().unwrap()),
+            "{}",
+            text(&stamp.stderr)
+        );
+    };
     let yml = read(&config(&bench.repo.path)).replace("confidentiality: public\n", "");
     fs::write(config(&bench.repo.path), yml).unwrap();
     commit_config(&bench.repo.path);
-
-    let none = bench.org.path.join("not-there.yml");
-    let stamp = prompt_with(&bench.repo.path, &none, &["coder", "54", "--round", "1", "--stamp"]);
-    ok(&stamp);
-    assert_eq!(
-        value_of(&text(&stamp.stdout), "level").as_deref(),
-        Some("not known"),
-        "{}",
-        text(&stamp.stdout)
-    );
-    assert_eq!(text(&stamp.stderr), "");
-    // With the line `confidentiality:` and no organisation's file, the line is the level.
+    refused(&bench);
     let yml = read(&config(&bench.repo.path)) + "confidentiality: public\n";
     fs::write(config(&bench.repo.path), yml).unwrap();
     commit_config(&bench.repo.path);
-    let stamp = prompt_with(&bench.repo.path, &none, &["coder", "54", "--round", "1", "--stamp"]);
-    ok(&stamp);
-    assert_eq!(
-        value_of(&text(&stamp.stdout), "level").as_deref(),
-        Some("public"),
-        "{}",
-        text(&stamp.stdout)
-    );
+    refused(&bench);
 }
 
 #[test]
@@ -943,27 +934,27 @@ fn test_WB_VIEW_86_an_issue_with_no_file_ends_with_1_saying_the_role_would_run_i
 #[test]
 fn test_WB_VIEW_87_an_issue_s_file_not_accepted_or_not_committed_ends_with_1() {
     let bench = bench();
-    // Not committed: a new plan's file, accepted and left in the working tree.
+    // Not on the plan's ref (#404): a plan's file left in the working tree is not read, and `wb accept` refuses it. The
+    // role is not handed out as for a plan with no file either.
     put(
         &bench.repo.path,
         ".watchbill/plans/55.yml",
         &ISSUE_54.replace("'54'", "'55'"),
     );
     let run = wb(&bench.repo.path, &["accept", "55", "--no-commit"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let run = bench.view(&["55", "coder"]);
     assert_eq!(code(&run), Some(1));
+    let err = text(&run.stderr);
     assert!(
-        text(&run.stderr).contains("is not committed in HEAD"),
+        err.contains(".watchbill/plans/55.yml is in the working tree")
+            && err.contains("is not on refs/watchbill/plans/55"),
         "{}",
-        text(&run.stderr)
+        err
     );
-    // Not accepted: the file changed after its acceptance.
-    put(
-        &bench.repo.path,
-        ".watchbill/plans/54.yml",
-        &format!("{}# changed\n", ISSUE_54),
-    );
+    assert_eq!(text(&run.stdout), "");
+    // Not accepted: the file written again on the plan's ref after its acceptance.
+    file_on_ref(&bench.repo.path, "54", &format!("{}# changed\n", ISSUE_54));
     let run = bench.view(&["54", "coder"]);
     assert_eq!(code(&run), Some(1));
     assert!(text(&run.stderr).contains("is not accepted"), "{}", text(&run.stderr));

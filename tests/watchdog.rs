@@ -154,11 +154,10 @@ fn bench_with(limits: &str) -> Bench {
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323).
     signing(&repo.path);
     git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
-    put(&repo.path, ".watchbill/plans/54.yml", ISSUE_54);
+    // The plan's file is on the plan's ref, accepted there; nothing is committed on the branch (#404).
+    file_on_ref(&repo.path, "54", ISSUE_54);
     let run = wb(&repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    git(&repo.path, &["add", "--", ".watchbill/plans"]);
-    git(&repo.path, &["commit", "-q", "-m", "The plan's file of 54"]);
     let text = ORG.replace("{log}", l);
     fs::write(org.path.join("organisation.yml"), text).unwrap();
     Bench {

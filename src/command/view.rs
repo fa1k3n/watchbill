@@ -240,12 +240,6 @@ pub(crate) fn run_view(
     };
     // A planner round after the acceptance is not read here: `wb view` runs no pattern (WB-VIEW-31); `wb start` and
     // `wb prompt` hold it (#290).
-    if let Err(why) = issue::committed(Path::new(&root), issue) {
-        return refused(
-            err,
-            &why.replace(not_started, "wb start refuses it, so no session of it runs."),
-        );
-    }
     let Some(role) = role else {
         // `wb view <plan> <path>`: for each role with a view, in or out, and why.
         let build_files = match issue::build_files_of(&settings) {

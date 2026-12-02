@@ -85,10 +85,10 @@ The functions named are the main ones, not all.
 - `src/compare.rs`: `wb compare`: what changed between two revisions.
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
-- `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, and says first what it will write.
+- `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, adds `.watchbill/plans/` to `.gitignore` (#404), and says first what it will write.
   Functions: `upgrade`, `compare`.
   Areas: UPGRADE. Tests: `tests/upgrade.rs`.
-- `src/init.rs`: `wb init`: sets Watchbill up in a repository: `.watchbill/watchbill.yml` and the revision.
+- `src/init.rs`: `wb init`: sets Watchbill up in a repository: `.watchbill/watchbill.yml`, the revision, and the line `.watchbill/plans/` in `.gitignore` (#404).
   Functions: `init`, `render`, `read_pin`, `repository_root`.
   Areas: INIT, PIN. Tests: `tests/init.rs`, `tests/pin.rs`, `tests/render.rs`, `tests/options.rs`.
 - `src/detect.rs`: what `wb init` proposes, read from the repository itself: its folder, `origin`, the files of a CI driver.
@@ -142,17 +142,17 @@ The functions named are the main ones, not all.
 - `src/plan.rs`: the plans: a plan groups jobs under one name, as a signed commit on `refs/watchbill/plans/<plan>`; `wb plan` and its acceptance.
   Functions: `make`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `git`.
   Areas: JOB, TASK. Tests: `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
-- `src/issue.rs`: the plan's file `.watchbill/plans/<plan>.yml`, read through the loader and held to its form, and `wb accept <plan>`.
-  Functions: `read`, `is_accepted`, `accept_as`, `planner_gate`, `commit_command`, `committed`.
+- `src/issue.rs`: the plan's file, `file.yml` on the plan's ref (#404), read through the loader and held to its form, and `wb accept <plan>`, a signed tag on the ref's commit.
+  Functions: `read`, `on_ref`, `accepted_on_ref`, `file_and_acceptance`, `is_accepted`, `accept_as`, `planner_gate`, `ignore_line_missing`, `add_ignore_line`.
   Areas: TASK. Tests: `tests/issue.rs`, `tests/accept_commit.rs`, `tests/committed.rs`, `tests/needs.rs`, `tests/alone.rs`, `tests/plan_words.rs`.
-- `src/finished.rs`: the final acceptance: `wb accept <name>` accepts the work, and the job is done.
-  Functions: `accept`, `holding`, `path_of`.
+- `src/finished.rs`: the final acceptance: `wb accept <name>` accepts the work, and the job is done; its record is a signed commit `[finished] <plan>` on the plan's ref (#404).
+  Functions: `accept`, `newest`, `names_tip`, `holding`, `path_of`.
   Areas: TASK, STATUS. Tests: `tests/finished.rs`.
 - `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits.
   Functions: `load`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
   Areas: TASK. Tests: `tests/signed.rs`.
-- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366).
-  Functions: `make`, `read`, `ready`, `push`, `record`, `round_held`, `next`, `end_of`.
+- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404).
+  Functions: `make`, `read`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
 - `src/notes.rs`: the notes in `refs/notes/watchbill` that name the commits of a session.
   Functions: `text`, `after`.
@@ -225,7 +225,7 @@ The functions named are the main ones, not all.
   Functions: `run`, `run_watched`, `run_reaching`, `new_session`, `last_change`.
 - `src/view/back.rs`: the take-back of what a session did, the work left in the view, and what is said of it.
   Functions: `take_back`, `take_back_later`, `work_left`, `tidy`.
-- `src/view/commits.rs`: the commits of the view read one by one, and those that pass put on the branch.
+- `src/view/commits.rs`: the commits of the view read one by one, and those that pass put on the branch; of the planner's view, the plan's file of the last commit taken, for the plan's ref, and nothing put on a branch (#404).
   Functions: `commits`, `uncommitted`, `subject_capped`.
 - `src/view/vet.rs`: the checks of what a commit of the view changes: its paths, names, modes and the lists of the plan.
   Functions: `changes_of`, `not_allowed`, `not_standard`, `covered`, `refused_by_git`.
@@ -326,6 +326,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 
 `tests/view.rs` is the largest file by far: search it by the ID of a row, not by reading it.
 
-- `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process.
+- `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process; `file_on_ref` writes a plan's file on its ref as `wb` does, and `issues_ready` accepts it there (#404).
 - `tests/golden/`: the example files of the JSON forms, one folder for each command; the extension reads them (#387).
 - `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`.
+- `tests/machine/organisation.yml`: the organisation's file that a machine running the suite carries at `/etc/watchbill/organisation.yml` (#545); CI and the containers install it (docs/working.md).

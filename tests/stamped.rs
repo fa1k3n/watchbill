@@ -19,7 +19,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-const YML: &str = ".watchbill/plans/54.yml";
 const SIGNERS: &str = ".watchbill/signers";
 const JOB: &str = "refs/watchbill/plans/54";
 
@@ -331,21 +330,46 @@ impl Bench {
         self.git(&["merge", "-q", "--ff-only", "main"]);
     }
 
-    /// A plan's file of 54, accepted and committed with its acceptance on `plan-54`. Where 54 is a plan of `wb plan`, a
-    /// planner round read its jobs first (#365): a plan's file is accepted only after one.
+    /// A plan's file of 54 on the plan's ref (#404), accepted there; nothing is committed on `plan-54`. Where 54 is a plan
+    /// of `wb plan`, a planner round read its jobs first (#365): a plan's file is accepted only after one.
     fn issue_file(&self) {
         planner_read(&self.repo.path, "54");
-        put(
-            &self.repo.path,
-            YML,
+        self.file_on_ref(
             &BARE_ISSUE
                 .replace("{issue}", "54")
                 .replace("  tester: []", "  tester: [src/brake.c]"),
         );
         let run = self.wb(&["accept", "--no-commit", "54"]);
         assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-        self.git(&["add", "--", ".watchbill/plans"]);
-        self.git(&["commit", "-q", "-m", "The plan's file"]);
+    }
+
+    /// Writes `text` as the plan's file of 54 on its plan's ref (#404), as a planner round of `wb` writes it: one commit
+    /// `[file] 54` after the tip, its tree the tip's with `file.yml` alone put in, signed with the key git signs with here.
+    fn file_on_ref(&self, text: &str) {
+        let full = "refs/watchbill/plans/54";
+        let blob = git_input(self, &["hash-object", "-w", "--no-filters", "--stdin"], text.as_bytes());
+        let tip = self.run_in("git", &["rev-parse", "--verify", "-q", full], &self.repo.path);
+        let tip = String::from_utf8_lossy(&tip.stdout).trim().to_string();
+        let mut entries: Vec<String> = if tip.is_empty() {
+            Vec::new()
+        } else {
+            self.git(&["ls-tree", &tip])
+                .lines()
+                .filter(|entry| !entry.ends_with("\tfile.yml"))
+                .map(str::to_string)
+                .collect()
+        };
+        entries.push(format!("100644 blob {}\tfile.yml", blob.trim()));
+        let listed: String = entries.iter().map(|entry| format!("{}\n", entry)).collect();
+        let tree = git_input(self, &["mktree"], listed.as_bytes()).trim().to_string();
+        let head = self.git(&["rev-parse", "HEAD"]).trim().to_string();
+        let message = format!("[file] 54\nplan: 54\njob: none\nbase: {}\n", head);
+        let mut args = vec!["commit-tree", tree.as_str(), "-S", "-F", "-"];
+        if !tip.is_empty() {
+            args.extend(["-p", tip.as_str()]);
+        }
+        let commit = git_input(self, &args, message.as_bytes()).trim().to_string();
+        self.git(&["update-ref", full, &commit]);
     }
 
     /// `wb status 54`: what it printed.
@@ -435,7 +459,7 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
         );
     }
     bench.sign_with("ada");
-    bench.git(&["add", "--", ".watchbill", "src/brake.c"]);
+    bench.git(&["add", "--", ".gitignore", ".watchbill", "src/brake.c"]);
     bench.git(&["commit", "-q", "-m", "Watchbill"]);
     bench.git(&["branch", "-M", "main"]);
     bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
@@ -547,10 +571,21 @@ fn test_WB_BUILD_44_the_stamps_tree_holds_the_jobs_tree_the_views_list_and_the_i
     let tree = bench.git(&["ls-tree", "-r", "--name-only", JOB]);
     let names: Vec<&str> = tree.lines().collect();
     let source = format!("jobs/{}", blob(&bench, "The brakes hold.\n"));
-    assert_eq!(names, ["issue.yml", source.as_str(), "plan.yml", "view"], "{}", tree);
+    // Since #404 the plan's ref holds the plan's file as `file.yml`, and a stamp's tree is its parent's with its own
+    // entries: the file stays beside them.
+    assert_eq!(
+        names,
+        ["file.yml", "issue.yml", source.as_str(), "plan.yml", "view"],
+        "{}",
+        tree
+    );
     assert_eq!(
         bench.git(&["cat-file", "blob", &format!("{}:issue.yml", JOB)]),
-        read(&bench.repo.path.join(YML))
+        bench.git(&["cat-file", "blob", "refs/watchbill/plans/54:file.yml"])
+    );
+    assert_eq!(
+        bench.git(&["cat-file", "blob", &format!("{}:file.yml", JOB)]),
+        bench.git(&["cat-file", "blob", &format!("{}:issue.yml", JOB)])
     );
     assert!(
         bench
@@ -2383,7 +2418,7 @@ fn test_WB_BUILD_168_plan_accept_on_a_bad_ref_is_refused_with_1_and_writes_nothi
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    put(&bench.repo.path, YML, &BARE_ISSUE.replace("{issue}", "54"));
+    bench.file_on_ref(&BARE_ISSUE.replace("{issue}", "54"));
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
     let before = bench.git(&["for-each-ref"]);
 

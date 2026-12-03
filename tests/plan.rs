@@ -1478,7 +1478,12 @@ fn test_WB_STATUS_167_the_standard_error_of_issue_text_is_one_line_after_wb_s_ow
         "{}",
         err
     );
-    assert_eq!(lines.iter().filter(|line| line.contains("not logged in")).count(), 1, "{}", err);
+    assert_eq!(
+        lines.iter().filter(|line| line.contains("not logged in")).count(),
+        1,
+        "{}",
+        err
+    );
     assert!(!err.contains("run gh auth login"), "{}", err);
     assert!(!out.contains("not logged in"), "{}", out);
 

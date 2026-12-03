@@ -5234,7 +5234,10 @@ fn test_WB_STATUS_167_a_pattern_that_writes_more_than_the_cap_on_standard_error_
 fn test_WB_STATUS_167_a_said_line_is_cut_to_200_characters() {
     let folder = set_up();
     // One line of 200 KiB, with no end of line.
-    add_patterns(&folder.path, "issue_address: \"yes x | head -c 204800 | tr -d '[:space:]' >&2; exit 1\"\n");
+    add_patterns(
+        &folder.path,
+        "issue_address: \"yes x | head -c 204800 | tr -d '[:space:]' >&2; exit 1\"\n",
+    );
     comments(&folder.path, "5", &[]);
     open(&folder.path, &["5"]);
 

@@ -1474,6 +1474,25 @@ fn test_WB_STATUS_154_the_git_commands_grow_by_at_most_three_for_each_squashed_b
 }
 
 #[test]
+fn test_WB_STATUS_154_a_branch_whose_patch_is_an_older_commit_of_the_default_branch_than_its_own_base_stays() {
+    let folder = set_up();
+    for issue in ["1", "3"] {
+        comments(&folder.path, issue, &[]);
+    }
+    // 1 branches early, so the one log of the default branch starts before 3's own merge base.
+    branch(&folder.path, "1", true);
+    // The default branch adds 3's file and then removes it, before 3 branches and adds the same file again: the
+    // older commit has 3's patch, but 3's merge base holds it, so 3 is not merged.
+    put_committed(&folder.path, "work-3.txt", "work\n");
+    git(&folder.path, &["rm", "-q", "--", "work-3.txt"]);
+    git(&folder.path, &["commit", "-q", "-m", "Remove"]);
+    branch(&folder.path, "3", true);
+    let (out, status) = stdout(&folder.path, &["status"]);
+    assert_eq!(status, Some(0));
+    assert_eq!(out, "Plans in the flow:\n\t1  plan-1-work  accepted\n\t3  plan-3-work  accepted\n");
+}
+
+#[test]
 fn test_WB_STATUS_37_a_malformed_issue_address_does_not_fail_the_list_that_never_runs_it() {
     let folder = set_up();
     add_patterns(&folder.path, "issue_address: [one, two]\n");

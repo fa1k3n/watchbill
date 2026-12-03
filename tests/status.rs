@@ -5107,3 +5107,255 @@ fn test_WB_STATUS_162_with_issues_comments_and_no_issue_comments_an_issue_it_doe
     assert_eq!(text(&run.stderr), text(&before.stderr));
     assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
 }
+
+// ---- Each plan's line as soon as it is read, in the same order (#570) ----
+
+/// The per-plan pattern of a stand-in git server: the call for a branch held under `.hold/` waits until `.go` is there,
+/// at most about two minutes, longer than a test waits, and each call that ends writes its branch to `.calls/ended`.
+const HELD_CHANGE: &str = "change_of_branch: \"if [ -e .hold/{branch} ]; then i=0; while [ ! -e .go ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{branch}.change && mkdir -p .calls && echo {branch} >> .calls/ended\"
+";
+
+/// How long a test waits for what must come, and how long it waits to see that nothing more comes.
+const COMES_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+const NOTHING_MORE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Three plans in the flow at the same stage, each read from its ref, 2 and 3 with an open change of its own width: in
+/// every form, plan 1's line comes first, then 2's, then 3's.
+fn streamed_plans() -> Folder {
+    let folder = set_up_with(HELD_CHANGE);
+    for issue in ["1", "2", "3"] {
+        comments(&folder.path, issue, &["[stamp] planner round 1"]);
+        branch(&folder.path, issue, true);
+    }
+    put(&folder.path, ".tracker/plan-1-work.change", "");
+    put(&folder.path, ".tracker/plan-2-work.change", "202\n");
+    put(&folder.path, ".tracker/plan-3-work.change", "30303\n");
+    folder
+}
+
+/// The branches whose call of `change_of_branch` has ended.
+fn ended(folder: &Path) -> Vec<String> {
+    fs::read_to_string(folder.join(".calls").join("ended"))
+        .map(|text| text.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// `wb` run as a child, its standard output read line by line as it comes. Dropped, it lets every held call go and
+/// waits for `wb` to end, killing it after `COMES_WITHIN`, so that a test never hangs.
+struct Streamed {
+    child: std::process::Child,
+    lines: std::sync::mpsc::Receiver<String>,
+    go: std::path::PathBuf,
+}
+
+impl Streamed {
+    /// Starts `wb` with the call of each branch in `held` held until `.go` is there.
+    fn start(folder: &Path, args: &[&str], held: &[&str]) -> Streamed {
+        let go = folder.join(".go");
+        let _ = fs::remove_file(&go);
+        let _ = fs::remove_dir_all(folder.join(".hold"));
+        let _ = fs::remove_dir_all(folder.join(".calls"));
+        for branch in held {
+            put(folder, &format!(".hold/{}", branch), "");
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_wb"))
+            .args(args)
+            .current_dir(folder)
+            .env_clear()
+            .envs(env())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("wb could not be started");
+        let out = child.stdout.take().unwrap();
+        let (send, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            let mut reader = std::io::BufReader::new(out);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if send.send(line).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+        Streamed { child, lines, go }
+    }
+
+    /// The next line `wb` writes, or None where none comes within `wait` or standard output is closed.
+    fn next(&self, wait: std::time::Duration) -> Option<String> {
+        self.lines.recv_timeout(wait).ok()
+    }
+
+    /// Lets the held calls go, reads the rest of standard output to its end, and gives it with the exit status.
+    fn finish(&mut self) -> (String, Option<i32>) {
+        let _ = fs::write(&self.go, "");
+        let mut rest = String::new();
+        loop {
+            match self.lines.recv_timeout(COMES_WITHIN) {
+                Ok(line) => rest.push_str(&line),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("wb did not end; written so far: {:?}", rest),
+            }
+        }
+        (rest, self.wait())
+    }
+
+    fn wait(&mut self) -> Option<i32> {
+        let deadline = std::time::Instant::now() + COMES_WITHIN;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return status.code(),
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(20))
+                }
+                _ => {
+                    let _ = self.child.kill();
+                    let _ = self.child.wait();
+                    panic!("wb did not end within {:?}", COMES_WITHIN);
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Streamed {
+    fn drop(&mut self) {
+        let _ = fs::write(&self.go, "");
+        let deadline = std::time::Instant::now() + COMES_WITHIN;
+        while let Ok(None) = self.child.try_wait() {
+            if std::time::Instant::now() >= deadline {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+}
+
+/// Waits until the call of `branch` has ended, and fails where it does not within `COMES_WITHIN`.
+fn wait_until_ended(folder: &Path, branch: &str) {
+    let deadline = std::time::Instant::now() + COMES_WITHIN;
+    while !ended(folder).iter().any(|name| name == branch) {
+        assert!(std::time::Instant::now() < deadline, "the call of {} did not end", branch);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// What `wb status` with `args` prints when no call is held: its lines and its exit status.
+fn unheld(folder: &Path, args: &[&str]) -> (String, Option<i32>) {
+    let run = wb(folder, args, "");
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, text(&run.stderr));
+    (out, code(&run))
+}
+
+/// Reads the first `first` lines of a run as they come, and fails where one does not come or is not the line expected.
+fn first_lines(run: &Streamed, expected: &[&str], first: usize, held: &str) -> String {
+    let mut got = String::new();
+    for line in &expected[..first] {
+        let came = run
+            .next(COMES_WITHIN)
+            .unwrap_or_else(|| panic!("no line came while {} was held; written so far: {:?}", held, got));
+        assert_eq!(came, *line, "written so far: {:?}", got);
+        got.push_str(&came);
+    }
+    got
+}
+
+/// With the call of plan 3, the last, held: the lines up to plan 1's come before plan 3 is read, and with the call let
+/// go, the whole output is as with no call held.
+fn first_plan_before_the_last_is_read(args: &[&str], first: usize) {
+    let folder = streamed_plans();
+    let (all, status) = unheld(&folder.path, args);
+    let expected: Vec<&str> = all.split_inclusive('\n').collect();
+    assert_eq!(expected.len(), first + 2, "{}", all);
+    assert!(expected[first - 1].contains("plan-1-work"), "{}", all);
+    let mut run = Streamed::start(&folder.path, args, &["plan-3-work"]);
+
+    let mut got = first_lines(&run, &expected, first, "plan-3-work");
+
+    // Plan 3 is not read yet: its call is still held.
+    assert!(!ended(&folder.path).iter().any(|name| name == "plan-3-work"), "plan 3 was read");
+    let (rest, code) = run.finish();
+    got.push_str(&rest);
+    assert_eq!(got, all);
+    assert_eq!(code, status);
+}
+
+#[test]
+fn test_WB_STATUS_163_the_json_form_writes_the_first_plan_s_line_before_the_last_plan_is_read() {
+    // The repository's line, then plan 1's.
+    first_plan_before_the_last_is_read(&["status", "--format", "json"], 2);
+}
+
+#[test]
+fn test_WB_STATUS_163_the_short_form_writes_the_first_plan_s_line_before_the_last_plan_is_read() {
+    first_plan_before_the_last_is_read(&["status", "--short"], 1);
+}
+
+#[test]
+fn test_WB_STATUS_163_the_porcelain_form_writes_the_first_plan_s_line_before_the_last_plan_is_read() {
+    first_plan_before_the_last_is_read(&["status", "--porcelain"], 1);
+}
+
+/// With the call of plan 2 held: the lines up to plan 1's come, plan 3 is read, and its line still waits for plan 2's;
+/// with the call let go, the whole output is byte for byte as with no call held.
+fn later_plan_waits_for_an_earlier_one(args: &[&str], first: usize) {
+    let folder = streamed_plans();
+    let (all, status) = unheld(&folder.path, args);
+    let expected: Vec<&str> = all.split_inclusive('\n').collect();
+    assert_eq!(expected.len(), first + 2, "{}", all);
+    let mut run = Streamed::start(&folder.path, args, &["plan-2-work"]);
+
+    let mut got = first_lines(&run, &expected, first, "plan-2-work");
+
+    wait_until_ended(&folder.path, "plan-3-work");
+    if let Some(line) = run.next(NOTHING_MORE) {
+        panic!("a line came before plan 2 was read: {:?}; written before it: {:?}", line, got);
+    }
+    let (rest, code) = run.finish();
+    got.push_str(&rest);
+    assert_eq!(got, all);
+    assert_eq!(code, status);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_json_form_is_as_before_and_a_later_plan_read_first_waits_for_an_earlier_one() {
+    later_plan_waits_for_an_earlier_one(&["status", "--format", "json"], 2);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_short_form_is_as_before_and_a_later_plan_read_first_waits_for_an_earlier_one() {
+    later_plan_waits_for_an_earlier_one(&["status", "--short"], 1);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_porcelain_form_is_as_before_and_a_later_plan_read_first_waits_for_an_earlier_one() {
+    later_plan_waits_for_an_earlier_one(&["status", "--porcelain"], 1);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_long_form_is_as_before_whichever_plan_is_read_first() {
+    let folder = streamed_plans();
+    let (all, status) = unheld(&folder.path, &["status"]);
+    // The change column is as wide as the widest change, 3's.
+    assert!(all.contains("#30303"), "{}", all);
+    for held in ["plan-1-work", "plan-2-work", "plan-3-work"] {
+        let mut run = Streamed::start(&folder.path, &["status"], &[held]);
+        // The other two plans are read before the held one.
+        for other in ["plan-1-work", "plan-2-work", "plan-3-work"].iter().filter(|other| **other != held) {
+            wait_until_ended(&folder.path, other);
+        }
+        let (got, code) = run.finish();
+        assert_eq!(got, all, "with {} held", held);
+        assert_eq!(code, status);
+    }
+}

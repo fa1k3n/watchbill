@@ -4780,3 +4780,330 @@ fn test_WB_STATUS_156_a_failing_issue_address_leaves_the_title_out_with_one_line
     assert_eq!(said.len(), 1, "{}", err);
     assert!(said[0].contains("plan 5"), "{}", err);
 }
+
+// ---- One call for many: the tracker and the git server asked once in a run (#569) ----
+
+/// The per-plan patterns of a stand-in tracker and git server that write down each call: the comments of an issue,
+/// and the open change of a branch.
+const PER_PLAN: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch && cat .tracker/{branch}.change\"
+";
+
+/// The one call of the git server for every branch: `<branch> <change>` for each open change.
+const CHANGES_OF_BRANCHES: &str =
+    "changes_of_branches: \"mkdir -p .calls && echo x >> .calls/changes_of_branches && cat .tracker/changes\"
+";
+
+/// The one call of the tracker for every issue: `<issue>` alone, then `<issue> <first line>` for each comment.
+const ISSUES_COMMENTS: &str =
+    "issues_comments: \"mkdir -p .calls && echo x >> .calls/issues_comments && cat .tracker/issues.comments\"
+";
+
+/// The issues that `tracked_plans` puts in the flow.
+const MANY: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
+
+/// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and an open question at the tracker.
+fn many_lines(issue: &str) -> Vec<&'static str> {
+    if issue == "5" {
+        vec!["[stamp] coder round 1", "[question] 5.coder.q1"]
+    } else {
+        vec![]
+    }
+}
+
+/// Twelve plans in the flow, each read from the tracker (no stamp on its ref), 2 and 7 with an open change. The
+/// answers of the per-plan patterns are written, and the same answers as the one reply of each one call, with an
+/// issue and a branch more that are not in the flow.
+fn tracked_plans(folder: &Path) {
+    for issue in MANY {
+        comments(folder, issue, &many_lines(issue));
+        branch(folder, issue, true);
+        let change = match issue {
+            "2" => "202\n",
+            "7" => "207\n",
+            _ => "",
+        };
+        put(folder, &format!(".tracker/plan-{}-work.change", issue), change);
+    }
+    let mut issues = String::from("99\n99 [question] 99.coder.q1\n");
+    for issue in MANY {
+        issues.push_str(&format!("{}\n", issue));
+        for line in many_lines(issue) {
+            issues.push_str(&format!("{} {}\n", issue, line));
+        }
+    }
+    put(
+        folder,
+        ".tracker/changes",
+        "plan-99-work 990\nplan-2-work 202\nplan-7-work 207\n",
+    );
+    put(folder, ".tracker/issues.comments", &issues);
+}
+
+#[test]
+fn test_WB_STATUS_161_one_status_over_many_plans_asks_the_tracker_and_the_git_server_once_and_lists_the_same() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    // With the per-plan patterns alone, as before.
+    let before = wb(&folder.path, &["status"], "");
+    let listed = text(&before.stdout);
+    assert_eq!(code(&before), Some(0), "{}", text(&before.stderr));
+    for (issue, change) in [("2", "#202"), ("7", "#207")] {
+        let line = listed
+            .lines()
+            .find(|line| line.contains(&format!("plan-{}-work ", issue)))
+            .unwrap_or_default();
+        assert!(line.contains(change), "{}", listed);
+    }
+    assert!(listed.contains("1 question open"), "{}", listed);
+    assert_eq!(calls(&folder.path, "issue_comments").len(), MANY.len());
+    assert_eq!(calls(&folder.path, "change_of_branch").len(), MANY.len());
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run: {:?}",
+        calls(&folder.path, "issue_comments")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_161_a_one_call_that_fails_leaves_each_plan_that_needs_it_not_read_and_runs_no_per_plan_pattern() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // The git server's tool fails.
+    fs::remove_file(folder.path.join(".tracker/changes")).unwrap();
+
+    let run = wb(&folder.path, &["status"], "");
+
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}\n{}", out, text(&run.stderr));
+    // Every plan needs the git server's answer, so nothing is listed before the heading.
+    assert!(out.starts_with("Not read:\n"), "{}", out);
+    for issue in MANY {
+        assert!(
+            out.contains(&format!(
+                "\n  {}  `changes_of_branches` of watchbill.yml ended with 1\n",
+                issue
+            )),
+            "{}: {}",
+            issue,
+            out
+        );
+    }
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run in its place: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_162_without_changes_of_branches_change_of_branch_is_run_for_each_plan_and_issues_comments_still_once()
+{
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    let listed = text(&wb(&folder.path, &["status"], "").stdout);
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, ISSUES_COMMENTS);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    let mut branches: Vec<String> = MANY.iter().map(|issue| format!("plan-{}-work", issue)).collect();
+    branches.sort();
+    assert_eq!(calls(&folder.path, "change_of_branch"), branches);
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run: {:?}",
+        calls(&folder.path, "issue_comments")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_162_without_issues_comments_issue_comments_is_run_for_each_plan_and_changes_of_branches_still_once() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    let listed = text(&wb(&folder.path, &["status"], "").stdout);
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, CHANGES_OF_BRANCHES);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    let mut issues: Vec<String> = MANY.iter().map(|issue| issue.to_string()).collect();
+    issues.sort();
+    assert_eq!(calls(&folder.path, "issue_comments"), issues);
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_162_an_issue_that_issues_comments_does_not_name_is_read_with_issue_comments_alone() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    let listed = text(&wb(&folder.path, &["status"], "").stdout);
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // The tracker's one reply does not name 5, as for a closed issue whose branch is still in the flow.
+    let reply: String = read(&folder.path.join(".tracker/issues.comments"))
+        .lines()
+        .filter(|line| *line != "5" && !line.starts_with("5 "))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    put(&folder.path, ".tracker/issues.comments", &reply);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert_eq!(calls(&folder.path, "issue_comments"), ["5"]);
+}
+
+/// The output of a `wb status` where every plan of `tracked_plans` is under `Not read` for the same reason, and the
+/// exit status is 1: nothing comes before the heading, and each plan has its line with `why` in it.
+fn all_not_read(run: &std::process::Output, why: &str) {
+    let out = text(&run.stdout);
+    assert_eq!(code(run), Some(1), "{}\n{}", out, text(&run.stderr));
+    assert!(out.starts_with("Not read:\n"), "{}", out);
+    for issue in MANY {
+        let line = out
+            .lines()
+            .find(|line| line.starts_with(&format!("  {}  ", issue)))
+            .unwrap_or_default();
+        assert!(line.contains(why), "{}: {}", issue, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_161_a_line_of_changes_of_branches_not_in_its_form_refuses_the_whole_reply() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    put(&folder.path, ".tracker/changes", "plan-2-work 202\nplan-7-work\n");
+
+    let run = wb(&folder.path, &["status"], "");
+
+    all_not_read(
+        &run,
+        "`changes_of_branches` of watchbill.yml printed a line that is not `<branch> <change>`",
+    );
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run in its place: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_161_an_issues_comments_that_fails_leaves_each_plan_read_from_the_tracker_not_read() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // The tracker's tool fails.
+    fs::remove_file(folder.path.join(".tracker/issues.comments")).unwrap();
+
+    let run = wb(&folder.path, &["status"], "");
+
+    all_not_read(&run, "`issues_comments` of watchbill.yml ended with 1");
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run in its place: {:?}",
+        calls(&folder.path, "issue_comments")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_161_a_one_reply_is_read_through_the_cap_of_tool_output() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // One comment's first line of more than 1 MiB.
+    put(
+        &folder.path,
+        ".tracker/issues.comments",
+        &format!("1\n1 {}\n", "x".repeat(1024 * 1024)),
+    );
+
+    let run = wb(&folder.path, &["status"], "");
+
+    all_not_read(&run, "`issues_comments` of watchbill.yml printed more than 1 MiB");
+    assert!(calls(&folder.path, "issue_comments").is_empty());
+}
+
+#[test]
+fn test_WB_STATUS_161_the_tracker_is_not_asked_when_every_plan_is_read_from_its_ref() {
+    let folder = set_up_with(PER_PLAN);
+    for issue in ["1", "2", "3"] {
+        // A stamp on each plan's ref: its questions and answers are read from there.
+        comments(&folder.path, issue, &["[stamp] planner round 1"]);
+        branch(&folder.path, issue, true);
+    }
+    put(&folder.path, ".tracker/changes", "plan-2-work 202\n");
+    put(&folder.path, ".tracker/issues.comments", "1\n2\n3\n");
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(text(&run.stdout).contains("plan-2-work"), "{}", text(&run.stdout));
+    assert!(
+        calls(&folder.path, "issues_comments").is_empty(),
+        "issues_comments was run: {:?}",
+        calls(&folder.path, "issues_comments")
+    );
+    assert!(calls(&folder.path, "issue_comments").is_empty());
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+}
+
+#[test]
+fn test_WB_STATUS_162_with_issues_comments_and_no_issue_comments_an_issue_it_does_not_name_is_read_as_with_neither() {
+    // `change_of_branch` alone of the per-plan patterns: no `issue_comments`.
+    let folder = set_up_with(
+        "change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch && cat .tracker/{branch}.change\"
+",
+    );
+    tracked_plans(&folder.path);
+    let before = wb(&folder.path, &["status"], "");
+    assert_eq!(code(&before), Some(0), "{}", text(&before.stderr));
+    add_patterns(&folder.path, ISSUES_COMMENTS);
+    // The tracker's one reply does not name 5, as for a closed issue whose branch is still in the flow.
+    let reply: String = read(&folder.path.join(".tracker/issues.comments"))
+        .lines()
+        .filter(|line| *line != "5" && !line.starts_with("5 "))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    put(&folder.path, ".tracker/issues.comments", &reply);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    // Listed, with no comment of 5 read, and exit 0, as with neither pattern.
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), text(&before.stdout), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stderr), text(&before.stderr));
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+}

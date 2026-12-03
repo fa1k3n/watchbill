@@ -442,7 +442,12 @@ fn squashed(root: &str, default: &str, changes: &[Change]) -> Vec<String> {
         let mut args = vec!["merge-base", "--octopus", "--all"];
         args.extend(bases.iter().copied());
         git(root, &args)
-            .map(|out| String::from_utf8_lossy(&out).split_whitespace().map(str::to_string).collect())
+            .map(|out| {
+                String::from_utf8_lossy(&out)
+                    .split_whitespace()
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default()
     };
     let mut range = vec![default.to_string()];
@@ -545,7 +550,10 @@ pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<St
         .into_iter()
         .filter(|full| !gone.iter().any(|branch| branch == full))
         .collect();
-    let changes: Vec<Change> = checked.iter().filter_map(|full| change_of(root, default, full)).collect();
+    let changes: Vec<Change> = checked
+        .iter()
+        .filter_map(|full| change_of(root, default, full))
+        .collect();
     let done = squashed(root, default, &changes);
     Ok(listed
         .lines()

@@ -1298,7 +1298,15 @@ impl Said {
         self.run_held(root, key, line, None)
     }
 
-    /// After a line of `wb` that says `why`: what each pattern that `why` names said, where it was not said yet.
+    /// As `run`, with what the pattern prints read through `cap`, as `starter::run_capped` reads it.
+    fn run_capped(&self, root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>, String> {
+        starter::held(root)?;
+        self.run_held(root, key, line, Some(cap))
+    }
+
+    /// After a line of `wb` that says `why`: what each pattern that `why` names said, where it was not said yet. A
+    /// failure is kept by its key and its words, not by the plan it was run for: where one key fails for two plans with
+    /// other words in the list, both are said after the first of `wb`'s lines that names the key.
     fn after(&self, err: &mut dyn Write, why: &str) {
         let failed = self
             .failed
@@ -2131,7 +2139,8 @@ pub fn status(
         }
     }
     if let (Some(number), None) = (only, stage) {
-        match crate::plan::changed_source(root, number) {
+        // `issue_text` is run through `said` as the other patterns are (#573): its standard error is not passed on.
+        match crate::plan::changed_source(root, number, &|key, line, cap| said.run_capped(root, key, line, cap)) {
             Ok(Some(line)) => sections.push(format!("{}\n", line)),
             Ok(None) => {}
             Err(why) => {
@@ -2141,6 +2150,7 @@ pub fn status(
                     issue::shown(number),
                     issue::shown(&why)
                 );
+                said.after(err, &why);
             }
         }
     }

@@ -316,13 +316,22 @@ pub struct Failed {
     pub said: Option<String>,
 }
 
-/// The first line of `bytes` that is not empty, with its `\r` and its end trimmed, as it is (not escaped).
+/// How many characters of a pattern's line `run_said_held` hands back (#573): a longer line is cut there, and `…` put
+/// after it, so that it stays one short line on the terminal.
+pub const SAID_CHARS: usize = 200;
+
+/// The first line of `bytes` that is not empty, with its `\r` and its end trimmed, as it is (not escaped), cut to
+/// `SAID_CHARS` characters.
 fn first_line(bytes: &[u8]) -> Option<String> {
-    String::from_utf8_lossy(bytes)
+    let text = String::from_utf8_lossy(bytes);
+    let line = text
         .lines()
         .map(|line| line.trim_end())
-        .find(|line| !line.trim().is_empty())
-        .map(str::to_string)
+        .find(|line| !line.trim().is_empty())?;
+    Some(match line.char_indices().nth(SAID_CHARS) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line.to_string(),
+    })
 }
 
 /// As `run_held` with nothing on standard input, and `run_capped_held` where `cap` is given, for the patterns that

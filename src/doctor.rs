@@ -35,12 +35,14 @@ pub struct Host<'a> {
 pub const NET: &str = "/proc/net";
 
 /// The patterns of `watchbill.yml` that are commands: the keys whose lines are looked at for the tools they call.
-pub const PATTERNS: [&str; 14] = [
+pub const PATTERNS: [&str; 16] = [
     "issue_comment",
     "issue_comments",
+    "issues_comments",
     "change_comment",
     "change_comments",
     "change_of_branch",
+    "changes_of_branches",
     "change_checks",
     "issue_comment_bodies",
     "change_comment_bodies",

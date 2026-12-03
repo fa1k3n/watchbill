@@ -837,7 +837,10 @@ fn planner_file(questions: &[&str]) -> String {
     let listed = if questions.is_empty() {
         "questions: []\n".to_string()
     } else {
-        let items: String = questions.iter().map(|question| format!("  - '{}'\n", question)).collect();
+        let items: String = questions
+            .iter()
+            .map(|question| format!("  - '{}'\n", question))
+            .collect();
         format!("questions:\n{}", items)
     };
     BARE_ISSUE.replace("{issue}", "54").replace("questions: []\n", &listed)
@@ -863,7 +866,11 @@ fn planner_handed_back(folder: &Folder, questions: &[&str]) {
     stamps_on_ref(&folder.path, "54", &["[stamp] planner round 3"]);
     file_on_ref(&folder.path, "54", &planner_file(questions));
     // A planner's needs_person names the plan alone, as a planner session writes it.
-    stamps_on_ref(&folder.path, "54", &[&format!("[needs_person] 54\n\n{}\n", HANDED_BACK)]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[&format!("[needs_person] 54\n\n{}\n", HANDED_BACK)],
+    );
 }
 
 #[test]
@@ -878,7 +885,11 @@ fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_
     assert!(line.contains("next: planner round 4 (wb start planner 54)"), "{}", line);
     assert!(!line.contains("needs a person"), "{}", line);
     let out = out_of(&status(&folder, &[]));
-    assert!(out.contains("(use \"wb start planner <plan>...\" to plan it)"), "{}", out);
+    assert!(
+        out.contains("(use \"wb start planner <plan>...\" to plan it)"),
+        "{}",
+        out
+    );
     assert!(!out.contains("wb accept <plan>"), "{}", out);
     // The letter of a plan to be planned: never `N`, and never `P` while the plan's file holds questions.
     for flag in ["-s", "--porcelain"] {
@@ -888,7 +899,11 @@ fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_
     let plan = out_of(&status(&folder, &["54"]));
     assert!(plan.contains("next: planner round 4 (wb start planner 54)"), "{}", plan);
     assert!(!plan.contains("waits for: person"), "{}", plan);
-    assert!(plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)), "{}", plan);
+    assert!(
+        plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        "{}",
+        plan
+    );
     // The JSON form: a person's move, to look, and it waits for the planner.
     let json = json_of_54(&folder);
     assert!(
@@ -911,7 +926,11 @@ fn test_WB_STATUS_157_a_planner_s_written_file_with_no_questions_is_to_be_accept
     assert!(!line.contains("next:"), "{}", line);
     assert_eq!(out_of(&status(&folder, &["-s"])), "PP 54\n");
     let plan = out_of(&status(&folder, &["54"]));
-    assert!(plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)), "{}", plan);
+    assert!(
+        plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        "{}",
+        plan
+    );
     let json = json_of_54(&folder);
     assert!(
         json.contains("\"person_move\":\"accept\",\"waits_for\":{\"role\":\"person\",\"reason\":\"accept\""),
@@ -947,7 +966,11 @@ fn test_WB_STATUS_157_where_wb_start_gives_the_role_no_round_the_plan_waits_for_
     // person looks, as before #557.
     let folder = set_up();
     in_flow(&folder);
-    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("fixer", HANDED_BACK)]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", &needs("fixer", HANDED_BACK)],
+    );
 
     let (heading, line) = line_of_54(&folder);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
@@ -955,7 +978,11 @@ fn test_WB_STATUS_157_where_wb_start_gives_the_role_no_round_the_plan_waits_for_
     assert!(!line.contains("next:"), "{}", line);
     assert_eq!(out_of(&status(&folder, &["-s"])), "BN 54 plan-54-work\n");
     let plan = out_of(&status(&folder, &["54"]));
-    assert!(plan.contains(&format!("waits for: person ({})", HANDED_BACK)), "{}", plan);
+    assert!(
+        plan.contains(&format!("waits for: person ({})", HANDED_BACK)),
+        "{}",
+        plan
+    );
     let json = json_of_54(&folder);
     assert!(
         json.contains(

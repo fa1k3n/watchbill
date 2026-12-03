@@ -300,7 +300,8 @@ fn person_word(letter: char) -> &'static str {
 /// open hands the plan to, with the word `needs_person` (#557); or the role that an answer waits for, with the word
 /// `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
 /// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
-/// It agrees with `move`. No word of a session is here.
+/// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
+/// `person`, `person_move` `look`), and it names the planner, whose round it is (#557). No word of a session is here.
 fn waits_for(found: &Found) -> Value {
     let of = |role: &str, reason: Option<&str>, name: Option<&str>| {
         Value::object(vec![
@@ -311,6 +312,10 @@ fn waits_for(found: &Found) -> Value {
     };
     if found.closed.is_some() {
         return Value::Null;
+    }
+    // The planner's next round, which a person starts (#557).
+    if let (Some('L'), Some((role @ "planner", _))) = (found.person_move(), found.next_round()) {
+        return of(role, Some("needs_person"), None);
     }
     match found.person_move() {
         Some('Q') => of("person", Some("question"), found.questions.first().map(String::as_str)),

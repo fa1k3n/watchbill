@@ -152,6 +152,12 @@ struct Found {
     /// The role and the round of the session whose needs_person `person` gives (#378): never its words. The round is
     /// none where no stamp of the role counts.
     asked_by: Option<(String, Option<u64>)>,
+    /// The round that `wb start` gives the role of `asked_by` (#557), worked out as it works it out
+    /// (`Stamps::round_of` over the stamps of the plan's ref). None where it would refuse the role, or none asked.
+    start_round: Option<u64>,
+    /// Whether the plan's file on the plan's ref holds questions under `questions` (#557): read only where the
+    /// planner asked, as its next round is then the plan's move. False where there is no file or it cannot be read.
+    file_questions: bool,
     /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
     /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
     next: Option<&'static str>,
@@ -198,19 +204,30 @@ impl Found {
     }
 
     /// Why a person must move, as the letter of the short form: `Q` a question is open, `N` a session ended needing a
-    /// person and the questions could not be read, `W` an answer waits for a person, `P` a plan awaits its acceptance
-    /// (#284). None where an agent moves. A needs_person with no question open is the next round's move (#557).
+    /// person and `wb start` would give its role no round, `W` an answer waits for a person, `P` a plan awaits its
+    /// acceptance, `L` a plan to look at or to plan (#284). None where an agent moves. A needs_person with no question
+    /// open is the next round's move (#557): an agent's, or the planner's, which a person starts (`L`).
     fn person_move(&self) -> Option<char> {
         if self.closed.is_some() {
             return None;
         }
         if !self.questions.is_empty() {
             Some('Q')
-        } else if self.person.is_some() && self.next_round().is_none() {
+        } else if self.person.is_some() && self.handed_to().is_none() {
             Some('N')
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
-        } else if let Some(state) = &self.plan_state {
+        } else if self.next_round().is_some_and(|(role, _)| role == "planner") {
+            // As any plan whose next step is the planner: a person starts it (#557).
+            Some('L')
+        } else {
+            self.state_move()
+        }
+    }
+
+    /// The person's move that the plan's own state gives (#284, #365), whatever a session said.
+    fn state_move(&self) -> Option<char> {
+        if let Some(state) = &self.plan_state {
             // A plan of `wb plan` (#365): with no file or stale, a person runs the planner; written or not accepted, a
             // person accepts it; accepted, an agent moves.
             use crate::plan::State;
@@ -229,16 +246,28 @@ impl Found {
         }
     }
 
-    /// The role and the round that a needs_person with no question open hands the plan to (#557): the next round of the
-    /// role that asked. None where no needs_person is open, a question is, or the questions could not be read: then a
-    /// person looks, the most restrictive.
-    fn next_round(&self) -> Option<(&str, u64)> {
+    /// The role that asked and the round `wb start` gives it, where a needs_person is open and no question is (#557).
+    /// None where no needs_person is open, a question is, the questions could not be read, or `wb start` would refuse
+    /// the role (a fixer with no reviewer stamp): then a person looks, the most restrictive.
+    fn handed_to(&self) -> Option<(&str, u64)> {
         if self.closed.is_some() || self.person.is_none() || !self.questions.is_empty() || self.tracker_unread {
             return None;
         }
-        self.asked_by
-            .as_ref()
-            .map(|(role, round)| (role.as_str(), round.unwrap_or(0) + 1))
+        match (&self.asked_by, self.start_round) {
+            (Some((role, _)), Some(round)) => Some((role.as_str(), round)),
+            _ => None,
+        }
+    }
+
+    /// The role and the round that a needs_person with no question open hands the plan to (#557): the next round of the
+    /// role that asked, as `handed_to`. For the planner only where the plan's next step is the planner: its file holds
+    /// questions, or the plan's state is not one to accept; where it is to accept, the plan's state decides.
+    fn next_round(&self) -> Option<(&str, u64)> {
+        let (role, round) = self.handed_to()?;
+        if role == "planner" && !self.file_questions && self.state_move() == Some('P') {
+            return None;
+        }
+        Some((role, round))
     }
 
     /// The words that name the next round with its command (#557), as `coder round 3 (wb start coder 54)`.
@@ -284,7 +313,7 @@ impl Found {
         if let Some((_, name)) = self.waits.as_ref().filter(|(role, _)| role == "person") {
             parts.push(format!("waits for person ({})", issue::shown(name)));
         }
-        if self.person_move() == Some('L') && self.plan_state.is_none() {
+        if self.person_move() == Some('L') && self.plan_state.is_none() && self.step == "Not planned" {
             parts.push("no plan's file yet".to_string());
         }
         if self.unpushed > 0 {
@@ -1138,6 +1167,19 @@ fn read_issue(
             .map(|(_, round)| *round);
         (role, round)
     });
+    // The round `wb start` gives the role that asked (#557): as `wb start` works it out, from the stamps of the ref.
+    let start_round = asked_by.as_ref().and_then(|(role, _)| {
+        ledger
+            .as_stamps()
+            .round_of(role)
+            .ok()
+            .and_then(|(round, _)| u64::try_from(round).ok())
+    });
+    // Whether the planner's file still holds questions (#557), read only where the planner asked.
+    let file_questions = asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
+        && issue::file_and_acceptance(root, number)
+            .and_then(|(bytes, _)| issue::read_text(&issue::shown_on_ref(number), &bytes).ok())
+            .is_some_and(|file| !file.questions.is_empty());
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
     let next = next_role(step, reviews, review_rounds());
     let tracker_unread = !on_ref && comments.is_none();
@@ -1170,6 +1212,8 @@ fn read_issue(
         plan_state: crate::plan::state_for(root, number),
         rounds,
         asked_by,
+        start_round,
+        file_questions,
         person_raw,
         next,
     })
@@ -1554,10 +1598,11 @@ pub fn status(
             if here.iter().any(|found| found.person_move() == Some('P')) {
                 text.push_str("  (use \"wb accept <plan>...\" to accept the plan)\n");
             }
-            if here
-                .iter()
-                .any(|found| found.plan_state.is_some() && found.person_move() == Some('L'))
-            {
+            // A plan of `wb plan` to plan, or one whose next step is the planner's next round (#557).
+            if here.iter().any(|found| {
+                found.person_move() == Some('L')
+                    && (found.plan_state.is_some() || found.next_round().is_some_and(|(role, _)| role == "planner"))
+            }) {
                 text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {

@@ -1489,7 +1489,10 @@ fn test_WB_STATUS_154_a_branch_whose_patch_is_an_older_commit_of_the_default_bra
     branch(&folder.path, "3", true);
     let (out, status) = stdout(&folder.path, &["status"]);
     assert_eq!(status, Some(0));
-    assert_eq!(out, "Plans in the flow:\n\t1  plan-1-work  accepted\n\t3  plan-3-work  accepted\n");
+    assert_eq!(
+        out,
+        "Plans in the flow:\n\t1  plan-1-work  accepted\n\t3  plan-3-work  accepted\n"
+    );
 }
 
 #[test]

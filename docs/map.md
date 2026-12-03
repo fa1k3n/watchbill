@@ -136,8 +136,8 @@ The functions named are the main ones, not all.
 
 ## The plans, the jobs and the acceptances
 
-- `src/job.rs`: `wb add` and `wb rm`: a job is a text taken in as `git add` takes content, named by its hash.
-  Functions: `add`, `rm`, `edit`, `lookup`, `live`.
+- `src/job.rs`: `wb add` and `wb rm`: a job is a text taken in as `git add` takes content, named by its hash; `wb status <hash>` finds one by its hash alone (`by_hash`, #573).
+  Functions: `add`, `rm`, `edit`, `lookup`, `live`, `by_hash`.
   Areas: JOB. Tests: `tests/jobs.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
 - `src/plan.rs`: the plans: a plan groups jobs under one name, as a signed commit on `refs/watchbill/plans/<plan>`; `wb plan` and its acceptance.
   Functions: `make`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `git`.
@@ -182,7 +182,7 @@ The functions named are the main ones, not all.
   Functions: `run_take_back`, `fixer_round`, `fixer_vet`, `notes_held`.
   Areas: VIEW, PUSH, ROLE. Tests: `tests/view.rs`, `tests/findings.rs`.
 - `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, posts the stamp and starts the session.
-  Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `read_stamps`, `counted`, `classed`, `session`.
+  Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `run_said_held`, `read_stamps`, `counted`, `classed`, `session`.
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/head.rs`.
 - `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs.
   Functions: `install`, `hold`, `terminate_session`, `kill_session`.
@@ -236,8 +236,8 @@ The functions named are the main ones, not all.
 
 ## Where things stand
 
-- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask`, `side_by_side`, #569).
-  Functions: `status`, `inspect`, `stage_words`, `in_flow`, `ask`.
+- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask`, `side_by_side`, #569). A name that is no plan here is a job's hash, shown with the plan that holds it, or no plan (`is_plan_here`, `not_a_plan`, #573); the standard error of a pattern it runs is read, and its first line said once after `wb`'s own where the pattern fails (`Said`, #573).
+  Functions: `status`, `inspect`, `stage_words`, `in_flow`, `ask`, `is_plan_here`, `not_a_plan`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
 - `src/status/left_behind.rs`: the section `Left behind:` of `wb status <plan>`: what a plan leaves (views, old lines, the branch of a done plan, refs, session folders) and how each is removed (#368).

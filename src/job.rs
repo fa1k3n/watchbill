@@ -522,6 +522,75 @@ fn info_of(held: Held) -> Info {
     }
 }
 
+/// A job as `wb status <hash>` shows it (#573): its whole hash, its first name, its source as `job.yml` holds it, and its
+/// text where it is kept.
+pub(crate) struct Shown {
+    pub hash: String,
+    pub name: Option<String>,
+    pub source: String,
+    pub text: Option<Vec<u8>>,
+}
+
+/// The job whose hash `given` is (#573), whole or a prefix of `SHORTEST` hex digits or more that one job alone has, as
+/// git takes an abbreviated hash. A job is named here by its hash alone, never by a name of `--name`, and a job taken
+/// out is no job. `Ok(None)` where no job has it; `Err` where a prefix fits two jobs or more (each named by its first
+/// `SHOWN` hex digits), or a job's ref is not as `wb` writes it. The signatures are checked against `keys`.
+pub(crate) fn by_hash(root: &str, given: &str, keys: &crate::signers::Keys) -> Result<Option<Shown>, String> {
+    if !is_hex(given) || given.len() < SHORTEST {
+        return Ok(None);
+    }
+    let all = refs(root)?;
+    let fitting: Vec<String> = all
+        .iter()
+        .filter(|(object, _)| !object.starts_with(SYMBOLIC))
+        .filter_map(|(_, full)| full.strip_prefix(PREFIX))
+        .filter(|name| is_hash(name) && name.starts_with(given))
+        .map(str::to_string)
+        .collect();
+    if fitting.is_empty() {
+        return Ok(None);
+    }
+    let list = match keys {
+        crate::signers::Keys::List(list) => list,
+        crate::signers::Keys::Missing(why) | crate::signers::Keys::Fault(why) => {
+            return Err(format!("no signature of a job can be checked: {}", why))
+        }
+    };
+    let mut live = Vec::new();
+    for hash in &fitting {
+        let job = held(root, &format!("{}{}", PREFIX, hash), &all, list)?;
+        if job.removed.is_none() {
+            live.push(job);
+        }
+    }
+    match live.len() {
+        0 => Ok(None),
+        1 => {
+            let job = live.remove(0);
+            let text = if job.job.kept {
+                Some(git(root, &["cat-file", "blob", &format!("{}:{}", job.tip, TEXT)], None)?)
+            } else {
+                None
+            };
+            Ok(Some(Shown {
+                hash: job.job.hash,
+                name: job.names.first().cloned(),
+                source: job.job.source,
+                text,
+            }))
+        }
+        many => Err(format!(
+            "{} is a prefix of {} jobs: {}. Give more of the hash",
+            given,
+            many,
+            live.iter()
+                .map(|job| job.job.hash.chars().take(SHOWN).collect::<String>())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
 /// The job that `given` names, checked against `list` as `wb add` checks it: `Err` says why there is none.
 pub(crate) fn lookup(root: &str, given: &str, list: &crate::signers::List) -> Result<Info, String> {
     find(root, given, list).map(info_of)

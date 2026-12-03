@@ -304,6 +304,95 @@ pub fn run_capped_held(root: &str, key: &str, line: &str, cap: u64) -> Result<Ve
     }
 }
 
+/// How much of a pattern's standard error `run_said_held` keeps (#573): the rest is read and dropped, so that a
+/// pattern that writes without end does not fill memory.
+pub const SAID_CAP: u64 = 64 * 1024;
+
+/// A pattern that failed, run by `run_said_held` (#573): why, as `run_held` says it, and the first line of its
+/// standard error that is not empty, where it wrote one.
+#[derive(Debug)]
+pub struct Failed {
+    pub why: String,
+    pub said: Option<String>,
+}
+
+/// The first line of `bytes` that is not empty, with its `\r` and its end trimmed, as it is (not escaped).
+fn first_line(bytes: &[u8]) -> Option<String> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .map(|line| line.trim_end())
+        .find(|line| !line.trim().is_empty())
+        .map(str::to_string)
+}
+
+/// As `run_held` with nothing on standard input, and `run_capped_held` where `cap` is given, for the patterns that
+/// `wb status` runs (#573): the pattern's standard error is read, never passed to the terminal. Where the pattern ends
+/// with 0 it is dropped; where it fails, its first line that is not empty is handed back with why. Of the standard
+/// error, at most `SAID_CAP` bytes are kept.
+pub fn run_said_held(root: &str, key: &str, line: &str, cap: Option<u64>) -> Result<Vec<u8>, Failed> {
+    use std::io::Read;
+    let failed = |why: String, said: Option<String>| Failed { why, said };
+    let mut child = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(line)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| failed(format!("`{}` of watchbill.yml could not be run: {}", key, error), None))?;
+    // Standard error is read beside standard output, so that neither pipe fills while the other is read.
+    let reader = child.stderr.take().map(|mut stderr| {
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            let _ = (&mut stderr).take(SAID_CAP).read_to_end(&mut kept);
+            let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+            kept
+        })
+    });
+    let mut printed = Vec::new();
+    let read = match (child.stdout.take(), cap) {
+        (Some(out), Some(cap)) => out.take(cap + 1).read_to_end(&mut printed).map(|_| ()),
+        (Some(mut out), None) => out.read_to_end(&mut printed).map(|_| ()),
+        (None, _) => Ok(()),
+    };
+    if let Some(cap) = cap.filter(|cap| printed.len() as u64 > *cap) {
+        // As `run_capped_held`. The reader of standard error is not waited for: what the command started may hold
+        // the pipe open after it is ended.
+        let _ = child.kill();
+        let _ = child.wait();
+        let most = if cap.is_multiple_of(1024 * 1024) {
+            format!("{} MiB", cap / (1024 * 1024))
+        } else {
+            format!("{} bytes", cap)
+        };
+        return Err(failed(
+            format!(
+                "`{}` of watchbill.yml printed more than {}, and no more of it is read",
+                key, most
+            ),
+            None,
+        ));
+    }
+    let status = child
+        .wait()
+        .map_err(|error| failed(format!("`{}` of watchbill.yml could not be waited for: {}", key, error), None))?;
+    let said = reader
+        .and_then(|reader| reader.join().ok())
+        .and_then(|kept| first_line(&kept));
+    read.map_err(|error| {
+        failed(
+            format!("what `{}` of watchbill.yml printed could not be read: {}", key, error),
+            said.clone(),
+        )
+    })?;
+    match status.code() {
+        Some(0) => Ok(printed),
+        Some(code) => Err(failed(format!("`{}` of watchbill.yml ended with {}", key, code), said)),
+        None => Err(failed(format!("`{}` of watchbill.yml was ended by a signal", key), said)),
+    }
+}
+
 /// The stamps on an issue or a change: each `[stamp] <role> round <n>` line that a pattern printed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stamps {

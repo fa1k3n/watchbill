@@ -1054,9 +1054,15 @@ fn test_WB_STATUS_37_a_failing_issue_address_leaves_the_title_out_and_says_why_i
         err
     );
     assert!(!out.contains("Not read:"), "{}", out);
-    // Why, in one line on standard error: the pattern, how it ended, and the plan.
-    let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
+    // Why, in one line on standard error: the pattern, how it ended, and the plan. The tool's own words follow it in one
+    // line of their own (#573).
+    let tool = "wb status: `issue_address` said: ";
+    let said: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("`issue_address`") && !line.starts_with(tool))
+        .collect();
     assert_eq!(said.len(), 1, "{}", err);
+    assert_eq!(err.lines().filter(|line| line.starts_with(tool)).count(), 1, "{}", err);
     assert!(
         said[0].contains("`issue_address` of watchbill.yml ended with 1"),
         "{}",
@@ -2454,10 +2460,11 @@ fn test_WB_STATUS_111_short_and_porcelain_of_one_issue_and_of_a_stage_print_the_
         said(&folder.path, &["-s", "--stage", "built"]).0,
         "BQ 176 plan-176-work\nB  179 plan-179-work\n"
     );
-    // A job that is not in the list has no line, as a clean path has none in git.
+    // An issue that the tracker knows, with no plan's ref and no branch here, is no plan (#573): no line, and said so.
     comments(&folder.path, "999", &[]);
-    let (out, status) = said(&folder.path, &["-s", "999"]);
-    assert_eq!((out.as_str(), status), ("", Some(0)));
+    let run = run_status(&folder.path, &["-s", "999"]);
+    assert_eq!((text(&run.stdout).as_str(), code(&run)), ("", Some(1)));
+    assert_eq!(text(&run.stderr), "wb status: no plan 999\n");
 }
 
 #[test]
@@ -4775,9 +4782,15 @@ fn test_WB_STATUS_156_a_failing_issue_address_leaves_the_title_out_with_one_line
     // The rest of the plan's status is shown as with the title, the title alone left out.
     assert_eq!(out, with_title.replace("  The brakes hold\n", "\n"), "{}", err);
     assert!(!out.contains("Not read:"), "{}", out);
-    // One line says that the title was left out, and why: the pattern that failed.
-    let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
+    // One line says that the title was left out, and why: the pattern that failed. The tool's own words follow it in one
+    // line of their own (#573).
+    let tool = "wb status: `issue_address` said: ";
+    let said: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("`issue_address`") && !line.starts_with(tool))
+        .collect();
     assert_eq!(said.len(), 1, "{}", err);
+    assert_eq!(err.lines().filter(|line| line.starts_with(tool)).count(), 1, "{}", err);
     assert!(said[0].contains("plan 5"), "{}", err);
 }
 

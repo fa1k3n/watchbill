@@ -606,7 +606,19 @@ pub const USAGE: &str = "usage:
             and at origin as of the last fetch) with the change open on it, the
             branch of a plan that is done, its refs (kept on purpose) and the
             lines of its sessions, each with how it is removed, or nothing.
-            It removes nothing and fetches nothing.
+            It removes nothing and fetches nothing. A <plan> that is no plan
+            here (no plan's ref and no branch of it, here or at origin) and no
+            job's hash is said in one line, wb status: no plan <plan>, with 1,
+            and no pattern is run. A job's hash, whole or a prefix of 7 hex
+            digits or more that one job alone has, shows the job as git show
+            shows a commit (its hash, its name, its source, the first 5 lines of
+            its text and git cat-file blob <hash>, which prints it whole), names
+            the plan that holds it and shows that plan; a job in no plan is said
+            so, with 0; -s, --porcelain and --format json print nothing for a
+            job and name its plan in one line on standard error, with 1. The
+            standard error of a pattern is not passed on: where the pattern
+            fails, its first line follows the line of wb that says so, once in a
+            run.
             Ends with 0 when every plan could be read, 1 when a pattern
             failed for one (it is listed under Not read), 2 when it was used
             wrongly or the repository is not set up. Writes nothing but a

@@ -112,6 +112,8 @@ struct Found {
     unpushed: u64,
     /// The title, for `wb status <plan>` alone.
     title: Option<String>,
+    /// Why the title could not be read, where `issue_address` failed (#558).
+    title_unread: Option<String>,
     step: &'static str,
     questions: Vec<String>,
     /// The questions whose answer was amended (#553), by their whole names.
@@ -398,30 +400,10 @@ fn branches(root: &str) -> Vec<Branch> {
 }
 
 /// The ref of the default branch of `origin`: `refs/remotes/origin/HEAD`, else `origin/main`, `main`,
-/// `origin/master`, `master`. `None` when none is there.
+/// `origin/master`, `master`. `None` when none is there. It is `signers::default_branch`, read with no variable `GIT_*`
+/// and no lazy fetch, so `wb status` and every other command find it in one way (#565).
 pub(crate) fn default_branch(root: &str) -> Option<String> {
-    let exists = |full: &str| {
-        git(
-            root,
-            &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)],
-        )
-        .is_some()
-    };
-    if let Some(target) = git(root, &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]) {
-        let target = String::from_utf8_lossy(&target).trim().to_string();
-        if exists(&target) {
-            return Some(target);
-        }
-    }
-    [
-        "refs/remotes/origin/main",
-        "refs/heads/main",
-        "refs/remotes/origin/master",
-        "refs/heads/master",
-    ]
-    .iter()
-    .find(|full| exists(full))
-    .map(|full| full.to_string())
+    crate::signers::default_branch(root)
 }
 
 /// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit, each with
@@ -635,7 +617,12 @@ pub(crate) fn is_of(pattern: &str, issue: &str, name: &str) -> bool {
 
 /// The branch the next start of `number` goes on, where a checkout counts on its ref (#366).
 pub(crate) fn current_of(root: &str, number: &str) -> Option<String> {
-    let ledger = crate::stamps::read(root, number).ok()?;
+    current_of_with(root, number, &crate::signers::load(root))
+}
+
+/// As `current_of`, with the plan's ref read against `keys`, the list `signers::load` read in the same run (#565).
+fn current_of_with(root: &str, number: &str, keys: &crate::signers::Keys) -> Option<String> {
+    let ledger = crate::stamps::read_with(root, number, keys).ok()?;
     crate::checkout::next_line(root, number, &ledger)
         .ok()
         .flatten()
@@ -658,6 +645,7 @@ fn on_branches(
     number: &str,
     pattern: &str,
     all: &[Branch],
+    keys: &crate::signers::Keys,
     from: &mut Vec<String>,
 ) -> (bool, Option<String>) {
     if !all.iter().any(|branch| is_of(pattern, number, &branch.name)) {
@@ -686,7 +674,7 @@ fn on_branches(
         "{}: the plan's file and an acceptance, which holds for it",
         full
     ));
-    match crate::signers::file_signed(root, &crate::signers::load(root), number, &bytes, &body) {
+    match crate::signers::file_signed(root, keys, number, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
             from.push(why);
             (true, None)
@@ -700,9 +688,9 @@ fn on_branches(
 
 /// Whether the acceptance `body` of the plan's file `bytes` of `number` counts by its signature (#235): it does where
 /// its signed tag checks, and never where `.watchbill/signers` is missing (#323).
-fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str) -> bool {
+fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str, keys: &crate::signers::Keys) -> bool {
     !matches!(
-        crate::signers::file_signed(root, &crate::signers::load(root), number, bytes, body),
+        crate::signers::file_signed(root, keys, number, bytes, body),
         crate::signers::Signed::Void(_)
     )
 }
@@ -758,17 +746,18 @@ fn short_ref(full: &str) -> &str {
 }
 
 /// Whether the plan's ref holds the plan's file and an acceptance that holds for it (#404).
-fn default_holds(root: &str, number: &str) -> bool {
+fn default_holds(root: &str, number: &str, keys: &crate::signers::Keys) -> bool {
     let Some((bytes, Some(body))) = issue::file_and_acceptance(root, number) else {
         return false;
     };
-    signed_holds(root, number, &bytes, &body)
+    signed_holds(root, number, &bytes, &body, keys)
 }
 
 /// How a job is closed, from git alone (#282): the record of the acceptance of its work holds on a branch of the plan,
 /// or no branch of the plan is in the flow and the default branch holds the plan's file with its acceptance. The
 /// record is read on every branch of the issue, a local one before one at `origin`. A record counts only where its
 /// signed tag checks against `.watchbill/signers` of the default branch (#235, #323); why one does not is said in `from`.
+/// The list is `keys` where `wb status` read it once for the run (#565), else it is read here when it is first needed.
 fn closing(
     root: &str,
     number: &str,
@@ -776,8 +765,11 @@ fn closing(
     all: &[Branch],
     flow: &[String],
     default: &str,
+    keys: Option<&crate::signers::Keys>,
     from: &mut Vec<String>,
 ) -> Option<Closed> {
+    let loaded = std::cell::OnceCell::new();
+    let keys = || keys.unwrap_or_else(|| loaded.get_or_init(|| crate::signers::load(root)));
     let mine = || all.iter().filter(|branch| is_of(pattern, number, &branch.name));
     let work = |record: &crate::finished::Record, on: &str| {
         let said = crate::finished::said(&record.commit, &[]);
@@ -798,10 +790,9 @@ fn closing(
             said: format!("its work is accepted ({}, on {})", said, issue::shown(on)),
         }
     };
-    let mut keys: Option<crate::signers::Keys> = None;
-    let mut signed = |record: &crate::finished::Record, body: &str, from: &mut Vec<String>| {
-        let keys = keys.get_or_insert_with(|| crate::signers::load(root));
-        match crate::signers::work_signed(root, keys, number, &record.commit, body) {
+    let signed = |record: &crate::finished::Record, body: &str, from: &mut Vec<String>| {
+        let verdict = crate::signers::work_signed(root, keys(), number, &record.commit, body);
+        match verdict {
             crate::signers::Signed::Void(why) => {
                 from.push(why);
                 false
@@ -810,7 +801,7 @@ fn closing(
         }
     };
     // The newest acceptance of the work on the plan's ref (#404): it holds on the branch whose tip is the commit it names.
-    let newest = crate::finished::newest(root, number);
+    let newest = crate::finished::newest_with(root, number, keys());
     if let Some((record, body)) = &newest {
         for branch in mine() {
             if crate::finished::names_tip(root, record, &branch.full) && signed(record, body, from) {
@@ -833,8 +824,8 @@ fn closing(
     // the change on the default branch was this plan's.
     if mine().next().is_none()
         || mine().any(|branch| flow.contains(&branch.full))
-        || !default_holds(root, number)
-        || !mine().any(|branch| has_work(root, number, &branch.full))
+        || !default_holds(root, number, keys())
+        || !mine().any(|branch| has_work(root, number, &branch.full, keys()))
     {
         return None;
     }
@@ -848,8 +839,8 @@ fn closing(
 /// Whether the branch `full` holds work: a path other than the plan's own files of before #404 changes between the base
 /// of the first round of work on the plan's ref (a stamp that counts, of a role after the planner) and the branch's tip.
 /// Trees are compared, so a squash does not hide it.
-fn has_work(root: &str, number: &str, full: &str) -> bool {
-    let Some(added) = crate::stamps::read(root, number)
+fn has_work(root: &str, number: &str, full: &str, keys: &crate::signers::Keys) -> bool {
+    let Some(added) = crate::stamps::read_with(root, number, keys)
         .ok()
         .and_then(|ledger| crate::stamps::work_base(&ledger))
     else {
@@ -884,6 +875,7 @@ pub(crate) fn done_of(root: &str, number: &str) -> Option<String> {
         &branches(root),
         &flow,
         &default,
+        None,
         &mut Vec::new(),
     )
     .map(|closed| closed.said)
@@ -941,6 +933,7 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
         &branches(root),
         &flow,
         &default,
+        &crate::signers::load(root),
         false,
         starts.as_ref(),
     )?;
@@ -965,6 +958,7 @@ fn read_issue(
     all: &[Branch],
     flow: &[String],
     default: &str,
+    keys: &crate::signers::Keys,
     with_title: bool,
     starts: Option<&crate::kept::Starts>,
 ) -> Result<Found, String> {
@@ -973,11 +967,15 @@ fn read_issue(
     let mut lines = Vec::new();
     // The stamps are the commits on the plan's ref that count (#236), with what a marker took back left out; a `[stamp]`
     // comment is a copy, and decides nothing.
-    let ledger = crate::stamps::read(root, number)?;
+    let ledger = crate::stamps::read_with(root, number, keys)?;
     // Where the ref holds a stamp (#333) or a questions commit (#238), the questions and the answers are on the ref too,
     // and the tracker is not read for them: no pattern is run. Else they are read from the tracker, as for a job begun
     // before.
+    // A plan of `wb plan` has its plan commit on the ref, so `issue_comments` is never run for it.
     let on_ref = ledger.on_ref();
+    // A plan of `wb plan` is no issue of the tracker, and posts nothing to it (#365): `issue_address` is not run for it
+    // (#558).
+    let no_tracker = crate::plan::posts_nothing(root, number);
     if let (Some(command), false) = (comments, on_ref) {
         if !prompt::is_plain_name(number) {
             return Err(format!(
@@ -999,7 +997,7 @@ fn read_issue(
     } else {
         starter::counted(&lines.join("\n"))
     };
-    let (file, acceptance) = on_branches(root, number, pattern, all, &mut from);
+    let (file, acceptance) = on_branches(root, number, pattern, all, keys, &mut from);
     // An acceptance is void after a source added to the plan, or a planner round, later than it (#290).
     let accepted = match &acceptance {
         None => false,
@@ -1011,7 +1009,7 @@ fn read_issue(
         .map(|body| file_line(body))
         .collect();
     // The branch that is shown: the first of the plan's branches in the flow, a local one before one at `origin`.
-    let current = current_of(root, number);
+    let current = current_of_with(root, number, keys);
     let shown = all.iter().find(|branch| {
         is_of(pattern, number, &branch.name)
             && current.as_ref().is_none_or(|current| *current == branch.name)
@@ -1050,14 +1048,19 @@ fn read_issue(
     if let Some(line) = not_in_flow {
         from.insert(0, line);
     }
-    let title = match (&patterns.issue_address, with_title) {
-        (Some(command), true) => {
-            let printed = starter::run(root, "issue_address", &command.replace("{issue}", number), None)?;
-            String::from_utf8_lossy(&printed)
+    // A title that cannot be read is left out, and said in one line: the rest of the status is still shown (#558).
+    let mut title_unread = None;
+    let title = match (&patterns.issue_address, with_title && !no_tracker) {
+        (Some(command), true) => match starter::run(root, "issue_address", &command.replace("{issue}", number), None) {
+            Ok(printed) => String::from_utf8_lossy(&printed)
                 .lines()
                 .next()
-                .map(|line| line.trim_end_matches('\r').to_string())
-        }
+                .map(|line| line.trim_end_matches('\r').to_string()),
+            Err(why) => {
+                title_unread = Some(why);
+                None
+            }
+        },
         _ => None,
     };
     // A new planner takes the issue back: only the stamps after the last `[stamp] planner` decide the step.
@@ -1086,7 +1089,7 @@ fn read_issue(
             roles.push(name.clone());
         }
     }
-    let closed = closing(root, number, pattern, all, flow, default, &mut from);
+    let closed = closing(root, number, pattern, all, flow, default, Some(keys), &mut from);
     if let Some(closed) = &closed {
         from.push(format!("done: {}", closed.said));
         if closed.line.starts_with("accepted: ") {
@@ -1194,6 +1197,7 @@ fn read_issue(
         changes,
         unpushed,
         title,
+        title_unread,
         step,
         questions,
         amended,
@@ -1374,10 +1378,13 @@ pub fn status(
             return 2;
         }
     };
-    let Some(default) = default_branch(root) else {
+    // The default branch and the list of keys on it are read once a run, and held for this run alone (#565): the same
+    // read with no replace ref and no graft as `signers::load` makes, for the list and for every check of a plan.
+    let Some(default) = crate::signers::default_branch(root) else {
         let _ = writeln!(err, "wb status: no default branch was found: not refs/remotes/origin/HEAD, nor main nor master, at origin or here. The plans in the flow are those whose branch holds a commit that it does not.");
         return 2;
     };
+    let keys = crate::signers::load_on(root, Some(&default));
     let all = branches(root);
     let flow = match in_flow(root, &default, &patterns.branch) {
         Ok(flow) => flow,
@@ -1419,6 +1426,7 @@ pub fn status(
             &all,
             &flow,
             &default,
+            &keys,
             only.is_some(),
             starts.as_ref(),
         ) {
@@ -1446,7 +1454,17 @@ pub fn status(
                     issue::shown(found.broken.as_deref().unwrap_or("")),
                 ));
             }
-            Ok(found) => read.push(found),
+            Ok(found) => {
+                if let Some(why) = &found.title_unread {
+                    let _ = writeln!(
+                        err,
+                        "wb status: the title of plan {} was not read, and is left out: {}",
+                        issue::shown(&number),
+                        issue::shown(why)
+                    );
+                }
+                read.push(found)
+            }
             Err(why) => {
                 failed_raw.push(json_form::NotRead {
                     number: number.clone(),
@@ -1482,7 +1500,7 @@ pub fn status(
     // The jobs that `wb add` took in and no plan holds (#364), in the list alone: a job has no stage. A ref of a job that
     // could not be read is listed under Not read, as a plan is.
     let (added, mut added_failed) = if only.is_none() {
-        crate::job::not_planned(root)
+        crate::job::not_planned(root, &keys)
     } else {
         (Vec::new(), Vec::new())
     };
@@ -1679,7 +1697,7 @@ pub fn status(
     }
     // One plan of `wb plan`: its state (#365), as `wb plan show` says it.
     if let (Some(number), None, Some(_)) = (only, stage, read.first()) {
-        if let Some(state) = crate::plan::state_said(root, number) {
+        if let Some(state) = crate::plan::state_said(root, number, &keys) {
             sections.push(format!("plan: {}\n", state));
         }
     }
@@ -1687,7 +1705,7 @@ pub fn status(
     // that fails is said on standard error, and the status is the same.
     // One plan after a checkout (#366): the session it is at, what is kept after it, and where the next start goes.
     if let (Some(number), None) = (only, stage) {
-        if let Ok(ledger) = crate::stamps::read(root, number) {
+        if let Ok(ledger) = crate::stamps::read_with(root, number, &keys) {
             let lines: String = crate::checkout::said(root, number, &ledger)
                 .iter()
                 .map(|line| format!("{}\n", line))

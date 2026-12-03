@@ -1,10 +1,10 @@
 # The adapters
 
-This is interface 1.0 of the adapters.
+This is interface 1.1 of the adapters.
 It says what an adapter is, the operations of each kind, what `wb` gives each and what each answers.
 A session that builds an adapter, or `wb`'s side of one, reads this page for the interface.
 The conformance suites of the package `watchbill-adapters` are written against it and nothing else.
-What it holds was decided with the owner on 2026-11-29, 2026-12-01 and 2026-12-02 (#188, #429, #441, #551).
+What it holds was decided with the owner on 2026-11-29, 2026-12-01, 2026-12-02 and 2026-12-03 (#188, #429, #441, #551, #569).
 `wb` reads no adapter yet (#188).
 
 ## What an adapter is
@@ -73,6 +73,28 @@ A pattern of `watchbill.yml` may win over an operation, but never fills a gap.
 `wb` holds every answer to the shape this table gives for its operation.
 The file does not repeat the shape.
 An answer out of shape is refused, and recorded as a fault of the adapter.
+
+## The kinds of 1.1
+
+1.1 adds three operations: two that each answer for many plans in one call, where 1.0 asks once for each plan (#569), and `issue_comments`, the per-plan operation that `issues_comments` falls back on.
+Nothing of 1.0 changes.
+
+| Kind | Operation | `wb` gives | It answers |
+|---|---|---|---|
+| change | `changes_of_branches` | nothing | one line for each open change: `<branch> <change>` |
+| tracker | `issue_comments` | `{issue}` | the first line of each of its comments, oldest first |
+| tracker | `issues_comments` | nothing | for each issue it covers, a line `<issue>` alone, then a line `<issue> <first line of a comment>` for each of its comments, oldest first |
+
+- A branch with no line has no open change. Two lines for one branch are two open changes.
+- The line `<issue>` alone says that the reply holds every comment of that issue, so an issue with no comment is not asked again.
+- An issue the reply does not cover (a closed issue whose branch is still in the flow, or one the tool cannot give whole) is read alone with `issue_comments`.
+- `wb status` with no plan runs each at most once in a run, and only where a plan it lists needs it. `wb status <plan>` reads one plan with `change_of_branch` and `issue_comments`.
+- Where the one call fails, each plan that needs it is not read, and no per-plan operation is run in its place: offline, that would be one failing call for each plan.
+- `changes_of_branches` and `issues_comments` may each be left out where the tool has no one call for many. `wb` then runs the per-plan operation for each plan, side by side, four at a time, and lists the plans in the same order.
+  It is the one exception to [A kind is implemented whole](#a-kind-is-implemented-whole).
+  GitLab's tracker leaves out `issues_comments`, as `glab` has no one call for the notes of many issues, and keeps `issue_comments`. `glab mr list` answers `changes_of_branches`.
+
+Until `wb` reads adapters (#188), both are patterns of `watchbill.yml`, and each falls back on its own: without `changes_of_branches`, `change_of_branch` is run for each plan; without `issues_comments`, `issue_comments`.
 
 ## For every kind
 
@@ -171,13 +193,13 @@ Two files with one name are refused, naming both.
 
 ## The GitHub adapter
 
-The example, from the patterns `wb init` writes today.
+The example, from the patterns `wb init` writes today, and the operations of 1.1 from `.watchbill/watchbill.yml` of this repository.
 Its error patterns, and the exit status of `gh auth status`, are a first guess, which the conformance suite fixes against recorded answers of `gh`.
 
 ```yaml
 name: github
 implements:
-  interface: "1.0"
+  interface: "1.1"
   kinds: [tracker, change, ci]
 
 tools:
@@ -230,6 +252,24 @@ operations:
     run: [gh, pr, create, --repo, "{repository}", --head, "{branch}",
           --draft, --fill, --body-file, "-"]
     stdin: description
+
+  changes_of_branches:
+    run: [gh, pr, list, --repo, "{repository}", --state, open, --limit, "1000",
+          --json, "headRefName,number"]
+    result: '.[] | "\(.headRefName) \(.number)"'
+
+  issue_comments:
+    run: [gh, api, "repos/{repository}/issues/{issue}/comments", --paginate,
+          --jq, '.[].body | split("\n")[0]']
+
+  # gh issue list gives at most the first 100 comments of an issue: an issue with 100 or more is not covered,
+  # and is read alone.
+  issues_comments:
+    run: [gh, issue, list, --repo, "{repository}", --state, open, --limit, "1000",
+          --json, "number,comments"]
+    result: >-
+      .[] | select((.comments | length) < 100)
+      | "\(.number)", (.number as $n | .comments[] | "\($n) \(.body | split("\n")[0])")
 
   change_checks:
     run: [gh, pr, checks, "{change}", --repo, "{repository}", --json, bucket]

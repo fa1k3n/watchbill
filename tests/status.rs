@@ -4800,10 +4800,10 @@ const ISSUES_COMMENTS: &str =
     "issues_comments: \"mkdir -p .calls && echo x >> .calls/issues_comments && cat .tracker/issues.comments\"
 ";
 
-/// The issues that `many_plans` puts in the flow.
+/// The issues that `tracked_plans` puts in the flow.
 const MANY: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 
-/// The first lines of the comments of an issue of `many_plans`: 5 has a stamp and an open question at the tracker.
+/// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and an open question at the tracker.
 fn many_lines(issue: &str) -> Vec<&'static str> {
     if issue == "5" {
         vec!["[stamp] coder round 1", "[question] 5.coder.q1"]
@@ -4815,7 +4815,7 @@ fn many_lines(issue: &str) -> Vec<&'static str> {
 /// Twelve plans in the flow, each read from the tracker (no stamp on its ref), 2 and 7 with an open change. The
 /// answers of the per-plan patterns are written, and the same answers as the one reply of each one call, with an
 /// issue and a branch more that are not in the flow.
-fn many_plans(folder: &Path) {
+fn tracked_plans(folder: &Path) {
     for issue in MANY {
         comments(folder, issue, &many_lines(issue));
         branch(folder, issue, true);
@@ -4840,7 +4840,7 @@ fn many_plans(folder: &Path) {
 #[test]
 fn test_WB_STATUS_161_one_status_over_many_plans_asks_the_tracker_and_the_git_server_once_and_lists_the_same() {
     let folder = set_up_with(PER_PLAN);
-    many_plans(&folder.path);
+    tracked_plans(&folder.path);
     // With the per-plan patterns alone, as before.
     let before = wb(&folder.path, &["status"], "");
     let listed = text(&before.stdout);
@@ -4879,7 +4879,7 @@ fn test_WB_STATUS_161_one_status_over_many_plans_asks_the_tracker_and_the_git_se
 #[test]
 fn test_WB_STATUS_161_a_one_call_that_fails_leaves_each_plan_that_needs_it_not_read_and_runs_no_per_plan_pattern() {
     let folder = set_up_with(PER_PLAN);
-    many_plans(&folder.path);
+    tracked_plans(&folder.path);
     add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
     // The git server's tool fails.
     fs::remove_file(folder.path.join(".tracker/changes")).unwrap();
@@ -4888,7 +4888,8 @@ fn test_WB_STATUS_161_a_one_call_that_fails_leaves_each_plan_that_needs_it_not_r
 
     let out = text(&run.stdout);
     assert_eq!(code(&run), Some(1), "{}\n{}", out, text(&run.stderr));
-    assert!(out.contains("\nNot read:\n"), "{}", out);
+    // Every plan needs the git server's answer, so nothing is listed before the heading.
+    assert!(out.starts_with("Not read:\n"), "{}", out);
     for issue in MANY {
         assert!(
             out.contains(&format!(
@@ -4911,7 +4912,7 @@ fn test_WB_STATUS_161_a_one_call_that_fails_leaves_each_plan_that_needs_it_not_r
 #[test]
 fn test_WB_STATUS_162_without_changes_of_branches_change_of_branch_is_run_for_each_plan_and_issues_comments_still_once() {
     let folder = set_up_with(PER_PLAN);
-    many_plans(&folder.path);
+    tracked_plans(&folder.path);
     let listed = text(&wb(&folder.path, &["status"], "").stdout);
     fs::remove_dir_all(folder.path.join(".calls")).unwrap();
     add_patterns(&folder.path, ISSUES_COMMENTS);
@@ -4934,7 +4935,7 @@ fn test_WB_STATUS_162_without_changes_of_branches_change_of_branch_is_run_for_ea
 #[test]
 fn test_WB_STATUS_162_without_issues_comments_issue_comments_is_run_for_each_plan_and_changes_of_branches_still_once() {
     let folder = set_up_with(PER_PLAN);
-    many_plans(&folder.path);
+    tracked_plans(&folder.path);
     let listed = text(&wb(&folder.path, &["status"], "").stdout);
     fs::remove_dir_all(folder.path.join(".calls")).unwrap();
     add_patterns(&folder.path, CHANGES_OF_BRANCHES);
@@ -4957,7 +4958,7 @@ fn test_WB_STATUS_162_without_issues_comments_issue_comments_is_run_for_each_pla
 #[test]
 fn test_WB_STATUS_162_an_issue_that_issues_comments_does_not_name_is_read_with_issue_comments_alone() {
     let folder = set_up_with(PER_PLAN);
-    many_plans(&folder.path);
+    tracked_plans(&folder.path);
     let listed = text(&wb(&folder.path, &["status"], "").stdout);
     fs::remove_dir_all(folder.path.join(".calls")).unwrap();
     add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));

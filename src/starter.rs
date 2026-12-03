@@ -222,6 +222,12 @@ pub fn settings(root: &str) -> Result<yamlfile::Document, String> {
 /// that cannot be run, or ends with anything but 0, is refused with the key of the pattern named.
 pub fn run(root: &str, key: &str, line: &str, input: Option<&[u8]>) -> Result<Vec<u8>, String> {
     held(root)?;
+    run_held(root, key, line, input)
+}
+
+/// As `run`, where `held` was checked already in this run: for the patterns that `wb status` runs side by side
+/// (#569), as the mode that `held` reads belongs to the thread that set it.
+pub fn run_held(root: &str, key: &str, line: &str, input: Option<&[u8]>) -> Result<Vec<u8>, String> {
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
@@ -524,12 +530,17 @@ pub fn stamps_in(text: &str) -> Vec<(String, u64)> {
 /// The open changes that `change_of_branch`, filled as `line`, prints: one to a line, empty lines left out.
 pub fn open_changes(root: &str, line: &str) -> Result<Vec<String>, String> {
     let printed = run(root, "change_of_branch", line, None)?;
-    Ok(String::from_utf8_lossy(&printed)
+    Ok(changes_in(&printed))
+}
+
+/// The open changes in what `change_of_branch` printed: one to a line, empty lines left out.
+pub fn changes_in(printed: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(printed)
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .map(str::to_string)
-        .collect())
+        .collect()
 }
 
 /// A path of `classed` or of `changes`, as its parts: `.` and empty parts left out.

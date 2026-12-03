@@ -1349,6 +1349,152 @@ fn test_WB_STATUS_32_a_refs_listing_that_fails_ends_with_2_and_lists_nothing() {
     assert!(text(&run.stderr).starts_with("wb status:"), "{}", text(&run.stderr));
 }
 
+// ---- The squash check reads the default branch once (#559) ----
+
+/// Branches of `origin` alone, `plan-<n>-work` for each `n`, each with one file of its own, each squash-merged
+/// into the checked-out default branch and never deleted, as the branches of pull requests merged on GitHub.
+fn squashed_at_origin(folder: &Path, issues: std::ops::Range<u32>) {
+    let back = default_branch(folder);
+    for issue in issues {
+        let name = format!("plan-{}-work", issue);
+        let file = format!("done-{}.txt", issue);
+        git(folder, &["checkout", "-q", "-b", &name]);
+        put(folder, &file, &format!("work of {}\n", issue));
+        git(folder, &["add", "--", &file]);
+        git(folder, &["commit", "-q", "-m", "Work"]);
+        git(folder, &["checkout", "-q", &back]);
+        at_origin(folder, &name);
+        squash(folder, &issue.to_string());
+        git(folder, &["branch", "-q", "-D", &name]);
+    }
+}
+
+/// A folder with a `git` that writes the words of each call as one line of `calls` in the folder, then runs the
+/// git of `PATH`, and the `PATH` that finds it first. The folder is held until the test ends.
+fn counting_git() -> (Folder, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var("PATH").unwrap_or_default();
+    let real = path
+        .split(':')
+        .map(|dir| Path::new(dir).join("git"))
+        .find(|git| git.is_file())
+        .expect("no git on PATH");
+    let folder = folder_named("counting-git");
+    let script = folder.path.join("git");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+            folder.path.join("calls").display(),
+            real.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", folder.path.display(), path);
+    (folder, path)
+}
+
+/// `wb status` with the counting `git` first on `PATH`: its output, its exit status and the words of each git call.
+fn status_counted(folder: &Path) -> (String, Option<i32>, Vec<String>) {
+    let (counter, path) = counting_git();
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .current_dir(folder)
+        .env_clear()
+        .envs(env())
+        .env("PATH", path)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    let calls = fs::read_to_string(counter.path.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    (text(&run.stdout), code(&run), calls)
+}
+
+/// The calls that read the log of the default branch with its patches: `git log` with `-p` or `--patch`.
+fn logs_with_patches(calls: &[String]) -> Vec<&String> {
+    calls
+        .iter()
+        .filter(|call| {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            words.contains(&"log") && (words.contains(&"-p") || words.contains(&"--patch"))
+        })
+        .collect()
+}
+
+#[test]
+fn test_WB_STATUS_153_git_log_p_of_the_default_branch_is_read_at_most_once_however_many_branches_are_squashed() {
+    let folder = set_up();
+    comments(&folder.path, "1", &[]);
+    branch(&folder.path, "1", true);
+    squashed_at_origin(&folder.path, 100..112);
+    let (out, status, calls) = status_counted(&folder.path);
+    assert_eq!(status, Some(0));
+    assert_eq!(out, "Plans in the flow:\n\t1  plan-1-work  accepted\n");
+    let logs = logs_with_patches(&calls);
+    assert!(
+        logs.len() <= 1,
+        "git log -p was run {} times for 12 squashed branches: {:#?}",
+        logs.len(),
+        logs
+    );
+}
+
+#[test]
+fn test_WB_STATUS_154_the_git_commands_grow_by_at_most_three_for_each_squashed_branch_and_the_same_plans_are_listed() {
+    let folder = set_up();
+    for issue in ["1", "2"] {
+        comments(&folder.path, issue, &[]);
+        branch(&folder.path, issue, true);
+    }
+    // 2 is squashed and its branches kept: it is done, as before; 1 is still open.
+    squash(&folder.path, "2");
+    let listed = "Plans in the flow:\n\t1  plan-1-work  accepted\n";
+    squashed_at_origin(&folder.path, 100..110);
+    let (out, status, fewer) = status_counted(&folder.path);
+    assert_eq!(status, Some(0));
+    assert_eq!(out, listed);
+    squashed_at_origin(&folder.path, 110..130);
+    let (out, status, more) = status_counted(&folder.path);
+    assert_eq!(status, Some(0));
+    assert_eq!(out, listed);
+    // Twenty branches more: each needs its merge base, its diff and the patch id of the diff, and nothing more.
+    let grown = more.len().saturating_sub(fewer.len());
+    assert!(
+        grown <= 3 * 20,
+        "20 squashed branches more took {} git commands more ({} against {}): more than 3 for each",
+        grown,
+        more.len(),
+        fewer.len()
+    );
+}
+
+#[test]
+fn test_WB_STATUS_154_a_branch_whose_patch_is_an_older_commit_of_the_default_branch_than_its_own_base_stays() {
+    let folder = set_up();
+    for issue in ["1", "3"] {
+        comments(&folder.path, issue, &[]);
+    }
+    // 1 branches early, so the one log of the default branch starts before 3's own merge base.
+    branch(&folder.path, "1", true);
+    // The default branch adds 3's file and then removes it, before 3 branches and adds the same file again: the
+    // older commit has 3's patch, but 3's merge base holds it, so 3 is not merged.
+    put_committed(&folder.path, "work-3.txt", "work\n");
+    git(&folder.path, &["rm", "-q", "--", "work-3.txt"]);
+    git(&folder.path, &["commit", "-q", "-m", "Remove"]);
+    branch(&folder.path, "3", true);
+    let (out, status) = stdout(&folder.path, &["status"]);
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        out,
+        "Plans in the flow:\n\t1  plan-1-work  accepted\n\t3  plan-3-work  accepted\n"
+    );
+}
+
 #[test]
 fn test_WB_STATUS_37_a_malformed_issue_address_does_not_fail_the_list_that_never_runs_it() {
     let folder = set_up();

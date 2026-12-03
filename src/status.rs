@@ -368,8 +368,9 @@ pub(crate) fn default_branch(root: &str) -> Option<String> {
     .map(|full| full.to_string())
 }
 
-/// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit.
-fn patch_ids(root: &str, input: Vec<u8>) -> Vec<String> {
+/// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit, each with
+/// the commit it is of (all zeros for a diff alone).
+fn patch_ids(root: &str, input: Vec<u8>) -> Vec<(String, String)> {
     use std::process::{Command, Stdio};
     let Ok(mut child) = Command::new("git")
         .args(["-C", root, "patch-id", "--stable"])
@@ -392,32 +393,117 @@ fn patch_ids(root: &str, input: Vec<u8>) -> Vec<String> {
     match output {
         Ok(run) => String::from_utf8_lossy(&run.stdout)
             .lines()
-            .filter_map(|line| line.split_whitespace().next())
-            .map(str::to_string)
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                Some((words.next()?.to_string(), words.next().unwrap_or("").to_string()))
+            })
             .collect(),
         Err(_) => Vec::new(),
     }
 }
 
-/// Whether the whole change of the branch is a commit on the default branch: the patch id of the diff from their
-/// merge base to the branch is that of a commit between the merge base and the default branch. This finds a
-/// squash merge, whose commit is never an ancestor of the branch. A squash whose diff differs from the
-/// branch's is not found.
-fn squashed(root: &str, default: &str, branch: &str) -> bool {
-    let Some(base) = git(root, &["merge-base", default, branch]) else {
-        return false;
-    };
+/// A branch checked for a squash merge: its ref, its merge base with the default branch, and the patch id of the
+/// diff from that base to the branch.
+struct Change {
+    full: String,
+    base: String,
+    id: String,
+}
+
+/// The whole change of a branch, in three git commands: its merge base with the default branch, the diff from that
+/// base to the branch, and the patch id of the diff. `None` where there is no base or no change.
+fn change_of(root: &str, default: &str, branch: &str) -> Option<Change> {
+    let base = git(root, &["merge-base", default, branch])?;
     let base = String::from_utf8_lossy(&base).trim().to_string();
-    let Some(diff) = git(root, &["diff", "--no-ext-diff", &base, branch]).filter(|diff| !diff.is_empty()) else {
-        return false;
+    let diff = git(root, &["diff", "--no-ext-diff", &base, branch]).filter(|diff| !diff.is_empty())?;
+    let (id, _) = patch_ids(root, diff).into_iter().next()?;
+    Some(Change {
+        full: branch.to_string(),
+        base,
+        id,
+    })
+}
+
+/// The refs of the changes whose whole change is a commit of the default branch after that branch's own merge base.
+/// This finds a squash merge, whose commit is never an ancestor of the branch. A squash whose diff differs from the
+/// branch's is not found. `git log -p` of the default branch is read once for all the changes, from the merge bases
+/// they share, and its patch ids are held for this run alone (#559). A commit of that log that a branch's own merge
+/// base holds never counts for that branch.
+fn squashed(root: &str, default: &str, changes: &[Change]) -> Vec<String> {
+    use std::collections::{HashMap, HashSet};
+    if changes.is_empty() {
+        return Vec::new();
+    }
+    let mut bases: Vec<&str> = changes.iter().map(|change| change.base.as_str()).collect();
+    bases.sort_unstable();
+    bases.dedup();
+    // The commits that every base holds are in no branch's range, so the log leaves them out.
+    let shared: Vec<String> = if bases.len() == 1 {
+        vec![bases[0].to_string()]
+    } else {
+        let mut args = vec!["merge-base", "--octopus", "--all"];
+        args.extend(bases.iter().copied());
+        git(root, &args)
+            .map(|out| {
+                String::from_utf8_lossy(&out)
+                    .split_whitespace()
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
     };
-    let Some(mine) = patch_ids(root, diff).into_iter().next() else {
-        return false;
+    let mut range = vec![default.to_string()];
+    range.extend(shared.iter().map(|commit| format!("^{}", commit)));
+    let mut log = vec!["log", "-p", "--no-ext-diff"];
+    log.extend(range.iter().map(String::as_str));
+    let Some(log) = git(root, &log) else {
+        return Vec::new();
     };
-    let Some(log) = git(root, &["log", "-p", "--no-ext-diff", &format!("{}..{}", base, default)]) else {
-        return false;
+    let logged = patch_ids(root, log);
+    let mut list = vec!["rev-list", "--parents"];
+    list.extend(range.iter().map(String::as_str));
+    let Some(listed) = git(root, &list) else {
+        return Vec::new();
     };
-    patch_ids(root, log).contains(&mine)
+    let parents: HashMap<String, Vec<String>> = String::from_utf8_lossy(&listed)
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace().map(str::to_string);
+            Some((words.next()?, words.collect()))
+        })
+        .collect();
+    // The commits of the range that a base holds, found once for each base that needs them.
+    let mut held_by: HashMap<&str, HashSet<&str>> = HashMap::new();
+    let mut done = Vec::new();
+    for change in changes {
+        let matching: Vec<&str> = logged
+            .iter()
+            .filter(|(id, _)| *id == change.id)
+            .map(|(_, commit)| commit.as_str())
+            .collect();
+        if matching.is_empty() {
+            continue;
+        }
+        let held = held_by.entry(change.base.as_str()).or_insert_with(|| {
+            let mut held = HashSet::new();
+            let mut next = vec![change.base.as_str()];
+            while let Some(commit) = next.pop() {
+                if let Some((own, up)) = parents.get_key_value(commit) {
+                    if held.insert(own.as_str()) {
+                        next.extend(up.iter().map(String::as_str));
+                    }
+                }
+            }
+            held
+        });
+        if matching
+            .iter()
+            .any(|commit| parents.contains_key(*commit) && !held.contains(commit))
+        {
+            done.push(change.full.clone());
+        }
+    }
+    done
 }
 
 /// The local branches whose upstream at `origin` is gone, as after `git fetch --prune`.
@@ -453,20 +539,29 @@ pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<St
     )
     .ok_or_else(fail)?;
     let gone = upstream_gone(root).ok_or_else(fail)?;
-    let mut refs: Vec<String> = Vec::new();
-    for full in String::from_utf8_lossy(&listed).lines() {
+    let listed = String::from_utf8_lossy(&listed);
+    // A branch of an issue whose upstream is gone is done, and is never diffed.
+    let (checked, kept): (Vec<&str>, Vec<&str>) = listed.lines().partition(|full| {
         let name = full
             .strip_prefix("refs/heads/")
             .or_else(|| full.strip_prefix("refs/remotes/origin/"))
             .unwrap_or(full);
-        if issue_of(pattern, name).is_some()
-            && (gone.iter().any(|branch| branch == full) || squashed(root, default, full))
-        {
-            continue;
-        }
-        refs.push(full.to_string());
-    }
-    Ok(refs)
+        issue_of(pattern, name).is_some()
+    });
+    let checked: Vec<&str> = checked
+        .into_iter()
+        .filter(|full| !gone.iter().any(|branch| branch == full))
+        .collect();
+    let changes: Vec<Change> = checked
+        .iter()
+        .filter_map(|full| change_of(root, default, full))
+        .collect();
+    let done = squashed(root, default, &changes);
+    Ok(listed
+        .lines()
+        .filter(|full| kept.contains(full) || (checked.contains(full) && !done.iter().any(|branch| branch == full)))
+        .map(str::to_string)
+        .collect())
 }
 
 /// How many commits `local` holds that `other` does not.

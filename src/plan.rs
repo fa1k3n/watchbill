@@ -1479,7 +1479,20 @@ fn changed_job(read: &[String], now: &[PlanJob]) -> Option<String> {
 /// The state of the plan `plan` of `name`, whose plan's file is `bytes` (none where it is not there) and whose
 /// acceptance is `body`.
 fn state_of(root: &str, name: &str, plan: &Plan, bytes: Option<&[u8]>, body: Option<&str>) -> Result<State, String> {
-    let ledger = crate::stamps::read(root, name)?;
+    state_of_with(root, name, plan, bytes, body, &crate::signers::load(root))
+}
+
+/// As `state_of`, with the plan's ref and the acceptance checked against `keys`, the list `signers::load` read in the
+/// same run (#565).
+fn state_of_with(
+    root: &str,
+    name: &str,
+    plan: &Plan,
+    bytes: Option<&[u8]>,
+    body: Option<&str>,
+    keys: &crate::signers::Keys,
+) -> Result<State, String> {
+    let ledger = crate::stamps::read_with(root, name, keys)?;
     if ledger.broken.is_some() {
         return Ok(State::Void(
             "nothing on the plan's ref counts, as the line above says".to_string(),
@@ -1512,9 +1525,7 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: Option<&[u8]>, body: Opt
     }
     // The acceptance is its signed tag (#235), which names the jobs, and counts for nothing without
     // `.watchbill/signers` (#323).
-    if let crate::signers::Signed::Void(why) =
-        crate::signers::file_signed(root, &crate::signers::load(root), name, bytes, body)
-    {
+    if let crate::signers::Signed::Void(why) = crate::signers::file_signed(root, keys, name, bytes, body) {
         return Ok(State::Void(why));
     }
     Ok(State::Accepted(line_of(body, "by").unwrap_or("").to_string(), time))
@@ -1547,10 +1558,11 @@ fn file_on_ref(root: &str, name: &str) -> (Option<Vec<u8>>, Option<String>) {
 
 /// The state of the plan of `name` (#365), with its plan's file where `wb status` reads it, for `wb status <plan>`:
 /// `None` where there is no plan of the name, or it is removed.
-pub(crate) fn state_said(root: &str, name: &str) -> Option<String> {
+/// The keys are `keys`, the list `signers::load` read in the same run (#565).
+pub(crate) fn state_said(root: &str, name: &str, keys: &crate::signers::Keys) -> Option<String> {
     let plan = plan_of(root, name).filter(|plan| !plan.removed)?;
     let (bytes, body) = file_on_ref(root, name);
-    state_of(root, name, &plan, bytes.as_deref(), body.as_deref())
+    state_of_with(root, name, &plan, bytes.as_deref(), body.as_deref(), keys)
         .ok()
         .map(|state| state.words())
 }

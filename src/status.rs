@@ -198,14 +198,15 @@ impl Found {
     }
 
     /// Why a person must move, as the letter of the short form: `Q` a question is open, `N` a session ended needing a
-    /// person, `W` an answer waits for a person, `P` a plan awaits its acceptance (#284). None where an agent moves.
+    /// person and the questions could not be read, `W` an answer waits for a person, `P` a plan awaits its acceptance
+    /// (#284). None where an agent moves. A needs_person with no question open is the next round's move (#557).
     fn person_move(&self) -> Option<char> {
         if self.closed.is_some() {
             return None;
         }
         if !self.questions.is_empty() {
             Some('Q')
-        } else if self.person.is_some() {
+        } else if self.person.is_some() && self.next_round().is_none() {
             Some('N')
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
@@ -226,6 +227,31 @@ impl Found {
         } else {
             None
         }
+    }
+
+    /// The role and the round that a needs_person with no question open hands the plan to (#557): the next round of the
+    /// role that asked. None where no needs_person is open, a question is, or the questions could not be read: then a
+    /// person looks, the most restrictive.
+    fn next_round(&self) -> Option<(&str, u64)> {
+        if self.closed.is_some() || self.person.is_none() || !self.questions.is_empty() || self.tracker_unread {
+            return None;
+        }
+        self.asked_by
+            .as_ref()
+            .map(|(role, round)| (role.as_str(), round.unwrap_or(0) + 1))
+    }
+
+    /// The words that name the next round with its command (#557), as `coder round 3 (wb start coder 54)`.
+    fn next_round_words(&self) -> Option<String> {
+        self.next_round().map(|(role, round)| {
+            format!(
+                "{} round {} (wb start {} {})",
+                issue::shown(role),
+                round,
+                issue::shown(role),
+                issue::shown(&self.number)
+            )
+        })
     }
 
     /// Whether a plan of `wb plan` is stale, or written and not accepted: the tester, the first agent step after the
@@ -264,8 +290,11 @@ impl Found {
         if self.unpushed > 0 {
             parts.push(format!("{} not pushed", self.unpushed));
         }
-        // The line holds no word of a session's (#368): the role, the round, and where the reason is read.
-        if self.person.is_some() {
+        // The line holds no word of a session's (#368): the role, the round, and where the reason is read. With no
+        // question open it names the next round of the role that asked, and its command (#557).
+        if let Some(words) = self.next_round_words() {
+            parts.push(format!("next: {}", words));
+        } else if self.person.is_some() {
             parts.push(match &self.asked_by {
                 Some((role, Some(round))) => format!(
                     "needs a person ({} round {}: wb status {})",
@@ -1688,7 +1717,10 @@ pub fn status(
         }),
     ) = (only, stage, read.first())
     {
-        sections.push(format!("waits for: person ({})\n", reason));
+        // With no question open the move is the next round of the role that asked, and the line of the plan says it (#557).
+        if read.first().is_some_and(|found| found.next_round().is_none()) {
+            sections.push(format!("waits for: person ({})\n", reason));
+        }
     }
     // One issue: the reason itself, in full, as the session wrote it (#368). It is on no line of a plan.
     if let (

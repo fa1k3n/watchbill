@@ -422,8 +422,9 @@ const USAGE: &str = "usage:
             commit, the command to commit or push, or a refusal
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
-            is open, a session ended needing a person, an answer waits for a
-            person, or the plan's file is to be accepted) and Plans in the flow
+            is open, a session ended needing a person and the questions could
+            not be read, an answer waits for a person, or the plan's file is to
+            be accepted) and Plans in the flow
             (an agent's move). Plans are in the order of their stage, then of
             their number. A line is the number, the branch, the open change as
             #<n> (change_of_branch) and a text: the stage word (planned,
@@ -437,7 +438,8 @@ const USAGE: &str = "usage:
             one plan, unless status_hints: false is written in watchbill.yml. -s
             (--short) prints one line for each plan, as git status -s does: the
             stage letter (P A T B R F), the letter of why a person must move (Q
-            a question, N a needs_person, W an answer, P a plan's file to
+            a question, N a needs_person whose questions could not be read, W
+            an answer, P a plan's file to
             accept, L a plan to look at), the number and the branch; a plan that
             could not be read is ** and its number. The jobs that wb add took in
             and no plan holds are listed after the plans under the heading Jobs
@@ -480,7 +482,11 @@ const USAGE: &str = "usage:
             holds a character that a prompt never holds is printed nowhere, and
             the line says so); it stays until the next start of any role on the
             plan, and a questions commit, an answers commit, a flag or a comment
-            does not close it. <plan> prints that plan, in the flow or not, with
+            does not close it. Where no question of the plan is open, it is in
+            the flow instead: its line says next: <role> round <n> (wb start
+            <role> <plan>), the next round of the role that asked, and <plan>
+            prints the reason with no waits for: person. <plan> prints that
+            plan, in the flow or not, with
             its title (issue_address), each session (its stamp, how it ended,
             what came back) and what it was worked out from; --stage <word>
             prints the plans of that stage word only (or not read), whatever its

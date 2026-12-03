@@ -2003,7 +2003,7 @@ Plans in the flow:
   The plans come by stage (`planned` first, `fixed` last, a plan with no stage before them), and by number within a stage, as the example shows; and the columns (the number, the branch, the open change) are as wide as the widest plan on either heading; a column no plan has is left out.
   The lines under the first heading are red and those under the second green when the output is coloured, as git colours what is not staged and what is: whose move it is is also said by the heading, so nothing rests on colour alone.
   Then comes `Not read`, with why, for a plan that could not be read.
-- **The stage is a word on each line**, `planned`, `accepted`, `tested`, `built`, `reviewed` or `fixed`, then what a person needs to know: `1 question open` or `2 questions open`, `waits for person (<question>)`, `2 not pushed` and `needs a person (<role> round <n>: wb status <plan>)`, separated by commas. No word of a session is on a line: the reason is read in `wb status <plan>`.
+- **The stage is a word on each line**, `planned`, `accepted`, `tested`, `built`, `reviewed` or `fixed`, then what a person needs to know: `1 question open` or `2 questions open`, `waits for person (<question>)`, `2 not pushed` and `needs a person (<role> round <n>: wb status <plan>)`, or `next: <role> round <n> (wb start <role> <plan>)` where no question is open (#557), separated by commas. No word of a session is on a line: the reason is read in `wb status <plan>`.
   No letter stands for a stage in the long form.
   A plan with no plan's file on its branch has no line, and neither has a plan that is done, unless a person must look: `wb` has begun it (its ref holds a stamp, a marker, a questions or a needs_person commit, counted or not), it has a question or a needs_person open, or commits are not pushed.
   It then waits under `Plans waiting for you` with no stage word (`no plan's file yet`).
@@ -2021,7 +2021,7 @@ Plans in the flow:
   `--color` is given once.
 - **The short form**, `-s` or `--short` (#284), is one line for each plan, in the order of the numbers, as `git status -s` has two columns: `XY <number> <branch>`.
   `X`, green, is the stage letter: `P` planned, `A` accepted, `T` tested, `B` built, `R` reviewed, `F` fixed, and blank for no stage.
-  `Y`, red, says why a person must move: `Q` a question is open, `N` a session ended needing a person, `W` an answer waits for a person, `P` the plan is to be accepted, in that order where more than one holds, and `L` a plan with no plan's file that a person must look at; blank is an agent's move.
+  `Y`, red, says why a person must move: `Q` a question is open, `N` a session ended needing a person and the questions could not be read, `W` an answer waits for a person, `P` the plan is to be accepted, in that order where more than one holds, and `L` a plan with no plan's file that a person must look at; blank is an agent's move.
   A plan that could not be read is `** <number>`, red, and why goes to standard error; it is not `??`, which is git's "untracked", since a plan that could not be read is not one that is not in the flow.
   `wb status -s <plan>` prints that plan's line, or nothing where it has none, as git prints nothing for a clean path; `--stage` keeps the lines of that stage word.
   **`--porcelain`** prints the same lines for a script: fixed, never coloured whatever `--color` says, with no hint.
@@ -2053,6 +2053,7 @@ Plans in the flow:
   - `person_move`: why a person must move, or null: `question`, `needs_person`, `waits` (an answer waits for a person), `accept`, `look`;
   - `waits_for`: null, or `{"role":…,"reason":…,"name":…}`.
     For a person the role is `person` and the reason one of `question`, `needs_person`, `answer`, `accept`, `look`, `rounds` (the last round of review is fixed), with `name` the first open question or the answer that waits, else null.
+    For a session that ended needing a person with no question open (#557) it is the role that asked, the reason `needs_person` and a null name; `move` is `agent` and `person_move` null.
     For an answer that waits for a role it is that role, the reason `answer` and the answer's name.
     Otherwise it is the role whose step follows the stage (`tester`, `coder`, `reviewer`, `fixer`), with a null reason and name; after the fix of the last round of review that the rule table allows (`review_rounds`, of the installed revision) a person checks it: `{"role":"person","reason":"rounds","name":null}`, and `move` is `person`.
     Whether a review left a finding to fix is on the change, not on the plan's ref, so after a review it names the fixer, whose session answers each finding and has none to answer after a review with none;
@@ -2095,6 +2096,7 @@ Plans in the flow:
   Other words after `[answers] <plan>.<role>` close nothing.
 - **A session that needs a person** (#311).
   A plan whose last session ended with a `needs_person` that is not `none` is under `Plans waiting for you`, with `needs a person (<role> round <n>: wb status <plan>)` on its line, and no word of the session's reason (#368). `wb status <plan>` prints `waits for: person (<reason>)`, the reason as one line (each run of white space as one space, escaped, then cut so that the line is at most 200 characters as printed, with `...` at the end of a cut one, and never inside an escape), and the whole reason under `Needs a person:`, each line as written and indented by two spaces; a reason that holds a character that a prompt never holds is printed nowhere, and both say so.
+  Where no question of the plan is open, as `wb answer --show` finds none, a person has nothing to answer (#557): the plan is under `Plans in the flow`, its line says `next: <role> round <n> (wb start <role> <plan>)`, the next round of the role that asked, with no `N`, and `wb status <plan>` prints the reason under `Needs a person:` with no `waits for: person`. Where the questions cannot be read (on the tracker, with no `issue_comments`), it waits for a person, `N`, the most restrictive.
   `wb status <plan>` prints `waits for: person (<reason>)`.
   After such a session `wb start` writes the text as a commit on the plan's ref, `[needs_person] <plan>.<role>`, signed with the role `start`, after the stamp and the questions commit and before it posts the comment of #153; it is read as a questions commit is, so an unsigned one breaks the ref, and so does one whose first line is not `[needs_person] <plan>` or `[needs_person] <plan>.<role>` for its own plan, as `wb start` writes it; one signed without `start`, or naming another plan or repository, counts for nothing.
   Where the commit cannot be written, `wb start` says so as a limit with the text whole, and posts the comment all the same.

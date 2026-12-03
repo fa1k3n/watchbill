@@ -753,7 +753,8 @@ fn closing(
         }
     };
     let signed = |record: &crate::finished::Record, body: &str, from: &mut Vec<String>| {
-        match crate::signers::work_signed(root, keys(), number, &record.commit, body) {
+        let verdict = crate::signers::work_signed(root, keys(), number, &record.commit, body);
+        match verdict {
             crate::signers::Signed::Void(why) => {
                 from.push(why);
                 false

@@ -921,11 +921,12 @@ fn read_issue(
     // Where the ref holds a stamp (#333) or a questions commit (#238), the questions and the answers are on the ref too,
     // and the tracker is not read for them: no pattern is run. Else they are read from the tracker, as for a job begun
     // before.
+    // A plan of `wb plan` has its plan commit on the ref, so `issue_comments` is never run for it.
     let on_ref = ledger.on_ref();
-    // A plan of `wb plan` is no issue of the tracker, and posts nothing to it (#365): no tracker pattern is run for it
+    // A plan of `wb plan` is no issue of the tracker, and posts nothing to it (#365): `issue_address` is not run for it
     // (#558).
     let no_tracker = crate::plan::posts_nothing(root, number);
-    if let (Some(command), false) = (comments, on_ref || no_tracker) {
+    if let (Some(command), false) = (comments, on_ref) {
         if !prompt::is_plain_name(number) {
             return Err(format!(
                 "{} is not a plain name that fills `issue_comments`",

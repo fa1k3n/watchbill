@@ -4657,5 +4657,5 @@ fn test_WB_STATUS_156_a_failing_issue_address_leaves_the_title_out_with_one_line
     // One line says that the title was left out, and why: the pattern that failed.
     let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
     assert_eq!(said.len(), 1, "{}", err);
-    assert!(said[0].contains('5'), "{}", err);
+    assert!(said[0].contains("plan 5"), "{}", err);
 }

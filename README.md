@@ -2162,7 +2162,7 @@ Plans in the flow:
   The list runs no `issue_text`, and a job that the pattern did not read is not looked at.
   A pattern that fails is said on standard error, and the status is the same.
 - **What it reads:** the branches with git, the plan's file and its acceptance from the branch with `git show`, never by switching branches, and the comments through `issue_comments` and the change through `change_of_branch`, each once for each issue listed (`issue_address` for one issue, and `issue_text` once for one plan, where it read the newest job of the plan, #240).
-  A plan of `wb plan` is no issue, so no pattern of the tracker is run for it (#558).
+  A plan of `wb plan` is no issue, so neither `issue_address` nor `issue_comments` is run for it; `issue_text` still looks at a job read from the tracker (#240, #558).
   Where `issue_address` fails for one plan, the title is left out and said in one line on standard error, the rest is shown, and the status is the same (#558).
   It writes nothing, and asks the network only through those patterns.
 - **The exit status:** 0 when every plan could be read; 1 when a pattern failed for a plan (it is listed last, under `Not read`, with why; the others are printed); 2 when it was used wrongly, Watchbill is not set up, or no default branch is found.

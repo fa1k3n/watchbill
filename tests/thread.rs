@@ -50,6 +50,12 @@ fn set_up_with(patterns: &str, roles: &str) -> Folder {
     folder
 }
 
+/// The branch of plan 54, at the tip of `main`: an issue begun before, whose ref holds nothing, is a plan here by its
+/// branch alone; with neither, `wb status 54` says no plan (#573).
+fn branch_of_54(folder: &Path) {
+    git(folder, &["branch", "plan-54-work", "main"]);
+}
+
 /// The usual: a tracker, and Ada's key with `accept`, `start` and `answer`.
 fn set_up() -> Folder {
     set_up_with(TRACKER, ROLES)
@@ -247,6 +253,7 @@ fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_it
 fn test_WB_STATUS_45_an_issue_read_from_the_tracker_is_not_told_that_its_tracker_is_not_read() {
     let folder = set_up();
     put(&folder.path, ".tracker/54.comments", "[questions] 54.tester q1\n");
+    branch_of_54(&folder.path);
     let run = status(&folder.path, &["54"]);
     assert!(
         out_of(&run).contains("questions open: 54.tester.q1\n"),
@@ -309,6 +316,7 @@ fn test_WB_ANSWER_25_an_issue_with_no_job_ref_is_read_from_the_tracker_as_before
         ".tracker/54.comments",
         "[questions] 54.tester q1 q2\n[answers] 54.tester q1>tester\n",
     );
+    branch_of_54(&folder.path);
 
     let run = status(&folder.path, &["54"]);
 
@@ -332,6 +340,7 @@ fn test_WB_ANSWER_52_an_issue_begun_before_with_comment_stamps_only_and_no_job_r
         ".tracker/54.comments",
         "[stamp] tester round 1\n[questions] 54.coder q1\n",
     );
+    branch_of_54(&folder.path);
 
     let run = status(&folder.path, &["54"]);
 
@@ -1223,6 +1232,7 @@ fn test_WB_ANSWER_52_an_issue_begun_before_has_its_questions_and_answers_read_fr
         ".tracker/54.comments",
         "[stamp] tester round 1\n[questions] 54.tester q1 q2\n[answers] 54.tester q1>tester\n",
     );
+    branch_of_54(&folder.path);
 
     let run = status(&folder.path, &["54"]);
 

@@ -1054,8 +1054,8 @@ fn test_WB_STATUS_37_a_failing_issue_address_leaves_the_title_out_and_says_why_i
         err
     );
     assert!(!out.contains("Not read:"), "{}", out);
-    // Why, in one line on standard error: the pattern, how it ended, and the plan. The tool's own words follow it in one
-    // line of their own (#573).
+    // Why, in one line on standard error: the pattern, how it ended, and the plan. The tool's own words follow it in
+    // one line of their own (#573).
     let tool = "wb status: `issue_address` said: ";
     let said: Vec<&str> = err
         .lines()
@@ -4782,8 +4782,8 @@ fn test_WB_STATUS_156_a_failing_issue_address_leaves_the_title_out_with_one_line
     // The rest of the plan's status is shown as with the title, the title alone left out.
     assert_eq!(out, with_title.replace("  The brakes hold\n", "\n"), "{}", err);
     assert!(!out.contains("Not read:"), "{}", out);
-    // One line says that the title was left out, and why: the pattern that failed. The tool's own words follow it in one
-    // line of their own (#573).
+    // One line says that the title was left out, and why: the pattern that failed. The tool's own words follow it in
+    // one line of their own (#573).
     let tool = "wb status: `issue_address` said: ";
     let said: Vec<&str> = err
         .lines()

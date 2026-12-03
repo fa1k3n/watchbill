@@ -522,8 +522,8 @@ fn info_of(held: Held) -> Info {
     }
 }
 
-/// A job as `wb status <hash>` shows it (#573): its whole hash, its first name, its source as `job.yml` holds it, and its
-/// text where it is kept.
+/// A job as `wb status <hash>` shows it (#573): its whole hash, its first name, its source as `job.yml` holds it, and
+/// its text where it is kept.
 pub(crate) struct Shown {
     pub hash: String,
     pub name: Option<String>,

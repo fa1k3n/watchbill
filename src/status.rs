@@ -1608,10 +1608,10 @@ const JOB_SHORT: usize = 7;
 /// The lines of a job's text that `wb status <hash>` shows (#573).
 const JOB_LINES: usize = 5;
 
-/// `wb status <name>` where `<name>` is no plan here (#573). Where it is a job's hash, the long form shows the job as `git
-/// show` shows a commit and names the plan that holds it: `Ok` with the plan, whose status is shown after it. A job in
-/// no plan is said so, and ends with 0. The forms for scripts print nothing for a job, and say in one line where it is,
-/// with 1. Where it is no job either: `wb status: no plan <name>`, and 1.
+/// `wb status <name>` where `<name>` is no plan here (#573). Where it is a job's hash, the long form shows the job as
+/// `git show` shows a commit and names the plan that holds it: `Ok` with the plan, whose status is shown after it. A
+/// job in no plan is said so, and ends with 0. The forms for scripts print nothing for a job, and say in one line where
+/// it is, with 1. Where it is no job either: `wb status: no plan <name>`, and 1.
 fn not_a_plan(
     root: &str,
     name: &str,

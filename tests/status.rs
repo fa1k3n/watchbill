@@ -5207,6 +5207,50 @@ fn test_WB_STATUS_167_a_failing_patterns_standard_error_is_one_line_after_wb_s_o
 }
 
 #[test]
+fn test_WB_STATUS_167_a_pattern_that_writes_more_than_the_cap_on_standard_error_ends_and_is_said_by_its_first_line() {
+    let folder = set_up();
+    // 200 KiB after the first line, more than the 64 KiB that is kept: the rest is read and dropped.
+    add_patterns(
+        &folder.path,
+        "issue_address: \"echo 'invalid issue format: 5' >&2; yes 'more words of the tool' | head -c 204800 >&2; exit 1\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    assert_eq!(
+        lines_with(&err, "said:"),
+        ["wb status: `issue_address` said: invalid issue format: 5"],
+        "{}",
+        err
+    );
+    assert!(!err.contains("more words of the tool"), "{}", err);
+}
+
+#[test]
+fn test_WB_STATUS_167_a_said_line_is_cut_to_200_characters() {
+    let folder = set_up();
+    // One line of 200 KiB, with no end of line.
+    add_patterns(&folder.path, "issue_address: \"yes x | head -c 204800 | tr -d '[:space:]' >&2; exit 1\"\n");
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    assert_eq!(
+        lines_with(&err, "said:"),
+        [format!("wb status: `issue_address` said: {}…", "x".repeat(200))],
+        "{}",
+        err
+    );
+}
+
+#[test]
 fn test_WB_STATUS_167_the_same_words_of_a_pattern_that_fails_for_many_plans_are_said_once_in_a_run() {
     let folder = set_up_with(
         "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && echo 'gh: not logged in' >&2 && echo 'run gh auth login' >&2 && exit 1\"\n",

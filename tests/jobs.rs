@@ -1326,6 +1326,27 @@ fn test_WB_STATUS_166_a_job_in_no_plan_is_shown_and_said_to_be_in_no_plan_with_0
 }
 
 #[test]
+fn test_WB_STATUS_166_a_job_taken_in_with_hash_only_is_shown_with_no_text_and_says_the_text_is_not_kept() {
+    let bench = bench();
+    fs::write(&bench.org, format!("{}jobs:\n  hash_only: allowed\n", ORG)).unwrap();
+    ok(&bench.add(&["-F", "-", "--hash-only"], LONG));
+    let hash = bench.hash_of(LONG);
+
+    let said = bench.wb(&["status", &hash]);
+
+    ok(&said);
+    assert_eq!(
+        said.out,
+        format!(
+            "job {}\nSource: none\n\nThe text is not kept: the job was taken in with --hash-only\n\n{}",
+            hash,
+            in_no_plan(&hash)
+        )
+    );
+    assert!(!said.out.contains("Line one"), "{}", said.out);
+}
+
+#[test]
 fn test_WB_STATUS_166_a_prefix_two_jobs_share_is_refused_with_1_naming_both() {
     let bench = bench();
     bench.added(TWIN_ONE, &[]);

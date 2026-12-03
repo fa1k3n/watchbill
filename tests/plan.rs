@@ -1452,3 +1452,46 @@ fn test_WB_STATUS_52_a_pattern_that_fails_is_said_and_the_status_is_the_same() {
     assert!(shown.contains("the newest job of 54 was not looked at"), "{}", shown);
     assert!(!shown.contains("job changed"), "{}", shown);
 }
+
+#[test]
+fn test_WB_STATUS_167_the_standard_error_of_issue_text_is_one_line_after_wb_s_own_and_nothing_where_it_ends_with_0() {
+    let bench = bench();
+    taken_in(&bench);
+    let l = bench.log.path.to_str().unwrap().to_string();
+    script(
+        &bench.at("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\necho 'gh: not logged in' >&2\necho 'run gh auth login' >&2\nexit 1\n"),
+    );
+
+    let run = wb(&bench.repo.path, &["status", "54"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    let lines: Vec<&str> = err.lines().collect();
+    let own = lines
+        .iter()
+        .position(|line| line.starts_with("wb status: the newest job of 54 was not looked at"))
+        .unwrap_or_else(|| panic!("{}", err));
+    assert_eq!(
+        lines.get(own + 1).copied(),
+        Some("wb status: `issue_text` said: gh: not logged in"),
+        "{}",
+        err
+    );
+    assert_eq!(lines.iter().filter(|line| line.contains("not logged in")).count(), 1, "{}", err);
+    assert!(!err.contains("run gh auth login"), "{}", err);
+    assert!(!out.contains("not logged in"), "{}", out);
+
+    // A pattern that ends with 0 says nothing of its standard error.
+    script(
+        &bench.at("text.sh"),
+        &format!(
+            "echo \"text $1\" >> {l}/calls\necho 'a warning of the tool' >&2\necho \"The text of issue $1.\"\nexit 0\n"
+        ),
+    );
+    let run = wb(&bench.repo.path, &["status", "54"], "");
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    assert!(!err.contains("a warning of the tool"), "{}", err);
+    assert!(!err.contains("said:"), "{}", err);
+}

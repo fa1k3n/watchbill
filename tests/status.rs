@@ -5372,3 +5372,74 @@ fn test_WB_STATUS_164_the_long_form_is_as_before_whichever_plan_is_read_first() 
         assert_eq!(code, status);
     }
 }
+
+/// The patterns of a stand-in tracker and git server whose calls can each be held: the comments of a plan held under
+/// `.hold/comments-<plan>` and the change of a branch held under `.hold/<branch>` wait until `.go`, or the same name
+/// under `.let/`, is there; each call that ends writes its name to `.calls/ended`.
+const HELD_EACH: &str = "issue_comments: \"if [ -e .hold/comments-{issue} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/comments-{issue} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{issue}.comments && mkdir -p .calls && echo comments-{issue} >> .calls/ended\"
+change_of_branch: \"if [ -e .hold/{branch} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/{branch} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{branch}.change && mkdir -p .calls && echo {branch} >> .calls/ended\"
+";
+
+/// The JSON form writes no plan's line while a plan read from the tracker may still be moved to the heading that waits
+/// for a person, nor before a plan with a higher number at an earlier stage is read; let go, its bytes are as before.
+#[test]
+fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_for_an_earlier_stage() {
+    let folder = set_up_with(HELD_EACH);
+    // 3 is read from the tracker (#333): only its comments say it waits for an answer. 2 and 4 are accepted, and 1 is
+    // built: a later stage than 4, with a lower number. 5 is planned, and waits for its acceptance: its line comes
+    // first, once every plan is read. Every plan but 3 is read from its ref.
+    comments(
+        &folder.path,
+        "1",
+        &["[stamp] tester round 1", "[stamp] coder round 1"],
+    );
+    comments(&folder.path, "2", &["[stamp] planner round 1"]);
+    comments(&folder.path, "3", &["[question] 3.q1"]);
+    comments(&folder.path, "4", &["[stamp] planner round 1"]);
+    comments(&folder.path, "5", &[]);
+    for issue in ["1", "2", "3", "4", "5"] {
+        branch(&folder.path, issue, issue != "5");
+        put(&folder.path, &format!(".tracker/plan-{}-work.change", issue), "");
+    }
+    let args = ["status", "--format", "json"];
+    let (all, status) = unheld(&folder.path, &args);
+    let expected: Vec<&str> = all.split_inclusive('\n').collect();
+    // The repository's line, then 5 and 3 under the heading that waits for a person, then 2, 4 and 1 in the flow.
+    assert_eq!(expected.len(), 6, "{}", all);
+    for (at, plan) in [(1, "5"), (2, "3"), (3, "2"), (4, "4"), (5, "1")] {
+        let branch = format!("\"branch\":\"plan-{}-work\"", plan);
+        assert!(expected[at].contains(&branch), "{} is not line {}: {}", plan, at, all);
+    }
+    let _ = fs::remove_dir_all(folder.path.join(".let"));
+    let mut run = Streamed::start(&folder.path, &args, &["comments-3", "plan-4-work"]);
+
+    // 5's line comes once every plan is read.
+    let mut got = first_lines(&run, &expected, 2, "comments-3");
+
+    // 1 and 2 are read, and 3 but for its comments: 3 may still wait for a person, so 2's line does not come yet.
+    for branch in ["plan-1-work", "plan-2-work", "plan-3-work"] {
+        wait_until_ended(&folder.path, branch);
+    }
+    if let Some(line) = run.next(NOTHING_MORE) {
+        panic!(
+            "a line came before 3's comments were read: {:?}; written before it: {:?}",
+            line, got
+        );
+    }
+    // With 3's comments read, 3's line and 2's come; 1's waits for 4, which comes before it by stage.
+    put(&folder.path, ".let/comments-3", "");
+    for line in &expected[2..4] {
+        let came = run
+            .next(COMES_WITHIN)
+            .unwrap_or_else(|| panic!("no line came with 3's comments read; written so far: {:?}", got));
+        assert_eq!(came, *line, "written so far: {:?}", got);
+        got.push_str(&came);
+    }
+    if let Some(line) = run.next(NOTHING_MORE) {
+        panic!("a line came before 4 was read: {:?}; written before it: {:?}", line, got);
+    }
+    let (rest, code) = run.finish();
+    got.push_str(&rest);
+    assert_eq!(got, all);
+    assert_eq!(code, status);
+}

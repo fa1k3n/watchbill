@@ -112,6 +112,8 @@ struct Found {
     unpushed: u64,
     /// The title, for `wb status <plan>` alone.
     title: Option<String>,
+    /// Why the title could not be read, where `issue_address` failed (#558).
+    title_unread: Option<String>,
     step: &'static str,
     questions: Vec<String>,
     /// The questions whose answer was amended (#553), by their whole names.
@@ -919,7 +921,11 @@ fn read_issue(
     // Where the ref holds a stamp (#333) or a questions commit (#238), the questions and the answers are on the ref too,
     // and the tracker is not read for them: no pattern is run. Else they are read from the tracker, as for a job begun
     // before.
+    // A plan of `wb plan` has its plan commit on the ref, so `issue_comments` is never run for it.
     let on_ref = ledger.on_ref();
+    // A plan of `wb plan` is no issue of the tracker, and posts nothing to it (#365): `issue_address` is not run for it
+    // (#558).
+    let no_tracker = crate::plan::posts_nothing(root, number);
     if let (Some(command), false) = (comments, on_ref) {
         if !prompt::is_plain_name(number) {
             return Err(format!(
@@ -992,14 +998,19 @@ fn read_issue(
     if let Some(line) = not_in_flow {
         from.insert(0, line);
     }
-    let title = match (&patterns.issue_address, with_title) {
-        (Some(command), true) => {
-            let printed = starter::run(root, "issue_address", &command.replace("{issue}", number), None)?;
-            String::from_utf8_lossy(&printed)
+    // A title that cannot be read is left out, and said in one line: the rest of the status is still shown (#558).
+    let mut title_unread = None;
+    let title = match (&patterns.issue_address, with_title && !no_tracker) {
+        (Some(command), true) => match starter::run(root, "issue_address", &command.replace("{issue}", number), None) {
+            Ok(printed) => String::from_utf8_lossy(&printed)
                 .lines()
                 .next()
-                .map(|line| line.trim_end_matches('\r').to_string())
-        }
+                .map(|line| line.trim_end_matches('\r').to_string()),
+            Err(why) => {
+                title_unread = Some(why);
+                None
+            }
+        },
         _ => None,
     };
     // A new planner takes the issue back: only the stamps after the last `[stamp] planner` decide the step.
@@ -1123,6 +1134,7 @@ fn read_issue(
         changes,
         unpushed,
         title,
+        title_unread,
         step,
         questions,
         amended,
@@ -1373,7 +1385,17 @@ pub fn status(
                     issue::shown(found.broken.as_deref().unwrap_or("")),
                 ));
             }
-            Ok(found) => read.push(found),
+            Ok(found) => {
+                if let Some(why) = &found.title_unread {
+                    let _ = writeln!(
+                        err,
+                        "wb status: the title of plan {} was not read, and is left out: {}",
+                        issue::shown(&number),
+                        issue::shown(why)
+                    );
+                }
+                read.push(found)
+            }
             Err(why) => {
                 failed_raw.push(json_form::NotRead {
                     number: number.clone(),

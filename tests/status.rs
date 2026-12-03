@@ -5388,11 +5388,7 @@ fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_fo
     // 3 is read from the tracker (#333): only its comments say it waits for an answer. 2 and 4 are accepted, and 1 is
     // built: a later stage than 4, with a lower number. 5 is planned, and waits for its acceptance: its line comes
     // first, once every plan is read. Every plan but 3 is read from its ref.
-    comments(
-        &folder.path,
-        "1",
-        &["[stamp] tester round 1", "[stamp] coder round 1"],
-    );
+    comments(&folder.path, "1", &["[stamp] tester round 1", "[stamp] coder round 1"]);
     comments(&folder.path, "2", &["[stamp] planner round 1"]);
     comments(&folder.path, "3", &["[question] 3.q1"]);
     comments(&folder.path, "4", &["[stamp] planner round 1"]);
@@ -5436,7 +5432,10 @@ fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_fo
         got.push_str(&came);
     }
     if let Some(line) = run.next(NOTHING_MORE) {
-        panic!("a line came before 4 was read: {:?}; written before it: {:?}", line, got);
+        panic!(
+            "a line came before 4 was read: {:?}; written before it: {:?}",
+            line, got
+        );
     }
     let (rest, code) = run.finish();
     got.push_str(&rest);

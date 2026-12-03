@@ -149,7 +149,7 @@ The functions named are the main ones, not all.
   Functions: `accept`, `newest`, `names_tip`, `holding`, `path_of`.
   Areas: TASK, STATUS. Tests: `tests/finished.rs`.
 - `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits.
-  Functions: `load`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
+  Functions: `load`, `load_on`, `default_branch`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
   Areas: TASK. Tests: `tests/signed.rs`.
 - `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404).
   Functions: `make`, `read`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
@@ -236,7 +236,7 @@ The functions named are the main ones, not all.
 
 ## Where things stand
 
-- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms.
+- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565).
   Functions: `status`, `inspect`, `stage_words`, `in_flow`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.

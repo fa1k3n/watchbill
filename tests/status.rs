@@ -1508,6 +1508,127 @@ fn test_WB_STATUS_154_a_branch_whose_patch_is_an_older_commit_of_the_default_bra
     );
 }
 
+// ---- The default branch is read once in a run, not once for each plan (#565) ----
+
+/// `wb status` and `args` with the counting `git` first on `PATH`: its output, its exit status and the words of each
+/// git call.
+fn status_counted_with(folder: &Path, args: &[&str]) -> (String, Option<i32>, Vec<String>) {
+    let (counter, path) = counting_git();
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env())
+        .env("PATH", path)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    let calls = fs::read_to_string(counter.path.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    (text(&run.stdout), code(&run), calls)
+}
+
+/// The calls that read where the default branch of `origin` points: `git symbolic-ref` of `refs/remotes/origin/HEAD`.
+fn symbolic_refs(calls: &[String]) -> Vec<&String> {
+    calls
+        .iter()
+        .filter(|call| {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            words.contains(&"symbolic-ref") && words.contains(&"refs/remotes/origin/HEAD")
+        })
+        .collect()
+}
+
+/// Twelve plans in the flow, each accepted with a stamp on its job's ref, and `origin/HEAD` naming the default
+/// branch, as in a clone.
+fn many_plans() -> Folder {
+    let folder = set_up();
+    let default = default_branch(&folder.path);
+    at_origin(&folder.path, &default);
+    git(
+        &folder.path,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            &format!("refs/remotes/origin/{}", default),
+        ],
+    );
+    for issue in 1..=12 {
+        let issue = issue.to_string();
+        comments(&folder.path, &issue, &["[stamp] tester round 1"]);
+        branch(&folder.path, &issue, true);
+    }
+    folder
+}
+
+#[test]
+fn test_WB_STATUS_159_wb_status_runs_git_symbolic_ref_at_most_once_however_many_plans_it_lists() {
+    let folder = many_plans();
+    let (out, status, calls) = status_counted_with(&folder.path, &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    for issue in 1..=12 {
+        let line = format!("{} plan-{}-work", issue, issue);
+        assert!(
+            out.lines()
+                .any(|listed| listed.split_whitespace().take(2).collect::<Vec<_>>().join(" ") == line),
+            "plan {} is not listed:\n{}",
+            issue,
+            out
+        );
+    }
+    let read = symbolic_refs(&calls);
+    assert!(
+        read.len() <= 1,
+        "git symbolic-ref was run {} times for 12 plans: {:#?}",
+        read.len(),
+        read
+    );
+    // The keys are read once a run too: the list of signers is looked up on the default branch at most once.
+    let listed: Vec<&String> = calls
+        .iter()
+        .filter(|call| {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            words.contains(&"ls-tree") && words.last() == Some(&".watchbill/signers")
+        })
+        .collect();
+    assert!(
+        listed.len() <= 1,
+        "git ls-tree of .watchbill/signers was run {} times for 12 plans: {:#?}",
+        listed.len(),
+        listed
+    );
+}
+
+#[test]
+fn test_WB_STATUS_160_the_json_form_and_one_plan_run_git_symbolic_ref_at_most_once() {
+    let folder = many_plans();
+    let (out, status, calls) = status_counted_with(&folder.path, &["--format", "json"]);
+    assert_eq!(status, Some(0), "{}", out);
+    // A line for the repository and one for each plan.
+    assert_eq!(out.lines().count(), 13, "{}", out);
+    let read = symbolic_refs(&calls);
+    assert!(
+        read.len() <= 1,
+        "wb status --format json ran git symbolic-ref {} times for 12 plans: {:#?}",
+        read.len(),
+        read
+    );
+    let (out, status, calls) = status_counted_with(&folder.path, &["7"]);
+    assert_eq!(status, Some(0), "{}", out);
+    assert!(out.contains("plan-7-work"), "{}", out);
+    let read = symbolic_refs(&calls);
+    assert!(
+        read.len() <= 1,
+        "wb status 7 ran git symbolic-ref {} times: {:#?}",
+        read.len(),
+        read
+    );
+}
+
 #[test]
 fn test_WB_STATUS_37_a_malformed_issue_address_does_not_fail_the_list_that_never_runs_it() {
     let folder = set_up();

@@ -342,30 +342,10 @@ fn branches(root: &str) -> Vec<Branch> {
 }
 
 /// The ref of the default branch of `origin`: `refs/remotes/origin/HEAD`, else `origin/main`, `main`,
-/// `origin/master`, `master`. `None` when none is there.
+/// `origin/master`, `master`. `None` when none is there. It is `signers::default_branch`, read with no variable `GIT_*`
+/// and no lazy fetch, so `wb status` and every other command find it in one way (#565).
 pub(crate) fn default_branch(root: &str) -> Option<String> {
-    let exists = |full: &str| {
-        git(
-            root,
-            &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)],
-        )
-        .is_some()
-    };
-    if let Some(target) = git(root, &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]) {
-        let target = String::from_utf8_lossy(&target).trim().to_string();
-        if exists(&target) {
-            return Some(target);
-        }
-    }
-    [
-        "refs/remotes/origin/main",
-        "refs/heads/main",
-        "refs/remotes/origin/master",
-        "refs/heads/master",
-    ]
-    .iter()
-    .find(|full| exists(full))
-    .map(|full| full.to_string())
+    crate::signers::default_branch(root)
 }
 
 /// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit, each with

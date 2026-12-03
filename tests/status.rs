@@ -1587,6 +1587,20 @@ fn test_WB_STATUS_159_wb_status_runs_git_symbolic_ref_at_most_once_however_many_
         read.len(),
         read
     );
+    // The keys are read once a run too: the list of signers is looked up on the default branch at most once.
+    let listed: Vec<&String> = calls
+        .iter()
+        .filter(|call| {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            words.contains(&"ls-tree") && words.last() == Some(&".watchbill/signers")
+        })
+        .collect();
+    assert!(
+        listed.len() <= 1,
+        "git ls-tree of .watchbill/signers was run {} times for 12 plans: {:#?}",
+        listed.len(),
+        listed
+    );
 }
 
 #[test]

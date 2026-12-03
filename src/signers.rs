@@ -331,8 +331,9 @@ fn short(full: &str) -> &str {
         .unwrap_or(full)
 }
 
-/// The default branch as `wb status` finds it (`status::default_branch`), read with no replace ref. `wb status` reads
-/// it here once a run, for its own list and for the list of keys (#565).
+/// The default branch: `refs/remotes/origin/HEAD`, else `origin/main`, `main`, `origin/master`, `master`, read with no
+/// replace ref. `status::default_branch` is this one. `wb status` reads it once a run, for its own list and for the list
+/// of keys (#565).
 pub(crate) fn default_branch(root: &str) -> Option<String> {
     let exists = |full: &str| {
         git(
@@ -949,8 +950,9 @@ fn checked(root: &str, keys: &Keys, tag: &str, kind: &str, target: &str, message
 }
 
 /// The signature of the acceptance `body` (the message of its tag) of the plan's file of `name`, whose bytes are
-/// `bytes`, against `keys`.
-pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str) -> Signed {
+/// `bytes`, against `keys`. `keys` must be the list `load` or `load_on` read in this same run: the stamps of the plan's
+/// ref are checked against them too, and no second list is read (#565).
+pub(crate) fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str) -> Signed {
     if let Keys::Missing(why) = keys {
         return Signed::Void(why.clone());
     }

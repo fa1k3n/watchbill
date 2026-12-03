@@ -1047,12 +1047,21 @@ fn test_WB_STATUS_37_a_failing_issue_address_leaves_the_title_out_and_says_why_i
     let (out, err) = (text(&run.stdout), text(&run.stderr));
     // The title is not worth the whole status (#558): the plan is shown, with no title, and the status is 0.
     assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
-    assert!(out.starts_with("Plans in the flow:\n\t5  plan-5-work\n"), "{}\n{}", out, err);
+    assert!(
+        out.starts_with("Plans in the flow:\n\t5  plan-5-work\n"),
+        "{}\n{}",
+        out,
+        err
+    );
     assert!(!out.contains("Not read:"), "{}", out);
     // Why, in one line on standard error: the pattern, how it ended, and the plan.
     let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
     assert_eq!(said.len(), 1, "{}", err);
-    assert!(said[0].contains("`issue_address` of watchbill.yml ended with 1"), "{}", err);
+    assert!(
+        said[0].contains("`issue_address` of watchbill.yml ended with 1"),
+        "{}",
+        err
+    );
     assert!(said[0].contains("plan 5"), "{}", err);
 }
 
@@ -4584,7 +4593,8 @@ fn test_WB_STATUS_150_a_plans_line_holds_its_jobs_with_their_names_and_whole_has
 
 /// The patterns of a stand-in tracker that writes down each call, and refuses a name that is no number of its own as
 /// a real tracker's tool does.
-const TRACKER_THAT_REFUSES: &str = "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+const TRACKER_THAT_REFUSES: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
 issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && cat .tracker/{issue}.address\"
 ";
 
@@ -4597,7 +4607,11 @@ fn test_WB_STATUS_155_one_plan_of_wb_plan_shows_its_status_and_runs_no_tracker_c
     // The list reads it.
     let listed = wb(&folder.path, &["status"], "");
     assert_eq!(code(&listed), Some(0), "{}", text(&listed.stderr));
-    assert!(text(&listed.stdout).contains("303-compare-from-git"), "{}", text(&listed.stdout));
+    assert!(
+        text(&listed.stdout).contains("303-compare-from-git"),
+        "{}",
+        text(&listed.stdout)
+    );
     let _ = fs::remove_dir_all(folder.path.join(".calls"));
 
     let run = wb(&folder.path, &["status", "303-compare-from-git"], "");
@@ -4609,7 +4623,10 @@ fn test_WB_STATUS_155_one_plan_of_wb_plan_shows_its_status_and_runs_no_tracker_c
     assert!(!err.contains("issue_address"), "{}", err);
     // No tracker command is run for a plan that posts nothing to the tracker (#365).
     assert!(calls(&folder.path, "issue_address").is_empty(), "issue_address was run");
-    assert!(calls(&folder.path, "issue_comments").is_empty(), "issue_comments was run");
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run"
+    );
 }
 
 #[test]

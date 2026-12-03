@@ -1670,10 +1670,7 @@ impl Stream {
                 if read_up_to < results.len() {
                     return;
                 }
-                let bound = locals
-                    .iter()
-                    .filter_map(|local| local.as_ref().map(json_bound))
-                    .min();
+                let bound = locals.iter().filter_map(|local| local.as_ref().map(json_bound)).min();
                 let mut ready: Vec<(JsonKey, usize)> = results
                     .iter()
                     .enumerate()
@@ -1947,7 +1944,17 @@ pub fn status(
         let mut read_up_to = 0;
         for (at, number) in issues.iter().enumerate() {
             let with_title = only.is_some();
-            match read_local(root, number, &patterns, &all, &flow, &default, &keys, with_title, starts.as_ref()) {
+            match read_local(
+                root,
+                number,
+                &patterns,
+                &all,
+                &flow,
+                &default,
+                &keys,
+                with_title,
+                starts.as_ref(),
+            ) {
                 Ok(local) => locals[at] = Some(local),
                 Err(why) => results[at] = Some(Err(why)),
             }

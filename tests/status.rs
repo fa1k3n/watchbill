@@ -5244,7 +5244,11 @@ impl Drop for Streamed {
 fn wait_until_ended(folder: &Path, branch: &str) {
     let deadline = std::time::Instant::now() + COMES_WITHIN;
     while !ended(folder).iter().any(|name| name == branch) {
-        assert!(std::time::Instant::now() < deadline, "the call of {} did not end", branch);
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the call of {} did not end",
+            branch
+        );
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
@@ -5283,7 +5287,10 @@ fn first_plan_before_the_last_is_read(args: &[&str], first: usize) {
     let mut got = first_lines(&run, &expected, first, "plan-3-work");
 
     // Plan 3 is not read yet: its call is still held.
-    assert!(!ended(&folder.path).iter().any(|name| name == "plan-3-work"), "plan 3 was read");
+    assert!(
+        !ended(&folder.path).iter().any(|name| name == "plan-3-work"),
+        "plan 3 was read"
+    );
     let (rest, code) = run.finish();
     got.push_str(&rest);
     assert_eq!(got, all);
@@ -5319,7 +5326,10 @@ fn later_plan_waits_for_an_earlier_one(args: &[&str], first: usize) {
 
     wait_until_ended(&folder.path, "plan-3-work");
     if let Some(line) = run.next(NOTHING_MORE) {
-        panic!("a line came before plan 2 was read: {:?}; written before it: {:?}", line, got);
+        panic!(
+            "a line came before plan 2 was read: {:?}; written before it: {:?}",
+            line, got
+        );
     }
     let (rest, code) = run.finish();
     got.push_str(&rest);
@@ -5351,7 +5361,10 @@ fn test_WB_STATUS_164_the_long_form_is_as_before_whichever_plan_is_read_first() 
     for held in ["plan-1-work", "plan-2-work", "plan-3-work"] {
         let mut run = Streamed::start(&folder.path, &["status"], &[held]);
         // The other two plans are read before the held one.
-        for other in ["plan-1-work", "plan-2-work", "plan-3-work"].iter().filter(|other| **other != held) {
+        for other in ["plan-1-work", "plan-2-work", "plan-3-work"]
+            .iter()
+            .filter(|other| **other != held)
+        {
             wait_until_ended(&folder.path, other);
         }
         let (got, code) = run.finish();

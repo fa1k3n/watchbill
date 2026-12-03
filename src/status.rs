@@ -1296,11 +1296,9 @@ fn side_by_side(root: &str, calls: &[(&'static str, String)]) -> Vec<Result<Vec<
     answers
         .into_iter()
         .zip(calls)
-        .map(|(slot, (key, _))| {
-            slot.into_inner()
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| Err(format!("`{}` of watchbill.yml could not be waited for", key)))
+        .map(|(slot, (key, _))| match slot.into_inner() {
+            Ok(Some(answer)) => answer,
+            _ => Err(format!("`{}` of watchbill.yml could not be waited for", key)),
         })
         .collect()
 }
@@ -1314,15 +1312,15 @@ fn changes_of_branches(printed: &[u8]) -> Result<HashMap<String, Vec<String>>, S
             continue;
         }
         match line.split_once(' ') {
-            Some((branch, change)) if !change.trim().is_empty() => changes
-                .entry(branch.to_string())
-                .or_default()
-                .push(change.trim().to_string()),
+            Some((branch, change)) if !change.trim().is_empty() => {
+                let change = change.trim().to_string();
+                changes.entry(branch.to_string()).or_default().push(change);
+            }
             _ => {
                 return Err(format!(
                     "`changes_of_branches` of watchbill.yml printed a line that is not `<branch> <change>`: {}",
                     issue::shown(line)
-                ))
+                ));
             }
         }
     }
@@ -1386,8 +1384,8 @@ fn ask(
     if let (Some(line), false) = (&patterns.changes_of_branches, changes_of.is_empty()) {
         one.push(("changes_of_branches", line.clone()));
     }
-    let replies: HashMap<&'static str, Result<Vec<u8>, String>> =
-        one.iter().map(|(key, _)| *key).zip(side_by_side(root, &one)).collect();
+    let answers = side_by_side(root, &one);
+    let replies: HashMap<&str, Result<Vec<u8>, String>> = one.iter().map(|(key, _)| *key).zip(answers).collect();
     let mut asked = Asked::default();
     // The per-plan patterns that are run: the key, the plan or the branch, and the line filled.
     let mut each: Vec<(&'static str, String, String)> = Vec::new();
@@ -1405,18 +1403,16 @@ fn ask(
                         asked.comments.insert(number.clone(), Ok(lines));
                     }
                     (None, Some(line)) if prompt::is_plain_name(number) => {
-                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)))
+                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
                     }
                     // A name that is not plain is refused by `read_issue`, as before.
                     (None, Some(_)) => {}
                     (None, None) => {
-                        asked.comments.insert(
-                            number.clone(),
-                            Err(format!(
-                                "`issues_comments` of watchbill.yml did not name {}, and it has no `issue_comments` to read it alone",
-                                issue::shown(number)
-                            )),
+                        let why = format!(
+                            "`issues_comments` of watchbill.yml did not name {}, and it has no `issue_comments`",
+                            issue::shown(number)
                         );
+                        asked.comments.insert(number.clone(), Err(why));
                     }
                 }
             }
@@ -1547,7 +1543,10 @@ pub fn status(
         Ok(None)
     };
     // The one calls are read by the list alone (#569): `wb status <plan>` reads one plan with the per-plan patterns.
-    let list_only = |key: &str| if only.is_none() { pattern(key) } else { Ok(None) };
+    let list_only = |key: &str| match only {
+        None => pattern(key),
+        Some(_) => Ok(None),
+    };
     let patterns = match (
         pattern("branch"),
         pattern("issue_comments"),

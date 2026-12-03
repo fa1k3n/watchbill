@@ -17,7 +17,7 @@ issues_comments: 'gh issue list --repo fa1k3n/watchbill --state open --limit 100
 change_comment: 'gh pr comment {change} --repo fa1k3n/watchbill --body-file -'
 change_comments: 'gh api repos/fa1k3n/watchbill/issues/{change}/comments --paginate --jq ''.[].body | split("\n")[0]'''
 change_of_branch: 'gh pr list --repo fa1k3n/watchbill --head {branch} --state open --json number --jq ''.[].number'''
-changes_of_branches: 'gh pr list --repo fa1k3n/watchbill --state open --limit 1000 --json headRefName,number --jq ''.[] | "\(.headRefName) \(.number)"'''
+changes_of_branches: 'gh pr list --repo fa1k3n/watchbill --state open --limit 1000 --json headRefName,number --jq ''if length >= 1000 then error("1000 or more open pull requests, so the list may be cut") else .[] | "\(.headRefName) \(.number)" end'''
 change_checks: 'gh pr checks {change} --repo fa1k3n/watchbill --json bucket --jq ''[.[].bucket] | if length == 0 then "pending" elif any(. == "fail" or . == "cancel") then "red" elif all(. == "pass" or . == "skipping") then "green" else "pending" end'''
 issue_comment_bodies: 'gh api repos/fa1k3n/watchbill/issues/{issue}/comments --paginate --jq ''.[] | .body + "\u0000"'''
 change_comment_bodies: 'gh api repos/fa1k3n/watchbill/issues/{change}/comments --paginate --jq ''.[] | .body + "\u0000"'''

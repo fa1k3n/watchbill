@@ -1268,10 +1268,9 @@ struct Asked {
 }
 
 /// Runs each pattern of `calls` (its key and its line, filled) side by side, at most `SIDE_BY_SIDE` at once, and gives
-/// what each printed in the order of `calls`. Each is refused with the reason of `held` where that fails.
-fn side_by_side(root: &str, calls: &[(&'static str, String)]) -> Vec<Result<Vec<u8>, String>> {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Mutex;
+/// what each printed in the order of `calls`. With a `cap`, what each prints is read through it, as `run_capped` reads
+/// (#295). Each is refused with the reason of `held` where that fails.
+fn side_by_side(root: &str, calls: &[(&'static str, String)], cap: Option<u64>) -> Vec<Result<Vec<u8>, String>> {
     if calls.is_empty() {
         return Vec::new();
     }
@@ -1279,18 +1278,37 @@ fn side_by_side(root: &str, calls: &[(&'static str, String)]) -> Vec<Result<Vec<
     if let Err(why) = starter::held(root) {
         return calls.iter().map(|_| Err(why.clone())).collect();
     }
+    side_by_side_with(calls, &|key, line| match cap {
+        Some(cap) => starter::run_capped_held(root, key, line, cap),
+        None => starter::run_held(root, key, line, None),
+    })
+}
+
+/// As `side_by_side`, with `run` running one call. A thread is joined on its own, so that a call whose thread ends in
+/// a panic is refused alone, and the other calls are still run and answered.
+fn side_by_side_with(
+    calls: &[(&'static str, String)],
+    run: &(dyn Fn(&str, &str) -> Result<Vec<u8>, String> + Sync),
+) -> Vec<Result<Vec<u8>, String>> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
     let next = AtomicUsize::new(0);
     let answers: Vec<Mutex<Option<Result<Vec<u8>, String>>>> = calls.iter().map(|_| Mutex::new(None)).collect();
     std::thread::scope(|scope| {
+        let mut threads = Vec::new();
         for _ in 0..SIDE_BY_SIDE.min(calls.len()) {
-            scope.spawn(|| loop {
+            threads.push(scope.spawn(|| loop {
                 let at = next.fetch_add(1, Ordering::Relaxed);
                 let Some((key, line)) = calls.get(at) else { break };
-                let answer = starter::run_held(root, key, line, None);
+                let answer = run(key, line);
                 if let Ok(mut slot) = answers[at].lock() {
                     *slot = Some(answer);
                 }
-            });
+            }));
+        }
+        // A thread that panicked leaves the slot of its call empty: joined here, the panic is not raised again.
+        for thread in threads {
+            let _ = thread.join();
         }
     });
     answers
@@ -1384,7 +1402,7 @@ fn ask(
     if let (Some(line), false) = (&patterns.changes_of_branches, changes_of.is_empty()) {
         one.push(("changes_of_branches", line.clone()));
     }
-    let answers = side_by_side(root, &one);
+    let answers = side_by_side(root, &one, Some(crate::bounded::TEXT_CAP));
     let replies: HashMap<&str, Result<Vec<u8>, String>> = one.iter().map(|(key, _)| *key).zip(answers).collect();
     let mut asked = Asked::default();
     // The per-plan patterns that are run: the key, the plan or the branch, and the line filled.
@@ -1405,15 +1423,9 @@ fn ask(
                     (None, Some(line)) if prompt::is_plain_name(number) => {
                         each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
                     }
-                    // A name that is not plain is refused by `read_issue`, as before.
-                    (None, Some(_)) => {}
-                    (None, None) => {
-                        let why = format!(
-                            "`issues_comments` of watchbill.yml did not name {}, and it has no `issue_comments`",
-                            issue::shown(number)
-                        );
-                        asked.comments.insert(number.clone(), Err(why));
-                    }
+                    // A name that is not plain is refused by `read_issue`, as before. With no `issue_comments`, the
+                    // plan is read as with neither pattern: its comments are not read, and `wb status` says so.
+                    (None, _) => {}
                 }
             }
         }
@@ -1453,7 +1465,7 @@ fn ask(
         }
     }
     let calls: Vec<(&'static str, String)> = each.iter().map(|(key, _, line)| (*key, line.clone())).collect();
-    for ((key, name, _), answer) in each.into_iter().zip(side_by_side(root, &calls)) {
+    for ((key, name, _), answer) in each.into_iter().zip(side_by_side(root, &calls, None)) {
         if key == "issue_comments" {
             asked
                 .comments
@@ -2200,4 +2212,34 @@ fn changes_of(found: &Found) -> String {
         .map(|change| format!("#{}", issue::shown(change)))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+#[allow(non_snake_case)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_WB_STATUS_161_a_call_whose_thread_panics_is_refused_alone_and_the_others_are_answered() {
+        let calls: Vec<(&'static str, String)> = (0..9)
+            .map(|at| ("change_of_branch", format!("plan-{}-work", at)))
+            .collect();
+        let run = |_: &str, line: &str| -> Result<Vec<u8>, String> {
+            if line == "plan-4-work" {
+                panic!("a stand-in that panics");
+            }
+            Ok(line.as_bytes().to_vec())
+        };
+
+        let answers = side_by_side_with(&calls, &run);
+
+        assert_eq!(answers.len(), calls.len());
+        for ((_, line), answer) in calls.iter().zip(&answers) {
+            if line == "plan-4-work" {
+                assert_eq!(answer, &Err("`change_of_branch` of watchbill.yml could not be waited for".to_string()));
+            } else {
+                assert_eq!(answer, &Ok(line.as_bytes().to_vec()));
+            }
+        }
+    }
 }

@@ -256,8 +256,13 @@ pub fn run_held(root: &str, key: &str, line: &str, input: Option<&[u8]>) -> Resu
 /// Runs one pattern as `run` does, with nothing on standard input, and reads what it prints through `cap` (#295):
 /// a pattern that prints more is ended, and refused with its key named.
 pub fn run_capped(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>, String> {
-    use std::io::Read;
     held(root)?;
+    run_capped_held(root, key, line, cap)
+}
+
+/// As `run_capped`, where `held` was checked already in this run, as for `run_held` (#569).
+pub fn run_capped_held(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")

@@ -51,11 +51,19 @@ The package `watchbill-adapters` requires it, not a range of `wb`.
 
 ## A kind is implemented whole
 
-Each kind an adapter names gives every operation the declared interface has for it.
+Each kind an adapter names gives every operation the declared interface has for it, other than its [optional operations](#optional-operations).
 A file that misses one is not in its form.
 A file with an operation of a kind it does not name is not in its form either: an adapter adds no operation of its own.
 A file not in its form is refused when it is loaded, naming its path and each operation.
 A pattern of `watchbill.yml` may win over an operation, but never fills a gap.
+
+## Optional operations
+
+An optional operation answers in one call, for many plans, what another operation of its kind answers for one plan.
+An adapter may leave it out where its tool has no one call for it, and the file is still in its form.
+Where it is left out, `wb` runs that per-plan operation for each plan in its place, and lists the same.
+Where an adapter gives it, it gives it in the shape of the table, as any operation.
+The optional operations are named in the tables as optional, and each names its per-plan operation.
 
 ## The kinds of 1.0
 
@@ -76,25 +84,24 @@ An answer out of shape is refused, and recorded as a fault of the adapter.
 
 ## The kinds of 1.1
 
-1.1 adds three operations: two that each answer for many plans in one call, where 1.0 asks once for each plan (#569), and `issue_comments`, the per-plan operation that `issues_comments` falls back on.
-Nothing of 1.0 changes.
+1.1 adds three operations, and nothing of 1.0 changes (#569).
 
 | Kind | Operation | `wb` gives | It answers |
 |---|---|---|---|
-| change | `changes_of_branches` | nothing | one line for each open change: `<branch> <change>` |
 | tracker | `issue_comments` | `{issue}` | the first line of each of its comments, oldest first |
-| tracker | `issues_comments` | nothing | for each issue it covers, a line `<issue>` alone, then a line `<issue> <first line of a comment>` for each of its comments, oldest first |
+| tracker | `issues_comments`, optional, for `issue_comments` | nothing | for each issue it covers, a line `<issue>` alone, then a line `<issue> <first line of a comment>` for each of its comments, oldest first |
+| change | `changes_of_branches`, optional, for `change_of_branch` | nothing | one line for each open change: `<branch> <change>` |
 
-- A branch with no line has no open change. Two lines for one branch are two open changes.
-- The line `<issue>` alone says that the reply holds every comment of that issue, so an issue with no comment is not asked again.
-- An issue the reply does not cover (a closed issue whose branch is still in the flow, or one the tool cannot give whole) is read alone with `issue_comments`.
-- `wb status` with no plan runs each at most once in a run, and only where a plan it lists needs it. `wb status <plan>` reads one plan with `change_of_branch` and `issue_comments`.
-- Where the one call fails, each plan that needs it is not read, and no per-plan operation is run in its place: offline, that would be one failing call for each plan.
-- `changes_of_branches` and `issues_comments` may each be left out where the tool has no one call for many. `wb` then runs the per-plan operation for each plan, side by side, four at a time, and lists the plans in the same order.
-  It is the one exception to [A kind is implemented whole](#a-kind-is-implemented-whole).
-  GitLab's tracker leaves out `issues_comments`, as `glab` has no one call for the notes of many issues, and keeps `issue_comments`. `glab mr list` answers `changes_of_branches`.
+- `issue_comments` is an operation of the tracker kind: a tracker adapter of 1.1 gives it.
+- A branch with no line in the reply of `changes_of_branches` has no open change. Two lines for one branch are two open changes.
+  So the reply names every open change, or fails: a tool that lists only so many fails where its list may be cut.
+- The line `<issue>` alone says that the reply of `issues_comments` holds every comment of that issue, so an issue with no comment is not asked again.
+  An issue the reply does not cover (a closed issue whose branch is still in the flow, or one the tool cannot give whole) is read alone with `issue_comments`.
+- `wb status` with no plan asks each optional operation at most once in a run, and only where a plan it lists needs it. `wb status <plan>` reads one plan with `change_of_branch` and `issue_comments`.
+- Where an optional operation fails, each plan that needs it is not read, and no per-plan operation is run in its place: offline, that would be one failing call for each plan.
+- GitLab's tracker leaves out `issues_comments`, as `glab` has no one call for the notes of many issues, and gives `issue_comments`. `glab mr list` answers `changes_of_branches`.
 
-Until `wb` reads adapters (#188), both are patterns of `watchbill.yml`, and each falls back on its own: without `changes_of_branches`, `change_of_branch` is run for each plan; without `issues_comments`, `issue_comments`.
+Until `wb` reads adapters (#188), the three are patterns of `watchbill.yml`, and each optional one falls back on its own: without `changes_of_branches`, `change_of_branch` is run for each plan; without `issues_comments`, `issue_comments`.
 
 ## For every kind
 
@@ -253,10 +260,13 @@ operations:
           --draft, --fill, --body-file, "-"]
     stdin: description
 
+  # gh pr list gives at most --limit pull requests: a full list may be cut, so it fails, and no change is left out.
   changes_of_branches:
     run: [gh, pr, list, --repo, "{repository}", --state, open, --limit, "1000",
           --json, "headRefName,number"]
-    result: '.[] | "\(.headRefName) \(.number)"'
+    result: >-
+      if length >= 1000 then error("1000 or more open pull requests, so the list may be cut")
+      else .[] | "\(.headRefName) \(.number)" end
 
   issue_comments:
     run: [gh, api, "repos/{repository}/issues/{issue}/comments", --paginate,

@@ -182,7 +182,7 @@ The functions named are the main ones, not all.
   Functions: `run_take_back`, `fixer_round`, `fixer_vet`, `notes_held`.
   Areas: VIEW, PUSH, ROLE. Tests: `tests/view.rs`, `tests/findings.rs`.
 - `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, posts the stamp and starts the session.
-  Functions: `run`, `run_held`, `run_capped`, `read_stamps`, `counted`, `classed`, `session`.
+  Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `read_stamps`, `counted`, `classed`, `session`.
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/head.rs`.
 - `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs.
   Functions: `install`, `hold`, `terminate_session`, `kill_session`.

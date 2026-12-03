@@ -25,7 +25,7 @@ It never merges a change to CLAUDE.md or to this file, never merges a piece the 
 - **A question for the owner** goes with a recommendation, as one choice. When the owner is away and has said "accept the recommendations", the session takes the recommended option. It writes it into the issue as the owner's word given in advance, and lists it in its report.
 - **After the two looks:** where the second look still finds something that blocks, the session decides the fix, has it built, and reads the new commits itself before it merges. The `[ready]` comment says so.
 - **Before `[ready]`:** the branch holds the latest `main`, and `gh pr view <n> --json mergeable` says it can be merged. Wait out `UNKNOWN`.
-- **The steps ready, merge and close** are joined with `&&`, so that one that fails stops the rest. An issue is closed only after the pull request says `MERGED`. A squash merged through the REST API does not always close the issue it names; close it then.
+- **The steps ready, merge and close** are joined with `&&`, so that one that fails stops the rest. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the merge; one that does not is closed by hand then (#562).
 - **When GitHub fails** (502, 504, a GraphQL error), wait and retry, or use the REST API: `gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`. Then check that one comment landed, not two.
 - **After a batch of merges,** run the full `cargo test` on `main` once in each container. Pieces that merge cleanly can still break together.
 
@@ -45,7 +45,7 @@ Every builder is given this, with the issue's number, its branch from the curren
 - **Trust:** every git read that decides what counts passes `--no-replace-objects`, turns grafts off and fetches nothing (`signers::git`, `plan::git`, `status::git`). A test makes its own keys and sets its own `HOME`, `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL`. It never reads the person's keys, agent or `/etc` files.
 - **During the rounds,** run the tests of what is touched. At the head, run the full suite once in the Enterprise Linux 9 container, then once in the Fedora container, with `--network=none`. Do not run `rpm.sh`: the session that runs the release does that once.
 - **The checks:** a pull request's checks (`.github/workflows/ci.yml`, #409) are green before its review starts. A red check is the builder's to fix, not the reviewer's to read past.
-- **At the end:** push the branch by name, and open the pull request as a draft (ready where the owner reviews the piece). Do not mark it ready, merge, or post `[ready]`. Report the number, the head, the red output, what was run, what was decided, and what was left.
+- **At the end:** push the branch by name, and open the pull request as a draft (ready where the owner reviews the piece). Its body starts with `Closes #<n>.` where it builds the whole issue, and `Part of #<n>.` where it builds a part or only the rows, so the merge closes the issue when the work is done, and only then (#562). `Issue: #<n>` alone closes nothing. Do not mark it ready, merge, or post `[ready]`. Report the number, the head, the red output, what was run, what was decided, and what was left.
 
 ## The reviewer's brief
 

@@ -1352,7 +1352,7 @@ fn side_by_side_with(
 }
 
 /// As `side_by_side_with`, with each answer given to `each`, with the place of its call, as soon as the call has ended
-/// (#570). A call whose thread ends in a panic is refused, once every thread is joined.
+/// (#570). A call whose thread ends in a panic, in `run` or in `each`, is refused, once every thread is joined.
 fn side_by_side_each(
     calls: &[(&'static str, String)],
     run: &(dyn Fn(&str, &str) -> Result<Vec<u8>, String> + Sync),
@@ -1368,8 +1368,9 @@ fn side_by_side_each(
                 let at = next.fetch_add(1, Ordering::Relaxed);
                 let Some((key, line)) = calls.get(at) else { break };
                 let answer = run(key, line);
-                answered[at].store(true, Ordering::Relaxed);
                 each(at, answer);
+                // Set once `each` has returned: a panic in `each` leaves the call to be refused below.
+                answered[at].store(true, Ordering::Relaxed);
             }));
         }
         // A thread that panicked leaves its call unanswered: joined here, the panic is not raised again.

@@ -1653,7 +1653,10 @@ fn not_a_plan(
             issue::shown(plan),
             issue::shown(plan)
         ),
-        None => format!("{} is a job in no plan: wb plan -b <plan> {} puts it in one", short, short),
+        None => format!(
+            "{} is a job in no plan: wb plan -b <plan> {} puts it in one",
+            short, short
+        ),
     };
     if form != Form::Long {
         let _ = writeln!(err, "wb status: {}", line);

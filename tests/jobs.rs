@@ -1295,7 +1295,12 @@ fn test_WB_STATUS_166_a_prefix_of_7_that_one_job_alone_has_is_taken_as_the_whole
     let hash = bench.hash_of(LONG);
     ok(&bench.wb(&["plan", "-b", "fixes", &hash]));
     let whole = bench.wb(&["status", &hash]);
-    assert!(whole.out.starts_with(&format!("job {}\n", hash)), "{}{}", whole.out, whole.err);
+    assert!(
+        whole.out.starts_with(&format!("job {}\n", hash)),
+        "{}{}",
+        whole.out,
+        whole.err
+    );
 
     for prefix in [&hash[..7], &hash[..12]] {
         let said = bench.wb(&["status", prefix]);
@@ -1339,7 +1344,12 @@ fn test_WB_STATUS_166_a_prefix_two_jobs_share_is_refused_with_1_naming_both() {
     // One digit more, and it is one job's alone.
     let said = bench.wb(&["status", &one[..8]]);
     ok(&said);
-    assert!(said.out.starts_with(&format!("job {}\n", one)), "{}{}", said.out, said.err);
+    assert!(
+        said.out.starts_with(&format!("job {}\n", one)),
+        "{}{}",
+        said.out,
+        said.err
+    );
 }
 
 #[test]
@@ -1354,10 +1364,7 @@ fn test_WB_STATUS_166_the_forms_for_scripts_print_nothing_for_a_job_name_its_pla
         for (hash, line) in [
             (
                 &planned,
-                format!(
-                    "wb status: {} is a job of plan fixes: wb status fixes\n",
-                    &planned[..7]
-                ),
+                format!("wb status: {} is a job of plan fixes: wb status fixes\n", &planned[..7]),
             ),
             (&alone, format!("wb status: {}", in_no_plan(&alone))),
         ] {

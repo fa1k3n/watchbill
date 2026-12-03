@@ -568,7 +568,11 @@ pub(crate) fn by_hash(root: &str, given: &str, keys: &crate::signers::Keys) -> R
         1 => {
             let job = live.remove(0);
             let text = if job.job.kept {
-                Some(git(root, &["cat-file", "blob", &format!("{}:{}", job.tip, TEXT)], None)?)
+                Some(git(
+                    root,
+                    &["cat-file", "blob", &format!("{}:{}", job.tip, TEXT)],
+                    None,
+                )?)
             } else {
                 None
             };

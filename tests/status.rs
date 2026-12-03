@@ -5124,7 +5124,8 @@ fn test_WB_STATUS_162_with_issues_comments_and_no_issue_comments_an_issue_it_doe
 // ---- #573: a name that is no plan, and a pattern's own words ----
 
 /// Every pattern that asks the tracker or the git server, each writing what it was given under `.calls/`.
-const RECORDED: &str = "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+const RECORDED: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
 change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch\"
 issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && echo Title\"
 issue_comment: \"mkdir -p .calls && echo x >> .calls/issue_comment\"
@@ -5149,7 +5150,12 @@ fn test_WB_STATUS_165_a_name_that_is_no_plan_is_said_in_one_line_ends_with_1_and
             let run = wb(&folder.path, &args, "");
             assert_eq!(code(&run), Some(1), "{:?}: {}", args, text(&run.stderr));
             assert_eq!(text(&run.stdout), "", "{:?}", args);
-            assert_eq!(text(&run.stderr), format!("wb status: no plan {}\n", name), "{:?}", args);
+            assert_eq!(
+                text(&run.stderr),
+                format!("wb status: no plan {}\n", name),
+                "{:?}",
+                args
+            );
             assert!(
                 !folder.path.join(".calls").exists(),
                 "{:?}: a pattern was run: {:?}",

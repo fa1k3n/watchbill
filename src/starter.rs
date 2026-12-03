@@ -374,9 +374,12 @@ pub fn run_said_held(root: &str, key: &str, line: &str, cap: Option<u64>) -> Res
             None,
         ));
     }
-    let status = child
-        .wait()
-        .map_err(|error| failed(format!("`{}` of watchbill.yml could not be waited for: {}", key, error), None))?;
+    let status = child.wait().map_err(|error| {
+        failed(
+            format!("`{}` of watchbill.yml could not be waited for: {}", key, error),
+            None,
+        )
+    })?;
     let said = reader
         .and_then(|reader| reader.join().ok())
         .and_then(|kept| first_line(&kept));
@@ -389,7 +392,10 @@ pub fn run_said_held(root: &str, key: &str, line: &str, cap: Option<u64>) -> Res
     match status.code() {
         Some(0) => Ok(printed),
         Some(code) => Err(failed(format!("`{}` of watchbill.yml ended with {}", key, code), said)),
-        None => Err(failed(format!("`{}` of watchbill.yml was ended by a signal", key), said)),
+        None => Err(failed(
+            format!("`{}` of watchbill.yml was ended by a signal", key),
+            said,
+        )),
     }
 }
 

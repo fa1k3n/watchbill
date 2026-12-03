@@ -1455,9 +1455,13 @@ fn ask(
     let calls: Vec<(&'static str, String)> = each.iter().map(|(key, _, line)| (*key, line.clone())).collect();
     for ((key, name, _), answer) in each.into_iter().zip(side_by_side(root, &calls)) {
         if key == "issue_comments" {
-            asked.comments.insert(name, answer.map(|printed| comment_lines(&printed)));
+            asked
+                .comments
+                .insert(name, answer.map(|printed| comment_lines(&printed)));
         } else {
-            asked.changes.insert(name, answer.map(|printed| starter::changes_in(&printed)));
+            asked
+                .changes
+                .insert(name, answer.map(|printed| starter::changes_in(&printed)));
         }
     }
     asked

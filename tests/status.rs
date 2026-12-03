@@ -4833,7 +4833,11 @@ fn tracked_plans(folder: &Path) {
             issues.push_str(&format!("{} {}\n", issue, line));
         }
     }
-    put(folder, ".tracker/changes", "plan-99-work 990\nplan-2-work 202\nplan-7-work 207\n");
+    put(
+        folder,
+        ".tracker/changes",
+        "plan-99-work 990\nplan-2-work 202\nplan-7-work 207\n",
+    );
     put(folder, ".tracker/issues.comments", &issues);
 }
 
@@ -4910,7 +4914,8 @@ fn test_WB_STATUS_161_a_one_call_that_fails_leaves_each_plan_that_needs_it_not_r
 }
 
 #[test]
-fn test_WB_STATUS_162_without_changes_of_branches_change_of_branch_is_run_for_each_plan_and_issues_comments_still_once() {
+fn test_WB_STATUS_162_without_changes_of_branches_change_of_branch_is_run_for_each_plan_and_issues_comments_still_once()
+{
     let folder = set_up_with(PER_PLAN);
     tracked_plans(&folder.path);
     let listed = text(&wb(&folder.path, &["status"], "").stdout);

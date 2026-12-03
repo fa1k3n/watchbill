@@ -1038,18 +1038,22 @@ fn test_WB_STATUS_37_one_issue_prints_the_first_line_of_issue_address_as_its_tit
 }
 
 #[test]
-fn test_WB_STATUS_37_a_failing_issue_address_puts_the_issue_under_not_read() {
+fn test_WB_STATUS_37_a_failing_issue_address_leaves_the_title_out_and_says_why_in_one_line() {
     let folder = set_up();
     add_patterns(&folder.path, "issue_address: \"cat .tracker/{issue}.address\"\n");
     comments(&folder.path, "5", &[]);
     open(&folder.path, &["5"]);
     let run = wb(&folder.path, &["status", "5"], "");
-    assert_eq!(code(&run), Some(1));
-    assert!(
-        text(&run.stdout).contains("Not read:\n  5  `issue_address` of watchbill.yml ended with 1"),
-        "{}",
-        text(&run.stdout)
-    );
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    // The title is not worth the whole status (#558): the plan is shown, with no title, and the status is 0.
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    assert!(out.starts_with("Plans in the flow:\n\t5  plan-5-work\n"), "{}\n{}", out, err);
+    assert!(!out.contains("Not read:"), "{}", out);
+    // Why, in one line on standard error: the pattern, how it ended, and the plan.
+    let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
+    assert_eq!(said.len(), 1, "{}", err);
+    assert!(said[0].contains("`issue_address` of watchbill.yml ended with 1"), "{}", err);
+    assert!(said[0].contains("plan 5"), "{}", err);
 }
 
 /// The calls a stand-in pattern made, as the lines it wrote, sorted.

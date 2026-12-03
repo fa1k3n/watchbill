@@ -659,9 +659,14 @@ pub fn with_issue(message: &str, name: &str) -> String {
 /// the default branch and against the issue it names: an empty ledger where the ref is not there. `Err` where the ref
 /// cannot be read.
 pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
+    read_with(root, name, &signers::load(root))
+}
+
+/// As `read`, against `keys`, the list `signers::load` read in the same run: `wb status` reads it once a run, not once
+/// for each read of a ref (#565).
+pub(crate) fn read_with(root: &str, name: &str, keys: &Keys) -> Result<Ledger, String> {
     let full = full(name);
-    let keys = signers::load(root);
-    let missing = match &keys {
+    let missing = match keys {
         Keys::Missing(why) => Some(why.clone()),
         _ => None,
     };
@@ -828,7 +833,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
                 None,
             ),
         };
-        let verdict = match (&keys, role) {
+        let verdict = match (keys, role) {
             (Keys::List(list), Some(role)) => Some(signed_as(&raw, role, list)),
             _ => None,
         };
@@ -916,7 +921,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             }
         }
         let Some(kind) = kind else { continue };
-        let signed = match (&keys, verdict) {
+        let signed = match (keys, verdict) {
             (Keys::Missing(_), _) => Err(NOTHING_SIGNED.to_string()),
             (Keys::Fault(why), _) => Err(format!("{}, so no stamp counts", why)),
             (Keys::List(_), Some(verdict)) => verdict,

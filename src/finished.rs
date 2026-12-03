@@ -81,7 +81,12 @@ fn record_of(message: &str) -> String {
 /// The newest acceptance of the work of `issue` that counts on the plan's ref (#404), with its text. Its tag is not
 /// looked at here.
 pub fn newest(root: &str, issue: &str) -> Option<(Record, String)> {
-    let ledger = crate::stamps::read(root, issue).ok()?;
+    newest_with(root, issue, &crate::signers::load(root))
+}
+
+/// As `newest`, with the plan's ref read against `keys`, the list `signers::load` read in the same run (#565).
+pub(crate) fn newest_with(root: &str, issue: &str, keys: &crate::signers::Keys) -> Option<(Record, String)> {
+    let ledger = crate::stamps::read_with(root, issue, keys).ok()?;
     let entry = ledger
         .live()
         .filter(|entry| entry.kind == crate::stamps::Kind::Finished)

@@ -331,8 +331,9 @@ fn short(full: &str) -> &str {
         .unwrap_or(full)
 }
 
-/// The default branch as `wb status` finds it (`status::default_branch`), read with no replace ref.
-fn default_branch(root: &str) -> Option<String> {
+/// The default branch as `wb status` finds it (`status::default_branch`), read with no replace ref. `wb status` reads
+/// it here once a run, for its own list and for the list of keys (#565).
+pub(crate) fn default_branch(root: &str) -> Option<String> {
     let exists = |full: &str| {
         git(
             root,
@@ -360,15 +361,21 @@ fn default_branch(root: &str) -> Option<String> {
 /// The list of the tip of the default branch of the repository at `root`. A missing list is never skipped (#323): with
 /// no default branch, or none on it, nothing is signed, so nothing counts.
 pub fn load(root: &str) -> Keys {
-    let Some(default) = default_branch(root) else {
+    load_on(root, default_branch(root).as_deref())
+}
+
+/// The list of the tip of `default`, the default branch as `default_branch` read it, as `load` reads it: `wb status`
+/// reads the default branch once a run and the list once from it (#565).
+pub(crate) fn load_on(root: &str, default: Option<&str>) -> Keys {
+    let Some(default) = default else {
         return Keys::Missing(format!(
             "no default branch was found, so there is no {}: nothing is signed, so nothing counts",
             PATH
         ));
     };
-    let on = short(&default).to_string();
+    let on = short(default).to_string();
     let fault = |why: String| Keys::Fault(format!("{} of {} cannot be read: {}", PATH, on, why));
-    let entry = match git(root, &["ls-tree", "-z", &default, "--", PATH], None) {
+    let entry = match git(root, &["ls-tree", "-z", default, "--", PATH], None) {
         Ok(entry) => entry,
         Err(why) => return fault(why),
     };
@@ -983,8 +990,9 @@ pub fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], body: &str
     if back {
         return void("a checkout after the acceptance went back to a session before it");
     }
-    // A planner round after it voids it, unless a `[revert]` took the round back (WB-JOB-42).
-    let Ok(ledger) = crate::stamps::read(root, name) else {
+    // A planner round after it voids it, unless a `[revert]` took the round back (WB-JOB-42). The ref is read against
+    // `keys`, which every caller has from `load` in the same run (#565).
+    let Ok(ledger) = crate::stamps::read_with(root, name, keys) else {
         return void(&format!("{} cannot be read", full));
     };
     let counted = ledger.stamps();

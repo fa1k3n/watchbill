@@ -1437,8 +1437,8 @@ pub fn rm(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
 
 /// The jobs in no plan, in the order they were added, for `wb status`; and each ref under `PREFIX` that could not be
 /// read, as how it is shown, why, and its whole refname as git lists it (#378; the prefix where the refs cannot be listed). A job taken out is not listed, and neither is a job in a plan that is not removed
-/// (#365).
-pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String, String)>) {
+/// (#365). The signatures are checked against `keys`, the list `wb status` read once for the run (#565).
+pub fn not_planned(root: &str, keys: &crate::signers::Keys) -> (Vec<Listed>, Vec<(String, String, String)>) {
     let all = match refs(root) {
         Ok(all) => all,
         Err(why) => return (Vec::new(), vec![(PREFIX.to_string(), why, PREFIX.to_string())]),
@@ -1446,7 +1446,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String, String)>) {
     if all.is_empty() {
         return (Vec::new(), Vec::new());
     }
-    let list = match crate::signers::load(root) {
+    let list = match keys {
         crate::signers::Keys::List(list) => list,
         crate::signers::Keys::Missing(why) | crate::signers::Keys::Fault(why) => {
             let why = format!("no signature of a job can be checked: {}", why);
@@ -1477,7 +1477,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String, String)>) {
             continue;
         }
         if is_hash(name) {
-            match held(root, full, &all, &list) {
+            match held(root, full, &all, list) {
                 Ok(job) if job.removed.is_none() && !planned.contains(&job.job.hash) => listed.push(Listed {
                     shown: job.shown(),
                     source: crate::issue::shown(&job.job.source),

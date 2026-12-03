@@ -66,8 +66,8 @@ model {
       }
     }
 
-    view = component 'View and take-back' {
-      description 'The view a session runs in (bubblewrap), its way out through wb's proxy, and the commits taken back from it'
+    sandbox = component 'View and take-back' {
+      description 'The view a session runs in (bubblewrap), its way out through the proxy of wb, and the commits taken back from it'
       metadata {
         paths ['src/view.rs', 'src/reach.rs', 'src/view/back.rs', 'src/view/commits.rs', 'src/view/git.rs', 'src/view/judge.rs', 'src/view/make.rs', 'src/view/paths.rs', 'src/view/run.rs', 'src/view/sandbox.rs', 'src/view/shared.rs', 'src/view/vet.rs', 'src/command/view.rs', 'src/command/take_back.rs']
       }

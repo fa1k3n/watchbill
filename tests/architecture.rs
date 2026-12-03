@@ -1,6 +1,8 @@
 //! The model of the architecture names the code as it is (#575, #576): each component of `docs/architecture/*.c4`
 //! names its files under `paths`, each file it names is there, and each file of `src/` is named by one component.
 
+#![allow(non_snake_case)]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -85,7 +87,11 @@ fn faults(model: &str, files: &[String], exists: impl Fn(&str) -> bool) -> Vec<S
 fn test_WB_CMD_107_the_model_names_every_file_of_src_once_and_nothing_that_is_not_there() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let faults = faults(&model_text(root), &files_of_src(root), |path| root.join(path).is_file());
-    assert!(faults.is_empty(), "docs/architecture/ and src/ differ:\n{}", faults.join("\n"));
+    assert!(
+        faults.is_empty(),
+        "docs/architecture/ and src/ differ:\n{}",
+        faults.join("\n")
+    );
 }
 
 #[test]

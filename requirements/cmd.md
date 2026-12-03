@@ -87,3 +87,9 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-98 | docs/map.md shall name every file of `src/` and `tests/`. Issue: #455. | T | Implemented |
 | WB-CMD-99 | docs/map.md shall name no file of `src/` or `tests/` that is not there. Issue: #455. | T | Implemented |
 | WB-CMD-100 | `wb checkout` shall end with 2 when it is used wrongly: no plan or no session, an option it does not know, a session that is not 7 to 64 lower-case hex digits, or for `--change` a session that is not `<role>.<round>` or a change that is not a plain name. Issue: #366. | T | Implemented |
+| WB-CMD-101 | Given `--format json`, a command that ends with 1 for a refusal shall write on standard error one JSON line, and nothing else there, with the fields `format`, `command`, `kind` (`limit` or `guard`) and `why`. Cases: `wb accept`, `wb answer`, `wb init`, `wb upgrade`. Issue: #560. | T | Draft |
+| WB-CMD-102 | The JSON line of a guard shall hold `flag`, the flag that passes it, as the guard's message names it (WB-CMD-28). Issue: #560. | T | Draft |
+| WB-CMD-103 | Given `--format json`, a command that ends with 2 after its arguments are read shall write on standard error one JSON line, and nothing else there, whose `kind` is `used`. Cases: a plan that is not named, a repository not set up. Issue: #560. | T | Draft |
+| WB-CMD-104 | Given `--format json`, a command shall write the same standard output as without it. Cases: as WB-CMD-101. Issue: #560. | T | Draft |
+| WB-CMD-105 | Without `--format json`, a refusal shall be written as WB-CMD-27 says, and no JSON line. Issue: #560. | T | Draft |
+| WB-CMD-106 | The tests of the JSON line shall write example files of a limit, a guard and a wrong use to `tests/golden/refusal/`. Issue: #560. | T | Draft |

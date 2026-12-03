@@ -2236,7 +2236,10 @@ mod tests {
         assert_eq!(answers.len(), calls.len());
         for ((_, line), answer) in calls.iter().zip(&answers) {
             if line == "plan-4-work" {
-                assert_eq!(answer, &Err("`change_of_branch` of watchbill.yml could not be waited for".to_string()));
+                assert_eq!(
+                    answer,
+                    &Err("`change_of_branch` of watchbill.yml could not be waited for".to_string())
+                );
             } else {
                 assert_eq!(answer, &Ok(line.as_bytes().to_vec()));
             }

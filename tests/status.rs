@@ -5007,7 +5007,10 @@ fn test_WB_STATUS_161_a_line_of_changes_of_branches_not_in_its_form_refuses_the_
 
     let run = wb(&folder.path, &["status"], "");
 
-    all_not_read(&run, "`changes_of_branches` of watchbill.yml printed a line that is not `<branch> <change>`");
+    all_not_read(
+        &run,
+        "`changes_of_branches` of watchbill.yml printed a line that is not `<branch> <change>`",
+    );
     assert!(
         calls(&folder.path, "change_of_branch").is_empty(),
         "change_of_branch was run in its place: {:?}",
@@ -5040,7 +5043,11 @@ fn test_WB_STATUS_161_a_one_reply_is_read_through_the_cap_of_tool_output() {
     tracked_plans(&folder.path);
     add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
     // One comment's first line of more than 1 MiB.
-    put(&folder.path, ".tracker/issues.comments", &format!("1\n1 {}\n", "x".repeat(1024 * 1024)));
+    put(
+        &folder.path,
+        ".tracker/issues.comments",
+        &format!("1\n1 {}\n", "x".repeat(1024 * 1024)),
+    );
 
     let run = wb(&folder.path, &["status"], "");
 

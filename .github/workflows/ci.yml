@@ -141,3 +141,15 @@ jobs:
       - name: Build the RPM
         if: steps.changed.outputs.build == 'yes'
         run: packaging/rpm.sh "$GITHUB_WORKSPACE/build/rpm"
+
+  architecture:
+    # The model of the architecture is read by LikeC4, from npm, in CI only (the owner's decision, #575).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The model of docs/architecture/ is read whole, and its views are built
+        run: npx --yes likec4@1 build --output /tmp/architecture docs/architecture
+

@@ -1038,18 +1038,31 @@ fn test_WB_STATUS_37_one_issue_prints_the_first_line_of_issue_address_as_its_tit
 }
 
 #[test]
-fn test_WB_STATUS_37_a_failing_issue_address_puts_the_issue_under_not_read() {
+fn test_WB_STATUS_37_a_failing_issue_address_leaves_the_title_out_and_says_why_in_one_line() {
     let folder = set_up();
     add_patterns(&folder.path, "issue_address: \"cat .tracker/{issue}.address\"\n");
     comments(&folder.path, "5", &[]);
     open(&folder.path, &["5"]);
     let run = wb(&folder.path, &["status", "5"], "");
-    assert_eq!(code(&run), Some(1));
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    // The title is not worth the whole status (#558): the plan is shown, with no title, and the status is 0.
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
     assert!(
-        text(&run.stdout).contains("Not read:\n  5  `issue_address` of watchbill.yml ended with 1"),
-        "{}",
-        text(&run.stdout)
+        out.starts_with("Plans in the flow:\n\t5  plan-5-work\n"),
+        "{}\n{}",
+        out,
+        err
     );
+    assert!(!out.contains("Not read:"), "{}", out);
+    // Why, in one line on standard error: the pattern, how it ended, and the plan.
+    let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
+    assert_eq!(said.len(), 1, "{}", err);
+    assert!(
+        said[0].contains("`issue_address` of watchbill.yml ended with 1"),
+        "{}",
+        err
+    );
+    assert!(said[0].contains("plan 5"), "{}", err);
 }
 
 /// The calls a stand-in pattern made, as the lines it wrote, sorted.
@@ -4683,4 +4696,73 @@ fn test_WB_STATUS_150_a_plans_line_holds_its_jobs_with_their_names_and_whole_has
     for job in jobs {
         assert_eq!(job.keys(), ["name", "hash"], "{}", out);
     }
+}
+
+/// The patterns of a stand-in tracker that writes down each call, and refuses a name that is no number of its own as
+/// a real tracker's tool does.
+const TRACKER_THAT_REFUSES: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && cat .tracker/{issue}.address\"
+";
+
+#[test]
+fn test_WB_STATUS_155_one_plan_of_wb_plan_shows_its_status_and_runs_no_tracker_command() {
+    let folder = set_up_with(TRACKER_THAT_REFUSES);
+    git(&folder.path, &["branch", "-m", "main"]);
+    let job = added_job(&folder.path, None, "Compare from git.");
+    planned(&folder.path, Some("303-compare-from-git"), &[&job]);
+    // The list reads it.
+    let listed = wb(&folder.path, &["status"], "");
+    assert_eq!(code(&listed), Some(0), "{}", text(&listed.stderr));
+    assert!(
+        text(&listed.stdout).contains("303-compare-from-git"),
+        "{}",
+        text(&listed.stdout)
+    );
+    let _ = fs::remove_dir_all(folder.path.join(".calls"));
+
+    let run = wb(&folder.path, &["status", "303-compare-from-git"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), code(&listed), "{}\n{}", out, err);
+    assert!(out.contains("303-compare-from-git"), "{}\n{}", out, err);
+    assert!(!out.contains("Not read:"), "{}\n{}", out, err);
+    assert!(!err.contains("issue_address"), "{}", err);
+    // No tracker command is run for a plan that posts nothing to the tracker (#365).
+    assert!(calls(&folder.path, "issue_address").is_empty(), "issue_address was run");
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run"
+    );
+}
+
+#[test]
+fn test_WB_STATUS_156_a_failing_issue_address_leaves_the_title_out_with_one_line_and_shows_the_rest() {
+    let folder = set_up_with(TRACKER_THAT_REFUSES);
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+    put(&folder.path, ".tracker/5.address", "The brakes hold\n");
+    let titled = wb(&folder.path, &["status", "5"], "");
+    let with_title = text(&titled.stdout);
+    assert!(
+        with_title.contains("\t5  plan-5-work  The brakes hold\n"),
+        "{}\n{}",
+        with_title,
+        text(&titled.stderr)
+    );
+    // The tracker's tool now fails for the issue.
+    fs::remove_file(folder.path.join(".tracker/5.address")).unwrap();
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    // The exit status is the one it has with the title.
+    assert_eq!(code(&run), code(&titled), "{}\n{}", out, err);
+    // The rest of the plan's status is shown as with the title, the title alone left out.
+    assert_eq!(out, with_title.replace("  The brakes hold\n", "\n"), "{}", err);
+    assert!(!out.contains("Not read:"), "{}", out);
+    // One line says that the title was left out, and why: the pattern that failed.
+    let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
+    assert_eq!(said.len(), 1, "{}", err);
+    assert!(said[0].contains("plan 5"), "{}", err);
 }

@@ -411,6 +411,26 @@ fn test_WB_CMD_53_a_tool_a_pattern_calls_that_is_not_on_the_path_is_a_fault_nami
 }
 
 #[test]
+fn test_WB_CMD_53_the_tools_of_issues_comments_and_changes_of_branches_are_looked_at() {
+    let bench = bench();
+    bench.add("issues_comments: 'nowhere-wb-many issues'\nchanges_of_branches: 'nowhere-wb-many changes'\n");
+
+    let run = bench.doctor();
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let lines = lines_of(&run, "tools");
+    let lost: Vec<&String> = lines.iter().filter(|line| line.contains("nowhere-wb-many")).collect();
+    assert_eq!(lost.len(), 1, "{:?}", lines);
+    assert!(
+        lost[0].starts_with("fault: ")
+            && lost[0].contains("issues_comments")
+            && lost[0].contains("changes_of_branches"),
+        "{}",
+        lost[0]
+    );
+}
+
+#[test]
 fn test_WB_CMD_53_what_is_in_quotes_or_cannot_be_told_is_not_taken_for_a_tool() {
     let bench = bench();
     bench.add("issue_comments: 'gh api x --jq ''.[].body | split(\"a\") | nowhere-in-quotes'''\nchange_comment: '$TOOL {change}'\nissue_comment: 'gh issue comment {issue} --body \"$(nowhere-in-substitution)\"'\n");

@@ -31,8 +31,6 @@ pub(super) struct Gathered<'a> {
     /// The ref of the default branch.
     pub default: &'a str,
     pub state: Option<&'a Path>,
-    /// The plans, sorted as the long form sorts them, with the plans that are done among them.
-    pub jobs: &'a [&'a Found],
     /// The plans that could not be read.
     pub failed: &'a [NotRead],
     /// The jobs in no plan.
@@ -41,15 +39,21 @@ pub(super) struct Gathered<'a> {
     pub added_failed: &'a [(String, String, String)],
 }
 
-/// Every line of the form, each ending in a line feed.
-pub(super) fn lines(gathered: &Gathered) -> String {
-    let mut text = repository(gathered).line();
-    // The headings of the long form, in its order.
-    for heading in [super::WAITING, super::FLOW, super::DONE] {
-        for found in gathered.jobs.iter().filter(|found| heading_of(found) == heading) {
-            text.push_str(&plan(gathered, found).line());
-        }
-    }
+/// The first line of the form, the repository, ending in a line feed.
+pub(super) fn repository_line(gathered: &Gathered) -> String {
+    repository(gathered).line()
+}
+
+/// The line of one plan that was read, ending in a line feed. `status` writes the plans by heading, in the order of
+/// the long form, then by stage and number, each as soon as every plan before it is read (#570).
+pub(super) fn plan_line(gathered: &Gathered, found: &Found) -> String {
+    plan(gathered, found).line()
+}
+
+/// The lines after the plans, each ending in a line feed: the jobs in no plan, the plans that could not be read, and
+/// the refs that are not jobs.
+pub(super) fn tail(gathered: &Gathered) -> String {
+    let mut text = String::new();
     for job in gathered.added {
         text.push_str(&job_line(job).line());
     }
@@ -62,7 +66,8 @@ pub(super) fn lines(gathered: &Gathered) -> String {
     text
 }
 
-fn heading_of(found: &Found) -> &'static str {
+/// The heading of the long form that a plan is under.
+pub(super) fn heading_of(found: &Found) -> &'static str {
     if found.closed.is_some() {
         super::DONE
     } else if found.person_move().is_some() {

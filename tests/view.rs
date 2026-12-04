@@ -9558,14 +9558,19 @@ fn test_WB_STATUS_125_a_needs_person_is_a_signed_commit_on_the_job_s_ref_after_t
     assert_eq!(bench.posted(), format!("[needs_person] 54.coder\n{}", PERSON_NEEDED));
     // `wb status` says it from the ref, and the next start of any role ends it.
     let out = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
+    // With no question open it is the next round's move (#557): the round with its command, the reason still printed.
+    assert!(out.contains("coder round 2 (wb start coder 54)"), "{}", out);
+    assert!(!out.contains("waits for: person"), "{}", out);
     assert!(
-        out.contains(&format!("waits for: person ({})", PERSON_NEEDED.trim_end())),
+        out.contains(&format!("\nNeeds a person:\n  {}\n", PERSON_NEEDED.trim_end())),
         "{}",
         out
     );
     stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1"]);
     let out = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
     assert!(!out.contains("waits for: person"), "{}", out);
+    assert!(!out.contains("Needs a person:"), "{}", out);
+    assert!(!out.contains("coder round 2 (wb start coder 54)"), "{}", out);
 }
 
 #[test]

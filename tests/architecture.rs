@@ -483,7 +483,7 @@ fn crate_uses_in_model(model: &str, libraries: &BTreeMap<String, String>) -> BTr
         .filter_map(|line| {
             let (from, to) = line.trim().split_once("->")?;
             let from = from.trim().strip_prefix("wb.")?;
-            let to = to.trim().split_whitespace().next()?;
+            let to = to.split_whitespace().next()?;
             ids.contains(&to.to_string())
                 .then(|| (from.to_string(), to.to_string()))
         })

@@ -9569,6 +9569,8 @@ fn test_WB_STATUS_125_a_needs_person_is_a_signed_commit_on_the_job_s_ref_after_t
     stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1"]);
     let out = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
     assert!(!out.contains("waits for: person"), "{}", out);
+    assert!(!out.contains("Needs a person:"), "{}", out);
+    assert!(!out.contains("coder round 2 (wb start coder 54)"), "{}", out);
 }
 
 #[test]

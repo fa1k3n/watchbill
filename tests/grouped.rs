@@ -2289,8 +2289,8 @@ fn accepted_plan_with_a_tracker_that_refuses_a_name(bench: &Bench) {
 }
 
 #[test]
-fn test_WB_BUILD_203_a_role_after_the_planner_of_a_plan_of_wb_plan_runs_no_issue_text_with_the_plan_s_name_and_is_brought_the_planner_s_text()
-{
+fn test_WB_BUILD_203_a_role_after_the_planner_of_a_plan_of_wb_plan_runs_no_issue_text_with_the_plan_s_name_and_is_brought_the_planner_s_text(
+) {
     if !sandboxed("test_WB_BUILD_203") {
         return;
     }
@@ -2300,7 +2300,10 @@ fn test_WB_BUILD_203_a_role_after_the_planner_of_a_plan_of_wb_plan_runs_no_issue
     // The session copies what it is brought, which the sandbox holds at /run/watchbill/in.
     script(
         &bench.log.path.join("start.sh"),
-        &format!("echo start >> {l}/calls\ncp {}/issue.text {l}/seen 2>> {l}/session.err\nexit 0\n", watchbill::view::BROUGHT),
+        &format!(
+            "echo start >> {l}/calls\ncp {}/issue.text {l}/seen 2>> {l}/session.err\nexit 0\n",
+            watchbill::view::BROUGHT
+        ),
     );
 
     for role in ["tester", "coder"] {
@@ -2323,7 +2326,8 @@ fn test_WB_BUILD_203_a_role_after_the_planner_of_a_plan_of_wb_plan_runs_no_issue
 }
 
 #[test]
-fn test_WB_BUILD_203_bring_in_for_of_a_plan_of_wb_plan_writes_the_planner_s_text_as_issue_text_and_runs_no_issue_text() {
+fn test_WB_BUILD_203_bring_in_for_of_a_plan_of_wb_plan_writes_the_planner_s_text_as_issue_text_and_runs_no_issue_text()
+{
     let bench = bench();
     accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
     let root = bench.repo.path.to_str().unwrap();
@@ -2364,5 +2368,9 @@ fn test_WB_BUILD_204_a_dry_start_of_a_plan_of_wb_plan_names_no_issue_text_and_sa
     let all = format!("{}{}", said.out, said.err);
     assert!(!all.contains("issue_text"), "{}", all);
     assert!(all.contains("the plan's own text"), "{}", all);
-    assert!(!bench.calls().iter().any(|call| call.starts_with("text ")), "{:?}", bench.calls());
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("text ")),
+        "{:?}",
+        bench.calls()
+    );
 }

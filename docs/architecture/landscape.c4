@@ -1,0 +1,33 @@
+// Watchbill in its landscape (#607): the people and systems around it, with the extension and the adapters imported
+// from their own projects, which are read with this one when their repositories are side by side
+// (docs/architecture/REPOS names the commits). The repositories meet only through a contract of interfaces.c4.
+
+import { extension } from 'vscode'
+import { adaptersPackage, conform } from 'adapters'
+
+model {
+
+  captain = person 'Captain' {
+    description 'Decides what is built: adds jobs, answers, accepts plans and starts the roles'
+  }
+
+  gitServer = system 'Git server and tracker' {
+    description 'Where the signed refs are pushed, and where the work is discussed'
+  }
+
+  runners = system 'Model runners' {
+    description 'The agents of the roles, on hosted or local models, started in a view'
+  }
+
+  targets = system 'Targets' {
+    description 'Boards, simulators and endpoints a session works against'
+  }
+
+  captain -> wb 'runs its commands'
+  wb -> gitServer 'pushes signed refs'
+  wb -> runners 'starts sessions in a view'
+  wb -> targets 'holds and reaches'
+
+  extension.runner -> jsonForms 'runs wb and reads'
+
+}

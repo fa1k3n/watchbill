@@ -24,7 +24,7 @@ The functions named are the main ones, not all.
 - **The JSON forms:** `wb status --format json` (format 1), written by `src/status/json_form.rs` with the writer of `src/json.rs`; the flag is read in `run_status` in `src/command/status.rs`. The forms for scripts besides it are `wb status --porcelain` (`src/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms, which the extension reads, are in `tests/golden/`, a folder for each command and a file for each case; the helper that compares with them is `tests/common/golden.rs`, tested by `tests/golden.rs` (`WB_GOLDEN=write` writes the files).
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
-- **The architecture in C4:** `docs/architecture/wb.c4`, a LikeC4 model: the landscape, the container `wb` and its components, each naming its files of `src/` (#576); `tests/architecture.rs` holds it true.
+- **The architecture in C4:** `docs/architecture/`, a LikeC4 model, the project `watchbill`: `wb.c4` (the container `wb`, its components each naming its files of `src/`, its uses and libraries, #576), `interfaces.c4` (the two contracts `jsonForms` and `adapterInterface`), `landscape.c4` (people and systems, with the extension and the adapters imported from their own projects, #607) and `workspace.c4` (the views of the whole). `REPOS` pins the commits of the other two repositories. `tests/architecture.rs` holds it true; the test that LikeC4 reads the three whole is `acceptance/ArchitectureLibrary.py` with `acceptance/stories/architecture_as_code.robot`.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -258,7 +258,7 @@ The functions named are the main ones, not all.
 ## The tests
 
 Each test file, with the areas its tests cover.
-The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/architecture.rs` (the model of the architecture in `docs/architecture/`: it names every file of `src/` once, and its relationships, commands, JSON forms, adapter operations and crates are those of the code: WB-CMD-107, 109, 111 to 114), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
+The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/architecture.rs` (the model of the architecture in `docs/architecture/`: it names every file of `src/` once, and its relationships, commands, JSON forms, adapter operations and crates are those of the code: WB-CMD-107, 109, 111 to 114, and 121: the relationships between repositories), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
 
 | File | Areas |
 |---|---|

@@ -150,9 +150,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The model of docs/architecture/ is read whole, and its views are built; an invalid model fails
+      - name: The other two repositories, at the commits of docs/architecture/REPOS, beside this one
+        run: |
+          set -eu
+          whole="$RUNNER_TEMP/whole"
+          mkdir -p "$whole"
+          ln -sfn "$GITHUB_WORKSPACE" "$whole/watchbill"
+          while read -r name commit; do
+            git clone --quiet "https://github.com/$name" "$whole/${name#*/}"
+            git -C "$whole/${name#*/}" checkout --quiet "$commit"
+          done < docs/architecture/REPOS
+          echo "WB_ARCHITECTURE_WORKSPACE=$whole" >> "$GITHUB_ENV"
+      - name: The model of the three repositories is read whole, and its views are built; an invalid model fails
         run: |
           set -o pipefail
-          npx --yes likec4@1 build --output /tmp/architecture docs/architecture 2>&1 | tee /tmp/likec4.log
-          if grep -q "Invalid " /tmp/likec4.log; then echo "The model is not valid LikeC4."; exit 1; fi
+          npx --yes likec4@1 build --output /tmp/architecture "$WB_ARCHITECTURE_WORKSPACE" 2>&1 | tee /tmp/likec4.log
+          if grep -Eq "ERROR|Invalid" /tmp/likec4.log; then echo "The model is not valid LikeC4."; exit 1; fi
 

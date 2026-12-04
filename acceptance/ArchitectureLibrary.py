@@ -64,8 +64,8 @@ class ArchitectureLibrary:
             raise AssertionError(f"likec4 validate ended with {result.returncode}:\n{output}")
 
     def every_relationship_between_projects_should_name_a_contract_of_interfaces(self):
-        """From `likec4 export json`: each relation of a project with an end in another project has its other end,
-        in the project itself, an element of the kind contract that docs/architecture/interfaces.c4 defines. At least
+        """From `likec4 export json`: each relation with ends in two projects has exactly one end in the project
+        watchbill, an element of the kind contract that docs/architecture/interfaces.c4 defines. At least
         one relation crosses."""
         with open(os.path.join(self.workspace, "watchbill", "docs", "architecture", "interfaces.c4"), encoding="utf-8") as file:
             in_interfaces = set(re.findall(r"^\s*(\w+)\s*=\s*contract\b", file.read(), re.M))
@@ -76,20 +76,20 @@ class ArchitectureLibrary:
                 raise AssertionError(f"likec4 export json ended with {result.returncode}:\n{result.stdout}{result.stderr}")
             with open(out, encoding="utf-8") as file:
                 models = json.load(file)
+        elements = next((m["elements"] for m in models if m["projectId"] == "watchbill"), {})
         crossing, faults = 0, []
         for model in models:
             own = model["projectId"]
             for relation in model["relations"].values():
-                ends = (relation["source"], relation["target"])
-                if not any(end.get("project", own) != own for end in ends):
+                ends = [(end.get("project", own), end["model"]) for end in (relation["source"], relation["target"])]
+                if len({project for project, _ in ends}) < 2:
                     continue
                 crossing += 1
-                for end in ends:
-                    if end.get("project", own) != own:
-                        continue
-                    element = model["elements"].get(end["model"], {})
-                    if element.get("kind") != "contract" or end["model"] not in in_interfaces:
-                        faults.append(f"{own}: {relation['source']} -> {relation['target']} names {end['model']}, no contract of interfaces.c4")
+                # One end is at the contract, in the project watchbill; the other is in another repository.
+                named = [name for project, name in ends if project == "watchbill"]
+                ok = len(named) == 1 and elements.get(named[0], {}).get("kind") == "contract" and named[0] in in_interfaces
+                if not ok:
+                    faults.append(f"{own}: {ends[0][0]}.{ends[0][1]} -> {ends[1][0]}.{ends[1][1]} names no contract of interfaces.c4")
         if not crossing:
             raise AssertionError("No relationship crosses between the projects")
         if faults:

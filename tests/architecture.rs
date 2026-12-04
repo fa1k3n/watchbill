@@ -510,22 +510,67 @@ fn test_WB_CMD_114_each_use_of_a_crate_is_a_relationship_of_the_model_and_each_r
 
 /// The names the model imports from the projects `vscode` and `adapters`: each name of `import { a, b } from 'vscode'`.
 fn imported_names(model: &str) -> BTreeSet<String> {
-    let _ = model;
-    unimplemented!("#607: the names of the imports from 'vscode' and 'adapters'")
+    let mut names = BTreeSet::new();
+    for line in model.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix("import {") else {
+            continue;
+        };
+        let Some((list, from)) = rest.split_once('}') else {
+            continue;
+        };
+        let from = from.trim().strip_prefix("from").unwrap_or("").trim();
+        if from == "'vscode'" || from == "'adapters'" {
+            names.extend(
+                list.split(',')
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(String::from),
+            );
+        }
+    }
+    names
 }
 
 /// The ids of the elements `<id> = contract '…'` that a text defines.
 fn contracts_of(text: &str) -> BTreeSet<String> {
-    let _ = text;
-    unimplemented!("#607: the ids of the contracts of a text")
+    text.lines()
+        .filter_map(|line| {
+            let (id, rest) = line.trim().split_once('=')?;
+            let id = id.trim();
+            let plain = !id.is_empty() && id.chars().all(|c| c.is_alphanumeric() || c == '_');
+            (plain && rest.trim_start().starts_with("contract '")).then(|| id.to_string())
+        })
+        .collect()
 }
 
 /// The relationships of `model` with an end in an imported name (or an element under it), comments left out, and the
 /// faults among them: each one whose other end is not a contract defined in `interfaces`.
 /// Returns how many cross, and the faults, each naming both ends.
 fn crossing_faults(model: &str, interfaces: &str) -> (usize, Vec<String>) {
-    let _ = (model, interfaces);
-    unimplemented!("#607: the relationships that cross, and those that name no contract of interfaces.c4")
+    let imported = imported_names(model);
+    let contracts = contracts_of(interfaces);
+    let is_imported = |end: &str| imported.contains(end.split('.').next().unwrap_or(end));
+    let (mut crossing, mut faults) = (0, Vec::new());
+    for line in model.lines() {
+        let line = line.split("//").next().unwrap_or("").trim();
+        let Some((from, rest)) = line.split_once("->") else {
+            continue;
+        };
+        let from = from.trim();
+        let to = rest.split_whitespace().next().unwrap_or("");
+        if !(is_imported(from) || is_imported(to)) {
+            continue;
+        }
+        crossing += 1;
+        let ends = [from, to];
+        if let Some(bad) = ends.iter().find(|end| !is_imported(end) && !contracts.contains(**end)) {
+            faults.push(format!("{} -> {}: {} is no contract of interfaces.c4", from, to, bad));
+        } else if is_imported(from) && is_imported(to) {
+            faults.push(format!("{} -> {}: both ends are in another repository", from, to));
+        }
+    }
+    (crossing, faults)
 }
 
 #[test]

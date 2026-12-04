@@ -1,0 +1,40 @@
+// The views of Watchbill whole (#607): the context, the containers of the three repositories, and the components
+// of each container.
+
+import { extension } from 'vscode'
+import { adaptersPackage, conform } from 'adapters'
+
+views {
+
+  view context {
+    title 'Watchbill in its landscape'
+    include *
+  }
+
+  view containers {
+    title 'The containers of the three repositories'
+    include captain, gitServer, runners, targets, jsonForms, adapterInterface
+    include wb, extension, adaptersPackage, conform
+  }
+
+  view wbComponents of wb {
+    title 'The components of wb'
+    include *
+  }
+
+  view extensionComponents of extension {
+    title 'The components of the extension'
+    include *
+  }
+
+  view adaptersPackageComponents of adaptersPackage {
+    title 'The components of the adapters package'
+    include *
+  }
+
+  view conformComponents of conform {
+    title 'The components of the adapter runner'
+    include *
+  }
+
+}

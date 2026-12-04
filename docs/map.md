@@ -237,12 +237,13 @@ The functions named are the main ones, not all.
 
 ## Where things stand
 
-- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask`, `side_by_side`, #569).
-  Functions: `status`, `inspect`, `stage_words`, `in_flow`, `ask`.
+- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask_each`, `side_by_side_each`, #569). It reads each plan of the repository while they answer (`read_local`, then `complete`), and the JSON, short and porcelain forms write each plan's line as soon as it and every plan before it are read; the long form is written once all are read (`Stream`, #570).
+  Functions: `status`, `inspect`, `stage_words`, `in_flow`, `ask_each`, `read_local`, `complete`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
+  Functions: `repository_line`, `plan_line`, `tail`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
 - `src/status/left_behind.rs`: the section `Left behind:` of `wb status <plan>`: what a plan leaves (views, old lines, the branch of a done plan, refs, session folders) and how each is removed (#368).
-  Functions: `lines`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
+  Functions: `lines`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/jobs.rs`.
 - `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.
   Functions: `Value::line`.

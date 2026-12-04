@@ -1758,6 +1758,115 @@ fn test_WB_BUILD_133_a_path_with_a_line_break_is_named_escaped() {
     assert!(err.contains("include/a\\nb.h") && !err.contains("a\nb.h"), "{}", err);
 }
 
+// ---- WB-BUILD-198 and WB-BUILD-199: the guard says modified and untracked apart, and a worktree folder once (#397) ----
+
+/// `count` git worktrees of the checkout, untracked, under `.claude/worktrees/`, as an agent's tool leaves them.
+fn worktrees_under_claude(bench: &Bench, count: usize) {
+    for number in 1..=count {
+        git(
+            &bench.repo.path,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                &format!(".claude/worktrees/w{}", number),
+            ],
+        );
+    }
+}
+
+/// Whether the refusal has a line that is exactly `line`.
+fn has_line(err: &str, line: &str) -> bool {
+    err.lines().any(|found| found == line)
+}
+
+#[test]
+fn test_WB_BUILD_198_untracked_git_worktrees_under_one_folder_are_one_line_with_the_count_and_the_hint_to_ignore_them() {
+    let bench = on_99();
+    worktrees_under_claude(&bench, 3);
+    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
+    // Still a guard, which `--ignore-local` passes.
+    assert!(labelled_line(&err, "wb start coder", "guard").is_some(), "{}", err);
+    assert!(has_line(&err, "local changes:"), "{}", err);
+    assert!(
+        has_line(&err, "  untracked: .claude/worktrees/ (3 git worktrees)"),
+        "{}",
+        err
+    );
+    // Not one line for each worktree.
+    assert!(!err.contains(".claude/worktrees/w"), "{}", err);
+    // They cannot be committed: the step is to have git ignore them, beside the flag.
+    assert!(
+        err.lines().any(|line| {
+            line.contains(".git/info/exclude") && line.contains(".gitignore") && line.contains("--ignore-local")
+        }),
+        "{}",
+        err
+    );
+    assert!(!err.contains("Commit"), "{}", err);
+    assert!(!err.contains("modified:"), "{}", err);
+    // Nothing of the old heading.
+    assert!(!err.contains("\n  reads:") && !err.contains("\n  changes:"), "{}", err);
+    // `--ignore-local` passes them: the start goes on to the view, which is where no bubblewrap is.
+    let run = start_unsandboxed(&bench, &["start", "coder", "99", "--ignore-local"]);
+    let after = text_of(&run.stderr);
+    assert!(
+        after.contains("bubblewrap") && !after.contains("local changes"),
+        "{}",
+        after
+    );
+}
+
+#[test]
+fn test_WB_BUILD_199_a_modified_file_beside_untracked_ones_is_listed_as_modified_and_they_as_untracked() {
+    let bench = on_99();
+    worktrees_under_claude(&bench, 2);
+    put(&bench.repo.path, "src/secret.c", "changed here\n");
+    put(&bench.repo.path, "notes.txt", "mine\n");
+    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
+    assert!(has_line(&err, "local changes:"), "{}", err);
+    assert!(has_line(&err, "  modified: src/secret.c"), "{}", err);
+    assert!(has_line(&err, "  untracked: notes.txt"), "{}", err);
+    assert!(
+        has_line(&err, "  untracked: .claude/worktrees/ (2 git worktrees)"),
+        "{}",
+        err
+    );
+    // Each under its own word, and a worktree not one line each.
+    assert!(
+        !has_line(&err, "  untracked: src/secret.c") && !has_line(&err, "  modified: notes.txt"),
+        "{}",
+        err
+    );
+    assert!(!err.contains(".claude/worktrees/w"), "{}", err);
+    // A staged change is a modified file too.
+    let bench = on_99();
+    put(&bench.repo.path, "src/secret.c", "changed and staged\n");
+    git(&bench.repo.path, &["add", "--", "src/secret.c"]);
+    put(&bench.repo.path, "notes.txt", "mine\n");
+    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
+    assert!(has_line(&err, "  modified: src/secret.c"), "{}", err);
+    assert!(has_line(&err, "  untracked: notes.txt"), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_199_a_change_under_changes_is_named_modified_or_untracked_under_the_heading_local_changes_and_stays_a_limit() {
+    let bench = bench();
+    put(&bench.repo.path, "src/brake.c", "int brake(void) { return 2; }\n");
+    put(&bench.repo.path, "src/new.c", "int fresh;\n");
+    let err = guarded(
+        &bench,
+        &start_unsandboxed(&bench, &["start", "coder", "54", "--ignore-local"]),
+    );
+    // The marking and the status are as before.
+    assert!(labelled_line(&err, "wb start coder", "limit").is_some(), "{}", err);
+    assert!(labelled_line(&err, "wb start coder", "guard").is_none(), "{}", err);
+    assert!(has_line(&err, "local changes:"), "{}", err);
+    assert!(has_line(&err, "  modified: src/brake.c"), "{}", err);
+    assert!(has_line(&err, "  untracked: src/new.c"), "{}", err);
+}
+
 // ---- #180: each refusal of the start says limit or guard, and a guard names the flag that passes it ----
 
 /// The first line of standard error that starts with `<name>: <kind>: `.

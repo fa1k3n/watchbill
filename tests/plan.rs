@@ -1017,6 +1017,76 @@ fn test_WB_JOB_23_from_with_no_adapter_set_up_ends_with_2_and_says_to_pipe_the_t
     assert_eq!(bench.calls(), Vec::<String>::new());
 }
 
+// ---- WB-JOB-81: the refusal of --from names only what is missing, and an older file says wb upgrade (#397) ----
+
+/// What the refusal of `--from github 54` said, ended with 2 as before, nothing taken in and no pattern run.
+fn refused_from_github(bench: &Bench) -> String {
+    let ran = bench.add(&["--from", "github", "54"], "");
+    assert_eq!(ran.code, 2, "{}{}", ran.out, ran.err);
+    assert!(ran.err.contains("-F -"), "{}", ran.err);
+    assert_eq!(bench.refs(), "");
+    assert_eq!(bench.calls(), Vec::<String>::new());
+    ran.err
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_the_tracker_and_no_issue_text_names_issue_text_alone() {
+    let bench = bench();
+    bench.set("issue_text", "");
+
+    let err = refused_from_github(&bench);
+
+    assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
+    assert!(err.contains("issue_text"), "{}", err);
+    // The tracker is there: it is not said to be missing, and the file is current, so no upgrade is named.
+    assert!(!err.contains("no tracker") && !err.contains("tracker: github with"), "{}", err);
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_no_tracker_names_tracker_alone() {
+    let bench = bench();
+    bench.set("tracker", "");
+
+    let err = refused_from_github(&bench);
+
+    assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
+    assert!(err.contains("tracker:"), "{}", err);
+    // `issue_text` is there: it is not said to be missing.
+    assert!(!err.contains("issue_text"), "{}", err);
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_a_tracker_of_another_name_names_the_tracker_the_file_has() {
+    let bench = bench();
+    bench.set("tracker", "tracker: gitlab");
+
+    let err = refused_from_github(&bench);
+
+    assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
+    assert!(err.contains("tracker: gitlab"), "{}", err);
+    assert!(!err.contains("issue_text"), "{}", err);
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_an_older_watchbill_says_wb_upgrade_before_the_pipe_it_suggests() {
+    let bench = bench();
+    bench.set("issue_text", "");
+    bench.set("watchbill", "watchbill: 0.10.0");
+
+    let err = refused_from_github(&bench);
+
+    // It names the version the file is set up for, and the one step, before the pipe.
+    assert!(err.contains("0.10.0"), "{}", err);
+    let upgrade = err.find("wb upgrade").unwrap_or_else(|| panic!("no wb upgrade: {}", err));
+    let pipe = err.find("-F -").unwrap();
+    assert!(upgrade < pipe, "{}", err);
+    // What is missing is still named.
+    assert!(err.contains("issue_text"), "{}", err);
+}
+
 #[test]
 fn test_WB_JOB_24_from_takes_the_text_by_issue_text_and_keeps_the_adapter_and_the_number_as_the_source() {
     let bench = bench();

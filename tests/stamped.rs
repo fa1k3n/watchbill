@@ -974,6 +974,23 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
 }
 
 #[test]
+fn test_WB_TASK_79_a_list_on_the_branch_alone_is_said_to_be_there_and_to_count_once_it_is_merged() {
+    // The list is committed on `plan-54`, which is checked out, and not on `origin/main`.
+    let bench = bench_listed(true, false, false);
+    let words = ".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged";
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(said.err.contains(words), "{}", said.err);
+    assert!(!said.err.contains("no .watchbill/signers on origin/main"), "{}", said.err);
+    // The step that adds a key is still said.
+    assert!(said.err.contains("roles=\"start\""), "{}", said.err);
+    let status = bench.status();
+    assert_eq!(status.matches(words).count(), 1, "{}", status);
+}
+
+#[test]
 fn test_WB_TASK_56_with_no_list_checkout_of_a_plan_is_refused_with_1_and_writes_no_marker() {
     let bench = bench_listed(true, false, false);
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);

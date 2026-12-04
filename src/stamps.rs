@@ -1768,6 +1768,8 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
         args.push(commit);
     }
     args.push("-S");
+    let args = signers::signing_args(root, &args);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     // Every stamp and marker names its issue (the review of #322), whatever the prompt holds.
     let message = with_issue(message, job);
     let word = held.word();

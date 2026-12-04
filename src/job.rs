@@ -659,6 +659,8 @@ fn commit(root: &str, tree: &str, parent: Option<&str>, message: &str, signing: 
         args.push("-p");
         args.push(parent);
     }
+    let args = crate::signers::signing_args(root, &args);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let made = git_line(root, &args, Some(message.as_bytes()))?;
     use crate::signers::Verdict;
     let raw = crate::signers::git(root, &["cat-file", "commit", &made], None)?;

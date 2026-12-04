@@ -28,6 +28,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **View:** the folder a session works in: only its paths, no history.
 - **Kept view:** a view left in place because work was refused or left uncommitted.
 - **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up; a plan of `wb plan` posts nothing (#365).
+- **Own signing key:** `watchbill.signingkey` in git's config, the SSH key `wb` alone signs with: each call of git that `wb` makes to sign is given it with `-c`, for that call only, and the person's own `gpg.format` and `user.signingkey` are left as they are. Where it is not set, `wb` signs with `gpg.format ssh` and `user.signingkey`, as git does. `wb` reads it and never writes it (#340).
 - **Record:** something written once and never changed, as a stamp is. **State:** what holds now (a stage, a holder, a queue, a wait): worked out from the records each time it is asked and never kept. `wb` keeps records, not state (`CLAUDE.md`, decided 2026-11-28).
 - **Round:** the count of a role's sessions on a plan, from the stamps.
 - **Finding:** one thing a reviewer reports, to fix or to ask, written `<n>. must` or `<n>. note`, in round 2 also `<n>. open`, and named `<plan>.review.f<n>`.

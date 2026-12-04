@@ -7,21 +7,28 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Revision:** the version of the package and the hash of its files (role prompts, rule table, model table). What a repository is pinned to ([revision.md](revision.md)).
 - **Manifest:** `.watchbill/revision.sha256`, the hash of each file of the revision.
 - **Role:** planner, tester, coder, reviewer, fixer, each named for the one who does it. A fixed prompt and a row of limits in the rule table. Until 0.13.0 the coder, the reviewer and the fixer were `build`, `review` and `fix` (#406): what was written under those names is still read as the new, and `wb` takes them on no command line.
+- **Build:** the compile and link, with the team's own checks among them, usually run in CI. Not a role: the role that makes code is the coder (#406).
 - **Purpose:** the first line of a role file, `purpose: <one sentence>`, which `wb` reads and leaves out of the prompt (#370).
 - **Session:** one run of an agent in one role: what a start makes.
 - **Runner:** the tool and model a session runs with, named and cleared in the organisation's file. Its `start` is the command.
+- **Tier:** how capable a model a job needs, named in a plan, never a model or a runner. The runners and the rule table give the model. Planned: `wb accept` is to suggest one from what can be counted, the person sets it, and records raise it, never a model's word. Not built (#403, #400).
+- **Resource:** what a session needs besides a model, named in the organisation's file. Planned: it is `local` or `shared`. A local one names its capacity, which has its own issue. A shared one is anything used by more than one person or machine, and is the organisation's: it is booked by the organisation's own system through patterns, and `wb` records what it asked for and was given. Not built (#388, #382, #392, a design).
+- **Lease:** a record that a session took a resource, and **wait**, a record that it waited for one. Both are records, with no state kept: who holds and who waits are worked out from them. Planned, and #382 still asks the owner questions on how a lease is taken; for a shared resource the organisation's system decides who holds and who waits. Not built (#382 for the lease, #392 for what is recorded of a shared resource).
 - **Level:** how confidential code is. The organisation's to set.
 - **Classed code:** paths that need a person as verifier.
 - **Job:** a piece of text that `wb add` takes in (#364), stored in git under its hash, `refs/watchbill/jobs/<hash>`, and named by its hash, a prefix of 7 hex digits or more that one job alone has, or a name. Jobs are local, as git's index is: no command pushes or fetches them. `wb add -e` puts a new job in the place of one, and `wb rm` takes one out. Until 0.13.0 `wb plan add` took a job in (#234).
 - **Plan:** one job or more, under one name: its ref `refs/watchbill/plans/<plan>`, named by `-b` or by its hash. `wb plan` groups jobs into it (#365), as `git commit` groups what was added, and lists, shows, edits and removes it (#290). It is planned, accepted and started, and a start makes a session. `wb status`, `wb log` and `wb answer` read its ref ([revision.md](revision.md), point 15). The plans of 0.12.0, `refs/watchbill/<name>`, are read by no command.
 - **Plan's file:** `.watchbill/plans/<plan>.yml`, which the planner writes and a person accepts: the requirements, the interface, `changes` and each role's `reads`. Until 0.13.0 it was the issue's file, under `.watchbill/issues/` (#362).
 - **Issue:** the tracker's thing, and nothing else. A plan may come from one.
+- **Target line:** the line of an issue that says whether it is for the extension, and which goal or non-goal it touches: `**Target:** none | for the extension: <picture>, fa1k3n/watchbill-vscode#<n>, touches goal <n> or non-goal <name>`. In the issue templates (#385).
 - **The life of a plan:** added, planned, accepted, started. Its states, as `wb plan show` says them: no file, written, stale (a job changed after the last planner round), accepted.
 - **Acceptance:** a person's word that the plan's file is right.
+- **Conflict:** in a plan's file, a place where the planner could not settle something, marked as git marks a merge conflict, `<<<<<<<`, `=======` and `>>>>>>>`. The person resolves it, and `wb accept` is to refuse while one is left. Not a merge conflict in git. Not built (#401).
 - **`changes` and `reads`:** the paths a role may change, and the paths it may read.
 - **View:** the folder a session works in: only its paths, no history.
 - **Kept view:** a view left in place because work was refused or left uncommitted.
 - **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up; a plan of `wb plan` posts nothing (#365).
+- **Record:** something written once and never changed, as a stamp is. **State:** what holds now (a stage, a holder, a queue, a wait): worked out from the records each time it is asked and never kept. `wb` keeps records, not state (`CLAUDE.md`, decided 2026-11-28).
 - **Round:** the count of a role's sessions on a plan, from the stamps.
 - **Finding:** one thing a reviewer reports, to fix or to ask, written `<n>. must` or `<n>. note`, in round 2 also `<n>. open`, and named `<plan>.review.f<n>`.
 - **Fixup:** a commit of the fixer that answers one finding, its subject `fixup: <plan>.review.f<n>`. Every finding has a fixup or a reason, `wb` checks the fixer's round in code before its commits come back, and writes its answers as a signed commit on the plan's ref (#406).

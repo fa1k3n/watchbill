@@ -930,7 +930,8 @@ fn test_WB_BUILD_50_with_the_list_the_stamp_is_signed_by_the_starters_key_and_co
 // ---- WB-TASK-56, WB-TASK-58 and WB-TASK-59: with no list, no stamp is written and none counts (#323) ----
 
 #[test]
-fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_names_the_file_and_how_to_add_a_key() {
+fn test_WB_TASK_56_with_the_list_on_the_branch_alone_the_start_names_it_and_gives_no_key_line_and_with_it_in_no_tree_wb_check_refuses_first(
+) {
     // Git signs with Ada's key: only the list on the default branch is missing. The branch's own is not trusted.
     let bench = bench_listed(true, false, false);
     let before = bench.git(&["for-each-ref"]);
@@ -2411,7 +2412,8 @@ fn test_WB_BUILD_169_add_and_plan_remove_are_refused_with_1_before_writing_witho
 }
 
 #[test]
-fn test_WB_BUILD_169_with_no_list_add_is_refused_with_1_naming_the_file_and_the_role_accept() {
+fn test_WB_BUILD_169_with_the_list_on_the_branch_alone_add_is_refused_with_1_naming_it_giving_no_key_line_and_writing_nothing(
+) {
     let bench = bench_listed(false, false, false);
     let before = bench.git(&["for-each-ref"]);
 
@@ -2454,6 +2456,89 @@ fn test_WB_TASK_56_with_no_list_add_and_plan_remove_are_refused_with_1_and_write
         assert!(!said.err.contains("roles="), "{}", said.err);
         assert!(!said.out.contains("It writes:"), "{}", said.out);
     }
+    assert_eq!(bench.git(&["for-each-ref"]), before);
+}
+
+/// The list on `main` and `origin/main` holds no key line: it is there, so it is not "elsewhere", and the step is given.
+fn list_with_no_key(bench: &Bench) {
+    bench.git(&["checkout", "-q", "main"]);
+    fs::write(bench.repo.path.join(SIGNERS), "# no keys yet\n").unwrap();
+    bench.git(&["add", "--", SIGNERS]);
+    bench.git(&["commit", "-q", "-m", "A list with no key"]);
+    bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+}
+
+fn assert_step_given(err: &str, role: &str) {
+    assert!(err.contains(&format!("roles=\"{}\"", role)), "{}", err);
+    assert!(err.contains("A person adds one line"), "{}", err);
+}
+
+#[test]
+fn test_WB_TASK_56_with_no_key_in_the_list_the_start_is_refused_with_1_writes_nothing_and_says_how_to_add_a_key() {
+    let bench = bench(false, false);
+    list_with_no_key(&bench);
+    bench.git(&["checkout", "-q", "plan-54"]);
+    let before = bench.git(&["for-each-ref"]);
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert_step_given(&said.err, "start");
+    assert_eq!(bench.git(&["for-each-ref"]), before);
+    assert!(bench.on_ref().is_empty(), "{:?}", bench.on_ref());
+}
+
+#[test]
+fn test_WB_TASK_56_with_no_key_in_the_list_checkout_of_a_plan_is_refused_with_1_and_says_how_to_add_a_key() {
+    let bench = bench_listed(true, false, false);
+    unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
+    let stamp = bench.on_ref()[0].clone();
+    unsigned_stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[&format!("[end] {}\nbranch: plan-54\nhead: {}\n", stamp, bench.head())],
+    );
+    list_with_no_key(&bench);
+    bench.git(&["checkout", "-q", "plan-54"]);
+    let before = bench.git(&["for-each-ref"]);
+
+    let run = bench.wb(&["checkout", "54", &stamp]);
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert_step_given(&text(&run.stderr), "start");
+    assert_eq!(bench.git(&["for-each-ref"]), before);
+    assert!(bench.posted().is_none());
+}
+
+#[test]
+fn test_WB_TASK_56_with_no_key_in_the_list_add_is_refused_with_1_and_says_how_to_add_a_key() {
+    let bench = bench(false, false);
+    bench.plan("The brakes hold.");
+    list_with_no_key(&bench);
+    bench.git(&["checkout", "-q", "plan-54"]);
+    let before = bench.git(&["for-each-ref"]);
+
+    let said = bench.child_in(&bench.repo.path, "add", &["-m", "And they hold in the wet."]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert_step_given(&said.err, "accept");
+    assert!(!said.out.contains("It writes:"), "{}", said.out);
+    assert_eq!(bench.git(&["for-each-ref"]), before);
+}
+
+#[test]
+fn test_WB_TASK_56_with_no_key_in_the_list_plan_remove_is_refused_with_1_and_says_how_to_add_a_key() {
+    let bench = bench(false, false);
+    bench.plan("The brakes hold.");
+    list_with_no_key(&bench);
+    bench.git(&["checkout", "-q", "plan-54"]);
+    let before = bench.git(&["for-each-ref"]);
+
+    let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert_step_given(&said.err, "accept");
+    assert!(!said.out.contains("It writes:"), "{}", said.out);
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
 

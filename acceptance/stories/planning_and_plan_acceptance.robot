@@ -24,8 +24,7 @@ A job added is listed as a job in no plan, and wb rm takes it out
     Standard Output Should Not Contain    "kind":"job"
 
 wb add --dry-run says what it would take in and writes nothing
-    [Documentation]    Ongoing: #422 builds wb add -n.
-    [Tags]    ongoing
+    [Documentation]    Passing: wb add -n says the job it would take in, and wb status lists no job.
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public

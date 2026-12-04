@@ -3324,13 +3324,24 @@ impl Bench {
     }
 
     /// Whether git, given Ada's key as the one that is allowed, passes `object` with `verb` (`verify-commit`, `verify-tag`).
+    /// It checks with `ssh-keygen` itself: the signing program of the `key::` test, which names the private key in place of
+    /// the file of the list, is not the one that verifies.
     fn passes(&self, verb: &str, object: &str) -> bool {
         let allowed = self.home.path.join("allowed");
         fs::write(&allowed, format!("ada@example.org {}\n", self.public("ada"))).unwrap();
         let setting = format!("gpg.ssh.allowedSignersFile={}", allowed.display());
         self.run_in(
             "git",
-            &["-c", "gpg.format=ssh", "-c", &setting, verb, object],
+            &[
+                "-c",
+                "gpg.format=ssh",
+                "-c",
+                "gpg.ssh.program=ssh-keygen",
+                "-c",
+                &setting,
+                verb,
+                object,
+            ],
             &self.repo.path,
         )
         .status
@@ -3352,6 +3363,40 @@ fn own_bench() -> Bench {
             .replace("  tester: []", "  tester: [src/brake.c]"),
     );
     bench
+}
+
+/// The commands that sign, each refused: `wb accept` in a bench whose plan is not accepted, and `wb start` and `wb add` in
+/// one whose plan is accepted already (an acceptance is not made twice, and that is looked at before the signing; a start
+/// needs one). The config of each is made by `configure` after the acceptance, so that it is Ada's that accepted. Each must
+/// end with 1, leave every ref as it was and start nothing; `wanted` is given the words of each refusal.
+fn refused(configure: &dyn Fn(&Bench), wanted: &dyn Fn(&Bench, &str)) {
+    let fresh = own_bench();
+    configure(&fresh);
+    let before = fresh.git(&["for-each-ref"]);
+    let accepted = fresh.wb(&["accept", "--no-commit", "54"]);
+    assert_eq!(
+        code(&accepted),
+        Some(1),
+        "{}{}",
+        text(&accepted.stdout),
+        text(&accepted.stderr)
+    );
+    wanted(&fresh, &text(&accepted.stderr));
+    assert_eq!(fresh.git(&["for-each-ref"]), before);
+
+    let held = own_bench();
+    let first = held.wb(&["accept", "--no-commit", "54"]);
+    assert_eq!(code(&first), Some(0), "{}{}", text(&first.stdout), text(&first.stderr));
+    configure(&held);
+    let before = held.git(&["for-each-ref"]);
+    let started = held.start(&["tester", "54"]);
+    let added = held.child_in(&held.repo.path, "add", &["-m", "And they hold in the wet."]);
+    assert_eq!(started.code, 1, "{}", started.err);
+    assert_eq!(added.code, 1, "{}", added.err);
+    wanted(&held, &started.err);
+    wanted(&held, &added.err);
+    assert_eq!(held.sessions(), 0);
+    assert_eq!(held.git(&["for-each-ref"]), before);
 }
 
 /// What `wb` writes with a key, in one order: the acceptance of the plan, a start (its stamp), a job taken in, and the
@@ -3437,30 +3482,17 @@ fn test_WB_TASK_64_with_watchbill_signingkey_in_the_persons_file_and_gpg_in_the_
 fn test_WB_TASK_64_the_key_of_watchbill_signingkey_is_the_one_checked_against_the_list_and_not_user_signingkey() {
     // The list holds Ada's key, which `user.signingkey` names with `gpg.format ssh`; `watchbill.signingkey` names Bob's,
     // which it does not hold: every command is refused, naming Bob's key, and nothing is written.
-    let bench = own_bench();
-    let bob = bench.key("bob");
-    bench.set_config("--local", "watchbill.signingkey", &format!("{}.pub", bob.display()));
-    let before = bench.git(&["for-each-ref"]);
-
-    let accepted = bench.wb(&["accept", "--no-commit", "54"]);
-    let started = bench.start(&["tester", "54"]);
-    let added = bench.child_in(&bench.repo.path, "add", &["-m", "And they hold in the wet."]);
-
-    assert_eq!(
-        code(&accepted),
-        Some(1),
-        "{}{}",
-        text(&accepted.stdout),
-        text(&accepted.stderr)
+    refused(
+        &|bench| {
+            let bob = bench.key("bob");
+            bench.set_config("--local", "watchbill.signingkey", &format!("{}.pub", bob.display()));
+        },
+        &|bench, err| {
+            // Bob's public key, as the list holds a key: type and base64.
+            assert!(err.contains(&bench.public("bob")), "{}", err);
+            assert!(err.contains("watchbill.signingkey"), "{}", err);
+        },
     );
-    assert_eq!(started.code, 1, "{}", started.err);
-    assert_eq!(added.code, 1, "{}", added.err);
-    for err in [text(&accepted.stderr), started.err, added.err] {
-        assert!(err.contains(&bench.public("bob")), "{}", err);
-        assert!(err.contains("watchbill.signingkey"), "{}", err);
-    }
-    assert_eq!(bench.sessions(), 0);
-    assert_eq!(bench.git(&["for-each-ref"]), before);
 }
 
 #[test]
@@ -3513,76 +3545,49 @@ fn test_WB_TASK_66_without_watchbill_signingkey_wb_signs_as_before_with_gpg_form
 
 #[test]
 fn test_WB_TASK_66_without_watchbill_signingkey_and_no_ssh_key_the_refusal_names_both_ways_to_set_one() {
-    let bench = own_bench();
-    let before = bench.git(&["for-each-ref"]);
     // As a person who signs with GPG has it, and sets nothing for `wb`; and then with no signing key at all.
     for gpg in [true, false] {
-        if gpg {
-            bench.gpg_signer(false);
-        } else {
-            for key in ["gpg.format", "user.signingkey"] {
-                let _ = bench.run_in("git", &["config", "--local", "--unset", key], &bench.repo.path);
-            }
-        }
-
-        let accepted = bench.wb(&["accept", "--no-commit", "54"]);
-        let started = bench.start(&["tester", "54"]);
-        let added = bench.child_in(&bench.repo.path, "add", &["-m", "And they hold in the wet."]);
-
-        assert_eq!(
-            code(&accepted),
-            Some(1),
-            "{}{}",
-            text(&accepted.stdout),
-            text(&accepted.stderr)
+        refused(
+            &|bench| {
+                if gpg {
+                    bench.gpg_signer(false);
+                } else {
+                    for key in ["gpg.format", "user.signingkey"] {
+                        let _ = bench.run_in("git", &["config", "--local", "--unset", key], &bench.repo.path);
+                    }
+                }
+            },
+            &|_, err| {
+                assert!(err.contains("git config watchbill.signingkey"), "{}", err);
+                assert!(err.contains("gpg.format") && err.contains("user.signingkey"), "{}", err);
+            },
         );
-        assert_eq!(started.code, 1, "{}", started.err);
-        assert_eq!(added.code, 1, "{}", added.err);
-        for err in [text(&accepted.stderr), started.err, added.err] {
-            assert!(err.contains("git config watchbill.signingkey"), "{}", err);
-            assert!(err.contains("gpg.format") && err.contains("user.signingkey"), "{}", err);
-        }
-        assert_eq!(bench.git(&["for-each-ref"]), before);
     }
 }
 
 #[test]
 fn test_WB_TASK_67_a_watchbill_signingkey_that_is_not_an_ssh_public_key_is_refused_with_1_naming_it() {
     // The config of the bench is good (`gpg.format ssh` and Ada's `user.signingkey`): the refusal is for the setting
-    // of `wb` alone, whatever git could sign with otherwise.
-    let bench = own_bench();
-    let text_file = bench.home.path.join("not-a-key");
-    fs::write(&text_file, "This is a note, and no key of OpenSSH.\n").unwrap();
-    let missing = bench.home.path.join("keys").join("no-such-key");
-    let values = [
-        GPG_KEY.to_string(),
-        text_file.display().to_string(),
-        missing.display().to_string(),
-        "key::this is not a public key".to_string(),
-    ];
-    let before = bench.git(&["for-each-ref"]);
-    for value in &values {
-        bench.set_config("--local", "watchbill.signingkey", value);
-
-        let accepted = bench.wb(&["accept", "--no-commit", "54"]);
-        let started = bench.start(&["tester", "54"]);
-        let added = bench.child_in(&bench.repo.path, "add", &["-m", "And they hold in the wet."]);
-
-        assert_eq!(
-            code(&accepted),
-            Some(1),
-            "{}: {}{}",
-            value,
-            text(&accepted.stdout),
-            text(&accepted.stderr)
+    // of `wb` alone, whatever git could sign with otherwise. The value, in the home folder of the bench it is set in.
+    let value_of = |bench: &Bench, which: usize| -> String {
+        let text_file = bench.home.path.join("not-a-key");
+        fs::write(&text_file, "This is a note, and no key of OpenSSH.\n").unwrap();
+        [
+            GPG_KEY.to_string(),
+            text_file.display().to_string(),
+            bench.home.path.join("keys").join("no-such-key").display().to_string(),
+            "key::this is not a public key".to_string(),
+        ][which]
+            .clone()
+    };
+    for which in 0..4 {
+        refused(
+            &|bench| bench.set_config("--local", "watchbill.signingkey", &value_of(bench, which)),
+            &|bench, err| {
+                let value = value_of(bench, which);
+                assert!(err.contains(value.as_str()), "{}: {}", value, err);
+                assert!(err.contains("watchbill.signingkey"), "{}: {}", value, err);
+            },
         );
-        assert_eq!(started.code, 1, "{}: {}", value, started.err);
-        assert_eq!(added.code, 1, "{}: {}", value, added.err);
-        for err in [text(&accepted.stderr), started.err, added.err] {
-            assert!(err.contains(value.as_str()), "{}: {}", value, err);
-            assert!(err.contains("watchbill.signingkey"), "{}: {}", value, err);
-        }
-        assert_eq!(bench.sessions(), 0, "{}", value);
-        assert_eq!(bench.git(&["for-each-ref"]), before, "{}", value);
     }
 }

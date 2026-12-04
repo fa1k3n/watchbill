@@ -207,21 +207,33 @@ They hold in every command.
 ## Before you start: signing
 
 `wb` needs git to sign with an SSH key.
-Two settings of git say so: `gpg.format` is `ssh`, and `user.signingkey` names the key.
+Where the person's own signing is with GPG, or with no key, one setting of `wb`'s own names the key: `watchbill.signingkey`.
+Where that is not set, two settings of git say so: `gpg.format` is `ssh`, and `user.signingkey` names the key.
 The default branch's `.watchbill/signers` holds its public key, with the roles the person needs ([The signed acceptance](#the-signed-acceptance)).
 Without these, no start, acceptance, answer, plan commit or checkout of a plan works (#323).
 
-- **`wb` only reads the two settings.**
-  It never sets them, and it writes nothing of a person's signing setup.
+- **`wb` only reads the settings.**
+  It never sets one, and it writes nothing of a person's signing setup.
   It signs through git itself (`git tag -s`, `git commit-tree -S`), so the person's ssh agent, `gpg.ssh.program` and passphrase apply as they are.
+- **`watchbill.signingkey` is read from git's config**, the repository's or the person's file, as `git config` finds it.
+  Where it is set, `wb` alone signs with it: each call of git that `wb` makes to sign is given `-c gpg.format=ssh -c user.signingkey=<it>`, for that call only.
+  `gpg.format`, `user.signingkey` and `commit.gpgsign` are not read then, and the key checked against `.watchbill/signers` is that one.
+  It takes what `user.signingkey` takes with `gpg.format ssh`: a path to a public key or to a private key whose `.pub` is next to it, or the key itself as `key::<type> <key>`.
+  A value that is no SSH public key is refused with 1 and named, even where the other settings would serve.
 - **A person who signs commits with an SSH key already** reuses that key as it is.
   Only the line in `.watchbill/signers` is new.
-- **A person who signs commits with GPG** keeps that today only by giving up the signatures of `wb`.
-  Setting `gpg.format ssh` in a repository also changes how their commits there are signed.
-  Where `commit.gpgsign` is on, GitHub shows those commits as verified only once the SSH key is added there as a signing key.
-  A setting of `wb`'s own that leaves this untouched is not built yet (#340).
+- **A person who signs commits with GPG** sets `watchbill.signingkey` and changes nothing else.
+  Their own commits, their `gpg.format` and their `commit.gpgsign` stay as they are, and so does GitHub's view of them.
+- **A refusal for a missing key names both ways:** `git config watchbill.signingkey <key>`, or `gpg.format ssh` with `user.signingkey`.
+- **`wb doctor` names the key** that `wb` signs with and the setting it was found in ([Checking the machine](#checking-the-machine)).
 
 An example, for this repository alone (no `--global`), and the one line of `.watchbill/signers` that a merged change adds, as the trial of #235 used them:
+
+```sh
+git config watchbill.signingkey ~/.ssh/id_ed25519.pub
+```
+
+Where the person already signs with SSH, two settings do as well:
 
 ```sh
 git config gpg.format ssh
@@ -430,6 +442,7 @@ $ wb doctor
 ok: bubblewrap: /usr/bin/bwrap is there
 ok: user namespaces: bubblewrap makes a sandbox here
 ok: git: /usr/bin/git
+ok: signing: wb signs with ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI..., found in watchbill.signingkey in the local config
 ok: tools: gh at /usr/bin/gh, called by issue_comment, issue_comments
 fault: tools: jq, called by issue_comments, is on no folder of PATH. Install it, or change the pattern
 ok: organisation: /etc/watchbill/organisation.yml is there and reads
@@ -451,6 +464,8 @@ One line to a check: `ok`, `warning` or `fault`, the check's name, and what hold
 
 - **bubblewrap** is at `/usr/bin/bwrap`, and **user namespaces** let it make a sandbox with a network of its own, as `wb start` needs.
 - **git** is on `PATH`.
+- **signing**: the key `wb` signs with, as its type and key, the setting it was found in (`watchbill.signingkey`, else `user.signingkey`) and the scope of git's config that holds it (`local`, `global`, `system` or `worktree`) (#340).
+  Where `wb` cannot sign (no key set, `gpg.format` not `ssh` without `watchbill.signingkey`, or a value that is no public key) it is a warning that says why, as a command that signs would refuse: only those commands need a key.
 - **tools**: the program of each command of each pattern of `watchbill.yml` is on `PATH` (the first word of each command of a pipeline, outside quotes; a word that holds a variable or a substitution is passed over), one line each, naming the patterns that call it.
 - **organisation**: the organisation's file is there and reads.
   **default runner**: it names one (none is a warning, as `--runner` may name it), and the program of its `start` is on `PATH` and in what the sandbox holds.
@@ -603,7 +618,7 @@ wb rm brakes                  # take it out
 - **What it writes:** the blob of the text, `job.yml`, a tree of `job.yml` and `text`, a commit, and the refs of its hash and its name, in one transaction.
   It says each first.
   `job.yml` holds the hash, whether the text is kept, the source (`--source <address>`, the adapter and the number of `--from`, or `none`), the level, the person's git identity and the time.
-  The commit is signed by the key git signs with, which `.watchbill/signers` of the default branch must hold with the role `accept`, as a commit of `wb plan` is (#327); where it does not, git has no signing key set, or the list is missing, it is refused with 1 before anything is written.
+  The commit is signed by the key git signs with (`watchbill.signingkey` where set, #340), which `.watchbill/signers` of the default branch must hold with the role `accept`, as a commit of `wb plan` is (#327); where it does not, git has no signing key set, or the list is missing, it is refused with 1 before anything is written.
   A job's ref that is not one line of such commits, or is a symbolic ref, is not read, and nothing is written on it.
 - **The same text again** changes nothing, ends with 0 and names the job.
   With another `--name` it is refused with 1: a job keeps the name it was taken in under.
@@ -1671,7 +1686,7 @@ The ref is made by the first stamp where `wb plan add` made none.
   Its message is the stamp's lines, always with `plan: <plan>` (`issue: <plan>` until revision 0.13.0, which is still read, #362), and with `job:` (the hash of each job of the plan, or `job: none`) and `base:` (the commit of `HEAD` the view is made from), which `wb prompt --stamp` prints too.
   Its tree holds the plan's tree (`plan.yml` and the jobs under `jobs/`, where there is a plan, #365), the view's list as `view`, and the plan's file as `issue.yml`, where there are.
 - **Signed by the starter.**
-  Git signs the commit with the key of `user.signingkey`, and `wb` checks it before anything else is written: a start with no signing key set, or with a key `.watchbill/signers` of the default branch does not hold with the role `start`, is refused with 1 and names the setting or the key.
+  Git signs the commit with the key of `watchbill.signingkey` where it is set (#340), else of `user.signingkey`, and `wb` checks it before anything else is written: a start with no signing key set, or with a key `.watchbill/signers` of the default branch does not hold with the role `start`, is refused with 1 and names the setting or the key.
   Where the default branch has no list, the start is refused with 1 too, and names the file and, where the list is nowhere, how to add a key (#323, #397).
 - **The push is the lock.**
   `wb start` pushes the commit to `origin` with no force, before the session.
@@ -2225,7 +2240,7 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
   For words, or a choice with no role, it asks which role acts on the question, and Enter takes the role that asked; a word that is no role is asked again.
 - **On the plan's ref** (#238).
   For a plan whose ref holds a questions commit, the questions are those of the ref, and `wb answer` needs no `issue_comment_bodies`.
-  It says what it will write, then writes one commit for each role on the plan's ref, in the order the questions were asked, signed by the person with the key git signs with (`user.signingkey`, `gpg.format` ssh), which `.watchbill/signers` of the default branch must hold with the role `answer`; it pushes each to `origin` with no force, and then posts the same text as a copy through `issue_comment`, where `watchbill.yml` has it (else it says that no copy is posted).
+  It says what it will write, then writes one commit for each role on the plan's ref, in the order the questions were asked, signed by the person with the key git signs with (`watchbill.signingkey`, else `user.signingkey` with `gpg.format` ssh), which `.watchbill/signers` of the default branch must hold with the role `answer`; it pushes each to `origin` with no force, and then posts the same text as a copy through `issue_comment`, where `watchbill.yml` has it (else it says that no copy is posted).
   Before it writes anything it ends with 1 where there is no list, the key is not in it with `answer`, git has no signing key, `origin` is not named so where there are remotes, or the ref is not as `wb` writes it.
   A copy that cannot be posted ends with 1 and leaves the commits on the ref.
   `--show` writes nothing, so it needs no key.
@@ -2449,7 +2464,7 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   Each says the tag before it makes it, and the command that pushes it: `wb` pushes nothing.
 - **Signing.**
   Git signs: `wb` runs `git tag -s`.
-  It refuses with 1 before it writes anything where git has no `user.signingkey`, or `gpg.format` is not `ssh`, and names the setting.
+  It refuses with 1 before it writes anything where git has no `watchbill.signingkey` and no `user.signingkey`, or has no `watchbill.signingkey` and `gpg.format` is not `ssh`, and names both ways to set a key.
   It then checks the tag as any reader does; where it does not check, it removes the tag and refuses with 1.
 - **The check.**
   `wb` checks each signature itself, with `ssh-keygen -Y find-principals` and `ssh-keygen -Y verify`, against the keys that hold `accept`; no setting of git decides.

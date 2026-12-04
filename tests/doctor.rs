@@ -1834,6 +1834,7 @@ fn test_WB_TASK_68_doctor_names_the_key_of_watchbill_signingkey_and_that_setting
     assert_eq!(status_of(&line), "ok", "{}", line);
     assert!(line.contains("watchbill.signingkey"), "{}", line);
     assert!(line.contains(&public), "{}", line);
+    assert!(line.contains("in the local config"), "{}", line);
 }
 
 #[test]
@@ -1855,6 +1856,7 @@ fn test_WB_TASK_68_doctor_names_the_key_of_watchbill_signingkey_set_in_the_perso
     assert_eq!(status_of(&line), "ok", "{}", line);
     assert!(line.contains("watchbill.signingkey"), "{}", line);
     assert!(line.contains(&public), "{}", line);
+    assert!(line.contains("in the global config"), "{}", line);
 }
 
 #[test]
@@ -1870,4 +1872,29 @@ fn test_WB_TASK_68_doctor_names_the_key_of_user_signingkey_with_gpg_format_ssh_w
     assert_eq!(status_of(&line), "ok", "{}", line);
     assert!(line.contains("user.signingkey"), "{}", line);
     assert!(line.contains(&public), "{}", line);
+    assert!(line.contains("in the local config"), "{}", line);
+}
+
+#[test]
+fn test_WB_TASK_68_doctor_warns_where_wb_cannot_sign_and_says_how_to_set_a_key() {
+    // GPG signs in git's config, and no watchbill.signingkey: wb cannot sign, which is a warning, not a fault.
+    let gpg = bench();
+    git_at_home(&gpg, &["config", "gpg.format", "openpgp"]);
+    git_at_home(&gpg, &["config", "user.signingkey", "3AA5C34371567BD2"]);
+
+    let line = signing_line(&gpg);
+
+    assert_eq!(status_of(&line), "warning", "{}", line);
+    assert!(line.contains("gpg.format"), "{}", line);
+    assert!(line.contains("watchbill.signingkey"), "{}", line);
+
+    // A watchbill.signingkey that is no public key: a warning that names the value.
+    let nonsense = bench();
+    git_at_home(&nonsense, &["config", "watchbill.signingkey", "key::nonsense"]);
+
+    let line = signing_line(&nonsense);
+
+    assert_eq!(status_of(&line), "warning", "{}", line);
+    assert!(line.contains("watchbill.signingkey"), "{}", line);
+    assert!(line.contains("key::nonsense"), "{}", line);
 }

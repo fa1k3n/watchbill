@@ -3300,7 +3300,8 @@ impl Bench {
                 script(
                     &program,
                     &format!(
-                        "unset SSH_AUTH_SOCK SSH_AGENT_PID\nn=$#\nwhile [ $n -gt 0 ]; do\n  a=$1; shift; n=$((n-1))\n  case \"$a\" in\n    -U) ;;\n    -f) set -- \"$@\" -f '{}'; shift; n=$((n-1)) ;;\n    *) set -- \"$@\" \"$a\" ;;\n  esac\ndone\nexec ssh-keygen \"$@\"\n",
+                        "unset SSH_AUTH_SOCK SSH_AGENT_PID\nn=$#\nwhile [ $n -gt 0 ]; do\n  a=$1; shift; n=$((n-1))\n  case \"$a\" in\n    -U) ;;\n    -f) grep -qF '{}' \"$1\" || {{ echo \"the key file git gave is not Ada's public key\" >&2; exit 1; }}; set -- \"$@\" -f '{}'; shift; n=$((n-1)) ;;\n    *) set -- \"$@\" \"$a\" ;;\n  esac\ndone\nexec ssh-keygen \"$@\"\n",
+                        self.public("ada"),
                         private.display()
                     ),
                 );
@@ -3590,4 +3591,52 @@ fn test_WB_TASK_67_a_watchbill_signingkey_that_is_not_an_ssh_public_key_is_refus
             },
         );
     }
+}
+
+#[test]
+fn test_WB_TASK_64_a_relative_watchbill_signingkey_is_read_from_the_top_folder_as_git_reads_it_from_any_folder() {
+    // git runs in the repository's top folder (`-C`), so `.git/ada-key` is that folder's file, wherever `wb` is run from.
+    let bench = own_bench();
+    bench.gpg_signer(false);
+    let private = bench.key("ada");
+    let inside = bench.repo.path.join(".git").join("ada-key");
+    fs::copy(&private, &inside).unwrap();
+    fs::copy(format!("{}.pub", private.display()), bench.repo.path.join(".git").join("ada-key.pub")).unwrap();
+    bench.set_config("--local", "watchbill.signingkey", ".git/ada-key");
+    let below = bench.repo.path.join("src");
+    fs::create_dir_all(&below).unwrap();
+
+    let accepted = bench.run_in(env!("CARGO_BIN_EXE_wb"), &["accept", "--no-commit", "54"], &below);
+
+    assert_eq!(
+        code(&accepted),
+        Some(0),
+        "{}{}",
+        text(&accepted.stdout),
+        text(&accepted.stderr)
+    );
+    let tags = bench.git(&["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/"]);
+    assert_eq!(tags.lines().count(), 1, "{}", tags);
+    assert!(
+        bench.passes("verify-tag", tags.lines().next().unwrap()),
+        "the tag is not signed by Ada's key"
+    );
+}
+
+#[test]
+fn test_WB_TASK_67_a_signing_call_that_git_refuses_names_the_git_command_and_not_the_c_that_sets_the_key() {
+    // Ada's public key alone, with no private key beside it and no agent: git cannot sign, and says so. What `wb` says
+    // names the command that failed (`commit-tree`), not the `-c` of `signing_args`.
+    let held = own_bench();
+    let first = held.wb(&["accept", "--no-commit", "54"]);
+    assert_eq!(code(&first), Some(0), "{}{}", text(&first.stdout), text(&first.stderr));
+    let lone = held.home.path.join("lone.pub");
+    fs::copy(format!("{}.pub", held.key("ada").display()), &lone).unwrap();
+    held.set_config("--local", "watchbill.signingkey", lone.to_str().unwrap());
+
+    let added = held.child_in(&held.repo.path, "add", &["-m", "And they hold in the wet."]);
+
+    assert_eq!(added.code, 1, "{}{}", added.out, added.err);
+    assert!(added.err.contains("git commit-tree failed"), "{}", added.err);
+    assert!(!added.err.contains("git -c"), "{}", added.err);
 }

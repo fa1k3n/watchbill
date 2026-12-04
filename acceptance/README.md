@@ -11,3 +11,4 @@ Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/ac
 
 Each night, `.github/workflows/stories.yml` runs them and `storyboard/` gives each story its state, a page and a pill for each named release (#506, #507).
 - A test that needs the organisation's file writes `/etc/watchbill/organisation.yml` for itself and takes it away at its end. It needs the right to write there, as the CI container has, and refuses where a file is there already.
+- A test that needs LikeC4 (from npm, with `npx`; the command is `LIKEC4`) carries the tag `likec4`, and a run without LikeC4 leaves it out with `--exclude likec4`.

@@ -167,8 +167,8 @@ The functions named are the main ones, not all.
 - `src/command/start.rs`: `wb start`: it makes the view, runs the session and posts what it leaves.
   Functions: `start`, `start_on`, `run_start`.
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/view.rs`.
-- `src/command/handout.rs`: what a start or a prompt is handed: the issue, the stamp, the view and the runner.
-  Functions: `hand_out`, `stamp_of`, `view_paths`, `view_hash`.
+- `src/command/handout.rs`: what a start or a prompt is handed: the issue, the stamp, the view and the runner, and the limit where the plan's branch is checked out in another worktree (`elsewhere_of`).
+  Functions: `hand_out`, `stamp_of`, `view_paths`, `view_hash`, `elsewhere_of`.
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/stamped.rs`.
 - `src/command/prepared.rs`: the view made for a session before its stamp is posted.
   Functions: `prepare_view`, `resolve_binds`, `reach_list`.
@@ -214,12 +214,12 @@ The functions named are the main ones, not all.
 
 - `src/view.rs`: the view: a session sees only the paths its plan's file lists for it, and the program keeps that limit; this file joins the parts below.
   Areas: VIEW. Tests: `tests/view.rs`, `tests/plain.rs`, `tests/view_command.rs`.
-- `src/view/make.rs`: making a view: its folder, its branch and its repository, filled from the objects of the commit of the plan's branch, or of the default branch before it is there, whatever is checked out (`source_of`, #299), and whether the checkout's local changes are of the view.
-  Functions: `make`, `make_onto`, `make_whole`, `source_of`, `discard`, `remove`, `branch_of`.
+- `src/view/make.rs`: making a view: its folder, its branch and its repository, filled from the objects of the commit of the plan's branch, or of the default branch before it is there, whatever is checked out (`source_of`, #299), whether the checkout's local changes are of the view, and the worktree that has a branch checked out (`checked_out_elsewhere`).
+  Functions: `make`, `make_onto`, `make_whole`, `source_of`, `checked_out_elsewhere`, `discard`, `remove`, `branch_of`.
 - `src/view/judge.rs`: the folders of `HEAD`, and the verdict on whether a path is in the view of a role.
   Functions: `judge`, `by_folder`, `facts`.
 - `src/view/paths.rs`: the paths of a view, the local changes in the checkout that a view would not carry, and those in the way of a take-back onto the branch checked out (`modified`, #299).
-  Functions: `paths`, `local_changes`, `list`, `hash`.
+  Functions: `paths`, `local_changes`, `list`, `hash`, `modified`.
 - `src/view/sandbox.rs`: the words of bubblewrap's command line: the layout, the binds, and the logins taken out.
   Functions: `arguments`, `arguments_in`, `arguments_out`, `without_logins`.
 - `src/view/run.rs`: running the sandbox: starting bubblewrap, watching the session, and finding the last change.

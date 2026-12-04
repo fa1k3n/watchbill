@@ -119,8 +119,9 @@ pub(super) fn checked_out(root: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// The worktree of the repository, other than the checkout at `root`, that has `branch` checked out, if any.
-pub(super) fn checked_out_elsewhere(root: &str, branch: &str) -> Result<Option<String>, String> {
+/// The worktree of the repository, other than the checkout at `root`, that has `branch` (`refs/heads/<name>`) checked
+/// out, if any: the take-back, a start and the acceptance of the work find it so (#299, the review of #602).
+pub fn checked_out_elsewhere(root: &str, branch: &str) -> Result<Option<String>, String> {
     let listed = git(Path::new(root), &["worktree", "list", "--porcelain", "-z"], &[], None)?;
     let here = fs::canonicalize(root).ok();
     let mut tree: Option<String> = None;

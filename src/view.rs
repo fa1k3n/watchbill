@@ -35,7 +35,10 @@ pub use back::{
 };
 pub use judge::{by_folder, facts, judge, Facts, Folder, Verdict};
 pub(crate) use make::remove;
-pub use make::{branch_of, discard, make, make_onto, make_whole, make_whole_onto, source_of, Size, Source, View};
+pub use make::{
+    branch_of, checked_out_elsewhere, discard, make, make_onto, make_whole, make_whole_onto, source_of, Size, Source,
+    View,
+};
 pub use paths::{hash, list, local_changes, local_changes_whole, local_message, paths, Kind, Local};
 pub use run::{last_change, new_session, run, run_in, run_out, run_reaching, run_saying, run_watched, works};
 pub use sandbox::{

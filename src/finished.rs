@@ -198,23 +198,30 @@ pub fn accept(
         .clone()
         .or_else(|| crate::status::current_of(root, issue))
         .unwrap_or_else(|| pattern.replace(issue::PLAN_WORD, issue));
-    let Some(full) = ["refs/heads/", "refs/remotes/origin/"]
-        .iter()
-        .map(|prefix| format!("{}{}", prefix, branch))
-        .find(|full| {
-            crate::status::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)]).is_some()
-        })
-    else {
-        return crate::refusal::limit(
-            err,
-            NAME,
-            format_args!(
+    // The work is that of a branch of this repository, as a start runs on one: a branch only at `origin` is not
+    // accepted under the local name (the review of #602).
+    let full = format!("refs/heads/{}", branch);
+    let there = |full: &str| {
+        crate::status::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)]).is_some()
+    };
+    if !there(&full) {
+        let why = if there(&format!("refs/remotes/origin/{}", branch)) {
+            format!(
+                "no local branch is named {}, the branch of plan {}: it is only at origin, and the work accepted is that of a branch of this repository, as a start runs on one. Nothing written. Make it with `git branch {} origin/{}`",
+                issue::shown(&branch),
+                issue::shown(issue),
+                branch,
+                branch
+            )
+        } else {
+            format!(
                 "the branch of plan {}, {}, is not there, so there is no work to accept. Nothing written.",
                 issue::shown(issue),
                 issue::shown(&branch)
-            ),
-        );
-    };
+            )
+        };
+        return crate::refusal::limit(err, NAME, why);
+    }
     let Some(head) = crate::status::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)])
         .map(|head| String::from_utf8_lossy(&head).trim().to_string())
         .filter(|head| is_object(head))
@@ -228,11 +235,33 @@ pub fn accept(
             ),
         );
     };
-    // Where the plan's branch is checked out, the checkout is the work: a file that differs from its head stops the
-    // acceptance, named (#299). On another branch a local change is not in the plan's work.
-    if issue::current_branch(root).is_some_and(|current| format!("refs/heads/{}", current) == full) {
+    // Where the plan's branch is checked out, here or in another worktree, that checkout is the work: a file of it that
+    // differs from its head stops the acceptance, named (#299; the review of #602, as the take-back counts a worktree).
+    // On another branch a local change is not in the plan's work.
+    let checkout = if issue::current_branch(root).is_some_and(|current| format!("refs/heads/{}", current) == full) {
+        Some((root.to_string(), None))
+    } else {
+        match crate::view::checked_out_elsewhere(root, &full) {
+            Ok(found) => found.map(|tree| (tree.clone(), Some(tree))),
+            Err(why) => {
+                return crate::refusal::limit(
+                    err,
+                    NAME,
+                    format_args!(
+                        "the worktrees of the repository could not be read, to know whether {} is checked out in one: {}. Nothing written.",
+                        issue::shown(&branch),
+                        why
+                    ),
+                )
+            }
+        }
+    };
+    if let Some((folder, tree)) = checkout {
+        let wherein = tree
+            .map(|tree| format!(" in the worktree {}", issue::shown(&tree)))
+            .unwrap_or_default();
         match crate::status::git(
-            root,
+            &folder,
             &["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=no"],
         ) {
             Some(changed) if changed.is_empty() => {}
@@ -247,8 +276,9 @@ pub fn accept(
                     err,
                     NAME,
                     format_args!(
-                        "{} is checked out, and a file of the checkout differs from its head, and the work is accepted as the history has it: {}. Commit it or put it away. Nothing written.",
+                        "{} is checked out{}, and a file of the checkout differs from its head, and the work is accepted as the history has it: {}. Commit it or put it away. Nothing written.",
                         issue::shown(&branch),
+                        wherein,
                         named.join(", ")
                     ),
                 );
@@ -257,7 +287,7 @@ pub fn accept(
                 return crate::refusal::limit(
                     err,
                     NAME,
-                    format_args!("git could not say what the checkout holds. Nothing written."),
+                    format_args!("git could not say what the checkout{} holds. Nothing written.", wherein),
                 )
             }
         }

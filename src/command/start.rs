@@ -1,7 +1,8 @@
 //! `wb start`, which makes the view, runs the session and posts what it leaves.
 
 use super::handout::{
-    allowed_of, hand_out, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_paths,
+    allowed_of, elsewhere_of, hand_out, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of,
+    view_paths,
 };
 use super::list::run_list;
 use super::prepared::{prepare_view, reach_list, Prepared};
@@ -511,6 +512,11 @@ pub(crate) fn run_start(
             Ok(_) => {}
             Err(why) => return refused(&mut lines, err, "branch", &why),
         }
+    }
+    // 1b''. The branch the commits come back onto checked out in another worktree (#299, the review of #602): the
+    // session's work could not come back there, and its local changes are not looked at. Before anything is posted.
+    if let Some(why) = value_of(&handed.values, "branch").and_then(|onto| elsewhere_of(root, onto)) {
+        return refused(&mut lines, err, "branch", &why);
     }
     // 2. The rule table: the fixer follows the reviewer. The number of rounds is no rule for a person (#84).
     if role == "fixer" {

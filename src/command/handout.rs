@@ -386,6 +386,26 @@ pub(crate) fn local_of(role: &str, handed: &Handed, root: &str) -> Option<Result
     }
 }
 
+/// Why a session whose commits go back onto the branch named `onto` cannot start, if it cannot (#299, the review of
+/// #602): that branch is checked out in another worktree of the repository, where the commits could not come back
+/// onto it under its files, and where its local changes are not looked at. Said before anything is written, by a
+/// start and by a dry run alike. Reads only.
+pub(crate) fn elsewhere_of(root: &str, onto: &str) -> Option<String> {
+    match view::checked_out_elsewhere(root, &format!("refs/heads/{}", onto)) {
+        Ok(None) => None,
+        Ok(Some(tree)) => Some(format!(
+            "the branch {} is checked out in the worktree {}: the commits of the session could not come back onto it there, and the local changes there are not looked at. Nothing is written, and no session is started. Run the start in that worktree",
+            issue::shown(onto),
+            issue::shown(&tree)
+        )),
+        Err(why) => Some(format!(
+            "the worktrees of the repository could not be read, to know whether the branch {} is checked out in one: {}. Nothing is written, and no session is started",
+            issue::shown(onto),
+            why
+        )),
+    }
+}
+
 /// Why the runner's `program`, where it is named by its path, cannot be found inside the sandbox, if it cannot: it
 /// lies, as written or as resolved, under none of the system's folders the sandbox holds (`view::SYSTEM`) and none of
 /// the runner's `binds`.

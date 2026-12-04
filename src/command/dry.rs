@@ -1,6 +1,8 @@
 //! `wb start <role> <plan> -n`: every reason a start is refused, said in one run, and nothing written (#367).
 
-use super::handout::{hand_out_in, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_hash};
+use super::handout::{
+    elsewhere_of, hand_out_in, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_hash,
+};
 use super::prepared::resolve_binds;
 use super::shared::value_of;
 use super::start::{refusal_in, Machine};
@@ -182,6 +184,10 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             Ok(_) => {}
             Err(why) => report.limit(why),
         }
+    }
+    // 1b''. The branch the commits come back onto checked out in another worktree (#299, the review of #602).
+    if let Some(why) = stamped.as_deref().and_then(|onto| elsewhere_of(&root, onto)) {
+        report.limit(why);
     }
     // 2. The rule table: the fixer follows the reviewer. Where the comments of a change are read by a program of the
     // project's, it is not run.

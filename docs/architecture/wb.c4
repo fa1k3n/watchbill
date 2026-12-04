@@ -1,0 +1,111 @@
+// The architecture of wb in C4 (#575, #576): its landscape, its container and its components.
+// Each component names its files under `paths`; tests/architecture.rs holds that true (WB-CMD-107).
+// The extension and the adapters model themselves in their own repositories.
+
+specification {
+  element person
+  element system
+  element container
+  element component
+}
+
+model {
+
+  captain = person 'Captain' {
+    description 'Decides what is built: adds jobs, answers, accepts plans and starts the roles'
+  }
+
+  gitServer = system 'Git server and tracker' {
+    description 'Where the signed refs are pushed, and where the work is discussed'
+  }
+
+  runners = system 'Model runners' {
+    description 'The agents of the roles, on hosted or local models, started in a view'
+  }
+
+  targets = system 'Targets' {
+    description 'Boards, simulators and endpoints a session works against'
+  }
+
+  wb = container 'wb' {
+    technology 'Rust, one RPM'
+    description 'The command a person runs: it decides every rule, and records in git'
+
+    cli = component 'Command line' {
+      description 'The words of each command, its help and its usage, the refusals, and the one list of commands'
+      metadata {
+        paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/word.rs', 'src/style.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
+      }
+    }
+
+    setup = component 'Set-up and checks' {
+      description 'wb init, wb upgrade, wb check and wb doctor: the repository set up, the revision pinned, the machine checked'
+      metadata {
+        paths ['src/init.rs', 'src/upgrade.rs', 'src/check.rs', 'src/doctor.rs', 'src/detect.rs', 'src/hooks.rs', 'src/survey.rs', 'src/compare.rs', 'src/command/init.rs', 'src/command/upgrade.rs', 'src/command/check.rs', 'src/command/doctor.rs', 'src/command/revision.rs', 'src/command/compare.rs']
+      }
+    }
+
+    work = component 'Jobs and plans' {
+      description 'The jobs taken in, the plans made of them, their questions, answers, findings and acceptance'
+      metadata {
+        paths ['src/job.rs', 'src/plan.rs', 'src/issue.rs', 'src/answer.rs', 'src/findings.rs', 'src/confidentiality.rs', 'src/command/add.rs', 'src/command/rm.rs', 'src/command/plan.rs', 'src/command/accept.rs', 'src/command/answer.rs', 'src/command/list.rs', 'src/command/level.rs']
+      }
+    }
+
+    prompts = component 'Prompts and rules' {
+      description 'The prompt of a role, the rule table, the model table, what is brought in, and the one loader of YAML'
+      metadata {
+        paths ['src/prompt.rs', 'src/rules.rs', 'src/yamlfile.rs', 'src/manifest.rs', 'src/brought.rs', 'src/bounded.rs', 'src/command/prompt.rs', 'src/command/handout.rs', 'src/command/prepared.rs']
+      }
+    }
+
+    sessions = component 'Sessions' {
+      description 'wb start and its dry run: a session started, watched, ended and its checkout kept or cleaned'
+      metadata {
+        paths ['src/starter.rs', 'src/sessions.rs', 'src/session_status.rs', 'src/watchdog.rs', 'src/interrupt.rs', 'src/finished.rs', 'src/kept.rs', 'src/checkout.rs', 'src/command/start.rs', 'src/command/dry.rs', 'src/command/checkout.rs', 'src/command/clean.rs']
+      }
+    }
+
+    sandbox = component 'View and take-back' {
+      description 'The view a session runs in (bubblewrap), its way out through the proxy of wb, and the commits taken back from it'
+      metadata {
+        paths ['src/view.rs', 'src/reach.rs', 'src/view/back.rs', 'src/view/commits.rs', 'src/view/git.rs', 'src/view/judge.rs', 'src/view/make.rs', 'src/view/paths.rs', 'src/view/run.rs', 'src/view/sandbox.rs', 'src/view/shared.rs', 'src/view/vet.rs', 'src/command/view.rs', 'src/command/take_back.rs']
+      }
+    }
+
+    records = component 'Signed records' {
+      description 'The signatures, the stamps, the notes, and what is pushed'
+      metadata {
+        paths ['src/signers.rs', 'src/stamps.rs', 'src/notes.rs', 'src/push.rs', 'src/command/stamps.rs']
+      }
+    }
+
+    report = component 'Status and log' {
+      description 'What holds now and the history of a job, in words and as JSON forms'
+      metadata {
+        paths ['src/status.rs', 'src/status/json_form.rs', 'src/status/left_behind.rs', 'src/log.rs', 'src/json.rs', 'src/command/status.rs', 'src/command/log.rs']
+      }
+    }
+
+  }
+
+  captain -> wb 'runs its commands'
+  wb -> gitServer 'pushes signed refs'
+  wb -> runners 'starts sessions in a view'
+  wb -> targets 'holds and reaches'
+
+}
+
+views {
+
+  view index {
+    title 'wb in its landscape'
+    include *
+  }
+
+  view components of wb {
+    title 'The components of wb'
+    include *
+  }
+
+}

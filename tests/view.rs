@@ -7084,6 +7084,143 @@ fn test_WB_BUILD_141_a_file_with_no_question_or_none_new_posts_nothing_after_the
     );
 }
 
+// ---- WB-BUILD-202: after a planner round, the next step as hint lines in git's form, naming no checkout ----
+
+/// The hint of a planner round whose plan's file of 54 holds questions.
+const ANSWER_HINT: &str = "  (use \"wb answer 54...\" to answer them, then \"wb start planner 54\" to plan again)";
+
+/// The hint of a planner round whose plan's file of 54 holds none.
+const ACCEPT_HINT: &str = "  (use \"wb accept 54...\" to accept the plan)";
+
+/// The plan's file of 54 as a planner writes it with no question.
+fn no_questions() -> String {
+    TWO_QUESTIONS.split_once("questions:\n").unwrap().0.to_string() + "questions: []\n"
+}
+
+/// The hint lines a start said, on either stream, in git's form: each line that starts with `(use "` after its spaces.
+/// None of them names a checkout, and nothing the start said names `git switch` or `git checkout`.
+fn hints_of(run: &Output) -> Vec<String> {
+    let all = format!("{}{}", text_of(&run.stdout), text_of(&run.stderr));
+    let hints: Vec<String> = all
+        .lines()
+        .filter(|line| line.trim_start().starts_with("(use \""))
+        .map(str::to_string)
+        .collect();
+    for hint in &hints {
+        let lower = hint.to_lowercase();
+        assert!(
+            !lower.contains("check out") && !lower.contains("checkout") && !lower.contains("switch"),
+            "a hint names a checkout: {}",
+            hint
+        );
+    }
+    assert!(
+        !all.contains("git switch") && !all.contains("git checkout"),
+        "a checkout is named: {}",
+        all
+    );
+    hints
+}
+
+#[test]
+fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_questions_the_hint_names_wb_answer_and_wb_start_planner() {
+    if !sandbox("test_WB_BUILD_202") {
+        return;
+    }
+    let bench = bench();
+    planner_writes(&bench, TWO_QUESTIONS);
+    let run = bench.start(&["start", "planner", "54"]);
+    ok(&run);
+    assert_eq!(hints_of(&run), [ANSWER_HINT], "{}", text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_no_question_the_hint_names_wb_accept() {
+    if !sandbox("test_WB_BUILD_202") {
+        return;
+    }
+    let bench = bench();
+    planner_writes(&bench, &no_questions());
+    let run = bench.start(&["start", "planner", "54"]);
+    ok(&run);
+    assert_eq!(hints_of(&run), [ACCEPT_HINT], "{}", text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_BUILD_202_status_hints_false_in_watchbill_yml_turns_the_hint_of_a_planner_round_off() {
+    if !sandbox("test_WB_BUILD_202") {
+        return;
+    }
+    // With `status_hints: true` the hint is there; with `false`, none, with questions or without.
+    let bench = bench();
+    with_line(&bench, "status_hints: true");
+    planner_writes(&bench, TWO_QUESTIONS);
+    let run = bench.start(&["start", "planner", "54"]);
+    ok(&run);
+    assert_eq!(hints_of(&run), [ANSWER_HINT], "{}", text_of(&run.stderr));
+
+    for file in [TWO_QUESTIONS.to_string(), no_questions()] {
+        let bench = self::bench();
+        with_line(&bench, "status_hints: false");
+        planner_writes(&bench, &file);
+        let run = bench.start(&["start", "planner", "54"]);
+        ok(&run);
+        assert!(hints_of(&run).is_empty(), "{}", text_of(&run.stderr));
+        // The file still came back onto the plan's ref.
+        assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(file.as_str()));
+    }
+}
+
+#[test]
+fn test_WB_BUILD_202_with_q_a_planner_round_prints_no_hint() {
+    if !sandbox("test_WB_BUILD_202") {
+        return;
+    }
+    // Without -q the hint is there; with -q or --quiet, none, with questions or without.
+    let bench = bench();
+    planner_writes(&bench, &no_questions());
+    let run = bench.start(&["start", "planner", "54"]);
+    ok(&run);
+    assert_eq!(hints_of(&run), [ACCEPT_HINT], "{}", text_of(&run.stderr));
+
+    for (file, quiet) in [
+        (TWO_QUESTIONS.to_string(), "-q"),
+        (no_questions(), "-q"),
+        (no_questions(), "--quiet"),
+    ] {
+        let bench = self::bench();
+        planner_writes(&bench, &file);
+        let run = bench.start(&["start", "planner", "54", quiet]);
+        ok(&run);
+        assert!(hints_of(&run).is_empty(), "{}: {}", quiet, text_of(&run.stderr));
+        assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(file.as_str()));
+    }
+}
+
+#[test]
+fn test_WB_BUILD_202_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
+    // The planner's file of a kept view comes back onto the plan's ref by `--take-back` (#404): the next step is named.
+    for (file, hint) in [(no_questions(), ACCEPT_HINT), (TWO_QUESTIONS.to_string(), ANSWER_HINT)] {
+        let bench = bench();
+        let (folder, _) = keep(
+            &bench,
+            &Keep {
+                session: "2026-11-22T100000Z-planner-54",
+                role: "planner",
+                round: 1,
+                commits: &[],
+                uncommitted: &[],
+                outcome: RAN,
+            },
+        );
+        commit_in(&folder, ".watchbill/plans/54.yml", &file, "The plan's file");
+        let run = bench.start(&["start", "planner", "54", "--take-back"]);
+        assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+        assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(file.as_str()));
+        assert_eq!(hints_of(&run), [hint], "{}", text_of(&run.stderr));
+    }
+}
+
 #[test]
 fn test_WB_BUILD_142_questions_that_cannot_be_posted_end_with_1_as_a_limit_saying_so() {
     if !sandbox("test_WB_BUILD_142") {

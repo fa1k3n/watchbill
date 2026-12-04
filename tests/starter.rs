@@ -1467,6 +1467,84 @@ fn test_WB_MON_2_the_folder_is_said_on_standard_error_before_the_stamp_is_posted
     );
 }
 
+// ---- WB-BUILD-201: a start refused before its session says where its lines are, not that it will write them ----
+
+/// The lines of a start refused before its session, below `state`: no `will write the lines of this start in` after the
+/// first line of the refusal, the one that holds `refusal`, and one line `the lines of this refused start are in
+/// <folder>` after it, naming the folder that holds the record of the refusal.
+fn said_as_refused(run: &Output, state: &Path, refusal: &str) {
+    assert_eq!(code(run), Some(1), "{}", text(&run.stderr));
+    let err = text(&run.stderr);
+    let lines: Vec<&str> = err.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.contains(refusal))
+        .unwrap_or_else(|| panic!("{} not in: {}", refusal, err));
+    assert!(
+        !lines[at..]
+            .iter()
+            .any(|line| line.contains("will write the lines of this start in")),
+        "said after the refusal as if the start went on: {}",
+        err
+    );
+    let folder = only(state);
+    assert_eq!(lines_of(&folder, "outcome")[0], "outcome: refused");
+    let line = format!(
+        "wb start coder: the lines of this refused start are in {}",
+        folder.display()
+    );
+    let named = lines
+        .iter()
+        .position(|said| *said == line)
+        .unwrap_or_else(|| panic!("{} not in: {}", line, err));
+    assert!(named > at, "{}", err);
+    assert_eq!(lines.iter().filter(|said| **said == line).count(), 1, "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_201_a_start_refused_at_the_terminal_says_where_its_lines_are_and_a_start_that_goes_on_says_it_will_write_them(
+) {
+    let bench = bench();
+    // A start that goes on says, as before, the folder it will write, before the stamp is posted (WB-MON-2), and names no
+    // refused start.
+    let state = folder_named("state");
+    let run = start_at(&bench, &state.path, true, &["start", "coder", "54"]);
+    ok(&run);
+    let err = text(&run.stderr);
+    let line = format!(
+        "wb start coder: will write the lines of this start in {}",
+        only(&state.path).display()
+    );
+    assert!(err.lines().any(|said| said == line), "{}", err);
+    assert!(err.find(&line).unwrap() < err.find("will post").unwrap(), "{}", err);
+    assert!(!err.contains("the lines of this refused start"), "{}", err);
+
+    // Refused at the terminal, before its session.
+    let state = folder_named("state");
+    let run = start_at(&bench, &state.path, false, &["start", "coder", "54"]);
+    said_as_refused(&run, &state.path, "limit:");
+}
+
+#[test]
+fn test_WB_BUILD_201_a_start_refused_at_a_check_of_wb_prompt_says_where_the_lines_of_the_refused_start_are() {
+    let bench = bench();
+    let role = bench.repo.path.join(".watchbill/revision/roles/coder.md");
+    let mut changed = read(&role);
+    changed.push_str("\nAnother line.\n");
+    fs::write(&role, changed).unwrap();
+    let refused = bench.prompt(&["coder", "54"]);
+    assert_eq!(code(&refused), Some(1), "{}", text(&refused.stderr));
+    let first = text(&refused.stderr)
+        .lines()
+        .next()
+        .unwrap()
+        .replace("wb prompt:", "wb start coder:");
+    let state = folder_named("state");
+    let run = start_at(&bench, &state.path, true, &["start", "coder", "54"]);
+    said_as_refused(&run, &state.path, &first);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+}
+
 #[test]
 fn test_WB_MON_3_the_stamp_is_byte_for_byte_what_issue_comment_was_given() {
     let bench = bench();

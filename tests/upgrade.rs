@@ -714,7 +714,11 @@ fn test_WB_PIN_11_a_hand_edit_of_the_watchbill_line_to_this_version_is_not_said_
     let err = text(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}", err);
     assert!(err.lines().any(|found| found == "  changed: watchbill"), "{}", err);
-    assert!(!err.lines().any(|found| found.starts_with("  changed: revision")), "{}", err);
+    assert!(
+        !err.lines().any(|found| found.starts_with("  changed: revision")),
+        "{}",
+        err
+    );
     assert!(!err.contains("wb upgrade"), "{}", err);
 }
 

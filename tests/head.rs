@@ -462,13 +462,15 @@ fn test_WB_PIN_11_the_line_of_the_command_ends_with_the_command_so_that_it_can_b
         assert_eq!(code(&run), Some(1), "{}: {}{}", name, text(&run.stdout), err);
         // No full stop or other word after it, whatever the command adds after the refusal.
         assert!(
-            err.lines().any(|line| line.ends_with(": git diff .watchbill/watchbill.yml")),
+            err.lines()
+                .any(|line| line.ends_with(": git diff .watchbill/watchbill.yml")),
             "{}: {}",
             name,
             err
         );
         assert!(
-            err.lines().all(|line| !line.contains("git diff .watchbill/watchbill.yml.")),
+            err.lines()
+                .all(|line| !line.contains("git diff .watchbill/watchbill.yml.")),
             "{}: {}",
             name,
             err
@@ -488,7 +490,12 @@ fn test_WB_PIN_11_a_key_taken_out_is_named_as_removed() {
     assert_eq!(code(&run), Some(1), "{}", err);
     assert!(has_line(&err, "  removed: issue_address"), "{}", err);
     // Nothing else differs.
-    assert!(!err.lines().any(|line| line.starts_with("  changed:") || line.starts_with("  added:")), "{}", err);
+    assert!(
+        !err.lines()
+            .any(|line| line.starts_with("  changed:") || line.starts_with("  added:")),
+        "{}",
+        err
+    );
     assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}", err);
 }
 

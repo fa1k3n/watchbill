@@ -1840,11 +1840,7 @@ fn test_WB_BUILD_198_nested_repositories_that_are_no_worktrees_are_one_line_with
         put(&path, "file.c", "int x;\n");
     }
     let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
-    assert!(
-        has_line(&err, "  untracked: vendor/ (2 git repositories)"),
-        "{}",
-        err
-    );
+    assert!(has_line(&err, "  untracked: vendor/ (2 git repositories)"), "{}", err);
     assert!(!err.contains("vendor/one") && !err.contains("worktree"), "{}", err);
     // One alone is in the singular.
     let bench = on_99();
@@ -1853,11 +1849,7 @@ fn test_WB_BUILD_198_nested_repositories_that_are_no_worktrees_are_one_line_with
     git(&path, &["init", "-q"]);
     put(&path, "file.c", "int x;\n");
     let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
-    assert!(
-        has_line(&err, "  untracked: vendor/ (1 git repository)"),
-        "{}",
-        err
-    );
+    assert!(has_line(&err, "  untracked: vendor/ (1 git repository)"), "{}", err);
 }
 
 #[test]
@@ -11971,7 +11963,11 @@ fn test_WB_BUILD_178_a_limit_of_a_dry_run_says_the_words_of_a_start_for_a_change
         said
     );
     // The words of `wb start` (#397), said once, and not the old ones.
-    assert!(said.contains("cannot be overridden: commit it or put it away"), "{}", said);
+    assert!(
+        said.contains("cannot be overridden: commit it or put it away"),
+        "{}",
+        said
+    );
     assert!(said.contains("a path of the plan's changes"), "{}", said);
     assert_eq!(said.matches("cannot be overridden").count(), 1, "{}", said);
     assert!(!said.contains("under changes"), "{}", said);

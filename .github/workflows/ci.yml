@@ -161,8 +161,9 @@ jobs:
           persist-credentials: false
       - name: The container runs as root, so git is told the folder is safe
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: npm for LikeC4, Rust and the crates for wb, and ssh-keygen, which wb checks a signature with, from Fedora's packages
-        run: dnf install -y --setopt=tsflags= nodejs-npm cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel openssh-clients
+      # In a container LikeC4 lays the views out with the dot of Graphviz, not its own wasm build of it.
+      - name: npm and Graphviz for LikeC4, Rust and the crates for wb, and ssh-keygen, which wb checks a signature with, from Fedora's packages
+        run: dnf install -y --setopt=tsflags= nodejs-npm graphviz cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel openssh-clients
       - name: The model of docs/architecture/ is read whole, and its views are built; an invalid model fails
         run: |
           set -o pipefail

@@ -189,7 +189,6 @@ pub(crate) fn run_take_back(
         || words.runner.is_some()
         || words.ignore_local
         || words.ignore_kept
-        || words.ignore_branch
         || words.no_push
         || words.values.iter().any(|(given, _)| *given != "plan");
     if others {
@@ -401,7 +400,12 @@ pub(crate) fn run_take_back(
         }
     }
     let still = view::tidy(name, &kept.view, &back, err);
-    let written = sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())));
+    // A local change in the way of a branch checked out writes nothing (#299): the take-back is as if not run.
+    let written = if back.in_the_way {
+        Ok(())
+    } else {
+        sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())))
+    };
     if let Err(error) = &written {
         let held = if back.taken.is_empty() {
             ""

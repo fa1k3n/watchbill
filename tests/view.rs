@@ -11867,31 +11867,36 @@ fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_
     let run = wb_state(&bench, &["checkout", "54", &tester]);
     ok(&run);
 
-    // The first start makes the new line, says so first, and asks for it to be checked out.
+    // Changed by #299: the first start makes the new line, says so first, and goes on, whatever branch is checked out:
+    // the view is made from the new line, and its commits come back onto it. Before, it stopped and asked for a checkout
+    // of the new line (WB-BUILD-152, which #299 replaces).
+    let checked = bench.git_text(&["symbolic-ref", "HEAD"]);
+    let head = bench.head();
+    build_session(&bench, Some("What changed again.\n"));
     let run = bench.start(&["start", "coder", "54"]);
 
-    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    ok(&run);
     let err = text_of(&run.stderr);
     assert!(
         err.contains(&format!("will make the branch plan-54-2 at {}", tested)),
         "{}",
         err
     );
-    assert!(err.contains("Check out plan-54-2"), "{}", err);
+    assert!(!err.contains("Check out"), "{}", err);
     assert!(
         err.contains("may be closed") && err.contains("closes nothing"),
         "{}",
         err
     );
-    assert_eq!(bench.git_text(&["rev-parse", "plan-54-2"]).trim(), tested);
-    assert_eq!(bench.git_text(&["rev-parse", "plan-54"]).trim(), built);
+    assert!(
+        err.find("will make the branch plan-54-2").unwrap() < err.find("may be closed").unwrap(),
+        "{}",
+        err
+    );
+    assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]), checked);
+    assert_eq!(bench.head(), head);
 
-    // On it, the start runs, and the new branch is pushed as any branch is; the old line stays as it was.
-    bench.git_text(&["checkout", "-q", "plan-54-2"]);
-    build_session(&bench, Some("What changed again.\n"));
-    let run = bench.start(&["start", "coder", "54"]);
-
-    ok(&run);
+    // The new branch is pushed as any branch is; the old line stays as it was.
     let line = bench.git_text(&["rev-parse", "plan-54-2"]).trim().to_string();
     assert_eq!(bench.git_text(&["rev-parse", &format!("{}^", line)]).trim(), tested);
     assert_eq!(bench.git_text(&["rev-parse", "plan-54"]).trim(), built);

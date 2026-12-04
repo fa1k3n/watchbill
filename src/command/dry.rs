@@ -158,7 +158,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     if let (Some(issue), false) = (&job, kept_views.is_empty()) {
         report.block(refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)));
     }
-    // 1b'. A new line after a checkout (#366): a start would make its branch and stop. Nothing is made here.
+    // 1b'. A new line after a checkout (#366): a start would make its branch and go on (#299). Nothing is made here.
     let stamped = handed.as_ref().and_then(|handed| {
         handed
             .values
@@ -166,26 +166,10 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             .find(|(given, _)| *given == "branch")
             .map(|(_, value)| value.clone())
     });
-    let mut on_the_line = false;
     if let (Some(issue), Some(stamped)) = (&job, &stamped) {
         let line = stamps::read(&root, issue).and_then(|ledger| crate::checkout::next_line(&root, issue, &ledger));
         match line {
-            Ok(Some(crate::checkout::Line {
-                branch,
-                from: Some(from),
-                made: false,
-            })) if branch == *stamped => {
-                on_the_line = true;
-                report.limit(format!(
-                    "the first start after a checkout makes the branch {0} at {1}, where the session {2} left {3}, and stops: check out {0}, and start again",
-                    issue::shown(&branch),
-                    from.head,
-                    stamps::short_hash(&from.session),
-                    issue::shown(&from.branch)
-                ));
-            }
             Ok(Some(line)) if line.branch != *stamped => {
-                on_the_line = true;
                 report.limit(format!(
                     "after a checkout, the next start of plan {} goes on {}, not on {}: a session on {} would run on what the checkout took back. Give no --branch, or --branch {}",
                     issue::shown(issue),
@@ -196,19 +180,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                 ));
             }
             Ok(_) => {}
-            Err(why) => {
-                on_the_line = true;
-                report.limit(why);
-            }
-        }
-    }
-    // 1c. The branch checked out (#296, #298).
-    if let (Some(stamped), false) = (&stamped, on_the_line) {
-        match view::on_branch(&root, stamped) {
-            view::OnBranch::Fine => {}
-            view::OnBranch::Limit(why) => report.limit(why),
-            view::OnBranch::Guard(_) if words.ignore_branch => {}
-            view::OnBranch::Guard(why) => report.block(refusal::guard_text("--ignore-branch", why)),
+            Err(why) => report.limit(why),
         }
     }
     // 2. The rule table: the fixer follows the reviewer. Where the comments of a change are read by a program of the

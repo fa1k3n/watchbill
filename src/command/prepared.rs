@@ -99,7 +99,8 @@ pub(crate) fn resolve_binds(
 /// Makes sure of what a session in a view needs, and makes the view (#126): the runner's binds, each from the
 /// root and holding neither the checkout, the folder of the organisation's file nor the state folder; a state
 /// folder to make the view below; bubblewrap that can make a sandbox; `build_files`. The view is of `paths`, or of
-/// every file of `HEAD` where they are none (#202). The error says why not.
+/// every file where they are none (#202), of the commit of the plan's branch, or of the default branch before it is
+/// there (#299). The error says why not.
 pub(crate) fn prepare_view(
     root: &str,
     role: &str,

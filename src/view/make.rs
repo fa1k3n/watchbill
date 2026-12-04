@@ -1,7 +1,7 @@
-//! Making a view: its folder, its branch and its repository, filled from the objects of `HEAD`.
+//! Making a view: its folder, its branch and its repository, filled from the objects of the commit of the plan's
+//! branch, or of the default branch before it is there, whatever is checked out (#299).
 
 use super::git::{git, line, run_git_status};
-use super::shared::short;
 use crate::starter::parts;
 use std::fs;
 use std::io::Write;
@@ -48,7 +48,7 @@ pub fn discard(view: &View) {
     let _ = remove(&view.folder);
 }
 
-/// A view made: its folder, the one commit it was made with, the commit of the checkout it was made from, and
+/// A view made: its folder, the one commit it was made with, the commit of the repository it was made from (#299), and
 /// the branch its commits go back to: the stamp's branch, or the one checked out where the stamp names none (#296).
 #[derive(Clone, Debug)]
 pub struct View {
@@ -141,90 +141,81 @@ pub(super) fn checked_out_elsewhere(root: &str, branch: &str) -> Result<Option<S
     Ok(None)
 }
 
-/// How the branch checked out stands to `stamped`, the stamp's branch that the commits of the session come back onto,
-/// before a start (#296, #298).
-#[derive(Debug, PartialEq)]
-pub enum OnBranch {
-    /// The start goes on.
-    Fine,
-    /// A limit: the stamp's branch is there, and the checkout's `HEAD` is not its commit, so the view, made from `HEAD`,
-    /// would not be the branch's tree.
-    Limit(String),
-    /// A guard, passed by `--ignore-branch`: the checkout is on another branch at the same tree, or on a branch that is
-    /// neither the default branch nor the stamp's, where that is not there yet. The person may mean it.
-    Guard(String),
+/// Where a view is made from (#299): the branch its commits go back onto, the commit its files are read from, the
+/// commit of that branch as the view is made, and whether the local changes of the checkout are of the view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Source {
+    /// The branch the commits go back onto, as `refs/heads/<name>`.
+    pub branch: String,
+    /// The commit the view is made from.
+    pub commit: String,
+    /// The commit of `branch`, or none where it is not there yet.
+    pub at: Option<String>,
+    /// Whether the branch the view is made from is the one checked out at the root: only then is a local change of the
+    /// checkout in the plan's work (#172, #299).
+    pub local: bool,
 }
 
-/// How the checkout at `root` stands to `stamped` (`OnBranch`). A checkout on no branch, or a name git does not take,
-/// is `Fine` here: the view refuses it, as before. Reads only.
-pub fn on_branch(root: &str, stamped: &str) -> OnBranch {
-    let (Ok(Some(checked)), Ok(full)) = (checked_out(root), branch_ref(root, stamped)) else {
-        return OnBranch::Fine;
-    };
-    let Ok(Some(head)) = tip_of(root, "HEAD") else {
-        return OnBranch::Fine;
-    };
-    let Ok(tip) = tip_of(root, &full) else {
-        return OnBranch::Fine;
-    };
-    let name = checked.strip_prefix("refs/heads/").unwrap_or(&checked).to_string();
-    let (shown, branch) = (crate::issue::shown(stamped), crate::issue::shown(&name));
-    if let Some(tip) = &tip {
-        if *tip != head {
-            return OnBranch::Limit(format!(
-                "the checkout is on {} at {}, and {}, the branch of the stamp that the commits of the session come back onto, is at {}: the session would run in the tree of {}, not of {}. Check out {}",
-                branch,
-                short(&head),
-                shown,
-                short(tip),
-                branch,
-                shown,
-                shown
-            ));
-        }
-    }
-    if name == stamped {
-        return OnBranch::Fine;
-    }
-    // The default branch is where a planner starts, before the stamp's branch is there.
-    let default = crate::status::default_branch(root).map(|full| {
-        let short = full
-            .strip_prefix("refs/remotes/origin/")
-            .or_else(|| full.strip_prefix("refs/heads/"))
-            .unwrap_or(&full);
-        short.to_string()
-    });
-    if tip.is_none() && default.as_deref() == Some(name.as_str()) {
-        return OnBranch::Fine;
-    }
-    let why = match (&tip, &default) {
-        (Some(_), _) => format!("the checkout is on {}, not on {}, the branch of the stamp that the commits of the session come back onto, though both are at {}", branch, shown, short(&head)),
-        (None, Some(default)) => format!(
-            "the checkout is on {}, which is neither {}, the branch of the stamp that the commits of the session come back onto, nor {}, the default branch",
+/// Where a view whose commits go back onto the branch `onto` is made from (#299), whatever branch is checked out: the
+/// commit of that branch where it is there, else the commit of the default branch, its own branch before the one of
+/// `origin`. With no branch given, `HEAD` of the branch checked out, as before. Reads only.
+pub fn source_of(root: &str, onto: Option<&str>) -> Result<Source, String> {
+    let Some(name) = onto else {
+        let (branch, head) = branch_of(root)?;
+        return Ok(Source {
+            at: Some(head.clone()),
             branch,
-            shown,
-            crate::issue::shown(default)
-        ),
-        (None, None) => format!(
-            "the checkout is on {}, which is neither {}, the branch of the stamp that the commits of the session come back onto, nor the default branch, which is not found",
-            branch, shown
-        ),
+            commit: head,
+            local: true,
+        });
     };
-    OnBranch::Guard(format!(
-        "{}. The commits would go onto {}, and {} would not move. Check out {}, or give --ignore-branch to go on",
-        why, shown, branch, shown
-    ))
+    let branch = branch_ref(root, name)?;
+    let checked = checked_out(root)?;
+    let at = tip_of(root, &branch)?;
+    if let Some(tip) = &at {
+        return Ok(Source {
+            local: checked.as_deref() == Some(branch.as_str()),
+            commit: tip.clone(),
+            at,
+            branch,
+        });
+    }
+    let Some(default) = crate::status::default_branch(root) else {
+        return Err(format!(
+            "the branch {} is not there yet, and no default branch is found to make the view from",
+            crate::issue::shown(name)
+        ));
+    };
+    // The default branch of this repository, before the one of `origin` it follows.
+    let own = default
+        .strip_prefix("refs/remotes/origin/")
+        .map(|short| format!("refs/heads/{}", short))
+        .filter(|own| matches!(tip_of(root, own), Ok(Some(_))))
+        .unwrap_or(default);
+    let commit = tip_of(root, &own)?.ok_or_else(|| {
+        format!(
+            "the default branch {} names no commit to make the view from",
+            crate::issue::shown(&own)
+        )
+    })?;
+    Ok(Source {
+        local: checked.as_deref() == Some(own.as_str()),
+        commit,
+        at,
+        branch,
+    })
 }
 
 /// Makes the view of `paths` from `HEAD` of the checkout at `root`, in a new folder below `below` named `base`.
-/// A path that is not in `HEAD` is not made: the session may make it. A folder that cannot be made, or a git that
+/// A path that is not in that commit is not made: the session may make it. A folder that cannot be made, or a git that
 /// fails, is the error, and nothing is left.
 pub fn make(root: &str, paths: &[String], below: &Path, base: &str) -> Result<View, String> {
     make_onto(root, paths, below, base, None).map(|(view, _)| view)
 }
 
 /// The same, with its commits to go back onto the branch `onto`, by its name, where one is given (#296): the
-/// stamp's branch, which need not be the one checked out, nor be there yet. The view's own branch has its name.
+/// stamp's branch, which need not be the one checked out, nor be there yet. The view is then made from the commit of
+/// that branch, or of the default branch before it is there (`source_of`, #299). The view's own branch has its name.
 /// Besides the view, the commit of that branch as the view is made, or none where it is not there: the take-back
 /// at the end of the session finds it so, or takes nothing.
 pub fn make_onto(
@@ -253,8 +244,8 @@ pub fn make_whole(root: &str, below: &Path, base: &str) -> Result<(View, Size), 
 }
 
 /// The same, with its commits to go back onto the branch `onto`, as `make_onto` says, and the commit of that branch.
-/// `extra`, a path and its bytes, is a file of the view's first commit beside those of `HEAD`, in place of one of
-/// `HEAD` at that path: the plan's file of the plan's ref, for the planner (#404).
+/// `extra`, a path and its bytes, is a file of the view's first commit beside those of the commit it is made from, in
+/// place of one of them at that path: the plan's file of the plan's ref, for the planner (#404).
 pub fn make_whole_onto(
     root: &str,
     below: &Path,
@@ -296,7 +287,8 @@ fn bind_points(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The work of `make` and `make_whole`: the listed paths, or every file of `HEAD` where `paths` is none.
+/// The work of `make` and `make_whole`: the listed paths, or every file where `paths` is none, of the commit
+/// `source_of` gives.
 fn make_of(
     root: &str,
     paths: Option<&[String]>,
@@ -305,12 +297,12 @@ fn make_of(
     onto: Option<&str>,
     extra: Option<(&str, &[u8])>,
 ) -> Result<(View, Size, Option<String>), String> {
-    let (checked, head) = branch_of(root)?;
-    let branch = match onto {
-        Some(name) => branch_ref(root, name)?,
-        None => checked,
-    };
-    let at = tip_of(root, &branch)?;
+    let Source {
+        branch,
+        commit: head,
+        at,
+        ..
+    } = source_of(root, onto)?;
     let folder = new_folder(below, base)?;
     match fill(Path::new(root), paths, &folder, &branch, &head, extra) {
         Ok((commit, size)) => Ok((
@@ -407,7 +399,7 @@ fn copy_objects(root: &Path, blobs: &[u8], folder: &Path) -> Result<(), String> 
     Ok(())
 }
 
-/// The work of `make` once the folder is there: a repository with the listed files of `HEAD`, or all of them, and
+/// The work of `make` once the folder is there: a repository with the listed files of `head`, or all of them, and
 /// one commit. The result is the commit, and the files and bytes of the view.
 fn fill(
     root: &Path,
@@ -419,7 +411,7 @@ fn fill(
 ) -> Result<(String, Size), String> {
     let short = branch.strip_prefix("refs/heads/").unwrap_or(branch);
     let literal = [("GIT_LITERAL_PATHSPECS", Path::new("1"))];
-    // The entries of `HEAD` below each path, or all of them, as `ls-tree` gives them with their sizes; a submodule
+    // The entries of `head` below each path, or all of them, as `ls-tree` gives them with their sizes; a submodule
     // is left out.
     let listed = match paths {
         Some(paths) => {
@@ -517,8 +509,10 @@ fn fill(
         ("GIT_COMMITTER_EMAIL", Path::new("watchbill@localhost")),
     ];
     let message: &[u8] = match paths {
-        Some(_) => b"The view: the paths of the plan's file for this role, as they are in HEAD of the checkout.\n",
-        None => b"The view: every file of HEAD of the checkout.\n",
+        Some(_) => {
+            b"The view: the paths of the plan's file for this role, as they are in the commit it is made from.\n"
+        }
+        None => b"The view: every file of the commit it is made from.\n",
     };
     let commit = line(&git(
         folder,

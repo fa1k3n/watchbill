@@ -90,6 +90,18 @@ pub fn local_changes_whole(root: &str, file: Option<&str>) -> Result<Vec<Local>,
         .collect())
 }
 
+/// The paths of `listed` that differ from `HEAD` of the checkout in the index or the working tree, or are marked
+/// unchanged and are changed, sorted: those a move of the branch checked out would lose or be stopped by (#299).
+pub(super) fn modified(root: &str, listed: &[String]) -> Result<Vec<String>, String> {
+    if listed.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(changed(root, Some(listed), &[])?
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect())
+}
+
 /// The paths of `listed`, or of the whole checkout where it is none, that differ from `HEAD` in the index or the
 /// working tree, or are marked unchanged and are changed; with the whole checkout, every untracked file that git
 /// does not ignore; and every untracked file under `others`, ignored or not. Sorted, each once, with what it is.

@@ -373,7 +373,8 @@ pub(crate) fn run_start(
     };
     let root = handed.root.as_str();
     // The local changes the view would miss (#172), looked at now so that the stamp says what is ignored; they stop
-    // the start at the view's check, below.
+    // the start at the view's check, below. Only where the branch the view is made from is checked out: a local change
+    // on another branch is not in the plan's work (#299).
     let local = local_of(role, &handed, root);
     let ignored = match &local {
         Some(Ok(found)) if words.ignore_local && !found.is_empty() && found.iter().all(|local| !local.changes) => {
@@ -463,8 +464,8 @@ pub(crate) fn run_start(
         );
     }
     // 1b'. A new line (#366): the first start after a checkout to a session that is not the last of its branch makes the
-    // branch of the new line at the head the session left, says so first, and stops: the view and the plan's file are
-    // read from the checkout's `HEAD`, so the person checks the new branch out, and the next start runs on it.
+    // branch of the new line at the head the session left, says so first, and goes on: the view is made from that
+    // branch, whatever is checked out (#299).
     if let (Some(issue), Some(stamped)) = (&job, value_of(&handed.values, "branch")) {
         let line = stamps::read(root, issue).and_then(|ledger| crate::checkout::next_line(root, issue, &ledger));
         match line {
@@ -484,19 +485,15 @@ pub(crate) fn run_start(
                 );
                 let made = crate::checkout::make_branch(root, &branch, &from.head, err);
                 let _ = writeln!(err, "{}: {}", name, crate::checkout::old_line_said(&from.branch));
-                let why = match made {
-                    Ok(()) => format!(
-                        "the branch {0} is made at {1}, and the view and the plan's file are read from the checkout's HEAD, so no session is started from another tree. Check out {0} (git checkout {0}), and start again",
-                        issue::shown(&branch),
-                        stamps::short_hash(&from.head)
-                    ),
-                    Err(why) => format!(
+                // The view is made from the new branch whatever is checked out (#299), so the start goes on.
+                if let Err(why) = made {
+                    let why = format!(
                         "the branch {} could not be made: {}. No session is started",
                         issue::shown(&branch),
                         why
-                    ),
-                };
-                return refused(&mut lines, err, "branch", &why);
+                    );
+                    return refused(&mut lines, err, "branch", &why);
+                }
             }
             // After a checkout the plan's ref says which branch the next start goes on: another branch, as by
             // `--branch`, would run on what the checkout took back, and is a limit.
@@ -513,20 +510,6 @@ pub(crate) fn run_start(
             }
             Ok(_) => {}
             Err(why) => return refused(&mut lines, err, "branch", &why),
-        }
-    }
-    // 1c. The branch checked out (#296, #298): the commits come back onto the stamp's branch, whichever is checked
-    // out. Where that branch is there, the view is its tree or nothing: a checkout whose `HEAD` is not its commit is a
-    // limit. A checkout on another branch is said, for the person may mean that branch; the default branch passes
-    // only where the stamp's branch is not there yet, as for a planner. Only `--ignore-branch` passes the guard.
-    if let Some(stamped) = value_of(&handed.values, "branch") {
-        match view::on_branch(root, stamped) {
-            view::OnBranch::Fine => {}
-            view::OnBranch::Limit(why) => return refused(&mut lines, err, "branch", &why),
-            view::OnBranch::Guard(_) if words.ignore_branch => {}
-            view::OnBranch::Guard(why) => {
-                return said(&mut lines, err, "branch", refusal::guard_text("--ignore-branch", why))
-            }
         }
     }
     // 2. The rule table: the fixer follows the reviewer. The number of rounds is no rule for a person (#84).
@@ -669,7 +652,7 @@ pub(crate) fn run_start(
         }
     }
     // 7. The view (#126): every session runs in one, in bubblewrap (#202): of the paths of its plan's file, or of
-    // every file of `HEAD`. A local change to a file of it stops the start (#172) before its binds, the sandbox and
+    // every file, of the plan's branch (#299). A local change to a file of it stops the start (#172) before its binds, the sandbox and
     // the view itself are made sure of; none of it is posted.
     match &local {
         Some(Err(why)) => {
@@ -972,18 +955,28 @@ pub(crate) fn run_start(
     let _held = interrupt::hold();
     // A view of the whole tree (#202) is said: what it holds, and for a role with no plan's file what it is not.
     if let Some(size) = &prepared.size {
+        // The commit the view is made from is `HEAD` where the plan's branch is checked out, and is named where it is not
+        // (#299).
+        let head = signers::git(root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None)
+            .map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
+            .unwrap_or_default();
+        let of = if head == prepared.view.head {
+            "HEAD".to_string()
+        } else {
+            format!("the commit {}", stamps::short_hash(&prepared.view.head))
+        };
         refusal::inform(
             err,
             format_args!(
-                "{}: the view holds the whole tree of HEAD: {} files, {} bytes",
-                name, size.files, size.bytes
+                "{}: the view holds the whole tree of {}: {} files, {} bytes",
+                name, of, size.files, size.bytes
             ),
         );
         if layout == view::Layout::Whole {
             let _ = writeln!(
                 err,
-                "{}: there is no plan's file, so the session runs in a view of every file of HEAD, with .watchbill/ read-only and no history: a change not committed is not in it, and the limits of its prompt on what it reads rest on the prompt alone",
-                name
+                "{}: there is no plan's file, so the session runs in a view of every file of {}, with .watchbill/ read-only and no history: a change not committed is not in it, and the limits of its prompt on what it reads rest on the prompt alone",
+                name, of
             );
         }
     }

@@ -2182,19 +2182,23 @@ fn test_WB_BUILD_200_from_the_default_branch_the_planner_round_makes_the_plan_s_
     );
 
     // The start of work as the README gives it: accept, then the tester with no --branch. From main it finds the
-    // branch, and the guard of #296 asks for it to be checked out, as before #404.
+    // branch. Changed by #299: no checkout of it is asked for (WB-BUILD-187, which replaces the guard of #296), so the
+    // tester starts from main, on the plan's branch, and main stays checked out.
     next_second();
     bench.accept_on_main();
     bench.session_commits_nothing();
-    let from_main = bench.start(&["tester", "fixes"]);
-    assert_eq!(from_main.code, 1, "{}{}", from_main.out, from_main.err);
-    assert!(!from_main.err.contains("Give --branch"), "{}", from_main.err);
-    assert!(from_main.err.contains("Check out plan-fixes"), "{}", from_main.err);
-    bench.git(&["checkout", "-q", "plan-fixes"]);
     let tester = bench.start(&["tester", "fixes"]);
 
     ok(&tester);
-    assert!(bench.commit_starting("fixes", "[stamp] tester round 1").is_some());
+    assert!(!tester.err.contains("Give --branch"), "{}", tester.err);
+    assert!(!tester.err.contains("Check out"), "{}", tester.err);
+    let stamp = bench
+        .commit_starting("fixes", "[stamp] tester round 1")
+        .expect("no stamp of the tester on the plan's ref");
+    let message = bench.git(&["log", "-1", "--format=%B", &stamp]);
+    assert!(message.contains("\nbranch: plan-fixes\n"), "{}", message);
+    assert_eq!(bench.git(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+    assert_eq!(bench.git(&["rev-parse", "plan-fixes"]).trim(), main);
 }
 
 // ---- WB-TASK-86: a plan whose file is on its branch alone has it read once by the next round, and written on the ref ----

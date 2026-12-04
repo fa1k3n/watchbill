@@ -8,7 +8,8 @@
 //!
 //! The command refuses where a limit is not passed: an open question, a kept view holding work, no role that has
 //! committed work, a change that touches classed code (a person is the verifier, `classed_code.verifier` of the rule
-//! table), a checkout off the branch of the plan.
+//! table), a file of the checkout that differs from the head of the plan's branch where that branch is checked out. The
+//! work is the head of the plan's branch, read whatever branch is checked out (#299).
 
 use std::io::Write;
 use std::path::Path;
@@ -157,62 +158,111 @@ pub fn accept(
             return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why));
         }
     }
-    if let Err(not_ready) = issue::ready_to_commit(root, issue) {
-        let (issue::NotReady::Fault(why) | issue::NotReady::Guard(why)) = not_ready;
-        return crate::refusal::limit(
-            err,
-            NAME,
-            format_args!(
-                "{} Nothing written. The work is accepted on the branch of the plan.",
-                why
-            ),
-        );
-    }
-    let Some(branch) = issue::current_branch(root) else {
-        return crate::refusal::limit(
-            err,
-            NAME,
-            format_args!("the checkout is on no branch. Nothing written."),
-        );
+    // The plan's branch is known by the pattern `branch` (#157).
+    let pattern = match crate::prompt::pattern_of(root, "branch") {
+        Ok(Some(pattern)) if pattern.contains(issue::PLAN_WORD) => pattern,
+        Ok(_) => {
+            return crate::refusal::limit(
+                err,
+                NAME,
+                format_args!("watchbill.yml has no pattern `branch` with {{plan}}, so the branch of the plan is not known. Nothing written."),
+            )
+        }
+        Err(why) => {
+            return crate::refusal::limit(
+                err,
+                NAME,
+                format_args!(
+                    "{}. Nothing written.",
+                    why.to_string()
+                        .replace(&format!("{}/", root.trim_end_matches('/')), "")
+                        .trim_end_matches('.')
+                ),
+            )
+        }
     };
-    // After a checkout the plan's ref says which branch is the plan's (#366): the work of another line is not accepted.
-    if let Some(current) = crate::status::current_of(root, issue).filter(|current| *current != branch) {
-        return crate::refusal::limit(
-            err,
-            NAME,
-            format_args!(
-                "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}. Nothing written.",
-                issue::shown(issue),
-                issue::shown(&current),
-                issue::shown(&branch),
-                issue::shown(&current)
-            ),
-        );
-    }
     let signing = match crate::stamps::ready_for_finished(root) {
         Ok(signing) => signing,
         Err(why) => return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why)),
     };
-    match crate::status::git(root, &["status", "--porcelain", "--untracked-files=no"]) {
-        Some(changed) if changed.is_empty() => {}
-        Some(_) => {
-            return crate::refusal::limit(err, NAME, format_args!("a file of the checkout differs from HEAD, and the work is accepted as the history has it. Commit it or put it away. Nothing written."));
-        }
-        None => {
-            return crate::refusal::limit(
-                err,
-                NAME,
-                format_args!("git could not say what the checkout holds. Nothing written."),
-            )
-        }
-    }
-    let Some(head) = crate::status::git(root, &["rev-parse", "HEAD"])
+    let seen = match crate::status::inspect(root, issue, state) {
+        Ok(seen) => seen,
+        Err(why) => return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why)),
+    };
+    // The work is the head of the plan's branch as `wb status` shows it (#299): the branch the next start goes on after
+    // a checkout (#366), else the first of the plan's branches in the flow, its own before the one at `origin`; where
+    // none is in the flow, the one the pattern names. It is read whatever branch is checked out, and the checkout plays
+    // no part but where it is that branch.
+    let branch = seen
+        .branch
+        .clone()
+        .or_else(|| crate::status::current_of(root, issue))
+        .unwrap_or_else(|| pattern.replace(issue::PLAN_WORD, issue));
+    let Some(full) = ["refs/heads/", "refs/remotes/origin/"]
+        .iter()
+        .map(|prefix| format!("{}{}", prefix, branch))
+        .find(|full| {
+            crate::status::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)]).is_some()
+        })
+    else {
+        return crate::refusal::limit(
+            err,
+            NAME,
+            format_args!(
+                "the branch of plan {}, {}, is not there, so there is no work to accept. Nothing written.",
+                issue::shown(issue),
+                issue::shown(&branch)
+            ),
+        );
+    };
+    let Some(head) = crate::status::git(root, &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)])
         .map(|head| String::from_utf8_lossy(&head).trim().to_string())
         .filter(|head| is_object(head))
     else {
-        return crate::refusal::limit(err, NAME, format_args!("git gave no HEAD. Nothing written."));
+        return crate::refusal::limit(
+            err,
+            NAME,
+            format_args!(
+                "git gave no head of the branch {}. Nothing written.",
+                issue::shown(&branch)
+            ),
+        );
     };
-    if let Some((record, _)) = holding(root, issue, &format!("refs/heads/{}", branch)) {
+    // Where the plan's branch is checked out, the checkout is the work: a file that differs from its head stops the
+    // acceptance, named (#299). On another branch a local change is not in the plan's work.
+    if issue::current_branch(root).is_some_and(|current| format!("refs/heads/{}", current) == full) {
+        match crate::status::git(
+            root,
+            &["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=no"],
+        ) {
+            Some(changed) if changed.is_empty() => {}
+            Some(changed) => {
+                let named: Vec<String> = changed
+                    .split(|byte| *byte == 0)
+                    .filter_map(|entry| entry.get(3..))
+                    .filter(|path| !path.is_empty())
+                    .map(|path| issue::shown(&String::from_utf8_lossy(path)))
+                    .collect();
+                return crate::refusal::limit(
+                    err,
+                    NAME,
+                    format_args!(
+                        "{} is checked out, and a file of the checkout differs from its head, and the work is accepted as the history has it: {}. Commit it or put it away. Nothing written.",
+                        issue::shown(&branch),
+                        named.join(", ")
+                    ),
+                );
+            }
+            None => {
+                return crate::refusal::limit(
+                    err,
+                    NAME,
+                    format_args!("git could not say what the checkout holds. Nothing written."),
+                )
+            }
+        }
+    }
+    if let Some((record, _)) = holding(root, issue, &full) {
         return crate::refusal::limit(
             err,
             NAME,
@@ -222,10 +272,6 @@ pub fn accept(
             ),
         );
     }
-    let seen = match crate::status::inspect(root, issue, state) {
-        Ok(seen) => seen,
-        Err(why) => return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why)),
-    };
     if !seen
         .roles
         .iter()
@@ -317,6 +363,12 @@ pub fn accept(
         body.push_str(&format!("not run: {}\n", not_run.join(", ")));
     }
     let _ = writeln!(out, "{}: accepting {}", NAME, said(&head, &not_run));
+    let _ = writeln!(
+        out,
+        "{}: the work is the head of the branch {}, whatever branch is checked out",
+        NAME,
+        issue::shown(&branch)
+    );
     // `--no-commit` keeps git's meaning (the review of #548): no commit is made and nothing is pushed. What would be
     // written is said, and the plan is not done.
     if !commit {

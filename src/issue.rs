@@ -1046,23 +1046,6 @@ pub(crate) fn accept_as(
         }
         Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),
     };
-    // After a checkout the plan's ref says which branch is the plan's (#366, WB-REVERT-19): the file is accepted on that
-    // line alone, not on a line the checkout left.
-    if let (Some(current), Some(branch)) = (crate::status::current_of(root, issue), current_branch(root)) {
-        if current != branch {
-            return crate::refusal::limit(
-                err,
-                name,
-                format_args!(
-                    "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}. Nothing written.",
-                    self::shown(issue),
-                    self::shown(&current),
-                    self::shown(&branch),
-                    self::shown(&current)
-                ),
-            );
-        }
-    }
     let hash = crate::manifest::hash_bytes(&bytes);
     let read = match read_bytes(Path::new(&shown), bytes.clone()) {
         Ok((read, _)) => read,

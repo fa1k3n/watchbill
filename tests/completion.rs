@@ -208,7 +208,7 @@ fn test_WB_CMD_115_the_plans_offered_start_with_the_word_under_the_cursor() {
 #[test]
 fn test_WB_CMD_115_a_ref_that_is_not_in_the_form_of_a_plan_s_name_is_not_offered() {
     let folder = with_plan();
-    for name in ["a+b", "a@b", "ab:c".replace(':', "%").as_str(), &"x".repeat(65)] {
+    for name in ["a+b", "a@b", "ab%c", &"x".repeat(65)] {
         ref_to(&folder.path, name);
     }
     ref_to(&folder.path, &"y".repeat(64));

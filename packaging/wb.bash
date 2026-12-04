@@ -1,8 +1,8 @@
 # Bash completion of wb and watchbill (#220). The RPM installs it as
 # /usr/share/bash-completion/completions/wb, and bash-completion loads it the first time wb is typed.
 # zsh can load it with bashcompinit. It runs no wb and no pattern, asks nothing of the network, and
-# writes nothing: it reads the names of the refs under refs/watchbill/plans/ of the repository from git. The lists below are
-# held to the commands, the usage and the roles of wb by tests/completion.rs.
+# writes nothing: it reads the names of the refs under refs/watchbill/plans/ of the repository from
+# git. The lists below are held to the commands, the usage and the roles of wb by tests/completion.rs.
 
 _wb_commands="init check doctor upgrade add rm plan accept start status view log answer checkout clean prompt revision compare"
 _wb_roles="coder fixer planner reviewer tester"

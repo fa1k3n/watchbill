@@ -3,7 +3,7 @@ from: dba8dbb21716ad887559171905d297e513dd802d644a9197cfce54e4d9684133
 requirements:
   - id: WB-REV-35
     text: >-
-      In a checkout whose tree holds `share/watchbill/revision/` and `share/watchbill/revisions.txt`, `wb compare` shall find a revision named by version or by hash by the commit whose files hash to it, so that a revision that is neither installed nor pinned in a repository at hand can be compared. Which checkout, and how the commit of a name is found, are open (303-compare-from-git.q1, 303-compare-from-git.q2). Issue: #303.
+      In a checkout whose tree holds `share/watchbill/revision/` and `share/watchbill/revisions.txt`, `wb compare` shall find a revision named by version or by hash by the commit whose files hash to it, so that a revision that is neither installed nor pinned in a repository at hand can be compared. Which checkout, and how the commit of a name is found, are open (303-compare-from-git.q11, 303-compare-from-git.q12). Issue: #303.
     source: >-
       Goal; Change, point 1; Tests first, "a revision read from a commit of a stand-in checkout"
   - id: WB-REV-36
@@ -104,7 +104,7 @@ interface: |
   The help of a command (src/layout.rs): pub fn help_of(name: &str, usage: &str) -> Option<String>,
   read from watchbill::USAGE (src/lib.rs).
   A stand-in checkout is a repository made by the test, with `share/watchbill/revision/` and
-  `share/watchbill/revisions.txt` committed; which folder `wb` reads it from is open (303-compare-from-git.q1).
+  `share/watchbill/revisions.txt` committed; which folder `wb` reads it from is open (303-compare-from-git.q11).
 changes: [src/compare.rs, src/command/compare.rs, src/manifest.rs, src/lib.rs, tests/compare.rs, requirements/rev.md, packaging/man/wb-compare.1, README.md]
 reads:
   tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, src/bounded.rs, src/layout.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
@@ -114,20 +114,20 @@ reads:
 existing_tests_changed: []
 questions:
   - |
-    303-compare-from-git.q1: Which checkout is "a checkout of Watchbill itself" that `wb compare` reads history from, and is "its tree" that of the last commit or the files on disk?
+    303-compare-from-git.q11: Which checkout is "a checkout of Watchbill itself" whose history `wb compare` reads, and is "its tree" that of the last commit or the files on disk? (q1 asked again)
     Why it matters: it decides where `wb` looks for the history (the folder it runs in, or the path given with `--from`), and whether a checkout with `share/watchbill/revision/` only on disk, not committed, counts.
 
-    1. (planner) The git repository of the folder `wb` runs in, and its tree is that of HEAD.
+    1. (planner) The git repository of the folder `wb` runs in, and its tree is that of its last commit (HEAD).
     2. (planner) The git repository of the folder `wb` runs in, and its tree is the files on disk.
     3. (planner) The repository at `--from`, where it holds `share/watchbill/revision/` rather than `.watchbill/revision/`.
 
     Suggested: 1, because the issue says "where it runs in a checkout" and "never from the working tree".
   - |
-    303-compare-from-git.q2: How is the commit of a name found, when the issue says both "found by the commit whose files hash to it" and asks for a test of "a commit whose files do not give the hash, refused (1)"?
-    Why it matters: a commit found by its hash always gives that hash, so the refusal with 1 needs a commit found some other way; the answer decides which names end with 1 and which with 2.
+    303-compare-from-git.q12: How is the commit of a version found in history, when the issue says "found by the commit whose files hash to it" and also asks for a test of "a commit whose files do not give the hash, refused (1)"? (q2 asked again)
+    Why it matters: a commit found by its hash always gives that hash, so a refusal with 1 needs the commit of a version found some other way; the answer decides which names end with 1 and which with 2.
 
-    1. (planner) A version gives its hash from `revisions.txt` of HEAD, and a hash is taken as it is; history from HEAD is searched for a commit whose `share/watchbill/revision/` gives that hash. A commit whose `revisions.txt` names the version but whose files give another hash is refused with 1; a version in no `revisions.txt` of history, or a hash no commit gives, ends with 2.
-    2. (planner) The commit of a version is the one that first adds its line to `revisions.txt`; its files must give the hash on that line, or it is refused with 1. A hash is searched for in history as in 1, and not found ends with 2.
-    3. (planner) The commit of a version is its tag `v<version>`; its files must give the hash `revisions.txt` says, or it is refused with 1.
+    1. (planner) The commit of a version is the one that first adds its line to `revisions.txt`; its `share/watchbill/revision/` must give the hash on that line, or it is refused with 1. A hash is found by a commit whose files give it. A version on no line of `revisions.txt`, or a hash no commit gives, ends with 2.
+    2. (planner) The commit of a version is its tag, named as the version (such as `0.13.0`); its files must give the hash that `revisions.txt` says, or it is refused with 1. A hash is found as in 1. A version with no tag ends with 2.
+    3. (planner) A version takes its hash from `revisions.txt` of HEAD, and history is searched for a commit whose files give that hash. A version with a line but no commit that gives its hash is refused with 1; a version on no line, or a hash no commit gives, ends with 2.
 
-    Suggested: 2, because it names one commit for a version, so that "a commit whose files do not give the hash" is a case the test can make.
+    Suggested: 1, because it names one commit for each version without tags, so that "a commit whose files do not give the hash" is a case a test can make in a stand-in checkout.

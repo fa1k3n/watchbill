@@ -2251,3 +2251,23 @@ fn test_WB_ROLE_118_the_list_names_the_folder_brought_in_and_the_files_the_sessi
         assert!(text.contains(path), "{}: {}", path, text);
     }
 }
+
+// ---- #557: a question whose answer says nothing is asked again, never handed back in words ----
+
+#[test]
+fn test_WB_ROLE_135_the_planner_asks_again_a_question_whose_answer_says_nothing() {
+    let point = planner_point("## What you produce", "- A question whose answer says nothing");
+    for words in [
+        "is asked again as a new question under `questions`",
+        "with the next number",
+        "names the question it asks again",
+    ] {
+        assert!(point.contains(words), "{}: {}", words, point);
+    }
+    // Never handed back in words: a `needs_person` that sends a person to `wb answer` leaves no question to answer.
+    assert!(
+        point.contains("never handed back under `needs_person`") && point.contains("`wb answer`"),
+        "{}",
+        point
+    );
+}

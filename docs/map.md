@@ -24,6 +24,7 @@ The functions named are the main ones, not all.
 - **The JSON forms:** `wb status --format json` (format 1), written by `src/status/json_form.rs` with the writer of `src/json.rs`; the flag is read in `run_status` in `src/command/status.rs`. The forms for scripts besides it are `wb status --porcelain` (`src/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms, which the extension reads, are in `tests/golden/`, a folder for each command and a file for each case; the helper that compares with them is `tests/common/golden.rs`, tested by `tests/golden.rs` (`WB_GOLDEN=write` writes the files).
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
+- **The architecture in C4:** `docs/architecture/wb.c4`, a LikeC4 model: the landscape, the container `wb` and its components, each naming its files of `src/` (#576); `tests/architecture.rs` holds it true.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -236,12 +237,13 @@ The functions named are the main ones, not all.
 
 ## Where things stand
 
-- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask`, `side_by_side`, #569). A name that is no plan here is a job's hash, shown with the plan that holds it, or no plan (`is_plan_here`, `not_a_plan`, #573); the standard error of a pattern it runs is read, and its first line said once after `wb`'s own where the pattern fails (`Said`, #573).
-  Functions: `status`, `inspect`, `stage_words`, `in_flow`, `ask`, `is_plan_here`, `not_a_plan`.
+- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask_each`, `side_by_side_each`, #569). It reads each plan of the repository while they answer (`read_local`, then `complete`), and the JSON, short and porcelain forms write each plan's line as soon as it and every plan before it are read; the long form is written once all are read (`Stream`, #570). A name that is no plan here is a job's hash, shown with the plan that holds it, or no plan (`is_plan_here`, `not_a_plan`, #573); the standard error of a pattern it runs is read, and its first line said once after `wb`'s own where the pattern fails (`Said`, #573).
+  Functions: `status`, `inspect`, `stage_words`, `in_flow`, `ask_each`, `read_local`, `complete`, `is_plan_here`, `not_a_plan`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
+  Functions: `repository_line`, `plan_line`, `tail`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
 - `src/status/left_behind.rs`: the section `Left behind:` of `wb status <plan>`: what a plan leaves (views, old lines, the branch of a done plan, refs, session folders) and how each is removed (#368).
-  Functions: `lines`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
+  Functions: `lines`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/jobs.rs`.
 - `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.
   Functions: `Value::line`.
@@ -256,7 +258,7 @@ The functions named are the main ones, not all.
 ## The tests
 
 Each test file, with the areas its tests cover.
-The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
+The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/architecture.rs` (the model of the architecture in `docs/architecture/`: it names every file of `src/` once, and its relationships, commands, JSON forms, adapter operations and crates are those of the code: WB-CMD-107, 109, 111 to 114), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
 
 | File | Areas |
 |---|---|

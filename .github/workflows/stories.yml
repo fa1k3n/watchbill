@@ -94,6 +94,8 @@ jobs:
             for pill in site/stories/pills/*.json; do echo "- $(cat "$pill")"; done
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$code" -le 1 ]
+      - name: The views of the architecture (docs/architecture/, LikeC4, #576), beside the stories
+        run: npx --yes likec4@1 build --base /watchbill/architecture/ --output site/architecture docs/architecture
       - uses: actions/configure-pages@v5 # not pinned to a commit yet: this session could not read the action's tags
       - uses: actions/upload-pages-artifact@v4 # not pinned to a commit yet
         with:

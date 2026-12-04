@@ -148,7 +148,7 @@ fn offered(folder: &Path, words: &[&str]) -> Vec<String> {
     let home = folder.parent().unwrap().join("home");
     fs::create_dir_all(&home).unwrap();
     let script = format!(
-        "source '{}'; COMP_WORDS=(wb \"$@\"); COMP_CWORD=$#; _wb; printf '%s\\n' \"${{COMPREPLY[@]}}\"",
+        "source '{}'; COMP_WORDS=(wb \"$@\"); COMP_CWORD=$#; _wb; ((${{#COMPREPLY[@]}})) && printf '%s\\n' \"${{COMPREPLY[@]}}\"",
         root().join("packaging/wb.bash").display()
     );
     let run = Command::new("bash")

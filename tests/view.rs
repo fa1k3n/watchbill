@@ -7199,8 +7199,10 @@ fn test_WB_BUILD_202_with_q_a_planner_round_prints_no_hint() {
 
 #[test]
 fn test_WB_BUILD_202_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
-    // The planner's file of a kept view comes back onto the plan's ref by `--take-back` (#404): the next step is named.
-    for (file, hint) in [(no_questions(), ACCEPT_HINT), (TWO_QUESTIONS.to_string(), ANSWER_HINT)] {
+    // The planner's file of a kept view comes back onto the plan's ref by `--take-back` (#404): the next step is named,
+    // as `wb status` names it. A take-back posts no questions commit (#606), so where the file holds questions there is
+    // nothing for `wb answer` yet, and no hint is given (the review of 555e031).
+    for (file, hint) in [(no_questions(), Some(ACCEPT_HINT)), (TWO_QUESTIONS.to_string(), None)] {
         let bench = bench();
         let (folder, _) = keep(
             &bench,
@@ -7217,7 +7219,88 @@ fn test_WB_BUILD_202_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
         let run = bench.start(&["start", "planner", "54", "--take-back"]);
         assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
         assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(file.as_str()));
-        assert_eq!(hints_of(&run), [hint], "{}", text_of(&run.stderr));
+        let hints = hints_of(&run);
+        match hint {
+            Some(hint) => {
+                assert_eq!(hints, [hint], "{}", text_of(&run.stderr));
+                // `wb status 54` names the same next step.
+                let status = wb_state(&bench, &["status", "54"]);
+                let out = text_of(&status.stdout);
+                assert!(
+                    out.lines()
+                        .any(|line| line.starts_with("  (use \"wb accept ") && line.ends_with("to accept the plan)")),
+                    "{}",
+                    out
+                );
+                assert!(!out.contains("wb answer"), "{}", out);
+            }
+            None => assert!(hints.is_empty(), "{}", text_of(&run.stderr)),
+        }
+    }
+}
+
+#[test]
+fn test_WB_BUILD_202_with_q_a_take_back_of_a_planner_s_file_prints_no_hint() {
+    for quiet in ["-q", "--quiet"] {
+        let bench = bench();
+        let (folder, _) = keep(
+            &bench,
+            &Keep {
+                session: "2026-11-22T100000Z-planner-54",
+                role: "planner",
+                round: 1,
+                commits: &[],
+                uncommitted: &[],
+                outcome: RAN,
+            },
+        );
+        commit_in(&folder, ".watchbill/plans/54.yml", &no_questions(), "The plan's file");
+        let run = bench.start(&["start", "planner", "54", "--take-back", quiet]);
+        assert_eq!(code(&run), Some(0), "{}: {}", quiet, text_of(&run.stderr));
+        assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(no_questions().as_str()));
+        assert!(hints_of(&run).is_empty(), "{}: {}", quiet, text_of(&run.stderr));
+    }
+}
+
+#[test]
+fn test_WB_BUILD_202_a_round_that_brings_nothing_new_onto_the_plan_s_ref_prints_no_hint() {
+    if !sandbox("test_WB_BUILD_202") {
+        return;
+    }
+    // The first round brings the file back and names the next step; a second round that writes the same file brings
+    // nothing new onto the plan's ref, and names none.
+    let bench = bench();
+    planner_writes(&bench, &no_questions());
+    let run = bench.start(&["start", "planner", "54"]);
+    ok(&run);
+    assert_eq!(hints_of(&run), [ACCEPT_HINT], "{}", text_of(&run.stderr));
+    let on_ref = bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]);
+    // The same file again, committed even where the view holds it as it is.
+    bench.session(&format!(
+        "cat > .watchbill/plans/54.yml <<'YML'\n{}YML\ngit add -f .watchbill/plans/54.yml && git commit -q --allow-empty -m 'The issue file of 54'\n",
+        no_questions()
+    ));
+    let run = bench.start(&["start", "planner", "54"]);
+    ok(&run);
+    assert!(hints_of(&run).is_empty(), "{}", text_of(&run.stderr));
+    assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(no_questions().as_str()));
+    assert_ne!(bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]), on_ref);
+}
+
+#[test]
+fn test_WB_BUILD_202_a_planner_round_that_ends_with_1_for_another_limit_prints_no_hint() {
+    if !sandbox("test_WB_BUILD_202") {
+        return;
+    }
+    // The session ends with 3: the file comes back onto the plan's ref all the same, the start ends with 1, and the next
+    // step is not the accept or the answer the hint would name.
+    for file in [no_questions(), TWO_QUESTIONS.to_string()] {
+        let bench = bench();
+        planner_writes_then(&bench, &file, "exit 3\n");
+        let run = bench.start(&["start", "planner", "54"]);
+        assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+        assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(file.as_str()));
+        assert!(hints_of(&run).is_empty(), "{}", text_of(&run.stderr));
     }
 }
 

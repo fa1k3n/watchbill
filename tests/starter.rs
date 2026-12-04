@@ -1467,6 +1467,30 @@ fn test_WB_MON_2_the_folder_is_said_on_standard_error_before_the_stamp_is_posted
         "{}",
         text(&run.stderr)
     );
+    // That line is said before the folder is written (the review of 555e031): where the folder cannot be made, it comes
+    // first, and the failure follows it.
+    let place = folder_named("state");
+    let below = place.path.join("watchbill").join("sessions");
+    fs::create_dir_all(place.path.join("watchbill")).unwrap();
+    fs::write(&below, "").unwrap();
+    let run = start_at(&bench, &place.path, false, &["start", "coder", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    let err = text(&run.stderr);
+    let lines: Vec<&str> = err.lines().collect();
+    let first = format!(
+        "wb start coder: the lines of this refused start are in {}/",
+        below.display()
+    );
+    let named = lines
+        .iter()
+        .position(|said| said.starts_with(&first))
+        .unwrap_or_else(|| panic!("{} not in: {}", first, err));
+    let failed = lines
+        .iter()
+        .position(|said| said.contains("could not be written"))
+        .unwrap_or_else(|| panic!("no failure in: {}", err));
+    assert!(named < failed, "{}", err);
+    assert_eq!(read(&below), "");
 }
 
 // ---- WB-BUILD-201: a start refused before its session says where its lines are, not that it will write them ----

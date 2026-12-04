@@ -2468,13 +2468,31 @@ fn list_with_no_key(bench: &Bench) {
     bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
 }
 
+/// The list in no tree: not on `main`, `origin/main` or `plan-54`, and not in the working tree (left on `plan-54`).
+fn list_nowhere(bench: &Bench) {
+    for branch in ["main", "plan-54"] {
+        bench.git(&["checkout", "-q", branch]);
+        if bench.repo.path.join(SIGNERS).exists() {
+            bench.git(&["rm", "-q", "--", SIGNERS]);
+            bench.git(&["commit", "-q", "-m", "No keys"]);
+        }
+        if branch == "main" {
+            bench.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        }
+    }
+    assert!(!bench.repo.path.join(SIGNERS).exists());
+}
+
+/// The refusal is of the list that is nowhere (not "elsewhere"), and it gives the step.
 fn assert_step_given(err: &str, role: &str) {
+    assert!(err.contains("no .watchbill/signers on origin/main"), "{}", err);
     assert!(err.contains(&format!("roles=\"{}\"", role)), "{}", err);
     assert!(err.contains("A person adds one line"), "{}", err);
 }
 
 #[test]
 fn test_WB_TASK_56_with_no_key_in_the_list_the_start_is_refused_with_1_writes_nothing_and_says_how_to_add_a_key() {
+    // Only `start` has this case apart: with the list in no tree, `wb check` refuses first and no key line is given.
     let bench = bench(false, false);
     list_with_no_key(&bench);
     bench.git(&["checkout", "-q", "plan-54"]);
@@ -2483,13 +2501,22 @@ fn test_WB_TASK_56_with_no_key_in_the_list_the_start_is_refused_with_1_writes_no
     let said = bench.start(&["tester", "54"]);
 
     assert_eq!(said.code, 1, "{}", said.err);
-    assert_step_given(&said.err, "start");
+    assert!(said.err.contains("roles=\"start\""), "{}", said.err);
+    assert!(said.err.contains("A person adds one line"), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert!(bench.on_ref().is_empty(), "{:?}", bench.on_ref());
+    assert!(
+        bench
+            .calls()
+            .iter()
+            .all(|call| !call.starts_with("post ") && call != "start"),
+        "{:?}",
+        bench.calls()
+    );
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_key_in_the_list_checkout_of_a_plan_is_refused_with_1_and_says_how_to_add_a_key() {
+fn test_WB_TASK_56_with_the_list_nowhere_checkout_of_a_plan_is_refused_with_1_and_says_how_to_add_a_key() {
     let bench = bench_listed(true, false, false);
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
     let stamp = bench.on_ref()[0].clone();
@@ -2498,8 +2525,7 @@ fn test_WB_TASK_56_with_no_key_in_the_list_checkout_of_a_plan_is_refused_with_1_
         "54",
         &[&format!("[end] {}\nbranch: plan-54\nhead: {}\n", stamp, bench.head())],
     );
-    list_with_no_key(&bench);
-    bench.git(&["checkout", "-q", "plan-54"]);
+    list_nowhere(&bench);
     let before = bench.git(&["for-each-ref"]);
 
     let run = bench.wb(&["checkout", "54", &stamp]);
@@ -2511,11 +2537,10 @@ fn test_WB_TASK_56_with_no_key_in_the_list_checkout_of_a_plan_is_refused_with_1_
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_key_in_the_list_add_is_refused_with_1_and_says_how_to_add_a_key() {
+fn test_WB_TASK_56_with_the_list_nowhere_add_is_refused_with_1_and_says_how_to_add_a_key() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
-    list_with_no_key(&bench);
-    bench.git(&["checkout", "-q", "plan-54"]);
+    list_nowhere(&bench);
     let before = bench.git(&["for-each-ref"]);
 
     let said = bench.child_in(&bench.repo.path, "add", &["-m", "And they hold in the wet."]);
@@ -2527,11 +2552,10 @@ fn test_WB_TASK_56_with_no_key_in_the_list_add_is_refused_with_1_and_says_how_to
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_key_in_the_list_plan_remove_is_refused_with_1_and_says_how_to_add_a_key() {
+fn test_WB_TASK_56_with_the_list_nowhere_plan_remove_is_refused_with_1_and_says_how_to_add_a_key() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
-    list_with_no_key(&bench);
-    bench.git(&["checkout", "-q", "plan-54"]);
+    list_nowhere(&bench);
     let before = bench.git(&["for-each-ref"]);
 
     let said = bench.child_in(&bench.repo.path, "plan", &["remove", "54"]);

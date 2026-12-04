@@ -662,6 +662,19 @@ fn test_WB_ANSWER_23_a_copy_that_cannot_be_posted_ends_with_1_and_the_commit_sta
 
 // ---- WB-ANSWER-27 and 28: an answer counts only with the signature that the list gives the role ----
 
+#[test]
+fn test_WB_TASK_88_a_key_with_architecture_alone_is_not_accepted_for_an_answer() {
+    let folder = set_up_with(TRACKER, "architecture");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let before = tip(&folder.path, "54");
+
+    let run = answer(&folder.path, &["54", "tester.q1", "1"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    assert!(err_of(&run).contains("without the role answer"), "{}", err_of(&run));
+    assert_eq!(tip(&folder.path, "54"), before);
+}
+
 /// A repository whose list holds Ada with `accept,start,answer` and Bob with the roles given, and the key git signs
 /// with, which is Ada's.
 fn with_bob(roles: &str) -> Folder {

@@ -1119,6 +1119,23 @@ fn test_WB_BUILD_52_with_the_list_and_no_signing_key_the_start_is_refused_with_1
 }
 
 #[test]
+fn test_WB_TASK_88_a_key_with_architecture_alone_is_not_accepted_for_a_stamp() {
+    let bench = bench(true, false);
+    bench.signers("ada", "architecture");
+    let before = bench.git(&["for-each-ref"]);
+
+    bench.sign_with("ada");
+    let said = bench.start(&["tester", "54"]);
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err.contains(&bench.public("ada")) && said.err.contains("without the role start"),
+        "{}",
+        said.err
+    );
+    assert_eq!(bench.git(&["for-each-ref"]), before);
+}
+
+#[test]
 fn test_WB_BUILD_53_with_the_list_and_a_key_not_in_it_with_start_the_start_is_refused_with_1_naming_the_key() {
     let bench = bench(true, false);
     bench.signers("ada", "accept");

@@ -383,7 +383,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                     .filter(|line| !line.contains("--ignore-local"))
                     .collect();
                 refusal::limit_text(format!(
-                    "{}\nA local change under changes cannot be overridden: commit it or put it away",
+                    "{}\nA local change to a path of the plan's changes cannot be overridden: commit it or put it away",
                     kept.join("\n")
                 ))
             } else {

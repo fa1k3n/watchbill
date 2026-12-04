@@ -939,11 +939,12 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
 
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(
-        said.err.contains("no .watchbill/signers on origin/main"),
+        said.err
+            .contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
         "{}",
         said.err
     );
-    assert!(said.err.contains("roles=\"start\""), "{}", said.err);
+    assert!(!said.err.contains("roles="), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert!(bench.on_ref().is_empty(), "{:?}", bench.on_ref());
     assert!(
@@ -974,6 +975,110 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
 }
 
 #[test]
+fn test_WB_TASK_79_a_list_on_the_branch_alone_is_said_to_be_there_and_to_count_once_it_is_merged() {
+    // The list is committed on `plan-54`, which is checked out, and not on `origin/main`.
+    let bench = bench_listed(true, false, false);
+    let words = ".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged";
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(said.err.contains(words), "{}", said.err);
+    assert!(
+        !said.err.contains("no .watchbill/signers on origin/main"),
+        "{}",
+        said.err
+    );
+    // `wb` does not read the list there: no line on how to add a key (the owner's decision on finding 8).
+    assert!(!said.err.contains("roles="), "{}", said.err);
+    // `wb status` says it once, with the stamps it cannot count for want of the list on `origin/main`.
+    unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] tester round 1\nrole: tester\n"]);
+    let status = bench.status();
+    assert_eq!(status.matches(words).count(), 1, "{}", status);
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_on_the_branch_gives_no_line_that_says_how_to_add_a_key_to_start() {
+    let bench = bench_listed(true, false, false);
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err
+            .contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
+        "{}",
+        said.err
+    );
+    assert!(!said.err.contains("roles="), "{}", said.err);
+    assert!(!said.err.contains("A person adds"), "{}", said.err);
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_at_a_detached_head_gives_no_line_that_says_how_to_add_a_key() {
+    let bench = bench_listed(true, false, false);
+    bench.git(&["checkout", "-q", "--detach"]);
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err
+            .contains(".watchbill/signers is at HEAD, not on origin/main: it counts once it is merged"),
+        "{}",
+        said.err
+    );
+    assert!(!said.err.contains("roles="), "{}", said.err);
+    assert!(!said.err.contains("A person adds"), "{}", said.err);
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_committed_on_the_local_default_branch_and_not_pushed_says_the_step_is_to_push() {
+    // The list is committed on `plan-54`; `main` takes it, and `origin/main` is where it was, without it.
+    let bench = bench_listed(true, false, false);
+    bench.git(&["checkout", "-q", "main"]);
+    bench.git(&["merge", "-q", "--ff-only", "plan-54"]);
+    assert_eq!(bench.git(&["symbolic-ref", "--short", "HEAD"]).trim(), "main");
+    assert_ne!(
+        bench.git(&["rev-parse", "main"]),
+        bench.git(&["rev-parse", "origin/main"])
+    );
+    let words = ".watchbill/signers is on main, not on origin/main: it counts once it is pushed";
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(said.err.contains(words), "{}", said.err);
+    // Nothing is to be merged: the step is the push.
+    assert!(!said.err.contains("once it is merged"), "{}", said.err);
+    assert!(
+        !said.err.contains("no .watchbill/signers on origin/main"),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_at_a_detached_head_is_said_to_be_at_head_and_to_count_once_it_is_merged() {
+    let bench = bench_listed(true, false, false);
+    bench.git(&["checkout", "-q", "--detach"]);
+    assert_eq!(bench.git(&["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "HEAD");
+    assert!(!bench.git(&["ls-tree", "HEAD", "--", SIGNERS]).is_empty());
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err
+            .contains(".watchbill/signers is at HEAD, not on origin/main: it counts once it is merged"),
+        "{}",
+        said.err
+    );
+    // It is committed: the working-tree words would be false.
+    assert!(!said.err.contains("only in the working tree"), "{}", said.err);
+}
+
+#[test]
 fn test_WB_TASK_56_with_no_list_checkout_of_a_plan_is_refused_with_1_and_writes_no_marker() {
     let bench = bench_listed(true, false, false);
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
@@ -989,11 +1094,11 @@ fn test_WB_TASK_56_with_no_list_checkout_of_a_plan_is_refused_with_1_and_writes_
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(
-        text(&run.stderr).contains("no .watchbill/signers on origin/main"),
+        text(&run.stderr).contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
         "{}",
         text(&run.stderr)
     );
-    assert!(text(&run.stderr).contains("roles=\"start\""), "{}", text(&run.stderr));
+    assert!(!text(&run.stderr).contains("roles="), "{}", text(&run.stderr));
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert!(bench.posted().is_none());
 }
@@ -1034,7 +1139,7 @@ fn test_WB_TASK_58_with_no_list_a_stamp_commit_signed_or_not_counts_for_nothing(
     );
     assert_eq!(
         status
-            .matches("no .watchbill/signers on origin/main: nothing is signed, so nothing counts")
+            .matches(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged")
             .count(),
         1,
         "{}",
@@ -2313,11 +2418,12 @@ fn test_WB_BUILD_169_with_no_list_add_is_refused_with_1_naming_the_file_and_the_
 
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(
-        said.err.contains("no .watchbill/signers on origin/main"),
+        said.err
+            .contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
         "{}",
         said.err
     );
-    assert!(said.err.contains("roles=\"accept\""), "{}", said.err);
+    assert!(!said.err.contains("roles="), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
 
@@ -2339,10 +2445,12 @@ fn test_WB_TASK_56_with_no_list_add_and_plan_remove_are_refused_with_1_and_write
     for said in [&added, &removed] {
         assert_eq!(said.code, 1, "{}", said.err);
         assert!(
-            said.err.contains("no .watchbill/signers on origin/main") && said.err.contains("roles=\"accept\""),
+            said.err
+                .contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
             "{}",
             said.err
         );
+        assert!(!said.err.contains("roles="), "{}", said.err);
         assert!(!said.out.contains("It writes:"), "{}", said.out);
     }
     assert_eq!(bench.git(&["for-each-ref"]), before);

@@ -699,8 +699,8 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     let keys = crate::signers::load(&root_text);
     match crate::signers::file_signed(&root_text, &keys, issue, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
-            let add = crate::signers::missing(&keys, "accept")
-                .map(|_| format!(" {}.", crate::signers::add_a_key("accept")))
+            let add = crate::signers::step_to_add(&keys, "accept")
+                .map(|step| format!(" {}.", step))
                 .unwrap_or_default();
             // A job of the plan changed after the acceptance (#365): the planner reads the jobs again first.
             let again = if crate::plan::is_plan(&root_text, issue) && why.contains("after the acceptance") {

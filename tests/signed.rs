@@ -1255,6 +1255,8 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
 
 /// The line `wb status <plan>` says where the default branch holds no list.
 const NOTHING_COUNTS: &str = "no .watchbill/signers on main: nothing is signed, so nothing counts";
+/// What is said where the list is on the branch checked out and not on `main` (#397).
+const ON_THE_BRANCH: &str = ".watchbill/signers is on plan-54-work, not on main: it counts once it is merged";
 
 /// An acceptance of 54 written by hand, as `wb accept` wrote `.accepted` before #404, with no tag, committed on the
 /// branch. Since #404 `wb` reads no `.accepted`: it counts for nothing, list or none.
@@ -1355,7 +1357,7 @@ fn test_WB_TASK_57_a_signed_acceptance_counts_for_nothing_once_the_list_is_gone_
         "{}",
         status
     );
-    assert!(status.contains(NOTHING_COUNTS), "{}", status);
+    assert!(status.contains(ON_THE_BRANCH), "{}", status);
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
 
@@ -1373,10 +1375,82 @@ fn test_WB_TASK_58_a_finished_with_no_list_counts_for_nothing_and_the_job_is_not
     let status = bench.status();
     assert!(!status.contains("Done:"), "{}", status);
     assert!(!status.contains("accepted: "), "{}", status);
-    assert!(status.contains(NOTHING_COUNTS), "{}", status);
+    assert!(status.contains(ON_THE_BRANCH), "{}", status);
     // The list of the issues in the flow lists it again.
     let all = text(&bench.wb(&["status"]).stdout);
     assert!(all.contains("\t54  plan-54-work"), "{}", all);
+}
+
+// ---- WB-TASK-79: where the list is on the branch and not on the default branch, the words say so (#397) ----
+
+#[test]
+fn test_WB_TASK_79_a_list_committed_on_the_branch_and_not_on_main_names_the_branch_and_says_it_counts_once_merged() {
+    // Nowhere: the words stay as they are, and say nothing of a branch or the working tree.
+    let nowhere = bench(None);
+    nowhere.job();
+    accepted_by_hand(&nowhere);
+    let status = nowhere.status();
+    assert!(status.contains(NOTHING_COUNTS), "{}", status);
+    assert!(!status.contains(".watchbill/signers is "), "{}", status);
+
+    // Committed on the branch checked out, and not on `main`.
+    let bench = accepted();
+    no_list_on_main(&bench);
+    assert_eq!(bench.git(&["symbolic-ref", "--short", "HEAD"]).trim(), "plan-54-work");
+    let words = ".watchbill/signers is on plan-54-work, not on main: it counts once it is merged";
+    let status = bench.status();
+    assert_eq!(status.matches(words).count(), 1, "{}", status);
+    assert!(!status.contains(NOTHING_COUNTS), "{}", status);
+    // A command that refuses for it says the same.
+    let run = bench.prompt("tester");
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(words), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_only_in_the_working_tree_is_said_so_and_that_it_counts_once_committed_and_merged() {
+    let bench = bench(None);
+    bench.job();
+    accepted_by_hand(&bench);
+    bench.put(SIGNERS, &bench.line("ada@example.org", "accept,start", "ada"));
+    assert!(bench.git(&["ls-files", "--", SIGNERS]).is_empty());
+    let words =
+        ".watchbill/signers is only in the working tree, not on main: it counts once it is committed and merged";
+    let status = bench.status();
+    assert_eq!(status.matches(words).count(), 1, "{}", status);
+    assert!(!status.contains(NOTHING_COUNTS), "{}", status);
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_only_in_the_working_tree_gives_no_line_that_says_how_to_add_a_key() {
+    let bench = bench(None);
+    bench.job();
+    accepted_by_hand(&bench);
+    bench.put(SIGNERS, &bench.line("ada@example.org", "accept,start", "ada"));
+    assert!(bench.git(&["ls-files", "--", SIGNERS]).is_empty());
+    let words =
+        ".watchbill/signers is only in the working tree, not on main: it counts once it is committed and merged";
+    // `wb` does not read the list there, so it cannot say whether the key is in it: no line on how to add one.
+    let run = bench.wb(&["accept", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(words), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("A person adds"), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_committed_on_the_branch_gives_no_line_that_says_how_to_add_a_key() {
+    let bench = accepted();
+    no_list_on_main(&bench);
+    let run = bench.wb(&["accept", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(ON_THE_BRANCH), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("A person adds"), "{}", err_of(&run));
+    let run = bench.prompt("tester");
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(ON_THE_BRANCH), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
 }
 
 #[test]

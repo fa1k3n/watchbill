@@ -672,6 +672,57 @@ fn test_WB_BUILD_42_wb_upgrade_is_not_held_and_says_that_the_file_is_to_be_commi
 }
 
 #[test]
+fn test_WB_PIN_11_a_command_after_an_upgrade_that_is_not_committed_names_each_key_and_says_it_is_the_upgrade() {
+    let (folder, _) = older();
+    let run = upgrade(&folder.path, &[]);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+
+    let run = wb(&folder.path, &["answer", "54", "--suggested"], "");
+
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    // Each key the upgrade changed or added, one to a line, under its word.
+    for line in ["  changed: watchbill", "  changed: revision", "  added: draft_change"] {
+        assert!(err.lines().any(|found| found == line), "{}: {}", line, err);
+    }
+    // `branch` was in `HEAD` with its value, and the upgrade leaves it: it is not named.
+    assert!(!err.lines().any(|found| found.ends_with(": branch")), "{}", err);
+    assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}", err);
+    // `watchbill:` is among them and the tree is what `wb upgrade` wrote: the step is to commit it.
+    assert!(err.contains("the output of `wb upgrade`, not yet committed"), "{}", err);
+}
+
+#[test]
+fn test_WB_PIN_11_a_hand_edit_of_the_watchbill_line_to_this_version_is_not_said_to_be_the_upgrade() {
+    // `watchbill:` is this wb's version, as `wb upgrade` writes it, but `revision:` is not the package's: no upgrade.
+    let (folder, _) = older();
+    let yml = read(&config(&folder.path));
+    let edited: Vec<String> = yml
+        .lines()
+        .map(|line| {
+            if line.starts_with("watchbill:") {
+                format!("watchbill: {}", watchbill::VERSION)
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    fs::write(config(&folder.path), format!("{}\n", edited.join("\n"))).unwrap();
+
+    let run = wb(&folder.path, &["answer", "54", "--suggested"], "");
+
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(err.lines().any(|found| found == "  changed: watchbill"), "{}", err);
+    assert!(
+        !err.lines().any(|found| found.starts_with("  changed: revision")),
+        "{}",
+        err
+    );
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
 fn test_WB_BUILD_105_a_revision_folder_over_64_mib_in_all_is_refused_by_upgrade_with_1() {
     let folder = set_up(GITHUB);
     let extra = folder.path.join(".watchbill/revision/extra");

@@ -269,11 +269,29 @@ pub fn add_a_key(role: &str) -> String {
     )
 }
 
-/// Where the list is missing (#323), why, with how to add a key that holds `role`: what a command that would sign
-/// refuses with, before it writes anything.
+/// Whether the words of a missing list say where it is, in the commit checked out or in the working tree (#397),
+/// as `elsewhere` words them: they all start with the file and `is`.
+fn is_elsewhere(why: &str) -> bool {
+    why.strip_prefix(PATH).is_some_and(|rest| rest.starts_with(" is "))
+}
+
+/// How to add a key that holds `role`, where the list is missing and is nowhere (#397). Where it is on a branch, at
+/// `HEAD` or in the working tree `wb` does not read it, so it cannot say whether the key is in it: `None`.
+pub fn step_to_add(keys: &Keys, role: &str) -> Option<String> {
+    match keys {
+        Keys::Missing(why) if !is_elsewhere(why) => Some(add_a_key(role)),
+        _ => None,
+    }
+}
+
+/// Where the list is missing (#323), why, with how to add a key that holds `role` where it is nowhere: what a command
+/// that would sign refuses with, before it writes anything.
 pub fn missing(keys: &Keys, role: &str) -> Option<String> {
     match keys {
-        Keys::Missing(why) => Some(format!("{}. {}", why, add_a_key(role))),
+        Keys::Missing(why) => Some(match step_to_add(keys, role) {
+            Some(step) => format!("{}. {}", why, step),
+            None => why.clone(),
+        }),
         _ => None,
     }
 }
@@ -383,7 +401,10 @@ pub(crate) fn load_on(root: &str, default: Option<&str>) -> Keys {
         Err(why) => return fault(why),
     };
     if entry.is_empty() {
-        return Keys::Missing(format!("no {} on {}: nothing is signed, so nothing counts", PATH, on));
+        return Keys::Missing(
+            elsewhere(root, &on)
+                .unwrap_or_else(|| format!("no {} on {}: nothing is signed, so nothing counts", PATH, on)),
+        );
     }
     // `<mode> <type> <object>\t<path>`
     let entry = String::from_utf8_lossy(&entry).to_string();
@@ -413,6 +434,50 @@ pub(crate) fn load_on(root: &str, default: Option<&str>) -> Keys {
         Ok(signers) => Keys::List(List { on, signers }),
         Err(faults) => fault(faults.join("; ")),
     }
+}
+
+/// Where the list is, where it is not on `on`, the default branch (#397): in the commit checked out, or only in the
+/// working tree. Neither counts, and each says what puts it right. `None` where it is in neither place, and the words
+/// of a list that is nowhere are used. Read as the rest is: the commit with no replace ref, the working tree as a
+/// plain file only, and nothing is fetched or read from it.
+///
+/// A list in the commit checked out is on the branch checked out, or at `HEAD` where it is detached. On the local
+/// copy of the default branch (`on` is `origin/<branch>` and `<branch>` is checked out) nothing is to be merged:
+/// the step is to push.
+fn elsewhere(root: &str, on: &str) -> Option<String> {
+    if git(root, &["ls-tree", "-z", "HEAD", "--", PATH], None).is_ok_and(|entry| !entry.is_empty()) {
+        let branch = git_line(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .ok()
+            .filter(|branch| !branch.is_empty());
+        match branch {
+            Some(branch) if branch == on => {}
+            Some(branch) if on.strip_prefix("origin/") == Some(branch.as_str()) => {
+                return Some(format!(
+                    "{} is on {}, not on {}: it counts once it is pushed",
+                    PATH, branch, on
+                ));
+            }
+            Some(branch) => {
+                return Some(format!(
+                    "{} is on {}, not on {}: it counts once it is merged",
+                    PATH, branch, on
+                ));
+            }
+            None => {
+                return Some(format!(
+                    "{} is at HEAD, not on {}: it counts once it is merged",
+                    PATH, on
+                ));
+            }
+        }
+    }
+    let there = std::fs::symlink_metadata(std::path::Path::new(root).join(PATH)).is_ok_and(|meta| meta.is_file());
+    there.then(|| {
+        format!(
+            "{} is only in the working tree, not on {}: it counts once it is committed and merged",
+            PATH, on
+        )
+    })
 }
 
 /// What a signature says.

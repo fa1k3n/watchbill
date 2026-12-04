@@ -882,11 +882,38 @@ pub fn add(
         let line = settings.text(&[Part::from("issue_text")]).ok();
         match (tracker.as_deref() == Some(adapter.as_str()), line) {
             (true, Some(line)) => pattern = Some(line.replace("{issue}", number)),
-            _ => {
+            (is_adapter, line) => {
+                // What is wrong here, and only that (#397): the tracker the file has, and the pattern it lacks.
+                let mut wrong = Vec::new();
+                match (&tracker, is_adapter) {
+                    (_, true) => {}
+                    (Some(have), false) => wrong.push(format!("has tracker: {}, not {}", have, adapter)),
+                    (None, false) => wrong.push("has no tracker: line".to_string()),
+                }
+                if line.is_none() {
+                    wrong.push("has no pattern issue_text".to_string());
+                }
+                // A file made for an older `wb` is brought up by `wb upgrade`, which comes before the pipe.
+                let older = settings.text(&[Part::from("watchbill")]).ok().filter(|pinned| {
+                    crate::upgrade::compare(crate::VERSION, pinned) == Some(std::cmp::Ordering::Greater)
+                });
+                let step = match older {
+                    Some(pinned) => format!(
+                        "{} is set up for watchbill {}, older than this wb ({}): wb upgrade brings it up. ",
+                        place,
+                        pinned,
+                        crate::VERSION
+                    ),
+                    None => String::new(),
+                };
                 let _ = writeln!(
                     err,
-                    "{}: no adapter '{}' is set up: {} has no tracker: {} with a pattern issue_text. Pipe the text in: <the command that prints it> | wb add -F -",
-                    ADD, adapter, place, adapter
+                    "{}: no adapter '{}' is set up: {} {}. {}Or pipe the text in: <the command that prints it> | wb add -F -",
+                    ADD,
+                    adapter,
+                    place,
+                    wrong.join(" and "),
+                    step
                 );
                 return 2;
             }

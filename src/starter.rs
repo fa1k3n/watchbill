@@ -199,9 +199,12 @@ pub fn held_bytes(root: &str) -> Result<Option<Vec<u8>>, String> {
         (None, Some(_)) => "is not in HEAD",
         (None, None) => "is not a plain file of 1 MiB or less",
     };
+    // The keys and the command come before the closing words, so that a word a command adds after the refusal does
+    // not follow the command a person copies.
+    let (before, after) = if keys.is_empty() { ("", " ") } else { (keys.as_str(), "\n") };
     Err(format!(
-        "{} {}, and a pattern of it is run as the person: a person reads the change and commits it, or takes it back with git, before the next command. Nothing is run and nothing is posted{}",
-        place, said, keys
+        "{} {}, and a pattern of it is run as the person: a person reads the change and commits it, or takes it back with git, before the next command.{}{}Nothing is run and nothing is posted",
+        place, said, before, after
     ))
 }
 

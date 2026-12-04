@@ -14,4 +14,4 @@ What `wb init` writes of the revision into the repository it sets up. What a rev
 | WB-PIN-8 | When `.watchbill/revision` is already there, whatever it is and whatever it holds, `wb init` shall write nothing, name it, and stop before it asks. Issue: #7. | T | Implemented |
 | WB-PIN-9 | When writing a file fails part way, `wb init` shall remove what it made, leave what was there before, and end with 1. Issue: #7. | T | Implemented |
 | WB-PIN-10 | When a file `wb init` would write is not below `.watchbill`, `wb init` shall take it as in the way, write nothing and name it. Issue: #53. | T | Implemented |
-| WB-PIN-11 | A refusal over `watchbill.yml` shall name each key changed or added and `git diff`, and where `watchbill:` is older than the package, say to upgrade. Issue: #397. | T | Implemented |
+| WB-PIN-11 | A refusal over `watchbill.yml` shall name each key changed, added or removed and `git diff`, and where `watchbill:` is among them and the tree is what `wb upgrade` writes, say that it is the upgrade, not yet committed. Issue: #397. | T | Implemented |

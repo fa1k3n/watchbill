@@ -888,7 +888,7 @@ pub fn add(
                 match (&tracker, is_adapter) {
                     (_, true) => {}
                     (Some(have), false) => wrong.push(format!("has tracker: {}, not {}", have, adapter)),
-                    (None, false) => wrong.push("has no tracker:".to_string()),
+                    (None, false) => wrong.push("has no tracker: line".to_string()),
                 }
                 if line.is_none() {
                     wrong.push("has no pattern issue_text".to_string());

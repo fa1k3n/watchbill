@@ -418,20 +418,39 @@ pub(crate) fn load_on(root: &str, default: Option<&str>) -> Keys {
     }
 }
 
-/// Where the list is, where it is not on `on`, the default branch (#397): on the branch checked out, or only in the
-/// working tree. Neither counts, and each says when it will. `None` where it is in neither place, and the words
-/// of a list that is nowhere are used. Read as the rest is: the branch with no replace ref, the working tree as a
+/// Where the list is, where it is not on `on`, the default branch (#397): in the commit checked out, or only in the
+/// working tree. Neither counts, and each says what puts it right. `None` where it is in neither place, and the words
+/// of a list that is nowhere are used. Read as the rest is: the commit with no replace ref, the working tree as a
 /// plain file only, and nothing is fetched or read from it.
+///
+/// A list in the commit checked out is on the branch checked out, or at `HEAD` where it is detached. On the local
+/// copy of the default branch (`on` is `origin/<branch>` and `<branch>` is checked out) nothing is to be merged:
+/// the step is to push.
 fn elsewhere(root: &str, on: &str) -> Option<String> {
-    let branch = git_line(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
-        .ok()
-        .filter(|branch| !branch.is_empty() && branch != on);
-    if let Some(branch) = branch {
-        if git(root, &["ls-tree", "-z", "HEAD", "--", PATH], None).is_ok_and(|entry| !entry.is_empty()) {
-            return Some(format!(
-                "{} is on {}, not on {}: it counts once it is merged",
-                PATH, branch, on
-            ));
+    if git(root, &["ls-tree", "-z", "HEAD", "--", PATH], None).is_ok_and(|entry| !entry.is_empty()) {
+        let branch = git_line(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .ok()
+            .filter(|branch| !branch.is_empty());
+        match branch {
+            Some(branch) if branch == on => {}
+            Some(branch) if on.strip_prefix("origin/") == Some(branch.as_str()) => {
+                return Some(format!(
+                    "{} is on {}, not on {}: it counts once it is pushed",
+                    PATH, branch, on
+                ));
+            }
+            Some(branch) => {
+                return Some(format!(
+                    "{} is on {}, not on {}: it counts once it is merged",
+                    PATH, branch, on
+                ));
+            }
+            None => {
+                return Some(format!(
+                    "{} is at HEAD, not on {}: it counts once it is merged",
+                    PATH, on
+                ));
+            }
         }
     }
     let there = std::fs::symlink_metadata(std::path::Path::new(root).join(PATH)).is_ok_and(|meta| meta.is_file());

@@ -10,9 +10,11 @@ This is the practice behind the rules of [CLAUDE.md](../CLAUDE.md). It holds for
 - Before filing an issue into a milestone under way, ask the owner.
 - Each piece gets its own range of row IDs when it is planned, written in the milestone's description. Two pieces that look for "the next free number" at once take the same one.
 
-## Before the build
+## Fitting out
 
-When a milestone's scope is set, the owner and the session that runs it settle four things together, before any piece is built (the owner, 2026-12-04, #586):
+A milestone has three phases: fitting out, the build, and the shakedown (the owner, 2026-12-04, #586).
+
+When a milestone's scope is set, it is fitted out: the owner and the session that runs it settle four things together, before any piece is built:
 
 - **The rows** of every piece, as Draft, in `requirements/`.
 - **A failing acceptance test** of each story, in `acceptance/`, with the tag `ongoing`.
@@ -20,6 +22,17 @@ When a milestone's scope is set, the owner and the session that runs it settle f
 - **The architecture**: the changes to the model in `docs/architecture/`.
 
 During the build, a question is answered from these four. A question they do not answer is a gap: it goes to the owner, and the answer is written into the row, the test, the interface or the model as well as the issue.
+
+When the four are settled, the milestone is fitted out, and the build starts.
+
+## The shakedown
+
+When the pieces of a milestone are merged and its RPM is built, the milestone goes through a shakedown before it is released, as #386 did for 0.12.1:
+
+- One real issue is taken through every role by hand, with `wb` installed from that RPM, on a real project and a clean machine.
+- Each step is written down: the command, what happened, and the rows it shows. The record is one comment on the shakedown's issue.
+- The rows that pass are marked Verified by the owner, who runs the script that changes them and merges it. Only a person sets Verified.
+- Each problem found becomes an issue of its own. A defect of the milestone is mended before the release; anything else goes to a later milestone.
 
 ## The session that runs a release
 

@@ -2331,15 +2331,22 @@ fn test_WB_BUILD_203_bring_in_for_of_a_plan_of_wb_plan_writes_the_planner_s_text
     let bench = bench();
     accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
     let root = bench.repo.path.to_str().unwrap();
-    for role in ["tester", "coder"] {
+    // The reviewer and the fixer are brought a change too: the bench's patterns of the change.
+    let mut yml = read(&config(&bench.repo.path));
+    yml.push_str("change_text: 'echo The text of the change.'\nchange_comment_bodies: 'true'\n");
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    bench.git(&["add", "--", ".watchbill/watchbill.yml"]);
+    bench.git(&["commit", "-q", "-m", "The patterns of the change"]);
+    for role in ["tester", "coder", "reviewer", "fixer"] {
         let out = folder_named("brought");
+        let alone = ["reviewer", "fixer"].contains(&role);
         let session = watchbill::brought::Session {
             role,
             issue: Some("fixes"),
-            change: None,
-            branch: None,
+            change: alone.then_some("7"),
+            branch: alone.then_some("main"),
             paths: None,
-            round: None,
+            round: alone.then_some("1"),
         };
 
         let brought = watchbill::brought::bring_in_for(root, &session, &out.path);
@@ -2372,5 +2379,25 @@ fn test_WB_BUILD_204_a_dry_start_of_a_plan_of_wb_plan_names_no_issue_text_and_sa
         !bench.calls().iter().any(|call| call.starts_with("text ")),
         "{:?}",
         bench.calls()
+    );
+}
+
+#[test]
+fn test_WB_BUILD_203_a_start_of_a_plan_of_wb_plan_removed_runs_no_issue_text_with_the_plan_s_name() {
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+    ok(&bench.wb(&["plan", "remove", "fixes"]));
+
+    let said = bench.start(&["tester", "fixes"]);
+
+    // Refused by `issue::for_prompt`: the jobs the acceptance names are none now, so it counts for nothing.
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.err.contains("is not accepted"), "{}", said.err);
+    assert!(
+        !bench.calls().iter().any(|call| call == "text fixes"),
+        "{:?}: {}{}",
+        bench.calls(),
+        said.out,
+        said.err
     );
 }

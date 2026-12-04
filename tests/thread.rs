@@ -767,6 +767,42 @@ fn test_WB_ANSWER_27_a_questions_commit_signed_by_a_key_without_start_breaks_the
 }
 
 #[test]
+fn test_WB_TASK_88_an_answer_commit_signed_by_a_key_of_architecture_alone_answers_nothing() {
+    let folder = with_bob("architecture");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    sign_with(&folder.path, "bob");
+    stamps_on_ref(&folder.path, "54", &[ANSWERED]);
+
+    let out = out_of(&status(&folder.path, &["54"]));
+
+    assert!(
+        out.contains("is an answer commit, and signed by the key of bob@example.org")
+            && out.contains("without the role answer"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("waits for"), "{}", out);
+}
+
+#[test]
+fn test_WB_TASK_88_a_questions_commit_signed_by_a_key_of_architecture_alone_breaks_the_ref_as_a_stamp_does() {
+    let folder = with_bob("architecture");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1"]);
+    sign_with(&folder.path, "bob");
+    stamps_on_ref(&folder.path, "54", &[ASKED]);
+
+    let out = out_of(&status(&folder.path, &["54"]));
+
+    assert!(
+        out.contains("is a questions commit, and signed by the key of bob@example.org")
+            && out.contains("without the role start"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("questions open: "), "{}", out);
+}
+
+#[test]
 fn test_WB_ANSWER_28_with_no_list_an_answer_commit_answers_nothing_and_status_says_once_that_nothing_is_signed() {
     let folder = set_up_with(TRACKER, "");
     unsigned_stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED, ANSWERED]);

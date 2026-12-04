@@ -1089,21 +1089,37 @@ fn test_WB_TASK_87_a_key_with_accept_start_answer_and_architecture_is_read_and_i
 }
 
 #[test]
-fn test_WB_TASK_88_a_key_with_architecture_alone_is_not_accepted_for_an_acceptance() {
+fn test_WB_TASK_88_a_key_with_architecture_and_no_accept_is_not_accepted_for_an_acceptance() {
     let bench = accepted();
-    bench.signers_on_main(&bench.line("ada@example.org", "architecture", "ada"));
-    // The plan's file on its ref needs `start` first (#404), so nothing on the ref counts, the acceptance with it.
+    bench.signers_on_main(&bench.line("ada@example.org", "start,architecture", "ada"));
     let status = bench.status();
-    let said = "signed by the key of ada@example.org, which .watchbill/signers of main holds without the role start";
-    assert!(status.contains(said), "{}", status);
     assert!(
-        !status.contains("with the role accept in .watchbill/signers of main"),
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("which .watchbill/signers of main holds without the role accept"),
         "{}",
         status
     );
     let run = bench.prompt("coder");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("without the role"), "{}", err_of(&run));
+    assert!(err_of(&run).contains("without the role accept"), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_88_wb_accept_with_a_key_of_architecture_and_no_accept_ends_with_1_and_changes_no_ref() {
+    let bench = bench(Some(&|bench: &Bench| {
+        bench.line("ada@example.org", "start,architecture", "ada")
+    }));
+    bench.job();
+    let before = snapshot(&bench);
+    let run = bench.wb(&["accept", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains("without the role accept"), "{}", err_of(&run));
+    assert_eq!(snapshot(&bench), before);
+    assert!(bench.refs("refs/tags/").is_empty());
 }
 
 #[test]
@@ -1114,8 +1130,9 @@ fn test_WB_TASK_89_check_refuses_a_role_architect_and_names_architecture_among_t
     assert_eq!(code(&run), Some(1), "{}", err_of(&run));
     let out = out_of(&run);
     assert!(
-        out.contains(".watchbill/signers: line 1: the role `architect` is not known; the roles are: ")
-            && out.contains("architecture"),
+        out.contains(
+            ".watchbill/signers: line 1: the role `architect` is not known; the roles are: accept, start, handover, answer, architecture"
+        ),
         "{}",
         out
     );

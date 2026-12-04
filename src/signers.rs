@@ -269,11 +269,29 @@ pub fn add_a_key(role: &str) -> String {
     )
 }
 
-/// Where the list is missing (#323), why, with how to add a key that holds `role`: what a command that would sign
-/// refuses with, before it writes anything.
+/// Whether the words of a missing list say where it is, in the commit checked out or in the working tree (#397),
+/// as `elsewhere` words them: they all start with the file and `is`.
+fn is_elsewhere(why: &str) -> bool {
+    why.strip_prefix(PATH).is_some_and(|rest| rest.starts_with(" is "))
+}
+
+/// How to add a key that holds `role`, where the list is missing and is nowhere (#397). Where it is on a branch, at
+/// `HEAD` or in the working tree `wb` does not read it, so it cannot say whether the key is in it: `None`.
+pub fn step_to_add(keys: &Keys, role: &str) -> Option<String> {
+    match keys {
+        Keys::Missing(why) if !is_elsewhere(why) => Some(add_a_key(role)),
+        _ => None,
+    }
+}
+
+/// Where the list is missing (#323), why, with how to add a key that holds `role` where it is nowhere: what a command
+/// that would sign refuses with, before it writes anything.
 pub fn missing(keys: &Keys, role: &str) -> Option<String> {
     match keys {
-        Keys::Missing(why) => Some(format!("{}. {}", why, add_a_key(role))),
+        Keys::Missing(why) => Some(match step_to_add(keys, role) {
+            Some(step) => format!("{}. {}", why, step),
+            None => why.clone(),
+        }),
         _ => None,
     }
 }

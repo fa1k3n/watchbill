@@ -1672,7 +1672,7 @@ The ref is made by the first stamp where `wb plan add` made none.
   Its tree holds the plan's tree (`plan.yml` and the jobs under `jobs/`, where there is a plan, #365), the view's list as `view`, and the plan's file as `issue.yml`, where there are.
 - **Signed by the starter.**
   Git signs the commit with the key of `user.signingkey`, and `wb` checks it before anything else is written: a start with no signing key set, or with a key `.watchbill/signers` of the default branch does not hold with the role `start`, is refused with 1 and names the setting or the key.
-  Where the default branch has no list, the start is refused with 1 too, and names the file and how to add a key (#323).
+  Where the default branch has no list, the start is refused with 1 too, and names the file and, where the list is nowhere, how to add a key (#323, #397).
 - **The push is the lock.**
   `wb start` pushes the commit to `origin` with no force, before the session.
   Where `origin` refuses it as not a fast-forward, another start went first: `wb start` ends with 1, says so, and starts nothing; fetch with `git fetch origin` and look again.
@@ -2458,8 +2458,8 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   An acceptance of the work whose tag does not check does not make the job done.
 - **Without the file,** nothing that needs a signature counts: no acceptance of a plan's file or of the work, no stamp, no end of a session, no checkout and no marker of `wb revert` of 0.12.0, signed or not; an `.accepted` written by hand is not read at all.
   `wb status <plan>` says once `no .watchbill/signers on <branch>: nothing is signed, so nothing counts`.
-  Where the file is committed on the branch checked out and not on the default branch, it says `.watchbill/signers is on <branch>, not on <default>: it counts once it is merged`, or `… counts once it is pushed` where the branch is the local copy of the default branch (`main` and `origin/main`), or `.watchbill/signers is at HEAD, not on <default>: it counts once it is merged` where `HEAD` is detached; where it is only in the working tree, `.watchbill/signers is only in the working tree, not on <default>: it counts once it is committed and merged` (#397). Where it is nowhere, the words are those above.
-  `wb accept`, `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and how to add a key.
+  Where the file is committed on the branch checked out and not on the default branch, it says `.watchbill/signers is on <branch>, not on <default>: it counts once it is merged`, or `… counts once it is pushed` where the branch is the local copy of the default branch (`main` and `origin/main`), or `.watchbill/signers is at HEAD, not on <default>: it counts once it is merged` where `HEAD` is detached; where it is only in the working tree, `.watchbill/signers is only in the working tree, not on <default>: it counts once it is committed and merged` (#397). In these three cases `wb` does not read the list, so it cannot say whether a key is in it, and the line on how to add a key is not said. Where it is nowhere, the words are those above.
+  `wb accept`, `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and, where the list is nowhere, how to add a key.
   The same holds where no default branch is found, and where the file holds no key line (`.watchbill/signers on <branch> holds no key`): no tag is made.
   `wb check` ends with 1 where the file is not in the working tree or holds no key line, and `wb prompt` and `wb start`, which run that check, hand out nothing.
   `wb init` does not write the file, as it cannot know a key: its last lines say that it is needed before the first acceptance, and how to write a line of it.

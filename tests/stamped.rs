@@ -944,7 +944,7 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
         "{}",
         said.err
     );
-    assert!(said.err.contains("roles=\"start\""), "{}", said.err);
+    assert!(!said.err.contains("roles="), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert!(bench.on_ref().is_empty(), "{:?}", bench.on_ref());
     assert!(
@@ -989,8 +989,8 @@ fn test_WB_TASK_79_a_list_on_the_branch_alone_is_said_to_be_there_and_to_count_o
         "{}",
         said.err
     );
-    // The step that adds a key is still said.
-    assert!(said.err.contains("roles=\"start\""), "{}", said.err);
+    // `wb` does not read the list there: no line on how to add a key (the owner's decision on finding 8).
+    assert!(!said.err.contains("roles="), "{}", said.err);
     // `wb status` says it once, with the stamps it cannot count for want of the list on `origin/main`.
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] tester round 1\nrole: tester\n"]);
     let status = bench.status();
@@ -1098,7 +1098,7 @@ fn test_WB_TASK_56_with_no_list_checkout_of_a_plan_is_refused_with_1_and_writes_
         "{}",
         text(&run.stderr)
     );
-    assert!(text(&run.stderr).contains("roles=\"start\""), "{}", text(&run.stderr));
+    assert!(!text(&run.stderr).contains("roles="), "{}", text(&run.stderr));
     assert_eq!(bench.git(&["for-each-ref"]), before);
     assert!(bench.posted().is_none());
 }
@@ -2423,7 +2423,7 @@ fn test_WB_BUILD_169_with_no_list_add_is_refused_with_1_naming_the_file_and_the_
         "{}",
         said.err
     );
-    assert!(said.err.contains("roles=\"accept\""), "{}", said.err);
+    assert!(!said.err.contains("roles="), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
 }
 
@@ -2446,11 +2446,11 @@ fn test_WB_TASK_56_with_no_list_add_and_plan_remove_are_refused_with_1_and_write
         assert_eq!(said.code, 1, "{}", said.err);
         assert!(
             said.err
-                .contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged")
-                && said.err.contains("roles=\"accept\""),
+                .contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
             "{}",
             said.err
         );
+        assert!(!said.err.contains("roles="), "{}", said.err);
         assert!(!said.out.contains("It writes:"), "{}", said.out);
     }
     assert_eq!(bench.git(&["for-each-ref"]), before);

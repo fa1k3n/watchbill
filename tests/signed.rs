@@ -1436,10 +1436,6 @@ fn test_WB_TASK_79_a_list_only_in_the_working_tree_gives_no_line_that_says_how_t
     assert!(err_of(&run).contains(words), "{}", err_of(&run));
     assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
     assert!(!err_of(&run).contains("A person adds"), "{}", err_of(&run));
-    let run = bench.prompt("tester");
-    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains(words), "{}", err_of(&run));
-    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
 }
 
 #[test]

@@ -7,6 +7,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 pub mod answer;
+pub mod architecture;
 pub mod bounded;
 pub mod brought;
 pub mod check;

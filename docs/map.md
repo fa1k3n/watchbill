@@ -83,6 +83,9 @@ The functions named are the main ones, not all.
 - `src/check.rs`: `wb check`: whether a repository is still at its pinned revision, and the installed `wb` is that revision.
   Functions: `check`.
   Areas: CHECK. Tests: `tests/check.rs`.
+- `src/architecture.rs`: `wb check --architecture <base> <head>` (#579): the model of the project `watchbill` in an export of LikeC4 as JSON, its canonical form and hash, the difference of two models with the contracts said apart, and the signed approval in `docs/architecture/APPROVED`.
+  Functions: `model_of`, `Model::canonical`, `Model::hash`, `difference`.
+  Areas: CMD. Tests: `tests/architecture_check.rs`, with `tests/fixtures/architecture/`.
 - `src/compare.rs`: `wb compare`: what changed between two revisions.
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
@@ -265,6 +268,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/accept_commit.rs` | TASK |
 | `tests/alone.rs` | PROMPT, TASK |
 | `tests/answer.rs` | ANSWER |
+| `tests/architecture_check.rs` | CMD |
 | `tests/bounded.rs` | BUILD |
 | `tests/check.rs` | CHECK |
 | `tests/clean.rs` | VIEW, CMD |
@@ -330,5 +334,5 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 
 - `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process; `file_on_ref` writes a plan's file on its ref as `wb` does, and `issues_ready` accepts it there (#404).
 - `tests/golden/`: the example files of the JSON forms, one folder for each command; the extension reads them (#387).
-- `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`.
+- `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`; and in `tests/fixtures/architecture/`, exports of the model of the architecture by LikeC4, for `tests/architecture_check.rs` (#579).
 - `tests/machine/organisation.yml`: the organisation's file that a machine running the suite carries at `/etc/watchbill/organisation.yml` (#545); CI and the containers install it (docs/working.md).

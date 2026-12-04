@@ -483,6 +483,76 @@ fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_a_local_change_stops_the
 }
 
 #[test]
+fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_in_another_worktree_a_local_change_there_stops_the_acceptance_naming_the_paths(
+) {
+    // The review of #602: the check of local changes applies to a worktree that has the plan's branch checked out, as
+    // the take-back counts it, and not only to the checkout `wb` runs in.
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    let other = folder_named("worktree");
+    let tree = other.path.join("tree");
+    git(
+        &folder.path,
+        &["worktree", "add", "-q", tree.to_str().unwrap(), "plan-54-work"],
+    );
+    put(&tree, "src/work.c", "int work = 2;\n");
+    put(&tree, "src/brake.c", "int brake(void) { return 6; }\n");
+    git(&tree, &["add", "--", "src/brake.c"]);
+    let before = snapshot(&folder.path);
+    let there = snapshot(&tree);
+
+    for words in [&["accept", "54", "--no-commit"][..], &["accept", "54"][..]] {
+        let run = wb(&folder.path, words, "");
+
+        assert_eq!(code(&run), Some(1), "{:?}: {}", words, out_of(&run));
+        let err = err_of(&run);
+        assert!(err.contains("limit:"), "{:?}: {}", words, err);
+        for path in ["src/work.c", "src/brake.c"] {
+            assert!(err.contains(path), "{:?}: {} is not named: {}", words, path, err);
+        }
+        assert!(record(&folder.path).is_none());
+        assert_eq!(snapshot(&folder.path), before);
+        assert_eq!(snapshot(&tree), there);
+    }
+    git(&folder.path, &["worktree", "remove", "--force", tree.to_str().unwrap()]);
+}
+
+#[test]
+fn test_WB_BUILD_186_a_plan_s_branch_only_at_origin_is_not_accepted_as_a_local_branch() {
+    // The review of #602: `wb start` refuses where no local branch is the plan's, and the acceptance of the work does
+    // the same: the head of `origin`'s branch is never accepted under the local name.
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    at_origin(&folder.path);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+    let before = snapshot(&folder.path);
+
+    for words in [&["accept", "54", "--no-commit"][..], &["accept", "54"][..]] {
+        let run = wb(&folder.path, words, "");
+
+        assert_eq!(code(&run), Some(1), "{:?}: {}", words, out_of(&run));
+        let err = err_of(&run);
+        assert!(
+            err.lines()
+                .any(|line| line.contains("limit:") && line.contains("local branch") && line.contains("plan-54-work")),
+            "{:?}: {}",
+            words,
+            err
+        );
+        assert!(
+            !out_of(&run).contains("the work is the head of the branch"),
+            "{:?}: {}",
+            words,
+            out_of(&run)
+        );
+        assert!(record(&folder.path).is_none());
+        assert_eq!(snapshot(&folder.path), before);
+    }
+}
+
+#[test]
 fn test_WB_TASK_50_a_record_that_is_there_is_never_written_over() {
     let folder = done_job();
     let held = record(&folder.path).unwrap();

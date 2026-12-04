@@ -8192,6 +8192,72 @@ fn test_WB_BUILD_187_a_local_change_with_another_branch_checked_out_is_not_in_th
 }
 
 #[test]
+fn test_WB_BUILD_187_with_the_plan_s_branch_checked_out_in_another_worktree_the_start_is_refused_naming_it_before_anything_is_posted(
+) {
+    // The review of #602: the commits of the session could not come back onto a branch checked out in another
+    // worktree, and the local changes there are not looked at, so the start stops before the stamp, naming it.
+    let bench = on_main();
+    let other = folder_named("worktree");
+    let tree = other.path.join("tree");
+    git(
+        &bench.repo.path,
+        &["worktree", "add", "-q", tree.to_str().unwrap(), "plan-54"],
+    );
+    put(&tree, "src/brake.c", "int brake(void) { return 9; }\n");
+    let shown = fs::canonicalize(&tree).unwrap();
+    let shown = shown.to_str().unwrap();
+    let refs = bench.git_text(&["for-each-ref"]);
+    let there = git_text_in(
+        &tree,
+        &["status", "--porcelain=v1", "--ignored", "--untracked-files=all"],
+    );
+    let here = tree_of(&bench);
+    coder_54(&bench, "");
+
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    let line = labelled_line(&err, "wb start coder", "limit").unwrap_or_else(|| panic!("no limit: {}", err));
+    assert!(
+        line.contains("plan-54") && line.contains(shown) && line.contains("worktree"),
+        "{}",
+        err
+    );
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+    assert!(bench.below("views").is_empty());
+    // No stamp: the plan's ref, and every other, is as it was.
+    assert_eq!(bench.git_text(&["for-each-ref"]), refs);
+    assert_eq!(tree_of(&bench), here);
+    assert_eq!(read(&tree.join("src/brake.c")), "int brake(void) { return 9; }\n");
+    assert_eq!(
+        git_text_in(
+            &tree,
+            &["status", "--porcelain=v1", "--ignored", "--untracked-files=all"]
+        ),
+        there
+    );
+
+    // A dry run says the block, and writes nothing.
+    let run = dry_54(&bench, &[]);
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", said, text_of(&run.stderr));
+    assert!(
+        lines_with(&said, "blocked: ")
+            .iter()
+            .any(|line| line.contains("limit: ") && line.contains("plan-54") && line.contains(shown)),
+        "{}",
+        said
+    );
+    assert_eq!(bench.git_text(&["for-each-ref"]), refs);
+    assert_eq!(read(&tree.join("src/brake.c")), "int brake(void) { return 9; }\n");
+    git(
+        &bench.repo.path,
+        &["worktree", "remove", "--force", tree.to_str().unwrap()],
+    );
+}
+
+#[test]
 fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_a_local_change_in_the_way_of_a_take_back_is_refused_naming_it_and_nothing_is_written(
 ) {
     let bench = bench();

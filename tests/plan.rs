@@ -1056,6 +1056,8 @@ fn test_WB_JOB_81_from_with_no_tracker_names_tracker_alone() {
 
     assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
     assert!(err.contains("tracker:"), "{}", err);
+    // A colon is not followed by a full stop: the file has no line of that name.
+    assert!(!err.contains("tracker:."), "{}", err);
     // `issue_text` is there: it is not said to be missing.
     assert!(!err.contains("issue_text"), "{}", err);
     assert!(!err.contains("wb upgrade"), "{}", err);

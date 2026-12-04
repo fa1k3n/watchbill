@@ -1817,6 +1817,50 @@ fn test_WB_BUILD_198_untracked_git_worktrees_under_one_folder_are_one_line_with_
 }
 
 #[test]
+fn test_WB_BUILD_198_one_untracked_git_worktree_is_said_in_the_singular() {
+    let bench = on_99();
+    worktrees_under_claude(&bench, 1);
+    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
+    assert!(
+        has_line(&err, "  untracked: .claude/worktrees/ (1 git worktree)"),
+        "{}",
+        err
+    );
+    assert!(!err.contains("1 git worktrees"), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_198_nested_repositories_that_are_no_worktrees_are_one_line_with_the_count() {
+    let bench = on_99();
+    // Two repositories of their own, each with a file, under one folder; git names each as `vendor/<name>/`.
+    for name in ["one", "two"] {
+        let path = bench.repo.path.join("vendor").join(name);
+        fs::create_dir_all(&path).unwrap();
+        git(&path, &["init", "-q"]);
+        put(&path, "file.c", "int x;\n");
+    }
+    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
+    assert!(
+        has_line(&err, "  untracked: vendor/ (2 git repositories)"),
+        "{}",
+        err
+    );
+    assert!(!err.contains("vendor/one") && !err.contains("worktree"), "{}", err);
+    // One alone is in the singular.
+    let bench = on_99();
+    let path = bench.repo.path.join("vendor").join("one");
+    fs::create_dir_all(&path).unwrap();
+    git(&path, &["init", "-q"]);
+    put(&path, "file.c", "int x;\n");
+    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
+    assert!(
+        has_line(&err, "  untracked: vendor/ (1 git repository)"),
+        "{}",
+        err
+    );
+}
+
+#[test]
 fn test_WB_BUILD_199_a_modified_file_beside_untracked_ones_is_listed_as_modified_and_they_as_untracked() {
     let bench = on_99();
     worktrees_under_claude(&bench, 2);
@@ -2360,6 +2404,10 @@ fn test_WB_BUILD_33_a_rename_from_changes_to_reads_names_both_paths_and_is_refus
         assert!(err.contains("src/brake.c") && err.contains("include/c.h"), "{}", err);
         assert!(has_line(&err, "  modified: src/brake.c"), "{}", err);
         assert!(has_line(&err, "  modified: include/c.h"), "{}", err);
+        // `src/brake.c` is the path of `changes` and `include/c.h` the one the plan only reads: the one of
+        // `changes` comes first, so the heading's lack of a list name still says which is which.
+        let at = |line: &str| err.lines().position(|found| found == line).unwrap();
+        assert!(at("  modified: src/brake.c") < at("  modified: include/c.h"), "{}", err);
         assert!(err.contains("cannot be overridden"), "{}", err);
     }
 }
@@ -11908,6 +11956,25 @@ fn test_WB_BUILD_178_a_guard_says_the_flag_that_passes_it_and_a_limit_says_none(
         "{}",
         said
     );
+}
+
+#[test]
+fn test_WB_BUILD_178_a_limit_of_a_dry_run_says_the_words_of_a_start_for_a_change_to_a_path_of_changes() {
+    let bench = bench();
+    put(&bench.repo.path, "src/new.c", "int added;\n");
+    let said = text_of(&dry_54(&bench, &[]).stdout);
+    let blocked = lines_with(&said, "blocked: ");
+    assert_eq!(blocked.len(), 1, "{}", said);
+    assert!(
+        blocked[0].starts_with("blocked: limit: ") && !blocked[0].contains("--ignore-"),
+        "{}",
+        said
+    );
+    // The words of `wb start` (#397), said once, and not the old ones.
+    assert!(said.contains("cannot be overridden: commit it or put it away"), "{}", said);
+    assert!(said.contains("a path of the plan's changes"), "{}", said);
+    assert_eq!(said.matches("cannot be overridden").count(), 1, "{}", said);
+    assert!(!said.contains("under changes"), "{}", said);
 }
 
 #[test]

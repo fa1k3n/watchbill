@@ -998,6 +998,52 @@ fn test_WB_TASK_79_a_list_on_the_branch_alone_is_said_to_be_there_and_to_count_o
 }
 
 #[test]
+fn test_WB_TASK_79_a_list_committed_on_the_local_default_branch_and_not_pushed_says_the_step_is_to_push() {
+    // The list is committed on `plan-54`; `main` takes it, and `origin/main` is where it was, without it.
+    let bench = bench_listed(true, false, false);
+    bench.git(&["checkout", "-q", "main"]);
+    bench.git(&["merge", "-q", "--ff-only", "plan-54"]);
+    assert_eq!(bench.git(&["symbolic-ref", "--short", "HEAD"]).trim(), "main");
+    assert_ne!(
+        bench.git(&["rev-parse", "main"]),
+        bench.git(&["rev-parse", "origin/main"])
+    );
+    let words = ".watchbill/signers is on main, not on origin/main: it counts once it is pushed";
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(said.err.contains(words), "{}", said.err);
+    // Nothing is to be merged: the step is the push.
+    assert!(!said.err.contains("once it is merged"), "{}", said.err);
+    assert!(
+        !said.err.contains("no .watchbill/signers on origin/main"),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_at_a_detached_head_is_said_to_be_at_head_and_to_count_once_it_is_merged() {
+    let bench = bench_listed(true, false, false);
+    bench.git(&["checkout", "-q", "--detach"]);
+    assert_eq!(bench.git(&["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "HEAD");
+    assert!(!bench.git(&["ls-tree", "HEAD", "--", SIGNERS]).is_empty());
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err
+            .contains(".watchbill/signers is at HEAD, not on origin/main: it counts once it is merged"),
+        "{}",
+        said.err
+    );
+    // It is committed: the working-tree words would be false.
+    assert!(!said.err.contains("only in the working tree"), "{}", said.err);
+}
+
+#[test]
 fn test_WB_TASK_56_with_no_list_checkout_of_a_plan_is_refused_with_1_and_writes_no_marker() {
     let bench = bench_listed(true, false, false);
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);

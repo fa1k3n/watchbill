@@ -453,6 +453,48 @@ fn test_WB_PIN_11_a_hand_change_of_the_watchbill_line_is_named_and_is_not_said_t
 }
 
 #[test]
+fn test_WB_PIN_11_the_line_of_the_command_ends_with_the_command_so_that_it_can_be_copied() {
+    let mut all = commands();
+    all.push(("wb add", |b| wb(&b.repo.path, &["add", "-F", "-"], "The text of a job.\n")));
+    for (name, command) in all {
+        let bench = bench();
+        bench.change("issue_address", "issue_address: 'other {issue}'");
+        let run = command(&bench);
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(1), "{}: {}{}", name, text(&run.stdout), err);
+        // No full stop or other word after it, whatever the command adds after the refusal.
+        assert!(
+            err.lines().any(|line| line.ends_with(": git diff .watchbill/watchbill.yml")),
+            "{}: {}",
+            name,
+            err
+        );
+        assert!(
+            err.lines().all(|line| !line.contains("git diff .watchbill/watchbill.yml.")),
+            "{}: {}",
+            name,
+            err
+        );
+    }
+}
+
+#[test]
+fn test_WB_PIN_11_a_key_taken_out_is_named_as_removed() {
+    let bench = bench();
+    let yml = read(&config(&bench.repo.path));
+    let kept: Vec<&str> = yml.lines().filter(|line| !line.starts_with("issue_address:")).collect();
+    assert!(kept.len() < yml.lines().count(), "no line for issue_address");
+    fs::write(config(&bench.repo.path), format!("{}\n", kept.join("\n"))).unwrap();
+    let run = wb(&bench.repo.path, &["answer", "54", "--suggested"], "");
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(has_line(&err, "  removed: issue_address"), "{}", err);
+    // Nothing else differs.
+    assert!(!err.lines().any(|line| line.starts_with("  changed:") || line.starts_with("  added:")), "{}", err);
+    assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}", err);
+}
+
+#[test]
 fn test_WB_BUILD_42_wb_init_is_not_held_where_the_file_is_not_in_head() {
     let repo = repository(None);
     let run = wb(&repo.path, &["init", "--yes"], "");

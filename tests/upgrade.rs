@@ -693,6 +693,32 @@ fn test_WB_PIN_11_a_command_after_an_upgrade_that_is_not_committed_names_each_ke
 }
 
 #[test]
+fn test_WB_PIN_11_a_hand_edit_of_the_watchbill_line_to_this_version_is_not_said_to_be_the_upgrade() {
+    // `watchbill:` is this wb's version, as `wb upgrade` writes it, but `revision:` is not the package's: no upgrade.
+    let (folder, _) = older();
+    let yml = read(&config(&folder.path));
+    let edited: Vec<String> = yml
+        .lines()
+        .map(|line| {
+            if line.starts_with("watchbill:") {
+                format!("watchbill: {}", watchbill::VERSION)
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    fs::write(config(&folder.path), format!("{}\n", edited.join("\n"))).unwrap();
+
+    let run = wb(&folder.path, &["answer", "54", "--suggested"], "");
+
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(err.lines().any(|found| found == "  changed: watchbill"), "{}", err);
+    assert!(!err.lines().any(|found| found.starts_with("  changed: revision")), "{}", err);
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
 fn test_WB_BUILD_105_a_revision_folder_over_64_mib_in_all_is_refused_by_upgrade_with_1() {
     let folder = set_up(GITHUB);
     let extra = folder.path.join(".watchbill/revision/extra");

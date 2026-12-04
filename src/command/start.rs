@@ -1361,6 +1361,8 @@ pub(crate) fn run_start(
             code = 1;
         }
     }
+    // Where the questions of the plan's file are not written, the next step is the one the limit names: no hint (#299).
+    let mut asked = true;
     {
         // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
         // They are read from the file the session wrote, as it went on the plan's ref (#404), not from the working tree.
@@ -1379,6 +1381,7 @@ pub(crate) fn run_start(
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;
+                asked = false;
             }
         }
     }
@@ -1402,6 +1405,10 @@ pub(crate) fn run_start(
     if posted != 0 {
         // not a refusal: what could not be posted is said by `brought::post_written` as a limit.
         code = 1;
+    }
+    // The next step, where the planner's file came back onto the plan's ref (#299).
+    if let (true, Some(issue), Some(bytes)) = (asked, &job, planned.as_deref()) {
+        planner_hint(root, issue, bytes, err);
     }
     lines.close(None, sessions::Outcome::Ended { status, seconds, limit }, err);
     code
@@ -1495,4 +1502,26 @@ pub(crate) fn plan_file_on_ref(
         );
     }
     Ok(Some(bytes))
+}
+
+/// The next step after the plan's file of a planner round of `issue`, `bytes`, came back onto the plan's ref (#299,
+/// WB-BUILD-202): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout. With questions
+/// in the file, answer them and plan again; with none, accept the plan. None where `status_hints: false` is in
+/// `watchbill.yml` (#284), or a value of it is refused, or the file cannot be read; none with `-q` (#285).
+pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], err: &mut dyn Write) {
+    if refusal::quiet() || !crate::status::hints_on(root).unwrap_or(false) {
+        return;
+    }
+    let Ok(questions) = brought::questions_written(issue, bytes) else {
+        return;
+    };
+    let hint = if questions.is_empty() {
+        format!("  (use \"wb accept {}...\" to accept the plan)", issue)
+    } else {
+        format!(
+            "  (use \"wb answer {}...\" to answer them, then \"wb start planner {}\" to plan again)",
+            issue, issue
+        )
+    };
+    refusal::inform(err, format_args!("{}", hint));
 }

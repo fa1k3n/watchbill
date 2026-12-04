@@ -137,6 +137,11 @@ impl Lines {
     /// Makes the folder, a new one, and writes `stamp` in it when there is one. What it will write is said
     /// first; a folder that cannot be written is said, and nothing else follows from it.
     pub fn open(&mut self, stamp: Option<&str>, err: &mut dyn Write) {
+        self.make(stamp, true, err);
+    }
+
+    /// Makes the folder as `open` does; `first` says what it will write before it is made.
+    fn make(&mut self, stamp: Option<&str>, first: bool, err: &mut dyn Write) {
         if self.tried {
             return;
         }
@@ -160,12 +165,14 @@ impl Lines {
             if fs::symlink_metadata(&folder).is_ok() {
                 continue;
             }
-            let _ = writeln!(
-                err,
-                "{}: will write the lines of this start in {}",
-                self.name,
-                folder.display()
-            );
+            if first {
+                let _ = writeln!(
+                    err,
+                    "{}: will write the lines of this start in {}",
+                    self.name,
+                    folder.display()
+                );
+            }
             if let Err(error) = fs::create_dir_all(&below) {
                 let _ = writeln!(
                     err,
@@ -259,9 +266,11 @@ impl Lines {
     }
 
     /// Writes `outcome`, in the folder made, or in a new one with `stamp` when none was made yet. It replaces the
-    /// `running` of `running`, by a file of its own that is moved onto it.
+    /// `running` of `running`, by a file of its own that is moved onto it. A start refused before any folder was made
+    /// says where its lines are, after the refusal, not that it will write them (#299, WB-BUILD-201).
     pub fn close(&mut self, stamp: Option<&str>, outcome: Outcome, err: &mut dyn Write) {
-        self.open(stamp, err);
+        let refused = !self.tried && !matches!(outcome, Outcome::Ended { .. });
+        self.make(stamp, !refused, err);
         let Some(folder) = &self.made else { return };
         if let Err(error) = replace_file(&folder.join("outcome"), &outcome.text()) {
             let _ = writeln!(
@@ -270,6 +279,14 @@ impl Lines {
                 self.name,
                 folder.display(),
                 error
+            );
+        }
+        if refused {
+            let _ = writeln!(
+                err,
+                "{}: the lines of this refused start are in {}",
+                self.name,
+                folder.display()
             );
         }
     }

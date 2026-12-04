@@ -2769,7 +2769,7 @@ pub fn hints_fault(document: &crate::yamlfile::Document) -> Option<String> {
 
 /// Whether the hints are on (#284): they are, unless `status_hints: false` is written in `watchbill.yml`. Only `true` and
 /// `false` are values of it.
-fn hints_on(root: &str) -> Result<bool, String> {
+pub(crate) fn hints_on(root: &str) -> Result<bool, String> {
     let document = starter::settings(root)?;
     let place = [crate::yamlfile::Part::from("status_hints")];
     if !document.has(&place) {

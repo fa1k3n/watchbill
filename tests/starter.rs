@@ -300,11 +300,13 @@ fn same_as_prompt(bench: &Bench, role: &str, words: &[&str]) {
     let said = text(&by_prompt.stderr)
         .replace("wb prompt:", &format!("wb start {}:", role))
         .replace(&usage_alone("prompt"), &usage_alone("start"));
-    // The line that names the folder of the start's lines is the one WB-MON-2 asks for, in addition (#124).
+    // The line that names the folder of the start's lines is the one WB-MON-2 asks for, in addition (#124); after a
+    // refusal, it says where the lines of the refused start are (#299, WB-BUILD-201).
     let folder = format!("wb start {}: will write the lines of this start in ", role);
+    let refused = format!("wb start {}: the lines of this refused start are in ", role);
     let by_start: String = text(&by_start.stderr)
         .lines()
-        .filter(|line| !line.starts_with(&folder))
+        .filter(|line| !line.starts_with(&folder) && !line.starts_with(&refused))
         .map(|line| format!("{}\n", line))
         .collect();
     assert_eq!(by_start, said, "{:?}", words);
@@ -1453,11 +1455,11 @@ fn test_WB_MON_2_the_folder_is_said_on_standard_error_before_the_stamp_is_posted
     let err = text(&run.stderr);
     assert!(err.lines().any(|said| said == line), "{}", err);
     assert!(err.find(&line).unwrap() < err.find("will post").unwrap(), "{}", err);
-    // And for a start that is refused.
+    // And for a start that is refused: after the refusal, where the lines of the refused start are (#299, WB-BUILD-201).
     let other = folder_named("state");
     let run = start_at(&bench, &other.path, false, &["start", "coder", "54"]);
     let line = format!(
-        "wb start coder: will write the lines of this start in {}",
+        "wb start coder: the lines of this refused start are in {}",
         only(&other.path).display()
     );
     assert!(

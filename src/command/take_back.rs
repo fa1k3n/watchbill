@@ -387,15 +387,19 @@ pub(crate) fn run_take_back(
     }
     // The planner's file goes on the plan's ref, as at the end of a session (#404); nothing goes on the branch. Where it
     // cannot be written, the view is still kept, and the file is not lost (the review of #548).
+    let mut planned: Option<Vec<u8>> = None;
     if let (true, Some(file)) = (role == "planner", back.file.clone()) {
         let written = stamps::ready(&root).and_then(|signing| {
             super::start::plan_file_on_ref(name, &root, issue, kept.view.branch_name(), Some(&file), &signing, err)
         });
-        if let Err(why) = written {
-            refusal::limit(err, name, format_args!("{}", why));
-            beyond_failed = true;
-            if back.failed.is_none() {
-                back.failed = Some(why);
+        match written {
+            Ok(bytes) => planned = bytes,
+            Err(why) => {
+                refusal::limit(err, name, format_args!("{}", why));
+                beyond_failed = true;
+                if back.failed.is_none() {
+                    back.failed = Some(why);
+                }
             }
         }
     }
@@ -459,6 +463,10 @@ pub(crate) fn run_take_back(
             name
         );
         push::say_commands(name, role, &root, kept.view.branch_name(), err);
+    }
+    // The next step, where the planner's file came back onto the plan's ref (#299).
+    if let Some(bytes) = &planned {
+        super::start::planner_hint(&root, issue, bytes, err);
     }
     if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
         0

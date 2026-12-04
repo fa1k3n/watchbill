@@ -1575,6 +1575,9 @@ They are worked out, never asked.
   The comment: `[questions] <plan> q1 q2`, then for each question its line `q<n>: <what is unclear>` and the rest under `<details>`, as the file has it.
   A file with no new question posts nothing.
   Where they cannot be posted, `wb` says so as a limit and ends with 1; the commit taken stays on the branch.
+- **The next step after a planner round** (#299).
+  Where the round's file came back onto the plan's ref, at the end of the session or by `--take-back`, `wb start` says the next step as a hint in git's form, on standard error, and names no checkout: `(use "wb answer <plan>..." to answer them, then "wb start planner <plan>" to plan again)` where the file holds questions, `(use "wb accept <plan>..." to accept the plan)` where it holds none.
+  `status_hints: false` in `watchbill.yml` turns it off, as it turns off the hints of `wb status`, and so does `-q`.
 - **What every other role reads and writes** (#153).
   The tester, the coder, the reviewer and the fixer have no login either, and need none: their prompts name no program of the tracker.
   Before the stamp is posted, `wb` runs, as the person and outside the sandbox, each through the cap of a text file (1 MiB): `issue_text` and `issue_comment_bodies` of the issue, and for the reviewer and the fixer `change_text` and `change_comment_bodies` of the change.
@@ -1626,6 +1629,7 @@ When a run does not work, a person reads them and sees why, without the session'
   `<plan>` is `none` for a role started with no plan.
   A folder that is there is never written over: a second start in the same second gets `-2`, a third `-3`.
 - **Said first:** `wb start coder: will write the lines of this start in <folder>`, on standard error, before it is written.
+  A start refused before any of it is written says instead, after the refusal: `wb start coder: the lines of this refused start are in <folder>`.
 - **`stamp`:** byte for byte the stamp posted, or the one that would have been posted.
   A start refused by the checks of `wb prompt` has none.
 - **`outcome`:** lines of `name: value`, in this order:

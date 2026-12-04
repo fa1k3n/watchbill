@@ -165,7 +165,7 @@ The functions named are the main ones, not all.
 ## The session
 
 - `src/command/start.rs`: `wb start`: it makes the view, runs the session and posts what it leaves.
-  Functions: `start`, `start_on`, `run_start`.
+  Functions: `start`, `start_on`, `run_start`, `planner_hint` (the next step after a planner round, #299).
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/view.rs`.
 - `src/command/handout.rs`: what a start or a prompt is handed: the issue, the stamp, the view and the runner, and the limit where the plan's branch is checked out in another worktree (`elsewhere_of`).
   Functions: `hand_out`, `stamp_of`, `view_paths`, `view_hash`, `elsewhere_of`.

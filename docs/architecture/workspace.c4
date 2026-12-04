@@ -6,7 +6,7 @@ import { adaptersPackage, conform } from 'adapters'
 
 views {
 
-  view context {
+  view index {
     title 'Watchbill in its landscape'
     include *
   }

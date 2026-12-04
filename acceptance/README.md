@@ -5,10 +5,10 @@ Each story of a named release (`docs/working.md`, #505) has acceptance tests her
 - One suite to a story, in `stories/`. Each test carries the tag `story-<number>` of its story.
 - A test of a part not built yet carries the tag `ongoing`. It is expected to fail; once it passes, the tag comes off.
 - A test that fails without `ongoing` is a failure, and fails the night.
-- The keywords are in `WbLibrary.py`. They run the `wb` named by `WB`, or `wb` on the PATH.
+- The keywords are in `WbLibrary.py`, and in `ArchitectureLibrary.py` for the architecture. They run the `wb` named by `WB`, or `wb` on the PATH.
 
-Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. A pull request that changes `acceptance/` runs them too (#511).
+Run them: `WB=target/debug/wb robot --exclude likec4 --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. A pull request that changes `acceptance/` or `docs/architecture/` runs them too (#511).
 
 Each night, `.github/workflows/stories.yml` runs them and `storyboard/` gives each story its state, a page and a pill for each named release (#506, #507).
 - A test that needs the organisation's file writes `/etc/watchbill/organisation.yml` for itself and takes it away at its end. It needs the right to write there, as the CI container has, and refuses where a file is there already.
-- A test that needs LikeC4 (from npm, with `npx`; the command is `LIKEC4`) carries the tag `likec4`, and a run without LikeC4 leaves it out with `--exclude likec4`.
+- A test that needs LikeC4 (from npm, with `npx`; the command is `LIKEC4`) carries the tag `likec4`, and a run without LikeC4 leaves it out with `--exclude likec4`. It needs `WB_ARCHITECTURE_WORKSPACE`, a folder that holds `watchbill`, `watchbill-vscode` and `watchbill-adapters` side by side, the last two at the commits of `docs/architecture/REPOS`; `docs/architecture/whole.sh <folder>` makes it. LikeC4 comes from npm, so it needs the network.

@@ -152,15 +152,8 @@ jobs:
           persist-credentials: false
       - name: The other two repositories, at the commits of docs/architecture/REPOS, beside this one
         run: |
-          set -eu
-          whole="$RUNNER_TEMP/whole"
-          mkdir -p "$whole"
-          ln -sfn "$GITHUB_WORKSPACE" "$whole/watchbill"
-          while read -r name commit; do
-            git clone --quiet "https://github.com/$name" "$whole/${name#*/}"
-            git -C "$whole/${name#*/}" checkout --quiet "$commit"
-          done < docs/architecture/REPOS
-          echo "WB_ARCHITECTURE_WORKSPACE=$whole" >> "$GITHUB_ENV"
+          docs/architecture/whole.sh "$RUNNER_TEMP/whole"
+          echo "WB_ARCHITECTURE_WORKSPACE=$RUNNER_TEMP/whole" >> "$GITHUB_ENV"
       - name: The model of the three repositories is read whole, and its views are built; an invalid model fails
         run: |
           set -o pipefail

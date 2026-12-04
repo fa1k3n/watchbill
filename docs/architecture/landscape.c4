@@ -29,5 +29,7 @@ model {
   wb -> targets 'holds and reaches'
 
   extension.runner -> jsonForms 'runs wb and reads'
+  adaptersPackage.adapters -> adapterInterface 'implements'
+  conform -> adapterInterface 'holds the adapters to'
 
 }

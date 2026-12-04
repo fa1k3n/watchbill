@@ -1079,7 +1079,10 @@ fn test_WB_TASK_87_a_key_with_accept_start_answer_and_architecture_is_read_and_i
         "{}",
         status
     );
-    bench.put(SIGNERS, &bench.line("ada@example.org", "accept,start,answer,architecture", "ada"));
+    bench.put(
+        SIGNERS,
+        &bench.line("ada@example.org", "accept,start,answer,architecture", "ada"),
+    );
     let run = bench.wb(&["check"]);
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     assert_eq!(out_of(&run), "", "{}", err_of(&run));
@@ -1093,7 +1096,11 @@ fn test_WB_TASK_88_a_key_with_architecture_alone_is_not_accepted_for_an_acceptan
     let status = bench.status();
     let said = "signed by the key of ada@example.org, which .watchbill/signers of main holds without the role start";
     assert!(status.contains(said), "{}", status);
-    assert!(!status.contains("with the role accept in .watchbill/signers of main"), "{}", status);
+    assert!(
+        !status.contains("with the role accept in .watchbill/signers of main"),
+        "{}",
+        status
+    );
     let run = bench.prompt("coder");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("without the role"), "{}", err_of(&run));

@@ -40,7 +40,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Adapter interface:** `wb`'s list of the kinds, their operations, what `wb` gives each and what each answers, as major.minor ([adapters.md](adapters.md)). An adapter names the lowest it needs.
 - **The lines:** the local folder each start leaves: the stamp and the outcome.
 - **Limit:** a refusal that protects the process, or a fault `wb` cannot go past, such as a pattern that failed or a file that cannot be written. Never passed by a flag. Said as `<command>: limit: <why>` (#180).
-- **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`), `--ignore-kept` (a kept view) and `--ignore-branch` (a checkout on a branch that is neither the stamp's nor the default branch) of `wb start`, and `--no-commit` of `wb accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
+- **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`) and `--ignore-kept` (a kept view) of `wb start` (`--ignore-branch` went with #299, as no start asks for a checkout), and `--no-commit` of `wb accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
 - **Plumbing and porcelain:** output that is fixed, for scripts, and wording, for people.
 - **Captain:** the person who decides what is built.
 - **Officer:** the watch officer, the agent role that is given plans and hands them on. Not built (#86).
@@ -123,7 +123,7 @@ These are kept as they are, on purpose (#285):
 | `wb init --yes`, `-y` | git has no likeness; apt and dnf use `-y` |
 | `wb answer --show` | git's word for printing in full (`git notes show`, `git stash show`) |
 | `wb view --in`, `--out` | git's `--cached` and `--others` mean in the index and untracked; a view's in and out are neither, and git's words would mislead |
-| `--ignore-local`, `--ignore-kept`, `--ignore-branch`, `--take-back` | named waivers: no general `--force`; no likeness in git |
+| `--ignore-local`, `--ignore-kept`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |
 
 `-n` is `--dry-run` for `wb upgrade` and `wb clean`, and `--no-commit` for `wb accept`, as `git cherry-pick -n` and `git revert -n` have it. `-q` is taken by every command but `help`. It leaves out only a line that confirms what was done, says there was nothing to do, or only informs. A refusal, a warning, what is said before a write and the output a script reads stay.

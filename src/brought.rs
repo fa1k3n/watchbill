@@ -385,15 +385,7 @@ pub fn post_questions(
     signing: &crate::stamps::Signing,
     err: &mut dyn Write,
 ) -> Result<(), String> {
-    let path = Path::new(&crate::issue::shown_on_ref(issue)).to_path_buf();
-    let document =
-        crate::yamlfile::load_bytes(&path, bytes.to_vec()).map_err(|why| crate::issue::shown(&why.to_string()))?;
-    let place = [crate::yamlfile::Part::from("questions")];
-    let written = if document.has(&place) {
-        document.texts(&place, true).map_err(|why| why.to_string())?
-    } else {
-        Vec::new()
-    };
+    let written = questions_written(issue, bytes)?;
     if written.is_empty() {
         return Ok(());
     }
@@ -412,6 +404,19 @@ pub fn post_questions(
         return Ok(());
     }
     record_questions(name, root, issue, &comment_of(issue, &new), signing, &ledger, err)
+}
+
+/// The questions written in `bytes`, the plan's file of `issue` as it is on the plan's ref: the texts of `questions`, none
+/// where it is not there.
+pub fn questions_written(issue: &str, bytes: &[u8]) -> Result<Vec<String>, String> {
+    let path = Path::new(&crate::issue::shown_on_ref(issue)).to_path_buf();
+    let document =
+        crate::yamlfile::load_bytes(&path, bytes.to_vec()).map_err(|why| crate::issue::shown(&why.to_string()))?;
+    let place = [crate::yamlfile::Part::from("questions")];
+    if !document.has(&place) {
+        return Ok(Vec::new());
+    }
+    document.texts(&place, true).map_err(|why| why.to_string())
 }
 
 /// Writes `comment`, the questions of a session in the form of their copy, as a commit on the plan's ref of `issue` after

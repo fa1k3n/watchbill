@@ -136,7 +136,7 @@ pub const USAGE: &str = "usage:
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [--ignore-branch] [--no-push] [-n | --dry-run] [-q | --quiet]
+            [--no-push] [-n | --dry-run] [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
             or --list [-v | --verbose]
@@ -433,11 +433,13 @@ pub const USAGE: &str = "usage:
             start with 1 before anything is posted; --ignore-kept goes on
             without it, and the stamp says so. The commits of the session come
             back onto the branch of the stamp, made where it is not there.
-            Where it is there and HEAD is not its commit, the start ends with
-            1 before anything is posted. A checkout on another branch, but
-            the default branch before the branch of the stamp is there, stops
-            the start with 1 before anything is posted, and --ignore-branch
-            goes on. After the fixer, before any of its commits comes back,
+            The view is made from that branch, or from the default branch
+            before it is there, whatever branch is checked out: the person
+            never has to check out the plan's branch, and may, to look at or
+            change the work. Only where it is checked out are its local
+            changes looked at, and a commit that comes back moves the
+            working tree too, or is refused with 1 where a local change is
+            in the way. After the fixer, before any of its commits comes back,
             and at a take-back of its view: every commit is a fixup of a
             finding of its round, fixup: <plan>.review.f<n>, every finding
             has a fixup that changes a file or a reason, <plan>.review.f<n>:
@@ -511,8 +513,11 @@ pub const USAGE: &str = "usage:
             Accepting the work says first accepting the work <commit> (not run:
             <roles>), then writes the acceptance on the plan's ref as
             [finished] <plan>, signed by the person with the role accept, with
-            the head commit of the branch, who and when, and its signed tag;
-            nothing is committed on the branch. It ends with 1 when no role has
+            the head commit of the plan's branch, who and when, and its signed
+            tag; nothing is committed on the branch. The branch is read
+            whatever branch is checked out; where it is checked out, a file
+            of the checkout that differs from its head stops the acceptance
+            with 1, each named. It ends with 1 when no role has
             committed work, a question is open, a view is kept with work not taken back, or the change
             touches classed code, which needs a person as verifier. A later
             commit on the branch voids it, and an acceptance that holds is not
@@ -600,7 +605,9 @@ pub const USAGE: &str = "usage:
             prints that
             plan, in the flow or not, with
             its title (issue_address), each session (its stamp, how it ended,
-            what came back) and what it was worked out from; --stage <word>
+            what came back), what it was worked out from, and branch: <name> at
+            <head>, its branch and the commit at its head, whatever branch is
+            checked out; --stage <word>
             prints the plans of that stage word only (or not read), whatever its
             case. A plan whose work is accepted, or whose change is merged, is
             done: it is not listed, and <plan> prints Done and what closed it,
@@ -710,7 +717,7 @@ pub const USAGE: &str = "usage:
             ended, its branch and the head it left. The first wb start after a
             checkout to a session that is not the last of its branch makes a
             new branch from that head, the pattern branch with -2, -3 added,
-            says so, and asks for it to be checked out; the branch of the old
+            says so, and goes on on it, whatever branch is checked out; the branch of the old
             line stays as it is, and its change may be closed: wb closes
             nothing. A checkout to a session on another branch makes that
             branch current again. The plan's file and the acceptances are

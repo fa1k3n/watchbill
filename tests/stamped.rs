@@ -1980,7 +1980,8 @@ fn test_WB_BUILD_163_a_start_with_no_commit_at_head_is_refused_with_1_before_any
     bench.git(&["checkout", "-q", "--orphan", "lone"]);
     let before = bench.git(&["for-each-ref"]);
 
-    let said = bench.start(&["tester", "54", "--ignore-branch"]);
+    // Changed by #299: `--ignore-branch` is gone (WB-BUILD-189), and no checkout of the plan's branch is asked for.
+    let said = bench.start(&["tester", "54"]);
 
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(said.err.contains("HEAD"), "{}", said.err);

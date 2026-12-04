@@ -176,6 +176,42 @@ fn stdout(folder: &Path, args: &[&str]) -> (String, Option<i32>) {
     (text(&run.stdout), code(&run))
 }
 
+// ---- #299: wb status says the plan's branch and its head, whatever branch is checked out ----
+
+#[test]
+fn test_WB_BUILD_190_wb_status_of_a_plan_says_its_branch_and_its_head_whatever_branch_is_checked_out() {
+    let folder = set_up();
+    let default = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_string();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &["[stamp] tester round 1"]);
+    branch(&folder.path, "54", true);
+    git(&folder.path, &["checkout", "-q", "-b", "other"]);
+    git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Other work"]);
+    let tip = git_text(&folder.path, &["rev-parse", "plan-54-work"])
+        .trim()
+        .to_string();
+    let mut seen = Vec::new();
+    for checked_out in [default.as_str(), "plan-54-work", "other"] {
+        git(&folder.path, &["checkout", "-q", checked_out]);
+        let (out, status) = stdout(&folder.path, &["status", "54"]);
+        assert_eq!(status, Some(0), "{}: {}", checked_out, out);
+        let line = out
+            .lines()
+            .find(|line| line.contains("plan-54-work") && line.contains(&tip[..7]))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{}: no line names plan-54-work and its head {}: {}",
+                    checked_out, tip, out
+                )
+            })
+            .to_string();
+        seen.push(line);
+    }
+    assert!(seen.iter().all(|line| *line == seen[0]), "{:?}", seen);
+}
+
 #[test]
 fn test_WB_STATUS_2_each_issue_is_under_the_last_step_it_has_done() {
     let folder = at_every_step();

@@ -420,6 +420,13 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             )),
             _ => None,
         };
+        if let (Some(Ok(_)), Some(issue), true) = (&would, issue, role != "planner") {
+            if matches!(plan::planner_text(&root, issue), Ok(Some(_))) {
+                report
+                    .lines
+                    .push("brought in: the plan's own text, which no pattern of watchbill.yml reads".to_string());
+            }
+        }
         match would {
             Some(Err(why)) => report.limit(why),
             Some(Ok(would)) if !would.is_empty() => {

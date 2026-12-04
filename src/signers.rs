@@ -383,7 +383,9 @@ pub(crate) fn load_on(root: &str, default: Option<&str>) -> Keys {
         Err(why) => return fault(why),
     };
     if entry.is_empty() {
-        return Keys::Missing(format!("no {} on {}: nothing is signed, so nothing counts", PATH, on));
+        return Keys::Missing(elsewhere(root, &on).unwrap_or_else(|| {
+            format!("no {} on {}: nothing is signed, so nothing counts", PATH, on)
+        }));
     }
     // `<mode> <type> <object>\t<path>`
     let entry = String::from_utf8_lossy(&entry).to_string();
@@ -413,6 +415,31 @@ pub(crate) fn load_on(root: &str, default: Option<&str>) -> Keys {
         Ok(signers) => Keys::List(List { on, signers }),
         Err(faults) => fault(faults.join("; ")),
     }
+}
+
+/// Where the list is, where it is not on `on`, the default branch (#397): on the branch checked out, or only in the
+/// working tree. Neither counts, and each says when it will. `None` where it is in neither place, and the words
+/// of a list that is nowhere are used. Read as the rest is: the branch with no replace ref, the working tree as a
+/// plain file only, and nothing is fetched or read from it.
+fn elsewhere(root: &str, on: &str) -> Option<String> {
+    let branch = git_line(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .ok()
+        .filter(|branch| !branch.is_empty() && branch != on);
+    if let Some(branch) = branch {
+        if git(root, &["ls-tree", "-z", "HEAD", "--", PATH], None).is_ok_and(|entry| !entry.is_empty()) {
+            return Some(format!(
+                "{} is on {}, not on {}: it counts once it is merged",
+                PATH, branch, on
+            ));
+        }
+    }
+    let there = std::fs::symlink_metadata(std::path::Path::new(root).join(PATH)).is_ok_and(|meta| meta.is_file());
+    there.then(|| {
+        format!(
+            "{} is only in the working tree, not on {}: it counts once it is committed and merged",
+            PATH, on
+        )
+    })
 }
 
 /// What a signature says.

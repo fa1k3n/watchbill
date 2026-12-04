@@ -187,16 +187,83 @@ pub fn held_bytes(root: &str) -> Result<Option<Vec<u8>>, String> {
         Err(crate::bounded::Fault::NotPlain | crate::bounded::Fault::TooBig(_)) => None,
         Err(_) => return Ok(None),
     };
+    let mut keys = String::new();
     let said = match (head_file(root, &place), now) {
         (Some(bytes), Some(now)) if bytes == now => return Ok(Some(bytes)),
-        (Some(_), _) => "differs from HEAD",
+        (Some(head), now) => {
+            if let Some(now) = now {
+                keys = keys_that_differ(Path::new(root), &place, head, now);
+            }
+            "differs from HEAD"
+        }
         (None, Some(_)) => "is not in HEAD",
         (None, None) => "is not a plain file of 1 MiB or less",
     };
     Err(format!(
-        "{} {}, and a pattern of it is run as the person: a person reads the change and commits it, or takes it back with git, before the next command. Nothing is run and nothing is posted",
-        place, said
+        "{} {}, and a pattern of it is run as the person: a person reads the change and commits it, or takes it back with git, before the next command. Nothing is run and nothing is posted{}",
+        place, said, keys
     ))
+}
+
+/// The lines that follow the refusal where the file differs from `HEAD` (#397): each top-level key that differs
+/// (`changed`, `added` or `removed`), one to a line, the key as the loader reads it from both files, and
+/// the command that shows the whole change. Where `watchbill:` is among them and the tree is what `wb upgrade`
+/// writes, it says so: the step is then to commit it. Where either file cannot be read through the loader, the
+/// keys are not named and only the command is.
+fn keys_that_differ(root: &Path, place: &str, head: Vec<u8>, now: Vec<u8>) -> String {
+    let path = root.join(place);
+    let both = (
+        yamlfile::load_bytes(&path, head).ok(),
+        yamlfile::load_bytes(&path, now).ok(),
+    );
+    let mut lines = String::new();
+    let mut upgrade = false;
+    if let (Some(before), Some(after)) = (both.0, both.1) {
+        let table = |document: &yamlfile::Document| match &document.root().value {
+            yamlfile::Value::Table(entries) => entries.clone(),
+            _ => Vec::new(),
+        };
+        let (before_keys, after_keys) = (table(&before), table(&after));
+        let mut said = Vec::new();
+        for (key, node) in &after_keys {
+            match before_keys.iter().find(|(name, _)| name.text == key.text) {
+                Some((_, was)) if crate::upgrade::same(was, node) => {}
+                Some(_) => said.push(format!("  changed: {}", key.text)),
+                None => said.push(format!("  added: {}", key.text)),
+            }
+        }
+        for (key, _) in &before_keys {
+            if !after_keys.iter().any(|(name, _)| name.text == key.text) {
+                said.push(format!("  removed: {}", key.text));
+            }
+        }
+        for line in said {
+            lines.push('\n');
+            lines.push_str(&line);
+        }
+        upgrade = lines.contains("\n  changed: watchbill") && is_the_upgrade(&before, &after);
+    }
+    lines.push_str(&format!("\n  the whole change: git diff {}", place));
+    if upgrade {
+        lines.push_str("\n  this is the output of `wb upgrade`, not yet committed: a person commits it");
+    }
+    lines
+}
+
+/// Whether `after` is what `wb upgrade` writes over `before`: `before` pinned to a version older than this
+/// `wb`, and `after` pinned to this `wb` and to the revision its package holds.
+fn is_the_upgrade(before: &yamlfile::Document, after: &yamlfile::Document) -> bool {
+    let text = |document: &yamlfile::Document, key: &str| document.text(&[Part::from(key)]).ok();
+    let (Some(was), Some(now)) = (text(before, "watchbill"), text(after, "watchbill")) else {
+        return false;
+    };
+    if now != crate::VERSION || crate::upgrade::compare(crate::VERSION, &was) != Some(std::cmp::Ordering::Greater) {
+        return false;
+    }
+    match crate::manifest::manifest(crate::manifest::PACKAGE_FOLDER) {
+        Ok(manifest) => text(after, "revision").is_some_and(|hash| hash == crate::manifest::hash_of(&manifest)),
+        Err(_) => false,
+    }
 }
 
 /// As `held_bytes`, for the commands that read no pattern from the file themselves.

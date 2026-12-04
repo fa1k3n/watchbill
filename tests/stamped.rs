@@ -939,7 +939,7 @@ fn test_WB_TASK_56_with_no_list_the_start_is_refused_with_1_writes_nothing_and_n
 
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(
-        said.err.contains("no .watchbill/signers on origin/main"),
+        said.err.contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
         "{}",
         said.err
     );
@@ -986,6 +986,8 @@ fn test_WB_TASK_79_a_list_on_the_branch_alone_is_said_to_be_there_and_to_count_o
     assert!(!said.err.contains("no .watchbill/signers on origin/main"), "{}", said.err);
     // The step that adds a key is still said.
     assert!(said.err.contains("roles=\"start\""), "{}", said.err);
+    // `wb status` says it once, with the stamps it cannot count for want of the list on `origin/main`.
+    unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] tester round 1\nrole: tester\n"]);
     let status = bench.status();
     assert_eq!(status.matches(words).count(), 1, "{}", status);
 }
@@ -1006,7 +1008,7 @@ fn test_WB_TASK_56_with_no_list_checkout_of_a_plan_is_refused_with_1_and_writes_
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(
-        text(&run.stderr).contains("no .watchbill/signers on origin/main"),
+        text(&run.stderr).contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
         "{}",
         text(&run.stderr)
     );
@@ -1051,7 +1053,7 @@ fn test_WB_TASK_58_with_no_list_a_stamp_commit_signed_or_not_counts_for_nothing(
     );
     assert_eq!(
         status
-            .matches("no .watchbill/signers on origin/main: nothing is signed, so nothing counts")
+            .matches(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged")
             .count(),
         1,
         "{}",
@@ -2330,7 +2332,7 @@ fn test_WB_BUILD_169_with_no_list_add_is_refused_with_1_naming_the_file_and_the_
 
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(
-        said.err.contains("no .watchbill/signers on origin/main"),
+        said.err.contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
         "{}",
         said.err
     );
@@ -2356,7 +2358,7 @@ fn test_WB_TASK_56_with_no_list_add_and_plan_remove_are_refused_with_1_and_write
     for said in [&added, &removed] {
         assert_eq!(said.code, 1, "{}", said.err);
         assert!(
-            said.err.contains("no .watchbill/signers on origin/main") && said.err.contains("roles=\"accept\""),
+            said.err.contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged") && said.err.contains("roles=\"accept\""),
             "{}",
             said.err
         );

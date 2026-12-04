@@ -685,11 +685,12 @@ fn test_WB_PIN_11_a_command_after_an_upgrade_that_is_not_committed_names_each_ke
     for line in [
         "  changed: watchbill",
         "  changed: revision",
-        "  changed: branch",
         "  added: draft_change",
     ] {
         assert!(err.lines().any(|found| found == line), "{}: {}", line, err);
     }
+    // `branch` was in `HEAD` with its value, and the upgrade leaves it: it is not named.
+    assert!(!err.lines().any(|found| found.ends_with(": branch")), "{}", err);
     assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}", err);
     // `watchbill:` is among them and the tree is what `wb upgrade` wrote: the step is to commit it.
     assert!(err.contains("the output of `wb upgrade`, not yet committed"), "{}", err);

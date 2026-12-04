@@ -350,7 +350,7 @@ fn limits_renamed(text: &str, document: &Document) -> Result<(String, Vec<String
 }
 
 /// The same value, as the loader reads it, wherever it stands in the file.
-fn same(a: &Node, b: &Node) -> bool {
+pub(crate) fn same(a: &Node, b: &Node) -> bool {
     match (&a.value, &b.value) {
         (Value::Plain(x, r), Value::Plain(y, s)) => x == y && r == s,
         (Value::Quoted(x), Value::Quoted(y)) => x == y,

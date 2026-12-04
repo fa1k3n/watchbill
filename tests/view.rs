@@ -1728,18 +1728,11 @@ fn test_WB_BUILD_133_the_refusal_of_a_local_change_names_the_paths_with_their_li
         "{}",
         err
     );
-    assert!(
-        err.lines()
-            .any(|line| line.contains("changes") && line.contains("src/brake.c")),
-        "{}",
-        err
-    );
-    assert!(
-        err.lines()
-            .any(|line| line.contains("reads") && line.contains("src/brake.h")),
-        "{}",
-        err
-    );
+    // Each is a modified file, under the one heading, and the changes to the paths of `changes` come first.
+    assert!(has_line(&err, "local changes:"), "{}", err);
+    let changes = err.find("\n  modified: src/brake.c\n").unwrap_or_else(|| panic!("{}", err));
+    let reads = err.find("\n  modified: src/brake.h").unwrap_or_else(|| panic!("{}", err));
+    assert!(changes < reads, "{}", err);
     // The outcome of the lines is a refusal at a check of its own.
     let outcome = read(&bench.lines().join("outcome"));
     assert!(
@@ -2359,12 +2352,8 @@ fn test_WB_BUILD_33_a_rename_from_changes_to_reads_names_both_paths_and_is_refus
     ] {
         let err = guarded(&bench, &start_unsandboxed(&bench, words));
         assert!(err.contains("src/brake.c") && err.contains("include/c.h"), "{}", err);
-        assert!(
-            err.lines()
-                .any(|line| line.contains("changes") && line.contains("src/brake.c")),
-            "{}",
-            err
-        );
+        assert!(has_line(&err, "  modified: src/brake.c"), "{}", err);
+        assert!(has_line(&err, "  modified: include/c.h"), "{}", err);
         assert!(err.contains("cannot be overridden"), "{}", err);
     }
 }
@@ -2427,14 +2416,9 @@ fn test_WB_BUILD_30_a_changed_file_marked_assume_unchanged_or_skip_worktree_is_n
         &bench,
         &start_unsandboxed(&bench, &["start", "coder", "54", "--ignore-local"]),
     );
+    assert!(has_line(&err, "  modified: src/brake.c"), "{}", err);
     assert!(
-        err.lines()
-            .any(|line| line.contains("changes") && line.contains("src/brake.c")),
-        "{}",
-        err
-    );
-    assert!(
-        err.contains("src/brake.h") && err.contains("cannot be overridden"),
+        has_line(&err, "  modified: src/brake.h") && err.contains("cannot be overridden"),
         "{}",
         err
     );

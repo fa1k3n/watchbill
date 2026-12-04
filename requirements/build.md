@@ -169,6 +169,6 @@ What `wb start <role> <plan>` checks, posts and starts. One path for a person an
 | WB-BUILD-195 | `wb start <role>` in a view on a runner with no `reach` shall end with 1, post nothing and make no view, naming the runner and the file. Issue: #398. | T | Implemented |
 | WB-BUILD-196 | `wb start` on a runner with `reach: []` shall start the session and say `reaches no network`. Issue: #398. | T | Implemented |
 | WB-BUILD-197 | A session that ends with 0, commits nothing and leaves nothing for `wb` to post shall be said as `committed nothing`. Issue: #398. | T | Implemented |
-| WB-BUILD-198 | A local change that is only untracked worktrees shall be said as one line for the folder with the count and the hint of `.git/info/exclude`, and no `Commit`. Issue: #397. | T | Draft |
-| WB-BUILD-199 | A local change with a modified file beside untracked ones shall list `modified:` and `untracked:` apart. Issue: #397. | T | Draft |
+| WB-BUILD-198 | A local change that is only untracked worktrees shall be said as one line for the folder with the count and the hint of `.git/info/exclude`, and no `Commit`. Issue: #397. | T | Implemented |
+| WB-BUILD-199 | A local change with a modified file beside untracked ones shall list `modified:` and `untracked:` apart. Issue: #397. | T | Implemented |
 | WB-BUILD-200 | The tester shall start from the plan's file on the ref, with no `.watchbill/plans/` in `HEAD`. Where the plan's branch is not there, the planner round shall make it, locally, at the commit the round was started from, saying so first, with no commit on it and no push of it, so that the tester started after it needs no `--branch` (the review of #548). Issue: #404. | T | Implemented |

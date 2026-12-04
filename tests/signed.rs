@@ -1255,6 +1255,8 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
 
 /// The line `wb status <plan>` says where the default branch holds no list.
 const NOTHING_COUNTS: &str = "no .watchbill/signers on main: nothing is signed, so nothing counts";
+/// What is said where the list is on the branch checked out and not on `main` (#397).
+const ON_THE_BRANCH: &str = ".watchbill/signers is on plan-54-work, not on main: it counts once it is merged";
 
 /// An acceptance of 54 written by hand, as `wb accept` wrote `.accepted` before #404, with no tag, committed on the
 /// branch. Since #404 `wb` reads no `.accepted`: it counts for nothing, list or none.
@@ -1355,7 +1357,7 @@ fn test_WB_TASK_57_a_signed_acceptance_counts_for_nothing_once_the_list_is_gone_
         "{}",
         status
     );
-    assert!(status.contains(NOTHING_COUNTS), "{}", status);
+    assert!(status.contains(ON_THE_BRANCH), "{}", status);
     assert_eq!(code(&bench.prompt("tester")), Some(1));
 }
 
@@ -1373,7 +1375,7 @@ fn test_WB_TASK_58_a_finished_with_no_list_counts_for_nothing_and_the_job_is_not
     let status = bench.status();
     assert!(!status.contains("Done:"), "{}", status);
     assert!(!status.contains("accepted: "), "{}", status);
-    assert!(status.contains(NOTHING_COUNTS), "{}", status);
+    assert!(status.contains(ON_THE_BRANCH), "{}", status);
     // The list of the issues in the flow lists it again.
     let all = text(&bench.wb(&["status"]).stdout);
     assert!(all.contains("\t54  plan-54-work"), "{}", all);

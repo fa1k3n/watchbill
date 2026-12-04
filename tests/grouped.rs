@@ -2386,6 +2386,8 @@ fn test_WB_BUILD_204_a_dry_start_of_a_plan_of_wb_plan_names_no_issue_text_and_sa
 fn test_WB_BUILD_203_a_start_of_a_plan_of_wb_plan_removed_runs_no_issue_text_with_the_plan_s_name() {
     let bench = bench();
     accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+    // A plan is removed only where no work of it has started: the branch of the planner's round is dropped first.
+    bench.git_ok(&["branch", "-D", "plan-fixes"]);
     ok(&bench.wb(&["plan", "remove", "fixes"]));
 
     let said = bench.start(&["tester", "fixes"]);

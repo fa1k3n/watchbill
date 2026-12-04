@@ -89,7 +89,7 @@ pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec
         let first = said.lines().next().unwrap_or("").trim();
         Err(format!(
             "git {} failed{}",
-            args.first().copied().unwrap_or(""),
+            crate::signers::verb(args),
             if first.is_empty() {
                 String::new()
             } else {

@@ -220,6 +220,8 @@ Without these, no start, acceptance, answer, plan commit or checkout of a plan w
   `gpg.format`, `user.signingkey` and `commit.gpgsign` are not read then, and the key checked against `.watchbill/signers` is that one.
   It takes what `user.signingkey` takes with `gpg.format ssh`: a path to a public key or to a private key whose `.pub` is next to it, or the key itself as `key::<type> <key>`.
   A value that is no SSH public key is refused with 1 and named, even where the other settings would serve.
+  A relative path is read from the top folder of the repository, where git runs, whatever folder `wb` is run from.
+  `wb` runs git with none of the `GIT_*` variables, so a `GIT_CONFIG_GLOBAL` of the person's is not read: the file is the one git reads without it.
 - **A person who signs commits with an SSH key already** reuses that key as it is.
   Only the line in `.watchbill/signers` is new.
 - **A person who signs commits with GPG** sets `watchbill.signingkey` and changes nothing else.

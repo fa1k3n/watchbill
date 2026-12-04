@@ -334,10 +334,23 @@ pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec
     let said = String::from_utf8_lossy(&output.stderr);
     let said: String = said.trim().chars().filter(|c| !c.is_control() || *c == '\n').collect();
     Err(if said.is_empty() {
-        format!("git {} failed", args.first().copied().unwrap_or(""))
+        format!("git {} failed", verb(args))
     } else {
         said
     })
+}
+
+/// The git command of `args`, after the `-c <name>=<value>` pairs that `signing_args` puts first (#340): the word a
+/// refusal names when git said nothing.
+pub(crate) fn verb<'a>(args: &[&'a str]) -> &'a str {
+    let mut rest = args;
+    while let [flag, _, tail @ ..] = rest {
+        if *flag != "-c" {
+            break;
+        }
+        rest = tail;
+    }
+    rest.first().copied().unwrap_or("")
 }
 
 fn git_line(root: &str, args: &[&str]) -> Result<String, String> {
@@ -831,7 +844,7 @@ pub(crate) fn signing_args(root: &str, args: &[&str]) -> Vec<String> {
 /// Where a person sets the key `wb` signs with, said in a refusal: both ways.
 fn both_ways() -> String {
     format!(
-        "Set it with `git config {} <the path of your SSH key>`, or with `git config gpg.format ssh` and `git config {} <the path of your SSH key>`.",
+        "Set a key with `git config {} <the path of your SSH key>`, or with `git config gpg.format ssh` and `git config {} <the path of your SSH key>`.",
         OWN_KEY, GIT_KEY
     )
 }
@@ -930,7 +943,8 @@ pub fn signing_key(root: &str) -> Result<(String, String), String> {
                 ))
             }
         },
-        None => std::path::PathBuf::from(&set),
+        // A relative path is read as git reads it: from the folder of `root`, where it runs (`-C root`).
+        None => std::path::Path::new(root).join(&set),
     };
     let read = |path: &std::path::Path| {
         crate::bounded::read_plain(path, CAP)

@@ -3601,7 +3601,11 @@ fn test_WB_TASK_64_a_relative_watchbill_signingkey_is_read_from_the_top_folder_a
     let private = bench.key("ada");
     let inside = bench.repo.path.join(".git").join("ada-key");
     fs::copy(&private, &inside).unwrap();
-    fs::copy(format!("{}.pub", private.display()), bench.repo.path.join(".git").join("ada-key.pub")).unwrap();
+    fs::copy(
+        format!("{}.pub", private.display()),
+        bench.repo.path.join(".git").join("ada-key.pub"),
+    )
+    .unwrap();
     bench.set_config("--local", "watchbill.signingkey", ".git/ada-key");
     let below = bench.repo.path.join("src");
     fs::create_dir_all(&below).unwrap();

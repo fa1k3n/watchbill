@@ -257,7 +257,7 @@ The functions named are the main ones, not all.
 ## The tests
 
 Each test file, with the areas its tests cover.
-The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/architecture.rs` (the model of the architecture in `docs/architecture/`, which names every file of `src/` once: WB-CMD-107), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
+The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/architecture.rs` (the model of the architecture in `docs/architecture/`: it names every file of `src/` once, and its relationships, commands, JSON forms, adapter operations and crates are those of the code: WB-CMD-107, 109, 111 to 114), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
 
 | File | Areas |
 |---|---|

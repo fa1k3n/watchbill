@@ -7,6 +7,8 @@ specification {
   element system
   element container
   element component
+  element contract
+  element library
 }
 
 model {
@@ -34,6 +36,7 @@ model {
     cli = component 'Command line' {
       description 'The words of each command, its help and its usage, the refusals, and the one list of commands'
       metadata {
+        commands ['init', 'check', 'doctor', 'upgrade', 'add', 'rm', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'checkout', 'clean', 'prompt', 'revision', 'compare']
         paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/word.rs', 'src/style.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
       }
     }
@@ -89,10 +92,112 @@ model {
 
   }
 
+
+  jsonForms = contract 'JSON forms' {
+    technology 'one JSON line to a record, format 1'
+    description 'What the extension reads of wb, and nothing else: each form has its example files in tests/golden/'
+    metadata {
+      forms ['status']
+    }
+  }
+
+  adapterInterface = contract 'Adapter interface 1.0' {
+    technology 'docs/adapters.md'
+    description 'How wb meets a tool through an adapter of the package watchbill-adapters'
+    metadata {
+      operations ['issue_text', 'issue_address', 'change_text', 'change_address', 'change_of_branch', 'draft_change', 'change_checks', 'signed_in', 'issue_comments', 'issues_comments', 'changes_of_branches']
+    }
+  }
+
+  yamlRust2 = library 'yaml-rust2' {
+    description 'Reading YAML, through the one loader of wb'
+    metadata {
+      crate 'yaml-rust2'
+    }
+  }
+
+  sha2 = library 'sha2' {
+    description 'SHA-256'
+    metadata {
+      crate 'sha2'
+    }
+  }
+
+  lexopt = library 'lexopt' {
+    description 'Reading the command line; wb writes every word itself'
+    metadata {
+      crate 'lexopt'
+    }
+  }
+
   captain -> wb 'runs its commands'
   wb -> gitServer 'pushes signed refs'
   wb -> runners 'starts sessions in a view'
   wb -> targets 'holds and reaches'
+
+  // The uses between components, as the code shows them; tests/architecture.rs holds them true (WB-CMD-109).
+  wb.cli -> wb.prompts 'uses'
+  wb.cli -> wb.records 'uses'
+  wb.cli -> wb.setup 'uses'
+  wb.cli -> wb.work 'uses'
+  wb.prompts -> wb.cli 'uses'
+  wb.prompts -> wb.records 'uses'
+  wb.prompts -> wb.report 'uses'
+  wb.prompts -> wb.sandbox 'uses'
+  wb.prompts -> wb.sessions 'uses'
+  wb.prompts -> wb.setup 'uses'
+  wb.prompts -> wb.work 'uses'
+  wb.records -> wb.cli 'uses'
+  wb.records -> wb.prompts 'uses'
+  wb.records -> wb.sandbox 'uses'
+  wb.records -> wb.sessions 'uses'
+  wb.records -> wb.work 'uses'
+  wb.report -> wb.cli 'uses'
+  wb.report -> wb.prompts 'uses'
+  wb.report -> wb.records 'uses'
+  wb.report -> wb.sessions 'uses'
+  wb.report -> wb.setup 'uses'
+  wb.report -> wb.work 'uses'
+  wb.sandbox -> wb.cli 'uses'
+  wb.sandbox -> wb.prompts 'uses'
+  wb.sandbox -> wb.records 'uses'
+  wb.sandbox -> wb.report 'uses'
+  wb.sandbox -> wb.sessions 'uses'
+  wb.sandbox -> wb.setup 'uses'
+  wb.sandbox -> wb.work 'uses'
+  wb.sessions -> wb.cli 'uses'
+  wb.sessions -> wb.prompts 'uses'
+  wb.sessions -> wb.records 'uses'
+  wb.sessions -> wb.report 'uses'
+  wb.sessions -> wb.sandbox 'uses'
+  wb.sessions -> wb.setup 'uses'
+  wb.sessions -> wb.work 'uses'
+  wb.setup -> wb.cli 'uses'
+  wb.setup -> wb.prompts 'uses'
+  wb.setup -> wb.records 'uses'
+  wb.setup -> wb.report 'uses'
+  wb.setup -> wb.sandbox 'uses'
+  wb.setup -> wb.sessions 'uses'
+  wb.setup -> wb.work 'uses'
+  wb.work -> wb.cli 'uses'
+  wb.work -> wb.prompts 'uses'
+  wb.work -> wb.records 'uses'
+  wb.work -> wb.report 'uses'
+  wb.work -> wb.sandbox 'uses'
+  wb.work -> wb.sessions 'uses'
+  wb.work -> wb.setup 'uses'
+
+  wb.report -> jsonForms 'writes'
+  wb.prompts -> adapterInterface 'meets tools through'
+  wb.prompts -> yamlRust2 'reads YAML with'
+  wb.prompts -> sha2 'hashes with'
+  wb.cli -> lexopt 'reads the command line with'
+  wb.prompts -> lexopt 'reads the command line with'
+  wb.report -> lexopt 'reads the command line with'
+  wb.sandbox -> lexopt 'reads the command line with'
+  wb.sessions -> lexopt 'reads the command line with'
+  wb.setup -> lexopt 'reads the command line with'
+  wb.work -> lexopt 'reads the command line with'
 
 }
 

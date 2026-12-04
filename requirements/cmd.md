@@ -94,3 +94,8 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-105 | Without `--format json`, a refusal shall be written as WB-CMD-27 says, and no JSON line. Issue: #560. | T | Draft |
 | WB-CMD-106 | The tests of the JSON line shall write example files of a limit, a guard and a wrong use to `tests/golden/refusal/`. Issue: #560. | T | Draft |
 | WB-CMD-107 | The model of the architecture, `docs/architecture/*.c4`, shall name each file of `src/` under the `paths` of exactly one component, and name no path that is not there. Issue: #576. | T | Implemented |
+| WB-CMD-109 | Each use of one component of `wb` by another in `src/` (`crate::` or `super::`) shall be a relationship `wb.<a> -> wb.<b>` of the model of the architecture, and each such relationship shall be a use in `src/`. Issue: #578. | T | Implemented |
+| WB-CMD-111 | Each command of `src/layout.rs` shall be named under `commands` in the model of the architecture, and the model shall name no other. Issue: #578. | T | Implemented |
+| WB-CMD-112 | Each folder of `tests/golden/` shall be a form under `forms` of the contract `JSON forms` of the model, and the model shall name no other. Issue: #578. | T | Implemented |
+| WB-CMD-113 | Each operation of `docs/adapters.md` shall be named under `operations` of the contract `Adapter interface` of the model, and the model shall name no other. Issue: #578. | T | Implemented |
+| WB-CMD-114 | Each crate of `[dependencies]` in `Cargo.toml` shall be a library of the model, and each use of a crate by a component a relationship of the model, and the reverse. Issue: #578. | T | Implemented |

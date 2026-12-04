@@ -53,7 +53,7 @@ It never merges and never tags a release. The owner merges every pull request, w
   - it touches none of the owner's gates: a merge, the session's own authority, the JSON format.
 
   What a person sees, and how a person works with `wb` or the extension, goes to the owner, unless it follows the standard of git or VS Code as it is.
-- **After the two looks:** where the second look still finds something that blocks, the session decides the fix, has it built, and reads the new commits itself before it approves. The `[ready]` text says so.
+- **After the two looks:** where the second look still finds something that blocks, the pull request stays a draft, with no approval. The session writes one comment on it, its first line `[blocked]`: what still blocks after two looks, what the author answered, and what it recommends (another round, a narrower piece, or a change to the issue). It tells the owner, and the piece waits. Only the owner allows a third look, and the owner's word is written on the issue. A third look is a fresh reviewer that starts from the issue and the diff, never the session judging its own fix (the owner, 2026-12-04, #589).
 - **Before `[ready]`:** the branch holds the latest `main`, and `gh pr view <n> --json mergeable` says it can be merged. Wait out `UNKNOWN`.
 - **The steps ready and the approval** are joined with `&&`, so that one that fails stops the other. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the owner's merge; one that does not is closed by hand then (#562).
 - **When GitHub fails** (502, 504, a GraphQL error), wait and retry, or use the REST API: `gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`. Then check that one comment landed, not two.
@@ -157,7 +157,7 @@ How `wb` is developed is shaped so that a tool that only watches can tell which 
    Role: <tester | build | review | fix | release>
    ```
    A squash merge keeps the pull request's commits on GitHub, so the trailers can still be read there.
-4. **Each step on GitHub says what it is** on the first line of its comment: `[review]` and `[answer]` on a pull request, `[ready]` as the text of fa1k3n-bot's approval, and `[session]` on an issue.
+4. **Each step on GitHub says what it is** on the first line of its comment: `[review]`, `[answer]` and `[blocked]` on a pull request, `[ready]` as the text of fa1k3n-bot's approval, and `[session]` on an issue.
 5. **The session that runs a release works on `main`** and coordinates. Its own commits are never on an issue's branch.
 
 ## Stories and their children

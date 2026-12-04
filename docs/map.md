@@ -84,7 +84,8 @@ The functions named are the main ones, not all.
   Functions: `check`.
   Areas: CHECK. Tests: `tests/check.rs`.
 - `src/architecture.rs`: `wb check --architecture <base> <head>` (#579): the model of the project `watchbill` in an export of LikeC4 as JSON, its canonical form and hash, the difference of two models with the contracts said apart, and the signed approval in `docs/architecture/APPROVED`.
-  Functions: `model_of`, `Model::canonical`, `Model::hash`, `difference`.
+  It holds its own reader of JSON, strict as RFC 8259 writes JSON and bounded (16 MiB, a nesting of 64): `src/json.rs` only writes.
+  Functions: `model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`.
   Areas: CMD. Tests: `tests/architecture_check.rs`, with `tests/fixtures/architecture/`.
 - `src/compare.rs`: `wb compare`: what changed between two revisions.
   Functions: `compare`.

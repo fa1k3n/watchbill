@@ -143,16 +143,93 @@ jobs:
         run: packaging/rpm.sh "$GITHUB_WORKSPACE/build/rpm"
 
   architecture:
-    # The model of the architecture is read by LikeC4, from npm, in CI only (the owner's decision, #575).
+    # The model of the architecture is read by LikeC4, from npm, in CI only (the owner's decision, #575). On a pull
+    # request, a model of watchbill that differs from the base's needs its signed approval, docs/architecture/APPROVED
+    # (#579). The wb that checks it is built from the base, never from the head, so that a pull request cannot pass
+    # its own check. A push to main checks no approval: the squash merge is signed by GitHub, not by a key of the list.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    container:
+      image: registry.fedoraproject.org/fedora:45
     steps:
+      - name: Tools that the checkout needs
+        run: dnf install -y git-core tar gzip findutils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The whole history: in a shallow clone the boundary commit would look like the one that changed APPROVED.
+          fetch-depth: 0
           persist-credentials: false
+      - name: The container runs as root, so git is told the folder is safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: npm for LikeC4, Rust and the crates for wb, and ssh-keygen, which wb checks a signature with, from Fedora's packages
+        run: dnf install -y --setopt=tsflags= nodejs-npm cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel openssh-clients
       - name: The model of docs/architecture/ is read whole, and its views are built; an invalid model fails
         run: |
           set -o pipefail
           npx --yes likec4@1 build --output /tmp/architecture docs/architecture 2>&1 | tee /tmp/likec4.log
           if grep -q "Invalid " /tmp/likec4.log; then echo "The model is not valid LikeC4."; exit 1; fi
-
+      - name: wb, built from the base of the pull request, never from its head
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/wb-base"
+          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/wb-base"
+          (cd "$RUNNER_TEMP/wb-base" && cargo build --release --bin wb)
+          if "$RUNNER_TEMP/wb-base/target/release/wb" help check | grep -q -- "--architecture"; then
+            echo "knows=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "knows=no" >> "$GITHUB_OUTPUT"
+            echo "The wb of the base ($BASE) does not know wb check --architecture: the approval of the model is not checked until main has it." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: The models of the base and of the head, exported by LikeC4; beside each, the other repositories at the commits of its docs/architecture/REPOS, where it has one
+        if: steps.base.outputs.knows == 'yes'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          models="$RUNNER_TEMP/models"
+          mkdir -p "$models"
+          # <commit> <name>: the tree of the commit, the repositories its REPOS names beside it, and the export.
+          export_model() {
+            parent="$models/$2"
+            mkdir -p "$parent/watchbill"
+            git archive "$1" | tar -x -C "$parent/watchbill"
+            workspace="$parent/watchbill/docs/architecture"
+            if [ -f "$workspace/REPOS" ]; then
+              while read -r name commit; do
+                printf '%s\n' "$name" | grep -Eqx '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' || { echo "REPOS of the $2: '$name' is no repository"; exit 1; }
+                printf '%s\n' "$commit" | grep -Eqx '[0-9a-f]{40}' || { echo "REPOS of the $2: '$commit' is no commit"; exit 1; }
+                git clone --quiet "https://github.com/$name" "$parent/${name#*/}"
+                git -C "$parent/${name#*/}" checkout --quiet "$commit"
+              done < "$workspace/REPOS"
+              workspace="$parent"
+            fi
+            status=0
+            npx --yes likec4@1 export json --skip-layout -o "$models/$2.json" "$workspace" > "$models/$2.log" 2>&1 || status=$?
+            cat "$models/$2.log"
+            if [ "$status" -ne 0 ] || grep -Eq "ERROR|Invalid" "$models/$2.log"; then
+              echo "The model of the $2 could not be exported, or is not valid LikeC4."
+              exit 1
+            fi
+          }
+          export_model "$BASE" base
+          export_model HEAD head
+      - name: The difference of the two models, and its signed approval
+        if: steps.base.outputs.knows == 'yes'
+        run: |
+          set -u
+          models="$RUNNER_TEMP/models"
+          status=0
+          "$RUNNER_TEMP/wb-base/target/release/wb" check --architecture "$models/base.json" "$models/head.json" > "$models/check.txt" 2>&1 || status=$?
+          cat "$models/check.txt"
+          {
+            echo "### wb check --architecture"
+            echo
+            echo '```'
+            cat "$models/check.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

@@ -121,6 +121,7 @@ pub const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
             or --survey [--runner <name>] [-q | --quiet]
   wb check [-v | --verbose] [-q | --quiet]
+            or --architecture <base> <head>
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb add (-F <file> | -m <text>... | --from <adapter> <number>) [--name <name>]
@@ -190,7 +191,13 @@ pub const USAGE: &str = "usage:
             holds, and says nothing then; -v (--verbose) says one line. Ends
             with 1 when something differs, and says each difference. Writes
             nothing. -q (--quiet) leaves out the line -v says, and no
-            difference
+            difference. --architecture compares the model of watchbill in two
+            exports of LikeC4 (likec4 export json --skip-layout), of the base
+            and of the head, and says what differs, its contracts apart, and
+            the hash of the head's model. Where they differ, it ends with 0
+            only where docs/architecture/APPROVED at HEAD holds that hash and
+            the last commit that changed it is signed by a key with the role
+            architecture of .watchbill/signers of the default branch
   doctor    say what on this machine Watchbill needs, one line to a check, each
             ok, warning or fault: bubblewrap and user namespaces, git, the
             tools the patterns of watchbill.yml call, the organisation's file

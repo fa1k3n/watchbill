@@ -432,6 +432,17 @@ The exit status:
 - **2**: `wb check` was used wrongly, the folder is not in a git repository, or `.watchbill/watchbill.yml` is not there, so Watchbill is not set up.
   The reason is on standard error.
 
+### The model of the architecture
+
+`wb check --architecture <base> <head>` compares the model of `watchbill` in two exports of LikeC4 (`likec4 export json --skip-layout`), of the base of a pull request and of its head (#579).
+It counts each element by its id and kind, each relationship by its two ends and its kind, and of a contract its title, technology and metadata as well; a description, a layout or a move to another file makes no difference.
+It prints what differs, the changes of a contract under their own heading, and the hash of the head's model: the SHA-256 of the canonical form of what counts.
+Where nothing differs it ends with 0.
+Where something differs it ends with 0 only where `docs/architecture/APPROVED` at `HEAD` holds that hash and a line feed, and the last commit that changed it is signed by a key with the role `architecture` in `.watchbill/signers` of the default branch; otherwise with 1, saying why.
+An export that cannot be read, and a folder in no git repository, end with 2.
+It writes nothing.
+The job `architecture` of CI runs it with a `wb` built from the base, never from the head, so that a pull request cannot pass its own check.
+
 ## Checking the machine
 
 `wb doctor` says what on this machine Watchbill needs for this repository, before a session fails on it (#178).

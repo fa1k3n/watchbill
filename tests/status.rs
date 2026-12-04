@@ -2676,10 +2676,21 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     comments(&folder.path, "55", &["[stamp] coder round 1"]);
-    stamps_on_ref(&folder.path, "55", &["[needs_person] 55.coder\n\n"]);
+    // #557: a needs_person waits for a person only while a question is open.
+    stamps_on_ref(
+        &folder.path,
+        "55",
+        &[
+            "[questions] 55.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 55.coder\n\n",
+        ],
+    );
     comments(
         &folder.path,
         "56",
@@ -2695,12 +2706,12 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
     let (out, status) = said(&folder.path, &[]);
     assert_eq!(status, Some(0));
     assert!(
-        out.contains("\t54  plan-54-work  built, needs a person (coder round 1: wb status 54)\n"),
+        out.contains("\t54  plan-54-work  built, 1 question open, needs a person (coder round 1: wb status 54)\n"),
         "{}",
         out
     );
     assert!(
-        out.contains("\t55  plan-55-work  built, needs a person (coder round 1: wb status 55)\n"),
+        out.contains("\t55  plan-55-work  built, 1 question open, needs a person (coder round 1: wb status 55)\n"),
         "{}",
         out
     );
@@ -2715,7 +2726,7 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
     assert!(!out.contains("Plans in the flow"), "{}", out);
     assert_eq!(
         said(&folder.path, &["-s"]).0,
-        "BN 54 plan-54-work\nBN 55 plan-55-work\nAW 56 plan-56-work\n"
+        "BQ 54 plan-54-work\nBQ 55 plan-55-work\nAW 56 plan-56-work\n"
     );
 }
 
@@ -3279,7 +3290,10 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     comments(&folder.path, "55", &["[stamp] coder round 1"]);
     stamps_on_ref(&folder.path, "55", &["[needs_person] 55.coder\n\n"]);
@@ -3317,8 +3331,9 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
     }
     assert!(c.at("needs_person").is_null());
     assert!(!out.contains("CRC"), "a session's words are in the output: {}", out);
-    assert_eq!(waits(a), (Some("person"), Some("needs_person")));
-    assert_eq!(a.at("person_move").as_str(), Some("needs_person"));
+    // #557: a needs_person waits for a person only while a question is open, and the question comes first.
+    assert_eq!(waits(a), (Some("person"), Some("question")));
+    assert_eq!(a.at("person_move").as_str(), Some("question"));
     assert_eq!(c.at("person_move").as_str(), Some("waits"));
     assert_eq!(waits(c), (Some("person"), Some("answer")));
     assert_eq!(c.at("waits_for").at("name").as_str(), Some("56.coder.q3"));
@@ -3547,7 +3562,10 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     comments(
         &folder.path,
@@ -3591,7 +3609,8 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
     // An answer that waits for a role keeps the answer's name; one for a person has the word `answer`.
     assert_eq!(waits(plan_line(&lines, "55")), (Some("person"), Some("answer")));
     assert_eq!(waits(plan_line(&lines, "56")), (Some("tester"), Some("answer")));
-    assert_eq!(waits(plan_line(&lines, "54")), (Some("person"), Some("needs_person")));
+    // #557: a needs_person waits for a person only while a question is open, and the question comes first.
+    assert_eq!(waits(plan_line(&lines, "54")), (Some("person"), Some("question")));
 }
 
 #[test]
@@ -4610,10 +4629,29 @@ fn test_WB_STATUS_149_a_session_that_ended_needing_a_person_is_the_file_needs_a_
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        // #557: a needs_person waits for a person only while a question is open.
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     branch(&folder.path, "54", true);
     golden_status(&folder, "needs_a_person", &[]);
+}
+
+// WB-STATUS-158 (#557): a needs_person with no question open is the move of the next round of the role that asked.
+#[test]
+fn test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_person_no_question() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &["[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+    );
+    branch(&folder.path, "54", true);
+    golden_status(&folder, "needs_person_no_question", &[]);
 }
 
 #[test]

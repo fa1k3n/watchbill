@@ -1059,23 +1059,84 @@ fn test_WB_REVERT_23_an_end_written_after_a_later_stamp_does_not_count() {
     assert_eq!(round_of_review(&folder.path), "2");
 }
 
+/// The commit the newest `[finished] 174` record on the plan's ref binds, where there is one.
+fn finished_commit(folder: &Path) -> Option<String> {
+    let commit = git_text(
+        folder,
+        &[
+            "log",
+            "-1",
+            "--format=%H",
+            "--grep=^\\[finished\\] 174",
+            "refs/watchbill/plans/174",
+        ],
+    );
+    let commit = commit.trim();
+    if commit.is_empty() {
+        return None;
+    }
+    git_text(folder, &["log", "-1", "--format=%B", commit])
+        .lines()
+        .find_map(|line| line.strip_prefix("commit: ").map(str::to_string))
+}
+
 #[test]
-fn test_WB_REVERT_19_after_a_checkout_the_plan_s_file_is_accepted_only_on_the_current_branch() {
+fn test_WB_REVERT_19_after_a_checkout_the_line_left_is_not_accepted_whatever_is_checked_out() {
+    // Changed by #299. The plan's file is on the plan's ref (#404) and is no line's, so its acceptance no longer asks
+    // which branch is checked out (WB-BUILD-186): with the checkout on the line the checkout left, it is accepted. The
+    // line made from before is still not accepted: the work accepted is the head of the current line, never the left
+    // one's, though the left one is checked out.
     let folder = set_up();
     let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
     assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
     git(&folder.path, &["checkout", "-q", "-b", "plan-174-2", &done[0].1]);
     git(&folder.path, &["checkout", "-q", "plan-174"]);
-    // The plan's file written again on the plan's ref (#404), and accepted with the checkout on the line the checkout
-    // left.
+    let left = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
+    assert_ne!(left, done[0].1);
     file_on_ref(
         &folder.path,
         "174",
         &format!("{}# again\n", BARE_ISSUE.replace("{issue}", "174")),
     );
+    let (before, branches_before) = (held(&folder.path), branches(&folder.path));
     let run = wb(&folder.path, &["accept", "174"], "");
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("after a checkout"), "{}", text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(held(&folder.path), before);
+    assert_eq!(branches(&folder.path), branches_before);
+
+    let run = wb(&folder.path, &["accept", "174"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(finished_commit(&folder.path), Some(done[0].1.clone()));
+    assert_eq!(held(&folder.path), before);
+    assert_eq!(branches(&folder.path), branches_before);
+}
+
+#[test]
+fn test_WB_BUILD_186_after_a_checkout_the_plan_s_file_is_accepted_with_main_checked_out_and_no_branch_moves() {
+    let folder = set_up();
+    let default = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_string();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    git(&folder.path, &["checkout", "-q", &default]);
+    file_on_ref(
+        &folder.path,
+        "174",
+        &format!("{}# again\n", BARE_ISSUE.replace("{issue}", "174")),
+    );
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/174"]);
+    let (before, branches_before) = (held(&folder.path), branches(&folder.path));
+
+    let run = wb(&folder.path, &["accept", "174"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(!text(&run.stderr).contains("Check out"), "{}", text(&run.stderr));
+    assert_eq!(held(&folder.path), before);
+    assert_eq!(branches(&folder.path), branches_before);
+    // The acceptance is a signed tag on the ref's commit that holds the file (#404).
+    let tags = git_text(&folder.path, &["tag", "--points-at", tip.trim()]);
+    assert!(!tags.trim().is_empty(), "no tag on {}", tip);
 }
 
 #[test]

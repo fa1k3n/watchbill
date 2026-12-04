@@ -372,16 +372,18 @@ fn line_of(stamp: &str, name: &str) -> Option<String> {
         .find_map(|line| line.strip_prefix(&format!("{}: ", name)).map(str::to_string))
 }
 
-// ---- WB-VIEW-1: the view holds only the listed paths, as in HEAD, in one commit ----
+// ---- WB-VIEW-1: the view holds only the listed paths, as on the plan's branch, in one commit ----
 
 #[test]
-fn test_WB_VIEW_1_the_view_holds_only_the_listed_paths_as_in_head_in_one_commit_and_no_other_object() {
+fn test_WB_VIEW_1_the_view_holds_only_the_listed_paths_as_on_the_plan_s_branch_in_one_commit_and_no_other_object() {
+    // Changed by #299 from `HEAD` to the plan's branch (WB-VIEW-1): here the plan's branch is checked out, so that the
+    // local change below is checked (#172); the view from another branch checked out is tested under WB-BUILD-187.
     if !sandbox("test_WB_VIEW_1") {
         return;
     }
     let bench = bench();
-    // A change in the checkout that is not committed is not in the view: the view is HEAD's. A change under
-    // `reads` is let by `--ignore-local` (#172); one under `changes` stops the start.
+    // A change in the checkout that is not committed is not in the view: the view is the plan's branch's. A change
+    // under `reads` is let by `--ignore-local` (#172); one under `changes` stops the start.
     put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
     bench.session(
         "git ls-files > {log}/files\n\
@@ -402,12 +404,15 @@ fn test_WB_VIEW_1_the_view_holds_only_the_listed_paths_as_in_head_in_one_commit_
     .iter()
     .map(|path| {
         bench
-            .git_text(&["rev-parse", &format!("HEAD:{}", path)])
+            .git_text(&["rev-parse", &format!("plan-54:{}", path)])
             .trim()
             .to_string()
     })
     .collect();
-    let older = bench.git_text(&["rev-parse", "HEAD~1:src/secret.c"]).trim().to_string();
+    let older = bench
+        .git_text(&["rev-parse", "plan-54~1:src/secret.c"])
+        .trim()
+        .to_string();
     let commits = bench.git_text(&["rev-list", "--all"]);
 
     ok(&bench.start(&["start", "coder", "54", "--ignore-local"]));
@@ -7837,7 +7842,7 @@ fn test_WB_VIEW_111_with_the_issue_s_branch_there_and_main_checked_out_the_commi
     let tree = tree_of(&bench);
     coder_54(&bench, "");
 
-    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54", "--ignore-branch"]);
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
 
     ok(&run);
     assert_eq!(bench.git_text(&["log", "-1", "--format=%s", "plan-54"]), "The brake\n");
@@ -7907,7 +7912,7 @@ fn test_WB_VIEW_113_a_branch_made_or_moved_between_the_start_and_the_take_back_i
     let bench = on_main();
     let main = bench.head();
     coder_54(&bench, "git branch -f plan-54 HEAD~1 && ");
-    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54", "--ignore-branch"]);
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     let err = text_of(&run.stderr);
     assert!(
@@ -7927,7 +7932,7 @@ fn test_WB_VIEW_113_a_branch_made_or_moved_between_the_start_and_the_take_back_i
     let bench = on_main();
     let main = bench.head();
     coder_54(&bench, "git branch -D plan-54 > /dev/null && ");
-    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54", "--ignore-branch"]);
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     let err = text_of(&run.stderr);
     assert!(
@@ -7965,7 +7970,7 @@ fn test_WB_VIEW_116_a_branch_checked_out_in_another_worktree_is_refused_and_not_
     let before = bench.git_text(&["rev-parse", "plan-54"]);
     coder_54(&bench, "");
 
-    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54", "--ignore-branch"]);
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
 
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     let err = text_of(&run.stderr);
@@ -7983,21 +7988,34 @@ fn test_WB_VIEW_116_a_branch_checked_out_in_another_worktree_is_refused_and_not_
     );
 }
 
+// ---- #299: wb never asks for a checkout of the plan's branch (WB-BUILD-187 to 189, which replace WB-BUILD-150 to 152) ----
+
+/// A coder of 54 that notes the `src/brake.c` its view holds, then commits a change of it, as `coder_54` does.
+fn coder_54_noting(bench: &Bench) {
+    bench.session(
+        "cd \"${VIEW:-.}\" && cat src/brake.c > {log}/brake && echo 'int brake(void) { return 3; }' > src/brake.c && git add src/brake.c && git -c commit.gpgsign=false commit -q -m 'The brake'\n",
+    );
+}
+
 #[test]
-fn test_WB_BUILD_150_a_checkout_on_another_branch_is_refused_as_a_guard_naming_it_the_stamp_s_branch_and_ignore_branch()
-{
+fn test_WB_BUILD_187_a_checkout_on_another_branch_stops_nothing_and_the_commit_still_goes_onto_the_plan_s_branch() {
+    // Changed by #299 from the tests of WB-BUILD-150 and WB-BUILD-151, which it replaces: the guard and
+    // `--ignore-branch` are gone, and the start goes on as `--ignore-branch` let it.
     let bench = bench();
     git(&bench.repo.path, &["checkout", "-q", "-b", "other"]);
-    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "54"]));
-    let line = labelled_line(&err, "wb start coder", "guard").unwrap_or_else(|| panic!("no guard: {}", err));
+    // With no guard, the start goes on to the view, where no bubblewrap is: a limit, and no guard.
+    let run = start_unsandboxed(&bench, &["start", "coder", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(labelled_line(&err, "wb start coder", "guard").is_none(), "{}", err);
     assert!(
-        line.contains("other") && line.contains("plan-54") && line.contains("--ignore-branch"),
+        labelled_line(&err, "wb start coder", "limit").is_some_and(|line| !line.contains("plan-54")),
         "{}",
         err
     );
-    assert!(labelled_line(&err, "wb start coder", "limit").is_none(), "{}", err);
+    assert!(!err.contains("--ignore-branch"), "{}", err);
 
-    // On the plan's branch, or on the default branch, there is no such guard.
+    // On the plan's branch, or on the default branch, there is no guard either.
     for (branch, words) in [
         ("plan-54", ["start", "coder", "54"]),
         ("main", ["start", "planner", "7"]),
@@ -8013,24 +8031,13 @@ fn test_WB_BUILD_150_a_checkout_on_another_branch_is_refused_as_a_guard_naming_i
             err
         );
     }
-}
-
-#[test]
-fn test_WB_BUILD_151_ignore_branch_passes_the_guard_alone_and_the_commit_still_goes_onto_the_stamp_s_branch() {
-    let bench = bench();
-    git(&bench.repo.path, &["checkout", "-q", "-b", "other"]);
-    // Past the guard, the start goes on to the view, where no bubblewrap is: a limit.
-    let run = start_unsandboxed(&bench, &["start", "coder", "54", "--ignore-branch"]);
-    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
-    let err = text_of(&run.stderr);
-    assert!(labelled_line(&err, "wb start coder", "guard").is_none(), "{}", err);
-    assert!(labelled_line(&err, "wb start coder", "limit").is_some(), "{}", err);
 
     let bench = self::bench();
     git(&bench.repo.path, &["checkout", "-q", "-b", "other"]);
     let other = bench.head();
+    let tree = tree_of(&bench);
     bench.session("cd \"$VIEW\" && echo 'int brake(void) { return 3; }' > src/brake.c && git add src/brake.c && git -c commit.gpgsign=false commit -q -m 'The brake'\n");
-    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54", "--ignore-branch"]);
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
     ok(&run);
     assert_eq!(
         bench.git_text(&["log", "-1", "--format=%s", "plan-54"]).trim(),
@@ -8039,60 +8046,227 @@ fn test_WB_BUILD_151_ignore_branch_passes_the_guard_alone_and_the_commit_still_g
     assert_eq!(bench.git_text(&["rev-parse", "plan-54~1"]).trim(), other);
     assert_eq!(bench.head(), other);
     assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/other");
+    assert_eq!(tree_of(&bench), tree);
 }
 
-// ---- The review of #298: a session starts only on its branch's tree ----
-
 #[test]
-fn test_WB_BUILD_152_where_the_issue_s_branch_is_ahead_of_main_checked_out_the_start_is_refused_as_a_limit() {
-    // plan-54 holds a commit that main has not: since #404 not the plan's file, which is on the plan's ref, but work.
+fn test_WB_BUILD_187_with_main_checked_out_the_view_is_made_from_the_plan_s_branch_ahead_of_it_and_the_start_goes_on() {
+    // Changed by #299 from the test of WB-BUILD-152, which it replaces: plan-54 holds a commit that main has not, and
+    // the start no longer asks for its checkout. Since #404 that commit is not the plan's file, which is on the plan's
+    // ref, but work.
     let bench = bench();
     put(&bench.repo.path, "src/brake.c", "int brake(void) { return 2; }\n");
     git(&bench.repo.path, &["commit", "-q", "-a", "-m", "Work on 54"]);
+    let work = bench.head();
     git(&bench.repo.path, &["checkout", "-q", "main"]);
-    for words in [
-        &["start", "coder", "54"][..],
-        &["start", "coder", "54", "--ignore-branch"][..],
-    ] {
-        let err = guarded(&bench, &start_unsandboxed(&bench, words));
-        let line = labelled_line(&err, "wb start coder", "limit").unwrap_or_else(|| panic!("no limit: {}", err));
-        assert!(
-            line.contains("main") && line.contains("plan-54") && line.contains("Check out plan-54"),
-            "{}",
-            err
-        );
-        assert!(labelled_line(&err, "wb start coder", "guard").is_none(), "{}", err);
-    }
+    let main = bench.head();
+    let tree = tree_of(&bench);
+    coder_54_noting(&bench);
+
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
+
+    ok(&run);
+    assert!(bench.started(), "{:?}", bench.calls());
+    assert_eq!(bench.left("brake"), "int brake(void) { return 2; }\n");
+    assert_eq!(
+        bench.git_text(&["log", "-1", "--format=%s", "plan-54"]).trim(),
+        "The brake"
+    );
+    assert_eq!(bench.git_text(&["rev-parse", "plan-54~1"]).trim(), work);
+    assert_eq!(bench.head(), main);
+    assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+    assert_eq!(tree_of(&bench), tree);
+    assert_eq!(
+        read(&bench.repo.path.join("src/brake.c")),
+        "int brake(void) { return 1; }\n"
+    );
+    let err = text_of(&run.stderr);
+    assert!(
+        labelled_line(&err, "wb start coder", "limit").is_none() && !err.contains("Check out"),
+        "{}",
+        err
+    );
 }
 
 #[test]
-fn test_WB_BUILD_152_where_main_checked_out_has_moved_past_the_issue_s_branch_the_start_is_refused_as_a_limit() {
+fn test_WB_BUILD_187_where_main_checked_out_has_moved_past_the_plan_s_branch_the_view_is_made_from_the_plan_s_branch() {
+    // Changed by #299 from the test of WB-BUILD-152, which it replaces.
     let bench = bench();
+    let plan = bench.head();
     git(&bench.repo.path, &["checkout", "-q", "main"]);
     git(&bench.repo.path, &["merge", "-q", "--ff-only", "plan-54"]);
-    put(&bench.repo.path, "docs/note.txt", "a note\n");
-    git(&bench.repo.path, &["add", "--", "docs/note.txt"]);
-    git(&bench.repo.path, &["commit", "-q", "-m", "Merged on"]);
-    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "54"]));
-    let line = labelled_line(&err, "wb start coder", "limit").unwrap_or_else(|| panic!("no limit: {}", err));
-    assert!(
-        line.contains("main") && line.contains("plan-54") && line.contains("Check out plan-54"),
-        "{}",
-        err
+    put(&bench.repo.path, "src/brake.c", "int brake(void) { return 4; }\n");
+    git(&bench.repo.path, &["commit", "-q", "-a", "-m", "Merged on"]);
+    let main = bench.head();
+    coder_54_noting(&bench);
+
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
+
+    ok(&run);
+    assert_eq!(bench.left("brake"), "int brake(void) { return 1; }\n");
+    assert_eq!(bench.git_text(&["rev-parse", "plan-54~1"]).trim(), plan);
+    assert_eq!(bench.head(), main);
+    assert_eq!(
+        read(&bench.repo.path.join("src/brake.c")),
+        "int brake(void) { return 4; }\n"
     );
 }
 
 #[test]
-fn test_WB_BUILD_150_on_main_with_the_issue_s_branch_there_at_the_same_commit_the_guard_stops_the_start() {
+fn test_WB_BUILD_187_on_main_with_the_plan_s_branch_there_at_the_same_commit_the_planner_starts() {
+    // Changed by #299 from the test of WB-BUILD-150, which it replaces.
     let bench = on_main();
     git(&bench.repo.path, &["branch", "plan-7"]);
-    let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "planner", "7"]));
-    let line = labelled_line(&err, "wb start planner", "guard").unwrap_or_else(|| panic!("no guard: {}", err));
+    let main = bench.head();
+    planner_7(&bench, "");
+
+    let run = bench.start_by(&pass_through(&bench), &["start", "planner", "7"]);
+
+    ok(&run);
+    let err = text_of(&run.stderr);
     assert!(
-        line.contains("main") && line.contains("plan-7") && line.contains("--ignore-branch"),
+        !err.contains(": guard: ") && !err.contains("--ignore-branch"),
         "{}",
         err
     );
+    assert_eq!(bench.left("branch"), "refs/heads/plan-7\n");
+    planner_file_on_ref(&bench, "7", &main, "issue: 7\n");
+    assert_eq!(bench.head(), main);
+    assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+}
+
+#[test]
+fn test_WB_BUILD_187_before_the_plan_s_branch_is_there_the_view_is_made_from_the_default_branch_whatever_is_checked_out(
+) {
+    let bench = on_main_with_no_54();
+    let main = bench.head();
+    git(&bench.repo.path, &["checkout", "-q", "-b", "other"]);
+    put(&bench.repo.path, "src/brake.c", "int brake(void) { return 7; }\n");
+    git(&bench.repo.path, &["commit", "-q", "-a", "-m", "Other work"]);
+    let other = bench.head();
+    let tree = tree_of(&bench);
+    coder_54_noting(&bench);
+
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54", "--branch", "plan-54"]);
+
+    ok(&run);
+    assert_eq!(bench.left("brake"), "int brake(void) { return 1; }\n");
+    assert_eq!(
+        bench.git_text(&["log", "-1", "--format=%s", "plan-54"]).trim(),
+        "The brake"
+    );
+    assert_eq!(bench.git_text(&["rev-parse", "plan-54~1"]).trim(), main);
+    assert_eq!(bench.head(), other);
+    assert_eq!(bench.git_text(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/other");
+    assert_eq!(tree_of(&bench), tree);
+}
+
+#[test]
+fn test_WB_BUILD_187_a_local_change_with_another_branch_checked_out_is_not_in_the_plan_s_work_and_stops_nothing() {
+    // The check of local changes (#172) applies only where the plan's branch is checked out: a change under `changes`
+    // and one under `reads`, on main, neither stop the start nor reach the view, and they stay as they were.
+    let bench = on_main();
+    put(&bench.repo.path, "src/brake.c", "int brake(void) { return 8; }\n");
+    put(&bench.repo.path, "src/brake.h", "int brake(int);\n");
+    let tree = tree_of(&bench);
+    let main = bench.head();
+    coder_54_noting(&bench);
+
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
+
+    ok(&run);
+    assert_eq!(bench.left("brake"), "int brake(void) { return 1; }\n");
+    assert_eq!(
+        bench.git_text(&["log", "-1", "--format=%s", "plan-54"]).trim(),
+        "The brake"
+    );
+    assert_eq!(bench.head(), main);
+    assert_eq!(tree_of(&bench), tree);
+    assert_eq!(
+        read(&bench.repo.path.join("src/brake.c")),
+        "int brake(void) { return 8; }\n"
+    );
+    assert_eq!(line_of(&bench.posted(), "local"), None, "{}", bench.posted());
+    let err = text_of(&run.stderr);
+    assert!(!err.contains("--ignore-local") && !err.contains(": guard: "), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_a_local_change_in_the_way_of_a_take_back_is_refused_naming_it_and_nothing_is_written(
+) {
+    let bench = bench();
+    let (folder, session) = kept_tester(&bench);
+    commit_in(&folder, "src/brake.c", "int brake(void) { return 12; }\n", "Tests");
+    put(&bench.repo.path, "src/brake.c", "int brake(void) { return 5; }\n");
+    let tip = bench.head();
+    let refs = bench.git_text(&["for-each-ref"]);
+    let tree = tree_of(&bench);
+    let back = fs::read_to_string(session.join("back")).ok();
+
+    let run = take_back(&bench, &[]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(
+        labelled_line(&err, "wb start tester", "limit").is_some_and(|line| line.contains("src/brake.c"))
+            || err
+                .lines()
+                .any(|line| line.trim() == "src/brake.c" || line.trim().ends_with(" src/brake.c")),
+        "{}",
+        err
+    );
+    assert!(!err.contains("the commits were made"), "{}", err);
+    assert_eq!(bench.head(), tip);
+    assert_eq!(bench.git_text(&["for-each-ref"]), refs);
+    assert_eq!(tree_of(&bench), tree);
+    assert_eq!(
+        read(&bench.repo.path.join("src/brake.c")),
+        "int brake(void) { return 5; }\n"
+    );
+    assert!(folder.exists());
+    assert_eq!(
+        fs::read_to_string(session.join("back")).ok(),
+        back,
+        "nothing is written in the lines of the session"
+    );
+
+    // With the local change gone, the take-back moves the working tree with the branch, as git would.
+    git(&bench.repo.path, &["checkout", "-q", "--", "src/brake.c"]);
+    let run = take_back(&bench, &[]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    assert_eq!(subjects(&bench, 1), vec!["Tests"]);
+    assert_eq!(bench.git_text(&["rev-parse", "HEAD~1"]).trim(), tip);
+    assert_eq!(
+        read(&bench.repo.path.join("src/brake.c")),
+        "int brake(void) { return 12; }\n"
+    );
+    assert_eq!(tree_of(&bench), tree.replace(" M src/brake.c\n", ""));
+}
+
+#[test]
+fn test_WB_BUILD_189_ignore_branch_is_used_wrongly_naming_299() {
+    for words in [
+        &["start", "coder", "54", "--ignore-branch"][..],
+        &["start", "coder", "54", "-n", "--ignore-branch"][..],
+    ] {
+        let bench = bench();
+        git(&bench.repo.path, &["checkout", "-q", "-b", "other"]);
+        let refs = bench.git_text(&["for-each-ref"]);
+        let run = start_unsandboxed(&bench, words);
+        assert_eq!(code(&run), Some(2), "{:?}: {}", words, text_of(&run.stderr));
+        let err = text_of(&run.stderr);
+        assert!(
+            err.lines()
+                .any(|line| line.contains("--ignore-branch") && line.contains("#299")),
+            "{:?}: {}",
+            words,
+            err
+        );
+        assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+        assert!(bench.below("views").is_empty());
+        assert!(bench.below("sessions").is_empty());
+        assert_eq!(bench.git_text(&["for-each-ref"]), refs);
+    }
 }
 
 #[test]

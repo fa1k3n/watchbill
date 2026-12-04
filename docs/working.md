@@ -41,7 +41,7 @@ The owner may give one session the running of a milestone. That session:
 - briefs a builder for each piece, in a worktree of its own, as its working folder ([Work that can be followed](#work-that-can-be-followed)), and names in the brief the files and functions to start from ([What a session costs](#what-a-session-costs));
 - runs each piece as a session per phase: the tests, the code, the answer to the review, each a fresh session that starts from the issue, the last phase's note and the diff;
 - has each piece reviewed by a fresh session, then answered, then looked at a second time;
-- runs `packaging/rpm.sh` once at the head, marks the pull request ready, posts `[ready]`, and approves the pull request as the agents' account, fa1k3n-bot, at the commit the second look held for. `main` needs that approval before a merge, and a push dismisses it (the owner, 2026-12-04, #586).
+- runs `packaging/rpm.sh` once at the head, marks the pull request ready, and approves it as the agents' account, fa1k3n-bot, at the commit the second look held for, with the `[ready]` text as the approval's text. No `[ready]` comment is posted beside it. `main` needs that approval before a merge, and a push dismisses it (the owner, 2026-12-04, #586, #589).
 
 It never merges and never tags a release. The owner merges every pull request, with a squash, and tags each release (the owner, 2026-12-04, #586).
 
@@ -53,9 +53,9 @@ It never merges and never tags a release. The owner merges every pull request, w
   - it touches none of the owner's gates: a merge, the session's own authority, the JSON format.
 
   What a person sees, and how a person works with `wb` or the extension, goes to the owner, unless it follows the standard of git or VS Code as it is.
-- **After the two looks:** where the second look still finds something that blocks, the session decides the fix, has it built, and reads the new commits itself before it posts `[ready]`. The `[ready]` comment says so.
+- **After the two looks:** where the second look still finds something that blocks, the pull request stays a draft, with no approval. The session writes one comment on it, its first line `[blocked]`: what still blocks after two looks, what the author answered, and what it recommends (another round, a narrower piece, or a change to the issue). It tells the owner, and the piece waits. Only the owner allows a third look, and the owner's word is written on the issue. A third look is a fresh reviewer that starts from the issue and the diff, never the session judging its own fix (the owner, 2026-12-04, #589).
 - **Before `[ready]`:** the branch holds the latest `main`, and `gh pr view <n> --json mergeable` says it can be merged. Wait out `UNKNOWN`.
-- **The steps ready and `[ready]`** are joined with `&&`, so that one that fails stops the other. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the owner's merge; one that does not is closed by hand then (#562).
+- **The steps ready and the approval** are joined with `&&`, so that one that fails stops the other. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the owner's merge; one that does not is closed by hand then (#562).
 - **When GitHub fails** (502, 504, a GraphQL error), wait and retry, or use the REST API: `gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`. Then check that one comment landed, not two.
 - **After a batch of merges,** run the full `cargo test` on `main` once in each container. Pieces that merge cleanly can still break together.
 
@@ -75,7 +75,7 @@ Every builder is given this, with the issue's number, its branch from the curren
 - **Trust:** every git read that decides what counts passes `--no-replace-objects`, turns grafts off and fetches nothing (`signers::git`, `plan::git`, `status::git`). A test makes its own keys and sets its own `HOME`, `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL`. It never reads the person's keys, agent or `/etc` files.
 - **During the rounds,** run the tests of what is touched. At the head, run the full suite once in the Enterprise Linux 9 container, then once in the Fedora container, with `--network=none`. Do not run `rpm.sh`: the session that runs the release does that once.
 - **The checks:** a pull request's checks (`.github/workflows/ci.yml`, #409) are green before its review starts. A red check is the builder's to fix, not the reviewer's to read past.
-- **At the end:** push the branch by name, and open the pull request as a draft (ready where the owner reviews the piece). Its body starts with `Closes #<n>.` where it builds the whole issue, and `Part of #<n>.` where it builds a part or only the rows, so the merge closes the issue when the work is done, and only then (#562). `Issue: #<n>` alone closes nothing. Do not mark it ready, merge, or post `[ready]`. Report the number, the head, the red output, what was run, what was decided, and what was left.
+- **At the end:** push the branch by name, and open the pull request as a draft (ready where the owner reviews the piece). Its body starts with `Closes #<n>.` where it builds the whole issue, and `Part of #<n>.` where it builds a part or only the rows, so the merge closes the issue when the work is done, and only then (#562). `Issue: #<n>` alone closes nothing. Do not mark it ready, approve, or merge it. Report the number, the head, the red output, what was run, what was decided, and what was left.
 
 ## The reviewer's brief
 
@@ -157,7 +157,7 @@ How `wb` is developed is shaped so that a tool that only watches can tell which 
    Role: <tester | build | review | fix | release>
    ```
    A squash merge keeps the pull request's commits on GitHub, so the trailers can still be read there.
-4. **Each step on GitHub says what it is** on the first line of its comment: `[review]`, `[answer]`, `[ready]` on a pull request, and `[session]` on an issue.
+4. **Each step on GitHub says what it is** on the first line of its comment: `[review]`, `[answer]` and `[blocked]` on a pull request, `[ready]` as the text of fa1k3n-bot's approval, and `[session]` on an issue.
 5. **The session that runs a release works on `main`** and coordinates. Its own commits are never on an issue's branch.
 
 ## Stories and their children

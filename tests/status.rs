@@ -1054,9 +1054,15 @@ fn test_WB_STATUS_37_a_failing_issue_address_leaves_the_title_out_and_says_why_i
         err
     );
     assert!(!out.contains("Not read:"), "{}", out);
-    // Why, in one line on standard error: the pattern, how it ended, and the plan.
-    let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
+    // Why, in one line on standard error: the pattern, how it ended, and the plan. The tool's own words follow it in
+    // one line of their own (#573).
+    let tool = "wb status: `issue_address` said: ";
+    let said: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("`issue_address`") && !line.starts_with(tool))
+        .collect();
     assert_eq!(said.len(), 1, "{}", err);
+    assert_eq!(err.lines().filter(|line| line.starts_with(tool)).count(), 1, "{}", err);
     assert!(
         said[0].contains("`issue_address` of watchbill.yml ended with 1"),
         "{}",
@@ -2454,10 +2460,11 @@ fn test_WB_STATUS_111_short_and_porcelain_of_one_issue_and_of_a_stage_print_the_
         said(&folder.path, &["-s", "--stage", "built"]).0,
         "BQ 176 plan-176-work\nB  179 plan-179-work\n"
     );
-    // A job that is not in the list has no line, as a clean path has none in git.
+    // An issue that the tracker knows, with no plan's ref and no branch here, is no plan (#573): no line, and said so.
     comments(&folder.path, "999", &[]);
-    let (out, status) = said(&folder.path, &["-s", "999"]);
-    assert_eq!((out.as_str(), status), ("", Some(0)));
+    let run = run_status(&folder.path, &["-s", "999"]);
+    assert_eq!((text(&run.stdout).as_str(), code(&run)), ("", Some(1)));
+    assert_eq!(text(&run.stderr), "wb status: no plan 999\n");
 }
 
 #[test]
@@ -4813,9 +4820,15 @@ fn test_WB_STATUS_156_a_failing_issue_address_leaves_the_title_out_with_one_line
     // The rest of the plan's status is shown as with the title, the title alone left out.
     assert_eq!(out, with_title.replace("  The brakes hold\n", "\n"), "{}", err);
     assert!(!out.contains("Not read:"), "{}", out);
-    // One line says that the title was left out, and why: the pattern that failed.
-    let said: Vec<&str> = err.lines().filter(|line| line.contains("`issue_address`")).collect();
+    // One line says that the title was left out, and why: the pattern that failed. The tool's own words follow it in
+    // one line of their own (#573).
+    let tool = "wb status: `issue_address` said: ";
+    let said: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("`issue_address`") && !line.starts_with(tool))
+        .collect();
     assert_eq!(said.len(), 1, "{}", err);
+    assert_eq!(err.lines().filter(|line| line.starts_with(tool)).count(), 1, "{}", err);
     assert!(said[0].contains("plan 5"), "{}", err);
 }
 
@@ -5144,6 +5157,183 @@ fn test_WB_STATUS_162_with_issues_comments_and_no_issue_comments_an_issue_it_doe
     assert_eq!(text(&run.stdout), text(&before.stdout), "{}", text(&run.stderr));
     assert_eq!(text(&run.stderr), text(&before.stderr));
     assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+}
+
+// ---- #573: a name that is no plan, and a pattern's own words ----
+
+/// Every pattern that asks the tracker or the git server, each writing what it was given under `.calls/`.
+const RECORDED: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch\"
+issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && echo Title\"
+issue_comment: \"mkdir -p .calls && echo x >> .calls/issue_comment\"
+open_issues: \"mkdir -p .calls && echo x >> .calls/open_issues\"
+";
+
+#[test]
+fn test_WB_STATUS_165_a_name_that_is_no_plan_is_said_in_one_line_ends_with_1_and_asks_no_tracker() {
+    let folder = set_up_with(RECORDED);
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    for name in [
+        "6",
+        "no-such-plan",
+        "71ef0a7014f24ab9ea23889153ec0fd68ae0ddc4",
+        "71ef0a7",
+    ] {
+        for form in [&[][..], &["-s"][..], &["--porcelain"][..], &["--format", "json"][..]] {
+            let mut args = vec!["status", name];
+            args.extend(form);
+            let run = wb(&folder.path, &args, "");
+            assert_eq!(code(&run), Some(1), "{:?}: {}", args, text(&run.stderr));
+            assert_eq!(text(&run.stdout), "", "{:?}", args);
+            assert_eq!(
+                text(&run.stderr),
+                format!("wb status: no plan {}\n", name),
+                "{:?}",
+                args
+            );
+            assert!(
+                !folder.path.join(".calls").exists(),
+                "{:?}: a pattern was run: {:?}",
+                args,
+                fs::read_dir(folder.path.join(".calls")).map(|dir| dir.count())
+            );
+        }
+    }
+    // A plan whose branch is here is still read as before, with the tracker asked.
+    let run = wb(&folder.path, &["status", "5"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(calls(&folder.path, "issue_address"), ["5"]);
+}
+
+/// The lines of standard error that hold `words`.
+fn lines_with<'a>(err: &'a str, words: &str) -> Vec<&'a str> {
+    err.lines().filter(|line| line.contains(words)).collect()
+}
+
+#[test]
+fn test_WB_STATUS_167_a_failing_patterns_standard_error_is_one_line_after_wb_s_own_and_its_other_lines_are_not_said() {
+    let folder = set_up();
+    add_patterns(
+        &folder.path,
+        "issue_address: \"echo 'invalid issue format: 5' >&2; echo 'more words of the tool' >&2; exit 1\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    // The title is left out, and the rest shown (#558).
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    let lines: Vec<&str> = err.lines().collect();
+    let own = lines
+        .iter()
+        .position(|line| line.starts_with("wb status: the title of plan 5 was not read"))
+        .unwrap_or_else(|| panic!("{}", err));
+    assert_eq!(
+        lines.get(own + 1).copied(),
+        Some("wb status: `issue_address` said: invalid issue format: 5"),
+        "{}",
+        err
+    );
+    assert_eq!(lines_with(&err, "invalid issue format").len(), 1, "{}", err);
+    assert!(!err.contains("more words of the tool"), "{}", err);
+    assert!(!out.contains("invalid issue format"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_167_a_pattern_that_writes_more_than_the_cap_on_standard_error_ends_and_is_said_by_its_first_line() {
+    let folder = set_up();
+    // 200 KiB after the first line, more than the 64 KiB that is kept: the rest is read and dropped.
+    add_patterns(
+        &folder.path,
+        "issue_address: \"echo 'invalid issue format: 5' >&2; yes 'more words of the tool' | head -c 204800 >&2; exit 1\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    assert_eq!(
+        lines_with(&err, "said:"),
+        ["wb status: `issue_address` said: invalid issue format: 5"],
+        "{}",
+        err
+    );
+    assert!(!err.contains("more words of the tool"), "{}", err);
+}
+
+#[test]
+fn test_WB_STATUS_167_a_said_line_is_cut_to_200_characters() {
+    let folder = set_up();
+    // One line of 200 KiB, with no end of line.
+    add_patterns(
+        &folder.path,
+        "issue_address: \"yes x | head -c 204800 | tr -d '[:space:]' >&2; exit 1\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    assert_eq!(
+        lines_with(&err, "said:"),
+        [format!("wb status: `issue_address` said: {}…", "x".repeat(200))],
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_STATUS_167_the_same_words_of_a_pattern_that_fails_for_many_plans_are_said_once_in_a_run() {
+    let folder = set_up_with(
+        "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && echo 'gh: not logged in' >&2 && echo 'run gh auth login' >&2 && exit 1\"\n",
+    );
+    open(&folder.path, &["1", "2"]);
+
+    for form in [&[][..], &["-s"][..], &["--format", "json"][..]] {
+        let mut args = vec!["status"];
+        args.extend(form);
+        let run = wb(&folder.path, &args, "");
+        let (out, err) = (text(&run.stdout), text(&run.stderr));
+        // Both plans are not read, and said so as before.
+        assert_eq!(code(&run), Some(1), "{:?}: {}\n{}", args, out, err);
+        assert_eq!(lines_with(&err, "was not read").len(), 2, "{:?}: {}", args, err);
+        assert_eq!(
+            lines_with(&err, "gh: not logged in"),
+            ["wb status: `issue_comments` said: gh: not logged in"],
+            "{:?}: {}",
+            args,
+            err
+        );
+        assert!(!err.contains("run gh auth login"), "{:?}: {}", args, err);
+        assert!(!out.contains("not logged in"), "{:?}: {}", args, out);
+    }
+    assert_eq!(calls(&folder.path, "issue_comments").len(), 6);
+}
+
+#[test]
+fn test_WB_STATUS_167_the_standard_error_of_a_pattern_that_ends_with_0_is_not_said() {
+    let folder = set_up_with(
+        "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && echo 'a warning of the tool' >&2 && cat .tracker/{issue}.comments\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    for args in [&["status"][..], &["status", "5"][..]] {
+        let run = wb(&folder.path, args, "");
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(0), "{:?}: {}", args, err);
+        assert!(!err.contains("a warning of the tool"), "{:?}: {}", args, err);
+    }
+    assert_eq!(calls(&folder.path, "issue_comments"), ["5", "5"]);
 }
 
 // ---- Each plan's line as soon as it is read, in the same order (#570) ----

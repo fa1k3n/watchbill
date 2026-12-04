@@ -1571,8 +1571,13 @@ pub(crate) fn state_said(root: &str, name: &str, keys: &crate::signers::Keys) ->
 /// than when it was taken in (#240): the line that says so, or `None`. A job is one `issue_text` read where its source is
 /// `<tracker> <number>`, as `wb add --from` writes it, or the pattern filled, as a person who pipes the text in gives it
 /// with `--source`. The pattern is run as `wb add --from` runs it, through the cap of a text file, and its text is hashed
-/// as a blob; nothing is written, and nothing is taken in.
-pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, String> {
+/// as a blob; nothing is written, and nothing is taken in. `run` runs the pattern, with its key, its line filled and the
+/// cap: `wb status` reads its standard error through it (#573).
+pub(crate) fn changed_source(
+    root: &str,
+    issue: &str,
+    run: &dyn Fn(&str, &str, u64) -> Result<Vec<u8>, String>,
+) -> Result<Option<String>, String> {
     let Some(plan) = plan_of(root, issue).filter(|plan| !plan.removed) else {
         return Ok(None);
     };
@@ -1599,7 +1604,7 @@ pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, 
     else {
         return Ok(None);
     };
-    let bytes = crate::starter::run_capped(root, "issue_text", &filled, crate::bounded::TEXT_CAP)?;
+    let bytes = run("issue_text", &filled, crate::bounded::TEXT_CAP)?;
     let now = git_line(root, &["hash-object", "-t", "blob", "--stdin"], Some(&bytes))?;
     if now == job.hash {
         return Ok(None);

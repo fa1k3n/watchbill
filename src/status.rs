@@ -1284,11 +1284,8 @@ fn complete(
                     issue::shown(branch)
                 ));
             }
-            found.changes = starter::changes_in(&said.run(
-                root,
-                "change_of_branch",
-                &command.replace("{branch}", branch),
-            )?);
+            found.changes =
+                starter::changes_in(&said.run(root, "change_of_branch", &command.replace("{branch}", branch))?);
         }
     }
     // A title that cannot be read is left out, and said in one line: the rest of the status is still shown (#558).
@@ -2230,7 +2227,14 @@ pub fn status(
             while let Ok(answer) = answers.try_recv() {
                 got.take(answer);
             }
-            got.settle(root, &patterns, (&comment_set, &change_set), &mut locals, &mut results, &said);
+            got.settle(
+                root,
+                &patterns,
+                (&comment_set, &change_set),
+                &mut locals,
+                &mut results,
+                &said,
+            );
             stream.write(&head, &results, &locals, read_up_to, &shown_in_stream, out);
         }
         while results.iter().any(Option::is_none) {
@@ -2239,7 +2243,14 @@ pub fn status(
                 // The calls ended with an answer missing: each is refused, as a call that was not waited for.
                 Err(_) => got.lost = true,
             }
-            got.settle(root, &patterns, (&comment_set, &change_set), &mut locals, &mut results, &said);
+            got.settle(
+                root,
+                &patterns,
+                (&comment_set, &change_set),
+                &mut locals,
+                &mut results,
+                &said,
+            );
             stream.write(&head, &results, &locals, read_up_to, &shown_in_stream, out);
         }
     });

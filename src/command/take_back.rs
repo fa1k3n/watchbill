@@ -464,14 +464,17 @@ pub(crate) fn run_take_back(
         );
         push::say_commands(name, role, &root, kept.view.branch_name(), err);
     }
-    // The next step, where the planner's file came back onto the plan's ref (#299).
-    if let Some(bytes) = &planned {
-        super::start::planner_hint(&root, issue, bytes, err);
-    }
-    if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
+    let code = if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
         0
     } else {
         // not a refusal: each thing not taken, the lines not written and a note not written is said above as a limit.
         1
+    };
+    // The next step, where the planner's file came back onto the plan's ref (#299), and only where the take-back ends
+    // with 0. A take-back writes no questions commit (#606): where the file holds questions, `wb answer` finds none yet
+    // and `wb status` names no answer, so no hint is given for them.
+    if let (0, Some(bytes)) = (code, &planned) {
+        super::start::planner_hint(&root, issue, bytes, false, err);
     }
+    code
 }

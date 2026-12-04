@@ -1406,9 +1406,10 @@ pub(crate) fn run_start(
         // not a refusal: what could not be posted is said by `brought::post_written` as a limit.
         code = 1;
     }
-    // The next step, where the planner's file came back onto the plan's ref (#299).
-    if let (true, Some(issue), Some(bytes)) = (asked, &job, planned.as_deref()) {
-        planner_hint(root, issue, bytes, err);
+    // The next step, where the planner's file came back onto the plan's ref (#299), and only where the start ends with 0:
+    // after a limit, the next step is the one the limit names (the review of 555e031).
+    if let (0, true, Some(issue), Some(bytes)) = (code, asked, &job, planned.as_deref()) {
+        planner_hint(root, issue, bytes, true, err);
     }
     lines.close(None, sessions::Outcome::Ended { status, seconds, limit }, err);
     code
@@ -1506,9 +1507,10 @@ pub(crate) fn plan_file_on_ref(
 
 /// The next step after the plan's file of a planner round of `issue`, `bytes`, came back onto the plan's ref (#299,
 /// WB-BUILD-202): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout. With questions
-/// in the file, answer them and plan again; with none, accept the plan. None where `status_hints: false` is in
-/// `watchbill.yml` (#284), or a value of it is refused, or the file cannot be read; none with `-q` (#285).
-pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], err: &mut dyn Write) {
+/// in the file, answer them and plan again, where `asked` says their questions commit was written; with none, accept the
+/// plan. None where `status_hints: false` is in `watchbill.yml` (#284), or a value of it is refused, or the file cannot
+/// be read; none with `-q` (#285).
+pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], asked: bool, err: &mut dyn Write) {
     if refusal::quiet() || !crate::status::hints_on(root).unwrap_or(false) {
         return;
     }
@@ -1517,6 +1519,8 @@ pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], err: &mut dyn 
     };
     let hint = if questions.is_empty() {
         format!("  (use \"wb accept {}...\" to accept the plan)", issue)
+    } else if !asked {
+        return;
     } else {
         format!(
             "  (use \"wb answer {}...\" to answer them, then \"wb start planner {}\" to plan again)",

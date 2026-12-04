@@ -89,3 +89,6 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-84 | `wb accept`, with the default branch checked out, shall sign a tag on the ref's commit and write no file. Issue: #404. | T | Implemented |
 | WB-TASK-85 | A planner round after the acceptance's tag shall void it. Issue: #404. | T | Implemented |
 | WB-TASK-86 | A plan whose file is on its branch alone shall have it read once by the next round and written on the ref, said in a line, with the branch unchanged. A file there larger than 1 MiB is not read, its size checked first (the review of #548). Issue: #404. | T | Implemented |
+| WB-TASK-87 | `wb` shall know the role `architecture` of a key of `.watchbill/signers`: a list whose key carries it with `accept`, `start` and `answer` is read, `wb check` passes it, and an acceptance signed by that key counts. Issue: #593. | T | Implemented |
+| WB-TASK-88 | A key whose only role is `architecture` shall not be accepted for an acceptance, a stamp or an answer, as any key without the role they need. Issue: #593. | T | Implemented |
+| WB-TASK-89 | A role that `wb` does not know (`architect`) shall still be refused by `wb check`, naming the line, and the refusal shall name `architecture` among the roles known. Issue: #593. | T | Implemented |

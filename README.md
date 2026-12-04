@@ -2432,7 +2432,7 @@ The file holds one line for each key, in the form of git's allowed signers file 
 ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... ada's laptop
 ```
 
-- **The roles** are `accept`, `start` (a stamp, #236), `handover` and `answer` (#238).
+- **The roles** are `accept`, `start` (a stamp, #236), `handover`, `answer` (#238) and `architecture` (#593): the approval of a change of the architecture model (#579). `wb` signs nothing with `architecture` and asks it of nothing; it knows the role so that the list is read, and so that the check of #579 can ask for it. A key with `architecture` alone is accepted for no other role.
   An identity is one principal, with no pattern, comma, quote or space.
   No other option of ssh-keygen is taken, and a key stands on one line.
   `wb check` reads the file of the working tree and names each line that does not hold, with 1.

@@ -20,8 +20,10 @@ use std::process::{Command, Stdio};
 /// The list, from the root of the repository.
 pub const PATH: &str = ".watchbill/signers";
 
-/// The roles a key may sign as: an acceptance, a stamp (#236), a handover, and the answers (#238).
-pub const ROLES: [&str; 4] = ["accept", "start", "handover", "answer"];
+/// The roles a key may sign as: an acceptance, a stamp (#236), a handover, and the answers (#238). `architecture` is
+/// the approval of a change of the architecture model (#579): `wb` signs nothing with it and asks it of nothing, and
+/// knows it so that the list is read and the check of CI can ask for it (#593).
+pub const ROLES: [&str; 5] = ["accept", "start", "handover", "answer", "architecture"];
 
 /// The most the list may be.
 pub const CAP: u64 = 64 * 1024;

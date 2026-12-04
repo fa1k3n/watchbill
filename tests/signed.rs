@@ -1062,6 +1062,82 @@ fn test_WB_TASK_36_check_passes_the_four_roles_and_refuses_a_role_it_does_not_kn
     assert!(!out.contains("line 2"), "{}", out);
 }
 
+// ---- WB-TASK-87 to WB-TASK-89: the role architecture ----
+
+#[test]
+fn test_WB_TASK_87_a_key_with_accept_start_answer_and_architecture_is_read_and_its_acceptance_counts() {
+    let bench = accepted();
+    bench.signers_on_main(&bench.line("ada@example.org", "accept,start,answer,architecture", "ada"));
+    let status = bench.status();
+    assert!(
+        status.starts_with("Plans in the flow:\n\t54  plan-54-work  accepted"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("signed by ada@example.org, with the role accept in .watchbill/signers of main"),
+        "{}",
+        status
+    );
+    bench.put(
+        SIGNERS,
+        &bench.line("ada@example.org", "accept,start,answer,architecture", "ada"),
+    );
+    let run = bench.wb(&["check"]);
+    assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
+    assert_eq!(out_of(&run), "", "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_88_a_key_with_architecture_and_no_accept_is_not_accepted_for_an_acceptance() {
+    let bench = accepted();
+    bench.signers_on_main(&bench.line("ada@example.org", "start,architecture", "ada"));
+    let status = bench.status();
+    assert!(
+        status.starts_with("Plans waiting for you:\n") && status.contains("  planned"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("which .watchbill/signers of main holds without the role accept"),
+        "{}",
+        status
+    );
+    let run = bench.prompt("coder");
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains("without the role accept"), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_88_wb_accept_with_a_key_of_architecture_and_no_accept_ends_with_1_and_changes_no_ref() {
+    let bench = bench(Some(&|bench: &Bench| {
+        bench.line("ada@example.org", "start,architecture", "ada")
+    }));
+    bench.job();
+    let before = snapshot(&bench);
+    let run = bench.wb(&["accept", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains("without the role accept"), "{}", err_of(&run));
+    assert_eq!(snapshot(&bench), before);
+    assert!(bench.refs("refs/tags/").is_empty());
+}
+
+#[test]
+fn test_WB_TASK_89_check_refuses_a_role_architect_and_names_architecture_among_the_roles_known() {
+    let bench = bench(None);
+    bench.put(SIGNERS, &bench.line("ada@example.org", "accept,architect", "ada"));
+    let run = bench.wb(&["check"]);
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(
+        out.contains(
+            ".watchbill/signers: line 1: the role `architect` is not known; the roles are: accept, start, handover, answer, architecture"
+        ),
+        "{}",
+        out
+    );
+}
+
 #[test]
 fn test_WB_TASK_36_check_names_a_line_that_is_not_a_key_of_the_list() {
     let bench = bench(None);

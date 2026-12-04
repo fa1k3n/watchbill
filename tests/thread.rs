@@ -671,6 +671,19 @@ fn test_WB_ANSWER_23_a_copy_that_cannot_be_posted_ends_with_1_and_the_commit_sta
 
 // ---- WB-ANSWER-27 and 28: an answer counts only with the signature that the list gives the role ----
 
+#[test]
+fn test_WB_TASK_88_a_key_with_architecture_alone_is_not_accepted_for_an_answer() {
+    let folder = set_up_with(TRACKER, "architecture");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let before = tip(&folder.path, "54");
+
+    let run = answer(&folder.path, &["54", "tester.q1", "1"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    assert!(err_of(&run).contains("without the role answer"), "{}", err_of(&run));
+    assert_eq!(tip(&folder.path, "54"), before);
+}
+
 /// A repository whose list holds Ada with `accept,start,answer` and Bob with the roles given, and the key git signs
 /// with, which is Ada's.
 fn with_bob(roles: &str) -> Folder {
@@ -747,6 +760,42 @@ fn test_WB_ANSWER_27_an_answer_commit_signed_by_a_key_without_answer_answers_not
 #[test]
 fn test_WB_ANSWER_27_a_questions_commit_signed_by_a_key_without_start_breaks_the_ref_as_a_stamp_does() {
     let folder = with_bob("answer");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1"]);
+    sign_with(&folder.path, "bob");
+    stamps_on_ref(&folder.path, "54", &[ASKED]);
+
+    let out = out_of(&status(&folder.path, &["54"]));
+
+    assert!(
+        out.contains("is a questions commit, and signed by the key of bob@example.org")
+            && out.contains("without the role start"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("questions open: "), "{}", out);
+}
+
+#[test]
+fn test_WB_TASK_88_an_answer_commit_signed_by_a_key_of_architecture_alone_answers_nothing() {
+    let folder = with_bob("architecture");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    sign_with(&folder.path, "bob");
+    stamps_on_ref(&folder.path, "54", &[ANSWERED]);
+
+    let out = out_of(&status(&folder.path, &["54"]));
+
+    assert!(
+        out.contains("is an answer commit, and signed by the key of bob@example.org")
+            && out.contains("without the role answer"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("waits for"), "{}", out);
+}
+
+#[test]
+fn test_WB_TASK_88_a_questions_commit_signed_by_a_key_of_architecture_alone_breaks_the_ref_as_a_stamp_does() {
+    let folder = with_bob("architecture");
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1"]);
     sign_with(&folder.path, "bob");
     stamps_on_ref(&folder.path, "54", &[ASKED]);

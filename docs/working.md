@@ -10,6 +10,30 @@ This is the practice behind the rules of [CLAUDE.md](../CLAUDE.md). It holds for
 - Before filing an issue into a milestone under way, ask the owner.
 - Each piece gets its own range of row IDs when it is planned, written in the milestone's description. Two pieces that look for "the next free number" at once take the same one.
 
+## Fitting out
+
+A milestone has three phases: fitting out, the build, and the shakedown (the owner, 2026-12-04, #586).
+
+When a milestone's scope is set, it is fitted out: the owner and the session that runs it settle four things together, before any piece is built:
+
+- **The rows** of every piece, as Draft, in `requirements/`.
+- **A failing acceptance test** of each story, in `acceptance/`, with the tag `ongoing`.
+- **The interfaces** the scope needs changed: the JSON forms and their golden files, and the adapters' operations.
+- **The architecture**: the changes to the model in `docs/architecture/`.
+
+During the build, a question is answered from these four. A question they do not answer is a gap: it goes to the owner, and the answer is written into the row, the test, the interface or the model as well as the issue.
+
+When the four are settled, the milestone is fitted out, and the build starts.
+
+## The shakedown
+
+When the pieces of a milestone are merged and its RPM is built, the milestone goes through a shakedown before it is released, as #386 did for 0.12.1:
+
+- One real issue is taken through every role by hand, with `wb` installed from that RPM, on a real project and a clean machine.
+- Each step is written down: the command, what happened, and the rows it shows. The record is one comment on the shakedown's issue.
+- The rows that pass are marked Verified by the owner, who runs the script that changes them and merges it. Only a person sets Verified.
+- Each problem found becomes an issue of its own. A defect of the milestone is mended before the release; anything else goes to a later milestone.
+
 ## The session that runs a release
 
 The owner may give one session the running of a milestone. That session:
@@ -17,15 +41,21 @@ The owner may give one session the running of a milestone. That session:
 - briefs a builder for each piece, in a worktree of its own, as its working folder ([Work that can be followed](#work-that-can-be-followed)), and names in the brief the files and functions to start from ([What a session costs](#what-a-session-costs));
 - runs each piece as a session per phase: the tests, the code, the answer to the review, each a fresh session that starts from the issue, the last phase's note and the diff;
 - has each piece reviewed by a fresh session, then answered, then looked at a second time;
-- runs `packaging/rpm.sh` once at the head, posts `[ready]`, and merges with a squash.
+- runs `packaging/rpm.sh` once at the head, marks the pull request ready, posts `[ready]`, and approves the pull request as the agents' account, fa1k3n-bot, at the commit the second look held for. `main` needs that approval before a merge, and a push dismisses it (the owner, 2026-12-04, #586).
 
-It never merges a change to CLAUDE.md or to this file, never merges a piece the owner reviews, and never tags a release. Those are the owner's.
+It never merges and never tags a release. The owner merges every pull request, with a squash, and tags each release (the owner, 2026-12-04, #586).
 
 - **One piece at a time** on a machine of about 8 GB. See [The machine](#the-machine).
 - **A question for the owner** goes with a recommendation, as one choice. When the owner is away and has said "accept the recommendations", the session takes the recommended option. It writes it into the issue as the owner's word given in advance, and lists it in its report.
-- **After the two looks:** where the second look still finds something that blocks, the session decides the fix, has it built, and reads the new commits itself before it merges. The `[ready]` comment says so.
+- **A decision taken alone.** The session takes its own recommendation, writes it into the issue and tells the owner after, only where all three hold (the owner, 2026-12-04, #586):
+  - it follows from something written: a row, a test, an interface, the architecture model, CLAUDE.md, or what git, docker or VS Code already do;
+  - its facts were checked in the code or the tests this time, not recalled;
+  - it touches none of the owner's gates: a merge, the session's own authority, the JSON format.
+
+  What a person sees, and how a person works with `wb` or the extension, goes to the owner, unless it follows the standard of git or VS Code as it is.
+- **After the two looks:** where the second look still finds something that blocks, the session decides the fix, has it built, and reads the new commits itself before it posts `[ready]`. The `[ready]` comment says so.
 - **Before `[ready]`:** the branch holds the latest `main`, and `gh pr view <n> --json mergeable` says it can be merged. Wait out `UNKNOWN`.
-- **The steps ready, merge and close** are joined with `&&`, so that one that fails stops the rest. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the merge; one that does not is closed by hand then (#562).
+- **The steps ready and `[ready]`** are joined with `&&`, so that one that fails stops the other. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the owner's merge; one that does not is closed by hand then (#562).
 - **When GitHub fails** (502, 504, a GraphQL error), wait and retry, or use the REST API: `gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`. Then check that one comment landed, not two.
 - **After a batch of merges,** run the full `cargo test` on `main` once in each container. Pieces that merge cleanly can still break together.
 

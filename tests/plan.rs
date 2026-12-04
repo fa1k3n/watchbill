@@ -1017,6 +1017,111 @@ fn test_WB_JOB_23_from_with_no_adapter_set_up_ends_with_2_and_says_to_pipe_the_t
     assert_eq!(bench.calls(), Vec::<String>::new());
 }
 
+// ---- WB-JOB-81: the refusal of --from names only what is missing, and an older file says wb upgrade (#397) ----
+
+/// What the refusal of `--from github 54` said, ended with 2 as before, nothing taken in and no pattern run.
+fn refused_from_github(bench: &Bench) -> String {
+    let ran = bench.add(&["--from", "github", "54"], "");
+    assert_eq!(ran.code, 2, "{}{}", ran.out, ran.err);
+    assert!(ran.err.contains("-F -"), "{}", ran.err);
+    assert_eq!(bench.refs(), "");
+    assert_eq!(bench.calls(), Vec::<String>::new());
+    ran.err
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_the_tracker_and_no_issue_text_names_issue_text_alone() {
+    let bench = bench();
+    bench.set("issue_text", "");
+
+    let err = refused_from_github(&bench);
+
+    assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
+    assert!(err.contains("issue_text"), "{}", err);
+    // The tracker is there: it is not said to be missing, and the file is current, so no upgrade is named.
+    assert!(
+        !err.contains("no tracker") && !err.contains("tracker: github with"),
+        "{}",
+        err
+    );
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_no_tracker_names_tracker_alone() {
+    let bench = bench();
+    bench.set("tracker", "");
+
+    let err = refused_from_github(&bench);
+
+    assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
+    assert!(err.contains("tracker:"), "{}", err);
+    // A colon is not followed by a full stop: the file has no line of that name.
+    assert!(!err.contains("tracker:."), "{}", err);
+    // `issue_text` is there: it is not said to be missing.
+    assert!(!err.contains("issue_text"), "{}", err);
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_a_tracker_of_another_name_names_the_tracker_the_file_has() {
+    let bench = bench();
+    bench.set("tracker", "tracker: gitlab");
+
+    let err = refused_from_github(&bench);
+
+    assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
+    assert!(err.contains("tracker: gitlab"), "{}", err);
+    assert!(!err.contains("issue_text"), "{}", err);
+    assert!(!err.contains("wb upgrade"), "{}", err);
+}
+
+#[test]
+fn test_WB_JOB_81_from_with_an_older_watchbill_says_wb_upgrade_before_the_pipe_it_suggests() {
+    let bench = bench();
+    bench.set("issue_text", "");
+    bench.set("watchbill", "watchbill: 0.10.0");
+
+    let err = refused_from_github(&bench);
+
+    // It names the version the file is set up for, and the one step, before the pipe.
+    assert!(err.contains("0.10.0"), "{}", err);
+    let upgrade = err
+        .find("wb upgrade")
+        .unwrap_or_else(|| panic!("no wb upgrade: {}", err));
+    let pipe = err.find("-F -").unwrap();
+    assert!(upgrade < pipe, "{}", err);
+    // What is missing is still named.
+    assert!(err.contains("issue_text"), "{}", err);
+}
+
+#[test]
+fn test_WB_PIN_11_add_from_with_a_changed_file_ends_its_refusal_with_the_words_after_the_command_and_not_the_command() {
+    let bench = bench();
+    // A key added in the working tree only: the pattern would be run as the person, so `wb add` refuses.
+    let mut yml = read(&config(&bench.repo.path));
+    yml.push_str("needs: 'true'\n");
+    fs::write(config(&bench.repo.path), yml).unwrap();
+
+    let ran = bench.add(&["--from", "github", "54"], "");
+
+    assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
+    let lines: Vec<&str> = ran.err.lines().collect();
+    assert!(lines.contains(&"  added: needs"), "{}", ran.err);
+    // The line with the command ends with it, so that it can be copied; the closing words are on a line after.
+    let at = lines
+        .iter()
+        .position(|line| line.ends_with(": git diff .watchbill/watchbill.yml"))
+        .unwrap_or_else(|| panic!("{}", ran.err));
+    assert!(
+        lines[at + 1..].iter().any(|line| line.contains("Nothing written.")),
+        "{}",
+        ran.err
+    );
+    assert_eq!(bench.refs(), "");
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
 #[test]
 fn test_WB_JOB_24_from_takes_the_text_by_issue_text_and_keeps_the_adapter_and_the_number_as_the_source() {
     let bench = bench();
@@ -1451,4 +1556,52 @@ fn test_WB_STATUS_52_a_pattern_that_fails_is_said_and_the_status_is_the_same() {
     assert_eq!(status, 0, "{}", shown);
     assert!(shown.contains("the newest job of 54 was not looked at"), "{}", shown);
     assert!(!shown.contains("job changed"), "{}", shown);
+}
+
+#[test]
+fn test_WB_STATUS_167_the_standard_error_of_issue_text_is_one_line_after_wb_s_own_and_nothing_where_it_ends_with_0() {
+    let bench = bench();
+    taken_in(&bench);
+    let l = bench.log.path.to_str().unwrap().to_string();
+    script(
+        &bench.at("text.sh"),
+        &format!("echo \"text $1\" >> {l}/calls\necho 'gh: not logged in' >&2\necho 'run gh auth login' >&2\nexit 1\n"),
+    );
+
+    let run = wb(&bench.repo.path, &["status", "54"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    let lines: Vec<&str> = err.lines().collect();
+    let own = lines
+        .iter()
+        .position(|line| line.starts_with("wb status: the newest job of 54 was not looked at"))
+        .unwrap_or_else(|| panic!("{}", err));
+    assert_eq!(
+        lines.get(own + 1).copied(),
+        Some("wb status: `issue_text` said: gh: not logged in"),
+        "{}",
+        err
+    );
+    assert_eq!(
+        lines.iter().filter(|line| line.contains("not logged in")).count(),
+        1,
+        "{}",
+        err
+    );
+    assert!(!err.contains("run gh auth login"), "{}", err);
+    assert!(!out.contains("not logged in"), "{}", out);
+
+    // A pattern that ends with 0 says nothing of its standard error.
+    script(
+        &bench.at("text.sh"),
+        &format!(
+            "echo \"text $1\" >> {l}/calls\necho 'a warning of the tool' >&2\necho \"The text of issue $1.\"\nexit 0\n"
+        ),
+    );
+    let run = wb(&bench.repo.path, &["status", "54"], "");
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    assert!(!err.contains("a warning of the tool"), "{}", err);
+    assert!(!err.contains("said:"), "{}", err);
 }

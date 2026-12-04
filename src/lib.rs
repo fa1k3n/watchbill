@@ -136,7 +136,7 @@ pub const USAGE: &str = "usage:
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [--ignore-branch] [--no-push] [-n | --dry-run] [-q | --quiet]
+            [--no-push] [-n | --dry-run] [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
             or --list [-v | --verbose]
@@ -149,6 +149,7 @@ pub const USAGE: &str = "usage:
   wb log <plan> [--oneline] [-q | --quiet]
   wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
+            or <plan> --amend (<question> <answer>)... [-q | --quiet]
   wb checkout (<plan> <session> | --change <n> <role>.<round>) [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
             [-q | --quiet]
@@ -432,11 +433,13 @@ pub const USAGE: &str = "usage:
             start with 1 before anything is posted; --ignore-kept goes on
             without it, and the stamp says so. The commits of the session come
             back onto the branch of the stamp, made where it is not there.
-            Where it is there and HEAD is not its commit, the start ends with
-            1 before anything is posted. A checkout on another branch, but
-            the default branch before the branch of the stamp is there, stops
-            the start with 1 before anything is posted, and --ignore-branch
-            goes on. After the fixer, before any of its commits comes back,
+            The view is made from that branch, or from the default branch
+            before it is there, whatever branch is checked out: the person
+            never has to check out the plan's branch, and may, to look at or
+            change the work. Only where it is checked out are its local
+            changes looked at, and a commit that comes back moves the
+            working tree too, or is refused with 1 where a local change is
+            in the way. After the fixer, before any of its commits comes back,
             and at a take-back of its view: every commit is a fixup of a
             finding of its round, fixup: <plan>.review.f<n>, every finding
             has a fixup that changes a file or a reason, <plan>.review.f<n>:
@@ -510,8 +513,11 @@ pub const USAGE: &str = "usage:
             Accepting the work says first accepting the work <commit> (not run:
             <roles>), then writes the acceptance on the plan's ref as
             [finished] <plan>, signed by the person with the role accept, with
-            the head commit of the branch, who and when, and its signed tag;
-            nothing is committed on the branch. It ends with 1 when no role has
+            the head commit of the plan's branch, who and when, and its signed
+            tag; nothing is committed on the branch. The branch is read
+            whatever branch is checked out; where it is checked out, a file
+            of the checkout that differs from its head stops the acceptance
+            with 1, each named. It ends with 1 when no role has
             committed work, a question is open, a view is kept with work not taken back, or the change
             touches classed code, which needs a person as verifier. A later
             commit on the branch voids it, and an acceptance that holds is not
@@ -529,8 +535,10 @@ pub const USAGE: &str = "usage:
             commit, the command to commit or push, or a refusal
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
-            is open, a session ended needing a person, an answer waits for a
-            person, or the plan's file is to be accepted) and Plans in the flow
+            is open, a session ended needing a person and wb cannot name the
+            round of the role that asked, an answer waits for a person, the
+            plan's file is to be accepted, or the planner is to run) and Plans
+            in the flow
             (an agent's move). Plans are in the order of their stage, then of
             their number. A line is the number, the branch, the open change as
             #<n> (change_of_branch) and a text: the stage word (planned,
@@ -544,7 +552,8 @@ pub const USAGE: &str = "usage:
             one plan, unless status_hints: false is written in watchbill.yml. -s
             (--short) prints one line for each plan, as git status -s does: the
             stage letter (P A T B R F), the letter of why a person must move (Q
-            a question, N a needs_person, W an answer, P a plan's file to
+            a question, N a needs_person whose next round wb cannot name, W
+            an answer, P a plan's file to
             accept, L a plan to look at), the number and the branch; a plan that
             could not be read is ** and its number. The jobs that wb add took in
             and no plan holds are listed after the plans under the heading Jobs
@@ -587,9 +596,18 @@ pub const USAGE: &str = "usage:
             holds a character that a prompt never holds is printed nowhere, and
             the line says so); it stays until the next start of any role on the
             plan, and a questions commit, an answers commit, a flag or a comment
-            does not close it. <plan> prints that plan, in the flow or not, with
+            does not close it. Where no question of the plan is open, it is in
+            the flow instead: its line says next: <role> round <n> (wb start
+            <role> <plan>), the round wb start gives the role that asked, and
+            <plan> prints the reason with no waits for: person; for the planner
+            a person starts that round, so the plan waits for you (L), unless
+            its plan's file holds no question and is to be accepted (P). <plan>
+            prints that
+            plan, in the flow or not, with
             its title (issue_address), each session (its stamp, how it ended,
-            what came back) and what it was worked out from; --stage <word>
+            what came back), what it was worked out from, and branch: <name> at
+            <head>, its branch and the commit at its head, whatever branch is
+            checked out; --stage <word>
             prints the plans of that stage word only (or not read), whatever its
             case. A plan whose work is accepted, or whose change is merged, is
             done: it is not listed, and <plan> prints Done and what closed it,
@@ -605,7 +623,19 @@ pub const USAGE: &str = "usage:
             and at origin as of the last fetch) with the change open on it, the
             branch of a plan that is done, its refs (kept on purpose) and the
             lines of its sessions, each with how it is removed, or nothing.
-            It removes nothing and fetches nothing.
+            It removes nothing and fetches nothing. A <plan> that is no plan
+            here (no plan's ref and no branch of it, here or at origin) and no
+            job's hash is said in one line, wb status: no plan <plan>, with 1,
+            and no pattern is run. A job's hash, whole or a prefix of 7 hex
+            digits or more that one job alone has, shows the job as git show
+            shows a commit (its hash, its name, its source, the first 5 lines of
+            its text and git cat-file blob <hash>, which prints it whole), names
+            the plan that holds it and shows that plan; a job in no plan is said
+            so, with 0; -s, --porcelain and --format json print nothing for a
+            job and name its plan in one line on standard error, with 1. The
+            standard error of a pattern is not passed on: where the pattern
+            fails, its first line follows the line of wb that says so, once in a
+            run.
             Ends with 0 when every plan could be read, 1 when a pattern
             failed for one (it is listed under Not read), 2 when it was used
             wrongly or the repository is not set up. Writes nothing but a
@@ -687,7 +717,7 @@ pub const USAGE: &str = "usage:
             ended, its branch and the head it left. The first wb start after a
             checkout to a session that is not the last of its branch makes a
             new branch from that head, the pattern branch with -2, -3 added,
-            says so, and asks for it to be checked out; the branch of the old
+            says so, and goes on on it, whatever branch is checked out; the branch of the old
             line stays as it is, and its change may be closed: wb closes
             nothing. A checkout to a session on another branch makes that
             branch current again. The plan's file and the acceptances are

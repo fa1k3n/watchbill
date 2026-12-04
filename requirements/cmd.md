@@ -21,7 +21,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-15 | The usage that `wb` prints on a wrong word shall list the built commands in the order of `wb help`. Issue: #208. | T | Implemented |
 | WB-CMD-16 | The bash completion of `wb` and `watchbill` shall offer the built commands of the one list, and no other, after `wb`. Issue: #220. | T | Implemented |
 | WB-CMD-17 | The completion shall offer, for each command, the flags `USAGE` names for it, and no other. Issue: #220. | T | Implemented |
-| WB-CMD-18 | The completion shall offer the roles of the revision where a role goes, and the numbers of the files in `.watchbill/plans/` of the checkout where a plan goes. Issue: #220. | T | Implemented |
+| WB-CMD-18 | The completion shall offer the roles of the revision where a role goes, and the numbers of the files in `.watchbill/plans/` of the checkout where a plan goes. Issue: #220. Replaced by WB-CMD-115 (#554). | T | Deprecated |
 | WB-CMD-19 | The completion shall run no `wb` and no pattern, ask nothing of the network, and write nothing. Issue: #220. | I | Implemented |
 | WB-CMD-20 | No word list that the completion gives to `compgen -W` shall be made by a command or hold a name read from disk: it shall be made of the fixed lists of the file, the flags of a command of those, and literal words; names of plans and paths shall be matched in bash. Issue: #220. | T | Implemented |
 | WB-CMD-21 | The words the completion offers after `--stage` shall be the stage words of `wb status`: the six stage words and `not read` (`stage_words()`; before #284 the headings `STEPS`, `QUESTIONS`, `PERSON` and `NOT_READ`). Issue: #220, #284. | T | Implemented |
@@ -87,3 +87,16 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-98 | docs/map.md shall name every file of `src/` and `tests/`. Issue: #455. | T | Implemented |
 | WB-CMD-99 | docs/map.md shall name no file of `src/` or `tests/` that is not there. Issue: #455. | T | Implemented |
 | WB-CMD-100 | `wb checkout` shall end with 2 when it is used wrongly: no plan or no session, an option it does not know, a session that is not 7 to 64 lower-case hex digits, or for `--change` a session that is not `<role>.<round>` or a change that is not a plain name. Issue: #366. | T | Implemented |
+| WB-CMD-101 | Given `--format json`, a command that ends with 1 for a refusal shall write on standard error one JSON line, and nothing else there, with the fields `format`, `command`, `kind` (`limit` or `guard`) and `why`. Cases: `wb accept`, `wb answer`, `wb init`, `wb upgrade`. Issue: #560. | T | Draft |
+| WB-CMD-102 | The JSON line of a guard shall hold `flag`, the flag that passes it, as the guard's message names it (WB-CMD-28). Issue: #560. | T | Draft |
+| WB-CMD-103 | Given `--format json`, a command that ends with 2 after its arguments are read shall write on standard error one JSON line, and nothing else there, whose `kind` is `used`. Cases: a plan that is not named, a repository not set up. Issue: #560. | T | Draft |
+| WB-CMD-104 | Given `--format json`, a command shall write the same standard output as without it. Cases: as WB-CMD-101. Issue: #560. | T | Draft |
+| WB-CMD-105 | Without `--format json`, a refusal shall be written as WB-CMD-27 says, and no JSON line. Issue: #560. | T | Draft |
+| WB-CMD-106 | The tests of the JSON line shall write example files of a limit, a guard and a wrong use to `tests/golden/refusal/`. Issue: #560. | T | Draft |
+| WB-CMD-107 | The model of the architecture, `docs/architecture/*.c4`, shall name each file of `src/` under the `paths` of exactly one component, and name no path that is not there. Issue: #576. | T | Implemented |
+| WB-CMD-109 | Each use of one component of `wb` by another in `src/` (`crate::` or `super::`) shall be a relationship `wb.<a> -> wb.<b>` of the model of the architecture, and each such relationship shall be a use in `src/`. Issue: #578. | T | Implemented |
+| WB-CMD-111 | Each command of `src/layout.rs` shall be named under `commands` in the model of the architecture, and the model shall name no other. Issue: #578. | T | Implemented |
+| WB-CMD-112 | Each folder of `tests/golden/` shall be a form under `forms` of the contract `JSON forms` of the model, and the model shall name no other. Issue: #578. | T | Implemented |
+| WB-CMD-113 | Each operation of `docs/adapters.md` shall be named under `operations` of the contract `Adapter interface` of the model, and the model shall name no other. Issue: #578. | T | Implemented |
+| WB-CMD-114 | Each crate of `[dependencies]` in `Cargo.toml` shall be a library of the model, and each use of a crate by a component a relationship of the model, and the reverse. Issue: #578. | T | Implemented |
+| WB-CMD-115 | The completion shall offer the roles of the revision where a role goes, and the names of the refs under `refs/watchbill/plans/` of the repository, in the form of a plan's name, where a plan goes. Issue: #554. Replaces WB-CMD-18. | T | Implemented |

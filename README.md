@@ -179,7 +179,7 @@ They hold in every command.
   A limit is never passed: the view, classed code, the acceptance, the rule table, a file that is not as `HEAD` has it (#186, #211, #254), a file over its bound (#261), the sandbox (#202) and the checks of what comes back from a view; a fault `wb` cannot go past, such as a pattern that failed, is a limit too.
   A guard protects a person's time and names the flag that passes it.
 - **No general `--force`.**
-  Each flag that passes a guard is named for what it passes, and passes that alone: `--ignore-local` a local change under `reads` (`wb start`), `--ignore-kept` a view kept with work not taken back (`wb start`), `--ignore-branch` a checkout on a branch that is neither the stamp's nor the default branch (`wb start`), `--no-commit` the checks of the commit of `wb accept`, which then writes the acceptance and commits nothing.
+  Each flag that passes a guard is named for what it passes, and passes that alone: `--ignore-local` a local change under `reads` (`wb start`), `--ignore-kept` a view kept with work not taken back (`wb start`), `--no-commit` the checks of the commit of `wb accept`, which then writes the acceptance and commits nothing.
   A fault that stops the commit at all, such as no pattern `branch`, is a limit, which `--no-commit` skips with the commit.
   After `--no-commit` the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
 - **Not every 1 is a refusal.**
@@ -207,21 +207,35 @@ They hold in every command.
 ## Before you start: signing
 
 `wb` needs git to sign with an SSH key.
-Two settings of git say so: `gpg.format` is `ssh`, and `user.signingkey` names the key.
+Where the person's own signing is with GPG, or with no key, one setting of `wb`'s own names the key: `watchbill.signingkey`.
+Where that is not set, two settings of git say so: `gpg.format` is `ssh`, and `user.signingkey` names the key.
 The default branch's `.watchbill/signers` holds its public key, with the roles the person needs ([The signed acceptance](#the-signed-acceptance)).
 Without these, no start, acceptance, answer, plan commit or checkout of a plan works (#323).
 
-- **`wb` only reads the two settings.**
-  It never sets them, and it writes nothing of a person's signing setup.
+- **`wb` only reads the settings.**
+  It never sets one, and it writes nothing of a person's signing setup.
   It signs through git itself (`git tag -s`, `git commit-tree -S`), so the person's ssh agent, `gpg.ssh.program` and passphrase apply as they are.
+- **`watchbill.signingkey` is read from git's config**, the repository's or the person's file, as `git config` finds it.
+  Where it is set, `wb` alone signs with it: each call of git that `wb` makes to sign is given `-c gpg.format=ssh -c user.signingkey=<it>`, for that call only.
+  `gpg.format`, `user.signingkey` and `commit.gpgsign` are not read then, and the key checked against `.watchbill/signers` is that one.
+  It takes what `user.signingkey` takes with `gpg.format ssh`: a path to a public key or to a private key whose `.pub` is next to it, or the key itself as `key::<type> <key>`.
+  A value that is no SSH public key is refused with 1 and named, even where the other settings would serve.
+  A relative path is read from the top folder of the repository, where git runs, whatever folder `wb` is run from.
+  `wb` runs git with none of the `GIT_*` variables, so a `GIT_CONFIG_GLOBAL` of the person's is not read: the file is the one git reads without it.
 - **A person who signs commits with an SSH key already** reuses that key as it is.
   Only the line in `.watchbill/signers` is new.
-- **A person who signs commits with GPG** keeps that today only by giving up the signatures of `wb`.
-  Setting `gpg.format ssh` in a repository also changes how their commits there are signed.
-  Where `commit.gpgsign` is on, GitHub shows those commits as verified only once the SSH key is added there as a signing key.
-  A setting of `wb`'s own that leaves this untouched is not built yet (#340).
+- **A person who signs commits with GPG** sets `watchbill.signingkey` and changes nothing else.
+  Their own commits, their `gpg.format` and their `commit.gpgsign` stay as they are, and so does GitHub's view of them.
+- **A refusal for a missing key names both ways:** `git config watchbill.signingkey <key>`, or `gpg.format ssh` with `user.signingkey`.
+- **`wb doctor` names the key** that `wb` signs with and the setting it was found in ([Checking the machine](#checking-the-machine)).
 
 An example, for this repository alone (no `--global`), and the one line of `.watchbill/signers` that a merged change adds, as the trial of #235 used them:
+
+```sh
+git config watchbill.signingkey ~/.ssh/id_ed25519.pub
+```
+
+Where the person already signs with SSH, two settings do as well:
 
 ```sh
 git config gpg.format ssh
@@ -430,6 +444,7 @@ $ wb doctor
 ok: bubblewrap: /usr/bin/bwrap is there
 ok: user namespaces: bubblewrap makes a sandbox here
 ok: git: /usr/bin/git
+ok: signing: wb signs with ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI..., found in watchbill.signingkey in the local config
 ok: tools: gh at /usr/bin/gh, called by issue_comment, issue_comments
 fault: tools: jq, called by issue_comments, is on no folder of PATH. Install it, or change the pattern
 ok: organisation: /etc/watchbill/organisation.yml is there and reads
@@ -451,6 +466,8 @@ One line to a check: `ok`, `warning` or `fault`, the check's name, and what hold
 
 - **bubblewrap** is at `/usr/bin/bwrap`, and **user namespaces** let it make a sandbox with a network of its own, as `wb start` needs.
 - **git** is on `PATH`.
+- **signing**: the key `wb` signs with, as its type and key, the setting it was found in (`watchbill.signingkey`, else `user.signingkey`) and the scope of git's config that holds it (`local`, `global`, `system` or `worktree`) (#340).
+  Where `wb` cannot sign (no key set, `gpg.format` not `ssh` without `watchbill.signingkey`, or a value that is no public key) it is a warning that says why, as a command that signs would refuse: only those commands need a key.
 - **tools**: the program of each command of each pattern of `watchbill.yml` is on `PATH` (the first word of each command of a pipeline, outside quotes; a word that holds a variable or a substitution is passed over), one line each, naming the patterns that call it.
 - **organisation**: the organisation's file is there and reads.
   **default runner**: it names one (none is a warning, as `--runner` may name it), and the program of its `start` is on `PATH` and in what the sandbox holds.
@@ -603,13 +620,14 @@ wb rm brakes                  # take it out
 - **What it writes:** the blob of the text, `job.yml`, a tree of `job.yml` and `text`, a commit, and the refs of its hash and its name, in one transaction.
   It says each first.
   `job.yml` holds the hash, whether the text is kept, the source (`--source <address>`, the adapter and the number of `--from`, or `none`), the level, the person's git identity and the time.
-  The commit is signed by the key git signs with, which `.watchbill/signers` of the default branch must hold with the role `accept`, as a commit of `wb plan` is (#327); where it does not, git has no signing key set, or the list is missing, it is refused with 1 before anything is written.
+  The commit is signed by the key git signs with (`watchbill.signingkey` where set, #340), which `.watchbill/signers` of the default branch must hold with the role `accept`, as a commit of `wb plan` is (#327); where it does not, git has no signing key set, or the list is missing, it is refused with 1 before anything is written.
   A job's ref that is not one line of such commits, or is a symbolic ref, is not read, and nothing is written on it.
 - **The same text again** changes nothing, ends with 0 and names the job.
   With another `--name` it is refused with 1: a job keeps the name it was taken in under.
   The text of a job taken out is refused with 1.
 - **`--from <adapter> <number>`** runs the pattern `issue_text` of `watchbill.yml` for the number, as the person, takes what it prints as `-F -` takes it, and keeps the adapter and the number as the source.
   Until adapters are built, the adapter is set up where `tracker:` of `watchbill.yml` is its name and the file has `issue_text`; otherwise it ends with 2 and says to pipe the text in.
+  The refusal names only what is wrong here (#397): no `tracker:`, a `tracker:` of another name (the one the file has), or no `issue_text`. Where `watchbill:` of the file is older than this `wb`, it says so and names `wb upgrade`, before the pipe it suggests.
 - **The level** of a job is `--level <level>`, or the repository's ([Confidentiality](#confidentiality)).
   The text is in every clone it reaches and cannot be deleted from them, so a level above the repository's is refused with 1, and so is a run on a machine with no organisation's file.
   `--hash-only` keeps the hash and the source, not the text, where the organisation's file has `jobs: hash_only: allowed`; otherwise it is refused with 1.
@@ -653,10 +671,12 @@ wb plan -ab fixes             # every job in no plan, into the plan "fixes"
 wb start planner fixes        # the planner writes the plan's file; its stamp pushes the plan
 wb plan show fixes            # read it
 wb accept fixes               # accept the plan's file
-git checkout plan-fixes       # the branch the planner round made, where it was not there
 wb start tester fixes         # the work
 wb accept fixes               # accept the work
 ```
+
+The person never has to check out the plan's branch (#299): `wb` reads it and writes to it whatever branch is checked out.
+A person may check it out, to look at or change the work; only then are its local changes looked at.
 
 - **`wb plan [-a | <job>...] [-b <name>]`** makes a plan of the jobs, locally, and starts nothing.
   It says first the plan's name and its jobs, then what it writes.
@@ -1040,13 +1060,14 @@ Every other session that `wb start` starts runs in a view of every file of `HEAD
 No session that `wb start` starts runs as the person with the checkout writable.
 
 - **What it holds.**
-  A new folder, `<state>/watchbill/views/<time>-<role>-<plan>/`, made by `wb` from the paths of `changes` and of the role's `reads`, as they are in `HEAD` of the checkout.
-  It is a new repository with one commit of those files, on a branch of the checkout's name, with no remote and no history of the repository.
+  A new folder, `<state>/watchbill/views/<time>-<role>-<plan>/`, made by `wb` from the paths of `changes` and of the role's `reads`, as they are on the plan's branch, or on the default branch before it is there, whatever branch is checked out (#299).
+  It is a new repository with one commit of those files, on a branch of the plan's branch's name, with no remote and no history of the repository.
   A path of `changes` that is not there yet is not made: the session may make it.
   A worktree or a sparse checkout would not do: `git show` reads every file from the history.
 - **A local change stops the start** (#172).
   The view is made from `HEAD`, so a path of it that differs from `HEAD` in the index or in the working tree (changed, staged, deleted; a rename is named by both its paths), or a file marked `assume-unchanged` or `skip-worktree` that is changed, or any untracked file under a path of `changes`, would not be seen by the session, and its commits might not come back over it.
-  `wb` names each such path under its list, `changes` or `reads`, and ends with 1, before the stamp is posted and before the view is made.
+  `wb` names each such path under the heading `local changes:`, one to a line as `git status` says it, `  modified: <path>` or `  untracked: <path>`, the paths of `changes` first (#397), and ends with 1, before the stamp is posted and before the view is made.
+  A folder that is a git worktree or a repository of its own is one line with its count, as `  untracked: .claude/worktrees/ (20 git worktrees)`. Where every path is untracked, the step said is to have git ignore them, in `.git/info/exclude` or `.gitignore`, beside `--ignore-local`, and not to commit them.
   Where every such path is under `reads` only, the refusal is a guard (`guard:`), and `--ignore-local` passes it: the session sees `HEAD`'s file.
   A change under `changes` is a limit (`limit:`), never passed, and the message says so.
   A start that went on with it has the line `local: ignored <n>` in its stamp, after `view:`, and the file `local` in its session's folder; without it the stamp has no such line.
@@ -1101,14 +1122,13 @@ No session that `wb start` starts runs as the person with the checkout writable.
   When the session ends, `wb` takes each commit of the view, in order.
   A commit that touches a path outside `changes`, under `.watchbill/` or under `build_files` of `watchbill.yml`, a merge or a submodule is refused, with the paths named: nothing of it or after it is taken, and `wb` ends with 1.
   The commits before it are put on the branch the stamp names, with their messages and authors (#296), never on whatever branch is checked out.
-  Where that branch is checked out, they go on by a fast-forward of the checkout.
+  Where that branch is checked out, they go on by a fast-forward of the checkout, which moves the working tree too, as git would; where a local change to a path they change is in the way, nothing is taken, nothing is written, `wb` ends with 1 and names the paths (#299).
   Where it is not, only its ref is moved, by `git update-ref` with the value it had, and `wb` says so: the branch checked out, the index and the working tree are as they were.
-  Where it is not there, it is made at the commit of the checkout the view was made from; where it is there, its commit is that one or a descendant of it whose changes touch no path the commits change.
+  Where it is not there, it is made at the commit the view was made from; where it is there, its commit is that one or a descendant of it whose changes touch no path the commits change.
   The view's own branch has the stamp's branch's name, and the session commits on it.
   Where the branch was made, moved or deleted while the session ran, or is checked out in another worktree, nothing is taken, `wb` ends with 1, and the view is kept.
-  Before the session, where the stamp's branch is there and the checkout's `HEAD` is not its commit, the start stops with 1 (`limit:`): the view is made from `HEAD`, and the session would run in another tree than its branch's.
-  Check out the plan's branch.
-  A checkout on another branch at the same commit, or on a branch that is neither the stamp's nor the default branch where the stamp's branch is not there yet (the planner's case), stops the start with 1 (`guard:`), for the person may mean that branch; `--ignore-branch` goes on, and the commits still come back onto the stamp's branch.
+  No start asks for a checkout of the stamp's branch (#299): the view is made from that branch whatever is checked out, so the session runs in its tree.
+  `--ignore-branch`, which passed a guard of a checkout on another branch before #299, is used wrongly (2).
   Just before it moves a branch, `wb` reads the branch checked out again, and moves nothing where it changed.
   A file entry of `changes` covers that path only, never a path under it; a folder covers the paths under it (#192).
   `wb` decides it from `HEAD` of the checkout, never from the view, and asks `HEAD` first: an entry that is a folder there is a folder, and one that is a file there is a file, also when it is written with a `/`.
@@ -1225,7 +1245,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
     `wb` puts nothing on a branch: it takes the file of the last commit and writes it on the plan's ref as one commit `[file] <plan>`, signed with `start`, after the round's stamp, and pushes the ref with no force, as the stamp is pushed (#404).
     Its prompt says to push nothing, as those of the tester, the coder and the fixer do, and nothing is said for a person to push.
     A plan begun before, whose file is on its branch alone, has it read from the branch once by the next round and written on the ref, with a line that says so; `wb` removes nothing from the branch.
-    Any local change in the checkout stops it before anything is posted: a file changed, staged or deleted, a file marked unchanged that is changed, and an untracked file that git does not ignore, each named.
+    Where the branch its view is made from is checked out, any local change in the checkout stops it before anything is posted: a file changed, staged or deleted, a file marked unchanged that is changed, and an untracked file that git does not ignore, each named.
     `--ignore-local` passes them all but a change to its plan's file, which is never passed, untracked and ignored too; the stamp then says `local: ignored <n>`.
     An ignored file elsewhere, such as a build folder, does not stop it.
     Its view holds the classed paths with the rest: the planner is not checked on the class, as it changes only its file, and classed code is still not worked on by any other role until #65 ([Classed code](#classed-code)).
@@ -1234,7 +1254,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
     It is checked for local changes over the whole tree, as the planner is, and `--ignore-local` passes every one: the stamp then says `local: ignored <n>`, and the session sees `HEAD`'s files.
     `wb` says before it starts that the view is `HEAD`'s.
   - **Nothing untracked is written over.**
-    At every take-back, of any view, a commit that adds a path the checkout holds and does not track, ignored or not, is refused with 1, naming the path: the fast-forward would write over it without a word.
+    At every take-back, of any view, onto the branch checked out, a commit that adds a path the checkout holds and does not track, ignored or not, is refused with 1, naming the path: the fast-forward would write over it without a word.
     Such a path cannot be known before the start.
   - **Taking it back later** works as for any kept view, by the rule its session ran under: the stamp's `view:` says it, and where the plan's file on the plan's ref now gives another `view:`, nothing is taken, and `wb` says both.
     Then `wb start planner <plan> --take-back` takes back the planner's plan's file alone, onto the plan's ref, and a role whose plan has no file takes back by the rule above.
@@ -1435,7 +1455,7 @@ wb start fixer 54
 wb start reviewer --change 174        # a change with no plan
 ```
 
-Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--prompt`, `--ignore-local`, `--ignore-kept`, `--ignore-branch` and `--no-push` ([The view](#the-view)); `wb start <role> <plan> --take-back` takes a kept view back and takes no other option.
+Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--prompt`, `--ignore-local`, `--ignore-kept` and `--no-push` ([The view](#the-view)); `wb start <role> <plan> --take-back` takes a kept view back and takes no other option.
 
 `wb start <role> <plan> -n` (`--dry-run`; `<plan>` is `--change <change>` for a reviewer or a fixer of a change with no plan) says every reason the start is refused, in one run, and writes nothing.
 Each check is made in the order of a start, and none ends the run.
@@ -1481,7 +1501,7 @@ The first fault ends it, before anything is posted or started:
    No local change to a file of the view, for a session of a plan with an accepted file, and none in the whole checkout for the planner and a role with no plan's file ([The view](#the-view)).
    Otherwise 1, naming the files.
 7.
-   The view, for every session (#202): no bind of the runner holds or lies in the checkout, the folder of the organisation's file or the state folder; there is a state folder; bubblewrap is at `/usr/bin/bwrap` and can make a sandbox; the checkout's `HEAD` names a branch; the view is made; and a program that `start` names by its path lies, as written and as resolved, under what the sandbox holds: `/usr`, `/bin`, `/sbin`, `/lib*`, `/etc` and the runner's `binds` (#202).
+   The view, for every session (#202): no bind of the runner holds or lies in the checkout, the folder of the organisation's file or the state folder; there is a state folder; bubblewrap is at `/usr/bin/bwrap` and can make a sandbox; the plan's branch, or the default branch before it is there, names a commit; the view is made; and a program that `start` names by its path lies, as written and as resolved, under what the sandbox holds: `/usr`, `/bin`, `/sbin`, `/lib*`, `/etc` and the runner's `binds` (#202).
    Otherwise 1, saying why.
    Where unprivileged user namespaces are off, bubblewrap cannot make a sandbox, and its own words are said.
 
@@ -1572,6 +1592,10 @@ They are worked out, never asked.
   The comment: `[questions] <plan> q1 q2`, then for each question its line `q<n>: <what is unclear>` and the rest under `<details>`, as the file has it.
   A file with no new question posts nothing.
   Where they cannot be posted, `wb` says so as a limit and ends with 1; the commit taken stays on the branch.
+- **The next step after a planner round** (#299).
+  Where the round's file came back onto the plan's ref, at the end of the session or by `--take-back`, and the start ends with 0, `wb start` says the next step as a hint in git's form, on standard error, and names no checkout: `(use "wb answer <plan>..." to answer them, then "wb start planner <plan>" to plan again)` where the file holds questions, `(use "wb accept <plan>..." to accept the plan)` where it holds none.
+  A take-back writes no questions commit yet (#606), so after one whose file holds questions no hint is given.
+  `status_hints: false` in `watchbill.yml` turns it off, as it turns off the hints of `wb status`, and so does `-q`.
 - **What every other role reads and writes** (#153).
   The tester, the coder, the reviewer and the fixer have no login either, and need none: their prompts name no program of the tracker.
   Before the stamp is posted, `wb` runs, as the person and outside the sandbox, each through the cap of a text file (1 MiB): `issue_text` and `issue_comment_bodies` of the issue, and for the reviewer and the fixer `change_text` and `change_comment_bodies` of the change.
@@ -1623,6 +1647,7 @@ When a run does not work, a person reads them and sees why, without the session'
   `<plan>` is `none` for a role started with no plan.
   A folder that is there is never written over: a second start in the same second gets `-2`, a third `-3`.
 - **Said first:** `wb start coder: will write the lines of this start in <folder>`, on standard error, before it is written.
+  A start refused before any of it is written says instead, after the refusal and before it is written: `wb start coder: the lines of this refused start are in <folder>`.
 - **`stamp`:** byte for byte the stamp posted, or the one that would have been posted.
   A start refused by the checks of `wb prompt` has none.
 - **`outcome`:** lines of `name: value`, in this order:
@@ -1669,8 +1694,8 @@ The ref is made by the first stamp where `wb plan add` made none.
   Its message is the stamp's lines, always with `plan: <plan>` (`issue: <plan>` until revision 0.13.0, which is still read, #362), and with `job:` (the hash of each job of the plan, or `job: none`) and `base:` (the commit of `HEAD` the view is made from), which `wb prompt --stamp` prints too.
   Its tree holds the plan's tree (`plan.yml` and the jobs under `jobs/`, where there is a plan, #365), the view's list as `view`, and the plan's file as `issue.yml`, where there are.
 - **Signed by the starter.**
-  Git signs the commit with the key of `user.signingkey`, and `wb` checks it before anything else is written: a start with no signing key set, or with a key `.watchbill/signers` of the default branch does not hold with the role `start`, is refused with 1 and names the setting or the key.
-  Where the default branch has no list, the start is refused with 1 too, and names the file and how to add a key (#323).
+  Git signs the commit with the key of `watchbill.signingkey` where it is set (#340), else of `user.signingkey`, and `wb` checks it before anything else is written: a start with no signing key set, or with a key `.watchbill/signers` of the default branch does not hold with the role `start`, is refused with 1 and names the setting or the key.
+  Where the default branch has no list, the start is refused with 1 too, and names the file and, where the list is nowhere, how to add a key (#323, #397).
 - **The push is the lock.**
   `wb start` pushes the commit to `origin` with no force, before the session.
   Where `origin` refuses it as not a fast-forward, another start went first: `wb start` ends with 1, says so, and starts nothing; fetch with `git fetch origin` and look again.
@@ -1792,6 +1817,7 @@ issue_text: 'gh issue view {issue} --repo example/brake-controller --json body -
   `wb` runs a pattern of `watchbill.yml`, reads `needs` and `build_files` from it, and fills a prompt from it, only while `.watchbill/watchbill.yml` in the working tree is the file that `HEAD` has.
   It reads the file of `HEAD` once, with no replace refs, and takes every pattern from those bytes.
   `wb start`, `wb prompt`, `wb answer`, `wb checkout` and `wb accept`, which hand something out or write, are refused with 1, naming the file, before anything runs or is posted, where the file differs from `HEAD`, is staged and not committed, or is not in `HEAD` at all.
+  The refusal names each top-level key that differs from `HEAD`, one to a line, as `  changed: revision`, `  added: issue_text` or `  removed: <key>`, and says `git diff .watchbill/watchbill.yml` to see the whole change (#397). Where `watchbill:` is among them and the file is what `wb upgrade` writes, it says that it is the output of `wb upgrade`, not yet committed. The keys are read through the one loader of the file: where either file cannot be read, only the command is said.
   **`wb status` and `wb view` only read, so they say in one line on standard error that the file differs from `HEAD` and go on (#254): every pattern they run and every key they read comes from the file as `HEAD` has it, never the working tree's, so a pattern changed only in the working tree is not run.
   A file that is missing from the working tree but is in `HEAD` counts as differing: they say so and go on with the file of `HEAD`.
   Where the file is not in `HEAD` at all they end with 2, as for a repository that is not set up.
@@ -1960,7 +1986,8 @@ The person answers the questions with `wb answer`, and merges.
 The two never wait at once, and it says first which it accepts.
 Where nothing waits, it ends with 1 and says the plan's state.
 Where the plan's file is accepted as it stands, and a role has committed work on the branch of the plan, a person says that the work is as wanted, at any stage: after the coder alone, or after the reviewer and the fixer.
-It says first `accepting the work <commit> (not run: <roles>)`, the commit being the head of the branch, and the roles whose stamp does not count.
+It says first `accepting the work <commit> (not run: <roles>)`, the commit being the head of the plan's branch, and the roles whose stamp does not count, then the branch.
+The branch is the one `wb status <plan>` shows, read whatever branch is checked out (#299); where it is checked out, a file of the checkout that differs from its head stops the acceptance with 1, each named.
 It then writes the record on the plan's ref as one commit `[finished] <plan>`, signed by the person with the role `accept`, and nothing on the branch (#404): the lines `commit:`, `by:`, `time:` and, where a role did not run, `not run:`.
 An acceptance that holds is not made again: `wb accept` refuses with 1.
 The record holds while the tip of a branch of the plan is the commit it names: any later commit voids it, and `wb accept` then writes a new record, the newest being read.
@@ -2003,7 +2030,7 @@ Plans in the flow:
   The plans come by stage (`planned` first, `fixed` last, a plan with no stage before them), and by number within a stage, as the example shows; and the columns (the number, the branch, the open change) are as wide as the widest plan on either heading; a column no plan has is left out.
   The lines under the first heading are red and those under the second green when the output is coloured, as git colours what is not staged and what is: whose move it is is also said by the heading, so nothing rests on colour alone.
   Then comes `Not read`, with why, for a plan that could not be read.
-- **The stage is a word on each line**, `planned`, `accepted`, `tested`, `built`, `reviewed` or `fixed`, then what a person needs to know: `1 question open` or `2 questions open`, `waits for person (<question>)`, `2 not pushed` and `needs a person (<role> round <n>: wb status <plan>)`, separated by commas. No word of a session is on a line: the reason is read in `wb status <plan>`.
+- **The stage is a word on each line**, `planned`, `accepted`, `tested`, `built`, `reviewed` or `fixed`, then what a person needs to know: `1 question open` or `2 questions open`, `waits for person (<question>)`, `2 not pushed` and `needs a person (<role> round <n>: wb status <plan>)`, or `next: <role> round <n> (wb start <role> <plan>)` where no question is open (#557), separated by commas. No word of a session is on a line: the reason is read in `wb status <plan>`.
   No letter stands for a stage in the long form.
   A plan with no plan's file on its branch has no line, and neither has a plan that is done, unless a person must look: `wb` has begun it (its ref holds a stamp, a marker, a questions or a needs_person commit, counted or not), it has a question or a needs_person open, or commits are not pushed.
   It then waits under `Plans waiting for you` with no stage word (`no plan's file yet`).
@@ -2021,7 +2048,7 @@ Plans in the flow:
   `--color` is given once.
 - **The short form**, `-s` or `--short` (#284), is one line for each plan, in the order of the numbers, as `git status -s` has two columns: `XY <number> <branch>`.
   `X`, green, is the stage letter: `P` planned, `A` accepted, `T` tested, `B` built, `R` reviewed, `F` fixed, and blank for no stage.
-  `Y`, red, says why a person must move: `Q` a question is open, `N` a session ended needing a person, `W` an answer waits for a person, `P` the plan is to be accepted, in that order where more than one holds, and `L` a plan with no plan's file that a person must look at; blank is an agent's move.
+  `Y`, red, says why a person must move: `Q` a question is open, `N` a session ended needing a person and `wb` cannot name the next round of the role that asked, `W` an answer waits for a person, `P` the plan is to be accepted, in that order where more than one holds, and `L` a plan with no plan's file that a person must look at, or whose next step is the planner; blank is an agent's move.
   A plan that could not be read is `** <number>`, red, and why goes to standard error; it is not `??`, which is git's "untracked", since a plan that could not be read is not one that is not in the flow.
   `wb status -s <plan>` prints that plan's line, or nothing where it has none, as git prints nothing for a clean path; `--stage` keeps the lines of that stage word.
   **`--porcelain`** prints the same lines for a script: fixed, never coloured whatever `--color` says, with no hint.
@@ -2053,10 +2080,14 @@ Plans in the flow:
   - `person_move`: why a person must move, or null: `question`, `needs_person`, `waits` (an answer waits for a person), `accept`, `look`;
   - `waits_for`: null, or `{"role":…,"reason":…,"name":…}`.
     For a person the role is `person` and the reason one of `question`, `needs_person`, `answer`, `accept`, `look`, `rounds` (the last round of review is fixed), with `name` the first open question or the answer that waits, else null.
+    For a session that ended needing a person with no question open (#557) it is the role that asked, the reason `needs_person` and a null name; `move` is `agent` and `person_move` null, but for the planner, whose round a person starts: `move` is `person` and `person_move` `look`.
     For an answer that waits for a role it is that role, the reason `answer` and the answer's name.
     Otherwise it is the role whose step follows the stage (`tester`, `coder`, `reviewer`, `fixer`), with a null reason and name; after the fix of the last round of review that the rule table allows (`review_rounds`, of the installed revision) a person checks it: `{"role":"person","reason":"rounds","name":null}`, and `move` is `person`.
     Whether a review left a finding to fix is on the change, not on the plan's ref, so after a review it names the fixer, whose session answers each finding and has none to answer after a review with none;
     `move` and `waits_for` never disagree: `move` is `person` where `waits_for` names the person, `agent` where it names a role;
+    0.14.0 adds `since` to `waits_for` (#530, not built yet): `{"role":…,"reason":…,"name":…,"since":…}`, when the plan began to wait for the one it names, in the form of `rounds[].time` (UTC to the second, as `2026-11-24T09:12:40Z`), or null where no record gives a time.
+    For `accept` it is the time of the commit that wrote the plan's file on the plan's ref (`[file]` or `[edit]`); for `question` and `needs_person`, of the commit on the ref that asked (`[questions]` or `[needs_person]`), and null for a question read from the tracker; for a role with a null reason, the end of the round before (the newest commit it brought back on the plan's branch), or the acceptance where no round counts since.
+    It is worked out from the records each time and kept nowhere; `wb status` itself does not show it, and the format stays 1;
   - `changes`: the open changes, as the numbers the pattern prints; `questions`: the names of the open questions;
   - `needs_person`: null, or `{"role":…,"round":…}`, the role and the round of the session that ended needing a person, the round null where no stamp of the role counts; the words are in `wb status <plan>`;
   - `unpushed`: how many commits are not pushed;
@@ -2095,6 +2126,7 @@ Plans in the flow:
   Other words after `[answers] <plan>.<role>` close nothing.
 - **A session that needs a person** (#311).
   A plan whose last session ended with a `needs_person` that is not `none` is under `Plans waiting for you`, with `needs a person (<role> round <n>: wb status <plan>)` on its line, and no word of the session's reason (#368). `wb status <plan>` prints `waits for: person (<reason>)`, the reason as one line (each run of white space as one space, escaped, then cut so that the line is at most 200 characters as printed, with `...` at the end of a cut one, and never inside an escape), and the whole reason under `Needs a person:`, each line as written and indented by two spaces; a reason that holds a character that a prompt never holds is printed nowhere, and both say so.
+  Where no question of the plan is open, as `wb answer --show` finds none, a person has nothing to answer (#557): the plan is under `Plans in the flow`, its line says `next: <role> round <n> (wb start <role> <plan>)`, the round that `wb start` gives the role that asked, with no `N`, and `wb status <plan>` prints the reason under `Needs a person:` with no `waits for: person`. The planner's round is started by a person, as for any plan whose next step is the planner: the plan waits for you with `L` and the hint `wb start planner <plan>`, never `N`, and never `P` while its plan's file holds questions; where the file holds none and is to be accepted, the plan's state decides (`P`). Where `wb` cannot name the round, as `wb start` would refuse it (a fixer with no reviewer stamp that counts), it waits for a person, `N`, the most restrictive.
   `wb status <plan>` prints `waits for: person (<reason>)`.
   After such a session `wb start` writes the text as a commit on the plan's ref, `[needs_person] <plan>.<role>`, signed with the role `start`, after the stamp and the questions commit and before it posts the comment of #153; it is read as a questions commit is, so an unsigned one breaks the ref, and so does one whose first line is not `[needs_person] <plan>` or `[needs_person] <plan>.<role>` for its own plan, as `wb start` writes it; one signed without `start`, or naming another plan or repository, counts for nothing.
   Where the commit cannot be written, `wb start` says so as a limit with the text whole, and posts the comment all the same.
@@ -2132,7 +2164,7 @@ Plans in the flow:
 - **The line of a plan:** its number, its branch and, once there is one, its open change from `change_of_branch` as `#<n>`, then the text; where the local branch holds commits that the branch at `origin` does not (or `origin` has none of that name), how many, last in the text: `129  plan-129  #178  accepted, 1 not pushed`.
   No title is printed in the list.
   A branch with no plan's file on it yet has no line.
-- **`wb status <plan>`** prints that plan whatever its state, under its heading as the list does, with the hints that go with it and its title (the first line of `issue_address`, escaped) last on its line, then the lines for each acceptance that holds, then `Sessions:` (#284): for each stamp that counts on the plan's ref, oldest first, `  <role> round <n>, <time>, <12 hex digits of the stamp>`, with below it `    ended: …` (the lines of its start on this machine, joined by `; `, or `not known on this machine`, `not yet: its start runs on this machine`, or that it was cut off) and `    came back: …` (the lines of its `back` on this machine, such as `taken: <commit> <subject>`, joined by `; `, or `not known on this machine`; both are the lines of the start, diagnostics, and a note of `refs/notes/watchbill`, which is not signed, changes neither), then `questions open: <names>` where a question is open (in the order they were asked; the list says only how many), then, where an `[answers]` first line names a role (#226), `waits for: <role> (<question>)`, for the newest such answer, as `waits for: tester (54.build.q3)`, unless that role has a stamp on the plan newer than the answer (it has acted since; `person` has no stamp), and `waits for: person (…)` where a person is to act.
+- **`wb status <plan>`** prints that plan whatever its state, under its heading as the list does, with the hints that go with it and its title (the first line of `issue_address`, escaped) last on its line, then the lines for each acceptance that holds, then `Sessions:` (#284): for each stamp that counts on the plan's ref, oldest first, `  <role> round <n>, <time>, <12 hex digits of the stamp>`, with below it `    ended: …` (the lines of its start on this machine, joined by `; `, or `not known on this machine`, `not yet: its start runs on this machine`, or that it was cut off) and `    came back: …` (the lines of its `back` on this machine, such as `taken: <commit> <subject>`, joined by `; `, or `not known on this machine`; both are the lines of the start, diagnostics, and a note of `refs/notes/watchbill`, which is not signed, changes neither), then `questions open: <names>` where a question is open (in the order they were asked; the list says only how many), then, where an `[answers]` first line names a role (#226), `waits for: <role> (<question>)`, for the newest such answer, as `waits for: tester (54.build.q3)`, unless that role has a stamp on the plan newer than the answer (it has acted since; `person` has no stamp), and `waits for: person (…)` where a person is to act, then `branch: <name> at <12 hex digits>`, the plan's branch and its head, whatever branch is checked out (#299).
   It is a fact about the plan, not a command, and it is read from the comments `wb status` reads already: nothing more of the tracker.
   An answer of 0.10.0, `[answers] 54.build q3`, closes its question and names no role.
   Under it `Worked out from:` and the lines it was worked out from: its stamps, questions and answers, and the branch and files it found.
@@ -2162,6 +2194,8 @@ Plans in the flow:
   The list runs no `issue_text`, and a job that the pattern did not read is not looked at.
   A pattern that fails is said on standard error, and the status is the same.
 - **What it reads:** the branches with git, the plan's file and its acceptance from the branch with `git show`, never by switching branches, and the comments through `issue_comments` and the change through `change_of_branch`, each once for each issue listed (`issue_address` for one issue, and `issue_text` once for one plan, where it read the newest job of the plan, #240).
+  A plan of `wb plan` is no issue, so neither `issue_address` nor `issue_comments` is run for it; `issue_text` still looks at a job read from the tracker (#240, #558).
+  Where `issue_address` fails for one plan, the title is left out and said in one line on standard error, the rest is shown, and the status is the same (#558).
   It writes nothing, and asks the network only through those patterns.
 - **The exit status:** 0 when every plan could be read; 1 when a pattern failed for a plan (it is listed last, under `Not read`, with why; the others are printed); 2 when it was used wrongly, Watchbill is not set up, or no default branch is found.
 - **It is not a dashboard** ([Not goals](#not-goals)): a list in the terminal, of now, for one repository.
@@ -2200,6 +2234,7 @@ wb answer 54 tester.q1 2        # one answer, without asking
 wb answer 54 tester.q1 2 q3 1   # several answers, in one call
 wb answer 54 --suggested q3 2   # every suggestion but the question named
 wb answer 54 q3 "only the first command"   # a question of the planner
+wb answer 54 --amend tester.q1 2           # amend an answer before the next round reads it
 wb answer --change 174          # a change with no plan
 ```
 
@@ -2217,7 +2252,7 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
   For words, or a choice with no role, it asks which role acts on the question, and Enter takes the role that asked; a word that is no role is asked again.
 - **On the plan's ref** (#238).
   For a plan whose ref holds a questions commit, the questions are those of the ref, and `wb answer` needs no `issue_comment_bodies`.
-  It says what it will write, then writes one commit for each role on the plan's ref, in the order the questions were asked, signed by the person with the key git signs with (`user.signingkey`, `gpg.format` ssh), which `.watchbill/signers` of the default branch must hold with the role `answer`; it pushes each to `origin` with no force, and then posts the same text as a copy through `issue_comment`, where `watchbill.yml` has it (else it says that no copy is posted).
+  It says what it will write, then writes one commit for each role on the plan's ref, in the order the questions were asked, signed by the person with the key git signs with (`watchbill.signingkey`, else `user.signingkey` with `gpg.format` ssh), which `.watchbill/signers` of the default branch must hold with the role `answer`; it pushes each to `origin` with no force, and then posts the same text as a copy through `issue_comment`, where `watchbill.yml` has it (else it says that no copy is posted).
   Before it writes anything it ends with 1 where there is no list, the key is not in it with `answer`, git has no signing key, `origin` is not named so where there are remotes, or the ref is not as `wb` writes it.
   A copy that cannot be posted ends with 1 and leaves the commits on the ref.
   `--show` writes nothing, so it needs no key.
@@ -2244,6 +2279,19 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
   For a question of the planner the message is that of the planner: start `wb start planner <plan>` again to fold the answer into the file, and accept the file with `wb accept <plan>`, a plan of `wb plan` or a file written by hand; for a change with no plan, that its description is changed.
   It never changes the file.
   A question of 0.10.0 or before, whose choices name no role, says it with the line `changes the plan's file: yes`, as it did.
+- **`--amend`** (#553) amends answers that were given, as `git commit --amend` does: `wb answer <plan> --amend <question> <answer>...`.
+  It writes a new commit on the plan's ref, signed as an answer is (the role `answer`), with the answers amended alone and a line `amends: <commit>` in its header for each answer commit it takes the place of; the old commit stays where it is.
+  The next round of the role that asked is brought the amended answer and not the one it took the place of.
+  `wb answer <plan> --show` and `wb log` show both, the old one marked `amended`; `wb status <plan>` marks it too, and `wb status --format json` has the field `amended`, the names of the questions, for a plan that has one (format 1, a field added).
+  An answer may be amended until the next round of the role that asked starts.
+  After that it ends with 1, names the round that read it, and writes nothing; so it does for a question that is still open (answer it with no `--amend`), and where any one of the pairs is refused.
+  A round that read an answer and asked the question again by its own `[questions]` has not used it, and the answer is amended.
+  It ends with 2 with no pair, with `--suggested`, `--show` or `--change`, or twice. On a plan whose answers are not on its ref it ends with 1.
+  An empty answer is refused with 1.
+  Under `--amend` a bare `q<n>` that is no question of the planner names the one asked question of that number, while a plain `wb answer` keeps `q<n>` for the planner; `tester.q1` names it whole.
+  A record on the ref that says `amends:` after a round of the role that asked has read the answer amends nothing: `wb status`, `--show`, `wb log` and the next round ignore it as an amendment.
+- **No answer with no letter or digit** (#553): words such as `.`, `..`, `...` or only spaces are a slip and not an answer.
+  Typed, the question is asked again; as a pair, or amended, it ends with 1 and writes nothing.
 - **A change with no plan:** `wb answer --change <n>` reads `change_comment_bodies` and posts through `change_comment`.
 - **What it reads:** for a job with no questions commit on its ref, and for a change, the whole comments, through `issue_comment_bodies` of `watchbill.yml` ([The patterns](#the-patterns)).
   Without it, or without `issue_comment`, it is refused with 1, naming the line, and posts nothing.
@@ -2276,9 +2324,9 @@ It replaced `wb revert` in revision 0.13.0, which is no longer known: `wb revert
 - **A kept view:** where the take-back keeps the view, the end of the session is not recorded, as what it did is not all on the branch, and `wb checkout` cannot go back to that session.
 - **An end counts** only right after its own stamp, with no checkout between them, and only the first end of it: an end written later names no head for the session, and the end of a session still running when a checkout was written would undo the checkout.
 - **A new line:** the first `wb start` after a checkout to a session that is not the last of its branch makes a new branch at the head that session left: the pattern `branch` with `-<n>` added, `plan-fixes-2`, then `-3`, the lowest that no record on the ref names and that is no branch here or at `origin`.
-  It says so first, makes it with `git branch`, and stops with 1, asking for it to be checked out: the view and the plan's file are read from the checkout's `HEAD`, so no session runs from another tree.
+  It says so first, makes it with `git branch`, and goes on: the view is made from the new branch, whatever branch is checked out, and the session's commits come back onto it (#299; until then it stopped with 1 and asked for a checkout).
   A branch of that name the person made at that head is taken as it is.
-  The next start, on it, runs as any start, and its push is an ordinary one: no branch is ever moved backwards, and nothing is pushed with force.
+  The start on it runs as any start, and its push is an ordinary one: no branch is ever moved backwards, and nothing is pushed with force.
 - **The old line** stays as it is, with its change.
   `wb` says that its change may be closed, and closes nothing; deleting an old branch is the person's, with git or at the git server.
 - **Back to a kept line:** `wb checkout` of a session on another line makes that line's branch current again, where that session is the last of it.
@@ -2414,7 +2462,7 @@ The file holds one line for each key, in the form of git's allowed signers file 
 ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... ada's laptop
 ```
 
-- **The roles** are `accept`, `start` (a stamp, #236), `handover` and `answer` (#238).
+- **The roles** are `accept`, `start` (a stamp, #236), `handover`, `answer` (#238) and `architecture` (#593): the approval of a change of the architecture model (#579). `wb` signs nothing with `architecture` and asks it of nothing; it knows the role so that the list is read, and so that the check of #579 can ask for it. A key with `architecture` alone is accepted for no other role.
   An identity is one principal, with no pattern, comma, quote or space.
   No other option of ssh-keygen is taken, and a key stands on one line.
   `wb check` reads the file of the working tree and names each line that does not hold, with 1.
@@ -2428,7 +2476,7 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   Each says the tag before it makes it, and the command that pushes it: `wb` pushes nothing.
 - **Signing.**
   Git signs: `wb` runs `git tag -s`.
-  It refuses with 1 before it writes anything where git has no `user.signingkey`, or `gpg.format` is not `ssh`, and names the setting.
+  It refuses with 1 before it writes anything where git has no `watchbill.signingkey` and no `user.signingkey`, or has no `watchbill.signingkey` and `gpg.format` is not `ssh`, and names both ways to set a key.
   It then checks the tag as any reader does; where it does not check, it removes the tag and refuses with 1.
 - **The check.**
   `wb` checks each signature itself, with `ssh-keygen -Y find-principals` and `ssh-keygen -Y verify`, against the keys that hold `accept`; no setting of git decides.
@@ -2437,7 +2485,8 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   An acceptance of the work whose tag does not check does not make the job done.
 - **Without the file,** nothing that needs a signature counts: no acceptance of a plan's file or of the work, no stamp, no end of a session, no checkout and no marker of `wb revert` of 0.12.0, signed or not; an `.accepted` written by hand is not read at all.
   `wb status <plan>` says once `no .watchbill/signers on <branch>: nothing is signed, so nothing counts`.
-  `wb accept`, `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and how to add a key.
+  Where the file is committed on the branch checked out and not on the default branch, it says `.watchbill/signers is on <branch>, not on <default>: it counts once it is merged`, or `… counts once it is pushed` where the branch is the local copy of the default branch (`main` and `origin/main`), or `.watchbill/signers is at HEAD, not on <default>: it counts once it is merged` where `HEAD` is detached; where it is only in the working tree, `.watchbill/signers is only in the working tree, not on <default>: it counts once it is committed and merged` (#397). In these three cases `wb` does not read the list, so it cannot say whether a key is in it, and the line on how to add a key is not said. Where it is nowhere, the words are those above.
+  `wb accept`, `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and, where the list is nowhere, how to add a key.
   The same holds where no default branch is found, and where the file holds no key line (`.watchbill/signers on <branch> holds no key`): no tag is made.
   `wb check` ends with 1 where the file is not in the working tree or holds no key line, and `wb prompt` and `wb start`, which run that check, hand out nothing.
   `wb init` does not write the file, as it cannot know a key: its last lines say that it is needed before the first acceptance, and how to write a line of it.
@@ -2528,7 +2577,7 @@ packaging/rpm.sh                                                  # builds the p
 sudo dnf install build/rpm/RPMS/$(uname -m)/watchbill-[0-9]*.rpm      # puts wb in /usr/bin and the revision in /usr/share/watchbill
 ```
 
-The package also installs a bash completion of `wb` and `watchbill` (`/usr/share/bash-completion/completions/wb`): with `bash-completion` installed, Tab completes the command, the role, the plan and the flags, and it runs no `wb`. zsh can load the file with `autoload -U +X bashcompinit && bashcompinit`, then `source /usr/share/bash-completion/completions/wb`.
+The package also installs a bash completion of `wb` and `watchbill` (`/usr/share/bash-completion/completions/wb`): with `bash-completion` installed, Tab completes the command, the role, the plan (from `refs/watchbill/plans/` of the repository) and the flags, and it runs no `wb`. zsh can load the file with `autoload -U +X bashcompinit && bashcompinit`, then `source /usr/share/bash-completion/completions/wb`.
 
 It also installs a man page of section 1 for `wb` and one for each command: `man wb` lists them, and `man wb-start` says what `wb help start` says, in the form of a page.
 The pages are written in roff in [packaging/man/](packaging/man/); nothing is fetched to make them.

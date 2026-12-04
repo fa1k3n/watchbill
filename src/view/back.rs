@@ -28,6 +28,9 @@ pub struct Back {
     pub uncommitted: Vec<String>,
     /// Why nothing of the view could be taken back, when it could not.
     pub failed: Option<String>,
+    /// Nothing was taken back because the branch is checked out and a local change is in the way (#299): nothing is
+    /// written, not even the lines of a take-back.
+    pub in_the_way: bool,
     /// The planner's plan's file as its last commit that passed holds it (#404): it goes on the plan's ref, never on
     /// the branch. None where no commit of it passed, or the last took it out.
     pub file: Option<Vec<u8>>,

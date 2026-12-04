@@ -56,10 +56,18 @@ fn needs(role: &str, reason: &str) -> String {
     format!("[needs_person] 54.{}\n\n{}\n", role, reason)
 }
 
+/// A question of the coder that no answer has closed (#557): a needs_person waits for a person only while a question is
+/// open, so each test of what it says while it waits has one.
+const ASKED: &str = "[questions] 54.coder q1\n\nq1: Which one?\n";
+
 #[test]
 fn test_WB_STATUS_121_status_says_it_waits_for_a_person_and_the_reason_from_the_job_s_ref() {
     let folder = set_up();
-    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", ASKED, &needs("coder", REASON)],
+    );
 
     let run = status(&folder, &["54"]);
 
@@ -71,8 +79,8 @@ fn test_WB_STATUS_121_status_says_it_waits_for_a_person_and_the_reason_from_the_
         "{}",
         out
     );
-    // It is not a question.
-    assert!(!out.contains("questions open") && !out.contains("question"), "{}", out);
+    // It is not a question: the one open is the coder's.
+    assert!(out.contains("questions open: 54.coder.q1\n"), "{}", out);
 }
 
 #[test]
@@ -107,6 +115,13 @@ fn test_WB_STATUS_122_the_next_stamp_of_any_role_closes_it() {
             role,
             out
         );
+        // Closed, not handed to the next round (#557): no round is named for it, and its reason is not printed.
+        assert!(
+            !out.contains("next: ") && !out.contains("Needs a person:"),
+            "{}: {}",
+            role,
+            out
+        );
     }
 }
 
@@ -118,7 +133,7 @@ fn test_WB_STATUS_122_a_questions_commit_and_an_answers_commit_do_not_close_it()
         &folder.path,
         "54",
         &[
-            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[questions] 54.coder q1 q2\n\nq1: Which one?\nq2: Which other?\n",
             "[answers] 54.coder q1>coder\n\nq1: 1\n",
         ],
     );
@@ -136,6 +151,7 @@ fn test_WB_STATUS_122_a_stamp_a_marker_took_back_does_not_close_it() {
         "54",
         &[
             "[stamp] coder round 1",
+            ASKED,
             &needs("coder", REASON),
             "[stamp] reviewer round 1",
             "[revert] reviewer round 1",
@@ -155,6 +171,7 @@ fn test_WB_STATUS_122_a_needs_person_after_that_stamp_opens_a_new_one_and_the_ol
         "54",
         &[
             "[stamp] coder round 1",
+            ASKED,
             &needs("coder", REASON),
             "[stamp] fixer round 1",
             &needs("fixer", "The answer of the reviewer is not clear."),
@@ -184,14 +201,18 @@ fn in_flow(folder: &Folder) {
 fn test_WB_STATUS_118_the_list_puts_the_job_under_the_heading_for_a_person_with_the_reason_on_its_line() {
     let folder = set_up();
     in_flow(&folder);
-    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", ASKED, &needs("coder", REASON)],
+    );
 
     let out = out_of(&status(&folder, &[]));
 
     // #368: the line says the role and the round, and holds no word of the reason.
     assert_eq!(
         out,
-        "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
+        "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t54  plan-54-work  built, 1 question open, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
     );
 }
 
@@ -199,13 +220,17 @@ fn test_WB_STATUS_118_the_list_puts_the_job_under_the_heading_for_a_person_with_
 fn test_WB_STATUS_118_the_stage_word_takes_the_job_and_the_heading_of_before_is_used_wrongly() {
     let folder = set_up();
     in_flow(&folder);
-    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", REASON)]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", ASKED, &needs("coder", REASON)],
+    );
 
     for word in ["built", "Built", "BUILT"] {
         let run = status(&folder, &["--stage", word]);
         assert_eq!(
             out_of(&run),
-            "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n",
+            "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t54  plan-54-work  built, 1 question open, 1 not pushed, needs a person (coder round 1: wb status 54)\n",
             "{}: {}",
             word,
             text(&run.stderr)
@@ -233,6 +258,7 @@ fn test_WB_STATUS_118_the_reason_is_one_escaped_line_cut_at_200_characters() {
         "54",
         &[
             "[stamp] coder round 1",
+            ASKED,
             &needs("coder", &format!("Line one.\n\nLine   two \u{1b}[31m\n{}", long)),
         ],
     );
@@ -260,6 +286,7 @@ fn test_WB_STATUS_118_a_long_reason_of_safe_characters_is_cut_at_200_characters(
         "54",
         &[
             "[stamp] coder round 1",
+            ASKED,
             &needs("coder", &format!("Line one.\n\nLine   two\n{}", long)),
         ],
     );
@@ -286,7 +313,11 @@ fn test_WB_STATUS_118_the_cut_is_not_made_inside_an_escape_for_a_character_that_
     // 190 letters and then a backslash each: `shown` writes a backslash as two characters, and the cut at 197 never
     // splits one.
     let reason = format!("{}{}", "a".repeat(190), "\\".repeat(300));
-    stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", &reason)]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", ASKED, &needs("coder", &reason)],
+    );
 
     let out = out_of(&status(&folder, &["54"]));
 
@@ -309,14 +340,14 @@ fn test_WB_STATUS_118_an_empty_reason_says_needs_a_person_alone_with_no_trailing
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[stamp] coder round 1", "[needs_person] 54.coder\n\n \n"],
+        &["[stamp] coder round 1", ASKED, "[needs_person] 54.coder\n\n \n"],
     );
 
     let out = out_of(&status(&folder, &[]));
 
     assert_eq!(
         out,
-        "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
+        "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t54  plan-54-work  built, 1 question open, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
     );
     // For the one issue it still says it waits.
     assert!(out_of(&status(&folder, &["54"])).contains("waits for: person ()\n"));
@@ -450,7 +481,7 @@ fn test_WB_STATUS_124_a_needs_person_of_the_issue_with_a_role_of_wb_or_none_coun
         stamps_on_ref(
             &folder.path,
             "54",
-            &["[stamp] coder round 1", &format!("{}\n\n{}\n", first, REASON)],
+            &["[stamp] coder round 1", ASKED, &format!("{}\n\n{}\n", first, REASON)],
         );
 
         let out = out_of(&status(&folder, &["54"]));
@@ -522,19 +553,19 @@ fn test_WB_STATUS_133_the_line_of_a_plan_that_needs_a_person_says_the_role_the_r
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[stamp] coder round 1", &needs("coder", &long_reason())],
+        &["[stamp] coder round 1", ASKED, &needs("coder", &long_reason())],
     );
 
     let list = out_of(&status(&folder, &[]));
 
     assert_eq!(
         list,
-        "Plans waiting for you:\n\t54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
+        "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t54  plan-54-work  built, 1 question open, 1 not pushed, needs a person (coder round 1: wb status 54)\n"
     );
     let one = out_of(&status(&folder, &["54"]));
     assert!(
         one.lines().any(|line| line.trim_start()
-            == "54  plan-54-work  built, 1 not pushed, needs a person (coder round 1: wb status 54)"),
+            == "54  plan-54-work  built, 1 question open, 1 not pushed, needs a person (coder round 1: wb status 54)"),
         "{}",
         one
     );
@@ -547,7 +578,7 @@ fn test_WB_STATUS_133_no_line_of_the_list_holds_a_word_of_the_reason() {
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[stamp] coder round 1", &needs("coder", &long_reason())],
+        &["[stamp] coder round 1", ASKED, &needs("coder", &long_reason())],
     );
 
     // The list, the short form and the porcelain form: the line of a plan.
@@ -603,7 +634,11 @@ fn test_WB_STATUS_134_a_reason_that_holds_a_character_a_prompt_never_holds_is_no
         let folder = set_up();
         in_flow(&folder);
         let reason = format!("Quokka before {} and after\nsecond line\n", bad);
-        stamps_on_ref(&folder.path, "54", &["[stamp] coder round 1", &needs("coder", &reason)]);
+        stamps_on_ref(
+            &folder.path,
+            "54",
+            &["[stamp] coder round 1", ASKED, &needs("coder", &reason)],
+        );
 
         let out = out_of(&status(&folder, &["54"]));
 
@@ -668,14 +703,292 @@ fn test_WB_STATUS_135_a_line_of_porcelain_holds_no_word_of_the_reason() {
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[stamp] coder round 1", &needs("coder", &long_reason())],
+        &["[stamp] coder round 1", ASKED, &needs("coder", &long_reason())],
     );
 
     let run = status(&folder, &["--porcelain"]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     // Two columns, the stage letter and the letter of why a person must move, then the number and the branch.
-    assert_eq!(out_of(&run), "BN 54 plan-54-work\n");
+    assert_eq!(out_of(&run), "BQ 54 plan-54-work\n");
     let colour = out_of(&status(&folder, &["--porcelain", "--color=always"]));
     assert!(!colour.contains("Quokka") && !colour.contains("needs"), "{}", colour);
+}
+
+// ---- #557: a needs_person with no question open is the next round's move (WB-STATUS-157) ----
+
+/// The reason of #557: a round that read an answer that says nothing, and handed it back in words.
+const HANDED_BACK: &str = "Answer q1 again with `wb answer`.";
+
+/// The ref of #557: the coder asked q1, a person answered it, round 2 read the answer and ended with a needs_person that
+/// sends the person to `wb answer`, after the commits of `asked` (its questions, where it asked any).
+fn handed_back(folder: &Folder, asked: &[&str]) {
+    let reason = needs("coder", HANDED_BACK);
+    let mut commits = vec![
+        "[stamp] coder round 1",
+        ASKED,
+        "[answers] 54.coder q1\n\nq1: 1\n",
+        "[stamp] coder round 2",
+    ];
+    commits.extend_from_slice(asked);
+    commits.push(&reason);
+    stamps_on_ref(&folder.path, "54", &commits);
+}
+
+#[test]
+fn test_WB_STATUS_157_a_needs_person_with_no_question_open_names_the_role_s_next_round_on_its_line() {
+    let folder = set_up();
+    in_flow(&folder);
+    handed_back(&folder, &[]);
+
+    let out = out_of(&status(&folder, &[]));
+
+    // Not under the heading for a person: the move is the coder's next round, with its command.
+    assert!(out.starts_with("Plans in the flow:\n"), "{}", out);
+    assert!(!out.contains("Plans waiting for you"), "{}", out);
+    let line = out
+        .lines()
+        .find(|line| line.starts_with("\t54  "))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert!(line.contains("coder round 3"), "{}", line);
+    assert!(line.contains("wb start coder 54"), "{}", line);
+    assert!(!line.contains("needs a person"), "{}", line);
+    // No word of the reason on the line, as for any needs_person (#368).
+    assert!(!line.contains("Answer q1"), "{}", line);
+    // No letter of a person in the short forms.
+    for flag in ["-s", "--porcelain"] {
+        assert_eq!(out_of(&status(&folder, &[flag])), "B  54 plan-54-work\n", "{}", flag);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_157_the_plan_names_the_next_round_and_still_prints_the_reason() {
+    let folder = set_up();
+    in_flow(&folder);
+    handed_back(&folder, &[]);
+
+    let run = status(&folder, &["54"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let out = out_of(&run);
+    assert!(out.contains("wb start coder 54"), "{}", out);
+    assert!(out.contains("coder round 3"), "{}", out);
+    assert!(!out.contains("waits for: person"), "{}", out);
+    assert!(!out.contains("needs a person ("), "{}", out);
+    assert!(!out.contains("questions open"), "{}", out);
+    // The round's work is kept: its reason is still read, in full, under its heading.
+    assert!(
+        out.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_STATUS_157_only_a_question_still_open_keeps_the_plan_waiting_for_a_person() {
+    // The round asked again, as q2: the plan waits for a person, as before #557.
+    let folder = set_up();
+    in_flow(&folder);
+    handed_back(
+        &folder,
+        &["[questions] 54.coder q2\n\nq2: Which one? (q1 asked again)\n"],
+    );
+    assert_eq!(out_of(&status(&folder, &["-s"])), "BQ 54 plan-54-work\n");
+    let out = out_of(&status(&folder, &[]));
+    assert!(out.starts_with("Plans waiting for you:\n"), "{}", out);
+    assert!(out.contains("needs a person (coder round 2: wb status 54)"), "{}", out);
+
+    // Once q2 is answered no question is open: the move is the coder's next round.
+    stamps_on_ref(&folder.path, "54", &["[answers] 54.coder q2\n\nq2: 2\n"]);
+    assert_eq!(out_of(&status(&folder, &["-s"])), "B  54 plan-54-work\n");
+    let out = out_of(&status(&folder, &[]));
+    assert!(out.starts_with("Plans in the flow:\n"), "{}", out);
+    assert!(out.contains("wb start coder 54"), "{}", out);
+}
+
+// ---- The review of #557: the round `wb start` gives, the planner's case of #303, and the case kept for `N` ----
+
+/// The line of plan 54 in the long form of `wb status`, and the heading it is under.
+fn line_of_54(folder: &Folder) -> (String, String) {
+    let out = out_of(&status(folder, &[]));
+    let mut heading = String::new();
+    for line in out.lines() {
+        if !line.starts_with('\t') && !line.starts_with("  ") && line.ends_with(':') {
+            heading = line.to_string();
+        }
+        if line.starts_with("\t54  ") {
+            return (heading, line.to_string());
+        }
+    }
+    panic!("54 is not listed: {}", out);
+}
+
+/// The JSON line of plan 54 of `wb status --format json`.
+fn json_of_54(folder: &Folder) -> String {
+    let out = out_of(&status(folder, &["--format", "json"]));
+    out.lines()
+        .find(|line| line.contains("\"kind\":\"plan\"") && line.contains("\"number\":\"54\""))
+        .unwrap_or_else(|| panic!("{}", out))
+        .to_string()
+}
+
+/// The plan's file of 54 as a planner writes it, holding `questions`, each a whole text.
+fn planner_file(questions: &[&str]) -> String {
+    let listed = if questions.is_empty() {
+        "questions: []\n".to_string()
+    } else {
+        let items: String = questions
+            .iter()
+            .map(|question| format!("  - '{}'\n", question))
+            .collect();
+        format!("questions:\n{}", items)
+    };
+    BARE_ISSUE.replace("{issue}", "54").replace("questions: []\n", &listed)
+}
+
+/// The ref of #303: a plan of `wb plan`; planner round 1 asks q1 in its file, a person answers it with words that say
+/// nothing, rounds 2 and 3 keep q1 in the file, and round 3 ends with a needs_person that sends the person to
+/// `wb answer`, while no question is open on the ref. `questions` is what the file holds after round 3.
+fn planner_handed_back(folder: &Folder, questions: &[&str]) {
+    plan_named(&folder.path, "54", "The brakes hold the train on a slope of 4 %.");
+    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
+    file_on_ref(&folder.path, "54", &planner_file(&["54.q1: Which one?"]));
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[
+            "[questions] 54 q1\n\nq1: Which one?\n",
+            "[answers] 54 q1\n\nq1: ..\n",
+            "[stamp] planner round 2",
+        ],
+    );
+    file_on_ref(&folder.path, "54", &planner_file(&["54.q1: Which one?"]));
+    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 3"]);
+    file_on_ref(&folder.path, "54", &planner_file(questions));
+    // A planner's needs_person names the plan alone, as a planner session writes it.
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[&format!("[needs_person] 54\n\n{}\n", HANDED_BACK)],
+    );
+}
+
+#[test]
+fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_is_the_one_wb_start_gives() {
+    let folder = set_up();
+    planner_handed_back(&folder, &["54.q1: Which one?"]);
+
+    // As any plan whose next step is the planner: a person starts it, under the heading for a person, with its hint.
+    let (heading, line) = line_of_54(&folder);
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
+    // `wb start planner 54` gives round 4: one more than the planner's stamps.
+    assert!(line.contains("next: planner round 4 (wb start planner 54)"), "{}", line);
+    assert!(!line.contains("needs a person"), "{}", line);
+    let out = out_of(&status(&folder, &[]));
+    assert!(
+        out.contains("(use \"wb start planner <plan>...\" to plan it)"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("wb accept <plan>"), "{}", out);
+    // The letter of a plan to be planned: never `N`, and never `P` while the plan's file holds questions.
+    for flag in ["-s", "--porcelain"] {
+        assert_eq!(out_of(&status(&folder, &[flag])), "PL 54\n", "{}", flag);
+    }
+    // The plan itself: the round and its command, the reason under its heading, and no `waits for: person`.
+    let plan = out_of(&status(&folder, &["54"]));
+    assert!(plan.contains("next: planner round 4 (wb start planner 54)"), "{}", plan);
+    assert!(!plan.contains("waits for: person"), "{}", plan);
+    assert!(
+        plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        "{}",
+        plan
+    );
+    // The JSON form: a person's move, to look, and it waits for the planner.
+    let json = json_of_54(&folder);
+    assert!(
+        json.contains(
+            "\"move\":\"person\",\"person_move\":\"look\",\"waits_for\":{\"role\":\"planner\",\"reason\":\"needs_person\",\"name\":null}"
+        ),
+        "{}",
+        json
+    );
+}
+
+#[test]
+fn test_WB_STATUS_157_a_planner_s_written_file_with_no_questions_is_to_be_accepted_as_before() {
+    let folder = set_up();
+    planner_handed_back(&folder, &[]);
+
+    let (heading, line) = line_of_54(&folder);
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
+    assert!(line.contains("written"), "{}", line);
+    assert!(!line.contains("next:"), "{}", line);
+    assert_eq!(out_of(&status(&folder, &["-s"])), "PP 54\n");
+    let plan = out_of(&status(&folder, &["54"]));
+    assert!(
+        plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        "{}",
+        plan
+    );
+    let json = json_of_54(&folder);
+    assert!(
+        json.contains("\"person_move\":\"accept\",\"waits_for\":{\"role\":\"person\",\"reason\":\"accept\""),
+        "{}",
+        json
+    );
+}
+
+#[test]
+fn test_WB_STATUS_157_the_fixer_s_next_round_is_the_one_wb_start_gives() {
+    let folder = set_up();
+    in_flow(&folder);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            &needs("fixer", HANDED_BACK),
+        ],
+    );
+
+    let (heading, line) = line_of_54(&folder);
+    assert_eq!(heading, "Plans in the flow:", "{}", line);
+    // The fixer's round is the number of reviewer stamps: `wb start fixer 54` gives round 1.
+    assert!(line.contains("next: fixer round 1 (wb start fixer 54)"), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_157_where_wb_start_gives_the_role_no_round_the_plan_waits_for_a_person() {
+    // A needs_person of the fixer with no reviewer stamp: `wb start fixer` refuses, so no round can be named, and a
+    // person looks, as before #557.
+    let folder = set_up();
+    in_flow(&folder);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] coder round 1", &needs("fixer", HANDED_BACK)],
+    );
+
+    let (heading, line) = line_of_54(&folder);
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
+    assert!(line.contains("needs a person ("), "{}", line);
+    assert!(!line.contains("next:"), "{}", line);
+    assert_eq!(out_of(&status(&folder, &["-s"])), "BN 54 plan-54-work\n");
+    let plan = out_of(&status(&folder, &["54"]));
+    assert!(
+        plan.contains(&format!("waits for: person ({})", HANDED_BACK)),
+        "{}",
+        plan
+    );
+    let json = json_of_54(&folder);
+    assert!(
+        json.contains(
+            "\"move\":\"person\",\"person_move\":\"needs_person\",\"waits_for\":{\"role\":\"person\",\"reason\":\"needs_person\""
+        ),
+        "{}",
+        json
+    );
 }

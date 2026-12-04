@@ -89,7 +89,7 @@ pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec
         let first = said.lines().next().unwrap_or("").trim();
         Err(format!(
             "git {} failed{}",
-            args.first().copied().unwrap_or(""),
+            crate::signers::verb(args),
             if first.is_empty() {
                 String::new()
             } else {
@@ -728,6 +728,8 @@ fn commit(
         args.push("-p");
         args.push(parent);
     }
+    let args = signers::signing_args(root, &args);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let made = git_line(root, &args, Some(message.as_bytes()))?;
     let raw = signers::git(root, &["cat-file", "commit", &made], None)?;
     match signers::verify_commit(&raw, "accept", list) {
@@ -1479,7 +1481,20 @@ fn changed_job(read: &[String], now: &[PlanJob]) -> Option<String> {
 /// The state of the plan `plan` of `name`, whose plan's file is `bytes` (none where it is not there) and whose
 /// acceptance is `body`.
 fn state_of(root: &str, name: &str, plan: &Plan, bytes: Option<&[u8]>, body: Option<&str>) -> Result<State, String> {
-    let ledger = crate::stamps::read(root, name)?;
+    state_of_with(root, name, plan, bytes, body, &crate::signers::load(root))
+}
+
+/// As `state_of`, with the plan's ref and the acceptance checked against `keys`, the list `signers::load` read in the
+/// same run (#565).
+fn state_of_with(
+    root: &str,
+    name: &str,
+    plan: &Plan,
+    bytes: Option<&[u8]>,
+    body: Option<&str>,
+    keys: &crate::signers::Keys,
+) -> Result<State, String> {
+    let ledger = crate::stamps::read_with(root, name, keys)?;
     if ledger.broken.is_some() {
         return Ok(State::Void(
             "nothing on the plan's ref counts, as the line above says".to_string(),
@@ -1512,9 +1527,7 @@ fn state_of(root: &str, name: &str, plan: &Plan, bytes: Option<&[u8]>, body: Opt
     }
     // The acceptance is its signed tag (#235), which names the jobs, and counts for nothing without
     // `.watchbill/signers` (#323).
-    if let crate::signers::Signed::Void(why) =
-        crate::signers::file_signed(root, &crate::signers::load(root), name, bytes, body)
-    {
+    if let crate::signers::Signed::Void(why) = crate::signers::file_signed(root, keys, name, bytes, body) {
         return Ok(State::Void(why));
     }
     Ok(State::Accepted(line_of(body, "by").unwrap_or("").to_string(), time))
@@ -1547,10 +1560,11 @@ fn file_on_ref(root: &str, name: &str) -> (Option<Vec<u8>>, Option<String>) {
 
 /// The state of the plan of `name` (#365), with its plan's file where `wb status` reads it, for `wb status <plan>`:
 /// `None` where there is no plan of the name, or it is removed.
-pub(crate) fn state_said(root: &str, name: &str) -> Option<String> {
+/// The keys are `keys`, the list `signers::load` read in the same run (#565).
+pub(crate) fn state_said(root: &str, name: &str, keys: &crate::signers::Keys) -> Option<String> {
     let plan = plan_of(root, name).filter(|plan| !plan.removed)?;
     let (bytes, body) = file_on_ref(root, name);
-    state_of(root, name, &plan, bytes.as_deref(), body.as_deref())
+    state_of_with(root, name, &plan, bytes.as_deref(), body.as_deref(), keys)
         .ok()
         .map(|state| state.words())
 }
@@ -1559,8 +1573,13 @@ pub(crate) fn state_said(root: &str, name: &str) -> Option<String> {
 /// than when it was taken in (#240): the line that says so, or `None`. A job is one `issue_text` read where its source is
 /// `<tracker> <number>`, as `wb add --from` writes it, or the pattern filled, as a person who pipes the text in gives it
 /// with `--source`. The pattern is run as `wb add --from` runs it, through the cap of a text file, and its text is hashed
-/// as a blob; nothing is written, and nothing is taken in.
-pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, String> {
+/// as a blob; nothing is written, and nothing is taken in. `run` runs the pattern, with its key, its line filled and the
+/// cap: `wb status` reads its standard error through it (#573).
+pub(crate) fn changed_source(
+    root: &str,
+    issue: &str,
+    run: &dyn Fn(&str, &str, u64) -> Result<Vec<u8>, String>,
+) -> Result<Option<String>, String> {
     let Some(plan) = plan_of(root, issue).filter(|plan| !plan.removed) else {
         return Ok(None);
     };
@@ -1587,7 +1606,7 @@ pub(crate) fn changed_source(root: &str, issue: &str) -> Result<Option<String>, 
     else {
         return Ok(None);
     };
-    let bytes = crate::starter::run_capped(root, "issue_text", &filled, crate::bounded::TEXT_CAP)?;
+    let bytes = run("issue_text", &filled, crate::bounded::TEXT_CAP)?;
     let now = git_line(root, &["hash-object", "-t", "blob", "--stdin"], Some(&bytes))?;
     if now == job.hash {
         return Ok(None);

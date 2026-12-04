@@ -238,6 +238,12 @@ pub fn run(
         }
     }
     let mut text = String::new();
+    // The answers that a later one took the place of (#553), marked where they are shown.
+    let amended = ledger.amended();
+    let marked = |entry: &Entry| match amended.iter().find(|(commit, _)| *commit == entry.commit) {
+        Some((_, names)) => format!(" (amended: {})", shown(&names.join(", "))),
+        None => String::new(),
+    };
     for (at, entry) in counting.iter().enumerate() {
         let taken = gone.get(at).copied().unwrap_or(false);
         let named = notes[at].as_ref();
@@ -291,7 +297,7 @@ pub fn run(
                 }
                 Kind::Marker => format!("{} marker {} round {}, took back {}", short, role, round, dropped.len()),
                 Kind::Questions => format!("{} questions {}", short, after_tag(&entry.first)),
-                Kind::Answers => format!("{} answers {}", short, after_tag(&entry.first)),
+                Kind::Answers => format!("{} answers {}{}", short, after_tag(&entry.first), marked(entry)),
                 Kind::Fixer => format!("{} fixer answers {}", short, after_tag(&entry.first)),
                 Kind::Unread => format!("{} commit that is not read", short),
                 Kind::File => format!("{} plan's file", short),
@@ -367,7 +373,7 @@ pub fn run(
             }
             Kind::Answers => {
                 text.push_str(&format!("answers {}\n", commit));
-                text.push_str(&format!("    Answers: {}\n", after_tag(&entry.first)));
+                text.push_str(&format!("    Answers: {}{}\n", after_tag(&entry.first), marked(entry)));
             }
             Kind::Unread => text.push_str(&format!("commit {}\n    A commit that is not read\n", commit)),
             Kind::File => text.push_str(&format!("file {}\n    The plan's file of a planner round\n", commit)),

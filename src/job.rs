@@ -522,6 +522,79 @@ fn info_of(held: Held) -> Info {
     }
 }
 
+/// A job as `wb status <hash>` shows it (#573): its whole hash, its first name, its source as `job.yml` holds it, and
+/// its text where it is kept.
+pub(crate) struct Shown {
+    pub hash: String,
+    pub name: Option<String>,
+    pub source: String,
+    pub text: Option<Vec<u8>>,
+}
+
+/// The job whose hash `given` is (#573), whole or a prefix of `SHORTEST` hex digits or more that one job alone has, as
+/// git takes an abbreviated hash. A job is named here by its hash alone, never by a name of `--name`, and a job taken
+/// out is no job. `Ok(None)` where no job has it; `Err` where a prefix fits two jobs or more (each named by its first
+/// `SHOWN` hex digits), or a job's ref is not as `wb` writes it. The signatures are checked against `keys`.
+pub(crate) fn by_hash(root: &str, given: &str, keys: &crate::signers::Keys) -> Result<Option<Shown>, String> {
+    if !is_hex(given) || given.len() < SHORTEST {
+        return Ok(None);
+    }
+    let all = refs(root)?;
+    let fitting: Vec<String> = all
+        .iter()
+        .filter(|(object, _)| !object.starts_with(SYMBOLIC))
+        .filter_map(|(_, full)| full.strip_prefix(PREFIX))
+        .filter(|name| is_hash(name) && name.starts_with(given))
+        .map(str::to_string)
+        .collect();
+    if fitting.is_empty() {
+        return Ok(None);
+    }
+    let list = match keys {
+        crate::signers::Keys::List(list) => list,
+        crate::signers::Keys::Missing(why) | crate::signers::Keys::Fault(why) => {
+            return Err(format!("no signature of a job can be checked: {}", why))
+        }
+    };
+    let mut live = Vec::new();
+    for hash in &fitting {
+        let job = held(root, &format!("{}{}", PREFIX, hash), &all, list)?;
+        if job.removed.is_none() {
+            live.push(job);
+        }
+    }
+    match live.len() {
+        0 => Ok(None),
+        1 => {
+            let job = live.remove(0);
+            let text = if job.job.kept {
+                Some(git(
+                    root,
+                    &["cat-file", "blob", &format!("{}:{}", job.tip, TEXT)],
+                    None,
+                )?)
+            } else {
+                None
+            };
+            Ok(Some(Shown {
+                hash: job.job.hash,
+                name: job.names.first().cloned(),
+                source: job.job.source,
+                text,
+            }))
+        }
+        many => Err(format!(
+            "{} is a prefix of {} jobs: {}. Give more of the hash",
+            given,
+            many,
+            live.iter()
+                .map(|job| job.job.hash.chars().take(SHOWN).collect::<String>())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
 /// The job that `given` names, checked against `list` as `wb add` checks it: `Err` says why there is none.
 pub(crate) fn lookup(root: &str, given: &str, list: &crate::signers::List) -> Result<Info, String> {
     find(root, given, list).map(info_of)
@@ -586,6 +659,8 @@ fn commit(root: &str, tree: &str, parent: Option<&str>, message: &str, signing: 
         args.push("-p");
         args.push(parent);
     }
+    let args = crate::signers::signing_args(root, &args);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let made = git_line(root, &args, Some(message.as_bytes()))?;
     use crate::signers::Verdict;
     let raw = crate::signers::git(root, &["cat-file", "commit", &made], None)?;
@@ -809,11 +884,38 @@ pub fn add(
         let line = settings.text(&[Part::from("issue_text")]).ok();
         match (tracker.as_deref() == Some(adapter.as_str()), line) {
             (true, Some(line)) => pattern = Some(line.replace("{issue}", number)),
-            _ => {
+            (is_adapter, line) => {
+                // What is wrong here, and only that (#397): the tracker the file has, and the pattern it lacks.
+                let mut wrong = Vec::new();
+                match (&tracker, is_adapter) {
+                    (_, true) => {}
+                    (Some(have), false) => wrong.push(format!("has tracker: {}, not {}", have, adapter)),
+                    (None, false) => wrong.push("has no tracker: line".to_string()),
+                }
+                if line.is_none() {
+                    wrong.push("has no pattern issue_text".to_string());
+                }
+                // A file made for an older `wb` is brought up by `wb upgrade`, which comes before the pipe.
+                let older = settings.text(&[Part::from("watchbill")]).ok().filter(|pinned| {
+                    crate::upgrade::compare(crate::VERSION, pinned) == Some(std::cmp::Ordering::Greater)
+                });
+                let step = match older {
+                    Some(pinned) => format!(
+                        "{} is set up for watchbill {}, older than this wb ({}): wb upgrade brings it up. ",
+                        place,
+                        pinned,
+                        crate::VERSION
+                    ),
+                    None => String::new(),
+                };
                 let _ = writeln!(
                     err,
-                    "{}: no adapter '{}' is set up: {} has no tracker: {} with a pattern issue_text. Pipe the text in: <the command that prints it> | wb add -F -",
-                    ADD, adapter, place, adapter
+                    "{}: no adapter '{}' is set up: {} {}. {}Or pipe the text in: <the command that prints it> | wb add -F -",
+                    ADD,
+                    adapter,
+                    place,
+                    wrong.join(" and "),
+                    step
                 );
                 return 2;
             }
@@ -1437,8 +1539,8 @@ pub fn rm(root: &str, given: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
 
 /// The jobs in no plan, in the order they were added, for `wb status`; and each ref under `PREFIX` that could not be
 /// read, as how it is shown, why, and its whole refname as git lists it (#378; the prefix where the refs cannot be listed). A job taken out is not listed, and neither is a job in a plan that is not removed
-/// (#365).
-pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String, String)>) {
+/// (#365). The signatures are checked against `keys`, the list `wb status` read once for the run (#565).
+pub fn not_planned(root: &str, keys: &crate::signers::Keys) -> (Vec<Listed>, Vec<(String, String, String)>) {
     let all = match refs(root) {
         Ok(all) => all,
         Err(why) => return (Vec::new(), vec![(PREFIX.to_string(), why, PREFIX.to_string())]),
@@ -1446,7 +1548,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String, String)>) {
     if all.is_empty() {
         return (Vec::new(), Vec::new());
     }
-    let list = match crate::signers::load(root) {
+    let list = match keys {
         crate::signers::Keys::List(list) => list,
         crate::signers::Keys::Missing(why) | crate::signers::Keys::Fault(why) => {
             let why = format!("no signature of a job can be checked: {}", why);
@@ -1477,7 +1579,7 @@ pub fn not_planned(root: &str) -> (Vec<Listed>, Vec<(String, String, String)>) {
             continue;
         }
         if is_hash(name) {
-            match held(root, full, &all, &list) {
+            match held(root, full, &all, list) {
                 Ok(job) if job.removed.is_none() && !planned.contains(&job.job.hash) => listed.push(Listed {
                     shown: job.shown(),
                     source: crate::issue::shown(&job.job.source),

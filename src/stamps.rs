@@ -202,6 +202,25 @@ pub fn copy_of(message: &str) -> String {
     text
 }
 
+/// The commits that an answers commit says it takes the place of (#553): the lines `amends: <commit>` of its header.
+pub fn amends_of(message: &str) -> Vec<String> {
+    held_lines(message, Kind::Answers)
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.strip_prefix("amends: "))
+        .map(|commit| commit.trim().to_string())
+        .collect()
+}
+
+/// `message`, a message of answers, with a line `amends: <commit>` for each of `commits` at the end of its header (#553).
+pub fn with_amends(message: &str, commits: &[String]) -> String {
+    let lines: String = commits.iter().map(|commit| format!("\namends: {}", commit)).collect();
+    match message.split_once("\n\n") {
+        Some((header, rest)) => format!("{}{}\n\n{}", header, lines, rest),
+        None => format!("{}{}\n", message.trim_end_matches('\n'), lines),
+    }
+}
+
 /// One commit of a plan's ref that is a stamp or a marker.
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -253,7 +272,64 @@ impl Ledger {
     /// The first lines of the commits that count, one to a line, in the order they were written; what a checkout took
     /// back left out (#366).
     pub fn lines(&self) -> String {
+        let amended = self.amended();
+        self.live()
+            .map(
+                |entry| match amended.iter().find(|(commit, _)| *commit == entry.commit) {
+                    Some((_, names)) => format!("{}\n", crate::answer::first_without(&entry.first, names)),
+                    None => format!("{}\n", entry.first),
+                },
+            )
+            .collect()
+    }
+
+    /// The lines as the commits wrote them, with nothing left out of an answer that a later one amended.
+    fn written_lines(&self) -> String {
         self.live().map(|entry| format!("{}\n", entry.first)).collect()
+    }
+
+    /// The commits that count and that no checkout and no marker took back (#553).
+    pub fn counting(&self) -> Vec<&Entry> {
+        let live: Vec<&Entry> = self.live().collect();
+        let gone = crate::starter::taken_back(&self.written_lines());
+        live.into_iter()
+            .zip(gone)
+            .filter(|(_, gone)| !gone)
+            .map(|(entry, _)| entry)
+            .collect()
+    }
+
+    /// The answers that a later answers commit took the place of (#553): for each commit of answers that counts, by its
+    /// hash, the whole names of the questions whose answer in it was amended, as a later commit's lines `amends:` name it.
+    /// What a marker took back amends nothing.
+    pub fn amended(&self) -> Vec<(String, Vec<String>)> {
+        let job = self.full.rsplit('/').next().unwrap_or_default();
+        let all = self.counting();
+        let mut found: Vec<(String, Vec<String>)> = Vec::new();
+        for (at, later) in all.iter().enumerate().filter(|(_, entry)| entry.kind == Kind::Answers) {
+            let names = crate::answer::names_after(job, "[answers] ", &later.first);
+            for commit in amends_of(&later.message) {
+                let Some(old) = all[..at]
+                    .iter()
+                    .position(|old| old.kind == Kind::Answers && old.commit == commit)
+                else {
+                    continue;
+                };
+                let held = crate::answer::names_after(job, "[answers] ", &all[old].first);
+                // An amends that wb would have refused when it was written (a round had read the answer) amends nothing.
+                for name in names
+                    .iter()
+                    .filter(|name| held.contains(name) && crate::answer::read_by(&all[..at], old, job, name).is_none())
+                {
+                    match found.iter_mut().find(|(known, _)| *known == all[old].commit) {
+                        Some((_, kept)) if kept.contains(name) => {}
+                        Some((_, kept)) => kept.push(name.clone()),
+                        None => found.push((all[old].commit.clone(), vec![name.clone()])),
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// The role and the round of each stamp that counts, with what a marker took back left out (`starter::counted`).
@@ -314,6 +390,7 @@ impl Ledger {
     /// in order, a commit of questions or answers in the form of its copy and the others as they are, so that a marker
     /// takes back what follows the stamp it names (`answer::open_questions`).
     pub fn comments(&self) -> Vec<String> {
+        let amended = self.amended();
         self.live()
             .filter(|entry| {
                 !matches!(
@@ -322,6 +399,12 @@ impl Ledger {
                 )
             })
             .map(|entry| {
+                if entry.kind == Kind::Answers {
+                    if let Some((_, names)) = amended.iter().find(|(commit, _)| *commit == entry.commit) {
+                        return crate::answer::copy_without(&copy_of(&entry.message), names)
+                            .unwrap_or_else(|| format!("{}\n", crate::answer::first_without(&entry.first, names)));
+                    }
+                }
                 if matches!(entry.kind, Kind::Questions | Kind::Answers | Kind::Fixer) {
                     copy_of(&entry.message)
                 } else {
@@ -337,11 +420,18 @@ impl Ledger {
         let counting: Vec<&Entry> = self.live().collect();
         let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
         let gone = crate::starter::taken_back(&firsts);
+        let amended = self.amended();
         counting
             .iter()
             .zip(gone)
             .filter(|(entry, gone)| !gone && matches!(entry.kind, Kind::Questions | Kind::Answers))
-            .map(|(entry, _)| copy_of(&entry.message))
+            .filter_map(
+                |(entry, _)| match amended.iter().find(|(commit, _)| *commit == entry.commit) {
+                    // An answer that a later one took the place of is not brought (#553): what remains of its commit is.
+                    Some((_, names)) => crate::answer::copy_without(&copy_of(&entry.message), names),
+                    None => Some(copy_of(&entry.message)),
+                },
+            )
             .collect()
     }
 
@@ -423,8 +513,9 @@ impl Ledger {
     /// One line for each commit, as `wb status <plan>` says what it worked out from: whether it counts and why, and
     /// what a marker took back; and, where the list is missing, why nothing counts, once.
     pub fn said(&self) -> Vec<String> {
-        let gone = crate::starter::taken_back(&self.lines());
+        let gone = crate::starter::taken_back(&self.written_lines());
         let mut counting = gone.into_iter();
+        let amended = self.amended();
         let mut lines = Vec::new();
         for entry in &self.entries {
             let shown = crate::issue::shown(&crate::starter::said_now(&entry.first));
@@ -454,6 +545,11 @@ impl Ledger {
                 .filter(|_| entry.counts.is_ok() && entry.kind == Kind::Stamp);
             let line = match ran {
                 Some(ran) => format!("{}  ran: {}", line, crate::issue::shown(ran)),
+                None => line,
+            };
+            // An answer that a later one took the place of is marked (#553).
+            let line = match amended.iter().find(|(commit, _)| *commit == entry.commit) {
+                Some((_, names)) => format!("{}  amended: {}", line, crate::issue::shown(&names.join(", "))),
                 None => line,
             };
             lines.push(line);
@@ -563,9 +659,14 @@ pub fn with_issue(message: &str, name: &str) -> String {
 /// the default branch and against the issue it names: an empty ledger where the ref is not there. `Err` where the ref
 /// cannot be read.
 pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
+    read_with(root, name, &signers::load(root))
+}
+
+/// As `read`, against `keys`, the list `signers::load` read in the same run: `wb status` reads it once a run, not once
+/// for each read of a ref (#565).
+pub(crate) fn read_with(root: &str, name: &str, keys: &Keys) -> Result<Ledger, String> {
     let full = full(name);
-    let keys = signers::load(root);
-    let missing = match &keys {
+    let missing = match keys {
         Keys::Missing(why) => Some(why.clone()),
         _ => None,
     };
@@ -732,7 +833,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
                 None,
             ),
         };
-        let verdict = match (&keys, role) {
+        let verdict = match (keys, role) {
             (Keys::List(list), Some(role)) => Some(signed_as(&raw, role, list)),
             _ => None,
         };
@@ -820,7 +921,7 @@ pub fn read(root: &str, name: &str) -> Result<Ledger, String> {
             }
         }
         let Some(kind) = kind else { continue };
-        let signed = match (&keys, verdict) {
+        let signed = match (keys, verdict) {
             (Keys::Missing(_), _) => Err(NOTHING_SIGNED.to_string()),
             (Keys::Fault(why), _) => Err(format!("{}, so no stamp counts", why)),
             (Keys::List(_), Some(verdict)) => verdict,
@@ -1667,6 +1768,8 @@ pub fn make(root: &str, job: &str, message: &str, held: &Held, signing: &Signing
         args.push(commit);
     }
     args.push("-S");
+    let args = signers::signing_args(root, &args);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     // Every stamp and marker names its issue (the review of #322), whatever the prompt holds.
     let message = with_issue(message, job);
     let word = held.word();

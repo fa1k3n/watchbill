@@ -187,16 +187,90 @@ pub fn held_bytes(root: &str) -> Result<Option<Vec<u8>>, String> {
         Err(crate::bounded::Fault::NotPlain | crate::bounded::Fault::TooBig(_)) => None,
         Err(_) => return Ok(None),
     };
+    let mut keys = String::new();
     let said = match (head_file(root, &place), now) {
         (Some(bytes), Some(now)) if bytes == now => return Ok(Some(bytes)),
-        (Some(_), _) => "differs from HEAD",
+        (Some(head), now) => {
+            if let Some(now) = now {
+                keys = keys_that_differ(Path::new(root), &place, head, now);
+            }
+            "differs from HEAD"
+        }
         (None, Some(_)) => "is not in HEAD",
         (None, None) => "is not a plain file of 1 MiB or less",
     };
+    // The keys and the command come before the closing words, so that a word a command adds after the refusal does
+    // not follow the command a person copies.
+    let (before, after) = if keys.is_empty() {
+        ("", " ")
+    } else {
+        (keys.as_str(), "\n")
+    };
     Err(format!(
-        "{} {}, and a pattern of it is run as the person: a person reads the change and commits it, or takes it back with git, before the next command. Nothing is run and nothing is posted",
-        place, said
+        "{} {}, and a pattern of it is run as the person: a person reads the change and commits it, or takes it back with git, before the next command.{}{}Nothing is run and nothing is posted",
+        place, said, before, after
     ))
+}
+
+/// The lines that follow the refusal where the file differs from `HEAD` (#397): each top-level key that differs
+/// (`changed`, `added` or `removed`), one to a line, the key as the loader reads it from both files, and
+/// the command that shows the whole change. Where `watchbill:` is among them and the tree is what `wb upgrade`
+/// writes, it says so: the step is then to commit it. Where either file cannot be read through the loader, the
+/// keys are not named and only the command is.
+fn keys_that_differ(root: &Path, place: &str, head: Vec<u8>, now: Vec<u8>) -> String {
+    let path = root.join(place);
+    let both = (
+        yamlfile::load_bytes(&path, head).ok(),
+        yamlfile::load_bytes(&path, now).ok(),
+    );
+    let mut lines = String::new();
+    let mut upgrade = false;
+    if let (Some(before), Some(after)) = (both.0, both.1) {
+        let table = |document: &yamlfile::Document| match &document.root().value {
+            yamlfile::Value::Table(entries) => entries.clone(),
+            _ => Vec::new(),
+        };
+        let (before_keys, after_keys) = (table(&before), table(&after));
+        let mut said = Vec::new();
+        for (key, node) in &after_keys {
+            match before_keys.iter().find(|(name, _)| name.text == key.text) {
+                Some((_, was)) if crate::upgrade::same(was, node) => {}
+                Some(_) => said.push(format!("  changed: {}", key.text)),
+                None => said.push(format!("  added: {}", key.text)),
+            }
+        }
+        for (key, _) in &before_keys {
+            if !after_keys.iter().any(|(name, _)| name.text == key.text) {
+                said.push(format!("  removed: {}", key.text));
+            }
+        }
+        for line in said {
+            lines.push('\n');
+            lines.push_str(&line);
+        }
+        upgrade = lines.contains("\n  changed: watchbill") && is_the_upgrade(&before, &after);
+    }
+    lines.push_str(&format!("\n  the whole change: git diff {}", place));
+    if upgrade {
+        lines.push_str("\n  this is the output of `wb upgrade`, not yet committed: a person commits it");
+    }
+    lines
+}
+
+/// Whether `after` is what `wb upgrade` writes over `before`: `before` pinned to a version older than this
+/// `wb`, and `after` pinned to this `wb` and to the revision its package holds.
+fn is_the_upgrade(before: &yamlfile::Document, after: &yamlfile::Document) -> bool {
+    let text = |document: &yamlfile::Document, key: &str| document.text(&[Part::from(key)]).ok();
+    let (Some(was), Some(now)) = (text(before, "watchbill"), text(after, "watchbill")) else {
+        return false;
+    };
+    if now != crate::VERSION || crate::upgrade::compare(crate::VERSION, &was) != Some(std::cmp::Ordering::Greater) {
+        return false;
+    }
+    match crate::manifest::manifest(crate::manifest::PACKAGE_FOLDER) {
+        Ok(manifest) => text(after, "revision").is_some_and(|hash| hash == crate::manifest::hash_of(&manifest)),
+        Err(_) => false,
+    }
 }
 
 /// As `held_bytes`, for the commands that read no pattern from the file themselves.
@@ -222,6 +296,12 @@ pub fn settings(root: &str) -> Result<yamlfile::Document, String> {
 /// that cannot be run, or ends with anything but 0, is refused with the key of the pattern named.
 pub fn run(root: &str, key: &str, line: &str, input: Option<&[u8]>) -> Result<Vec<u8>, String> {
     held(root)?;
+    run_held(root, key, line, input)
+}
+
+/// As `run`, where `held` was checked already in this run: for the patterns that `wb status` runs side by side
+/// (#569), as the mode that `held` reads belongs to the thread that set it.
+pub fn run_held(root: &str, key: &str, line: &str, input: Option<&[u8]>) -> Result<Vec<u8>, String> {
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
@@ -250,8 +330,13 @@ pub fn run(root: &str, key: &str, line: &str, input: Option<&[u8]>) -> Result<Ve
 /// Runs one pattern as `run` does, with nothing on standard input, and reads what it prints through `cap` (#295):
 /// a pattern that prints more is ended, and refused with its key named.
 pub fn run_capped(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>, String> {
-    use std::io::Read;
     held(root)?;
+    run_capped_held(root, key, line, cap)
+}
+
+/// As `run_capped`, where `held` was checked already in this run, as for `run_held` (#569).
+pub fn run_capped_held(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
@@ -290,6 +375,110 @@ pub fn run_capped(root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>
         Some(0) => Ok(printed),
         Some(code) => Err(format!("`{}` of watchbill.yml ended with {}", key, code)),
         None => Err(format!("`{}` of watchbill.yml was ended by a signal", key)),
+    }
+}
+
+/// How much of a pattern's standard error `run_said_held` keeps (#573): the rest is read and dropped, so that a
+/// pattern that writes without end does not fill memory.
+pub const SAID_CAP: u64 = 64 * 1024;
+
+/// A pattern that failed, run by `run_said_held` (#573): why, as `run_held` says it, and the first line of its
+/// standard error that is not empty, where it wrote one.
+#[derive(Debug)]
+pub struct Failed {
+    pub why: String,
+    pub said: Option<String>,
+}
+
+/// How many characters of a pattern's line `run_said_held` hands back (#573): a longer line is cut there, and `…` put
+/// after it, so that it stays one short line on the terminal.
+pub const SAID_CHARS: usize = 200;
+
+/// The first line of `bytes` that is not empty, with its `\r` and its end trimmed, as it is (not escaped), cut to
+/// `SAID_CHARS` characters.
+fn first_line(bytes: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let line = text
+        .lines()
+        .map(|line| line.trim_end())
+        .find(|line| !line.trim().is_empty())?;
+    Some(match line.char_indices().nth(SAID_CHARS) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line.to_string(),
+    })
+}
+
+/// As `run_held` with nothing on standard input, and `run_capped_held` where `cap` is given, for the patterns that
+/// `wb status` runs (#573): the pattern's standard error is read, never passed to the terminal. Where the pattern ends
+/// with 0 it is dropped; where it fails, its first line that is not empty is handed back with why. Of the standard
+/// error, at most `SAID_CAP` bytes are kept.
+pub fn run_said_held(root: &str, key: &str, line: &str, cap: Option<u64>) -> Result<Vec<u8>, Failed> {
+    use std::io::Read;
+    let failed = |why: String, said: Option<String>| Failed { why, said };
+    let mut child = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(line)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| failed(format!("`{}` of watchbill.yml could not be run: {}", key, error), None))?;
+    // Standard error is read beside standard output, so that neither pipe fills while the other is read.
+    let reader = child.stderr.take().map(|mut stderr| {
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            let _ = (&mut stderr).take(SAID_CAP).read_to_end(&mut kept);
+            let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+            kept
+        })
+    });
+    let mut printed = Vec::new();
+    let read = match (child.stdout.take(), cap) {
+        (Some(out), Some(cap)) => out.take(cap + 1).read_to_end(&mut printed).map(|_| ()),
+        (Some(mut out), None) => out.read_to_end(&mut printed).map(|_| ()),
+        (None, _) => Ok(()),
+    };
+    if let Some(cap) = cap.filter(|cap| printed.len() as u64 > *cap) {
+        // As `run_capped_held`. The reader of standard error is not waited for: what the command started may hold
+        // the pipe open after it is ended.
+        let _ = child.kill();
+        let _ = child.wait();
+        let most = if cap.is_multiple_of(1024 * 1024) {
+            format!("{} MiB", cap / (1024 * 1024))
+        } else {
+            format!("{} bytes", cap)
+        };
+        return Err(failed(
+            format!(
+                "`{}` of watchbill.yml printed more than {}, and no more of it is read",
+                key, most
+            ),
+            None,
+        ));
+    }
+    let status = child.wait().map_err(|error| {
+        failed(
+            format!("`{}` of watchbill.yml could not be waited for: {}", key, error),
+            None,
+        )
+    })?;
+    let said = reader
+        .and_then(|reader| reader.join().ok())
+        .and_then(|kept| first_line(&kept));
+    read.map_err(|error| {
+        failed(
+            format!("what `{}` of watchbill.yml printed could not be read: {}", key, error),
+            said.clone(),
+        )
+    })?;
+    match status.code() {
+        Some(0) => Ok(printed),
+        Some(code) => Err(failed(format!("`{}` of watchbill.yml ended with {}", key, code), said)),
+        None => Err(failed(
+            format!("`{}` of watchbill.yml was ended by a signal", key),
+            said,
+        )),
     }
 }
 
@@ -524,12 +713,17 @@ pub fn stamps_in(text: &str) -> Vec<(String, u64)> {
 /// The open changes that `change_of_branch`, filled as `line`, prints: one to a line, empty lines left out.
 pub fn open_changes(root: &str, line: &str) -> Result<Vec<String>, String> {
     let printed = run(root, "change_of_branch", line, None)?;
-    Ok(String::from_utf8_lossy(&printed)
+    Ok(changes_in(&printed))
+}
+
+/// The open changes in what `change_of_branch` printed: one to a line, empty lines left out.
+pub fn changes_in(printed: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(printed)
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .map(str::to_string)
-        .collect())
+        .collect()
 }
 
 /// A path of `classed` or of `changes`, as its parts: `.` and empty parts left out.

@@ -50,6 +50,12 @@ fn set_up_with(patterns: &str, roles: &str) -> Folder {
     folder
 }
 
+/// The branch of plan 54, at the tip of `main`: an issue begun before, whose ref holds nothing, is a plan here by its
+/// branch alone; with neither, `wb status 54` says no plan (#573).
+fn branch_of_54(folder: &Path) {
+    git(folder, &["branch", "plan-54-work", "main"]);
+}
+
 /// The usual: a tracker, and Ada's key with `accept`, `start` and `answer`.
 fn set_up() -> Folder {
     set_up_with(TRACKER, ROLES)
@@ -247,6 +253,7 @@ fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_it
 fn test_WB_STATUS_45_an_issue_read_from_the_tracker_is_not_told_that_its_tracker_is_not_read() {
     let folder = set_up();
     put(&folder.path, ".tracker/54.comments", "[questions] 54.tester q1\n");
+    branch_of_54(&folder.path);
     let run = status(&folder.path, &["54"]);
     assert!(
         out_of(&run).contains("questions open: 54.tester.q1\n"),
@@ -309,6 +316,7 @@ fn test_WB_ANSWER_25_an_issue_with_no_job_ref_is_read_from_the_tracker_as_before
         ".tracker/54.comments",
         "[questions] 54.tester q1 q2\n[answers] 54.tester q1>tester\n",
     );
+    branch_of_54(&folder.path);
 
     let run = status(&folder.path, &["54"]);
 
@@ -332,6 +340,7 @@ fn test_WB_ANSWER_52_an_issue_begun_before_with_comment_stamps_only_and_no_job_r
         ".tracker/54.comments",
         "[stamp] tester round 1\n[questions] 54.coder q1\n",
     );
+    branch_of_54(&folder.path);
 
     let run = status(&folder.path, &["54"]);
 
@@ -662,6 +671,19 @@ fn test_WB_ANSWER_23_a_copy_that_cannot_be_posted_ends_with_1_and_the_commit_sta
 
 // ---- WB-ANSWER-27 and 28: an answer counts only with the signature that the list gives the role ----
 
+#[test]
+fn test_WB_TASK_88_a_key_with_architecture_alone_is_not_accepted_for_an_answer() {
+    let folder = set_up_with(TRACKER, "architecture");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let before = tip(&folder.path, "54");
+
+    let run = answer(&folder.path, &["54", "tester.q1", "1"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    assert!(err_of(&run).contains("without the role answer"), "{}", err_of(&run));
+    assert_eq!(tip(&folder.path, "54"), before);
+}
+
 /// A repository whose list holds Ada with `accept,start,answer` and Bob with the roles given, and the key git signs
 /// with, which is Ada's.
 fn with_bob(roles: &str) -> Folder {
@@ -738,6 +760,42 @@ fn test_WB_ANSWER_27_an_answer_commit_signed_by_a_key_without_answer_answers_not
 #[test]
 fn test_WB_ANSWER_27_a_questions_commit_signed_by_a_key_without_start_breaks_the_ref_as_a_stamp_does() {
     let folder = with_bob("answer");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1"]);
+    sign_with(&folder.path, "bob");
+    stamps_on_ref(&folder.path, "54", &[ASKED]);
+
+    let out = out_of(&status(&folder.path, &["54"]));
+
+    assert!(
+        out.contains("is a questions commit, and signed by the key of bob@example.org")
+            && out.contains("without the role start"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("questions open: "), "{}", out);
+}
+
+#[test]
+fn test_WB_TASK_88_an_answer_commit_signed_by_a_key_of_architecture_alone_answers_nothing() {
+    let folder = with_bob("architecture");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    sign_with(&folder.path, "bob");
+    stamps_on_ref(&folder.path, "54", &[ANSWERED]);
+
+    let out = out_of(&status(&folder.path, &["54"]));
+
+    assert!(
+        out.contains("is an answer commit, and signed by the key of bob@example.org")
+            && out.contains("without the role answer"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("waits for"), "{}", out);
+}
+
+#[test]
+fn test_WB_TASK_88_a_questions_commit_signed_by_a_key_of_architecture_alone_breaks_the_ref_as_a_stamp_does() {
+    let folder = with_bob("architecture");
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1"]);
     sign_with(&folder.path, "bob");
     stamps_on_ref(&folder.path, "54", &[ASKED]);
@@ -1223,6 +1281,7 @@ fn test_WB_ANSWER_52_an_issue_begun_before_has_its_questions_and_answers_read_fr
         ".tracker/54.comments",
         "[stamp] tester round 1\n[questions] 54.tester q1 q2\n[answers] 54.tester q1>tester\n",
     );
+    branch_of_54(&folder.path);
 
     let run = status(&folder.path, &["54"]);
 
@@ -1329,4 +1388,117 @@ fn test_WB_PUSH_14_no_pattern_that_reads_a_comment_is_run_for_a_job_whose_ref_ho
         out_of(&one)
     );
     assert!(!out_of(&shown).contains("forged"), "{}", out_of(&shown));
+}
+
+// ---- #553 (WB-ANSWER-64, WB-ANSWER-65): wb status says that an answer was amended ----
+
+/// The plan 54 answered, and one answer amended.
+fn amended() -> Folder {
+    let folder = no_tracker();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let run = answer(&folder.path, &["54", "--amend", "tester.q2", "centimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    folder
+}
+
+#[test]
+fn test_WB_ANSWER_64_status_marks_the_answer_that_was_amended_and_shows_the_one_that_took_its_place() {
+    let folder = amended();
+
+    let run = status(&folder.path, &["54"]);
+
+    let out = out_of(&run);
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let answers: Vec<&str> = out
+        .lines()
+        .filter(|line| line.contains("[answers] 54.tester"))
+        .collect();
+    assert_eq!(answers.len(), 2, "{}", out);
+    assert_eq!(
+        answers.iter().filter(|line| line.contains("amended")).count(),
+        1,
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("questions open: "),
+        "an amended answer still answers: {}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_64_the_json_form_names_the_questions_whose_answer_was_amended_and_keeps_format_1() {
+    let folder = amended();
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+
+    let out = out_of(&run);
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(out.contains("\"format\":1"), "{}", out);
+    assert!(out.contains("\"amended\":[\"54.tester.q2\"]"), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_64_a_question_amended_twice_is_named_once_in_the_order_first_seen() {
+    let folder = no_tracker();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    for (name, text) in [
+        ("tester.q2", "centimetres"),
+        ("tester.q2", "metres"),
+        ("tester.q1", "2"),
+    ] {
+        let run = answer(&folder.path, &["54", "--amend", name, text], "");
+        assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    }
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(
+        out_of(&run).contains("\"amended\":[\"54.tester.q2\",\"54.tester.q1\"]"),
+        "{}",
+        out_of(&run)
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_64_a_plan_with_no_amended_answer_has_no_such_field() {
+    let folder = no_tracker();
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED, ANSWERED]);
+
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(!out_of(&run).contains("amended"), "{}", out_of(&run));
+}
+
+#[test]
+fn test_WB_ANSWER_65_the_json_form_of_a_plan_with_an_amended_answer_is_the_example_file() {
+    let folder = amended();
+    let run = wb(&folder.path, &["status", "54", "--format", "json"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    // A commit holds the time it was made: each is fixed. So are the version and the revision, which change with a release.
+    let mut fixed = out_of(&run);
+    for commit in git_text(&folder.path, &["rev-list", "refs/watchbill/plans/54"]).lines() {
+        fixed = fixed.replace(commit, "<commit>");
+    }
+    let written = read(&config(&folder.path));
+    for (key, field) in [("watchbill", "version"), ("revision", "revision")] {
+        let value = written
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{}: ", key)))
+            .map(|value| value.trim().trim_matches('\'').to_string())
+            .unwrap_or_else(|| panic!("no {} in {}", key, written));
+        fixed = fixed.replace(
+            &format!("\"{}\":\"{}\"", field, value),
+            &format!("\"{}\":\"<{}>\"", field, field),
+        );
+    }
+
+    common::golden::check("status", "answer_amended", &fixed);
 }

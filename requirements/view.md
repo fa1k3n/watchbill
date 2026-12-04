@@ -4,7 +4,7 @@ What a session of the tester, the build, the review or the fix sees when `wb sta
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|
-| WB-VIEW-1 | `wb start <role>` shall make the view a new git repository holding only the paths of `changes` and of the role's `reads` as they are in `HEAD`, in one commit, with no remote and no other object of the repository. Issue: #126. | T | Implemented |
+| WB-VIEW-1 | `wb start <role>` shall make the view a new git repository holding only the paths of `changes` and of the role's `reads` as they are on the plan's branch, or on the default branch before it is there, whatever branch is checked out, in one commit, with no remote and no other object of the repository. Issue: #126, #299. | T | Implemented |
 | WB-VIEW-2 | `wb start <role>` shall run the runner's `start` under `bwrap`, with the view writable at the path of the checkout, the system read-only, and no other folder of the person's home but the runner's `binds`. Issue: #126. | T | Implemented |
 | WB-VIEW-3 | A path of the checkout that is not listed shall not be readable from inside the view, neither as a file nor from the history. Issue: #126. | T | Implemented |
 | WB-VIEW-4 | The checkout's `.git`, its `.watchbill/` and the organisation's tokens shall not be inside the view. Issue: #126. | T | Implemented |

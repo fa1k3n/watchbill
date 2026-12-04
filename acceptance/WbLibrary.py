@@ -4,7 +4,9 @@ what it prints and how it ends. They know nothing of the code of `wb`.
 `wb` is the program named by the variable WB, or `wb` on the PATH.
 """
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -19,6 +21,7 @@ class WbLibrary:
         self.folder = None
         self.result = None
         self.wrote_organisation = False
+        self.stand_ins = None
 
     def _git(self, *args):
         subprocess.run(["git", *args], cwd=self.folder, check=True, capture_output=True, text=True)
@@ -82,6 +85,19 @@ class WbLibrary:
             )
         self.wrote_organisation = True
 
+    def gh_is_not_signed_in(self):
+        """A stand-in `gh` first on the PATH of `wb`, which answers as a signed-out `gh` does: it says on standard
+        error that it is not logged in (in its own words, which never hold the step), and ends with 4."""
+        self.stand_ins = tempfile.mkdtemp(prefix="wb-acceptance-bin-")
+        path = os.path.join(self.stand_ins, "gh")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(
+                "#!/bin/sh\n"
+                "echo 'You are not logged into any GitHub hosts.' >&2\n"
+                "exit 4\n"
+            )
+        os.chmod(path, 0o755)
+
     def run_wb(self, *args):
         """Runs `wb` with the words given, in the folder of the test, with nothing on standard input."""
         program = os.environ.get("WB", "wb")
@@ -91,8 +107,14 @@ class WbLibrary:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            env={**os.environ, "NO_COLOR": "1"},
+            env=self._environment(),
         )
+
+    def _environment(self):
+        env = {**os.environ, "NO_COLOR": "1"}
+        if self.stand_ins:
+            env["PATH"] = self.stand_ins + os.pathsep + env.get("PATH", "")
+        return env
 
     def exit_status_should_be(self, status):
         if self.result.returncode != int(status):
@@ -104,6 +126,17 @@ class WbLibrary:
     def standard_error_should_contain(self, text):
         if text not in self.result.stderr:
             raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
+
+    GH_TEXT = "You are not logged into any GitHub hosts."
+
+    def the_refusal_should_say(self, text):
+        """The refusal's own line, the first line of standard error, starts with `wb add:` and holds the text. A word
+        elsewhere in the output does not count (#546). The text of the stand-in `gh` is never on the terminal."""
+        lines = self.result.stderr.splitlines()
+        if not lines or not lines[0].startswith("wb add:") or text not in lines[0]:
+            raise AssertionError(f"{text!r} is not in the refusal's own line, after `wb add:`: {self.result.stderr!r}")
+        if self.GH_TEXT in self.result.stderr:
+            raise AssertionError(f"the tool's own text is on standard error: {self.result.stderr!r}")
 
     def exit_status_should_not_be(self, status):
         if self.result.returncode == int(status):
@@ -199,9 +232,90 @@ class WbLibrary:
         run = subprocess.run(["git", "cat-file", "-e", f"{commit}:jobs"], cwd=self.folder, capture_output=True)
         return run.returncode == 0
 
+    TRACKER = 'issue_comments: "cat .tracker/{issue}.comments"\n'
+
+    def the_tracker_is_a_folder_of_the_repository(self):
+        """`issue_comments` of .watchbill/watchbill.yml reads `.tracker/<plan>.comments`, committed, as a tracker that
+        holds no comment yet would answer."""
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), "a", encoding="utf-8") as file:
+            file.write(self.TRACKER)
+        self._git("add", "--", ".watchbill/watchbill.yml")
+        self._git("commit", "-q", "-m", "The tracker is a folder")
+        os.makedirs(os.path.join(self.folder, ".tracker"), exist_ok=True)
+
+    PLANS_FILE = (
+        "issue: '{plan}'\n"
+        "from: 3f0c1d9e\n"
+        "requirements: []\n"
+        "interface: |\n"
+        "  none\n"
+        "changes: []\n"
+        "reads:\n"
+        "  tester: []\n"
+        "  coder: []\n"
+        "  reviewer: []\n"
+        "  fixer: []\n"
+        "existing_tests_changed: []\n"
+        "questions: []\n"
+    )
+
+    def the_planner_has_written_the_file_of_the_plan_at(self, plan, time):
+        """The plan's file on the plan's ref, `refs/watchbill/plans/<plan>`, as the entry `file.yml` of one signed
+        commit `[file] <plan>` made at the time given (author and committer alike), as a planner round writes it; and
+        the plan's branch `plan-<plan>-work`, here and at `origin`, with a commit of its own. Nothing is accepted."""
+        with open(os.path.join(self.folder, ".tracker", f"{plan}.comments"), "w", encoding="utf-8") as file:
+            file.write("")
+        run = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.folder,
+                             input=self.PLANS_FILE.format(plan=plan), capture_output=True, text=True, check=True)
+        tree = subprocess.run(["git", "mktree"], cwd=self.folder, input=f"100644 blob {run.stdout.strip()}\tfile.yml\n",
+                              capture_output=True, text=True, check=True).stdout.strip()
+        head = self._git_text("rev-parse", "HEAD")
+        message = f"[file] {plan}\nplan: {plan}\njob: none\nbase: {head}\n"
+        env = {**os.environ, "GIT_AUTHOR_DATE": time, "GIT_COMMITTER_DATE": time}
+        commit = subprocess.run(["git", "commit-tree", tree, "-S", "-F", "-"], cwd=self.folder, input=message,
+                                capture_output=True, text=True, check=True, env=env).stdout.strip()
+        self._git("update-ref", f"refs/watchbill/plans/{plan}", commit)
+        branch = f"plan-{plan}-work"
+        self._git("checkout", "-q", "-b", branch)
+        self._git("commit", "-q", "--allow-empty", "-m", "Work")
+        self._git("checkout", "-q", "main")
+        self._git("update-ref", f"refs/remotes/origin/{branch}", self._git_text("rev-parse", branch))
+
+    def _plan_line(self, plan):
+        for line in self.result.stdout.splitlines():
+            if not line.strip():
+                continue
+            value = json.loads(line)
+            if value.get("kind") == "plan" and value.get("number") == plan:
+                return value
+        raise AssertionError(f"no line of the plan {plan}: {self.result.stdout!r}")
+
+    def the_plan_should_wait_for(self, plan, role, reason):
+        """`waits_for` of the plan's line of `wb status --format json` names the role and the reason."""
+        waits = self._plan_line(plan).get("waits_for")
+        if not isinstance(waits, dict) or waits.get("role") != role or waits.get("reason") != reason:
+            raise AssertionError(f"the plan {plan} waits for {waits!r}, not {role} with the reason {reason}")
+
+    TIME = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
+
+    def the_plan_should_have_waited_since(self, plan, time):
+        """`waits_for.since` of the plan's line is a time in the form of `rounds[].time`, UTC to the second, and is
+        the time given."""
+        waits = self._plan_line(plan).get("waits_for")
+        if not isinstance(waits, dict) or "since" not in waits:
+            raise AssertionError(f"waits_for of the plan {plan} holds no since: {waits!r}")
+        since = waits["since"]
+        if not isinstance(since, str) or not self.TIME.match(since):
+            raise AssertionError(f"since of the plan {plan} is not a time as YYYY-MM-DDTHH:MM:SSZ: {since!r}")
+        if since != time:
+            raise AssertionError(f"the plan {plan} has waited since {since}, not since {time}")
+
     def close_the_folder(self):
         if self.wrote_organisation:
             os.remove(self.ORGANISATION)
             self.wrote_organisation = False
+        if self.stand_ins:
+            shutil.rmtree(self.stand_ins, ignore_errors=True)
+            self.stand_ins = None
         if self.folder:
             shutil.rmtree(self.folder, ignore_errors=True)

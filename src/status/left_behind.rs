@@ -10,7 +10,7 @@
 //! Where `change_of_branch` fails for an old line, or the next line cannot be worked out, the lines read so far are
 //! given and so is why: the plan is then listed under Not read and the status is 1, as for the list.
 
-use super::{git, is_of, Branch, Found, Patterns};
+use super::{git, is_of, Branch, Found, Patterns, Said};
 use crate::{issue, prompt, signers, starter};
 use std::path::Path;
 
@@ -24,6 +24,7 @@ pub(super) fn lines(
     all: &[Branch],
     state: Option<&Path>,
     entries: &[crate::kept::Entry],
+    said: &Said,
 ) -> (Vec<String>, Option<String>) {
     let mut lines: Vec<String> = Vec::new();
     let mut failed: Option<String> = None;
@@ -91,8 +92,8 @@ pub(super) fn lines(
             }
             if here || there {
                 if let (Some(command), true) = (&patterns.change_of_branch, prompt::is_plain_name(name)) {
-                    let open = match starter::open_changes(root, &command.replace("{branch}", name)) {
-                        Ok(open) => open,
+                    let open = match said.run(root, "change_of_branch", &command.replace("{branch}", name)) {
+                        Ok(printed) => starter::changes_in(&printed),
                         Err(why) => {
                             failed.get_or_insert(issue::shown(&why));
                             Vec::new()

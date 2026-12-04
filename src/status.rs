@@ -13,7 +13,9 @@
 //!
 //! What it reads besides: the comments of each issue from `issue_comments`, the open change of its branch from
 //! `change_of_branch`, the title of one issue from `issue_address`, and the plan's file and its acceptance from
-//! the branch of the plan with `git show`, never by switching branches.
+//! the branch of the plan with `git show`, never by switching branches. The list asks the tracker and the git server
+//! once in a run where `watchbill.yml` has `issues_comments` and `changes_of_branches` (#569), and runs the per-plan
+//! patterns in their place side by side, a few at a time.
 //!
 //! `issue_comments` prints only the first line of each comment and no author. An answer therefore cannot be told
 //! from a person's: until the program reads who wrote a comment (#484), every `[answers]` and `[answer]` line counts
@@ -22,6 +24,7 @@
 //! every question of its comment, as `[answers]` names every answer. A choice number that is not one of the
 //! choices is not seen.
 
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
 use crate::{answer, issue, prompt, starter};
@@ -112,8 +115,12 @@ struct Found {
     unpushed: u64,
     /// The title, for `wb status <plan>` alone.
     title: Option<String>,
+    /// Why the title could not be read, where `issue_address` failed (#558).
+    title_unread: Option<String>,
     step: &'static str,
     questions: Vec<String>,
+    /// The questions whose answer was amended (#553), by their whole names.
+    amended: Vec<String>,
     /// The role and the question the newest answer that names a role waits for (#226).
     waits: Option<(String, String)>,
     /// The reason of a needs_person that no stamp has come after, as one line, escaped and cut (#311).
@@ -150,6 +157,12 @@ struct Found {
     /// The role and the round of the session whose needs_person `person` gives (#378): never its words. The round is
     /// none where no stamp of the role counts.
     asked_by: Option<(String, Option<u64>)>,
+    /// The round that `wb start` gives the role of `asked_by` (#557), worked out as it works it out
+    /// (`Stamps::round_of` over the stamps of the plan's ref). None where it would refuse the role, or none asked.
+    start_round: Option<u64>,
+    /// Whether the plan's file on the plan's ref holds questions under `questions` (#557): read only where the
+    /// planner asked, as its next round is then the plan's move. False where there is no file or it cannot be read.
+    file_questions: bool,
     /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
     /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
     next: Option<&'static str>,
@@ -196,18 +209,30 @@ impl Found {
     }
 
     /// Why a person must move, as the letter of the short form: `Q` a question is open, `N` a session ended needing a
-    /// person, `W` an answer waits for a person, `P` a plan awaits its acceptance (#284). None where an agent moves.
+    /// person and `wb start` would give its role no round, `W` an answer waits for a person, `P` a plan awaits its
+    /// acceptance, `L` a plan to look at or to plan (#284). None where an agent moves. A needs_person with no question
+    /// open is the next round's move (#557): an agent's, or the planner's, which a person starts (`L`).
     fn person_move(&self) -> Option<char> {
         if self.closed.is_some() {
             return None;
         }
         if !self.questions.is_empty() {
             Some('Q')
-        } else if self.person.is_some() {
+        } else if self.person.is_some() && self.handed_to().is_none() {
             Some('N')
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
-        } else if let Some(state) = &self.plan_state {
+        } else if self.next_round().is_some_and(|(role, _)| role == "planner") {
+            // As any plan whose next step is the planner: a person starts it (#557).
+            Some('L')
+        } else {
+            self.state_move()
+        }
+    }
+
+    /// The person's move that the plan's own state gives (#284, #365), whatever a session said.
+    fn state_move(&self) -> Option<char> {
+        if let Some(state) = &self.plan_state {
             // A plan of `wb plan` (#365): with no file or stale, a person runs the planner; written or not accepted, a
             // person accepts it; accepted, an agent moves.
             use crate::plan::State;
@@ -224,6 +249,43 @@ impl Found {
         } else {
             None
         }
+    }
+
+    /// The role that asked and the round `wb start` gives it, where a needs_person is open and no question is (#557).
+    /// None where no needs_person is open, a question is, the questions could not be read, or `wb start` would refuse
+    /// the role (a fixer with no reviewer stamp): then a person looks, the most restrictive.
+    fn handed_to(&self) -> Option<(&str, u64)> {
+        if self.closed.is_some() || self.person.is_none() || !self.questions.is_empty() || self.tracker_unread {
+            return None;
+        }
+        match (&self.asked_by, self.start_round) {
+            (Some((role, _)), Some(round)) => Some((role.as_str(), round)),
+            _ => None,
+        }
+    }
+
+    /// The role and the round that a needs_person with no question open hands the plan to (#557): the next round of the
+    /// role that asked, as `handed_to`. For the planner only where the plan's next step is the planner: its file holds
+    /// questions, or the plan's state is not one to accept; where it is to accept, the plan's state decides.
+    fn next_round(&self) -> Option<(&str, u64)> {
+        let (role, round) = self.handed_to()?;
+        if role == "planner" && !self.file_questions && self.state_move() == Some('P') {
+            return None;
+        }
+        Some((role, round))
+    }
+
+    /// The words that name the next round with its command (#557), as `coder round 3 (wb start coder 54)`.
+    fn next_round_words(&self) -> Option<String> {
+        self.next_round().map(|(role, round)| {
+            format!(
+                "{} round {} (wb start {} {})",
+                issue::shown(role),
+                round,
+                issue::shown(role),
+                issue::shown(&self.number)
+            )
+        })
     }
 
     /// Whether a plan of `wb plan` is stale, or written and not accepted: the tester, the first agent step after the
@@ -256,14 +318,17 @@ impl Found {
         if let Some((_, name)) = self.waits.as_ref().filter(|(role, _)| role == "person") {
             parts.push(format!("waits for person ({})", issue::shown(name)));
         }
-        if self.person_move() == Some('L') && self.plan_state.is_none() {
+        if self.person_move() == Some('L') && self.plan_state.is_none() && self.step == "Not planned" {
             parts.push("no plan's file yet".to_string());
         }
         if self.unpushed > 0 {
             parts.push(format!("{} not pushed", self.unpushed));
         }
-        // The line holds no word of a session's (#368): the role, the round, and where the reason is read.
-        if self.person.is_some() {
+        // The line holds no word of a session's (#368): the role, the round, and where the reason is read. With no
+        // question open it names the next round of the role that asked, and its command (#557).
+        if let Some(words) = self.next_round_words() {
+            parts.push(format!("next: {}", words));
+        } else if self.person.is_some() {
             parts.push(match &self.asked_by {
                 Some((role, Some(round))) => format!(
                     "needs a person ({} round {}: wb status {})",
@@ -338,34 +403,15 @@ fn branches(root: &str) -> Vec<Branch> {
 }
 
 /// The ref of the default branch of `origin`: `refs/remotes/origin/HEAD`, else `origin/main`, `main`,
-/// `origin/master`, `master`. `None` when none is there.
+/// `origin/master`, `master`. `None` when none is there. It is `signers::default_branch`, read with no variable `GIT_*`
+/// and no lazy fetch, so `wb status` and every other command find it in one way (#565).
 pub(crate) fn default_branch(root: &str) -> Option<String> {
-    let exists = |full: &str| {
-        git(
-            root,
-            &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", full)],
-        )
-        .is_some()
-    };
-    if let Some(target) = git(root, &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]) {
-        let target = String::from_utf8_lossy(&target).trim().to_string();
-        if exists(&target) {
-            return Some(target);
-        }
-    }
-    [
-        "refs/remotes/origin/main",
-        "refs/heads/main",
-        "refs/remotes/origin/master",
-        "refs/heads/master",
-    ]
-    .iter()
-    .find(|full| exists(full))
-    .map(|full| full.to_string())
+    crate::signers::default_branch(root)
 }
 
-/// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit.
-fn patch_ids(root: &str, input: Vec<u8>) -> Vec<String> {
+/// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit, each with
+/// the commit it is of (all zeros for a diff alone).
+fn patch_ids(root: &str, input: Vec<u8>) -> Vec<(String, String)> {
     use std::process::{Command, Stdio};
     let Ok(mut child) = Command::new("git")
         .args(["-C", root, "patch-id", "--stable"])
@@ -388,32 +434,117 @@ fn patch_ids(root: &str, input: Vec<u8>) -> Vec<String> {
     match output {
         Ok(run) => String::from_utf8_lossy(&run.stdout)
             .lines()
-            .filter_map(|line| line.split_whitespace().next())
-            .map(str::to_string)
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                Some((words.next()?.to_string(), words.next().unwrap_or("").to_string()))
+            })
             .collect(),
         Err(_) => Vec::new(),
     }
 }
 
-/// Whether the whole change of the branch is a commit on the default branch: the patch id of the diff from their
-/// merge base to the branch is that of a commit between the merge base and the default branch. This finds a
-/// squash merge, whose commit is never an ancestor of the branch. A squash whose diff differs from the
-/// branch's is not found.
-fn squashed(root: &str, default: &str, branch: &str) -> bool {
-    let Some(base) = git(root, &["merge-base", default, branch]) else {
-        return false;
-    };
+/// A branch checked for a squash merge: its ref, its merge base with the default branch, and the patch id of the
+/// diff from that base to the branch.
+struct Change {
+    full: String,
+    base: String,
+    id: String,
+}
+
+/// The whole change of a branch, in three git commands: its merge base with the default branch, the diff from that
+/// base to the branch, and the patch id of the diff. `None` where there is no base or no change.
+fn change_of(root: &str, default: &str, branch: &str) -> Option<Change> {
+    let base = git(root, &["merge-base", default, branch])?;
     let base = String::from_utf8_lossy(&base).trim().to_string();
-    let Some(diff) = git(root, &["diff", "--no-ext-diff", &base, branch]).filter(|diff| !diff.is_empty()) else {
-        return false;
+    let diff = git(root, &["diff", "--no-ext-diff", &base, branch]).filter(|diff| !diff.is_empty())?;
+    let (id, _) = patch_ids(root, diff).into_iter().next()?;
+    Some(Change {
+        full: branch.to_string(),
+        base,
+        id,
+    })
+}
+
+/// The refs of the changes whose whole change is a commit of the default branch after that branch's own merge base.
+/// This finds a squash merge, whose commit is never an ancestor of the branch. A squash whose diff differs from the
+/// branch's is not found. `git log -p` of the default branch is read once for all the changes, from the merge bases
+/// they share, and its patch ids are held for this run alone (#559). A commit of that log that a branch's own merge
+/// base holds never counts for that branch.
+fn squashed(root: &str, default: &str, changes: &[Change]) -> Vec<String> {
+    use std::collections::{HashMap, HashSet};
+    if changes.is_empty() {
+        return Vec::new();
+    }
+    let mut bases: Vec<&str> = changes.iter().map(|change| change.base.as_str()).collect();
+    bases.sort_unstable();
+    bases.dedup();
+    // The commits that every base holds are in no branch's range, so the log leaves them out.
+    let shared: Vec<String> = if bases.len() == 1 {
+        vec![bases[0].to_string()]
+    } else {
+        let mut args = vec!["merge-base", "--octopus", "--all"];
+        args.extend(bases.iter().copied());
+        git(root, &args)
+            .map(|out| {
+                String::from_utf8_lossy(&out)
+                    .split_whitespace()
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
     };
-    let Some(mine) = patch_ids(root, diff).into_iter().next() else {
-        return false;
+    let mut range = vec![default.to_string()];
+    range.extend(shared.iter().map(|commit| format!("^{}", commit)));
+    let mut log = vec!["log", "-p", "--no-ext-diff"];
+    log.extend(range.iter().map(String::as_str));
+    let Some(log) = git(root, &log) else {
+        return Vec::new();
     };
-    let Some(log) = git(root, &["log", "-p", "--no-ext-diff", &format!("{}..{}", base, default)]) else {
-        return false;
+    let logged = patch_ids(root, log);
+    let mut list = vec!["rev-list", "--parents"];
+    list.extend(range.iter().map(String::as_str));
+    let Some(listed) = git(root, &list) else {
+        return Vec::new();
     };
-    patch_ids(root, log).contains(&mine)
+    let parents: HashMap<String, Vec<String>> = String::from_utf8_lossy(&listed)
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace().map(str::to_string);
+            Some((words.next()?, words.collect()))
+        })
+        .collect();
+    // The commits of the range that a base holds, found once for each base that needs them.
+    let mut held_by: HashMap<&str, HashSet<&str>> = HashMap::new();
+    let mut done = Vec::new();
+    for change in changes {
+        let matching: Vec<&str> = logged
+            .iter()
+            .filter(|(id, _)| *id == change.id)
+            .map(|(_, commit)| commit.as_str())
+            .collect();
+        if matching.is_empty() {
+            continue;
+        }
+        let held = held_by.entry(change.base.as_str()).or_insert_with(|| {
+            let mut held = HashSet::new();
+            let mut next = vec![change.base.as_str()];
+            while let Some(commit) = next.pop() {
+                if let Some((own, up)) = parents.get_key_value(commit) {
+                    if held.insert(own.as_str()) {
+                        next.extend(up.iter().map(String::as_str));
+                    }
+                }
+            }
+            held
+        });
+        if matching
+            .iter()
+            .any(|commit| parents.contains_key(*commit) && !held.contains(commit))
+        {
+            done.push(change.full.clone());
+        }
+    }
+    done
 }
 
 /// The local branches whose upstream at `origin` is gone, as after `git fetch --prune`.
@@ -449,20 +580,29 @@ pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<St
     )
     .ok_or_else(fail)?;
     let gone = upstream_gone(root).ok_or_else(fail)?;
-    let mut refs: Vec<String> = Vec::new();
-    for full in String::from_utf8_lossy(&listed).lines() {
+    let listed = String::from_utf8_lossy(&listed);
+    // A branch of an issue whose upstream is gone is done, and is never diffed.
+    let (checked, kept): (Vec<&str>, Vec<&str>) = listed.lines().partition(|full| {
         let name = full
             .strip_prefix("refs/heads/")
             .or_else(|| full.strip_prefix("refs/remotes/origin/"))
             .unwrap_or(full);
-        if issue_of(pattern, name).is_some()
-            && (gone.iter().any(|branch| branch == full) || squashed(root, default, full))
-        {
-            continue;
-        }
-        refs.push(full.to_string());
-    }
-    Ok(refs)
+        issue_of(pattern, name).is_some()
+    });
+    let checked: Vec<&str> = checked
+        .into_iter()
+        .filter(|full| !gone.iter().any(|branch| branch == full))
+        .collect();
+    let changes: Vec<Change> = checked
+        .iter()
+        .filter_map(|full| change_of(root, default, full))
+        .collect();
+    let done = squashed(root, default, &changes);
+    Ok(listed
+        .lines()
+        .filter(|full| kept.contains(full) || (checked.contains(full) && !done.iter().any(|branch| branch == full)))
+        .map(str::to_string)
+        .collect())
 }
 
 /// How many commits `local` holds that `other` does not.
@@ -480,11 +620,37 @@ pub(crate) fn is_of(pattern: &str, issue: &str, name: &str) -> bool {
 
 /// The branch the next start of `number` goes on, where a checkout counts on its ref (#366).
 pub(crate) fn current_of(root: &str, number: &str) -> Option<String> {
-    let ledger = crate::stamps::read(root, number).ok()?;
-    crate::checkout::next_line(root, number, &ledger)
+    current_of_with(root, number, &crate::signers::load(root))
+}
+
+/// As `current_of`, with the plan's ref read against `keys`, the list `signers::load` read in the same run (#565).
+fn current_of_with(root: &str, number: &str, keys: &crate::signers::Keys) -> Option<String> {
+    let ledger = crate::stamps::read_with(root, number, keys).ok()?;
+    current_in(root, number, &ledger)
+}
+
+/// As `current_of`, from the plan's ref read already.
+fn current_in(root: &str, number: &str, ledger: &crate::stamps::Ledger) -> Option<String> {
+    crate::checkout::next_line(root, number, ledger)
         .ok()
         .flatten()
         .map(|line| line.branch)
+}
+
+/// The branch of the plan that is shown: the first of the plan's branches in the flow, a local one before one at
+/// `origin`, and the one the next start goes on where a checkout named it (`current`).
+fn shown_of<'b>(
+    pattern: &str,
+    number: &str,
+    current: Option<&String>,
+    all: &'b [Branch],
+    flow: &[String],
+) -> Option<&'b Branch> {
+    all.iter().find(|branch| {
+        is_of(pattern, number, &branch.name)
+            && current.is_none_or(|current| *current == branch.name)
+            && flow.contains(&branch.full)
+    })
 }
 
 /// The plan that a branch is of, by the pattern: what stands where `{plan}` stands, up to the digits' end.
@@ -503,6 +669,7 @@ fn on_branches(
     number: &str,
     pattern: &str,
     all: &[Branch],
+    keys: &crate::signers::Keys,
     from: &mut Vec<String>,
 ) -> (bool, Option<String>) {
     if !all.iter().any(|branch| is_of(pattern, number, &branch.name)) {
@@ -531,7 +698,7 @@ fn on_branches(
         "{}: the plan's file and an acceptance, which holds for it",
         full
     ));
-    match crate::signers::file_signed(root, &crate::signers::load(root), number, &bytes, &body) {
+    match crate::signers::file_signed(root, keys, number, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
             from.push(why);
             (true, None)
@@ -545,9 +712,9 @@ fn on_branches(
 
 /// Whether the acceptance `body` of the plan's file `bytes` of `number` counts by its signature (#235): it does where
 /// its signed tag checks, and never where `.watchbill/signers` is missing (#323).
-fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str) -> bool {
+fn signed_holds(root: &str, number: &str, bytes: &[u8], body: &str, keys: &crate::signers::Keys) -> bool {
     !matches!(
-        crate::signers::file_signed(root, &crate::signers::load(root), number, bytes, body),
+        crate::signers::file_signed(root, keys, number, bytes, body),
         crate::signers::Signed::Void(_)
     )
 }
@@ -603,17 +770,18 @@ fn short_ref(full: &str) -> &str {
 }
 
 /// Whether the plan's ref holds the plan's file and an acceptance that holds for it (#404).
-fn default_holds(root: &str, number: &str) -> bool {
+fn default_holds(root: &str, number: &str, keys: &crate::signers::Keys) -> bool {
     let Some((bytes, Some(body))) = issue::file_and_acceptance(root, number) else {
         return false;
     };
-    signed_holds(root, number, &bytes, &body)
+    signed_holds(root, number, &bytes, &body, keys)
 }
 
 /// How a job is closed, from git alone (#282): the record of the acceptance of its work holds on a branch of the plan,
 /// or no branch of the plan is in the flow and the default branch holds the plan's file with its acceptance. The
 /// record is read on every branch of the issue, a local one before one at `origin`. A record counts only where its
 /// signed tag checks against `.watchbill/signers` of the default branch (#235, #323); why one does not is said in `from`.
+/// The list is `keys` where `wb status` read it once for the run (#565), else it is read here when it is first needed.
 fn closing(
     root: &str,
     number: &str,
@@ -621,8 +789,11 @@ fn closing(
     all: &[Branch],
     flow: &[String],
     default: &str,
+    keys: Option<&crate::signers::Keys>,
     from: &mut Vec<String>,
 ) -> Option<Closed> {
+    let loaded = std::cell::OnceCell::new();
+    let keys = || keys.unwrap_or_else(|| loaded.get_or_init(|| crate::signers::load(root)));
     let mine = || all.iter().filter(|branch| is_of(pattern, number, &branch.name));
     let work = |record: &crate::finished::Record, on: &str| {
         let said = crate::finished::said(&record.commit, &[]);
@@ -643,10 +814,9 @@ fn closing(
             said: format!("its work is accepted ({}, on {})", said, issue::shown(on)),
         }
     };
-    let mut keys: Option<crate::signers::Keys> = None;
-    let mut signed = |record: &crate::finished::Record, body: &str, from: &mut Vec<String>| {
-        let keys = keys.get_or_insert_with(|| crate::signers::load(root));
-        match crate::signers::work_signed(root, keys, number, &record.commit, body) {
+    let signed = |record: &crate::finished::Record, body: &str, from: &mut Vec<String>| {
+        let verdict = crate::signers::work_signed(root, keys(), number, &record.commit, body);
+        match verdict {
             crate::signers::Signed::Void(why) => {
                 from.push(why);
                 false
@@ -655,7 +825,7 @@ fn closing(
         }
     };
     // The newest acceptance of the work on the plan's ref (#404): it holds on the branch whose tip is the commit it names.
-    let newest = crate::finished::newest(root, number);
+    let newest = crate::finished::newest_with(root, number, keys());
     if let Some((record, body)) = &newest {
         for branch in mine() {
             if crate::finished::names_tip(root, record, &branch.full) && signed(record, body, from) {
@@ -678,8 +848,8 @@ fn closing(
     // the change on the default branch was this plan's.
     if mine().next().is_none()
         || mine().any(|branch| flow.contains(&branch.full))
-        || !default_holds(root, number)
-        || !mine().any(|branch| has_work(root, number, &branch.full))
+        || !default_holds(root, number, keys())
+        || !mine().any(|branch| has_work(root, number, &branch.full, keys()))
     {
         return None;
     }
@@ -693,8 +863,8 @@ fn closing(
 /// Whether the branch `full` holds work: a path other than the plan's own files of before #404 changes between the base
 /// of the first round of work on the plan's ref (a stamp that counts, of a role after the planner) and the branch's tip.
 /// Trees are compared, so a squash does not hide it.
-fn has_work(root: &str, number: &str, full: &str) -> bool {
-    let Some(added) = crate::stamps::read(root, number)
+fn has_work(root: &str, number: &str, full: &str, keys: &crate::signers::Keys) -> bool {
+    let Some(added) = crate::stamps::read_with(root, number, keys)
         .ok()
         .and_then(|ledger| crate::stamps::work_base(&ledger))
     else {
@@ -729,6 +899,7 @@ pub(crate) fn done_of(root: &str, number: &str) -> Option<String> {
         &branches(root),
         &flow,
         &default,
+        None,
         &mut Vec::new(),
     )
     .map(|closed| closed.said)
@@ -763,6 +934,9 @@ pub(crate) struct Inspected {
     pub roles: Vec<String>,
     /// The questions no answer has closed.
     pub questions: Vec<String>,
+    /// The plan's branch as the list shows it (#299): the one the next start goes on after a checkout, else the first
+    /// of the plan's branches in the flow, its own before the one at `origin`; none where no branch is in the flow.
+    pub branch: Option<String>,
 }
 
 /// Reads the job `number` as `wb status` does, for `wb accept`: `Err` says why it cannot be read.
@@ -775,6 +949,8 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
         comments,
         change_of_branch: None,
         issue_address: None,
+        issues_comments: None,
+        changes_of_branches: None,
     };
     let default = default_branch(root).ok_or_else(|| "no default branch was found".to_string())?;
     let flow = in_flow(root, &default, &patterns.branch)?;
@@ -786,8 +962,10 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
         &branches(root),
         &flow,
         &default,
+        &crate::signers::load(root),
         false,
         starts.as_ref(),
+        &Said::new(false),
     )?;
     // A job whose ref holds no stamp has its questions on the tracker, and they are not known without the pattern
     // (#238); one whose ref holds a stamp has them on the ref (#333).
@@ -799,6 +977,7 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
     Ok(Inspected {
         roles: found.roles,
         questions: found.questions,
+        branch: found.branch,
     })
 }
 
@@ -810,45 +989,73 @@ fn read_issue(
     all: &[Branch],
     flow: &[String],
     default: &str,
+    keys: &crate::signers::Keys,
     with_title: bool,
     starts: Option<&crate::kept::Starts>,
+    said: &Said,
 ) -> Result<Found, String> {
-    let (comments, pattern) = (patterns.comments.as_deref(), patterns.branch.as_str());
+    let local = read_local(root, number, patterns, all, flow, default, keys, with_title, starts)?;
+    complete(root, patterns, local, None, None, said)
+}
+
+/// What a plan is, read from this repository alone (#570): all that `read_issue` reads but the comments at the tracker
+/// and the open changes of its branch, which the list may still be asking for.
+struct Local {
+    /// The plan as it is with no comment read from the tracker and no open change.
+    found: Found,
+    /// Whether the questions and the answers are on the plan's ref, so that the tracker is not read for them.
+    on_ref: bool,
+    /// Why an acceptance could not be checked: the plan is not read, unless its comments failed first.
+    voided: Option<String>,
+    /// Why nothing counts where `.watchbill/signers` is missing, said once in the lines of the plan (#323).
+    missing: Option<String>,
+    with_title: bool,
+}
+
+/// Reads all of a plan that is in this repository (#570): the comments of the tracker and the open changes are left
+/// for `complete`. `Err` is why its ref could not be read.
+fn read_local(
+    root: &str,
+    number: &str,
+    patterns: &Patterns,
+    all: &[Branch],
+    flow: &[String],
+    default: &str,
+    keys: &crate::signers::Keys,
+    with_title: bool,
+    starts: Option<&crate::kept::Starts>,
+) -> Result<Local, String> {
+    let pattern = patterns.branch.as_str();
     let mut from = Vec::new();
-    let mut lines = Vec::new();
     // The stamps are the commits on the plan's ref that count (#236), with what a marker took back left out; a `[stamp]`
     // comment is a copy, and decides nothing.
-    let ledger = crate::stamps::read(root, number)?;
+    let ledger = crate::stamps::read_with(root, number, keys)?;
     // Where the ref holds a stamp (#333) or a questions commit (#238), the questions and the answers are on the ref too,
     // and the tracker is not read for them: no pattern is run. Else they are read from the tracker, as for a job begun
     // before.
+    // A plan of `wb plan` has its plan commit on the ref, so `issue_comments` is never run for it.
     let on_ref = ledger.on_ref();
-    if let (Some(command), false) = (comments, on_ref) {
-        if !prompt::is_plain_name(number) {
-            return Err(format!(
-                "{} is not a plain name that fills `issue_comments`",
-                issue::shown(number)
-            ));
-        }
-        let printed = starter::run(root, "issue_comments", &command.replace("{issue}", number), None)?;
-        lines = String::from_utf8_lossy(&printed)
-            .lines()
-            .map(|line| line.trim_end_matches('\r').to_string())
-            .collect();
-    }
     let stamps = ledger.stamps();
     // What a `[revert]` marker took back (#142) counts for no question: on the ref, the markers in its order; at the
-    // tracker, the `[stamp]` and `[revert]` lines of the comments.
+    // tracker, the `[stamp]` and `[revert]` lines of the comments, which `complete` reads.
     let counted = if on_ref {
         starter::counted(&ledger.lines())
     } else {
-        starter::counted(&lines.join("\n"))
+        starter::counted("")
     };
-    let (file, acceptance) = on_branches(root, number, pattern, all, &mut from);
-    // An acceptance is void after a source added to the plan, or a planner round, later than it (#290).
+    let (file, acceptance) = on_branches(root, number, pattern, all, keys, &mut from);
+    // An acceptance is void after a source added to the plan, or a planner round, later than it (#290). Where that cannot
+    // be checked, the plan is not read; the rest is still read here, and counts for nothing.
+    let mut voided_by = None;
     let accepted = match &acceptance {
         None => false,
-        Some(body) => !voided(root, number, body, &ledger, &mut from)?,
+        Some(body) => match voided(root, number, body, &ledger, &mut from) {
+            Ok(void) => !void,
+            Err(why) => {
+                voided_by = Some(why);
+                false
+            }
+        },
     };
     let mut acceptances: Vec<String> = acceptance
         .iter()
@@ -856,13 +1063,9 @@ fn read_issue(
         .map(|body| file_line(body))
         .collect();
     // The branch that is shown: the first of the plan's branches in the flow, a local one before one at `origin`.
-    let current = current_of(root, number);
-    let shown = all.iter().find(|branch| {
-        is_of(pattern, number, &branch.name)
-            && current.as_ref().is_none_or(|current| *current == branch.name)
-            && flow.contains(&branch.full)
-    });
-    let (mut changes, mut unpushed) = (Vec::new(), 0);
+    let current = current_in(root, number, &ledger);
+    let shown = shown_of(pattern, number, current.as_ref(), all, flow);
+    let mut unpushed = 0;
     let mut not_in_flow = None;
     match shown {
         None => {
@@ -881,30 +1084,11 @@ fn read_issue(
                 };
                 unpushed = ahead(root, &branch.full, &against);
             }
-            if let Some(command) = &patterns.change_of_branch {
-                if !prompt::is_plain_name(&branch.name) {
-                    return Err(format!(
-                        "the branch {} is not a plain name that fills `change_of_branch`",
-                        issue::shown(&branch.name)
-                    ));
-                }
-                changes = starter::open_changes(root, &command.replace("{branch}", &branch.name))?;
-            }
         }
     }
     if let Some(line) = not_in_flow {
         from.insert(0, line);
     }
-    let title = match (&patterns.issue_address, with_title) {
-        (Some(command), true) => {
-            let printed = starter::run(root, "issue_address", &command.replace("{issue}", number), None)?;
-            String::from_utf8_lossy(&printed)
-                .lines()
-                .next()
-                .map(|line| line.trim_end_matches('\r').to_string())
-        }
-        _ => None,
-    };
     // A new planner takes the issue back: only the stamps after the last `[stamp] planner` decide the step.
     let since = stamps
         .iter()
@@ -931,7 +1115,7 @@ fn read_issue(
             roles.push(name.clone());
         }
     }
-    let closed = closing(root, number, pattern, all, flow, default, &mut from);
+    let closed = closing(root, number, pattern, all, flow, default, Some(keys), &mut from);
     if let Some(closed) = &closed {
         from.push(format!("done: {}", closed.said));
         if closed.line.starts_with("accepted: ") {
@@ -948,30 +1132,19 @@ fn read_issue(
         _ if file => "Planned",
         _ => "Not planned",
     };
-    // The stamps and the markers on the plan's ref, each with whether it counts (#236); of the comments, the questions and
-    // the answers. A `[stamp]` or `[revert]` comment is a copy posted out, and is not read.
+    // The stamps and the markers on the plan's ref, each with whether it counts (#236); the questions and the answers of
+    // the comments are added by `complete`.
     from.extend(ledger.said());
-    let gone = starter::taken_back(&lines.join("\n"));
-    for (line, gone) in lines.iter().zip(gone) {
-        if ["[question] ", "[questions] ", "[answer] ", "[answers] "]
-            .iter()
-            .any(|start| line.starts_with(start))
-        {
-            // A role of before 0.13.0 after `>` is shown under the name it has now (#406).
-            let line = starter::said_now(line);
-            from.push(if gone {
-                format!("{}  (taken back by a [revert] marker)", issue::shown(&line))
-            } else {
-                issue::shown(&line)
-            });
+    // Where `.watchbill/signers` is missing, why nothing counts is said once (#323), however many things it voids.
+    let missing = ledger.missing.clone();
+    said_once(&mut from, missing.as_deref());
+    let questions = answer::open_names(number, &counted);
+    let mut amended: Vec<String> = Vec::new();
+    for name in ledger.amended().into_iter().flat_map(|(_, names)| names) {
+        if !amended.contains(&name) {
+            amended.push(name);
         }
     }
-    // Where `.watchbill/signers` is missing, why nothing counts is said once (#323), however many things it voids.
-    if let Some(missing) = &ledger.missing {
-        let mut said = false;
-        from.retain(|line| line != missing || !std::mem::replace(&mut said, true));
-    }
-    let questions = answer::open_names(number, &counted);
     let waits = answer::waits_for(number, &counted);
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person_raw = ledger.person().filter(|_| closed.is_none());
@@ -1006,22 +1179,37 @@ fn read_issue(
             .map(|(_, round)| *round);
         (role, round)
     });
+    // The round `wb start` gives the role that asked (#557): as `wb start` works it out, from the stamps of the ref.
+    let start_round = asked_by.as_ref().and_then(|(role, _)| {
+        ledger
+            .as_stamps()
+            .round_of(role)
+            .ok()
+            .and_then(|(round, _)| u64::try_from(round).ok())
+    });
+    // Whether the planner's file still holds questions (#557), read only where the planner asked.
+    let file_questions = asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
+        && issue::file_and_acceptance(root, number)
+            .and_then(|(bytes, _)| issue::read_text(&issue::shown_on_ref(number), &bytes).ok())
+            .is_some_and(|file| !file.questions.is_empty());
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
     let next = next_role(step, reviews, review_rounds());
-    let tracker_unread = !on_ref && comments.is_none();
+    let tracker_unread = !on_ref;
     let tracker_not_read = on_ref && !questions.is_empty();
     let (started, broken) = (
         !ledger.entries.is_empty() || ledger.broken.is_some(),
         ledger.broken.clone(),
     );
-    Ok(Found {
+    let found = Found {
         number: number.to_string(),
         branch: shown.map(|branch| branch.name.clone()),
-        changes,
+        changes: Vec::new(),
         unpushed,
-        title,
+        title: None,
+        title_unread: None,
         step,
         questions,
+        amended,
         waits,
         person,
         from,
@@ -1037,9 +1225,113 @@ fn read_issue(
         plan_state: crate::plan::state_for(root, number),
         rounds,
         asked_by,
+        start_round,
+        file_questions,
         person_raw,
         next,
+    };
+    Ok(Local {
+        found,
+        on_ref,
+        voided: voided_by,
+        missing,
+        with_title,
     })
+}
+
+/// Keeps the first line of `from` that is `missing`, and drops the others.
+fn said_once(from: &mut Vec<String>, missing: Option<&str>) {
+    if let Some(missing) = missing {
+        let mut said = false;
+        from.retain(|line| line != missing || !std::mem::replace(&mut said, true));
+    }
+}
+
+/// Ends the read of a plan (#570) with its comments at the tracker and the open changes of its branch: each the answer
+/// the list asked for, or, where none was, read here by its per-plan pattern. Why the plan is not read is, as before,
+/// first its comments, then its acceptance, then its changes.
+fn complete(
+    root: &str,
+    patterns: &Patterns,
+    local: Local,
+    comments: Option<Result<Vec<String>, String>>,
+    changes: Option<Result<Vec<String>, String>>,
+    said: &Said,
+) -> Result<Found, String> {
+    let number = local.found.number.clone();
+    let lines = match (local.on_ref, comments, patterns.comments.as_deref()) {
+        (true, ..) => None,
+        (false, Some(answer), _) => Some(answer?),
+        (false, None, Some(command)) => {
+            if !prompt::is_plain_name(&number) {
+                return Err(format!(
+                    "{} is not a plain name that fills `issue_comments`",
+                    issue::shown(&number)
+                ));
+            }
+            let printed = said.run(root, "issue_comments", &command.replace("{issue}", &number))?;
+            Some(comment_lines(&printed))
+        }
+        (false, None, None) => None,
+    };
+    if let Some(why) = local.voided {
+        return Err(why);
+    }
+    let mut found = local.found;
+    if let Some(branch) = &found.branch {
+        if let Some(answer) = changes {
+            found.changes = answer?;
+        } else if let Some(command) = &patterns.change_of_branch {
+            if !prompt::is_plain_name(branch) {
+                return Err(format!(
+                    "the branch {} is not a plain name that fills `change_of_branch`",
+                    issue::shown(branch)
+                ));
+            }
+            found.changes =
+                starter::changes_in(&said.run(root, "change_of_branch", &command.replace("{branch}", branch))?);
+        }
+    }
+    // A title that cannot be read is left out, and said in one line: the rest of the status is still shown (#558).
+    // A plan of `wb plan` is no issue of the tracker, and posts nothing to it (#365): `issue_address` is not run for it
+    // (#558).
+    if let (Some(command), true) = (&patterns.issue_address, local.with_title) {
+        if !crate::plan::posts_nothing(root, &number) {
+            match said.run(root, "issue_address", &command.replace("{issue}", &number)) {
+                Ok(printed) => {
+                    found.title = String::from_utf8_lossy(&printed)
+                        .lines()
+                        .next()
+                        .map(|line| line.trim_end_matches('\r').to_string())
+                }
+                Err(why) => found.title_unread = Some(why),
+            }
+        }
+    }
+    // The questions and the answers of the comments, read from the tracker where the ref holds none.
+    if let Some(lines) = lines {
+        let counted = starter::counted(&lines.join("\n"));
+        let gone = starter::taken_back(&lines.join("\n"));
+        for (line, gone) in lines.iter().zip(gone) {
+            if ["[question] ", "[questions] ", "[answer] ", "[answers] "]
+                .iter()
+                .any(|start| line.starts_with(start))
+            {
+                // A role of before 0.13.0 after `>` is shown under the name it has now (#406).
+                let line = starter::said_now(line);
+                found.from.push(if gone {
+                    format!("{}  (taken back by a [revert] marker)", issue::shown(&line))
+                } else {
+                    issue::shown(&line)
+                });
+            }
+        }
+        said_once(&mut found.from, local.missing.as_deref());
+        found.questions = answer::open_names(&number, &counted);
+        found.waits = answer::waits_for(&number, &counted);
+        found.tracker_unread = false;
+    }
+    Ok(found)
 }
 
 /// What stands where a reason is not printed (#368).
@@ -1099,6 +1391,494 @@ struct Patterns {
     comments: Option<String>,
     change_of_branch: Option<String>,
     issue_address: Option<String>,
+    /// The one call of the tracker for the comments of every open issue (#569): read by the list alone.
+    issues_comments: Option<String>,
+    /// The one call of the git server for the open change of every branch (#569): read by the list alone.
+    changes_of_branches: Option<String>,
+}
+
+/// What the patterns that `wb status` runs said on standard error where they failed (#573): the key and the first line
+/// that is not empty, escaped. It is said after `wb`'s own line that names the pattern, once in a run for the same
+/// words; nothing of a pattern that ends with 0 is said. Where `read` is false (`wb accept`, which reads a plan as `wb
+/// status` does), the patterns are run as before, their standard error the person's.
+pub(crate) struct Said {
+    read: bool,
+    failed: std::sync::Mutex<Vec<(String, String)>>,
+    told: std::sync::Mutex<Vec<(String, String)>>,
+}
+
+impl Said {
+    fn new(read: bool) -> Said {
+        Said {
+            read,
+            failed: std::sync::Mutex::new(Vec::new()),
+            told: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Runs one pattern where `starter::held` was checked already in this run; with a `cap`, what it prints is read
+    /// through it.
+    fn run_held(&self, root: &str, key: &str, line: &str, cap: Option<u64>) -> Result<Vec<u8>, String> {
+        if !self.read {
+            return match cap {
+                Some(cap) => starter::run_capped_held(root, key, line, cap),
+                None => starter::run_held(root, key, line, None),
+            };
+        }
+        starter::run_said_held(root, key, line, cap).map_err(|failed| {
+            if let Some(said) = failed.said {
+                self.failed
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push((key.to_string(), issue::shown(&said)));
+            }
+            failed.why
+        })
+    }
+
+    /// As `run_held`, with `starter::held` checked first, as `starter::run` does.
+    fn run(&self, root: &str, key: &str, line: &str) -> Result<Vec<u8>, String> {
+        starter::held(root)?;
+        self.run_held(root, key, line, None)
+    }
+
+    /// As `run`, with what the pattern prints read through `cap`, as `starter::run_capped` reads it.
+    fn run_capped(&self, root: &str, key: &str, line: &str, cap: u64) -> Result<Vec<u8>, String> {
+        starter::held(root)?;
+        self.run_held(root, key, line, Some(cap))
+    }
+
+    /// After a line of `wb` that says `why`: what each pattern that `why` names said, where it was not said yet. A
+    /// failure is kept by its key and its words, not by the plan it was run for: where one key fails for two plans with
+    /// other words in the list, both are said after the first of `wb`'s lines that names the key.
+    fn after(&self, err: &mut dyn Write, why: &str) {
+        let failed = self
+            .failed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let mut told = self.told.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (key, line) in failed {
+            if why.contains(&format!("`{}` of watchbill.yml", key)) && !told.contains(&(key.clone(), line.clone())) {
+                let _ = writeln!(err, "wb status: `{}` said: {}", key, line);
+                told.push((key, line));
+            }
+        }
+    }
+}
+
+/// The first lines of the comments that `issue_comments` printed, each without a `\r` at its end.
+fn comment_lines(printed: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(printed)
+        .lines()
+        .map(|line| line.trim_end_matches('\r').to_string())
+        .collect()
+}
+
+/// How many per-plan patterns run at once (#569): a few, so that a tracker is not asked by a crowd.
+const SIDE_BY_SIDE: usize = 4;
+
+/// Runs each pattern of `calls` (its key and its line, filled) with `run`, side by side, at most `SIDE_BY_SIDE` at
+/// once, and gives what each printed in the order of `calls`. A thread is joined on its own, so that a call whose
+/// thread ends in a panic is refused alone, and the other calls are still run and answered.
+fn side_by_side_with(
+    calls: &[(&'static str, String)],
+    run: &(dyn Fn(&str, &str) -> Result<Vec<u8>, String> + Sync),
+) -> Vec<Result<Vec<u8>, String>> {
+    use std::sync::Mutex;
+    let answers: Vec<Mutex<Option<Result<Vec<u8>, String>>>> = calls.iter().map(|_| Mutex::new(None)).collect();
+    side_by_side_each(calls, run, &|at, answer| {
+        if let Ok(mut slot) = answers[at].lock() {
+            *slot = Some(answer);
+        }
+    });
+    answers
+        .into_iter()
+        .zip(calls)
+        .map(|(slot, (key, _))| match slot.into_inner() {
+            Ok(Some(answer)) => answer,
+            _ => Err(format!("`{}` of watchbill.yml could not be waited for", key)),
+        })
+        .collect()
+}
+
+/// As `side_by_side_with`, with each answer given to `each`, with the place of its call, as soon as the call has ended
+/// (#570). A call whose thread ends in a panic, in `run` or in `each`, is refused, once every thread is joined.
+fn side_by_side_each(
+    calls: &[(&'static str, String)],
+    run: &(dyn Fn(&str, &str) -> Result<Vec<u8>, String> + Sync),
+    each: &(dyn Fn(usize, Result<Vec<u8>, String>) + Sync),
+) {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let answered: Vec<AtomicBool> = calls.iter().map(|_| AtomicBool::new(false)).collect();
+    std::thread::scope(|scope| {
+        let mut threads = Vec::new();
+        for _ in 0..SIDE_BY_SIDE.min(calls.len()) {
+            threads.push(scope.spawn(|| loop {
+                let at = next.fetch_add(1, Ordering::Relaxed);
+                let Some((key, line)) = calls.get(at) else { break };
+                let answer = run(key, line);
+                each(at, answer);
+                // Set once `each` has returned: a panic in `each` leaves the call to be refused below.
+                answered[at].store(true, Ordering::Relaxed);
+            }));
+        }
+        // A thread that panicked leaves its call unanswered: joined here, the panic is not raised again.
+        for thread in threads {
+            let _ = thread.join();
+        }
+    });
+    for (at, (key, _)) in calls.iter().enumerate() {
+        if !answered[at].load(Ordering::Relaxed) {
+            each(at, Err(format!("`{}` of watchbill.yml could not be waited for", key)));
+        }
+    }
+}
+
+/// The reply of `changes_of_branches`: a line `<branch> <change>` for each open change. A branch with no line has no
+/// open change. A line not in that form is refused, as the reply cannot then be trusted for any branch.
+fn changes_of_branches(printed: &[u8]) -> Result<HashMap<String, Vec<String>>, String> {
+    let mut changes: HashMap<String, Vec<String>> = HashMap::new();
+    for line in String::from_utf8_lossy(printed).lines().map(str::trim) {
+        if line.is_empty() {
+            continue;
+        }
+        match line.split_once(' ') {
+            Some((branch, change)) if !change.trim().is_empty() => {
+                let change = change.trim().to_string();
+                changes.entry(branch.to_string()).or_default().push(change);
+            }
+            _ => {
+                return Err(format!(
+                    "`changes_of_branches` of watchbill.yml printed a line that is not `<branch> <change>`: {}",
+                    issue::shown(line)
+                ));
+            }
+        }
+    }
+    Ok(changes)
+}
+
+/// The reply of `issues_comments`: a line `<issue>` alone for each issue it covers, then `<issue> <first line>` for
+/// each of its comments, oldest first. Only an issue that has its line alone is covered: one that has not is read with
+/// `issue_comments` alone.
+fn issues_comments(printed: &[u8]) -> HashMap<String, Vec<String>> {
+    let mut covered: Vec<String> = Vec::new();
+    let mut said: HashMap<String, Vec<String>> = HashMap::new();
+    for line in String::from_utf8_lossy(printed).lines() {
+        let line = line.trim_end_matches('\r');
+        match line.split_once(' ') {
+            None if !line.is_empty() => covered.push(line.to_string()),
+            None => {}
+            Some((issue, first)) => said.entry(issue.to_string()).or_default().push(first.to_string()),
+        }
+    }
+    covered
+        .into_iter()
+        .map(|issue| {
+            let lines = said.get(&issue).cloned().unwrap_or_default();
+            (issue, lines)
+        })
+        .collect()
+}
+
+/// One answer of the tracker or the git server, sent as soon as it has come (#570): the comments of a plan by its name,
+/// or the open changes of a branch by its name; each the lines read or why they were not, or none where no answer was
+/// asked for it and the plan is read as `wb status <plan>` reads it.
+enum Answer {
+    Comments(String, Reply),
+    Changes(String, Reply),
+}
+
+/// The lines an answer gave, or why it was not read; none where no answer was asked for.
+type Reply = Option<Result<Vec<String>, String>>;
+
+/// The answers that have come in this run (#570), held for this run alone.
+#[derive(Default)]
+struct Got {
+    comments: HashMap<String, Reply>,
+    changes: HashMap<String, Reply>,
+    /// Whether the calls ended with an answer missing.
+    lost: bool,
+}
+
+impl Got {
+    fn take(&mut self, answer: Answer) {
+        match answer {
+            Answer::Comments(number, answer) => self.comments.insert(number, answer),
+            Answer::Changes(branch, answer) => self.changes.insert(branch, answer),
+        };
+    }
+
+    /// The answer of `key` for `name` in `of`: none while it has not come.
+    fn of(&self, of: &HashMap<String, Reply>, key: &str, name: &str) -> Option<Reply> {
+        match of.get(name) {
+            Some(answer) => Some(answer.clone()),
+            None if self.lost => Some(Some(Err(format!("`{}` of watchbill.yml could not be waited for", key)))),
+            None => None,
+        }
+    }
+
+    fn comments(&self, key: &str, number: &str) -> Option<Reply> {
+        self.of(&self.comments, key, number)
+    }
+
+    fn changes(&self, key: &str, branch: &str) -> Option<Reply> {
+        self.of(&self.changes, key, branch)
+    }
+
+    /// Ends the read of each plan of `locals` whose answers have all come: its comments where it is in the plans of
+    /// `asked`, its open changes where its branch is in the branches of `asked`. Its place in `results` is filled.
+    fn settle(
+        &self,
+        root: &str,
+        patterns: &Patterns,
+        asked: (&HashSet<&str>, &HashSet<&str>),
+        locals: &mut [Option<Local>],
+        results: &mut [Option<Result<Found, String>>],
+        said: &Said,
+    ) {
+        for (at, slot) in locals.iter_mut().enumerate() {
+            let Some(local) = slot.as_ref() else { continue };
+            let number = local.found.number.as_str();
+            let comments = if !local.on_ref && asked.0.contains(number) {
+                Some(self.comments("issue_comments", number))
+            } else {
+                None
+            };
+            let changes = match local.found.branch.as_deref() {
+                Some(branch) if asked.1.contains(branch) => Some(self.changes("change_of_branch", branch)),
+                _ => None,
+            };
+            if matches!(comments, Some(None)) || matches!(changes, Some(None)) {
+                continue;
+            }
+            if let Some(local) = slot.take() {
+                let (comments, changes) = (comments.flatten().flatten(), changes.flatten().flatten());
+                results[at] = Some(complete(root, patterns, local, comments, changes, said));
+            }
+        }
+    }
+}
+
+/// The plans whose comments are read from the tracker (no stamp on the ref), and the branches whose open change is
+/// asked, for the list (#569). A ref that cannot be read is said by `read_local`, and nothing is asked for it.
+fn wanted_answers(
+    root: &str,
+    issues: &[String],
+    patterns: &Patterns,
+    all: &[Branch],
+    flow: &[String],
+    keys: &crate::signers::Keys,
+) -> (Vec<String>, Vec<String>) {
+    let (mut comments_of, mut changes_of) = (Vec::new(), Vec::new());
+    for number in issues {
+        let Ok(ledger) = crate::stamps::read_with(root, number, keys) else {
+            continue;
+        };
+        if !ledger.on_ref() {
+            comments_of.push(number.clone());
+        }
+        let current = current_in(root, number, &ledger);
+        if let Some(branch) = shown_of(&patterns.branch, number, current.as_ref(), all, flow) {
+            changes_of.push(branch.name.clone());
+        }
+    }
+    (comments_of, changes_of)
+}
+
+/// What the plans of the list need of the tracker and the git server (#569): the one call of each kind at most once,
+/// and only where a plan needs it; the per-plan pattern where there is none, or for an issue the one reply does not
+/// cover; all of them side by side, a few at a time. A one call that fails is the answer of every plan that needs it:
+/// no per-plan pattern is run in its place. Each answer is sent to `send` as soon as it has come (#570), one for each
+/// plan of `comments_of` and each branch of `changes_of`. `held` is whether `watchbill.yml` is held, checked once
+/// before: where it is not, every call is refused with why. Nothing is kept after the run.
+fn ask_each(
+    root: &str,
+    patterns: &Patterns,
+    comments_of: &[String],
+    changes_of: &[String],
+    held: &Result<(), String>,
+    said: &Said,
+    send: &(dyn Fn(Answer) + Sync),
+) {
+    let run = |cap: Option<u64>| {
+        move |key: &str, line: &str| match held {
+            Err(why) => Err(why.clone()),
+            Ok(()) => said.run_held(root, key, line, cap),
+        }
+    };
+    let mut one: Vec<(&'static str, String)> = Vec::new();
+    if let (Some(line), false) = (&patterns.issues_comments, comments_of.is_empty()) {
+        one.push(("issues_comments", line.clone()));
+    }
+    if let (Some(line), false) = (&patterns.changes_of_branches, changes_of.is_empty()) {
+        one.push(("changes_of_branches", line.clone()));
+    }
+    let answers = side_by_side_with(&one, &run(Some(crate::bounded::TEXT_CAP)));
+    let replies: HashMap<&str, Result<Vec<u8>, String>> = one.iter().map(|(key, _)| *key).zip(answers).collect();
+    // The per-plan patterns that are run: the key, the plan or the branch, and the line filled.
+    let mut each: Vec<(&'static str, String, String)> = Vec::new();
+    match replies.get("issues_comments") {
+        Some(Err(why)) => {
+            for number in comments_of {
+                send(Answer::Comments(number.clone(), Some(Err(why.clone()))));
+            }
+        }
+        Some(Ok(printed)) => {
+            let mut covered = issues_comments(printed);
+            for number in comments_of {
+                match (covered.remove(number), &patterns.comments) {
+                    (Some(lines), _) => send(Answer::Comments(number.clone(), Some(Ok(lines)))),
+                    (None, Some(line)) if prompt::is_plain_name(number) => {
+                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
+                    }
+                    // A name that is not plain is refused by `complete`, as before. With no `issue_comments`, the
+                    // plan is read as with neither pattern: its comments are not read, and `wb status` says so.
+                    (None, _) => send(Answer::Comments(number.clone(), None)),
+                }
+            }
+        }
+        None => {
+            for number in comments_of {
+                match &patterns.comments {
+                    Some(line) if prompt::is_plain_name(number) => {
+                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
+                    }
+                    _ => send(Answer::Comments(number.clone(), None)),
+                }
+            }
+        }
+    }
+    match replies.get("changes_of_branches") {
+        Some(Err(why)) => {
+            for branch in changes_of {
+                send(Answer::Changes(branch.clone(), Some(Err(why.clone()))));
+            }
+        }
+        Some(Ok(printed)) => match changes_of_branches(printed) {
+            Ok(mut open) => {
+                for branch in changes_of {
+                    let changes = open.remove(branch).unwrap_or_default();
+                    send(Answer::Changes(branch.clone(), Some(Ok(changes))));
+                }
+            }
+            Err(why) => {
+                for branch in changes_of {
+                    send(Answer::Changes(branch.clone(), Some(Err(why.clone()))));
+                }
+            }
+        },
+        None => {
+            for branch in changes_of {
+                match &patterns.change_of_branch {
+                    Some(line) if prompt::is_plain_name(branch) => {
+                        each.push(("change_of_branch", branch.clone(), line.replace("{branch}", branch)));
+                    }
+                    _ => send(Answer::Changes(branch.clone(), None)),
+                }
+            }
+        }
+    }
+    let calls: Vec<(&'static str, String)> = each.iter().map(|(key, _, line)| (*key, line.clone())).collect();
+    side_by_side_each(&calls, &run(None), &|at, answer| {
+        let (key, name, _) = &each[at];
+        send(if *key == "issue_comments" {
+            Answer::Comments(name.clone(), Some(answer.map(|printed| comment_lines(&printed))))
+        } else {
+            Answer::Changes(name.clone(), Some(answer.map(|printed| starter::changes_in(&printed))))
+        });
+    });
+}
+
+/// What the forms that stream have written of the plans (#570).
+struct Stream {
+    form: Form,
+    color: bool,
+    /// The short and the porcelain forms: the first plan, in the order read, whose line is not written yet.
+    next: usize,
+    /// The JSON form: the plans whose line is written.
+    written: Vec<bool>,
+}
+
+impl Stream {
+    /// Writes the line of each plan read, in `results`, that comes before every plan not read yet: in the short and the
+    /// porcelain forms in the order read, in the JSON form by heading, stage and number. A plan of `locals` is read but
+    /// for its answers; a plan from `read_up_to` on is not read at all. Each line is flushed. The long form writes
+    /// nothing here.
+    fn write(
+        &mut self,
+        head: &json_form::Gathered,
+        results: &[Option<Result<Found, String>>],
+        locals: &[Option<Local>],
+        read_up_to: usize,
+        shown: &dyn Fn(&Found) -> bool,
+        out: &mut dyn Write,
+    ) {
+        match self.form {
+            Form::Long => {}
+            Form::Json => {
+                // No plan can be written while one is not read at all: where it goes is not known.
+                if read_up_to < results.len() {
+                    return;
+                }
+                let bound = locals.iter().filter_map(|local| local.as_ref().map(json_bound)).min();
+                let mut ready: Vec<(JsonKey, usize)> = results
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, _)| !self.written[*at])
+                    .filter_map(|(at, result)| match result {
+                        Some(Ok(found)) if shown(found) => Some((json_key(found), at)),
+                        _ => None,
+                    })
+                    .filter(|(key, _)| bound.as_ref().is_none_or(|bound| key < bound))
+                    .collect();
+                ready.sort();
+                for (_, at) in ready {
+                    if let Some(Ok(found)) = &results[at] {
+                        let _ = out.write_all(json_form::plan_line(head, found).as_bytes());
+                        let _ = out.flush();
+                    }
+                    self.written[at] = true;
+                }
+            }
+            Form::Short | Form::Porcelain => {
+                while let Some(Some(result)) = results.get(self.next) {
+                    if let Ok(found) = result {
+                        if shown(found) {
+                            let _ = out.write_all(short_line(found, self.color).as_bytes());
+                            let _ = out.flush();
+                        }
+                    }
+                    self.next += 1;
+                }
+            }
+        }
+    }
+}
+
+/// Where a plan goes in the JSON form (#378): its heading, then its stage, then its number.
+type JsonKey = (usize, (usize, (u8, u64, String)));
+
+fn json_key(found: &Found) -> JsonKey {
+    let heading = [WAITING, FLOW, DONE]
+        .iter()
+        .position(|heading| *heading == json_form::heading_of(found))
+        .unwrap_or(0);
+    (heading, sort_key(found))
+}
+
+/// The first place in the JSON form that a plan read but for its answers can take (#570). Its stage and its number are
+/// known; its heading is too, unless the comments of the tracker can still give it a question or an answer that waits
+/// for a person: then it may wait for a person, the first heading.
+fn json_bound(local: &Local) -> JsonKey {
+    let key = json_key(&local.found);
+    if !local.on_ref && local.found.closed.is_none() {
+        (0, key.1)
+    } else {
+        key
+    }
 }
 
 /// The order of the jobs in the long form and the JSON form (#284): by stage, then by number, the jobs with no stage first.
@@ -1143,6 +1923,106 @@ pub(crate) fn read_only_as(name: &str, root: &str, err: &mut dyn Write) -> Resul
     }
 }
 
+/// Whether `name` is a plan here (#573): its ref is there (removed or not), or a branch of it by the pattern `branch`,
+/// here or at `origin`. An issue that the tracker knows and that has neither is no plan here, as git says of a branch
+/// it does not hold.
+fn is_plan_here(root: &str, name: &str, pattern: &str, all: &[Branch]) -> bool {
+    let full = crate::stamps::full(name);
+    git(root, &["for-each-ref", "--format=%(refname)", &full])
+        .is_some_and(|listed| String::from_utf8_lossy(&listed).lines().any(|line| line == full))
+        || all.iter().any(|branch| is_of(pattern, name, &branch.name))
+}
+
+/// The digits of a hash that `wb status` names a job by, as the issue writes it (#573).
+const JOB_SHORT: usize = 7;
+
+/// The lines of a job's text that `wb status <hash>` shows (#573).
+const JOB_LINES: usize = 5;
+
+/// `wb status <name>` where `<name>` is no plan here (#573). Where it is a job's hash, the long form shows the job as
+/// `git show` shows a commit and names the plan that holds it: `Ok` with the plan, whose status is shown after it. A
+/// job in no plan is said so, and ends with 0. The forms for scripts print nothing for a job, and say in one line where
+/// it is, with 1. Where it is no job either: `wb status: no plan <name>`, and 1.
+fn not_a_plan(
+    root: &str,
+    name: &str,
+    form: Form,
+    keys: &crate::signers::Keys,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<String, i32> {
+    let job = match crate::job::by_hash(root, name, keys) {
+        Ok(Some(job)) => job,
+        Ok(None) => {
+            let _ = writeln!(err, "wb status: no plan {}", issue::shown(name));
+            crate::refusal::answer();
+            return Err(1);
+        }
+        Err(why) => {
+            return Err(crate::refusal::limit(
+                err,
+                "wb status",
+                format_args!("{}. Nothing read.", issue::shown(&why)),
+            ))
+        }
+    };
+    let short: String = job.hash.chars().take(JOB_SHORT).collect();
+    let plan = match crate::plan::holding(root, &job.hash) {
+        Ok(plan) => plan,
+        Err(why) => {
+            return Err(crate::refusal::limit(
+                err,
+                "wb status",
+                format_args!("{}. Nothing read.", issue::shown(&why)),
+            ))
+        }
+    };
+    let line = match &plan {
+        Some(plan) => format!(
+            "{} is a job of plan {}: wb status {}",
+            short,
+            issue::shown(plan),
+            issue::shown(plan)
+        ),
+        None => format!(
+            "{} is a job in no plan: wb plan -b <plan> {} puts it in one",
+            short, short
+        ),
+    };
+    if form != Form::Long {
+        let _ = writeln!(err, "wb status: {}", line);
+        crate::refusal::answer();
+        return Err(1);
+    }
+    let mut text = format!("job {}\n", job.hash);
+    if let Some(name) = &job.name {
+        text.push_str(&format!("Name: {}\n", issue::shown(name)));
+    }
+    text.push_str(&format!("Source: {}\n\n", issue::shown(&job.source)));
+    match &job.text {
+        Some(bytes) => {
+            for line in String::from_utf8_lossy(bytes).lines().take(JOB_LINES) {
+                text.push_str(&format!("    {}\n", issue::shown(line)));
+            }
+            text.push_str(&format!("\nThe whole text: git cat-file blob {}\n\n", job.hash));
+        }
+        // A job of `wb add --hash-only` has its hash alone: there is no text to show.
+        None => text.push_str("The text is not kept: the job was taken in with --hash-only\n\n"),
+    }
+    text.push_str(&format!("{}\n", line));
+    match plan {
+        Some(plan) => {
+            text.push('\n');
+            let _ = out.write_all(text.as_bytes());
+            Ok(plan)
+        }
+        None => {
+            let _ = out.write_all(text.as_bytes());
+            Err(0)
+        }
+    }
+}
+
 /// `wb status [<plan>] [--stage <word>]` in the repository at `root`: 0 every issue could be read, 1 a
 /// pattern failed, 2 the repository is not set up or has no default branch. `stage`, when given, is a word that
 /// `stage_word_of` knows. `look` says the form and the colour (#284).
@@ -1180,28 +2060,68 @@ pub fn status(
     } else {
         Ok(None)
     };
+    // The one calls are read by the list alone (#569): `wb status <plan>` reads one plan with the per-plan patterns.
+    let list_only = |key: &str| match only {
+        None => pattern(key),
+        Some(_) => Ok(None),
+    };
     let patterns = match (
         pattern("branch"),
         pattern("issue_comments"),
         pattern("change_of_branch"),
         address,
+        list_only("issues_comments"),
+        list_only("changes_of_branches"),
     ) {
-        (Ok(branch), Ok(comments), Ok(change_of_branch), Ok(issue_address)) => Patterns {
+        (
+            Ok(branch),
+            Ok(comments),
+            Ok(change_of_branch),
+            Ok(issue_address),
+            Ok(issues_comments),
+            Ok(changes_of_branches),
+        ) => Patterns {
             branch: branch.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
             comments,
             change_of_branch,
             issue_address,
+            issues_comments,
+            changes_of_branches,
         },
-        (Err(why), ..) | (_, Err(why), ..) | (_, _, Err(why), _) | (.., Err(why)) => {
+        (Err(why), ..)
+        | (_, Err(why), ..)
+        | (_, _, Err(why), ..)
+        | (_, _, _, Err(why), ..)
+        | (.., Err(why), _)
+        | (.., Err(why)) => {
             let _ = writeln!(err, "wb status: {}", why);
             return 2;
         }
     };
-    let Some(default) = default_branch(root) else {
+    // The default branch and the list of keys on it are read once a run, and held for this run alone (#565): the same
+    // read with no replace ref and no graft as `signers::load` makes, for the list and for every check of a plan.
+    let Some(default) = crate::signers::default_branch(root) else {
         let _ = writeln!(err, "wb status: no default branch was found: not refs/remotes/origin/HEAD, nor main nor master, at origin or here. The plans in the flow are those whose branch holds a commit that it does not.");
         return 2;
     };
+    let keys = crate::signers::load_on(root, Some(&default));
     let all = branches(root);
+    // A name that is no plan here is not read as one (#573): it is a job's hash, said with its plan, or no plan, and no
+    // pattern is run for it.
+    let plan_of_job;
+    let only = match only {
+        Some(name) if !is_plan_here(root, name, &patterns.branch, &all) => {
+            match not_a_plan(root, name, look.form, &keys, out, err) {
+                Ok(plan) => {
+                    plan_of_job = plan;
+                    Some(plan_of_job.as_str())
+                }
+                Err(code) => return code,
+            }
+        }
+        only => only,
+    };
+    let said = Said::new(true);
     let flow = match in_flow(root, &default, &patterns.branch) {
         Ok(flow) => flow,
         Err(why) => {
@@ -1234,17 +2154,112 @@ pub fn status(
     let mut read: Vec<Found> = Vec::new();
     // The folders of the starts are read once for every issue (#300).
     let starts = state.map(crate::kept::Starts::read);
-    for number in issues {
-        match read_issue(
-            root,
-            &number,
-            &patterns,
-            &all,
-            &flow,
-            &default,
-            only.is_some(),
-            starts.as_ref(),
-        ) {
+    // Whether a plan read has a line in the list: not broken, listed (in the list), and at the stage asked for.
+    let wanted = |found: &Found| stage.is_none_or(|word| found.stage().is_some_and(|(shown, _)| shown == word));
+    let in_list = |found: &Found| found.broken.is_none() && (only.is_some() || found.listed()) && wanted(found);
+    // The JSON form, the short form and the porcelain form write each plan's line as soon as it and every plan before
+    // it are read (#570); the long form, whose columns are as wide as its widest plan, is written once all are read.
+    let mut stream = Stream {
+        form: look.form,
+        color: look.color && look.form == Form::Short,
+        next: 0,
+        written: vec![false; issues.len()],
+    };
+    let head = json_form::Gathered {
+        root,
+        default: &default,
+        state,
+        failed: &[],
+        added: &[],
+        added_failed: &[],
+    };
+    // The JSON form: one object to a line, the repository first (#378).
+    if look.form == Form::Json {
+        let _ = out.write_all(json_form::repository_line(&head).as_bytes());
+        let _ = out.flush();
+    }
+    let shown_in_stream = |found: &Found| match look.form {
+        Form::Json => in_list(found),
+        _ => in_list(found) && (only.is_none() || (found.listed() && found.branch.is_some())),
+    };
+    // The list asks the tracker and the git server before it reads the plans (#569), and reads each plan of this
+    // repository while they answer (#570); one plan is read as before.
+    let (comments_of, changes_of) = match only {
+        None => wanted_answers(root, &issues, &patterns, &all, &flow, &keys),
+        Some(_) => (Vec::new(), Vec::new()),
+    };
+    let asking = !comments_of.is_empty() || !changes_of.is_empty();
+    // `held` reads a mode of this thread, so it is checked here once, before the patterns run in other threads.
+    let held = if asking { starter::held(root) } else { Ok(()) };
+    let mut results: Vec<Option<Result<Found, String>>> = issues.iter().map(|_| None).collect();
+    std::thread::scope(|scope| {
+        let (send, answers) = std::sync::mpsc::channel::<Answer>();
+        if asking {
+            let (patterns, comments_of, changes_of, held, said) = (&patterns, &comments_of, &changes_of, &held, &said);
+            scope.spawn(move || {
+                ask_each(root, patterns, comments_of, changes_of, held, said, &|answer| {
+                    let _ = send.send(answer);
+                })
+            });
+        } else {
+            drop(send);
+        }
+        let (comment_set, change_set): (HashSet<&str>, HashSet<&str>) = (
+            comments_of.iter().map(String::as_str).collect(),
+            changes_of.iter().map(String::as_str).collect(),
+        );
+        let mut got = Got::default();
+        let mut locals: Vec<Option<Local>> = issues.iter().map(|_| None).collect();
+        let mut read_up_to = 0;
+        for (at, number) in issues.iter().enumerate() {
+            let with_title = only.is_some();
+            match read_local(
+                root,
+                number,
+                &patterns,
+                &all,
+                &flow,
+                &default,
+                &keys,
+                with_title,
+                starts.as_ref(),
+            ) {
+                Ok(local) => locals[at] = Some(local),
+                Err(why) => results[at] = Some(Err(why)),
+            }
+            read_up_to = at + 1;
+            while let Ok(answer) = answers.try_recv() {
+                got.take(answer);
+            }
+            got.settle(
+                root,
+                &patterns,
+                (&comment_set, &change_set),
+                &mut locals,
+                &mut results,
+                &said,
+            );
+            stream.write(&head, &results, &locals, read_up_to, &shown_in_stream, out);
+        }
+        while results.iter().any(Option::is_none) {
+            match answers.recv() {
+                Ok(answer) => got.take(answer),
+                // The calls ended with an answer missing: each is refused, as a call that was not waited for.
+                Err(_) => got.lost = true,
+            }
+            got.settle(
+                root,
+                &patterns,
+                (&comment_set, &change_set),
+                &mut locals,
+                &mut results,
+                &said,
+            );
+            stream.write(&head, &results, &locals, read_up_to, &shown_in_stream, out);
+        }
+    });
+    for (number, result) in issues.into_iter().zip(results) {
+        match result.unwrap_or_else(|| Err("it was not read".to_string())) {
             // A job whose ref is not as `wb writes it is not read: nothing on it counts, and it is never left out (#284).
             Ok(found) if found.broken.is_some() => {
                 if only.is_some() {
@@ -1269,7 +2284,18 @@ pub fn status(
                     issue::shown(found.broken.as_deref().unwrap_or("")),
                 ));
             }
-            Ok(found) => read.push(found),
+            Ok(found) => {
+                if let Some(why) = &found.title_unread {
+                    let _ = writeln!(
+                        err,
+                        "wb status: the title of plan {} was not read, and is left out: {}",
+                        issue::shown(&number),
+                        issue::shown(why)
+                    );
+                    said.after(err, why);
+                }
+                read.push(found)
+            }
             Err(why) => {
                 failed_raw.push(json_form::NotRead {
                     number: number.clone(),
@@ -1299,13 +2325,12 @@ pub fn status(
     if only.is_none() {
         read.retain(|found| found.listed());
     }
-    let wanted = |found: &Found| stage.is_none_or(|word| found.stage().is_some_and(|(shown, _)| shown == word));
     let jobs: Vec<&Found> = read.iter().filter(|found| wanted(found)).collect();
     let show_failed = stage.is_none_or(|word| word == NOT_READ_WORD);
     // The jobs that `wb add` took in and no plan holds (#364), in the list alone: a job has no stage. A ref of a job that
     // could not be read is listed under Not read, as a plan is.
     let (added, mut added_failed) = if only.is_none() {
-        crate::job::not_planned(root)
+        crate::job::not_planned(root, &keys)
     } else {
         (Vec::new(), Vec::new())
     };
@@ -1339,15 +2364,12 @@ pub fn status(
         crate::refusal::answer();
         1
     };
-    // The JSON form: one object to a line, the repository first (#378).
+    // The JSON form: after the plans, the jobs in no plan, then the plans and the refs that could not be read (#378).
     if look.form == Form::Json {
-        let mut jobs = jobs;
-        jobs.sort_by_key(|found| sort_key(found));
-        let text = json_form::lines(&json_form::Gathered {
+        let text = json_form::tail(&json_form::Gathered {
             root,
             default: &default,
             state,
-            jobs: &jobs,
             failed: if show_failed { &failed_raw } else { &[] },
             added: &added,
             added_failed: if show_failed { &added_failed } else { &[] },
@@ -1355,22 +2377,19 @@ pub fn status(
         let _ = out.write_all(text.as_bytes());
         for (number, why) in &failed {
             let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
+            said.after(err, why);
         }
         kept_count(root, only, state, err);
         return failed_code;
     }
-    // The short and the porcelain forms: one line for each job, and nothing else on standard output (#284).
+    // The short and the porcelain forms: one line for each job, and nothing else on standard output (#284). The line of
+    // each plan is written already (#570).
     if look.form != Form::Long {
         let color = look.color && look.form == Form::Short;
         let mut text = String::new();
-        for found in jobs
-            .iter()
-            .filter(|found| only.is_none() || (found.listed() && found.branch.is_some()))
-        {
-            text.push_str(&short_line(found, color));
-        }
         for (number, why) in &failed {
             let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
+            said.after(err, why);
         }
         for job in &added {
             text.push_str(&if color {
@@ -1398,6 +2417,7 @@ pub fn status(
     }
     for (number, why) in &failed {
         let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
+        said.after(err, why);
     }
     let mut sections: Vec<String> = Vec::new();
     // By stage, then by number: the jobs with no stage first (#284).
@@ -1421,10 +2441,11 @@ pub fn status(
             if here.iter().any(|found| found.person_move() == Some('P')) {
                 text.push_str("  (use \"wb accept <plan>...\" to accept the plan)\n");
             }
-            if here
-                .iter()
-                .any(|found| found.plan_state.is_some() && found.person_move() == Some('L'))
-            {
+            // A plan of `wb plan` to plan, or one whose next step is the planner's next round (#557).
+            if here.iter().any(|found| {
+                found.person_move() == Some('L')
+                    && (found.plan_state.is_some() || found.next_round().is_some_and(|(role, _)| role == "planner"))
+            }) {
                 text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {
@@ -1501,7 +2522,7 @@ pub fn status(
     }
     // One plan of `wb plan`: its state (#365), as `wb plan show` says it.
     if let (Some(number), None, Some(_)) = (only, stage, read.first()) {
-        if let Some(state) = crate::plan::state_said(root, number) {
+        if let Some(state) = crate::plan::state_said(root, number, &keys) {
             sections.push(format!("plan: {}\n", state));
         }
     }
@@ -1509,7 +2530,7 @@ pub fn status(
     // that fails is said on standard error, and the status is the same.
     // One plan after a checkout (#366): the session it is at, what is kept after it, and where the next start goes.
     if let (Some(number), None) = (only, stage) {
-        if let Ok(ledger) = crate::stamps::read(root, number) {
+        if let Ok(ledger) = crate::stamps::read_with(root, number, &keys) {
             let lines: String = crate::checkout::said(root, number, &ledger)
                 .iter()
                 .map(|line| format!("{}\n", line))
@@ -1520,7 +2541,8 @@ pub fn status(
         }
     }
     if let (Some(number), None) = (only, stage) {
-        match crate::plan::changed_source(root, number) {
+        // `issue_text` is run through `said` as the other patterns are (#573): its standard error is not passed on.
+        match crate::plan::changed_source(root, number, &|key, line, cap| said.run_capped(root, key, line, cap)) {
             Ok(Some(line)) => sections.push(format!("{}\n", line)),
             Ok(None) => {}
             Err(why) => {
@@ -1530,6 +2552,7 @@ pub fn status(
                     issue::shown(number),
                     issue::shown(&why)
                 );
+                said.after(err, &why);
             }
         }
     }
@@ -1584,7 +2607,10 @@ pub fn status(
         }),
     ) = (only, stage, read.first())
     {
-        sections.push(format!("waits for: person ({})\n", reason));
+        // With no question open the move is the next round of the role that asked, and the line of the plan says it (#557).
+        if read.first().is_some_and(|found| found.next_round().is_none()) {
+            sections.push(format!("waits for: person ({})\n", reason));
+        }
     }
     // One issue: the reason itself, in full, as the session wrote it (#368). It is on no line of a plan.
     if let (
@@ -1665,11 +2691,43 @@ pub fn status(
             }
         }
     }
+    // One plan: its branch and the commit at its head, whatever branch is checked out (#299): the work is there, and
+    // no checkout of it is needed. A local branch before the one at `origin`.
+    if let (
+        Some(_),
+        None,
+        Some(Found {
+            branch: Some(branch), ..
+        }),
+    ) = (only, stage, read.first())
+    {
+        let head = ["refs/heads/", "refs/remotes/origin/"].iter().find_map(|prefix| {
+            git(
+                root,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "-q",
+                    &format!("{}{}^{{commit}}", prefix, branch),
+                ],
+            )
+            .map(|tip| String::from_utf8_lossy(&tip).trim().to_string())
+            .filter(|tip| !tip.is_empty())
+        });
+        if let Some(head) = head {
+            sections.push(format!(
+                "branch: {} at {}\n",
+                issue::shown(branch),
+                crate::stamps::short_hash(&head)
+            ));
+        }
+    }
     // One plan: what it left behind, and how each thing is removed (#368). It is the last section.
     if let (Some(number), None) = (only, stage) {
-        let (lines, why) = left_behind::lines(root, number, read.first(), &patterns, &all, state, &entries);
+        let (lines, why) = left_behind::lines(root, number, read.first(), &patterns, &all, state, &entries, &said);
         // What could not be read is said as the list says it: under Not read, and the status is 1 (#368).
         if let Some(why) = why {
+            said.after(err, &why);
             if !failed.iter().any(|(shown, _)| shown == &issue::shown(number)) {
                 sections.push(format!("{}:\n  {}  {}\n", NOT_READ, issue::shown(number), why));
             }
@@ -1711,7 +2769,7 @@ pub fn hints_fault(document: &crate::yamlfile::Document) -> Option<String> {
 
 /// Whether the hints are on (#284): they are, unless `status_hints: false` is written in `watchbill.yml`. Only `true` and
 /// `false` are values of it.
-fn hints_on(root: &str) -> Result<bool, String> {
+pub(crate) fn hints_on(root: &str) -> Result<bool, String> {
     let document = starter::settings(root)?;
     let place = [crate::yamlfile::Part::from("status_hints")];
     if !document.has(&place) {
@@ -1793,4 +2851,37 @@ fn changes_of(found: &Found) -> String {
         .map(|change| format!("#{}", issue::shown(change)))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+#[allow(non_snake_case)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_WB_STATUS_161_a_call_whose_thread_panics_is_refused_alone_and_the_others_are_answered() {
+        let calls: Vec<(&'static str, String)> = (0..9)
+            .map(|at| ("change_of_branch", format!("plan-{}-work", at)))
+            .collect();
+        let run = |_: &str, line: &str| -> Result<Vec<u8>, String> {
+            if line == "plan-4-work" {
+                panic!("a stand-in that panics");
+            }
+            Ok(line.as_bytes().to_vec())
+        };
+
+        let answers = side_by_side_with(&calls, &run);
+
+        assert_eq!(answers.len(), calls.len());
+        for ((_, line), answer) in calls.iter().zip(&answers) {
+            if line == "plan-4-work" {
+                assert_eq!(
+                    answer,
+                    &Err("`change_of_branch` of watchbill.yml could not be waited for".to_string())
+                );
+            } else {
+                assert_eq!(answer, &Ok(line.as_bytes().to_vec()));
+            }
+        }
+    }
 }

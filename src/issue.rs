@@ -699,8 +699,8 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     let keys = crate::signers::load(&root_text);
     match crate::signers::file_signed(&root_text, &keys, issue, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
-            let add = crate::signers::missing(&keys, "accept")
-                .map(|_| format!(" {}.", crate::signers::add_a_key("accept")))
+            let add = crate::signers::step_to_add(&keys, "accept")
+                .map(|step| format!(" {}.", step))
                 .unwrap_or_default();
             // A job of the plan changed after the acceptance (#365): the planner reads the jobs again first.
             let again = if crate::plan::is_plan(&root_text, issue) && why.contains("after the acceptance") {
@@ -1046,23 +1046,6 @@ pub(crate) fn accept_as(
         }
         Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),
     };
-    // After a checkout the plan's ref says which branch is the plan's (#366, WB-REVERT-19): the file is accepted on that
-    // line alone, not on a line the checkout left.
-    if let (Some(current), Some(branch)) = (crate::status::current_of(root, issue), current_branch(root)) {
-        if current != branch {
-            return crate::refusal::limit(
-                err,
-                name,
-                format_args!(
-                    "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}. Nothing written.",
-                    self::shown(issue),
-                    self::shown(&current),
-                    self::shown(&branch),
-                    self::shown(&current)
-                ),
-            );
-        }
-    }
     let hash = crate::manifest::hash_bytes(&bytes);
     let read = match read_bytes(Path::new(&shown), bytes.clone()) {
         Ok((read, _)) => read,
@@ -1159,9 +1142,15 @@ pub(crate) fn accept_as(
                 format_args!("{}, so no acceptance counts. Nothing written.", why),
             )
         }
-        crate::signers::Keys::List(_) => {
-            if let Err(why) = crate::signers::signing_ready(root, crate::signers::ACCEPTANCE_SIGNED) {
-                return crate::refusal::limit(err, name, format_args!("{} Nothing written.", why));
+        crate::signers::Keys::List(list) => {
+            // Where the key is that of `watchbill.signingkey` it must hold `accept` in the list, and is refused before the
+            // tag is made (#340); where it is git's, the tag is made and checked, as it was.
+            if let Err(why) = crate::signers::accept_ready(root, crate::signers::ACCEPTANCE_SIGNED, list) {
+                return crate::refusal::limit(
+                    err,
+                    name,
+                    format_args!("{}. Nothing written.", why.trim_end_matches('.')),
+                );
             }
         }
         crate::signers::Keys::Missing(_) => {

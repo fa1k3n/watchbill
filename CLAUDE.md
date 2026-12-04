@@ -6,6 +6,7 @@ Watchbill: a harness for AI agents in embedded software development, deployed at
 
 - Only general material. Never a client's rules, flows, names or data, in code, tests or documents.
 - It stands alone: no code from another project, and never a client's material. It may name fa1k3n/watchbill-vscode, the extension that shows `wb` in VS Code, and plan pieces for it. `wb` never needs it: every command works and says the same without it.
+- A new word of `wb` comes with its entry in [docs/words.md](docs/words.md), in the same pull request.
 - Say "supports certification" or "can be assessed", never "certified".
 - Documents are short, plain sentences, British spelling (organisation, licence).
 - The captain is the person who decides what is built. The agent role that is given issues and hands them on is the watch officer, "officer" for short. An agent is never called the captain.
@@ -24,8 +25,8 @@ Watchbill: a harness for AI agents in embedded software development, deployed at
 - A change reaches `main` only through a pull request, from a branch `issue-<number>-<words>`. Documents too.
 - The review is a fresh session, one model level above the one that built the change (haiku, sonnet, opus, fable). It starts from the issue and the diff, never from the author's summary. It writes its findings as one comment on the pull request whose first line starts with `[review]`. A piece built at the top level is reviewed by the owner.
 - A pull request is opened as a draft and stays one while the agents' review goes on: the review, the answers to it, and the second look. A piece that the owner alone reviews is opened ready.
-- The author answers every finding of the review with a fix or a reason, in one comment. The reviewer then takes a second look, at the new commit. There are at most two looks.
-- When the second look finds nothing that should block, the session that runs the piece marks the pull request ready for review and writes one comment whose first line starts with `[ready]`: the commit it holds for, what was run, and what is left open. A push after that comment puts the pull request back to draft until it has been looked at again.
+- The author answers every finding of the review with a fix or a reason, in one comment. The reviewer then takes a second look, at the new commit. There are at most two looks. Where the second look still finds something that blocks, the pull request stays a draft and waits for the owner: only the owner allows a third look, by a fresh reviewer (#589).
+- When the second look finds nothing that should block, the session that runs the piece marks the pull request ready for review, and the agents' account, fa1k3n-bot, approves it with a text whose first line starts with `[ready]`: the commit it holds for, what was run, and what is left open. `main` needs that approval before a merge. A push after it dismisses the approval and puts the pull request back to draft until it has been looked at again (#589).
 - The session that wrote a change never merges it. The owner merges, with a squash, and only a pull request that is ready, never a draft.
 - An existing test is changed only when the issue says so, and the pull request names each one.
 - Stage files by name, never all at once.

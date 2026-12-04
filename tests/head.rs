@@ -386,6 +386,119 @@ fn test_WB_BUILD_41_the_refusal_names_the_file_and_says_what_a_person_does() {
     assert!(text(&run.stderr).contains("HEAD"), "{}", text(&run.stderr));
 }
 
+// ---- WB-PIN-11: the refusal names each key that differs, and `git diff` to see the whole change (#397) ----
+
+/// Whether the refusal has a line that is exactly `line`.
+fn has_line(err: &str, line: &str) -> bool {
+    err.lines().any(|found| found == line)
+}
+
+#[test]
+fn test_WB_PIN_11_a_changed_key_and_an_added_key_are_each_named_with_git_diff_by_every_command() {
+    for (name, command) in commands() {
+        let bench = bench();
+        // One key changed, one added; every other key as HEAD has it.
+        bench.change("issue_address", "issue_address: 'other {issue}'");
+        bench.add("needs: 'true'");
+        let run = command(&bench);
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(1), "{}: {}{}", name, text(&run.stdout), err);
+        held_words(&run);
+        assert!(has_line(&err, "  changed: issue_address"), "{}: {}", name, err);
+        assert!(has_line(&err, "  added: needs"), "{}: {}", name, err);
+        // Only what differs is named, each under its own word.
+        assert!(
+            !has_line(&err, "  added: issue_address") && !has_line(&err, "  changed: needs"),
+            "{}: {}",
+            name,
+            err
+        );
+        assert!(
+            !has_line(&err, "  changed: issue_comment") && !has_line(&err, "  changed: project"),
+            "{}: {}",
+            name,
+            err
+        );
+        assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}: {}", name, err);
+        // `watchbill:` is not among the keys, so no upgrade is spoken of.
+        assert!(!err.contains("wb upgrade"), "{}: {}", name, err);
+        assert_eq!(bench.ran(), "", "{} ran a pattern", name);
+    }
+}
+
+#[test]
+fn test_WB_PIN_11_a_change_that_is_staged_and_not_committed_is_named_by_its_key_too() {
+    let bench = bench();
+    bench.add("needs: 'true'");
+    git(&bench.repo.path, &["add", "--", ".watchbill/watchbill.yml"]);
+    let run = wb(&bench.repo.path, &["answer", "54", "--suggested"], "");
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(has_line(&err, "  added: needs"), "{}", err);
+    assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}", err);
+}
+
+#[test]
+fn test_WB_PIN_11_a_hand_change_of_the_watchbill_line_is_named_and_is_not_said_to_be_an_upgrade() {
+    let bench = bench();
+    // A version newer than the package's: not an upgrade, and the file is not older than the package.
+    bench.change("watchbill", "watchbill: 99.0.0");
+    let run = wb(&bench.repo.path, &["answer", "54", "--suggested"], "");
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(has_line(&err, "  changed: watchbill"), "{}", err);
+    assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}", err);
+    // The tree is not the output of `wb upgrade`: a person wrote that line.
+    assert!(!err.contains("upgrade"), "{}", err);
+}
+
+#[test]
+fn test_WB_PIN_11_the_line_of_the_command_ends_with_the_command_so_that_it_can_be_copied() {
+    for (name, command) in commands() {
+        let bench = bench();
+        bench.change("issue_address", "issue_address: 'other {issue}'");
+        let run = command(&bench);
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(1), "{}: {}{}", name, text(&run.stdout), err);
+        // No full stop or other word after it, whatever the command adds after the refusal.
+        assert!(
+            err.lines()
+                .any(|line| line.ends_with(": git diff .watchbill/watchbill.yml")),
+            "{}: {}",
+            name,
+            err
+        );
+        assert!(
+            err.lines()
+                .all(|line| !line.contains("git diff .watchbill/watchbill.yml.")),
+            "{}: {}",
+            name,
+            err
+        );
+    }
+}
+
+#[test]
+fn test_WB_PIN_11_a_key_taken_out_is_named_as_removed() {
+    let bench = bench();
+    let yml = read(&config(&bench.repo.path));
+    let kept: Vec<&str> = yml.lines().filter(|line| !line.starts_with("issue_address:")).collect();
+    assert!(kept.len() < yml.lines().count(), "no line for issue_address");
+    fs::write(config(&bench.repo.path), format!("{}\n", kept.join("\n"))).unwrap();
+    let run = wb(&bench.repo.path, &["answer", "54", "--suggested"], "");
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(has_line(&err, "  removed: issue_address"), "{}", err);
+    // Nothing else differs.
+    assert!(
+        !err.lines()
+            .any(|line| line.starts_with("  changed:") || line.starts_with("  added:")),
+        "{}",
+        err
+    );
+    assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}", err);
+}
+
 #[test]
 fn test_WB_BUILD_42_wb_init_is_not_held_where_the_file_is_not_in_head() {
     let repo = repository(None);

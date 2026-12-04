@@ -1234,3 +1234,184 @@ fn test_WB_JOB_64_no_command_pushes_or_fetches_the_jobs() {
         "refs/remotes/origin/HEAD\nrefs/remotes/origin/main\n"
     );
 }
+
+// ---- WB-STATUS-165, 166 (#573): wb status <hash> shows the job and names its plan ----
+
+/// A text of seven lines: `wb status <hash>` shows the first five.
+const LONG: &str = "Line one of the job.\nLine two.\nLine three.\nLine four.\nLine five.\nLine six.\nLine seven.\n";
+
+/// The job as `wb status <hash>` shows it, as `git show` shows a commit: its hash, its name where it has one, its
+/// source, the first five lines of its text indented by four, and the command that shows the whole text.
+fn job_shown(hash: &str, name: Option<&str>, source: &str, text: &str) -> String {
+    let mut shown = format!("job {}\n", hash);
+    if let Some(name) = name {
+        shown.push_str(&format!("Name: {}\n", name));
+    }
+    shown.push_str(&format!("Source: {}\n\n", source));
+    for line in text.lines().take(5) {
+        shown.push_str(&format!("    {}\n", line));
+    }
+    shown.push_str(&format!("\nThe whole text: git cat-file blob {}\n\n", hash));
+    shown
+}
+
+/// The line that says a job is in no plan, and how to put it in one.
+fn in_no_plan(hash: &str) -> String {
+    format!(
+        "{} is a job in no plan: wb plan -b <plan> {} puts it in one\n",
+        &hash[..7],
+        &hash[..7]
+    )
+}
+
+#[test]
+fn test_WB_STATUS_166_a_jobs_whole_hash_shows_the_job_names_its_plan_and_shows_the_plans_status() {
+    let bench = bench();
+    ok(&bench.add(&["-F", "-", "--name", "brakes"], LONG));
+    let hash = bench.hash_of(LONG);
+    ok(&bench.wb(&["plan", "-b", "fixes", &hash]));
+    let plan = bench.wb(&["status", "fixes"]);
+    assert!(plan.out.contains("fixes"), "{}{}", plan.out, plan.err);
+
+    let said = bench.wb(&["status", &hash]);
+
+    assert_eq!(said.code, plan.code, "{}{}", said.out, said.err);
+    assert_eq!(
+        said.out,
+        format!(
+            "{}{} is a job of plan fixes: wb status fixes\n\n{}",
+            job_shown(&hash, Some("brakes"), "none", LONG),
+            &hash[..7],
+            plan.out
+        )
+    );
+    assert_eq!(said.err, plan.err);
+}
+
+#[test]
+fn test_WB_STATUS_166_a_prefix_of_7_that_one_job_alone_has_is_taken_as_the_whole_hash() {
+    let bench = bench();
+    ok(&bench.add(&["-F", "-", "--name", "brakes"], LONG));
+    let hash = bench.hash_of(LONG);
+    ok(&bench.wb(&["plan", "-b", "fixes", &hash]));
+    let whole = bench.wb(&["status", &hash]);
+    assert!(
+        whole.out.starts_with(&format!("job {}\n", hash)),
+        "{}{}",
+        whole.out,
+        whole.err
+    );
+
+    for prefix in [&hash[..7], &hash[..12]] {
+        let said = bench.wb(&["status", prefix]);
+        assert_eq!(said.code, whole.code, "{}: {}{}", prefix, said.out, said.err);
+        assert_eq!(said.out, whole.out, "{}", prefix);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_166_a_job_in_no_plan_is_shown_and_said_to_be_in_no_plan_with_0() {
+    let bench = bench();
+    bench.added(OTHER, &[]);
+    let hash = bench.hash_of(OTHER);
+
+    let said = bench.wb(&["status", &hash]);
+
+    ok(&said);
+    assert_eq!(
+        said.out,
+        format!("{}{}", job_shown(&hash, None, "none", OTHER), in_no_plan(&hash))
+    );
+    assert!(!said.out.contains("Plans in the flow"), "{}", said.out);
+}
+
+#[test]
+fn test_WB_STATUS_166_a_job_taken_in_with_hash_only_is_shown_with_no_text_and_says_the_text_is_not_kept() {
+    let bench = bench();
+    fs::write(&bench.org, format!("{}jobs:\n  hash_only: allowed\n", ORG)).unwrap();
+    ok(&bench.add(&["-F", "-", "--hash-only"], LONG));
+    let hash = bench.hash_of(LONG);
+
+    let said = bench.wb(&["status", &hash]);
+
+    ok(&said);
+    assert_eq!(
+        said.out,
+        format!(
+            "job {}\nSource: none\n\nThe text is not kept: the job was taken in with --hash-only\n\n{}",
+            hash,
+            in_no_plan(&hash)
+        )
+    );
+    assert!(!said.out.contains("Line one"), "{}", said.out);
+}
+
+#[test]
+fn test_WB_STATUS_166_a_prefix_two_jobs_share_is_refused_with_1_naming_both() {
+    let bench = bench();
+    bench.added(TWIN_ONE, &[]);
+    bench.added(TWIN_TWO, &[]);
+    let (one, two) = (bench.hash_of(TWIN_ONE), bench.hash_of(TWIN_TWO));
+    assert_eq!(&one[..7], &two[..7]);
+
+    let said = bench.wb(&["status", &one[..7]]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert_eq!(said.out, "");
+    assert!(said.err.contains(&one[..12]), "{}", said.err);
+    assert!(said.err.contains(&two[..12]), "{}", said.err);
+    assert!(!said.err.contains("no plan"), "{}", said.err);
+    assert_eq!(bench.calls(), Vec::<String>::new());
+    // One digit more, and it is one job's alone.
+    let said = bench.wb(&["status", &one[..8]]);
+    ok(&said);
+    assert!(
+        said.out.starts_with(&format!("job {}\n", one)),
+        "{}{}",
+        said.out,
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_STATUS_166_the_forms_for_scripts_print_nothing_for_a_job_name_its_plan_in_one_line_and_end_with_1() {
+    let bench = bench();
+    ok(&bench.add(&["-F", "-", "--name", "brakes"], LONG));
+    bench.added(OTHER, &[]);
+    let (planned, alone) = (bench.hash_of(LONG), bench.hash_of(OTHER));
+    ok(&bench.wb(&["plan", "-b", "fixes", &planned]));
+
+    for form in [&["-s"][..], &["--porcelain"][..], &["--format", "json"][..]] {
+        for (hash, line) in [
+            (
+                &planned,
+                format!("wb status: {} is a job of plan fixes: wb status fixes\n", &planned[..7]),
+            ),
+            (&alone, format!("wb status: {}", in_no_plan(&alone))),
+        ] {
+            let mut args = vec!["status", hash.as_str()];
+            args.extend(form);
+            let said = bench.wb(&args);
+            assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
+            assert_eq!(said.out, "", "{:?}", args);
+            assert!(said.err.contains(&line), "{:?}: {}", args, said.err);
+        }
+    }
+}
+
+#[test]
+fn test_WB_STATUS_165_a_jobs_name_a_job_taken_out_and_a_prefix_of_6_are_no_plan() {
+    let bench = bench();
+    bench.added(TEXT, &["--name", "brakes"]);
+    bench.added(OTHER, &[]);
+    let (named, other) = (bench.hash_of(TEXT), bench.hash_of(OTHER));
+    ok(&bench.wb(&["rm", &other]));
+
+    for name in ["brakes", &other, &other[..7], &named[..6]] {
+        let said = bench.wb(&["status", name]);
+        assert_eq!(said.code, 1, "{}: {}{}", name, said.out, said.err);
+        assert_eq!(said.out, "", "{}", name);
+        assert_eq!(said.err, format!("wb status: no plan {}\n", name), "{}", name);
+    }
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}

@@ -28,8 +28,22 @@ pub fn paths(issue: &crate::issue::Issue, role: &str) -> Vec<String> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Local {
     pub path: String,
+    /// What `git status` calls it: modified, untracked, or an untracked folder that is a git worktree or a repository.
+    pub kind: Kind,
     /// It is under a path of `changes`, and no flag passes it. Otherwise it is under `reads` only.
     pub changes: bool,
+}
+
+/// What a local change is (#397).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Differs from `HEAD` in the index or the working tree, or is a marked file that does.
+    Modified,
+    Untracked,
+    /// An untracked folder with a `.git` file: what `git worktree add` makes.
+    Worktree,
+    /// An untracked folder with a `.git` folder: a repository of its own.
+    Repository,
 }
 
 /// Whether `path` is `listed` or lies under it.
@@ -53,9 +67,9 @@ pub fn local_changes(root: &str, issue: &crate::issue::Issue, role: &str) -> Res
     let names = changed(root, Some(&listed), &issue.changes)?;
     Ok(names
         .into_iter()
-        .map(|path| {
+        .map(|(path, kind)| {
             let changes = issue.changes.iter().any(|listed| under(&path, listed));
-            Local { path, changes }
+            Local { path, kind, changes }
         })
         .collect())
 }
@@ -69,17 +83,29 @@ pub fn local_changes_whole(root: &str, file: Option<&str>) -> Result<Vec<Local>,
     let names = changed(root, None, &others)?;
     Ok(names
         .into_iter()
-        .map(|path| {
+        .map(|(path, kind)| {
             let changes = file.is_some_and(|file| under(&path, file));
-            Local { path, changes }
+            Local { path, kind, changes }
         })
+        .collect())
+}
+
+/// The paths of `listed` that differ from `HEAD` of the checkout in the index or the working tree, or are marked
+/// unchanged and are changed, sorted: those a move of the branch checked out would lose or be stopped by (#299).
+pub(super) fn modified(root: &str, listed: &[String]) -> Result<Vec<String>, String> {
+    if listed.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(changed(root, Some(listed), &[])?
+        .into_iter()
+        .map(|(path, _)| path)
         .collect())
 }
 
 /// The paths of `listed`, or of the whole checkout where it is none, that differ from `HEAD` in the index or the
 /// working tree, or are marked unchanged and are changed; with the whole checkout, every untracked file that git
-/// does not ignore; and every untracked file under `others`, ignored or not. Sorted, each once.
-fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<Vec<String>, String> {
+/// does not ignore; and every untracked file under `others`, ignored or not. Sorted, each once, with what it is.
+fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<Vec<(String, Kind)>, String> {
     let root_path = Path::new(root);
     let split = |output: Vec<u8>| -> Vec<String> {
         output
@@ -105,9 +131,17 @@ fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<V
         "--untracked-files=all"
     };
     let status = with(&["status", "--porcelain=v1", "-z", "--no-renames", untracked], listed)?;
-    let mut names: Vec<String> = split(status)
+    let mut names: Vec<(String, Kind)> = split(status)
         .into_iter()
-        .filter_map(|entry| entry.get(3..).map(str::to_string))
+        .filter_map(|entry| {
+            let path = entry.get(3..)?.to_string();
+            let kind = if entry.starts_with("??") {
+                untracked_kind(root_path, &path)
+            } else {
+                Kind::Modified
+            };
+            Some((path, kind))
+        })
         .collect();
     // A file marked as unchanged is not looked at by status: compare it with `HEAD` here.
     let marked: Vec<(char, String)> = split(with(&["ls-files", "-v", "-z"], listed)?)
@@ -152,51 +186,111 @@ fn changed(root: &str, listed: Option<&[String]>, others: &[String]) -> Result<V
                 _ => false,
             };
             if !same {
-                names.push(path.clone());
+                names.push((path.clone(), Kind::Modified));
             }
         }
     }
     if !others.is_empty() {
-        names.extend(split(with(&["ls-files", "--others", "-z"], Some(others))?));
+        names.extend(
+            split(with(&["ls-files", "--others", "-z"], Some(others))?)
+                .into_iter()
+                .map(|path| {
+                    let kind = untracked_kind(root_path, &path);
+                    (path, kind)
+                }),
+        );
     }
-    names.sort();
-    names.dedup();
+    // Stable, so that where a path is two things the first stands.
+    names.sort_by(|a, b| a.0.cmp(&b.0));
+    names.dedup_by(|b, a| a.0 == b.0);
     Ok(names)
 }
 
+/// What an untracked `path` is: git names a folder with a repository in it as `folder/`, and a worktree has a `.git`
+/// file where a repository has a `.git` folder.
+fn untracked_kind(root: &Path, path: &str) -> Kind {
+    if !path.ends_with('/') {
+        return Kind::Untracked;
+    }
+    match fs::symlink_metadata(root.join(path).join(".git")) {
+        Ok(meta) if meta.is_file() => Kind::Worktree,
+        Ok(meta) if meta.is_dir() => Kind::Repository,
+        _ => Kind::Untracked,
+    }
+}
+
 /// What the start says of local changes it refuses (#172), after `wb start <role>:`. `ignore` is whether
-/// `--ignore-local` was given.
+/// `--ignore-local` was given. One heading, `local changes:`, and a line to each change as `git status` says it,
+/// `modified:` or `untracked:` (#397); the changes to the paths of `changes` come first. The worktrees and the
+/// repositories of a folder are one line, with their count. The step is one: where every change is untracked, to have git
+/// ignore them, and else to commit them or put them away.
 pub fn local_message(found: &[Local], ignore: bool) -> String {
-    let list = |changes: bool| -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for changes in [true, false] {
         let of: Vec<&Local> = found.iter().filter(|local| local.changes == changes).collect();
-        let mut named: Vec<String> = of
-            .iter()
-            .take(SHOWN)
-            .map(|local| crate::issue::shown(&local.path))
-            .collect();
-        if of.len() > SHOWN {
-            named.push(format!("and {} more", of.len() - SHOWN));
+        // The folders of worktrees and of repositories, folded: by the folder they stand in and what they are.
+        let mut folded: Vec<(String, Kind, usize)> = Vec::new();
+        for local in &of {
+            match local.kind {
+                Kind::Modified => lines.push(format!("  modified: {}", crate::issue::shown(&local.path))),
+                Kind::Untracked => lines.push(format!("  untracked: {}", crate::issue::shown(&local.path))),
+                Kind::Worktree | Kind::Repository => {
+                    let folder = local.path.trim_end_matches('/');
+                    let place = match folder.rsplit_once('/') {
+                        Some((parent, _)) => format!("{}/", parent),
+                        None => local.path.clone(),
+                    };
+                    match folded
+                        .iter_mut()
+                        .find(|(name, kind, _)| *name == place && *kind == local.kind)
+                    {
+                        Some((_, _, count)) => *count += 1,
+                        None => folded.push((place, local.kind, 1)),
+                    }
+                }
+            }
         }
-        named.join(", ")
-    };
-    let (changes, reads) = (list(true), list(false));
+        for (place, kind, count) in folded {
+            let (one, many) = match kind {
+                Kind::Worktree => ("git worktree", "git worktrees"),
+                _ => ("git repository", "git repositories"),
+            };
+            lines.push(format!(
+                "  untracked: {} ({} {})",
+                crate::issue::shown(&place),
+                count,
+                if count == 1 { one } else { many }
+            ));
+        }
+    }
+    let shown = lines.len().min(SHOWN);
+    let more = lines.len() - shown;
+    lines.truncate(shown);
+    if more > 0 {
+        lines.push(format!("  and {} more", more));
+    }
     let mut text = String::from(
-        "a local change to a file of the view stops the start: the view is made from HEAD, and a session in it would not see the change",
+        "a local change to a file of the view stops the start: the view is made from HEAD, and a session in it would not see the change\nlocal changes:",
     );
-    if !changes.is_empty() {
-        text.push_str(&format!("\n  changes: {}", changes));
+    for line in lines {
+        text.push('\n');
+        text.push_str(&line);
     }
-    if !reads.is_empty() {
-        text.push_str(&format!("\n  reads: {}", reads));
-    }
-    if changes.is_empty() {
-        text.push_str(
-            "\nCommit or put the change away, or give --ignore-local to start without it: the session sees HEAD",
-        );
+    let changes = found.iter().any(|local| local.changes);
+    if !changes {
+        if found.iter().all(|local| local.kind != Kind::Modified) {
+            text.push_str(
+                "\nHave git ignore them, in .git/info/exclude or .gitignore, or give --ignore-local to start without them: the session sees HEAD",
+            );
+        } else {
+            text.push_str(
+                "\nCommit or put the change away, or give --ignore-local to start without it: the session sees HEAD",
+            );
+        }
     } else if ignore {
-        text.push_str("\nA local change under changes cannot be overridden, with --ignore-local or otherwise: the session's commits would not come back over it. Commit it or put it away");
+        text.push_str("\nA local change to a path of the plan's changes cannot be overridden, with --ignore-local or otherwise: the session's commits would not come back over it. Commit it or put it away");
     } else {
-        text.push_str("\nA local change under changes cannot be overridden: commit it or put it away. --ignore-local passes a change under reads only");
+        text.push_str("\nA local change to a path of the plan's changes cannot be overridden: commit it or put it away. --ignore-local passes a change to a path the plan only reads");
     }
     text
 }

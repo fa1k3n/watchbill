@@ -31,8 +31,6 @@ pub(super) struct Gathered<'a> {
     /// The ref of the default branch.
     pub default: &'a str,
     pub state: Option<&'a Path>,
-    /// The plans, sorted as the long form sorts them, with the plans that are done among them.
-    pub jobs: &'a [&'a Found],
     /// The plans that could not be read.
     pub failed: &'a [NotRead],
     /// The jobs in no plan.
@@ -41,15 +39,21 @@ pub(super) struct Gathered<'a> {
     pub added_failed: &'a [(String, String, String)],
 }
 
-/// Every line of the form, each ending in a line feed.
-pub(super) fn lines(gathered: &Gathered) -> String {
-    let mut text = repository(gathered).line();
-    // The headings of the long form, in its order.
-    for heading in [super::WAITING, super::FLOW, super::DONE] {
-        for found in gathered.jobs.iter().filter(|found| heading_of(found) == heading) {
-            text.push_str(&plan(gathered, found).line());
-        }
-    }
+/// The first line of the form, the repository, ending in a line feed.
+pub(super) fn repository_line(gathered: &Gathered) -> String {
+    repository(gathered).line()
+}
+
+/// The line of one plan that was read, ending in a line feed. `status` writes the plans by heading, in the order of
+/// the long form, then by stage and number, each as soon as every plan before it is read (#570).
+pub(super) fn plan_line(gathered: &Gathered, found: &Found) -> String {
+    plan(gathered, found).line()
+}
+
+/// The lines after the plans, each ending in a line feed: the jobs in no plan, the plans that could not be read, and
+/// the refs that are not jobs.
+pub(super) fn tail(gathered: &Gathered) -> String {
+    let mut text = String::new();
     for job in gathered.added {
         text.push_str(&job_line(job).line());
     }
@@ -62,7 +66,8 @@ pub(super) fn lines(gathered: &Gathered) -> String {
     text
 }
 
-fn heading_of(found: &Found) -> &'static str {
+/// The heading of the long form that a plan is under.
+pub(super) fn heading_of(found: &Found) -> &'static str {
     if found.closed.is_some() {
         super::DONE
     } else if found.person_move().is_some() {
@@ -160,7 +165,7 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         Some(state) => (running_of(root, state, number_of), kept_of(root, state, number_of)),
         None => (Value::Null, Value::Null),
     };
-    Value::object(vec![
+    let mut fields = vec![
         ("format", Value::Number(FORMAT)),
         ("kind", text("plan")),
         ("number", text(number_of)),
@@ -171,6 +176,8 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
             // The same word as `waits_for` names: a person moves where it names the person.
             match (&found.closed, person, found.next) {
                 (Some(_), _, _) => Value::Null,
+                // A needs_person with no question open is the next round's move (#557).
+                (None, None, _) if found.next_round().is_some() => text("agent"),
                 (None, Some(_), _) | (None, None, Some(super::PERSON)) => text("person"),
                 (None, None, _) => text("agent"),
             },
@@ -203,7 +210,16 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         ("running", running),
         ("kept", kept),
         ("not_read", Value::Null),
-    ])
+    ];
+    // A field only a plan with an amended answer has (#553): the names of the questions, as `54.tester.q2`.
+    if !found.amended.is_empty() {
+        let at = fields
+            .iter()
+            .position(|(name, _)| *name == "questions")
+            .map_or(0, |at| at + 1);
+        fields.insert(at, ("amended", Value::texts(&found.amended)));
+    }
+    Value::object(fields)
 }
 
 /// The jobs of the plan as its `plan.yml` lists them, in its order: the name, or null, and the whole hash (#516).
@@ -285,10 +301,12 @@ fn person_word(letter: char) -> &'static str {
 }
 
 /// Who the plan waits for: `person` with a fixed word for why (`question`, `needs_person`, `answer`, `accept`, `look`)
-/// and, where one names it, the question or the answer; or the role that an answer waits for, with the word `answer` and
-/// its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
+/// and, where one names it, the question or the answer; or the role whose next round a needs_person with no question
+/// open hands the plan to, with the word `needs_person` (#557); or the role that an answer waits for, with the word
+/// `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
 /// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
-/// It agrees with `move`. No word of a session is here.
+/// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
+/// `person`, `person_move` `look`), and it names the planner, whose round it is (#557). No word of a session is here.
 fn waits_for(found: &Found) -> Value {
     let of = |role: &str, reason: Option<&str>, name: Option<&str>| {
         Value::object(vec![
@@ -300,6 +318,10 @@ fn waits_for(found: &Found) -> Value {
     if found.closed.is_some() {
         return Value::Null;
     }
+    // The planner's next round, which a person starts (#557).
+    if let (Some('L'), Some((role @ "planner", _))) = (found.person_move(), found.next_round()) {
+        return of(role, Some("needs_person"), None);
+    }
     match found.person_move() {
         Some('Q') => of("person", Some("question"), found.questions.first().map(String::as_str)),
         Some('N') => of("person", Some("needs_person"), None),
@@ -310,6 +332,12 @@ fn waits_for(found: &Found) -> Value {
         ),
         Some('P') => of("person", Some("accept"), None),
         Some(_) => of("person", Some("look"), None),
+        // A needs_person with no question open waits for the next round of the role that asked (#557).
+        None if found.next_round().is_some() => of(
+            found.next_round().map_or(super::PERSON, |(role, _)| role),
+            Some("needs_person"),
+            None,
+        ),
         None => match (&found.waits, found.next) {
             (Some((role, name)), _) => of(role, Some("answer"), Some(name)),
             (None, Some(super::PERSON)) => of(super::PERSON, Some("rounds"), None),

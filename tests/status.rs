@@ -176,6 +176,42 @@ fn stdout(folder: &Path, args: &[&str]) -> (String, Option<i32>) {
     (text(&run.stdout), code(&run))
 }
 
+// ---- #299: wb status says the plan's branch and its head, whatever branch is checked out ----
+
+#[test]
+fn test_WB_BUILD_190_wb_status_of_a_plan_says_its_branch_and_its_head_whatever_branch_is_checked_out() {
+    let folder = set_up();
+    let default = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .trim()
+        .to_string();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &["[stamp] tester round 1"]);
+    branch(&folder.path, "54", true);
+    git(&folder.path, &["checkout", "-q", "-b", "other"]);
+    git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Other work"]);
+    let tip = git_text(&folder.path, &["rev-parse", "plan-54-work"])
+        .trim()
+        .to_string();
+    let mut seen = Vec::new();
+    for checked_out in [default.as_str(), "plan-54-work", "other"] {
+        git(&folder.path, &["checkout", "-q", checked_out]);
+        let (out, status) = stdout(&folder.path, &["status", "54"]);
+        assert_eq!(status, Some(0), "{}: {}", checked_out, out);
+        let line = out
+            .lines()
+            .find(|line| line.contains("plan-54-work") && line.contains(&tip[..7]))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{}: no line names plan-54-work and its head {}: {}",
+                    checked_out, tip, out
+                )
+            })
+            .to_string();
+        seen.push(line);
+    }
+    assert!(seen.iter().all(|line| *line == seen[0]), "{:?}", seen);
+}
+
 #[test]
 fn test_WB_STATUS_2_each_issue_is_under_the_last_step_it_has_done() {
     let folder = at_every_step();
@@ -1038,18 +1074,37 @@ fn test_WB_STATUS_37_one_issue_prints_the_first_line_of_issue_address_as_its_tit
 }
 
 #[test]
-fn test_WB_STATUS_37_a_failing_issue_address_puts_the_issue_under_not_read() {
+fn test_WB_STATUS_37_a_failing_issue_address_leaves_the_title_out_and_says_why_in_one_line() {
     let folder = set_up();
     add_patterns(&folder.path, "issue_address: \"cat .tracker/{issue}.address\"\n");
     comments(&folder.path, "5", &[]);
     open(&folder.path, &["5"]);
     let run = wb(&folder.path, &["status", "5"], "");
-    assert_eq!(code(&run), Some(1));
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    // The title is not worth the whole status (#558): the plan is shown, with no title, and the status is 0.
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
     assert!(
-        text(&run.stdout).contains("Not read:\n  5  `issue_address` of watchbill.yml ended with 1"),
-        "{}",
-        text(&run.stdout)
+        out.starts_with("Plans in the flow:\n\t5  plan-5-work\n"),
+        "{}\n{}",
+        out,
+        err
     );
+    assert!(!out.contains("Not read:"), "{}", out);
+    // Why, in one line on standard error: the pattern, how it ended, and the plan. The tool's own words follow it in
+    // one line of their own (#573).
+    let tool = "wb status: `issue_address` said: ";
+    let said: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("`issue_address`") && !line.starts_with(tool))
+        .collect();
+    assert_eq!(said.len(), 1, "{}", err);
+    assert_eq!(err.lines().filter(|line| line.starts_with(tool)).count(), 1, "{}", err);
+    assert!(
+        said[0].contains("`issue_address` of watchbill.yml ended with 1"),
+        "{}",
+        err
+    );
+    assert!(said[0].contains("plan 5"), "{}", err);
 }
 
 /// The calls a stand-in pattern made, as the lines it wrote, sorted.
@@ -1347,6 +1402,273 @@ fn test_WB_STATUS_32_a_refs_listing_that_fails_ends_with_2_and_lists_nothing() {
     assert_eq!(code(&run), Some(2), "{}", text(&run.stdout));
     assert!(text(&run.stdout).is_empty(), "{}", text(&run.stdout));
     assert!(text(&run.stderr).starts_with("wb status:"), "{}", text(&run.stderr));
+}
+
+// ---- The squash check reads the default branch once (#559) ----
+
+/// Branches of `origin` alone, `plan-<n>-work` for each `n`, each with one file of its own, each squash-merged
+/// into the checked-out default branch and never deleted, as the branches of pull requests merged on GitHub.
+fn squashed_at_origin(folder: &Path, issues: std::ops::Range<u32>) {
+    let back = default_branch(folder);
+    for issue in issues {
+        let name = format!("plan-{}-work", issue);
+        let file = format!("done-{}.txt", issue);
+        git(folder, &["checkout", "-q", "-b", &name]);
+        put(folder, &file, &format!("work of {}\n", issue));
+        git(folder, &["add", "--", &file]);
+        git(folder, &["commit", "-q", "-m", "Work"]);
+        git(folder, &["checkout", "-q", &back]);
+        at_origin(folder, &name);
+        squash(folder, &issue.to_string());
+        git(folder, &["branch", "-q", "-D", &name]);
+    }
+}
+
+/// A folder with a `git` that writes the words of each call as one line of `calls` in the folder, then runs the
+/// git of `PATH`, and the `PATH` that finds it first. The folder is held until the test ends.
+fn counting_git() -> (Folder, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var("PATH").unwrap_or_default();
+    let real = path
+        .split(':')
+        .map(|dir| Path::new(dir).join("git"))
+        .find(|git| git.is_file())
+        .expect("no git on PATH");
+    let folder = folder_named("counting-git");
+    let script = folder.path.join("git");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+            folder.path.join("calls").display(),
+            real.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", folder.path.display(), path);
+    (folder, path)
+}
+
+/// `wb status` with the counting `git` first on `PATH`: its output, its exit status and the words of each git call.
+fn status_counted(folder: &Path) -> (String, Option<i32>, Vec<String>) {
+    let (counter, path) = counting_git();
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .current_dir(folder)
+        .env_clear()
+        .envs(env())
+        .env("PATH", path)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    let calls = fs::read_to_string(counter.path.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    (text(&run.stdout), code(&run), calls)
+}
+
+/// The calls that read the log of the default branch with its patches: `git log` with `-p` or `--patch`.
+fn logs_with_patches(calls: &[String]) -> Vec<&String> {
+    calls
+        .iter()
+        .filter(|call| {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            words.contains(&"log") && (words.contains(&"-p") || words.contains(&"--patch"))
+        })
+        .collect()
+}
+
+#[test]
+fn test_WB_STATUS_153_git_log_p_of_the_default_branch_is_read_at_most_once_however_many_branches_are_squashed() {
+    let folder = set_up();
+    comments(&folder.path, "1", &[]);
+    branch(&folder.path, "1", true);
+    squashed_at_origin(&folder.path, 100..112);
+    let (out, status, calls) = status_counted(&folder.path);
+    assert_eq!(status, Some(0));
+    assert_eq!(out, "Plans in the flow:\n\t1  plan-1-work  accepted\n");
+    let logs = logs_with_patches(&calls);
+    assert!(
+        logs.len() <= 1,
+        "git log -p was run {} times for 12 squashed branches: {:#?}",
+        logs.len(),
+        logs
+    );
+}
+
+#[test]
+fn test_WB_STATUS_154_the_git_commands_grow_by_at_most_three_for_each_squashed_branch_and_the_same_plans_are_listed() {
+    let folder = set_up();
+    for issue in ["1", "2"] {
+        comments(&folder.path, issue, &[]);
+        branch(&folder.path, issue, true);
+    }
+    // 2 is squashed and its branches kept: it is done, as before; 1 is still open.
+    squash(&folder.path, "2");
+    let listed = "Plans in the flow:\n\t1  plan-1-work  accepted\n";
+    squashed_at_origin(&folder.path, 100..110);
+    let (out, status, fewer) = status_counted(&folder.path);
+    assert_eq!(status, Some(0));
+    assert_eq!(out, listed);
+    squashed_at_origin(&folder.path, 110..130);
+    let (out, status, more) = status_counted(&folder.path);
+    assert_eq!(status, Some(0));
+    assert_eq!(out, listed);
+    // Twenty branches more: each needs its merge base, its diff and the patch id of the diff, and nothing more.
+    let grown = more.len().saturating_sub(fewer.len());
+    assert!(
+        grown <= 3 * 20,
+        "20 squashed branches more took {} git commands more ({} against {}): more than 3 for each",
+        grown,
+        more.len(),
+        fewer.len()
+    );
+}
+
+#[test]
+fn test_WB_STATUS_154_a_branch_whose_patch_is_an_older_commit_of_the_default_branch_than_its_own_base_stays() {
+    let folder = set_up();
+    for issue in ["1", "3"] {
+        comments(&folder.path, issue, &[]);
+    }
+    // 1 branches early, so the one log of the default branch starts before 3's own merge base.
+    branch(&folder.path, "1", true);
+    // The default branch adds 3's file and then removes it, before 3 branches and adds the same file again: the
+    // older commit has 3's patch, but 3's merge base holds it, so 3 is not merged.
+    put_committed(&folder.path, "work-3.txt", "work\n");
+    git(&folder.path, &["rm", "-q", "--", "work-3.txt"]);
+    git(&folder.path, &["commit", "-q", "-m", "Remove"]);
+    branch(&folder.path, "3", true);
+    let (out, status) = stdout(&folder.path, &["status"]);
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        out,
+        "Plans in the flow:\n\t1  plan-1-work  accepted\n\t3  plan-3-work  accepted\n"
+    );
+}
+
+// ---- The default branch is read once in a run, not once for each plan (#565) ----
+
+/// `wb status` and `args` with the counting `git` first on `PATH`: its output, its exit status and the words of each
+/// git call.
+fn status_counted_with(folder: &Path, args: &[&str]) -> (String, Option<i32>, Vec<String>) {
+    let (counter, path) = counting_git();
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env())
+        .env("PATH", path)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    let calls = fs::read_to_string(counter.path.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    (text(&run.stdout), code(&run), calls)
+}
+
+/// The calls that read where the default branch of `origin` points: `git symbolic-ref` of `refs/remotes/origin/HEAD`.
+fn symbolic_refs(calls: &[String]) -> Vec<&String> {
+    calls
+        .iter()
+        .filter(|call| {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            words.contains(&"symbolic-ref") && words.contains(&"refs/remotes/origin/HEAD")
+        })
+        .collect()
+}
+
+/// Twelve plans in the flow, each accepted with a stamp on its job's ref, and `origin/HEAD` naming the default
+/// branch, as in a clone.
+fn many_plans() -> Folder {
+    let folder = set_up();
+    let default = default_branch(&folder.path);
+    at_origin(&folder.path, &default);
+    git(
+        &folder.path,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            &format!("refs/remotes/origin/{}", default),
+        ],
+    );
+    for issue in 1..=12 {
+        let issue = issue.to_string();
+        comments(&folder.path, &issue, &["[stamp] tester round 1"]);
+        branch(&folder.path, &issue, true);
+    }
+    folder
+}
+
+#[test]
+fn test_WB_STATUS_159_wb_status_runs_git_symbolic_ref_at_most_once_however_many_plans_it_lists() {
+    let folder = many_plans();
+    let (out, status, calls) = status_counted_with(&folder.path, &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    for issue in 1..=12 {
+        let line = format!("{} plan-{}-work", issue, issue);
+        assert!(
+            out.lines()
+                .any(|listed| listed.split_whitespace().take(2).collect::<Vec<_>>().join(" ") == line),
+            "plan {} is not listed:\n{}",
+            issue,
+            out
+        );
+    }
+    let read = symbolic_refs(&calls);
+    assert!(
+        read.len() <= 1,
+        "git symbolic-ref was run {} times for 12 plans: {:#?}",
+        read.len(),
+        read
+    );
+    // The keys are read once a run too: the list of signers is looked up on the default branch at most once.
+    let listed: Vec<&String> = calls
+        .iter()
+        .filter(|call| {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            words.contains(&"ls-tree") && words.last() == Some(&".watchbill/signers")
+        })
+        .collect();
+    assert!(
+        listed.len() <= 1,
+        "git ls-tree of .watchbill/signers was run {} times for 12 plans: {:#?}",
+        listed.len(),
+        listed
+    );
+}
+
+#[test]
+fn test_WB_STATUS_160_the_json_form_and_one_plan_run_git_symbolic_ref_at_most_once() {
+    let folder = many_plans();
+    let (out, status, calls) = status_counted_with(&folder.path, &["--format", "json"]);
+    assert_eq!(status, Some(0), "{}", out);
+    // A line for the repository and one for each plan.
+    assert_eq!(out.lines().count(), 13, "{}", out);
+    let read = symbolic_refs(&calls);
+    assert!(
+        read.len() <= 1,
+        "wb status --format json ran git symbolic-ref {} times for 12 plans: {:#?}",
+        read.len(),
+        read
+    );
+    let (out, status, calls) = status_counted_with(&folder.path, &["7"]);
+    assert_eq!(status, Some(0), "{}", out);
+    assert!(out.contains("plan-7-work"), "{}", out);
+    let read = symbolic_refs(&calls);
+    assert!(
+        read.len() <= 1,
+        "wb status 7 ran git symbolic-ref {} times: {:#?}",
+        read.len(),
+        read
+    );
 }
 
 #[test]
@@ -2174,10 +2496,11 @@ fn test_WB_STATUS_111_short_and_porcelain_of_one_issue_and_of_a_stage_print_the_
         said(&folder.path, &["-s", "--stage", "built"]).0,
         "BQ 176 plan-176-work\nB  179 plan-179-work\n"
     );
-    // A job that is not in the list has no line, as a clean path has none in git.
+    // An issue that the tracker knows, with no plan's ref and no branch here, is no plan (#573): no line, and said so.
     comments(&folder.path, "999", &[]);
-    let (out, status) = said(&folder.path, &["-s", "999"]);
-    assert_eq!((out.as_str(), status), ("", Some(0)));
+    let run = run_status(&folder.path, &["-s", "999"]);
+    assert_eq!((text(&run.stdout).as_str(), code(&run)), ("", Some(1)));
+    assert_eq!(text(&run.stderr), "wb status: no plan 999\n");
 }
 
 #[test]
@@ -2396,10 +2719,21 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     comments(&folder.path, "55", &["[stamp] coder round 1"]);
-    stamps_on_ref(&folder.path, "55", &["[needs_person] 55.coder\n\n"]);
+    // #557: a needs_person waits for a person only while a question is open.
+    stamps_on_ref(
+        &folder.path,
+        "55",
+        &[
+            "[questions] 55.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 55.coder\n\n",
+        ],
+    );
     comments(
         &folder.path,
         "56",
@@ -2415,12 +2749,12 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
     let (out, status) = said(&folder.path, &[]);
     assert_eq!(status, Some(0));
     assert!(
-        out.contains("\t54  plan-54-work  built, needs a person (coder round 1: wb status 54)\n"),
+        out.contains("\t54  plan-54-work  built, 1 question open, needs a person (coder round 1: wb status 54)\n"),
         "{}",
         out
     );
     assert!(
-        out.contains("\t55  plan-55-work  built, needs a person (coder round 1: wb status 55)\n"),
+        out.contains("\t55  plan-55-work  built, 1 question open, needs a person (coder round 1: wb status 55)\n"),
         "{}",
         out
     );
@@ -2435,7 +2769,7 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
     assert!(!out.contains("Plans in the flow"), "{}", out);
     assert_eq!(
         said(&folder.path, &["-s"]).0,
-        "BN 54 plan-54-work\nBN 55 plan-55-work\nAW 56 plan-56-work\n"
+        "BQ 54 plan-54-work\nBQ 55 plan-55-work\nAW 56 plan-56-work\n"
     );
 }
 
@@ -2999,7 +3333,10 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     comments(&folder.path, "55", &["[stamp] coder round 1"]);
     stamps_on_ref(&folder.path, "55", &["[needs_person] 55.coder\n\n"]);
@@ -3037,8 +3374,9 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
     }
     assert!(c.at("needs_person").is_null());
     assert!(!out.contains("CRC"), "a session's words are in the output: {}", out);
-    assert_eq!(waits(a), (Some("person"), Some("needs_person")));
-    assert_eq!(a.at("person_move").as_str(), Some("needs_person"));
+    // #557: a needs_person waits for a person only while a question is open, and the question comes first.
+    assert_eq!(waits(a), (Some("person"), Some("question")));
+    assert_eq!(a.at("person_move").as_str(), Some("question"));
     assert_eq!(c.at("person_move").as_str(), Some("waits"));
     assert_eq!(waits(c), (Some("person"), Some("answer")));
     assert_eq!(c.at("waits_for").at("name").as_str(), Some("56.coder.q3"));
@@ -3267,7 +3605,10 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     comments(
         &folder.path,
@@ -3311,7 +3652,8 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
     // An answer that waits for a role keeps the answer's name; one for a person has the word `answer`.
     assert_eq!(waits(plan_line(&lines, "55")), (Some("person"), Some("answer")));
     assert_eq!(waits(plan_line(&lines, "56")), (Some("tester"), Some("answer")));
-    assert_eq!(waits(plan_line(&lines, "54")), (Some("person"), Some("needs_person")));
+    // #557: a needs_person waits for a person only while a question is open, and the question comes first.
+    assert_eq!(waits(plan_line(&lines, "54")), (Some("person"), Some("question")));
 }
 
 #[test]
@@ -4330,10 +4672,29 @@ fn test_WB_STATUS_149_a_session_that_ended_needing_a_person_is_the_file_needs_a_
     stamps_on_ref(
         &folder.path,
         "54",
-        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+        // #557: a needs_person waits for a person only while a question is open.
+        &[
+            "[questions] 54.coder q1\n\nq1: Which one?\n",
+            "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+        ],
     );
     branch(&folder.path, "54", true);
     golden_status(&folder, "needs_a_person", &[]);
+}
+
+// WB-STATUS-158 (#557): a needs_person with no question open is the move of the next round of the role that asked.
+#[test]
+fn test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_person_no_question() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &["[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+    );
+    branch(&folder.path, "54", true);
+    golden_status(&folder, "needs_person_no_question", &[]);
 }
 
 #[test]
@@ -4430,4 +4791,918 @@ fn test_WB_STATUS_150_a_plans_line_holds_its_jobs_with_their_names_and_whole_has
     for job in jobs {
         assert_eq!(job.keys(), ["name", "hash"], "{}", out);
     }
+}
+
+/// The patterns of a stand-in tracker that writes down each call, and refuses a name that is no number of its own as
+/// a real tracker's tool does.
+const TRACKER_THAT_REFUSES: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && cat .tracker/{issue}.address\"
+";
+
+#[test]
+fn test_WB_STATUS_155_one_plan_of_wb_plan_shows_its_status_and_runs_no_tracker_command() {
+    let folder = set_up_with(TRACKER_THAT_REFUSES);
+    git(&folder.path, &["branch", "-m", "main"]);
+    let job = added_job(&folder.path, None, "Compare from git.");
+    planned(&folder.path, Some("303-compare-from-git"), &[&job]);
+    // The list reads it.
+    let listed = wb(&folder.path, &["status"], "");
+    assert_eq!(code(&listed), Some(0), "{}", text(&listed.stderr));
+    assert!(
+        text(&listed.stdout).contains("303-compare-from-git"),
+        "{}",
+        text(&listed.stdout)
+    );
+    let _ = fs::remove_dir_all(folder.path.join(".calls"));
+
+    let run = wb(&folder.path, &["status", "303-compare-from-git"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), code(&listed), "{}\n{}", out, err);
+    assert!(out.contains("303-compare-from-git"), "{}\n{}", out, err);
+    assert!(!out.contains("Not read:"), "{}\n{}", out, err);
+    assert!(!err.contains("issue_address"), "{}", err);
+    // No tracker command is run for a plan that posts nothing to the tracker (#365).
+    assert!(calls(&folder.path, "issue_address").is_empty(), "issue_address was run");
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run"
+    );
+}
+
+#[test]
+fn test_WB_STATUS_156_a_failing_issue_address_leaves_the_title_out_with_one_line_and_shows_the_rest() {
+    let folder = set_up_with(TRACKER_THAT_REFUSES);
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+    put(&folder.path, ".tracker/5.address", "The brakes hold\n");
+    let titled = wb(&folder.path, &["status", "5"], "");
+    let with_title = text(&titled.stdout);
+    assert!(
+        with_title.contains("\t5  plan-5-work  The brakes hold\n"),
+        "{}\n{}",
+        with_title,
+        text(&titled.stderr)
+    );
+    // The tracker's tool now fails for the issue.
+    fs::remove_file(folder.path.join(".tracker/5.address")).unwrap();
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    // The exit status is the one it has with the title.
+    assert_eq!(code(&run), code(&titled), "{}\n{}", out, err);
+    // The rest of the plan's status is shown as with the title, the title alone left out.
+    assert_eq!(out, with_title.replace("  The brakes hold\n", "\n"), "{}", err);
+    assert!(!out.contains("Not read:"), "{}", out);
+    // One line says that the title was left out, and why: the pattern that failed. The tool's own words follow it in
+    // one line of their own (#573).
+    let tool = "wb status: `issue_address` said: ";
+    let said: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("`issue_address`") && !line.starts_with(tool))
+        .collect();
+    assert_eq!(said.len(), 1, "{}", err);
+    assert_eq!(err.lines().filter(|line| line.starts_with(tool)).count(), 1, "{}", err);
+    assert!(said[0].contains("plan 5"), "{}", err);
+}
+
+// ---- One call for many: the tracker and the git server asked once in a run (#569) ----
+
+/// The per-plan patterns of a stand-in tracker and git server that write down each call: the comments of an issue,
+/// and the open change of a branch.
+const PER_PLAN: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch && cat .tracker/{branch}.change\"
+";
+
+/// The one call of the git server for every branch: `<branch> <change>` for each open change.
+const CHANGES_OF_BRANCHES: &str =
+    "changes_of_branches: \"mkdir -p .calls && echo x >> .calls/changes_of_branches && cat .tracker/changes\"
+";
+
+/// The one call of the tracker for every issue: `<issue>` alone, then `<issue> <first line>` for each comment.
+const ISSUES_COMMENTS: &str =
+    "issues_comments: \"mkdir -p .calls && echo x >> .calls/issues_comments && cat .tracker/issues.comments\"
+";
+
+/// The issues that `tracked_plans` puts in the flow.
+const MANY: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
+
+/// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and an open question at the tracker.
+fn many_lines(issue: &str) -> Vec<&'static str> {
+    if issue == "5" {
+        vec!["[stamp] coder round 1", "[question] 5.coder.q1"]
+    } else {
+        vec![]
+    }
+}
+
+/// Twelve plans in the flow, each read from the tracker (no stamp on its ref), 2 and 7 with an open change. The
+/// answers of the per-plan patterns are written, and the same answers as the one reply of each one call, with an
+/// issue and a branch more that are not in the flow.
+fn tracked_plans(folder: &Path) {
+    for issue in MANY {
+        comments(folder, issue, &many_lines(issue));
+        branch(folder, issue, true);
+        let change = match issue {
+            "2" => "202\n",
+            "7" => "207\n",
+            _ => "",
+        };
+        put(folder, &format!(".tracker/plan-{}-work.change", issue), change);
+    }
+    let mut issues = String::from("99\n99 [question] 99.coder.q1\n");
+    for issue in MANY {
+        issues.push_str(&format!("{}\n", issue));
+        for line in many_lines(issue) {
+            issues.push_str(&format!("{} {}\n", issue, line));
+        }
+    }
+    put(
+        folder,
+        ".tracker/changes",
+        "plan-99-work 990\nplan-2-work 202\nplan-7-work 207\n",
+    );
+    put(folder, ".tracker/issues.comments", &issues);
+}
+
+#[test]
+fn test_WB_STATUS_161_one_status_over_many_plans_asks_the_tracker_and_the_git_server_once_and_lists_the_same() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    // With the per-plan patterns alone, as before.
+    let before = wb(&folder.path, &["status"], "");
+    let listed = text(&before.stdout);
+    assert_eq!(code(&before), Some(0), "{}", text(&before.stderr));
+    for (issue, change) in [("2", "#202"), ("7", "#207")] {
+        let line = listed
+            .lines()
+            .find(|line| line.contains(&format!("plan-{}-work ", issue)))
+            .unwrap_or_default();
+        assert!(line.contains(change), "{}", listed);
+    }
+    assert!(listed.contains("1 question open"), "{}", listed);
+    assert_eq!(calls(&folder.path, "issue_comments").len(), MANY.len());
+    assert_eq!(calls(&folder.path, "change_of_branch").len(), MANY.len());
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run: {:?}",
+        calls(&folder.path, "issue_comments")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_161_a_one_call_that_fails_leaves_each_plan_that_needs_it_not_read_and_runs_no_per_plan_pattern() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // The git server's tool fails.
+    fs::remove_file(folder.path.join(".tracker/changes")).unwrap();
+
+    let run = wb(&folder.path, &["status"], "");
+
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}\n{}", out, text(&run.stderr));
+    // Every plan needs the git server's answer, so nothing is listed before the heading.
+    assert!(out.starts_with("Not read:\n"), "{}", out);
+    for issue in MANY {
+        assert!(
+            out.contains(&format!(
+                "\n  {}  `changes_of_branches` of watchbill.yml ended with 1\n",
+                issue
+            )),
+            "{}: {}",
+            issue,
+            out
+        );
+    }
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run in its place: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_162_without_changes_of_branches_change_of_branch_is_run_for_each_plan_and_issues_comments_still_once()
+{
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    let listed = text(&wb(&folder.path, &["status"], "").stdout);
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, ISSUES_COMMENTS);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    let mut branches: Vec<String> = MANY.iter().map(|issue| format!("plan-{}-work", issue)).collect();
+    branches.sort();
+    assert_eq!(calls(&folder.path, "change_of_branch"), branches);
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run: {:?}",
+        calls(&folder.path, "issue_comments")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_162_without_issues_comments_issue_comments_is_run_for_each_plan_and_changes_of_branches_still_once() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    let listed = text(&wb(&folder.path, &["status"], "").stdout);
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, CHANGES_OF_BRANCHES);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    let mut issues: Vec<String> = MANY.iter().map(|issue| issue.to_string()).collect();
+    issues.sort();
+    assert_eq!(calls(&folder.path, "issue_comments"), issues);
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_162_an_issue_that_issues_comments_does_not_name_is_read_with_issue_comments_alone() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    let listed = text(&wb(&folder.path, &["status"], "").stdout);
+    fs::remove_dir_all(folder.path.join(".calls")).unwrap();
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // The tracker's one reply does not name 5, as for a closed issue whose branch is still in the flow.
+    let reply: String = read(&folder.path.join(".tracker/issues.comments"))
+        .lines()
+        .filter(|line| *line != "5" && !line.starts_with("5 "))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    put(&folder.path, ".tracker/issues.comments", &reply);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), listed, "{}", text(&run.stderr));
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert_eq!(calls(&folder.path, "issue_comments"), ["5"]);
+}
+
+/// The output of a `wb status` where every plan of `tracked_plans` is under `Not read` for the same reason, and the
+/// exit status is 1: nothing comes before the heading, and each plan has its line with `why` in it.
+fn all_not_read(run: &std::process::Output, why: &str) {
+    let out = text(&run.stdout);
+    assert_eq!(code(run), Some(1), "{}\n{}", out, text(&run.stderr));
+    assert!(out.starts_with("Not read:\n"), "{}", out);
+    for issue in MANY {
+        let line = out
+            .lines()
+            .find(|line| line.starts_with(&format!("  {}  ", issue)))
+            .unwrap_or_default();
+        assert!(line.contains(why), "{}: {}", issue, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_161_a_line_of_changes_of_branches_not_in_its_form_refuses_the_whole_reply() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    put(&folder.path, ".tracker/changes", "plan-2-work 202\nplan-7-work\n");
+
+    let run = wb(&folder.path, &["status"], "");
+
+    all_not_read(
+        &run,
+        "`changes_of_branches` of watchbill.yml printed a line that is not `<branch> <change>`",
+    );
+    assert!(
+        calls(&folder.path, "change_of_branch").is_empty(),
+        "change_of_branch was run in its place: {:?}",
+        calls(&folder.path, "change_of_branch")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_161_an_issues_comments_that_fails_leaves_each_plan_read_from_the_tracker_not_read() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // The tracker's tool fails.
+    fs::remove_file(folder.path.join(".tracker/issues.comments")).unwrap();
+
+    let run = wb(&folder.path, &["status"], "");
+
+    all_not_read(&run, "`issues_comments` of watchbill.yml ended with 1");
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+    assert!(
+        calls(&folder.path, "issue_comments").is_empty(),
+        "issue_comments was run in its place: {:?}",
+        calls(&folder.path, "issue_comments")
+    );
+}
+
+#[test]
+fn test_WB_STATUS_161_a_one_reply_is_read_through_the_cap_of_tool_output() {
+    let folder = set_up_with(PER_PLAN);
+    tracked_plans(&folder.path);
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+    // One comment's first line of more than 1 MiB.
+    put(
+        &folder.path,
+        ".tracker/issues.comments",
+        &format!("1\n1 {}\n", "x".repeat(1024 * 1024)),
+    );
+
+    let run = wb(&folder.path, &["status"], "");
+
+    all_not_read(&run, "`issues_comments` of watchbill.yml printed more than 1 MiB");
+    assert!(calls(&folder.path, "issue_comments").is_empty());
+}
+
+#[test]
+fn test_WB_STATUS_161_the_tracker_is_not_asked_when_every_plan_is_read_from_its_ref() {
+    let folder = set_up_with(PER_PLAN);
+    for issue in ["1", "2", "3"] {
+        // A stamp on each plan's ref: its questions and answers are read from there.
+        comments(&folder.path, issue, &["[stamp] planner round 1"]);
+        branch(&folder.path, issue, true);
+    }
+    put(&folder.path, ".tracker/changes", "plan-2-work 202\n");
+    put(&folder.path, ".tracker/issues.comments", "1\n2\n3\n");
+    add_patterns(&folder.path, &format!("{}{}", CHANGES_OF_BRANCHES, ISSUES_COMMENTS));
+
+    let run = wb(&folder.path, &["status"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(text(&run.stdout).contains("plan-2-work"), "{}", text(&run.stdout));
+    assert!(
+        calls(&folder.path, "issues_comments").is_empty(),
+        "issues_comments was run: {:?}",
+        calls(&folder.path, "issues_comments")
+    );
+    assert!(calls(&folder.path, "issue_comments").is_empty());
+    assert_eq!(calls(&folder.path, "changes_of_branches").len(), 1);
+}
+
+#[test]
+fn test_WB_STATUS_162_with_issues_comments_and_no_issue_comments_an_issue_it_does_not_name_is_read_as_with_neither() {
+    // `change_of_branch` alone of the per-plan patterns: no `issue_comments`.
+    let folder = set_up_with(
+        "change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch && cat .tracker/{branch}.change\"
+",
+    );
+    tracked_plans(&folder.path);
+    let before = wb(&folder.path, &["status"], "");
+    assert_eq!(code(&before), Some(0), "{}", text(&before.stderr));
+    add_patterns(&folder.path, ISSUES_COMMENTS);
+    // The tracker's one reply does not name 5, as for a closed issue whose branch is still in the flow.
+    let reply: String = read(&folder.path.join(".tracker/issues.comments"))
+        .lines()
+        .filter(|line| *line != "5" && !line.starts_with("5 "))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    put(&folder.path, ".tracker/issues.comments", &reply);
+
+    let run = wb(&folder.path, &["status"], "");
+
+    // Listed, with no comment of 5 read, and exit 0, as with neither pattern.
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stdout), text(&before.stdout), "{}", text(&run.stderr));
+    assert_eq!(text(&run.stderr), text(&before.stderr));
+    assert_eq!(calls(&folder.path, "issues_comments").len(), 1);
+}
+
+// ---- #573: a name that is no plan, and a pattern's own words ----
+
+/// Every pattern that asks the tracker or the git server, each writing what it was given under `.calls/`.
+const RECORDED: &str =
+    "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+change_of_branch: \"mkdir -p .calls && echo {branch} >> .calls/change_of_branch\"
+issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && echo Title\"
+issue_comment: \"mkdir -p .calls && echo x >> .calls/issue_comment\"
+open_issues: \"mkdir -p .calls && echo x >> .calls/open_issues\"
+";
+
+#[test]
+fn test_WB_STATUS_165_a_name_that_is_no_plan_is_said_in_one_line_ends_with_1_and_asks_no_tracker() {
+    let folder = set_up_with(RECORDED);
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    for name in [
+        "6",
+        "no-such-plan",
+        "71ef0a7014f24ab9ea23889153ec0fd68ae0ddc4",
+        "71ef0a7",
+    ] {
+        for form in [&[][..], &["-s"][..], &["--porcelain"][..], &["--format", "json"][..]] {
+            let mut args = vec!["status", name];
+            args.extend(form);
+            let run = wb(&folder.path, &args, "");
+            assert_eq!(code(&run), Some(1), "{:?}: {}", args, text(&run.stderr));
+            assert_eq!(text(&run.stdout), "", "{:?}", args);
+            assert_eq!(
+                text(&run.stderr),
+                format!("wb status: no plan {}\n", name),
+                "{:?}",
+                args
+            );
+            assert!(
+                !folder.path.join(".calls").exists(),
+                "{:?}: a pattern was run: {:?}",
+                args,
+                fs::read_dir(folder.path.join(".calls")).map(|dir| dir.count())
+            );
+        }
+    }
+    // A plan whose branch is here is still read as before, with the tracker asked.
+    let run = wb(&folder.path, &["status", "5"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(calls(&folder.path, "issue_address"), ["5"]);
+}
+
+/// The lines of standard error that hold `words`.
+fn lines_with<'a>(err: &'a str, words: &str) -> Vec<&'a str> {
+    err.lines().filter(|line| line.contains(words)).collect()
+}
+
+#[test]
+fn test_WB_STATUS_167_a_failing_patterns_standard_error_is_one_line_after_wb_s_own_and_its_other_lines_are_not_said() {
+    let folder = set_up();
+    add_patterns(
+        &folder.path,
+        "issue_address: \"echo 'invalid issue format: 5' >&2; echo 'more words of the tool' >&2; exit 1\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    // The title is left out, and the rest shown (#558).
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    let lines: Vec<&str> = err.lines().collect();
+    let own = lines
+        .iter()
+        .position(|line| line.starts_with("wb status: the title of plan 5 was not read"))
+        .unwrap_or_else(|| panic!("{}", err));
+    assert_eq!(
+        lines.get(own + 1).copied(),
+        Some("wb status: `issue_address` said: invalid issue format: 5"),
+        "{}",
+        err
+    );
+    assert_eq!(lines_with(&err, "invalid issue format").len(), 1, "{}", err);
+    assert!(!err.contains("more words of the tool"), "{}", err);
+    assert!(!out.contains("invalid issue format"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_167_a_pattern_that_writes_more_than_the_cap_on_standard_error_ends_and_is_said_by_its_first_line() {
+    let folder = set_up();
+    // 200 KiB after the first line, more than the 64 KiB that is kept: the rest is read and dropped.
+    add_patterns(
+        &folder.path,
+        "issue_address: \"echo 'invalid issue format: 5' >&2; yes 'more words of the tool' | head -c 204800 >&2; exit 1\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    assert_eq!(
+        lines_with(&err, "said:"),
+        ["wb status: `issue_address` said: invalid issue format: 5"],
+        "{}",
+        err
+    );
+    assert!(!err.contains("more words of the tool"), "{}", err);
+}
+
+#[test]
+fn test_WB_STATUS_167_a_said_line_is_cut_to_200_characters() {
+    let folder = set_up();
+    // One line of 200 KiB, with no end of line.
+    add_patterns(
+        &folder.path,
+        "issue_address: \"yes x | head -c 204800 | tr -d '[:space:]' >&2; exit 1\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    let run = wb(&folder.path, &["status", "5"], "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, err);
+    assert_eq!(
+        lines_with(&err, "said:"),
+        [format!("wb status: `issue_address` said: {}…", "x".repeat(200))],
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_STATUS_167_the_same_words_of_a_pattern_that_fails_for_many_plans_are_said_once_in_a_run() {
+    let folder = set_up_with(
+        "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && echo 'gh: not logged in' >&2 && echo 'run gh auth login' >&2 && exit 1\"\n",
+    );
+    open(&folder.path, &["1", "2"]);
+
+    for form in [&[][..], &["-s"][..], &["--format", "json"][..]] {
+        let mut args = vec!["status"];
+        args.extend(form);
+        let run = wb(&folder.path, &args, "");
+        let (out, err) = (text(&run.stdout), text(&run.stderr));
+        // Both plans are not read, and said so as before.
+        assert_eq!(code(&run), Some(1), "{:?}: {}\n{}", args, out, err);
+        assert_eq!(lines_with(&err, "was not read").len(), 2, "{:?}: {}", args, err);
+        assert_eq!(
+            lines_with(&err, "gh: not logged in"),
+            ["wb status: `issue_comments` said: gh: not logged in"],
+            "{:?}: {}",
+            args,
+            err
+        );
+        assert!(!err.contains("run gh auth login"), "{:?}: {}", args, err);
+        assert!(!out.contains("not logged in"), "{:?}: {}", args, out);
+    }
+    assert_eq!(calls(&folder.path, "issue_comments").len(), 6);
+}
+
+#[test]
+fn test_WB_STATUS_167_the_standard_error_of_a_pattern_that_ends_with_0_is_not_said() {
+    let folder = set_up_with(
+        "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && echo 'a warning of the tool' >&2 && cat .tracker/{issue}.comments\"\n",
+    );
+    comments(&folder.path, "5", &[]);
+    open(&folder.path, &["5"]);
+
+    for args in [&["status"][..], &["status", "5"][..]] {
+        let run = wb(&folder.path, args, "");
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(0), "{:?}: {}", args, err);
+        assert!(!err.contains("a warning of the tool"), "{:?}: {}", args, err);
+    }
+    assert_eq!(calls(&folder.path, "issue_comments"), ["5", "5"]);
+}
+
+// ---- Each plan's line as soon as it is read, in the same order (#570) ----
+
+/// The per-plan pattern of a stand-in git server: the call for a branch held under `.hold/` waits until `.go` is there,
+/// at most about two minutes, longer than a test waits, and each call that ends writes its branch to `.calls/ended`.
+const HELD_CHANGE: &str = "change_of_branch: \"if [ -e .hold/{branch} ]; then i=0; while [ ! -e .go ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{branch}.change && mkdir -p .calls && echo {branch} >> .calls/ended\"
+";
+
+/// How long a test waits for what must come, and how long it waits to see that nothing more comes.
+const COMES_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+const NOTHING_MORE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Three plans in the flow at the same stage, each read from its ref, 2 and 3 with an open change of its own width: in
+/// every form, plan 1's line comes first, then 2's, then 3's.
+fn streamed_plans() -> Folder {
+    let folder = set_up_with(HELD_CHANGE);
+    for issue in ["1", "2", "3"] {
+        comments(&folder.path, issue, &["[stamp] planner round 1"]);
+        branch(&folder.path, issue, true);
+    }
+    put(&folder.path, ".tracker/plan-1-work.change", "");
+    put(&folder.path, ".tracker/plan-2-work.change", "202\n");
+    put(&folder.path, ".tracker/plan-3-work.change", "30303\n");
+    folder
+}
+
+/// The branches whose call of `change_of_branch` has ended.
+fn ended(folder: &Path) -> Vec<String> {
+    fs::read_to_string(folder.join(".calls").join("ended"))
+        .map(|text| text.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// `wb` run as a child, its standard output read line by line as it comes. Dropped, it lets every held call go and
+/// waits for `wb` to end, killing it after `COMES_WITHIN`, so that a test never hangs.
+struct Streamed {
+    child: std::process::Child,
+    lines: std::sync::mpsc::Receiver<String>,
+    go: std::path::PathBuf,
+}
+
+impl Streamed {
+    /// Starts `wb` with the call of each branch in `held` held until `.go` is there.
+    fn start(folder: &Path, args: &[&str], held: &[&str]) -> Streamed {
+        let go = folder.join(".go");
+        let _ = fs::remove_file(&go);
+        let _ = fs::remove_dir_all(folder.join(".hold"));
+        let _ = fs::remove_dir_all(folder.join(".calls"));
+        for branch in held {
+            put(folder, &format!(".hold/{}", branch), "");
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_wb"))
+            .args(args)
+            .current_dir(folder)
+            .env_clear()
+            .envs(env())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("wb could not be started");
+        let out = child.stdout.take().unwrap();
+        let (send, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            let mut reader = std::io::BufReader::new(out);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if send.send(line).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+        Streamed { child, lines, go }
+    }
+
+    /// The next line `wb` writes, or None where none comes within `wait` or standard output is closed.
+    fn next(&self, wait: std::time::Duration) -> Option<String> {
+        self.lines.recv_timeout(wait).ok()
+    }
+
+    /// Lets the held calls go, reads the rest of standard output to its end, and gives it with the exit status.
+    fn finish(&mut self) -> (String, Option<i32>) {
+        let _ = fs::write(&self.go, "");
+        let mut rest = String::new();
+        loop {
+            match self.lines.recv_timeout(COMES_WITHIN) {
+                Ok(line) => rest.push_str(&line),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("wb did not end; written so far: {:?}", rest),
+            }
+        }
+        (rest, self.wait())
+    }
+
+    fn wait(&mut self) -> Option<i32> {
+        let deadline = std::time::Instant::now() + COMES_WITHIN;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return status.code(),
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(20))
+                }
+                _ => {
+                    let _ = self.child.kill();
+                    let _ = self.child.wait();
+                    panic!("wb did not end within {:?}", COMES_WITHIN);
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Streamed {
+    fn drop(&mut self) {
+        let _ = fs::write(&self.go, "");
+        let deadline = std::time::Instant::now() + COMES_WITHIN;
+        while let Ok(None) = self.child.try_wait() {
+            if std::time::Instant::now() >= deadline {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+}
+
+/// Waits until the call of `branch` has ended, and fails where it does not within `COMES_WITHIN`.
+fn wait_until_ended(folder: &Path, branch: &str) {
+    let deadline = std::time::Instant::now() + COMES_WITHIN;
+    while !ended(folder).iter().any(|name| name == branch) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the call of {} did not end",
+            branch
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// What `wb status` with `args` prints when no call is held: its lines and its exit status.
+fn unheld(folder: &Path, args: &[&str]) -> (String, Option<i32>) {
+    let run = wb(folder, args, "");
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(0), "{}\n{}", out, text(&run.stderr));
+    (out, code(&run))
+}
+
+/// Reads the first `first` lines of a run as they come, and fails where one does not come or is not the line expected.
+fn first_lines(run: &Streamed, expected: &[&str], first: usize, held: &str) -> String {
+    let mut got = String::new();
+    for line in &expected[..first] {
+        let came = run
+            .next(COMES_WITHIN)
+            .unwrap_or_else(|| panic!("no line came while {} was held; written so far: {:?}", held, got));
+        assert_eq!(came, *line, "written so far: {:?}", got);
+        got.push_str(&came);
+    }
+    got
+}
+
+/// With the call of plan 3, the last, held: the lines up to plan 1's come before plan 3 is read, and with the call let
+/// go, the whole output is as with no call held.
+fn first_plan_before_the_last_is_read(args: &[&str], first: usize) {
+    let folder = streamed_plans();
+    let (all, status) = unheld(&folder.path, args);
+    let expected: Vec<&str> = all.split_inclusive('\n').collect();
+    assert_eq!(expected.len(), first + 2, "{}", all);
+    assert!(expected[first - 1].contains("plan-1-work"), "{}", all);
+    let mut run = Streamed::start(&folder.path, args, &["plan-3-work"]);
+
+    let mut got = first_lines(&run, &expected, first, "plan-3-work");
+
+    // Plan 3 is not read yet: its call is still held.
+    assert!(
+        !ended(&folder.path).iter().any(|name| name == "plan-3-work"),
+        "plan 3 was read"
+    );
+    let (rest, code) = run.finish();
+    got.push_str(&rest);
+    assert_eq!(got, all);
+    assert_eq!(code, status);
+}
+
+#[test]
+fn test_WB_STATUS_163_the_json_form_writes_the_first_plan_s_line_before_the_last_plan_is_read() {
+    // The repository's line, then plan 1's.
+    first_plan_before_the_last_is_read(&["status", "--format", "json"], 2);
+}
+
+#[test]
+fn test_WB_STATUS_163_the_short_form_writes_the_first_plan_s_line_before_the_last_plan_is_read() {
+    first_plan_before_the_last_is_read(&["status", "--short"], 1);
+}
+
+#[test]
+fn test_WB_STATUS_163_the_porcelain_form_writes_the_first_plan_s_line_before_the_last_plan_is_read() {
+    first_plan_before_the_last_is_read(&["status", "--porcelain"], 1);
+}
+
+/// With the call of plan 2 held: the lines up to plan 1's come, plan 3 is read, and its line still waits for plan 2's;
+/// with the call let go, the whole output is byte for byte as with no call held.
+fn later_plan_waits_for_an_earlier_one(args: &[&str], first: usize) {
+    let folder = streamed_plans();
+    let (all, status) = unheld(&folder.path, args);
+    let expected: Vec<&str> = all.split_inclusive('\n').collect();
+    assert_eq!(expected.len(), first + 2, "{}", all);
+    let mut run = Streamed::start(&folder.path, args, &["plan-2-work"]);
+
+    let mut got = first_lines(&run, &expected, first, "plan-2-work");
+
+    wait_until_ended(&folder.path, "plan-3-work");
+    if let Some(line) = run.next(NOTHING_MORE) {
+        panic!(
+            "a line came before plan 2 was read: {:?}; written before it: {:?}",
+            line, got
+        );
+    }
+    let (rest, code) = run.finish();
+    got.push_str(&rest);
+    assert_eq!(got, all);
+    assert_eq!(code, status);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_json_form_is_as_before_and_a_later_plan_read_first_waits_for_an_earlier_one() {
+    later_plan_waits_for_an_earlier_one(&["status", "--format", "json"], 2);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_short_form_is_as_before_and_a_later_plan_read_first_waits_for_an_earlier_one() {
+    later_plan_waits_for_an_earlier_one(&["status", "--short"], 1);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_porcelain_form_is_as_before_and_a_later_plan_read_first_waits_for_an_earlier_one() {
+    later_plan_waits_for_an_earlier_one(&["status", "--porcelain"], 1);
+}
+
+#[test]
+fn test_WB_STATUS_164_the_long_form_is_as_before_whichever_plan_is_read_first() {
+    let folder = streamed_plans();
+    let (all, status) = unheld(&folder.path, &["status"]);
+    // The change column is as wide as the widest change, 3's.
+    assert!(all.contains("#30303"), "{}", all);
+    for held in ["plan-1-work", "plan-2-work", "plan-3-work"] {
+        let mut run = Streamed::start(&folder.path, &["status"], &[held]);
+        // The other two plans are read before the held one.
+        for other in ["plan-1-work", "plan-2-work", "plan-3-work"]
+            .iter()
+            .filter(|other| **other != held)
+        {
+            wait_until_ended(&folder.path, other);
+        }
+        let (got, code) = run.finish();
+        assert_eq!(got, all, "with {} held", held);
+        assert_eq!(code, status);
+    }
+}
+
+/// The patterns of a stand-in tracker and git server whose calls can each be held: the comments of a plan held under
+/// `.hold/comments-<plan>` and the change of a branch held under `.hold/<branch>` wait until `.go`, or the same name
+/// under `.let/`, is there; each call that ends writes its name to `.calls/ended`.
+const HELD_EACH: &str = "issue_comments: \"if [ -e .hold/comments-{issue} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/comments-{issue} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{issue}.comments && mkdir -p .calls && echo comments-{issue} >> .calls/ended\"
+change_of_branch: \"if [ -e .hold/{branch} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/{branch} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{branch}.change && mkdir -p .calls && echo {branch} >> .calls/ended\"
+";
+
+/// The JSON form writes no plan's line while a plan read from the tracker may still be moved to the heading that waits
+/// for a person, nor before a plan with a higher number at an earlier stage is read; let go, its bytes are as before.
+#[test]
+fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_for_an_earlier_stage() {
+    let folder = set_up_with(HELD_EACH);
+    // 3 is read from the tracker (#333): only its comments say it waits for an answer. 2 and 4 are accepted, and 1 is
+    // built: a later stage than 4, with a lower number. 5 is planned, and waits for its acceptance: its line comes
+    // first, once every plan is read. Every plan but 3 is read from its ref.
+    comments(&folder.path, "1", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    comments(&folder.path, "2", &["[stamp] planner round 1"]);
+    comments(&folder.path, "3", &["[question] 3.q1"]);
+    comments(&folder.path, "4", &["[stamp] planner round 1"]);
+    comments(&folder.path, "5", &[]);
+    for issue in ["1", "2", "3", "4", "5"] {
+        branch(&folder.path, issue, issue != "5");
+        put(&folder.path, &format!(".tracker/plan-{}-work.change", issue), "");
+    }
+    let args = ["status", "--format", "json"];
+    let (all, status) = unheld(&folder.path, &args);
+    let expected: Vec<&str> = all.split_inclusive('\n').collect();
+    // The repository's line, then 5 and 3 under the heading that waits for a person, then 2, 4 and 1 in the flow.
+    assert_eq!(expected.len(), 6, "{}", all);
+    for (at, plan) in [(1, "5"), (2, "3"), (3, "2"), (4, "4"), (5, "1")] {
+        let branch = format!("\"branch\":\"plan-{}-work\"", plan);
+        assert!(expected[at].contains(&branch), "{} is not line {}: {}", plan, at, all);
+    }
+    let _ = fs::remove_dir_all(folder.path.join(".let"));
+    let mut run = Streamed::start(&folder.path, &args, &["comments-3", "plan-4-work"]);
+
+    // 5's line comes once every plan is read.
+    let mut got = first_lines(&run, &expected, 2, "comments-3");
+
+    // 1 and 2 are read, and 3 but for its comments: 3 may still wait for a person, so 2's line does not come yet.
+    for branch in ["plan-1-work", "plan-2-work", "plan-3-work"] {
+        wait_until_ended(&folder.path, branch);
+    }
+    if let Some(line) = run.next(NOTHING_MORE) {
+        panic!(
+            "a line came before 3's comments were read: {:?}; written before it: {:?}",
+            line, got
+        );
+    }
+    // With 3's comments read, 3's line and 2's come; 1's waits for 4, which comes before it by stage.
+    put(&folder.path, ".let/comments-3", "");
+    for line in &expected[2..4] {
+        let came = run
+            .next(COMES_WITHIN)
+            .unwrap_or_else(|| panic!("no line came with 3's comments read; written so far: {:?}", got));
+        assert_eq!(came, *line, "written so far: {:?}", got);
+        got.push_str(&came);
+    }
+    if let Some(line) = run.next(NOTHING_MORE) {
+        panic!(
+            "a line came before 4 was read: {:?}; written before it: {:?}",
+            line, got
+        );
+    }
+    let (rest, code) = run.finish();
+    got.push_str(&rest);
+    assert_eq!(got, all);
+    assert_eq!(code, status);
 }

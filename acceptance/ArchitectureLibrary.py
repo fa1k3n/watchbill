@@ -56,9 +56,9 @@ class ArchitectureLibrary:
                 raise AssertionError(f"{name} is at {head}, and REPOS says {commit}")
 
     def likec4_should_read_the_workspace_without_an_error(self):
-        """`likec4 validate` of the workspace ends with 0 and writes no ERROR and no Invalid. LikeC4 ends with 0 on an
+        """`likec4 validate --no-layout` of the workspace ends with 0 and writes no ERROR and no Invalid. LikeC4 ends with 0 on an
         invalid model or an import it cannot resolve, so its output is read as well."""
-        result = self._likec4("validate", self.workspace)
+        result = self._likec4("validate", "--no-layout", self.workspace)
         output = result.stdout + result.stderr
         if result.returncode != 0 or re.search(r"ERROR|Invalid", output):
             raise AssertionError(f"likec4 validate ended with {result.returncode}:\n{output}")

@@ -41,7 +41,7 @@ The owner may give one session the running of a milestone. That session:
 - briefs a builder for each piece, in a worktree of its own, as its working folder ([Work that can be followed](#work-that-can-be-followed)), and names in the brief the files and functions to start from ([What a session costs](#what-a-session-costs));
 - runs each piece as a session per phase: the tests, the code, the answer to the review, each a fresh session that starts from the issue, the last phase's note and the diff;
 - has each piece reviewed by a fresh session, then answered, then looked at a second time;
-- runs `packaging/rpm.sh` once at the head, marks the pull request ready and posts `[ready]`.
+- runs `packaging/rpm.sh` once at the head, marks the pull request ready, posts `[ready]`, and approves the pull request as the agents' account, fa1k3n-bot, at the commit the second look held for. `main` needs that approval before a merge, and a push dismisses it (the owner, 2026-12-04, #586).
 
 It never merges and never tags a release. The owner merges every pull request, with a squash, and tags each release (the owner, 2026-12-04, #586).
 

@@ -432,3 +432,76 @@ fn test_WB_CMD_111_to_114_a_command_a_form_an_operation_or_a_crate_not_in_the_mo
         vec!["the JSON form log is not in the model".to_string()]
     );
 }
+
+/// The library element of each crate: `<id> = library '…' { … crate '<name>' … }`.
+fn libraries(model: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut rest = model;
+    while let Some(at) = rest.find(" = library '") {
+        let id = rest[..at]
+            .rsplit(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .next()
+            .unwrap_or("")
+            .to_string();
+        let block = &rest[at..];
+        let end = block[1..].find(" = ").map(|e| e + 1).unwrap_or(block.len());
+        if let Some(name) = crates_in_model(&block[..end]).into_iter().next() {
+            out.insert(name, id);
+        }
+        rest = &block[1..];
+    }
+    out
+}
+
+/// The uses of crates that the code shows: (component, library), from each `<crate>::` in a file.
+fn crate_uses_in_code(
+    owners: &BTreeMap<String, String>,
+    libraries: &BTreeMap<String, String>,
+    read: impl Fn(&str) -> String,
+) -> BTreeSet<(String, String)> {
+    let mut uses = BTreeSet::new();
+    for (file, owner) in owners {
+        let text = read(file);
+        for (name, id) in libraries {
+            let word = format!("{}::", name.replace('-', "_"));
+            if text
+                .lines()
+                .any(|line| line.split("//").next().unwrap_or("").contains(&word))
+            {
+                uses.insert((owner.clone(), id.clone()));
+            }
+        }
+    }
+    uses
+}
+
+/// The uses of crates that the model says: each `wb.<a> -> <library>`.
+fn crate_uses_in_model(model: &str, libraries: &BTreeMap<String, String>) -> BTreeSet<(String, String)> {
+    let ids: BTreeSet<&String> = libraries.values().collect();
+    model
+        .lines()
+        .filter_map(|line| {
+            let (from, to) = line.trim().split_once("->")?;
+            let from = from.trim().strip_prefix("wb.")?;
+            let to = to.trim().split_whitespace().next()?;
+            ids.contains(&to.to_string())
+                .then(|| (from.to_string(), to.to_string()))
+        })
+        .collect()
+}
+
+#[test]
+fn test_WB_CMD_114_each_use_of_a_crate_is_a_relationship_of_the_model_and_each_relationship_a_use() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let model = model_text(root);
+    let libraries = libraries(&model);
+    let code = crate_uses_in_code(&owners(&model), &libraries, |file| {
+        fs::read_to_string(root.join(file)).unwrap_or_default()
+    });
+    let found = differences(&code, &crate_uses_in_model(&model, &libraries));
+    assert!(
+        found.is_empty(),
+        "the uses of crates in the code and the model differ:\n{}",
+        found.join("\n")
+    );
+}

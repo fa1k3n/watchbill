@@ -334,10 +334,23 @@ pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec
     let said = String::from_utf8_lossy(&output.stderr);
     let said: String = said.trim().chars().filter(|c| !c.is_control() || *c == '\n').collect();
     Err(if said.is_empty() {
-        format!("git {} failed", args.first().copied().unwrap_or(""))
+        format!("git {} failed", verb(args))
     } else {
         said
     })
+}
+
+/// The git command of `args`, after the `-c <name>=<value>` pairs that `signing_args` puts first (#340): the word a
+/// refusal names when git said nothing.
+pub(crate) fn verb<'a>(args: &[&'a str]) -> &'a str {
+    let mut rest = args;
+    while let [flag, _, tail @ ..] = rest {
+        if *flag != "-c" {
+            break;
+        }
+        rest = tail;
+    }
+    rest.first().copied().unwrap_or("")
 }
 
 fn git_line(root: &str, args: &[&str]) -> Result<String, String> {
@@ -781,14 +794,79 @@ fn jobs_in(message: &str) -> Vec<&str> {
 /// What an acceptance is, as `signing_ready` says it.
 pub const ACCEPTANCE_SIGNED: &str = "an acceptance is a signed tag";
 
-/// Whether git's config of `root` signs with an SSH key: `user.signingkey` is set, and `gpg.format` is `ssh`. The
-/// setting that is not, named, with how to set it; `what` says what is signed.
+/// The setting of git that is `wb`'s own: the SSH key `wb` signs with (#340). Where it is set, `wb` alone signs with it
+/// (`signing_args`), and `gpg.format`, `user.signingkey` and `commit.gpgsign` are not read. `wb` never writes it.
+pub const OWN_KEY: &str = "watchbill.signingkey";
+
+/// The setting git signs with where `OWN_KEY` is not set.
+const GIT_KEY: &str = "user.signingkey";
+
+/// The value of `watchbill.signingkey` in git's config of `root`, where it is set and not empty.
+fn own_key(root: &str) -> Option<String> {
+    git_line(root, &["config", OWN_KEY])
+        .ok()
+        .filter(|value| !value.is_empty())
+}
+
+/// The setting the key of `root` is found in, and its value: `watchbill.signingkey` where it is set, else
+/// `user.signingkey` (set or not: the value is then empty).
+fn key_setting(root: &str) -> (&'static str, String) {
+    match own_key(root) {
+        Some(value) => (OWN_KEY, value),
+        None => (GIT_KEY, git_line(root, &["config", GIT_KEY]).unwrap_or_default()),
+    }
+}
+
+/// The scope of git's config that holds `setting` for `root`: `local`, `global`, `system` or `worktree`; none where it
+/// cannot be told.
+fn scope_of(root: &str, setting: &str) -> Option<String> {
+    let line = git(root, &["config", "--show-scope", "--get", setting], None).ok()?;
+    let line = String::from_utf8_lossy(&line);
+    line.split_once('\t')
+        .map(|(scope, _)| scope.trim().to_string())
+        .filter(|scope| !scope.is_empty())
+}
+
+/// The arguments of one git call that signs, with `args` after them. Where `watchbill.signingkey` is set, git is told
+/// to sign with that SSH key by `-c` for this call alone, whatever `gpg.format`, `user.signingkey` and `commit.gpgsign`
+/// say: nothing of the person's config is read or written. Every call of `wb` that signs takes its arguments from here,
+/// so none can be missed (#340).
+pub(crate) fn signing_args(root: &str, args: &[&str]) -> Vec<String> {
+    let mut all = Vec::new();
+    if let Some(value) = own_key(root) {
+        all.extend(["-c".to_string(), "gpg.format=ssh".to_string()]);
+        all.extend(["-c".to_string(), format!("{}={}", GIT_KEY, value)]);
+    }
+    all.extend(args.iter().map(|arg| arg.to_string()));
+    all
+}
+
+/// Where a person sets the key `wb` signs with, said in a refusal: both ways.
+fn both_ways() -> String {
+    format!(
+        "Set a key with `git config {} <the path of your SSH key>`, or with `git config gpg.format ssh` and `git config {} <the path of your SSH key>`.",
+        OWN_KEY, GIT_KEY
+    )
+}
+
+/// Whether `wb` can sign with an SSH key in git's config of `root`: `watchbill.signingkey` is set and holds a public
+/// key of OpenSSH, or else `user.signingkey` is set and `gpg.format` is `ssh`. The setting that is not, named, with how
+/// to set it; `what` says what is signed.
 pub fn signing_ready(root: &str, what: &str) -> Result<(), String> {
-    let key = git_line(root, &["config", "user.signingkey"]).unwrap_or_default();
+    if own_key(root).is_some() {
+        // Where it is set it is the only one looked at, and a value that is no public key is refused, even where the
+        // other settings would serve.
+        return signing_key(root).map(|_| ());
+    }
+    let key = git_line(root, &["config", GIT_KEY]).unwrap_or_default();
     if key.is_empty() {
         return Err(format!(
-            "git has no signing key set (user.signingkey), and {}, checked against {}. Set it with `git config user.signingkey <the path of your SSH key>`.",
-            what, PATH
+            "git has no signing key set ({} or {}), and {}, checked against {}. {}",
+            OWN_KEY,
+            GIT_KEY,
+            what,
+            PATH,
+            both_ways()
         ));
     }
     let format = git_line(root, &["config", "gpg.format"]).unwrap_or_default();
@@ -798,16 +876,41 @@ pub fn signing_ready(root: &str, what: &str) -> Result<(), String> {
         } else {
             crate::issue::shown(&format).to_string()
         };
-        return Err(format!("git signs with an SSH key only where gpg.format is ssh, and it is {}. Set it with `git config gpg.format ssh`.", now));
+        return Err(format!(
+            "git signs with an SSH key only where gpg.format is ssh, and it is {}. {}",
+            now,
+            both_ways()
+        ));
     }
     Ok(())
 }
 
-/// The public key git signs with, from `user.signingkey` of `root` (#236): the key itself where it is written as
+/// `signing_ready` for an acceptance, which is a tag made first and checked after: where the key is that of
+/// `watchbill.signingkey`, it is also looked up in `list` for the role `accept` before anything is made, as a start and
+/// a commit of a job do (`signer_for`).
+pub fn accept_ready(root: &str, what: &str, list: &List) -> Result<(), String> {
+    signing_ready(root, what)?;
+    if own_key(root).is_some() {
+        signer_for(root, list, "accept")?;
+    }
+    Ok(())
+}
+
+/// The key `wb` signs with, for `wb doctor`: the setting it was found in, the scope of git's config that holds it,
+/// and the key as its type and base64. Else why `wb` cannot sign (`signing_ready`, then `signing_key`).
+pub fn signing_found(root: &str) -> Result<(&'static str, Option<String>, String, String), String> {
+    signing_ready(root, "an acceptance is a signed tag")?;
+    let (setting, _) = key_setting(root);
+    let (kind, key) = signing_key(root)?;
+    Ok((setting, scope_of(root, setting), kind, key))
+}
+
+/// The public key `wb` signs with, from `watchbill.signingkey` of `root` where it is set, else from `user.signingkey`
+/// (#236, #340): the key itself where it is written as
 /// `key::<type> <key>`, else the file it names where that holds a public key, else that file with `.pub` after its
 /// name. As its type and its key in base64, or why it cannot be told.
 pub fn signing_key(root: &str) -> Result<(String, String), String> {
-    let set = git_line(root, &["config", "user.signingkey"]).unwrap_or_default();
+    let (setting, set) = key_setting(root);
     let public = |text: &str| -> Option<(String, String)> {
         let words: Vec<&str> = text.split_whitespace().collect();
         match words.as_slice() {
@@ -818,8 +921,13 @@ pub fn signing_key(root: &str) -> Result<(String, String), String> {
         }
     };
     if let Some(literal) = set.strip_prefix("key::") {
-        return public(literal)
-            .ok_or_else(|| "user.signingkey of git holds key:: and no public key of OpenSSH after it".to_string());
+        return public(literal).ok_or_else(|| {
+            format!(
+                "{} of git holds key:: and no public key of OpenSSH after it, as {}",
+                setting,
+                crate::issue::shown(&set)
+            )
+        });
     }
     let path = match set.strip_prefix("~/") {
         Some(rest) => match std::env::var_os("HOME")
@@ -829,12 +937,14 @@ pub fn signing_key(root: &str) -> Result<(String, String), String> {
             Some(home) => home.join(rest),
             None => {
                 return Err(format!(
-                    "user.signingkey of git is {}, and HOME names no folder",
+                    "{} of git is {}, and HOME names no folder",
+                    setting,
                     crate::issue::shown(&set)
                 ))
             }
         },
-        None => std::path::PathBuf::from(&set),
+        // A relative path is read as git reads it: from the folder of `root`, where it runs (`-C root`).
+        None => std::path::Path::new(root).join(&set),
     };
     let read = |path: &std::path::Path| {
         crate::bounded::read_plain(path, CAP)
@@ -849,7 +959,8 @@ pub fn signing_key(root: &str) -> Result<(String, String), String> {
     let with_pub = std::path::PathBuf::from(with_pub);
     read(&with_pub).as_deref().and_then(public).ok_or_else(|| {
         format!(
-            "the public key git signs with cannot be told: user.signingkey names {}, which is not a public key, and {} is not one either",
+            "the public key git signs with cannot be told: {} names {}, which is not a public key, and {} is not one either",
+            setting,
             path.display(),
             with_pub.display()
         )
@@ -861,14 +972,22 @@ pub fn signing_key(root: &str) -> Result<(String, String), String> {
 pub fn signer_for(root: &str, list: &List, role: &str) -> Result<String, String> {
     let (kind, key) = signing_key(root)?;
     let shown = format!("{} {}", kind, key);
-    match list.signers.iter().find(|signer| signer.key == key && signer.kind == kind) {
+    match list
+        .signers
+        .iter()
+        .find(|signer| signer.key == key && signer.kind == kind)
+    {
         None => Err(format!(
-            "the key git signs with, {} (user.signingkey), is not in {} of {}, which a person adds by a change that a person merges",
-            shown, PATH, list.on
+            "the key git signs with, {} ({}), is not in {} of {}, which a person adds by a change that a person merges",
+            shown,
+            key_setting(root).0,
+            PATH,
+            list.on
         )),
         Some(signer) if !signer.roles.iter().any(|held| held == role) => Err(format!(
-            "the key git signs with, {} (user.signingkey), is that of {}, which {} of {} holds without the role {}",
+            "the key git signs with, {} ({}), is that of {}, which {} of {} holds without the role {}",
             shown,
+            key_setting(root).0,
             crate::issue::shown(&signer.identity),
             PATH,
             list.on,
@@ -892,12 +1011,9 @@ pub fn blob_of(root: &str, bytes: &[u8], write: bool) -> Result<String, String> 
 /// that is there.
 pub fn sign(root: &str, tag: &str, target: &str, message: &str) -> Result<(), String> {
     let short = tag.strip_prefix("refs/tags/").unwrap_or(tag);
-    git(
-        root,
-        &["tag", "-s", "--cleanup=verbatim", "-F", "-", short, target],
-        Some(message.as_bytes()),
-    )
-    .map(|_| ())
+    let args = signing_args(root, &["tag", "-s", "--cleanup=verbatim", "-F", "-", short, target]);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    git(root, &args, Some(message.as_bytes())).map(|_| ())
 }
 
 /// Removes the tag `tag` that `wb` made at `object`, where it is still there.

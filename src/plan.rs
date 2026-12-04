@@ -89,7 +89,7 @@ pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec
         let first = said.lines().next().unwrap_or("").trim();
         Err(format!(
             "git {} failed{}",
-            args.first().copied().unwrap_or(""),
+            crate::signers::verb(args),
             if first.is_empty() {
                 String::new()
             } else {
@@ -728,6 +728,8 @@ fn commit(
         args.push("-p");
         args.push(parent);
     }
+    let args = signers::signing_args(root, &args);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let made = git_line(root, &args, Some(message.as_bytes()))?;
     let raw = signers::git(root, &["cat-file", "commit", &made], None)?;
     match signers::verify_commit(&raw, "accept", list) {

@@ -177,6 +177,7 @@ pub fn doctor(
     };
     sandbox(&mut report, host);
     git(&mut report, host);
+    signing(&mut report, root, host);
     tools(&mut report, root, host);
     let organisation = organisation(&mut report, host);
     let runner = runner(&mut report, &organisation);
@@ -238,6 +239,28 @@ fn git(report: &mut Report, host: &Host) {
             "git",
             "there is no git on PATH, and wb reads and writes the repository through it. Install the package git",
         ),
+    }
+}
+
+/// The key `wb` signs with (#340): the setting it was found in, the scope of git's config that holds it, and the key. Where
+/// there is none that `wb` can sign with, a warning with why: only a command that signs needs one.
+fn signing(report: &mut Report, root: &str, host: &Host) {
+    // No git on PATH: the check of git has said so.
+    if on_path("git", host.path).is_none() {
+        return;
+    }
+    match crate::signers::signing_found(root) {
+        Ok((setting, scope, kind, key)) => {
+            let found = match scope {
+                Some(scope) => format!("{} in the {} config", setting, scope),
+                None => setting.to_string(),
+            };
+            report.ok(
+                "signing",
+                &format!("wb signs with {} {}, found in {}", kind, key, found),
+            );
+        }
+        Err(why) => report.warning("signing", &flat(&why)),
     }
 }
 

@@ -148,9 +148,15 @@ pub fn accept(
                 format_args!("{}, so no acceptance counts. Nothing written.", why),
             )
         }
-        crate::signers::Keys::List(_) => {
-            if let Err(why) = crate::signers::signing_ready(root, crate::signers::ACCEPTANCE_SIGNED) {
-                return crate::refusal::limit(err, NAME, format_args!("{} Nothing written.", why));
+        crate::signers::Keys::List(list) => {
+            // Where the key is that of `watchbill.signingkey` it must hold `accept` in the list, and is refused before the
+            // tag is made (#340); where it is git's, the tag is made and checked, as it was.
+            if let Err(why) = crate::signers::accept_ready(root, crate::signers::ACCEPTANCE_SIGNED, list) {
+                return crate::refusal::limit(
+                    err,
+                    NAME,
+                    format_args!("{}. Nothing written.", why.trim_end_matches('.')),
+                );
             }
         }
         crate::signers::Keys::Missing(_) => {

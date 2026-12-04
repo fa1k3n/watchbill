@@ -67,11 +67,11 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-61 | `wb init` shall write no `.watchbill/signers`, and its last lines shall say that the list is needed before the first acceptance and how to write one line of it, with `-q` too. Issue: #323. | T | Implemented |
 | WB-TASK-62 | Where no default branch is found, `wb` shall do as where the default branch holds no `.watchbill/signers`: refuse what would be signed, and count nothing that needs a signature. Issue: #323. | T | Implemented |
 | WB-TASK-63 | The README and `docs/revision.md`, point 15, shall say that nothing that needs a signature counts without `.watchbill/signers`, and that a missing list is refused, never skipped. Issue: #323. | I | Implemented |
-| WB-TASK-64 | With `watchbill.signingkey` set, `wb plan accept`, `wb start` and `wb add` shall sign with that SSH key, whatever `gpg.format` and `user.signingkey` say. Issue: #340. | T | Draft |
-| WB-TASK-65 | Signing with `watchbill.signingkey` shall leave the person's git config as it was. Issue: #340. | T | Draft |
-| WB-TASK-66 | Without `watchbill.signingkey`, `wb` shall sign as before #340. Issue: #340. | T | Draft |
-| WB-TASK-67 | A `watchbill.signingkey` that is not an SSH public key shall be refused, naming it. Issue: #340. | T | Draft |
-| WB-TASK-68 | `wb doctor` shall name the key `wb` signs with. Issue: #340. | T | Draft |
+| WB-TASK-64 | With `watchbill.signingkey` set, `wb plan accept`, `wb start` and `wb add` shall sign with that SSH key, whatever `gpg.format` and `user.signingkey` say. Issue: #340. | T | Implemented |
+| WB-TASK-65 | Signing with `watchbill.signingkey` shall leave the person's git config as it was. Issue: #340. | T | Implemented |
+| WB-TASK-66 | Without `watchbill.signingkey`, `wb` shall sign as before #340. Issue: #340. | T | Implemented |
+| WB-TASK-67 | A `watchbill.signingkey` that is not an SSH public key shall be refused, naming it. Issue: #340. | T | Implemented |
+| WB-TASK-68 | `wb doctor` shall name the key `wb` signs with. Issue: #340. | T | Implemented |
 | WB-TASK-70 | `wb` shall read a plan's file from `.watchbill/plans/<plan>.yml`, and `wb plan accept` shall accept it there. Since #365 `wb accept` accepts it. Issue: #362, #365. | T | Implemented |
 | WB-TASK-71 | A plan's file under `.watchbill/issues/` shall be refused by name with 1, giving the `git mv` that moves it. Issue: #362. | T | Implemented |
 | WB-TASK-72 | A stamp shall name its plan as `plan:`. Issue: #362. | T | Implemented |

@@ -2265,3 +2265,104 @@ fn test_WB_TASK_86_a_plan_s_file_on_its_branch_larger_than_1_mib_is_not_read_and
     assert!(!all.contains("is no longer read"), "{}", all);
     assert!(bench.file_commits("fixes").is_empty());
 }
+
+// ---- WB-BUILD-203, WB-BUILD-204: a plan of `wb plan` is no issue of the tracker, for every role after the planner ----
+
+/// The tracker's `issue_text` from now on is a stand-in that refuses a name that is not a number, as `gh` does, ending
+/// with 1 and `invalid issue format: "<name>"`; it logs each run as `text <name>` in the calls.
+fn tracker_that_refuses_a_name(bench: &Bench) {
+    let l = bench.log.path.display().to_string();
+    script(
+        &bench.log.path.join("text.sh"),
+        &format!(
+            "echo \"text $1\" >> {l}/calls\ncase \"$1\" in\n  ''|*[!0-9]*) echo \"invalid issue format: \\\"$1\\\"\" >&2; exit 1;;\nesac\necho \"The text of issue $1.\"\nexit 0\n"
+        ),
+    );
+}
+
+/// The plan `fixes` of one job, planned and accepted, the checkout on `main`, and the tracker refusing a name.
+fn accepted_plan_with_a_tracker_that_refuses_a_name(bench: &Bench) {
+    ok(&bench.round_one(&plan_text("fixes", "fn brake()")));
+    next_second();
+    bench.accept_on_main();
+    tracker_that_refuses_a_name(bench);
+}
+
+#[test]
+fn test_WB_BUILD_203_a_role_after_the_planner_of_a_plan_of_wb_plan_runs_no_issue_text_with_the_plan_s_name_and_is_brought_the_planner_s_text()
+{
+    if !sandboxed("test_WB_BUILD_203") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+    let l = bench.log.path.display().to_string();
+    // The session copies what it is brought, which the sandbox holds at /run/watchbill/in.
+    script(
+        &bench.log.path.join("start.sh"),
+        &format!("echo start >> {l}/calls\ncp {}/issue.text {l}/seen 2>> {l}/session.err\nexit 0\n", watchbill::view::BROUGHT),
+    );
+
+    for role in ["tester", "coder"] {
+        let _ = fs::remove_file(bench.log.path.join("seen"));
+        let said = bench.start(&[role, "fixes"]);
+
+        let all = format!("{}{}", said.out, said.err);
+        assert!(!all.contains("invalid issue format"), "{}: {}", role, all);
+        assert!(!all.contains("`issue_text`"), "{}: {}", role, all);
+        ok(&said);
+        assert!(
+            !bench.calls().iter().any(|call| call == "text fixes"),
+            "{}: issue_text was run with the plan's name: {:?}",
+            role,
+            bench.calls()
+        );
+        let seen = fs::read_to_string(bench.log.path.join("seen")).unwrap_or_default();
+        assert!(seen.contains(ONE), "{}: issue.text holds {:?}", role, seen);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_203_bring_in_for_of_a_plan_of_wb_plan_writes_the_planner_s_text_as_issue_text_and_runs_no_issue_text() {
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+    let root = bench.repo.path.to_str().unwrap();
+    for role in ["tester", "coder"] {
+        let out = folder_named("brought");
+        let session = watchbill::brought::Session {
+            role,
+            issue: Some("fixes"),
+            change: None,
+            branch: None,
+            paths: None,
+            round: None,
+        };
+
+        let brought = watchbill::brought::bring_in_for(root, &session, &out.path);
+
+        if let Err(why) = &brought {
+            panic!("{}: {}", role, why);
+        }
+        let text = read(&out.path.join("in/issue.text"));
+        assert!(text.contains(ONE), "{}: {}", role, text);
+        assert!(
+            !bench.calls().iter().any(|call| call == "text fixes"),
+            "{}: {:?}",
+            role,
+            bench.calls()
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_204_a_dry_start_of_a_plan_of_wb_plan_names_no_issue_text_and_says_it_brings_in_the_plan_s_own_text() {
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+
+    let said = bench.start(&["tester", "fixes", "-n"]);
+
+    let all = format!("{}{}", said.out, said.err);
+    assert!(!all.contains("issue_text"), "{}", all);
+    assert!(all.contains("the plan's own text"), "{}", all);
+    assert!(!bench.calls().iter().any(|call| call.starts_with("text ")), "{:?}", bench.calls());
+}

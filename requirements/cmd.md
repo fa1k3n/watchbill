@@ -21,7 +21,7 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-15 | The usage that `wb` prints on a wrong word shall list the built commands in the order of `wb help`. Issue: #208. | T | Implemented |
 | WB-CMD-16 | The bash completion of `wb` and `watchbill` shall offer the built commands of the one list, and no other, after `wb`. Issue: #220. | T | Implemented |
 | WB-CMD-17 | The completion shall offer, for each command, the flags `USAGE` names for it, and no other. Issue: #220. | T | Implemented |
-| WB-CMD-18 | The completion shall offer the roles of the revision where a role goes, and the numbers of the files in `.watchbill/plans/` of the checkout where a plan goes. Issue: #220. | T | Implemented |
+| WB-CMD-18 | The completion shall offer the roles of the revision where a role goes, and the numbers of the files in `.watchbill/plans/` of the checkout where a plan goes. Issue: #220. Replaced by WB-CMD-115 (#554). | T | Deprecated |
 | WB-CMD-19 | The completion shall run no `wb` and no pattern, ask nothing of the network, and write nothing. Issue: #220. | I | Implemented |
 | WB-CMD-20 | No word list that the completion gives to `compgen -W` shall be made by a command or hold a name read from disk: it shall be made of the fixed lists of the file, the flags of a command of those, and literal words; names of plans and paths shall be matched in bash. Issue: #220. | T | Implemented |
 | WB-CMD-21 | The words the completion offers after `--stage` shall be the stage words of `wb status`: the six stage words and `not read` (`stage_words()`; before #284 the headings `STEPS`, `QUESTIONS`, `PERSON` and `NOT_READ`). Issue: #220, #284. | T | Implemented |
@@ -99,3 +99,4 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-112 | Each folder of `tests/golden/` shall be a form under `forms` of the contract `JSON forms` of the model, and the model shall name no other. Issue: #578. | T | Implemented |
 | WB-CMD-113 | Each operation of `docs/adapters.md` shall be named under `operations` of the contract `Adapter interface` of the model, and the model shall name no other. Issue: #578. | T | Implemented |
 | WB-CMD-114 | Each crate of `[dependencies]` in `Cargo.toml` shall be a library of the model, and each use of a crate by a component a relationship of the model, and the reverse. Issue: #578. | T | Implemented |
+| WB-CMD-115 | The completion shall offer the roles of the revision where a role goes, and the names of the refs under `refs/watchbill/plans/` of the repository, in the form of a plan's name, where a plan goes. Issue: #554. Replaces WB-CMD-18. | T | Draft |

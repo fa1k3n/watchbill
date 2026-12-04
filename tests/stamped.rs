@@ -998,6 +998,41 @@ fn test_WB_TASK_79_a_list_on_the_branch_alone_is_said_to_be_there_and_to_count_o
 }
 
 #[test]
+fn test_WB_TASK_79_a_list_on_the_branch_gives_no_line_that_says_how_to_add_a_key_to_start() {
+    let bench = bench_listed(true, false, false);
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err
+            .contains(".watchbill/signers is on plan-54, not on origin/main: it counts once it is merged"),
+        "{}",
+        said.err
+    );
+    assert!(!said.err.contains("roles="), "{}", said.err);
+    assert!(!said.err.contains("A person adds"), "{}", said.err);
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_at_a_detached_head_gives_no_line_that_says_how_to_add_a_key() {
+    let bench = bench_listed(true, false, false);
+    bench.git(&["checkout", "-q", "--detach"]);
+
+    let said = bench.start(&["tester", "54"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err
+            .contains(".watchbill/signers is at HEAD, not on origin/main: it counts once it is merged"),
+        "{}",
+        said.err
+    );
+    assert!(!said.err.contains("roles="), "{}", said.err);
+    assert!(!said.err.contains("A person adds"), "{}", said.err);
+}
+
+#[test]
 fn test_WB_TASK_79_a_list_committed_on_the_local_default_branch_and_not_pushed_says_the_step_is_to_push() {
     // The list is committed on `plan-54`; `main` takes it, and `origin/main` is where it was, without it.
     let bench = bench_listed(true, false, false);

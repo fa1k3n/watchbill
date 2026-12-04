@@ -1422,6 +1422,42 @@ fn test_WB_TASK_79_a_list_only_in_the_working_tree_is_said_so_and_that_it_counts
 }
 
 #[test]
+fn test_WB_TASK_79_a_list_only_in_the_working_tree_gives_no_line_that_says_how_to_add_a_key() {
+    let bench = bench(None);
+    bench.job();
+    accepted_by_hand(&bench);
+    bench.put(SIGNERS, &bench.line("ada@example.org", "accept,start", "ada"));
+    assert!(bench.git(&["ls-files", "--", SIGNERS]).is_empty());
+    let words =
+        ".watchbill/signers is only in the working tree, not on main: it counts once it is committed and merged";
+    // `wb` does not read the list there, so it cannot say whether the key is in it: no line on how to add one.
+    let run = bench.wb(&["accept", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(words), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("A person adds"), "{}", err_of(&run));
+    let run = bench.prompt("tester");
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(words), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_79_a_list_committed_on_the_branch_gives_no_line_that_says_how_to_add_a_key() {
+    let bench = accepted();
+    no_list_on_main(&bench);
+    let run = bench.wb(&["accept", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(ON_THE_BRANCH), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("A person adds"), "{}", err_of(&run));
+    let run = bench.prompt("tester");
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains(ON_THE_BRANCH), "{}", err_of(&run));
+    assert!(!err_of(&run).contains("roles="), "{}", err_of(&run));
+}
+
+#[test]
 fn test_WB_TASK_59_status_of_an_issue_says_the_line_once_for_an_acceptance_and_stamps_with_no_list() {
     let bench = bench(None);
     bench.job();

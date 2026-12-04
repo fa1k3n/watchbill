@@ -24,6 +24,7 @@ The functions named are the main ones, not all.
 - **The JSON forms:** `wb status --format json` (format 1), written by `src/status/json_form.rs` with the writer of `src/json.rs`; the flag is read in `run_status` in `src/command/status.rs`. The forms for scripts besides it are `wb status --porcelain` (`src/status.rs`) and `wb log` (`src/log.rs`). The example files of the JSON forms, which the extension reads, are in `tests/golden/`, a folder for each command and a file for each case; the helper that compares with them is `tests/common/golden.rs`, tested by `tests/golden.rs` (`WB_GOLDEN=write` writes the files).
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
+- **The architecture in C4:** `docs/architecture/wb.c4`, a LikeC4 model: the landscape, the container `wb` and its components, each naming its files of `src/` (#576); `tests/architecture.rs` holds it true.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -256,7 +257,7 @@ The functions named are the main ones, not all.
 ## The tests
 
 Each test file, with the areas its tests cover.
-The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
+The tests that hold the repository's own files are in `tests/layout.rs` (this map, the README), `tests/architecture.rs` (the model of the architecture in `docs/architecture/`, which names every file of `src/` once: WB-CMD-107), `tests/package.rs`, `tests/release.rs`, `tests/completion.rs`, `tests/manpages.rs` and `tests/roles.rs`.
 
 | File | Areas |
 |---|---|

@@ -682,11 +682,7 @@ fn test_WB_PIN_11_a_command_after_an_upgrade_that_is_not_committed_names_each_ke
     let err = text(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}", err);
     // Each key the upgrade changed or added, one to a line, under its word.
-    for line in [
-        "  changed: watchbill",
-        "  changed: revision",
-        "  added: draft_change",
-    ] {
+    for line in ["  changed: watchbill", "  changed: revision", "  added: draft_change"] {
         assert!(err.lines().any(|found| found == line), "{}: {}", line, err);
     }
     // `branch` was in `HEAD` with its value, and the upgrade leaves it: it is not named.

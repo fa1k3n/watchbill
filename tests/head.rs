@@ -407,8 +407,18 @@ fn test_WB_PIN_11_a_changed_key_and_an_added_key_are_each_named_with_git_diff_by
         assert!(has_line(&err, "  changed: issue_address"), "{}: {}", name, err);
         assert!(has_line(&err, "  added: needs"), "{}: {}", name, err);
         // Only what differs is named, each under its own word.
-        assert!(!has_line(&err, "  added: issue_address") && !has_line(&err, "  changed: needs"), "{}: {}", name, err);
-        assert!(!has_line(&err, "  changed: issue_comment") && !has_line(&err, "  changed: project"), "{}: {}", name, err);
+        assert!(
+            !has_line(&err, "  added: issue_address") && !has_line(&err, "  changed: needs"),
+            "{}: {}",
+            name,
+            err
+        );
+        assert!(
+            !has_line(&err, "  changed: issue_comment") && !has_line(&err, "  changed: project"),
+            "{}: {}",
+            name,
+            err
+        );
         assert!(err.contains("git diff .watchbill/watchbill.yml"), "{}: {}", name, err);
         // `watchbill:` is not among the keys, so no upgrade is spoken of.
         assert!(!err.contains("wb upgrade"), "{}: {}", name, err);

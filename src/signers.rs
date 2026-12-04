@@ -383,9 +383,10 @@ pub(crate) fn load_on(root: &str, default: Option<&str>) -> Keys {
         Err(why) => return fault(why),
     };
     if entry.is_empty() {
-        return Keys::Missing(elsewhere(root, &on).unwrap_or_else(|| {
-            format!("no {} on {}: nothing is signed, so nothing counts", PATH, on)
-        }));
+        return Keys::Missing(
+            elsewhere(root, &on)
+                .unwrap_or_else(|| format!("no {} on {}: nothing is signed, so nothing counts", PATH, on)),
+        );
     }
     // `<mode> <type> <object>\t<path>`
     let entry = String::from_utf8_lossy(&entry).to_string();

@@ -1414,7 +1414,8 @@ fn test_WB_TASK_79_a_list_only_in_the_working_tree_is_said_so_and_that_it_counts
     accepted_by_hand(&bench);
     bench.put(SIGNERS, &bench.line("ada@example.org", "accept,start", "ada"));
     assert!(bench.git(&["ls-files", "--", SIGNERS]).is_empty());
-    let words = ".watchbill/signers is only in the working tree, not on main: it counts once it is committed and merged";
+    let words =
+        ".watchbill/signers is only in the working tree, not on main: it counts once it is committed and merged";
     let status = bench.status();
     assert_eq!(status.matches(words).count(), 1, "{}", status);
     assert!(!status.contains(NOTHING_COUNTS), "{}", status);

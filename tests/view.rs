@@ -1730,8 +1730,12 @@ fn test_WB_BUILD_133_the_refusal_of_a_local_change_names_the_paths_with_their_li
     );
     // Each is a modified file, under the one heading, and the changes to the paths of `changes` come first.
     assert!(has_line(&err, "local changes:"), "{}", err);
-    let changes = err.find("\n  modified: src/brake.c\n").unwrap_or_else(|| panic!("{}", err));
-    let reads = err.find("\n  modified: src/brake.h").unwrap_or_else(|| panic!("{}", err));
+    let changes = err
+        .find("\n  modified: src/brake.c\n")
+        .unwrap_or_else(|| panic!("{}", err));
+    let reads = err
+        .find("\n  modified: src/brake.h")
+        .unwrap_or_else(|| panic!("{}", err));
     assert!(changes < reads, "{}", err);
     // The outcome of the lines is a refusal at a check of its own.
     let outcome = read(&bench.lines().join("outcome"));
@@ -1775,7 +1779,8 @@ fn has_line(err: &str, line: &str) -> bool {
 }
 
 #[test]
-fn test_WB_BUILD_198_untracked_git_worktrees_under_one_folder_are_one_line_with_the_count_and_the_hint_to_ignore_them() {
+fn test_WB_BUILD_198_untracked_git_worktrees_under_one_folder_are_one_line_with_the_count_and_the_hint_to_ignore_them()
+{
     let bench = on_99();
     worktrees_under_claude(&bench, 3);
     let err = guarded(&bench, &start_unsandboxed(&bench, &["start", "coder", "99"]));
@@ -1844,7 +1849,8 @@ fn test_WB_BUILD_199_a_modified_file_beside_untracked_ones_is_listed_as_modified
 }
 
 #[test]
-fn test_WB_BUILD_199_a_change_under_changes_is_named_modified_or_untracked_under_the_heading_local_changes_and_stays_a_limit() {
+fn test_WB_BUILD_199_a_change_under_changes_is_named_modified_or_untracked_under_the_heading_local_changes_and_stays_a_limit(
+) {
     let bench = bench();
     put(&bench.repo.path, "src/brake.c", "int brake(void) { return 2; }\n");
     put(&bench.repo.path, "src/new.c", "int fresh;\n");

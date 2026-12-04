@@ -228,7 +228,10 @@ pub fn local_message(found: &[Local], ignore: bool) -> String {
                         Some((parent, _)) => format!("{}/", parent),
                         None => local.path.clone(),
                     };
-                    match folded.iter_mut().find(|(name, kind, _)| *name == place && *kind == local.kind) {
+                    match folded
+                        .iter_mut()
+                        .find(|(name, kind, _)| *name == place && *kind == local.kind)
+                    {
                         Some((_, _, count)) => *count += 1,
                         None => folded.push((place, local.kind, 1)),
                     }

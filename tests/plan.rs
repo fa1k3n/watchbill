@@ -1039,7 +1039,11 @@ fn test_WB_JOB_81_from_with_the_tracker_and_no_issue_text_names_issue_text_alone
     assert!(err.starts_with("wb add: no adapter 'github' is set up"), "{}", err);
     assert!(err.contains("issue_text"), "{}", err);
     // The tracker is there: it is not said to be missing, and the file is current, so no upgrade is named.
-    assert!(!err.contains("no tracker") && !err.contains("tracker: github with"), "{}", err);
+    assert!(
+        !err.contains("no tracker") && !err.contains("tracker: github with"),
+        "{}",
+        err
+    );
     assert!(!err.contains("wb upgrade"), "{}", err);
 }
 
@@ -1080,7 +1084,9 @@ fn test_WB_JOB_81_from_with_an_older_watchbill_says_wb_upgrade_before_the_pipe_i
 
     // It names the version the file is set up for, and the one step, before the pipe.
     assert!(err.contains("0.10.0"), "{}", err);
-    let upgrade = err.find("wb upgrade").unwrap_or_else(|| panic!("no wb upgrade: {}", err));
+    let upgrade = err
+        .find("wb upgrade")
+        .unwrap_or_else(|| panic!("no wb upgrade: {}", err));
     let pipe = err.find("-F -").unwrap();
     assert!(upgrade < pipe, "{}", err);
     // What is missing is still named.

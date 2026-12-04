@@ -894,10 +894,9 @@ pub fn add(
                     wrong.push("has no pattern issue_text".to_string());
                 }
                 // A file made for an older `wb` is brought up by `wb upgrade`, which comes before the pipe.
-                let older = settings
-                    .text(&[Part::from("watchbill")])
-                    .ok()
-                    .filter(|pinned| crate::upgrade::compare(crate::VERSION, pinned) == Some(std::cmp::Ordering::Greater));
+                let older = settings.text(&[Part::from("watchbill")]).ok().filter(|pinned| {
+                    crate::upgrade::compare(crate::VERSION, pinned) == Some(std::cmp::Ordering::Greater)
+                });
                 let step = match older {
                     Some(pinned) => format!(
                         "{} is set up for watchbill {}, older than this wb ({}): wb upgrade brings it up. ",

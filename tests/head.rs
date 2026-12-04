@@ -454,9 +454,7 @@ fn test_WB_PIN_11_a_hand_change_of_the_watchbill_line_is_named_and_is_not_said_t
 
 #[test]
 fn test_WB_PIN_11_the_line_of_the_command_ends_with_the_command_so_that_it_can_be_copied() {
-    let mut all = commands();
-    all.push(("wb add", |b| wb(&b.repo.path, &["add", "-F", "-"], "The text of a job.\n")));
-    for (name, command) in all {
+    for (name, command) in commands() {
         let bench = bench();
         bench.change("issue_address", "issue_address: 'other {issue}'");
         let run = command(&bench);

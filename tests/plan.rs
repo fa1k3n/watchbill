@@ -1096,6 +1096,33 @@ fn test_WB_JOB_81_from_with_an_older_watchbill_says_wb_upgrade_before_the_pipe_i
 }
 
 #[test]
+fn test_WB_PIN_11_add_from_with_a_changed_file_ends_its_refusal_with_the_words_after_the_command_and_not_the_command() {
+    let bench = bench();
+    // A key added in the working tree only: the pattern would be run as the person, so `wb add` refuses.
+    let mut yml = read(&config(&bench.repo.path));
+    yml.push_str("needs: 'true'\n");
+    fs::write(config(&bench.repo.path), yml).unwrap();
+
+    let ran = bench.add(&["--from", "github", "54"], "");
+
+    assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
+    let lines: Vec<&str> = ran.err.lines().collect();
+    assert!(lines.contains(&"  added: needs"), "{}", ran.err);
+    // The line with the command ends with it, so that it can be copied; the closing words are on a line after.
+    let at = lines
+        .iter()
+        .position(|line| line.ends_with(": git diff .watchbill/watchbill.yml"))
+        .unwrap_or_else(|| panic!("{}", ran.err));
+    assert!(
+        lines[at + 1..].iter().any(|line| line.contains("Nothing written.")),
+        "{}",
+        ran.err
+    );
+    assert_eq!(bench.refs(), "");
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
+#[test]
 fn test_WB_JOB_24_from_takes_the_text_by_issue_text_and_keeps_the_adapter_and_the_number_as_the_source() {
     let bench = bench();
 

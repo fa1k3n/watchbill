@@ -93,3 +93,4 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-104 | Given `--format json`, a command shall write the same standard output as without it. Cases: as WB-CMD-101. Issue: #560. | T | Draft |
 | WB-CMD-105 | Without `--format json`, a refusal shall be written as WB-CMD-27 says, and no JSON line. Issue: #560. | T | Draft |
 | WB-CMD-106 | The tests of the JSON line shall write example files of a limit, a guard and a wrong use to `tests/golden/refusal/`. Issue: #560. | T | Draft |
+| WB-CMD-107 | The model of the architecture, `docs/architecture/*.c4`, shall name each file of `src/` under the `paths` of exactly one component, and name no path that is not there. Issue: #576. | T | Implemented |

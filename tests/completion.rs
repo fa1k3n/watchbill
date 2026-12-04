@@ -168,7 +168,10 @@ fn offered(folder: &Path, words: &[&str]) -> Vec<String> {
 
 fn ref_to(folder: &Path, name: &str) {
     let commit = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
-    git(folder, &["update-ref", &format!("refs/watchbill/plans/{}", name), &commit]);
+    git(
+        folder,
+        &["update-ref", &format!("refs/watchbill/plans/{}", name), &commit],
+    );
 }
 
 #[test]

@@ -1,0 +1,47 @@
+// What group D of the fitting out of 0.14.0 brings (#630): wb reads adapters (#188) of the package watchbill-adapters
+// (#429), and a review a person requests from the reviewer's identity is approved or started (#616), through the
+// operations of interface 1.2 (docs/adapters.md).
+// The component has no `paths` yet, and its uses are written inside its `extend`, where tests/architecture.rs does
+// not read them (WB-CMD-107, 109, 114): the code is not there. The piece that builds it names its files and writes
+// each use as `wb.<a> -> wb.<b>`, so that the tests hold them to the code.
+
+model {
+
+  extend wb {
+
+    adapters = component 'Adapters' {
+      description 'The adapter files of the three places, found by name and held to their form, interface and digest; their operations run as lists of words with no shell, and each answer held to its shape'
+    }
+
+  }
+
+  extend wb.adapters {
+    -> wb.prompts 'reads adapter files through the one loader of'
+    -> wb.records 'records the adapter used with'
+    -> sha2 'hashes the bytes run with'
+    -> adapterInterface 'meets tools through'
+  }
+
+  extend wb.setup {
+    -> wb.adapters 'lists the adapters, their tools and their sign-in with'
+  }
+
+  extend wb.work {
+    -> wb.adapters 'takes a job in from a tracker with'
+  }
+
+  extend wb.sessions {
+    -> wb.adapters 'reads review requests and posts an approval with'
+  }
+
+  extend wb.report {
+    -> wb.adapters 'says a plan that waits on a tool with'
+  }
+
+  extend adapterInterface {
+    metadata {
+      operations ['change_review_requests', 'changes_review_requested', 'change_approve']
+    }
+  }
+
+}

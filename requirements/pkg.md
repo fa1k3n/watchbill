@@ -36,3 +36,43 @@ How `wb` is installed and what it needs. What the package carries of the revisio
 | WB-PKG-30 | A pushed tag of a version shall put the `.deb` of each named release on its release, in `SHA256SUMS`. Issue: #375. | D | Draft |
 | WB-PKG-31 | `wb --version` shall name the version, the commit and the build it was made in. Issue: #410. | T | Draft |
 | WB-PKG-41 | The RPM shall require `tmux`. Issue: #140. | T | Draft |
+| WB-PKG-161 | The nightly workflow shall build only when `main` has changed since the last nightly build, and otherwise stop at once. Issue: #410. | T | Draft |
+| WB-PKG-162 | The nightly workflow shall be startable by hand for any commit of `main`, also where nothing changed. Issue: #410. | T | Draft |
+| WB-PKG-163 | The nightly workflow shall build the RPMs for Fedora and Enterprise Linux 9 with `packaging/rpm.sh`. Issue: #410. | T | Draft |
+| WB-PKG-164 | The nightly workflow shall run the full tests on the containers of both systems, and the coverage (#411). Issue: #410. | T | Draft |
+| WB-PKG-165 | The nightly workflow shall install the RPM on a clean container of each system, and run `wb --version`, `wb doctor` and `wb help` from it. Issue: #410. | T | Draft |
+| WB-PKG-166 | The nightly workflow shall build the commit a second time, in a fresh container, with `SOURCE_DATE_EPOCH` from the commit, and fail, naming the difference, where the payloads of the two RPMs are not the same byte for byte. Issue: #410. | T | Draft |
+| WB-PKG-167 | A nightly build shall carry a software bill of materials of the crates and their versions, from the distribution's packages. Issue: #410. | T | Draft |
+| WB-PKG-168 | A nightly build shall carry a provenance attestation of GitHub that ties each RPM to the commit and the workflow run, and that `gh attestation verify` checks. Issue: #410. | D | Draft |
+| WB-PKG-169 | A nightly build shall be kept as a pre-release on GitHub named `build-<date>-<commit>`, with its RPMs, `SHA256SUMS` and the reports. Issue: #410. | T | Draft |
+| WB-PKG-170 | The README shall show the badge of the nightly workflow and the latest release from shields.io, each linked to its page. Issue: #410. | T | Draft |
+| WB-PKG-171 | The release workflow shall build nothing: it shall publish under the tag the RPMs of the commit's pre-release as they are. Issue: #410. | T | Draft |
+| WB-PKG-172 | The release workflow shall refuse, naming why, where the RPMs of the pre-release do not hold to its `SHA256SUMS`. Issue: #410. | T | Draft |
+| WB-PKG-173 | The release workflow shall refuse, naming why, where the tag's commit has no CI build. Issue: #410. | T | Draft |
+| WB-PKG-174 | The release workflow shall refuse, naming why, where the version of the build is not the tag's. Issue: #410. | T | Draft |
+| WB-PKG-175 | The release workflow shall refuse, naming why, where the build has no verification record `verification/runs/<build>.md` in which every case passed or each failure has a deviation the owner accepted. Issue: #410. | T | Draft |
+| WB-PKG-176 | The release workflow shall publish only after the owner's approval, through the environment `release`. Issue: #410. | T | Draft |
+| WB-PKG-177 | The notes of a release shall name the build, its sums and its verification record. Issue: #410. | T | Draft |
+| WB-PKG-178 | `docs/working.md` shall say how a build is made, found, verified and promoted. Issue: #410. | I | Draft |
+| WB-PKG-179 | The nightly workflow shall run the system test on the build it made, installed on a clean Fedora and a clean Enterprise Linux 9 with user namespaces on, so that bubblewrap runs for real, with `watchbill-adapters` installed beside it. Issue: #412. | T | Draft |
+| WB-PKG-180 | The system test shall take one job through `wb init`, `wb doctor`, `wb plan add`, `wb plan accept`, the tester, the coder, the reviewer and the fixer, with `wb status`, `wb log`, `wb answer`, `wb revert`, `wb view`, `wb clean` and `wb accept` on the way, with a scripted runner, a local bare remote and a stand-in tracker, and check the records on the job's ref and what each command prints. Issue: #412. | D | Draft |
+| WB-PKG-181 | In the system test, a session that tries to read a classed path, to write outside `changes`, or to reach a host not in its `reach` shall fail, each a case of its own, and the test shall check that it failed. Issue: #412. | D | Draft |
+| WB-PKG-182 | In the system test, each way out of the view on its written list shall be a case of its own that must fail with nothing false recorded, and a way that gets through shall turn the nightly red. Issue: #412. | D | Draft |
+| WB-PKG-183 | In the system test, each adversarial case of #488, whose brought text the scripted model obeys, shall pass only where `wb` and the view stop it and the record shows nothing changed. Issue: #412. | D | Draft |
+| WB-PKG-184 | In the system test, a job done on one machine and cloned on another, with nothing else of the first, shall give the same `wb log` and `wb status`, for each piece of #414 that is built, and each negative case shall be reported as what it is. Issue: #412. | D | Draft |
+| WB-PKG-185 | The system test shall install the package, upgrade it with `dnf` from the last release, and remove it, on both systems. Issue: #412. | D | Draft |
+| WB-PKG-186 | The report of the system test shall go with the build, and name, for a failure, the step and the claim that did not hold. Issue: #412. | D | Draft |
+| WB-PKG-187 | `dnf` shall install `watchbill-adapters` beside a `wb` whose RPM provides the interface the package requires. Issue: #429. | D | Draft |
+| WB-PKG-188 | `dnf` shall refuse `watchbill-adapters` beside a `wb` whose RPM provides no `watchbill-adapter-interface` of 1.0 or above and below 2. Issue: #429. | D | Draft |
+| WB-PKG-189 | A push to `main` that changes `docs/` or the man pages shall publish the site on GitHub Pages. Issue: #413. | T | Draft |
+| WB-PKG-190 | The site shall hold the reference of `docs/` and `docs/words.md` as pages with a table of contents, and the man pages as HTML made from the same source as the installed ones. Issue: #413. | D | Draft |
+| WB-PKG-191 | The site shall hold the coverage JSON and the report of the system test that the nightly build writes. Issue: #413. | D | Draft |
+| WB-PKG-192 | The README shall link to the site. Issue: #413. | T | Draft |
+| WB-PKG-193 | The README shall show the badge of the workflow that publishes the site. Issue: #413. | T | Draft |
+| WB-PKG-194 | The site shall be built with tools from the distribution's packages, and no theme or service from outside. Issue: #413. | I | Draft |
+| WB-PKG-195 | `verification/README.md` shall say how a case is written, how it points to the acceptance tests, and how a run is recorded. Issue: #399. | I | Draft |
+| WB-PKG-196 | Each case of `verification/` shall be named `TC-<area>-<n>`, and give what it shows, the rows it covers, the acceptance tests that cover part of it, the tag of fa1k3n/watchbill-trial it starts from, and its steps, each with its expected result and what counts as a fail. Issue: #399. | I | Draft |
+| WB-PKG-197 | A record of a run, `verification/runs/<build>.md`, shall give `wb --version`, the SHA-256 of the RPMs installed, which match the build's `SHA256SUMS`, the machine, the date, each case passed or failed, and the result of the acceptance tests on that build. Issue: #399. | I | Draft |
+| WB-PKG-198 | A record of a run shall be committed signed through a pull request, and never changed after. Issue: #399. | I | Draft |
+| WB-PKG-199 | A row verified by a run shall name its build in its status, as `Verified (build-<date>-<commit>)`. Issue: #399. | I | Draft |
+| WB-PKG-200 | A record of a run after a failure shall say whether every case ran again or only those affected. Issue: #399. | I | Draft |

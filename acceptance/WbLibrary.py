@@ -574,3 +574,151 @@ class WbLibrary:
             self.stand_ins = None
         if self.folder:
             shutil.rmtree(self.folder, ignore_errors=True)
+
+    # The adapters (#188, #429, #616) and the release (#399, #410, #413).
+
+    def _commit_file(self, path, text, message):
+        full = os.path.join(self.folder, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as file:
+            file.write(text)
+        self._git("add", "--", path)
+        self._git("commit", "-q", "-m", message)
+
+    def the_repository_uses_the_adapter(self, name, *values):
+        """`adapter: <name>` in .watchbill/watchbill.yml, with each value given as `key=value`, committed on main."""
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), "a", encoding="utf-8") as file:
+            file.write(f"adapter: {name}\n")
+            for value in values:
+                key, _, word = value.partition("=")
+                file.write(f"{key}: {word}\n")
+        self._git("add", "--", ".watchbill/watchbill.yml")
+        self._git("commit", "-q", "-m", f"The adapter is {name}")
+
+    def _stand_in(self, program, script):
+        if not self.stand_ins:
+            self.stand_ins = tempfile.mkdtemp(prefix="wb-acceptance-bin-")
+        path = os.path.join(self.stand_ins, program)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write("#!/bin/sh\n" + script)
+        os.chmod(path, 0o755)
+
+    def the_tool_answers_every_issue_with(self, program, text):
+        """A stand-in of the tool, first on the PATH of `wb`, that prints the text for any words it is given and ends
+        with 0, as `gh issue view` or `glab issue view` does for an issue whose text it is."""
+        self._stand_in(program, "cat <<'TEXT'\n" + text + "\nTEXT\n")
+
+    def the_record_of_the_job_of_the_text_should_name_the_adapter(self, text, name):
+        """The commits of the job's ref name the adapter and a SHA-256, the hash of the adapter's file (#188)."""
+        record = self._git_text("log", "--format=%B", f"refs/watchbill/jobs/{self._blob(text)}")
+        if name not in record or not re.search(r"\b[0-9a-f]{64}\b", record):
+            raise AssertionError(f"the record of the job names not the adapter {name} and a SHA-256: {record!r}")
+
+    TRACKER_ADAPTER = (
+        "name: {name}\n"
+        "implements:\n"
+        "  interface: \"1.0\"\n"
+        "  kinds: [tracker]\n"
+        "tools:\n"
+        "  {program}: {{}}\n"
+        "errors:\n"
+        "  - otherwise: refused\n"
+        "operations:\n"
+    )
+
+    def the_team_has_a_tracker_adapter(self, file, name, program, *operations):
+        """A team's adapter in .watchbill/adapters/<file>.yml, committed on main, of the kind tracker, whose
+        operations, the ones named (all of the kind where none is), each run the program."""
+        operations = operations or ("issue_text", "issue_address")
+        text = self.TRACKER_ADAPTER.format(name=name, program=program)
+        for operation in operations:
+            text += f"  {operation}:\n    run: [{program}, issue, \"{{issue}}\"]\n"
+        self._commit_file(f".watchbill/adapters/{file}.yml", text, f"The adapter {name}")
+
+    SERVER_ADAPTER = (
+        "name: {name}\n"
+        "implements:\n"
+        "  interface: \"1.2\"\n"
+        "  kinds: [change]\n"
+        "tools:\n"
+        "  server: {{}}\n"
+        "errors:\n"
+        "  - otherwise: refused\n"
+        "operations:\n"
+        "  change_text:\n    run: [server, text, \"{{change}}\"]\n"
+        "  change_address:\n    run: [server, address, \"{{change}}\"]\n"
+        "  change_of_branch:\n    run: [server, of-branch, \"{{branch}}\"]\n"
+        "  draft_change:\n    run: [server, draft, \"{{branch}}\"]\n    stdin: description\n"
+        "  change_review_requests:\n    run: [server, review-requests, \"{{change}}\"]\n"
+        "  changes_review_requested:\n    run: [server, requested, \"{{identity}}\"]\n"
+        "  change_approve:\n    run: [server, approve, \"{{change}}\", \"{{commit}}\"]\n"
+    )
+
+    def the_team_has_a_git_server_where_requests_a_review_of_change(self, name, login, identity, change):
+        """A team's adapter of the kind change, interface 1.2, committed on main, whose program is a stand-in `server`
+        first on the PATH of `wb`: it answers that the change waits for a review by the identity, requested by the
+        login, as `<change> <login>` for the changes and `<identity> <login>` for one change, a request to a line (the
+        forms the fitting out of #616 proposes), and writes each call it is given to a log."""
+        self._commit_file(f".watchbill/adapters/{name.replace('/', '-')}.yml", self.SERVER_ADAPTER.format(name=name),
+                          f"The adapter {name}")
+        if not self.stand_ins:
+            self.stand_ins = tempfile.mkdtemp(prefix="wb-acceptance-bin-")
+        self.server_log = os.path.join(self.stand_ins, "server.log")
+        self._stand_in(
+            "server",
+            f"echo \"$*\" >> '{self.server_log}'\n"
+            "case \"$1\" in\n"
+            f"  requested) echo '{change} {login}' ;;\n"
+            f"  review-requests) echo '{identity} {login}' ;;\n"
+            "esac\n",
+        )
+
+    def the_git_server_should_have_been_asked_to_approve_nothing(self):
+        calls = ""
+        if os.path.exists(self.server_log):
+            with open(self.server_log, encoding="utf-8") as file:
+                calls = file.read()
+        if any(line.startswith("approve") for line in calls.splitlines()):
+            raise AssertionError(f"wb asked the git server to approve: {calls!r}")
+
+    def wb_should_say(self, *texts):
+        """Each text is in what `wb` wrote, on standard output or standard error."""
+        said = self.result.stdout + self.result.stderr
+        for text in texts:
+            if text not in said:
+                raise AssertionError(f"{text!r} is not in what wb said.\nstdout: {self.result.stdout}\n"
+                                     f"stderr: {self.result.stderr}")
+
+    def standard_error_should_contain(self, text):
+        if text not in self.result.stderr:
+            raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
+
+    def standard_output_should_match(self, pattern):
+        if not re.search(pattern, self.result.stdout):
+            raise AssertionError(f"what wb wrote on standard output does not match {pattern!r}: {self.result.stdout!r}")
+
+    CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def the_readme_should_link_to(self, address):
+        """README.md of this checkout holds a link whose target is the address."""
+        with open(os.path.join(self.CHECKOUT, "README.md"), encoding="utf-8") as file:
+            if f"]({address})" not in file.read():
+                raise AssertionError(f"README.md holds no link to {address}")
+
+    RUN_RECORD = re.compile(r"\Abuild-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7,40}\.md\Z")
+
+    def each_record_of_a_verification_should_name_its_build_and_the_sums_it_installed(self):
+        """verification/runs/ of this checkout holds at least one record, each named `build-<date>-<commit>.md`, and
+        each giving `wb --version` and a SHA-256 of the RPMs installed (#399)."""
+        folder = os.path.join(self.CHECKOUT, "verification", "runs")
+        names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        records = [name for name in names if name.endswith(".md")]
+        if not records:
+            raise AssertionError(f"{folder} holds no record of a run")
+        for name in records:
+            if not self.RUN_RECORD.match(name):
+                raise AssertionError(f"{name} is not named build-<date>-<commit>.md")
+            with open(os.path.join(folder, name), encoding="utf-8") as file:
+                text = file.read()
+            if "wb --version" not in text or not re.search(r"\b[0-9a-f]{64}\b", text):
+                raise AssertionError(f"{name} gives not wb --version and the SHA-256 of the RPMs installed")

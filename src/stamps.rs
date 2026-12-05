@@ -1956,9 +1956,18 @@ fn questions_not_pushed(made: &Made, other: &str, said: &str, behind: bool) -> S
         );
     }
     format!(
-        "the questions commit could not be pushed to origin: {}. To get the questions asked, push it by hand: `git push origin {}:{}`; once it is pushed, the questions are on the ref and asked. Where the repository lacks the fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` that `wb init` adds, that push does not move the local ref, and the person fetches it with `git fetch origin {}:{}`. Until it is pushed nothing asks them: {}",
-        said, made.commit, full, full, full, text
+        "the questions commit could not be pushed to origin: {}. To get the questions asked, {}{}:{}`; once it is pushed, the questions are on the ref and asked. Where the repository lacks the fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` that `wb init` adds, that push does not move the local ref, and the person fetches it with `git fetch origin {}:{}`. Until it is pushed nothing asks them: {}",
+        said, BY_HAND, made.commit, full, full, full, text
     )
+}
+
+/// What the error of a questions commit that could not be pushed says, before the commit: the person pushes it by hand
+/// (#415: nothing is written on the ref after it, so that the push stays a fast-forward).
+const BY_HAND: &str = "push it by hand: `git push origin ";
+
+/// Whether `why`, the error of the questions of a session, says that their commit is to be pushed by hand (#415).
+pub fn to_push_by_hand(why: &str) -> bool {
+    why.contains(BY_HAND)
 }
 
 /// Writes the commit of `message` on the plan's ref of `job`, as `make` makes it, pushes it, and moves the local refs

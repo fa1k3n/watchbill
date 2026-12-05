@@ -7124,12 +7124,14 @@ fn test_WB_BUILD_139_the_new_questions_of_the_file_are_posted_in_one_comment_by_
     ok(&bench.start(&["start", "planner", "54"]));
     assert_eq!(posts_on_54(&bench), 2, "{:?}", bench.calls());
     // The copy names the commit of the questions (#240).
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     assert_eq!(
         bench.posted(),
         format!(
             "{}commit: {}\n",
             TWO_POSTED,
-            bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]).trim()
+            bench.git_text(&["rev-parse", "refs/watchbill/plans/54^"]).trim()
         )
     );
 
@@ -7149,7 +7151,7 @@ fn test_WB_BUILD_139_the_new_questions_of_the_file_are_posted_in_one_comment_by_
         format!(
             "[questions] 54 q2\nq2: {}commit: {}\n",
             q2,
-            bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]).trim()
+            bench.git_text(&["rev-parse", "refs/watchbill/plans/54^"]).trim()
         )
     );
 }
@@ -7500,8 +7502,10 @@ fn test_WB_ANSWER_21_the_planner_s_questions_are_a_commit_on_the_job_s_ref_after
         messages[2]
     );
     assert_eq!(copy_of(&messages[2]), TWO_POSTED);
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     let tip = bench
-        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
+        .git_text(&["rev-parse", "refs/watchbill/plans/54^"])
         .trim()
         .to_string();
     assert!(bench.git_text(&["cat-file", "commit", &tip]).contains("\ngpgsig "));
@@ -7512,7 +7516,7 @@ fn test_WB_ANSWER_21_the_planner_s_questions_are_a_commit_on_the_job_s_ref_after
     // Pushed to origin with the stamp, and the copy posted, with the line that names the commit (#240).
     assert_eq!(
         bench
-            .git_text(&["--git-dir", &bare_of(&bench), "rev-parse", "refs/watchbill/plans/54"])
+            .git_text(&["--git-dir", &bare_of(&bench), "rev-parse", "refs/watchbill/plans/54^"])
             .trim(),
         tip
     );
@@ -10007,11 +10011,13 @@ fn test_WB_PUSH_25_the_questions_written_are_posted_once_in_one_comment_after_th
     ok(&run);
     assert_eq!(posts_on_54(&bench), 2, "{:?}", bench.calls());
     // The copy is the questions and a last line that names their commit (#240).
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     let tip = String::from_utf8_lossy(
         &std::process::Command::new("git")
             .arg("-C")
             .arg(&bench.repo.path)
-            .args(["rev-parse", "refs/watchbill/plans/54"])
+            .args(["rev-parse", "refs/watchbill/plans/54^"])
             .output()
             .unwrap()
             .stdout,
@@ -10140,7 +10146,9 @@ fn test_WB_PUSH_26_the_fix_s_answers_are_posted_on_the_change_after_its_branch_i
 
     assert_ne!(refs_of(&origin), "");
     // Since the review of #438 the answers are a signed commit on the plan's ref, and the comment is its copy.
-    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
         format!(
@@ -10573,7 +10581,9 @@ fn test_WB_PUSH_26_a_fix_that_commits_nothing_posts_its_answers() {
 
     assert_eq!(refs_of(&origin), "");
     // Since the review of #438 the answers are a signed commit on the plan's ref, and the comment is its copy.
-    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
         format!(
@@ -11493,10 +11503,12 @@ fn test_WB_PUSH_13_the_copy_of_the_questions_ends_with_the_hash_of_their_commit(
     ok(&bench.start(&["start", "tester", "54"]));
 
     let posted = bench.posted();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     let run = std::process::Command::new("git")
         .arg("-C")
         .arg(&bench.repo.path)
-        .args(["rev-parse", "refs/watchbill/plans/54"])
+        .args(["rev-parse", "refs/watchbill/plans/54^"])
         .output()
         .unwrap();
     let tip = String::from_utf8_lossy(&run.stdout).trim().to_string();
@@ -11913,7 +11925,9 @@ fn test_WB_ROLE_132_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is
     fixing(&bench, TWO_FINDINGS, FIXUP_1, answers);
     ok(&bench.start(&["start", "fixer", "54"]));
     assert_ne!(refs_of(&origin), "");
-    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
         format!("[fixer] 54 round 1\n{}commit: {}\n", answers, tip)
@@ -12072,7 +12086,9 @@ fn test_WB_ROLE_133_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_pla
         answers,
     );
     ok(&bench.start(&["start", "fixer", "54"]));
-    let tip = tip_of(&bench, "refs/watchbill/plans/54");
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = tip_of(&bench, "refs/watchbill/plans/54^");
     let message = git_text(&bench.repo.path, &["log", "-1", "--format=%B", &tip]).unwrap();
     assert!(message.starts_with("[fixer] 54 round 1\nplan: 54\n"), "{}", message);
     assert!(

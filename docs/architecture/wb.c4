@@ -75,6 +75,14 @@ model {
       }
     }
 
+    ends = component 'Ends of sessions' {
+      description 'The line end: of the signed record [end] of a session (#415): completed, failed, cancelled or interrupted; unknown worked out from a stamp with no end, never written'
+      metadata {
+        issues ['#415']
+        paths ['src/ends.rs']
+      }
+    }
+
   }
 
 
@@ -104,6 +112,7 @@ model {
   wb.cli -> wb.records 'uses'
   wb.cli -> wb.setup 'uses'
   wb.cli -> wb.work 'uses'
+  wb.ends -> wb.records 'reads the end records with'
   wb.prompts -> wb.cli 'uses'
   wb.prompts -> wb.records 'uses'
   wb.prompts -> wb.report 'uses'
@@ -117,6 +126,7 @@ model {
   wb.records -> wb.sessions 'uses'
   wb.records -> wb.work 'uses'
   wb.report -> wb.cli 'uses'
+  wb.report -> wb.ends 'says how each session ended from'
   wb.report -> wb.prompts 'uses'
   wb.report -> wb.records 'uses'
   wb.report -> wb.sessions 'uses'
@@ -130,6 +140,7 @@ model {
   wb.sandbox -> wb.setup 'uses'
   wb.sandbox -> wb.work 'uses'
   wb.sessions -> wb.cli 'uses'
+  wb.sessions -> wb.ends 'writes the end of each session with'
   wb.sessions -> wb.prompts 'uses'
   wb.sessions -> wb.records 'uses'
   wb.sessions -> wb.report 'uses'

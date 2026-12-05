@@ -16,6 +16,7 @@ pub mod compare;
 pub mod confidentiality;
 pub mod detect;
 pub mod doctor;
+pub mod ends;
 pub mod findings;
 pub mod finished;
 pub mod hooks;

@@ -21,13 +21,6 @@ model {
       }
     }
 
-    ends = component 'Ends of sessions' {
-      description 'The line end: of the signed record [end] of a session (#415): completed, failed, cancelled or interrupted; unknown worked out from a stamp with no end, never written'
-      metadata {
-        issues ['#415']
-      }
-    }
-
     outOfSight = component 'Sessions out of sight' {
       description 'Each session started in a detached tmux session of its own (#140), its wb start --interactive inside; a session that waits for a person, from the file waiting in its start folder'
       metadata {
@@ -65,16 +58,7 @@ model {
     -> wb.sessions 'sends the termination to the wb start of'
   }
 
-  extend wb.sessions {
-    -> wb.ends 'writes the end of each session with'
-  }
-
-  extend wb.ends {
-    -> wb.records 'signs and pushes the end records with'
-  }
-
   extend wb.report {
-    -> wb.ends 'says how each session ended from'
     -> wb.hold 'shows the hold of a plan from'
     -> wb.outOfSight 'lists the sessions waiting for input from'
   }

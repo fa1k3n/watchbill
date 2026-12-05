@@ -217,6 +217,8 @@ fn test_WB_STATUS_97_the_questions_and_the_answers_are_entries_that_name_what_th
 
 #[test]
 fn test_WB_STATUS_98_a_session_that_ran_here_says_how_it_ended_and_any_other_is_not_known() {
+    // Changed by #415: the lines of this machine are said under `Outcome`, as `--oneline` names them, since `Ended:` is
+    // how the record of its end on the ref says the session ended.
     let (folder, commits) = with_history();
     let state = folder_named("state");
     lines_of_start(
@@ -231,7 +233,7 @@ fn test_WB_STATUS_98_a_session_that_ran_here_says_how_it_ended_and_any_other_is_
     let lines: Vec<&str> = out.lines().collect();
     let first = lines
         .iter()
-        .position(|line| line.starts_with("    Ended") && line.contains("diagnostics"))
+        .position(|line| line.starts_with("    Outcome") && line.contains("diagnostics"))
         .unwrap_or_else(|| panic!("{}", out));
     assert_eq!(
         &lines[first + 1..first + 4],
@@ -243,7 +245,7 @@ fn test_WB_STATUS_98_a_session_that_ran_here_says_how_it_ended_and_any_other_is_
     assert_eq!(
         lines
             .iter()
-            .filter(|line| **line == "    Ended: not known on this machine")
+            .filter(|line| **line == "    Outcome: not known on this machine")
             .count(),
         1,
         "{}",
@@ -432,6 +434,7 @@ fn test_WB_STATUS_99_an_issue_with_no_ref_has_no_history_and_ends_with_1() {
 
 #[test]
 fn test_WB_STATUS_100_oneline_gives_one_line_to_each_entry_and_no_other_word() {
+    // Changed by #415: a stamp's line says how it ended from the record of its end (`ended unknown`: it has none).
     let (folder, commits) = with_history();
     stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
     let marker = tip(&folder.path, "12");
@@ -440,7 +443,7 @@ fn test_WB_STATUS_100_oneline_gives_one_line_to_each_entry_and_no_other_word() {
     assert_eq!(status, Some(0), "{}", err);
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines.len(), 5, "{}", out);
-    assert_eq!(lines[0], format!("{} stamp tester round 1, model model-a, effort medium, revision 0123456789ab, time 2026-11-24T10:00:00Z, outcome not known on this machine, 1 commit taken back (from notes)", &commits[0][..12]));
+    assert_eq!(lines[0], format!("{} stamp tester round 1, model model-a, effort medium, revision 0123456789ab, time 2026-11-24T10:00:00Z, ended unknown, outcome not known on this machine, 1 commit taken back (from notes)", &commits[0][..12]));
     assert_eq!(lines[1], format!("{} questions 12.tester q1", &commits[1][..12]));
     assert_eq!(lines[2], format!("{} answers 12.tester q1>tester", &commits[2][..12]));
     assert!(

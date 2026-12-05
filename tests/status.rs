@@ -2505,6 +2505,7 @@ fn test_WB_STATUS_111_short_and_porcelain_of_one_issue_and_of_a_stage_print_the_
 
 #[test]
 fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_stamp() {
+    // Changed by #415: each session says `end:` from the record of its end on the ref (`unknown`: these have none).
     let folder = mock_up();
     let (out, status) = said(&folder.path, &["179"]);
     assert_eq!(status, Some(0));
@@ -2523,7 +2524,7 @@ fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_
     let first: String = stamps[stamps.len() - 2].chars().take(12).collect();
     let second: String = stamps[stamps.len() - 1].chars().take(12).collect();
     let want = format!(
-        "Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, {}\n    ended: not known on this machine\n    came back: not known on this machine\n  coder round 1, 2000-01-01T00:00:00Z, {}\n    ended: not known on this machine\n    came back: not known on this machine\n",
+        "Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    ended: not known on this machine\n    came back: not known on this machine\n  coder round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    ended: not known on this machine\n    came back: not known on this machine\n",
         first, second
     );
     assert!(out.contains(&want), "{:?} not in {}", want, out);

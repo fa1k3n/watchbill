@@ -889,11 +889,39 @@ fn test_WB_REV_37_a_list_of_releases_in_history_over_the_cap_is_never_taken_from
     fs::write(&path, small).unwrap();
     commit(&repo.path);
     let (run, asked, printed) = watched(&repo.path, &[REVISION, "9.1.0"]);
-    // The line stands only in the list that is over the cap: the version is not read from it.
-    assert!(matches!(code(&run), Some(1 | 2)), "{}", text(&run.stderr));
-    assert_eq!(text(&run.stdout), "");
+    // The line stands only in the list that is over the cap: that list is passed over, and the version is not found.
+    assert_not_found(&run);
     assert!(asked.contains("cat-file"), "git was asked:\n{}", asked);
     assert!(printed < 1024 * 1024, "git printed {} bytes", printed);
+}
+
+#[test]
+fn test_WB_REV_37_a_list_of_releases_in_history_over_the_cap_is_passed_over_in_the_search_for_a_version() {
+    let repo = checkout();
+    release(&repo.path, "9.1.0", "One.\n");
+    // A commit whose list is over the cap, with a line that no other list has, and then the list as it was.
+    let path = repo.path.join("share/watchbill/revisions.txt");
+    let small = read(&path);
+    add_line(&repo.path, "9.5.0", &disk_hash(&repo.path));
+    let mut big = read(&path);
+    let other = "1".repeat(64);
+    let mut n = 0;
+    while big.len() <= CAP {
+        big.push_str(&format!("1.0.{}  {}\n", n, other));
+        n += 1;
+    }
+    fs::write(&path, big).unwrap();
+    commit(&repo.path);
+    fs::write(&path, small).unwrap();
+    commit(&repo.path);
+    release(&repo.path, "9.2.0", "Two.\n");
+    // The versions that other commits add a line for, one before that list and one after it, are found.
+    let (run, _, printed) = watched(&repo.path, &["9.1.0", "9.2.0"]);
+    assert_differs(&run, ONE_TO_TWO);
+    assert!(printed < CAP as u64, "git printed {} bytes", printed);
+    assert_not_found(&in_folder(&repo.path, &[REVISION, "9.5.0"]));
+    assert_not_found(&in_folder(&repo.path, &["9.5.0", REVISION]));
+    assert_not_found(&in_folder(&repo.path, &[REVISION, "9.9.9"]));
 }
 
 #[test]
@@ -1115,6 +1143,68 @@ fn test_WB_REV_38_a_hash_that_the_files_of_a_commit_give_which_are_not_in_the_fi
         spoiled_step(&repo.path, |revision| write_below(revision, "roles/zzz.md", b"z\r\n"));
         assert_limit(&in_folder(&repo.path, &[REVISION, &hash]), path);
         assert_limit(&in_folder(&repo.path, &[&hash, REVISION]), path);
+    }
+}
+
+#[test]
+fn test_WB_REV_44_a_commit_with_a_link_gives_no_hash_and_is_passed_over_in_the_search_for_one() {
+    // Beside the link, once nothing else is wrong, and once a file that is not in the fixed form.
+    for beside in [None, Some(("roles/crlf.md", &b"a\r\n"[..]))] {
+        let repo = checkout();
+        let one = release(&repo.path, "9.1.0", "One.\n");
+        // The only commit with these files. The hashes a search could make of them: with the link left out, with
+        // the link as a file that holds the path it points at, and with the link followed.
+        let mut hashes = Vec::new();
+        spoiled_step(&repo.path, |revision| {
+            write_below(revision, "roles/extra.md", b"Beside a link.\n");
+            if let Some((path, bytes)) = beside {
+                write_below(revision, path, bytes);
+            }
+            let base = revision.parent().unwrap();
+            hashes.push(hash_of_all(base));
+            let link = revision.join("roles/link.md");
+            fs::write(&link, "../rules.yml").unwrap();
+            hashes.push(hash_of_all(base));
+            fs::remove_file(&link).unwrap();
+            symlink("../rules.yml", &link).unwrap();
+            hashes.push(hash_of_all(base));
+        });
+        let two = release(&repo.path, "9.2.0", "Two.\n");
+        // The search passes the commit with the link and finds what is older.
+        assert_differs(&in_folder(&repo.path, &[&one, &two]), ONE_TO_TWO);
+        for hash in &hashes {
+            assert_not_found(&in_folder(&repo.path, &[REVISION, hash]));
+            assert_not_found(&in_folder(&repo.path, &[hash, REVISION]));
+        }
+    }
+}
+
+#[test]
+fn test_WB_REV_37_a_commit_with_a_file_over_the_cap_is_passed_over_in_the_search_for_a_hash() {
+    let repo = checkout();
+    let one = release(&repo.path, "9.1.0", "One.\n");
+    // The only commit with these files. Its hash with the big file, and with the big file left out.
+    let mut hashes = Vec::new();
+    spoiled_step(&repo.path, |revision| {
+        write_below(revision, "roles/extra.md", b"Beside a big file.\n");
+        let base = revision.parent().unwrap();
+        hashes.push(hash_of_all(base));
+        let big = format!("{}\n", "a".repeat(CAP));
+        write_below(revision, "roles/big.md", big.as_bytes());
+        hashes.push(hash_of_all(base));
+    });
+    let two = release(&repo.path, "9.2.0", "Two.\n");
+    // The search passes that commit and finds what is older, without taking the big file from git.
+    let (run, asked, printed) = watched(&repo.path, &[&one, &two]);
+    assert_differs(&run, ONE_TO_TWO);
+    assert!(printed < CAP as u64, "git printed {} bytes:\n{}", printed, asked);
+    hashes.push("0".repeat(64));
+    for hash in &hashes {
+        for args in [[REVISION, hash.as_str()], [hash.as_str(), REVISION]] {
+            let (run, asked, printed) = watched(&repo.path, &args);
+            assert_not_found(&run);
+            assert!(printed < CAP as u64, "git printed {} bytes:\n{}", printed, asked);
+        }
     }
 }
 

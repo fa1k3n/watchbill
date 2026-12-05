@@ -11,30 +11,30 @@ pub const WORDS: [&str; 4] = ["completed", "failed", "cancelled", "interrupted"]
 /// How a session with no end that counts ended, as `wb log` and `wb status` say it (WB-STATUS-182).
 pub const UNKNOWN: &str = "unknown";
 
-/// The word of the end of a session that `wb start` ran: `cancelled` where a termination came to `wb` and `wb stop`
-/// had written the file `stop` first (`stopped`, WB-BUILD-219); `interrupted` where any other held signal came to it
-/// (a hangup, an interrupt, a quit, or a termination with no file `stop`, WB-BUILD-220); and else, as the session ended
-/// by itself, `completed` where `wb start` ends with 0 and `failed` where it ends with another status (WB-BUILD-218,
-/// WB-BUILD-245).
+/// The word of the end of a session that `wb start` ran: `completed` where `wb start` ends with 0, whatever signal came
+/// before (WB-BUILD-245; the reading of WB-BUILD-218 against WB-BUILD-220 on #415: a signal counts only where it ended
+/// the session). Where it ends with another status: `cancelled` where a termination came to `wb` and `wb stop` had
+/// written the file `stop` first (`stopped`, WB-BUILD-219); `interrupted` where any other held signal came to it (a
+/// hangup, an interrupt, a quit, or a termination with no file `stop`, WB-BUILD-220); and else, as the session ended by
+/// itself, `failed` (WB-BUILD-218).
 pub fn word(terminated: bool, signalled: bool, stopped: bool, code: i32) -> &'static str {
-    if terminated && stopped {
+    if code == 0 {
+        "completed"
+    } else if terminated && stopped {
         "cancelled"
     } else if signalled {
         "interrupted"
-    } else if code == 0 {
-        "completed"
     } else {
         "failed"
     }
 }
 
-/// The word of the line `end:` of the message of an end, or `unknown` where it holds no line with one of `WORDS`, as
-/// an end written before #415 does.
+/// The word of the line `end: <word>` of the message of an end, read as exactly the form `wb start` writes, or
+/// `unknown` where it holds no such line with one of `WORDS`, as an end written before #415 does.
 pub fn of_message(message: &str) -> &'static str {
     message
         .lines()
-        .find_map(|line| line.strip_prefix("end:"))
-        .map(str::trim)
+        .find_map(|line| line.strip_prefix("end: "))
         .and_then(|word| WORDS.iter().find(|one| **one == word))
         .copied()
         .unwrap_or(UNKNOWN)

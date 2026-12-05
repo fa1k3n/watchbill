@@ -1342,16 +1342,16 @@ pub(crate) fn run_start(
             planned.as_deref(),
             signing.as_ref(),
         ) {
-            if let Err(why) = brought::post_questions(name, root, issue, bytes, signing, err) {
+            if let Err(not) = brought::post_questions(name, root, issue, bytes, signing, err) {
                 refusal::limit(
                     err,
                     name,
-                    format_args!("the questions of the plan's file are not posted: {}", why),
+                    format_args!("the questions of the plan's file are not posted: {}", not.why),
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;
                 asked = false;
-                by_hand = stamps::to_push_by_hand(&why);
+                by_hand = not.by_hand;
             }
         }
     }

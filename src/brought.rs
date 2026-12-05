@@ -379,7 +379,8 @@ fn comment_of(issue: &str, questions: &[Question]) -> String {
 
 /// Posts the questions of the plan's file of `issue`, `bytes` as the planner's round wrote it on the plan's ref
 /// (#404), that the issue does not hold yet (#295): by `issue_comment`, after it is said on `err`. A file with no new
-/// question posts nothing. The error says why nothing was posted; it holds nothing raw.
+/// question posts nothing. The error says why nothing was posted, and whether their commit is left to be pushed by hand
+/// (#415); it holds nothing raw.
 pub fn post_questions(
     name: &str,
     root: &str,
@@ -387,7 +388,7 @@ pub fn post_questions(
     bytes: &[u8],
     signing: &crate::stamps::Signing,
     err: &mut dyn Write,
-) -> Result<(), String> {
+) -> Result<(), crate::stamps::NotWritten> {
     let written = questions_written(issue, bytes)?;
     if written.is_empty() {
         return Ok(());
@@ -433,14 +434,14 @@ fn record_questions(
     signing: &crate::stamps::Signing,
     ledger: &crate::stamps::Ledger,
     err: &mut dyn Write,
-) -> Result<(), String> {
+) -> Result<(), crate::stamps::NotWritten> {
     let held_back = |why: String| format!("{}. The questions are not written, and read:\n{}", why, comment);
     if let Some(why) = &ledger.broken {
-        return Err(held_back(why.clone()));
+        return Err(held_back(why.clone()).into());
     }
     let message = crate::stamps::thread_message(root, issue, comment)
         .map_err(|why| held_back(format!("the questions are not written: {}", why)))?;
-    let (commit, _) = crate::stamps::write(
+    let (commit, _) = crate::stamps::write_or_why(
         name,
         root,
         issue,
@@ -449,7 +450,10 @@ fn record_questions(
         signing,
         err,
     )
-    .map_err(held_back)?;
+    .map_err(|not| crate::stamps::NotWritten {
+        why: held_back(not.why),
+        by_hand: not.by_hand,
+    })?;
     // A plan of `wb plan` posts nothing to the tracker (#365).
     if crate::plan::posts_nothing(root, issue) {
         let _ = writeln!(
@@ -465,7 +469,8 @@ fn record_questions(
         Err(why) => Err(format!(
             "{}. The questions are the commit {} on {}; no copy of them is posted",
             why, commit, ledger.full
-        )),
+        )
+        .into()),
         Ok(None) => {
             let _ = writeln!(err, "{}: watchbill.yml has no `issue_comment`, so no copy of the questions is posted: they are the commit {} on {}.", name, commit, ledger.full);
             Ok(())
@@ -1034,7 +1039,8 @@ fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
             signing,
             &ledger,
             err,
-        );
+        )
+        .map_err(|not| not.why);
     }
     let read = pattern_to_post(ended.root, on.lines)?;
     let printed = starter::run_capped(

@@ -1,10 +1,10 @@
 # The adapters
 
-This is interface 1.1 of the adapters.
+This is interface 1.2 of the adapters.
 It says what an adapter is, the operations of each kind, what `wb` gives each and what each answers.
 A session that builds an adapter, or `wb`'s side of one, reads this page for the interface.
 The conformance suites of the package `watchbill-adapters` are written against it and nothing else.
-What it holds was decided with the owner on 2026-11-29, 2026-12-01, 2026-12-02 and 2026-12-03 (#188, #429, #441, #551, #569).
+What it holds was decided with the owner on 2026-11-29, 2026-12-01, 2026-12-02, 2026-12-03 and 2026-12-05 (#188, #429, #441, #551, #569, #616).
 `wb` reads no adapter yet (#188).
 
 ## What an adapter is
@@ -103,11 +103,33 @@ An answer out of shape is refused, and recorded as a fault of the adapter.
 
 Until `wb` reads adapters (#188), the three are patterns of `watchbill.yml`, and each optional one falls back on its own: without `changes_of_branches`, `change_of_branch` is run for each plan; without `issues_comments`, `issue_comments`.
 
+## The kinds of 1.2
+
+1.2 adds three operations, for a review a person requests from the reviewer's identity (#616), and nothing of 1.1 changes.
+
+| Kind | Operation | `wb` gives | It answers |
+|---|---|---|---|
+| change | `change_review_requests` | `{change}` | the identities a review is requested from, each with who asked; the form of a line is open, for the owner |
+| change | `changes_review_requested`, optional, for `change_review_requests` | `{identity}` | the changes that wait for a review by that identity; the form of a line is open, for the owner |
+| change | `change_approve` | `{change}`, `{commit}`, the text of the approval on standard input | open, for the owner |
+
+- `change_review_requests` and `change_approve` are operations of the change kind: a change adapter of 1.2 gives them.
+- `change_approve` approves the commit `{commit}` of the change, as the identity mapped to the reviewer.
+  The adapter holds that identity's credentials, outside every view.
+- `wb start reviewer --requested` reads the requests when it runs, never by a webhook (the owner's decision 9 of 2026-11-18).
+- A request counts only from a login that the organisation's file names as one who may pass the review gate (the owner, 2026-12-05).
+- `wb` posts an approval only where the last round's review was taken at the change's head commit and holds no `must`.
+  The program decides, never a model.
+  Otherwise it starts the reviewer, or the next look where the head has moved.
+- Where `changes_review_requested` is left out, `wb` runs `change_review_requests` for each change in its place.
+
+`{identity}` and `{commit}` are `wb`'s placeholders, given by these operations alone.
+
 ## For every kind
 
 ### Placeholders
 
-`{issue}`, `{change}` and `{branch}` are `wb`'s.
+`{issue}`, `{change}` and `{branch}` are `wb`'s, and so are `{identity}` and `{commit}` of 1.2.
 Every other placeholder is one of the adapter's `values`, filled from `watchbill.yml`.
 Each is filled as one word.
 A value that is not plain is refused.

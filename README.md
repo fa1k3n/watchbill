@@ -823,6 +823,7 @@ An option given always wins over the derived value, and the stamp holds each val
   `wb init` proposes them for a GitHub `origin` (`gh issue view {issue} --repo <repository>; gh issue view {issue} --repo <repository> --comments`, `gh pr view {change} --repo <repository>; gh pr view {change} --repo <repository> --comments`: each shows the text or the description first, then the comments, as `--comments` alone hides the first).
   For a GitLab `origin` it writes one command each, with `--comments`.
   For another server, or none, there is no pattern and the option must be given.
+  For a plan of `wb plan` (#365), `issue_address` is `none` in the project's text, as it has no issue to link to, unless the option is given (#620).
 - `branch` is the pattern of that name in `watchbill.yml`, proposed as `plan-{plan}`, with `{plan}` filled in.
   Since revision 0.13.0 it takes `{plan}`, and a `branch` that holds `{issue}` is refused by name with 1, with `{plan}` to write in its place (#362).
   The planner makes the branch, so it gets the pattern as it is.

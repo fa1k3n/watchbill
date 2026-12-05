@@ -220,6 +220,13 @@ pub(crate) fn hand_out_in(
             }
         }
     }
+    // A plan of `wb plan` has no issue in the tracker: its text holds `none` for `issue_address`, unless the option is
+    // given, and the stamp holds no link made of its name (#620).
+    if words.get("plan").is_some_and(|plan| plan::posts_nothing(&root, plan))
+        && !filled.iter().any(|(given, _)| *given == "issue_address")
+    {
+        filled.push(("issue_address", prompt::NO_ISSUE));
+    }
     let text = file.as_ref().map(|file| file.text(role));
     let extra = file.as_ref().zip(text.as_deref()).map(|(file, text)| prompt::Extra {
         path: &file.path,

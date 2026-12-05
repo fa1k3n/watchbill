@@ -18,7 +18,7 @@ Where Watchbill is not set up, the refusal names the step that sets it up
     In A Repository That Is Not Set Up
     Run Wb    check
     Exit Status Should Be    2
-    Standard Error Should Contain    wb init
+    The Refusal Of Should Say    check    wb init
 
 Where Watchbill is set up and nothing differs, wb check holds and says nothing
     [Documentation]    Passing: check ends with 0 when all of it holds, and says nothing then.

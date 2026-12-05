@@ -12,4 +12,4 @@ wb start --dry-run of a plan that is not there starts nothing and says why
     In A Repository Set Up For Watchbill
     Run Wb    start    -n    tester    no-such-plan
     Exit Status Should Be    1
-    Standard Error Should Contain    no-such-plan
+    The Refusal Of Should Say    start    no-such-plan

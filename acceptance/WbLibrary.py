@@ -319,50 +319,13 @@ class WbLibrary:
         """The organisation's file of this machine: three levels and one runner, the default, cleared for the planner,
         with a `start` and no reach. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
         Runner`."""
-    def in_a_repository_with_a_test_folder_that_is_not_set_up(self):
-        """A git repository with one commit and a test of its own under `tests/`, committed, where Watchbill is not
-        set up."""
-        self._new_folder()
-        os.makedirs(os.path.join(self.folder, "tests"), exist_ok=True)
-        with open(os.path.join(self.folder, "tests", "test_brakes.c"), "w", encoding="utf-8") as file:
-            file.write("int main(void) { return 0; }\n")
-        self._git("add", "--", "tests")
-        self._git("commit", "-q", "-m", "A test")
-
-    def the_settings_should_name_as_the_tests(self, text):
-        """The line `tests:` of .watchbill/watchbill.yml in the working tree holds the text (#371)."""
-        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), encoding="utf-8") as file:
-            lines = [line for line in file.read().splitlines() if line.startswith("tests:")]
-        if len(lines) != 1 or text not in lines[0]:
-            raise AssertionError(f"watchbill.yml has no line `tests:` that names {text!r}: {lines!r}")
-
-    def look_at_the_machine(self):
-        """Runs `wb doctor`."""
-        self.run_wb("doctor")
-
-    def the_machine_should_be_warned_of(self, text):
-        """A line of `wb doctor` on standard output is a warning, `warning: …`, and holds the text."""
-        for line in self.result.stdout.splitlines():
-            if line.startswith("warning:") and text in line:
-                return
-        raise AssertionError(f"no warning holds {text!r}: {self.result.stdout!r}")
-
-    def _write_organisation(self, text):
         if os.path.exists(self.ORGANISATION):
-    def _organisation_with_resources(self, resources, uses, start):
-        """The organisation's file of this machine: three levels, the resources given, and one runner, the default,
-        cleared for the planner, with no reach, that uses the resources named and starts the program given. It
-        writes over a file this test wrote, so that the jobs and plans of the test can be made before; any other file
-        that is there is refused. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
-        Runner`."""
-        if os.path.exists(self.ORGANISATION) and not self.wrote_organisation:
             raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
         os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
         with open(self.ORGANISATION, "w", encoding="utf-8") as file:
             file.write(
                 "levels: [public, internal, confidential]\n"
                 "default: local-model\n"
-                + resources +
                 "runners:\n"
                 "  local-model:\n"
                 "    tools: this machine\n"
@@ -430,18 +393,45 @@ class WbLibrary:
         if not any(line.strip() == f"Ended: {word}" for line in self.result.stdout.splitlines()):
             raise AssertionError(f"no line 'Ended: {word}' in what wb log wrote: {self.result.stdout!r}")
 
-    def wb_should_say(self, text):
-        """The text is in what `wb` wrote, on standard output or on standard error."""
-        if text not in self.result.stdout and text not in self.result.stderr:
-            raise AssertionError(
-                f"{text!r} is not in what wb wrote.\nstdout: {self.result.stdout!r}\nstderr: {self.result.stderr!r}"
-            )
-
     def the_plan_should_be_held_by(self, plan, by):
         """`held` of the plan's line of `wb status --format json` is an object whose `by` is the one given."""
         held = self._plan_line(plan).get("held")
         if not isinstance(held, dict) or held.get("by") != by:
             raise AssertionError(f"the plan {plan} is held as {held!r}, not by {by}")
+
+    def in_a_repository_with_a_test_folder_that_is_not_set_up(self):
+        """A git repository with one commit and a test of its own under `tests/`, committed, where Watchbill is not
+        set up."""
+        self._new_folder()
+        os.makedirs(os.path.join(self.folder, "tests"), exist_ok=True)
+        with open(os.path.join(self.folder, "tests", "test_brakes.c"), "w", encoding="utf-8") as file:
+            file.write("int main(void) { return 0; }\n")
+        self._git("add", "--", "tests")
+        self._git("commit", "-q", "-m", "A test")
+
+    def the_settings_should_name_as_the_tests(self, text):
+        """The line `tests:` of .watchbill/watchbill.yml in the working tree holds the text (#371)."""
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), encoding="utf-8") as file:
+            lines = [line for line in file.read().splitlines() if line.startswith("tests:")]
+        if len(lines) != 1 or text not in lines[0]:
+            raise AssertionError(f"watchbill.yml has no line `tests:` that names {text!r}: {lines!r}")
+
+    def look_at_the_machine(self):
+        """Runs `wb doctor`."""
+        self.run_wb("doctor")
+
+    def the_machine_should_be_warned_of(self, text):
+        """A line of `wb doctor` on standard output is a warning, `warning: …`, and holds the text."""
+        for line in self.result.stdout.splitlines():
+            if line.startswith("warning:") and text in line:
+                return
+        raise AssertionError(f"no warning holds {text!r}: {self.result.stdout!r}")
+
+    def _write_organisation(self, text):
+        if os.path.exists(self.ORGANISATION):
+            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
+        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
+        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
             file.write(text)
         self.wrote_organisation = True
 
@@ -491,6 +481,31 @@ class WbLibrary:
     def standard_error_should_not_contain(self, text):
         if text in self.result.stderr:
             raise AssertionError(f"{text!r} is in what wb wrote on standard error: {self.result.stderr!r}")
+
+    def _organisation_with_resources(self, resources, uses, start):
+        """The organisation's file of this machine: three levels, the resources given, and one runner, the default,
+        cleared for the planner, with no reach, that uses the resources named and starts the program given. It
+        writes over a file this test wrote, so that the jobs and plans of the test can be made before; any other file
+        that is there is refused. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
+        Runner`."""
+        if os.path.exists(self.ORGANISATION) and not self.wrote_organisation:
+            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
+        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
+        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
+            file.write(
+                "levels: [public, internal, confidential]\n"
+                "default: local-model\n"
+                + resources +
+                "runners:\n"
+                "  local-model:\n"
+                "    tools: this machine\n"
+                "    model: a model of the organisation, on this machine\n"
+                "    agreement: no data leaves this machine\n"
+                "    up_to: confidential\n"
+                "    planner:\n"
+                "      up_to: confidential\n"
+                "      model: qwen3-coder-30\n"
+                "      effort: medium\n"
                 f"    start: [sh, -c, '{start}', '{{prompt}}']\n"
                 "    reach: []\n"
                 f"    uses: [{uses}]\n"

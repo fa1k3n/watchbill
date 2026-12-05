@@ -2710,8 +2710,10 @@ A role that is not in the pinned revision ends with 1 and names the roles that a
 
 `wb compare` says what changed in what the agents are told between two revisions: in the role files, the rule table and the model table.
 A revision is named by its version or by its whole hash.
-`wb` holds two: the installed one, and with `--from <path>` the one the repository at `<path>` is pinned to, read from its `.watchbill/revision/` (a link is never followed, and the files must give the hash of the line `revision:` of `watchbill.yml`).
-Reading an older revision from the history of a checkout of Watchbill is not built.
+`wb` reads the installed one, and with `--from <path>` the one the repository at `<path>` is pinned to, read from its `.watchbill/revision/` (a link is never followed, and the files must give the hash of the line `revision:` of `watchbill.yml`).
+Where `wb` runs in a checkout of Watchbill (a git repository whose tree at HEAD holds `share/watchbill/revision/` and `share/watchbill/revisions.txt`), a revision that is neither is read from the history of that checkout:
+a version from the first commit that adds its line to `revisions.txt`, whose files must give the hash on the line, and a hash from a commit whose files give it.
+Only the history of HEAD is searched, the files are read with `git cat-file`, never from the working tree, and they are held to the same checks as the installed ones.
 
 ```
 $ wb compare --from ../brake-controller 0.10.0 0.11.1

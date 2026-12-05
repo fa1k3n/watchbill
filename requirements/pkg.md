@@ -76,3 +76,4 @@ How `wb` is installed and what it needs. What the package carries of the revisio
 | WB-PKG-198 | A record of a run shall be committed signed through a pull request, and never changed after. Issue: #399. | I | Draft |
 | WB-PKG-199 | A row verified by a run shall name its build in its status, as `Verified (build-<date>-<commit>)`. Issue: #399. | I | Draft |
 | WB-PKG-200 | A record of a run after a failure shall say whether every case ran again or only those affected. Issue: #399. | I | Draft |
+| WB-PKG-41 | The RPM shall require `tmux`. From: WB-STORY-6. Issue: #140. | T | Draft |

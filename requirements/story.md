@@ -4,3 +4,12 @@ What each story promises, as a team meets it (#536). Each row names its story an
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|
+| WB-STORY-1 | `wb run` shall show the next step of a plan as the command it would run, and start nothing, with `--dry-run`. Story: #493. | R | Draft |
+| WB-STORY-2 | `wb run` shall stop at each gate a person must pass, end with 1, and name the gate and the step that passes it. Story: #493. | R | Draft |
+| WB-STORY-3 | A person shall be able to hold a plan so that no role starts on it until a person releases it, and anyone shall see who held it. Story: #493. | R | Draft |
+| WB-STORY-4 | A person shall be able to end a session that runs on a plan from anywhere on its machine, in one command, recorded as their decision. Story: #493. | R | Draft |
+| WB-STORY-5 | Each session shall end with a signed record of how it ended, and a session with none shall be unknown, never done. Story: #493. | R | Draft |
+| WB-STORY-6 | A session shall start out of a person's sight, and the person goes in only when it waits for them. Story: #493. | R | Draft |
+| WB-STORY-7 | After `wb answer`, a person shall always be told what to do next. Story: #492. | R | Draft |
+| WB-STORY-8 | A job shall reach the officer as any role is started, and the officer shall judge it ready, in need of a person, or to be split. Story: #492. | R | Draft |
+| WB-STORY-9 | Each line of `wb status` shall agree with the others. Story: #494. | R | Draft |

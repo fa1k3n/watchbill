@@ -1,7 +1,7 @@
 // What group A of the fitting out of 0.14.0 adds to wb (#630): running the work. Written with `extend`, beside wb.c4.
-// The components here name no `paths` and their relationships are written inside `extend wb`, without `wb.`: the
-// code is not there yet, and tests/architecture.rs counts only what the code holds (WB-CMD-107, WB-CMD-109). When a
-// piece is built, its component and its uses move into wb.c4, with the files it names.
+// The components here name no `paths`, and their uses are written inside `extend wb.<a> { … }`: the code is not there
+// yet, and tests/architecture.rs counts only what the code holds (WB-CMD-107, WB-CMD-109). The piece that builds the
+// code moves its component and its uses into wb.c4, with the files it names (the owner, 2026-12-05).
 
 model {
 
@@ -22,7 +22,7 @@ model {
     }
 
     ends = component 'Ends of sessions' {
-      description 'The signed record of how a session ended (#415): completed, failed, cancelled or interrupted; unknown worked out from a stamp with no end, never written'
+      description 'The line end: of the signed record [end] of a session (#415): completed, failed, cancelled or interrupted; unknown worked out from a stamp with no end, never written'
       metadata {
         issues ['#415']
       }
@@ -36,7 +36,7 @@ model {
     }
 
     officer = component 'The officer' {
-      description 'The officer started on a job taken in by wb add (#86); its answer read in its fixed form: ready, needs a person, or a split written as jobs of a plan for a person to accept'
+      description 'The officer started on a plan of one job taken in by wb add (#86); its answer read in its fixed form: ready, needs a person, or a split written as jobs of a plan for a person to accept'
       metadata {
         issues ['#86']
       }
@@ -49,22 +49,48 @@ model {
       }
     }
 
-    run -> report 'works out the next step and the gate with'
-    run -> sessions 'starts each role through'
-    run -> ends 'decides on the end records of'
-    run -> hold 'stops at the hold of'
-    hold -> records 'signs and reads the hold and release records with'
-    hold -> sessions 'sends the termination to the wb start of'
-    sessions -> ends 'writes the end of each session with'
-    ends -> records 'signs and pushes the end records with'
-    report -> ends 'says how each session ended from'
-    report -> hold 'shows the hold of a plan from'
-    report -> outOfSight 'lists the sessions waiting for input from'
-    outOfSight -> sessions 'starts wb start --interactive inside tmux, through'
-    officer -> sessions 'is started as any role, through'
-    officer -> work 'writes a split as jobs of a plan through'
-    fold -> work 'reads the questions and writes the answers through'
-    fold -> records 'signs the commit of the fold with'
+  }
+
+  // The uses of the fit, each inside the extend of the component it starts from (the owner, 2026-12-05, D25).
+
+  extend wb.run {
+    -> wb.report 'works out the next step and the gate with'
+    -> wb.sessions 'starts each role through'
+    -> wb.ends 'decides on the end records of'
+    -> wb.hold 'stops at the hold of'
+  }
+
+  extend wb.hold {
+    -> wb.records 'signs and reads the hold and release records with'
+    -> wb.sessions 'sends the termination to the wb start of'
+  }
+
+  extend wb.sessions {
+    -> wb.ends 'writes the end of each session with'
+  }
+
+  extend wb.ends {
+    -> wb.records 'signs and pushes the end records with'
+  }
+
+  extend wb.report {
+    -> wb.ends 'says how each session ended from'
+    -> wb.hold 'shows the hold of a plan from'
+    -> wb.outOfSight 'lists the sessions waiting for input from'
+  }
+
+  extend wb.outOfSight {
+    -> wb.sessions 'starts wb start --interactive inside tmux, through'
+  }
+
+  extend wb.officer {
+    -> wb.sessions 'is started as any role, through'
+    -> wb.work 'writes a split as jobs of a plan through'
+  }
+
+  extend wb.fold {
+    -> wb.work 'reads the questions and writes the answers through'
+    -> wb.records 'signs the commit of the fold with'
   }
 
 }

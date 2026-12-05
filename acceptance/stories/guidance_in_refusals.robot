@@ -30,7 +30,7 @@ Where Watchbill is set up and nothing differs, wb check holds and says nothing
 
 wb status of a plan it lists does not say the plan is not in the flow
     [Documentation]    Ongoing: #464, one rule for every heading and reason of wb status. Today a plan with no file is listed as waiting for you, and its reasons say it is not in the flow.
-    [Tags]    ongoing    WB-STATUS-193
+    [Tags]    ongoing    WB-STORY-9    WB-STATUS-193
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public

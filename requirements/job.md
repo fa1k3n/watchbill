@@ -84,8 +84,10 @@ What `wb plan add` takes in and how a plan and its jobs are kept in git: each jo
 | WB-JOB-83 | The rename shall be a signed commit on the job's ref, `Renamed: <old> -> <new>` or `Named: <new>`. Issue: #517. | T | Draft |
 | WB-JOB-84 | A name that another job holds shall be refused, naming that job, and nothing written. Issue: #517. | T | Draft |
 | WB-JOB-85 | A job in a plan shall show its new name in `wb plan show`, and the plan's `plan.yml` shall not change. Issue: #517. | T | Draft |
-| WB-JOB-91 | `wb plan hold <plan>` shall write a signed record on the plan's ref that names who held it, when, and the reason given with `-m <text>`, where one is given. Issue: #533. | T | Draft |
-| WB-JOB-92 | `wb plan hold` and `wb plan release` shall say what they will write before they write it. Issue: #533. | T | Draft |
-| WB-JOB-93 | `wb plan release <plan>` shall write a signed record on the plan's ref that ends the hold. Issue: #533. | T | Draft |
-| WB-JOB-94 | Whether a plan is held shall be worked out from the records of its ref each time it is asked, and kept nowhere. Issue: #533. | T | Draft |
-| WB-JOB-95 | A record of a hold or a release shall count only where it is signed by a key of `.watchbill/signers`, so that a session, which holds no such key, cannot hold or release a plan. Issue: #533. | T | Draft |
+| WB-JOB-91 | `wb plan hold <plan>` shall write a commit `[hold] <plan>` on the plan's ref, with the lines `by:`, `time:` and, where `-m <text>` is given, `reason:`. From: WB-STORY-3. Issue: #533. | T | Draft |
+| WB-JOB-92 | `wb plan hold` and `wb plan release` shall say what they will write before they write it. From: WB-STORY-3. Issue: #533. | T | Draft |
+| WB-JOB-93 | `wb plan release <plan>` shall write a commit `[release] <plan>` on the plan's ref, which ends the hold. From: WB-STORY-3. Issue: #533. | T | Draft |
+| WB-JOB-94 | Whether a plan is held shall be worked out from the records of its ref each time it is asked, and kept nowhere. From: WB-STORY-3. Issue: #533. | T | Draft |
+| WB-JOB-95 | A record of a hold or a release shall count only where it is signed by a key of `.watchbill/signers` with the role `accept`, so that a session, which holds no such key, cannot hold or release a plan. From: WB-STORY-3. Issue: #533. | T | Draft |
+| WB-JOB-96 | `wb plan hold` of a plan that is held already shall end with 1, write nothing, and name the hold. From: WB-STORY-3. Issue: #533. | T | Draft |
+| WB-JOB-97 | `wb plan release` of a plan that is not held shall end with 1 and write nothing. From: WB-STORY-3. Issue: #533. | T | Draft |

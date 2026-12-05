@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 
 class WbLibrary:
@@ -22,6 +23,7 @@ class WbLibrary:
         self.result = None
         self.wrote_organisation = False
         self.stand_ins = None
+        self.running = None
 
     def _git(self, *args):
         subprocess.run(["git", *args], cwd=self.folder, check=True, capture_output=True, text=True)
@@ -313,7 +315,105 @@ class WbLibrary:
         if since != time:
             raise AssertionError(f"the plan {plan} has waited since {since}, not since {time}")
 
+    def _organisation_with_resources(self, resources, uses, start):
+        """The organisation's file of this machine: three levels, the resources given, and one runner, the default,
+        cleared for the planner, with no reach, that uses the resources named and starts the program given. It
+        writes over a file this test wrote, so that the jobs and plans of the test can be made before; any other file
+        that is there is refused. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
+        Runner`."""
+        if os.path.exists(self.ORGANISATION) and not self.wrote_organisation:
+            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
+        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
+        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
+            file.write(
+                "levels: [public, internal, confidential]\n"
+                "default: local-model\n"
+                + resources +
+                "runners:\n"
+                "  local-model:\n"
+                "    tools: this machine\n"
+                "    model: a model of the organisation, on this machine\n"
+                "    agreement: no data leaves this machine\n"
+                "    up_to: confidential\n"
+                "    planner:\n"
+                "      up_to: confidential\n"
+                "      model: qwen3-coder-30\n"
+                "      effort: medium\n"
+                f"    start: [sh, -c, '{start}', '{{prompt}}']\n"
+                "    reach: []\n"
+                f"    uses: [{uses}]\n"
+            )
+        self.wrote_organisation = True
+
+    def the_organisation_has_a_local_gpu_of_capacity_one_and_a_runner_that_uses_it(self):
+        """The organisation's file names one local resource, `gpu`, of capacity 1, and its one runner uses it. A
+        session on the runner runs for 30 seconds."""
+        self._organisation_with_resources("resources:\n  gpu:\n    kind: local\n    capacity: 1\n", "gpu", "sleep 30")
+
+    def the_organisation_has_a_runner_that_uses_a_resource_it_does_not_name(self, name):
+        """The organisation's file names no resource, and its one runner uses the one named."""
+        self._organisation_with_resources("", name, "exit 0")
+
+    def a_plan_of_one_job(self, name):
+        """A job taken in with `wb add`, and a plan of it alone, of the same name, with `wb plan`."""
+        self.run_wb("add", "-m", f"The {name} of the test bench are checked.", "--name", name)
+        self.exit_status_should_be(0)
+        self.run_wb("plan", name, "-b", name)
+        self.exit_status_should_be(0)
+
+    def a_session_of_the_planner_runs_on_the_plan(self, plan):
+        """`wb start planner <plan>`, left running beside the test, as a person starts a session in another terminal.
+        It waits until `wb status --format json` lists the session as running, or `wb start` has ended, or 20
+        seconds have passed; how it ends is not looked at here. It is ended when the test ends."""
+        program = os.environ.get("WB", "wb")
+        self.running = subprocess.Popen([program, "start", "planner", plan], cwd=self.folder,
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, env=self._environment())
+        for _ in range(40):
+            if self.running.poll() is not None:
+                return
+            status = subprocess.run([program, "status", "--format", "json"], cwd=self.folder,
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                    env=self._environment())
+            for line in status.stdout.splitlines():
+                try:
+                    value = json.loads(line)
+                except ValueError:
+                    continue
+                if value.get("kind") == "plan" and value.get("number") == plan and value.get("running"):
+                    return
+            time.sleep(0.5)
+
+    def _resource_line(self, name):
+        for line in self.result.stdout.splitlines():
+            if not line.strip():
+                continue
+            value = json.loads(line)
+            if value.get("kind") == "resource" and value.get("name") == name:
+                return value
+        raise AssertionError(f"no line of the resource {name}: {self.result.stdout!r}")
+
+    def the_resource_should_be_held_by(self, name, capacity, role, plan):
+        """The line of the resource in `wb status --format json` gives its capacity, and one lease that holds it:
+        that of the role on the plan."""
+        line = self._resource_line(name)
+        if line.get("capacity") != int(capacity):
+            raise AssertionError(f"the capacity of {name} is {line.get('capacity')!r}, not {capacity}")
+        holds = line.get("holds")
+        if not isinstance(holds, list) or len(holds) != 1 or holds[0].get("role") != role \
+                or holds[0].get("plan") != plan:
+            raise AssertionError(f"{name} is held by {holds!r}, not by the {role} of {plan}")
+
     def close_the_folder(self):
+        if self.running:
+            if self.running.poll() is None:
+                self.running.terminate()
+                try:
+                    self.running.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    self.running.kill()
+                    self.running.wait()
+            self.running = None
         if self.wrote_organisation:
             os.remove(self.ORGANISATION)
             self.wrote_organisation = False

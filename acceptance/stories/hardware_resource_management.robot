@@ -35,8 +35,8 @@ wb status as JSON gives a local resource and the session that holds it
     The Resource Should Be Held By    gpu    planner    brakes
 
 A runner that uses a resource the organisation does not name is refused, as a limit
-    [Documentation]    Ongoing: #388 refuses a need that names no resource of the organisation's file. Today uses is a key the organisation's file does not know.
-    [Tags]    ongoing    WB-STORY-83    WB-BUILD-294
+    [Documentation]    #388 refuses a need that names no resource of the organisation's file.
+    [Tags]    WB-STORY-83    WB-BUILD-294
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public

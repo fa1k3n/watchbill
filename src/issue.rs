@@ -130,8 +130,8 @@ pub fn old_place(root: &Path, plan: &str) -> Option<String> {
     ))
 }
 
-/// The keys of the file, in the order they stand.
-const KEYS: [&str; 8] = [
+/// The keys of the file, in the order they stand. Each is needed but the last, `resources` (#388).
+const KEYS: [&str; 9] = [
     "issue",
     "from",
     "requirements",
@@ -140,6 +140,7 @@ const KEYS: [&str; 8] = [
     "reads",
     "existing_tests_changed",
     "questions",
+    "resources",
 ];
 
 /// The keys of `reads`, in the order they stand.
@@ -189,6 +190,9 @@ pub struct Issue {
     pub reads: Vec<(String, Vec<String>)>,
     pub existing_tests_changed: Vec<String>,
     pub questions: Vec<String>,
+    /// The names of the resources the plan's jobs need (#388), in the file's order, each once. None where the file has
+    /// no `resources`. `wb start` refuses a name the organisation's file does not name.
+    pub resources: Vec<String>,
 }
 
 /// An issue is named by letters, digits, `.`, `_` and `-`, at most 64 of them, and not by a name that starts with `.`.
@@ -358,7 +362,7 @@ pub struct Listed {
 }
 
 fn issue_of(document: &Document) -> Result<Issue, String> {
-    keys_of(document, &[], &KEYS, KEYS.len())?;
+    keys_of(document, &[], &KEYS, KEYS.len() - 1)?;
 
     let issue = text(document, &["issue"])?;
     let from = text(document, &["from"])?;
@@ -428,6 +432,7 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
         .texts(&[Part::from("existing_tests_changed")], true)
         .map_err(fault)?;
     let questions = document.texts(&[Part::from("questions")], true).map_err(fault)?;
+    let resources = resources(document)?;
     Ok(Issue {
         issue,
         from,
@@ -437,7 +442,32 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
         reads,
         existing_tests_changed,
         questions,
+        resources,
     })
+}
+
+/// The plan's `resources` (#388): a list of names, maybe empty, each once. None where the key is not there.
+fn resources(document: &Document) -> Result<Vec<String>, String> {
+    let place = [Part::from("resources")];
+    if !document.has(&place) {
+        return Ok(Vec::new());
+    }
+    let names = document.texts(&place, true).map_err(fault)?;
+    for (index, name) in names.iter().enumerate() {
+        if names[..index].contains(name) {
+            return Err(document
+                .fail(
+                    &[Part::from("resources"), Part::Index(index)],
+                    &format!(
+                        "the resource `{}` is written twice in `resources`; each is written once",
+                        shown(name)
+                    ),
+                    false,
+                )
+                .to_string());
+        }
+    }
+    Ok(names)
 }
 
 /// The plan's file of `plan` where it lives (#404): `file.yml` of the tip of the plan's ref, read with no replace

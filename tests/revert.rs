@@ -1112,6 +1112,140 @@ fn test_WB_REVERT_19_after_a_checkout_the_line_left_is_not_accepted_whatever_is_
 }
 
 #[test]
+fn test_WB_REVERT_19_an_acceptance_made_in_the_same_second_as_the_one_before_is_the_newest() {
+    // #621. The test above, with the acceptance of the edited file made by hand as `wb accept` makes it, but in the same
+    // second as the acceptance of the set-up, as two `wb accept` on a fast machine can be. Its tag is named so that it
+    // sorts before the older one's, as half of all names do. The acceptance on the later commit of the plan's ref is
+    // still the newest, whatever its tag is named, so the next `wb accept` accepts the work.
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    git(&folder.path, &["checkout", "-q", "-b", "plan-174-2", &done[0].1]);
+    git(&folder.path, &["checkout", "-q", "plan-174"]);
+
+    // The acceptance of the set-up: its tag, and the `by:` and `time:` of its message.
+    let older = acceptance_tags(&folder.path, "174").trim().to_string();
+    assert_eq!(older.lines().count(), 1, "{}", older);
+    let message = git_text(&folder.path, &["cat-file", "tag", &older]);
+    let line = |key: &str| {
+        message
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or_else(|| panic!("no {} in {}", key, message))
+            .to_string()
+    };
+    let (by, time) = (line("by: "), line("time: "));
+
+    // The edited file, with a line that puts the name of its tag before the older one's.
+    let (file, body, tag) = (0..)
+        .map(|n| {
+            let file = format!("{}# again {}\n", BARE_ISSUE.replace("{issue}", "174"), n);
+            let body = format!(
+                "sha256: {}\nby: {}\ntime: {}\n",
+                watchbill::manifest::hash_bytes(file.as_bytes()),
+                by,
+                time
+            );
+            let tag = watchbill::signers::tag_of(watchbill::signers::ACCEPT_TAGS, "174", body.as_bytes());
+            (file, body, tag)
+        })
+        .find(|(_, _, tag)| *tag < older)
+        .unwrap();
+    let commit = file_on_ref(&folder.path, "174", &file);
+    let run = git_with(
+        &folder.path,
+        &[
+            "tag",
+            "-s",
+            "--cleanup=verbatim",
+            "-F",
+            "-",
+            tag.strip_prefix("refs/tags/").unwrap(),
+            &commit,
+        ],
+        &[],
+        watchbill::signers::file_message("174", &body, &[]).as_bytes(),
+    );
+    assert!(run.status.success(), "git tag: {}", text(&run.stderr));
+    let (before, branches_before) = (held(&folder.path), branches(&folder.path));
+
+    let run = wb(&folder.path, &["accept", "174"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(finished_commit(&folder.path), Some(done[0].1.clone()));
+    assert_eq!(held(&folder.path), before);
+    assert_eq!(branches(&folder.path), branches_before);
+}
+
+#[test]
+fn test_WB_REVERT_19_a_file_named_as_the_plan_s_ref_in_the_working_tree_does_not_change_the_newest_acceptance() {
+    // The review of #621. The test above, with a file in the working tree whose path is the name of the plan's ref, as a
+    // session can leave: git must not read that name as a file, so the acceptance on the later commit of the ref is
+    // still the newest, and the next `wb accept` accepts the work.
+    let folder = set_up();
+    let done = sessions(&folder.path, &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    assert_eq!(code(&checkout(&folder.path, &done[0].0)), Some(0));
+    git(&folder.path, &["checkout", "-q", "-b", "plan-174-2", &done[0].1]);
+    git(&folder.path, &["checkout", "-q", "plan-174"]);
+
+    // The acceptance of the set-up: its tag, and the `by:` and `time:` of its message.
+    let older = acceptance_tags(&folder.path, "174").trim().to_string();
+    assert_eq!(older.lines().count(), 1, "{}", older);
+    let message = git_text(&folder.path, &["cat-file", "tag", &older]);
+    let line = |key: &str| {
+        message
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or_else(|| panic!("no {} in {}", key, message))
+            .to_string()
+    };
+    let (by, time) = (line("by: "), line("time: "));
+
+    // The edited file, with a line that puts the name of its tag before the older one's.
+    let (file, body, tag) = (0..)
+        .map(|n| {
+            let file = format!("{}# again {}\n", BARE_ISSUE.replace("{issue}", "174"), n);
+            let body = format!(
+                "sha256: {}\nby: {}\ntime: {}\n",
+                watchbill::manifest::hash_bytes(file.as_bytes()),
+                by,
+                time
+            );
+            let tag = watchbill::signers::tag_of(watchbill::signers::ACCEPT_TAGS, "174", body.as_bytes());
+            (file, body, tag)
+        })
+        .find(|(_, _, tag)| *tag < older)
+        .unwrap();
+    let commit = file_on_ref(&folder.path, "174", &file);
+    let run = git_with(
+        &folder.path,
+        &[
+            "tag",
+            "-s",
+            "--cleanup=verbatim",
+            "-F",
+            "-",
+            tag.strip_prefix("refs/tags/").unwrap(),
+            &commit,
+        ],
+        &[],
+        watchbill::signers::file_message("174", &body, &[]).as_bytes(),
+    );
+    assert!(run.status.success(), "git tag: {}", text(&run.stderr));
+    let named = folder.path.join("refs/watchbill/plans");
+    std::fs::create_dir_all(&named).unwrap();
+    std::fs::write(named.join("174"), "a file, not the ref\n").unwrap();
+    let (before, branches_before) = (held(&folder.path), branches(&folder.path));
+
+    let run = wb(&folder.path, &["accept", "174"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(held(&folder.path), before);
+    assert_eq!(branches(&folder.path), branches_before);
+    // `finished_commit` gives git the bare name of the ref, as `wb` must not, so the file goes first.
+    std::fs::remove_dir_all(folder.path.join("refs")).unwrap();
+    assert_eq!(finished_commit(&folder.path), Some(done[0].1.clone()));
+}
+
+#[test]
 fn test_WB_BUILD_186_after_a_checkout_the_plan_s_file_is_accepted_with_main_checked_out_and_no_branch_moves() {
     let folder = set_up();
     let default = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"])

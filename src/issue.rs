@@ -525,14 +525,20 @@ pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
 ///
 /// The newest is the one whose tag is on the commit nearest the tip of the plan's ref, on its first-parent line: the ref
 /// only grows, so that is the order of the records (#621). The `time:` line, of whole seconds, decides only between two
-/// on one commit, and then the tag's name, so that the choice is the same on every run. A tag on no commit of that line
-/// comes before every one that is.
+/// on one commit, and then the tag's name, so that the choice is the same on every run. A tag on no commit of that line,
+/// or on an object that is not a commit, comes before every one that is. Where that line cannot be read, none is the
+/// newest, so no acceptance counts until it can be read (the review of #621).
 fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<String> {
     let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
     let listed = crate::signers::git(root, &["for-each-ref", "--format=%(refname)", &prefix], None).ok()?;
-    // Each commit of the line, by how far it is from the first: the tip is the farthest.
-    let printed = crate::signers::git(root, &["rev-list", "--first-parent", &crate::stamps::full(plan)], None)
-        .unwrap_or_default();
+    // Each commit of the line, by how far it is from the first: the tip is the farthest. The `--` keeps git from
+    // reading the name of the ref as a file of the working tree.
+    let printed = crate::signers::git(
+        root,
+        &["rev-list", "--first-parent", &crate::stamps::full(plan), "--"],
+        None,
+    )
+    .ok()?;
     let printed = String::from_utf8_lossy(&printed);
     let commits: Vec<&str> = printed.lines().collect();
     let place: std::collections::HashMap<&str, usize> = commits
@@ -561,13 +567,15 @@ fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<Strin
             {
                 return None;
             }
-            let commit = crate::signers::git(
-                root,
-                &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", tag)],
-                None,
-            )
-            .ok()
-            .and_then(|commit| place.get(String::from_utf8_lossy(&commit).trim()).copied());
+            // The tag's commit, from the `object` and `type` lines of its header.
+            let head = text.split_once("\n\n").map_or(text.as_str(), |(head, _)| head);
+            let header = |key: &str| {
+                head.lines()
+                    .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
+            };
+            let commit = header("object")
+                .filter(|_| header("type") == Some("commit"))
+                .and_then(|commit| place.get(commit).copied());
             Some((commit, crate::plan::accepted_time(&body), tag.to_string(), body))
         })
         .collect();

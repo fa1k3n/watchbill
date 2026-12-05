@@ -439,9 +439,12 @@ It counts each element by its id and kind, each relationship by its two ends and
 It prints what differs, the changes of a contract under their own heading, and the hash of the head's model: the SHA-256 of the canonical form of what counts.
 Where nothing differs it ends with 0.
 Where something differs it ends with 0 only where `docs/architecture/APPROVED` at `HEAD` holds that hash and a line feed, and the last commit that changed it is signed by a key with the role `architecture` in `.watchbill/signers` of the default branch; otherwise with 1, saying why.
+The commits are read with no replace ref and no graft, and a shallow repository is refused, as git reads its boundary as a commit with no parent.
 An export that cannot be read, and a folder in no git repository, end with 2.
 It writes nothing.
-The job `architecture` of CI runs it with a `wb` built from the base, never from the head, so that a pull request cannot pass its own check.
+The job `architecture` of CI runs it on a pull request with a `wb` built from the base, never from the head.
+LikeC4 runs there at one version, from a folder of its own, on the trees of the base and the head laid out from their blobs, so that no `.gitattributes` leaves a file out; a tree that holds a LikeC4 config that runs code (`likec4.config.js`, `.ts` and the like, `likec4.app.config.*`), or a config other than `docs/architecture/likec4.config.json`, fails the job.
+The check holds only while that job is the base's: on a pull request GitHub runs the workflow as the head has it, so a pull request that changes `.github/workflows/` can change the job, and a person reads it.
 
 ## Checking the machine
 

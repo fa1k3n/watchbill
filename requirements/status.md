@@ -181,3 +181,21 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 | WB-STATUS-175 | Every line of `wb status --format json` shall still hold `"format":1`: `since` is a field added to format 1, and no field changes its meaning or goes away. Issue: #530. | T | Draft |
 | WB-STATUS-176 | The files of `tests/golden/status/` whose `waits_for` is not null shall hold `since`; `plan_to_accept.json` shall hold a time there, not null. Issue: #530. | T | Draft |
 | WB-STATUS-177 | The README and `wb-status.1` shall describe `since` of `waits_for`: what it is for each reason, its form, and that it is null where no record gives a time. Issue: #530. | I | Draft |
+| WB-STATUS-181 | `wb log` shall say how a session ended from the record of its end on the plan's ref: `completed`, `failed`, `cancelled` or `interrupted`. Issue: #415. | T | Draft |
+| WB-STATUS-182 | `wb log` and `wb status <plan>` shall say `unknown` of a stamp with no record of its end, and never that it completed. Issue: #415. | T | Draft |
+| WB-STATUS-183 | `wb status <plan>` shall say under `Sessions:` how each session ended from the record of its end, as `wb log` does. Issue: #415. | T | Draft |
+| WB-STATUS-184 | `wb log` on a clone that holds no lines of the starts shall say the same ends as on the machine that ran the sessions. Issue: #415. | T | Draft |
+| WB-STATUS-185 | A record of an end that is not signed by a key of `.watchbill/signers` with the role `start` shall not count: the session shall be `unknown`. Issue: #415. | T | Draft |
+| WB-STATUS-186 | `wb status` shall list a held plan as `held`, in a group of its own, with who held it, since when, and the reason where one was given. Issue: #533. | T | Draft |
+| WB-STATUS-187 | Each plan's line of `wb status --format json` shall hold `held`: `{"by": ..., "since": ..., "reason": ...}` for a held plan and `null` for one that is not, a field added to format 1. Issue: #533. | T | Draft |
+| WB-STATUS-188 | The JSON output of `wb status` shall be the file `tests/golden/status/held.json` for a held plan, and `released.json` for a plan held and then released. Issue: #533. | T | Draft |
+| WB-STATUS-189 | A record of a hold or a release that is not signed by a key of `.watchbill/signers` shall not count, and `wb status <plan>` shall say why. Issue: #533. | T | Draft |
+| WB-STATUS-190 | `wb status` shall print a last section, `Waiting for input`, after the others, with each plan whose session on this machine has a file `waiting` in its start's folder and has not ended, with the role and the name of its `tmux` session. Issue: #140. | T | Draft |
+| WB-STATUS-191 | The README shall say that `Waiting for input` lists only the sessions of this machine, and that a runner with no way to say it waits (goose) never shows there. Issue: #140. | I | Draft |
+| WB-STATUS-192 | `wb status` shall list in its long form each job that `wb add` took in and no plan holds. Issue: #464. | T | Draft |
+| WB-STATUS-193 | `wb status <plan>` shall not say under `Worked out from:` that a plan is not in the flow where it lists the plan above. Issue: #464. | T | Draft |
+| WB-STATUS-194 | `wb status <plan>` shall not say `accepted` of the plan's file in its summary where a reason below says that the acceptance does not hold. Issue: #464. | T | Draft |
+| WB-STATUS-195 | `wb status` shall print a backslash of a commit subject once, as `git log` prints it: the subject `\b \f` as `\b \f`. Issue: #464. | T | Draft |
+| WB-STATUS-196 | `wb status` shall not call `built` a plan whose last tester round came after its last coder or fixer round. Issue: #464. | T | Draft |
+| WB-STATUS-197 | `wb status <plan>` shall say how a reviewer's session ended where this machine holds its `outcome`, as for every other role. Issue: #464. | T | Draft |
+| WB-STATUS-198 | `wb status <plan>` shall name, for a plan whose answers go to a role, the same next step that `wb answer` said. Issue: #443. | T | Draft |

@@ -13,10 +13,10 @@ wb log of a resource with no record says so and ends with 0
     Run Wb    log    --resource    rig
     Exit Status Should Be    0
 
-A second session on a local GPU of capacity one is refused, and names the session that holds it
-    [Documentation]    Ongoing: #388 names the resources and takes them all or none; #391 gives a local resource its capacity and its leases. Today the organisation's file with resources is not read.
+A second session on a local exclusive GPU is refused, and names the session that holds it
+    [Documentation]    Ongoing: #388 names the resources and takes them all or none; #391 makes a local resource exclusive and records its holds. Today the organisation's file with resources is not read.
     [Tags]    ongoing    WB-STORY-81    WB-BUILD-297
-    Two Plans On A Machine With One Local GPU
+    Two Plans On A Machine With One Exclusive Local Resource
     A Session Of The Planner Runs On The Plan    brakes
     Run Wb    start    planner    pedal
     Exit Status Should Be    1
@@ -50,15 +50,6 @@ A runner that uses a resource the organisation does not name is refused, as a li
 
 
 *** Keywords ***
-Two Plans On A Machine With One Local GPU
-    The Organisation Has A File Of Levels And One Runner
-    In A Repository Set Up For Watchbill
-    The Repository Is Of The Level    public
-    A Person Who May Sign Is Named
-    A Plan Of One Job    brakes
-    A Plan Of One Job    pedal
-    The Organisation Has A Local GPU Of Capacity One And A Runner That Uses It
-
 Two Plans On A Machine With One Exclusive Local Resource
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill

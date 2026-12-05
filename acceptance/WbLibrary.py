@@ -512,11 +512,6 @@ class WbLibrary:
             )
         self.wrote_organisation = True
 
-    def the_organisation_has_a_local_gpu_of_capacity_one_and_a_runner_that_uses_it(self):
-        """The organisation's file names one local resource, `gpu`, of capacity 1, and its one runner uses it. A
-        session on the runner runs for 30 seconds."""
-        self._organisation_with_resources("resources:\n  gpu:\n    kind: local\n    capacity: 1\n", "gpu", "sleep 30")
-
     def the_organisation_has_an_exclusive_local_resource_and_a_runner_that_uses_it(self):
         """The organisation's file names one local resource, `gpu`, exclusive and with no capacity (#382), and its one
         runner uses it. A session on the runner runs for 30 seconds."""

@@ -15,7 +15,7 @@ wb log of a resource with no record says so and ends with 0
 
 A second session on a local GPU of capacity one is refused, and names the session that holds it
     [Documentation]    Ongoing: #388 names the resources and takes them all or none; #391 gives a local resource its capacity and its leases. Today the organisation's file with resources is not read.
-    [Tags]    ongoing    WB-BUILD-297
+    [Tags]    ongoing    WB-STORY-81    WB-BUILD-297
     Two Plans On A Machine With One Local GPU
     A Session Of The Planner Runs On The Plan    brakes
     Run Wb    start    planner    pedal
@@ -26,7 +26,7 @@ A second session on a local GPU of capacity one is refused, and names the sessio
 
 wb status as JSON gives a local GPU, its capacity and the session that holds it
     [Documentation]    Ongoing: #391 adds a line to each local resource of wb status --format json, a line added to format 1.
-    [Tags]    ongoing    WB-STATUS-262
+    [Tags]    ongoing    WB-STORY-82    WB-STATUS-262
     Two Plans On A Machine With One Local GPU
     A Session Of The Planner Runs On The Plan    brakes
     Run Wb    status    --format    json
@@ -36,7 +36,7 @@ wb status as JSON gives a local GPU, its capacity and the session that holds it
 
 A runner that uses a resource the organisation does not name is refused, as a limit
     [Documentation]    Ongoing: #388 refuses a need that names no resource of the organisation's file. Today uses is a key the organisation's file does not know.
-    [Tags]    ongoing    WB-BUILD-294
+    [Tags]    ongoing    WB-STORY-83    WB-BUILD-294
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public

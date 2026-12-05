@@ -211,15 +211,16 @@ What `wb start <role> <plan>` checks, posts and starts. One path for a person an
 | WB-BUILD-243 | `wb start --interactive` shall run the session in the person's terminal and checkout, in the foreground, and refuse with 1 where standard input or standard output is not a terminal, as WB-BUILD-7. Issue: #140. | T | Draft |
 | WB-BUILD-244 | `wb start` without `--interactive` shall not refuse for want of a terminal. Issue: #140. | T | Draft |
 | WB-BUILD-251 | After the take-back of a session of the tester, the coder or the fixer, `wb start <role>` shall run the command that `watchbill.yml` names to run the tests of the plan's lists, on the plan's branch, as the person and outside the view. Issue: #449. | T | Draft |
+| WB-BUILD-251 | After the take-back of a session of the tester, the coder or the fixer, `wb start <role>` shall run `run_tests` of `watchbill.yml`, on the plan's branch, as the person and outside the view. Issue: #449. | T | Draft |
 | WB-BUILD-252 | After the tester, `wb start tester` shall name each new test that passes. Issue: #449. | T | Draft |
 | WB-BUILD-253 | After the tester, a round in which a new test passes shall not count as done. Issue: #449. | T | Draft |
 | WB-BUILD-254 | After the coder and after the fixer, `wb start <role>` shall name each test that fails. Issue: #449. | T | Draft |
 | WB-BUILD-255 | The word of the run of the tests, `red` or `green`, and the names of the tests not as they should be, shall be written to the session's record. Issue: #449. | T | Draft |
 | WB-BUILD-256 | The word of the run of the tests and the names of the tests not as they should be shall be written to the stamp of the session's end (#415). Issue: #449. | T | Draft |
-| WB-BUILD-257 | Where `watchbill.yml` names no command to run the tests, `wb start <role>` of the tester, the coder or the fixer shall say on standard error that `wb` did not run the tests, and run none. Issue: #449. | T | Draft |
+| WB-BUILD-257 | Where `watchbill.yml` has no `run_tests`, `wb start <role>` of the tester, the coder or the fixer shall say on standard error that `wb` did not run the tests, and run none. Issue: #449. | T | Draft |
 | WB-BUILD-258 | After each round of a plan that commits, `wb` shall write the change's description again. Issue: #465. | T | Draft |
 | WB-BUILD-259 | The description that `wb` writes shall name the tests the job changed, and each existing test it changed with the reason, from the plan's file. Issue: #465. | T | Draft |
-| WB-BUILD-260 | Before a session starts, `wb start <role>` shall say on standard error when the acceptance of the plan is not on `origin`. Issue: #466. | T | Draft |
+| WB-BUILD-260 | Before a session starts, `wb start <role>` shall say on standard error when the plan's ref, `refs/watchbill/plans/<plan>`, or its acceptance tag, `refs/tags/watchbill/accept/<plan>/…`, is not on `origin` as `git ls-remote origin` lists it. Issue: #466. | T | Draft |
 | WB-BUILD-261 | Before a session starts, `wb start <role>` shall say on standard error when a commit of the plan's branch is not on `origin`. Issue: #466. | T | Draft |
 | WB-BUILD-262 | `wb start <role>` of a plan that is done, by its acceptance or by a merge, shall refuse with 1 and say that the plan is done. Issue: #466. | T | Draft |
 | WB-BUILD-263 | `--change` shall not pass the refusal of a plan that is done. Issue: #466. | T | Draft |
@@ -281,3 +282,8 @@ What `wb start <role> <plan>` checks, posts and starts. One path for a person an
 | WB-BUILD-247 | `wb stop <plan>` with no role, where more than one session runs on the plan, shall end with 1 and stop nothing, naming each session with the role to give. From: WB-STORY-4. Issue: #534. | T | Draft |
 | WB-BUILD-248 | `wb run <plan>` shall end with 0 where only a person's review and merge are left (a review that ended with no `must` finding), saying that the plan waits for a person's review. From: WB-STORY-2. Issue: #183. | T | Draft |
 | WB-BUILD-249 | `wb start <role> <plan> -n` without `--interactive` shall name the `tmux` session it would make and the folder it would start in. From: WB-STORY-6. Issue: #140. | T | Draft |
+| WB-BUILD-265 | `wb` shall read what `run_tests` prints as one line to a test, `pass <name>` or `fail <name>`. Issue: #449. | T | Draft |
+| WB-BUILD-266 | `wb` shall write what `run_tests` printed to a file of the session's folder of lines, and give no line of it to a role. Issue: #449. | T | Draft |
+| WB-BUILD-267 | A new test shall be one whose name is not in a run of `run_tests` on the base of the plan's branch. Issue: #449. | T | Draft |
+| WB-BUILD-268 | `wb start <role> <plan> -n` shall say whether the plan's ref, its acceptance and its branch are on `origin` as `not checked`, and ask nothing of the network for it. Issue: #466. | T | Draft |
+| WB-BUILD-269 | The description that `wb` writes again shall keep the text the coder wrote, and put `wb`'s part below it, marked as `wb`'s, in place of the part it wrote before. Issue: #465. | T | Draft |

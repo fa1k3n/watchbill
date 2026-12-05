@@ -125,3 +125,5 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-158 | The README shall say how a plan is held and released, how a session is stopped, how `wb run` runs a plan and the gates it stops at, and how a session starts out of sight, how to go in, and `--interactive`. Issue: #183, #533, #534, #140. | I | Draft |
 | WB-CMD-191 | `wb doctor` shall say, for each path `watchbill.yml` names for the view to see read-only, what it holds that a session could read. Issue: #449. | T | Draft |
 | WB-CMD-192 | The README and `docs/` shall say the paths the view sees and the command that runs the tests, and what `wb` does without them. Issue: #449. | I | Draft |
+| WB-CMD-193 | `wb doctor` shall warn where `watchbill.yml` has no `dependencies`, saying that a session then sees none of the project's dependencies. Issue: #449. | T | Draft |
+| WB-CMD-194 | `wb doctor` shall warn where `watchbill.yml` has no `run_tests`, saying that `wb` then runs no tests and a person does. Issue: #449. | T | Draft |

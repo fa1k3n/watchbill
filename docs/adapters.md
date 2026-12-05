@@ -317,17 +317,20 @@ operations:
         word: pending
 ```
 
-## An operation of the next minor: the change's description written again
+## An operation of 1.2: the change's description written again
 
-Proposed by the fitting out of 0.14.0 for #465, and open for the owner: its name, whether it replaces the description or adds to it, and the minor it joins.
+Decided by the owner on 2026-12-05, for #465 (#630): it joins 1.2, with the operations of #616.
 
-After each round of a plan that commits, `wb` writes the change's description again: the tests the job changed, and each existing test it changed with the reason, from the plan's file.
+After each round of a plan that commits, `wb` writes the change's description again.
+It keeps the text the coder wrote, and puts below it a part of its own, marked as `wb`'s: the tests the job changed, and each existing test it changed with the reason, from the plan's file.
+Each time, the part `wb` wrote before is replaced, and the coder's text is kept as it is.
 In 1.1 a change is described once, by `draft_change`, so this needs one operation more.
 
 | Kind | Operation | `wb` gives | It answers |
 |---|---|---|---|
-| change | `change_description` | `{change}`, the description on standard input | success, or an error word |
+| change | `change_description` | `{change}`, the whole description on standard input | success, or an error word |
 
+- `wb` reads the description with `change_text`, and gives `change_description` the whole of it, the coder's text and `wb`'s part.
 - It answers by its exit status, as `signed_in` does: 0 is success, and any other status goes through `errors`.
 - It runs as the person, outside the view, as every operation does.
 - Until `wb` reads adapters (#188), it is a pattern of `watchbill.yml`.

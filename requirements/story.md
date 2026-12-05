@@ -13,3 +13,5 @@ What each story promises, as a team meets it (#536). Each row names its story an
 | WB-STORY-7 | After `wb answer`, a person shall always be told what to do next. Story: #492. | R | Draft |
 | WB-STORY-8 | A job shall reach the officer as any role is started, and the officer shall judge it ready, in need of a person, or to be split. Story: #492. | R | Draft |
 | WB-STORY-9 | Each line of `wb status` shall agree with the others. Story: #494. | R | Draft |
+| WB-STORY-41 | A team names its project's tests in `watchbill.yml`, and `wb`, not a model, keeps a build and a fix from changing them or the tester's tests. Story: #493. | R | Draft |
+| WB-STORY-42 | A runner is local only where all it uses is local and all it reaches is this machine, worked out by `wb` and never written as a word of its own. Story: #495. | R | Draft |

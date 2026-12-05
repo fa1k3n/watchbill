@@ -232,3 +232,6 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 | WB-STATUS-202 | `wb status -s` and `--porcelain` shall give a held plan the letter `H` in the second column. From: WB-STORY-3. Issue: #533. | T | Draft |
 | WB-STATUS-203 | A hold shall change neither `move` nor `waits_for` of the plan's line of `wb status --format json`. From: WB-STORY-3. Issue: #533. | T | Draft |
 | WB-STATUS-204 | `wb status` shall print a tab of a plan's title as `\t`, escaped once as git quotes a path, and a backslash as one backslash. From: WB-STORY-9. Issue: #464. | T | Draft |
+| WB-STATUS-223 | After the tester, where a new test passes, `wb status --format json` shall give the plan `waits_for` `{"role":"person","reason":"tests_pass","name":null}`, and `move` `person`. Issue: #449. | T | Draft |
+| WB-STATUS-224 | After the coder or the fixer, where a test fails, `wb status --format json` shall give the plan `waits_for` `{"role":"person","reason":"tests_fail","name":null}`, and `move` `person`. Issue: #449. | T | Draft |
+| WB-STATUS-225 | The README, where it describes `waits_for` of `wb status --format json`, shall say that a reason a client does not know is shown by its word, with the person as the one the plan waits for, and that a new reason keeps format 1. Issue: #449. | I | Draft |

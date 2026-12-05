@@ -734,6 +734,27 @@ fn test_WB_CMD_144_a_graft_does_not_make_an_unsigned_approval_count() {
     assert!(out_of(&run).contains("is not signed"), "{}", said(&run));
 }
 
+#[test]
+fn test_WB_CMD_144_a_shallow_repository_is_refused_as_its_boundary_is_a_graft() {
+    let bench = Bench::new();
+    bench.approve(ADDED_HASH, None);
+    // On the unsigned approval, Ada signs a commit that changes src/brake.c alone.
+    bench.put("src/brake.c", "int brake(void) { return 2; }\n");
+    bench.git(&["add", "--", "src/brake.c"]);
+    bench.commit(Some("ada"), "The brake");
+    let signed = bench.git(&["rev-parse", "HEAD"]).trim().to_string();
+    // A shallow boundary at Ada's commit: git reads it as a commit with no parent, so as the one that put APPROVED there.
+    bench.put(".git/shallow", &format!("{}\n", signed));
+    assert_eq!(
+        bench.git(&["log", "-1", "--format=%H", "HEAD", "--", APPROVED]).trim(),
+        signed
+    );
+    let run = bench.check("whole.json", "component-added.json");
+    assert_eq!(code(&run), Some(1), "{}", said(&run));
+    assert!(out_of(&run).contains("shallow"), "{}", said(&run));
+    assert!(!out_of(&run).contains("approved:"), "{}", said(&run));
+}
+
 // ---- WB-CMD-145: an export that cannot be read, through the command ----
 
 #[test]

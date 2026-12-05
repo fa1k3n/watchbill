@@ -123,3 +123,5 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-156 | The usage, the man page and the completion of `wb start` shall name `--interactive`, and its short form `-i`, as git's and docker's. Issue: #140. | T | Draft |
 | WB-CMD-157 | `docs/words.md` shall have an entry for `wb stop`, a hold, the end of a session, and a session out of sight, and its table of likeness shall have `run` as built and a row for `stop`. Issue: #183, #415, #533, #534, #140. | I | Draft |
 | WB-CMD-158 | The README shall say how a plan is held and released, how a session is stopped, how `wb run` runs a plan and the gates it stops at, and how a session starts out of sight, how to go in, and `--interactive`. Issue: #183, #533, #534, #140. | I | Draft |
+| WB-CMD-191 | `wb doctor` shall say, for each path `watchbill.yml` names for the view to see read-only, what it holds that a session could read. Issue: #449. | T | Draft |
+| WB-CMD-192 | The README and `docs/` shall say the paths the view sees and the command that runs the tests, and what `wb` does without them. Issue: #449. | I | Draft |

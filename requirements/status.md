@@ -199,3 +199,5 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 | WB-STATUS-196 | `wb status` shall not call `built` a plan whose last tester round came after its last coder or fixer round. Issue: #464. | T | Draft |
 | WB-STATUS-197 | `wb status <plan>` shall say how a reviewer's session ended where this machine holds its `outcome`, as for every other role. Issue: #464. | T | Draft |
 | WB-STATUS-198 | `wb status <plan>` shall name, for a plan whose answers go to a role, the same next step that `wb answer` said. Issue: #443. | T | Draft |
+| WB-STATUS-221 | `wb status <plan>` shall show, for a round after which `wb` ran the tests, the word of the run and the names of the tests not as they should be. Issue: #449. | T | Draft |
+| WB-STATUS-222 | `wb status --format json` shall give, in each entry of `rounds` after which `wb` ran the tests, the word of the run and the names of the tests not as they should be, and keep format 1. Issue: #449. | T | Draft |

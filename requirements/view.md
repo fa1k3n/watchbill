@@ -151,3 +151,17 @@ What a session of the tester, the build, the review or the fix sees when `wb sta
 | WB-VIEW-183 | A commit of the build that keeps off the tester's paths and `tests` shall come back as WB-VIEW-6 says. Issue: #371. | T | Draft |
 | WB-VIEW-184 | `wb init` shall propose `tests` with the test folders it finds, and write no `tests` where it finds none. Issue: #371. | T | Draft |
 | WB-VIEW-185 | `wb doctor` shall warn where `watchbill.yml` has no `tests`, saying that only the tester's paths are then frozen. Issue: #371. | T | Draft |
+| WB-VIEW-231 | A commit of the build or the fix that adds a file at a path that a commit of the tester on the plan's branch changed or deleted shall be refused as WB-VIEW-179 says. Issue: #371. | T | Draft |
+| WB-VIEW-232 | `wb` shall read the tester's paths from the plan's branch, with `git diff --name-only` over the tester's commits, and never from what a session writes or says. Issue: #371. | T | Draft |
+| WB-VIEW-233 | The README and `docs/revision.md` shall say that a test written in a source file the build must change cannot be frozen, and that the review is then the only check. Issue: #371. | I | Draft |
+| WB-VIEW-234 | The help and the man page of `wb start`, and the README, shall say that `wb` refuses a commit of the build or the fix that touches a path of the tester or a path under `tests`. Issue: #371. | I | Draft |
+| WB-VIEW-235 | `wb start <role>` shall bind into the view, read-only and at the same place, each path that `watchbill.yml` names as what the machine has to build the project: a folder of the checkout that git ignores, and a folder outside the checkout. Issue: #449. | T | Draft |
+| WB-VIEW-236 | A path of those that is not there shall be named on standard error before the session starts, with the step that fills it. Issue: #449. | T | Draft |
+| WB-VIEW-237 | A path of those that is not there shall be left out, and the session shall start without it. Issue: #449. | T | Draft |
+| WB-VIEW-238 | `wb start <role>` shall refuse with 1, before anything is posted, a path of those that is the home folder or holds it, naming the path. Issue: #449. | T | Draft |
+| WB-VIEW-239 | A file that holds a login, inside a bound path (as cargo's `credentials.toml`), shall be left out of the view by its name. Issue: #449. | T | Draft |
+| WB-VIEW-240 | A session whose view has those paths bound shall reach what its runner's `reach` gives, and nothing more. Issue: #449. | T | Draft |
+| WB-VIEW-241 | `wb start <role>` shall run nothing to fetch or fill a path of those. Issue: #449. | T | Draft |
+| WB-VIEW-242 | Where `watchbill.yml` names no such path, `wb start <role>` shall say on standard error that the view holds none of the project's dependencies. Issue: #449. | T | Draft |
+| WB-VIEW-243 | The view of a reviewer of a plan shall hold the commits of the job since the reviewer's last look, not the head alone. Issue: #465. | T | Draft |
+| WB-VIEW-244 | The view of a reviewer of a plan shall hold, read-only, the plan's file and its acceptance as they are on the plan's ref. Issue: #465. | T | Draft |

@@ -66,3 +66,10 @@ Where an assignment may run. The levels and the runners are the organisation's; 
 | WB-CONF-81 | `wb doctor --adapters` shall print the name of each adapter that loads, one to a line, and nothing else, and say each file not in its form on standard error. Issue: #188. | T | Draft |
 | WB-CONF-82 | `wb check` shall name the adapter that `watchbill.yml` names, and say whether it is there and in its form. Issue: #188. | T | Draft |
 | WB-CONF-91 | `start` of a runner shall take the placeholder `{folder}`, filled with the start's folder (#124); any other placeholder that is not known shall still be refused. Issue: #140. | T | Draft |
+| WB-CONF-131 | `wb` shall take a runner as local where every resource of its `uses` is `kind: local` and every endpoint of its `reach` is on this machine: `localhost`, or a loopback address, written `<host>:<port>` or `http://<host>:<port>`. Issue: #389. | T | Draft |
+| WB-CONF-132 | `wb` shall not take a runner as local where a resource of its `uses` is `kind: shared`. Issue: #389. | T | Draft |
+| WB-CONF-133 | `wb` shall not take a runner as local where an endpoint of its `reach` is not on this machine. Issue: #389. | T | Draft |
+| WB-CONF-134 | `wb` shall not take a runner with no `uses` as local. Issue: #389. | T | Draft |
+| WB-CONF-135 | An organisation's file that holds `local:` on a runner shall be refused with 1, labelled `limit:`, naming the runner and saying to write `uses:` with a local resource instead. Issue: #389. | T | Draft |
+| WB-CONF-136 | Where no runner is local by the rule of WB-CONF-131, `wb check` shall say so, and how to make one, in place of the warning of WB-CONF-28. Issue: #389. | T | Draft |
+| WB-CONF-137 | The README, under "Confidentiality" and "The code style it finds", shall give the organisation's file with `uses:` in place of `local:`, and say that `wb` cannot tell whether an endpoint on this machine leads elsewhere. Issue: #389. | I | Draft |

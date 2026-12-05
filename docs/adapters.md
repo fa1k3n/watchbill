@@ -295,6 +295,21 @@ operations:
         word: pending
 ```
 
+## An operation of the next minor: the change's description written again
+
+Proposed by the fitting out of 0.14.0 for #465, and open for the owner: its name, whether it replaces the description or adds to it, and the minor it joins.
+
+After each round of a plan that commits, `wb` writes the change's description again: the tests the job changed, and each existing test it changed with the reason, from the plan's file.
+In 1.1 a change is described once, by `draft_change`, so this needs one operation more.
+
+| Kind | Operation | `wb` gives | It answers |
+|---|---|---|---|
+| change | `change_description` | `{change}`, the description on standard input | success, or an error word |
+
+- It answers by its exit status, as `signed_in` does: 0 is success, and any other status goes through `errors`.
+- It runs as the person, outside the view, as every operation does.
+- Until `wb` reads adapters (#188), it is a pattern of `watchbill.yml`.
+
 ## Later minors
 
 The kinds `runner` (#339), `booking` (#392) and `local` (#393), and the events of #441, come in later minors.

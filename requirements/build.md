@@ -210,3 +210,17 @@ What `wb start <role> <plan>` checks, posts and starts. One path for a person an
 | WB-BUILD-242 | `wb start` without `--interactive` where `tmux` is not on the path shall end with 1 before it writes anything, saying to install `tmux` or to give `--interactive`. Issue: #140. | T | Draft |
 | WB-BUILD-243 | `wb start --interactive` shall run the session in the person's terminal and checkout, in the foreground, and refuse with 1 where standard input or standard output is not a terminal, as WB-BUILD-7. Issue: #140. | T | Draft |
 | WB-BUILD-244 | `wb start` without `--interactive` shall not refuse for want of a terminal. Issue: #140. | T | Draft |
+| WB-BUILD-251 | After the take-back of a session of the tester, the coder or the fixer, `wb start <role>` shall run the command that `watchbill.yml` names to run the tests of the plan's lists, on the plan's branch, as the person and outside the view. Issue: #449. | T | Draft |
+| WB-BUILD-252 | After the tester, `wb start tester` shall name each new test that passes. Issue: #449. | T | Draft |
+| WB-BUILD-253 | After the tester, a round in which a new test passes shall not count as done. Issue: #449. | T | Draft |
+| WB-BUILD-254 | After the coder and after the fixer, `wb start <role>` shall name each test that fails. Issue: #449. | T | Draft |
+| WB-BUILD-255 | The word of the run of the tests, `red` or `green`, and the names of the tests not as they should be, shall be written to the session's record. Issue: #449. | T | Draft |
+| WB-BUILD-256 | The word of the run of the tests and the names of the tests not as they should be shall be written to the stamp of the session's end (#415). Issue: #449. | T | Draft |
+| WB-BUILD-257 | Where `watchbill.yml` names no command to run the tests, `wb start <role>` of the tester, the coder or the fixer shall say on standard error that `wb` did not run the tests, and run none. Issue: #449. | T | Draft |
+| WB-BUILD-258 | After each round of a plan that commits, `wb` shall write the change's description again. Issue: #465. | T | Draft |
+| WB-BUILD-259 | The description that `wb` writes shall name the tests the job changed, and each existing test it changed with the reason, from the plan's file. Issue: #465. | T | Draft |
+| WB-BUILD-260 | Before a session starts, `wb start <role>` shall say on standard error when the acceptance of the plan is not on `origin`. Issue: #466. | T | Draft |
+| WB-BUILD-261 | Before a session starts, `wb start <role>` shall say on standard error when a commit of the plan's branch is not on `origin`. Issue: #466. | T | Draft |
+| WB-BUILD-262 | `wb start <role>` of a plan that is done, by its acceptance or by a merge, shall refuse with 1 and say that the plan is done. Issue: #466. | T | Draft |
+| WB-BUILD-263 | `--change` shall not pass the refusal of a plan that is done. Issue: #466. | T | Draft |
+| WB-BUILD-264 | A refusal of `wb` because a file is not on the branch checked out shall name the branch where the file is. Issue: #466. | T | Draft |

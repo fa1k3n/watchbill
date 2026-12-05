@@ -317,6 +317,35 @@ class WbLibrary:
         """The organisation's file of this machine: three levels and one runner, the default, cleared for the planner,
         with a `start` and no reach. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
         Runner`."""
+    def in_a_repository_with_a_test_folder_that_is_not_set_up(self):
+        """A git repository with one commit and a test of its own under `tests/`, committed, where Watchbill is not
+        set up."""
+        self._new_folder()
+        os.makedirs(os.path.join(self.folder, "tests"), exist_ok=True)
+        with open(os.path.join(self.folder, "tests", "test_brakes.c"), "w", encoding="utf-8") as file:
+            file.write("int main(void) { return 0; }\n")
+        self._git("add", "--", "tests")
+        self._git("commit", "-q", "-m", "A test")
+
+    def the_settings_should_name_as_the_tests(self, text):
+        """The line `tests:` of .watchbill/watchbill.yml in the working tree holds the text (#371)."""
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), encoding="utf-8") as file:
+            lines = [line for line in file.read().splitlines() if line.startswith("tests:")]
+        if len(lines) != 1 or text not in lines[0]:
+            raise AssertionError(f"watchbill.yml has no line `tests:` that names {text!r}: {lines!r}")
+
+    def look_at_the_machine(self):
+        """Runs `wb doctor`."""
+        self.run_wb("doctor")
+
+    def the_machine_should_be_warned_of(self, text):
+        """A line of `wb doctor` on standard output is a warning, `warning: …`, and holds the text."""
+        for line in self.result.stdout.splitlines():
+            if line.startswith("warning:") and text in line:
+                return
+        raise AssertionError(f"no warning holds {text!r}: {self.result.stdout!r}")
+
+    def _write_organisation(self, text):
         if os.path.exists(self.ORGANISATION):
             raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
         os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
@@ -403,6 +432,55 @@ class WbLibrary:
         held = self._plan_line(plan).get("held")
         if not isinstance(held, dict) or held.get("by") != by:
             raise AssertionError(f"the plan {plan} is held as {held!r}, not by {by}")
+            file.write(text)
+        self.wrote_organisation = True
+
+    def the_organisation_marks_a_runner_local_by_the_key_local(self):
+        """The organisation's file of this machine, with one runner marked `local: true`, as until 0.13.0 (#289),
+        and a model on this machine. Taken away when the test ends."""
+        self._write_organisation(
+            "levels: [public, internal]\n"
+            "default: local-model\n"
+            "runners:\n"
+            "  local-model:\n"
+            "    tools: this machine\n"
+            "    model: a model of the organisation, on this machine\n"
+            "    agreement: no data leaves this machine\n"
+            "    up_to: internal\n"
+            "    local: true\n"
+            "    reach: ['http://localhost:11434']\n"
+        )
+
+    def the_organisation_has_a_local_resource_and_a_runner_that_uses_it(self):
+        """The organisation's file of this machine, with one resource of `kind: local` and one runner that uses it
+        and reaches only this machine (#388, #389). Taken away when the test ends."""
+        self._write_organisation(
+            "levels: [public, internal]\n"
+            "default: local-model\n"
+            "resources:\n"
+            "  gpu:\n"
+            "    kind: local\n"
+            "runners:\n"
+            "  local-model:\n"
+            "    tools: this machine\n"
+            "    model: a model of the organisation, on this machine\n"
+            "    agreement: no data leaves this machine\n"
+            "    up_to: internal\n"
+            "    uses: [gpu]\n"
+            "    reach: ['http://localhost:11434']\n"
+        )
+
+    def ask_for_the_prompt_of_the_planner_on_the_default_runner(self):
+        """Runs `wb prompt planner 1 --runner local-model`, which reads the organisation's file."""
+        self.run_wb("prompt", "planner", "1", "--runner", "local-model")
+
+    def set_up_watchbill(self):
+        """Runs `wb init --yes`."""
+        self.run_wb("init", "--yes")
+
+    def standard_error_should_not_contain(self, text):
+        if text in self.result.stderr:
+            raise AssertionError(f"{text!r} is in what wb wrote on standard error: {self.result.stderr!r}")
 
     def close_the_folder(self):
         if self.wrote_organisation:

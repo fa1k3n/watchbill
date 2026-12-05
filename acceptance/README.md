@@ -10,7 +10,8 @@ Each story of a named release (`docs/working.md`, #505) has acceptance tests her
 - An `ongoing` test fails where it checks, not in its set-up. One that fails in its set-up shows nothing about the story.
 - The keywords are in `WbLibrary.py`. They run the `wb` named by `WB`, or `wb` on the PATH.
 
-Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. A pull request that changes `acceptance/` runs them too (#511).
+Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. The tests run on each pull request that changes `src/`, `Cargo.toml`, `build.rs`, `share/`, `acceptance/` or the workflow, and on each push to `main` (#511, #546). A failing test that is not `ongoing` fails the run.
 
 Each night, `.github/workflows/stories.yml` runs them and `storyboard/` gives each story its state, a page and a pill for each named release (#506, #507).
+- The date of the last night is on the page, under the title, as `nightly <date>, commit <sha>`. Only the night and a hand run write it, never a push. If that date is more than a day old, the night did not run: GitHub may delay or drop a scheduled run.
 - A test that needs the organisation's file writes `/etc/watchbill/organisation.yml` for itself and takes it away at its end. It needs the right to write there, as the CI container has, and refuses where a file is there already.

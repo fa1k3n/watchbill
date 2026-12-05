@@ -181,3 +181,5 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 | WB-STATUS-175 | Every line of `wb status --format json` shall still hold `"format":1`: `since` is a field added to format 1, and no field changes its meaning or goes away. Issue: #530. | T | Draft |
 | WB-STATUS-176 | The files of `tests/golden/status/` whose `waits_for` is not null shall hold `since`; `plan_to_accept.json` shall hold a time there, not null. Issue: #530. | T | Draft |
 | WB-STATUS-177 | The README and `wb-status.1` shall describe `since` of `waits_for`: what it is for each reason, its form, and that it is null where no record gives a time. Issue: #530. | I | Draft |
+| WB-STATUS-221 | `wb status <plan>` shall show, for a round after which `wb` ran the tests, the word of the run and the names of the tests not as they should be. Issue: #449. | T | Draft |
+| WB-STATUS-222 | `wb status --format json` shall give, in each entry of `rounds` after which `wb` ran the tests, the word of the run and the names of the tests not as they should be, and keep format 1. Issue: #449. | T | Draft |

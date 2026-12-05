@@ -117,3 +117,5 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-148 | The usage of `wb check` shall name `--architecture <base> <head>`, and `docs/words.md` shall have its entry `wb check --architecture`; the completion and the man page follow the usage (WB-CMD-17, WB-CMD-24). Issue: #579. | T | Implemented |
 | WB-CMD-191 | `wb doctor` shall say, for each path `watchbill.yml` names for the view to see read-only, what it holds that a session could read. Issue: #449. | T | Draft |
 | WB-CMD-192 | The README and `docs/` shall say the paths the view sees and the command that runs the tests, and what `wb` does without them. Issue: #449. | I | Draft |
+| WB-CMD-193 | `wb doctor` shall warn where `watchbill.yml` has no `dependencies`, saying that a session then sees none of the project's dependencies. Issue: #449. | T | Draft |
+| WB-CMD-194 | `wb doctor` shall warn where `watchbill.yml` has no `run_tests`, saying that `wb` then runs no tests and a person does. Issue: #449. | T | Draft |

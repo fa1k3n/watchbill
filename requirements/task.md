@@ -92,3 +92,7 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-87 | `wb` shall know the role `architecture` of a key of `.watchbill/signers`: a list whose key carries it with `accept`, `start` and `answer` is read, `wb check` passes it, and an acceptance signed by that key counts. Issue: #593. | T | Implemented |
 | WB-TASK-88 | A key whose only role is `architecture` shall not be accepted for an acceptance, a stamp or an answer, as any key without the role they need. Issue: #593. | T | Implemented |
 | WB-TASK-89 | A role that `wb` does not know (`architect`) shall still be refused by `wb check`, naming the line, and the refusal shall name `architecture` among the roles known. Issue: #593. | T | Implemented |
+| WB-TASK-131 | `.watchbill/signers` shall take the role `verify`. Issue: #466. | T | Draft |
+| WB-TASK-132 | A person's verifying of a change that touches classed code shall be a signed record on the plan's ref, naming the commit verified, that counts only where it is signed by a person with the role `verify`. Issue: #466. | T | Draft |
+| WB-TASK-133 | `wb accept <plan>` shall accept the work of a plan whose change touches classed code where a record of WB-TASK-132 holds for the head of its branch, in place of the limit of WB-TASK-48. Issue: #466. | T | Draft |
+| WB-TASK-134 | `wb accept <plan>` shall refuse with 1, naming the paths and the role `verify`, the work of a plan whose change touches classed code where no record of WB-TASK-132 holds for the head of its branch. Issue: #466. | T | Draft |

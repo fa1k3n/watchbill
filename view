@@ -13,12 +13,8 @@ src/refusal.rs
 src/init.rs
 src/yamlfile.rs
 tests/common/mod.rs
-tests/common/golden.rs
-tests/common/json.rs
 tests/manifest.rs
 tests/manpages.rs
 tests/layout.rs
 share/watchbill/revisions.txt
-share/watchbill/revision.sha256
-share/watchbill/revision/
 docs/revision.md

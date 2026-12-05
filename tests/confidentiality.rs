@@ -546,6 +546,168 @@ fn test_WB_CONF_24_a_default_that_names_no_runner_or_is_not_a_name_is_refused_wi
     assert!(why.contains("other") && why.contains("claude-code"), "{}", why);
 }
 
+// ---- #388: the resources of the organisation's file and a runner's `uses` (WB-RES-3, 4, 5, 33) ----
+
+/// Two local resources, one of them exclusive, and one shared.
+const RESOURCES: &str = "resources:
+  gpu-a:
+    kind: local
+    exclusive: true
+  board-b:
+    kind: local
+  rig-c:
+    kind: shared
+";
+
+/// `ORGANISATION` with the line `uses: <uses>` on `claude-code`.
+fn with_uses(uses: &str) -> String {
+    ORGANISATION.replace(
+        "    up_to: internal\n",
+        &format!("    up_to: internal\n    uses: {}\n", uses),
+    )
+}
+
+/// The name of each resource read and whether it is shared, in the order of the names.
+fn kinds(found: &watchbill::confidentiality::Organisation) -> Vec<(String, bool)> {
+    let mut all: Vec<(String, bool)> = found
+        .resources
+        .iter()
+        .map(|resource| (resource.name.clone(), resource.shared))
+        .collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn test_WB_RES_3_the_organisation_s_file_takes_resources_each_local_or_shared() {
+    let found = read_organisation(&format!("{}{}", ORGANISATION, RESOURCES)).unwrap();
+    assert_eq!(
+        kinds(&found),
+        [
+            ("board-b".to_string(), false),
+            ("gpu-a".to_string(), false),
+            ("rig-c".to_string(), true)
+        ]
+    );
+    // A file with no `resources` names none.
+    assert!(read_organisation(ORGANISATION).unwrap().resources.is_empty());
+}
+
+#[test]
+fn test_WB_RES_4_a_resource_with_no_kind_another_kind_or_a_key_not_known_is_refused_with_the_file_and_the_place() {
+    for (resources, place, named) in [
+        ("resources:\n  gpu-a:\n    exclusive: true\n", "resources.gpu-a", "kind"),
+        ("resources:\n  gpu-a: {}\n", "resources.gpu-a", "kind"),
+        (
+            "resources:\n  gpu-a:\n    kind: remote\n",
+            "resources.gpu-a.kind",
+            "remote",
+        ),
+        (
+            "resources:\n  gpu-a:\n    kind: [local]\n",
+            "resources.gpu-a.kind",
+            "kind",
+        ),
+        (
+            "resources:\n  gpu-a:\n    kind: local\n    size: 2\n",
+            "resources.gpu-a.size",
+            "size",
+        ),
+        ("resources:\n  gpu-a: local\n", "resources.gpu-a", "gpu-a"),
+    ] {
+        let why = read_organisation(&format!("{}{}", ORGANISATION, resources)).expect_err(resources);
+        assert!(
+            why.starts_with("<the file>") && why.contains(place) && why.contains(named),
+            "{}: {}",
+            resources,
+            why
+        );
+    }
+}
+
+#[test]
+fn test_WB_RES_33_exclusive_on_a_shared_resource_is_refused_with_the_file_and_the_place() {
+    for value in ["true", "false"] {
+        let resources = format!("resources:\n  rig-c:\n    kind: shared\n    exclusive: {}\n", value);
+        let why = read_organisation(&format!("{}{}", ORGANISATION, resources)).expect_err(value);
+        assert!(
+            why.starts_with("<the file>") && why.contains("resources.rig-c.exclusive"),
+            "{}: {}",
+            value,
+            why
+        );
+    }
+    // On a local one, it is taken.
+    let resources = "resources:\n  gpu-a:\n    kind: local\n    exclusive: false\n";
+    assert!(read_organisation(&format!("{}{}", ORGANISATION, resources)).is_ok());
+}
+
+#[test]
+fn test_WB_RES_5_a_runner_takes_uses_a_list_of_names() {
+    let found = read_organisation(&format!("{}{}", with_uses("[rig-c, gpu-a]"), RESOURCES)).unwrap();
+    assert_eq!(found.runners[0].uses, ["rig-c", "gpu-a"]);
+    // With no `uses`, a runner uses none.
+    let found = read_organisation(&format!("{}{}", ORGANISATION, RESOURCES)).unwrap();
+    assert!(found.runners[0].uses.is_empty());
+    // A name the file does not name is read here: `wb start` refuses it (WB-BUILD-294).
+    let found = read_organisation(&with_uses("[probe-x]")).unwrap();
+    assert_eq!(found.runners[0].uses, ["probe-x"]);
+}
+
+#[test]
+fn test_WB_RES_5_a_name_written_twice_in_uses_or_uses_that_is_no_list_of_names_is_refused_with_the_place() {
+    for (uses, place, named) in [
+        ("[gpu-a, rig-c, gpu-a]", "runners.claude-code.uses.2", "gpu-a"),
+        ("gpu-a", "runners.claude-code.uses", "uses"),
+        ("[gpu-a, [rig-c]]", "runners.claude-code.uses.1", "uses"),
+    ] {
+        let why = read_organisation(&format!("{}{}", with_uses(uses), RESOURCES)).expect_err(uses);
+        assert!(
+            why.starts_with("<the file>") && why.contains(place) && why.contains(named),
+            "{}: {}",
+            uses,
+            why
+        );
+    }
+}
+
+// ---- WB-RES-9 and WB-CONF-171: the words and the README ----
+
+/// A document of the repository.
+fn document(path: &str) -> String {
+    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
+}
+
+#[test]
+fn test_WB_RES_9_docs_words_md_has_an_entry_for_resource_uses_and_resources() {
+    let words = document("docs/words.md");
+    let entry = |word: &str| {
+        words
+            .lines()
+            .find(|line| {
+                line.strip_prefix("- **")
+                    .and_then(|rest| rest.split("**").next())
+                    .is_some_and(|term| term.contains(word))
+            })
+            .map(str::to_string)
+    };
+    let resource = entry("Resource").expect("no entry for Resource");
+    assert!(!resource.contains("Not built (#388"), "{}", resource);
+    assert!(entry("`uses`").is_some(), "no entry for `uses`");
+    assert!(entry("`resources`").is_some(), "no entry for `resources`");
+}
+
+#[test]
+fn test_WB_CONF_171_the_readme_says_a_shared_resource_that_is_an_endpoint_of_reach_is_held_to_both() {
+    let readme = document("README.md");
+    assert!(
+        readme.lines().any(|line| line.contains("shared resource")
+            && line.contains("`reach`")
+            && line.contains("does not clear")),
+        "README.md"
+    );
+}
+
 #[test]
 fn test_WB_BUILD_103_an_organisation_file_kept_as_a_link_is_read() {
     let (_folder, place, path) = ready();

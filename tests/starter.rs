@@ -2662,3 +2662,264 @@ fn test_WB_PROMPT_86_where_ran_is_the_model_nothing_is_said_of_it() {
         text(&run.stderr)
     );
 }
+
+// ---- #388: the resources of a session (WB-BUILD-291, 294, 299, 301; WB-RES-6, 8) ----
+
+/// The resources of the organisation's file of these tests: two local, one of them exclusive, and one shared.
+const RESOURCES: &str = "resources:
+  gpu-a:
+    kind: local
+    exclusive: true
+  board-b:
+    kind: local
+  rig-c:
+    kind: shared
+";
+
+/// The organisation's file of the bench with `resources` (a block of the file, or nothing) and, where given, the
+/// line `uses: <uses>` on the runner `stand-in`.
+fn org_with(bench: &Bench, resources: &str, uses: Option<&str>) -> String {
+    let mut file = org(&bench.log.path, Some("stand-in"));
+    if let Some(uses) = uses {
+        assert!(file.contains("    reach: []\n"));
+        file = file.replacen("    reach: []\n", &format!("    reach: []\n    uses: {}\n", uses), 1);
+    }
+    format!("{}{}", file, resources)
+}
+
+/// The plan's file of 54 with no requirement and `resources: <list>`, on the plan's ref, accepted there.
+fn plan_with_resources(bench: &Bench, list: &str) {
+    let file = format!("{}resources: {}\n", BARE_ISSUE.replace("{issue}", "54"), list);
+    file_on_ref(&bench.repo.path, "54", &file);
+    let run = wb(&bench.repo.path, &["accept", "--no-commit", "--", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+}
+
+/// `resources` of `watchbill.yml`, for the reviewer alone.
+fn role_resources(bench: &Bench, list: &str) {
+    bench.set("resources", &format!("resources:\n  reviewer: {}", list));
+}
+
+/// The lines of `text` that start with `prefix`.
+fn starting(text: &str, prefix: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| line.starts_with(prefix))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The line that follows the line `reach:` in a stamp.
+fn after_reach(stamp: &str) -> String {
+    let lines: Vec<&str> = stamp.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.starts_with("reach:"))
+        .unwrap_or_else(|| panic!("no reach: in {}", stamp));
+    lines.get(at + 1).unwrap_or(&"").to_string()
+}
+
+#[test]
+fn test_WB_BUILD_291_the_runner_s_uses_the_role_s_and_the_plan_s_resources_are_taken_together_each_once() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, Some("[rig-c, gpu-a]")));
+    role_resources(&bench, "[board-b, gpu-a]");
+    plan_with_resources(&bench, "[rig-c, board-b]");
+
+    let run = bench.start(true, &["start", "reviewer", "54"]);
+
+    ok(&run);
+    let posted = bench.posted("issue", "54").unwrap();
+    // One line, after `reach:`, each name once, in the order of the names.
+    assert_eq!(
+        starting(&posted, "resources:"),
+        ["resources: board-b gpu-a rig-c"],
+        "{}",
+        posted
+    );
+    assert_eq!(after_reach(&posted), "resources: board-b gpu-a rig-c", "{}", posted);
+    // The signed stamp on the plan's ref holds it, before the end of the session that `wb start` writes after it (#366).
+    let message = git_out(&bench, &["log", "-1", "--format=%B", "refs/watchbill/plans/54^"]);
+    assert_eq!(after_reach(&message), "resources: board-b gpu-a rig-c", "{}", message);
+}
+
+#[test]
+fn test_WB_BUILD_301_a_shared_resource_is_named_on_the_stamp() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, None));
+    plan_with_resources(&bench, "[rig-c]");
+
+    ok(&bench.start(true, &["start", "reviewer", "54"]));
+
+    let posted = bench.posted("issue", "54").unwrap();
+    assert_eq!(starting(&posted, "resources:"), ["resources: rig-c"], "{}", posted);
+    assert_eq!(after_reach(&posted), "resources: rig-c", "{}", posted);
+}
+
+#[test]
+fn test_WB_BUILD_301_where_the_session_takes_no_resource_the_stamp_has_no_line_of_them() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    // The organisation names resources, and neither the runner, the role nor the plan takes one.
+    bench.organisation(&org_with(&bench, RESOURCES, None));
+
+    ok(&bench.start(true, &["start", "reviewer", "54"]));
+
+    let posted = bench.posted("issue", "54").unwrap();
+    assert!(starting(&posted, "resources").is_empty(), "{}", posted);
+}
+
+/// A start refused with 1 as a limit that names `probe-x` and each of `place`, with nothing posted or started.
+fn refused_unknown(bench: &Bench, place: &[&str]) {
+    let run = bench.start(true, &["start", "reviewer", "54"]);
+    let mut named = vec!["limit:", "probe-x"];
+    named.extend(place);
+    refused(bench, &run, 1, &named);
+}
+
+#[test]
+fn test_WB_BUILD_294_a_runner_s_uses_that_names_no_resource_of_the_organisation_s_file_is_refused_as_a_limit() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, Some("[gpu-a, probe-x]")));
+    refused_unknown(&bench, &["organisation's file", "stand-in", "uses"]);
+}
+
+#[test]
+fn test_WB_BUILD_294_a_role_s_resources_that_names_no_resource_of_the_organisation_s_file_is_refused_as_a_limit() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, None));
+    role_resources(&bench, "[probe-x]");
+    refused_unknown(&bench, &["watchbill.yml", "resources", "reviewer"]);
+}
+
+#[test]
+fn test_WB_BUILD_294_a_plan_s_resources_that_names_no_resource_of_the_organisation_s_file_is_refused_as_a_limit() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, None));
+    plan_with_resources(&bench, "[board-b, probe-x]");
+    refused_unknown(&bench, &["the plan's file", "resources"]);
+}
+
+#[test]
+fn test_WB_BUILD_294_where_the_organisation_s_file_names_no_resource_every_name_is_refused() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, "", Some("[probe-x]")));
+    refused_unknown(&bench, &["organisation's file", "stand-in", "uses"]);
+}
+
+#[test]
+fn test_WB_RES_6_a_name_written_twice_in_a_role_s_resources_is_refused_naming_the_place() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, None));
+    role_resources(&bench, "[gpu-a, board-b, gpu-a]");
+    let run = bench.start(true, &["start", "reviewer", "54"]);
+    refused(&bench, &run, 1, &["resources.reviewer", "gpu-a"]);
+}
+
+#[test]
+fn test_WB_RES_6_a_role_s_resources_of_names_of_the_organisation_s_file_is_taken() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, None));
+    role_resources(&bench, "[gpu-a]");
+    ok(&bench.start(true, &["start", "reviewer", "54"]));
+    let posted = bench.posted("issue", "54").unwrap();
+    assert_eq!(starting(&posted, "resources:"), ["resources: gpu-a"], "{}", posted);
+}
+
+/// `wb start reviewer 54 -n` for change 174, round 1.
+fn dry_review(bench: &Bench) -> Output {
+    bench.start(
+        true,
+        &["start", "reviewer", "54", "-n", "--change", "174", "--round", "1"],
+    )
+}
+
+#[test]
+fn test_WB_RES_8_with_no_resources_anywhere_the_start_and_the_dry_start_say_nothing_of_them() {
+    // No key of them anywhere.
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    issue_file(&bench, "54", "[]");
+    says_nothing_of_resources(&bench);
+    // Each key there, and naming none.
+    let bench = self::bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, "resources: {}\n", Some("[]")));
+    bench.set("resources", "resources: {}");
+    plan_with_resources(&bench, "[]");
+    says_nothing_of_resources(&bench);
+}
+
+/// A dry start and a start of the reviewer of 54 that end with 0 and say no word of a resource, in what they print,
+/// in the stamp posted and in the stamp on the plan's ref.
+fn says_nothing_of_resources(bench: &Bench) {
+    let dry = dry_review(bench);
+    ok(&dry);
+    let said = format!("{}{}", text(&dry.stdout), text(&dry.stderr));
+    assert!(!said.contains("resource"), "{}", said);
+
+    let run = bench.start(true, &["start", "reviewer", "54"]);
+    ok(&run);
+    let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(!said.contains("resource"), "{}", said);
+    let posted = bench.posted("issue", "54").unwrap();
+    assert!(!posted.contains("resource"), "{}", posted);
+    let message = git_out(bench, &["log", "-1", "--format=%B", "refs/watchbill/plans/54^"]);
+    assert!(!message.contains("resource"), "{}", message);
+}
+
+#[test]
+fn test_WB_BUILD_299_a_dry_start_names_each_resource_one_to_a_line_after_the_runner_in_the_order_of_their_names() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, Some("[rig-c, gpu-a]")));
+    role_resources(&bench, "[board-b, gpu-a]");
+    plan_with_resources(&bench, "[rig-c, board-b]");
+
+    let run = dry_review(&bench);
+
+    ok(&run);
+    let out = text(&run.stdout);
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.starts_with("runner: "))
+        .unwrap_or_else(|| panic!("no runner: in {}", out));
+    assert_eq!(
+        lines.get(at + 1..at + 4),
+        Some(&["resource: board-b", "resource: gpu-a", "resource: rig-c"][..]),
+        "{}",
+        out
+    );
+    assert_eq!(starting(&out, "resource").len(), 3, "{}", out);
+    // It writes nothing: no stamp, no session.
+    assert!(!bench.any_posted(), "{:?}", bench.calls());
+    assert!(!bench.started(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_294_a_dry_start_says_a_name_the_organisation_s_file_does_not_name_as_blocked() {
+    let bench = bench();
+    bench.changes("plan-54", &["174"]);
+    bench.organisation(&org_with(&bench, RESOURCES, Some("[probe-x]")));
+
+    let run = dry_review(&bench);
+
+    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
+    let blocked = starting(&text(&run.stdout), "blocked: ");
+    assert!(
+        blocked
+            .iter()
+            .any(|line| line.contains("limit:") && line.contains("probe-x") && line.contains("uses")),
+        "{}",
+        text(&run.stdout)
+    );
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+}

@@ -268,6 +268,34 @@ fn test_WB_TASK_2_a_key_out_of_order_is_named() {
     assert!(err.contains("changes") && err.contains("order"), "{}", err);
 }
 
+// ---- WB-RES-7: the plan's `resources` (#388) ----
+
+#[test]
+fn test_WB_RES_7_the_plan_s_file_takes_resources_after_questions_and_wb_accept_accepts_it() {
+    let folder = set_up();
+    let file = format!("{}resources: [rig-c, gpu-a]\n", GOOD);
+    file_on_ref(&folder.path, "54", &file);
+
+    let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(acceptance(&folder).is_some());
+    let read = watchbill::issue::read_text("54.yml", file.as_bytes()).unwrap();
+    assert_eq!(read.resources, ["rig-c", "gpu-a"]);
+    // A file with no `resources` needs none.
+    let read = watchbill::issue::read_text("54.yml", GOOD.as_bytes()).unwrap();
+    assert!(read.resources.is_empty());
+}
+
+#[test]
+fn test_WB_RES_7_a_name_written_twice_in_the_plan_s_resources_is_refused() {
+    let folder = set_up();
+
+    let err = refused(&folder, &format!("{}resources: [gpu-a, rig-c, gpu-a]\n", GOOD));
+
+    assert!(err.contains("resources") && err.contains("gpu-a"), "{}", err);
+}
+
 #[test]
 fn test_WB_TASK_2_a_key_that_is_not_known_is_named() {
     let folder = set_up();

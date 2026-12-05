@@ -2328,7 +2328,13 @@ fn test_WB_PROMPT_95_a_prompt_of_a_plan_of_wb_plan_holds_none_for_the_issue_addr
         }
         let said = bench.child("prompt", &args);
         ok(&said);
-        assert_eq!(address_line(&said.out), "The issue is at: none", "{}: {}", role, said.out);
+        assert_eq!(
+            address_line(&said.out),
+            "The issue is at: none",
+            "{}: {}",
+            role,
+            said.out
+        );
         assert!(!said.out.contains(LINK), "{}: {}", role, said.out);
     }
 }
@@ -2403,7 +2409,12 @@ fn test_WB_PROMPT_95_an_issue_address_given_is_used_as_it_is_for_a_plan_of_wb_pl
     let said = bench.child("prompt", &["tester", "fixes", "--issue_address", "given-by-hand"]);
 
     ok(&said);
-    assert_eq!(address_line(&said.out), "The issue is at: given-by-hand", "{}", said.out);
+    assert_eq!(
+        address_line(&said.out),
+        "The issue is at: given-by-hand",
+        "{}",
+        said.out
+    );
 }
 
 #[test]

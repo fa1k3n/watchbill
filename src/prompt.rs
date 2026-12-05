@@ -944,7 +944,9 @@ pub fn derive_with(
     }
     // A plan of `wb plan` has no issue in the tracker, so the link of its name would lead nowhere (#620): the text
     // reads `none` (see `command::handout`), and no `issue_address` of its name is made here, so the stamp holds none.
-    let no_issue = issue.as_deref().is_some_and(|issue| crate::plan::posts_nothing(root, issue));
+    let no_issue = issue
+        .as_deref()
+        .is_some_and(|issue| crate::plan::posts_nothing(root, issue));
     if let (false, false, Some(issue)) = (no_issue, has(&values, "issue_address"), &issue) {
         if let Some(found) = pattern("issue_address")? {
             plain("plan", issue)?;

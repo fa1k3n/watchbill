@@ -27,8 +27,8 @@ With gh not signed in, wb add --from github refuses and says how to sign in
     The Refusal Should Say    gh auth login
 
 With the package, a job is taken in from a GitHub issue, and its record names the adapter
-    [Documentation]    Ongoing: #188 reads the adapters of the package watchbill-adapters (#429), which is installed where this runs.
-    [Tags]    ongoing    WB-ADAPT-25
+    [Documentation]    Ongoing: #188 reads the adapters of the package watchbill-adapters (#429), which the stories workflow installs beside wb (WB-ADAPT-31).
+    [Tags]    ongoing    WB-STORY-121    WB-ADAPT-25
     In A Repository Set Up For Watchbill
     The Repository Uses The Adapter    github    repository=owner/name
     The Tool Answers Every Issue With    gh    The brakes squeal when cold.
@@ -38,8 +38,8 @@ With the package, a job is taken in from a GitHub issue, and its record names th
     The Record Of The Job Of The Text Should Name The Adapter    The brakes squeal when cold.    github
 
 With the package, a job is taken in from a GitLab issue, and its record names the adapter
-    [Documentation]    Ongoing: #188 reads the adapters of the package watchbill-adapters (#429), which is installed where this runs.
-    [Tags]    ongoing    WB-ADAPT-25
+    [Documentation]    Ongoing: #188 reads the adapters of the package watchbill-adapters (#429), which the stories workflow installs beside wb (WB-ADAPT-31).
+    [Tags]    ongoing    WB-STORY-121    WB-ADAPT-25
     In A Repository Set Up For Watchbill
     The Repository Uses The Adapter    gitlab    repository=owner/name
     The Tool Answers Every Issue With    glab    The brakes squeal when warm.
@@ -50,7 +50,7 @@ With the package, a job is taken in from a GitLab issue, and its record names th
 
 A team's adapter that misses an operation of its kind is refused, naming the operation
     [Documentation]    Ongoing: #188 holds an adapter to its form when it is loaded.
-    [Tags]    ongoing    WB-CONF-70
+    [Tags]    ongoing    WB-STORY-122    WB-CONF-70
     In A Repository Set Up For Watchbill
     The Team Has A Tracker Adapter    tracker    myteam/tracker    tracker-tool    issue_text
     The Repository Uses The Adapter    myteam/tracker
@@ -60,7 +60,7 @@ A team's adapter that misses an operation of its kind is refused, naming the ope
 
 wb doctor --adapters lists the team's adapter that loads, and says the one that does not
     [Documentation]    Ongoing: #188 builds wb doctor --adapters.
-    [Tags]    ongoing    WB-CONF-81
+    [Tags]    ongoing    WB-STORY-123    WB-CONF-81
     In A Repository Set Up For Watchbill
     The Team Has A Tracker Adapter    tracker    myteam/tracker    tracker-tool
     The Team Has A Tracker Adapter    broken    myteam/broken    tracker-tool    issue_text
@@ -72,7 +72,7 @@ wb doctor --adapters lists the team's adapter that loads, and says the one that 
 
 With the tool of the adapter not installed, wb add --from refuses and names the tool to install
     [Documentation]    Ongoing: #188 gives not_installed and says the step (#551).
-    [Tags]    ongoing    WB-ADAPT-2
+    [Tags]    ongoing    WB-STORY-124    WB-ADAPT-2
     In A Repository Set Up For Watchbill
     The Team Has A Tracker Adapter    tracker    myteam/tracker    wb-acceptance-no-such-tool
     The Repository Uses The Adapter    myteam/tracker

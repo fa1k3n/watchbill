@@ -1,22 +1,22 @@
 # Bash completion of wb and watchbill (#220). The RPM installs it as
 # /usr/share/bash-completion/completions/wb, and bash-completion loads it the first time wb is typed.
 # zsh can load it with bashcompinit. It runs no wb and no pattern, asks nothing of the network, and
-# writes nothing: it reads file names and asks git for the root of the checkout. The lists below are
-# held to the commands, the usage and the roles of wb by tests/completion.rs.
+# writes nothing: it reads the names of the refs under refs/watchbill/plans/ of the repository from
+# git. The lists below are held to the commands, the usage and the roles of wb by tests/completion.rs.
 
 _wb_commands="init check doctor upgrade add rm plan accept start status view log answer checkout clean prompt revision compare"
 _wb_roles="coder fixer planner reviewer tester"
 _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
 _wb_flags_init="--yes --survey --runner --quiet"
-_wb_flags_check="--verbose --quiet"
+_wb_flags_check="--verbose --quiet --architecture"
 _wb_flags_doctor="--verbose --color --quiet"
 _wb_flags_upgrade="--dry-run --quiet"
 _wb_flags_add="--file --message --from --name --source --level --hash-only --dry-run --edit --quiet"
 _wb_flags_rm="--quiet"
 _wb_flags_plan="--all --name --dry-run --quiet"
 _wb_flags_accept="--no-commit --quiet"
-_wb_flags_start="--runner --prompt --ignore-local --ignore-kept --ignore-branch --no-push --dry-run --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
+_wb_flags_start="--runner --prompt --ignore-local --ignore-kept --no-push --dry-run --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
 _wb_flags_status="--stage --session --short --porcelain --format --color --quiet"
 _wb_flags_view="--in --out --kept --verbose --quiet"
 _wb_flags_log="--oneline --quiet"
@@ -47,19 +47,15 @@ _wb_short_prompt="-q"
 _wb_short_revision="-q"
 _wb_short_compare="-q"
 
-# Adds to COMPREPLY the plans that start with $cur: the names of the files .watchbill/plans/<name>.yml of the
-# checkout that wb takes as a plan (letters, digits, . _ -, at most 64, not starting with a dot). A name read
-# from disk is only matched here, never expanded: it does not go through compgen -W, eval or a command.
+# Adds to COMPREPLY the plans that start with $cur: the names of the refs under refs/watchbill/plans/ of the
+# repository that wb takes as a plan (letters, digits, . _ -, at most 64, not starting with a dot). A name read
+# from git is only matched here, never expanded: it does not go through compgen -W, eval or a command.
 _wb_add_plans() {
-    local top file name
-    top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
-    for file in "$top"/.watchbill/plans/*.yml; do
-        [[ -e $file ]] || continue
-        name=${file##*/}
-        name=${name%.yml}
+    local name
+    while IFS= read -r name; do
         [[ $name =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$ ]] || continue
         [[ $name == "$cur"* ]] && COMPREPLY+=("$name")
-    done
+    done < <(git for-each-ref --format='%(refname:lstrip=3)' refs/watchbill/plans/ 2>/dev/null)
     return 0
 }
 
@@ -199,6 +195,14 @@ _wb() {
         ;;
     accept | status | answer | log)
         ((position == 0)) && _wb_add_plans
+        ;;
+    check)
+        # The two exports of --architecture are files.
+        if [[ " ${COMP_WORDS[*]:2:COMP_CWORD-2} " == *" --architecture "* ]] && ((position < 2)); then
+            mapfile -t files < <(compgen -f -- "$cur")
+            COMPREPLY=("${files[@]}")
+            compopt -o filenames 2>/dev/null
+        fi
         ;;
     view)
         case $position in

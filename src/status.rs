@@ -934,6 +934,9 @@ pub(crate) struct Inspected {
     pub roles: Vec<String>,
     /// The questions no answer has closed.
     pub questions: Vec<String>,
+    /// The plan's branch as the list shows it (#299): the one the next start goes on after a checkout, else the first
+    /// of the plan's branches in the flow, its own before the one at `origin`; none where no branch is in the flow.
+    pub branch: Option<String>,
 }
 
 /// Reads the job `number` as `wb status` does, for `wb accept`: `Err` says why it cannot be read.
@@ -974,6 +977,7 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
     Ok(Inspected {
         roles: found.roles,
         questions: found.questions,
+        branch: found.branch,
     })
 }
 
@@ -2687,6 +2691,37 @@ pub fn status(
             }
         }
     }
+    // One plan: its branch and the commit at its head, whatever branch is checked out (#299): the work is there, and
+    // no checkout of it is needed. A local branch before the one at `origin`.
+    if let (
+        Some(_),
+        None,
+        Some(Found {
+            branch: Some(branch), ..
+        }),
+    ) = (only, stage, read.first())
+    {
+        let head = ["refs/heads/", "refs/remotes/origin/"].iter().find_map(|prefix| {
+            git(
+                root,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "-q",
+                    &format!("{}{}^{{commit}}", prefix, branch),
+                ],
+            )
+            .map(|tip| String::from_utf8_lossy(&tip).trim().to_string())
+            .filter(|tip| !tip.is_empty())
+        });
+        if let Some(head) = head {
+            sections.push(format!(
+                "branch: {} at {}\n",
+                issue::shown(branch),
+                crate::stamps::short_hash(&head)
+            ));
+        }
+    }
     // One plan: what it left behind, and how each thing is removed (#368). It is the last section.
     if let (Some(number), None) = (only, stage) {
         let (lines, why) = left_behind::lines(root, number, read.first(), &patterns, &all, state, &entries, &said);
@@ -2734,7 +2769,7 @@ pub fn hints_fault(document: &crate::yamlfile::Document) -> Option<String> {
 
 /// Whether the hints are on (#284): they are, unless `status_hints: false` is written in `watchbill.yml`. Only `true` and
 /// `false` are values of it.
-fn hints_on(root: &str) -> Result<bool, String> {
+pub(crate) fn hints_on(root: &str) -> Result<bool, String> {
     let document = starter::settings(root)?;
     let place = [crate::yamlfile::Part::from("status_hints")];
     if !document.has(&place) {

@@ -127,6 +127,17 @@ fn a_helper_that_runs_wb_for_the_plan_tests_and_checks_nothing() {
                 .collect();
             start_in(&folder, &org, true, Some(Path::new(&state)), &args)
         }
+        "prompt" => {
+            use std::os::unix::process::ExitStatusExt;
+            let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = watchbill::prompt(&words, &folder, &org, &mut out, &mut err);
+            Output {
+                status: std::process::ExitStatus::from_raw(code << 8),
+                stdout: out,
+                stderr: err,
+            }
+        }
         _ => {
             use std::os::unix::process::ExitStatusExt;
             let words: Vec<OsString> = words.iter().map(OsString::from).collect();
@@ -2182,19 +2193,23 @@ fn test_WB_BUILD_200_from_the_default_branch_the_planner_round_makes_the_plan_s_
     );
 
     // The start of work as the README gives it: accept, then the tester with no --branch. From main it finds the
-    // branch, and the guard of #296 asks for it to be checked out, as before #404.
+    // branch. Changed by #299: no checkout of it is asked for (WB-BUILD-187, which replaces the guard of #296), so the
+    // tester starts from main, on the plan's branch, and main stays checked out.
     next_second();
     bench.accept_on_main();
     bench.session_commits_nothing();
-    let from_main = bench.start(&["tester", "fixes"]);
-    assert_eq!(from_main.code, 1, "{}{}", from_main.out, from_main.err);
-    assert!(!from_main.err.contains("Give --branch"), "{}", from_main.err);
-    assert!(from_main.err.contains("Check out plan-fixes"), "{}", from_main.err);
-    bench.git(&["checkout", "-q", "plan-fixes"]);
     let tester = bench.start(&["tester", "fixes"]);
 
     ok(&tester);
-    assert!(bench.commit_starting("fixes", "[stamp] tester round 1").is_some());
+    assert!(!tester.err.contains("Give --branch"), "{}", tester.err);
+    assert!(!tester.err.contains("Check out"), "{}", tester.err);
+    let stamp = bench
+        .commit_starting("fixes", "[stamp] tester round 1")
+        .expect("no stamp of the tester on the plan's ref");
+    let message = bench.git(&["log", "-1", "--format=%B", &stamp]);
+    assert!(message.contains("\nbranch: plan-fixes\n"), "{}", message);
+    assert_eq!(bench.git(&["symbolic-ref", "HEAD"]).trim(), "refs/heads/main");
+    assert_eq!(bench.git(&["rev-parse", "plan-fixes"]).trim(), main);
 }
 
 // ---- WB-TASK-86: a plan whose file is on its branch alone has it read once by the next round, and written on the ref ----
@@ -2260,4 +2275,319 @@ fn test_WB_TASK_86_a_plan_s_file_on_its_branch_larger_than_1_mib_is_not_read_and
     let all = format!("{}{}", said.out, said.err);
     assert!(!all.contains("is no longer read"), "{}", all);
     assert!(bench.file_commits("fixes").is_empty());
+}
+
+// ---- WB-BUILD-203, WB-BUILD-204: a plan of `wb plan` is no issue of the tracker, for every role after the planner ----
+
+/// The tracker's `issue_text` from now on is a stand-in that refuses a name that is not a number, as `gh` does, ending
+/// with 1 and `invalid issue format: "<name>"`; it logs each run as `text <name>` in the calls.
+fn tracker_that_refuses_a_name(bench: &Bench) {
+    let l = bench.log.path.display().to_string();
+    script(
+        &bench.log.path.join("text.sh"),
+        &format!(
+            "echo \"text $1\" >> {l}/calls\ncase \"$1\" in\n  ''|*[!0-9]*) echo \"invalid issue format: \\\"$1\\\"\" >&2; exit 1;;\nesac\necho \"The text of issue $1.\"\nexit 0\n"
+        ),
+    );
+}
+
+/// The plan `fixes` of one job, planned and accepted, the checkout on `main`, and the tracker refusing a name.
+fn accepted_plan_with_a_tracker_that_refuses_a_name(bench: &Bench) {
+    ok(&bench.round_one(&plan_text("fixes", "fn brake()")));
+    next_second();
+    bench.accept_on_main();
+    tracker_that_refuses_a_name(bench);
+}
+
+#[test]
+fn test_WB_BUILD_203_a_role_after_the_planner_of_a_plan_of_wb_plan_runs_no_issue_text_with_the_plan_s_name_and_is_brought_the_planner_s_text(
+) {
+    if !sandboxed("test_WB_BUILD_203") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+    let l = bench.log.path.display().to_string();
+    // The session copies what it is brought, which the sandbox holds at /run/watchbill/in.
+    script(
+        &bench.log.path.join("start.sh"),
+        &format!(
+            "echo start >> {l}/calls\ncp {}/issue.text {l}/seen 2>> {l}/session.err\nexit 0\n",
+            watchbill::view::BROUGHT
+        ),
+    );
+
+    for role in ["tester", "coder"] {
+        let _ = fs::remove_file(bench.log.path.join("seen"));
+        let said = bench.start(&[role, "fixes"]);
+
+        let all = format!("{}{}", said.out, said.err);
+        assert!(!all.contains("invalid issue format"), "{}: {}", role, all);
+        assert!(!all.contains("`issue_text`"), "{}: {}", role, all);
+        ok(&said);
+        assert!(
+            !bench.calls().iter().any(|call| call == "text fixes"),
+            "{}: issue_text was run with the plan's name: {:?}",
+            role,
+            bench.calls()
+        );
+        let seen = fs::read_to_string(bench.log.path.join("seen")).unwrap_or_default();
+        assert!(seen.contains(ONE), "{}: issue.text holds {:?}", role, seen);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_203_bring_in_for_of_a_plan_of_wb_plan_writes_the_planner_s_text_as_issue_text_and_runs_no_issue_text()
+{
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+    let root = bench.repo.path.to_str().unwrap();
+    // The reviewer and the fixer are brought a change too: the bench's patterns of the change.
+    let mut yml = read(&config(&bench.repo.path));
+    yml.push_str("change_text: 'echo The text of the change.'\nchange_comment_bodies: 'true'\n");
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    bench.git(&["add", "--", ".watchbill/watchbill.yml"]);
+    bench.git(&["commit", "-q", "-m", "The patterns of the change"]);
+    for role in ["tester", "coder", "reviewer", "fixer"] {
+        let out = folder_named("brought");
+        let alone = ["reviewer", "fixer"].contains(&role);
+        let session = watchbill::brought::Session {
+            role,
+            issue: Some("fixes"),
+            change: alone.then_some("7"),
+            branch: alone.then_some("main"),
+            paths: None,
+            round: alone.then_some("1"),
+        };
+
+        let brought = watchbill::brought::bring_in_for(root, &session, &out.path);
+
+        if let Err(why) = &brought {
+            panic!("{}: {}", role, why);
+        }
+        let text = read(&out.path.join("in/issue.text"));
+        assert!(text.contains(ONE), "{}: {}", role, text);
+        assert!(
+            !bench.calls().iter().any(|call| call == "text fixes"),
+            "{}: {:?}",
+            role,
+            bench.calls()
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_204_a_dry_start_of_a_plan_of_wb_plan_names_no_issue_text_and_says_it_brings_in_the_plan_s_own_text() {
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+
+    let said = bench.start(&["tester", "fixes", "-n"]);
+
+    let all = format!("{}{}", said.out, said.err);
+    assert!(!all.contains("issue_text"), "{}", all);
+    assert!(all.contains("the plan's own text"), "{}", all);
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("text ")),
+        "{:?}",
+        bench.calls()
+    );
+}
+
+#[test]
+fn test_WB_BUILD_203_a_start_of_a_plan_of_wb_plan_removed_runs_no_issue_text_with_the_plan_s_name() {
+    let bench = bench();
+    accepted_plan_with_a_tracker_that_refuses_a_name(&bench);
+    // A plan is removed only where no work of it has started: the branch of the planner's round is dropped first.
+    bench.git_ok(&["branch", "-D", "plan-fixes"]);
+    ok(&bench.wb(&["plan", "remove", "fixes"]));
+
+    let said = bench.start(&["tester", "fixes"]);
+
+    // Refused by `issue::for_prompt`: the jobs the acceptance names are none now, so it counts for nothing.
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.err.contains("is not accepted"), "{}", said.err);
+    assert!(
+        !bench.calls().iter().any(|call| call == "text fixes"),
+        "{:?}: {}{}",
+        bench.calls(),
+        said.out,
+        said.err
+    );
+}
+
+// ---- WB-PROMPT-95: `{issue_address}` of a plan of `wb plan` is `none`, never a link made of the plan's name ----
+
+/// The pattern the project's text of `{issue_address}` is filled from: a link made of the issue.
+const LINK: &str = "https://tracker.example/issues/";
+
+/// The bench with the pattern `issue_address` and a project text that names `{issue_address}`, on `main` and pushed.
+fn with_an_address_in_the_project_text(bench: &Bench) {
+    let mut yml = read(&config(&bench.repo.path));
+    yml.push_str(&format!("issue_address: '{}{{issue}}'\n", LINK));
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    put(
+        &bench.repo.path,
+        ".watchbill/project/all.md",
+        "The issue is at: {issue_address}\n",
+    );
+    bench.git(&["add", "--", ".watchbill/watchbill.yml", ".watchbill/project/all.md"]);
+    bench.git(&["commit", "-q", "-m", "The address of the issue"]);
+    bench.git(&["push", "-q", "origin", "main"]);
+}
+
+/// The plan `fixes` of `wb plan`, planned and accepted, with the pattern and the project's text of the address.
+fn accepted_plan_with_an_address(bench: &Bench) {
+    with_an_address_in_the_project_text(bench);
+    ok(&bench.round_one(&plan_text("fixes", "fn brake()")));
+    next_second();
+    bench.accept_on_main();
+}
+
+/// The line of the project's text that holds the address, in what was printed.
+fn address_line(printed: &str) -> String {
+    printed
+        .lines()
+        .find(|line| line.starts_with("The issue is at:"))
+        .unwrap_or_else(|| panic!("the project's text is not in the prompt: {}", printed))
+        .to_string()
+}
+
+#[test]
+fn test_WB_PROMPT_95_a_prompt_of_a_plan_of_wb_plan_holds_none_for_the_issue_address_and_no_link_of_its_name() {
+    if !sandboxed("test_WB_PROMPT_95") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_an_address(&bench);
+    for role in ["tester", "coder", "reviewer", "fixer"] {
+        let mut args = vec![role, "fixes"];
+        if ["reviewer", "fixer"].contains(&role) {
+            args.extend(["--change", "7", "--branch", "main", "--round", "1"]);
+        }
+        let said = bench.child("prompt", &args);
+        ok(&said);
+        assert_eq!(
+            address_line(&said.out),
+            "The issue is at: none",
+            "{}: {}",
+            role,
+            said.out
+        );
+        assert!(!said.out.contains(LINK), "{}: {}", role, said.out);
+    }
+}
+
+#[test]
+fn test_WB_PROMPT_95_show_origin_names_a_plan_of_wb_plan_as_the_source_of_none_for_the_issue_address() {
+    if !sandboxed("test_WB_PROMPT_95") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_an_address(&bench);
+
+    let said = bench.child("prompt", &["tester", "fixes", "--show-origin"]);
+
+    ok(&said);
+    let line = said
+        .out
+        .lines()
+        .find(|line| line.starts_with("# {issue_address}"))
+        .unwrap_or_else(|| panic!("no origin line of issue_address: {}", said.out));
+    assert!(line.contains("none") && line.contains("plan of wb plan"), "{}", line);
+    assert!(!line.contains("pattern"), "{}", line);
+}
+
+/// A control, not red without the code: the stamp never held `issue_address` (`prompt::STAMPED`), before this change too.
+#[test]
+fn test_WB_PROMPT_95_control_a_stamp_of_a_plan_of_wb_plan_holds_no_link_of_its_name() {
+    if !sandboxed("test_WB_PROMPT_95") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_an_address(&bench);
+
+    let said = bench.child("prompt", &["tester", "fixes", "--stamp"]);
+
+    ok(&said);
+    assert!(!said.out.contains(LINK), "{}", said.out);
+}
+
+/// Of the roles, only the planner's prompt is handed out for a removed plan: the others are refused, as the plan's file
+/// is not accepted any more.
+#[test]
+fn test_WB_PROMPT_95_the_planner_s_prompt_of_a_plan_of_wb_plan_removed_holds_none_for_the_issue_address() {
+    if !sandboxed("test_WB_PROMPT_95") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_an_address(&bench);
+    // A plan is removed only where no work of it has started: the branch of the planner's round is dropped first.
+    bench.git_ok(&["branch", "-D", "plan-fixes"]);
+    ok(&bench.wb(&["plan", "remove", "fixes"]));
+
+    let said = bench.child("prompt", &["planner", "fixes", "--runner", "stand-in"]);
+
+    ok(&said);
+    assert_eq!(address_line(&said.out), "The issue is at: none", "{}", said.out);
+    assert!(!said.out.contains(LINK), "{}", said.out);
+    let tester = bench.child("prompt", &["tester", "fixes", "--branch", "main"]);
+    assert_eq!(tester.code, 1, "{}", tester.err);
+    assert!(tester.out.is_empty(), "{}", tester.out);
+}
+
+#[test]
+fn test_WB_PROMPT_95_a_start_of_a_plan_of_wb_plan_hands_out_no_link_of_its_name() {
+    if !sandboxed("test_WB_PROMPT_95") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_an_address(&bench);
+    let l = bench.log.path.display().to_string();
+    // The runner's `start` is given the whole prompt as its last word: it writes that word in a file.
+    script(
+        &bench.log.path.join("start.sh"),
+        &format!("echo start >> {l}/calls\nprintf '%s\\n' \"$3\" > {l}/prompt-seen\nexit 0\n"),
+    );
+
+    let said = bench.start(&["tester", "fixes"]);
+
+    ok(&said);
+    let seen = fs::read_to_string(bench.log.path.join("prompt-seen")).unwrap_or_default();
+    assert_eq!(address_line(&seen), "The issue is at: none", "{}", seen);
+    assert!(!seen.contains(LINK), "{}", seen);
+}
+
+#[test]
+fn test_WB_PROMPT_95_an_issue_address_given_is_used_as_it_is_for_a_plan_of_wb_plan() {
+    if !sandboxed("test_WB_PROMPT_95") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_an_address(&bench);
+
+    let said = bench.child("prompt", &["tester", "fixes", "--issue_address", "given-by-hand"]);
+
+    ok(&said);
+    assert_eq!(
+        address_line(&said.out),
+        "The issue is at: given-by-hand",
+        "{}",
+        said.out
+    );
+}
+
+#[test]
+fn test_WB_PROMPT_95_the_plan_of_an_issue_is_still_filled_from_the_pattern_with_its_number() {
+    let bench = bench();
+    with_an_address_in_the_project_text(&bench);
+    // `303` is no plan of `wb plan`: no ref of it is there.
+    let said = bench.child("prompt", &["tester", "303", "--branch", "main"]);
+
+    ok(&said);
+    assert_eq!(
+        address_line(&said.out),
+        format!("The issue is at: {}303", LINK),
+        "{}",
+        said.out
+    );
 }

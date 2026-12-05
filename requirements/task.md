@@ -52,7 +52,7 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-46 | `wb accept <name>` shall end with 1, naming each, and write nothing where a question of the plan is open. Issue: #282. | T | Implemented |
 | WB-TASK-47 | `wb accept <name>` shall end with 1, naming the view, and write nothing where a view of the plan is kept with work not taken back. Issue: #282. | T | Implemented |
 | WB-TASK-48 | `wb accept <name>` shall end with 1, naming the paths and `a person as verifier`, and write nothing where the change of the branch touches classed code, or whether it does cannot be told. A limit is never passed by it. Issue: #282. | T | Implemented |
-| WB-TASK-49 | `wb accept <name>` shall end with 1 and write nothing where the checkout is not on the plan's branch or differs from `HEAD`, or where `watchbill.yml` has no `issue_comments`. Issue: #282. | T | Implemented |
+| WB-TASK-49 | `wb accept <name>` shall end with 1 and write nothing where the plan's branch is checked out and the checkout differs from `HEAD`, or where `watchbill.yml` has no `issue_comments`; it reads the plan's branch whatever is checked out. Issue: #282, #299. | T | Implemented |
 | WB-TASK-50 | `wb accept <name>` shall never write over a record that is there, and shall end with 1 naming it. Issue: #282. | T | Implemented |
 | WB-TASK-51 | `wb accept <name> --no-commit` (`-n`) shall write the record, commit nothing and say the command that commits it; until it is committed the plan is not done. Since #404 the record is a commit on the plan's ref: `--no-commit` writes no commit and no tag, pushes nothing, and says the record it would write there; the plan is not done. Issue: #282, #404. | T | Implemented |
 | WB-TASK-52 | A commit on the plan's branch after the commit of the record shall void it: the plan is in the list of `wb status` again and `wb status <name>` prints no line for the acceptance of the work. Issue: #282. | T | Implemented |
@@ -67,11 +67,11 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-61 | `wb init` shall write no `.watchbill/signers`, and its last lines shall say that the list is needed before the first acceptance and how to write one line of it, with `-q` too. Issue: #323. | T | Implemented |
 | WB-TASK-62 | Where no default branch is found, `wb` shall do as where the default branch holds no `.watchbill/signers`: refuse what would be signed, and count nothing that needs a signature. Issue: #323. | T | Implemented |
 | WB-TASK-63 | The README and `docs/revision.md`, point 15, shall say that nothing that needs a signature counts without `.watchbill/signers`, and that a missing list is refused, never skipped. Issue: #323. | I | Implemented |
-| WB-TASK-64 | With `watchbill.signingkey` set, `wb plan accept`, `wb start` and `wb add` shall sign with that SSH key, whatever `gpg.format` and `user.signingkey` say. Issue: #340. | T | Draft |
-| WB-TASK-65 | Signing with `watchbill.signingkey` shall leave the person's git config as it was. Issue: #340. | T | Draft |
-| WB-TASK-66 | Without `watchbill.signingkey`, `wb` shall sign as before #340. Issue: #340. | T | Draft |
-| WB-TASK-67 | A `watchbill.signingkey` that is not an SSH public key shall be refused, naming it. Issue: #340. | T | Draft |
-| WB-TASK-68 | `wb doctor` shall name the key `wb` signs with. Issue: #340. | T | Draft |
+| WB-TASK-64 | With `watchbill.signingkey` set, `wb plan accept`, `wb start` and `wb add` shall sign with that SSH key, whatever `gpg.format` and `user.signingkey` say. Issue: #340. | T | Implemented |
+| WB-TASK-65 | Signing with `watchbill.signingkey` shall leave the person's git config as it was. Issue: #340. | T | Implemented |
+| WB-TASK-66 | Without `watchbill.signingkey`, `wb` shall sign as before #340. Issue: #340. | T | Implemented |
+| WB-TASK-67 | A `watchbill.signingkey` that is not an SSH public key shall be refused, naming it. Issue: #340. | T | Implemented |
+| WB-TASK-68 | `wb doctor` shall name the key `wb` signs with. Issue: #340. | T | Implemented |
 | WB-TASK-70 | `wb` shall read a plan's file from `.watchbill/plans/<plan>.yml`, and `wb plan accept` shall accept it there. Since #365 `wb accept` accepts it. Issue: #362, #365. | T | Implemented |
 | WB-TASK-71 | A plan's file under `.watchbill/issues/` shall be refused by name with 1, giving the `git mv` that moves it. Issue: #362. | T | Implemented |
 | WB-TASK-72 | A stamp shall name its plan as `plan:`. Issue: #362. | T | Implemented |
@@ -81,7 +81,7 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-76 | `wb accept <plan>` shall accept the plan's file while it is `written`, and the work once the plan is accepted and the work is there, each with its signed tag. Issue: #365. | T | Implemented |
 | WB-TASK-77 | `wb accept <plan>` with nothing waiting shall end with 1 and say the plan's state. Issue: #365. | T | Implemented |
 | WB-TASK-78 | `wb plan accept` shall end with 2 and name `wb accept`. Issue: #365. | T | Implemented |
-| WB-TASK-79 | Where `.watchbill/signers` is committed on a branch and not on `origin/main`, the refusal shall name the branch and say it counts once merged. Issue: #397. | T | Draft |
+| WB-TASK-79 | Where `.watchbill/signers` is committed on a branch and not on `origin/main`, the refusal shall name the branch and say it counts once merged; where the branch is the local copy of the default branch, say that it counts once pushed; at a detached `HEAD`, say that it is at `HEAD`; in these cases, and where the list is only in the working tree, `wb` does not read it, so the refusal shall not say how to add a key (that line stays where the list is nowhere, WB-TASK-56). Issue: #397, the review of #596. | T | Implemented |
 | WB-TASK-80 | A planner round shall write one signed commit holding the plan's file on the plan's ref, after its stamp, and no commit on the plan's branch. Issue: #404. | T | Implemented |
 | WB-TASK-81 | The push of the plan's ref shall carry the stamp and the file's commit, and nothing shall be said for a person to push. Where the file's commit cannot be written or pushed, the view shall be kept and named, and its take-back shall write the file later (the review of #548). Issue: #404. | T | Implemented |
 | WB-TASK-82 | A commit of the plan's file on the plan's ref (`[file] <plan>`) that changes the file and something else, or is signed without the role `start`, shall make the ref not as `wb` writes it. So shall a commit of `wb plan` that changes the file (the review of #548). Issue: #404. | T | Implemented |
@@ -92,3 +92,7 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-87 | `wb` shall know the role `architecture` of a key of `.watchbill/signers`: a list whose key carries it with `accept`, `start` and `answer` is read, `wb check` passes it, and an acceptance signed by that key counts. Issue: #593. | T | Implemented |
 | WB-TASK-88 | A key whose only role is `architecture` shall not be accepted for an acceptance, a stamp or an answer, as any key without the role they need. Issue: #593. | T | Implemented |
 | WB-TASK-89 | A role that `wb` does not know (`architect`) shall still be refused by `wb check`, naming the line, and the refusal shall name `architecture` among the roles known. Issue: #593. | T | Implemented |
+| WB-TASK-131 | `.watchbill/signers` shall take the role `verify`. Issue: #466. | T | Draft |
+| WB-TASK-132 | A person's verifying of a change that touches classed code shall be a signed record on the plan's ref, naming the commit verified, that counts only where it is signed by a person with the role `verify`. Issue: #466. | T | Draft |
+| WB-TASK-133 | `wb accept <plan>` shall accept the work of a plan whose change touches classed code where a record of WB-TASK-132 holds for the head of its branch, in place of the limit of WB-TASK-48. Issue: #466. | T | Draft |
+| WB-TASK-134 | `wb accept <plan>` shall refuse with 1, naming the paths and the role `verify`, the work of a plan whose change touches classed code where no record of WB-TASK-132 holds for the head of its branch. Issue: #466. | T | Draft |

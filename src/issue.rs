@@ -522,10 +522,31 @@ pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
 
 /// The text of the newest acceptance of `plan` whose tag its body names, of the file whose SHA-256 is `hash` where one
 /// is given, else of any file: an acceptance of a file edited since is said as void, not passed over.
+///
+/// The newest is the one whose tag is on the commit nearest the tip of the plan's ref, on its first-parent line: the ref
+/// only grows, so that is the order of the records (#621). The `time:` line, of whole seconds, decides only between two
+/// on one commit, and then the tag's name, so that the choice is the same on every run. A tag on no commit of that line,
+/// or on an object that is not a commit, comes before every one that is. Where that line cannot be read, none is the
+/// newest, so no acceptance counts until it can be read (the review of #621).
 fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<String> {
     let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
     let listed = crate::signers::git(root, &["for-each-ref", "--format=%(refname)", &prefix], None).ok()?;
-    let mut found: Vec<String> = String::from_utf8_lossy(&listed)
+    // Each commit of the line, by how far it is from the first: the tip is the farthest. The `--` keeps git from
+    // reading the name of the ref as a file of the working tree.
+    let printed = crate::signers::git(
+        root,
+        &["rev-list", "--first-parent", &crate::stamps::full(plan), "--"],
+        None,
+    )
+    .ok()?;
+    let printed = String::from_utf8_lossy(&printed);
+    let commits: Vec<&str> = printed.lines().collect();
+    let place: std::collections::HashMap<&str, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(from_tip, commit)| (*commit, commits.len() - from_tip))
+        .collect();
+    let mut found: Vec<(Option<usize>, String, String, String)> = String::from_utf8_lossy(&listed)
         .lines()
         .filter_map(|tag| {
             let raw = crate::signers::git(root, &["cat-file", "tag", tag], None).ok()?;
@@ -541,13 +562,25 @@ fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<Strin
                 line("by")?,
                 line("time")?
             );
-            (crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) == tag
-                && hash.is_none_or(|hash| line("sha256").as_deref() == Some(hash)))
-            .then_some(body)
+            if crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) != tag
+                || hash.is_some_and(|hash| line("sha256").as_deref() != Some(hash))
+            {
+                return None;
+            }
+            // The tag's commit, from the `object` and `type` lines of its header.
+            let head = text.split_once("\n\n").map_or(text.as_str(), |(head, _)| head);
+            let header = |key: &str| {
+                head.lines()
+                    .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
+            };
+            let commit = header("object")
+                .filter(|_| header("type") == Some("commit"))
+                .and_then(|commit| place.get(commit).copied());
+            Some((commit, crate::plan::accepted_time(&body), tag.to_string(), body))
         })
         .collect();
-    found.sort_by_key(|body| crate::plan::accepted_time(body));
-    found.pop()
+    found.sort();
+    found.pop().map(|(_, _, _, body)| body)
 }
 
 /// The name the plan's file of `plan` is said by: its path in a planner's view, which is where a planner writes it
@@ -699,8 +732,8 @@ pub fn for_prompt(root: &Path, issue: &str) -> Result<Option<Used>, String> {
     let keys = crate::signers::load(&root_text);
     match crate::signers::file_signed(&root_text, &keys, issue, &bytes, &body) {
         crate::signers::Signed::Void(why) => {
-            let add = crate::signers::missing(&keys, "accept")
-                .map(|_| format!(" {}.", crate::signers::add_a_key("accept")))
+            let add = crate::signers::step_to_add(&keys, "accept")
+                .map(|step| format!(" {}.", step))
                 .unwrap_or_default();
             // A job of the plan changed after the acceptance (#365): the planner reads the jobs again first.
             let again = if crate::plan::is_plan(&root_text, issue) && why.contains("after the acceptance") {
@@ -1046,23 +1079,6 @@ pub(crate) fn accept_as(
         }
         Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),
     };
-    // After a checkout the plan's ref says which branch is the plan's (#366, WB-REVERT-19): the file is accepted on that
-    // line alone, not on a line the checkout left.
-    if let (Some(current), Some(branch)) = (crate::status::current_of(root, issue), current_branch(root)) {
-        if current != branch {
-            return crate::refusal::limit(
-                err,
-                name,
-                format_args!(
-                    "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}. Nothing written.",
-                    self::shown(issue),
-                    self::shown(&current),
-                    self::shown(&branch),
-                    self::shown(&current)
-                ),
-            );
-        }
-    }
     let hash = crate::manifest::hash_bytes(&bytes);
     let read = match read_bytes(Path::new(&shown), bytes.clone()) {
         Ok((read, _)) => read,
@@ -1159,9 +1175,15 @@ pub(crate) fn accept_as(
                 format_args!("{}, so no acceptance counts. Nothing written.", why),
             )
         }
-        crate::signers::Keys::List(_) => {
-            if let Err(why) = crate::signers::signing_ready(root, crate::signers::ACCEPTANCE_SIGNED) {
-                return crate::refusal::limit(err, name, format_args!("{} Nothing written.", why));
+        crate::signers::Keys::List(list) => {
+            // Where the key is that of `watchbill.signingkey` it must hold `accept` in the list, and is refused before the
+            // tag is made (#340); where it is git's, the tag is made and checked, as it was.
+            if let Err(why) = crate::signers::accept_ready(root, crate::signers::ACCEPTANCE_SIGNED, list) {
+                return crate::refusal::limit(
+                    err,
+                    name,
+                    format_args!("{}. Nothing written.", why.trim_end_matches('.')),
+                );
             }
         }
         crate::signers::Keys::Missing(_) => {

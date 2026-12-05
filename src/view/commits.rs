@@ -188,6 +188,8 @@ pub(super) fn commits(
             ));
         }
     }
+    // The working tree of the checkout is written only where the branch is checked out there (#299).
+    let on_the_branch = checked_out(root).map_or(true, |found| found.as_deref() == Some(view.branch.as_str()));
     // Each commit of the view, its parent and what it changes, until one is refused.
     let mut wanted: Vec<(String, Raw, Vec<Change>)> = Vec::new();
     for line in listed.lines().skip(skipped) {
@@ -217,7 +219,8 @@ pub(super) fn commits(
             // A path that the checkout holds untracked, ignored or not, would be written over by the fast-forward without
             // a word (#202): it is refused, whatever may come back.
             // The planner's file goes on the plan's ref, not into the checkout (#404): nothing is written over there.
-            if faults.is_empty() && !matches!(rule, Rule::IssueFile(_)) {
+            // Nor where the branch is not checked out (#299): only its ref moves.
+            if faults.is_empty() && on_the_branch && !matches!(rule, Rule::IssueFile(_)) {
                 for change in found.iter().filter(|change| change.mode != "000000") {
                     if let Some(found) = untracked_in_checkout(root, &view.head, &change.path)? {
                         faults.push(format!(
@@ -391,6 +394,36 @@ pub(super) fn commits(
                     why
                 ));
             }
+        }
+    }
+    // Where the branch is checked out, its working tree moves with it, as git would move it (#299): a local change to a
+    // path the commits change is in the way, and nothing is taken back or written.
+    if here {
+        let mut paths: Vec<String> = wanted
+            .iter()
+            .flat_map(|(_, _, found)| found.iter().map(|change| change.path.clone()))
+            .collect();
+        paths.sort();
+        paths.dedup();
+        let in_the_way = match super::paths::modified(root, &paths) {
+            Ok(found) => found,
+            Err(why) => {
+                not_taken(back);
+                return Err(format!(
+                    "the local changes of the checkout could not be looked at, so nothing is taken back: {}",
+                    why
+                ));
+            }
+        };
+        if !in_the_way.is_empty() {
+            not_taken(back);
+            back.in_the_way = true;
+            let named: Vec<String> = in_the_way.iter().map(|path| crate::issue::shown(path)).collect();
+            return Err(format!(
+                "{} is checked out, and a local change is in the way of the commits that would come back onto it, so nothing is taken back: {}. Commit the change or put it away (git stash), and take back again",
+                view.branch_name(),
+                named.join(", ")
+            ));
         }
     }
     // The files of the commits, into the checkout's own store.

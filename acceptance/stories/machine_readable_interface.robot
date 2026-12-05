@@ -28,3 +28,16 @@ Every line of wb doctor as JSON carries format 1
     In A Repository Set Up For Watchbill
     Run Wb    doctor    --format    json
     Every Line Of Standard Output Should Carry Format 1
+
+A plan to accept says in wb status as JSON since when it has waited
+    [Documentation]    Ongoing: #530 adds waits_for.since, here the time of the commit that wrote the plan's file.
+    [Tags]    ongoing
+    In A Repository Set Up For Watchbill
+    A Person Who May Sign Is Named
+    The Tracker Is A Folder Of The Repository
+    The Planner Has Written The File Of The Plan At    184    2026-11-24T09:12:40Z
+    Run Wb    status    --format    json
+    Exit Status Should Be    0
+    Every Line Of Standard Output Should Carry Format 1
+    The Plan Should Wait For    184    person    accept
+    The Plan Should Have Waited Since    184    2026-11-24T09:12:40Z

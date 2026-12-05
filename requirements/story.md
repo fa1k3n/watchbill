@@ -1,0 +1,29 @@
+# Stories
+
+What each story promises, as a team meets it (#536). Each row names its story and is verified by the story's acceptance tests, in `acceptance/stories/`. The rows of the children name the row here that they come from.
+
+| ID | Requirement | Ver | Status |
+|---|---|---|---|
+| WB-STORY-1 | `wb run` shall show the next step of a plan as the command it would run, and start nothing, with `--dry-run`. Story: #493. | R | Draft |
+| WB-STORY-2 | `wb run` shall stop at each gate a person must pass, end with 1, and name the gate and the step that passes it. Story: #493. | R | Draft |
+| WB-STORY-3 | A person shall be able to hold a plan so that no role starts on it until a person releases it, and anyone shall see who held it. Story: #493. | R | Draft |
+| WB-STORY-4 | A person shall be able to end a session that runs on a plan from anywhere on its machine, in one command, recorded as their decision. Story: #493. | R | Draft |
+| WB-STORY-5 | Each session shall end with a signed record of how it ended, and a session with none shall be unknown, never done. Story: #493. | R | Draft |
+| WB-STORY-6 | A session shall start out of a person's sight, and the person goes in only when it waits for them. Story: #493. | R | Draft |
+| WB-STORY-7 | After `wb answer`, a person shall always be told what to do next. Story: #492. | R | Draft |
+| WB-STORY-8 | A job shall reach the officer as any role is started, and the officer shall judge it ready, in need of a person, or to be split. Story: #492. | R | Draft |
+| WB-STORY-9 | Each line of `wb status` shall agree with the others. Story: #494. | R | Draft |
+| WB-STORY-41 | A team names its project's tests in `watchbill.yml`, and `wb`, not a model, keeps a build and a fix from changing them or the tester's tests. Story: #493. | R | Draft |
+| WB-STORY-42 | A runner is local only where all it uses is local and all it reaches is this machine, worked out by `wb` and never written as a word of its own. Story: #495. | R | Draft |
+| WB-STORY-81 | Where two sessions need an exclusive resource of this machine, `wb start` of the second shall be refused at once while the first holds it, and the refusal shall name the first. Story: #498. | R | Draft |
+| WB-STORY-82 | `wb status --format json` shall give each exclusive local resource and the session that holds it now. Story: #498. | R | Draft |
+| WB-STORY-83 | A session whose runner, role or plan needs a resource the organisation's file does not name shall not start, and the refusal shall name the resource. Story: #498. | R | Draft |
+| WB-STORY-121 | With the package `watchbill-adapters` installed, `wb add --from` shall take a job in from a GitHub issue and from a GitLab issue, its text the issue's, and record the adapter's name, version and hash. Story: #497. | R | Draft |
+| WB-STORY-122 | `wb` shall refuse an adapter that is not in its form, naming what is missing, and run none of it. Story: #497. | R | Draft |
+| WB-STORY-123 | `wb` shall list the adapters it can use, and say each one it cannot. Story: #497. | R | Draft |
+| WB-STORY-124 | A tool that an adapter needs and that is not installed shall be refused in `wb`'s words, with the step that mends it. Story: #497. | R | Draft |
+| WB-STORY-125 | A review requested from the reviewer's identity shall count as the go-ahead only from a person the organisation allows. Story: #480. | R | Draft |
+| WB-STORY-126 | `wb` shall say each review request it ignores, and who made it. Story: #480. | R | Draft |
+| WB-STORY-127 | A build of `wb` shall name the commit and the build it was made in, the same in a nightly build and in the release that promotes it. Story: #500. | R | Draft |
+| WB-STORY-128 | Each verification shall be recorded against one build, with the sums of the RPMs it installed. Story: #500. | R | Draft |
+| WB-STORY-129 | The README shall link to the published reference. Story: #501. | R | Draft |

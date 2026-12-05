@@ -1,12 +1,17 @@
 //! The bash completion of `wb` (#220): the file `packaging/wb.bash` is held to the commands, the flags and
-//! the roles of `wb`, and the spec installs it. The tests read the files; they run no bash.
+//! the roles of `wb`, and the spec installs it. Most tests read the files; those of WB-CMD-115 run bash on the
+//! completion, in a repository of their own with a home of their own, and read what it offers.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
 
+mod common;
+
+use common::*;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -115,13 +120,111 @@ fn test_WB_CMD_18_each_role_of_the_revision_is_in_the_completion_and_no_other() 
 }
 
 #[test]
-fn test_WB_CMD_18_the_issues_are_the_files_of_the_checkout_under_watchbill_issues() {
+fn test_WB_CMD_115_the_plans_are_the_refs_under_watchbill_plans_of_the_repository() {
     let text = completion();
     assert!(
-        text.contains(".watchbill/plans/"),
-        "the completion does not look in .watchbill/plans/"
+        text.contains("refs/watchbill/plans/"),
+        "the completion does not look under refs/watchbill/plans/"
     );
-    assert!(text.contains("git rev-parse --show-toplevel"));
+    assert!(text.contains("for-each-ref"));
+    assert!(
+        !text.contains(".watchbill/plans/"),
+        "the completion still looks in the files of .watchbill/plans/"
+    );
+}
+
+/// A repository with a signed plan `54`, and a home of its own.
+fn with_plan() -> Folder {
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    signing(&folder.path);
+    plan_named(&folder.path, "54", "The brakes hold.");
+    folder
+}
+
+/// What `_wb` offers for the words `wb <words>`, the last being the one under the cursor, run in `folder`.
+fn offered(folder: &Path, words: &[&str]) -> Vec<String> {
+    let home = folder.parent().unwrap().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let script = format!(
+        "source '{}'; COMP_WORDS=(wb \"$@\"); COMP_CWORD=$#; _wb; ((${{#COMPREPLY[@]}})) && printf '%s\\n' \"${{COMPREPLY[@]}}\"",
+        root().join("packaging/wb.bash").display()
+    );
+    let run = Command::new("bash")
+        .current_dir(folder)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap())
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .args(["-c", &script, "bash"])
+        .args(words)
+        .output()
+        .expect("bash could not be started");
+    text(&run.stdout).lines().map(String::from).collect()
+}
+
+fn ref_to(folder: &Path, name: &str) {
+    let commit = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+    git(
+        folder,
+        &["update-ref", &format!("refs/watchbill/plans/{}", name), &commit],
+    );
+}
+
+#[test]
+fn test_WB_CMD_115_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() {
+    let folder = with_plan();
+    ref_to(&folder.path, "55-fix");
+    let both = vec!["54".to_string(), "55-fix".to_string()];
+    for words in [
+        vec!["status", ""],
+        vec!["start", "coder", ""],
+        vec!["prompt", "coder", ""],
+        vec!["accept", ""],
+        vec!["log", ""],
+        vec!["answer", ""],
+        vec!["view", ""],
+        vec!["checkout", ""],
+        vec!["plan", "show", ""],
+        vec!["plan", "edit", ""],
+        vec!["plan", "remove", ""],
+    ] {
+        assert_eq!(offered(&folder.path, &words), both, "after wb {}", words.join(" "));
+    }
+}
+
+#[test]
+fn test_WB_CMD_115_the_plans_offered_start_with_the_word_under_the_cursor() {
+    let folder = with_plan();
+    ref_to(&folder.path, "55-fix");
+    assert_eq!(offered(&folder.path, &["status", "55"]), vec!["55-fix".to_string()]);
+    assert_eq!(offered(&folder.path, &["start", "coder", "5"]), vec!["54", "55-fix"]);
+    assert!(offered(&folder.path, &["status", "9"]).is_empty());
+}
+
+#[test]
+fn test_WB_CMD_115_a_ref_that_is_not_in_the_form_of_a_plan_s_name_is_not_offered() {
+    let folder = with_plan();
+    for name in ["a+b", "a@b", "ab%c", &"x".repeat(65)] {
+        ref_to(&folder.path, name);
+    }
+    ref_to(&folder.path, &"y".repeat(64));
+    assert_eq!(
+        offered(&folder.path, &["status", ""]),
+        vec!["54".to_string(), "y".repeat(64)]
+    );
+}
+
+#[test]
+fn test_WB_CMD_115_a_file_of_the_checkout_with_no_ref_is_not_offered() {
+    let folder = with_plan();
+    put(&folder.path, ".watchbill/plans/decoy.yml", "jobs: []\n");
+    put(&folder.path, ".watchbill/plans/54.yml", "jobs: []\n");
+    assert_eq!(offered(&folder.path, &["status", ""]), vec!["54".to_string()]);
+    assert_eq!(offered(&folder.path, &["status", "d"]), Vec::<String>::new());
 }
 
 #[test]

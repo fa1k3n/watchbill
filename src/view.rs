@@ -2,15 +2,16 @@
 //! sees only the paths its plan's file lists for it, and the program keeps that limit, not the prompt.
 //!
 //! - **The view** is a new git repository, made by `wb` from the trusted side: the paths of `changes` and of the
-//!   role's `reads`, as they are in `HEAD` of the checkout, in one commit, with no remote and no history.
+//!   role's `reads`, as they are on the plan's branch, or on the default branch before it is there, whatever is
+//!   checked out (#299), in one commit, with no remote and no history.
 //! - **The sandbox** is bubblewrap: the view at the path of the checkout, writable; the system read-only; `/tmp`
 //!   and `/run` of its own; the home folder empty but for the runner's `binds`; the folder of the organisation's
 //!   file covered. A network of its own, with a way out to the runner's `reach` alone, through `wb`'s proxy (#195).
-//! - **What comes back**: each commit of the view, in order, put on the checkout's branch when it keeps to
+//! - **What comes back**: each commit of the view, in order, put on the plan's branch when it keeps to
 //!   `changes`, and refused, with every commit after it, when it does not. `wb` pushes nothing: `wb start <role>` says
 //!   the command that pushes, and a person runs it (#145).
 //! - **Every other session** (#202): the planner, and a role with no plan's file, run in a view of every file
-//!   of `HEAD`, made the same way. The planner's is writable but for `.watchbill/` other than `.watchbill/plans/`
+//!   of that commit, made the same way. The planner's is writable but for `.watchbill/` other than `.watchbill/plans/`
 //!   (#295), and only its plan's file comes back; that of a role with no plan's file is writable but for
 //!   `.watchbill/`, and what comes back keeps out of `.watchbill/` and `build_files`.
 //!
@@ -34,8 +35,11 @@ pub use back::{
 };
 pub use judge::{by_folder, facts, judge, Facts, Folder, Verdict};
 pub(crate) use make::remove;
-pub use make::{branch_of, discard, make, make_onto, make_whole, make_whole_onto, on_branch, OnBranch, Size, View};
-pub use paths::{hash, list, local_changes, local_changes_whole, local_message, paths, Local};
+pub use make::{
+    branch_of, checked_out_elsewhere, discard, make, make_onto, make_whole, make_whole_onto, source_of, Size, Source,
+    View,
+};
+pub use paths::{hash, list, local_changes, local_changes_whole, local_message, paths, Kind, Local};
 pub use run::{last_change, new_session, run, run_in, run_out, run_reaching, run_saying, run_watched, works};
 pub use sandbox::{
     arguments, arguments_in, arguments_out, arguments_reaching, without_logins, Layout, Plan, BROUGHT, BROUGHT_FOLDER,

@@ -1752,3 +1752,149 @@ fn test_WB_CMD_95_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
         "README.md"
     );
 }
+
+// ---- WB-TASK-68: `wb doctor` names the key `wb` signs with, and where it was found (#340) ----
+//
+// The command runs as the program, in a home folder of the test: `HOME`, `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` point
+// there, and no ssh agent and no git config of `/etc` is handed on, so no person's key, agent or config is read.
+// What the machine says of its other checks is of no matter here: only the line of the key is read.
+
+/// The first line of the check `signing` of `wb doctor -v`, run as the program in the bench's repository, with the home
+/// folder of the bench as the person's.
+fn signing_line(bench: &Bench) -> String {
+    let home = &bench.home.path;
+    let own = [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "SSH_AUTH_SOCK",
+        "SSH_AGENT_PID",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_NOSYSTEM",
+        "GNUPGHOME",
+    ];
+    let mut vars: Vec<(String, String)> = env()
+        .into_iter()
+        .filter(|(name, _)| !own.contains(&name.as_str()))
+        .collect();
+    vars.push(("HOME".to_string(), home.display().to_string()));
+    vars.push((
+        "XDG_CONFIG_HOME".to_string(),
+        home.join(".config").display().to_string(),
+    ));
+    vars.push((
+        "GIT_CONFIG_GLOBAL".to_string(),
+        home.join(".gitconfig").display().to_string(),
+    ));
+    vars.push(("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string()));
+    vars.push(("GNUPGHOME".to_string(), home.join(".gnupg").display().to_string()));
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_wb"))
+        .args(["doctor", "-v"])
+        .current_dir(&bench.repo.path)
+        .env_clear()
+        .envs(vars)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    line_of(&run, "signing")
+}
+
+/// git in the bench's repository, with the home folder of the bench as the person's; it must end with 0.
+fn git_at_home(bench: &Bench, args: &[&str]) {
+    let home = &bench.home.path;
+    let run = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&bench.repo.path)
+        .args(args)
+        .env_clear()
+        .envs(env())
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("GIT_CONFIG_GLOBAL", home.join(".gitconfig"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("git could not be started");
+    assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
+}
+
+#[test]
+fn test_WB_TASK_68_doctor_names_the_key_of_watchbill_signingkey_and_that_setting_where_a_person_signs_with_gpg() {
+    let bench = bench();
+    let key = test_key(&bench.repo.path, "ada");
+    let public = test_public(&bench.repo.path, "ada");
+    git_at_home(&bench, &["config", "gpg.format", "openpgp"]);
+    git_at_home(&bench, &["config", "user.signingkey", "3AA5C34371567BD2"]);
+    git_at_home(
+        &bench,
+        &["config", "watchbill.signingkey", &format!("{}.pub", key.display())],
+    );
+
+    let line = signing_line(&bench);
+
+    assert_eq!(status_of(&line), "ok", "{}", line);
+    assert!(line.contains("watchbill.signingkey"), "{}", line);
+    assert!(line.contains(&public), "{}", line);
+    assert!(line.contains("in the local config"), "{}", line);
+}
+
+#[test]
+fn test_WB_TASK_68_doctor_names_the_key_of_watchbill_signingkey_set_in_the_persons_file() {
+    let bench = bench();
+    let public = test_public(&bench.repo.path, "ada");
+    git_at_home(
+        &bench,
+        &[
+            "config",
+            "--global",
+            "watchbill.signingkey",
+            &format!("key::{}", public),
+        ],
+    );
+
+    let line = signing_line(&bench);
+
+    assert_eq!(status_of(&line), "ok", "{}", line);
+    assert!(line.contains("watchbill.signingkey"), "{}", line);
+    assert!(line.contains(&public), "{}", line);
+    assert!(line.contains("in the global config"), "{}", line);
+}
+
+#[test]
+fn test_WB_TASK_68_doctor_names_the_key_of_user_signingkey_with_gpg_format_ssh_where_watchbill_signingkey_is_not_set() {
+    let bench = bench();
+    let key = test_key(&bench.repo.path, "ada");
+    let public = test_public(&bench.repo.path, "ada");
+    git_at_home(&bench, &["config", "gpg.format", "ssh"]);
+    git_at_home(&bench, &["config", "user.signingkey", key.to_str().unwrap()]);
+
+    let line = signing_line(&bench);
+
+    assert_eq!(status_of(&line), "ok", "{}", line);
+    assert!(line.contains("user.signingkey"), "{}", line);
+    assert!(line.contains(&public), "{}", line);
+    assert!(line.contains("in the local config"), "{}", line);
+}
+
+#[test]
+fn test_WB_TASK_68_doctor_warns_where_wb_cannot_sign_and_says_how_to_set_a_key() {
+    // GPG signs in git's config, and no watchbill.signingkey: wb cannot sign, which is a warning, not a fault.
+    let gpg = bench();
+    git_at_home(&gpg, &["config", "gpg.format", "openpgp"]);
+    git_at_home(&gpg, &["config", "user.signingkey", "3AA5C34371567BD2"]);
+
+    let line = signing_line(&gpg);
+
+    assert_eq!(status_of(&line), "warning", "{}", line);
+    assert!(line.contains("gpg.format"), "{}", line);
+    assert!(line.contains("watchbill.signingkey"), "{}", line);
+
+    // A watchbill.signingkey that is no public key: a warning that names the value.
+    let nonsense = bench();
+    git_at_home(&nonsense, &["config", "watchbill.signingkey", "key::nonsense"]);
+
+    let line = signing_line(&nonsense);
+
+    assert_eq!(status_of(&line), "warning", "{}", line);
+    assert!(line.contains("watchbill.signingkey"), "{}", line);
+    assert!(line.contains("key::nonsense"), "{}", line);
+}

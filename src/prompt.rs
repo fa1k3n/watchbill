@@ -942,7 +942,13 @@ pub fn derive_with(
     if let (false, Some(change)) = (has(&values, "branch"), &alone) {
         values.push(("branch", change_branch(root, change).map_err(Derive::Used)?));
     }
-    if let (false, Some(issue)) = (has(&values, "issue_address"), &issue) {
+    // A plan of `wb plan` has no issue in the tracker, so the link of its name would lead nowhere (#620): the text
+    // reads `none`: no `issue_address` is derived here, so `command::handout` puts `none` in its place (the stamp never
+    // holds `issue_address`).
+    let no_issue = issue
+        .as_deref()
+        .is_some_and(|issue| crate::plan::posts_nothing(root, issue));
+    if let (false, false, Some(issue)) = (no_issue, has(&values, "issue_address"), &issue) {
         if let Some(found) = pattern("issue_address")? {
             plain("plan", issue)?;
             values.push(("issue_address", found.replace("{issue}", issue)));

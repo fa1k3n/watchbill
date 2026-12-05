@@ -220,6 +220,13 @@ pub(crate) fn hand_out_in(
             }
         }
     }
+    // A plan of `wb plan` has no issue in the tracker: its text holds `none` for `issue_address`, unless the option is
+    // given, and the stamp holds no link made of its name (#620).
+    if words.get("plan").is_some_and(|plan| plan::posts_nothing(&root, plan))
+        && !filled.iter().any(|(given, _)| *given == "issue_address")
+    {
+        filled.push(("issue_address", prompt::NO_ISSUE));
+    }
     let text = file.as_ref().map(|file| file.text(role));
     let extra = file.as_ref().zip(text.as_deref()).map(|(file, text)| prompt::Extra {
         path: &file.path,
@@ -239,13 +246,21 @@ pub(crate) fn hand_out_in(
         }
         Some(level)
     };
-    // The job and the base the stamp names (#236): read with no replace ref, as what counts is read.
+    // The job and the base the stamp names (#236): read with no replace ref, as what counts is read. The base is the
+    // commit the view is made from (#299): of the plan's branch, or of the default branch before it is there, whatever
+    // is checked out; with no branch, or none found, `HEAD`'s.
     let job = value_of(&values, "plan")
         .map(|issue| plan::source_hashes(&root, issue))
         .unwrap_or_default();
-    let base = signers::git(&root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None)
+    let head = signers::git(&root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None)
         .map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
         .unwrap_or_default();
+    let base = match value_of(&values, "branch") {
+        Some(branch) if !head.is_empty() => view::source_of(&root, Some(branch))
+            .map(|source| source.commit)
+            .unwrap_or(head),
+        _ => head,
+    };
     let ran = if words.stamp || starting {
         ran_of(organisation, words.runner.as_deref())
     } else {
@@ -360,8 +375,14 @@ pub(crate) fn stamp_of(
 }
 
 /// The local changes the view of a session of `role` would miss (#172): over the whole checkout for the planner
-/// (#202), its plan's file as its `changes`, and for a role with no plan's file, which `--ignore-local` passes.
+/// (#202), its plan's file as its `changes`, and for a role with no plan's file, which `--ignore-local` passes. None
+/// where the branch the view is made from is not the one checked out (#299): a local change on another branch is not
+/// in the plan's work. Where that cannot be read, the changes are looked at, and the view says what fails.
 pub(crate) fn local_of(role: &str, handed: &Handed, root: &str) -> Option<Result<Vec<view::Local>, String>> {
+    let onto = value_of(&handed.values, "branch");
+    if onto.is_some() && view::source_of(root, onto).is_ok_and(|source| !source.local) {
+        return None;
+    }
     if role == "planner" {
         let issue = value_of(&handed.values, "plan")?;
         return Some(view::local_changes_whole(root, Some(&issue_file_of(issue))));
@@ -369,6 +390,26 @@ pub(crate) fn local_of(role: &str, handed: &Handed, root: &str) -> Option<Result
     match handed.file.as_ref() {
         Some(file) if issue::ROLES.contains(&role) => Some(view::local_changes(root, &file.issue, role)),
         _ => Some(view::local_changes_whole(root, None)),
+    }
+}
+
+/// Why a session whose commits go back onto the branch named `onto` cannot start, if it cannot (#299, the review of
+/// #602): that branch is checked out in another worktree of the repository, where the commits could not come back
+/// onto it under its files, and where its local changes are not looked at. Said before anything is written, by a
+/// start and by a dry run alike. Reads only.
+pub(crate) fn elsewhere_of(root: &str, onto: &str) -> Option<String> {
+    match view::checked_out_elsewhere(root, &format!("refs/heads/{}", onto)) {
+        Ok(None) => None,
+        Ok(Some(tree)) => Some(format!(
+            "the branch {} is checked out in the worktree {}: the commits of the session could not come back onto it there, and the local changes there are not looked at. Nothing is written, and no session is started. Run the start in that worktree",
+            issue::shown(onto),
+            issue::shown(&tree)
+        )),
+        Err(why) => Some(format!(
+            "the worktrees of the repository could not be read, to know whether the branch {} is checked out in one: {}. Nothing is written, and no session is started",
+            issue::shown(onto),
+            why
+        )),
     }
 }
 

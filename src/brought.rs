@@ -121,9 +121,12 @@ pub fn check_bring_in(root: &str, issue: &str) -> Result<Vec<&'static str>, Stri
 pub fn check_bring_in_for(root: &str, session: &Session) -> Result<Vec<&'static str>, String> {
     let role = session.role;
     let mut would = Vec::new();
-    if session.issue.is_some() {
-        needed(root, "issue_text", role)?;
-        would.push("issue_text");
+    // A plan of `wb plan` is no issue of the tracker: its text is the planner's, and `issue_text` is not run (#605).
+    if let Some(issue) = session.issue {
+        if crate::plan::planner_text(root, issue)?.is_none() {
+            needed(root, "issue_text", role)?;
+            would.push("issue_text");
+        }
     }
     let alone = match (crate::prompt::ALONE.contains(&role), session.change) {
         (true, Some(_)) => true,
@@ -385,15 +388,7 @@ pub fn post_questions(
     signing: &crate::stamps::Signing,
     err: &mut dyn Write,
 ) -> Result<(), String> {
-    let path = Path::new(&crate::issue::shown_on_ref(issue)).to_path_buf();
-    let document =
-        crate::yamlfile::load_bytes(&path, bytes.to_vec()).map_err(|why| crate::issue::shown(&why.to_string()))?;
-    let place = [crate::yamlfile::Part::from("questions")];
-    let written = if document.has(&place) {
-        document.texts(&place, true).map_err(|why| why.to_string())?
-    } else {
-        Vec::new()
-    };
+    let written = questions_written(issue, bytes)?;
     if written.is_empty() {
         return Ok(());
     }
@@ -412,6 +407,19 @@ pub fn post_questions(
         return Ok(());
     }
     record_questions(name, root, issue, &comment_of(issue, &new), signing, &ledger, err)
+}
+
+/// The questions written in `bytes`, the plan's file of `issue` as it is on the plan's ref: the texts of `questions`, none
+/// where it is not there.
+pub fn questions_written(issue: &str, bytes: &[u8]) -> Result<Vec<String>, String> {
+    let path = Path::new(&crate::issue::shown_on_ref(issue)).to_path_buf();
+    let document =
+        crate::yamlfile::load_bytes(&path, bytes.to_vec()).map_err(|why| crate::issue::shown(&why.to_string()))?;
+    let place = [crate::yamlfile::Part::from("questions")];
+    if !document.has(&place) {
+        return Ok(Vec::new());
+    }
+    document.texts(&place, true).map_err(|why| why.to_string())
 }
 
 /// Writes `comment`, the questions of a session in the form of their copy, as a commit on the plan's ref of `issue` after
@@ -741,7 +749,12 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
     let mut notice = None;
     let mut findings = Vec::new();
     if let Some(issue) = session.issue {
-        files.push(("issue.text", read_by(root, "issue_text", role, "issue", issue)?));
+        // A plan of `wb plan` is no issue of the tracker: the planner's text is brought in, no `issue_text` is run (#605).
+        let text = match crate::plan::planner_text(root, issue)? {
+            Some(text) => text,
+            None => read_by(root, "issue_text", role, "issue", issue)?,
+        };
+        files.push(("issue.text", text));
     }
     let change_bodies = match (crate::prompt::ALONE.contains(&role), session.change) {
         (true, Some(change)) => {

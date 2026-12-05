@@ -1,7 +1,8 @@
 //! `wb start`, which makes the view, runs the session and posts what it leaves.
 
 use super::handout::{
-    allowed_of, hand_out, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_paths,
+    allowed_of, elsewhere_of, hand_out, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of,
+    view_paths,
 };
 use super::list::run_list;
 use super::prepared::{prepare_view, reach_list, Prepared};
@@ -373,7 +374,8 @@ pub(crate) fn run_start(
     };
     let root = handed.root.as_str();
     // The local changes the view would miss (#172), looked at now so that the stamp says what is ignored; they stop
-    // the start at the view's check, below.
+    // the start at the view's check, below. Only where the branch the view is made from is checked out: a local change
+    // on another branch is not in the plan's work (#299).
     let local = local_of(role, &handed, root);
     let ignored = match &local {
         Some(Ok(found)) if words.ignore_local && !found.is_empty() && found.iter().all(|local| !local.changes) => {
@@ -463,8 +465,8 @@ pub(crate) fn run_start(
         );
     }
     // 1b'. A new line (#366): the first start after a checkout to a session that is not the last of its branch makes the
-    // branch of the new line at the head the session left, says so first, and stops: the view and the plan's file are
-    // read from the checkout's `HEAD`, so the person checks the new branch out, and the next start runs on it.
+    // branch of the new line at the head the session left, says so first, and goes on: the view is made from that
+    // branch, whatever is checked out (#299).
     if let (Some(issue), Some(stamped)) = (&job, value_of(&handed.values, "branch")) {
         let line = stamps::read(root, issue).and_then(|ledger| crate::checkout::next_line(root, issue, &ledger));
         match line {
@@ -484,19 +486,15 @@ pub(crate) fn run_start(
                 );
                 let made = crate::checkout::make_branch(root, &branch, &from.head, err);
                 let _ = writeln!(err, "{}: {}", name, crate::checkout::old_line_said(&from.branch));
-                let why = match made {
-                    Ok(()) => format!(
-                        "the branch {0} is made at {1}, and the view and the plan's file are read from the checkout's HEAD, so no session is started from another tree. Check out {0} (git checkout {0}), and start again",
-                        issue::shown(&branch),
-                        stamps::short_hash(&from.head)
-                    ),
-                    Err(why) => format!(
+                // The view is made from the new branch whatever is checked out (#299), so the start goes on.
+                if let Err(why) = made {
+                    let why = format!(
                         "the branch {} could not be made: {}. No session is started",
                         issue::shown(&branch),
                         why
-                    ),
-                };
-                return refused(&mut lines, err, "branch", &why);
+                    );
+                    return refused(&mut lines, err, "branch", &why);
+                }
             }
             // After a checkout the plan's ref says which branch the next start goes on: another branch, as by
             // `--branch`, would run on what the checkout took back, and is a limit.
@@ -515,19 +513,10 @@ pub(crate) fn run_start(
             Err(why) => return refused(&mut lines, err, "branch", &why),
         }
     }
-    // 1c. The branch checked out (#296, #298): the commits come back onto the stamp's branch, whichever is checked
-    // out. Where that branch is there, the view is its tree or nothing: a checkout whose `HEAD` is not its commit is a
-    // limit. A checkout on another branch is said, for the person may mean that branch; the default branch passes
-    // only where the stamp's branch is not there yet, as for a planner. Only `--ignore-branch` passes the guard.
-    if let Some(stamped) = value_of(&handed.values, "branch") {
-        match view::on_branch(root, stamped) {
-            view::OnBranch::Fine => {}
-            view::OnBranch::Limit(why) => return refused(&mut lines, err, "branch", &why),
-            view::OnBranch::Guard(_) if words.ignore_branch => {}
-            view::OnBranch::Guard(why) => {
-                return said(&mut lines, err, "branch", refusal::guard_text("--ignore-branch", why))
-            }
-        }
+    // 1b''. The branch the commits come back onto checked out in another worktree (#299, the review of #602): the
+    // session's work could not come back there, and its local changes are not looked at. Before anything is posted.
+    if let Some(why) = value_of(&handed.values, "branch").and_then(|onto| elsewhere_of(root, onto)) {
+        return refused(&mut lines, err, "branch", &why);
     }
     // 2. The rule table: the fixer follows the reviewer. The number of rounds is no rule for a person (#84).
     if role == "fixer" {
@@ -669,7 +658,7 @@ pub(crate) fn run_start(
         }
     }
     // 7. The view (#126): every session runs in one, in bubblewrap (#202): of the paths of its plan's file, or of
-    // every file of `HEAD`. A local change to a file of it stops the start (#172) before its binds, the sandbox and
+    // every file, of the plan's branch (#299). A local change to a file of it stops the start (#172) before its binds, the sandbox and
     // the view itself are made sure of; none of it is posted.
     match &local {
         Some(Err(why)) => {
@@ -972,18 +961,28 @@ pub(crate) fn run_start(
     let _held = interrupt::hold();
     // A view of the whole tree (#202) is said: what it holds, and for a role with no plan's file what it is not.
     if let Some(size) = &prepared.size {
+        // The commit the view is made from is `HEAD` where the plan's branch is checked out, and is named where it is not
+        // (#299).
+        let head = signers::git(root, &["rev-parse", "--verify", "-q", "HEAD^{commit}"], None)
+            .map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
+            .unwrap_or_default();
+        let of = if head == prepared.view.head {
+            "HEAD".to_string()
+        } else {
+            format!("the commit {}", stamps::short_hash(&prepared.view.head))
+        };
         refusal::inform(
             err,
             format_args!(
-                "{}: the view holds the whole tree of HEAD: {} files, {} bytes",
-                name, size.files, size.bytes
+                "{}: the view holds the whole tree of {}: {} files, {} bytes",
+                name, of, size.files, size.bytes
             ),
         );
         if layout == view::Layout::Whole {
             let _ = writeln!(
                 err,
-                "{}: there is no plan's file, so the session runs in a view of every file of HEAD, with .watchbill/ read-only and no history: a change not committed is not in it, and the limits of its prompt on what it reads rest on the prompt alone",
-                name
+                "{}: there is no plan's file, so the session runs in a view of every file of {}, with .watchbill/ read-only and no history: a change not committed is not in it, and the limits of its prompt on what it reads rest on the prompt alone",
+                name, of
             );
         }
     }
@@ -1362,6 +1361,8 @@ pub(crate) fn run_start(
             code = 1;
         }
     }
+    // Where the questions of the plan's file are not written, the next step is the one the limit names: no hint (#299).
+    let mut asked = true;
     {
         // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
         // They are read from the file the session wrote, as it went on the plan's ref (#404), not from the working tree.
@@ -1380,6 +1381,7 @@ pub(crate) fn run_start(
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;
+                asked = false;
             }
         }
     }
@@ -1403,6 +1405,11 @@ pub(crate) fn run_start(
     if posted != 0 {
         // not a refusal: what could not be posted is said by `brought::post_written` as a limit.
         code = 1;
+    }
+    // The next step, where the planner's file came back onto the plan's ref (#299), and only where the start ends with 0:
+    // after a limit, the next step is the one the limit names (the review of 555e031).
+    if let (0, true, Some(issue), Some(bytes)) = (code, asked, &job, planned.as_deref()) {
+        planner_hint(root, issue, bytes, true, err);
     }
     lines.close(None, sessions::Outcome::Ended { status, seconds, limit }, err);
     code
@@ -1496,4 +1503,29 @@ pub(crate) fn plan_file_on_ref(
         );
     }
     Ok(Some(bytes))
+}
+
+/// The next step after the plan's file of a planner round of `issue`, `bytes`, came back onto the plan's ref (#299,
+/// WB-BUILD-202): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout. With questions
+/// in the file, answer them and plan again, where `asked` says their questions commit was written; with none, accept the
+/// plan. None where `status_hints: false` is in `watchbill.yml` (#284), or a value of it is refused, or the file cannot
+/// be read; none with `-q` (#285).
+pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], asked: bool, err: &mut dyn Write) {
+    if refusal::quiet() || !crate::status::hints_on(root).unwrap_or(false) {
+        return;
+    }
+    let Ok(questions) = brought::questions_written(issue, bytes) else {
+        return;
+    };
+    let hint = if questions.is_empty() {
+        format!("  (use \"wb accept {}...\" to accept the plan)", issue)
+    } else if !asked {
+        return;
+    } else {
+        format!(
+            "  (use \"wb answer {}...\" to answer them, then \"wb start planner {}\" to plan again)",
+            issue, issue
+        )
+    };
+    refusal::inform(err, format_args!("{}", hint));
 }

@@ -30,9 +30,6 @@ pub(crate) struct Words {
     pub(crate) ignore_kept: bool,
     /// `--take-back` of `wb start <role> <plan>`: take back the kept view of that role and issue (#223).
     pub(crate) take_back: bool,
-    /// `--ignore-branch` of `wb start <role>`: a checkout on a branch that is neither the stamp's nor the default
-    /// branch does not stop the start (#296).
-    pub(crate) ignore_branch: bool,
     /// `--no-push` of `wb start <role>`: the branch is not pushed and no change is opened after the session; the
     /// commands are said, as before #151.
     pub(crate) no_push: bool,
@@ -104,7 +101,7 @@ pub(crate) fn read_words(
     let mut values: Vec<(&'static str, String)> = Vec::new();
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
-    let (mut ignore_branch, mut no_push, mut show_origin, mut dry_run) = (false, false, false, false);
+    let (mut no_push, mut show_origin, mut dry_run) = (false, false, false);
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -118,6 +115,15 @@ pub(crate) fn read_words(
             Quiet::Not => {}
         }
         match found {
+            // `--ignore-branch` passed the guard of a checkout on another branch (#296), which is gone with it: no start
+            // asks for a checkout of the plan's branch (#299).
+            Word::Long(option) if starter && option == "ignore-branch" => {
+                return Err(used(
+                    err,
+                    name,
+                    "'--ignore-branch' is no longer known (#299): wb start makes the view from the plan's branch, whatever branch is checked out, so there is nothing to pass",
+                ));
+            }
             Word::Long(option)
                 if option == "parts"
                     || option == "stamp"
@@ -126,7 +132,6 @@ pub(crate) fn read_words(
                         && (option == "prompt"
                             || option == "ignore-local"
                             || option == "ignore-kept"
-                            || option == "ignore-branch"
                             || option == "take-back"
                             || option == "no-push"
                             || option == "dry-run")) =>
@@ -137,7 +142,6 @@ pub(crate) fn read_words(
                     "show-origin" => &mut show_origin,
                     "ignore-local" => &mut ignore_local,
                     "ignore-kept" => &mut ignore_kept,
-                    "ignore-branch" => &mut ignore_branch,
                     "no-push" => &mut no_push,
                     "dry-run" => &mut dry_run,
                     "take-back" => &mut take_back,
@@ -271,7 +275,6 @@ pub(crate) fn read_words(
         ignore_local,
         ignore_kept,
         take_back,
-        ignore_branch,
         no_push,
         dry_run,
     })

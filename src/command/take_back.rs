@@ -189,7 +189,6 @@ pub(crate) fn run_take_back(
         || words.runner.is_some()
         || words.ignore_local
         || words.ignore_kept
-        || words.ignore_branch
         || words.no_push
         || words.values.iter().any(|(given, _)| *given != "plan");
     if others {
@@ -388,20 +387,29 @@ pub(crate) fn run_take_back(
     }
     // The planner's file goes on the plan's ref, as at the end of a session (#404); nothing goes on the branch. Where it
     // cannot be written, the view is still kept, and the file is not lost (the review of #548).
+    let mut planned: Option<Vec<u8>> = None;
     if let (true, Some(file)) = (role == "planner", back.file.clone()) {
         let written = stamps::ready(&root).and_then(|signing| {
             super::start::plan_file_on_ref(name, &root, issue, kept.view.branch_name(), Some(&file), &signing, err)
         });
-        if let Err(why) = written {
-            refusal::limit(err, name, format_args!("{}", why));
-            beyond_failed = true;
-            if back.failed.is_none() {
-                back.failed = Some(why);
+        match written {
+            Ok(bytes) => planned = bytes,
+            Err(why) => {
+                refusal::limit(err, name, format_args!("{}", why));
+                beyond_failed = true;
+                if back.failed.is_none() {
+                    back.failed = Some(why);
+                }
             }
         }
     }
     let still = view::tidy(name, &kept.view, &back, err);
-    let written = sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())));
+    // A local change in the way of a branch checked out writes nothing (#299): the take-back is as if not run.
+    let written = if back.in_the_way {
+        Ok(())
+    } else {
+        sessions::append_back(&kept.session, &format!("take-back\n{}", back.text(still.as_deref())))
+    };
     if let Err(error) = &written {
         let held = if back.taken.is_empty() {
             ""
@@ -456,10 +464,17 @@ pub(crate) fn run_take_back(
         );
         push::say_commands(name, role, &root, kept.view.branch_name(), err);
     }
-    if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
+    let code = if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
         0
     } else {
         // not a refusal: each thing not taken, the lines not written and a note not written is said above as a limit.
         1
+    };
+    // The next step, where the planner's file came back onto the plan's ref (#299), and only where the take-back ends
+    // with 0. A take-back writes no questions commit (#606): where the file holds questions, `wb answer` finds none yet
+    // and `wb status` names no answer, so no hint is given for them.
+    if let (0, Some(bytes)) = (code, &planned) {
+        super::start::planner_hint(&root, issue, bytes, false, err);
     }
+    code
 }

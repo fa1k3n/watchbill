@@ -1,0 +1,2 @@
+{"format":1,"kind":"repository","default_branch":"main","pinned":{"version":"<version>","revision":"<revision>"},"installed_is_pinned":true,"watch":[".git/refs/watchbill/jobs",".git/refs/watchbill/plans",".git/refs/notes/watchbill",".git/refs/heads",".git/refs/remotes/origin",".git/packed-refs",".git/HEAD","watchbill.yml",".watchbill/plans","/dev/null/wb-test-state/watchbill","/dev/null/wb-test-state/watchbill/resources"]}
+{"format":1,"kind":"resource","name":"gpu","holds":[]}

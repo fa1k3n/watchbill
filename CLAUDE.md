@@ -6,6 +6,7 @@ Watchbill: a harness for AI agents in embedded software development, deployed at
 
 - Only general material. Never a client's rules, flows, names or data, in code, tests or documents.
 - It stands alone: no code from another project, and never a client's material. It may name fa1k3n/watchbill-vscode, the extension that shows `wb` in VS Code, and plan pieces for it. `wb` never needs it: every command works and says the same without it.
+- A new word of `wb` comes with its entry in [docs/words.md](docs/words.md), in the same pull request.
 - Say "supports certification" or "can be assessed", never "certified".
 - Documents are short, plain sentences, British spelling (organisation, licence).
 - The captain is the person who decides what is built. The agent role that is given issues and hands them on is the watch officer, "officer" for short. An agent is never called the captain.

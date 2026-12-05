@@ -376,16 +376,17 @@ fn test_WB_TASK_49_off_the_branch_of_the_issue_or_with_no_issue_comments_it_ends
     let folder = set_up();
     job(&folder.path, &BUILT);
     let main = default_branch(&folder.path);
-    git(&folder.path, &["checkout", "-q", "-b", "elsewhere"]);
+    // Changed by #299: off the plan's branch the work is accepted as that branch has it, and the checkout plays no part
+    // (WB-BUILD-186). What is left of this half is the other point of the row: on the plan's branch, a checkout that
+    // differs from HEAD.
+    put(&folder.path, "src/work.c", "int work = 2;\n");
     let before = snapshot(&folder.path);
     let run = wb(&folder.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(
-        err_of(&run).contains("not on the branch of the plan"),
-        "{}",
-        err_of(&run)
-    );
+    assert!(err_of(&run).contains("limit:"), "{}", err_of(&run));
+    assert!(record(&folder.path).is_none());
     assert_eq!(snapshot(&folder.path), before);
+    git(&folder.path, &["checkout", "-q", "--", "src/work.c"]);
     git(&folder.path, &["checkout", "-q", &main]);
 
     let bare = repository(None);
@@ -406,6 +407,149 @@ fn test_WB_TASK_49_off_the_branch_of_the_issue_or_with_no_issue_comments_it_ends
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     assert!(err_of(&run).contains("issue_comments"), "{}", err_of(&run));
     assert!(record(&bare.path).is_none());
+}
+
+// ---- #299: the work is accepted whatever branch is checked out ----
+
+/// What the checkout holds: the branch checked out, `HEAD`, the index and the working tree, ignored files too.
+fn checkout_of(folder: &Path) -> (String, String, String, String) {
+    (
+        git_text(folder, &["symbolic-ref", "HEAD"]),
+        git_text(folder, &["rev-parse", "HEAD"]),
+        git_text(folder, &["diff", "--cached", "--binary"]),
+        git_text(
+            folder,
+            &["status", "--porcelain=v1", "--ignored", "--untracked-files=all"],
+        ),
+    )
+}
+
+#[test]
+fn test_WB_BUILD_186_with_main_checked_out_the_work_of_the_plan_s_branch_is_accepted_and_head_the_index_and_the_tree_are_as_before(
+) {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    let tip = head(&folder.path);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    // main moves on with a commit of its own, and holds a local change, staged and not: none of it is the plan's work.
+    put(&folder.path, "docs/note.txt", "a note\n");
+    git(&folder.path, &["add", "--", "docs/note.txt"]);
+    git(&folder.path, &["commit", "-q", "-m", "A note on main"]);
+    put(&folder.path, "src/brake.c", "int brake(void) { return 5; }\n");
+    put(&folder.path, "src/staged.c", "int staged;\n");
+    git(&folder.path, &["add", "--", "src/staged.c"]);
+    let checkout = checkout_of(&folder.path);
+    let branches = git_text(&folder.path, &["for-each-ref", "refs/heads"]);
+
+    let run = wb(&folder.path, &["accept", "54"], "");
+
+    assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
+    let record = record(&folder.path).unwrap_or_else(|| panic!("no record: {}", err_of(&run)));
+    assert_eq!(
+        record.lines().next(),
+        Some(format!("commit: {}", tip).as_str()),
+        "{}",
+        record
+    );
+    assert_eq!(checkout_of(&folder.path), checkout);
+    assert_eq!(git_text(&folder.path, &["for-each-ref", "refs/heads"]), branches);
+    assert!(
+        out_of(&run).contains("plan-54-work"),
+        "the branch whose work is accepted is said: {}",
+        out_of(&run)
+    );
+}
+
+#[test]
+fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_a_local_change_stops_the_acceptance_naming_the_paths_and_nothing_is_written(
+) {
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    put(&folder.path, "src/work.c", "int work = 2;\n");
+    put(&folder.path, "src/brake.c", "int brake(void) { return 6; }\n");
+    git(&folder.path, &["add", "--", "src/brake.c"]);
+    let before = snapshot(&folder.path);
+
+    let run = wb(&folder.path, &["accept", "54"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    let err = err_of(&run);
+    assert!(err.contains("limit:"), "{}", err);
+    for path in ["src/work.c", "src/brake.c"] {
+        assert!(err.contains(path), "{} is not named: {}", path, err);
+    }
+    assert!(record(&folder.path).is_none());
+    assert_eq!(snapshot(&folder.path), before);
+}
+
+#[test]
+fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_in_another_worktree_a_local_change_there_stops_the_acceptance_naming_the_paths(
+) {
+    // The review of #602: the check of local changes applies to a worktree that has the plan's branch checked out, as
+    // the take-back counts it, and not only to the checkout `wb` runs in.
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    let other = folder_named("worktree");
+    let tree = other.path.join("tree");
+    git(
+        &folder.path,
+        &["worktree", "add", "-q", tree.to_str().unwrap(), "plan-54-work"],
+    );
+    put(&tree, "src/work.c", "int work = 2;\n");
+    put(&tree, "src/brake.c", "int brake(void) { return 6; }\n");
+    git(&tree, &["add", "--", "src/brake.c"]);
+    let before = snapshot(&folder.path);
+    let there = snapshot(&tree);
+
+    for words in [&["accept", "54", "--no-commit"][..], &["accept", "54"][..]] {
+        let run = wb(&folder.path, words, "");
+
+        assert_eq!(code(&run), Some(1), "{:?}: {}", words, out_of(&run));
+        let err = err_of(&run);
+        assert!(err.contains("limit:"), "{:?}: {}", words, err);
+        for path in ["src/work.c", "src/brake.c"] {
+            assert!(err.contains(path), "{:?}: {} is not named: {}", words, path, err);
+        }
+        assert!(record(&folder.path).is_none());
+        assert_eq!(snapshot(&folder.path), before);
+        assert_eq!(snapshot(&tree), there);
+    }
+    git(&folder.path, &["worktree", "remove", "--force", tree.to_str().unwrap()]);
+}
+
+#[test]
+fn test_WB_BUILD_186_a_plan_s_branch_only_at_origin_is_not_accepted_as_a_local_branch() {
+    // The review of #602: `wb start` refuses where no local branch is the plan's, and the acceptance of the work does
+    // the same: the head of `origin`'s branch is never accepted under the local name.
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    at_origin(&folder.path);
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+    let before = snapshot(&folder.path);
+
+    for words in [&["accept", "54", "--no-commit"][..], &["accept", "54"][..]] {
+        let run = wb(&folder.path, words, "");
+
+        assert_eq!(code(&run), Some(1), "{:?}: {}", words, out_of(&run));
+        let err = err_of(&run);
+        assert!(
+            err.lines()
+                .any(|line| line.contains("limit:") && line.contains("local branch") && line.contains("plan-54-work")),
+            "{:?}: {}",
+            words,
+            err
+        );
+        assert!(
+            !out_of(&run).contains("the work is the head of the branch"),
+            "{:?}: {}",
+            words,
+            out_of(&run)
+        );
+        assert!(record(&folder.path).is_none());
+        assert_eq!(snapshot(&folder.path), before);
+    }
 }
 
 #[test]

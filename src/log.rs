@@ -279,6 +279,7 @@ pub fn run(
                         line.push_str(&format!(", time {}", time));
                     }
                     let (_, _, word) = ended_lines(&crate::kept::ended(state, &entry.message));
+                    line.push_str(&format!(", ended {}", crate::ends::of_session(&ledger, commit)));
                     line.push_str(&format!(", outcome {}", word));
                     line
                 }
@@ -303,13 +304,22 @@ pub fn run(
                 Kind::File => format!("{} plan's file", short),
                 Kind::Edit => format!("{} edit of the plan's file", short),
                 Kind::Finished => format!("{} acceptance of the work", short),
-                Kind::End => format!(
-                    "{} end of {}, on {} at {}",
-                    short,
-                    stamps::short_hash(&after_tag(&entry.first)),
-                    shown(&field(&entry.message, "branch").unwrap_or_default()),
-                    stamps::short_hash(&field(&entry.message, "head").unwrap_or_default())
-                ),
+                Kind::End => match (field(&entry.message, "branch"), field(&entry.message, "head")) {
+                    (Some(branch), Some(head)) => format!(
+                        "{} end of {}, {}, on {} at {}",
+                        short,
+                        stamps::short_hash(&after_tag(&entry.first)),
+                        crate::ends::of_message(&entry.message),
+                        shown(&branch),
+                        stamps::short_hash(&head)
+                    ),
+                    _ => format!(
+                        "{} end of {}, {}, on no branch",
+                        short,
+                        stamps::short_hash(&after_tag(&entry.first)),
+                        crate::ends::of_message(&entry.message)
+                    ),
+                },
                 Kind::Checkout => format!("{} checkout to {}", short, stamps::short_hash(&after_tag(&entry.first))),
                 Kind::NeedsPerson => {
                     let (who, reason) = needs_person(entry, issue);
@@ -382,13 +392,14 @@ pub fn run(
             Kind::End => {
                 text.push_str(&format!("end {}\n", commit));
                 text.push_str(&format!("    Session: {}\n", after_tag(&entry.first)));
+                text.push_str(&format!("    End: {}\n", crate::ends::of_message(&entry.message)));
                 text.push_str(&format!(
                     "    Branch: {}\n",
-                    shown(&field(&entry.message, "branch").unwrap_or_default())
+                    shown(&field(&entry.message, "branch").unwrap_or_else(|| "none".to_string()))
                 ));
                 text.push_str(&format!(
                     "    Head: {}\n",
-                    field(&entry.message, "head").unwrap_or_default()
+                    field(&entry.message, "head").unwrap_or_else(|| "none".to_string())
                 ));
             }
             Kind::Checkout => {
@@ -430,11 +441,13 @@ pub fn run(
             }
         }
         if entry.kind == Kind::Stamp {
+            // How it ended, from the record of its end on the ref (#415), then the lines of its start on this machine.
+            text.push_str(&format!("    Ended: {}\n", crate::ends::of_session(&ledger, commit)));
             let (ended, lines, _) = ended_lines(&crate::kept::ended(state, &entry.message));
             if lines.is_empty() {
-                text.push_str(&format!("    Ended: {}\n", ended));
+                text.push_str(&format!("    Outcome: {}\n", ended));
             } else {
-                text.push_str(&format!("    Ended {}:\n", ended));
+                text.push_str(&format!("    Outcome {}:\n", ended));
                 for line in lines {
                     text.push_str(&format!("      {}\n", line));
                 }

@@ -87,6 +87,9 @@ static HUNG_UP: AtomicBool = AtomicBool::new(false);
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 /// Set when a quit came.
 static QUIT: AtomicBool = AtomicBool::new(false);
+/// The held signals that came to `wb` while it held them, one bit each, never taken back by sending them on: how the
+/// session ended is read from it (#415). The watchdog's own termination (#267) is not one: it does not come to `wb`.
+static SEEN: AtomicI32 = AtomicI32::new(0);
 /// Whether the signals of the terminal (a hangup, an interrupt, a quit) are sent on to the session too: only
 /// where it has no controlling terminal (#257, #271).
 static FROM_TERMINAL: AtomicBool = AtomicBool::new(false);
@@ -183,6 +186,7 @@ extern "C" fn on_signal(number: c_int) {
         _ => None,
     };
     if let Some(came) = came {
+        SEEN.fetch_or(1 << number, Ordering::SeqCst);
         came.store(true, Ordering::SeqCst);
         if wanted(number) && registered() && came.swap(false, Ordering::SeqCst) {
             deliver(number);
@@ -209,6 +213,7 @@ pub fn hold() -> Held {
         HUNG_UP.store(false, Ordering::SeqCst);
         INTERRUPTED.store(false, Ordering::SeqCst);
         QUIT.store(false, Ordering::SeqCst);
+        SEEN.store(0, Ordering::SeqCst);
         FROM_TERMINAL.store(false, Ordering::SeqCst);
         LOST.store(false, Ordering::SeqCst);
         SESSION.store(0, Ordering::SeqCst);
@@ -227,7 +232,24 @@ pub fn hold() -> Held {
     Held
 }
 
+/// The held signals that came to `wb` since the first hold began (#415): whether a termination came, and whether any
+/// of a hangup, an interrupt, a quit or a termination did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    pub terminated: bool,
+    pub any: bool,
+}
+
 impl Held {
+    /// The held signals that came to `wb` so far (#415).
+    pub fn seen(&self) -> Seen {
+        let seen = SEEN.load(Ordering::SeqCst);
+        Seen {
+            terminated: seen & (1 << SIGTERM) != 0,
+            any: seen != 0,
+        }
+    }
+
     /// The session has been waited for: a signal is no longer sent to its number, which may be another's now.
     pub fn ended(&self) {
         SESSION_FD.store(-1, Ordering::SeqCst);

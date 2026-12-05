@@ -958,7 +958,7 @@ pub(crate) fn run_start(
     };
     let began = std::time::Instant::now();
     // The signals stay held until the commits are taken back and `back` and `outcome` are written (#221).
-    let _held = interrupt::hold();
+    let held = interrupt::hold();
     // A view of the whole tree (#202) is said: what it holds, and for a role with no plan's file what it is not.
     if let Some(size) = &prepared.size {
         // The commit the view is made from is `HEAD` where the plan's branch is checked out, and is named where it is not
@@ -1109,6 +1109,10 @@ pub(crate) fn run_start(
         }
     };
     let seconds = began.elapsed().as_secs();
+    // The signals that came to `wb` while the session ran, and whether `wb stop` asked for its termination (#415): how
+    // the session ended is read from them when its end is written.
+    let seen = held.seen();
+    let stopped = lines.file("stop").is_some_and(|file| file.is_file());
     if !status.success() {
         refusal::answer();
     }
@@ -1324,45 +1328,10 @@ pub(crate) fn run_start(
         // not a refusal: what stopped the notes is said by `notes::after` as a limit.
         code = 1;
     }
-    // The end of the session (#366): the branch and the head the take-back left it at, the last commit taken back or
-    // the head it found, as a signed commit on the plan's ref. What `wb checkout` reads, never the notes, which are
-    // not signed. Before the session's questions and answers are written, which belong to it.
-    // Where the take-back kept the view, what the session did is not all on the branch yet, and a record of its head would
-    // be wrong: none is written, and the session cannot be checked out to.
-    if let (Some(_), Some(_), true) = (&job, &stamp_commit, kept_view) {
-        let _ = writeln!(
-            err,
-            "{}: the view is kept, so the end of the session is not recorded, and wb checkout cannot go back to it",
-            name
-        );
-    }
-    if let (Some(issue), Some(signing), Some(stamp), false) = (&job, &signing, &stamp_commit, kept_view) {
-        let head = back
-            .taken
-            .last()
-            .map(|(commit, _)| commit.clone())
-            .or_else(|| prepared.at.clone())
-            .unwrap_or_else(|| prepared.view.head.clone());
-        let message = format!(
-            "{}{}\n{}branch: {}\nhead: {}\n",
-            stamps::END,
-            stamp,
-            crate::checkout::header(root, issue),
-            prepared.view.branch_name(),
-            head
-        );
-        if let Err(why) = stamps::write(name, root, issue, &message, &stamps::Held::End, signing, err) {
-            refusal::limit(
-                err,
-                name,
-                format_args!("the end of the session is not recorded: {}", why),
-            );
-            // not a refusal: the limit is said just above, after the session; the code says it too.
-            code = 1;
-        }
-    }
     // Where the questions of the plan's file are not written, the next step is the one the limit names: no hint (#299).
     let mut asked = true;
+    // Where their commit is left for the person to push by hand, nothing goes on the ref after it, the end neither (#415).
+    let mut by_hand = false;
     {
         // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
         // They are read from the file the session wrote, as it went on the plan's ref (#404), not from the working tree.
@@ -1373,15 +1342,16 @@ pub(crate) fn run_start(
             planned.as_deref(),
             signing.as_ref(),
         ) {
-            if let Err(why) = brought::post_questions(name, root, issue, bytes, signing, err) {
+            if let Err(not) = brought::post_questions(name, root, issue, bytes, signing, err) {
                 refusal::limit(
                     err,
                     name,
-                    format_args!("the questions of the plan's file are not posted: {}", why),
+                    format_args!("the questions of the plan's file are not posted: {}", not.why),
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;
                 asked = false;
+                by_hand = not.by_hand;
             }
         }
     }
@@ -1405,6 +1375,56 @@ pub(crate) fn run_start(
     if posted != 0 {
         // not a refusal: what could not be posted is said by `brought::post_written` as a limit.
         code = 1;
+    }
+    // The end of the session (#366, #415): how it ended, and the branch and the head the take-back left it at, the last
+    // commit taken back or the head it found, as a signed commit on the plan's ref. What `wb checkout` reads, never the
+    // notes, which are not signed. Written last, after the session's questions and answers, so that its word agrees with
+    // the status `wb start` ends with (WB-BUILD-245).
+    // Where the take-back kept the view, what the session did is not all on the branch yet, and a record of its head would
+    // be wrong: the end names no branch and no head, and the session cannot be checked out to.
+    // Where the questions commit is left to be pushed by hand, an end written over it would make that push no
+    // fast-forward: none is written, and the session is unknown, never done.
+    if let (Some(_), Some(_), true) = (&job, &stamp_commit, by_hand) {
+        let _ = writeln!(
+            err,
+            "{}: the end of the session is not recorded, so that the questions commit can still be pushed by hand as said above, and the session is unknown, never done",
+            name
+        );
+    }
+    if let (Some(issue), Some(signing), Some(stamp), false) = (&job, &signing, &stamp_commit, by_hand) {
+        let place = if kept_view {
+            let _ = writeln!(
+                err,
+                "{}: the view is kept, so the end of the session names no branch and no head, and wb checkout cannot go back to it",
+                name
+            );
+            String::new()
+        } else {
+            let head = back
+                .taken
+                .last()
+                .map(|(commit, _)| commit.clone())
+                .or_else(|| prepared.at.clone())
+                .unwrap_or_else(|| prepared.view.head.clone());
+            format!("branch: {}\nhead: {}\n", prepared.view.branch_name(), head)
+        };
+        let message = format!(
+            "{}{}\n{}{}end: {}\n",
+            stamps::END,
+            stamp,
+            crate::checkout::header(root, issue),
+            place,
+            crate::ends::word(seen.terminated, seen.any, stopped, code)
+        );
+        if let Err(why) = stamps::write(name, root, issue, &message, &stamps::Held::End, signing, err) {
+            refusal::limit(
+                err,
+                name,
+                format_args!("the end of the session is not recorded: {}", why),
+            );
+            // not a refusal: the limit is said just above, after the session; the code says it too.
+            code = 1;
+        }
     }
     // The next step, where the planner's file came back onto the plan's ref (#299), and only where the start ends with 0:
     // after a limit, the next step is the one the limit names (the review of 555e031).

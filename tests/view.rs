@@ -2728,6 +2728,8 @@ struct Signalled {
     status: i32,
     outcome: String,
     back: String,
+    /// The messages of the commits `[end] <stamp>` on the plan's ref of 54, newest first (#366, #415).
+    ends: Vec<String>,
     subjects: String,
     /// What a session that traps the termination wrote when it got it.
     got: String,
@@ -2773,6 +2775,16 @@ fn signalled_how(how: How) -> Signalled {
 /// The same, with `wb` started with the signals `ignored` ignored too, as by a shell that runs it in the
 /// background (#271).
 fn signalled_ignoring(how: How, ignored: &[i32]) -> Signalled {
+    signalled_full(how, ignored, false)
+}
+
+/// As `signalled_how`, and where `stop` is true the file `stop` is written in the start's folder before `to_wb` is
+/// sent, as `wb stop` writes it before its termination (WB-BUILD-246, #534; #415).
+fn signalled_stopping(how: How, stop: bool) -> Signalled {
+    signalled_full(how, &[], stop)
+}
+
+fn signalled_full(how: How, ignored: &[i32], stop: bool) -> Signalled {
     use std::os::unix::process::CommandExt;
     let How {
         session_is,
@@ -2832,6 +2844,16 @@ fn signalled_ignoring(how: How, ignored: &[i32]) -> Signalled {
             return Err("the session did not start".to_string());
         }
         let session: i32 = read(&log.join("pid")).trim().parse().unwrap();
+        if stop {
+            // The start's folder of the one session, as `wb stop` finds it (#534).
+            let Some(start) = fs::read_dir(state.join("watchbill/sessions"))
+                .ok()
+                .and_then(|found| found.map(|entry| entry.unwrap().path()).next())
+            else {
+                return Err("the start's folder was not made".to_string());
+            };
+            fs::write(start.join("stop"), "by: Ada Lovelace <ada@example.org>\n").unwrap();
+        }
         if let Some(signal) = to_wb {
             let to = if to_group {
                 -(child.id() as i32)
@@ -2875,10 +2897,26 @@ fn signalled_ignoring(how: How, ignored: &[i32]) -> Signalled {
             .env_clear()
             .envs(env())
             .output();
+        let ends = Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(["log", "--format=%B%x00", "refs/watchbill/plans/54"])
+            .env_clear()
+            .envs(env())
+            .output()
+            .map(|run| {
+                text_of(&run.stdout)
+                    .split('\0')
+                    .map(|message| message.trim_start_matches('\n').to_string())
+                    .filter(|message| message.starts_with("[end] "))
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(Signalled {
             status,
             outcome,
             back,
+            ends,
             subjects: log_of.map(|run| text_of(&run.stdout)).unwrap_or_default(),
             got: read_if(&log.join("got")),
             ignored: read_if(&log.join("ignored")),
@@ -2982,6 +3020,127 @@ fn test_WB_MON_9_outcome_names_the_signal_that_ended_the_session() {
         "{}",
         found.outcome
     );
+}
+
+// ---- #415: the end of a session is a signed record of how it ended ----
+//
+// The word is read from the line `end:` of the one `[end] <stamp>` commit the run left on the plan's ref (reading 1 of
+// #415). A session ended by a signal that `wb` saw is `interrupted`; a termination with the file `stop` in the start's
+// folder, which `wb stop` writes first (#534), is `cancelled` (reading 3).
+
+/// The words of the lines `end:` of the one end the run left, or a panic naming what it left.
+fn end_words(found: &Signalled) -> Vec<String> {
+    assert_eq!(found.ends.len(), 1, "not one end on the plan's ref: {:?}", found.ends);
+    found.ends[0]
+        .lines()
+        .filter_map(|line| line.strip_prefix("end: "))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn test_WB_BUILD_219_a_session_that_wb_stop_ended_is_recorded_as_cancelled() {
+    // Changed by the review of #635 (finding 1): the session ends by the termination, so that `wb start` does not end
+    // with 0. A session that traps it and ends with 0 is `completed` (the reading of WB-BUILD-218 against 220).
+    let found = signalled_stopping(
+        How {
+            session_is: "cleanly-term",
+            sandbox: "stand-in",
+            to_wb: Some(SIGTERM),
+            to_group: false,
+            to_session: None,
+            hangup_ignored: false,
+        },
+        true,
+    );
+    assert_eq!(found.got, "got\n", "the session was not sent the termination");
+    assert_ne!(found.status, 0, "wb start ended with 0");
+    assert_eq!(end_words(&found), ["cancelled"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_220_a_termination_with_no_file_stop_is_recorded_as_interrupted() {
+    // Changed by the review of #635 (finding 1): the session ends by the termination, as in WB-BUILD-219 above.
+    let found = signalled("cleanly-term", Some(SIGTERM), None);
+    assert_eq!(found.got, "got\n", "the session was not sent the termination");
+    assert_ne!(found.status, 0, "wb start ended with 0");
+    assert_eq!(end_words(&found), ["interrupted"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_220_a_hangup_an_interrupt_and_a_quit_that_wb_saw_are_each_recorded_as_interrupted() {
+    for signal in [SIGHUP, SIGINT, SIGQUIT] {
+        let found = signalled("waits", Some(signal), Some(signal));
+        assert_ne!(found.status, -2, "the session was not ended by {}", signal);
+        assert_eq!(
+            end_words(&found),
+            ["interrupted"],
+            "signal {}: {:?}",
+            signal,
+            found.ends
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_220_a_hangup_with_the_file_stop_is_still_interrupted_not_cancelled() {
+    // Only the termination of `wb stop` is `cancelled`: the file alone makes no other signal one.
+    let found = signalled_stopping(
+        How {
+            session_is: "waits",
+            sandbox: "stand-in",
+            to_wb: Some(SIGHUP),
+            to_group: false,
+            to_session: Some(SIGHUP),
+            hangup_ignored: false,
+        },
+        true,
+    );
+    assert_eq!(end_words(&found), ["interrupted"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_218_a_session_that_ends_by_a_signal_of_its_own_is_failed_never_interrupted() {
+    // No one signals `wb`: the session ends by a termination it sends itself, so it ended by itself.
+    let found = signalled("ends-itself", None, None);
+    assert_ne!(found.status, -2, "the session was not ended");
+    assert_eq!(end_words(&found), ["failed"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_218_a_session_that_goes_on_after_an_interrupt_and_ends_with_0_is_completed_never_interrupted() {
+    // The review of #635 (finding 1): `wb` takes an interrupt, and the session carries on and ends by itself with 0, as
+    // an agent does after one Ctrl-C. A signal counts only where it ended the session.
+    let found = signalled("counts-ints", Some(SIGINT), None);
+    assert_eq!(found.got, "got\n", "the session did not end by itself");
+    assert_eq!(found.status, 0, "wb start did not end with 0");
+    assert_eq!(end_words(&found), ["completed"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_245_a_session_that_traps_a_termination_and_ends_with_0_is_completed_with_the_file_stop_or_without() {
+    // The reading of WB-BUILD-218 against WB-BUILD-220 (#415): where `wb start` ends with 0, the end is `completed`,
+    // whatever signal came before it.
+    for stop in [false, true] {
+        let found = signalled_stopping(
+            How {
+                session_is: "traps",
+                sandbox: "stand-in",
+                to_wb: Some(SIGTERM),
+                to_group: false,
+                to_session: None,
+                hangup_ignored: false,
+            },
+            stop,
+        );
+        assert_eq!(
+            found.got, "got\n",
+            "stop {}: the session was not sent the termination",
+            stop
+        );
+        assert_eq!(found.status, 0, "stop {}: wb start did not end with 0", stop);
+        assert_eq!(end_words(&found), ["completed"], "stop {}: {:?}", stop, found.ends);
+    }
 }
 
 /// What the run left with `how`, the real bubblewrap and the session `session_is`, or none where bubblewrap
@@ -7006,12 +7165,14 @@ fn test_WB_BUILD_139_the_new_questions_of_the_file_are_posted_in_one_comment_by_
     ok(&bench.start(&["start", "planner", "54"]));
     assert_eq!(posts_on_54(&bench), 2, "{:?}", bench.calls());
     // The copy names the commit of the questions (#240).
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     assert_eq!(
         bench.posted(),
         format!(
             "{}commit: {}\n",
             TWO_POSTED,
-            bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]).trim()
+            bench.git_text(&["rev-parse", "refs/watchbill/plans/54^"]).trim()
         )
     );
 
@@ -7031,7 +7192,7 @@ fn test_WB_BUILD_139_the_new_questions_of_the_file_are_posted_in_one_comment_by_
         format!(
             "[questions] 54 q2\nq2: {}commit: {}\n",
             q2,
-            bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]).trim()
+            bench.git_text(&["rev-parse", "refs/watchbill/plans/54^"]).trim()
         )
     );
 }
@@ -7382,8 +7543,10 @@ fn test_WB_ANSWER_21_the_planner_s_questions_are_a_commit_on_the_job_s_ref_after
         messages[2]
     );
     assert_eq!(copy_of(&messages[2]), TWO_POSTED);
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     let tip = bench
-        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
+        .git_text(&["rev-parse", "refs/watchbill/plans/54^"])
         .trim()
         .to_string();
     assert!(bench.git_text(&["cat-file", "commit", &tip]).contains("\ngpgsig "));
@@ -7394,7 +7557,7 @@ fn test_WB_ANSWER_21_the_planner_s_questions_are_a_commit_on_the_job_s_ref_after
     // Pushed to origin with the stamp, and the copy posted, with the line that names the commit (#240).
     assert_eq!(
         bench
-            .git_text(&["--git-dir", &bare_of(&bench), "rev-parse", "refs/watchbill/plans/54"])
+            .git_text(&["--git-dir", &bare_of(&bench), "rev-parse", "refs/watchbill/plans/54^"])
             .trim(),
         tip
     );
@@ -9889,11 +10052,13 @@ fn test_WB_PUSH_25_the_questions_written_are_posted_once_in_one_comment_after_th
     ok(&run);
     assert_eq!(posts_on_54(&bench), 2, "{:?}", bench.calls());
     // The copy is the questions and a last line that names their commit (#240).
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     let tip = String::from_utf8_lossy(
         &std::process::Command::new("git")
             .arg("-C")
             .arg(&bench.repo.path)
-            .args(["rev-parse", "refs/watchbill/plans/54"])
+            .args(["rev-parse", "refs/watchbill/plans/54^"])
             .output()
             .unwrap()
             .stdout,
@@ -10022,7 +10187,9 @@ fn test_WB_PUSH_26_the_fix_s_answers_are_posted_on_the_change_after_its_branch_i
 
     assert_ne!(refs_of(&origin), "");
     // Since the review of #438 the answers are a signed commit on the plan's ref, and the comment is its copy.
-    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
         format!(
@@ -10455,7 +10622,9 @@ fn test_WB_PUSH_26_a_fix_that_commits_nothing_posts_its_answers() {
 
     assert_eq!(refs_of(&origin), "");
     // Since the review of #438 the answers are a signed commit on the plan's ref, and the comment is its copy.
-    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
         format!(
@@ -11375,10 +11544,12 @@ fn test_WB_PUSH_13_the_copy_of_the_questions_ends_with_the_hash_of_their_commit(
     ok(&bench.start(&["start", "tester", "54"]));
 
     let posted = bench.posted();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
     let run = std::process::Command::new("git")
         .arg("-C")
         .arg(&bench.repo.path)
-        .args(["rev-parse", "refs/watchbill/plans/54"])
+        .args(["rev-parse", "refs/watchbill/plans/54^"])
         .output()
         .unwrap();
     let tip = String::from_utf8_lossy(&run.stdout).trim().to_string();
@@ -11795,7 +11966,9 @@ fn test_WB_ROLE_132_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is
     fixing(&bench, TWO_FINDINGS, FIXUP_1, answers);
     ok(&bench.start(&["start", "fixer", "54"]));
     assert_ne!(refs_of(&origin), "");
-    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
     assert_eq!(
         bench.left("posted-change-174"),
         format!("[fixer] 54 round 1\n{}commit: {}\n", answers, tip)
@@ -11954,7 +12127,9 @@ fn test_WB_ROLE_133_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_pla
         answers,
     );
     ok(&bench.start(&["start", "fixer", "54"]));
-    let tip = tip_of(&bench, "refs/watchbill/plans/54");
+    // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
+    // one before the end on the ref.
+    let tip = tip_of(&bench, "refs/watchbill/plans/54^");
     let message = git_text(&bench.repo.path, &["log", "-1", "--format=%B", &tip]).unwrap();
     assert!(message.starts_with("[fixer] 54 round 1\nplan: 54\n"), "{}", message);
     assert!(
@@ -12198,7 +12373,10 @@ fn test_WB_REVERT_17_the_first_start_after_a_checkout_makes_a_new_line_from_the_
 }
 
 #[test]
-fn test_WB_REVERT_16_where_the_take_back_keeps_the_view_no_end_is_written() {
+fn test_WB_REVERT_16_where_the_take_back_keeps_the_view_the_end_names_no_branch_and_no_head() {
+    // Changed by #415 (reading 2): where the take-back keeps the view, the end is written all the same, for how the
+    // session ended, but with no branch and no head, so that `wb checkout` still cannot go back to it. Before, no end
+    // was written at all.
     if !sandbox("test_WB_REVERT_16") {
         return;
     }
@@ -12211,12 +12389,205 @@ fn test_WB_REVERT_16_where_the_take_back_keeps_the_view_no_end_is_written() {
 
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stderr).contains("the end of the session is not recorded"),
+        text_of(&run.stderr).contains("wb checkout cannot go back to it"),
         "{}",
         text_of(&run.stderr)
     );
-    let messages = bench.git_text(&["log", "--format=%s", "refs/watchbill/plans/54"]);
-    assert!(!messages.lines().any(|line| line.starts_with("[end] ")), "{}", messages);
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
+    let message = message_of(&bench, &on_ref_starting(&bench, &format!("[end] {}\n", stamp)));
+    assert!(
+        !message
+            .lines()
+            .any(|line| line.starts_with("branch:") || line.starts_with("head:")),
+        "{}",
+        message
+    );
+    let run = wb_state(&bench, &["checkout", "54", &stamp]);
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    // Changed by the review of #635 (note 2): `wb checkout` says why, and never that the end is not recorded.
+    assert!(
+        text_of(&run.stderr).contains("its end names no branch and no head: the view was kept when it ended"),
+        "{}",
+        text_of(&run.stderr)
+    );
+}
+
+// ---- #415: `wb start` writes how the session ended in its `[end]` commit, as a line `end: <word>` ----
+
+/// The words of the lines `end:` of the end of the stamp whose message starts with `stamp_first`.
+fn end_words_of(bench: &Bench, stamp_first: &str) -> Vec<String> {
+    let stamp = on_ref_starting(bench, stamp_first);
+    message_of(bench, &on_ref_starting(bench, &format!("[end] {}\n", stamp)))
+        .lines()
+        .filter_map(|line| line.strip_prefix("end: "))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn test_WB_BUILD_217_the_end_commit_holds_one_line_end_with_its_word_and_is_signed_with_a_start_key() {
+    if !sandbox("test_WB_BUILD_217") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
+    let end = on_ref_starting(&bench, &format!("[end] {}\n", stamp));
+    let message = message_of(&bench, &end);
+    // The first line stays `[end] <stamp>`, and the word is one line (reading 5).
+    assert!(message.starts_with(&format!("[end] {}\n", stamp)), "{}", message);
+    let words: Vec<&str> = message.lines().filter_map(|line| line.strip_prefix("end: ")).collect();
+    assert_eq!(words, ["completed"], "{}", message);
+    let raw = bench.git_text(&["cat-file", "commit", &end]);
+    assert!(raw.contains("\ngpgsig "), "{}", raw);
+    let status = text_of(&wb_state(&bench, &["status", "54"]).stdout);
+    assert!(
+        status.contains(&format!("[end] {}  (on refs/watchbill/plans/54, signed by", stamp)),
+        "{}",
+        status
+    );
+}
+
+#[test]
+fn test_WB_BUILD_217_a_session_whose_view_is_kept_still_records_its_end() {
+    // Reading 2 of #415: the end is written where the view is kept, with its word, and with no branch and no head.
+    if !sandbox("test_WB_BUILD_217") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    bench.session(
+        "echo 'the third secret' > src/secret.c && git add src/secret.c && git commit -q -m 'Out of the view'\n",
+    );
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert_eq!(end_words_of(&bench, "[stamp] coder round 1\n"), ["failed"]);
+}
+
+#[test]
+fn test_WB_BUILD_245_a_start_that_ends_with_0_is_completed_and_one_that_ends_with_another_status_is_failed() {
+    if !sandbox("test_WB_BUILD_245") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+    let run = bench.start(&["start", "coder", "54"]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    assert_eq!(end_words_of(&bench, "[stamp] coder round 1\n"), ["completed"]);
+
+    // The session ends with 3, by itself: `wb start` ends with 1.
+    let (bench, _origin) = pushing();
+    bench.session("echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\nexit 3\n");
+    let run = bench.start(&["start", "coder", "54"]);
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert_eq!(end_words_of(&bench, "[stamp] coder round 1\n"), ["failed"]);
+}
+
+#[test]
+fn test_WB_BUILD_245_a_start_that_ends_with_1_after_the_end_is_written_is_failed() {
+    // The planner's session ends with 0, and its questions cannot be posted, after the end is written: `wb start` ends
+    // with 1, and the end agrees with it.
+    if !sandbox("test_WB_BUILD_245") {
+        return;
+    }
+    let bench = bench();
+    planner_writes_then(&bench, TWO_QUESTIONS, "echo 1 > {log}/post.status\n");
+
+    let run = bench.start(&["start", "planner", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert_eq!(end_words_of(&bench, "[stamp] planner round 1\n"), ["failed"]);
+}
+
+#[test]
+fn test_WB_BUILD_218_a_session_that_ended_by_itself_is_completed_or_failed_never_cancelled_or_interrupted() {
+    if !sandbox("test_WB_BUILD_218") {
+        return;
+    }
+    for (session, word) in [
+        (
+            "echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\n",
+            "completed",
+        ),
+        ("exit 7\n", "failed"),
+    ] {
+        let (bench, _origin) = pushing();
+        bench.session(session);
+        bench.start(&["start", "coder", "54"]);
+        assert_eq!(end_words_of(&bench, "[stamp] coder round 1\n"), [word], "{}", session);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_221_every_end_wb_start_writes_says_one_of_four_words_and_never_unknown() {
+    if !sandbox("test_WB_BUILD_221") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    bench.session("echo '/* more */' >> tests/test_brake.c && git commit -q -a -m 'A test'\n");
+    ok(&bench.start(&["start", "tester", "54"]));
+    bench.session("exit 3\n");
+    assert_eq!(code(&bench.start(&["start", "coder", "54"])), Some(1));
+    let commits = bench.git_text(&["rev-list", "refs/watchbill/plans/54"]);
+    let ends: Vec<String> = commits
+        .lines()
+        .map(|commit| message_of(&bench, commit))
+        .filter(|message| message.starts_with("[end] "))
+        .collect();
+    assert_eq!(ends.len(), 2, "{:?}", ends);
+    for message in &ends {
+        let words: Vec<&str> = message.lines().filter_map(|line| line.strip_prefix("end:")).collect();
+        assert_eq!(words.len(), 1, "{}", message);
+        let word = words[0].trim();
+        assert_ne!(word, "unknown", "{}", message);
+        assert!(
+            ["completed", "failed", "cancelled", "interrupted"].contains(&word),
+            "{}",
+            message
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_222_the_end_is_pushed_to_origin_with_no_force() {
+    if !sandbox("test_WB_BUILD_222") {
+        return;
+    }
+    let (bench, origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
+    let at_origin = |args: &[&str]| {
+        let run = Command::new("git")
+            .arg("-C")
+            .arg(&origin.path)
+            .args(args)
+            .env_clear()
+            .envs(env())
+            .output()
+            .unwrap();
+        (run.status.success(), text_of(&run.stdout))
+    };
+    let (_, tip) = at_origin(&["rev-parse", "refs/watchbill/plans/54"]);
+    let tip = tip.trim().to_string();
+    // The end on `origin` says how the session ended, and the stamp pushed before the session is under it: a push with
+    // no force, on top of what `origin` held.
+    let (_, messages) = at_origin(&["log", "--format=%B%x00", &tip]);
+    let end = messages
+        .split('\0')
+        .map(|message| message.trim_start_matches('\n'))
+        .find(|message| message.starts_with(&format!("[end] {}\n", stamp)))
+        .unwrap_or_else(|| panic!("no end of {} on origin: {}", stamp, messages))
+        .to_string();
+    assert!(end.lines().any(|line| line == "end: completed"), "{}", end);
+    let (under, _) = at_origin(&["merge-base", "--is-ancestor", &stamp, &tip]);
+    assert!(under, "the stamp is not under the end on origin");
 }
 
 // ---- WB-BUILD-177 to 181: `wb start <role> <plan> -n` says every reason a start is refused, and writes nothing (#367) ----

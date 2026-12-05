@@ -374,8 +374,9 @@ pub fn run(root: &str, hash: &str, state: Option<&Path>, out: &mut dyn Write, er
 }
 
 /// The lines of the sessions of a job, for `wb status <plan>` (#284): each stamp that counts on the plan's ref, oldest
-/// first, with its role and round, its time and the start of its hash; below it how it ended and what came back, from the
-/// lines its start left on this machine (diagnostics, nothing is decided from them; a note, which is not signed, is not read).
+/// first, with its role and round, its time and the start of its hash; below it how it ended from the record of its end on
+/// the ref (#415), then how it ended and what came back from the lines its start left on this machine (diagnostics,
+/// nothing is decided from them; a note, which is not signed, is not read).
 pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<String> {
     // What a `[revert]` took back, among what no checkout took back (#366); what a checkout took back is said as kept.
     let live: Vec<&stamps::Entry> = ledger.live().collect();
@@ -421,6 +422,8 @@ pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<Str
                 (None, false) => String::new(),
             }
         ));
+        // How it ended, from the record of its end on the ref (#415): what decides, beside the lines below.
+        lines.push(format!("    end: {}", crate::ends::of_session(ledger, &entry.commit)));
         let ended = match crate::kept::ended(state, &entry.message) {
             Ended::Unknown => "not known on this machine".to_string(),
             Ended::NoOutcome(_) => "not known: the lines of its start on this machine hold no outcome".to_string(),

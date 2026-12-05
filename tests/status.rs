@@ -2505,6 +2505,7 @@ fn test_WB_STATUS_111_short_and_porcelain_of_one_issue_and_of_a_stage_print_the_
 
 #[test]
 fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_stamp() {
+    // Changed by #415: each session says `end:` from the record of its end on the ref (`unknown`: these have none).
     let folder = mock_up();
     let (out, status) = said(&folder.path, &["179"]);
     assert_eq!(status, Some(0));
@@ -2523,7 +2524,7 @@ fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_
     let first: String = stamps[stamps.len() - 2].chars().take(12).collect();
     let second: String = stamps[stamps.len() - 1].chars().take(12).collect();
     let want = format!(
-        "Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, {}\n    ended: not known on this machine\n    came back: not known on this machine\n  coder round 1, 2000-01-01T00:00:00Z, {}\n    ended: not known on this machine\n    came back: not known on this machine\n",
+        "Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    ended: not known on this machine\n    came back: not known on this machine\n  coder round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    ended: not known on this machine\n    came back: not known on this machine\n",
         first, second
     );
     assert!(out.contains(&want), "{:?} not in {}", want, out);
@@ -3957,6 +3958,143 @@ fn test_WB_STATUS_146_a_job_not_read_is_the_file_not_read() {
 fn test_WB_STATUS_146_a_repository_with_nothing_to_do_is_the_file_nothing_to_do() {
     let folder = set_up_on_main();
     golden_status(&folder, "nothing_to_do", &[]);
+}
+
+// ---- #415: how each session ended, from the record of its end on the plan's ref ----
+//
+// `wb start` writes the end as a line `end: <word>` in the commit `[end] <the stamp's hash>` (#366, reading 1 of #415).
+// `wb status <plan>` says it under `Sessions:` as a line `end: <word>` under each session, and the JSON form as `end`
+// in each entry of `rounds`; a stamp with no end that counts is `unknown`.
+
+/// The rounds of `role` on the ref of `plan`, one for each word, in order: each a stamp, then its end with that word,
+/// where one is given. The stamps' commits.
+fn rounds_ended(folder: &Path, plan: &str, role: &str, words: &[Option<&str>]) -> Vec<String> {
+    let full = format!("refs/watchbill/plans/{}", plan);
+    let mut stamps = Vec::new();
+    for (at, word) in words.iter().enumerate() {
+        stamps_on_ref(
+            folder,
+            plan,
+            &[&format!(
+                "[stamp] {} round {}\ntime: 2000-01-01T00:00:00Z\n",
+                role,
+                at + 1
+            )],
+        );
+        let stamp = git_text(folder, &["rev-parse", &full]).trim().to_string();
+        if let Some(word) = word {
+            stamps_on_ref(folder, plan, &[&format!("[end] {}\nend: {}\n", stamp, word)]);
+        }
+        stamps.push(stamp);
+    }
+    stamps
+}
+
+/// The lines of the session whose line starts with `first` under `Sessions:`: that line and those indented under it.
+fn session_lines<'a>(out: &'a str, first: &str) -> Vec<&'a str> {
+    out.lines()
+        .skip_while(|line| *line != "Sessions:")
+        .skip_while(|line| !line.starts_with(first))
+        .enumerate()
+        .take_while(|(at, line)| *at == 0 || line.starts_with("    "))
+        .map(|(_, line)| line)
+        .collect()
+}
+
+#[test]
+fn test_WB_STATUS_183_status_of_a_plan_says_under_sessions_how_each_session_ended_from_its_record() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    rounds_ended(&folder.path, "3", "tester", &[Some("completed"), Some("interrupted")]);
+    branch(&folder.path, "3", true);
+    let (out, status) = said(&folder.path, &["3"]);
+    assert_eq!(status, Some(0), "{}", out);
+    let first = session_lines(&out, "  tester round 1, ");
+    assert!(first.contains(&"    end: completed"), "{:?} in {}", first, out);
+    let second = session_lines(&out, "  tester round 2, ");
+    assert!(second.contains(&"    end: interrupted"), "{:?} in {}", second, out);
+}
+
+#[test]
+fn test_WB_STATUS_182_status_of_a_plan_says_unknown_of_a_stamp_with_no_end_and_never_that_it_completed() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    rounds_ended(&folder.path, "3", "tester", &[None]);
+    branch(&folder.path, "3", true);
+    let (out, status) = said(&folder.path, &["3"]);
+    assert_eq!(status, Some(0), "{}", out);
+    let lines = session_lines(&out, "  tester round 1, ");
+    assert!(lines.contains(&"    end: unknown"), "{:?} in {}", lines, out);
+    assert!(!lines.contains(&"    end: completed"), "{:?} in {}", lines, out);
+}
+
+#[test]
+fn test_WB_STATUS_185_status_counts_no_end_that_is_not_signed_and_says_no_session_completed() {
+    // An unsigned end makes the whole ref one that is not as `wb` writes it (#323): nothing on it counts, and no round
+    // says it completed. This holds before #415 too: it is the guard that the record of an end cannot be forged.
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    let stamps = rounds_ended(&folder.path, "3", "tester", &[None]);
+    unsigned_stamps_on_ref(&folder.path, "3", &[&format!("[end] {}\nend: completed\n", stamps[0])]);
+    branch(&folder.path, "3", true);
+    let (out, _) = said(&folder.path, &["3"]);
+    assert!(!out.contains("end: completed"), "{}", out);
+    assert!(
+        out.contains("is not as wb writes it") && out.contains("the end of a session, and unsigned"),
+        "{}",
+        out
+    );
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    assert!(!out.contains("\"end\":\"completed\""), "{}", out);
+    let lines = json::lines(&out);
+    assert!(!plan_line(&lines, "3").at("not_read").is_null(), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_199_each_round_of_the_json_form_holds_end_from_the_record_of_its_end_or_unknown() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    let words = [
+        Some("failed"),
+        Some("cancelled"),
+        Some("interrupted"),
+        None,
+        Some("completed"),
+    ];
+    rounds_ended(&folder.path, "3", "tester", &words);
+    branch(&folder.path, "3", true);
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    let rounds = plan_line(&lines, "3").at("rounds").as_array().unwrap();
+    assert_eq!(rounds.len(), 5, "{}", out);
+    for (round, word) in rounds.iter().zip(words) {
+        assert_eq!(
+            round.get("end").and_then(Json::as_str),
+            Some(word.unwrap_or("unknown")),
+            "{}",
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_201_a_plan_whose_rounds_ended_in_each_of_the_five_ways_is_the_file_session_ends() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["183"]);
+    rounds_ended(
+        &folder.path,
+        "183",
+        "tester",
+        &[
+            Some("failed"),
+            Some("cancelled"),
+            Some("interrupted"),
+            None,
+            Some("completed"),
+        ],
+    );
+    branch(&folder.path, "183", true);
+    golden_status(&folder, "session_ends", &[]);
 }
 
 // ---- #531: the example files of a plan that is done, and of an open plan with no next role ----

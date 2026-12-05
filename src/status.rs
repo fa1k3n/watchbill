@@ -152,8 +152,9 @@ struct Found {
     broken: Option<String>,
     /// The state of a plan of `wb plan` (#365): no file, written, stale, accepted, or not accepted and why.
     plan_state: Option<crate::plan::State>,
-    /// The rounds that count (#378), each as its role, its number and the whole message of its stamp, oldest first.
-    rounds: Vec<(String, u64, String)>,
+    /// The rounds that count (#378), each as its role, its number, the whole message of its stamp and how it ended from
+    /// the record of its end (#415), oldest first.
+    rounds: Vec<(String, u64, String, &'static str)>,
     /// The role and the round of the session whose needs_person `person` gives (#378): never its words. The round is
     /// none where no stamp of the role counts.
     asked_by: Option<(String, Option<u64>)>,
@@ -1159,7 +1160,7 @@ fn read_local(
     // The rounds that count, for the JSON form (#378): a stamp that counts, that no checkout (#366) and no `[revert]`
     // took back, and that did not bring nothing back.
     let gone_all = starter::taken_back(&ledger.lines());
-    let rounds: Vec<(String, u64, String)> = ledger
+    let rounds: Vec<(String, u64, String, &'static str)> = ledger
         .live()
         .zip(gone_all)
         .filter(|(entry, gone)| entry.kind == crate::stamps::Kind::Stamp && !gone)
@@ -1167,9 +1168,16 @@ fn read_local(
             starter::stamps_in(&format!("{}\n", entry.first))
                 .into_iter()
                 .next()
-                .map(|(role, round)| (role, round, entry.message.clone()))
+                .map(|(role, round)| {
+                    (
+                        role,
+                        round,
+                        entry.message.clone(),
+                        crate::ends::of_session(&ledger, &entry.commit),
+                    )
+                })
         })
-        .filter(|(role, round, _)| !empty.iter().any(|(name, number)| name == role && number == round))
+        .filter(|(role, round, _, _)| !empty.iter().any(|(name, number)| name == role && number == round))
         .collect();
     let asked_by = ledger.person_role(number).filter(|_| closed.is_none()).map(|role| {
         let round = stamps

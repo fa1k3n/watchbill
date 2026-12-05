@@ -168,9 +168,12 @@ The functions named are the main ones, not all.
 
 ## The session
 
-- `src/command/start.rs`: `wb start`: it makes the view, runs the session and posts what it leaves.
+- `src/command/start.rs`: `wb start`: it makes the view, runs the session, posts what it leaves, and writes the end of the session last, as a signed commit `[end] <stamp>` on the plan's ref (#366, #415).
   Functions: `start`, `start_on`, `run_start`, `planner_hint` (the next step after a planner round, #299).
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/view.rs`.
+- `src/ends.rs`: how a session ended (#415): the word of the line `end:` of its end that `wb start` writes (`word`), and the word `wb log` and `wb status` read from the ref (`of_session`, `of_message`), `unknown` where a stamp has no end that counts.
+  Functions: `word`, `of_message`, `of_session`.
+  Areas: BUILD, STATUS. Tests: `tests/view.rs`, `tests/log.rs`, `tests/status.rs`.
 - `src/command/handout.rs`: what a start or a prompt is handed: the issue, the stamp, the view and the runner, and the limit where the plan's branch is checked out in another worktree (`elsewhere_of`).
   Functions: `hand_out`, `stamp_of`, `view_paths`, `view_hash`, `elsewhere_of`.
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/stamped.rs`.
@@ -189,8 +192,8 @@ The functions named are the main ones, not all.
 - `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, posts the stamp and starts the session.
   Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `run_said_held`, `read_stamps`, `counted`, `classed`, `session`.
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/head.rs`.
-- `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs.
-  Functions: `install`, `hold`, `terminate_session`, `kill_session`.
+- `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs, and which of them came to `wb` (`Held::seen`, #415).
+  Functions: `install`, `hold`, `Held::seen`, `terminate_session`, `kill_session`.
   Areas: INIT, BUILD, VIEW. Tests: `tests/init.rs`, `tests/starter.rs`, `tests/view.rs`.
 - `src/watchdog.rs`: a session that runs long or does nothing is seen, and ended past a hard limit.
   Functions: `limits_for`, `limits_of`, `fault`, `newest_within`.
@@ -252,7 +255,7 @@ The functions named are the main ones, not all.
 - `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.
   Functions: `Value::line`.
   Areas: STATUS. Tests: `tests/status.rs`.
-- `src/log.rs`: `wb log <plan>`: the history of an issue in the flow, from the plan's ref and git alone.
+- `src/log.rs`: `wb log <plan>`: the history of an issue in the flow, from the plan's ref and git alone, with how each session ended from the record of its end (#415).
   Functions: `run`.
   Areas: STATUS. Tests: `tests/log.rs`.
 - `src/session_status.rs`: `wb status --session <hash>`: what one session was given, how it ended and what came back.
@@ -335,6 +338,6 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 
 - `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process; `file_on_ref` writes a plan's file on its ref as `wb` does, and `issues_ready` accepts it there (#404).
 - `tests/golden/`: the example files of the JSON forms, one folder for each command; the extension reads them (#387).
-- `tests/golden-proposed/`: example files of the JSON forms that 0.14.0 adds, proposed at its fitting out (#630); no test writes them yet, and the extension does not read them. Each moves to `tests/golden/` when the piece that builds it has a test that writes it: `tests/golden-proposed/status/a_new_test_passes_after_the_tester.json`, `tests/golden-proposed/status/a_test_fails_after_the_coder.json`, `tests/golden-proposed/status/held.json`, `tests/golden-proposed/status/released.json`, `tests/golden-proposed/status/resource_free.json`, `tests/golden-proposed/status/resource_held.json`, `tests/golden-proposed/status/session_ends.json`, `tests/golden-proposed/status/tests_not_run.json`, `tests/golden-proposed/status/tests_red_after_the_tester.json`, `tests/golden-proposed/status/tool_not_signed_in.json`, `tests/golden-proposed/status/waiting_for_input.json`.
+- `tests/golden-proposed/`: example files of the JSON forms that 0.14.0 adds, proposed at its fitting out (#630); no test writes them yet, and the extension does not read them. Each moves to `tests/golden/` when the piece that builds it has a test that writes it: `tests/golden-proposed/status/a_new_test_passes_after_the_tester.json`, `tests/golden-proposed/status/a_test_fails_after_the_coder.json`, `tests/golden-proposed/status/held.json`, `tests/golden-proposed/status/released.json`, `tests/golden-proposed/status/resource_free.json`, `tests/golden-proposed/status/resource_held.json`, `tests/golden-proposed/status/tests_not_run.json`, `tests/golden-proposed/status/tests_red_after_the_tester.json`, `tests/golden-proposed/status/tool_not_signed_in.json`, `tests/golden-proposed/status/waiting_for_input.json`.
 - `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`; and in `tests/fixtures/architecture/`, exports of the model of the architecture by LikeC4, for `tests/architecture_check.rs` (#579).
 - `tests/machine/organisation.yml`: the organisation's file that a machine running the suite carries at `/etc/watchbill/organisation.yml` (#545); CI and the containers install it (docs/working.md).

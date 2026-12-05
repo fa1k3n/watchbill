@@ -1077,8 +1077,8 @@ impl Ledger {
     }
 
     /// Takes back what a checkout took back (#366): what counts after a checkout is what counted when the end of its
-    /// session was written, with that session's own questions, needs_person and fixer's answers written right after its
-    /// end, and what is written after the checkout. A checkout of a session with no end that counts takes nothing back.
+    /// session was written, with that session's own questions, needs_person and fixer's answers, written before its end
+    /// since #415 and right after it before then, and what is written after the checkout. A checkout of a session with no end that counts takes nothing back.
     fn take_back_checkouts(&mut self) {
         let mut active: Vec<usize> = Vec::new();
         let mut ended: std::collections::HashMap<String, Vec<usize>> = std::collections::HashMap::new();
@@ -1138,6 +1138,14 @@ impl Ledger {
         self.entries
             .iter()
             .find(|entry| entry.counts.is_ok() && entry.kind == Kind::Stamp && entry.commit == session)
+    }
+
+    /// Whether the session `session` has an end that counts, with a branch and a head or with none (#415: where the view
+    /// was kept, the end names neither).
+    pub fn has_end(&self, session: &str) -> bool {
+        self.entries.iter().any(|entry| {
+            entry.counts.is_ok() && entry.kind == Kind::End && session_named(&entry.first, END) == Some(session)
+        })
     }
 
     /// Where the session `session` ended: the newest end of it that counts and holds a branch and a head.
@@ -1956,9 +1964,26 @@ fn questions_not_pushed(made: &Made, other: &str, said: &str, behind: bool) -> S
         );
     }
     format!(
-        "the questions commit could not be pushed to origin: {}. To get the questions asked, push it by hand: `git push origin {}:{}`; once it is pushed, the questions are on the ref and asked. Where the repository lacks the fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` that `wb init` adds, that push does not move the local ref, and the person fetches it with `git fetch origin {}:{}`. Until it is pushed nothing asks them: {}",
-        said, made.commit, full, full, full, text
+        "the questions commit could not be pushed to origin: {}. To get the questions asked, {}{}:{}`; once it is pushed, the questions are on the ref and asked. Where the repository lacks the fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` that `wb init` adds, that push does not move the local ref, and the person fetches it with `git fetch origin {}:{}`. Until it is pushed nothing asks them: {}",
+        said, BY_HAND, made.commit, full, full, full, text
     )
+}
+
+/// What the error of a questions commit that could not be pushed says, before the commit: the person pushes it by hand.
+const BY_HAND: &str = "push it by hand: `git push origin ";
+
+/// Why a commit was not written on a plan's ref, and whether it is a questions commit left for the person to push by
+/// hand (#415: then nothing is written on the ref after it, the end neither, so that the push stays a fast-forward).
+#[derive(Debug, PartialEq, Eq)]
+pub struct NotWritten {
+    pub why: String,
+    pub by_hand: bool,
+}
+
+impl From<String> for NotWritten {
+    fn from(why: String) -> Self {
+        NotWritten { why, by_hand: false }
+    }
 }
 
 /// Writes the commit of `message` on the plan's ref of `job`, as `make` makes it, pushes it, and moves the local refs
@@ -1973,6 +1998,19 @@ pub fn write(
     signing: &Signing,
     err: &mut dyn Write,
 ) -> Result<(String, bool), String> {
+    write_or_why(name, root, job, message, held, signing, err).map_err(|not| not.why)
+}
+
+/// As `write`, with the error saying whether the commit is left to be pushed by hand.
+pub fn write_or_why(
+    name: &str,
+    root: &str,
+    job: &str,
+    message: &str,
+    held: &Held,
+    signing: &Signing,
+    err: &mut dyn Write,
+) -> Result<(String, bool), NotWritten> {
     let (word, nothing, other) = match held {
         Held::Stamp { .. } => ("stamp", "Nothing is started", "another start went first"),
         Held::Marker => ("marker", "Nothing is posted", "another start or marker went first"),
@@ -1998,7 +2036,7 @@ pub fn write(
         ),
         Held::End => (
             "end of the session",
-            "The end of the session is not recorded, and wb checkout cannot come back to it",
+            "The end of the session is not recorded: the session reads unknown, never done, and wb checkout cannot come back to it",
             "another start or answer went first",
         ),
         Held::Checkout => (
@@ -2027,13 +2065,21 @@ pub fn write(
     let local = match push(root, &made) {
         Pushed::Remote => false,
         Pushed::Local => true,
-        Pushed::Lost(said) if matches!(held, Held::Questions) => return Err(questions_not_pushed(&made, other, &said, true)),
-        Pushed::Failed(said) if matches!(held, Held::Questions) => return Err(questions_not_pushed(&made, other, &said, false)),
+        Pushed::Lost(said) if matches!(held, Held::Questions) => {
+            return Err(questions_not_pushed(&made, other, &said, true).into())
+        }
+        Pushed::Failed(said) if matches!(held, Held::Questions) => {
+            return Err(NotWritten {
+                why: questions_not_pushed(&made, other, &said, false),
+                by_hand: true,
+            })
+        }
         Pushed::Lost(said) => {
             return Err(format!(
                 "{}: origin refused the {} {} as not a fast-forward of its {} ({}). Fetch it with `git fetch origin`, and see the plan with `wb status`. {}",
                 other, word, made.commit, made.full, said, nothing
-            ))
+            )
+            .into())
         }
         Pushed::Failed(said) => {
             // The plan's file and the acceptance of the work are no lock: they are said as not pushed (the review of #548).
@@ -2042,7 +2088,7 @@ pub fn write(
             } else {
                 ", so it holds no lock"
             };
-            return Err(format!("the {} could not be pushed to origin{}: {}. {}", word, lock, said, nothing));
+            return Err(format!("the {} could not be pushed to origin{}: {}. {}", word, lock, said, nothing).into());
         }
     };
     record(root, &made).map_err(|why| {

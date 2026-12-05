@@ -203,7 +203,7 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
                 found
                     .rounds
                     .iter()
-                    .map(|(role, round, message)| round_line(gathered.state, role, *round, message))
+                    .map(|(role, round, message, end)| round_line(gathered.state, role, *round, message, end))
                     .collect(),
             ),
         ),
@@ -347,9 +347,9 @@ fn waits_for(found: &Found) -> Value {
     }
 }
 
-/// One round that counts: its role and number, the model and the time its stamp holds, and how long it ran, from the
-/// lines of its start on this machine where they are there.
-fn round_line(state: Option<&Path>, role: &str, round: u64, message: &str) -> Value {
+/// One round that counts: its role and number, the model and the time its stamp holds, how long it ran, from the lines
+/// of its start on this machine where they are there, and `end`, how it ended from the record of its end (#415).
+fn round_line(state: Option<&Path>, role: &str, round: u64, message: &str, end: &str) -> Value {
     let field = |name: &str| {
         let prefix = format!("{}:", name);
         message
@@ -371,6 +371,7 @@ fn round_line(state: Option<&Path>, role: &str, round: u64, message: &str) -> Va
         ("model", Value::text_or_null(field("model").as_deref())),
         ("ran", ran.map_or(Value::Null, Value::Number)),
         ("time", Value::text_or_null(field("time").as_deref())),
+        ("end", text(end)),
     ])
 }
 

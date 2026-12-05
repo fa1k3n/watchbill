@@ -62,8 +62,8 @@ wb stop of a plan where no session runs says so and ends with 1
     The Refusal Of Should Say    stop    brakes
 
 A session started and never ended is unknown in wb log, never done
-    [Documentation]    Ongoing: #415 records how a session ended, and works out unknown from a stamp with no end. Today wb log says it is not known on this machine.
-    [Tags]    ongoing    WB-STORY-5    WB-STATUS-182
+    [Documentation]    #415 records how a session ended, and works out unknown from a stamp with no end.
+    [Tags]    WB-STORY-5    WB-STATUS-182
     A Plan Of One Job, Brakes
     A Session Of The Planner Was Started On The Plan And Never Ended    brakes
     Run Wb    log    brakes

@@ -123,20 +123,23 @@ class WbLibrary:
                 f"stdout: {self.result.stdout}\nstderr: {self.result.stderr}"
             )
 
-    def standard_error_should_contain(self, text):
-        if text not in self.result.stderr:
-            raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
-
     GH_TEXT = "You are not logged into any GitHub hosts."
 
-    def the_refusal_should_say(self, text):
-        """The refusal's own line, the first line of standard error, starts with `wb add:` and holds the text. A word
-        elsewhere in the output does not count (#546). The text of the stand-in `gh` is never on the terminal."""
+    def the_refusal_of_should_say(self, command, text):
+        """The refusal's own line, the first line of standard error, starts with `wb <command>:` and holds the text. For `wb start` the command is `start <role>`, the name its refusal gives.
+        A word elsewhere in the output, in the usage or the help, does not count (#546). Until #529 gives message IDs
+        the line is matched by its words. The text of a stand-in `gh` is never on the terminal."""
         lines = self.result.stderr.splitlines()
-        if not lines or not lines[0].startswith("wb add:") or text not in lines[0]:
-            raise AssertionError(f"{text!r} is not in the refusal's own line, after `wb add:`: {self.result.stderr!r}")
+        if not lines or not lines[0].startswith(f"wb {command}:") or text not in lines[0]:
+            raise AssertionError(
+                f"{text!r} is not in the refusal's own line, after `wb {command}:`: {self.result.stderr!r}"
+            )
         if self.GH_TEXT in self.result.stderr:
             raise AssertionError(f"the tool's own text is on standard error: {self.result.stderr!r}")
+
+    def the_refusal_should_say(self, text):
+        """As `The Refusal Of Should Say`, for `wb add`."""
+        self.the_refusal_of_should_say("add", text)
 
     def exit_status_should_not_be(self, status):
         if self.result.returncode == int(status):

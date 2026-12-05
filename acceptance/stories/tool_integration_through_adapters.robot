@@ -12,7 +12,7 @@ Without the adapters' package, wb add --from refuses and names the package to in
     In A Repository Set Up For Watchbill
     Run Wb    add    --from    github    12
     Exit Status Should Be    1
-    Standard Error Should Contain    watchbill-adapters
+    The Refusal Of Should Say    add    watchbill-adapters
 
 With gh not signed in, wb add --from github refuses and says how to sign in
     [Documentation]    Ongoing: #188 builds the adapters; #551 says the refusal.

@@ -12,4 +12,4 @@ With no organisation's file, no prompt is handed out and the file is named
     Run Wb    prompt    coder
     Exit Status Should Not Be    0
     Standard Output Should Be Empty
-    Standard Error Should Contain    organisation
+    The Refusal Of Should Say    prompt    organisation

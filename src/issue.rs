@@ -522,10 +522,31 @@ pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
 
 /// The text of the newest acceptance of `plan` whose tag its body names, of the file whose SHA-256 is `hash` where one
 /// is given, else of any file: an acceptance of a file edited since is said as void, not passed over.
+///
+/// The newest is the one whose tag is on the commit nearest the tip of the plan's ref, on its first-parent line: the ref
+/// only grows, so that is the order of the records (#621). The `time:` line, of whole seconds, decides only between two
+/// on one commit, and then the tag's name, so that the choice is the same on every run. A tag on no commit of that line,
+/// or on an object that is not a commit, comes before every one that is. Where that line cannot be read, none is the
+/// newest, so no acceptance counts until it can be read (the review of #621).
 fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<String> {
     let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
     let listed = crate::signers::git(root, &["for-each-ref", "--format=%(refname)", &prefix], None).ok()?;
-    let mut found: Vec<String> = String::from_utf8_lossy(&listed)
+    // Each commit of the line, by how far it is from the first: the tip is the farthest. The `--` keeps git from
+    // reading the name of the ref as a file of the working tree.
+    let printed = crate::signers::git(
+        root,
+        &["rev-list", "--first-parent", &crate::stamps::full(plan), "--"],
+        None,
+    )
+    .ok()?;
+    let printed = String::from_utf8_lossy(&printed);
+    let commits: Vec<&str> = printed.lines().collect();
+    let place: std::collections::HashMap<&str, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(from_tip, commit)| (*commit, commits.len() - from_tip))
+        .collect();
+    let mut found: Vec<(Option<usize>, String, String, String)> = String::from_utf8_lossy(&listed)
         .lines()
         .filter_map(|tag| {
             let raw = crate::signers::git(root, &["cat-file", "tag", tag], None).ok()?;
@@ -541,13 +562,25 @@ fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<Strin
                 line("by")?,
                 line("time")?
             );
-            (crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) == tag
-                && hash.is_none_or(|hash| line("sha256").as_deref() == Some(hash)))
-            .then_some(body)
+            if crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) != tag
+                || hash.is_some_and(|hash| line("sha256").as_deref() != Some(hash))
+            {
+                return None;
+            }
+            // The tag's commit, from the `object` and `type` lines of its header.
+            let head = text.split_once("\n\n").map_or(text.as_str(), |(head, _)| head);
+            let header = |key: &str| {
+                head.lines()
+                    .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
+            };
+            let commit = header("object")
+                .filter(|_| header("type") == Some("commit"))
+                .and_then(|commit| place.get(commit).copied());
+            Some((commit, crate::plan::accepted_time(&body), tag.to_string(), body))
         })
         .collect();
-    found.sort_by_key(|body| crate::plan::accepted_time(body));
-    found.pop()
+    found.sort();
+    found.pop().map(|(_, _, _, body)| body)
 }
 
 /// The name the plan's file of `plan` is said by: its path in a planner's view, which is where a planner writes it

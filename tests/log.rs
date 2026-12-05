@@ -1042,6 +1042,33 @@ fn test_WB_STATUS_181_log_says_how_each_session_ended_from_the_record_of_its_end
 }
 
 #[test]
+fn test_WB_BUILD_217_an_end_whose_line_is_not_end_colon_space_and_one_word_is_unknown() {
+    // The review of #635 (note 3): the line is read as `wb start` writes it, `end: <word>`, and nothing looser.
+    let folder = set_up();
+    let mut stamps = Vec::new();
+    for (round, line) in ["end:completed", "end:  completed"].iter().enumerate() {
+        stamps_on_ref(
+            &folder.path,
+            "12",
+            &[&stamp_text(
+                "tester",
+                round as u32 + 1,
+                "model-a",
+                "2026-11-24T10:00:00Z",
+            )],
+        );
+        let stamp = tip(&folder.path, "12");
+        stamps_on_ref(&folder.path, "12", &[&format!("[end] {}\n{}\n", stamp, line)]);
+        stamps.push(stamp);
+    }
+    let (out, err, status) = log(&folder.path, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+    for stamp in &stamps {
+        assert!(ended_says(&out, stamp, "unknown"), "{} in {}", stamp, out);
+    }
+}
+
+#[test]
 fn test_WB_STATUS_182_log_says_unknown_of_a_stamp_with_no_end_and_never_that_it_completed() {
     let folder = set_up();
     let ended = session_ended(&folder.path, "tester", 1, "2026-11-24T10:00:00Z", Some("completed"));

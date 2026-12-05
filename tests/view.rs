@@ -3040,9 +3040,11 @@ fn end_words(found: &Signalled) -> Vec<String> {
 
 #[test]
 fn test_WB_BUILD_219_a_session_that_wb_stop_ended_is_recorded_as_cancelled() {
+    // Changed by the review of #635 (finding 1): the session ends by the termination, so that `wb start` does not end
+    // with 0. A session that traps it and ends with 0 is `completed` (the reading of WB-BUILD-218 against 220).
     let found = signalled_stopping(
         How {
-            session_is: "traps",
+            session_is: "cleanly-term",
             sandbox: "stand-in",
             to_wb: Some(SIGTERM),
             to_group: false,
@@ -3052,13 +3054,16 @@ fn test_WB_BUILD_219_a_session_that_wb_stop_ended_is_recorded_as_cancelled() {
         true,
     );
     assert_eq!(found.got, "got\n", "the session was not sent the termination");
+    assert_ne!(found.status, 0, "wb start ended with 0");
     assert_eq!(end_words(&found), ["cancelled"], "{:?}", found.ends);
 }
 
 #[test]
 fn test_WB_BUILD_220_a_termination_with_no_file_stop_is_recorded_as_interrupted() {
-    let found = signalled("traps", Some(SIGTERM), None);
+    // Changed by the review of #635 (finding 1): the session ends by the termination, as in WB-BUILD-219 above.
+    let found = signalled("cleanly-term", Some(SIGTERM), None);
     assert_eq!(found.got, "got\n", "the session was not sent the termination");
+    assert_ne!(found.status, 0, "wb start ended with 0");
     assert_eq!(end_words(&found), ["interrupted"], "{:?}", found.ends);
 }
 
@@ -3100,6 +3105,42 @@ fn test_WB_BUILD_218_a_session_that_ends_by_a_signal_of_its_own_is_failed_never_
     let found = signalled("ends-itself", None, None);
     assert_ne!(found.status, -2, "the session was not ended");
     assert_eq!(end_words(&found), ["failed"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_218_a_session_that_goes_on_after_an_interrupt_and_ends_with_0_is_completed_never_interrupted() {
+    // The review of #635 (finding 1): `wb` takes an interrupt, and the session carries on and ends by itself with 0, as
+    // an agent does after one Ctrl-C. A signal counts only where it ended the session.
+    let found = signalled("counts-ints", Some(SIGINT), None);
+    assert_eq!(found.got, "got\n", "the session did not end by itself");
+    assert_eq!(found.status, 0, "wb start did not end with 0");
+    assert_eq!(end_words(&found), ["completed"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_245_a_session_that_traps_a_termination_and_ends_with_0_is_completed_with_the_file_stop_or_without() {
+    // The reading of WB-BUILD-218 against WB-BUILD-220 (#415): where `wb start` ends with 0, the end is `completed`,
+    // whatever signal came before it.
+    for stop in [false, true] {
+        let found = signalled_stopping(
+            How {
+                session_is: "traps",
+                sandbox: "stand-in",
+                to_wb: Some(SIGTERM),
+                to_group: false,
+                to_session: None,
+                hangup_ignored: false,
+            },
+            stop,
+        );
+        assert_eq!(
+            found.got, "got\n",
+            "stop {}: the session was not sent the termination",
+            stop
+        );
+        assert_eq!(found.status, 0, "stop {}: wb start did not end with 0", stop);
+        assert_eq!(end_words(&found), ["completed"], "stop {}: {:?}", stop, found.ends);
+    }
 }
 
 /// What the run left with `how`, the real bubblewrap and the session `session_is`, or none where bubblewrap
@@ -12363,6 +12404,12 @@ fn test_WB_REVERT_16_where_the_take_back_keeps_the_view_the_end_names_no_branch_
     );
     let run = wb_state(&bench, &["checkout", "54", &stamp]);
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    // Changed by the review of #635 (note 2): `wb checkout` says why, and never that the end is not recorded.
+    assert!(
+        text_of(&run.stderr).contains("its end names no branch and no head: the view was kept when it ended"),
+        "{}",
+        text_of(&run.stderr)
+    );
 }
 
 // ---- #415: `wb start` writes how the session ended in its `[end]` commit, as a line `end: <word>` ----

@@ -83,18 +83,6 @@ wb start starts a session out of sight, in tmux
     Run Wb    start    -n    planner    brakes
     Wb Should Say    tmux
 
-
-*** Keywords ***
-A Plan Of One Job, Brakes
-    The Organisation Has A File Of Levels And One Runner
-    In A Repository Set Up For Watchbill
-    The Repository Is Of The Level    public
-    A Person Who May Sign Is Named
-    Run Wb    add    -m    The brake controller holds its torque when the pedal is released.    --name    brakes
-    Exit Status Should Be    0
-    Run Wb    plan    brakes    -b    brakes
-    Exit Status Should Be    0
-
 wb init names the project's tests, which no build may change
     [Documentation]    Ongoing: #371 freezes the project's tests, and wb init proposes them.
     [Tags]    ongoing    WB-STORY-41    WB-VIEW-184
@@ -109,3 +97,15 @@ wb doctor warns where the project's tests are not named, as only the tester's ar
     In A Repository Set Up For Watchbill
     Look At The Machine
     The Machine Should Be Warned Of    tests
+
+
+*** Keywords ***
+A Plan Of One Job, Brakes
+    The Organisation Has A File Of Levels And One Runner
+    In A Repository Set Up For Watchbill
+    The Repository Is Of The Level    public
+    A Person Who May Sign Is Named
+    Run Wb    add    -m    The brake controller holds its torque when the pedal is released.    --name    brakes
+    Exit Status Should Be    0
+    Run Wb    plan    brakes    -b    brakes
+    Exit Status Should Be    0

@@ -622,10 +622,7 @@ fn test_WB_REV_35_the_repository_is_that_of_a_folder_below_the_root_that_wb_runs
 fn test_WB_REV_35_the_history_of_the_folder_wb_runs_in_is_searched_beside_the_repository_at_from() {
     let (repo, _, _) = two_releases();
     let other = pinned_extra("Two.\n");
-    let run = in_folder(
-        &repo.path,
-        &["--from", other.path.to_str().unwrap(), "9.1.0", PINNED],
-    );
+    let run = in_folder(&repo.path, &["--from", other.path.to_str().unwrap(), "9.1.0", PINNED]);
     assert_differs(&run, ONE_TO_TWO);
 }
 
@@ -940,7 +937,12 @@ fn test_WB_REV_37_there_is_no_cap_on_how_many_commits_that_change_the_revision_a
         if n == 0 {
             stream.push_str(&format!("from {}^0\n", branch));
         }
-        stream.push_str(&format!("M 100644 inline {}\ndata {}\n{}\n", EXTRA, content.len(), content));
+        stream.push_str(&format!(
+            "M 100644 inline {}\ndata {}\n{}\n",
+            EXTRA,
+            content.len(),
+            content
+        ));
     }
     let run = git_with(&repo.path, &["fast-import", "--quiet"], &[], stream.as_bytes());
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
@@ -1073,7 +1075,9 @@ fn write_below(revision: &Path, path: &str, bytes: &[u8]) {
 
 /// A commit for each kind of file that is refused, a link among them, each followed by one that takes it out.
 fn every_spoiled_step(repo: &Path) {
-    spoiled_step(repo, |revision| symlink("../rules.yml", revision.join("roles/link.md")).unwrap());
+    spoiled_step(repo, |revision| {
+        symlink("../rules.yml", revision.join("roles/link.md")).unwrap()
+    });
     for (path, bytes) in REFUSED {
         spoiled_step(repo, |revision| write_below(revision, path, bytes));
     }
@@ -1320,7 +1324,11 @@ fn test_WB_REV_42_the_installed_revision_answers_as_without_history_when_the_his
     add_line(&wrong.path, REVISION, &"2".repeat(64));
     step(&wrong.path, "Wrong.\n");
     for repo in [&right, &wrong] {
-        for args in [[REVISION, REVISION], [REVISION, hash.as_str()], [hash.as_str(), REVISION]] {
+        for args in [
+            [REVISION, REVISION],
+            [REVISION, hash.as_str()],
+            [hash.as_str(), REVISION],
+        ] {
             let run = in_folder(&repo.path, &args);
             assert_eq!(code(&run), Some(0), "{:?}: {}", args, text(&run.stderr));
             assert_eq!(text(&run.stdout), "", "{:?}", args);
@@ -1364,7 +1372,8 @@ fn changed_in_history() -> Folder {
 }
 
 #[test]
-fn test_WB_REV_32_the_output_with_a_side_read_from_git_does_not_change_with_configuration_attributes_or_external_diff() {
+fn test_WB_REV_32_the_output_with_a_side_read_from_git_does_not_change_with_configuration_attributes_or_external_diff()
+{
     let repo = changed_in_history();
     let expected = expected_diff(&repo);
     assert_differs(&in_folder(&repo.path, &[REVISION, "9.1.0"]), &expected);

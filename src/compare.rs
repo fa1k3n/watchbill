@@ -327,10 +327,7 @@ fn entries(tree: &[u8], id_bytes: usize) -> Result<Vec<(&[u8], &[u8], String)>, 
         if space > nul || end > rest.len() {
             return Err(unread());
         }
-        let id = rest[nul + 1..end]
-            .iter()
-            .map(|byte| format!("{:02x}", byte))
-            .collect();
+        let id = rest[nul + 1..end].iter().map(|byte| format!("{:02x}", byte)).collect();
         found.push((&rest[..space], &rest[space + 1..nul], id));
         rest = &rest[end..];
     }
@@ -386,10 +383,7 @@ fn list(objects: &mut Objects, root: &str) -> Result<Listing, Fail> {
 #[derive(Clone)]
 enum Seen {
     OverCap,
-    Read {
-        hash: String,
-        fault: Option<&'static str>,
-    },
+    Read { hash: String, fault: Option<&'static str> },
 }
 
 struct History {

@@ -320,10 +320,19 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
       # After the check, so that the head's model is read by LikeC4 to build its views only once the check is done.
-      - name: The model of the head's docs/architecture/ is read whole, and its views are built; an invalid model fails
+      - name: The model of the head, with the other repositories at the commits of docs/architecture/REPOS, is read whole (#607), and its views are built; an invalid model fails
         if: ${{ !cancelled() && steps.guard.outcome == 'success' && steps.likec4.outcome == 'success' }}
         run: |
           set -o pipefail
+          # The head as the step of the two models laid it out, the other repositories beside it; where that step did
+          # not run (a push), the three are put side by side here, and held as that step holds them.
+          workspace="$RUNNER_TEMP/models/head"
+          if [ ! -d "$workspace/watchbill" ]; then
+            workspace="$RUNNER_TEMP/whole"
+            docs/architecture/whole.sh "$workspace"
+            found=$(find -L "$workspace" -path "$workspace/watchbill/.git" -prune -o -type f \( -name 'likec4.config.js' -o -name 'likec4.config.cjs' -o -name 'likec4.config.mjs' -o -name 'likec4.config.ts' -o -name 'likec4.config.cts' -o -name 'likec4.config.mts' -o -name 'likec4.app.config.*' \) -print)
+            if [ -n "$found" ]; then printf '%s\n' "$found"; echo "The workspace holds a LikeC4 config that runs code."; exit 1; fi
+          fi
           cd "$RUNNER_TEMP/likec4-run"
-          "$RUNNER_TEMP/likec4/node_modules/.bin/likec4" build --no-app-config --output "$RUNNER_TEMP/views" "$GITHUB_WORKSPACE/docs/architecture" 2>&1 | tee "$RUNNER_TEMP/likec4.log"
-          if grep -q "Invalid " "$RUNNER_TEMP/likec4.log"; then echo "The model is not valid LikeC4."; exit 1; fi
+          "$RUNNER_TEMP/likec4/node_modules/.bin/likec4" build --no-app-config --output "$RUNNER_TEMP/views" "$workspace" 2>&1 | tee "$RUNNER_TEMP/likec4.log"
+          if grep -Eq "ERROR|Invalid " "$RUNNER_TEMP/likec4.log"; then echo "The model is not valid LikeC4."; exit 1; fi

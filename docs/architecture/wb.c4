@@ -1,6 +1,7 @@
 // The architecture of wb in C4 (#575, #576): its landscape, its container and its components.
 // Each component names its files under `paths`; tests/architecture.rs holds that true (WB-CMD-107).
-// The extension and the adapters model themselves in their own repositories.
+// The extension and the adapters model themselves in their own repositories; landscape.c4 joins them (#607).
+// The people and systems are in landscape.c4, the contracts in interfaces.c4, the views in workspace.c4.
 
 specification {
   element person
@@ -12,22 +13,6 @@ specification {
 }
 
 model {
-
-  captain = person 'Captain' {
-    description 'Decides what is built: adds jobs, answers, accepts plans and starts the roles'
-  }
-
-  gitServer = system 'Git server and tracker' {
-    description 'Where the signed refs are pushed, and where the work is discussed'
-  }
-
-  runners = system 'Model runners' {
-    description 'The agents of the roles, on hosted or local models, started in a view'
-  }
-
-  targets = system 'Targets' {
-    description 'Boards, simulators and endpoints a session works against'
-  }
 
   wb = container 'wb' {
     technology 'Rust, one RPM'
@@ -93,22 +78,6 @@ model {
   }
 
 
-  jsonForms = contract 'JSON forms' {
-    technology 'one JSON line to a record, format 1'
-    description 'What the extension reads of wb, and nothing else: each form has its example files in tests/golden/'
-    metadata {
-      forms ['status']
-    }
-  }
-
-  adapterInterface = contract 'Adapter interface 1.0' {
-    technology 'docs/adapters.md'
-    description 'How wb meets a tool through an adapter of the package watchbill-adapters'
-    metadata {
-      operations ['issue_text', 'issue_address', 'change_text', 'change_address', 'change_of_branch', 'draft_change', 'change_checks', 'signed_in', 'issue_comments', 'issues_comments', 'changes_of_branches']
-    }
-  }
-
   yamlRust2 = library 'yaml-rust2' {
     description 'Reading YAML, through the one loader of wb'
     metadata {
@@ -129,11 +98,6 @@ model {
       crate 'lexopt'
     }
   }
-
-  captain -> wb 'runs its commands'
-  wb -> gitServer 'pushes signed refs'
-  wb -> runners 'starts sessions in a view'
-  wb -> targets 'holds and reaches'
 
   // The uses between components, as the code shows them; tests/architecture.rs holds them true (WB-CMD-109).
   wb.cli -> wb.prompts 'uses'
@@ -198,19 +162,5 @@ model {
   wb.sessions -> lexopt 'reads the command line with'
   wb.setup -> lexopt 'reads the command line with'
   wb.work -> lexopt 'reads the command line with'
-
-}
-
-views {
-
-  view index {
-    title 'wb in its landscape'
-    include *
-  }
-
-  view components of wb {
-    title 'The components of wb'
-    include *
-  }
 
 }

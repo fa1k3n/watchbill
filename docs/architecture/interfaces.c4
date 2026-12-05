@@ -1,0 +1,22 @@
+// The two contracts that cross between repositories (#607): each relationship between repositories ends at one of them.
+// tests/architecture.rs holds that true (WB-CMD-121); the forms and operations are held true to the code (WB-CMD-112, 113).
+
+model {
+
+  jsonForms = contract 'JSON forms' {
+    technology 'one JSON line to a record, format 1'
+    description 'What the extension reads of wb, and nothing else: each form has its example files in tests/golden/'
+    metadata {
+      forms ['status']
+    }
+  }
+
+  adapterInterface = contract 'Adapter interface 1.0' {
+    technology 'docs/adapters.md'
+    description 'How wb meets a tool through an adapter of the package watchbill-adapters'
+    metadata {
+      operations ['issue_text', 'issue_address', 'change_text', 'change_address', 'change_of_branch', 'draft_change', 'change_checks', 'signed_in', 'issue_comments', 'issues_comments', 'changes_of_branches']
+    }
+  }
+
+}

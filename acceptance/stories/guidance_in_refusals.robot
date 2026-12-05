@@ -27,3 +27,18 @@ Where Watchbill is set up and nothing differs, wb check holds and says nothing
     Run Wb    check
     Exit Status Should Be    0
     Standard Output Should Be Empty
+
+wb status of a plan it lists does not say the plan is not in the flow
+    [Documentation]    Ongoing: #464, one rule for every heading and reason of wb status. Today a plan with no file is listed as waiting for you, and its reasons say it is not in the flow.
+    [Tags]    ongoing    WB-STATUS-193
+    The Organisation Has A File Of Levels And One Runner
+    In A Repository Set Up For Watchbill
+    The Repository Is Of The Level    public
+    A Person Who May Sign Is Named
+    Run Wb    add    -m    The brake controller holds its torque when the pedal is released.    --name    brakes
+    Run Wb    plan    brakes    -b    brakes
+    Exit Status Should Be    0
+    Run Wb    status    brakes
+    Exit Status Should Be    0
+    Standard Output Should Contain    brakes
+    Standard Output Should Not Contain    not in the flow

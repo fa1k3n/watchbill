@@ -13,3 +13,11 @@ What the program does with the officer's answer. The officer proposes and the pr
 | WB-OFFICER-7 | The program shall never change the text of the person's issue. Issue: #86. | T | Draft |
 | WB-OFFICER-8 | The program shall refuse a handover that breaks the rule table, whoever proposed it. Issue: #86. | T | Draft |
 | WB-OFFICER-9 | The program shall give the officer's session no role on a piece it has handed out, and no right to merge. Issue: #86. | T | Draft |
+| WB-OFFICER-11 | `wb start officer <job>` shall start a session of the officer on a job that `wb add` took in, as `wb start` starts any role. Issue: #86. | T | Draft |
+| WB-OFFICER-12 | `wb` shall carry out an answer of the officer only in its fixed form, one of ready, needs a person, or a split; any other answer shall be refused and the job left to a person. Issue: #86. | T | Draft |
+| WB-OFFICER-13 | On the answer ready, `wb status` and `wb run` shall name the planner as the next step of the job. Issue: #86. | T | Draft |
+| WB-OFFICER-14 | On the answer needs a person, `wb status` shall list the job as waiting for a person, with the officer's question. Issue: #86. | T | Draft |
+| WB-OFFICER-15 | On the answer a split, `wb` shall write the pieces as jobs in git, grouped in a plan, and start no role on it until a person accepts it with `wb accept`. Issue: #86. | T | Draft |
+| WB-OFFICER-16 | `wb` shall write no issue at the tracker for a split, and post from no account of its own. Issue: #86. | T | Draft |
+| WB-OFFICER-17 | The text of the job the officer was started on shall be byte for byte the same after its session. Issue: #86. | T | Draft |
+| WB-OFFICER-18 | `wb start <role> <plan>` of any role shall need no session of the officer before it: a person may still start a role alone. Issue: #86. | T | Draft |

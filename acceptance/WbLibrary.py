@@ -313,6 +313,97 @@ class WbLibrary:
         if since != time:
             raise AssertionError(f"the plan {plan} has waited since {since}, not since {time}")
 
+    def the_organisation_has_a_runner_cleared_for_the_planner(self):
+        """The organisation's file of this machine: three levels and one runner, the default, cleared for the planner,
+        with a `start` and no reach. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
+        Runner`."""
+        if os.path.exists(self.ORGANISATION):
+            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
+        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
+        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
+            file.write(
+                "levels: [public, internal, confidential]\n"
+                "default: local-model\n"
+                "runners:\n"
+                "  local-model:\n"
+                "    tools: this machine\n"
+                "    model: a model of the organisation, on this machine\n"
+                "    agreement: no data leaves this machine\n"
+                "    up_to: confidential\n"
+                "    local: true\n"
+                "    planner:\n"
+                "      up_to: confidential\n"
+                "      model: qwen3-coder-30\n"
+                "      effort: medium\n"
+                "    start: [sh, -c, 'exit 0', '{prompt}']\n"
+                "    reach: []\n"
+            )
+        self.wrote_organisation = True
+
+    def a_person_who_may_sign_and_answer_is_named(self):
+        """As `A Person Who May Sign Is Named`, with the role `answer` as well."""
+        self.a_person_who_may_sign_is_named()
+        path = os.path.join(self.folder, ".watchbill", "signers")
+        with open(path, encoding="utf-8") as file:
+            line = file.read().replace('roles="accept,start"', 'roles="accept,start,answer"')
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(line)
+        self._git("add", "--", ".watchbill/signers")
+        self._git("commit", "-q", "-m", "Ada may answer")
+
+    def _record_on_plan(self, plan, message, body=""):
+        """A commit on the plan's ref after its tip, with the tip's tree, signed with the key git signs with, as `wb`
+        writes a record there: the first line, then `plan:`, the `job:` lines of the jobs the tip's plan.yml names, in
+        order, and `base:` the commit HEAD is at; then the body, after a blank line, where one is given."""
+        ref = f"refs/watchbill/plans/{plan}"
+        tip = self._git_text("rev-parse", ref)
+        tree = self._git_text("rev-parse", f"{tip}^{{tree}}")
+        jobs = re.findall(r"hash: '?([0-9a-f]{40})", self._git_text("cat-file", "blob", f"{tip}:plan.yml"))
+        lines = [message, f"plan: {plan}"] + [f"job: {job}" for job in jobs] + [f"base: {self._git_text('rev-parse', 'HEAD')}"]
+        text = "\n".join(lines) + "\n" + (f"\n{body}" if body else "")
+        commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", tip, "-F", "-"], cwd=self.folder, input=text,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        self._git("update-ref", ref, commit, tip)
+
+    def a_session_of_the_planner_was_started_on_the_plan_and_never_ended(self, plan):
+        """The planner's stamp of round 1 on the plan's ref, signed, as `wb start planner` writes it, and nothing after
+        it: no record of its end, and no lines of its start on this machine."""
+        self._record_on_plan(plan, "[stamp] planner round 1\nrole: planner\ntime: 2026-12-01T10:00:00Z")
+
+    QUESTION = (
+        "q1: Which word names the torque the controller holds?\n"
+        "<details>\n\n"
+        "Why it matters: the word goes into the requirements.\n\n"
+        "1. (planner) `holding torque`.\n"
+        "2. (planner) `brake torque`.\n\n"
+        "Suggested: 1, because the job says it.\n\n"
+        "</details>\n"
+    )
+
+    def the_planner_asked_one_question_on_the_plan(self, plan):
+        """The planner's stamp of round 1 and its questions commit on the plan's ref, as `wb start planner` writes them:
+        one question, whose choices both go to the planner and carry no change of the plan's file."""
+        self.a_session_of_the_planner_was_started_on_the_plan_and_never_ended(plan)
+        self._record_on_plan(plan, f"[questions] {plan} q1", self.QUESTION)
+
+    def the_log_should_say_the_session_ended(self, word):
+        """A line of `wb log` is `Ended: <word>`."""
+        if not any(line.strip() == f"Ended: {word}" for line in self.result.stdout.splitlines()):
+            raise AssertionError(f"no line 'Ended: {word}' in what wb log wrote: {self.result.stdout!r}")
+
+    def wb_should_say(self, text):
+        """The text is in what `wb` wrote, on standard output or on standard error."""
+        if text not in self.result.stdout and text not in self.result.stderr:
+            raise AssertionError(
+                f"{text!r} is not in what wb wrote.\nstdout: {self.result.stdout!r}\nstderr: {self.result.stderr!r}"
+            )
+
+    def the_plan_should_be_held_by(self, plan, by):
+        """`held` of the plan's line of `wb status --format json` is an object whose `by` is the one given."""
+        held = self._plan_line(plan).get("held")
+        if not isinstance(held, dict) or held.get("by") != by:
+            raise AssertionError(f"the plan {plan} is held as {held!r}, not by {by}")
+
     def close_the_folder(self):
         if self.wrote_organisation:
             os.remove(self.ORGANISATION)

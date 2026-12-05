@@ -126,7 +126,7 @@ class WbLibrary:
     GH_TEXT = "You are not logged into any GitHub hosts."
 
     def the_refusal_of_should_say(self, command, text):
-        """The refusal's own line, the first line of standard error, starts with `wb <command>:` and holds the text.
+        """The refusal's own line, the first line of standard error, starts with `wb <command>:` and holds the text. For `wb start` the command is `start <role>`, the name its refusal gives.
         A word elsewhere in the output, in the usage or the help, does not count (#546). Until #529 gives message IDs
         the line is matched by its words. The text of a stand-in `gh` is never on the terminal."""
         lines = self.result.stderr.splitlines()

@@ -7,7 +7,7 @@ Each story of a named release (`docs/working.md`, #505) has acceptance tests her
 - A test that fails without `ongoing` is a failure, and fails the night.
 - The keywords are in `WbLibrary.py`. They run the `wb` named by `WB`, or `wb` on the PATH.
 
-Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. The tests run on each pull request that changes `src/`, `Cargo.toml`, `acceptance/` or the workflow, and on each push to `main` (#511, #546). A failing test that is not `ongoing` fails the run.
+Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. The tests run on each pull request that changes `src/`, `Cargo.toml`, `build.rs`, `share/`, `acceptance/` or the workflow, and on each push to `main` (#511, #546). A failing test that is not `ongoing` fails the run.
 
 Each night, `.github/workflows/stories.yml` runs them and `storyboard/` gives each story its state, a page and a pill for each named release (#506, #507).
 - The date of the last night is on the page, under the title, as `nightly <date>, commit <sha>`. Only the night and a hand run write it, never a push. If that date is more than a day old, the night did not run: GitHub may delay or drop a scheduled run.

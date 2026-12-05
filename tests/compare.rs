@@ -1471,6 +1471,18 @@ fn test_303_compare_from_git_11_the_help_no_longer_says_that_the_other_revision_
 }
 
 #[test]
+fn test_303_compare_from_git_11_the_help_says_a_revision_can_be_read_from_the_history_of_a_checkout() {
+    let help = help_words();
+    let says_it = |sentence: &str| {
+        sentence.contains("revision")
+            && sentence.contains("read")
+            && sentence.contains("history")
+            && sentence.contains("checkout of Watchbill")
+    };
+    assert!(help.split(". ").any(says_it), "{}", help);
+}
+
+#[test]
 fn test_303_compare_from_git_11_each_sentence_of_the_help_is_in_the_man_page() {
     let page = read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packaging/man/wb-compare.1"));
     let page = page.replace("\\-", "-").replace("\\fB", "").replace("\\fR", "");

@@ -1,0 +1,126 @@
+issue: '303-compare-from-git'
+from: dba8dbb21716ad887559171905d297e513dd802d644a9197cfce54e4d9684133
+requirements:
+  - id: WB-REV-35
+    text: >-
+      Where `wb compare` runs in a git repository whose tree at HEAD holds `share/watchbill/revision/` and `share/watchbill/revisions.txt` (a checkout of Watchbill itself), it shall find a revision named by version or by hash in the history of that repository, so that a revision that is neither installed nor pinned in a repository at hand can be compared. The repository is that of the folder `wb` runs in, not the one at `--from`, and its tree is that of HEAD: a checkout that holds those files only on disk, not committed, is not one. Issue: #303.
+    source: >-
+      Goal; Change, point 1, "In a checkout whose tree holds"; Tests first, "a revision read from a commit of a stand-in checkout"; the answer to 303-compare-from-git.q11 (1)
+  - id: WB-REV-43
+    text: >-
+      The commit of a revision named by its version shall be the commit of that history that first adds the version's line to `share/watchbill/revisions.txt`, and the revision is read from that commit's `share/watchbill/revision/`. Issue: #303.
+    source: >-
+      Change, point 1, "a revision named by version ... is found by the commit"; the answer to 303-compare-from-git.q12 (1)
+  - id: WB-REV-44
+    text: >-
+      The commit of a revision named by its hash shall be a commit of that history whose `share/watchbill/revision/` gives that hash, and the revision is read from it. Issue: #303.
+    source: >-
+      Change, point 1, "a revision named by ... hash is found by the commit whose files hash to it"; the answer to 303-compare-from-git.q12 (1)
+  - id: WB-REV-36
+    text: >-
+      The files of a revision found in history shall be read from git (`git cat-file`), never from the working tree. Issue: #303.
+    source: >-
+      Change, point 1, "read from git (`git cat-file`), never from the working tree"
+  - id: WB-REV-37
+    text: >-
+      What is read from git shall be bounded: each file read from git is read only after its size is seen to be within the cap of a revision's file (16 MiB, `REVISION_CAP`), as the installed files are, and only the commits that change `share/watchbill/` are looked at, with no cap on how many. Issue: #303.
+    source: >-
+      Change, point 1, "bounded"; the answer to 303-compare-from-git.q3 (1)
+  - id: WB-REV-38
+    text: >-
+      A revision read from git shall be held to the checks of #179 on its files, as `wb revision` reads them: the files in their fixed form, and a file that is not (a link, a hidden file, a file not UTF-8, with CR or with no line break at the end) refused by name with 1 and `wb compare: limit: ` on standard error, and nothing on standard output. Issue: #303.
+    source: >-
+      Change, point 2, "the files in their fixed form", "a refusal ends with 1 and `limit:`"
+  - id: WB-REV-39
+    text: >-
+      The hash on the line of `revisions.txt` that the commit of a version adds shall be matched: where that commit's `share/watchbill/revision/` does not give it, the version is refused with 1, `wb compare: limit: ` on standard error and nothing on standard output. Issue: #303.
+    source: >-
+      Change, point 2, "the hash said in `revisions.txt` matched", "a refusal ends with 1 and `limit:`"; Tests first, "a commit whose files do not give the hash, refused (1)"; the answer to 303-compare-from-git.q12 (1)
+  - id: WB-REV-40
+    text: >-
+      A name not found shall end with 2 and print nothing on standard output: a version that no commit of the history adds a line for in `revisions.txt`, and a hash that no commit of the history gives. Issue: #303.
+    source: >-
+      Change, point 2, "a name not found with 2"; Tests first, "a version not in history (2)"; the answer to 303-compare-from-git.q12 (1)
+    guard: test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_nothing_on_standard_output
+  - id: WB-REV-41
+    text: >-
+      `wb compare` shall write nothing and ask nothing of the network, also when it reads a revision from git. Issue: #303.
+    source: >-
+      Change, point 3
+    guard: test_WB_REV_33_it_writes_nothing_and_asks_nothing_of_the_network
+  - id: WB-REV-42
+    text: >-
+      History shall be searched only for a name that is not the installed revision or the one at `--from`: a name that is one of them answers as it does without history. Issue: #303.
+    source: >-
+      The answer to 303-compare-from-git.q4 (1)
+  - id: WB-REV-32
+    text: >-
+      The output of `wb compare` shall not change with the git configuration, the attributes or the external diff of the person, also when a side is read from git: the diff of a changed file is still made by git with the fixed options and no configuration, from git's objects and the installed file, with nothing written, so that the output is that of #179. The row WB-REV-32 is widened to name the diff from git's objects, with "Issue: #179, #303", and no new row is made for it. Issue: #179, #303.
+    source: >-
+      Change, point 3, "It writes nothing"; the answers to 303-compare-from-git.q5 (1) and 303-compare-from-git.q9 (1)
+  - id: 303-compare-from-git.8
+    text: >-
+      The rows of `requirements/rev.md` (`WB-REV`) for this change shall be new rows from WB-REV-35, one for each requirement, each with "Issue: #303", and Implemented; the row WB-REV-32 is widened as its requirement says, with "Issue: #179, #303", and stays Implemented. Held by a reading of the table.
+    source: >-
+      Done when, point 2; the answers to 303-compare-from-git.q6 (1) and 303-compare-from-git.q9 (1)
+  - id: 303-compare-from-git.9
+    text: >-
+      The tests shall pass on the Rust that Enterprise Linux 9 packages (1.97) and on the newest at hand. Shown by the runs of CI, not by a test.
+    source: >-
+      Done when, point 1
+  - id: 303-compare-from-git.10
+    text: >-
+      The man page `packaging/man/wb-compare.1` and the section on `wb compare` in `README.md` shall say that a revision can be read from the history of a checkout of Watchbill, and no longer that only the installed revision and the one at `--from` are read. Held by a reading of the pages, and by the tests of the man pages and the README that are there.
+    source: >-
+      The answer to 303-compare-from-git.q7 (1)
+  - id: 303-compare-from-git.11
+    text: >-
+      The help of `wb compare` (what `wb help compare` prints, in `src/lib.rs`) shall say what the man page says: that a revision can be read from the history of a checkout of Watchbill, and no longer that only the installed revision and the one at `--from` are read. Each sentence of the help stays in the man page.
+    source: >-
+      The answer to 303-compare-from-git.q8 (1)
+    guard: test_WB_CMD_25_each_sentence_of_the_help_is_in_the_page
+  - id: 303-compare-from-git.12
+    text: >-
+      The checks of the fixed form in `src/manifest.rs` (a hidden file, a file not UTF-8, with CR or with no line break at the end) shall be shared with what is read from git, so that the files read from git are held to the same checks as the installed ones; what `src/manifest.rs` does for the installed files stays the same.
+    source: >-
+      Change, point 2, "the files in their fixed form"; the answer to 303-compare-from-git.q10 (1)
+    guard: test_WB_REV_4_a_file_with_crlf_is_refused_and_named
+interface: |
+  `wb` run as a process, as a person runs it (tests/common/mod.rs: `wb(folder, args, typed) -> Output`,
+  `code`, `text`, `folder_named`, `repository_named`, `git(folder, args)`, `put`, `read`, `REVISION`):
+    wb compare [--from <path>] <revision> <revision> [-q | --quiet]
+  A revision is a version (as in `revisions.txt`) or the whole 64 hex digits of a hash.
+  Exit: 0 the same, 1 they differ or a refusal (`wb compare: limit: <why>` on standard error, nothing on
+  standard output), 2 a revision not found or used wrongly (`wb compare: <why>` on standard error, nothing on
+  standard output).
+  The output when they differ: `added: <path>`, `removed: <path>`, `changed: <path>`, one a line, sorted by path,
+  then an empty line and the unified diff of each changed file, headed `--- a/<path>` and `+++ b/<path>`.
+
+  In the library (src/compare.rs), as it is now:
+    pub fn compare(package: &Path, version: &str, from: Option<&Path>, first: &str, second: &str,
+                   out: &mut dyn Write, err: &mut dyn Write) -> i32
+  In src/command/compare.rs, as it is now:
+    pub(crate) fn run_compare(parser: &mut lexopt::Parser, package: &Path, out: &mut dyn Write,
+                              err: &mut dyn Write) -> i32
+
+  What the tests read of the revision (src/manifest.rs, as it is now; the change may add to it, and these stay as they are):
+    pub fn manifest(base: impl AsRef<Path>) -> Result<String, ManifestError>
+    pub fn hash_of(text: &str) -> String
+    pub fn revision_hash(base: impl AsRef<Path>) -> Result<String, ManifestError>
+    pub fn released(path: impl AsRef<Path>) -> Result<Vec<(String, String)>, ManifestError>
+    pub const MANIFEST_FILE: &str = "revision.sha256";
+    pub const RELEASED_FILE: &str = "revisions.txt";
+  The cap of a file of the revision (src/bounded.rs): pub const REVISION_CAP: u64 = 16 MiB.
+  The help of a command (src/layout.rs): pub fn help_of(name: &str, usage: &str) -> Option<String>,
+  read from watchbill::USAGE (src/lib.rs).
+  A stand-in checkout is a git repository made by the test, with `share/watchbill/revision/` and
+  `share/watchbill/revisions.txt` committed at HEAD, and `wb compare` is run in it (the folder of `wb(folder, ...)`);
+  the commit of a version is the one that first adds its line `<version>  <hash>` to `revisions.txt`.
+changes: [src/compare.rs, src/command/compare.rs, src/manifest.rs, src/lib.rs, tests/compare.rs, requirements/rev.md, packaging/man/wb-compare.1, README.md]
+reads:
+  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, src/bounded.rs, src/layout.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+  coder: [src/bounded.rs, src/signers.rs, src/layout.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manifest.rs, tests/manpages.rs, tests/layout.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+  reviewer: [src/bounded.rs, src/signers.rs, src/layout.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/manifest.rs, tests/manpages.rs, tests/layout.rs, share/watchbill/revisions.txt, docs/revision.md]
+  fixer: [src/bounded.rs, src/signers.rs, src/layout.rs, src/refusal.rs, src/init.rs, src/yamlfile.rs, tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/manifest.rs, tests/manpages.rs, tests/layout.rs, share/watchbill/revisions.txt, share/watchbill/revision.sha256, share/watchbill/revision/, docs/revision.md]
+existing_tests_changed: []
+questions: []

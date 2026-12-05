@@ -1,0 +1,17 @@
+src/compare.rs
+src/command/compare.rs
+src/manifest.rs
+src/lib.rs
+tests/compare.rs
+requirements/rev.md
+packaging/man/wb-compare.1
+README.md
+tests/common/mod.rs
+tests/common/golden.rs
+tests/common/json.rs
+src/bounded.rs
+src/layout.rs
+share/watchbill/revisions.txt
+share/watchbill/revision.sha256
+share/watchbill/revision/
+docs/revision.md

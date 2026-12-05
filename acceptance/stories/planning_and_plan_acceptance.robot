@@ -37,7 +37,7 @@ wb add --dry-run says what it would take in and writes nothing
 
 wb answer says the planner's round that comes next
     [Documentation]    Ongoing: #443 has wb answer say what comes next for an answer to a role. Today it says nothing of an answer that goes to the planner.
-    [Tags]    ongoing    WB-ANSWER-75
+    [Tags]    ongoing    WB-STORY-7    WB-ANSWER-75
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public
@@ -50,14 +50,15 @@ wb answer says the planner's round that comes next
     Exit Status Should Be    0
     Wb Should Say    wb start planner brakes
 
-The officer is started on a job as any role is
-    [Documentation]    Ongoing: #86 makes the officer a role that wb start starts on a job taken in by wb add. Today officer is no role of the revision.
-    [Tags]    ongoing    WB-OFFICER-11
+The officer is started on a plan of one job as any role is
+    [Documentation]    Ongoing: #86 makes the officer a role that wb start starts on a plan of one job taken in by wb add (the owner, 2026-12-05). Today officer is no role of the revision.
+    [Tags]    ongoing    WB-STORY-8    WB-OFFICER-11
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public
     A Person Who May Sign Is Named
     Run Wb    add    -m    The brake controller holds its torque when the pedal is released.    --name    brakes
+    Run Wb    plan    brakes    -b    brakes
     Exit Status Should Be    0
     Run Wb    start    -n    officer    brakes
     Exit Status Should Not Be    2

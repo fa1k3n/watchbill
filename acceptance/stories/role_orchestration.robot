@@ -16,7 +16,7 @@ wb start --dry-run of a plan that is not there starts nothing and says why
 
 wb run --dry-run names the next step of a plan, and starts nothing
     [Documentation]    Ongoing: #183 builds wb run. A plan with no file waits for the planner, so its next step is the planner's round.
-    [Tags]    ongoing    WB-BUILD-216
+    [Tags]    ongoing    WB-STORY-1    WB-BUILD-216
     A Plan Of One Job, Brakes
     Run Wb    run    -n    brakes
     Exit Status Should Be    0
@@ -24,7 +24,7 @@ wb run --dry-run names the next step of a plan, and starts nothing
 
 wb run stops at a held plan, and names the step that releases it
     [Documentation]    Ongoing: #533 holds a plan, and #183 stops wb run at the hold as at any gate.
-    [Tags]    ongoing    WB-BUILD-213    WB-BUILD-214
+    [Tags]    ongoing    WB-STORY-2    WB-BUILD-213    WB-BUILD-214
     A Plan Of One Job, Brakes
     Run Wb    plan    hold    brakes    -m    The bench is in use.
     Exit Status Should Be    0
@@ -34,7 +34,7 @@ wb run stops at a held plan, and names the step that releases it
 
 A held plan starts no role, and the refusal says who held it and how to release it
     [Documentation]    Ongoing: #533 builds wb plan hold and the refusal of wb start.
-    [Tags]    ongoing    WB-JOB-91    WB-BUILD-224
+    [Tags]    ongoing    WB-STORY-3    WB-JOB-91    WB-BUILD-224
     A Plan Of One Job, Brakes
     Run Wb    plan    hold    brakes    -m    The bench is in use.
     Exit Status Should Be    0
@@ -45,7 +45,7 @@ A held plan starts no role, and the refusal says who held it and how to release 
 
 wb status as JSON says who held a plan
     [Documentation]    Ongoing: #533 adds held to the plan's line of wb status --format json, a field added to format 1.
-    [Tags]    ongoing    WB-STATUS-187
+    [Tags]    ongoing    WB-STORY-3    WB-STATUS-187
     A Plan Of One Job, Brakes
     Run Wb    plan    hold    brakes
     Exit Status Should Be    0
@@ -55,7 +55,7 @@ wb status as JSON says who held a plan
 
 wb stop of a plan where no session runs says so and ends with 1
     [Documentation]    Ongoing: #534 builds wb stop.
-    [Tags]    ongoing    WB-BUILD-231
+    [Tags]    ongoing    WB-STORY-4    WB-BUILD-231
     A Plan Of One Job, Brakes
     Run Wb    stop    brakes
     Exit Status Should Be    1
@@ -63,7 +63,7 @@ wb stop of a plan where no session runs says so and ends with 1
 
 A session started and never ended is unknown in wb log, never done
     [Documentation]    Ongoing: #415 records how a session ended, and works out unknown from a stamp with no end. Today wb log says it is not known on this machine.
-    [Tags]    ongoing    WB-STATUS-182
+    [Tags]    ongoing    WB-STORY-5    WB-STATUS-182
     A Plan Of One Job, Brakes
     A Session Of The Planner Was Started On The Plan And Never Ended    brakes
     Run Wb    log    brakes
@@ -73,7 +73,7 @@ A session started and never ended is unknown in wb log, never done
 
 wb start starts a session out of sight, in tmux
     [Documentation]    Ongoing: #140 starts each session out of sight in tmux by default; --interactive keeps it in the terminal. Today the dry run says no session starts out of a person's sight.
-    [Tags]    ongoing    WB-BUILD-236
+    [Tags]    ongoing    WB-STORY-6    WB-BUILD-236
     The Organisation Has A Runner Cleared For The Planner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public

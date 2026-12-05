@@ -115,11 +115,11 @@ Which commands `wb` has, how they are grouped, and what a planned one says.
 | WB-CMD-146 | `--architecture` shall take exactly two files and no other flag; otherwise, or outside a git repository, `wb check` ends with 2, with the usage of `wb check` after a wrong use. Issue: #579. | T | Implemented |
 | WB-CMD-147 | `wb check --architecture` shall write nothing: no ref, no file, no change of `HEAD`. Issue: #579. | T | Implemented |
 | WB-CMD-148 | The usage of `wb check` shall name `--architecture <base> <head>`, and `docs/words.md` shall have its entry `wb check --architecture`; the completion and the man page follow the usage (WB-CMD-17, WB-CMD-24). Issue: #579. | T | Implemented |
-| WB-CMD-151 | `wb run` shall be built: `wb help` shall no longer mark it as not built, and it shall have its usage, its man page `wb-run.1` and its completion, with `-n` and `--dry-run`. Issue: #183. | T | Draft |
-| WB-CMD-152 | `wb run` shall end with 2 where it is given no plan, more than one, an option it does not know, or `-n` twice. Issue: #183. | T | Draft |
-| WB-CMD-153 | `wb` shall have the command `stop`, `wb stop <plan> [<role>]`, with its usage, its man page `wb-stop.1` and its completion, with `-n` and `--dry-run`. Issue: #534. | T | Draft |
-| WB-CMD-154 | `wb stop` shall end with 2 where it is given no plan, a role that is not of the revision, an option it does not know, or `-n` twice. Issue: #534. | T | Draft |
-| WB-CMD-155 | The usage, the man page and the completion of `wb plan` shall name `wb plan hold <plan> [-m <text>]` and `wb plan release <plan>`. Issue: #533. | T | Draft |
-| WB-CMD-156 | The usage, the man page and the completion of `wb start` shall name `--interactive`, and its short form `-i`, as git's and docker's. Issue: #140. | T | Draft |
+| WB-CMD-151 | `wb run` shall be built: `wb help` shall no longer mark it as not built, and it shall have its usage, its man page `wb-run.1` and its completion, with `-n` and `--dry-run`. From: WB-STORY-1. Issue: #183. | T | Draft |
+| WB-CMD-152 | `wb run` shall end with 2 where it is given no plan, more than one, an option it does not know, or `-n` twice. From: WB-STORY-1. Issue: #183. | T | Draft |
+| WB-CMD-153 | `wb` shall have the command `stop`, `wb stop <plan> [<role>]`, in the group `work` of `wb help` beside `start` and `run`, with its usage, its man page `wb-stop.1` and its completion, with `-n` and `--dry-run`. From: WB-STORY-4. Issue: #534. | T | Draft |
+| WB-CMD-154 | `wb stop` shall end with 2 where it is given no plan, a role that is not of the revision, an option it does not know, or `-n` twice. From: WB-STORY-4. Issue: #534. | T | Draft |
+| WB-CMD-155 | The usage, the man page and the completion of `wb plan` shall name `wb plan hold <plan> [-m <text>]` and `wb plan release <plan>`. From: WB-STORY-3. Issue: #533. | T | Draft |
+| WB-CMD-156 | The usage, the man page and the completion of `wb start` shall name `--interactive`, and its short form `-i`, as git's and docker's. From: WB-STORY-6. Issue: #140. | T | Draft |
 | WB-CMD-157 | `docs/words.md` shall have an entry for `wb stop`, a hold, the end of a session, and a session out of sight, and its table of likeness shall have `run` as built and a row for `stop`. Issue: #183, #415, #533, #534, #140. | I | Draft |
 | WB-CMD-158 | The README shall say how a plan is held and released, how a session is stopped, how `wb run` runs a plan and the gates it stops at, and how a session starts out of sight, how to go in, and `--interactive`. Issue: #183, #533, #534, #140. | I | Draft |

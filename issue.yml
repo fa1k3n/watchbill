@@ -42,6 +42,11 @@ requirements:
     source: >-
       Change, point 2, "a name not found with 2"; Tests first, "a version not in history (2)"; the answer to 303-compare-from-git.q12 (1)
     guard: test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_nothing_on_standard_output
+  - id: WB-REV-29
+    text: >-
+      `wb compare` shall end with 2 and print nothing on standard output when a revision is not found: a version or hash that is not the installed one or the pinned one and not found in history (WB-REV-35), a version that names two different revisions, or a repository with no `.watchbill/` or no line `revision:`. The row WB-REV-29 is widened to say "and not found in history (WB-REV-35)", with "Issue: #179, #303", and no new row is made for it. Issue: #179, #303.
+    source: >-
+      The answer to 303-compare-from-git.coder.q1 (1)
   - id: WB-REV-41
     text: >-
       `wb compare` shall write nothing and ask nothing of the network, also when it reads a revision from git. Issue: #303.
@@ -60,9 +65,9 @@ requirements:
       Change, point 3, "It writes nothing"; the answers to 303-compare-from-git.q5 (1) and 303-compare-from-git.q9 (1)
   - id: 303-compare-from-git.8
     text: >-
-      The rows of `requirements/rev.md` (`WB-REV`) for this change shall be new rows from WB-REV-35, one for each requirement, each with "Issue: #303", and Implemented; the row WB-REV-32 is widened as its requirement says, with "Issue: #179, #303", and stays Implemented. Held by a reading of the table.
+      The rows of `requirements/rev.md` (`WB-REV`) for this change shall be new rows from WB-REV-35, one for each requirement, each with "Issue: #303", and Implemented; the rows WB-REV-29 and WB-REV-32 are widened as their requirements say, each with "Issue: #179, #303", and stay Implemented. Held by a reading of the table.
     source: >-
-      Done when, point 2; the answers to 303-compare-from-git.q6 (1) and 303-compare-from-git.q9 (1)
+      Done when, point 2; the answers to 303-compare-from-git.q6 (1), 303-compare-from-git.q9 (1) and 303-compare-from-git.coder.q1 (1)
   - id: 303-compare-from-git.9
     text: >-
       The tests shall pass on the Rust that Enterprise Linux 9 packages (1.97) and on the newest at hand. Shown by the runs of CI, not by a test.

@@ -2096,6 +2096,7 @@ Plans in the flow:
   - `person_move`: why a person must move, or null: `question`, `needs_person`, `waits` (an answer waits for a person), `accept`, `look`;
   - `waits_for`: null, or `{"role":…,"reason":…,"name":…}`.
     For a person the role is `person` and the reason one of `question`, `needs_person`, `answer`, `accept`, `look`, `rounds` (the last round of review is fixed), with `name` the first open question or the answer that waits, else null.
+    A reason that a client does not know is shown by its word, with the person as the one the plan waits for: a new reason keeps format 1 (#630).
     For a session that ended needing a person with no question open (#557) it is the role that asked, the reason `needs_person` and a null name; `move` is `agent` and `person_move` null, but for the planner, whose round a person starts: `move` is `person` and `person_move` `look`.
     For an answer that waits for a role it is that role, the reason `answer` and the answer's name.
     Otherwise it is the role whose step follows the stage (`tester`, `coder`, `reviewer`, `fixer`), with a null reason and name; after the fix of the last round of review that the rule table allows (`review_rounds`, of the installed revision) a person checks it: `{"role":"person","reason":"rounds","name":null}`, and `move` is `person`.

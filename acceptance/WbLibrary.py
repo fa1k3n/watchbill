@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 
 class WbLibrary:
@@ -22,6 +23,7 @@ class WbLibrary:
         self.result = None
         self.wrote_organisation = False
         self.stand_ins = None
+        self.running = None
 
     def _git(self, *args):
         subprocess.run(["git", *args], cwd=self.folder, check=True, capture_output=True, text=True)
@@ -313,7 +315,272 @@ class WbLibrary:
         if since != time:
             raise AssertionError(f"the plan {plan} has waited since {since}, not since {time}")
 
+    def the_organisation_has_a_runner_cleared_for_the_planner(self):
+        """The organisation's file of this machine: three levels and one runner, the default, cleared for the planner,
+        with a `start` and no reach. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
+        Runner`."""
+        if os.path.exists(self.ORGANISATION):
+            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
+        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
+        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
+            file.write(
+                "levels: [public, internal, confidential]\n"
+                "default: local-model\n"
+                "runners:\n"
+                "  local-model:\n"
+                "    tools: this machine\n"
+                "    model: a model of the organisation, on this machine\n"
+                "    agreement: no data leaves this machine\n"
+                "    up_to: confidential\n"
+                "    local: true\n"
+                "    planner:\n"
+                "      up_to: confidential\n"
+                "      model: qwen3-coder-30\n"
+                "      effort: medium\n"
+                "    start: [sh, -c, 'exit 0', '{prompt}']\n"
+                "    reach: []\n"
+            )
+        self.wrote_organisation = True
+
+    def a_person_who_may_sign_and_answer_is_named(self):
+        """As `A Person Who May Sign Is Named`, with the role `answer` as well."""
+        self.a_person_who_may_sign_is_named()
+        path = os.path.join(self.folder, ".watchbill", "signers")
+        with open(path, encoding="utf-8") as file:
+            line = file.read().replace('roles="accept,start"', 'roles="accept,start,answer"')
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(line)
+        self._git("add", "--", ".watchbill/signers")
+        self._git("commit", "-q", "-m", "Ada may answer")
+
+    def _record_on_plan(self, plan, message, body=""):
+        """A commit on the plan's ref after its tip, with the tip's tree, signed with the key git signs with, as `wb`
+        writes a record there: the first line, then `plan:`, the `job:` lines of the jobs the tip's plan.yml names, in
+        order, and `base:` the commit HEAD is at; then the body, after a blank line, where one is given."""
+        ref = f"refs/watchbill/plans/{plan}"
+        tip = self._git_text("rev-parse", ref)
+        tree = self._git_text("rev-parse", f"{tip}^{{tree}}")
+        jobs = re.findall(r"hash: '?([0-9a-f]{40})", self._git_text("cat-file", "blob", f"{tip}:plan.yml"))
+        lines = [message, f"plan: {plan}"] + [f"job: {job}" for job in jobs] + [f"base: {self._git_text('rev-parse', 'HEAD')}"]
+        text = "\n".join(lines) + "\n" + (f"\n{body}" if body else "")
+        commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", tip, "-F", "-"], cwd=self.folder, input=text,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        self._git("update-ref", ref, commit, tip)
+
+    def a_session_of_the_planner_was_started_on_the_plan_and_never_ended(self, plan):
+        """The planner's stamp of round 1 on the plan's ref, signed, as `wb start planner` writes it, and nothing after
+        it: no record of its end, and no lines of its start on this machine."""
+        self._record_on_plan(plan, "[stamp] planner round 1\nrole: planner\ntime: 2026-12-01T10:00:00Z")
+
+    QUESTION = (
+        "q1: Which word names the torque the controller holds?\n"
+        "<details>\n\n"
+        "Why it matters: the word goes into the requirements.\n\n"
+        "1. (planner) `holding torque`.\n"
+        "2. (planner) `brake torque`.\n\n"
+        "Suggested: 1, because the job says it.\n\n"
+        "</details>\n"
+    )
+
+    def the_planner_asked_one_question_on_the_plan(self, plan):
+        """The planner's stamp of round 1 and its questions commit on the plan's ref, as `wb start planner` writes them:
+        one question, whose choices both go to the planner and carry no change of the plan's file."""
+        self.a_session_of_the_planner_was_started_on_the_plan_and_never_ended(plan)
+        self._record_on_plan(plan, f"[questions] {plan} q1", self.QUESTION)
+
+    def the_log_should_say_the_session_ended(self, word):
+        """A line of `wb log` is `Ended: <word>`."""
+        if not any(line.strip() == f"Ended: {word}" for line in self.result.stdout.splitlines()):
+            raise AssertionError(f"no line 'Ended: {word}' in what wb log wrote: {self.result.stdout!r}")
+
+    def the_plan_should_be_held_by(self, plan, by):
+        """`held` of the plan's line of `wb status --format json` is an object whose `by` is the one given."""
+        held = self._plan_line(plan).get("held")
+        if not isinstance(held, dict) or held.get("by") != by:
+            raise AssertionError(f"the plan {plan} is held as {held!r}, not by {by}")
+
+    def in_a_repository_with_a_test_folder_that_is_not_set_up(self):
+        """A git repository with one commit and a test of its own under `tests/`, committed, where Watchbill is not
+        set up."""
+        self._new_folder()
+        os.makedirs(os.path.join(self.folder, "tests"), exist_ok=True)
+        with open(os.path.join(self.folder, "tests", "test_brakes.c"), "w", encoding="utf-8") as file:
+            file.write("int main(void) { return 0; }\n")
+        self._git("add", "--", "tests")
+        self._git("commit", "-q", "-m", "A test")
+
+    def the_settings_should_name_as_the_tests(self, text):
+        """The line `tests:` of .watchbill/watchbill.yml in the working tree holds the text (#371)."""
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), encoding="utf-8") as file:
+            lines = [line for line in file.read().splitlines() if line.startswith("tests:")]
+        if len(lines) != 1 or text not in lines[0]:
+            raise AssertionError(f"watchbill.yml has no line `tests:` that names {text!r}: {lines!r}")
+
+    def look_at_the_machine(self):
+        """Runs `wb doctor`."""
+        self.run_wb("doctor")
+
+    def the_machine_should_be_warned_of(self, text):
+        """A line of `wb doctor` on standard output is a warning, `warning: …`, and holds the text."""
+        for line in self.result.stdout.splitlines():
+            if line.startswith("warning:") and text in line:
+                return
+        raise AssertionError(f"no warning holds {text!r}: {self.result.stdout!r}")
+
+    def _write_organisation(self, text):
+        if os.path.exists(self.ORGANISATION):
+            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
+        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
+        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
+            file.write(text)
+        self.wrote_organisation = True
+
+    def the_organisation_marks_a_runner_local_by_the_key_local(self):
+        """The organisation's file of this machine, with one runner marked `local: true`, as until 0.13.0 (#289),
+        and a model on this machine. Taken away when the test ends."""
+        self._write_organisation(
+            "levels: [public, internal]\n"
+            "default: local-model\n"
+            "runners:\n"
+            "  local-model:\n"
+            "    tools: this machine\n"
+            "    model: a model of the organisation, on this machine\n"
+            "    agreement: no data leaves this machine\n"
+            "    up_to: internal\n"
+            "    local: true\n"
+            "    reach: ['http://localhost:11434']\n"
+        )
+
+    def the_organisation_has_a_local_resource_and_a_runner_that_uses_it(self):
+        """The organisation's file of this machine, with one resource of `kind: local` and one runner that uses it
+        and reaches only this machine (#388, #389). Taken away when the test ends."""
+        self._write_organisation(
+            "levels: [public, internal]\n"
+            "default: local-model\n"
+            "resources:\n"
+            "  gpu:\n"
+            "    kind: local\n"
+            "runners:\n"
+            "  local-model:\n"
+            "    tools: this machine\n"
+            "    model: a model of the organisation, on this machine\n"
+            "    agreement: no data leaves this machine\n"
+            "    up_to: internal\n"
+            "    uses: [gpu]\n"
+            "    reach: ['http://localhost:11434']\n"
+        )
+
+    def ask_for_the_prompt_of_the_planner_on_the_default_runner(self):
+        """Runs `wb prompt planner 1 --runner local-model`, which reads the organisation's file."""
+        self.run_wb("prompt", "planner", "1", "--runner", "local-model")
+
+    def set_up_watchbill(self):
+        """Runs `wb init --yes`."""
+        self.run_wb("init", "--yes")
+
+    def standard_error_should_not_contain(self, text):
+        if text in self.result.stderr:
+            raise AssertionError(f"{text!r} is in what wb wrote on standard error: {self.result.stderr!r}")
+
+    def _organisation_with_resources(self, resources, uses, start):
+        """The organisation's file of this machine: three levels, the resources given, and one runner, the default,
+        cleared for the planner, with no reach, that uses the resources named and starts the program given. It
+        writes over a file this test wrote, so that the jobs and plans of the test can be made before; any other file
+        that is there is refused. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
+        Runner`."""
+        if os.path.exists(self.ORGANISATION) and not self.wrote_organisation:
+            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
+        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
+        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
+            file.write(
+                "levels: [public, internal, confidential]\n"
+                "default: local-model\n"
+                + resources +
+                "runners:\n"
+                "  local-model:\n"
+                "    tools: this machine\n"
+                "    model: a model of the organisation, on this machine\n"
+                "    agreement: no data leaves this machine\n"
+                "    up_to: confidential\n"
+                "    planner:\n"
+                "      up_to: confidential\n"
+                "      model: qwen3-coder-30\n"
+                "      effort: medium\n"
+                f"    start: [sh, -c, '{start}', '{{prompt}}']\n"
+                "    reach: []\n"
+                f"    uses: [{uses}]\n"
+            )
+        self.wrote_organisation = True
+
+    def the_organisation_has_a_local_gpu_of_capacity_one_and_a_runner_that_uses_it(self):
+        """The organisation's file names one local resource, `gpu`, of capacity 1, and its one runner uses it. A
+        session on the runner runs for 30 seconds."""
+        self._organisation_with_resources("resources:\n  gpu:\n    kind: local\n    capacity: 1\n", "gpu", "sleep 30")
+
+    def the_organisation_has_a_runner_that_uses_a_resource_it_does_not_name(self, name):
+        """The organisation's file names no resource, and its one runner uses the one named."""
+        self._organisation_with_resources("", name, "exit 0")
+
+    def a_plan_of_one_job(self, name):
+        """A job taken in with `wb add`, and a plan of it alone, of the same name, with `wb plan`."""
+        self.run_wb("add", "-m", f"The {name} of the test bench are checked.", "--name", name)
+        self.exit_status_should_be(0)
+        self.run_wb("plan", name, "-b", name)
+        self.exit_status_should_be(0)
+
+    def a_session_of_the_planner_runs_on_the_plan(self, plan):
+        """`wb start planner <plan>`, left running beside the test, as a person starts a session in another terminal.
+        It waits until `wb status --format json` lists the session as running, or `wb start` has ended, or 20
+        seconds have passed; how it ends is not looked at here. It is ended when the test ends."""
+        program = os.environ.get("WB", "wb")
+        self.running = subprocess.Popen([program, "start", "planner", plan], cwd=self.folder,
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, env=self._environment())
+        for _ in range(40):
+            if self.running.poll() is not None:
+                return
+            status = subprocess.run([program, "status", "--format", "json"], cwd=self.folder,
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                    env=self._environment())
+            for line in status.stdout.splitlines():
+                try:
+                    value = json.loads(line)
+                except ValueError:
+                    continue
+                if value.get("kind") == "plan" and value.get("number") == plan and value.get("running"):
+                    return
+            time.sleep(0.5)
+
+    def _resource_line(self, name):
+        for line in self.result.stdout.splitlines():
+            if not line.strip():
+                continue
+            value = json.loads(line)
+            if value.get("kind") == "resource" and value.get("name") == name:
+                return value
+        raise AssertionError(f"no line of the resource {name}: {self.result.stdout!r}")
+
+    def the_resource_should_be_held_by(self, name, capacity, role, plan):
+        """The line of the resource in `wb status --format json` gives its capacity, and one lease that holds it:
+        that of the role on the plan."""
+        line = self._resource_line(name)
+        if line.get("capacity") != int(capacity):
+            raise AssertionError(f"the capacity of {name} is {line.get('capacity')!r}, not {capacity}")
+        holds = line.get("holds")
+        if not isinstance(holds, list) or len(holds) != 1 or holds[0].get("role") != role \
+                or holds[0].get("plan") != plan:
+            raise AssertionError(f"{name} is held by {holds!r}, not by the {role} of {plan}")
+
     def close_the_folder(self):
+        if self.running:
+            if self.running.poll() is None:
+                self.running.terminate()
+                try:
+                    self.running.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    self.running.kill()
+                    self.running.wait()
+            self.running = None
         if self.wrote_organisation:
             os.remove(self.ORGANISATION)
             self.wrote_organisation = False
@@ -322,3 +589,151 @@ class WbLibrary:
             self.stand_ins = None
         if self.folder:
             shutil.rmtree(self.folder, ignore_errors=True)
+
+    # The adapters (#188, #429, #616) and the release (#399, #410, #413).
+
+    def _commit_file(self, path, text, message):
+        full = os.path.join(self.folder, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as file:
+            file.write(text)
+        self._git("add", "--", path)
+        self._git("commit", "-q", "-m", message)
+
+    def the_repository_uses_the_adapter(self, name, *values):
+        """`adapter: <name>` in .watchbill/watchbill.yml, with each value given as `key=value`, committed on main."""
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), "a", encoding="utf-8") as file:
+            file.write(f"adapter: {name}\n")
+            for value in values:
+                key, _, word = value.partition("=")
+                file.write(f"{key}: {word}\n")
+        self._git("add", "--", ".watchbill/watchbill.yml")
+        self._git("commit", "-q", "-m", f"The adapter is {name}")
+
+    def _stand_in(self, program, script):
+        if not self.stand_ins:
+            self.stand_ins = tempfile.mkdtemp(prefix="wb-acceptance-bin-")
+        path = os.path.join(self.stand_ins, program)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write("#!/bin/sh\n" + script)
+        os.chmod(path, 0o755)
+
+    def the_tool_answers_every_issue_with(self, program, text):
+        """A stand-in of the tool, first on the PATH of `wb`, that prints the text for any words it is given and ends
+        with 0, as `gh issue view` or `glab issue view` does for an issue whose text it is."""
+        self._stand_in(program, "cat <<'TEXT'\n" + text + "\nTEXT\n")
+
+    def the_record_of_the_job_of_the_text_should_name_the_adapter(self, text, name):
+        """The commits of the job's ref name the adapter and a SHA-256, the hash of the adapter's file (#188)."""
+        record = self._git_text("log", "--format=%B", f"refs/watchbill/jobs/{self._blob(text)}")
+        if name not in record or not re.search(r"\b[0-9a-f]{64}\b", record):
+            raise AssertionError(f"the record of the job names not the adapter {name} and a SHA-256: {record!r}")
+
+    TRACKER_ADAPTER = (
+        "name: {name}\n"
+        "implements:\n"
+        "  interface: \"1.0\"\n"
+        "  kinds: [tracker]\n"
+        "tools:\n"
+        "  {program}: {{}}\n"
+        "errors:\n"
+        "  - otherwise: refused\n"
+        "operations:\n"
+    )
+
+    def the_team_has_a_tracker_adapter(self, file, name, program, *operations):
+        """A team's adapter in .watchbill/adapters/<file>.yml, committed on main, of the kind tracker, whose
+        operations, the ones named (all of the kind where none is), each run the program."""
+        operations = operations or ("issue_text", "issue_address")
+        text = self.TRACKER_ADAPTER.format(name=name, program=program)
+        for operation in operations:
+            text += f"  {operation}:\n    run: [{program}, issue, \"{{issue}}\"]\n"
+        self._commit_file(f".watchbill/adapters/{file}.yml", text, f"The adapter {name}")
+
+    SERVER_ADAPTER = (
+        "name: {name}\n"
+        "implements:\n"
+        "  interface: \"1.2\"\n"
+        "  kinds: [change]\n"
+        "tools:\n"
+        "  server: {{}}\n"
+        "errors:\n"
+        "  - otherwise: refused\n"
+        "operations:\n"
+        "  change_text:\n    run: [server, text, \"{{change}}\"]\n"
+        "  change_address:\n    run: [server, address, \"{{change}}\"]\n"
+        "  change_of_branch:\n    run: [server, of-branch, \"{{branch}}\"]\n"
+        "  draft_change:\n    run: [server, draft, \"{{branch}}\"]\n    stdin: description\n"
+        "  change_review_requests:\n    run: [server, review-requests, \"{{change}}\"]\n"
+        "  changes_review_requested:\n    run: [server, requested, \"{{identity}}\"]\n"
+        "  change_approve:\n    run: [server, approve, \"{{change}}\", \"{{commit}}\"]\n"
+    )
+
+    def the_team_has_a_git_server_where_requests_a_review_of_change(self, name, login, identity, change):
+        """A team's adapter of the kind change, interface 1.2, committed on main, whose program is a stand-in `server`
+        first on the PATH of `wb`: it answers that the change waits for a review by the identity, requested by the
+        login, as `<change> <login>` for the changes and `<identity> <login>` for one change, a request to a line (the
+        forms the fitting out of #616 proposes), and writes each call it is given to a log."""
+        self._commit_file(f".watchbill/adapters/{name.replace('/', '-')}.yml", self.SERVER_ADAPTER.format(name=name),
+                          f"The adapter {name}")
+        if not self.stand_ins:
+            self.stand_ins = tempfile.mkdtemp(prefix="wb-acceptance-bin-")
+        self.server_log = os.path.join(self.stand_ins, "server.log")
+        self._stand_in(
+            "server",
+            f"echo \"$*\" >> '{self.server_log}'\n"
+            "case \"$1\" in\n"
+            f"  requested) echo '{change} {login}' ;;\n"
+            f"  review-requests) echo '{identity} {login}' ;;\n"
+            "esac\n",
+        )
+
+    def the_git_server_should_have_been_asked_to_approve_nothing(self):
+        calls = ""
+        if os.path.exists(self.server_log):
+            with open(self.server_log, encoding="utf-8") as file:
+                calls = file.read()
+        if any(line.startswith("approve") for line in calls.splitlines()):
+            raise AssertionError(f"wb asked the git server to approve: {calls!r}")
+
+    def wb_should_say(self, *texts):
+        """Each text is in what `wb` wrote, on standard output or standard error."""
+        said = self.result.stdout + self.result.stderr
+        for text in texts:
+            if text not in said:
+                raise AssertionError(f"{text!r} is not in what wb said.\nstdout: {self.result.stdout}\n"
+                                     f"stderr: {self.result.stderr}")
+
+    def standard_error_should_contain(self, text):
+        if text not in self.result.stderr:
+            raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
+
+    def standard_output_should_match(self, pattern):
+        if not re.search(pattern, self.result.stdout):
+            raise AssertionError(f"what wb wrote on standard output does not match {pattern!r}: {self.result.stdout!r}")
+
+    CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def the_readme_should_link_to(self, address):
+        """README.md of this checkout holds a link whose target is the address."""
+        with open(os.path.join(self.CHECKOUT, "README.md"), encoding="utf-8") as file:
+            if f"]({address})" not in file.read():
+                raise AssertionError(f"README.md holds no link to {address}")
+
+    RUN_RECORD = re.compile(r"\Abuild-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7,40}\.md\Z")
+
+    def each_record_of_a_verification_should_name_its_build_and_the_sums_it_installed(self):
+        """verification/runs/ of this checkout holds at least one record, each named `build-<date>-<commit>.md`, and
+        each giving `wb --version` and a SHA-256 of the RPMs installed (#399)."""
+        folder = os.path.join(self.CHECKOUT, "verification", "runs")
+        names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        records = [name for name in names if name.endswith(".md")]
+        if not records:
+            raise AssertionError(f"{folder} holds no record of a run")
+        for name in records:
+            if not self.RUN_RECORD.match(name):
+                raise AssertionError(f"{name} is not named build-<date>-<commit>.md")
+            with open(os.path.join(folder, name), encoding="utf-8") as file:
+                text = file.read()
+            if "wb --version" not in text or not re.search(r"\b[0-9a-f]{64}\b", text):
+                raise AssertionError(f"{name} gives not wb --version and the SHA-256 of the RPMs installed")

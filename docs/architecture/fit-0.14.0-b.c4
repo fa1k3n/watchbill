@@ -1,0 +1,40 @@
+// What group B of the fitting out of 0.14.0 brings (#630): wb runs the project's tests itself, outside the view, after
+// the tester, the coder and the fixer, and records the word (#449); after each round that commits it writes the
+// change's description again, through one more operation of the adapters (#465).
+// The guards of #371, #372, #389 and #466 change components that are there (the view and its take-back, the sessions,
+// the set-up and checks), and add no element.
+// The component has no `paths` yet, and its uses are written inside `extend`, where tests/architecture.rs does not read
+// them (WB-CMD-107, 109): the code is not there. The piece that builds it names its files and writes each use as
+// `wb.<a> -> wb.<b>`, so that the tests hold them to the code.
+
+model {
+
+  extend wb {
+
+    testRuns = component 'Test runs' {
+      description 'The command of watchbill.yml that runs the tests of a plan, run as the person outside the view after the take-back, and its word: red after the tester, green after the coder and the fixer, with the tests that are not as they should be'
+    }
+
+  }
+
+  extend wb.testRuns {
+    -> wb.prompts 'reads the command of watchbill.yml through the one loader of'
+    -> wb.records 'writes the word and the names to the record and the stamp of the session end with'
+  }
+
+  extend wb.sessions {
+    -> wb.testRuns 'runs the tests after the take-back with'
+    -> adapterInterface 'writes the description of the change again after each round through'
+  }
+
+  extend wb.report {
+    -> wb.testRuns 'shows the word of the last run of each round with'
+  }
+
+  extend adapterInterface {
+    metadata {
+      operations ['change_description']
+    }
+  }
+
+}

@@ -11,7 +11,7 @@ model {
     }
   }
 
-  adapterInterface = contract 'Adapter interface 1.0' {
+  adapterInterface = contract 'Adapter interface 1.2' {
     technology 'docs/adapters.md'
     description 'How wb meets a tool through an adapter of the package watchbill-adapters'
     metadata {

@@ -1,10 +1,10 @@
 # The adapters
 
-This is interface 1.1 of the adapters.
+This is interface 1.2 of the adapters.
 It says what an adapter is, the operations of each kind, what `wb` gives each and what each answers.
 A session that builds an adapter, or `wb`'s side of one, reads this page for the interface.
 The conformance suites of the package `watchbill-adapters` are written against it and nothing else.
-What it holds was decided with the owner on 2026-11-29, 2026-12-01, 2026-12-02 and 2026-12-03 (#188, #429, #441, #551, #569).
+What it holds was decided with the owner on 2026-11-29, 2026-12-01, 2026-12-02, 2026-12-03 and 2026-12-05 (#188, #429, #441, #551, #569, #616, #630).
 `wb` reads no adapter yet (#188).
 
 ## What an adapter is
@@ -103,20 +103,46 @@ An answer out of shape is refused, and recorded as a fault of the adapter.
 
 Until `wb` reads adapters (#188), the three are patterns of `watchbill.yml`, and each optional one falls back on its own: without `changes_of_branches`, `change_of_branch` is run for each plan; without `issues_comments`, `issue_comments`.
 
+## The kinds of 1.2
+
+1.2 adds three operations, for a review a person requests from the reviewer's identity (#616), and nothing of 1.1 changes.
+
+| Kind | Operation | `wb` gives | It answers |
+|---|---|---|---|
+| change | `change_review_requests` | `{change}` | one line to a request: `<identity> <login who asked>` |
+| change | `changes_review_requested`, optional, for `change_review_requests` | `{identity}` | one line to a request: `<change> <login who asked>` |
+| change | `change_approve` | `{change}`, `{commit}`, the text of the approval on standard input | the address of the approval |
+
+- `change_review_requests` and `change_approve` are operations of the change kind: a change adapter of 1.2 gives them.
+- `change_approve` approves the commit `{commit}` of the change, as the identity mapped to the reviewer.
+  The organisation's file maps the reviewer to an identity, under `identities:` (as #480 has it).
+  The adapter's values map the identity to its credentials, and the adapter holds them, outside every view.
+- The text of the approval holds the commit approved, the hash of the stamp of the review it rests on, and who requested it, so it can be checked against git.
+- `wb start reviewer --requested` reads the requests when it runs, never by a webhook (the owner's decision 9 of 2026-11-18).
+- A request counts only from a login that the organisation's file names under `gates: review:` (the owner, 2026-12-05).
+- `wb` posts an approval only where the last round's review was taken at the change's head commit and holds no `must`.
+  The program decides, never a model.
+  Otherwise it starts the reviewer, or the next look where the head has moved.
+- Where `changes_review_requested` is left out, `wb` runs `change_review_requests` for each change in its place.
+
+`{identity}` and `{commit}` are `wb`'s placeholders, given by these operations alone.
+
 ## For every kind
 
 ### Placeholders
 
-`{issue}`, `{change}` and `{branch}` are `wb`'s.
+`{issue}`, `{change}` and `{branch}` are `wb`'s, and so are `{identity}` and `{commit}` of 1.2.
 Every other placeholder is one of the adapter's `values`, filled from `watchbill.yml`.
 Each is filled as one word.
 A value that is not plain is refused.
+A value named as one of `wb`'s placeholders (`issue`, `change`, `branch`, `identity`, `commit`) is refused when the file is loaded.
 
 ### How it runs
 
 `run` is a list of words, run with no shell.
 Where it is several lists, they run in turn and their outputs are joined, in place of a `;`.
 An operation runs as the person, outside the view.
+`draft_change` runs in the repository's working tree, after the branch is pushed, as a tool may read the branch's commits (`glab mr create --fill`).
 
 `result` is a `jq` program, given as one word.
 `wb` runs it with `jq` on the tool's output, with no shell.
@@ -224,12 +250,15 @@ values:
 errors:
   - exit: 4
     word: not_signed_in
+  - output: "HTTP 401"
+    word: not_signed_in
   - output: "HTTP 404|Could not resolve to"
     word: not_found
-  - output: "HTTP 403|Resource not accessible"
-    word: no_access
+  # gh words a primary rate limit as HTTP 403: API rate limit exceeded, so it comes before the 403.
   - output: "API rate limit exceeded"
     word: rate_limited
+  - output: "HTTP 403|Resource not accessible"
+    word: no_access
   - output: "error connecting to|dial tcp|timeout"
     word: unreachable
   - otherwise: refused
@@ -294,6 +323,24 @@ operations:
         output: "no checks reported"
         word: pending
 ```
+
+## An operation of 1.2: the change's description written again
+
+Decided by the owner on 2026-12-05, for #465 (#630): it joins 1.2, with the operations of #616.
+
+After each round of a plan that commits, `wb` writes the change's description again.
+It keeps the text the coder wrote, and puts below it a part of its own, marked as `wb`'s: the tests the job changed, and each existing test it changed with the reason, from the plan's file.
+Each time, the part `wb` wrote before is replaced, and the coder's text is kept as it is.
+In 1.1 a change is described once, by `draft_change`, so this needs one operation more.
+
+| Kind | Operation | `wb` gives | It answers |
+|---|---|---|---|
+| change | `change_description` | `{change}`, the whole description on standard input | success, or an error word |
+
+- `wb` reads the description with `change_text`, and gives `change_description` the whole of it, the coder's text and `wb`'s part.
+- It answers by its exit status, as `signed_in` does: 0 is success, and any other status goes through `errors`.
+- It runs as the person, outside the view, as every operation does.
+- Until `wb` reads adapters (#188), it is a pattern of `watchbill.yml`.
 
 ## Later minors
 

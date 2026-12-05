@@ -13,3 +13,23 @@ With no organisation's file, no prompt is handed out and the file is named
     Exit Status Should Not Be    0
     Standard Output Should Be Empty
     The Refusal Of Should Say    prompt    organisation
+
+A runner marked local by the old key is refused, and the refusal says to name what it uses
+    [Documentation]    Ongoing: #389 works out whether a runner is local, and refuses the key local.
+    [Tags]    ongoing    WB-STORY-42    WB-CONF-135
+    In A Repository Set Up For Watchbill
+    A Person Who May Sign Is Named
+    The Organisation Marks A Runner Local By The Key Local
+    Ask For The Prompt Of The Planner On The Default Runner
+    Exit Status Should Be    1
+    Standard Output Should Be Empty
+    The Refusal Of Should Say    prompt    uses
+
+A runner that uses only local resources and reaches only this machine is local
+    [Documentation]    Ongoing: #389 takes such a runner as local, so wb init does not warn that none is.
+    [Tags]    ongoing    WB-STORY-42    WB-INIT-121
+    In A Repository That Is Not Set Up
+    The Organisation Has A Local Resource And A Runner That Uses It
+    Set Up Watchbill
+    Exit Status Should Be    0
+    Standard Error Should Not Contain    no runner is

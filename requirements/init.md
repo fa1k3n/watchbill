@@ -80,3 +80,6 @@ What `wb init` does today: it sets Watchbill up in a git repository. What it wri
 | WB-INIT-74 | `wb init --survey` shall end with 2 and the usage where it is given with `--yes`, and where `--runner` is given without `--survey`; and with 2 where the repository is not set up. Issue: #289. | T | Implemented |
 | WB-INIT-75 | `wb init --survey` shall fill `{model}` and `{effort}` of the runner's `start` from its `planner`, and refuse with 1 a `start` that holds either where the runner has no `planner`. Issue: #289. | T | Implemented |
 | WB-INIT-76 | `wb init` shall write `.watchbill/plans/` into `.gitignore`, and write over no line that is there. Issue: #404. | T | Implemented |
+| WB-INIT-121 | Where no runner is local by the rule of WB-CONF-131, `wb init` shall say so on standard error, and how to make one, in place of the warning of WB-INIT-66. From: WB-STORY-42. Issue: #389. | T | Draft |
+| WB-INIT-122 | `wb init --survey` shall run on a runner that is local by the rule of WB-CONF-131. From: WB-STORY-42. Issue: #389. | T | Draft |
+| WB-INIT-123 | `wb init --survey` shall refuse with 1, naming it, a runner that is not local by the rule of WB-CONF-131. From: WB-STORY-42. Issue: #389. | T | Draft |

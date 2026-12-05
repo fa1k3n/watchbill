@@ -21,6 +21,10 @@ Dependencies are the tracker's links, not text. The story is the parent
 
 <One or two sentences: what there is when the piece is done, and for whom.>
 
+## Rows
+
+- <WB-AREA-n, from WB-STORY-m: the "shall", as Draft in `requirements/`. A row of upkeep may come from none. Once the child is planned with `wb`, the rows move into the plan.>
+
 ## Change
 
 - <One point per behaviour or file. What is wanted.>

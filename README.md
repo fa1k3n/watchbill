@@ -432,6 +432,20 @@ The exit status:
 - **2**: `wb check` was used wrongly, the folder is not in a git repository, or `.watchbill/watchbill.yml` is not there, so Watchbill is not set up.
   The reason is on standard error.
 
+### The model of the architecture
+
+`wb check --architecture <base> <head>` compares the model of `watchbill` in two exports of LikeC4 (`likec4 export json --skip-layout`), of the base of a pull request and of its head (#579).
+It counts each element by its id and kind, each relationship by its two ends and its kind, and of a contract its title, technology and metadata as well; a description, a layout or a move to another file makes no difference.
+It prints what differs, the changes of a contract under their own heading, and the hash of the head's model: the SHA-256 of the canonical form of what counts.
+Where nothing differs it ends with 0.
+Where something differs it ends with 0 only where `docs/architecture/APPROVED` at `HEAD` holds that hash and a line feed, and the last commit that changed it is signed by a key with the role `architecture` in `.watchbill/signers` of the default branch; otherwise with 1, saying why.
+The commits are read with no replace ref and no graft, and a shallow repository is refused, as git reads its boundary as a commit with no parent.
+An export that cannot be read, and a folder in no git repository, end with 2.
+It writes nothing.
+The job `architecture` of CI runs it on a pull request with a `wb` built from the base, never from the head.
+LikeC4 runs there at one version, from a folder of its own, on the trees of the base and the head laid out from their blobs, so that no `.gitattributes` leaves a file out; a tree that holds a LikeC4 config that runs code (`likec4.config.js`, `.ts` and the like, `likec4.app.config.*`), or a config other than `docs/architecture/likec4.config.json`, fails the job.
+The check holds only while that job is the base's: on a pull request GitHub runs the workflow as the head has it, so a pull request that changes `.github/workflows/` can change the job, and a person reads it.
+
 ## Checking the machine
 
 `wb doctor` says what on this machine Watchbill needs for this repository, before a session fails on it (#178).
@@ -1603,6 +1617,7 @@ They are worked out, never asked.
   It writes what they print into a new folder of its own, which the sandbox holds read-only at `/run/watchbill/in`, `{brought}`, outside the view's tree: `issue.text`, the issue's text, whole; `questions`, the comments whose first line is a question or an answer of that role (`[questions] <plan>.<role>`, `[answers] <plan>.<role>`, or a form of 0.0.8), whole and in order, and no stamp or other comment (for a plan whose ref holds a stamp, a commit of `wb plan` or a questions commit, #238, #333, the commits of the ref of that role that count and that no marker took back, in the form of their copy, and `issue_comment_bodies` is not run for an issue); and for the reviewer and the fixer `change.text`, the change's description, whole; `change.comments`, the comments of the change whose first line is `[reviewer] <on> round` or `[fixer] <on> round`, or `[review]` and `[fix]` as `wb` wrote them until 0.13.0; and `change.diff`, the diff of the branch against its merge base with the default branch, of the paths of `changes` and the role's `reads` only (of every path where there is no plan's file, and of none where that list is empty), with `--submodule=short`, `--no-ext-diff` and `--no-textconv` whatever the person's git config.
   Its first line is `wb`'s own: the ref and the commit the diff ends at, and its base, as the checkout holds them; nothing is fetched, so a branch behind the server's shows there.
   Where the plan is none, there is no `issue.text`, and `questions` comes from the change.
+  For a plan of `wb plan` (#605), `issue.text` is the text the planner had, and no `issue_text` is run with the plan's name; a dry run says it brings in the plan's own text.
   A line missing, a pattern that fails, more than 1 MiB, or a diff that cannot be had ends the start with 1, as a limit naming it, before anything is posted.
   Without `change_text`, the reviewer and the fixer are refused, naming the line, which `wb upgrade` adds.
 - **What `wb` posts for a session** (#153).
@@ -2487,7 +2502,7 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
 - **Without the file,** nothing that needs a signature counts: no acceptance of a plan's file or of the work, no stamp, no end of a session, no checkout and no marker of `wb revert` of 0.12.0, signed or not; an `.accepted` written by hand is not read at all.
   `wb status <plan>` says once `no .watchbill/signers on <branch>: nothing is signed, so nothing counts`.
   Where the file is committed on the branch checked out and not on the default branch, it says `.watchbill/signers is on <branch>, not on <default>: it counts once it is merged`, or `… counts once it is pushed` where the branch is the local copy of the default branch (`main` and `origin/main`), or `.watchbill/signers is at HEAD, not on <default>: it counts once it is merged` where `HEAD` is detached; where it is only in the working tree, `.watchbill/signers is only in the working tree, not on <default>: it counts once it is committed and merged` (#397). In these three cases `wb` does not read the list, so it cannot say whether a key is in it, and the line on how to add a key is not said. Where it is nowhere, the words are those above.
-  `wb accept`, `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and, where the list is nowhere, how to add a key.
+  `wb accept`, `wb start` of a plan and `wb checkout` of a plan end with 1 before they write anything, naming the file and, where the list is nowhere, how to add a key.
   The same holds where no default branch is found, and where the file holds no key line (`.watchbill/signers on <branch> holds no key`): no tag is made.
   `wb check` ends with 1 where the file is not in the working tree or holds no key line, and `wb prompt` and `wb start`, which run that check, hand out nothing.
   `wb init` does not write the file, as it cannot know a key: its last lines say that it is needed before the first acceptance, and how to write a line of it.

@@ -2340,7 +2340,28 @@ fn test_WB_PROMPT_95_a_prompt_of_a_plan_of_wb_plan_holds_none_for_the_issue_addr
 }
 
 #[test]
-fn test_WB_PROMPT_95_a_stamp_of_a_plan_of_wb_plan_holds_no_issue_address_made_of_its_name() {
+fn test_WB_PROMPT_95_show_origin_names_a_plan_of_wb_plan_as_the_source_of_none_for_the_issue_address() {
+    if !sandboxed("test_WB_PROMPT_95") {
+        return;
+    }
+    let bench = bench();
+    accepted_plan_with_an_address(&bench);
+
+    let said = bench.child("prompt", &["tester", "fixes", "--show-origin"]);
+
+    ok(&said);
+    let line = said
+        .out
+        .lines()
+        .find(|line| line.starts_with("# {issue_address}"))
+        .unwrap_or_else(|| panic!("no origin line of issue_address: {}", said.out));
+    assert!(line.contains("none") && line.contains("plan of wb plan"), "{}", line);
+    assert!(!line.contains("pattern"), "{}", line);
+}
+
+/// A control, not red without the code: the stamp never held `issue_address` (`prompt::STAMPED`), before this change too.
+#[test]
+fn test_WB_PROMPT_95_control_a_stamp_of_a_plan_of_wb_plan_holds_no_link_of_its_name() {
     if !sandboxed("test_WB_PROMPT_95") {
         return;
     }

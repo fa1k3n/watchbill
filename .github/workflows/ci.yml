@@ -143,16 +143,187 @@ jobs:
         run: packaging/rpm.sh "$GITHUB_WORKSPACE/build/rpm"
 
   architecture:
-    # The model of the architecture is read by LikeC4, from npm, in CI only (the owner's decision, #575).
+    # The model of the architecture is read by LikeC4, from npm, in CI only (the owner's decision, #575). On a pull
+    # request, a model of watchbill that differs from the base's needs its signed approval, docs/architecture/APPROVED
+    # (#579). The wb that checks it is built from the base, never from the head; LikeC4 runs at one version, from a
+    # folder of its own, on trees laid out from their blobs, and only where no tree holds a LikeC4 config that runs code.
+    # The limit: on pull_request GitHub runs this file as the head has it, so a pull request that changes
+    # .github/workflows/ can change this job too. Such a pull request is read by a person; the check holds only while
+    # this job is the base's. A push to main checks no approval: the squash merge is signed by GitHub, not by a key of
+    # the list.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    container:
+      image: registry.fedoraproject.org/fedora:45
+    defaults:
+      run:
+        # bash -eo pipefail: the steps read the trees with read -d '' and $'\t'.
+        shell: bash
+    env:
+      # One version, moved on purpose: a new LikeC4 may change what wb reads of an export, and so every hash.
+      LIKEC4: likec4@1.61.1
+      # npm reads no .npmrc of the user's.
+      NPM_CONFIG_USERCONFIG: /dev/null
     steps:
+      - name: Tools that the checkout needs
+        run: dnf install -y git-core tar gzip findutils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The whole history: in a shallow clone the boundary commit would look like the one that changed APPROVED.
+          fetch-depth: 0
           persist-credentials: false
-      - name: The model of docs/architecture/ is read whole, and its views are built; an invalid model fails
+      - name: The container runs as root, so git is told the folder is safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # In a container LikeC4 lays the views out with the dot of Graphviz, not its own wasm build of it.
+      - name: npm and Graphviz for LikeC4, Rust and the crates for wb, and ssh-keygen, which wb checks a signature with, from Fedora's packages
+        run: dnf install -y --setopt=tsflags= nodejs-npm graphviz cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel openssh-clients
+      - name: The base is the first parent of the merge commit that is checked out, a commit of the base branch
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -eu
+          # Not pull_request.base.sha: where the base branch moved and the merge commit was made again, the head is
+          # merged onto a later base, and the difference would hold the base's own changes.
+          [ "$(git rev-list --parents -n 1 HEAD | wc -w)" -eq 3 ] || { echo "HEAD is not the merge commit of the pull request."; exit 1; }
+          base=$(git rev-parse HEAD^1)
+          git merge-base --is-ancestor "$base" "refs/remotes/origin/$BASE_REF" || { echo "$base, the first parent of HEAD, is not a commit of $BASE_REF."; exit 1; }
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - name: No LikeC4 config that runs code in the head or the base, and no project of watchbill but docs/architecture/
+        id: guard
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          set -eu
+          for commit in HEAD ${BASE:-}; do
+            names=$(git ls-tree -r -z --name-only --full-tree "$commit" | tr '\0' '\n')
+            # LikeC4 loads likec4.config.{js,cjs,mjs,ts,cts,mts} and likec4.app.config.* as programs: the model is read
+            # as data, never run.
+            if printf '%s\n' "$names" | grep -E '(^|/)(likec4\.config\.(js|cjs|mjs|ts|cts|mts)|likec4\.app\.config\.[^/]*)$'; then
+              echo "The tree of $commit holds a LikeC4 config that runs code."
+              exit 1
+            fi
+            # A second config would make a project of its own, whose elements and relationships wb does not count.
+            if printf '%s\n' "$names" | grep -E '(^|/)(likec4\.config\.json|\.likec4\.config\.json|\.likec4rc)$' | grep -vx 'docs/architecture/likec4.config.json'; then
+              echo "The tree of $commit holds a LikeC4 config other than docs/architecture/likec4.config.json."
+              exit 1
+            fi
+          done
+      # Built before LikeC4 is installed or run. The base is a commit of the base branch, so git archive follows the
+      # base's own .gitattributes, not the head's.
+      - name: wb, built from the base of the pull request, never from its head
+        id: wb
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/wb-base"
+          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/wb-base"
+          (cd "$RUNNER_TEMP/wb-base" && cargo build --release --bin wb)
+          if "$RUNNER_TEMP/wb-base/target/release/wb" help check | grep -q -- "--architecture"; then
+            echo "knows=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "knows=no" >> "$GITHUB_OUTPUT"
+            echo "The wb of the base ($BASE) does not know wb check --architecture: the approval of the model is not checked until main has it." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: LikeC4, installed by npm in a folder of its own outside the checkout, with a cache of its own
+        id: likec4
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/likec4" "$RUNNER_TEMP/likec4-run"
+          cd "$RUNNER_TEMP/likec4"
+          npm install --no-audit --no-fund --cache "$RUNNER_TEMP/npm-cache" "$LIKEC4"
+      - name: The models of the base and of the head, exported by LikeC4; beside each, the other repositories at the commits of its docs/architecture/REPOS, where it has one
+        if: steps.wb.outputs.knows == 'yes'
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          set -eu
+          models="$RUNNER_TEMP/models"
+          mkdir -p "$models"
+          # <git dir> <commit> <path, or nothing for the whole tree> <folder>: the plain files of the tree, each written
+          # from its blob. Not git archive or a checkout: both follow the tree's own .gitattributes, where export-ignore
+          # leaves a file out and export-subst or a filter rewrites one.
+          lay_out() {
+            list="$4.list"
+            mkdir -p "$4"
+            if [ -n "$3" ]; then
+              git -C "$1" ls-tree -r -z --full-tree "$2" -- "$3" > "$list"
+            else
+              git -C "$1" ls-tree -r -z --full-tree "$2" > "$list"
+            fi
+            while IFS= read -r -d '' entry; do
+              read -r mode type object <<< "${entry%%$'\t'*}"
+              path=${entry#*$'\t'}
+              case "/$path/" in
+                */../*|*/./*|*//*|*/.git/*) echo "$path, at $2, is no path to lay out."; return 1 ;;
+              esac
+              case "$mode $type" in
+                "100644 blob"|"100755 blob") ;;
+                *) echo "$path, at $2, is no plain file ($mode $type)."; return 1 ;;
+              esac
+              mkdir -p "$(dirname "$4/$path")"
+              git -C "$1" cat-file blob "$object" > "$4/$path"
+            done < "$list"
+          }
+          # <commit> <name>: docs/architecture/ of the commit, the repositories its REPOS names beside it, and the export.
+          export_model() {
+            parent="$models/$2"
+            lay_out "$GITHUB_WORKSPACE" "$1" docs/architecture "$parent/watchbill"
+            workspace="$parent/watchbill/docs/architecture"
+            if [ -f "$workspace/REPOS" ]; then
+              while read -r name commit || [ -n "$name" ]; do
+                printf '%s\n' "$name" | grep -Eqx '[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*' || { echo "REPOS of the $2: '$name' is no repository"; return 1; }
+                [ "${name#*/}" != watchbill ] || { echo "REPOS of the $2: '$name' would lie over watchbill"; return 1; }
+                printf '%s\n' "$commit" | grep -Eqx '[0-9a-f]{40}' || { echo "REPOS of the $2: '$commit' is no commit"; return 1; }
+                git clone --bare --quiet "https://github.com/$name" "$models/$2-clones/${name#*/}.git"
+                lay_out "$models/$2-clones/${name#*/}.git" "$commit" "" "$parent/${name#*/}"
+              done < "$workspace/REPOS"
+              workspace="$parent"
+            fi
+            # The repositories of REPOS are held as the trees of the base and the head are (the step "No LikeC4 config").
+            found=$(find "$parent" -type f \( -name 'likec4.config.js' -o -name 'likec4.config.cjs' -o -name 'likec4.config.mjs' -o -name 'likec4.config.ts' -o -name 'likec4.config.cts' -o -name 'likec4.config.mts' -o -name 'likec4.app.config.*' \))
+            if [ -n "$found" ]; then
+              printf '%s\n' "$found"
+              echo "The workspace of the $2 holds a LikeC4 config that runs code."
+              return 1
+            fi
+            status=0
+            (cd "$RUNNER_TEMP/likec4-run" && "$RUNNER_TEMP/likec4/node_modules/.bin/likec4" export json --skip-layout -o "$models/$2.json" "$workspace") > "$models/$2.log" 2>&1 || status=$?
+            cat "$models/$2.log"
+            if [ "$status" -ne 0 ] || grep -Eq "ERROR|Invalid" "$models/$2.log"; then
+              echo "The model of the $2 could not be exported, or is not valid LikeC4."
+              return 1
+            fi
+          }
+          export_model "$BASE" base
+          export_model HEAD head
+      - name: The difference of the two models, and its signed approval
+        if: steps.wb.outputs.knows == 'yes'
+        run: |
+          set -u
+          models="$RUNNER_TEMP/models"
+          status=0
+          "$RUNNER_TEMP/wb-base/target/release/wb" check --architecture "$models/base.json" "$models/head.json" > "$models/check.txt" 2>&1 || status=$?
+          cat "$models/check.txt"
+          # The output holds titles and ids of the head's model: its fence is longer than any run of backquotes in it.
+          longest=$({ grep -o '`\+' "$models/check.txt" || true; } | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }')
+          fence=$(printf '%*s' "$(( longest < 3 ? 3 : longest + 1 ))" '' | tr ' ' '`')
+          {
+            echo "### wb check --architecture"
+            echo
+            echo "$fence"
+            cat "$models/check.txt"
+            echo "$fence"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      # After the check, so that the head's model is read by LikeC4 to build its views only once the check is done.
+      - name: The model of the head's docs/architecture/ is read whole, and its views are built; an invalid model fails
+        if: ${{ !cancelled() && steps.guard.outcome == 'success' && steps.likec4.outcome == 'success' }}
         run: |
           set -o pipefail
-          npx --yes likec4@1 build --output /tmp/architecture docs/architecture 2>&1 | tee /tmp/likec4.log
-          if grep -q "Invalid " /tmp/likec4.log; then echo "The model is not valid LikeC4."; exit 1; fi
-
+          cd "$RUNNER_TEMP/likec4-run"
+          "$RUNNER_TEMP/likec4/node_modules/.bin/likec4" build --no-app-config --output "$RUNNER_TEMP/views" "$GITHUB_WORKSPACE/docs/architecture" 2>&1 | tee "$RUNNER_TEMP/likec4.log"
+          if grep -q "Invalid " "$RUNNER_TEMP/likec4.log"; then echo "The model is not valid LikeC4."; exit 1; fi

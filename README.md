@@ -146,6 +146,10 @@ An issue that changes a verdict changes its row.
   Watchbill ships neither.
 - Deciding what is built.
   That is a person's.
+- Scheduling.
+  `wb` records the resources each session used, and refuses at once to start a session whose exclusive resource on this machine another session holds, naming the holder.
+  It never waits or queues, counts capacity or books.
+  A person or a scheduler decides who goes, and runs `wb` as a process.
 
 ### Later
 

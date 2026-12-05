@@ -15,3 +15,6 @@ What each story promises, as a team meets it (#536). Each row names its story an
 | WB-STORY-9 | Each line of `wb status` shall agree with the others. Story: #494. | R | Draft |
 | WB-STORY-41 | A team names its project's tests in `watchbill.yml`, and `wb`, not a model, keeps a build and a fix from changing them or the tester's tests. Story: #493. | R | Draft |
 | WB-STORY-42 | A runner is local only where all it uses is local and all it reaches is this machine, worked out by `wb` and never written as a word of its own. Story: #495. | R | Draft |
+| WB-STORY-81 | Where two sessions need a local resource that one session may hold at a time, `wb start` of the second shall be refused while the first holds it, and the refusal shall name the first. Story: #498. | R | Draft |
+| WB-STORY-82 | `wb status --format json` shall give each local resource, its capacity and the session that holds it now. Story: #498. | R | Draft |
+| WB-STORY-83 | A session whose runner, role or plan needs a resource the organisation's file does not name shall not start, and the refusal shall name the resource. Story: #498. | R | Draft |

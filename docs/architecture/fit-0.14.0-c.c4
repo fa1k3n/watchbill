@@ -1,23 +1,33 @@
-// What group C of the fitting out of 0.14.0 adds to wb (#630): resources. Written with `extend`, beside wb.c4.
-// The component here names no `paths` and its relationships are written inside `extend wb`, without `wb.`: the code
-// is not there yet, and tests/architecture.rs counts only what the code holds (WB-CMD-107, WB-CMD-109). When a piece
-// is built, its component and its uses move into wb.c4, with the files it names.
+// What group C of the fitting out of 0.14.0 adds to wb (#630): resources (#382, #388, #391).
+// The component has no `paths` yet, and its uses are written inside the `extend` of the component they start from,
+// where tests/architecture.rs does not read them (WB-CMD-107, 109): the code is not there. The piece that builds it
+// names its files and writes each use as `wb.<a> -> wb.<b>`, so that the tests hold them to the code.
 
 model {
 
   extend wb {
 
     resources = component 'Resources' {
-      description 'The resources the organisation names, local or shared (#388); what a session needs, from its runner, its role and its job, taken all or none in the order of their names; the leases, waits and releases of a local resource, records on this machine that are never pushed, and who holds and who waits, worked out from them each time (#391)'
+      description 'The resources the organisation names, local or shared (#388); what a session needs, from its runner, its role and its plan, taken all or none in the order of their names; the leases, waits and releases of a local resource, signed commits in the machine own repository <state>/watchbill/resources that are never pushed, and who holds and who waits, worked out from them each time (#391)'
       metadata {
         issues ['#382', '#388', '#391']
       }
     }
 
-    resources -> prompts 'reads the organisation file and watchbill.yml through the one loader of'
-    resources -> work 'reads the need of a job from'
-    sessions -> resources 'takes and releases the resources of a session through'
-    report -> resources 'reports each local resource, who holds it and who waits, from'
+  }
+
+  extend wb.resources {
+    -> wb.prompts 'reads the organisation file and watchbill.yml through the one loader of'
+    -> wb.work 'reads the resources of a plan file from'
+    -> wb.records 'signs the leases, waits and releases with'
+  }
+
+  extend wb.sessions {
+    -> wb.resources 'takes and releases the resources of a session through'
+  }
+
+  extend wb.report {
+    -> wb.resources 'reports each local resource, who holds it and who waits, from'
   }
 
 }

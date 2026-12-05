@@ -76,7 +76,11 @@ fn placeholder_source(name: &str, words: &Words, handed: &Handed) -> String {
             None => "the default text, as no plan's file is used".to_string(),
         },
         "plan" | "issue_address" if words.alone() => "none: the change has no plan".to_string(),
-        "issue_address" if words.get("plan").is_some_and(|plan| crate::plan::posts_nothing(&handed.root, plan)) => {
+        "issue_address"
+            if words
+                .get("plan")
+                .is_some_and(|plan| crate::plan::posts_nothing(&handed.root, plan)) =>
+        {
             "none: the plan is a plan of wb plan, which has no issue".to_string()
         }
         "issue_address" | "change_address" => format!("the pattern {} of watchbill.yml (HEAD)", name),

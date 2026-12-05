@@ -121,9 +121,12 @@ pub fn check_bring_in(root: &str, issue: &str) -> Result<Vec<&'static str>, Stri
 pub fn check_bring_in_for(root: &str, session: &Session) -> Result<Vec<&'static str>, String> {
     let role = session.role;
     let mut would = Vec::new();
-    if session.issue.is_some() {
-        needed(root, "issue_text", role)?;
-        would.push("issue_text");
+    // A plan of `wb plan` is no issue of the tracker: its text is the planner's, and `issue_text` is not run (#605).
+    if let Some(issue) = session.issue {
+        if crate::plan::planner_text(root, issue)?.is_none() {
+            needed(root, "issue_text", role)?;
+            would.push("issue_text");
+        }
     }
     let alone = match (crate::prompt::ALONE.contains(&role), session.change) {
         (true, Some(_)) => true,
@@ -746,7 +749,12 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
     let mut notice = None;
     let mut findings = Vec::new();
     if let Some(issue) = session.issue {
-        files.push(("issue.text", read_by(root, "issue_text", role, "issue", issue)?));
+        // A plan of `wb plan` is no issue of the tracker: the planner's text is brought in, no `issue_text` is run (#605).
+        let text = match crate::plan::planner_text(root, issue)? {
+            Some(text) => text,
+            None => read_by(root, "issue_text", role, "issue", issue)?,
+        };
+        files.push(("issue.text", text));
     }
     let change_bodies = match (crate::prompt::ALONE.contains(&role), session.change) {
         (true, Some(change)) => {

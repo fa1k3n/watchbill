@@ -82,7 +82,7 @@ fn shown(path: &OsStr) -> String {
 fn refuse_name(base: &Path, path: &OsStr, name: &OsStr, is_folder: bool) -> Result<Place, ManifestError> {
     let text = match path.to_str() {
         Some(text) => text,
-        None => return refuse(format!("{}: the name is not UTF-8", shown(path))),
+        None => return Err(name_not_utf8(path.as_bytes())),
     };
     let full = base.join(path);
     let looked = fs::symlink_metadata(&full);
@@ -91,40 +91,94 @@ fn refuse_name(base: &Path, path: &OsStr, name: &OsStr, is_folder: bool) -> Resu
         .map(|meta| meta.file_type().is_symlink())
         .unwrap_or(false)
     {
-        return refuse(format!(
-            "{}: is a symbolic link; the revision holds only plain files",
-            text
-        ));
+        return Err(link(text));
     }
     let mut place = (0, 0);
     if !is_folder {
         match looked {
             Err(error) => return refuse(format!("{}: cannot be read ({})", text, reason(&error))),
             Ok(meta) if !meta.file_type().is_file() => {
-                return refuse(format!("{}: is not a plain file", text));
+                return Err(not_plain(text));
             }
             Ok(meta) => place = (meta.dev(), meta.ino()),
         }
     }
-    let name = name.to_str().unwrap_or("");
+    check_name(text, name.to_str().unwrap_or(""), is_folder)?;
+    Ok(place)
+}
+
+// The refusals below are shared with what `wb compare` reads from git, so that both are held to the same checks.
+
+/// Refuses a symbolic link at `path`.
+pub(crate) fn link(path: &str) -> ManifestError {
+    ManifestError(format!(
+        "{}: is a symbolic link; the revision holds only plain files",
+        path
+    ))
+}
+
+/// Refuses what is neither a plain file, a folder nor a link.
+pub(crate) fn not_plain(path: &str) -> ManifestError {
+    ManifestError(format!("{}: is not a plain file", path))
+}
+
+/// Refuses a name that is not UTF-8.
+pub(crate) fn name_not_utf8(path: &[u8]) -> ManifestError {
+    ManifestError(format!("{}: the name is not UTF-8", crate::word(path)))
+}
+
+/// Refuses a file over the cap of a file of the revision.
+pub(crate) fn too_big(path: &str) -> ManifestError {
+    ManifestError(format!(
+        "{}: is over {} MiB",
+        path,
+        crate::bounded::REVISION_CAP / (1024 * 1024)
+    ))
+}
+
+/// The checks of the name of a file or a folder at `path`.
+pub(crate) fn check_name(path: &str, name: &str, is_folder: bool) -> Result<(), ManifestError> {
     if name.starts_with('.') {
         return refuse(format!(
             "{}: is hidden; the revision holds no hidden {}",
-            text,
+            path,
             if is_folder { "folder" } else { "file" }
         ));
     }
     if !is_folder && name.ends_with('~') {
-        return refuse(format!("{}: is a backup file", text));
+        return refuse(format!("{}: is a backup file", path));
     }
     if name.contains('\n') || name.contains('\r') || name.contains('\\') {
         // `sha256sum` writes such a name escaped, and the manifest is in its form.
         return refuse(format!(
             "{}: the name has a line break or a backslash in it",
-            text.replace('\n', "\\n").replace('\r', "\\r")
+            path.replace('\n', "\\n").replace('\r', "\\r")
         ));
     }
-    Ok(place)
+    Ok(())
+}
+
+/// What keeps the bytes of a file from the fixed form, if anything.
+pub(crate) fn form_fault(data: &[u8]) -> Option<&'static str> {
+    if std::str::from_utf8(data).is_err() {
+        Some("is not UTF-8")
+    } else if data.contains(&b'\r') {
+        Some("has CR in it; the line endings are LF")
+    } else if !data.ends_with(b"\n") {
+        Some("is empty or does not end with a line break")
+    } else {
+        None
+    }
+}
+
+/// Refuses a file at `path` for the fault that `form_fault` found.
+pub(crate) fn not_in_form(path: &str, fault: &str) -> ManifestError {
+    ManifestError(format!("{}: {}", path, fault))
+}
+
+/// Refuses a revision that holds no file.
+pub(crate) fn no_file() -> ManifestError {
+    ManifestError("revision/: holds no file, or is not there".to_string())
 }
 
 /// Lists one folder under `base` and checks what is in it, then goes into its folders in order.
@@ -181,7 +235,7 @@ pub fn files(base: impl AsRef<Path>) -> Result<Vec<String>, ManifestError> {
 
 /// The files, each with the place it was at when its kind was looked at.
 fn looked_at(base: &Path) -> Result<Vec<(String, Place)>, ManifestError> {
-    let none = || refuse("revision/: holds no file, or is not there".to_string());
+    let none = || Err(no_file());
     match fs::symlink_metadata(base.join("revision")) {
         Ok(meta) if meta.file_type().is_symlink() => {
             return refuse("revision/: is a symbolic link; the revision holds only plain files".to_string());
@@ -230,20 +284,10 @@ fn hash_file(base: &Path, path: &str, looked: Place) -> Result<String, ManifestE
         .read_to_end(&mut data)
         .map_err(cannot)?;
     if data.len() as u64 > crate::bounded::REVISION_CAP {
-        return refuse(format!(
-            "{}: is over {} MiB",
-            path,
-            crate::bounded::REVISION_CAP / (1024 * 1024)
-        ));
+        return Err(too_big(path));
     }
-    if std::str::from_utf8(&data).is_err() {
-        return refuse(format!("{}: is not UTF-8", path));
-    }
-    if data.contains(&b'\r') {
-        return refuse(format!("{}: has CR in it; the line endings are LF", path));
-    }
-    if !data.ends_with(b"\n") {
-        return refuse(format!("{}: is empty or does not end with a line break", path));
+    if let Some(fault) = form_fault(&data) {
+        return Err(not_in_form(path, fault));
     }
     Ok(hex(&data))
 }
@@ -280,7 +324,7 @@ pub fn revision_hash(base: impl AsRef<Path>) -> Result<String, ManifestError> {
     manifest(base).map(|text| hash_of(&text))
 }
 
-fn is_hash(text: &str) -> bool {
+pub(crate) fn is_hash(text: &str) -> bool {
     text.len() == 64
         && text
             .bytes()

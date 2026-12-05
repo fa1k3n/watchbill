@@ -35,7 +35,7 @@ How `wb` is installed and what it needs. What the package carries of the revisio
 | WB-PKG-29 | Two builds of the `.deb` from one commit into the same folder shall give the same package. Issue: #375. | T | Draft |
 | WB-PKG-30 | A pushed tag of a version shall put the `.deb` of each named release on its release, in `SHA256SUMS`. Issue: #375. | D | Draft |
 | WB-PKG-31 | `wb --version` shall name the version, the commit and the build it was made in. Issue: #410. | T | Draft |
-| WB-PKG-41 | The RPM shall require `tmux`. Issue: #140. | T | Draft |
+| WB-PKG-41 | The RPM shall require `tmux`. From: WB-STORY-6. Issue: #140. | T | Draft |
 | WB-PKG-161 | The nightly workflow shall build only when `main` has changed since the last nightly build, and otherwise stop at once. Issue: #410. | T | Draft |
 | WB-PKG-162 | The nightly workflow shall be startable by hand for any commit of `main`, also where nothing changed. Issue: #410. | T | Draft |
 | WB-PKG-163 | The nightly workflow shall build the RPMs for Fedora and Enterprise Linux 9 with `packaging/rpm.sh`. Issue: #410. | T | Draft |
@@ -76,4 +76,3 @@ How `wb` is installed and what it needs. What the package carries of the revisio
 | WB-PKG-198 | A record of a run shall be committed signed through a pull request, and never changed after. Issue: #399. | I | Draft |
 | WB-PKG-199 | A row verified by a run shall name its build in its status, as `Verified (build-<date>-<commit>)`; a row Verified before #399 stays as it is. Issue: #399. | I | Draft |
 | WB-PKG-200 | A record of a run after a failure shall say whether every case ran again or only those affected. Issue: #399. | I | Draft |
-| WB-PKG-41 | The RPM shall require `tmux`. From: WB-STORY-6. Issue: #140. | T | Draft |

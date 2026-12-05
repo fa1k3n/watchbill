@@ -94,6 +94,7 @@ A Plan Of One Job, Brakes
     Exit Status Should Be    0
     Run Wb    plan    brakes    -b    brakes
     Exit Status Should Be    0
+
 wb init names the project's tests, which no build may change
     [Documentation]    Ongoing: #371 freezes the project's tests, and wb init proposes them.
     [Tags]    ongoing    WB-STORY-41    WB-VIEW-184

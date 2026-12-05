@@ -65,15 +65,6 @@ Where an assignment may run. The levels and the runners are the organisation's; 
 | WB-CONF-80 | `wb doctor` shall show, for each adapter of the three places, its name, path, package and version or where else it comes from, interface, kinds, SHA-256 and, for the package's, whether it is RPM's, and the tools it calls with their versions or `missing`; or, for a file not in its form, `refused:` and why. Issue: #188. | T | Draft |
 | WB-CONF-81 | `wb doctor --adapters` shall print the name of each adapter that loads, one to a line, and nothing else, and say each file not in its form on standard error. Issue: #188. | T | Draft |
 | WB-CONF-82 | `wb check` shall name the adapter that `watchbill.yml` names, and say whether it is there and in its form. Issue: #188. | T | Draft |
-| WB-CONF-91 | `start` of a runner shall take the placeholder `{folder}`, filled with the start's folder (#124); any other placeholder that is not known shall still be refused. Issue: #140. | T | Draft |
-| WB-CONF-131 | `wb` shall take a runner as local where every resource of its `uses` is `kind: local` and every endpoint of its `reach` is on this machine: `localhost`, or a loopback address, written `<host>:<port>` or `http://<host>:<port>`. Issue: #389. | T | Draft |
-| WB-CONF-132 | `wb` shall not take a runner as local where a resource of its `uses` is `kind: shared`. Issue: #389. | T | Draft |
-| WB-CONF-133 | `wb` shall not take a runner as local where an endpoint of its `reach` is not on this machine. Issue: #389. | T | Draft |
-| WB-CONF-134 | `wb` shall not take a runner with no `uses` as local. Issue: #389. | T | Draft |
-| WB-CONF-135 | An organisation's file that holds `local:` on a runner shall be refused with 1, labelled `limit:`, naming the runner and saying to write `uses:` with a local resource instead. Issue: #389. | T | Draft |
-| WB-CONF-136 | Where no runner is local by the rule of WB-CONF-131, `wb check` shall say so, and how to make one, in place of the warning of WB-CONF-28. Issue: #389. | T | Draft |
-| WB-CONF-137 | The README, under "Confidentiality" and "The code style it finds", shall give the organisation's file with `uses:` in place of `local:`, and say that `wb` cannot tell whether an endpoint on this machine leads elsewhere. Issue: #389. | I | Draft |
-| WB-CONF-171 | The README shall say that a shared resource that is also an endpoint of a runner's `reach` is held to both: being booked does not clear it for a level, and being cleared for a level does not book it. Issue: #388. | I | Draft |
 | WB-CONF-91 | `start` of a runner shall take the placeholder `{folder}`, filled with the start's folder (#124); any other placeholder that is not known shall still be refused. From: WB-STORY-6. Issue: #140. | T | Draft |
 | WB-CONF-131 | `wb` shall take a runner as local where every resource of its `uses` is `kind: local` and every endpoint of its `reach` is on this machine: `localhost`, or a loopback address, written `<host>:<port>` or `http://<host>:<port>`. From: WB-STORY-42. Issue: #389. | T | Draft |
 | WB-CONF-132 | `wb` shall not take a runner as local where a resource of its `uses` is `kind: shared`. From: WB-STORY-42. Issue: #389. | T | Draft |
@@ -85,3 +76,4 @@ Where an assignment may run. The levels and the runners are the organisation's; 
 | WB-CONF-138 | `wb` shall take as local a runner with `reach: []` whose every resource of `uses` is `kind: local`. From: WB-STORY-42. Issue: #389. | T | Draft |
 | WB-CONF-139 | `wb` shall not resolve a name of `reach` to tell whether it is on this machine: only `localhost` and a loopback address written as such are. From: WB-STORY-42. Issue: #389. | T | Draft |
 | WB-CONF-140 | `wb doctor` shall say an organisation's file that holds `local:` on a runner as a fault, naming the runner and saying to write `uses:` with a local resource. From: WB-STORY-42. Issue: #389. | T | Draft |
+| WB-CONF-171 | The README shall say that a shared resource that is also an endpoint of a runner's `reach` is held to both: being booked does not clear it for a level, and being cleared for a level does not book it. Issue: #388. | I | Draft |

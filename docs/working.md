@@ -8,6 +8,8 @@ This is the practice behind the rules of [CLAUDE.md](../CLAUDE.md). It holds for
 - A review that finds a defect in a piece of the milestone may give an issue in it. The issue says which piece it mends.
 - A new feature goes to the next milestone. Where the owner wants it sooner, it is folded narrowly into an issue of the milestone, with the owner's yes, and written into that issue.
 - Before filing an issue into a milestone under way, ask the owner.
+- A milestone not yet started is planned at about 10 to 12 pieces, leaving room for the issues that earlier milestones give rise to (the owner, 2026-12-05).
+- When a milestone's scope is set, the extension (fa1k3n/watchbill-vscode) and the adapters (fa1k3n/watchbill-adapters) are looked at too: what `wb` builds in it that a person sees in VS Code, or that an adapter meets, has a matching issue there, in that repository's milestone released with it (the owner, 2026-12-05).
 - Each piece gets its own range of row IDs when it is planned, written in the milestone's description. Two pieces that look for "the next free number" at once take the same one.
 
 ## Fitting out

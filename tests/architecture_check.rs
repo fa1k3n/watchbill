@@ -752,7 +752,8 @@ fn test_WB_CMD_144_a_shallow_repository_is_refused_as_its_boundary_is_a_graft() 
     let run = bench.check("whole.json", "component-added.json");
     assert_eq!(code(&run), Some(1), "{}", said(&run));
     assert!(out_of(&run).contains("shallow"), "{}", said(&run));
-    assert!(!out_of(&run).contains("approved:"), "{}", said(&run));
+    assert!(out_of(&run).contains("not approved: "), "{}", said(&run));
+    assert!(!out_of(&run).contains("signed by ada@example.org"), "{}", said(&run));
 }
 
 // ---- WB-CMD-145: an export that cannot be read, through the command ----

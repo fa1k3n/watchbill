@@ -243,13 +243,23 @@ pub fn difference(base: &Model, head: &Model) -> Difference {
 /// Whether the head's model, of hash `hash`, is approved in the repository at `root`: `Ok` with the line that says by
 /// whom, `Err` with why not. `APPROVED` is read at `HEAD`, never in the working tree, and the last commit of `HEAD`
 /// that changed it must be signed by a key of `.watchbill/signers` of the default branch with the role
-/// `architecture`. Every read goes through `signers::git`: no replace ref, no graft, nothing fetched.
+/// `architecture`. Every read goes through `signers::git`: no replace ref, no graft, nothing fetched. A shallow
+/// repository is refused, as its boundary is a graft.
 pub fn approval(root: &str, hash: &str) -> Result<String, String> {
     let git_text = |args: &[&str]| {
         signers::git(root, args, None).map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
     };
     if git_text(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).is_err() {
         return Err(format!("there is no {}: HEAD has no commit", APPROVED));
+    }
+    // A shallow boundary is git's own graft (`.git/shallow`), which no variable turns off: git reads the boundary as a
+    // commit with no parent, so as one that put APPROVED there. The history must be whole.
+    if git_text(&["rev-parse", "--is-shallow-repository"])? != "false" {
+        return Err(format!(
+            "the repository is shallow, so the last commit that changed {} cannot be known: fetch the whole history \
+             (git fetch --unshallow)",
+            APPROVED
+        ));
     }
     let object = entry(root, "HEAD")?.ok_or_else(|| format!("there is no {} at HEAD", APPROVED))?;
     let size = git_text(&["cat-file", "-s", &object])

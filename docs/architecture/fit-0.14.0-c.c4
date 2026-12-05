@@ -8,7 +8,7 @@ model {
   extend wb {
 
     resources = component 'Resources' {
-      description 'The resources the organisation names, local or shared (#388); what a session needs, from its runner, its role and its plan, taken all or none in the order of their names; the leases, waits and releases of a local resource, signed commits in the machine own repository <state>/watchbill/resources that are never pushed, and who holds and who waits, worked out from them each time (#391)'
+      description 'The resources the organisation names, local or shared (#388); what a session needs, from its runner, its role and its plan, taken all or none in the order of their names; a start refused at once, as a limit, where an exclusive resource of this machine is held by another session, naming the holder, and never a wait or a queue (#382); the holds and releases of an exclusive local resource, signed commits in the machine own repository <state>/watchbill/resources that are never pushed, and who holds, worked out from them each time (#391); and the resources each session used, named in its stamp, for the assessor (#388)'
       metadata {
         issues ['#382', '#388', '#391']
       }
@@ -19,15 +19,15 @@ model {
   extend wb.resources {
     -> wb.prompts 'reads the organisation file and watchbill.yml through the one loader of'
     -> wb.work 'reads the resources of a plan file from'
-    -> wb.records 'signs the leases, waits and releases with'
+    -> wb.records 'signs the holds and releases with'
   }
 
   extend wb.sessions {
-    -> wb.resources 'takes and releases the resources of a session through'
+    -> wb.resources 'takes the resources of a session, or is refused at once, and releases them through'
   }
 
   extend wb.report {
-    -> wb.resources 'reports each local resource, who holds it and who waits, from'
+    -> wb.resources 'reports each exclusive local resource and who holds it, from'
   }
 
 }

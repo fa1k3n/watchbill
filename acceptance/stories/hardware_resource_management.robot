@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     Story #498, hardware resource management: resources held, queued and measured from records.
+Documentation     Story #498, hardware resource management: resources held and recorded, never queued (#382).
 Library           ../WbLibrary.py
 Test Tags         story-498
 Test Teardown     Close The Folder
@@ -13,10 +13,10 @@ wb log of a resource with no record says so and ends with 0
     Run Wb    log    --resource    rig
     Exit Status Should Be    0
 
-A second session on a local GPU of capacity one is refused, and names the session that holds it
-    [Documentation]    Ongoing: #388 names the resources and takes them all or none; #391 gives a local resource its capacity and its leases. Today the organisation's file with resources is not read.
+A second session on a local exclusive GPU is refused, and names the session that holds it
+    [Documentation]    Ongoing: #388 names the resources and takes them all or none; #391 makes a local resource exclusive and records its holds. Today the organisation's file with resources is not read.
     [Tags]    ongoing    WB-STORY-81    WB-BUILD-297
-    Two Plans On A Machine With One Local GPU
+    Two Plans On A Machine With One Exclusive Local Resource
     A Session Of The Planner Runs On The Plan    brakes
     Run Wb    start    planner    pedal
     Exit Status Should Be    1
@@ -24,15 +24,15 @@ A second session on a local GPU of capacity one is refused, and names the sessio
     The Refusal Of Should Say    start planner    gpu
     The Refusal Of Should Say    start planner    brakes
 
-wb status as JSON gives a local GPU, its capacity and the session that holds it
-    [Documentation]    Ongoing: #391 adds a line to each local resource of wb status --format json, a line added to format 1.
+wb status as JSON gives a local resource and the session that holds it
+    [Documentation]    Ongoing: #391 adds a line to each exclusive local resource of wb status --format json, a line added to format 1. It gives no capacity: wb schedules nothing (#382).
     [Tags]    ongoing    WB-STORY-82    WB-STATUS-262
-    Two Plans On A Machine With One Local GPU
+    Two Plans On A Machine With One Exclusive Local Resource
     A Session Of The Planner Runs On The Plan    brakes
     Run Wb    status    --format    json
     Exit Status Should Be    0
     Every Line Of Standard Output Should Carry Format 1
-    The Resource Should Be Held By    gpu    1    planner    brakes
+    The Resource Should Be Held By    gpu    planner    brakes
 
 A runner that uses a resource the organisation does not name is refused, as a limit
     [Documentation]    Ongoing: #388 refuses a need that names no resource of the organisation's file. Today uses is a key the organisation's file does not know.
@@ -50,11 +50,11 @@ A runner that uses a resource the organisation does not name is refused, as a li
 
 
 *** Keywords ***
-Two Plans On A Machine With One Local GPU
+Two Plans On A Machine With One Exclusive Local Resource
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public
     A Person Who May Sign Is Named
     A Plan Of One Job    brakes
     A Plan Of One Job    pedal
-    The Organisation Has A Local GPU Of Capacity One And A Runner That Uses It
+    The Organisation Has An Exclusive Local Resource And A Runner That Uses It

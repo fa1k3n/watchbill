@@ -512,10 +512,10 @@ class WbLibrary:
             )
         self.wrote_organisation = True
 
-    def the_organisation_has_a_local_gpu_of_capacity_one_and_a_runner_that_uses_it(self):
-        """The organisation's file names one local resource, `gpu`, of capacity 1, and its one runner uses it. A
-        session on the runner runs for 30 seconds."""
-        self._organisation_with_resources("resources:\n  gpu:\n    kind: local\n    capacity: 1\n", "gpu", "sleep 30")
+    def the_organisation_has_an_exclusive_local_resource_and_a_runner_that_uses_it(self):
+        """The organisation's file names one local resource, `gpu`, exclusive and with no capacity (#382), and its one
+        runner uses it. A session on the runner runs for 30 seconds."""
+        self._organisation_with_resources("resources:\n  gpu:\n    kind: local\n    exclusive: true\n", "gpu", "sleep 30")
 
     def the_organisation_has_a_runner_that_uses_a_resource_it_does_not_name(self, name):
         """The organisation's file names no resource, and its one runner uses the one named."""
@@ -560,12 +560,13 @@ class WbLibrary:
                 return value
         raise AssertionError(f"no line of the resource {name}: {self.result.stdout!r}")
 
-    def the_resource_should_be_held_by(self, name, capacity, role, plan):
-        """The line of the resource in `wb status --format json` gives its capacity, and one lease that holds it:
-        that of the role on the plan."""
+    def the_resource_should_be_held_by(self, name, role, plan):
+        """The line of the resource in `wb status --format json` gives one hold that holds it: that of the role on the
+        plan. It gives no capacity and no waits, as `wb` schedules nothing (#382)."""
         line = self._resource_line(name)
-        if line.get("capacity") != int(capacity):
-            raise AssertionError(f"the capacity of {name} is {line.get('capacity')!r}, not {capacity}")
+        for field in ("capacity", "waits"):
+            if field in line:
+                raise AssertionError(f"the line of {name} gives {field}: {line!r}")
         holds = line.get("holds")
         if not isinstance(holds, list) or len(holds) != 1 or holds[0].get("role") != role \
                 or holds[0].get("plan") != plan:

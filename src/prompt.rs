@@ -943,7 +943,8 @@ pub fn derive_with(
         values.push(("branch", change_branch(root, change).map_err(Derive::Used)?));
     }
     // A plan of `wb plan` has no issue in the tracker, so the link of its name would lead nowhere (#620): the text
-    // reads `none` (see `command::handout`), and no `issue_address` of its name is made here, so the stamp holds none.
+    // reads `none`: no `issue_address` is derived here, so `command::handout` puts `none` in its place (the stamp never
+    // holds `issue_address`).
     let no_issue = issue
         .as_deref()
         .is_some_and(|issue| crate::plan::posts_nothing(root, issue));

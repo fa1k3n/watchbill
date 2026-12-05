@@ -2374,8 +2374,10 @@ fn test_WB_PROMPT_95_control_a_stamp_of_a_plan_of_wb_plan_holds_no_link_of_its_n
     assert!(!said.out.contains(LINK), "{}", said.out);
 }
 
+/// Of the roles, only the planner's prompt is handed out for a removed plan: the others are refused, as the plan's file
+/// is not accepted any more.
 #[test]
-fn test_WB_PROMPT_95_a_prompt_of_a_plan_of_wb_plan_removed_holds_no_link_of_its_name() {
+fn test_WB_PROMPT_95_the_planner_s_prompt_of_a_plan_of_wb_plan_removed_holds_none_for_the_issue_address() {
     if !sandboxed("test_WB_PROMPT_95") {
         return;
     }
@@ -2385,16 +2387,14 @@ fn test_WB_PROMPT_95_a_prompt_of_a_plan_of_wb_plan_removed_holds_no_link_of_its_
     bench.git_ok(&["branch", "-D", "plan-fixes"]);
     ok(&bench.wb(&["plan", "remove", "fixes"]));
 
-    let said = bench.child("prompt", &["tester", "fixes", "--branch", "main"]);
+    let said = bench.child("prompt", &["planner", "fixes", "--runner", "stand-in"]);
 
-    // Where the prompt is refused for the plan, nothing is printed, and so no link; where it is handed out, `none`.
-    let all = format!("{}{}", said.out, said.err);
-    assert!(!all.contains(LINK), "{}", all);
-    if said.code == 0 {
-        assert_eq!(address_line(&said.out), "The issue is at: none", "{}", said.out);
-    } else {
-        assert!(said.out.is_empty(), "{}", said.out);
-    }
+    ok(&said);
+    assert_eq!(address_line(&said.out), "The issue is at: none", "{}", said.out);
+    assert!(!said.out.contains(LINK), "{}", said.out);
+    let tester = bench.child("prompt", &["tester", "fixes", "--branch", "main"]);
+    assert_eq!(tester.code, 1, "{}", tester.err);
+    assert!(tester.out.is_empty(), "{}", tester.out);
 }
 
 #[test]

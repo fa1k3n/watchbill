@@ -5,6 +5,9 @@ Each story of a named release (`docs/working.md`, #505) has acceptance tests her
 - One suite to a story, in `stories/`. Each test carries the tag `story-<number>` of its story.
 - A test of a part not built yet carries the tag `ongoing`. It is expected to fail; once it passes, the tag comes off.
 - A test that fails without `ongoing` is a failure, and fails the night.
+- Each test carries the ID of the story row it covers as a tag, as `WB-STORY-3` (`requirements/README.md`, #536). It is written with the row, before the children are planned, and is `ongoing` until they are built.
+- A test says what a team does and sees, not how `wb` is called. The words of a command are in the keywords, so that a renamed command or flag changes one keyword and no test.
+- An `ongoing` test fails where it checks, not in its set-up. One that fails in its set-up shows nothing about the story.
 - The keywords are in `WbLibrary.py`. They run the `wb` named by `WB`, or `wb` on the PATH.
 
 Run them: `WB=target/debug/wb robot --skiponfailure ongoing --outputdir build/acceptance acceptance/stories`. A failing test tagged `ongoing` is then skipped. A pull request that changes `acceptance/` runs them too (#511).

@@ -2291,6 +2291,7 @@ fn test_WB_ROLE_301_the_tester_takes_a_correction_of_its_own_test_that_an_answer
         "no red run first",
         "already there",
         "under `red`",
+        "naming the answer",
         "`needs_person`",
     ] {
         assert!(point.contains(words), "{}: {}", words, point);

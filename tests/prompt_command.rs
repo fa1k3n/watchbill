@@ -2444,6 +2444,7 @@ fn test_WB_ROLE_302_wb_prompt_hands_every_role_the_rule_on_questions() {
         let prompt = text(&run.stdout);
         let point = prompt_line(role, &prompt, "settle or confirm");
         assert!(point.contains("`wb answer`"), "{}: {}", role, point);
+        assert!(point.contains("choices"), "{}: {}", role, point);
         // The four after the planner get {questions} filled in with the file the program reads.
         if role != "planner" {
             assert!(point.contains("/run/watchbill/questions"), "{}: {}", role, point);

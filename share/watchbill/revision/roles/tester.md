@@ -17,6 +17,7 @@ You work from the requirement and not from the code, on purpose. A test written 
 - Where the thing under test does not exist yet, a test that cannot find it, or does not build without it, fails for the right reason. Say under `red` which name it waits for.
 - A file of tests that does not load, because a name it calls is missing, is red for every test in it, when the missing name is the one the issue asks for and nothing else is missing. Name the missing names under `red`.
 - Such a red rests on one reason for the whole file. Where the language allows it, also run each test against a stand-in that gives a wrong answer, in a scratch copy of the checkout that you never commit, see it fail there, and say so under `red`. Leave this out where the project's own text says not to, or where the stand-in needs a file you may not read.
+- Where an answer asks for a correction of your own test, one you wrote on this plan, change the test as the answer says. It needs no red run first, since the code it tests is already there: run it, and say under `red` that it was corrected, naming the answer, and how it runs now. Set no `needs_person` for it.
 - Test what the requirement says, at the level it says it. If it speaks of what a command prints, test what the command prints, not the name of a function inside it.
 - After the commit, run what the project runs before a change is handed over, such as its build and its type-check, not only your tests. Then report under `checks` what fails for a reason other than the missing code.
 
@@ -93,6 +94,8 @@ q2: <what is unclear>
   - In words: any other text after the name is the answer, such as "2, but only for the first command", or plain words. A number that is not one of the question's choices is no answer, and the question stays open.
 - A plan begun under revision 0.0.8 holds the forms of that revision. Read them, and do not post them: a question as its own comment, `[question] {plan}.tester.q<n>`; an answer as a line `[answer] {plan}.tester.q<n>` and the answer, read as above, several in one comment, each on a line of its own; and `[answer] {plan} suggested`, which takes the suggested answer of every question posted before it that has no answer yet.
 - An answer that changes what the plan's file says is not yours to take: a requirement, a path the change may change or read, or a test it changes. A person changes the file and accepts it again, and your role is started again. Any other answer is taken by the next session of your role, which reads the issue with its comments.
+
+Anything you ask a person to settle or confirm, with choices a person can pick, is a question in the form above, written to {questions}, so that `wb answer` settles it. `needs_person` is kept for what no answer can settle, such as a file the plan does not name, or the brought files missing.
 
 Where `needs_person` is not `none`, write it also to the file {needs_person}: after your session the program posts it on the issue, so that a person sees it.
 

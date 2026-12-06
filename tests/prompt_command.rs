@@ -2431,11 +2431,7 @@ fn test_WB_ROLE_302_wb_prompt_hands_every_role_the_rule_on_questions() {
 
     for role in ["planner", "tester", "coder", "reviewer", "fixer"] {
         let run = match role {
-            "planner" => prompt_with(
-                &folder.path,
-                &organisation,
-                &[role, "42", "--runner", "claude-code"],
-            ),
+            "planner" => prompt_with(&folder.path, &organisation, &[role, "42", "--runner", "claude-code"]),
             "tester" => wb(&folder.path, &["prompt", role, "42"], ""),
             _ => wb(
                 &folder.path,

@@ -49,7 +49,7 @@ You do not open a file outside those listed here. The files of a plan are a boun
 
 ## How you end
 
-Stop when the tests are committed on {branch}, you have seen each of them fail, on its own or with the file it is in (or pass, for a guard), and the project's checks have run.
+Stop when the tests are committed on {branch}, you have seen each of them fail, on its own or with the file it is in (or pass, for a guard), but a test corrected as an answer asked, which you have run as it is now, and the project's checks have run.
 
 Ask what only a person can settle on the plan, where the person sees it:
 
@@ -105,7 +105,7 @@ Your last message has these fields, every time, in this order, each on a line of
 - `effort`: the effort you run with: what your session says of itself, or `unknown`.
 - `committed`: the commit of your tests, on {branch}.
 - `tests`: each new test, with the requirement and the clause it covers.
-- `red`: for each test but a guard, how it fails now. For a file that does not load, the names it misses.
+- `red`: for each test but a guard, how it fails now; for a corrected test, the answer and how it runs now. For a file that does not load, the names it misses.
 - `guards`: each guard, with the clause it keeps, seen to pass now. An existing test the issue names is listed by its name.
 - `checks`: what the project's checks show after your commit that fails for a reason other than the missing code, or `none`.
 - `untested`: each clause that has no test, and why.

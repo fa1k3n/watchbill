@@ -2450,5 +2450,10 @@ fn test_WB_ROLE_302_wb_prompt_hands_every_role_the_rule_on_questions() {
         }
         let kept = prompt_line(role, &prompt, "no answer can settle");
         assert!(kept.contains("`needs_person`"), "{}: {}", role, kept);
+        // The reviewer asks a person to confirm why a test was changed or a file removed by a question.
+        if role == "reviewer" {
+            let confirm = prompt_line(role, &prompt, "test was changed or a file removed");
+            assert!(confirm.contains("/run/watchbill/questions"), "{}", confirm);
+        }
     }
 }

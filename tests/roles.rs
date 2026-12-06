@@ -2295,6 +2295,11 @@ fn test_WB_ROLE_301_the_tester_takes_a_correction_of_its_own_test_that_an_answer
     ] {
         assert!(point.contains(words), "{}: {}", words, point);
     }
+    // A corrected test is not asked to fail: not where the tester stops, nor under `red`.
+    for phrase in ["stop when the tests are committed", "- `red`: for each test"] {
+        let line = line_with("tester", phrase);
+        assert!(line.contains("corrected"), "{}", line);
+    }
 }
 
 #[test]
@@ -2312,5 +2317,10 @@ fn test_WB_ROLE_302_every_role_asks_to_settle_or_confirm_by_a_question_and_keeps
         }
         let kept = line_with(role, "no answer can settle");
         assert!(kept.contains("`needs_person`"), "{}: {}", role, kept);
+    }
+    // The reviewer asks a person to confirm why a test was changed or a file removed by a question.
+    let confirm = line_with("reviewer", "test was changed or a file removed");
+    for words in ["a question", "{questions}"] {
+        assert!(confirm.contains(words), "{}: {}", words, confirm);
     }
 }

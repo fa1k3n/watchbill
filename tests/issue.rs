@@ -297,6 +297,28 @@ fn test_WB_RES_7_a_name_written_twice_in_the_plan_s_resources_is_refused() {
 }
 
 #[test]
+fn test_WB_RES_36_a_name_of_the_plan_s_resources_not_named_as_a_plan_is_refused_with_the_place() {
+    let folder = set_up();
+    // A space and a line break are refused as names; an empty name and a number are refused by the loader, as no text.
+    for (list, words) in [
+        ("['gpu a']", "is not a name"),
+        ("[\"gpu\\na\"]", "is not a name"),
+        ("['']", "a text is expected"),
+        ("[1]", "a text is expected"),
+    ] {
+        let err = refused(&folder, &format!("{}resources: {}\n", GOOD, list));
+
+        assert!(
+            err.contains("(resources.0)") && err.contains(words),
+            "{}: {}",
+            list,
+            err
+        );
+        assert_eq!(err.trim_end().lines().count(), 1, "{}: {}", list, err);
+    }
+}
+
+#[test]
 fn test_WB_TASK_2_a_key_that_is_not_known_is_named() {
     let folder = set_up();
 

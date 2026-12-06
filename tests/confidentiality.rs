@@ -671,6 +671,47 @@ fn test_WB_RES_5_a_name_written_twice_in_uses_or_uses_that_is_no_list_of_names_i
     }
 }
 
+/// The words of a refusal of a resource's name that is not in the form of a plan's name (WB-RES-36).
+const NOT_A_NAME: &str = "is not a name";
+
+#[test]
+fn test_WB_RES_36_a_resource_of_the_organisation_s_file_not_named_as_a_plan_is_refused_with_the_file_and_the_place() {
+    // A space, an empty name and a line break. A key written as a number (`1:`) is read as the text `1`: the loader
+    // keeps no reading of a key, and `1` has the form of a name.
+    for key in ["'gpu a'", "''", "\"gpu\\na\""] {
+        let resources = format!("resources:\n  {}:\n    kind: local\n", key);
+        let why = read_organisation(&format!("{}{}", ORGANISATION, resources)).expect_err(key);
+        assert!(
+            why.starts_with("<the file>") && why.contains("(resources)") && why.contains(NOT_A_NAME),
+            "{}: {}",
+            key,
+            why
+        );
+        // The refusal is one line: a line break of the name is written escaped.
+        assert!(!why.contains('\n'), "{}: {}", key, why);
+    }
+}
+
+#[test]
+fn test_WB_RES_36_a_name_of_uses_not_named_as_a_plan_is_refused_with_the_file_and_the_place() {
+    // A space and a line break are refused as names; an empty name and a number are refused by the loader, as no text.
+    for (uses, words) in [
+        ("['gpu a']", NOT_A_NAME),
+        ("[\"gpu\\na\"]", NOT_A_NAME),
+        ("['']", "a text is expected"),
+        ("[1]", "a text is expected"),
+    ] {
+        let why = read_organisation(&format!("{}{}", with_uses(uses), RESOURCES)).expect_err(uses);
+        assert!(
+            why.starts_with("<the file>") && why.contains("runners.claude-code.uses.0") && why.contains(words),
+            "{}: {}",
+            uses,
+            why
+        );
+        assert!(!why.contains('\n'), "{}: {}", uses, why);
+    }
+}
+
 // ---- WB-RES-9 and WB-CONF-171: the words and the README ----
 
 /// A document of the repository.

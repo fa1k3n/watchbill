@@ -2833,6 +2833,25 @@ fn test_WB_RES_6_a_role_s_resources_of_names_of_the_organisation_s_file_is_taken
     assert_eq!(starting(&posted, "resources:"), ["resources: gpu-a"], "{}", posted);
 }
 
+#[test]
+fn test_WB_RES_36_a_name_of_a_role_s_resources_not_named_as_a_plan_is_refused_naming_the_place() {
+    // A space and a line break are refused as names; an empty name and a number are refused by the loader, as no text.
+    for (list, words) in [
+        ("['gpu a']", "is not a name"),
+        ("[\"gpu\\na\"]", "is not a name"),
+        ("['']", "a text is expected"),
+        ("[1]", "a text is expected"),
+    ] {
+        let bench = bench();
+        bench.changes("plan-54", &["174"]);
+        bench.organisation(&org_with(&bench, RESOURCES, None));
+        role_resources(&bench, list);
+        let run = bench.start(true, &["start", "reviewer", "54"]);
+        refused(&bench, &run, 1, &["resources.reviewer.0", words]);
+        assert!(!text(&run.stderr).contains("limit:"), "{}: {}", list, text(&run.stderr));
+    }
+}
+
 /// `wb start reviewer 54 -n` for change 174, round 1.
 fn dry_review(bench: &Bench) -> Output {
     bench.start(

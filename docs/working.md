@@ -195,8 +195,8 @@ A piece is built as a plan of `wb`, so that `wb status` and the extension show i
 |---|---|
 | The pull request opened as a draft | `draft_change` of `.watchbill/watchbill.yml` opens it as a draft. |
 | The builder one model level below the reviewer | The model table of the revision, `.watchbill/revision/models.yml`: the tester, the coder and the fixer on sonnet, the reviewer on opus. The planner's model is the organisation's file's (opus). Never fable. |
-| The `[review]` comment, by a fresh session | `wb start reviewer`: `wb` posts `[reviewer] <plan> round <n>` and the names of the findings on the pull request. |
-| The author's `[answer]` | `wb start fixer`: `wb` posts `[fixer] <plan> round <n>` on the pull request. |
+| The `[review]` comment, by a fresh session | `wb start reviewer`: `wb` posts `[reviewer] <plan> round <n>` and the names of the findings on the pull request, and it is the `[review]` (CLAUDE.md). |
+| The author's `[answer]` | `wb start fixer`: `wb` posts `[fixer] <plan> round <n>` on the pull request, and it is the `[answer]` (CLAUDE.md). |
 | The second look, and at most two | The reviewer's round 2. `wb` does not refuse a third round: the session that runs the milestone holds the limit of two, and `wb status` names a person after the last fix (`review_rounds: 2`). |
 | Still blocking after two looks | The session that runs the milestone writes the `[blocked]` comment, as before. |
 | The `[session]` note of each phase | Each round is a signed stamp on the plan's ref, not a comment on the issue. What a note says beyond it (what was decided, what is left) the session that runs the milestone writes as a `[session]` comment on the issue. |

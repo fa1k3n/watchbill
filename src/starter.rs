@@ -291,6 +291,117 @@ pub fn settings(root: &str) -> Result<yamlfile::Document, String> {
     }
 }
 
+/// The key of `watchbill.yml` that names, by role, the resources a session of that role needs (#388).
+pub const RESOURCES_KEY: &str = "resources";
+
+/// The names of `resources.<role>` of `watchbill.yml` (#388): a list, each once and in the form of a name (WB-RES-36),
+/// or none where the key is not there.
+/// The key is a mapping from the roles; a key that is not a role is refused, naming its place.
+pub fn role_resources(document: &yamlfile::Document, role: &str) -> Result<Vec<String>, String> {
+    let top = [Part::from(RESOURCES_KEY)];
+    if !document.has(&top) {
+        return Ok(Vec::new());
+    }
+    let fault = |why: yamlfile::YamlError| why.to_string();
+    let mut found = Vec::new();
+    for key in document.table(&top).map_err(fault)? {
+        let place = [Part::from(RESOURCES_KEY), Part::from(key.as_str())];
+        if !crate::rules::ROLES.contains(&key.as_str()) {
+            let why = match crate::rules::renamed(&key) {
+                Some(new) => format!(
+                    "`{}` is the role {} since 0.13.0, and is not read: name it {}",
+                    key, new, new
+                ),
+                None => format!("`{}` is not one of the roles: {}", key, crate::rules::ROLES.join(", ")),
+            };
+            return Err(document.fail(&place, &why, true).to_string());
+        }
+        let names = document.texts(&place, true).map_err(fault)?;
+        for (index, name) in names.iter().enumerate() {
+            let mut at = place.to_vec();
+            at.push(Part::Index(index));
+            if let Some(why) = crate::confidentiality::name_fault(name) {
+                return Err(document.fail(&at, &why, false).to_string());
+            }
+            if names[..index].contains(name) {
+                return Err(document
+                    .fail(
+                        &at,
+                        &format!(
+                            "the resource `{}` is written twice in `{}.{}`; each is written once",
+                            crate::issue::shown(name),
+                            RESOURCES_KEY,
+                            key
+                        ),
+                        false,
+                    )
+                    .to_string());
+            }
+        }
+        if key == role {
+            found = names;
+        }
+    }
+    Ok(found)
+}
+
+/// The resources a session takes (#388, WB-BUILD-291): its runner's `uses`, its role's `resources` in `watchbill.yml`
+/// and its plan's `resources`, together, each once, in the order of their names. A name that the organisation's file
+/// (`file`, read as `organisation`) does not name is refused, naming it and where it is written (WB-BUILD-294).
+pub fn resources(
+    root: &str,
+    role: &str,
+    file: &Path,
+    organisation: &crate::confidentiality::Organisation,
+    runner: &crate::confidentiality::Runner,
+    plan: Option<&[String]>,
+) -> Result<Vec<String>, String> {
+    let of_role = role_resources(&settings(root)?, role)?;
+    let named: Vec<&str> = organisation
+        .resources
+        .iter()
+        .map(|resource| resource.name.as_str())
+        .collect();
+    let unknown = |name: &str, place: String| {
+        let have = if named.is_empty() {
+            "it names none".to_string()
+        } else {
+            format!("its resources are: {}", named.join(", "))
+        };
+        format!(
+            "the resource `{}` of {} is not a resource of the organisation's file {}; {}. A session takes only a resource the organisation names. Nothing is posted, and no session is started",
+            crate::issue::shown(name),
+            place,
+            file.display(),
+            have
+        )
+    };
+    let mut all = std::collections::BTreeSet::new();
+    let places = [
+        (
+            runner.uses.as_slice(),
+            format!(
+                "`uses` of the runner '{}' in the organisation's file",
+                crate::issue::shown(&runner.name)
+            ),
+        ),
+        (
+            of_role.as_slice(),
+            format!("`{}.{}` in watchbill.yml", RESOURCES_KEY, role),
+        ),
+        (plan.unwrap_or_default(), "`resources` in the plan's file".to_string()),
+    ];
+    for (names, place) in places {
+        for name in names {
+            if !named.contains(&name.as_str()) {
+                return Err(unknown(name, place));
+            }
+            all.insert(name.clone());
+        }
+    }
+    Ok(all.into_iter().collect())
+}
+
 /// Runs one pattern, filled, as one line of `/bin/sh -c` in `root`, with `input` on standard input or
 /// nothing. Standard error is the person's. The result is what it printed on standard output; a command
 /// that cannot be run, or ends with anything but 0, is refused with the key of the pattern named.

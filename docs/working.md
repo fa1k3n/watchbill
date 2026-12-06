@@ -160,7 +160,7 @@ How `wb` is developed is shaped so that a tool that only watches can tell which 
    Role: <tester | build | review | fix | release>
    ```
    A squash merge keeps the pull request's commits on GitHub, so the trailers can still be read there.
-4. **Each step on GitHub says what it is** on the first line of its comment: `[review]`, `[answer]` and `[blocked]` on a pull request, `[ready]` as the text of fa1k3n-bot's approval, and `[session]` on an issue.
+4. **Each step on GitHub says what it is** on the first line of its comment: `[review]`, `[answer]` and `[blocked]` on a pull request (for a plan of `wb`, its own `[reviewer]` and `[fixer]`: [A piece as a plan of wb](#a-piece-as-a-plan-of-wb)), `[ready]` as the text of fa1k3n-bot's approval, and `[session]` on an issue.
 5. **The session that runs a release works on `main`** and coordinates. Its own commits are never on an issue's branch.
 
 ## Stories and their children
@@ -186,6 +186,25 @@ Proposed by the owner on 2026-12-01 (#505), to be questioned and defined.
 - The RPM of the revision before is kept, to go back to.
 - The revision moves forward only by a choice someone makes. It is written on the issue that moves it: the revision, and why.
 - A session that finds a fault in the installed `wb` does not mend it in place. It raises an issue, and goes on with the revision it has, or goes back.
+
+## A piece as a plan of wb
+
+A piece is built as a plan of `wb`, so that `wb status` and the extension show it (the owner, 2026-12-06, #675): `wb plan`, the planner, `wb accept` by a person, then `wb start tester`, `coder`, `reviewer` and `fixer`, each queued on the server. The steps of this document are met this way:
+
+| This document | With `wb` |
+|---|---|
+| The pull request opened as a draft | `draft_change` of `.watchbill/watchbill.yml` opens it as a draft. |
+| The builder one model level below the reviewer | The model table of the revision, `.watchbill/revision/models.yml`: the tester, the coder and the fixer on sonnet, the reviewer on opus. |
+| The `[review]` comment, by a fresh session | `wb start reviewer`: `wb` posts `[reviewer] <plan> round <n>` on the pull request, and it counts as the `[review]`. |
+| The author's `[answer]` | `wb start fixer`: `[fixer] <plan> round <n>` on the pull request counts as the `[answer]`. |
+| The second look, and at most two | The reviewer's round 2; `review_rounds: 2` in `rules.yml`. |
+| Still blocking after two looks | `finding_open_after_last_round` goes to a person (`rules.yml`). The session that runs the milestone writes the `[blocked]` comment. |
+| The `[session]` note of each phase | The stamps `wb` posts on the issue, and the plan's ref. |
+| An existing test changed only with the owner's yes | `change_to_an_existing_test` goes to a person (`rules.yml`). |
+| The full suites on both distributions at the head | Outside the view, which has no `podman` and no network: a build in the queue after the last round of the coder or the fixer, and CI. |
+| `[ready]` and the approval of fa1k3n-bot | Outside `wb`, as before: once the reviewer's last round finds nothing that blocks and every check is green, the session that runs the milestone marks the pull request ready and approves it. |
+
+The `wb` that runs a plan is the RPM of [Which wb builds wb](#which-wb-builds-wb). A fault of it met on the way is an issue of its own, as at the shakedown.
 
 ## Words
 

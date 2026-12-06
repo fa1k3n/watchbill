@@ -161,7 +161,8 @@ struct Found {
     /// (`Stamps::round_of` over the stamps of the plan's ref). None where it would refuse the role, or none asked.
     start_round: Option<u64>,
     /// Whether the plan's file on the plan's ref holds questions under `questions` (#557): read only where the
-    /// planner asked, as its next round is then the plan's move. False where there is no file or it cannot be read.
+    /// planner asked, as its next round is then the plan's move, or where answers have come after the last planner's
+    /// round of a plan of `wb plan` (#661). False where there is no file or it cannot be read.
     file_questions: bool,
     /// Whether the plan's file holds questions, every question of the plan is answered, and no planner's round has
     /// come after the answers to fold them in (#661): the plan waits for the planner, never for its acceptance.
@@ -226,7 +227,7 @@ impl Found {
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
         } else if self.unfolded {
-            // The answers are not folded into the plan's file yet: the planner's next round, which a person starts (#661).
+            // The answers are not folded into the plan's file yet: the planner's round, which a person starts (#661).
             Some('L')
         } else if self.next_round().is_some_and(|(role, _)| role == "planner") {
             // As any plan whose next step is the planner: a person starts it (#557).
@@ -1194,7 +1195,6 @@ fn read_local(
             .ok()
             .and_then(|(round, _)| u64::try_from(round).ok())
     });
-    // Whether the planner's file still holds questions (#557), read only where the planner asked.
     // Whether answers have come after the last planner's round that counts (#661): read only on the ref, where no
     // question is open, for a plan of `wb plan`.
     let answers_since_planner = on_ref && questions.is_empty() && {
@@ -1209,6 +1209,8 @@ fn read_local(
         last_answer.is_some() && last_answer > last_planner
     };
     let plan_state = crate::plan::state_for(root, number);
+    // Whether the planner's file still holds questions (#557), read only where the planner asked, or where answers to a
+    // plan of `wb plan` have come after its last planner's round (#661).
     let file_questions = (asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
         || (answers_since_planner && plan_state.is_some()))
         && issue::file_and_acceptance(root, number)

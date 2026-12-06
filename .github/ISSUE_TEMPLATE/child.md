@@ -1,7 +1,6 @@
 ---
 name: A child of a story
 about: One piece for one session, a sub-issue of one story. The issue says what is wanted.
-labels: [product, feature]
 ---
 
 **Run:** model <fable | opus | sonnet | haiku> · effort <low | medium | high> · needs <none | the owner: why>
@@ -17,7 +16,6 @@ A plan names a tier (#403), never a model or a runner.
 Labels: one area, `product` or `internal`; for a product child one type,
 `defect` (it fails a row), `enhancement` (it changes a row) or `feature` (it
 adds a row); an internal child only `defect`, where it mends a fault (#644).
-Change the two given here where they do not fit.
 
 Dependencies are the tracker's links, not text. The story is the parent
 (GitHub sub-issue). Between children, use GitHub's "blocked by".

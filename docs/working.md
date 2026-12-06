@@ -5,7 +5,7 @@ This is the practice behind the rules of [CLAUDE.md](../CLAUDE.md). It holds for
 ## The scope of a milestone
 
 - The issues of a milestone are fixed when it starts. No new issue joins a milestone under way (the owner, 2026-11-26).
-- A review that finds a defect in a piece of the milestone may give an issue in it, with the label `defect`. The issue says which piece it mends. Only an issue labelled `defect` joins a milestone under way.
+- A review that finds a defect in a piece of the milestone may give an issue in it, with the label `defect`. The issue says which piece it mends. Only an issue labelled `defect` that mends a piece of the milestone joins it under way.
 - A new feature goes to the next milestone. Where the owner wants it sooner, it is folded narrowly into an issue of the milestone, with the owner's yes, and written into that issue.
 - Before filing an issue into a milestone under way, ask the owner.
 - A milestone not yet started is planned at about 10 to 12 pieces, leaving room for the issues that earlier milestones give rise to (the owner, 2026-12-05).

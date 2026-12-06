@@ -124,6 +124,8 @@ You do not open a file outside those listed here. The files of a plan are a boun
 
 Stop when the plan's file is committed alone in your view, with its questions written in full.
 
+Anything you ask a person to settle or confirm, with choices a person can pick, is a question in the form above, under `questions` of the plan's file, so that `wb answer` settles it. `needs_person` is kept for what no answer can settle, such as a file outside what you may read, or the brought files missing.
+
 Where `needs_person` is not `none`, write it also to the file {needs_person}: after your session the program posts it on the issue, so that a person sees it.
 
 Your last message has these fields, every time, in this order, each on a line of its own that starts with its name:

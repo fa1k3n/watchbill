@@ -85,6 +85,8 @@ q2: <what is unclear>
 - A plan begun under revision 0.0.8 holds the forms of that revision. Read them, and do not post them: a question as its own comment, `[question] {plan}.coder.q<n>`; an answer as a line `[answer] {plan}.coder.q<n>` and the answer, read as above, several in one comment, each on a line of its own; and `[answer] {plan} suggested`, which takes the suggested answer of every question posted before it that has no answer yet.
 - An answer that changes what the plan's file says is not yours to take: a requirement, a path the change may change or read, or a test it changes. A person changes the file and accepts it again, and your role is started again. Any other answer is taken by the next session of your role, which reads the issue with its comments.
 
+Anything you ask a person to settle or confirm, with choices a person can pick, is a question in the form above, written to {questions}, so that `wb answer` settles it. `needs_person` is kept for what no answer can settle, such as a file the plan does not name, or the brought files missing.
+
 Where `needs_person` is not `none`, write it also to the file {needs_person}: after your session the program posts it on the issue, so that a person sees it.
 
 Your last message has these fields, every time, in this order, each on a line of its own that starts with its name:

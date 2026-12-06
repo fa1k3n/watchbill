@@ -130,7 +130,7 @@ jobs:
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4 # not pinned to a commit yet
+        uses: actions/deploy-pages@v5 # not pinned to a commit yet
       - name: A test that is not ongoing and fails, fails the night
         if: steps.board.outputs.code == '1'
         run: |

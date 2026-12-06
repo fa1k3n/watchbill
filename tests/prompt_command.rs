@@ -2399,3 +2399,62 @@ fn test_WB_PROMPT_93_with_no_organisation_s_file_wb_start_with_a_plan_that_is_no
 
     not_allowed(&run, "start", &organisation);
 }
+
+// ---- #663: the tester's own correction, and a request to confirm is a question, as `wb prompt` hands them out ----
+
+/// The line of a prompt that holds the phrase, in lower case: the phrase may start a sentence.
+fn prompt_line(role: &str, prompt: &str, phrase: &str) -> String {
+    let text = prompt.to_lowercase();
+    text.split('\n')
+        .find(|line| line.contains(phrase))
+        .unwrap_or_else(|| panic!("{}: no line holds {:?}: {}", role, phrase, prompt))
+        .to_string()
+}
+
+#[test]
+fn test_WB_ROLE_301_wb_prompt_hands_the_tester_the_rule_on_a_correction_of_its_own_test() {
+    let folder = set_up();
+
+    let run = wb(&folder.path, &["prompt", "tester", "7", "--branch", "mine"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let point = prompt_line("tester", &text(&run.stdout), "correction of your own test");
+    assert!(point.contains("no red run first"), "{}", point);
+}
+
+#[test]
+fn test_WB_ROLE_302_wb_prompt_hands_every_role_the_rule_on_questions() {
+    let folder = set_up_github();
+    branches(&folder.path, &["plan-42-x"]);
+    // The planner is handed out only to a runner the organisation cleared for it (#93).
+    let (_place, organisation) = cleared(&folder.path);
+
+    for role in ["planner", "tester", "coder", "reviewer", "fixer"] {
+        let run = match role {
+            "planner" => prompt_with(&folder.path, &organisation, &[role, "42", "--runner", "claude-code"]),
+            "tester" => wb(&folder.path, &["prompt", role, "42"], ""),
+            _ => wb(
+                &folder.path,
+                &["prompt", role, "42", "--change", "7", "--round", "1"],
+                "",
+            ),
+        };
+
+        assert_eq!(code(&run), Some(0), "{}: {}", role, text(&run.stderr));
+        let prompt = text(&run.stdout);
+        let point = prompt_line(role, &prompt, "settle or confirm");
+        assert!(point.contains("`wb answer`"), "{}: {}", role, point);
+        assert!(point.contains("choices"), "{}: {}", role, point);
+        // The four after the planner get {questions} filled in with the file the program reads.
+        if role != "planner" {
+            assert!(point.contains("/run/watchbill/questions"), "{}: {}", role, point);
+        }
+        let kept = prompt_line(role, &prompt, "no answer can settle");
+        assert!(kept.contains("`needs_person`"), "{}: {}", role, kept);
+        // The reviewer asks a person to confirm why a test was changed or a file removed by a question.
+        if role == "reviewer" {
+            let confirm = prompt_line(role, &prompt, "test was changed or a file removed");
+            assert!(confirm.contains("/run/watchbill/questions"), "{}", confirm);
+        }
+    }
+}

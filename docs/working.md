@@ -90,7 +90,8 @@ Every builder is given this, with the issue's number, its branch from the curren
   - tests that do not test what their row says, or that pass without the code;
   - rows out of range or not Implemented;
   - an existing test changed without leave;
-  - the rules of CLAUDE.md broken: exit statuses, a command that reads and writes, the network, crates, flags as git's, British spelling, plain sentences.
+  - the rules of CLAUDE.md broken: exit statuses, a command that reads and writes, the network, crates, flags as git's, British spelling, plain sentences;
+  - new or changed output that does not read as git's, or long output that does not read as a man page (#645).
 - For a piece about trust, try to break it with probe tests in the worktree, never committed.
 - **Quiet output,** as the builder: what is run writes to a file, and only its summary and its failures come back.
 - Write one comment, its first line `[review]`, each finding numbered and marked **must** (blocks the merge) or **note**, with a suggested answer. Say what was run.

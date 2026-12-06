@@ -57,7 +57,9 @@ Watchbill: a harness for AI agents in embedded software development, deployed at
 - There is no general `--force`. A check is passed only by a flag that names what it passes and passes that alone, as `--ignore-local` passes a local change for reads only (#172).
 - A flag that makes a list prints the list alone, one item to a line, with no other words, so that a script can read it (as `wb view --in`, #209).
 - A flag takes the word git uses for the same meaning, and its short form where git has one (`--quiet`, `-q`; `--dry-run`, `-n`). Where git has none, the word docker uses; where they disagree, git's. A flag with no likeness in either is named for what it does. The owner decided this on 2026-11-23 (#280).
-- A command that only reads writes nothing. A command that writes says what it will write first, and never writes over a file that is there.
+- A command that only reads writes nothing. A command that writes never writes over a file that is there, and with `-n` says each thing it would write and writes nothing.
+- What `wb` prints reads as git's output. A command that writes says in one line what it wrote, as `git commit` does; with `-n` or `-v` it lists each thing it would write or wrote. A list stands under a heading, one item to a line, as `git status` lists files, and a hint is in brackets: `(use "…" to …)`; a flag that makes a list for a script still prints the list alone. The JSON forms and `--porcelain` are plumbing, and keep their own rules. A word is git's where git has one for the same meaning. The owner decided this on 2026-12-06 (#645).
+- What `wb` prints at length (a plan, a question, a session) reads as a man page: headings, the text wrapped to the terminal and indented under them, labels in brackets such as `[Suggested]`, and git's pager when it is more than a screen. `--raw` gives the stored form (#645).
 - `wb` asks nothing of the network unless the command is about a system on the network.
 - What a team programs itself meets `wb` as a process: text on standard input and output, and the exit status. There is no API inside `wb` for it.
 

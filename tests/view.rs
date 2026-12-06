@@ -1361,6 +1361,290 @@ fn test_WB_VIEW_18_an_exclude_file_that_is_passed_over_is_said_and_why() {
     );
 }
 
+// ---- WB-VIEW-351: the view has the checkout's ignore rules (#662) ----
+
+#[test]
+fn test_WB_VIEW_351_a_session_that_adds_everything_has_its_commit_taken_without_what_the_checkout_ignores() {
+    if !sandbox("test_WB_VIEW_351") {
+        return;
+    }
+    let bench = bench();
+    commit_file(&bench, ".gitignore", "target/\nCargo.lock\n");
+    let head = bench.head();
+    bench.session(
+        "echo 'int fresh;' > src/new.c\n\
+         mkdir -p target/debug && echo x > target/debug/brake\n\
+         echo y > Cargo.lock\n\
+         git add -A && git commit -q -m 'Build and add all'\n",
+    );
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let err = text_of(&run.stderr);
+    assert!(!err.contains("outside `changes`"), "{}", err);
+    assert_eq!(
+        bench.git_text(&["rev-parse", "HEAD~1"]).trim(),
+        head,
+        "one commit is taken: {}",
+        err
+    );
+    assert_eq!(
+        bench.git_text(&["log", "-1", "--format=%s"]).trim(),
+        "Build and add all"
+    );
+    assert_eq!(
+        bench
+            .git_text(&["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"])
+            .trim(),
+        "src/new.c"
+    );
+    assert!(
+        !err.contains("target/") && !err.contains("Cargo.lock") && !err.contains("uncommitted"),
+        "{}",
+        err
+    );
+    assert!(bench.below("views").is_empty(), "{:?}", bench.below("views"));
+}
+
+#[test]
+fn test_WB_VIEW_351_the_view_s_exclude_holds_the_rules_of_every_gitignore_of_head_and_of_the_checkout_s_exclude() {
+    if !sandbox("test_WB_VIEW_351") {
+        return;
+    }
+    let bench = bench();
+    commit_file(&bench, ".gitignore", "target/\n");
+    commit_file(&bench, "src/.gitignore", "*.o\n");
+    fs::write(bench.repo.path.join(".git/info/exclude"), "scratch/\n").unwrap();
+    // The session asks the view's git, as a session would, which paths it ignores and from which file.
+    bench.session(
+        "for path in target/x src/brake.o src/scratch/a include/brake.o src/new.c; do\n\
+           if git check-ignore -q --no-index \"$path\"; then echo \"ignored $path\"; else echo \"kept $path\"; fi\n\
+         done > {log}/ignored\n\
+         git check-ignore -v --no-index target/x src/brake.o src/scratch/a > {log}/sources\n\
+         ls -a > {log}/top\n",
+    );
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let ignored = bench.left("ignored");
+    for line in [
+        "ignored target/x",
+        "ignored src/brake.o",
+        "ignored src/scratch/a",
+        // A rule of `src/.gitignore` holds below `src` alone, as in the checkout.
+        "kept include/brake.o",
+        "kept src/new.c",
+    ] {
+        assert!(
+            ignored.lines().any(|found| found == line),
+            "{} not in: {}",
+            line,
+            ignored
+        );
+    }
+    let sources = bench.left("sources");
+    assert_eq!(sources.lines().count(), 3, "{}", sources);
+    assert!(
+        sources.lines().all(|line| line.starts_with(".git/info/exclude:")),
+        "every rule is in the view's .git/info/exclude: {}",
+        sources
+    );
+    // The view holds no `.gitignore` of its own: the paths of the plan alone.
+    assert!(
+        !bench.left("top").lines().any(|line| line == ".gitignore"),
+        "{}",
+        bench.left("top")
+    );
+}
+
+#[test]
+fn test_WB_VIEW_351_a_path_the_checkout_ignores_forced_into_a_commit_is_still_refused_as_outside_changes() {
+    if !sandbox("test_WB_VIEW_351") {
+        return;
+    }
+    let bench = bench();
+    commit_file(&bench, ".gitignore", "target/\n");
+    let head = bench.head();
+    // The session widens its own rules to every path, and forces in one that the checkout ignores and `changes` does
+    // not list: the rules ignore it, and the take-back still refuses it.
+    bench.session(
+        "mkdir -p .git/info && echo '*' >> .git/info/exclude\n\
+         mkdir -p target && echo x > target/x\n\
+         echo 'int fresh;' > src/new.c\n\
+         git add -f target/x src/new.c && git commit -q -m 'Force the build in'\n",
+    );
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    refused_back(
+        &bench,
+        &run,
+        &head,
+        &["target/x", "outside `changes`", "Force the build in"],
+    );
+}
+
+/// The paths of `paths` that git ignores in `folder`, by `git check-ignore --no-index --stdin`, one to a line.
+fn ignored_in(folder: &Path, paths: &str) -> String {
+    use std::io::Write;
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["check-ignore", "--no-index", "--stdin"])
+        .env_clear()
+        .envs(env())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(paths.as_bytes()).unwrap();
+    let run = child.wait_with_output().unwrap();
+    // 0 where a path is ignored, 1 where none is.
+    assert!(matches!(run.status.code(), Some(0 | 1)), "{}", text(&run.stderr));
+    text(&run.stdout)
+}
+
+#[test]
+fn test_WB_VIEW_351_each_rule_has_in_the_view_the_effect_it_has_in_the_checkout() {
+    if !sandbox("test_WB_VIEW_351") {
+        return;
+    }
+    let bench = bench();
+    commit_file(&bench, ".gitignore", "target/\n*.log\n!keep.log\n/top-only\n");
+    // Each form of a rule in a folder below the top: anchored, a `/` in the middle, `**`, a folder alone, a `!`,
+    // an escaped `#` and `!`, trailing spaces, a comment, a blank line and a line that ends with CR LF.
+    commit_file(
+        &bench,
+        "src/.gitignore",
+        "*.o\n!important.o\n/anch\nx/y\n**/deep\nz/**\nfoo/**/bar\ndir/\n\\#hash\n\\!bang\ntrail   \ncrlf\r\n# comment\n\n",
+    );
+    // Two levels down, a rule that takes back one of the level above.
+    commit_file(&bench, "src/sub/.gitignore", "!*.o\n*.tmp\n/only-here\n");
+    // A folder whose name is a pattern of its own.
+    commit_file(&bench, "src/we*rd/.gitignore", "*.bin\n");
+    // The checkout's exclude, below every `.gitignore` in precedence: `src/forced.o` stays ignored by `src/.gitignore`.
+    fs::write(bench.repo.path.join(".git/info/exclude"), "scratch/\n!src/forced.o\n").unwrap();
+    let paths = [
+        "target/x",
+        "a/target/x",
+        "app.log",
+        "src/app.log",
+        "keep.log",
+        "src/keep.log",
+        "top-only",
+        "src/top-only",
+        "src/brake.o",
+        "src/a/b/brake.o",
+        "include/brake.o",
+        "src/important.o",
+        "src/sub/brake.o",
+        "src/sub/deeper/brake.o",
+        "src/sub/x.tmp",
+        "x.tmp",
+        "src/sub/only-here",
+        "src/sub/a/only-here",
+        "src/anch",
+        "src/a/anch",
+        "anch",
+        "src/x/y",
+        "src/a/x/y",
+        "x/y",
+        "src/deep",
+        "src/a/b/deep",
+        "deep",
+        "src/z/q",
+        "src/z/a/q",
+        "z/q",
+        "src/foo/bar",
+        "src/foo/a/b/bar",
+        "foo/bar",
+        "src/dir/f",
+        "src/a/dir/f",
+        "dir/f",
+        "src/#hash",
+        "src/a/#hash",
+        "#hash",
+        "src/!bang",
+        "src/trail",
+        "src/crlf",
+        "src/comment",
+        "src/we*rd/a.bin",
+        "src/we*rd/c/a.bin",
+        "src/weXrd/a.bin",
+        "scratch/a",
+        "src/scratch/a",
+        "src/forced.o",
+        "src/new.c",
+    ]
+    .map(|path| format!("{}\n", path))
+    .concat();
+    fs::write(bench.at("paths"), &paths).unwrap();
+    let expected = ignored_in(&bench.repo.path, &paths);
+    // The checkout's own answer, so that the comparison below is not of two empty lists.
+    for path in [
+        "a/target/x",
+        "src/a/b/brake.o",
+        "src/a/b/deep",
+        "src/foo/a/b/bar",
+        "src/a/#hash",
+        "src/!bang",
+        "src/trail",
+        "src/crlf",
+        "src/we*rd/c/a.bin",
+        "src/forced.o",
+    ] {
+        assert!(expected.lines().any(|line| line == path), "{} in: {}", path, expected);
+    }
+    for path in [
+        "keep.log",
+        "src/top-only",
+        "include/brake.o",
+        "src/important.o",
+        "src/sub/brake.o",
+        "src/sub/deeper/brake.o",
+        "src/a/anch",
+        "src/a/x/y",
+        "x/y",
+        "src/weXrd/a.bin",
+        "src/new.c",
+    ] {
+        assert!(!expected.lines().any(|line| line == path), "{} in: {}", path, expected);
+    }
+    bench.session("git check-ignore --no-index --stdin < {log}/paths > {log}/view-ignored\n");
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    assert_eq!(bench.left("view-ignored"), expected);
+}
+
+#[test]
+fn test_WB_VIEW_351_the_planner_s_whole_view_has_the_checkout_s_rules_and_its_plan_s_file_is_ignored() {
+    if !sandbox("test_WB_VIEW_351") {
+        return;
+    }
+    let bench = on_99();
+    fs::write(bench.repo.path.join(".git/info/exclude"), "scratch/\n").unwrap();
+    // The planner's view holds every file of `HEAD`, `.gitignore` too; the checkout's exclude is in its own.
+    bench.session(
+        "git check-ignore -v --no-index scratch/a > {log}/scratch\n\
+         git check-ignore -q --no-index .watchbill/plans/99.yml && echo ignored > {log}/plans\n",
+    );
+
+    let run = bench.start(&["start", "planner", "99"]);
+
+    assert!(bench.started(), "{}", text_of(&run.stderr));
+    assert!(
+        bench.left("scratch").starts_with(".git/info/exclude:"),
+        "{:?}",
+        bench.left("scratch")
+    );
+    assert_eq!(bench.left("plans"), "ignored\n");
+}
+
 // ---- WB-VIEW-21 and 22: a path from a view is said and written escaped (#167) ----
 
 #[test]
@@ -4796,10 +5080,11 @@ fn test_WB_STATUS_68_status_leaves_nothing_in_the_temporary_folder() {
 
 // ---- #223: a kept view is taken back with `wb start <role> <issue> --take-back` ----
 
-/// A commit made in a kept view, as a session makes it.
+/// A commit made in a kept view, as a session makes it. The path is added with `-f`, as the planner adds its plan's
+/// file, which the view ignores as the checkout does (WB-ROLE-50, #662).
 fn commit_in(view: &Path, path: &str, text: &str, subject: &str) {
     put(view, path, text);
-    git(view, &["add", "--", path]);
+    git(view, &["add", "-f", "--", path]);
     git(
         view,
         &[

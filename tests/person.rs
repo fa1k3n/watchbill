@@ -1029,7 +1029,11 @@ fn test_WB_STATUS_341_the_list_puts_the_plan_under_waiting_for_you_with_the_plan
     answered_not_folded(&folder);
     // No question is open: every one is answered.
     let show = wb(&folder.path, &["answer", "54", "--show"], "");
-    assert!(!text(&show.stdout).contains("Which polynomial"), "{}", text(&show.stdout));
+    assert!(
+        !text(&show.stdout).contains("Which polynomial"),
+        "{}",
+        text(&show.stdout)
+    );
 
     let (heading, line) = line_of_54(&folder);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
@@ -1072,7 +1076,11 @@ fn test_WB_STATUS_341_the_json_form_gives_a_person_s_move_to_look_never_to_accep
     answered_not_folded(&folder);
 
     let json = json_of_54(&folder);
-    assert!(json.contains("\"move\":\"person\",\"person_move\":\"look\""), "{}", json);
+    assert!(
+        json.contains("\"move\":\"person\",\"person_move\":\"look\""),
+        "{}",
+        json
+    );
     assert!(!json.contains("\"person_move\":\"accept\""), "{}", json);
     assert!(!json.contains("\"reason\":\"accept\""), "{}", json);
 }

@@ -2477,7 +2477,10 @@ pub fn status(
                 text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");
             }
             // A plan whose answers the planner has not folded into its file yet (#661).
-            if here.iter().any(|found| found.unfolded && found.person_move() == Some('L')) {
+            if here
+                .iter()
+                .any(|found| found.unfolded && found.person_move() == Some('L'))
+            {
                 text.push_str("  (use \"wb start planner <plan>\" to fold in the answers)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {

@@ -126,7 +126,7 @@ jobs:
           npx --yes likec4@1 build --base /watchbill/architecture/ --output site/architecture "$RUNNER_TEMP/whole" 2>&1 | tee likec4.log
           if grep -Eq "ERROR|Invalid" likec4.log; then echo "The model is not valid LikeC4."; exit 1; fi
       - uses: actions/configure-pages@v5 # not pinned to a commit yet: this session could not read the action's tags
-      - uses: actions/upload-pages-artifact@v4 # not pinned to a commit yet
+      - uses: actions/upload-pages-artifact@v5 # not pinned to a commit yet
         with:
           path: site
       - id: deploy

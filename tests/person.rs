@@ -992,3 +992,101 @@ fn test_WB_STATUS_157_where_wb_start_gives_the_role_no_round_the_plan_waits_for_
         json
     );
 }
+
+// ---- #661: a plan's file whose questions are all answered and not folded in waits for the planner (WB-STATUS-341) ----
+
+/// The three questions of the planner's file of #661, each a whole text.
+const ASKED_IN_FILE: [&str; 3] = [
+    "54.q1: Which polynomial?",
+    "54.q2: Which width?",
+    "54.q3: Which initial value?",
+];
+
+/// The ref of #661, as the shakedown left plan `crc`: a plan of `wb plan`; planner round 1 writes the plan's file with
+/// three questions and asks them, and `wb answer --suggested` answers all three. No planner's round has come after the
+/// answers to fold them in, and no needs_person is open: the file still holds the questions.
+fn answered_not_folded(folder: &Folder) {
+    plan_named(&folder.path, "54", "The brakes hold the train on a slope of 4 %.");
+    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
+    file_on_ref(&folder.path, "54", &planner_file(&ASKED_IN_FILE));
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[
+            "[questions] 54 q1 q2 q3\n\nq1: Which polynomial?\n\nq2: Which width?\n\nq3: Which initial value?\n",
+            // As `wb answer --suggested` writes a planner's answers: no role named.
+            "[answers] 54 q1 q2 q3\n\nq1: 1\nq2: 1\nq3: 1\n",
+        ],
+    );
+}
+
+/// The hint of WB-STATUS-341.
+const FOLD_IN: &str = "(use \"wb start planner <plan>\" to fold in the answers)";
+
+#[test]
+fn test_WB_STATUS_341_the_list_puts_the_plan_under_waiting_for_you_with_the_planner_s_hint() {
+    let folder = set_up();
+    answered_not_folded(&folder);
+    // No question is open: every one is answered.
+    let show = wb(&folder.path, &["answer", "54", "--show"], "");
+    assert!(!text(&show.stdout).contains("Which polynomial"), "{}", text(&show.stdout));
+
+    let (heading, line) = line_of_54(&folder);
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
+    let out = out_of(&status(&folder, &[]));
+    assert!(out.contains(&format!("  {}\n", FOLD_IN)), "{}", out);
+    // Never to be accepted while the file holds the questions.
+    assert!(!out.contains("wb accept <plan>"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_341_the_plan_itself_waits_for_the_planner_and_names_no_role_after_the_acceptance() {
+    let folder = set_up();
+    answered_not_folded(&folder);
+
+    let run = status(&folder, &["54"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let out = out_of(&run);
+    assert!(out.contains("Plans waiting for you:\n"), "{}", out);
+    assert!(out.contains(&format!("  {}\n", FOLD_IN)), "{}", out);
+    assert!(!out.contains("wb accept"), "{}", out);
+    assert!(!out.contains("wb start tester"), "{}", out);
+    assert!(!out.contains("questions open"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_341_the_short_forms_give_the_letter_l_never_p() {
+    let folder = set_up();
+    answered_not_folded(&folder);
+
+    for flag in ["-s", "--porcelain"] {
+        assert_eq!(out_of(&status(&folder, &[flag])), "PL 54\n", "{}", flag);
+        assert_eq!(out_of(&status(&folder, &[flag, "54"])), "PL 54\n", "{} 54", flag);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_341_the_json_form_gives_a_person_s_move_to_look_never_to_accept() {
+    let folder = set_up();
+    answered_not_folded(&folder);
+
+    let json = json_of_54(&folder);
+    assert!(json.contains("\"move\":\"person\",\"person_move\":\"look\""), "{}", json);
+    assert!(!json.contains("\"person_move\":\"accept\""), "{}", json);
+    assert!(!json.contains("\"reason\":\"accept\""), "{}", json);
+}
+
+#[test]
+fn test_WB_STATUS_341_once_a_planner_s_round_folds_the_answers_in_the_plan_is_to_be_accepted() {
+    // The other side of the row: round 2 writes the file with no question left, and the plan's state decides (`P`).
+    let folder = set_up();
+    answered_not_folded(&folder);
+    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 2"]);
+    file_on_ref(&folder.path, "54", &planner_file(&[]));
+
+    assert_eq!(out_of(&status(&folder, &["-s"])), "PP 54\n");
+    let out = out_of(&status(&folder, &[]));
+    assert!(out.contains("wb accept <plan>"), "{}", out);
+    assert!(!out.contains(FOLD_IN), "{}", out);
+}

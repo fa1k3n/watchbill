@@ -5,7 +5,7 @@ This is the practice behind the rules of [CLAUDE.md](../CLAUDE.md). It holds for
 ## The scope of a milestone
 
 - The issues of a milestone are fixed when it starts. No new issue joins a milestone under way (the owner, 2026-11-26).
-- A review that finds a defect in a piece of the milestone may give an issue in it. The issue says which piece it mends.
+- A review that finds a defect in a piece of the milestone may give an issue in it, with the label `defect`. The issue says which piece it mends. Only an issue labelled `defect` joins a milestone under way.
 - A new feature goes to the next milestone. Where the owner wants it sooner, it is folded narrowly into an issue of the milestone, with the owner's yes, and written into that issue.
 - Before filing an issue into a milestone under way, ask the owner.
 - A milestone not yet started is planned at about 10 to 12 pieces, leaving room for the issues that earlier milestones give rise to (the owner, 2026-12-05).
@@ -34,7 +34,7 @@ When the pieces of a milestone are merged and its RPM is built, the milestone go
 - One real issue is taken through every role by hand, with `wb` installed from that RPM, on a real project and a clean machine.
 - Each step is written down: the command, what happened, and the rows it shows. The record is one comment on the shakedown's issue.
 - The rows that pass are marked Verified by the owner, who runs the script that changes them and merges it. Only a person sets Verified.
-- Each problem found becomes an issue of its own. A defect of the milestone is mended before the release; anything else goes to a later milestone.
+- Each problem found becomes an issue of its own, with its area and type. A defect of the milestone, labelled `defect`, is mended before the release; anything else goes to a later milestone.
 
 ## The session that runs a release
 

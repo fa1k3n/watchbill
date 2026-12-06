@@ -14,7 +14,7 @@ wb log of a resource with no record says so and ends with 0
     Exit Status Should Be    0
 
 A second session on a local exclusive GPU is refused, and names the session that holds it
-    [Documentation]    Ongoing: #388 names the resources and takes them all or none; #391 makes a local resource exclusive and records its holds. Today the organisation's file with resources is not read.
+    [Documentation]    Ongoing: #391 makes a local resource exclusive, records its holds and takes them all or none (WB-BUILD-292). #388 reads the resources and names them on the stamp. The refusal comes after the line on the round, and the keyword reads only the first line of standard error (#388).
     [Tags]    ongoing    WB-STORY-81    WB-BUILD-297
     Two Plans On A Machine With One Exclusive Local Resource
     A Session Of The Planner Runs On The Plan    brakes

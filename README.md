@@ -1064,6 +1064,8 @@ resources:                                 # what a session needs besides a mode
   A local one may have `exclusive`, `true` or `false`, written plain; what it means for a start is #391's.
   A shared one has no `exclusive`: `wb` cannot see a hold on another machine.
   `wb` counts no capacity, keeps no queue and books nothing (#382).
+  A resource is named as a plan is: letters, digits, `.`, `_` and `-`, at most 64 of them, and not starting with `.`.
+  Any other name, here, in `uses`, in the `resources` of `watchbill.yml` or of a plan's file, is refused where it is read, naming the place.
 - `uses` is there only when a session on the runner takes resources: a list of their names, each once.
   A name the file does not name is read, and `wb start` refuses it ([What it checks](#what-it-checks)).
 - `jobs` is there only when the organisation lets `wb add --hash-only` keep a job's hash without its text: `jobs: {hash_only: allowed}`.
@@ -1525,12 +1527,13 @@ The first fault ends it, before anything is posted or started:
    The class: no classed code is worked on by a session started here until a session sees only its files (#65).
    See [Classed code](#classed-code).
 4.
-   The runner has `start`, and no word of it is 128 KiB or more once filled: Linux hands a program no longer word.
-   Otherwise 1, saying to use `--prompt`.
-   A program that `start` names by its path is there, as a session in a sandbox that cannot find it is said only on the terminal (#202); otherwise 1, naming it.
+   The runner has `start`; otherwise 1, saying to use `--prompt`.
    Each resource the session takes is one the organisation's file names (#388): those of the runner's `uses`, of the role's `resources` in `watchbill.yml` (a map from a role to its list, as `resources: {tester: [gpu-0]}`) and of the plan's `resources`, together, each once.
    Otherwise 1 (`limit:`), naming the resource and where it is written.
-   A name written twice in the role's `resources` is refused with 1, naming the place.
+   A name written twice in the role's `resources`, or not in the form of a name, is refused with 1, naming the place.
+   No word of `start` is 128 KiB or more once filled: Linux hands a program no longer word.
+   Otherwise 1, saying to use `--prompt`.
+   A program that `start` names by its path is there, as a session in a sandbox that cannot find it is said only on the terminal (#202); otherwise 1, naming it.
 5.
    Standard input and standard output are a terminal.
    Otherwise 1, naming #65: no session is started out of a person's sight before the sandbox.

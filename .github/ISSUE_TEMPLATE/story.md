@@ -3,7 +3,8 @@ name: A story
 about: A goal for people to read. It belongs to a named release. Its children are the pieces.
 ---
 
-<!-- No Run line. A story is written for people. Its milestone is the major release. -->
+<!-- No Run line. A story is written for people. Its milestone is the major release.
+Labels: one area, `product` or `internal`; for a product story one type, `defect` (it fails a row), `enhancement` (it changes a row) or `feature` (it adds a row); an internal story only `defect`, where it mends a fault (#644). -->
 
 **Target:** none | for the extension: <picture>, fa1k3n/watchbill-vscode#<n>, touches goal <n> or non-goal <name>
 

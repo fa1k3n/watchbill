@@ -496,13 +496,14 @@ pub const USAGE: &str = "usage:
             is what a script reads
   compare   say what changed between two revisions, each named by its version
             or its hash: one line for each file added, removed or changed, then
-            a unified diff of each changed file. The installed revision is one;
-            the other is that of the repository at --from, the root of a
-            repository pinned to it. Ends with 0 when they are the same, 1 when
-            they differ or the files of a revision are refused, 2 when a
-            revision is not found or it was used wrongly. Writes nothing. -q
-            (--quiet) is taken and changes nothing: what it prints is what a
-            script reads
+            a unified diff of each changed file. A revision is the installed
+            one, that of the repository at --from, the root of a repository
+            pinned to it, or, where wb runs in a checkout of Watchbill, one
+            read from the history of that checkout. Ends with 0 when they are
+            the same, 1 when they differ or the files of a revision are
+            refused, 2 when a revision is not found or it was used wrongly.
+            Writes nothing. -q (--quiet) is taken and changes nothing: what it
+            prints is what a script reads
   accept    accept what waits for a person on a plan: its plan's file while it
             is written, the work once the plan is accepted and the work is
             there. The two never wait at once. It says first which it accepts.

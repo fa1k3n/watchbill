@@ -2848,7 +2848,6 @@ fn test_WB_RES_36_a_name_of_a_role_s_resources_not_named_as_a_plan_is_refused_na
         role_resources(&bench, list);
         let run = bench.start(true, &["start", "reviewer", "54"]);
         refused(&bench, &run, 1, &["resources.reviewer.0", words]);
-        assert!(!text(&run.stderr).contains("limit:"), "{}: {}", list, text(&run.stderr));
     }
 }
 

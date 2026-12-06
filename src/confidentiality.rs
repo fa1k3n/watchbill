@@ -241,11 +241,26 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
     })
 }
 
-/// A list of the names of resources (#388): a list of texts, maybe empty, each name once. The second of a name
-/// written twice is refused at its place.
+/// What is wrong with the name of a resource (#388, WB-RES-36), if anything: it has the form of a plan's name
+/// (`issue::is_name`), since the stamp joins the names with a space, one line for them all.
+pub fn name_fault(name: &str) -> Option<String> {
+    if crate::issue::is_name(name) {
+        return None;
+    }
+    Some(format!(
+        "the resource '{}' is not a name; a resource is named by letters, digits, `.`, `_` and `-`, at most 64 of them, and not by a name that starts with `.`",
+        crate::issue::shown(name)
+    ))
+}
+
+/// A list of the names of resources (#388): a list of texts, maybe empty, each name once and each in the form of a
+/// name (WB-RES-36). The second of a name written twice is refused at its place.
 fn read_names(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> {
     let names = doc.texts(place, true)?;
     for (index, name) in names.iter().enumerate() {
+        if let Some(why) = name_fault(name) {
+            return Err(doc.fail(&with(place, index), &why, false));
+        }
         if names[..index].contains(name) {
             return Err(doc.fail(
                 &with(place, index),
@@ -270,6 +285,10 @@ fn read_resources(doc: &Document) -> Result<Vec<Resource>, YamlError> {
     }
     let mut resources = Vec::new();
     for name in doc.table(&place)? {
+        // Refused at `resources`, as the place of the key would print the name as it is written.
+        if let Some(why) = name_fault(&name) {
+            return Err(doc.fail(&place, &why, true));
+        }
         let here = with(&place, name.as_str());
         doc.only(&here, &["kind", "exclusive"])?;
         doc.need(&here, &["kind"])?;

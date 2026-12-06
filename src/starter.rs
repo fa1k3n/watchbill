@@ -294,7 +294,8 @@ pub fn settings(root: &str) -> Result<yamlfile::Document, String> {
 /// The key of `watchbill.yml` that names, by role, the resources a session of that role needs (#388).
 pub const RESOURCES_KEY: &str = "resources";
 
-/// The names of `resources.<role>` of `watchbill.yml` (#388): a list, each once, or none where the key is not there.
+/// The names of `resources.<role>` of `watchbill.yml` (#388): a list, each once and in the form of a name (WB-RES-36),
+/// or none where the key is not there.
 /// The key is a mapping from the roles; a key that is not a role is refused, naming its place.
 pub fn role_resources(document: &yamlfile::Document, role: &str) -> Result<Vec<String>, String> {
     let top = [Part::from(RESOURCES_KEY)];
@@ -317,9 +318,12 @@ pub fn role_resources(document: &yamlfile::Document, role: &str) -> Result<Vec<S
         }
         let names = document.texts(&place, true).map_err(fault)?;
         for (index, name) in names.iter().enumerate() {
+            let mut at = place.to_vec();
+            at.push(Part::Index(index));
+            if let Some(why) = crate::confidentiality::name_fault(name) {
+                return Err(document.fail(&at, &why, false).to_string());
+            }
             if names[..index].contains(name) {
-                let mut at = place.to_vec();
-                at.push(Part::Index(index));
                 return Err(document
                     .fail(
                         &at,

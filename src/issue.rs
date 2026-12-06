@@ -446,7 +446,8 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
     })
 }
 
-/// The plan's `resources` (#388): a list of names, maybe empty, each once. None where the key is not there.
+/// The plan's `resources` (#388): a list of names, maybe empty, each once and in the form of a name (WB-RES-36). None
+/// where the key is not there.
 fn resources(document: &Document) -> Result<Vec<String>, String> {
     let place = [Part::from("resources")];
     if !document.has(&place) {
@@ -454,6 +455,11 @@ fn resources(document: &Document) -> Result<Vec<String>, String> {
     }
     let names = document.texts(&place, true).map_err(fault)?;
     for (index, name) in names.iter().enumerate() {
+        if let Some(why) = crate::confidentiality::name_fault(name) {
+            return Err(document
+                .fail(&[Part::from("resources"), Part::Index(index)], &why, false)
+                .to_string());
+        }
         if names[..index].contains(name) {
             return Err(document
                 .fail(

@@ -13,6 +13,10 @@ drop it to only what `wb` cannot know: what the session needs from a person.
 The model and effort of each role then come from the runners and the rule table.
 A plan names a tier (#403), never a model or a runner.
 
+Labels: one area, `product` or `internal`; for a product child one type,
+`defect` (it fails a row), `enhancement` (it changes a row) or `feature` (it
+adds a row); an internal child only `defect`, where it mends a fault (#644).
+
 Dependencies are the tracker's links, not text. The story is the parent
 (GitHub sub-issue). Between children, use GitHub's "blocked by".
 -->

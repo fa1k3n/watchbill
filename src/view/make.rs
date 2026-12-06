@@ -590,8 +590,7 @@ pub(super) fn checkout_exclude(root: &Path) -> Result<String, String> {
 /// The ignore rules of the checkout as one exclude file for the view (#662): the checkout's `.git/info/exclude`
 /// first, then every `.gitignore` of `head`, the shallower before the deeper, as a later rule wins in one file and a
 /// deeper `.gitignore` wins in the checkout. A rule of a `.gitignore` below the top keeps its folder (`scoped`).
-/// An exclude that cannot be read is left out: the take-back reads it again, and says so. `.watchbill/plans/` is let
-/// through at the end.
+/// An exclude that cannot be read is left out: the take-back reads it again, and says so.
 fn view_exclude(root: &Path, head: &str) -> Result<Vec<u8>, String> {
     let mut text = checkout_exclude(root).unwrap_or_default().into_bytes();
     if !text.is_empty() && !text.ends_with(b"\n") {
@@ -602,9 +601,6 @@ fn view_exclude(root: &Path, head: &str) -> Result<Vec<u8>, String> {
     for (found, blob) in files {
         text.extend(scoped(&found[..found.len() - 1], &blob));
     }
-    // The plan's folder, that `wb init` has the checkout ignore, is the view's work, as the take-back has it (#404):
-    // it is not ignored by this file.
-    text.extend(format!("!/{}\n", crate::issue::IGNORED).as_bytes());
     Ok(text)
 }
 

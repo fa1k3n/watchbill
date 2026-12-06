@@ -4921,10 +4921,11 @@ fn test_WB_STATUS_68_status_leaves_nothing_in_the_temporary_folder() {
 
 // ---- #223: a kept view is taken back with `wb start <role> <issue> --take-back` ----
 
-/// A commit made in a kept view, as a session makes it.
+/// A commit made in a kept view, as a session makes it. The path is added with `-f`, as the planner adds its plan's
+/// file, which the view ignores as the checkout does (WB-ROLE-50, #662).
 fn commit_in(view: &Path, path: &str, text: &str, subject: &str) {
     put(view, path, text);
-    git(view, &["add", "--", path]);
+    git(view, &["add", "-f", "--", path]);
     git(
         view,
         &[

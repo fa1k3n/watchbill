@@ -1389,9 +1389,14 @@ fn test_WB_VIEW_351_a_session_that_adds_everything_has_its_commit_taken_without_
         "one commit is taken: {}",
         err
     );
-    assert_eq!(bench.git_text(&["log", "-1", "--format=%s"]).trim(), "Build and add all");
     assert_eq!(
-        bench.git_text(&["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]).trim(),
+        bench.git_text(&["log", "-1", "--format=%s"]).trim(),
+        "Build and add all"
+    );
+    assert_eq!(
+        bench
+            .git_text(&["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"])
+            .trim(),
         "src/new.c"
     );
     assert!(
@@ -1432,7 +1437,12 @@ fn test_WB_VIEW_351_the_view_s_exclude_holds_the_rules_of_every_gitignore_of_hea
         "kept include/brake.o",
         "kept src/new.c",
     ] {
-        assert!(ignored.lines().any(|found| found == line), "{} not in: {}", line, ignored);
+        assert!(
+            ignored.lines().any(|found| found == line),
+            "{} not in: {}",
+            line,
+            ignored
+        );
     }
     let sources = bench.left("sources");
     assert_eq!(sources.lines().count(), 3, "{}", sources);
@@ -1442,7 +1452,11 @@ fn test_WB_VIEW_351_the_view_s_exclude_holds_the_rules_of_every_gitignore_of_hea
         sources
     );
     // The view holds no `.gitignore` of its own: the paths of the plan alone.
-    assert!(!bench.left("top").lines().any(|line| line == ".gitignore"), "{}", bench.left("top"));
+    assert!(
+        !bench.left("top").lines().any(|line| line == ".gitignore"),
+        "{}",
+        bench.left("top")
+    );
 }
 
 #[test]
@@ -1464,7 +1478,12 @@ fn test_WB_VIEW_351_a_path_the_checkout_ignores_forced_into_a_commit_is_still_re
 
     let run = bench.start(&["start", "coder", "54"]);
 
-    refused_back(&bench, &run, &head, &["target/x", "outside `changes`", "Force the build in"]);
+    refused_back(
+        &bench,
+        &run,
+        &head,
+        &["target/x", "outside `changes`", "Force the build in"],
+    );
 }
 
 // ---- WB-VIEW-21 and 22: a path from a view is said and written escaped (#167) ----

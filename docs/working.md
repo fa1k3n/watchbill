@@ -197,16 +197,16 @@ A piece is built as a plan of `wb`, so that `wb status` and the extension show i
 | The builder one model level below the reviewer | The model table of the revision, `.watchbill/revision/models.yml`: the tester, the coder and the fixer on sonnet, the reviewer on opus. The planner's model is the organisation's file's (opus). Never fable. |
 | The `[review]` comment, by a fresh session | `wb start reviewer`: `wb` posts `[reviewer] <plan> round <n>` and the names of the findings on the pull request, and it is the `[review]` (CLAUDE.md). |
 | The author's `[answer]` | `wb start fixer`: `wb` posts `[fixer] <plan> round <n>` on the pull request, and it is the `[answer]` (CLAUDE.md). |
-| The second look, and at most two | The reviewer's round 2. `wb` does not refuse a third round: the session that runs the milestone holds the limit of two, and `wb status` names a person after the last fix (`review_rounds: 2`). |
+| The second look, and at most two | The reviewer's round 2. `wb` does not refuse a third round: the session that runs the piece holds the limit of two, and `wb status` names a person after the last fix (`review_rounds: 2`). |
 | Still blocking after two looks | The session that runs the milestone writes the `[blocked]` comment, as before. |
-| The `[session]` note of each phase | Each round is a signed stamp on the plan's ref, not a comment on the issue. What a note says beyond it (what was decided, what is left) the session that runs the milestone writes as a `[session]` comment on the issue. |
-| An existing test changed only with the owner's yes | `wb` refuses a fixer's fixup of a test its finding does not name. Any other change to an existing test is held by the session that runs the milestone, as before. |
+| The `[session]` note of each phase | Each round is a signed stamp on the plan's ref, not a comment on the issue. What a note says beyond it (what was decided, what is left) the session that runs the piece writes as a `[session]` comment on the issue. |
+| An existing test changed only with the owner's yes | `wb` refuses the fixer's change to a test the tester brought in this plan, and lists every other file beyond the finding as `beyond:` in its answer. A change to a test that was there before the piece is held by the session that runs the piece, which reads the `beyond:` lines and the diff. |
 | The full suites on both distributions at the head | Outside the view, which has no `podman` and reaches only the runner's `reach`: a build in the queue after the last round of the coder or the fixer, and CI. |
-| `[ready]` and the approval of fa1k3n-bot | Outside `wb`, as before: once the reviewer's last round finds nothing that blocks and every check is green, the session that runs the milestone marks the pull request ready and approves it. |
+| `[ready]` and the approval of fa1k3n-bot | Outside `wb`, as before: once the reviewer's last round finds nothing that blocks and every check is green, the session that runs the piece marks the pull request ready and approves it. |
 
 Points 1 to 3 of [Work that can be followed](#work-that-can-be-followed) are met by the plan itself: a session runs in a view, not a worktree, and the plan's ref with its stamps says which role made each commit, in place of the trailers `Issue:` and `Role:`.
 
-The `wb` that runs a plan is the RPM of [Which wb builds wb](#which-wb-builds-wb), and its revision is written on #675 when it moves. A fault of it met on the way is an issue of its own, as at the shakedown.
+The `wb` that runs a plan is the RPM of [Which wb builds wb](#which-wb-builds-wb), and its revision is written on the issue that moves it. A fault of it met on the way is an issue of its own, as at the shakedown.
 
 ## Words
 

@@ -2271,3 +2271,46 @@ fn test_WB_ROLE_135_the_planner_asks_again_a_question_whose_answer_says_nothing(
         point
     );
 }
+
+// ---- #663: the tester's own correction, and a request to confirm is a question ----
+
+/// The line of a role's text, a point or a paragraph, that holds the phrase, in lower case: the phrase may start a sentence.
+fn line_with(role: &str, phrase: &str) -> String {
+    let text = prompt(role).to_lowercase();
+    text.split('\n')
+        .find(|line| line.contains(phrase))
+        .unwrap_or_else(|| panic!("{}: no line holds {:?}", role, phrase))
+        .to_string()
+}
+
+#[test]
+fn test_WB_ROLE_301_the_tester_takes_a_correction_of_its_own_test_that_an_answer_asks_for() {
+    let point = line_with("tester", "correction of your own test");
+    for words in [
+        "an answer",
+        "no red run first",
+        "already there",
+        "under `red`",
+        "`needs_person`",
+    ] {
+        assert!(point.contains(words), "{}: {}", words, point);
+    }
+}
+
+#[test]
+fn test_WB_ROLE_302_every_role_asks_to_settle_or_confirm_by_a_question_and_keeps_needs_person_for_the_rest() {
+    for role in ROLES {
+        let point = line_with(role, "settle or confirm");
+        // The planner writes its questions under `questions` of the plan's file; the others to {questions}.
+        let to = if role == "planner" {
+            "`questions`"
+        } else {
+            "{questions}"
+        };
+        for words in ["choices", "a question", to, "`wb answer`"] {
+            assert!(point.contains(words), "{}: {}: {}", role, words, point);
+        }
+        let kept = line_with(role, "no answer can settle");
+        assert!(kept.contains("`needs_person`"), "{}: {}", role, kept);
+    }
+}

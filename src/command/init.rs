@@ -1,7 +1,6 @@
 //! `wb init`: its command line, not the module `crate::init`.
 
 use super::shared::used;
-use super::start::Machine;
 use crate::init;
 use crate::interrupt;
 use crate::manifest;
@@ -13,11 +12,10 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 
 /// `wb init`, with the words after `init`, in the repository of `folder`: `run` gives the folder it runs in. `wb init`
-/// reads nothing of the machine (#654): `_machine` is taken so that a test gives it as to `start_on`.
+/// reads nothing of the machine (#654).
 pub fn init_on(
     args: &[OsString],
     folder: &Path,
-    _machine: &Machine,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
     err: &mut dyn Write,

@@ -14,7 +14,8 @@ use std::io::Write;
 use std::path::Path;
 
 /// `wb check`, with the words after `check`, in the repository of `folder`: `run` gives the folder it runs in. `wb check`
-/// reads no organisation's file (#654): `_organisation` is taken so that a test gives one, as it did.
+/// reads no organisation's file (#654). `_organisation` is unread: it stays only because an existing test,
+/// `test_WB_CHECK_1_a_repository_fresh_from_init_passes`, gives one, and that test is changed only with leave.
 pub fn check_on(
     args: &[OsString],
     folder: &Path,

@@ -1498,47 +1498,17 @@ fn test_WB_INIT_242_init_writes_no_all_md_whatever_style_files_and_code_head_hol
     assert!(!text(&run.stdout).contains("all.md"), "{}", text(&run.stdout));
 }
 
-/// `wb init --yes` through the library, with the organisation's file at `organisation`, which may not be there.
-fn init_with_organisation(folder: &std::path::Path, organisation: &std::path::Path) -> (i32, String, String) {
-    let args: Vec<std::ffi::OsString> = vec!["--yes".into()];
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let machine = watchbill::Machine {
-        organisation,
-        terminal: false,
-        state: None,
-        sandbox: std::path::Path::new(watchbill::view::BWRAP),
-        home: None,
-    };
-    let status = watchbill::init_on(&args, folder, &machine, &mut std::io::empty(), &mut out, &mut err);
-    (status, text(&out), text(&err))
-}
-
 #[test]
 fn test_WB_INIT_243_init_says_nothing_of_runners_marked_local_whatever_the_organisations_file() {
-    let place = folder_named("organisation");
-    let vendor = place.path.join("vendor.yml");
-    fs::write(
-        &vendor,
-        "levels: [public]\ndefault: vendor\nrunners:\n  vendor:\n    tools: this machine\n    model: a vendor's model\n    agreement: EU, no retention, no training\n    up_to: public\n",
-    )
-    .unwrap();
-    let local = place.path.join("local.yml");
-    fs::write(
-        &local,
-        "levels: [public]\ndefault: local-a\nrunners:\n  local-a:\n    tools: this machine\n    model: a model on this machine\n    agreement: nothing leaves the machine\n    up_to: public\n    local: true\n",
-    )
-    .unwrap();
-    let none = place.path.join("none.yml");
+    // `wb init` reads no organisation's file (#654), so the run is on the file the machine holds, or none.
+    let folder = repository(None);
 
-    for organisation in [&vendor, &none, &local] {
-        let folder = repository(None);
+    let run = wb(&folder.path, &["init", "--yes"], "");
 
-        let (status, _, err) = init_with_organisation(&folder.path, organisation);
-
-        assert_eq!(status, 0, "{}: {}", organisation.display(), err);
-        assert!(config(&folder.path).is_file());
-        for words in ["marked local", "local: true", "--survey", "survey"] {
-            assert!(!err.contains(words), "{}: {}", organisation.display(), err);
-        }
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    assert!(config(&folder.path).is_file());
+    for words in ["marked local", "local: true", "--survey", "survey"] {
+        assert!(!err.contains(words), "{}", err);
     }
 }

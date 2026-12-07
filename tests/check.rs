@@ -1071,26 +1071,45 @@ fn test_WB_CHECK_7_verbose_in_a_repository_that_is_not_set_up_ends_with_2_and_sa
 
 #[test]
 fn test_WB_CONF_251_check_says_nothing_of_runners_marked_local_or_of_style_md() {
+    // `wb check` reads no organisation's file (#654), so the run is on the file the machine holds, or none.
     let folder = set_up();
-    let place = folder_named("organisation");
-    let vendor = place.path.join("vendor.yml");
-    fs::write(
-        &vendor,
-        "levels: [public]\ndefault: vendor\nrunners:\n  vendor:\n    tools: this machine\n    model: a vendor's model\n    agreement: EU, no retention, no training\n    up_to: public\n",
-    )
-    .unwrap();
-    let none = place.path.join("none.yml");
     assert!(!folder.path.join(".watchbill/project/style.md").exists());
 
-    for organisation in [&vendor, &none] {
-        for args in [&[][..], &["-q"][..]] {
-            let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
-            let (mut out, mut err) = (Vec::new(), Vec::new());
+    for args in [&["check"][..], &["check", "-q"][..]] {
+        let run = wb(&folder.path, args, "");
 
-            let status = watchbill::check_on(&args, &folder.path, organisation, &mut out, &mut err);
+        assert_eq!(
+            code(&run),
+            Some(0),
+            "{:?}: {}{}",
+            args,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
+        assert_eq!(text(&run.stderr), "", "{:?}", args);
+    }
+}
 
-            assert_eq!(status, 0, "{}{}", text(&out), text(&err));
-            assert_eq!(text(&err), "", "{}: {:?}", organisation.display(), args);
-        }
+#[test]
+fn test_WB_CONF_251_check_says_nothing_where_style_md_is_committed() {
+    let folder = set_up();
+    put_committed(
+        &folder.path,
+        ".watchbill/project/style.md",
+        "# Code style\n\nFour spaces, no tabs.\n",
+    );
+
+    for args in [&["check"][..], &["check", "-q"][..]] {
+        let run = wb(&folder.path, args, "");
+
+        assert_eq!(
+            code(&run),
+            Some(0),
+            "{:?}: {}{}",
+            args,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
+        assert_eq!(text(&run.stderr), "", "{:?}", args);
     }
 }

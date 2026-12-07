@@ -25,6 +25,7 @@ The functions named are the main ones, not all.
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
 - **The architecture in C4:** `docs/architecture/`, a LikeC4 model, the project `watchbill`: `wb.c4` (the container `wb`, its components each naming its files of `src/`, its uses and libraries, #576), `interfaces.c4` (the two contracts `jsonForms` and `adapterInterface`), `landscape.c4` (people and systems, with the extension and the adapters imported from their own projects, #607) and `workspace.c4` (the views of the whole). `REPOS` pins the commits of the other two repositories, and `whole.sh <parent>` clones them there and links this checkout beside them. `tests/architecture.rs` holds it true; the test that LikeC4 reads the three whole is `acceptance/ArchitectureLibrary.py` with `acceptance/stories/architecture_as_code.robot`.
+- **The check of the approval of the model, in CI:** `ci/architecture/`, a Cargo package of its own and no part of `wb` (#652): the program `architecture <base> <head>`, run by the job `architecture` of `.github/workflows/ci.yml`, built from the base of a pull request. It was the module `architecture` of `wb` until #652, moved: `ci/architecture/src/lib.rs` (`model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`, `read_export`, and its own strict reader of JSON), `ci/architecture/src/signers.rs` (the few lines of `wb`'s `src/signers.rs` it needs: `git` with no replace ref, no graft and nothing fetched, `load` of the list of the default branch, `verify_commit`) and `ci/architecture/src/main.rs` (the program). Its tests are in `ci/architecture/tests/` (`model.rs`, the model and its hash; `check.rs`, the program run as a process), with the exports of LikeC4 in `ci/architecture/tests/fixtures/` and helpers in `ci/architecture/tests/common/`.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -83,10 +84,6 @@ The functions named are the main ones, not all.
 - `src/check.rs`: `wb check`: whether a repository is still at its pinned revision, and the installed `wb` is that revision.
   Functions: `check`.
   Areas: CHECK. Tests: `tests/check.rs`.
-- `src/architecture.rs`: `wb check --architecture <base> <head>` (#579): the model of the project `watchbill` in an export of LikeC4 as JSON, its canonical form and hash, the difference of two models with the contracts said apart, and the signed approval in `docs/architecture/APPROVED`.
-  It holds its own reader of JSON, strict as RFC 8259 writes JSON and bounded (16 MiB, a nesting of 64): `src/json.rs` only writes.
-  Functions: `model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`.
-  Areas: CMD. Tests: `tests/architecture_check.rs`, with `tests/fixtures/architecture/`.
 - `src/compare.rs`: `wb compare`: what changed between two revisions.
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
@@ -153,11 +150,11 @@ The functions named are the main ones, not all.
 - `src/finished.rs`: the final acceptance: `wb accept <name>` accepts the work, the head of the plan's branch whatever branch is checked out (#299), and the job is done; its record is a signed commit `[finished] <plan>` on the plan's ref (#404).
   Functions: `accept`, `newest`, `names_tip`, `holding`, `path_of`.
   Areas: TASK, STATUS. Tests: `tests/finished.rs`.
-- `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits.
+- `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits; while `wb status` runs, the verdict of each signature is held under its signed bytes, its signature and its lists of keys (`held_for_run`, #681).
   Functions: `load`, `load_on`, `default_branch`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
   Areas: TASK. Tests: `tests/signed.rs`.
-- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404).
-  Functions: `make`, `read`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
+- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
+  Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
 - `src/notes.rs`: the notes in `refs/notes/watchbill` that name the commits of a session.
   Functions: `text`, `after`.
@@ -244,7 +241,7 @@ The functions named are the main ones, not all.
 
 ## Where things stand
 
-- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask_each`, `side_by_side_each`, #569). It reads each plan of the repository while they answer (`read_local`, then `complete`), and the JSON, short and porcelain forms write each plan's line as soon as it and every plan before it are read; the long form is written once all are read (`Stream`, #570). A name that is no plan here is a job's hash, shown with the plan that holds it, or no plan (`is_plan_here`, `not_a_plan`, #573); `wb status <plan>` says the plan's branch and its head, whatever branch is checked out (#299); the standard error of a pattern it runs is read, and its first line said once after `wb`'s own where the pattern fails (`Said`, #573).
+- `src/status.rs`: `wb status`: the jobs in the flow, as `git status` lists files, with its short and porcelain forms. The default branch and the keys are read once a run (`signers::default_branch`, `signers::load_on`) and handed to the read of each plan (#565). While it runs, each plan's ref is walked once for each tip and list of keys, and each signature checked once, and nothing of it is kept after the run (`stamps::HeldForRun`, #681). Which branches are done is worked out for all of them together, in a few git processes however many there are (`in_flow`: `bases_of`, `squashed`, `patch_ids`, #681). The list asks the tracker and the git server once a run with `issues_comments` and `changes_of_branches` where `watchbill.yml` has them, and runs the per-plan patterns side by side, four at a time, where it has not (`ask_each`, `side_by_side_each`, #569). It reads each plan of the repository while they answer (`read_local`, then `complete`), and the JSON, short and porcelain forms write each plan's line as soon as it and every plan before it are read; the long form is written once all are read (`Stream`, #570). A name that is no plan here is a job's hash, shown with the plan that holds it, or no plan (`is_plan_here`, `not_a_plan`, #573); `wb status <plan>` says the plan's branch and its head, whatever branch is checked out (#299); the standard error of a pattern it runs is read, and its first line said once after `wb`'s own where the pattern fails (`Said`, #573).
   Functions: `status`, `inspect`, `stage_words`, `in_flow`, `ask_each`, `read_local`, `complete`, `is_plan_here`, `not_a_plan`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
@@ -272,9 +269,8 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/accept_commit.rs` | TASK |
 | `tests/alone.rs` | PROMPT, TASK |
 | `tests/answer.rs` | ANSWER |
-| `tests/architecture_check.rs` | CMD |
 | `tests/bounded.rs` | BUILD |
-| `tests/check.rs` | CHECK |
+| `tests/check.rs` | CHECK, CMD |
 | `tests/clean.rs` | VIEW, CMD |
 | `tests/cli.rs` | INIT, PKG |
 | `tests/committed.rs` | TASK, PROMPT |
@@ -339,5 +335,5 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 - `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process; `file_on_ref` writes a plan's file on its ref as `wb` does, and `issues_ready` accepts it there (#404); `stand_in` starts a stand-in for a running `wb` as a `Running`, which ends the process when it is dropped, also where the test panics (#415).
 - `tests/golden/`: the example files of the JSON forms, one folder for each command; the extension reads them (#387).
 - `tests/golden-proposed/`: example files of the JSON forms that 0.14.0 adds, proposed at its fitting out (#630); no test writes them yet, and the extension does not read them. Each moves to `tests/golden/` when the piece that builds it has a test that writes it: `tests/golden-proposed/status/a_new_test_passes_after_the_tester.json`, `tests/golden-proposed/status/a_test_fails_after_the_coder.json`, `tests/golden-proposed/status/held.json`, `tests/golden-proposed/status/released.json`, `tests/golden-proposed/status/resource_free.json`, `tests/golden-proposed/status/resource_held.json`, `tests/golden-proposed/status/tests_not_run.json`, `tests/golden-proposed/status/tests_red_after_the_tester.json`, `tests/golden-proposed/status/tool_not_signed_in.json`, `tests/golden-proposed/status/waiting_for_input.json`.
-- `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`; and in `tests/fixtures/architecture/`, exports of the model of the architecture by LikeC4, for `tests/architecture_check.rs` (#579).
+- `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`.
 - `tests/machine/organisation.yml`: the organisation's file that a machine running the suite carries at `/etc/watchbill/organisation.yml` (#545); CI and the containers install it (docs/working.md).

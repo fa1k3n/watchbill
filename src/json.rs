@@ -1,6 +1,6 @@
-//! A small JSON writer (#378). This is the part of a JSON crate that `wb` would use to write (#34): the value, and its
-//! text on one line. A string is escaped as JSON asks: the quote, the backslash and each control character; anything
-//! else is written as UTF-8. The only JSON `wb` reads, the exports of LikeC4, is read in `src/architecture.rs` (#579).
+//! A small JSON writer (#378). `wb` only writes JSON and never reads it, so this is the part of a JSON crate that `wb`
+//! would use (#34): the value, and its text on one line. A string is escaped as JSON asks: the quote, the backslash and
+//! each control character; anything else is written as UTF-8.
 
 /// A JSON value. An object keeps its keys in the order they were given.
 #[derive(Clone, Debug, PartialEq)]

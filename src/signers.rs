@@ -22,7 +22,8 @@ pub const PATH: &str = ".watchbill/signers";
 
 /// The roles a key may sign as: an acceptance, a stamp (#236), a handover, and the answers (#238). `architecture` is
 /// the approval of a change of the architecture model (#579): `wb` signs nothing with it and asks it of nothing, and
-/// knows it so that the list is read and the check of CI can ask for it (#593).
+/// knows it so that the list is read and the check of this repository's CI, `ci/architecture/`, can ask for it (#593,
+/// #652). `ci/architecture/src/signers.rs` holds a copy of this list: a role added here is added there too.
 pub const ROLES: [&str; 5] = ["accept", "start", "handover", "answer", "architecture"];
 
 /// The most the list may be.
@@ -494,7 +495,7 @@ fn elsewhere(root: &str, on: &str) -> Option<String> {
 }
 
 /// What a signature says.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     /// Signed by a key of the list that holds the role, of this identity.
     Good(String),
@@ -676,18 +677,62 @@ pub fn verify_commit(raw: &[u8], role: &str, list: &List) -> Result<Verdict, Str
     verify_parts(&payload, &signature, role, list)
 }
 
-/// Checks `signature`, made of `payload`, against the keys of `list` that hold `role`.
+/// The verdicts of the signatures checked while `wb status` runs (#681), each under all that decides it: the signed
+/// bytes, the signature and both lists of keys it is checked against, compared whole. `None` where no run holds them. A
+/// verdict is never kept after the run, nor written anywhere, and a check that could not be made is not held.
+static VERDICTS: std::sync::Mutex<Option<std::collections::HashMap<Vec<u8>, Verdict>>> = std::sync::Mutex::new(None);
+
+/// Holds each verdict of `verify_parts` from now until `held_for_run(false)`: `wb status` checks the same signature
+/// once, however many times it reads the record (#681).
+pub(crate) fn held_for_run(hold: bool) {
+    if let Ok(mut held) = VERDICTS.lock() {
+        *held = hold.then(std::collections::HashMap::new);
+    }
+}
+
+/// The key a verdict is held under: each part whole, each after its length, so that no two different sets of bytes
+/// give the same key.
+fn verdict_key(parts: &[&[u8]]) -> Vec<u8> {
+    let mut key = Vec::with_capacity(parts.iter().map(|part| part.len() + 8).sum());
+    for part in parts {
+        key.extend_from_slice(&(part.len() as u64).to_be_bytes());
+        key.extend_from_slice(part);
+    }
+    key
+}
+
+/// Checks `signature`, made of `payload`, against the keys of `list` that hold `role`. While a run holds the verdicts
+/// (`held_for_run`), a signature already checked against the same lists, of the same bytes, is not checked again.
 fn verify_parts(payload: &[u8], signature: &[u8], role: &str, list: &List) -> Result<Verdict, String> {
     if !signature.starts_with(b"-----BEGIN SSH SIGNATURE-----") {
         return Ok(Verdict::NotListed);
     }
+    let all = allowed(&list.signers, &|_| true);
+    let with_role = allowed(&list.signers, &|signer| signer.roles.iter().any(|held| held == role));
+    let key = verdict_key(&[payload, signature, all.as_bytes(), with_role.as_bytes()]);
+    if let Some(verdict) = VERDICTS
+        .lock()
+        .ok()
+        .and_then(|held| held.as_ref().and_then(|held| held.get(&key).cloned()))
+    {
+        return Ok(verdict);
+    }
+    let verdict = check_parts(payload, signature, &all, &with_role)?;
+    if let Ok(mut held) = VERDICTS.lock() {
+        if let Some(held) = held.as_mut() {
+            held.insert(key, verdict.clone());
+        }
+    }
+    Ok(verdict)
+}
+
+/// Checks `signature`, made of `payload`, with `ssh-keygen`: against the lists `all` and `with_role`, in git's allowed
+/// signers form.
+fn check_parts(payload: &[u8], signature: &[u8], all: &str, with_role: &str) -> Result<Verdict, String> {
     let scratch = Scratch::new()?;
     let sig = scratch.write("signature", signature)?;
-    let all = scratch.write("all", allowed(&list.signers, &|_| true).as_bytes())?;
-    let with_role = scratch.write(
-        "role",
-        allowed(&list.signers, &|signer| signer.roles.iter().any(|held| held == role)).as_bytes(),
-    )?;
+    let all = scratch.write("all", all.as_bytes())?;
+    let with_role = scratch.write("role", with_role.as_bytes())?;
     let os = |text: &'static str| std::ffi::OsStr::new(text);
     let (found, printed) = ssh_keygen(
         &[

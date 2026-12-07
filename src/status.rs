@@ -162,8 +162,13 @@ struct Found {
     /// (`Stamps::round_of` over the stamps of the plan's ref). None where it would refuse the role, or none asked.
     start_round: Option<u64>,
     /// Whether the plan's file on the plan's ref holds questions under `questions` (#557): read only where the
-    /// planner asked, as its next round is then the plan's move. False where there is no file or it cannot be read.
+    /// planner asked, as its next round is then the plan's move, or where answers have come after the last planner's
+    /// round of a plan of `wb plan` (#661). False where there is no file or it cannot be read.
     file_questions: bool,
+    /// Whether a plan of `wb plan` has a file that holds questions, every question is answered, and no planner's
+    /// round has come after the answers to fold them in (#661): the plan waits for the planner, never for its
+    /// acceptance.
+    unfolded: bool,
     /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
     /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
     next: Option<&'static str>,
@@ -223,6 +228,9 @@ impl Found {
             Some('N')
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
+        } else if self.unfolded {
+            // The answers are not folded into the plan's file yet: the planner's round, which a person starts (#661).
+            Some('L')
         } else if self.next_round().is_some_and(|(role, _)| role == "planner") {
             // As any plan whose next step is the planner: a person starts it (#557).
             Some('L')
@@ -293,7 +301,8 @@ impl Found {
     /// acceptance, cannot start for the plan's own state (#367).
     fn blocks_the_tester(&self) -> bool {
         use crate::plan::State;
-        self.closed.is_none() && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
+        // A plan whose answers are not folded in waits for the planner, not for its acceptance (#661).
+        self.closed.is_none() && !self.unfolded && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
     }
 
     /// Whether the list has a line for the job (#284): it has a stage or a person to move, and is not done.
@@ -410,67 +419,153 @@ pub(crate) fn default_branch(root: &str) -> Option<String> {
     crate::signers::default_branch(root)
 }
 
-/// The patch ids (`git patch-id --stable`) of a diff or of the output of `git log -p`, one for each commit, each with
-/// the commit it is of (all zeros for a diff alone).
-fn patch_ids(root: &str, input: Vec<u8>) -> Vec<(String, String)> {
+/// The patch id (`git patch-id --stable`) of each diff that `git diff-tree -p --root --stdin` prints for `lines`, under
+/// the commit it prints it for: the first commit of its line. A line of one commit is its diff from its parent, none
+/// for a merge; a line `<tip> <base>` is the diff from `base` to `tip`. Two git processes, the one's output piped into
+/// the other, however many lines there are (#681). Both are plumbing, so a setting of `diff.*` changes neither side of
+/// what is compared. Empty where git could not be run.
+fn patch_ids(root: &str, lines: String) -> std::collections::HashMap<String, String> {
     use std::process::{Command, Stdio};
-    let Ok(mut child) = Command::new("git")
-        .args(["-C", root, "patch-id", "--stable"])
+    let run = || -> Option<Vec<u8>> {
+        let mut diffs = Command::new("git")
+            .args([
+                "--no-replace-objects",
+                "-C",
+                root,
+                "diff-tree",
+                "-p",
+                "--root",
+                "--stdin",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let (Some(mut stdin), Some(out)) = (diffs.stdin.take(), diffs.stdout.take()) else {
+            let _ = diffs.kill();
+            let _ = diffs.wait();
+            return None;
+        };
+        let ids = Command::new("git")
+            .args(["--no-replace-objects", "-C", root, "patch-id", "--stable"])
+            .stdin(Stdio::from(out))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        // The lines are written from a thread, so that many cannot wait for the output to be read.
+        let writer = std::thread::spawn(move || {
+            let _ = stdin.write_all(lines.as_bytes());
+        });
+        let output = ids.and_then(|ids| ids.wait_with_output());
+        let _ = writer.join();
+        let listed = diffs.wait().ok().filter(|ended| ended.success());
+        let output = output.ok().filter(|run| run.status.success())?;
+        listed.map(|_| output.stdout)
+    };
+    run()
+        .map(|out| {
+            String::from_utf8_lossy(&out)
+                .lines()
+                .filter_map(|line| {
+                    let mut words = line.split_whitespace();
+                    let id = words.next()?.to_string();
+                    Some((words.next()?.to_string(), id))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What `git rev-list --parents --stdin` prints for `input`, with no replace ref, as `git` runs it. `None` where git
+/// could not be run or failed.
+fn rev_list_parents(root: &str, input: String) -> Option<Vec<u8>> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("git")
+        .args(["--no-replace-objects", "-C", root, "rev-list", "--parents", "--stdin"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-    else {
-        return Vec::new();
-    };
+        .ok()?;
     let Some(mut stdin) = child.stdin.take() else {
-        return Vec::new();
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
     };
-    // The input is written from a thread, so that a long one cannot wait for the output to be read.
+    // Written from a thread, as in `patch_ids`, so that git never waits for its output to be read.
     let writer = std::thread::spawn(move || {
-        let _ = stdin.write_all(&input);
+        let _ = stdin.write_all(input.as_bytes());
     });
     let output = child.wait_with_output();
     let _ = writer.join();
-    match output {
-        Ok(run) => String::from_utf8_lossy(&run.stdout)
-            .lines()
-            .filter_map(|line| {
-                let mut words = line.split_whitespace();
-                Some((words.next()?.to_string(), words.next().unwrap_or("").to_string()))
-            })
-            .collect(),
-        Err(_) => Vec::new(),
-    }
+    output.ok().filter(|run| run.status.success()).map(|run| run.stdout)
 }
 
-/// A branch checked for a squash merge: its ref, its merge base with the default branch, and the patch id of the
-/// diff from that base to the branch.
+/// A branch checked for a squash merge: its ref, its tip, and its merge base with the default branch.
 struct Change {
     full: String,
+    tip: String,
     base: String,
-    id: String,
 }
 
-/// The whole change of a branch, in three git commands: its merge base with the default branch, the diff from that
-/// base to the branch, and the patch id of the diff. `None` where there is no base or no change.
-fn change_of(root: &str, default: &str, branch: &str) -> Option<Change> {
-    let base = git(root, &["merge-base", default, branch])?;
-    let base = String::from_utf8_lossy(&base).trim().to_string();
-    let diff = git(root, &["diff", "--no-ext-diff", &base, branch]).filter(|diff| !diff.is_empty())?;
-    let (id, _) = patch_ids(root, diff).into_iter().next()?;
-    Some(Change {
-        full: branch.to_string(),
-        base,
-        id,
-    })
+/// The merge base with the default branch of each branch of `tips` (its ref and its tip), as `git merge-base` gives
+/// it, for all the branches together (#681): one `git rev-list --parents` of the commits of the branches that the
+/// default branch does not hold. Where those commits of a branch have one parent that the default branch holds, that
+/// commit is the merge base, as every commit the two share is behind it. Where they have more than one, `git
+/// merge-base` is asked for that branch alone; where it finds none, the branch is left out.
+fn bases_of(root: &str, default: &str, tips: &[(String, String)]) -> Vec<Change> {
+    use std::collections::{HashMap, HashSet};
+    if tips.is_empty() {
+        return Vec::new();
+    }
+    // The tips and `^<default>` go on standard input, so that no count of branches is past the limit of a command line.
+    let mut input: String = tips.iter().map(|(_, tip)| format!("{}\n", tip)).collect();
+    input.push_str(&format!("^{}\n", default));
+    let listed = rev_list_parents(root, input).unwrap_or_default();
+    let own: HashMap<String, Vec<String>> = String::from_utf8_lossy(&listed)
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace().map(str::to_string);
+            Some((words.next()?, words.collect()))
+        })
+        .collect();
+    tips.iter()
+        .filter_map(|(full, tip)| {
+            let mut seen = HashSet::new();
+            let mut outside = HashSet::new();
+            let mut next = vec![tip.as_str()];
+            while let Some(commit) = next.pop() {
+                match own.get(commit) {
+                    Some(parents) if seen.insert(commit) => next.extend(parents.iter().map(String::as_str)),
+                    Some(_) => {}
+                    None => {
+                        outside.insert(commit);
+                    }
+                }
+            }
+            let base = match (outside.len(), outside.iter().next()) {
+                (1, Some(base)) if !seen.is_empty() => base.to_string(),
+                _ => {
+                    let base = git(root, &["merge-base", default, tip])?;
+                    String::from_utf8_lossy(&base).trim().to_string()
+                }
+            };
+            Some(Change {
+                full: full.clone(),
+                tip: tip.clone(),
+                base,
+            })
+        })
+        .collect()
 }
 
 /// The refs of the changes whose whole change is a commit of the default branch after that branch's own merge base.
 /// This finds a squash merge, whose commit is never an ancestor of the branch. A squash whose diff differs from the
-/// branch's is not found. `git log -p` of the default branch is read once for all the changes, from the merge bases
-/// they share, and its patch ids are held for this run alone (#559). A commit of that log that a branch's own merge
-/// base holds never counts for that branch.
+/// branch's is not found. The commits of the default branch are read once for all the changes, from the merge bases
+/// they share, and their patch ids, with the patch id of each branch's diff from its merge base, come from one `git
+/// diff-tree` and one `git patch-id` and are held for this run alone (#559, #681). A commit of that log that a branch's
+/// own merge base holds never counts for that branch.
 fn squashed(root: &str, default: &str, changes: &[Change]) -> Vec<String> {
     use std::collections::{HashMap, HashSet};
     if changes.is_empty() {
@@ -496,12 +591,6 @@ fn squashed(root: &str, default: &str, changes: &[Change]) -> Vec<String> {
     };
     let mut range = vec![default.to_string()];
     range.extend(shared.iter().map(|commit| format!("^{}", commit)));
-    let mut log = vec!["log", "-p", "--no-ext-diff"];
-    log.extend(range.iter().map(String::as_str));
-    let Some(log) = git(root, &log) else {
-        return Vec::new();
-    };
-    let logged = patch_ids(root, log);
     let mut list = vec!["rev-list", "--parents"];
     list.extend(range.iter().map(String::as_str));
     let Some(listed) = git(root, &list) else {
@@ -514,14 +603,33 @@ fn squashed(root: &str, default: &str, changes: &[Change]) -> Vec<String> {
             Some((words.next()?, words.collect()))
         })
         .collect();
+    // Each commit of the range, diffed from its parent as `git log -p` diffs it, and each branch from its merge base.
+    let mut lines = String::new();
+    for commit in parents.keys() {
+        lines.push_str(commit);
+        lines.push('\n');
+    }
+    for change in changes {
+        lines.push_str(&format!("{} {}\n", change.tip, change.base));
+    }
+    let ids = patch_ids(root, lines);
+    let mut logged: Vec<(&str, &str)> = parents
+        .keys()
+        .filter_map(|commit| Some((ids.get(commit)?.as_str(), commit.as_str())))
+        .collect();
+    logged.sort_unstable();
     // The commits of the range that a base holds, found once for each base that needs them.
     let mut held_by: HashMap<&str, HashSet<&str>> = HashMap::new();
     let mut done = Vec::new();
     for change in changes {
+        // A branch with no change from its merge base has no patch id, and is not done.
+        let Some(id) = ids.get(&change.tip) else {
+            continue;
+        };
         let matching: Vec<&str> = logged
             .iter()
-            .filter(|(id, _)| *id == change.id)
-            .map(|(_, commit)| commit.as_str())
+            .filter(|(logged, _)| logged == id)
+            .map(|(_, commit)| *commit)
             .collect();
         if matching.is_empty() {
             continue;
@@ -538,10 +646,7 @@ fn squashed(root: &str, default: &str, changes: &[Change]) -> Vec<String> {
             }
             held
         });
-        if matching
-            .iter()
-            .any(|commit| parents.contains_key(*commit) && !held.contains(commit))
-        {
+        if matching.iter().any(|commit| !held.contains(commit)) {
             done.push(change.full.clone());
         }
     }
@@ -574,7 +679,7 @@ pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<St
             "for-each-ref",
             "--no-merged",
             default,
-            "--format=%(refname)",
+            "--format=%(objectname) %(refname)",
             "refs/heads",
             "refs/remotes/origin",
         ],
@@ -582,6 +687,12 @@ pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<St
     .ok_or_else(fail)?;
     let gone = upstream_gone(root).ok_or_else(fail)?;
     let listed = String::from_utf8_lossy(&listed);
+    let tips: Vec<(&str, &str)> = listed
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(tip, full)| (full, tip))
+        .collect();
+    let listed: String = tips.iter().map(|(full, _)| format!("{}\n", full)).collect();
     // A branch of an issue whose upstream is gone is done, and is never diffed.
     let (checked, kept): (Vec<&str>, Vec<&str>) = listed.lines().partition(|full| {
         let name = full
@@ -594,10 +705,12 @@ pub(crate) fn in_flow(root: &str, default: &str, pattern: &str) -> Result<Vec<St
         .into_iter()
         .filter(|full| !gone.iter().any(|branch| branch == full))
         .collect();
-    let changes: Vec<Change> = checked
+    let checked_tips: Vec<(String, String)> = tips
         .iter()
-        .filter_map(|full| change_of(root, default, full))
+        .filter(|(full, _)| checked.contains(full))
+        .map(|(full, tip)| (full.to_string(), tip.to_string()))
         .collect();
+    let changes = bases_of(root, default, &checked_tips);
     let done = squashed(root, default, &changes);
     Ok(listed
         .lines()
@@ -1195,11 +1308,28 @@ fn read_local(
             .ok()
             .and_then(|(round, _)| u64::try_from(round).ok())
     });
-    // Whether the planner's file still holds questions (#557), read only where the planner asked.
-    let file_questions = asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
+    // Whether answers have come after the last planner's round that counts (#661): read only on the ref, where no
+    // question is open, for a plan of `wb plan`.
+    let answers_since_planner = on_ref && questions.is_empty() && {
+        let is_answer = |line: &String| line.starts_with("[answers] ") || line.starts_with("[answer] ");
+        let is_planner = |line: &String| {
+            starter::stamps_in(&format!("{}\n", line))
+                .iter()
+                .any(|(role, _)| role == "planner")
+        };
+        let last_answer = counted.iter().rposition(is_answer);
+        let last_planner = counted.iter().rposition(is_planner);
+        last_answer.is_some() && last_answer > last_planner
+    };
+    let plan_state = crate::plan::state_for(root, number);
+    // Whether the planner's file still holds questions (#557), read only where the planner asked, or where answers to a
+    // plan of `wb plan` have come after its last planner's round (#661).
+    let file_questions = (asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
+        || (answers_since_planner && plan_state.is_some()))
         && issue::file_and_acceptance(root, number)
             .and_then(|(bytes, _)| issue::read_text(&issue::shown_on_ref(number), &bytes).ok())
             .is_some_and(|file| !file.questions.is_empty());
+    let unfolded = answers_since_planner && plan_state.is_some() && file_questions;
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
     let next = next_role(step, reviews, review_rounds());
     let tracker_unread = !on_ref;
@@ -1230,11 +1360,12 @@ fn read_local(
         ledger: with_title.then_some(ledger),
         started,
         broken,
-        plan_state: crate::plan::state_for(root, number),
+        plan_state,
         rounds,
         asked_by,
         start_round,
         file_questions,
+        unfolded,
         person_raw,
         next,
     };
@@ -2047,6 +2178,9 @@ pub fn status(
         Ok(guard) => guard,
         Err(code) => return code,
     };
+    // Each plan's ref is walked once a run, and each signature checked once, however many parts of the run read them;
+    // nothing of it is kept after the run (#681).
+    let _held = crate::stamps::HeldForRun::open();
     // The hints are on unless `status_hints: false` is written in `watchbill.yml` (#284).
     let hints = match hints_on(root) {
         Ok(on) => on,
@@ -2188,7 +2322,8 @@ pub fn status(
     }
     let shown_in_stream = |found: &Found| match look.form {
         Form::Json => in_list(found),
-        _ => in_list(found) && (only.is_none() || (found.listed() && found.branch.is_some())),
+        // One plan has its line where it has a branch, or where it waits for the planner to fold in its answers (#661).
+        _ => in_list(found) && (only.is_none() || (found.listed() && (found.branch.is_some() || found.unfolded))),
     };
     // The list asks the tracker and the git server before it reads the plans (#569), and reads each plan of this
     // repository while they answer (#570); one plan is read as before.
@@ -2452,9 +2587,17 @@ pub fn status(
             // A plan of `wb plan` to plan, or one whose next step is the planner's next round (#557).
             if here.iter().any(|found| {
                 found.person_move() == Some('L')
+                    && !found.unfolded
                     && (found.plan_state.is_some() || found.next_round().is_some_and(|(role, _)| role == "planner"))
             }) {
                 text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");
+            }
+            // A plan whose answers the planner has not folded into its file yet (#661).
+            if here
+                .iter()
+                .any(|found| found.unfolded && found.person_move() == Some('L'))
+            {
+                text.push_str("  (use \"wb start planner <plan>\" to fold in the answers)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {
                 text.push_str("  (use \"wb answer <plan>...\" to answer its questions)\n");

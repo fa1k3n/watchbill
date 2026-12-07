@@ -48,7 +48,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`) and `--ignore-kept` (a kept view) of `wb start` (`--ignore-branch` went with #299, as no start asks for a checkout), and `--no-commit` of `wb accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
 - **Plumbing and porcelain:** output that is fixed, for scripts, and wording, for people.
 - **Captain:** the person who decides what is built.
-- **Approval of the model:** `docs/architecture/APPROVED`, the SHA-256 of the canonical form of the model of `watchbill`, committed and signed by a key with the role `architecture`. `wb check --architecture` reads it at `HEAD` where the model of a pull request differs from its base's (#579).
+- **Approval of the model:** `docs/architecture/APPROVED`, the SHA-256 of the canonical form of the model of `watchbill`, committed and signed by a key with the role `architecture`. The program `architecture` of `ci/architecture/`, run by this repository's CI, reads it at `HEAD` where the model of a pull request differs from its base's (#579). It was an option of `wb check` until #652, and is no longer a word of `wb`.
 - **Officer:** the watch officer, the agent role that is given plans and hands them on. Not built (#86).
 
 ## Likeness with git
@@ -58,7 +58,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `wb` | Nearest in git | Differs in |
 |---|---|---|
 | `init` | `git init` | never writes over what is there; `--survey` drafts `style.md` on a local runner and commits nothing |
-| `check` | `git fsck` | also checks the installed `wb`; `--architecture` compares two models, as `git diff --no-index a b` two files, and checks the signed approval of the head's |
+| `check` | `git fsck` | also checks the installed `wb` |
 | `status` | `git status` | lists plans, not files, under two headings by whose move it is; see [`wb status` and `git status`](#wb-status-and-git-status) |
 | `log <plan>` | `git log` | reads the plan's ref and git alone and stores nothing; `--oneline` and `-q` as git; oldest first, where git's newest is first |
 | `compare a b` | `git diff a b` | revisions only |
@@ -131,7 +131,6 @@ These are kept as they are, on purpose (#285):
 | `wb view --in`, `--out` | git's `--cached` and `--others` mean in the index and untracked; a view's in and out are neither, and git's words would mislead |
 | `--ignore-local`, `--ignore-kept`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |
-| `wb check --architecture` | no likeness in git or docker: named for what it compares, as the role `architecture` and `docs/architecture/` are; it takes two files, the base's export and the head's, as `git diff --no-index` takes two paths (#579) |
 
 `-n` is `--dry-run` for `wb upgrade` and `wb clean`, and `--no-commit` for `wb accept`, as `git cherry-pick -n` and `git revert -n` have it. `-q` is taken by every command but `help`. It leaves out only a line that confirms what was done, says there was nothing to do, or only informs. A refusal, a warning, what is said before a write and the output a script reads stay.
 

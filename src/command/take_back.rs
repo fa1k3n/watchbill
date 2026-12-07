@@ -8,7 +8,6 @@ use crate::findings;
 use crate::init;
 use crate::issue;
 use crate::kept;
-use crate::notes;
 use crate::prompt;
 use crate::push;
 use crate::refusal;
@@ -18,18 +17,6 @@ use crate::starter;
 use crate::view;
 use std::io::Write;
 use std::path::Path;
-
-/// Why the notes are not pushed after a session (#237), or none: they go only where `wb` pushed the branch in this
-/// start, and nowhere that it holds the branch back (WB-PUSH-4, 10, 15, 16).
-pub(crate) fn notes_held(no_push: bool, pushed: Option<&str>) -> Option<&'static str> {
-    if no_push {
-        return Some("--no-push was given");
-    }
-    if pushed.is_some_and(|text| text.starts_with("pushed: ")) {
-        return None;
-    }
-    Some("the branch was not pushed by this start, and the notes go only where the branch does")
-}
 
 /// The check of a fixer's commits before they are taken back (#406, the review of #438), as `view::Vet`: for the plan or
 /// the change `on` and its `round`, against the findings of the round, the reasons of `answers`, and the tester's tests of
@@ -436,25 +423,6 @@ pub(crate) fn run_take_back(
             ),
         );
     }
-    // A note on each commit taken back, naming the stamp that the kept session wrote (#237): the commit of the plan's ref
-    // whose message is the text of the session's `stamp`. Where none is found, no note is written.
-    let taken_now: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
-    let stamp_commit = stamp_text
-        .as_deref()
-        .and_then(|text| stamps::commit_of(&root, issue, text));
-    let noted = notes::after(
-        &notes::Session {
-            name,
-            root: &root,
-            role,
-            stamp: stamp_commit.as_deref().ok_or(
-                "no stamp on the plan's ref has the text of the kept session's stamp, so there is no commit to name",
-            ),
-            taken: &taken_now,
-            held: Some("wb pushes at the end of a session, and --take-back is not one"),
-        },
-        err,
-    );
     if !back.taken.is_empty() {
         // A take-back is not the end of a session (#151): the person, who is there, pushes.
         let _ = writeln!(
@@ -464,10 +432,10 @@ pub(crate) fn run_take_back(
         );
         push::say_commands(name, role, &root, kept.view.branch_name(), err);
     }
-    let code = if back.all_taken() && written.is_ok() && noted == 0 && !beyond_failed {
+    let code = if back.all_taken() && written.is_ok() && !beyond_failed {
         0
     } else {
-        // not a refusal: each thing not taken, the lines not written and a note not written is said above as a limit.
+        // not a refusal: each thing not taken and the lines not written is said above as a limit.
         1
     };
     // The next step, where the planner's file came back onto the plan's ref (#299), and only where the take-back ends

@@ -162,10 +162,7 @@ pub(super) fn lines(
             .entries
             .iter()
             .filter(|entry| entry.kind == crate::stamps::Kind::Stamp)
-            .any(|entry| {
-                crate::session_status::named_by_notes(root, &entry.commit, None)
-                    .is_ok_and(|named| !named.commits.is_empty())
-            })
+            .any(|entry| crate::notes::names(root, &entry.commit).unwrap_or(false))
     });
     if noted {
         lines.push(ref_line(crate::notes::REF));

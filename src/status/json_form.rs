@@ -11,7 +11,6 @@
 
 use super::Found;
 use crate::json::Value;
-use crate::kept::Ended;
 use std::path::Path;
 
 /// The number of the format. A field that changes its meaning or goes away is the next number, which the owner decides.
@@ -216,7 +215,7 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
                 found
                     .rounds
                     .iter()
-                    .map(|(role, round, message, end)| round_line(gathered.state, role, *round, message, end))
+                    .map(|(role, round, message, end)| round_line(role, *round, message, end))
                     .collect(),
             ),
         ),
@@ -361,9 +360,9 @@ fn waits_for(found: &Found) -> Value {
     }
 }
 
-/// One round that counts: its role and number, the model and the time its stamp holds, how long it ran, from the lines
-/// of its start on this machine where they are there, and `end`, how it ended from the record of its end (#415).
-fn round_line(state: Option<&Path>, role: &str, round: u64, message: &str, end: &str) -> Value {
+/// One round that counts: its role and number, the model and the time its stamp holds, and from its signed end how long
+/// it ran (`ran`, null where the end holds no `seconds:`, #680) and how it ended (`end`, #415).
+fn round_line(role: &str, round: u64, message: &str, end: &crate::ends::Said) -> Value {
     let field = |name: &str| {
         let prefix = format!("{}:", name);
         message
@@ -372,20 +371,13 @@ fn round_line(state: Option<&Path>, role: &str, round: u64, message: &str, end: 
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     };
-    let ran = match crate::kept::ended(state, message) {
-        Ended::Lines(_, lines) => lines
-            .iter()
-            .find_map(|line| line.strip_prefix("seconds: "))
-            .and_then(|seconds| seconds.trim().parse::<u64>().ok()),
-        _ => None,
-    };
     Value::object(vec![
         ("role", text(role)),
         ("round", Value::Number(round)),
         ("model", Value::text_or_null(field("model").as_deref())),
-        ("ran", ran.map_or(Value::Null, Value::Number)),
+        ("ran", end.seconds.map_or(Value::Null, Value::Number)),
         ("time", Value::text_or_null(field("time").as_deref())),
-        ("end", text(end)),
+        ("end", text(end.word)),
     ])
 }
 

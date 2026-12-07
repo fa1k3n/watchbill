@@ -550,8 +550,10 @@ pub(crate) fn run_start(
                 }
             }
         };
-        if stamps.count("reviewer") == 0 {
-            return refused(&mut lines, err, "rule", &starter::no_review(&stamps.on, &stamps.key));
+        // The fixer's refusal, by the round `wb start` gives (`Stamps::round_of`), which `wb status` names its round by
+        // too (#639). The order of the roles is not checked here: it is `next_role`, in `wb status` alone.
+        if let Err(why) = stamps.round_of(role) {
+            return refused(&mut lines, err, "rule", &why);
         }
     }
     // The limits of the session (#267): the rule table's, or lower ones of `watchbill.yml`, never higher.

@@ -185,12 +185,25 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         ("waits_for", waits_for(found)),
         ("changes", Value::texts(&found.changes)),
         ("questions", Value::texts(&found.questions)),
+        ("answered", Value::texts(&found.answered)),
         (
             "needs_person",
             found.asked_by.as_ref().map_or(Value::Null, |(role, round)| {
                 Value::object(vec![
                     ("role", text(role)),
                     ("round", round.map_or(Value::Null, Value::Number)),
+                ])
+            }),
+        ),
+        // The newest review (#639): its round, the findings open where they were read, and whether a fixer's round of
+        // its number came after it.
+        (
+            "review",
+            found.review.map_or(Value::Null, |(round, fixed)| {
+                Value::object(vec![
+                    ("round", Value::Number(round)),
+                    ("findings_open", found.findings_open.map_or(Value::Null, Value::Number)),
+                    ("fixer_after", Value::Bool(fixed)),
                 ])
             }),
         ),
@@ -300,9 +313,9 @@ fn person_word(letter: char) -> &'static str {
 }
 
 /// Who the plan waits for: `person` with a fixed word for why (`question`, `needs_person`, `answer`, `accept`, `look`)
-/// and, where one names it, the question or the answer; or the role whose next round a needs_person with no question
-/// open hands the plan to, with the word `needs_person` (#557); or the role that an answer waits for, with the word
-/// `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
+/// and, where one names it, the question or the answer; or the role a needs_person with no question open hands the
+/// plan to, by the order of the roles with the round `wb start` gives it (#639), with the word `needs_person` (#557); or
+/// the role that an answer waits for, with the word `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
 /// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
 /// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
 /// `person`, `person_move` `look`), and it names the planner, whose round it is (#557). No word of a session is here.
@@ -331,7 +344,8 @@ fn waits_for(found: &Found) -> Value {
         ),
         Some('P') => of("person", Some("accept"), None),
         Some(_) => of("person", Some("look"), None),
-        // A needs_person with no question open waits for the next round of the role that asked (#557).
+        // A needs_person with no question open waits for the role the order of the roles gives, as `wb start` would
+        // start it (#557, #639).
         None if found.next_round().is_some() => of(
             found.next_round().map_or(super::PERSON, |(role, _)| role),
             Some("needs_person"),
@@ -387,7 +401,9 @@ fn not_read_plan(failed: &NotRead, state_known: bool) -> Value {
         ),
         ("changes", Value::Array(Vec::new())),
         ("questions", Value::Array(Vec::new())),
+        ("answered", Value::Array(Vec::new())),
         ("needs_person", Value::Null),
+        ("review", Value::Null),
         ("unpushed", Value::Number(0)),
         ("jobs", Value::Array(Vec::new())),
         ("rounds", Value::Array(Vec::new())),

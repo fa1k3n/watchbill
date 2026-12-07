@@ -227,8 +227,10 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         };
         if let Some(stamps) = held {
-            if stamps.count("reviewer") == 0 {
-                report.limit(starter::no_review(&stamps.on, &stamps.key));
+            // The fixer's refusal, by the round `wb start` gives (`Stamps::round_of`), which `wb status` names its round
+            // by too (#639). The order of the roles is not checked here: it is `next_role`, in `wb status` alone.
+            if let Err(why) = stamps.round_of(role) {
+                report.limit(why);
             }
         }
     }

@@ -418,8 +418,8 @@ const USAGE: &str = "usage:
             commit, the command to commit or push, or a refusal
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
-            is open, a session ended needing a person and wb cannot name the
-            round of the role that asked, an answer waits for a person, the
+            is open, a session ended needing a person and wb names no round
+            that wb start would start, an answer waits for a person, the
             plan's file is to be accepted, or the planner is to run) and Plans
             in the flow
             (an agent's move). Plans are in the order of their stage, then of
@@ -481,13 +481,17 @@ const USAGE: &str = "usage:
             plan, and a questions commit, an answers commit, a flag or a comment
             does not close it. Where no question of the plan is open, it is in
             the flow instead: its line says next: <role> round <n> (wb start
-            <role> <plan>), the round wb start gives the role that asked, and
-            <plan> prints the reason with no waits for: person; for the planner
-            a person starts that round, so the plan waits for you (L), unless
+            <role> <plan>), the role whose step follows the stage, with the
+            round wb start gives it, never the next round of the role that
+            asked, and <plan> prints the reason with no waits for: person; for
+            the planner a person starts its next round, so the plan waits for
+            you (L), unless
             its plan's file holds no question and is to be accepted (P). <plan>
             prints that
             plan, in the flow or not, with
-            its title (issue_address), each session (its stamp, how it ended,
+            its title (issue_address), its questions open and answered, the
+            findings open of its newest review and whether a fixer round came
+            after it, each session (its stamp, how it ended,
             what came back), what it was worked out from, and branch: <name> at
             <head>, its branch and the commit at its head, whatever branch is
             checked out; --stage <word>

@@ -299,6 +299,25 @@ pub fn asked_names(issue: &str, lines: &[String]) -> Vec<String> {
 /// `[question] <name>`. It is closed by `[answers] <prefix> q1 …`, by `[answer] <name> …`, and by an
 /// `[answer] <plan> suggested` after it. A line that starts with `[question]` or `[questions]` is never an answer.
 pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
+    each_question(issue, lines)
+        .into_iter()
+        .filter(|(_, open)| *open)
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The names of the answered questions of `issue`, in the order they were asked, read as `open_names` reads them: a
+/// question that is not open (#639). A question handed on to a person by its answer is answered.
+pub fn answered_names(issue: &str, lines: &[String]) -> Vec<String> {
+    each_question(issue, lines)
+        .into_iter()
+        .filter(|(_, open)| !*open)
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Each question asked on `issue`, in the order it was asked, with whether it is open: the reading of `open_names`.
+fn each_question(issue: &str, lines: &[String]) -> Vec<(String, bool)> {
     let mut asked: Vec<(String, bool)> = Vec::new();
     let ask = |asked: &mut Vec<(String, bool)>, name: String| {
         if !asked.iter().any(|(known, _)| *known == name) {
@@ -338,10 +357,6 @@ pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
         }
     }
     asked
-        .into_iter()
-        .filter(|(_, open)| *open)
-        .map(|(name, _)| name)
-        .collect()
 }
 
 /// The comments that `issue_comment_bodies` printed: each body followed by a NUL byte. One line break straight

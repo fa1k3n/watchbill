@@ -117,8 +117,12 @@ struct Found {
     title: Option<String>,
     /// Why the title could not be read, where `issue_address` failed (#558).
     title_unread: Option<String>,
+    /// Why the findings open of the newest review could not be read (#639): they are left out, and this is said.
+    findings_unread: Option<String>,
     step: &'static str,
     questions: Vec<String>,
+    /// The answered questions (#639), by their whole names, in the order they were asked.
+    answered: Vec<String>,
     /// The questions whose answer was amended (#553), by their whole names.
     amended: Vec<String>,
     /// The role and the question the newest answer that names a role waits for (#226).
@@ -172,6 +176,14 @@ struct Found {
     /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
     /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
     next: Option<&'static str>,
+    /// The round that `wb start` gives the role of `next` (#639), worked out as it works it out (`Stamps::round_of`
+    /// over the stamps of the plan's ref). None where it would refuse the role, or `next` names none or a person.
+    next_start: Option<u64>,
+    /// The newest reviewer's round that counts, and whether a fixer's round of that number counts after it (#639).
+    review: Option<(u64, bool)>,
+    /// The findings of the level `must` or `open` of that round, read from the reviewer's comments on the plan's change
+    /// (#639): for `wb status <plan>` alone, and none where they are not read.
+    findings_open: Option<u64>,
 }
 
 /// The rounds of review that the rule table allows (`review_rounds`), of the revision installed. The most restrictive,
@@ -260,22 +272,29 @@ impl Found {
         }
     }
 
-    /// The role that asked and the round `wb start` gives it, where a needs_person is open and no question is (#557).
-    /// None where no needs_person is open, a question is, the questions could not be read, or `wb start` would refuse
-    /// the role (a fixer with no reviewer stamp): then a person looks, the most restrictive.
+    /// The role and the round a needs_person with no question open hands the plan to (#557, #639): the role whose step
+    /// follows the stage (`next`, the order of the roles), with the round `wb start` gives it, never the next round of
+    /// the role that asked; for the planner, its own next round (#661). None where no needs_person is open, a question
+    /// is, the questions could not be read, `wb start` would refuse the role that asked (a fixer with no reviewer
+    /// stamp), the order gives a person or no role, or `wb start` would refuse that role: then a person looks, the most
+    /// restrictive.
     fn handed_to(&self) -> Option<(&str, u64)> {
         if self.closed.is_some() || self.person.is_none() || !self.questions.is_empty() || self.tracker_unread {
             return None;
         }
-        match (&self.asked_by, self.start_round) {
-            (Some((role, _)), Some(round)) => Some((role.as_str(), round)),
+        let ((asked, _), round) = (self.asked_by.as_ref()?, self.start_round?);
+        if asked == "planner" {
+            return Some((asked.as_str(), round));
+        }
+        match (self.next, self.next_start) {
+            (Some(role), Some(round)) if role != PERSON => Some((role, round)),
             _ => None,
         }
     }
 
-    /// The role and the round that a needs_person with no question open hands the plan to (#557): the next round of the
-    /// role that asked, as `handed_to`. For the planner only where the plan's next step is the planner: its file holds
-    /// questions, or the plan's state is not one to accept; where it is to accept, the plan's state decides.
+    /// The role and the round that a needs_person with no question open hands the plan to (#557): as `handed_to`. For
+    /// the planner only where the plan's next step is the planner: its file holds questions, or the plan's state is not
+    /// one to accept; where it is to accept, the plan's state decides.
     fn next_round(&self) -> Option<(&str, u64)> {
         let (role, round) = self.handed_to()?;
         if role == "planner" && !self.file_questions && self.state_move() == Some('P') {
@@ -295,6 +314,23 @@ impl Found {
                 issue::shown(&self.number)
             )
         })
+    }
+
+    /// The line of the newest review (#639): `review round <r>: <n> findings open, no fixer round after it`, or ending
+    /// `fixer round <r> after it`. Where the findings were not read, their count is left out.
+    fn review_line(&self) -> Option<String> {
+        let (round, fixed) = self.review?;
+        let open = match self.findings_open {
+            Some(1) => "1 finding open, ".to_string(),
+            Some(n) => format!("{} findings open, ", n),
+            None => String::new(),
+        };
+        let after = if fixed {
+            format!("fixer round {} after it", round)
+        } else {
+            "no fixer round after it".to_string()
+        };
+        Some(format!("review round {}: {}{}\n", round, open, after))
     }
 
     /// Whether a plan of `wb plan` is stale, or written and not accepted: the tester, the first agent step after the
@@ -335,7 +371,8 @@ impl Found {
             parts.push(format!("{} not pushed", self.unpushed));
         }
         // The line holds no word of a session's (#368): the role, the round, and where the reason is read. With no
-        // question open it names the next round of the role that asked, and its command (#557).
+        // question open it names the role the order of the roles gives, with the round `wb start` gives it, and its
+        // command (#557, #639).
         if let Some(words) = self.next_round_words() {
             parts.push(format!("next: {}", words));
         } else if self.person.is_some() {
@@ -1124,6 +1161,9 @@ struct Local {
     /// Why nothing counts where `.watchbill/signers` is missing, said once in the lines of the plan (#323).
     missing: Option<String>,
     with_title: bool,
+    /// Whether the findings open of the newest review are read (#639): for the long form and the JSON form of one plan
+    /// alone, which print them. The short and porcelain forms do not, and ask the tracker nothing for them.
+    with_findings: bool,
 }
 
 /// Reads all of a plan that is in this repository (#570): the comments of the tracker and the open changes are left
@@ -1253,6 +1293,7 @@ fn read_local(
     let missing = ledger.missing.clone();
     said_once(&mut from, missing.as_deref());
     let questions = answer::open_names(number, &counted);
+    let answered = answer::answered_names(number, &counted);
     let mut amended: Vec<String> = Vec::new();
     for name in ledger.amended().into_iter().flat_map(|(_, names)| names) {
         if !amended.contains(&name) {
@@ -1332,6 +1373,22 @@ fn read_local(
     let unfolded = answers_since_planner && plan_state.is_some() && file_questions;
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
     let next = next_role(step, reviews, review_rounds());
+    // The round `wb start` gives that role (#639), by the function `wb start` takes it from (`Stamps::round_of`).
+    let next_start = next.filter(|role| *role != PERSON).and_then(|role| {
+        ledger
+            .as_stamps()
+            .round_of(role)
+            .ok()
+            .and_then(|(round, _)| u64::try_from(round).ok())
+    });
+    // The newest reviewer's round that counts, and whether a fixer's round of its number counts after it (#639).
+    let review = stamps.iter().rposition(|(role, _)| role == "reviewer").map(|at| {
+        let round = stamps[at].1;
+        let fixed = stamps[at + 1..]
+            .iter()
+            .any(|(role, number)| role == "fixer" && *number == round);
+        (round, fixed)
+    });
     let tracker_unread = !on_ref;
     let tracker_not_read = on_ref && !questions.is_empty();
     let (started, broken) = (
@@ -1345,8 +1402,10 @@ fn read_local(
         unpushed,
         title: None,
         title_unread: None,
+        findings_unread: None,
         step,
         questions,
+        answered,
         amended,
         waits,
         person,
@@ -1368,6 +1427,9 @@ fn read_local(
         unfolded,
         person_raw,
         next,
+        next_start,
+        review,
+        findings_open: None,
     };
     Ok(Local {
         found,
@@ -1375,6 +1437,7 @@ fn read_local(
         voided: voided_by,
         missing,
         with_title,
+        with_findings: false,
     })
 }
 
@@ -1431,6 +1494,15 @@ fn complete(
                 starter::changes_in(&said.run(root, "change_of_branch", &command.replace("{branch}", branch))?);
         }
     }
+    // The findings open of the newest review (#639), for the long form and the JSON form of one plan alone: read from the
+    // reviewer's comments on the plan's change, by `change_comment_bodies`. Where they cannot be read, the count is left
+    // out and said in one line, as the title is (#558): the rest is still shown, and the exit status does not change.
+    if let (Some((round, _)), true, Some(change)) = (found.review, local.with_findings, found.changes.first()) {
+        match findings_open(root, &number, change, round, said) {
+            Ok(open) => found.findings_open = open,
+            Err(why) => found.findings_unread = Some(why),
+        }
+    }
     // A title that cannot be read is left out, and said in one line: the rest of the status is still shown (#558).
     // A plan of `wb plan` is no issue of the tracker, and posts nothing to it (#365): `issue_address` is not run for it
     // (#558).
@@ -1467,10 +1539,39 @@ fn complete(
         }
         said_once(&mut found.from, local.missing.as_deref());
         found.questions = answer::open_names(&number, &counted);
+        found.answered = answer::answered_names(&number, &counted);
         found.waits = answer::waits_for(&number, &counted);
         found.tracker_unread = false;
     }
     Ok(found)
+}
+
+/// The findings of the level `must` or `open` of the reviewer's round `round` of `number`, from the comments of its change
+/// `change` that `change_comment_bodies` prints (#639). None where `watchbill.yml` has no such pattern; `Err` is why they
+/// could not be read, which `wb status` says (as the title, #558).
+fn findings_open(root: &str, number: &str, change: &str, round: u64, said: &Said) -> Result<Option<u64>, String> {
+    let Some(line) = prompt::pattern_of(root, "change_comment_bodies").map_err(|why| why.to_string())? else {
+        return Ok(None);
+    };
+    if !prompt::is_plain_name(change) {
+        return Err(format!(
+            "the change {} is not a plain name that fills `change_comment_bodies`",
+            issue::shown(change)
+        ));
+    }
+    starter::held(root)?;
+    let printed = said.run_held(
+        root,
+        "change_comment_bodies",
+        &line.replace("{change}", change),
+        Some(crate::bounded::TEXT_CAP),
+    )?;
+    let bodies = answer::split_bodies(&printed);
+    let open = crate::findings::of_round(&bodies, number, &round.to_string())
+        .iter()
+        .filter(|finding| finding.level == "must" || finding.level == "open")
+        .count();
+    Ok(u64::try_from(open).ok())
 }
 
 /// What stands where a reason is not printed (#368).
@@ -2367,7 +2468,10 @@ pub fn status(
                 with_title,
                 starts.as_ref(),
             ) {
-                Ok(local) => locals[at] = Some(local),
+                Ok(mut local) => {
+                    local.with_findings = with_title && matches!(look.form, Form::Long | Form::Json);
+                    locals[at] = Some(local)
+                }
                 Err(why) => results[at] = Some(Err(why)),
             }
             read_up_to = at + 1;
@@ -2432,6 +2536,15 @@ pub fn status(
                     let _ = writeln!(
                         err,
                         "wb status: the title of plan {} was not read, and is left out: {}",
+                        issue::shown(&number),
+                        issue::shown(why)
+                    );
+                    said.after(err, why);
+                }
+                if let Some(why) = &found.findings_unread {
+                    let _ = writeln!(
+                        err,
+                        "wb status: the findings of plan {} were not read, and are left out: {}",
                         issue::shown(&number),
                         issue::shown(why)
                     );
@@ -2723,18 +2836,28 @@ pub fn status(
         let lines: String = diagnosis.iter().map(|line| format!("  {}\n", line)).collect();
         sections.push(format!("Worked out from:\n{}", lines));
     }
-    // One issue: the names of its open questions, in the order they were asked (#284). It is a fact about the issue.
+    // One issue: the names of its open questions, and of its answered ones, each in the order they were asked (#284,
+    // #639), and the findings open of its newest review (#639). They are facts about the issue.
     if let (Some(_), None, Some(found)) = (only, stage, read.first()) {
+        let names = |names: &[String]| {
+            names
+                .iter()
+                .map(|name| issue::shown(name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let mut facts = String::new();
         if !found.questions.is_empty() {
-            sections.push(format!(
-                "questions open: {}\n",
-                found
-                    .questions
-                    .iter()
-                    .map(|name| issue::shown(name))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+            facts.push_str(&format!("questions open: {}\n", names(&found.questions)));
+        }
+        if !found.answered.is_empty() {
+            facts.push_str(&format!("questions answered: {}\n", names(&found.answered)));
+        }
+        if let Some(line) = found.review_line() {
+            facts.push_str(&line);
+        }
+        if !facts.is_empty() {
+            sections.push(facts);
         }
     }
     // One issue: who the newest answer waits for (#226). It is a fact about the issue, not a command.
@@ -2758,7 +2881,8 @@ pub fn status(
         }),
     ) = (only, stage, read.first())
     {
-        // With no question open the move is the next round of the role that asked, and the line of the plan says it (#557).
+        // With no question open the move is the role the order of the roles gives, with the round `wb start` gives it,
+        // and the line of the plan says it (#557, #639).
         if read.first().is_some_and(|found| found.next_round().is_none()) {
             sections.push(format!("waits for: person ({})\n", reason));
         }

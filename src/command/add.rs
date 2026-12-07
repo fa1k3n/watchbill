@@ -111,6 +111,16 @@ impl Sources {
             || self.hash_only
     }
 
+    /// The refusal of `--hash-only`, by name, with 1 (#520): said as `command`, before any other word is held to its
+    /// form, and nothing written.
+    pub(crate) fn hash_only_refused(&self, command: &str, err: &mut dyn Write) -> i32 {
+        refusal::limit(
+            err,
+            command,
+            format_args!("{}. Nothing written.", job::HASH_ONLY_REFUSED),
+        )
+    }
+
     /// Whether `-F -`, standard input, was given.
     pub(crate) fn reads_input(&self) -> bool {
         self.files.iter().any(|file| file == "-")
@@ -221,6 +231,10 @@ pub(crate) fn run_add(
         if let Err(why) = taken {
             return used(err, name, &why);
         }
+    }
+    // `--hash-only` is refused by name before any other word is held to its form (#520).
+    if sources.hash_only {
+        return sources.hash_only_refused(name, err);
     }
     if edit {
         let others = sources.any() || job_name.is_some() || dry_run;

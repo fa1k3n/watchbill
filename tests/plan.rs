@@ -654,12 +654,13 @@ fn test_WB_JOB_11_with_no_organisations_file_it_ends_with_1_and_names_the_file()
     assert!(ran.err.contains(bench.org.to_str().unwrap()), "{}", ran.err);
 }
 
-// ---- WB-JOB-12 and 13: only the hash ----
+// ---- WB-JOB-256 and 257, which replace WB-JOB-12 and 13: only the hash ----
 
-// Since #520 `--hash-only` and the key `jobs: hash_only` are refused by name, each saying that a text that must not be
-// kept is written as a pointer job (WB-JOB-256, WB-JOB-257): the refusal names the one or the other.
+// `--hash-only` and the key `jobs: hash_only` are refused by name, each saying that a text that must not be kept is
+// written as a pointer job (WB-JOB-256, WB-JOB-257): the refusal names the one or the other. This was the test of
+// WB-JOB-12, which WB-JOB-256 replaces (#520).
 #[test]
-fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writes_nothing() {
+fn test_WB_JOB_256_hash_only_with_no_leave_or_the_key_refused_ends_with_1_and_writes_nothing() {
     for extra in ["", "jobs:\n  hash_only: refused\n"] {
         let bench = bench_with(extra);
 
@@ -1155,10 +1156,11 @@ fn test_WB_JOB_24_from_with_a_number_that_is_not_one_a_word_on_its_own_or_a_sour
     assert_eq!(bench.refs(), "");
 }
 
-// ---- WB-JOB-25: the key jobs of the organisation's file ----
+// ---- WB-JOB-257, which replaces WB-JOB-25: the key jobs of the organisation's file ----
 
+// This was the test of WB-JOB-25, which WB-JOB-257 replaces (#520): the key `jobs` is refused in every form.
 #[test]
-fn test_WB_JOB_25_the_key_jobs_of_the_organisations_file_is_held_to_its_form() {
+fn test_WB_JOB_257_the_key_jobs_of_the_organisations_file_is_refused_in_every_form_and_a_file_without_it_is_read() {
     for extra in [
         "jobs:\n  hash_only: sometimes\n",
         "jobs:\n  hash_only: true\n",
@@ -1172,7 +1174,7 @@ fn test_WB_JOB_25_the_key_jobs_of_the_organisations_file_is_held_to_its_form() {
         refused(&bench, &ran);
         assert!(ran.err.contains("jobs"), "{}: {}", extra, ran.err);
     }
-    // Since #520 the key is refused by name whatever its value (WB-JOB-257), and a file without it is read.
+    // The key is refused by name whatever its value, and a file without it is read.
     let path = folder_named("org");
     let file = path.path.join("organisation.yml");
     for value in ["allowed", "refused"] {

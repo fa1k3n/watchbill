@@ -150,9 +150,9 @@ const USAGE: &str = "usage:
             another --name it is refused. The text of a job taken out is
             refused. --level <level> is a level of the organisation's file no
             higher than the repository's, which is taken when none is given.
-            --hash-only is refused since #520, as is the key jobs: hash_only of
-            the organisation's file: a text that must not be kept is written as
-            a pointer job, a text that says where the text is kept. -e
+            --hash-only is refused since 0.14.0, as is the key jobs: hash_only
+            of the organisation's file: a text that must not be kept is written
+            as a pointer job, a text that says where the text is kept. -e
             <job> (--edit) opens the text of the job in the editor git would use
             (GIT_EDITOR, core.editor, VISUAL, EDITOR), from a file in the git
             folder, WB_JOB_EDIT, that it names first, never writes over, and
@@ -218,8 +218,8 @@ const USAGE: &str = "usage:
             organisation's file whose planner wb start planner would clear for
             this repository; it makes every check wb plan makes, ends as wb
             plan would, and writes nothing. wb plan -b <plan> with a text takes
-            it into the plan by an intake (#520): the text is given as wb add
-            takes it, by exactly one of -F <file>, -m <text>... and --from
+            it into the plan by an intake: the text is given as wb add takes
+            it, by exactly one of -F <file>, -m <text>... and --from
             <adapter> <number>, with --source <address> and --level <level>,
             read and held to their forms as wb add holds them; -n, -F -, -a and
             a job named are used wrongly beside it, as is a text with no -b.

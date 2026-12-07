@@ -508,7 +508,7 @@ fn read_document(doc: &Document) -> Result<Organisation, YamlError> {
     if doc.has(&jobs) {
         return Err(doc.fail(
             &jobs,
-            "the key `jobs` (`jobs: hash_only`) is refused since #520: a job's text is always kept, and a text that must not be kept is written as a pointer job: a text that says where the text is kept. Take the key out of the file",
+            "the key `jobs` (`jobs: hash_only`) is refused since 0.14.0: a job's text is always kept, and a text that must not be kept is written as a pointer job: a text that says where the text is kept. Take the key out of the file",
             true,
         ));
     }

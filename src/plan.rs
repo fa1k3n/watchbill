@@ -277,7 +277,12 @@ fn plan_yml(by: &str, time: &str, jobs: &[PlanJob]) -> String {
             "    text: {}\n",
             yaml_value(if job.kept { "kept" } else { "hash only" })
         ));
-        text.push_str(&format!("    source: {}\n", yaml_value(&job.source)));
+        // The adapter and the number of a job of `--from` are held once, as `from:`, with `source: none` (#520).
+        let source = match &job.from {
+            Some(from) if *from == job.source => "none",
+            _ => job.source.as_str(),
+        };
+        text.push_str(&format!("    source: {}\n", yaml_value(source)));
         if let Some(from) = &job.from {
             text.push_str(&format!("    from: {}\n", yaml_value(from)));
         }
@@ -342,11 +347,17 @@ fn read_plan_at(root: &str, at: &str, label: &str) -> Result<Option<(String, Str
         } else {
             None
         };
+        // `source: none` with `from:` is a job of `--from`, whose source is its adapter and number (#520), as a
+        // `plan.yml` of before holds it in both.
+        let source = match (field("source")?, &from) {
+            (source, Some(from)) if source == "none" => from.clone(),
+            (source, _) => source,
+        };
         jobs.push(PlanJob {
             hash,
             name,
             kept,
-            source: field("source")?,
+            source,
             from,
             level: field("level")?,
             by: field("by")?,
@@ -1366,25 +1377,33 @@ pub fn intake(
         Ok(planned) => planned,
         Err(why) => return limit(err, &why),
     };
+    // Each case says only its own step: a plan is removed by `wb plan remove`, and a ref not as `wb` writes it is named
+    // by `wb status`, which says what is wrong with it.
+    let shown_hash = hash.chars().take(SHOWN).collect::<String>();
     let elsewhere = planned
         .iter()
         .find(|(other, jobs)| other != name && jobs.iter().any(|job| job.hash == hash))
-        .map(|(other, _)| shown(other))
+        .map(|(other, _)| {
+            format!(
+                "the text is the job {} of the plan {}, and a job is in one plan at a time: wb plan remove {} removes that plan",
+                shown_hash,
+                shown(other),
+                shown(other)
+            )
+        })
         .or_else(|| {
             not_plans(root)
                 .into_iter()
                 .find(|(other, _, jobs)| *other != full && jobs.contains(&hash))
-                .map(|(other, _, _)| format!("of the ref {}, which is not as wb writes it", other))
+                .map(|(other, _, _)| {
+                    format!(
+                        "the text is the job {} of the ref {}, which is not as wb writes it, and a job is in one plan at a time: wb status says what is wrong with that ref",
+                        shown_hash, other
+                    )
+                })
         });
-    if let Some(other) = elsewhere {
-        return limit(
-            err,
-            &format!(
-                "the text is the job {} of the plan {}, and a job is in one plan at a time: wb plan remove removes that plan; wb status says a ref that is not as wb writes it",
-                hash.chars().take(SHOWN).collect::<String>(),
-                other
-            ),
-        );
+    if let Some(why) = elsewhere {
+        return limit(err, &why);
     }
     let time = match now() {
         Ok(time) => time,

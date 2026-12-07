@@ -285,6 +285,10 @@ fn intake(
 ) -> i32 {
     const NAME: &str = "wb plan";
     const FORM: &str = "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]";
+    // `--hash-only` is refused by name before any other word is held to its form (#520).
+    if sources.hash_only {
+        return sources.hash_only_refused(NAME, err);
+    }
     if all || !jobs.is_empty() {
         return used(
             err,

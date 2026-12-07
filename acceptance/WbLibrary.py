@@ -203,8 +203,9 @@ class WbLibrary:
 
     def the_only_plan_should_hold_the_job_of_the_text_once_with_signed_intakes_from(self, text, *sources):
         """#520, read with git alone: the plan's tip holds the text's blob once under jobs/, and the commits of the
-        plan's ref whose tree holds it and whose message has a Source: trailer are one signed intake to each source
-        given, in that order."""
+        plan's ref whose message names the job, by its line `job <blob>`, whose tree holds it and whose message has a
+        Source: trailer are one signed intake to each source given, in that order. The intake of another text is not
+        counted, though its tree holds this one."""
         ref = self._the_only_plan()
         blob = self._blob(text)
         held = [name for name in self._git_text("ls-tree", "--name-only", f"{ref}:jobs").splitlines() if name == blob]
@@ -215,6 +216,9 @@ class WbLibrary:
             run = subprocess.run(["git", "rev-parse", "-q", "--verify", f"{commit}:jobs/{blob}"], cwd=self.folder,
                                  capture_output=True, text=True)
             if run.returncode != 0 or run.stdout.strip() != blob:
+                continue
+            message = self._git_text("log", "-1", "--format=%B", commit)
+            if f"job {blob}" not in message.splitlines():
                 continue
             source = self._git_text("log", "-1", "--format=%(trailers:key=Source,valueonly,unfold)", commit)
             if not source:

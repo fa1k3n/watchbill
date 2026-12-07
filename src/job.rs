@@ -846,7 +846,7 @@ fn say_dry_run(out: &mut dyn Write, hash: &str, name: Option<&str>, level: &str,
 }
 
 /// What `--hash-only` and the key `jobs: hash_only` are now (#520): refused by name.
-pub(crate) const HASH_ONLY_REFUSED: &str = "--hash-only is refused since #520, as is the key `jobs: hash_only` of the organisation's file: a job's text is always kept, and a text that must not be kept is written as a pointer job, a text that says where the text is kept";
+pub(crate) const HASH_ONLY_REFUSED: &str = "--hash-only is refused since 0.14.0, as is the key `jobs: hash_only` of the organisation's file: a job's text is always kept, and a text that must not be kept is written as a pointer job, a text that says where the text is kept";
 
 /// A text taken in, as `wb add` and `wb plan -b` read it (#520): its bytes, its hash, its source, where `--from` took it
 /// in its adapter and number, its level and what decided it, and who took it in.

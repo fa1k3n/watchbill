@@ -55,10 +55,10 @@ It never merges and never tags a release. The owner merges every pull request, w
   - it touches none of the owner's gates: a merge, the session's own authority, the JSON format.
 
   What a person sees, and how a person works with `wb` or the extension, goes to the owner, unless it follows the standard of git or VS Code as it is.
-- **After the two looks:** where the second look still finds something that blocks, the pull request stays a draft, with no approval. The second look's review has the state Request changes, which holds the merge, and its text says what still blocks after two looks, what the author answered, and what it recommends (another round, a narrower piece, or a change to the issue). The session tells the owner, and the piece waits. Only the owner allows a third look, or dismisses the review, and the owner's word is written on the issue. A third look is a fresh reviewer that starts from the issue and the diff, never the session judging its own fix (the owner, 2026-12-04, #589).
+- **After the two looks:** where the second look still finds something that blocks, the pull request stays a draft, with no approval. The second look's review has the state Request changes, and its text says what still blocks after two looks, what the author answered, and what it recommends (another round, a narrower piece, or a change to the issue). The session tells the owner, and the piece waits. Only the owner allows a third look, or dismisses the review, and the owner's word is written on the issue. GitHub holds the merge only until the bot's next review, as it counts each reviewer's latest: the bot approves after a Request changes only with the owner's word. A third look is a fresh reviewer that starts from the issue and the diff, never the session judging its own fix (the owner, 2026-12-04, #589).
 - **Before the approval:** the branch holds the latest `main`, and `gh pr view <n> --json mergeable` says it can be merged. Wait out `UNKNOWN`.
 - **The steps ready and the approval** are joined with `&&`, so that one that fails stops the other. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the owner's merge; one that does not is closed by hand then (#562).
-- **When GitHub fails** (502, 504, a GraphQL error), wait and retry, or use the REST API: `gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`. Then check that one comment landed, not two.
+- **When GitHub fails** (502, 504, a GraphQL error), wait and retry, or use the REST API: `gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`. Then check that one comment or review landed, not two.
 - **After a batch of merges,** run the full `cargo test` on `main` once in each container. Pieces that merge cleanly can still break together.
 
 ## The builder's brief
@@ -94,13 +94,16 @@ Every builder is given this, with the issue's number, its branch from the curren
   - new or changed output that does not read as git's, or long output that does not read as a man page (#645).
 - For a piece about trust, try to break it with probe tests in the worktree, never committed.
 - **Quiet output,** as the builder: what is run writes to a file, and only its summary and its failures come back.
-- **Post one review on GitHub, as fa1k3n-bot, with the state Comment** (#683). Each finding is a comment on the line it is about, its first line its number and weight, `f1 **must**` (blocks the merge) or `f2 **note**`, then the finding and a suggested answer. A finding on no line of the diff is a comment on its file, posted after the review (`subject_type=file`). The review's text says what was looked at and what was run.
+- **Post one review on GitHub, as fa1k3n-bot, with the state Comment** (#683). Each finding is a comment on the line it is about, its first line its number and weight, `f1 **must**` (blocks the merge) or `f2 **note**`, then the finding and a suggested answer. A finding on no line of the diff goes in the review's text, numbered the same way: a comment on its own would be a second review. The review's text also says what was looked at and what was run.
   ```sh
   GH_TOKEN=$(gh auth token --user fa1k3n-bot) gh api repos/fa1k3n/watchbill/pulls/<pr>/reviews --input /var/tmp/wb-<n>-review.json
   ```
-  with `commit_id`, `event` `COMMENT`, `body`, and `comments`: each a `path`, a `line`, `side` `RIGHT` and a `body`.
-- **The author answers** with a reply in each finding's thread: the commit that fixes it, or the reason it is left.
-- **The second look** reads the replies and the new commits only, and is a review of its own. It resolves each thread it accepts. With nothing that blocks, its state is Comment and its text says so; with a finding that still blocks, its state is Request changes.
+  with `commit_id`, `event` `COMMENT`, `body`, and `comments`: each a `path`, a `line` of the new file shown in the diff, `side` `RIGHT` and a `body`.
+- **The author answers,** from the account that opened the pull request, with a reply in each finding's thread: the commit that fixes it, or the reason it is left. The findings in the review's text are answered in one comment on the pull request, each by its number.
+  ```sh
+  gh api repos/fa1k3n/watchbill/pulls/<pr>/comments/<comment id>/replies -F body=@<file>
+  ```
+- **The second look** reads the replies and the new commits only, and is a review of its own. It resolves each thread it accepts, as fa1k3n-bot, by the GraphQL mutation `resolveReviewThread` (the REST API cannot). With nothing that blocks, its state is Comment and its text says so; with a finding that still blocks, its state is Request changes.
 - A reviewer changes no code and pushes nothing.
 
 ## What a session costs

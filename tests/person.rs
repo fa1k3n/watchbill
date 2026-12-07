@@ -1098,3 +1098,22 @@ fn test_WB_STATUS_341_once_a_planner_s_round_folds_the_answers_in_the_plan_is_to
     assert!(out.contains("wb accept <plan>"), "{}", out);
     assert!(!out.contains(FOLD_IN), "{}", out);
 }
+
+#[test]
+fn test_WB_STATUS_341_with_a_planner_s_needs_person_open_the_plan_still_waits_for_the_planner_to_fold_in() {
+    // The row holds whether or not a needs_person is open: here the planner's, after the answers.
+    let folder = set_up();
+    answered_not_folded(&folder);
+    // A planner's needs_person names the plan alone, as a planner session writes it.
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[&format!("[needs_person] 54\n\n{}\n", HANDED_BACK)],
+    );
+
+    assert_eq!(out_of(&status(&folder, &["-s"])), "PL 54\n");
+    let out = out_of(&status(&folder, &[]));
+    assert!(out.contains(&format!("  {}\n", FOLD_IN)), "{}", out);
+    assert!(!out.contains("to plan it"), "{}", out);
+    assert!(!out.contains("wb accept <plan>"), "{}", out);
+}

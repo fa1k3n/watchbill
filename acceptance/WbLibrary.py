@@ -315,33 +315,6 @@ class WbLibrary:
         if since != time:
             raise AssertionError(f"the plan {plan} has waited since {since}, not since {time}")
 
-    def the_organisation_has_a_runner_cleared_for_the_planner(self):
-        """The organisation's file of this machine: three levels and one runner, the default, cleared for the planner,
-        with a `start` and no reach. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
-        Runner`."""
-        if os.path.exists(self.ORGANISATION):
-            raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
-        os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
-        with open(self.ORGANISATION, "w", encoding="utf-8") as file:
-            file.write(
-                "levels: [public, internal, confidential]\n"
-                "default: local-model\n"
-                "runners:\n"
-                "  local-model:\n"
-                "    tools: this machine\n"
-                "    model: a model of the organisation, on this machine\n"
-                "    agreement: no data leaves this machine\n"
-                "    up_to: confidential\n"
-                "    local: true\n"
-                "    planner:\n"
-                "      up_to: confidential\n"
-                "      model: qwen3-coder-30\n"
-                "      effort: medium\n"
-                "    start: [sh, -c, 'exit 0', '{prompt}']\n"
-                "    reach: []\n"
-            )
-        self.wrote_organisation = True
-
     def a_person_who_may_sign_and_answer_is_named(self):
         """As `A Person Who May Sign Is Named`, with the role `answer` as well."""
         self.a_person_who_may_sign_is_named()

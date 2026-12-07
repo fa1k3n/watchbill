@@ -147,8 +147,8 @@ The functions named are the main ones, not all.
 - `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
   Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
-- `src/notes.rs`: the notes in `refs/notes/watchbill` that name the commits of a session.
-  Functions: `text`, `after`.
+- `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name, and whether a note names a stamp, for `Left behind:` alone (`names`).
+  Functions: `names`.
   Areas: STATUS. Tests: `tests/session.rs`, `tests/log.rs`.
 - `src/checkout.rs`: `wb checkout`: moves a plan back to where a session left it by one signed commit on its ref, and works out where the next start goes after it, on a new line or a kept one (#366).
   Functions: `checkout`, `find`, `next_line`, `said`, `header`, `make_branch`.
@@ -159,8 +159,8 @@ The functions named are the main ones, not all.
 - `src/command/start.rs`: `wb start`: it makes the view, runs the session, posts what it leaves, and writes the end of the session last, as a signed commit `[end] <stamp>` on the plan's ref (#366, #415).
   Functions: `start`, `start_on`, `run_start`, `planner_hint` (the next step after a planner round, #299).
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/view.rs`.
-- `src/ends.rs`: how a session ended (#415): the word of the line `end:` of its end that `wb start` writes (`word`), and the word `wb log` and `wb status` read from the ref (`of_session`, `of_message`), `unknown` where a stamp has no end that counts.
-  Functions: `word`, `of_message`, `of_session`.
+- `src/ends.rs`: how a session ended (#415): the word of the line `end:` of its end that `wb start` writes (`word`), and the word `wb log` and `wb status` read from the ref (`of_session`, `of_message`), `unknown` where a stamp has no end that counts; the lines after `end:` (#680): the commits taken back, the seconds it ran and what the proxy refused, written (`lines`) and read (`said`, `said_of`).
+  Functions: `word`, `of_message`, `of_session`, `lines`, `said`, `said_of`.
   Areas: BUILD, STATUS. Tests: `tests/view.rs`, `tests/log.rs`, `tests/status.rs`.
 - `src/command/handout.rs`: what a start or a prompt is handed: the issue, the stamp, the view and the runner, and the limit where the plan's branch is checked out in another worktree (`elsewhere_of`).
   Functions: `hand_out`, `stamp_of`, `view_paths`, `view_hash`, `elsewhere_of`.
@@ -175,7 +175,7 @@ The functions named are the main ones, not all.
   Functions: `stamp_fault`, `stamp_fault_in`, `one_line`.
   Areas: BUILD. Tests: `tests/stamped.rs`.
 - `src/command/take_back.rs`: the take-back after a session, and the fixer's round, from what the session leaves.
-  Functions: `run_take_back`, `fixer_round`, `fixer_vet`, `notes_held`.
+  Functions: `run_take_back`, `fixer_round`, `fixer_vet`.
   Areas: VIEW, PUSH, ROLE. Tests: `tests/view.rs`, `tests/findings.rs`.
 - `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, works out the resources the session takes (#388), posts the stamp and starts the session.
   Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `run_said_held`, `read_stamps`, `counted`, `classed`, `session`, `resources`.
@@ -195,8 +195,8 @@ The functions named are the main ones, not all.
 - `src/hooks.rs`: a runner's hooks in a view: names each hook whose program the sandbox does not hold.
   Functions: `unheld`, `said`.
   Areas: VIEW. Tests: `tests/hooks.rs`.
-- `src/reach.rs`: the network of a view: a session reaches only its runner's endpoints, through `wb` as a forwarder.
-  Functions: `entry`, `endpoint`, `use_forwarder`, `forward`.
+- `src/reach.rs`: the network of a view: a session reaches only its runner's endpoints, through `wb` as a forwarder; the proxy counts what it refused and names the places, for the end of the session (`Proxy::finish`, #680).
+  Functions: `entry`, `endpoint`, `use_forwarder`, `forward`, `Proxy::finish`.
   Areas: VIEW. Tests: `tests/reach.rs`, `tests/plain.rs`.
 - `src/push.rs`: the push of the plan's branch after a session, and the draft change it opens.
   Functions: `after`, `login_of`, `read_description`, `say_commands`.
@@ -243,11 +243,11 @@ The functions named are the main ones, not all.
 - `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.
   Functions: `Value::line`.
   Areas: STATUS. Tests: `tests/status.rs`.
-- `src/log.rs`: `wb log <plan>`: the history of an issue in the flow, from the plan's ref and git alone, with how each session ended from the record of its end (#415).
+- `src/log.rs`: `wb log <plan>`: the history of an issue in the flow, from the plan's ref and git alone, with how each session ended, how long it ran and the commits taken back, from the record of its end alone (#415, #680).
   Functions: `run`.
   Areas: STATUS. Tests: `tests/log.rs`.
-- `src/session_status.rs`: `wb status --session <hash>`: what one session was given, how it ended and what came back.
-  Functions: `run`, `sessions`, `named_by_notes`.
+- `src/session_status.rs`: `wb status --session <hash>`: what one session was given, how it ended and what came back, from its signed end (#680).
+  Functions: `run`, `sessions`, `named_by_end`.
   Areas: STATUS. Tests: `tests/session.rs`.
 
 ## The tests

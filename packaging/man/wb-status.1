@@ -17,7 +17,7 @@ The stamps are the commits on the plan's ref that count. The questions and answe
 .PP
 Writes nothing but a temporary repository in $TMPDIR, removed after, where it reads a kept view.
 .PP
-\-\-session <hash>, with no plan and no \-\-stage, prints one session from git alone: the lines of its stamp, Base: the commit it was made from, the commits that a note names for it, newest last, Last: the newest of them, and Ended: how its start ended where this machine holds the lines of the start, else 'not known on this machine'. <hash> is the commit of a stamp that counts, on a plan's ref, or a unique start of it of 12 or more hex digits. A note is not signed and counts for nothing: it is only where the commits are found. A hash that names no stamp that counts, or not one only, ends with 1, and fewer than 12 digits with 2. It only reads: it writes nothing and asks nothing of the network.
+\-\-session <hash>, with no plan and no \-\-stage, prints one session from git alone: the lines of its stamp, Base: the commit it was made from, the commits its signed end names as taken back, newest last, Last: the newest of them, Ended: how it ended and Ran: how long it ran, from its signed end alone. <hash> is the commit of a stamp that counts, on a plan's ref, or a unique start of it of 12 or more hex digits. A note is not read. A hash that names no stamp that counts, or not one only, ends with 1, and fewer than 12 digits with 2. It only reads: it writes nothing and asks nothing of the network.
 .PP
 \-q (\-\-quiet) is taken and changes nothing: what it prints is what a script reads.
 .SH OPTIONS
@@ -41,7 +41,7 @@ Print one JSON object to a line, format 1, for a script or an editor's extension
 Colour the lines: \-\-color=always, \-\-color=never or \-\-color=auto (the default: only on a terminal, with NO_COLOR not set or empty and TERM not dumb); alone it is always.
 .TP
 .B \-\-session <hash>
-Print one session from git alone: its stamp, its base, the commits that a note names for it, and how its start ended where this machine holds the lines of it. No plan and no \-\-stage with it.
+Print one session from git alone: its stamp, its base, the commits its signed end names, how it ended and how long it ran. No plan and no \-\-stage with it.
 .TP
 .B \-q, \-\-quiet
 Taken, and changes nothing: what the command prints is what a script reads.
@@ -62,7 +62,7 @@ A job in no plan is a line "kind":"job" with name (null where it has none), hash
 Every plan could be read. With \-\-session: the session is printed.
 .TP
 .B 1
-A pattern failed for one plan. It is listed under Not read. With \-\-session: the hash names no stamp that counts, or not one only, or the notes cannot be read.
+A pattern failed for one plan. It is listed under Not read. With \-\-session: the hash names no stamp that counts, or not one only, or the commits its end names cannot be read.
 .TP
 .B 2
 It was used wrongly or the repository is not set up.

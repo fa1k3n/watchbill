@@ -9428,14 +9428,10 @@ fn test_WB_PUSH_1_after_a_build_the_issue_s_branch_is_pushed_once_to_origin() {
 
     ok(&run);
     let tip = bench.git_text(&["rev-parse", "plan-54"]).trim().to_string();
-    // The notes ref goes after the branch, where the branch was pushed (#237, WB-VIEW-41).
-    let notes = bench
-        .git_text(&["rev-parse", "refs/notes/watchbill"])
-        .trim()
-        .to_string();
+    // The branch alone: no notes ref goes after it since #680 (WB-BUILD-374).
     assert_eq!(
         bench.left("pushes"),
-        format!("refs/heads/plan-54 {}\nrefs/notes/watchbill {}\n", tip, notes),
+        format!("refs/heads/plan-54 {}\n", tip),
         "{}",
         text_of(&run.stderr)
     );
@@ -9454,15 +9450,8 @@ fn test_WB_PUSH_2_only_the_stamp_s_branch_is_pushed_at_the_last_commit_taken_bac
     ok(&run);
     let tip = bench.git_text(&["rev-parse", "plan-54"]).trim().to_string();
     assert_eq!(subjects(&bench, 1), vec!["More"]);
-    // The branch, and the notes ref of #237 after it, as the branch was pushed (WB-VIEW-41).
-    let notes = bench
-        .git_text(&["rev-parse", "refs/notes/watchbill"])
-        .trim()
-        .to_string();
-    assert_eq!(
-        refs_of(&origin),
-        format!("refs/heads/plan-54 {}\nrefs/notes/watchbill {}\n", tip, notes)
-    );
+    // The branch alone: no notes ref goes after it since #680 (WB-BUILD-374).
+    assert_eq!(refs_of(&origin), format!("refs/heads/plan-54 {}\n", tip));
 }
 
 #[test]
@@ -11359,7 +11348,7 @@ fn test_WB_VIEW_150_after_the_session_wb_says_how_many_connections_were_refused_
     );
 }
 
-// ---- #237: each commit taken back carries a note that names its session's stamp (docs/revision.md, point 15) ----
+// ---- #237, changed by #680: no commit taken back carries a note; the signed end names them ----
 
 /// The notes of the sessions, as a person reads them.
 const NOTES: &str = "refs/notes/watchbill";
@@ -11383,12 +11372,6 @@ fn git_in(folder: &Path, args: &[&str]) -> (bool, String) {
     (run.status.success(), text_of(&run.stdout))
 }
 
-/// The note of `commit` in `folder`, or none.
-fn note_of(folder: &Path, commit: &str) -> Option<String> {
-    let (found, said) = git_in(folder, &["notes", &format!("--ref={}", NOTES), "show", commit]);
-    found.then_some(said)
-}
-
 /// The commits on the checkout's `HEAD` after `head`, oldest first.
 fn commits_after(bench: &Bench, head: &str) -> Vec<String> {
     bench
@@ -11409,124 +11392,9 @@ fn two_commits(bench: &Bench) {
 }
 
 #[test]
-fn test_WB_VIEW_36_each_commit_taken_back_carries_a_note_naming_the_stamp_commit_and_the_role() {
-    if !sandbox("test_WB_VIEW_36") {
-        return;
-    }
-    let bench = bench();
-    let head = bench.head();
-    two_commits(&bench);
-
-    ok(&bench.start(&["start", "coder", "54"]));
-
-    // The stamp, before the end of the session that `wb start` writes after it (#366).
-    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
-    assert!(bench
-        .git_text(&["log", "-1", "--format=%s", &stamp])
-        .starts_with("[stamp] coder round 1"));
-    let commits = commits_after(&bench, &head);
-    assert_eq!(commits.len(), 2);
-    for commit in &commits {
-        assert_eq!(
-            note_of(&bench.repo.path, commit),
-            Some(format!("stamp: {}\nrole: coder\n", stamp)),
-            "the note of {}",
-            commit
-        );
-    }
-    // Only those: the commits before the session carry none.
-    assert_eq!(
-        bench
-            .git_text(&["notes", &format!("--ref={}", NOTES), "list"])
-            .lines()
-            .count(),
-        2
-    );
-
-    // A note is not signed and nothing is counted from one: notes that claim another stamp, role and session change nothing
-    // that `wb` says of the job.
-    let said = |bench: &Bench| {
-        let run = wb_state_bounded(bench, &["status", "54"], 20).expect("status did not end");
-        (code(&run), text_of(&run.stdout))
-    };
-    let before = said(&bench);
-    for commit in &commits {
-        let forged = format!("stamp: {}\nrole: tester\n", "1".repeat(stamp.len()));
-        git(
-            &bench.repo.path,
-            &[
-                "notes",
-                &format!("--ref={}", NOTES),
-                "add",
-                "-f",
-                "-m",
-                forged.trim_end(),
-                commit,
-            ],
-        );
-    }
-    // #368, the owner's fourth word: `Left behind:` lists the notes ref, so a note adds a line there; only what is above is compared.
-    let after = said(&bench);
-    let above = |text: &str| text.split("\nLeft behind:\n").next().unwrap().to_string();
-    assert_eq!(after.0, before.0);
-    assert_eq!(above(&after.1), above(&before.1));
-}
-
-#[test]
-fn test_WB_VIEW_36_a_commit_taken_back_later_carries_the_note_of_the_stamp_the_kept_session_wrote() {
-    let bench = bench();
-    let (folder, session) = kept_tester(&bench);
-    let view = line_of(&read(&session.join("stamp")), "view").unwrap();
-    stamps_on_ref(
-        &bench.repo.path,
-        "54",
-        &[&format!(
-            "[stamp] tester round 1\nview: {}\ntime: 2026-11-22T10:00:00Z",
-            view
-        )],
-    );
-    let stamp = bench
-        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
-        .trim()
-        .to_string();
-    // The kept session's `stamp` is the text of that commit, as a start leaves it.
-    fs::write(
-        session.join("stamp"),
-        bench.git_text(&["log", "-1", "--format=%B", &stamp]),
-    )
-    .unwrap();
-    commit_in(
-        &folder,
-        "src/brake.c",
-        "int brake(void) { return 2; }\n",
-        "The tests of 54",
-    );
-
-    let run = take_back(&bench, &[]);
-
-    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
-    let commit = bench.git_text(&["rev-parse", "HEAD"]).trim().to_string();
-    assert_eq!(
-        note_of(&bench.repo.path, &commit),
-        Some(format!("stamp: {}\nrole: tester\n", stamp))
-    );
-    // A take-back pushes nothing, so no note: the command is said.
-    assert!(!git_in(&origin_of(&bench), &["rev-parse", "--verify", "-q", NOTES]).0);
-    assert!(
-        text_of(&run.stderr).contains(&format!("git push origin {}", NOTES)),
-        "{}",
-        text_of(&run.stderr)
-    );
-    assert!(
-        text_of(&run.stderr).contains("a `git fetch` of origin before they are pushed replaces them"),
-        "{}",
-        text_of(&run.stderr)
-    );
-}
-
-#[test]
-fn test_WB_VIEW_37_a_session_that_commits_nothing_writes_no_note_and_pushes_none() {
-    if !sandbox("test_WB_VIEW_37") {
+fn test_WB_BUILD_374_a_session_that_commits_nothing_writes_no_note_and_pushes_none() {
+    // Was WB-VIEW-37 (#680): no session writes a note now; its second half, on notes written before, is gone.
+    if !sandbox("test_WB_BUILD_374") {
         return;
     }
     let (bench, origin) = pushing();
@@ -11539,25 +11407,12 @@ fn test_WB_VIEW_37_a_session_that_commits_nothing_writes_no_note_and_pushes_none
         !git_in(&origin.path.clone(), &["rev-parse", "--verify", "-q", NOTES]).0,
         "a notes ref was pushed"
     );
-
-    // After a session that did commit, a session that commits nothing leaves the notes as they are: here and at origin.
-    two_commits(&bench);
-    ok(&bench.start(&["start", "coder", "54", "--round", "2"]));
-    let notes = bench.git_text(&["rev-parse", NOTES]).trim().to_string();
-    assert_eq!(git_in(&origin.path.clone(), &["rev-parse", NOTES]).1.trim(), notes);
-    bench.session("exit 0\n");
-    ok(&bench.start(&["start", "coder", "54", "--round", "3"]));
-    assert_eq!(
-        bench.git_text(&["rev-parse", NOTES]).trim(),
-        notes,
-        "a note commit was made for a session with no commit"
-    );
-    assert_eq!(git_in(&origin.path.clone(), &["rev-parse", NOTES]).1.trim(), notes);
 }
 
 #[test]
-fn test_WB_VIEW_37_a_fix_of_a_change_with_no_issue_has_no_stamp_commit_so_its_commits_carry_no_note_and_it_is_said() {
-    if !sandbox("test_WB_VIEW_37") {
+fn test_WB_BUILD_374_a_fix_of_a_change_with_no_issue_takes_its_commit_and_writes_no_note() {
+    // Was WB-VIEW-37 (#680): the commit is still taken, and no note is written; there is nothing left to say of a note.
+    if !sandbox("test_WB_BUILD_374") {
         return;
     }
     let bench = bench();
@@ -11580,15 +11435,12 @@ fn test_WB_VIEW_37_a_fix_of_a_change_with_no_issue_has_no_stamp_commit_so_its_co
         "a notes ref was made"
     );
     let err = text_of(&run.stderr);
-    assert!(
-        err.contains("no note is written") && err.contains("a comment"),
-        "{}",
-        err
-    );
+    assert!(!err.contains(NOTES) && !err.contains("no note"), "{}", err);
 }
 
 #[test]
-fn test_WB_VIEW_37_a_take_back_later_finds_no_stamp_commit_writes_no_note_says_so_and_still_takes_the_commit() {
+fn test_WB_BUILD_374_a_take_back_later_that_finds_no_stamp_commit_still_takes_the_commit_and_writes_no_note() {
+    // Was WB-VIEW-37 (#680).
     let bench = bench();
     let (folder, _) = kept_tester(&bench);
     commit_in(
@@ -11606,17 +11458,15 @@ fn test_WB_VIEW_37_a_take_back_later_finds_no_stamp_commit_writes_no_note_says_s
         !git_in(&bench.repo.path, &["rev-parse", "--verify", "-q", NOTES]).0,
         "a notes ref was made"
     );
-    assert!(
-        text_of(&run.stderr).contains("no note is written"),
-        "{}",
-        text_of(&run.stderr)
-    );
+    let err = text_of(&run.stderr);
+    assert!(!err.contains(NOTES) && !err.contains("no note"), "{}", err);
 }
 
 #[test]
-fn test_WB_VIEW_38_and_39_a_clone_that_fetched_with_the_lines_wb_init_wrote_finds_the_commits_of_a_session_by_their_notes(
-) {
-    if !sandbox("test_WB_VIEW_39") {
+fn test_WB_VIEW_38_a_clone_that_fetches_with_the_lines_wb_init_wrote_ends_with_0_where_origin_holds_no_notes() {
+    // Was WB-VIEW-38 and 39 (#680): no note is written, so the clone finds none; the fetch line of the notes, a pattern,
+    // still fetches with 0, and the commits of the session are those its signed end names (WB-BUILD-371).
+    if !sandbox("test_WB_VIEW_38") {
         return;
     }
     let (bench, origin) = pushing();
@@ -11626,7 +11476,7 @@ fn test_WB_VIEW_38_and_39_a_clone_that_fetched_with_the_lines_wb_init_wrote_find
     // The stamp, before the end of the session that `wb start` writes after it (#366).
     let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
     let commits = commits_after(&bench, &head);
-    // The branch was pushed by the start, and the notes after it.
+    // The branch was pushed by the start.
     assert!(git_in(&origin.path, &["rev-parse", "refs/heads/plan-54"]).0);
 
     // A clone with no tracker and no `wb`: git alone, with the fetch lines `wb init` wrote in the checkout.
@@ -11645,201 +11495,22 @@ fn test_WB_VIEW_38_and_39_a_clone_that_fetched_with_the_lines_wb_init_wrote_find
     }
     git(&clone.path, &["fetch", "-q", "origin"]);
 
-    let (_, listed) = git_in(&clone.path, &["notes", &format!("--ref={}", NOTES), "list"]);
-    let noted: Vec<&str> = listed.lines().filter_map(|line| line.split(' ').nth(1)).collect();
-    assert_eq!(noted.len(), 2, "{}", listed);
-    for commit in &commits {
-        assert!(
-            noted.contains(&commit.as_str()),
-            "{} is not noted in {}",
-            commit,
-            listed
-        );
-        assert_eq!(
-            note_of(&clone.path, commit),
-            Some(format!("stamp: {}\nrole: coder\n", stamp))
-        );
-    }
-    // And the stamp the notes name is there, signed, on the plan's ref, before the end of its session (#366).
+    assert!(
+        !git_in(&clone.path, &["rev-parse", "--verify", "-q", NOTES]).0,
+        "a notes ref was fetched"
+    );
+    // The stamp is there, signed, on the plan's ref, before the end of its session (#366), and the end names the commits.
     assert_eq!(
         git_in(&clone.path, &["rev-parse", "refs/watchbill/plans/54^"]).1.trim(),
         stamp
     );
-}
-
-#[test]
-fn test_WB_VIEW_41_after_the_commits_are_taken_back_the_notes_ref_is_pushed_to_origin_with_no_force() {
-    if !sandbox("test_WB_VIEW_41") {
-        return;
-    }
-    let (bench, origin) = pushing();
-    two_commits(&bench);
-
-    let run = bench.start(&["start", "coder", "54"]);
-
-    ok(&run);
-    let here = bench.git_text(&["rev-parse", NOTES]).trim().to_string();
-    assert_eq!(git_in(&origin.path.clone(), &["rev-parse", NOTES]).1.trim(), here);
-    let err = text_of(&run.stderr);
-    assert!(err.contains(&format!("git push origin {0}:{0}", NOTES)), "{}", err);
-    assert!(
-        !err.contains("--force") && !err.contains(&format!("+{}", NOTES)),
-        "{}",
-        err
-    );
-}
-
-#[test]
-fn test_WB_VIEW_41_with_no_push_the_notes_are_written_not_pushed_and_the_command_is_said() {
-    if !sandbox("test_WB_VIEW_41") {
-        return;
-    }
-    let bench = bench();
-    two_commits(&bench);
-
-    let run = bench.start(&["start", "coder", "54", "--no-push"]);
-
-    ok(&run);
-    assert!(
-        git_in(&bench.repo.path, &["rev-parse", "--verify", "-q", NOTES]).0,
-        "no note was written"
-    );
-    assert!(
-        !git_in(&origin_of(&bench), &["rev-parse", "--verify", "-q", NOTES]).0,
-        "the notes were pushed"
-    );
-    assert!(
-        text_of(&run.stderr).contains(&format!("git push origin {}", NOTES)),
-        "{}",
-        text_of(&run.stderr)
-    );
-}
-
-#[test]
-fn test_WB_VIEW_42_a_refused_push_of_the_notes_is_said_ends_with_1_and_leaves_the_commits_and_the_notes() {
-    if !sandbox("test_WB_VIEW_42") {
-        return;
-    }
-    let (bench, origin) = pushing();
-    // Another start's notes are at origin already, and this clone has not fetched them.
-    let bare = origin.path.clone();
-    let (_, empty) = git_in(&bare, &["mktree"]);
-    let other = git_in(
-        &bare,
-        &[
-            "-c",
-            "user.name=Grace Hopper",
-            "-c",
-            "user.email=grace@example.org",
-            "commit-tree",
-            "-m",
-            "another start's notes",
-            empty.trim(),
-        ],
-    )
-    .1
-    .trim()
-    .to_string();
-    git(&bare, &["update-ref", NOTES, &other]);
-    let head = bench.head();
-    two_commits(&bench);
-
-    let run = bench.start(&["start", "coder", "54"]);
-
-    let err = text_of(&run.stderr);
-    assert_eq!(code(&run), Some(1), "{}", err);
-    assert!(err.contains(NOTES) && err.contains("refused"), "{}", err);
-    // The commits stay on the branch, with their notes; origin's notes are as they were.
-    let commits = commits_after(&bench, &head);
-    assert_eq!(commits.len(), 2, "{}", err);
-    assert!(
-        commits.iter().all(|commit| note_of(&bench.repo.path, commit).is_some()),
-        "{}",
-        err
-    );
-    assert_eq!(git_in(&bare, &["rev-parse", NOTES]).1.trim(), other);
-    // And it says that a plain fetch would replace the notes that are not at origin.
-    // The advice (review of #331, finding 3): the fetch has its refspec, so it does not depend on `.git/config`; the kept
-    // ref is out of reach of the pattern of the fetch line; and it is deleted at the end.
-    for step in [
-        "git update-ref refs/notes/wb-kept refs/notes/watchbill",
-        "git fetch origin +refs/notes/watchbill:refs/notes/watchbill",
-        "git notes --ref=refs/notes/watchbill merge -s union refs/notes/wb-kept",
-        "git push origin refs/notes/watchbill:refs/notes/watchbill",
-        "git update-ref -d refs/notes/wb-kept",
-    ] {
-        assert!(err.contains(step), "{}: {}", step, err);
-    }
-    let at = |step: &str| err.find(step).unwrap();
-    assert!(
-        at("git update-ref refs/notes/wb-kept") < at("git fetch origin")
-            && at("git push origin refs/notes/watchbill:refs/notes/watchbill") < at("git update-ref -d"),
-        "{}",
-        err
-    );
-}
-
-#[test]
-fn test_WB_VIEW_41_where_wb_does_not_push_the_branch_it_does_not_push_the_notes_and_says_their_command_beside_the_branch_command(
-) {
-    if !sandbox("test_WB_VIEW_41") {
-        return;
-    }
-    // A session that did not end with 0, a review: the branch is held back, so are the notes.
-    for (name, role, session) in [
-        (
-            "did not end with 0",
-            "coder",
-            "echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\nexit 3\n",
-        ),
-        (
-            "a review",
-            "reviewer",
-            "echo 'int brake(void) { return 3; }' > src/brake.c && git commit -q -a -m 'A review that commits'\n",
-        ),
-    ] {
-        let (bench, origin) = pushing();
-        if role == "reviewer" {
-            fs::write(bench.at("open"), "174\n").unwrap();
-        }
-        bench.session(session);
-
-        let run = bench.start(&["start", role, "54"]);
-
-        let err = text_of(&run.stderr);
-        assert_eq!(refs_of(&origin), "", "{}: {}", name, err);
-        assert!(
-            err.contains(&format!("git push origin {0}:{0}", NOTES)),
-            "{}: {}",
-            name,
-            err
-        );
-        assert!(err.contains("the notes are not pushed"), "{}: {}", name, err);
-        // The notes are written, and stay.
-        assert!(
-            git_in(&bench.repo.path, &["rev-parse", "--verify", "-q", NOTES]).0,
-            "{}: no note was written",
-            name
-        );
-    }
-}
-
-#[test]
-fn test_WB_VIEW_41_no_push_says_that_a_fetch_before_the_push_replaces_the_notes() {
-    if !sandbox("test_WB_VIEW_41") {
-        return;
-    }
-    let bench = bench();
-    two_commits(&bench);
-
-    let run = bench.start(&["start", "coder", "54", "--no-push"]);
-
-    ok(&run);
-    assert!(
-        text_of(&run.stderr).contains("a `git fetch` of origin before they are pushed replaces them"),
-        "{}",
-        text_of(&run.stderr)
-    );
+    let end = git_in(&clone.path, &["log", "-1", "--format=%B", "refs/watchbill/plans/54"]).1;
+    assert!(end.starts_with(&format!("[end] {}\n", stamp)), "{}", end);
+    let named: Vec<&str> = end
+        .lines()
+        .filter_map(|line| line.strip_prefix("taken back: "))
+        .collect();
+    assert_eq!(named, commits.iter().map(String::as_str).collect::<Vec<_>>(), "{}", end);
 }
 
 // ---- #333: a job whose ref holds a stamp is read from the ref alone, and a project with no tracker runs it ----
@@ -13623,4 +13294,468 @@ fn test_WB_ANSWER_58_the_next_round_is_brought_the_amended_answer_and_not_the_on
     assert!(questions.contains("q2: centimetres"), "{}", questions);
     assert!(!questions.contains("millimetres"), "{}", questions);
     assert!(!questions.contains("amends:"), "{}", questions);
+}
+
+// ---- #680: the signed end names what was taken back, how long the session ran and what was refused ----
+//
+// The readings of #680: after `end:`, a line `taken back: <whole hash>` for each commit taken back, oldest first; a line
+// `seconds: <n>`; and, where the proxy refused connections, `refused: <count>` and a line `refused to: <host>:<port>`
+// for each place, each once, in the order first refused, at most 20. `wb start` writes no note and pushes none.
+
+/// The message of the end of the stamp whose message starts with `stamp_first`.
+fn end_of(bench: &Bench, stamp_first: &str) -> String {
+    let stamp = on_ref_starting(bench, stamp_first);
+    message_of(bench, &on_ref_starting(bench, &format!("[end] {}\n", stamp)))
+}
+
+/// The values of the lines `<name>: ` of a message, in order.
+fn values_of(message: &str, name: &str) -> Vec<String> {
+    let prefix = format!("{}: ", name);
+    message
+        .lines()
+        .filter_map(|line| line.strip_prefix(prefix.as_str()))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The lines after the line `end:` of an end, in order.
+fn after_end(message: &str) -> Vec<String> {
+    message
+        .lines()
+        .skip_while(|line| !line.starts_with("end: "))
+        .skip(1)
+        .map(str::to_string)
+        .collect()
+}
+
+/// `wb` run in the bench's repository with a state folder of its own, empty: a machine with no folder of any start.
+fn wb_elsewhere(bench: &Bench, args: &[&str]) -> Output {
+    let state = folder_named("elsewhere");
+    Command::new(env!("CARGO_BIN_EXE_wb"))
+        .args(args)
+        .current_dir(&bench.repo.path)
+        .env_clear()
+        .envs(env())
+        .env("XDG_STATE_HOME", &state.path)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+/// The seconds the outcome of the one start of the bench says the session ran.
+fn outcome_seconds(bench: &Bench) -> String {
+    let outcome = read(&bench.lines().join("outcome"));
+    line_of(&outcome, "seconds").unwrap_or_else(|| panic!("no seconds in {}", outcome))
+}
+
+/// A session that asks the proxy, through the forwarder, for each request line of `asks`, one connection each.
+fn asking(bench: &Bench, asks: &[String]) {
+    let l = bench.log.path.to_str().unwrap();
+    let mut body = format!("#!/bin/bash\necho start >> {l}/calls\n");
+    for ask in asks {
+        body.push_str(&format!(
+            "exec 3<>/dev/tcp/127.0.0.1/3128 && printf '{}\\r\\n\\r\\n' >&3 && read -r -t 15 status <&3; exec 3<&-\n",
+            ask
+        ));
+    }
+    body.push_str("exit 0\n");
+    fs::write(bench.at("session.sh"), body).unwrap();
+}
+
+#[test]
+fn test_WB_BUILD_371_the_end_names_each_commit_taken_back_oldest_first() {
+    if !sandbox("test_WB_BUILD_371") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    let head = bench.head();
+    two_commits(&bench);
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let commits = commits_after(&bench, &head);
+    assert_eq!(commits.len(), 2);
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "taken back"), commits, "{}", end);
+    // After the line `end:`.
+    let after = after_end(&end);
+    assert!(after.contains(&format!("taken back: {}", commits[0])), "{}", end);
+}
+
+#[test]
+fn test_WB_BUILD_371_an_end_names_nothing_taken_back_where_the_session_committed_nothing() {
+    if !sandbox("test_WB_BUILD_371") {
+        return;
+    }
+    // A session that commits, so that the line is written at all, then one that commits nothing: none in its end.
+    let (bench, _origin) = pushing();
+    two_commits(&bench);
+    ok(&bench.start(&["start", "coder", "54"]));
+    assert_eq!(
+        values_of(&end_of(&bench, "[stamp] coder round 1\n"), "taken back").len(),
+        2,
+        "{}",
+        end_of(&bench, "[stamp] coder round 1\n")
+    );
+
+    bench.session("exit 0\n");
+    ok(&bench.start(&["start", "coder", "54", "--round", "2"]));
+    let end = end_of(&bench, "[stamp] coder round 2\n");
+    assert!(values_of(&end, "taken back").is_empty(), "{}", end);
+}
+
+#[test]
+fn test_WB_BUILD_371_where_the_view_is_kept_the_end_names_nothing_taken_back() {
+    if !sandbox("test_WB_BUILD_371") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    bench.session(
+        "echo 'the third secret' > src/secret.c && git add src/secret.c && git commit -q -m 'Out of the view'\n",
+    );
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert!(values_of(&end, "taken back").is_empty(), "{}", end);
+    // The end is still written with its seconds (WB-BUILD-372), so that the line is seen to be left out, not the end.
+    assert_eq!(values_of(&end, "seconds").len(), 1, "{}", end);
+}
+
+#[test]
+fn test_WB_BUILD_372_the_end_holds_the_whole_seconds_the_session_ran() {
+    if !sandbox("test_WB_BUILD_372") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    let seconds = values_of(&end, "seconds");
+    assert_eq!(seconds.len(), 1, "{}", end);
+    assert!(seconds[0].parse::<u64>().is_ok(), "{}", end);
+    // As the outcome says them.
+    assert_eq!(seconds[0], outcome_seconds(&bench), "{}", end);
+    assert!(after_end(&end).contains(&format!("seconds: {}", seconds[0])), "{}", end);
+}
+
+#[test]
+fn test_WB_BUILD_373_a_refused_request_is_named_in_the_signed_end() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    // Two places, the first twice, and a request whose place cannot be read: four refusals, two places, in the order
+    // first refused.
+    asking(
+        &bench,
+        &[
+            "CONNECT example.org:443 HTTP/1.1".to_string(),
+            "CONNECT other.example:80 HTTP/1.1".to_string(),
+            "CONNECT example.org:443 HTTP/1.1".to_string(),
+            "CONNECT".to_string(),
+        ],
+    );
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["4"], "{}", end);
+    assert_eq!(
+        values_of(&end, "refused to"),
+        ["example.org:443", "other.example:80"],
+        "{}",
+        end
+    );
+    let after = after_end(&end);
+    assert!(after.contains(&"refused: 4".to_string()), "{}", end);
+    // Still signed, as every end is.
+    let raw = bench.git_text(&[
+        "cat-file",
+        "commit",
+        &on_ref_starting(
+            &bench,
+            &format!("[end] {}\n", on_ref_starting(&bench, "[stamp] coder round 1\n")),
+        ),
+    ]);
+    assert!(raw.contains("\ngpgsig "), "{}", raw);
+}
+
+#[test]
+fn test_WB_BUILD_373_at_most_20_places_are_named_and_all_are_counted() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    let asks: Vec<String> = (1..=22)
+        .map(|n| format!("CONNECT host{}.example:443 HTTP/1.1", n))
+        .collect();
+    asking(&bench, &asks);
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["22"], "{}", end);
+    let named: Vec<String> = (1..=20).map(|n| format!("host{}.example:443", n)).collect();
+    assert_eq!(values_of(&end, "refused to"), named, "{}", end);
+}
+
+#[test]
+fn test_WB_BUILD_373_a_place_that_names_a_user_is_counted_and_not_named() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    // The review of #691, f1: user info in a request (a token in a proxy URL) never goes into the signed end, which is
+    // pushed and never changed. A place that holds `@` is counted and not named, for `CONNECT` and plain HTTP alike.
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    asking(
+        &bench,
+        &[
+            "GET http://user:secret@host.example:8080/p HTTP/1.1".to_string(),
+            "CONNECT token@host.example:443 HTTP/1.1".to_string(),
+            "CONNECT example.org:443 HTTP/1.1".to_string(),
+        ],
+    );
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["3"], "{}", end);
+    assert_eq!(values_of(&end, "refused to"), ["example.org:443"], "{}", end);
+    assert!(!end.contains("secret") && !end.contains('@'), "{}", end);
+}
+
+#[test]
+fn test_WB_BUILD_373_plain_http_is_named_with_port_80_where_it_gives_none() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    // The review of #691, f2: plain HTTP in absolute form is named as `<host>:<port>`, 80 where the request gives none.
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    asking(
+        &bench,
+        &[
+            "GET http://plain.example/p HTTP/1.1".to_string(),
+            "GET http://other.example:8080/p?q HTTP/1.1".to_string(),
+        ],
+    );
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["2"], "{}", end);
+    assert_eq!(
+        values_of(&end, "refused to"),
+        ["plain.example:80", "other.example:8080"],
+        "{}",
+        end
+    );
+}
+
+#[test]
+fn test_WB_BUILD_373_a_place_is_shown_as_untrusted_text_in_the_end() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    // The review of #691, f2: a control character and a backslash in the place are escaped, as `wb` shows untrusted
+    // text, so that the end holds no raw control character.
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    asking(&bench, &["CONNECT ev\\033[31mil\\\\x:443 HTTP/1.1".to_string()]);
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["1"], "{}", end);
+    assert_eq!(values_of(&end, "refused to"), ["ev\\u{1b}[31mil\\\\x:443"], "{:?}", end);
+    assert!(!end.contains('\u{1b}'), "{:?}", end);
+}
+
+#[test]
+fn test_WB_BUILD_373_a_session_with_nothing_refused_has_no_line_refused() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    // First a session that is refused, so that the lines are written at all; then one that asks for nothing.
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    asking(&bench, &["CONNECT example.org:443 HTTP/1.1".to_string()]);
+    ok(&bench.start(&["start", "coder", "54"]));
+    assert_eq!(values_of(&end_of(&bench, "[stamp] coder round 1\n"), "refused"), ["1"]);
+
+    asking(&bench, &[]);
+    ok(&bench.start(&["start", "coder", "54", "--round", "2"]));
+    let end = end_of(&bench, "[stamp] coder round 2\n");
+    assert!(!end.lines().any(|line| line.starts_with("refused")), "{}", end);
+}
+
+#[test]
+fn test_WB_BUILD_374_a_start_writes_no_note_and_pushes_none() {
+    if !sandbox("test_WB_BUILD_374") {
+        return;
+    }
+    let (bench, origin) = pushing();
+    two_commits(&bench);
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    assert!(
+        !git_in(&bench.repo.path, &["rev-parse", "--verify", "-q", NOTES]).0,
+        "a note was written"
+    );
+    assert!(
+        !git_in(&origin.path.clone(), &["rev-parse", "--verify", "-q", NOTES]).0,
+        "the notes were pushed"
+    );
+    let err = text_of(&run.stderr);
+    assert!(!err.contains(NOTES), "{}", err);
+    // The same with `--no-push`: no note, and no command of the notes said.
+    let bench = self::bench();
+    two_commits(&bench);
+    let run = bench.start(&["start", "coder", "54", "--no-push"]);
+    ok(&run);
+    assert!(
+        !git_in(&bench.repo.path, &["rev-parse", "--verify", "-q", NOTES]).0,
+        "a note was written"
+    );
+    assert!(!text_of(&run.stderr).contains(NOTES), "{}", text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_BUILD_374_a_take_back_writes_no_note_and_pushes_none() {
+    let bench = bench();
+    let (folder, session) = kept_tester(&bench);
+    let view = line_of(&read(&session.join("stamp")), "view").unwrap();
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[&format!(
+            "[stamp] tester round 1\nview: {}\ntime: 2026-11-22T10:00:00Z",
+            view
+        )],
+    );
+    let stamp = bench
+        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string();
+    fs::write(
+        session.join("stamp"),
+        bench.git_text(&["log", "-1", "--format=%B", &stamp]),
+    )
+    .unwrap();
+    commit_in(
+        &folder,
+        "src/brake.c",
+        "int brake(void) { return 2; }\n",
+        "The tests of 54",
+    );
+
+    let run = take_back(&bench, &[]);
+
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    assert!(
+        !git_in(&bench.repo.path, &["rev-parse", "--verify", "-q", NOTES]).0,
+        "a note was written"
+    );
+    assert!(!git_in(&origin_of(&bench), &["rev-parse", "--verify", "-q", NOTES]).0);
+    assert!(!text_of(&run.stderr).contains(NOTES), "{}", text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_STATUS_345_a_sessions_end_is_printed_from_its_signed_end_on_a_machine_with_no_start_folder() {
+    if !sandbox("test_WB_STATUS_345") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+    ok(&bench.start(&["start", "coder", "54"]));
+    let seconds = outcome_seconds(&bench);
+    let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
+
+    // `wb log`, on a machine that holds no folder of the start.
+    let run = wb_elsewhere(&bench, &["log", "54"]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    let out = text_of(&run.stdout);
+    let entry: Vec<&str> = out
+        .lines()
+        .skip_while(|line| *line != format!("stamp {}", stamp))
+        .enumerate()
+        .take_while(|(at, line)| *at == 0 || line.starts_with(' '))
+        .map(|(_, line)| line.trim())
+        .collect();
+    assert!(entry.contains(&"Ended: completed"), "{}", out);
+    assert!(entry.contains(&format!("Ran: {} seconds", seconds).as_str()), "{}", out);
+    assert!(!out.contains("Outcome"), "{}", out);
+    assert!(!out.contains("not known on this machine"), "{}", out);
+
+    // `wb status --session`, the same.
+    let run = wb_elsewhere(&bench, &["status", "--session", &stamp]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    let out = text_of(&run.stdout);
+    assert!(out.lines().any(|line| line == "Ended: completed"), "{}", out);
+    assert!(
+        out.lines().any(|line| line == format!("Ran: {} seconds", seconds)),
+        "{}",
+        out
+    );
+    assert!(!out.contains("not known on this machine"), "{}", out);
+
+    // `wb status 54`: under `Sessions:`, the end and how long it ran, and no line `ended:`.
+    let run = wb_elsewhere(&bench, &["status", "54"]);
+    let out = text_of(&run.stdout);
+    assert!(out.contains("\n    end: completed\n"), "{}", out);
+    assert!(out.contains(&format!("\n    ran: {} seconds\n", seconds)), "{}", out);
+    assert!(!out.contains("\n    ended: "), "{}", out);
+
+    // The JSON form: `ran` from the signed end.
+    let run = wb_elsewhere(&bench, &["status", "--format", "json"]);
+    let out = text_of(&run.stdout);
+    assert!(out.contains(&format!("\"ran\":{}", seconds)), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_346_log_names_the_commits_taken_back_with_no_note() {
+    if !sandbox("test_WB_STATUS_346") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    let head = bench.head();
+    two_commits(&bench);
+    ok(&bench.start(&["start", "coder", "54"]));
+    let commits = commits_after(&bench, &head);
+    assert_eq!(commits.len(), 2);
+    assert!(
+        !git_in(&bench.repo.path, &["rev-parse", "--verify", "-q", NOTES]).0,
+        "a note was written"
+    );
+
+    let run = wb_elsewhere(&bench, &["log", "54"]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    let out = text_of(&run.stdout);
+    let lines: Vec<&str> = out.lines().collect();
+    let heading = lines
+        .iter()
+        .position(|line| line.starts_with("    Taken back") && !line.starts_with("    Taken back: by"))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert!(!lines[heading].contains("note"), "{}", out);
+    assert_eq!(
+        lines[heading + 1],
+        format!("      {}  First: brake returns 2", commits[0]),
+        "{}",
+        out
+    );
+    assert_eq!(
+        lines[heading + 2],
+        format!("      {}  Second: a new file", commits[1]),
+        "{}",
+        out
+    );
 }

@@ -177,7 +177,7 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
         Ok(Some(root)) => match &session {
             // One session, from git alone (#239): the repository is set up as for every `wb status`.
             Some(hash) => match status::read_only(&root, err) {
-                Ok(_guard) => session_status::run(&root, hash, sessions::state_folder().as_deref(), out, err),
+                Ok(_guard) => session_status::run(&root, hash, out, err),
                 Err(code) => code,
             },
             None => {

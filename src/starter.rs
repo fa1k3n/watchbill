@@ -662,37 +662,15 @@ pub fn read_stamps(root: &str, key: &str, line: &str, on: &str) -> Result<Stamps
     })
 }
 
-/// The role and the round of a line `<start><role> round <n>`, where `start` is `[stamp] ` or `[revert] `. A role
-/// named as it was until 0.13.0 is given under the name it has now (#406), so that a plan begun then goes on.
+/// The role and the round of a line `<start><role> round <n>`, where `start` is `[stamp] ` or `[revert] `.
 pub(crate) fn role_and_round(start: &str, line: &str) -> Option<(String, u64)> {
     let rest = line.trim_end_matches('\r').strip_prefix(start)?;
     match rest.split(' ').collect::<Vec<_>>().as_slice() {
         [role, "round", n] if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => {
-            Some((crate::rules::now_named(role).to_string(), n.parse().ok()?))
+            Some((role.to_string(), n.parse().ok()?))
         }
         _ => None,
     }
-}
-
-/// A first line of the plan's ref as `wb status` and `wb log` show it (#406): a role named as it was until 0.13.0 is
-/// shown under the name it has now, in a stamp, a marker or the role after `>` in an answer. The name of a question
-/// stays as it was asked, as a record is never changed.
-pub fn said_now(line: &str) -> String {
-    for start in ["[stamp] ", "[revert] "] {
-        if let Some((role, round)) = role_and_round(start, line) {
-            return format!("{}{} round {}", start, role, round);
-        }
-    }
-    if !line.starts_with("[answers] ") {
-        return line.to_string();
-    }
-    line.split(' ')
-        .map(|word| match word.split_once('>') {
-            Some((name, role)) => format!("{}>{}", name, crate::rules::now_named(role)),
-            None => word.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// Which of the lines of `text` are taken back (#142), one flag to a line: see `counted`. A marker is not

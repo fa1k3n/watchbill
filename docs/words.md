@@ -6,7 +6,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 
 - **Revision:** the version of the package and the hash of its files (role prompts, rule table, model table). What a repository is pinned to ([revision.md](revision.md)).
 - **Manifest:** `.watchbill/revision.sha256`, the hash of each file of the revision.
-- **Role:** planner, tester, coder, reviewer, fixer, each named for the one who does it. A fixed prompt and a row of limits in the rule table. Until 0.13.0 the coder, the reviewer and the fixer were `build`, `review` and `fix` (#406): what was written under those names is still read as the new, and `wb` takes them on no command line.
+- **Role:** planner, tester, coder, reviewer, fixer, each named for the one who does it. A fixed prompt and a row of limits in the rule table. Until 0.13.0 the coder, the reviewer and the fixer were `build`, `review` and `fix` (#406): what was written under those names is not read as the new (#656), and `wb` takes them on no command line.
 - **Build:** the compile and link, with the team's own checks among them, usually run in CI. Not a role: the role that makes code is the coder (#406).
 - **Purpose:** the first line of a role file, `purpose: <one sentence>`, which `wb` reads and leaves out of the prompt (#370).
 - **Session:** one run of an agent in one role: what a start makes.

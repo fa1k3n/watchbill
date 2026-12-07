@@ -400,35 +400,6 @@ fn test_WB_STATUS_18_an_acceptance_that_is_written_and_not_committed_gives_plann
 }
 
 #[test]
-fn test_WB_STATUS_9_questions_open_is_printed_after_the_steps() {
-    let folder = set_up();
-    open(&folder.path, &["175", "176", "177"]);
-    // 176 was begun before (#333): its questions are at the tracker, and its job has no stamp on its ref. 175 is built.
-    comments(
-        &folder.path,
-        "176",
-        &[
-            "[stamp] coder round 1",
-            "[question] 176.coder.q1",
-            "[question] 176.coder.q2",
-            "[answer] 176.coder.q1 2",
-        ],
-    );
-    comments(&folder.path, "175", &["[stamp] coder round 1"]);
-    comments(&folder.path, "177", &[]);
-    branch(&folder.path, "175", true);
-    branch(&folder.path, "176", true);
-    let (out, status) = stdout(&folder.path, &["status"]);
-    assert_eq!(status, Some(0));
-    // 177 is not broken down and has no line; 176 waits for a person, and its open question is named by `wb status 176`.
-    assert_eq!(
-        out,
-        "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  accepted, 1 question open\n\nPlans in the flow:\n\t175  plan-175-work  built\n"
-    );
-    assert_eq!(open_names(&folder.path, "176"), "176.coder.q2");
-}
-
-#[test]
 fn test_WB_STATUS_22_an_issue_with_an_open_question_stays_under_its_step() {
     let folder = set_up();
     open(&folder.path, &["176"]);
@@ -444,100 +415,13 @@ fn test_WB_STATUS_22_an_issue_with_an_open_question_stays_under_its_step() {
 }
 
 #[test]
-fn test_WB_STATUS_9_the_open_questions_of_an_issue_are_named_in_the_order_they_were_asked() {
-    let folder = set_up();
-    open(&folder.path, &["176"]);
-    comments(&folder.path, "176", &["[question] 176.q1", "[question] 176.q2"]);
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  2 questions open\n");
-    assert_eq!(open_names(&folder.path, "176"), "176.q1, 176.q2");
-}
-
-#[test]
-fn test_WB_STATUS_3_a_question_is_closed_by_an_answer_to_its_name_and_by_nothing_else() {
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    // Another question's answer, another issue's answer, and lines that only mention the name.
-    comments(
-        &folder.path,
-        "1",
-        &[
-            "[question] 1.q1",
-            "[question] 1.q2",
-            "[answer] 1.q3 2",
-            "[answer] 2.q1 2",
-            "[comment] [answer] 1.q1",
-            "[question] [answer] 1.q2",
-        ],
-    );
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert!(out.ends_with("\t1  plan-1-work  2 questions open\n"), "{}", out);
-    assert_eq!(open_names(&folder.path, "1"), "1.q1, 1.q2");
-}
-
-#[test]
-fn test_WB_STATUS_3_an_answer_in_words_closes_its_question() {
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    comments(
-        &folder.path,
-        "1",
-        &["[question] 1.q1", "[answer] 1.q1 only for the first command"],
-    );
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "");
-}
-
-#[test]
-fn test_WB_STATUS_14_a_line_that_starts_with_question_is_never_an_answer() {
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    comments(
-        &folder.path,
-        "1",
-        &[
-            "[question] 1.q1",
-            "[question] [answer] 1.q1",
-            "[question] 1.q1 [answer] 1.q1",
-        ],
-    );
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert!(out.ends_with("\t1  plan-1-work  1 question open\n"), "{}", out);
-    assert_eq!(open_names(&folder.path, "1"), "1.q1");
-}
-
-#[test]
 fn test_WB_STATUS_15_every_answer_line_counts_as_a_persons_until_wb_reads_who_wrote_a_comment() {
     // `issue_comments` prints no author: an answer from an account that is not a person's cannot be told apart.
     let folder = set_up();
     open(&folder.path, &["1"]);
-    comments(&folder.path, "1", &["[question] 1.q1", "[answer] 1.q1 2"]);
+    comments(&folder.path, "1", &["[questions] 1 q1", "[answers] 1 q1"]);
     let (out, _) = stdout(&folder.path, &["status"]);
     assert_eq!(out, "");
-}
-
-#[test]
-fn test_WB_STATUS_30_an_answer_closes_its_question_whatever_follows_the_name() {
-    // A choice number is not held against the choices of the question: only first lines are read.
-    let folder = set_up();
-    open(&folder.path, &["5"]);
-    comments(&folder.path, "5", &["[question] 5.q1", "[answer] 5.q1 7"]);
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "");
-}
-
-#[test]
-fn test_WB_STATUS_29_an_answer_of_suggested_closes_the_questions_before_it_and_not_those_after() {
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    comments(
-        &folder.path,
-        "1",
-        &["[question] 1.q1", "[answer] 1 suggested", "[question] 1.q2"],
-    );
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert!(out.ends_with("\t1  plan-1-work  1 question open\n"), "{}", out);
-    assert_eq!(open_names(&folder.path, "1"), "1.q2");
 }
 
 #[test]
@@ -564,7 +448,7 @@ fn test_WB_STATUS_5_one_issue_prints_its_heading_and_its_line_and_what_they_were
     );
     stamps_on_ref(&folder.path, "176", &["[questions] 176.coder q1\n\nq1: Which one?\n"]);
     comments(&folder.path, "177", &[]);
-    comments(&folder.path, "178", &["[question] 178.coder.q1"]);
+    comments(&folder.path, "178", &["[questions] 178.coder q1"]);
     branch(&folder.path, "176", true);
     let (out, status) = stdout(&folder.path, &["status", "176"]);
     assert_eq!(status, Some(0));
@@ -588,7 +472,7 @@ fn test_WB_STATUS_5_one_issue_prints_its_heading_and_its_line_and_what_they_were
         assert!(out.contains(line), "{} not in {}", line, out);
     }
     let (out, _) = stdout(&folder.path, &["status", "178"]);
-    assert!(out.contains("[question] 178.coder.q1"), "{}", out);
+    assert!(out.contains("[questions] 178.coder q1"), "{}", out);
 }
 
 #[test]
@@ -659,7 +543,7 @@ fn test_WB_STATUS_20_a_stage_without_a_value_and_an_option_not_known_are_used_wr
 fn test_WB_STATUS_6_one_issue_names_its_open_questions_and_stage_takes_no_heading_of_before() {
     let folder = set_up();
     open(&folder.path, &["1"]);
-    comments(&folder.path, "1", &["[question] 1.q1"]);
+    comments(&folder.path, "1", &["[questions] 1 q1"]);
     let (out, _) = stdout(&folder.path, &["status", "1"]);
     assert!(out.contains("\nquestions open: 1.q1\n"), "{}", out);
     let run = wb(&folder.path, &["status", "--stage", "questions open"], "");
@@ -885,21 +769,6 @@ fn test_WB_ANSWER_11_words_after_the_role_that_are_no_question_name_close_nothin
         ]),
         "1.q1"
     );
-}
-
-// The forms of revision 0.0.8 alone are read as #139 read them: the tests of WB-STATUS-3, 9, 14, 29 and 30 keep them.
-
-#[test]
-fn test_WB_ANSWER_11_the_old_and_the_new_forms_answer_each_other() {
-    let out = open_of(&[
-        "[question] 1.tester.q1",
-        "[questions] 1.tester q2 q3",
-        "[answers] 1.tester q1",
-        "[answer] 1.tester.q2 1",
-    ]);
-    assert_eq!(out, "1.tester.q3");
-    // `[answer] <issue> suggested` closes the questions of a `[questions]` comment before it.
-    assert_eq!(open_of(&["[questions] 1.tester q1", "[answer] 1 suggested"]), "");
 }
 
 // ---- WB-ROLE-304 and 305: `wb status` reads none of the forms of revision 0.0.8 (#656) ----
@@ -2359,7 +2228,7 @@ fn test_WB_STATUS_105_a_job_not_broken_down_is_not_listed() {
 fn test_WB_STATUS_105_a_job_not_broken_down_that_waits_for_a_person_is_listed_with_no_stage_word() {
     let folder = set_up();
     open(&folder.path, &["178"]);
-    comments(&folder.path, "178", &["[question] 178.q1", "[question] 178.q2"]);
+    comments(&folder.path, "178", &["[questions] 178 q1 q2"]);
     let (out, _) = said(&folder.path, &[]);
     assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t178  plan-178-work  2 questions open\n");
 }
@@ -2368,7 +2237,7 @@ fn test_WB_STATUS_105_a_job_not_broken_down_that_waits_for_a_person_is_listed_wi
 fn test_WB_STATUS_106_the_hints_are_in_gits_form_and_only_for_what_a_job_of_the_heading_can_do() {
     let folder = set_up();
     open(&folder.path, &["5"]);
-    comments(&folder.path, "5", &["[question] 5.q1"]);
+    comments(&folder.path, "5", &["[questions] 5 q1"]);
     let (out, _) = said(&folder.path, &[]);
     assert!(
         out.contains("\n  (use \"wb answer <plan>...\" to answer its questions)\n"),
@@ -2992,49 +2861,6 @@ fn test_WB_STATUS_116_with_stage_a_job_that_is_not_read_still_says_why_on_standa
             args,
             text(&run.stdout)
         );
-    }
-}
-
-// ---- WB-ROLE-129: a plan begun under the old names of the roles goes on, shown under the new (#406) ----
-
-#[test]
-fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_status_under_the_new() {
-    // As `set_up`, with Ada's key holding `answer` too, so that the answer on the ref counts (#238).
-    let folder = repository(None);
-    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
-    git(&folder.path, &["config", "user.email", "ada@example.org"]);
-    git(&folder.path, &["config", "commit.gpgsign", "false"]);
-    let run = wb(&folder.path, &["init", "--yes"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let mut file = fs::OpenOptions::new().append(true).open(config(&folder.path)).unwrap();
-    file.write_all(PATTERNS.as_bytes()).unwrap();
-    git(&folder.path, &["add", "--", ".watchbill"]);
-    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
-    signing_as(&folder.path, "accept,start,answer");
-    open(&folder.path, &["54"]);
-    stamps_on_ref(
-        &folder.path,
-        "54",
-        &[
-            "[stamp] build round 1",
-            "[stamp] review round 1",
-            "[questions] 54.review q1\n\nq1: Which one?\n",
-            "[answers] 54.review q1>fix\n\nq1: 2\n",
-        ],
-    );
-    branch(&folder.path, "54", true);
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
-    assert_eq!(status, Some(0), "{}", out);
-    for wanted in [
-        "[stamp] coder round 1  (on refs/watchbill/plans/54, signed by",
-        "[stamp] reviewer round 1  (on refs/watchbill/plans/54, signed by",
-        "[answers] 54.review q1>fixer",
-        "waits for: fixer (54.review.q1)",
-    ] {
-        assert!(out.contains(wanted), "{} is not in {}", wanted, out);
-    }
-    for old in ["[stamp] build ", "[stamp] review ", ">fix\n", ">fix "] {
-        assert!(!out.contains(old), "{} is in {}", old, out);
     }
 }
 
@@ -5075,7 +4901,7 @@ const MANY: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11
 /// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and an open question at the tracker.
 fn many_lines(issue: &str) -> Vec<&'static str> {
     if issue == "5" {
-        vec!["[stamp] coder round 1", "[question] 5.coder.q1"]
+        vec!["[stamp] coder round 1", "[questions] 5.coder q1"]
     } else {
         vec![]
     }
@@ -5095,7 +4921,7 @@ fn tracked_plans(folder: &Path) {
         };
         put(folder, &format!(".tracker/plan-{}-work.change", issue), change);
     }
-    let mut issues = String::from("99\n99 [question] 99.coder.q1\n");
+    let mut issues = String::from("99\n99 [questions] 99.coder q1\n");
     for issue in MANY {
         issues.push_str(&format!("{}\n", issue));
         for line in many_lines(issue) {
@@ -5836,7 +5662,7 @@ fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_fo
     // first, once every plan is read. Every plan but 3 is read from its ref.
     comments(&folder.path, "1", &["[stamp] tester round 1", "[stamp] coder round 1"]);
     comments(&folder.path, "2", &["[stamp] planner round 1"]);
-    comments(&folder.path, "3", &["[question] 3.q1"]);
+    comments(&folder.path, "3", &["[questions] 3 q1"]);
     comments(&folder.path, "4", &["[stamp] planner round 1"]);
     comments(&folder.path, "5", &[]);
     for issue in ["1", "2", "3", "4", "5"] {

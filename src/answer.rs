@@ -4,10 +4,9 @@
 //! - **A question** is asked in one comment per session, whose first line is `[questions] <plan>.<role> q1 q2 …`
 //!   (`[questions] <plan> …` for the planner, whose questions are `<plan>.q<n>`, #95). Each question is then
 //!   a line `q<n>: <what is unclear>`, with the rest below it: why it matters, the choices numbered from 1, a line
-//!   `Suggested: …` and a line `changes the plan's file: yes` or `no`. A question of revision 0.0.8 is a comment
-//!   of its own whose first line is `[question] <name>`, and is read the same way.
+//!   `Suggested: …` and a line `changes the plan's file: yes` or `no`.
 //! - **An answer** is a comment whose first line is `[answers] <plan>.<role> q1 q2 …`, then a line `q<n>: <answer>`
-//!   for each. The lines of revision 0.0.8, `[answer] <name> …` and `[answer] <plan> suggested`, are read too.
+//!   for each. No other form is read (#656).
 //! - **The role that acts** (#226): from revision 0.11.0 each choice starts with a role in brackets, `1. (tester) …`,
 //!   and the first line of an answer names it after each question: `[answers] 54.build q3>tester q4>person`. An answer
 //!   in words, or a choice with no role, asks which role acts (the asking role by Enter); a pair and `--suggested`
@@ -67,7 +66,7 @@ pub struct Question {
     /// The part of its name before `q<n>`: `<plan>` for the planner, `<plan>.<role>` for the others.
     pub prefix: String,
     pub number: u64,
-    /// What is unclear, from its line `q<n>: …`; empty for a question of revision 0.0.8.
+    /// What is unclear, from its line `q<n>: …`.
     pub short: String,
     /// The rest of the question, as it is shown.
     pub lines: Vec<String>,
@@ -93,23 +92,21 @@ impl Question {
         !self.roles.is_empty() || self.comment_roled
     }
 
-    /// Its role, or `planner` for a name with no role. A name of before 0.13.0 gives its role under the name it has
-    /// now (#406): `175.build.q1` is the coder's.
+    /// Its role, or `planner` for a name with no role.
     pub fn role(&self) -> String {
-        self.prefix.split_once('.').map_or("planner".to_string(), |(_, role)| {
-            crate::rules::now_named(role).to_string()
-        })
+        self.prefix
+            .split_once('.')
+            .map_or("planner".to_string(), |(_, role)| role.to_string())
     }
 }
 
 /// The roles of the revision, and `person` for a person's own step (#226).
 const ROLES: [&str; 6] = ["planner", "tester", "coder", "reviewer", "fixer", "person"];
 
-/// The role a record names, under the name it has now (#406): a role of the revision, `person`, or a role named as it
-/// was until 0.13.0. None for any other word.
+/// The role a record names: a role of the revision, or `person`. None for any other word, a name a role had until
+/// 0.13.0 included (#656).
 fn role_read(word: &str) -> Option<String> {
-    let role = crate::rules::now_named(word);
-    ROLES.contains(&role).then(|| role.to_string())
+    ROLES.contains(&word).then(|| word.to_string())
 }
 
 /// The role in brackets that starts the text of a choice: `(tester) Narrow it.`
@@ -119,11 +116,10 @@ fn role_of_choice(text: &str) -> Option<String> {
     role_read(role)
 }
 
-/// The role of a first line `[stamp] <role> round <n>`, under the name it has now (#406), or none.
+/// The role of a first line `[stamp] <role> round <n>`, or none.
 fn stamp_role(line: &str) -> Option<&str> {
     line.strip_prefix("[stamp] ")
         .and_then(|rest| rest.split_whitespace().next())
-        .map(crate::rules::now_named)
 }
 
 /// The number of a word `q<n>`, written with a comma or a full stop after it or without.
@@ -269,23 +265,11 @@ pub fn waiting(issue: &str, lines: &[String]) -> Vec<(String, String)> {
 }
 
 /// The names of every question asked on `issue`, open or answered, from the first lines of its comments, as
-/// `open_names` reads them: `[questions] <prefix> q1 …` and `[question] <name>` (#295).
+/// `open_names` reads them: `[questions] <prefix> q1 …` (#295).
 pub fn asked_names(issue: &str, lines: &[String]) -> Vec<String> {
     let mut asked: Vec<String> = Vec::new();
     for line in lines {
-        let found = if line.starts_with("[questions] ") {
-            names_after(issue, "[questions] ", line)
-        } else if let Some(rest) = line.strip_prefix("[question] ") {
-            rest.split_whitespace()
-                .next()
-                .filter(|name| split_name(issue, name).is_some())
-                .map(str::to_string)
-                .into_iter()
-                .collect()
-        } else {
-            Vec::new()
-        };
-        for name in found {
+        for name in names_after(issue, "[questions] ", line) {
             if !asked.contains(&name) {
                 asked.push(name);
             }
@@ -295,9 +279,8 @@ pub fn asked_names(issue: &str, lines: &[String]) -> Vec<String> {
 }
 
 /// The names of the open questions of `issue`, in the order they were asked, from the first lines of its comments
-/// that still count, one to a line (`starter::counted`). A question is asked by `[questions] <prefix> q1 …` or
-/// `[question] <name>`. It is closed by `[answers] <prefix> q1 …`, by `[answer] <name> …`, and by an
-/// `[answer] <plan> suggested` after it. A line that starts with `[question]` or `[questions]` is never an answer.
+/// that still count, one to a line (`starter::counted`). A question is asked by `[questions] <prefix> q1 …`, and
+/// closed by `[answers] <prefix> q1 …`. No other form opens or closes one (#656).
 pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
     let mut asked: Vec<(String, bool)> = Vec::new();
     let ask = |asked: &mut Vec<(String, bool)>, name: String| {
@@ -310,30 +293,12 @@ pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
             for name in names_after(issue, "[questions] ", line) {
                 ask(&mut asked, name);
             }
-        } else if let Some(rest) = line.strip_prefix("[question] ") {
-            let name = rest.split_whitespace().next().unwrap_or_default();
-            // As `wb status` read it under revision 0.0.8 (#139): any name of the issue.
-            if name.starts_with(&format!("{}.", issue)) {
-                ask(&mut asked, name.to_string());
-            }
         } else if line.starts_with("[answers] ") {
             for name in names_after(issue, "[answers] ", line) {
                 asked
                     .iter_mut()
                     .filter(|(known, _)| *known == name)
                     .for_each(|(_, open)| *open = false);
-            }
-        } else if let Some(rest) = line.strip_prefix("[answer] ") {
-            let mut words = rest.split_whitespace();
-            match (words.next(), words.next(), words.next()) {
-                (Some(name), Some("suggested"), None) if name == issue => {
-                    asked.iter_mut().for_each(|(_, open)| *open = false)
-                }
-                (Some(name), _, _) => asked
-                    .iter_mut()
-                    .filter(|(known, _)| known == name)
-                    .for_each(|(_, open)| *open = false),
-                _ => {}
             }
         }
     }
@@ -468,14 +433,6 @@ fn read_parts(prefix: &str, number: u64, short: String, lines: Vec<String>) -> Q
 fn questions_of(issue: &str, body: &str) -> Vec<Question> {
     let first = first_line(body);
     let lines: Vec<&str> = body.split('\n').skip(1).collect();
-    if let Some(rest) = first.strip_prefix("[question] ") {
-        let name = rest.split_whitespace().next().unwrap_or_default();
-        let Some((prefix, number)) = split_name(issue, name) else {
-            return Vec::new();
-        };
-        let shown = shown_lines(&lines);
-        return vec![read_parts(&prefix, number, String::new(), shown)];
-    }
     if !first.starts_with("[questions] ") {
         return Vec::new();
     }
@@ -714,9 +671,7 @@ pub fn read_by(entries: &[&crate::stamps::Entry], at: usize, on: &str, name: &st
     let asker = name
         .strip_prefix(&format!("{}.", on))
         .and_then(|rest| rest.rsplit_once('.'))
-        .map_or("planner".to_string(), |(role, _)| {
-            crate::rules::now_named(role).to_string()
-        });
+        .map_or("planner".to_string(), |(role, _)| role.to_string());
     let rounds: Vec<(usize, u64)> = entries
         .iter()
         .enumerate()

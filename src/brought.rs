@@ -7,7 +7,7 @@
 //!   issue's text from a tracker's lines around a comment. Its SHA-256 goes in the stamp, as
 //!   `issue_text:`, and the planner writes it under `from`.
 //! - **Its questions and answers** are the comments whose first line is `[questions] <plan>` or `[answers] <plan>`,
-//!   or a form of revision 0.0.8, whole and in order: `.watchbill/issue/<plan>.questions`. A stamp and any other
+//!   whole and in order: `.watchbill/issue/<plan>.questions`. A stamp and any other
 //!   comment are not brought in.
 //! - Both are read through the cap of a text file (#261), and are read-only in the sandbox: they lie under
 //!   `.watchbill/`. They are never taken back.
@@ -54,34 +54,18 @@ fn pattern(root: &str, key: &str) -> Result<String, String> {
 }
 
 /// Whether the first line of a comment is a question or an answer of the planner of `issue`: `[questions] <plan>`
-/// or `[answers] <plan>` with the names after it, or `[question] <plan>.q<n>`, `[answer] <plan>.q<n>` and
-/// `[answer] <plan> suggested` of revision 0.0.8.
+/// or `[answers] <plan>` with the names after it. No form of revision 0.0.8 is one (#656).
 fn asked_or_answered(issue: &str, first: &str) -> bool {
-    asked_or_answered_by(issue, issue, first)
+    asked_or_answered_by(issue, first)
 }
 
-/// The same for the questions named `<prefix>.q<n>` on `on`, the issue or the change (#153): `<prefix>` is
-/// `<on>.<role>` for every role but the planner.
-fn asked_or_answered_by(on: &str, prefix: &str, first: &str) -> bool {
-    asked_or_answered_by_any(on, &[prefix.to_string()], first)
-}
-
-/// The same for any of `prefixes`: the role's, and the one it had until 0.13.0 (#406).
-fn asked_or_answered_by_any(on: &str, prefixes: &[String], first: &str) -> bool {
-    let words: Vec<&str> = first.split_whitespace().collect();
-    let named = |name: &str| {
-        prefixes.iter().any(|prefix| {
-            name.strip_prefix(prefix.as_str())
-                .and_then(|rest| rest.strip_prefix(".q"))
-                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        })
-    };
-    match words.as_slice() {
-        ["[questions]" | "[answers]", named_on, ..] => prefixes.iter().any(|prefix| named_on == prefix),
-        ["[answer]", named_on, "suggested", ..] if *named_on == on => true,
-        ["[question]" | "[answer]", name, ..] => named(name),
-        _ => false,
-    }
+/// The same for the questions named `<prefix>.q<n>` (#153): `<prefix>` is `<on>` for the planner and `<on>.<role>` for
+/// every other role.
+fn asked_or_answered_by(prefix: &str, first: &str) -> bool {
+    matches!(
+        first.split_whitespace().collect::<Vec<_>>().as_slice(),
+        ["[questions]" | "[answers]", named_on, ..] if named_on == &prefix
+    )
 }
 
 /// Writes a new file in `place`, the view or the folder of what `wb` brings in, never over a file that is there: a
@@ -562,19 +546,6 @@ impl Session<'_> {
             format!("{}.{}", on.value, self.role)
         }
     }
-
-    /// The prefixes of the role's questions: `prefix`, and `<on>.<role>` under the name the role had until 0.13.0, so that
-    /// a question asked then is still the role's (#406).
-    fn prefixes(&self, on: &On) -> Vec<String> {
-        let mut found = vec![self.prefix(on)];
-        found.extend(
-            crate::rules::RENAMED
-                .iter()
-                .filter(|(_, new)| *new == self.role)
-                .map(|(old, _)| format!("{}.{}", on.value, old)),
-        );
-        found
-    }
 }
 
 /// What `bring_in_for` brought, beside the files: what it says of the tracker, and for the fixer the findings of its
@@ -796,10 +767,10 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
         if on_ref.is_none() && on.word == "issue" {
             notice = tracker_notice(on.value, &bodies);
         }
-        let prefixes = session.prefixes(&on);
+        let prefix = session.prefix(&on);
         files.push((
             "questions",
-            kept_of(&bodies, &|first| asked_or_answered_by_any(on.value, &prefixes, first)).into_bytes(),
+            kept_of(&bodies, &|first| asked_or_answered_by(&prefix, first)).into_bytes(),
         ));
         if let Some(bodies) = &change_bodies {
             // The comments of the reviewer and the fixer, under the names of their roles, and as they were until 0.13.0.
@@ -1206,29 +1177,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_WB_BUILD_136_only_the_planner_s_questions_and_answers_of_the_issue_are_kept() {
-        for first in [
-            "[questions] 54 q1",
-            "[answers] 54 q1>planner",
-            "[question] 54.q3",
-            "[answer] 54.q3 2",
-            "[answer] 54 suggested",
-        ] {
-            assert!(asked_or_answered("54", first), "{}", first);
-        }
-        for first in [
-            "[stamp] planner round 1",
-            "[questions] 54.tester q1",
-            "[answers] 541 q1",
-            "[question] 54.tester.q1",
-            "[questions] 5 q1",
-            "Thanks",
-        ] {
-            assert!(!asked_or_answered("54", first), "{}", first);
-        }
-    }
-
-    #[test]
     fn test_WB_ROLE_307_the_questions_and_answers_comments_are_kept_and_no_form_of_revision_0_0_8() {
         for first in ["[questions] 54 q1", "[answers] 54 q1>planner"] {
             assert!(asked_or_answered("54", first), "{}", first);
@@ -1238,6 +1186,11 @@ mod tests {
             "[answer] 54.q3 2",
             "[answer] 54 suggested",
             "[stamp] planner round 1",
+            "[questions] 54.tester q1",
+            "[answers] 541 q1",
+            "[question] 54.tester.q1",
+            "[questions] 5 q1",
+            "Thanks",
         ] {
             assert!(!asked_or_answered("54", first), "{}", first);
         }

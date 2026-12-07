@@ -1228,9 +1228,8 @@ pub(crate) fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], bod
     let counted = ledger.stamps();
     let planned = ledger.live().any(|entry| {
         after.iter().any(|(hash, _)| *hash == entry.commit)
-            && crate::starter::role_and_round("[stamp] ", &entry.first).is_some_and(|(role, round)| {
-                crate::rules::now_named(&role) == "planner" && counted.contains(&(role.clone(), round))
-            })
+            && crate::starter::role_and_round("[stamp] ", &entry.first)
+                .is_some_and(|(role, round)| role == "planner" && counted.contains(&(role.clone(), round)))
     });
     if planned {
         return void("planned again after the acceptance");

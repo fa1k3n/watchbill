@@ -1486,16 +1486,6 @@ fn test_WB_ROLE_79_the_tester_and_the_build_say_that_with_no_file_they_work_from
 // The roles after the planner, which ask what only a person can settle under `needs_person`.
 const ASKERS: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
-/// The name of a question of the role, up to its number: `{plan}.q` for the planner (#95),
-/// `{plan}.<role>.q` for the others.
-fn question_name(role: &str) -> String {
-    if role == "planner" {
-        "{plan}.q".to_string()
-    } else {
-        format!("{{plan}}.{}.q", role)
-    }
-}
-
 /// The line of a role's prompt that starts with `lead`, or a failure that names the role.
 fn line_of(role: &str, lead: &str) -> String {
     let text = prompt(role);
@@ -1647,10 +1637,9 @@ fn test_WB_ANSWER_10_the_number_of_a_question_counts_on_within_the_role_from_the
     for role in ROLES {
         let text = prompt(role);
         let counts = format!(
-            "`<n>` counts on from the highest number of the {}'s questions already on the plan, in `[questions] {}` and `[question] {}<n>` comments,",
+            "`<n>` counts on from the highest number of the {}'s questions already on the plan, in `[questions] {}` comments,",
             role,
-            questions_of(role),
-            question_name(role)
+            questions_of(role)
         );
         assert!(text.contains(&counts), "{}: {}", role, counts);
         assert!(text.contains("so that no name is used twice."), "{}", role);
@@ -1838,27 +1827,6 @@ fn test_WB_ROLE_85_a_number_that_is_not_a_choice_leaves_the_question_open() {
             role,
             point
         );
-    }
-}
-
-#[test]
-fn test_WB_ROLE_86_the_forms_of_revision_0_0_8_are_still_read_and_not_posted() {
-    for role in ROLES {
-        let point = line_of(
-            role,
-            "- A plan begun under revision 0.0.8 holds the forms of that revision.",
-        );
-        let question = format!("`[question] {}<n>`", question_name(role));
-        let answer = format!("`[answer] {}<n>`", question_name(role));
-        for what in [
-            "Read them, and do not post them:",
-            question.as_str(),
-            answer.as_str(),
-            "several in one comment, each on a line of its own",
-            "`[answer] {plan} suggested`, which takes the suggested answer of every question posted before it that has no answer yet",
-        ] {
-            assert!(point.contains(what), "{}: {}: {}", role, what, point);
-        }
     }
 }
 

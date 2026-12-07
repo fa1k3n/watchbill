@@ -1133,7 +1133,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
     A push that git refuses (one that is not a fast-forward among them) ends `wb` with 1, with what git said, and no change is opened.
   - **No notes** (#680).
     `wb` writes no note in `refs/notes/watchbill` and pushes none, at the end of a session or by `--take-back`.
-    The signed end of a session names the commits taken back, one line `taken back: <hash>` each, oldest first, with `seconds: <n>`, how long it ran, and, where the proxy refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for each place, each once, at most 20.
+    The signed end of a session names the commits taken back, one line `taken back: <hash>` each, oldest first, with `seconds: <n>`, how long it ran, and, where the proxy refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for each place, each once, at most 20; a place that cannot be read, or that holds `@` (user info, which may be a secret), is counted and not named.
     Before #680 each commit taken back got a note naming the stamp (#237); nothing reads one now.
   - **The change.**
     After a session of the coder that was pushed, `wb` runs `change_of_branch`.

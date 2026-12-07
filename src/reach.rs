@@ -361,8 +361,10 @@ pub struct Refused {
 
 /// The place a refused request line named, as `<host>:<port>` (#680): the target of a `CONNECT`, or the host and the
 /// port of plain HTTP in absolute form (`http://<host>[:<port>]/…`, port 80 where none is given). None where it cannot
-/// be read: a line that is not an HTTP request, or a target with no host or with a port that is not a number. As the
-/// request named it, not changed in case, cut at `SHOWN` characters.
+/// be read: a line that is not an HTTP request, or a target with no host or with a port that is not a number. None too
+/// where the place holds `@`, user info that may be a secret (the review of #691): the end that names it is pushed and
+/// never changed, so it is counted and not named. As the request named it, not changed in case, cut at `SHOWN`
+/// characters.
 fn place_of(line: &str) -> Option<String> {
     let [method, target, version] = line.split(' ').collect::<Vec<&str>>()[..] else {
         return None;
@@ -381,6 +383,9 @@ fn place_of(line: &str) -> Option<String> {
             format!("{}:80", authority)
         }
     };
+    if place.contains('@') {
+        return None;
+    }
     let (host, port) = place.rsplit_once(':')?;
     if host.is_empty() || port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;

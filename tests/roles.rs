@@ -2152,7 +2152,7 @@ fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_progr
 }
 
 #[test]
-fn test_WB_ROLE_115_the_review_writes_its_findings_and_the_fix_its_answers_to_a_file_the_program_posts_on_the_change() {
+fn test_WB_ROLE_311_the_review_writes_its_findings_and_the_fix_its_answers_to_a_file_the_program_posts_on_the_change() {
     for (role, first) in [
         ("reviewer", "`[reviewer] {plan} round {round}`"),
         ("fixer", "`[fixer] {plan} round {round}`"),

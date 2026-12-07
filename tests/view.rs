@@ -7413,8 +7413,8 @@ fn test_WB_ROLE_104_the_planner_s_prompt_as_handed_out_names_the_issue_s_file_an
 }
 
 #[test]
-fn test_WB_BUILD_136_the_questions_and_answers_come_in_whole_and_no_stamp_or_other_comment() {
-    if !sandbox("test_WB_BUILD_136") {
+fn test_WB_ROLE_307_the_questions_and_answers_come_in_whole_and_no_stamp_or_other_comment() {
+    if !sandbox("test_WB_ROLE_307") {
         return;
     }
     let bench = bench();

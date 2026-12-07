@@ -306,33 +306,7 @@ fn test_WB_ANSWER_24_wb_answer_shows_the_question_a_comment_on_the_tracker_claim
     );
 }
 
-// ---- WB-ANSWER-25 and 26: which of the two is read ----
-
-#[test]
-fn test_WB_ANSWER_25_an_issue_with_no_job_ref_is_read_from_the_tracker_as_before() {
-    let folder = set_up();
-    put(
-        &folder.path,
-        ".tracker/54.comments",
-        "[questions] 54.tester q1 q2\n[answers] 54.tester q1>tester\n",
-    );
-    branch_of_54(&folder.path);
-
-    let run = status(&folder.path, &["54"]);
-
-    assert!(
-        out_of(&run).contains("questions open: 54.tester.q2\n"),
-        "{}",
-        out_of(&run)
-    );
-    assert!(
-        out_of(&run).contains("waits for: tester (54.tester.q1)"),
-        "{}",
-        out_of(&run)
-    );
-}
-
-// ---- WB-ROLE-306: an issue with no job ref is read from the tracker, in the forms `wb` writes alone (#656) ----
+// ---- WB-ROLE-306 and WB-ANSWER-26: which of the two is read; with no job ref, the tracker, in the forms `wb` writes alone (#656) ----
 
 #[test]
 fn test_WB_ROLE_306_an_issue_with_no_job_ref_reads_the_questions_and_answers_comments_and_no_form_of_0_0_8() {
@@ -378,7 +352,7 @@ fn test_WB_ANSWER_52_an_issue_begun_before_with_comment_stamps_only_and_no_job_r
 }
 
 #[test]
-fn test_WB_ANSWER_25_wb_answer_of_an_issue_with_no_questions_commit_posts_a_comment_as_before() {
+fn test_WB_ROLE_306_wb_answer_of_an_issue_with_no_questions_commit_posts_a_comment_as_before() {
     let folder = set_up();
     put(&folder.path, ".tracker/54.bodies", &format!("{}\0", ASKED));
     let before = tip(&folder.path, "54");
@@ -1010,10 +984,10 @@ fn test_WB_ANSWER_21_a_first_line_that_is_the_old_form_of_one_question_is_no_com
     );
 }
 
-// ---- WB-REVERT-2: a marker on the ref takes back the questions after the stamp, whether or not its copy is posted ----
+// ---- WB-ROLE-313 (was WB-REVERT-2): a marker on the ref takes back the questions after the stamp, whether or not its copy is posted ----
 
 #[test]
-fn test_WB_REVERT_2_a_questions_commit_after_the_reverted_stamp_is_taken_back_by_the_marker_on_the_ref_with_no_copy_posted(
+fn test_WB_ROLE_313_a_questions_commit_after_the_reverted_stamp_is_taken_back_by_the_marker_on_the_ref_with_no_copy_posted(
 ) {
     let folder = no_tracker();
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
@@ -1031,7 +1005,7 @@ fn test_WB_REVERT_2_a_questions_commit_after_the_reverted_stamp_is_taken_back_by
 }
 
 #[test]
-fn test_WB_REVERT_2_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_wb_answer_shows_nothing_of_it() {
+fn test_WB_ROLE_313_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_wb_answer_shows_nothing_of_it() {
     let folder = no_tracker();
     stamps_on_ref(
         &folder.path,

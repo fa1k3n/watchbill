@@ -415,7 +415,7 @@ fn test_WB_STATUS_22_an_issue_with_an_open_question_stays_under_its_step() {
 }
 
 #[test]
-fn test_WB_STATUS_15_every_answer_line_counts_as_a_persons_until_wb_reads_who_wrote_a_comment() {
+fn test_WB_ROLE_312_every_answers_comment_counts_as_a_persons_until_wb_reads_who_wrote_a_comment() {
     // `issue_comments` prints no author: an answer from an account that is not a person's cannot be told apart.
     let folder = set_up();
     open(&folder.path, &["1"]);
@@ -733,7 +733,7 @@ fn open_of(lines: &[&str]) -> String {
 }
 
 #[test]
-fn test_WB_ANSWER_11_a_question_of_a_questions_comment_is_open_until_an_answers_comment_names_it() {
+fn test_WB_ROLE_305_a_question_of_a_questions_comment_is_open_until_an_answers_comment_names_it() {
     assert_eq!(open_of(&["[questions] 1.tester q1 q2"]), "1.tester.q1, 1.tester.q2");
     assert_eq!(
         open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1"]),
@@ -745,7 +745,7 @@ fn test_WB_ANSWER_11_a_question_of_a_questions_comment_is_open_until_an_answers_
 }
 
 #[test]
-fn test_WB_ANSWER_11_an_answers_comment_closes_only_the_questions_of_its_own_role_and_issue() {
+fn test_WB_ROLE_305_an_answers_comment_closes_only_the_questions_of_its_own_role_and_issue() {
     let out = open_of(&[
         "[questions] 1.tester q1",
         "[questions] 1.coder q1",
@@ -757,7 +757,7 @@ fn test_WB_ANSWER_11_an_answers_comment_closes_only_the_questions_of_its_own_rol
 }
 
 #[test]
-fn test_WB_ANSWER_11_words_after_the_role_that_are_no_question_name_close_nothing() {
+fn test_WB_ROLE_305_words_after_the_role_that_are_no_question_name_close_nothing() {
     // The form the owner wrote in the trial of 0.0.8, which no prompt gives.
     assert_eq!(open_of(&["[questions] 1 q1", "[answers] 1 as you suggested"]), "1.q1");
     // A line that only names the form is no answer.
@@ -2892,7 +2892,16 @@ fn test_WB_ROLE_308_a_plan_begun_under_the_old_names_is_not_shown_by_wb_status_u
         ],
     );
     branch(&folder.path, "54", true);
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    let (out, status) = stdout(&folder.path, &["status", "54"]);
+    // The plan is read, and its sessions are shown as they were written: at the step of the acceptance, with no
+    // round of the coder or the reviewer.
+    assert_eq!(status, Some(0), "{}", out);
+    assert!(out.contains("\t54  plan-54-work  accepted\n"), "{}", out);
+    assert!(
+        out.contains("\n  build round 1, ") && out.contains("\n  review round 1, "),
+        "{}",
+        out
+    );
     for never in [
         "[stamp] coder round 1",
         "[stamp] reviewer round 1",

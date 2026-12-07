@@ -161,8 +161,13 @@ struct Found {
     /// (`Stamps::round_of` over the stamps of the plan's ref). None where it would refuse the role, or none asked.
     start_round: Option<u64>,
     /// Whether the plan's file on the plan's ref holds questions under `questions` (#557): read only where the
-    /// planner asked, as its next round is then the plan's move. False where there is no file or it cannot be read.
+    /// planner asked, as its next round is then the plan's move, or where answers have come after the last planner's
+    /// round of a plan of `wb plan` (#661). False where there is no file or it cannot be read.
     file_questions: bool,
+    /// Whether a plan of `wb plan` has a file that holds questions, every question is answered, and no planner's
+    /// round has come after the answers to fold them in (#661): the plan waits for the planner, never for its
+    /// acceptance.
+    unfolded: bool,
     /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
     /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
     next: Option<&'static str>,
@@ -222,6 +227,9 @@ impl Found {
             Some('N')
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
+        } else if self.unfolded {
+            // The answers are not folded into the plan's file yet: the planner's round, which a person starts (#661).
+            Some('L')
         } else if self.next_round().is_some_and(|(role, _)| role == "planner") {
             // As any plan whose next step is the planner: a person starts it (#557).
             Some('L')
@@ -292,7 +300,8 @@ impl Found {
     /// acceptance, cannot start for the plan's own state (#367).
     fn blocks_the_tester(&self) -> bool {
         use crate::plan::State;
-        self.closed.is_none() && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
+        // A plan whose answers are not folded in waits for the planner, not for its acceptance (#661).
+        self.closed.is_none() && !self.unfolded && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
     }
 
     /// Whether the list has a line for the job (#284): it has a stage or a person to move, and is not done.
@@ -1187,11 +1196,28 @@ fn read_local(
             .ok()
             .and_then(|(round, _)| u64::try_from(round).ok())
     });
-    // Whether the planner's file still holds questions (#557), read only where the planner asked.
-    let file_questions = asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
+    // Whether answers have come after the last planner's round that counts (#661): read only on the ref, where no
+    // question is open, for a plan of `wb plan`.
+    let answers_since_planner = on_ref && questions.is_empty() && {
+        let is_answer = |line: &String| line.starts_with("[answers] ") || line.starts_with("[answer] ");
+        let is_planner = |line: &String| {
+            starter::stamps_in(&format!("{}\n", line))
+                .iter()
+                .any(|(role, _)| role == "planner")
+        };
+        let last_answer = counted.iter().rposition(is_answer);
+        let last_planner = counted.iter().rposition(is_planner);
+        last_answer.is_some() && last_answer > last_planner
+    };
+    let plan_state = crate::plan::state_for(root, number);
+    // Whether the planner's file still holds questions (#557), read only where the planner asked, or where answers to a
+    // plan of `wb plan` have come after its last planner's round (#661).
+    let file_questions = (asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
+        || (answers_since_planner && plan_state.is_some()))
         && issue::file_and_acceptance(root, number)
             .and_then(|(bytes, _)| issue::read_text(&issue::shown_on_ref(number), &bytes).ok())
             .is_some_and(|file| !file.questions.is_empty());
+    let unfolded = answers_since_planner && plan_state.is_some() && file_questions;
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
     let next = next_role(step, reviews, review_rounds());
     let tracker_unread = !on_ref;
@@ -1222,11 +1248,12 @@ fn read_local(
         ledger: with_title.then_some(ledger),
         started,
         broken,
-        plan_state: crate::plan::state_for(root, number),
+        plan_state,
         rounds,
         asked_by,
         start_round,
         file_questions,
+        unfolded,
         person_raw,
         next,
     };
@@ -2180,7 +2207,8 @@ pub fn status(
     }
     let shown_in_stream = |found: &Found| match look.form {
         Form::Json => in_list(found),
-        _ => in_list(found) && (only.is_none() || (found.listed() && found.branch.is_some())),
+        // One plan has its line where it has a branch, or where it waits for the planner to fold in its answers (#661).
+        _ => in_list(found) && (only.is_none() || (found.listed() && (found.branch.is_some() || found.unfolded))),
     };
     // The list asks the tracker and the git server before it reads the plans (#569), and reads each plan of this
     // repository while they answer (#570); one plan is read as before.
@@ -2444,9 +2472,17 @@ pub fn status(
             // A plan of `wb plan` to plan, or one whose next step is the planner's next round (#557).
             if here.iter().any(|found| {
                 found.person_move() == Some('L')
+                    && !found.unfolded
                     && (found.plan_state.is_some() || found.next_round().is_some_and(|(role, _)| role == "planner"))
             }) {
                 text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");
+            }
+            // A plan whose answers the planner has not folded into its file yet (#661).
+            if here
+                .iter()
+                .any(|found| found.unfolded && found.person_move() == Some('L'))
+            {
+                text.push_str("  (use \"wb start planner <plan>\" to fold in the answers)\n");
             }
             if here.iter().any(|found| !found.questions.is_empty()) {
                 text.push_str("  (use \"wb answer <plan>...\" to answer its questions)\n");

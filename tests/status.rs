@@ -6013,3 +6013,134 @@ fn test_WB_STATUS_344_one_status_checks_each_signature_once_with_each_list_of_ke
         verified
     );
 }
+
+// ---- #680: how each session ended and how long it ran, from its signed end alone ----
+
+#[test]
+fn test_WB_STATUS_347_one_issue_lists_each_session_from_its_stamp_with_no_line_ended() {
+    let folder = mock_up();
+    let (out, status) = said(&folder.path, &["179"]);
+    assert_eq!(status, Some(0));
+    assert!(out.contains("\naccepted: the plan's file "), "{}", out);
+    let tip = git_text(
+        &folder.path,
+        &[
+            "rev-list",
+            "--reverse",
+            "--grep=^\\[stamp\\] ",
+            "refs/watchbill/plans/179",
+        ],
+    );
+    let stamps: Vec<&str> = tip.lines().collect();
+    let first: String = stamps[stamps.len() - 2].chars().take(12).collect();
+    let second: String = stamps[stamps.len() - 1].chars().take(12).collect();
+    let want = format!(
+        "Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    came back: not known on this machine\n  coder round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    came back: not known on this machine\n",
+        first, second
+    );
+    assert!(out.contains(&want), "{:?} not in {}", want, out);
+    assert!(!said(&folder.path, &[]).0.contains("Sessions"));
+}
+
+#[test]
+fn test_WB_STATUS_347_the_lines_of_a_start_on_this_machine_add_no_line_ended() {
+    let (folder, state) = stamped_3();
+    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
+    let first = git_text(&folder.path, &["rev-list", "--reverse", "refs/watchbill/plans/3"])
+        .lines()
+        .next()
+        .unwrap()
+        .to_string();
+    let message = git_text(&folder.path, &["log", "-1", "--format=%B", &first]);
+    fs::write(
+        state.path.join("watchbill/sessions/2026-11-24T100100Z-tester-3/stamp"),
+        message,
+    )
+    .unwrap();
+    let run = run_status_in(&folder.path, Some(&state.path), &["3"]);
+    let out = text(&run.stdout);
+    assert!(
+        out.contains("Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, "),
+        "{}",
+        out
+    );
+    // What came back is still read from the lines of the start; how it ended is not.
+    assert!(
+        out.contains("    came back: taken: 1a2b3c4 Write the tests; view: removed\n"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("    ended: "), "{}", out);
+    assert!(!out.contains("outcome: ended"), "{}", out);
+}
+
+/// The rounds of the tester on the ref of `plan`, each a stamp and its end `completed` with the line `seconds:` given.
+fn rounds_that_ran(folder: &Path, plan: &str, seconds: &[u64]) -> Vec<String> {
+    let full = format!("refs/watchbill/plans/{}", plan);
+    let mut stamps = Vec::new();
+    for (at, ran) in seconds.iter().enumerate() {
+        stamps_on_ref(
+            folder,
+            plan,
+            &[&format!(
+                "[stamp] tester round {}\ntime: 2000-01-01T00:00:00Z\n",
+                at + 1
+            )],
+        );
+        let stamp = git_text(folder, &["rev-parse", &full]).trim().to_string();
+        stamps_on_ref(
+            folder,
+            plan,
+            &[&format!("[end] {}\nend: completed\nseconds: {}\n", stamp, ran)],
+        );
+        stamps.push(stamp);
+    }
+    stamps
+}
+
+#[test]
+fn test_WB_STATUS_345_status_of_a_plan_says_how_long_each_session_ran_from_its_signed_end() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    rounds_that_ran(&folder.path, "3", &[7, 42]);
+    branch(&folder.path, "3", true);
+    let (out, status) = said(&folder.path, &["3"]);
+    assert_eq!(status, Some(0), "{}", out);
+    let first = session_lines(&out, "  tester round 1, ");
+    assert!(first.contains(&"    end: completed"), "{:?} in {}", first, out);
+    assert!(first.contains(&"    ran: 7 seconds"), "{:?} in {}", first, out);
+    let second = session_lines(&out, "  tester round 2, ");
+    assert!(second.contains(&"    ran: 42 seconds"), "{:?} in {}", second, out);
+    assert!(!out.contains("    ended: "), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_345_the_json_form_reads_ran_from_the_signed_end_and_no_outcome() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    let stamps = rounds_that_ran(&folder.path, "3", &[42]);
+    branch(&folder.path, "3", true);
+    // A start's lines on this machine that say another time: not read.
+    let state = common::folder();
+    session(
+        &state.path,
+        "tester",
+        "3",
+        1,
+        "outcome: ended\nstatus: 0\nseconds: 9\n",
+        Some(TAKEN),
+    );
+    fs::write(
+        state.path.join("watchbill/sessions/2026-11-24T100100Z-tester-3/stamp"),
+        git_text(&folder.path, &["log", "-1", "--format=%B", &stamps[0]]),
+    )
+    .unwrap();
+    for state in [None, Some(state.path.as_path())] {
+        let (out, _, _) = json_of(&folder.path, state, &[]);
+        let lines = json::lines(&out);
+        let rounds = plan_line(&lines, "3").at("rounds").as_array().unwrap();
+        assert_eq!(rounds.len(), 1, "{}", out);
+        assert_eq!(rounds[0].at("end").as_str(), Some("completed"), "{}", out);
+        assert_eq!(rounds[0].at("ran").as_u64(), Some(42), "{}", out);
+    }
+}

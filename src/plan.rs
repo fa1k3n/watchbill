@@ -159,8 +159,8 @@ pub fn add_fetch(root: &str, lines: &[&str]) -> Result<(), String> {
 pub fn fetch_said(root: &str, lines: &[&str]) -> String {
     let purpose = match lines {
         [FETCH] => "the plans",
-        [FETCH_NOTES] => "the notes that name the commits of each session",
-        _ => "the plans and the notes that name the commits of each session",
+        [FETCH_NOTES] => "the notes that a wb before #680 wrote on the commits of each session",
+        _ => "the plans and the notes that a wb before #680 wrote on the commits of each session",
     };
     let mut said = format!(
         "the fetch line{} {} of the remote origin, in .git/config, so that a clone fetches {}",

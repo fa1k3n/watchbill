@@ -274,7 +274,7 @@ classed code (paths from the root, separated by commas, or [] for none): ([])
 
 Enter keeps what stands in brackets.
 `wb init --yes` takes all of it and asks nothing; it shows the files before it writes them.
-Where the repository has the remote `origin`, `wb init` also adds the fetch lines `+refs/watchbill/plans/*:refs/watchbill/plans/*` and `+refs/notes/watchbill*:refs/notes/watchbill*` (a pattern, so that a fetch ends with 0 where `origin` holds no notes yet) to it in `.git/config`, each that is not there, and says so first, so that a clone fetches the plans and the notes that name the commits of each session, and never the jobs, which are local ([Grouping jobs into a plan](#grouping-jobs-into-a-plan); [The view](#the-view)).
+Where the repository has the remote `origin`, `wb init` also adds the fetch lines `+refs/watchbill/plans/*:refs/watchbill/plans/*` and `+refs/notes/watchbill*:refs/notes/watchbill*` (a pattern, so that a fetch ends with 0 where `origin` holds no notes yet) to it in `.git/config`, each that is not there, and says so first, so that a clone fetches the plans and the notes that a `wb` before #680 wrote on the commits of each session, and never the jobs, which are local ([Grouping jobs into a plan](#grouping-jobs-into-a-plan); [The view](#the-view)).
 Input that ends before a yes, and Ctrl-C, write nothing and end with 1.
 `wb init` writes no `.watchbill/signers`, as it cannot know a person's key; its last lines say that the list is needed before the first acceptance, and how to write a line of it ([The signed acceptance](#the-signed-acceptance)).
 Until the default branch holds it, nothing that needs a signature counts (#323).
@@ -1134,7 +1134,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
   - **No notes** (#680).
     `wb` writes no note in `refs/notes/watchbill` and pushes none, at the end of a session or by `--take-back`.
     The signed end of a session names the commits taken back, one line `taken back: <hash>` each, oldest first, with `seconds: <n>`, how long it ran, and, where the proxy refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for each place, each once, at most 20; a place that cannot be read, or that holds `@` (user info, which may be a secret), is counted and not named.
-    Before #680 each commit taken back got a note naming the stamp (#237); nothing reads one now.
+    Before #680 each commit taken back got a note naming the stamp (#237). Only `Left behind:` of `wb status <plan>` still reads the notes ref, to name it where a note names a stamp of the plan (#368); nothing else reads a note.
   - **The change.**
     After a session of the coder that was pushed, `wb` runs `change_of_branch`.
     Where it prints no change, `wb` opens one as a draft by `draft_change`, with `{branch}` filled and the description on standard input, after it says the command and the description whole; then it reads `change_of_branch` again for the change's number.

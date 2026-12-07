@@ -403,7 +403,7 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
         }
         if let Some(named) = named {
             if !named.commits.is_empty() {
-                text.push_str("    Taken back (as its end names them), oldest first:\n");
+                text.push_str("    Taken back (as its end names them), newest last:\n");
                 for (commit, subject) in &named.commits {
                     if subject.is_empty() {
                         text.push_str(&format!("      {}\n", commit));

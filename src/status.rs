@@ -476,6 +476,31 @@ fn patch_ids(root: &str, lines: String) -> std::collections::HashMap<String, Str
         .unwrap_or_default()
 }
 
+/// What `git rev-list --parents --stdin` prints for `input`, with no replace ref, as `git` runs it. `None` where git
+/// could not be run or failed.
+fn rev_list_parents(root: &str, input: String) -> Option<Vec<u8>> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("git")
+        .args(["--no-replace-objects", "-C", root, "rev-list", "--parents", "--stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let Some(mut stdin) = child.stdin.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    // Written from a thread, as in `patch_ids`, so that git never waits for its output to be read.
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(input.as_bytes());
+    });
+    let output = child.wait_with_output();
+    let _ = writer.join();
+    output.ok().filter(|run| run.status.success()).map(|run| run.stdout)
+}
+
 /// A branch checked for a squash merge: its ref, its tip, and its merge base with the default branch.
 struct Change {
     full: String,
@@ -493,11 +518,10 @@ fn bases_of(root: &str, default: &str, tips: &[(String, String)]) -> Vec<Change>
     if tips.is_empty() {
         return Vec::new();
     }
-    let mut list = vec!["rev-list".to_string(), "--parents".to_string()];
-    list.extend(tips.iter().map(|(_, tip)| tip.clone()));
-    list.push(format!("^{}", default));
-    let list: Vec<&str> = list.iter().map(String::as_str).collect();
-    let listed = git(root, &list).unwrap_or_default();
+    // The tips and `^<default>` go on standard input, so that no count of branches is past the limit of a command line.
+    let mut input: String = tips.iter().map(|(_, tip)| format!("{}\n", tip)).collect();
+    input.push_str(&format!("^{}\n", default));
+    let listed = rev_list_parents(root, input).unwrap_or_default();
     let own: HashMap<String, Vec<String>> = String::from_utf8_lossy(&listed)
         .lines()
         .filter_map(|line| {

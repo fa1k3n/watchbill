@@ -1039,7 +1039,7 @@ pub enum Act {
     /// Nothing is left in it, or what it holds is in the default branch of its plan that is done: it is removed.
     Remove,
     /// It holds a commit not taken, its session ended and was read, and its plan is not done: the work is brought in.
-    BringIn,
+    Bring,
     /// Anything else: it is kept, and said.
     Keep,
 }
@@ -1056,7 +1056,7 @@ pub fn act(entry: &Entry) -> Act {
         .is_some_and(|kept| kept.unread.is_none() && kept.count() + kept.more > 0);
     if entry.read && entry.ended && !entry.runs && !entry.cut_off && !entry.done && holds_commit && entry.view.is_some()
     {
-        Act::BringIn
+        Act::Bring
     } else {
         Act::Keep
     }
@@ -1107,7 +1107,7 @@ pub fn run(
                     }
                 }
             }
-            Act::BringIn => {
+            Act::Bring => {
                 let say = if dry { "Would bring in" } else { "Bringing in" };
                 said(out, &format!("{} {}: {}", say, folder, entry.left()));
                 if dry {

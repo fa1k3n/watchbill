@@ -1195,4 +1195,20 @@ mod tests {
             assert!(!asked_or_answered("54", first), "{}", first);
         }
     }
+
+    #[test]
+    fn test_WB_ROLE_310_the_change_s_comments_under_the_old_tags_are_not_brought() {
+        for first in ["[reviewer] 54 round 1 f1", "[fixer] 54 round 1"] {
+            assert!(reviewer_or_fixer("54", first), "{}", first);
+        }
+        for first in [
+            "[review] 54 round 2",
+            "[fix] 54 round 1",
+            "[reviewer] 541 round 1",
+            "[fixer] 5 round 1",
+            "Thanks",
+        ] {
+            assert!(!reviewer_or_fixer("54", first), "{}", first);
+        }
+    }
 }

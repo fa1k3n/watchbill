@@ -6625,6 +6625,7 @@ fn test_WB_STATUS_355_every_example_file_with_a_plan_is_checked_for_the_role_it_
 #[test]
 fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_names_is_one_wb_start_n_would_start() {
     let mut started = 0;
+    let mut after_needs_person = 0;
     for case in GOLDEN_PLANS {
         let held = golden_plan_lines(case);
         let (folder, plans, args) = golden_case(case);
@@ -6633,6 +6634,18 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
         let lines = json::lines(&out);
         for (file_line, plan) in held.iter().zip(&plans) {
             let line = plan_line(&lines, plan);
+            // `wb start -n` refuses no role by the order of the roles, only a fixer with no review (#639), so the dry
+            // start below would pass the old hint too. This check holds the order on its own: after a needs_person
+            // with no question open, the role named is never the one that asked, whose next round the old rule named.
+            // In every example file the asking role's round brought its step, so the stage moved on from that role
+            // (where it brought nothing back, the same role may follow again: WB-STATUS-350).
+            let asked = line.at("needs_person").get("role").and_then(Json::as_str);
+            let no_question = line.at("questions").as_array().is_some_and(|names| names.is_empty());
+            if let (Some(asked), true) = (asked, no_question) {
+                let role = line.at("waits_for").get("role").and_then(Json::as_str);
+                assert_ne!(role, Some(asked), "{}: the old hint, the next round of the {}", case, asked);
+                after_needs_person += 1;
+            }
             // The case made again names what the file names.
             assert_eq!(
                 line.at("waits_for"),
@@ -6658,6 +6671,8 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
     // answer_amended, in_the_flow, session_ends, running, needs_person_no_question and review_findings_open name a role
     // to start.
     assert_eq!(started, 6);
+    // needs_person_no_question (the coder asked) and review_findings_open (the reviewer asked) are checked for the order.
+    assert_eq!(after_needs_person, 2);
 }
 
 #[test]

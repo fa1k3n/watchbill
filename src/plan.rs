@@ -8,6 +8,8 @@
 //! it to `origin`. Every commit on it is signed by a key that `.watchbill/signers` of the default branch holds with
 //! `accept` (#327), and the stamps are on it. A job is in one plan at a time; `wb rm` and `wb add -e` of a job in a plan
 //! take it out, or put the new job in its place, by a signed commit on the plan's ref, until the plan's work starts.
+//! `wb plan -b <plan>` with a text takes it in by an intake (#520): a signed commit with the trailers `Source:`, `Level:`
+//! and, for `--from`, `From:`; the same text again from another source or at another level is a second intake.
 //!
 //! `wb plan list`, `show`, `edit` and `remove` (#290) manage a plan as git manages a remote or a note. Its plan's file is
 //! `.watchbill/plans/<plan>.yml`, which the planner writes and `wb accept` accepts while the last planner round read
@@ -1147,6 +1149,391 @@ pub fn make(root: &str, made: &Make, organisation: &Path, out: &mut dyn Write, e
             .map(|job| format!("job {}\n", job.hash))
             .collect::<String>()
     );
+    let made_commit = match plan_tree(root, base.as_deref(), &yml, &all_jobs)
+        .and_then(|tree| commit(root, &tree, base.as_deref(), &message, &signing.list))
+    {
+        Ok(made_commit) => made_commit,
+        Err(why) => return failed(err, why),
+    };
+    let line = match &base {
+        Some(old) => format!("update {} {} {}\n", full, made_commit, old),
+        None => format!("create {} {}\n", full, made_commit),
+    };
+    if let Err(why) = git(root, &["update-ref", "--no-deref", "--stdin"], Some(line.as_bytes())) {
+        return failed(err, why);
+    }
+    crate::refusal::inform(
+        out,
+        format_args!(
+            "Wrote {}: {} commit {}.",
+            full,
+            if base.is_some() { "moved to" } else { "made at" },
+            made_commit
+        ),
+    );
+    0
+}
+
+/// What `wb plan -b <plan>` with a text was given (#520): the plan's name, the text and what is said of it.
+pub struct Intake {
+    pub name: String,
+    pub text: crate::job::Text,
+    pub source: Option<String>,
+    pub level: Option<String>,
+    /// `--hash-only`, refused by name.
+    pub hash_only: bool,
+}
+
+/// The first line of the message of a commit of `wb plan` that adds to a plan, and of an intake.
+pub(crate) const ADDS: &str = "plan add ";
+
+/// The trailers of an intake's message (#520): its source, its level and, for `--from`, its adapter and number.
+const SOURCE: &str = "Source";
+const LEVEL: &str = "Level";
+const FROM: &str = "From";
+
+/// What an intake took in, as its trailers say it: the source (`none` where none was given), the level, and for
+/// `--from` the adapter and the number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Took {
+    source: String,
+    level: String,
+    from: Option<String>,
+}
+
+/// The message of an intake of the job `hash` into the plan `name` (#520): the first line of a commit of `wb plan` that
+/// adds to a plan, the job, and the trailers `Source:`, `Level:` and, for `--from`, `From:`, which holds the adapter and
+/// the number once (`Source: none`).
+fn intake_message(name: &str, hash: &str, took: &Took) -> String {
+    let mut message = format!(
+        "{}{}\n\njob {}\n\n{}: {}\n{}: {}\n",
+        ADDS, name, hash, SOURCE, took.source, LEVEL, took.level
+    );
+    if let Some(from) = &took.from {
+        message.push_str(&format!("{}: {}\n", FROM, from));
+    }
+    message
+}
+
+/// The intakes of the job `hash` on the plan's ref at `tip` (#520), oldest first: each commit of `wb plan` on its first
+/// parents that names the job, by its trailers; a commit of `wb plan <job>`, which has none, by the job as the
+/// `plan.yml` it wrote holds it. Where none names it (a job that `wb add -e` put in its place), the job as `now` holds it.
+fn intakes_of(root: &str, tip: &str, hash: &str, now: &PlanJob) -> Result<Vec<Took>, String> {
+    let most = format!("--max-count={}", crate::stamps::MOST);
+    let listed = git(
+        root,
+        &["log", "--first-parent", "--format=%H%x00%B%x00", &most, tip, "--"],
+        None,
+    )?;
+    let listed = String::from_utf8_lossy(&listed).to_string();
+    let parts: Vec<&str> = listed.split('\0').collect();
+    let named = format!("job {}", hash);
+    let mut found = Vec::new();
+    for pair in parts.chunks(2) {
+        let [commit, message] = pair else { continue };
+        let commit = commit.trim();
+        if !message.starts_with(ADDS) || !message.lines().any(|line| line == named) {
+            continue;
+        }
+        let paragraphs: Vec<&str> = message.trim_end().split("\n\n").collect();
+        let last = paragraphs.last().copied().unwrap_or("");
+        let trailer = |key: &str| {
+            last.lines()
+                .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
+                .map(str::to_string)
+        };
+        let took = match (paragraphs.len() > 2, trailer(SOURCE), trailer(LEVEL)) {
+            (true, Some(source), Some(level)) => Took {
+                source,
+                level,
+                from: trailer(FROM),
+            },
+            _ => match read_plan_at(root, commit, commit)?
+                .and_then(|(_, _, jobs)| jobs.into_iter().find(|job| job.hash == hash))
+            {
+                Some(job) => took_of(&job),
+                None => continue,
+            },
+        };
+        found.push(took);
+    }
+    if found.is_empty() {
+        found.push(took_of(now));
+    }
+    found.reverse();
+    Ok(found)
+}
+
+/// A job of `plan.yml` as an intake would say it: a source of `--from` is its `From:`, with `Source: none`.
+fn took_of(job: &PlanJob) -> Took {
+    match &job.from {
+        Some(from) if *from == job.source => Took {
+            source: "none".to_string(),
+            level: job.level.clone(),
+            from: Some(from.clone()),
+        },
+        from => Took {
+            source: job.source.clone(),
+            level: job.level.clone(),
+            from: from.clone(),
+        },
+    }
+}
+
+/// `wb plan -b <plan>` with a text (#520) in the repository at `root`, with a relative `-F` read from `folder` and the
+/// organisation's file at `organisation`: takes the text in as a job of the plan, by an intake, one signed commit on its
+/// ref with the trailers `Source:`, `Level:` and, for `--from`, `From:`. A name with no plan opens the plan with it. The
+/// same text again, from another source or at another level, is a second intake of the same job: the plan's jobs stay,
+/// and the job's level in `plan.yml` is the most restrictive of its intakes; from the same source at the same level it
+/// writes nothing. It says first what it writes, and starts and pushes nothing. 0 when it is taken in or nothing
+/// changes, 1 when it is refused, 2 where `--from` has no adapter.
+pub fn intake(
+    root: &str,
+    folder: &Path,
+    organisation: &Path,
+    given: &Intake,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    const COMMAND: &str = "wb plan";
+    let limit = |err: &mut dyn Write, why: &str| {
+        crate::refusal::limit(
+            err,
+            COMMAND,
+            format_args!("{}. Nothing written.", why.trim_end_matches('.')),
+        )
+    };
+    let name = &given.name;
+    let reading = crate::job::Given {
+        text: &given.text,
+        source: given.source.as_deref(),
+        level: given.level.as_deref(),
+        hash_only: given.hash_only,
+    };
+    let fault = || name_fault(root, name);
+    let taken = match crate::job::take(
+        COMMAND,
+        root,
+        folder,
+        organisation,
+        &reading,
+        &fault,
+        &mut std::io::empty(),
+        false,
+        out,
+        err,
+    ) {
+        Ok(taken) => taken,
+        Err(code) => return code,
+    };
+    // Every commit is signed, and the plan's ref is read only where it is as `wb` writes it (#327).
+    let signing = match signing(root) {
+        Ok(signing) => signing,
+        Err(why) => return limit(err, &why),
+    };
+    let full = format!("{}{}", PREFIX, name);
+    let there = git(root, &["rev-parse", "--verify", "-q", &full], None).is_ok();
+    let plan = if there {
+        let Some(plan) = plan_of(root, name) else {
+            return limit(
+                err,
+                &format!(
+                    "{} is there and holds no plan of wb plan, or one that is not as wb writes it: name the plan otherwise",
+                    crate::issue::shown(&full)
+                ),
+            );
+        };
+        if plan.removed {
+            return limit(
+                err,
+                &format!(
+                    "the plan {} was removed (commit {}), and its name stays taken: name the plan otherwise",
+                    crate::issue::shown(name),
+                    plan.commit
+                ),
+            );
+        }
+        if let Err(why) = ref_fault(root, name) {
+            return limit(err, &why);
+        }
+        Some(plan)
+    } else {
+        None
+    };
+    // A job is in one plan at a time: the text of a job of another plan, or of a ref not as `wb` writes it, is refused.
+    let hash = taken.hash.clone();
+    let planned = match live_plans(root) {
+        Ok(planned) => planned,
+        Err(why) => return limit(err, &why),
+    };
+    let elsewhere = planned
+        .iter()
+        .find(|(other, jobs)| other != name && jobs.iter().any(|job| job.hash == hash))
+        .map(|(other, _)| shown(other))
+        .or_else(|| {
+            not_plans(root)
+                .into_iter()
+                .find(|(other, _, jobs)| *other != full && jobs.contains(&hash))
+                .map(|(other, _, _)| format!("of the ref {}, which is not as wb writes it", other))
+        });
+    if let Some(other) = elsewhere {
+        return limit(
+            err,
+            &format!(
+                "the text is the job {} of the plan {}, and a job is in one plan at a time: wb plan remove removes that plan; wb status says a ref that is not as wb writes it",
+                hash.chars().take(SHOWN).collect::<String>(),
+                other
+            ),
+        );
+    }
+    let time = match now() {
+        Ok(time) => time,
+        Err(why) => return limit(err, &why),
+    };
+    let took = Took {
+        source: if taken.from.is_some() {
+            "none".to_string()
+        } else {
+            taken.source.clone().unwrap_or_else(|| "none".to_string())
+        },
+        level: taken.level.clone(),
+        from: taken.from.clone(),
+    };
+    let rank = |level: &str| taken.organisation.rank(level).unwrap_or(usize::MAX);
+    let held = plan
+        .as_ref()
+        .and_then(|plan| plan.jobs.iter().position(|job| job.hash == hash));
+    // The jobs of the plan after the intake, and the job as `plan.yml` holds it.
+    let (all_jobs, job, again) = match (&plan, held) {
+        (Some(plan), Some(at)) => {
+            let intakes = match intakes_of(root, &plan.commit, &hash, &plan.jobs[at]) {
+                Ok(intakes) => intakes,
+                Err(why) => return limit(err, &why),
+            };
+            let job = plan.jobs[at].clone();
+            if intakes.contains(&took) {
+                crate::refusal::inform(
+                    out,
+                    format_args!(
+                        "{}: the text is the job {} of the plan {} already, taken in from {} at the level {}. Nothing to do. Nothing written.",
+                        COMMAND,
+                        job.shown(),
+                        shown(name),
+                        crate::issue::shown(took.from.as_deref().unwrap_or(&took.source)),
+                        crate::issue::shown(&took.level)
+                    ),
+                );
+                return 0;
+            }
+            let mut all_jobs = plan.jobs.clone();
+            if rank(&took.level) > rank(&job.level) {
+                all_jobs[at].level = took.level.clone();
+            }
+            let job = all_jobs[at].clone();
+            (all_jobs, job, true)
+        }
+        (plan, _) => {
+            let job = PlanJob {
+                hash: hash.clone(),
+                name: None,
+                kept: true,
+                source: taken.source.clone().unwrap_or_else(|| "none".to_string()),
+                from: taken.from.clone(),
+                level: taken.level.clone(),
+                by: taken.by.clone(),
+                time: time.clone(),
+            };
+            let mut all_jobs = plan.as_ref().map(|plan| plan.jobs.clone()).unwrap_or_default();
+            all_jobs.push(job.clone());
+            (all_jobs, job, false)
+        }
+    };
+    let yml = match &plan {
+        Some(plan) => plan_yml(&plan.by, &plan.time, &all_jobs),
+        None => plan_yml(&taken.by, &time, &all_jobs),
+    };
+    let base = plan.as_ref().map(|plan| plan.commit.clone());
+    let message = intake_message(name, &hash, &took);
+    // It says first the plan's name and the job, then what it writes.
+    let from = crate::issue::shown(took.from.as_deref().unwrap_or(&took.source));
+    if again {
+        let _ = writeln!(
+            out,
+            "{}: the text is the job {} of the plan {} already: a second intake of it, from {} at the level {}. The plan's jobs stay as they are; the job's level is {}, the most restrictive of its intakes.",
+            COMMAND,
+            job.shown(),
+            shown(name),
+            from,
+            crate::issue::shown(&took.level),
+            crate::issue::shown(&job.level)
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "{}: {} the plan {}, of the job:",
+            COMMAND,
+            if base.is_some() { "adds to" } else { "makes" },
+            shown(name)
+        );
+        let _ = writeln!(out, "  {}  -  from {}", job.shown(), from);
+    }
+    let _ = writeln!(out, "It writes:");
+    let _ = writeln!(out, "  the blob {} of the text", hash);
+    let _ = writeln!(out, "  {}:", FILE);
+    for line in yml.lines() {
+        let _ = writeln!(out, "    {}", line);
+    }
+    let _ = writeln!(
+        out,
+        "  a tree of {} and the text of each job kept, under {}/",
+        FILE, JOBS
+    );
+    match &base {
+        Some(commit) => {
+            let _ = writeln!(
+                out,
+                "  a commit after {}, {}, with the message:",
+                commit,
+                signed_line(&signing)
+            );
+        }
+        None => {
+            let _ = writeln!(
+                out,
+                "  a commit, the first of the plan, {}, with the message:",
+                signed_line(&signing)
+            );
+        }
+    }
+    for line in message.lines() {
+        let _ = writeln!(out, "    {}", line);
+    }
+    match &base {
+        Some(_) => {
+            let _ = writeln!(out, "  the ref {} moved to it", full);
+        }
+        None => {
+            let _ = writeln!(out, "  the ref {} made at it", full);
+        }
+    }
+    let _ = writeln!(
+        out,
+        "It starts nothing and pushes nothing: the planner's stamp takes the plan to origin, with wb start planner {}.",
+        shown(name)
+    );
+    crate::interrupt::writing();
+    let failed = |err: &mut dyn Write, why: String| {
+        crate::refusal::limit(err, COMMAND, format_args!("{}. No ref is written.", why))
+    };
+    match git_line(
+        root,
+        &["hash-object", "-t", "blob", "-w", "--stdin"],
+        Some(&taken.bytes),
+    ) {
+        Ok(written) if written == hash => {}
+        Ok(written) => return failed(err, format!("git wrote the text as {}, not {}", written, hash)),
+        Err(why) => return failed(err, why),
+    }
     let made_commit = match plan_tree(root, base.as_deref(), &yml, &all_jobs)
         .and_then(|tree| commit(root, &tree, base.as_deref(), &message, &signing.list))
     {

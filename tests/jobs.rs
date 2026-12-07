@@ -1798,3 +1798,43 @@ fn test_WB_JOB_260_a_source_with_no_b_or_with_a_or_a_job_named_ends_with_2_and_w
     }
     assert_eq!(bench.calls(), Vec::<String>::new());
 }
+
+#[test]
+fn test_WB_JOB_261_plan_b_with_a_text_takes_no_n_and_no_F_dash_and_writes_nothing() {
+    let bench = bench();
+    let file = bench.log.path.join("job.txt");
+    fs::write(&file, OTHER).unwrap();
+    let all = bench.all_refs();
+
+    for args in [
+        &["-b", "brakes", "-m", "The brakes hold.", "-n"][..],
+        &["-b", "brakes", "-m", "The brakes hold.", "--dry-run"][..],
+        &["-b", "brakes", "-F", "-"][..],
+        &["-n", "-b", "doors", "-F", file.to_str().unwrap()][..],
+    ] {
+        let said = bench.plan(args);
+        assert_eq!(said.code, 2, "{:?}: {}{}", args, said.out, said.err);
+        assert_eq!(said.out, "", "{:?}", args);
+        assert_eq!(bench.all_refs(), all, "{:?}: a ref was written", args);
+    }
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_JOB_262_wb_plan_and_wb_plan_show_print_the_source_of_from_as_the_adapter_and_the_number() {
+    let bench = bench();
+
+    let said = bench.plan(&["-b", "issue", "--from", "github", "3"]);
+
+    ok(&said);
+    assert!(said.out.contains("from github 3"), "{}", said.out);
+    assert!(!said.out.contains("from none"), "{}", said.out);
+    let shown = bench.wb(&["plan", "show", "issue"]);
+    ok(&shown);
+    let job = shown
+        .out
+        .lines()
+        .find(|line| line.starts_with("job 1: "))
+        .unwrap_or_else(|| panic!("no job: {}", shown.out));
+    assert!(job.contains("from github 3"), "{}", job);
+}

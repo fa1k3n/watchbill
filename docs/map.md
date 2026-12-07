@@ -57,7 +57,7 @@ The functions named are the main ones, not all.
   Areas: BUILD. Tests: `tests/view.rs`, `tests/grouped.rs`.
 - The command line of one command each, which reads its words and calls the module that does the work:
   `src/command/accept.rs` (`run_accept`),
-  `src/command/add.rs` (`run_add`, `add`),
+  `src/command/add.rs` (`run_add`, `add`, and `Sources`, the words that give a job's text, which `wb plan -b` takes too, #520),
   `src/command/answer.rs` (`run_answer`),
   `src/command/checkout.rs` (`run_checkout`),
   `src/command/check.rs` (`run_check`, `check_on`),
@@ -67,7 +67,7 @@ The functions named are the main ones, not all.
   `src/command/init.rs` (`run_init`, `init_on`),
   `src/command/list.rs` (`run_list`),
   `src/command/log.rs` (`run_log`),
-  `src/command/plan.rs` (`run_plan`, `plan`, `plan_on`),
+  `src/command/plan.rs` (`run_plan`, `plan`, `plan_on`, and `intake` for `wb plan -b <plan>` with a text, #520),
   `src/command/prompt.rs` (`run_prompt`, `prompt`, `print`),
   `src/command/revision.rs` (`run_revision`, `revision`),
   `src/command/rm.rs` (`run_rm`, `rm`),
@@ -132,11 +132,11 @@ The functions named are the main ones, not all.
 
 ## The plans, the jobs and the acceptances
 
-- `src/job.rs`: `wb add` and `wb rm`: a job is a text taken in as `git add` takes content, named by its hash; `wb status <hash>` finds one by its hash alone (`by_hash`, #573).
-  Functions: `add`, `rm`, `edit`, `lookup`, `live`, `by_hash`.
+- `src/job.rs`: `wb add` and `wb rm`: a job is a text taken in as `git add` takes content, named by its hash; `wb status <hash>` finds one by its hash alone (`by_hash`, #573); the reading of a text, its source and its level, which `wb plan -b` shares (`take`, #520).
+  Functions: `add`, `take`, `rm`, `edit`, `lookup`, `live`, `by_hash`.
   Areas: JOB. Tests: `tests/jobs.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
-- `src/plan.rs`: the plans: a plan groups jobs under one name, as a signed commit on `refs/watchbill/plans/<plan>`; `wb plan` and its acceptance.
-  Functions: `make`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `git`.
+- `src/plan.rs`: the plans: a plan groups jobs under one name, as a signed commit on `refs/watchbill/plans/<plan>`; `wb plan` and its acceptance; an intake, a text taken into a plan by `wb plan -b` as a signed commit with the trailers `Source:`, `Level:` and `From:` (#520).
+  Functions: `make`, `intake`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `git`.
   Areas: JOB, TASK. Tests: `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
 - `src/issue.rs`: the plan's file, `file.yml` on the plan's ref (#404), read through the loader and held to its form, and `wb accept <plan>`, a signed tag on the ref's commit.
   Functions: `read`, `on_ref`, `accepted_on_ref`, `file_and_acceptance`, `is_accepted`, `accept_as`, `planner_gate`, `ignore_line_missing`, `add_ignore_line`.

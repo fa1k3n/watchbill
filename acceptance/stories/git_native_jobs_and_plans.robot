@@ -21,6 +21,7 @@ A job's hash is git hash-object of its text
 
 The same text taken in from two sources keeps both intakes
     [Documentation]    #520: one job for one text; each intake is a signed commit on the plan's ref with its own source.
+    [Tags]    -ongoing
     Run Wb    plan    -b    brakes    -m    ${TEXT}    --source    requirements/brake.md:42
     Exit Status Should Be    0
     Run Wb    plan    -b    brakes    -m    ${TEXT}    --source    https://tracker.example.org/12

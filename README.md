@@ -595,7 +595,7 @@ wb rm brakes                  # take it out
   The refusal names only what is wrong here (#397): no `tracker:`, a `tracker:` of another name (the one the file has), or no `issue_text`. Where `watchbill:` of the file is older than this `wb`, it says so and names `wb upgrade`, before the pipe it suggests.
 - **The level** of a job is `--level <level>`, or the repository's ([Confidentiality](#confidentiality)).
   The text is in every clone it reaches and cannot be deleted from them, so a level above the repository's is refused with 1, and so is a run on a machine with no organisation's file.
-  `--hash-only` keeps the hash and the source, not the text, where the organisation's file has `jobs: hash_only: allowed`; otherwise it is refused with 1.
+  `--hash-only` is refused with 1 since #520: a text that must not be kept is written as a pointer job, a text that says where it is kept.
 - **`wb add -e <job>`** (`--edit`, git's word in `git add -e`) opens the job's text in the editor git would use (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`), from a file in the git folder, `WB_JOB_EDIT`, that it names first, never writes over, and removes after.
   A changed text is a new job that takes the old one's place, with its source and its level: its names move to it, its commit comes after the old one's, and the old job is taken out by a marker that names the new.
   The old text stays in the history.
@@ -652,6 +652,12 @@ A person may check it out, to look at or change the work; only then are its loca
 - **The name** is `-b <name>` (`--name`, from `git checkout -b`, as the plan's name is its branch), else the plan's hash, the hash of its first `plan.yml`, shown by its first 12 hex digits and named by a prefix of 7 or more that one plan alone has, as a job is.
   A name is letters, digits, `.`, `_` and `-`, as the plan's file is named; a plan is not named `list`, `show`, `edit` or `remove`, nor by 7 or more hex digits and nothing else (1).
   `-b` of a plan that is there adds the jobs to it, after its own.
+- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`** takes a text into the plan by an intake (#520), with no `wb add` first.
+  The text, its source and its level are read as `wb add` reads them; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2).
+  An intake is one signed commit on the plan's ref, whose tree holds what the tip held and the text at `jobs/<hash>`, and whose message ends with the trailers `Source:` (the `--source` address, or `none`), `Level:` and, for `--from`, `From: <adapter> <number>`.
+  A name with no plan opens the plan with the job.
+  The same text again, from another source or at another level, is a second intake of the same job: the plan's jobs stay as they are, and the job's level is the most restrictive of its intakes. From the same source at the same level, it writes nothing.
+  An intake after the acceptance of the plan's file voids it.
 - **A job is in one plan at a time.**
   A job in a plan that is not removed is refused (1), naming that plan.
   A job of a plan removed may be planned again.
@@ -1015,8 +1021,7 @@ resources:                                 # what a session needs besides a mode
   Any other name, here, in `uses`, in the `resources` of `watchbill.yml` or of a plan's file, is refused where it is read, naming the place.
 - `uses` is there only when a session on the runner takes resources: a list of their names, each once.
   A name the file does not name is read, and `wb start` refuses it ([What it checks](#what-it-checks)).
-- `jobs` is there only when the organisation lets `wb add --hash-only` keep a job's hash without its text: `jobs: {hash_only: allowed}`.
-  Its one key is `hash_only`, `allowed` or `refused` ([Taking a job in](#taking-a-job-in)).
+- `jobs` (`jobs: {hash_only: ...}`), which let `wb add --hash-only` keep a job's hash without its text, is refused by name since #520, whatever its value: a text that must not be kept is written as a pointer job ([Taking a job in](#taking-a-job-in)).
 - A key that is not known, at any depth, a level written twice, a field missing or a value of the wrong type is refused, with the file and the place named.
 
 The repository states its own level, as the line `confidentiality:` of `.watchbill/watchbill.yml`.

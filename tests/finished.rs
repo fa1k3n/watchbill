@@ -1183,3 +1183,28 @@ fn test_WB_VIEW_355_the_start_folder_of_a_done_plan_goes_with_its_view_once_what
     assert_eq!(lines[1], format!("Removing {}", session.display()), "{}", out);
     assert!(!view.exists() && !session.exists());
 }
+
+#[test]
+fn test_WB_VIEW_355_a_start_folder_whose_folder_names_no_commit_of_this_repository_is_kept() {
+    let folder = done_job();
+    let state = folder_named("state");
+    let done = start_folder(&folder.path, &state.path, "2026-11-22T090000Z-coder-54", "54");
+    // A start of plan 54 in another repository on the same machine: its `folder` names a commit this one lacks.
+    let other = repository_named("other", None);
+    git(&other.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&other.path, &["config", "user.email", "ada@example.org"]);
+    git(&other.path, &["config", "commit.gpgsign", "false"]);
+    put(&other.path, "src/brake.c", "int other(void) { return 7; }\n");
+    git(&other.path, &["add", "--", "src/brake.c"]);
+    git(&other.path, &["commit", "-q", "-m", "The code of another repository"]);
+    let theirs = start_folder(&other.path, &state.path, "2026-11-22T100000Z-coder-54", "54");
+
+    let dry = wb_state(&folder.path, &state.path, &["clean", "-n"]);
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
+
+    assert_eq!(out_of(&dry), format!("Would remove {}\n", done.display()));
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(out_of(&run), format!("Removing {}\n", done.display()));
+    assert!(!done.exists());
+    assert!(theirs.exists() && theirs.join("folder").exists());
+}

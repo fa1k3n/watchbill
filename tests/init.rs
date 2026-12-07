@@ -1422,3 +1422,93 @@ fn test_WB_INIT_76_init_adds_the_line_after_the_lines_that_are_there_and_writes_
         assert!(config(&folder.path).exists());
     }
 }
+
+// ---- WB-INIT-241 to 243: wb init runs no model and writes no code style of its own (#654) ----
+
+#[test]
+fn test_WB_INIT_241_survey_and_runner_end_with_2_and_the_usage_as_options_init_does_not_know() {
+    // In a repository not set up, so that no session could run before the option is refused.
+    let folder = repository(None);
+    let usage = usage_alone("init");
+
+    for (args, word) in [
+        (&["init", "--survey"][..], "--survey"),
+        (&["init", "--survey", "--yes"][..], "--survey"),
+        (&["init", "--survey", "--runner", "x"][..], "--survey"),
+        (&["init", "--runner", "x"][..], "--runner"),
+        (&["init", "--runner", "x", "--survey"][..], "--runner"),
+    ] {
+        let run = wb(&folder.path, args, "");
+
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        assert_eq!(
+            text(&run.stderr),
+            format!("wb init: '{}' is not known\n\n{}", word, usage),
+            "{:?}",
+            args
+        );
+    }
+    assert!(!folder.path.join(".watchbill").exists());
+    assert!(
+        !usage.contains("--survey") && !usage.contains("--runner"),
+        "the usage of wb init names neither: {}",
+        usage
+    );
+}
+
+#[test]
+fn test_WB_INIT_242_init_writes_no_all_md_whatever_style_files_and_code_head_holds() {
+    let folder = repository(None);
+    put(
+        &folder.path,
+        ".editorconfig",
+        "root = true\n\n[*.{c,h}]\nindent_style = space\nindent_size = 4\n",
+    );
+    put(
+        &folder.path,
+        ".clang-format",
+        "BasedOnStyle: LLVM\nIndentWidth: 4\nColumnLimit: 100\n",
+    );
+    put(
+        &folder.path,
+        ".clang-tidy",
+        "Checks: 'readability-identifier-naming'\nCheckOptions:\n  - key: readability-identifier-naming.FunctionCase\n    value: lower_case\n",
+    );
+    put(&folder.path, "src/brake.c", "#include \"brake.h\"\n\nint brake_apply(int force)\n{\n    if (force > 0) {\n        return force;\n    }\n    return 0;\n}\n");
+    put(
+        &folder.path,
+        "src/brake.h",
+        "#ifndef BRAKE_H\n#define BRAKE_H\n\nint brake_apply(int force);\n\n#endif\n",
+    );
+    for path in [".editorconfig", ".clang-format", ".clang-tidy", "src"] {
+        git(&folder.path, &["add", "--", path]);
+    }
+    commit_path(&folder.path, "src");
+
+    let run = wb(&folder.path, &["init", "--yes"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(config(&folder.path).is_file());
+    assert!(
+        !folder.path.join(".watchbill/project/all.md").exists(),
+        "{}",
+        text(&run.stdout)
+    );
+    assert!(!text(&run.stdout).contains("all.md"), "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_INIT_243_init_says_nothing_of_runners_marked_local_whatever_the_organisations_file() {
+    // `wb init` reads no organisation's file (#654), so the run is on the file the machine holds, or none.
+    let folder = repository(None);
+
+    let run = wb(&folder.path, &["init", "--yes"], "");
+
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    assert!(config(&folder.path).is_file());
+    for words in ["marked local", "local: true", "--survey", "survey"] {
+        assert!(!err.contains(words), "{}", err);
+    }
+}

@@ -80,23 +80,13 @@ fn installed_hash() -> String {
 
 #[test]
 fn test_WB_CHECK_1_a_repository_fresh_from_init_passes_as_a_program() {
-    // The program reads the organisation's file of the machine, which a test cannot set: where it has no runner marked
-    // local, `wb check` warns (#289). So standard error is empty, or that warning alone.
+    // `wb check` says nothing of the organisation's file (#654), whatever the machine holds: standard error is empty.
     let folder = set_up();
 
     let run = wb(&folder.path, &["check"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    let err = text(&run.stderr);
-    let organisation = Path::new(watchbill::confidentiality::ORGANISATION_FILE);
-    let warning = watchbill::survey::warning(organisation, "");
-    let (_, after_the_first_line) = warning.split_once('\n').unwrap();
-    let warned = err.starts_with(&format!(
-        "wb check: no runner is marked local in {}",
-        organisation.display()
-    )) && err.ends_with(after_the_first_line)
-        && err.matches("wb check:").count() == 1;
-    assert!(err.is_empty() || warned, "{}", err);
+    assert_eq!(text(&run.stderr), "");
 }
 
 #[test]
@@ -1077,6 +1067,51 @@ fn test_WB_CHECK_7_verbose_in_a_repository_that_is_not_set_up_ends_with_2_and_sa
     assert_eq!(code(&run), Some(2));
     assert_eq!(text(&run.stdout), "");
     assert!(text(&run.stderr).contains("not set up"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_CONF_251_check_says_nothing_of_runners_marked_local_or_of_style_md() {
+    // `wb check` reads no organisation's file (#654), so the run is on the file the machine holds, or none.
+    let folder = set_up();
+    assert!(!folder.path.join(".watchbill/project/style.md").exists());
+
+    for args in [&["check"][..], &["check", "-q"][..]] {
+        let run = wb(&folder.path, args, "");
+
+        assert_eq!(
+            code(&run),
+            Some(0),
+            "{:?}: {}{}",
+            args,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
+        assert_eq!(text(&run.stderr), "", "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_CONF_251_check_says_nothing_where_style_md_is_committed() {
+    let folder = set_up();
+    put_committed(
+        &folder.path,
+        ".watchbill/project/style.md",
+        "# Code style\n\nFour spaces, no tabs.\n",
+    );
+
+    for args in [&["check"][..], &["check", "-q"][..]] {
+        let run = wb(&folder.path, args, "");
+
+        assert_eq!(
+            code(&run),
+            Some(0),
+            "{:?}: {}{}",
+            args,
+            text(&run.stdout),
+            text(&run.stderr)
+        );
+        assert_eq!(text(&run.stderr), "", "{:?}", args);
+    }
 }
 
 // ---- WB-CMD-311: `--architecture` is no option of `wb check` (#652) ----

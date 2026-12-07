@@ -15,9 +15,6 @@ pub enum Layout {
     Planner,
     /// The view of the whole tree of a role with no plan's file: writable, but for `.watchbill/`.
     Whole,
-    /// The view of the whole tree of the survey of `wb init --survey` (#289): read-only, but for `.watchbill/project/`,
-    /// where the session writes its draft.
-    Survey,
 }
 
 /// What a session in a view is run with.
@@ -147,7 +144,7 @@ pub fn without_logins(command: &mut Command) {
 }
 
 /// The words bubblewrap is given for a session in a view laid out as `layout`. The binds inside the view come after
-/// the view itself, so that they stand over it; their sources are folders of the view (`make_whole`).
+/// the view itself, so that they stand over it; their sources are folders of the view (`make_whole_onto`).
 pub fn arguments_in(plan: &Plan, layout: Layout) -> Vec<OsString> {
     arguments_out(plan, layout, None)
 }
@@ -214,17 +211,11 @@ pub fn arguments_reaching(
         add(&["--ro-bind".as_ref(), net.folder.as_os_str(), reach::NET_FOLDER.as_ref()]);
         add(&["--ro-bind".as_ref(), net.exe.as_os_str(), reach::FORWARDER.as_ref()]);
     }
-    let tree = if layout == Layout::Survey {
-        "--ro-bind"
-    } else {
-        "--bind"
-    };
-    add(&[tree.as_ref(), plan.view.as_os_str(), plan.checkout.as_os_str()]);
+    add(&["--bind".as_ref(), plan.view.as_os_str(), plan.checkout.as_os_str()]);
     let inside: &[(&str, &str)] = match layout {
         Layout::Listed => &[],
         Layout::Planner => &[("--ro-bind", ".watchbill"), ("--bind", crate::issue::FOLDER)],
         Layout::Whole => &[("--ro-bind", ".watchbill")],
-        Layout::Survey => &[("--bind", ".watchbill/project")],
     };
     for (how, path) in inside {
         let (from, to) = (plan.view.join(path), plan.checkout.join(path));

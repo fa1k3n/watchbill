@@ -872,7 +872,7 @@ fn test_WB_BUILD_160_the_readme_and_the_pages_say_the_watchdog() {
 // ---- WB-STATUS-85 to 88: `wb status <plan>` shows a session that runs ----
 
 /// A process that is a `wb` to `wb` (`wb`, by the name of its program) and waits.
-fn running_wb() -> (Folder, std::process::Child) {
+fn running_wb() -> (Folder, Running) {
     let place = folder_named("running");
     let program = place.path.join("wb");
     let child = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);

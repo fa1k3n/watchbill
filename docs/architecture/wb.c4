@@ -22,14 +22,14 @@ model {
       description 'The words of each command, its help and its usage, the refusals, and the one list of commands'
       metadata {
         commands ['init', 'check', 'doctor', 'upgrade', 'add', 'rm', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'checkout', 'clean', 'prompt', 'revision', 'compare']
-        paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/style.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
+        paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
       }
     }
 
     setup = component 'Set-up and checks' {
       description 'wb init, wb upgrade, wb check and wb doctor: the repository set up, the revision pinned, the machine checked'
       metadata {
-        paths ['src/init.rs', 'src/upgrade.rs', 'src/check.rs', 'src/doctor.rs', 'src/detect.rs', 'src/hooks.rs', 'src/survey.rs', 'src/compare.rs', 'src/command/init.rs', 'src/command/upgrade.rs', 'src/command/check.rs', 'src/command/doctor.rs', 'src/command/revision.rs', 'src/command/compare.rs']
+        paths ['src/init.rs', 'src/upgrade.rs', 'src/check.rs', 'src/doctor.rs', 'src/detect.rs', 'src/hooks.rs', 'src/compare.rs', 'src/command/init.rs', 'src/command/upgrade.rs', 'src/command/check.rs', 'src/command/doctor.rs', 'src/command/revision.rs', 'src/command/compare.rs']
       }
     }
 
@@ -75,6 +75,14 @@ model {
       }
     }
 
+    ends = component 'Ends of sessions' {
+      description 'The line end: of the signed record [end] of a session (#415): completed, failed, cancelled or interrupted; unknown worked out from a stamp with no end, never written'
+      metadata {
+        issues ['#415']
+        paths ['src/ends.rs']
+      }
+    }
+
   }
 
 
@@ -104,6 +112,7 @@ model {
   wb.cli -> wb.records 'uses'
   wb.cli -> wb.setup 'uses'
   wb.cli -> wb.work 'uses'
+  wb.ends -> wb.records 'reads the end records with'
   wb.prompts -> wb.cli 'uses'
   wb.prompts -> wb.records 'uses'
   wb.prompts -> wb.report 'uses'
@@ -117,6 +126,7 @@ model {
   wb.records -> wb.sessions 'uses'
   wb.records -> wb.work 'uses'
   wb.report -> wb.cli 'uses'
+  wb.report -> wb.ends 'says how each session ended from'
   wb.report -> wb.prompts 'uses'
   wb.report -> wb.records 'uses'
   wb.report -> wb.sessions 'uses'
@@ -130,6 +140,7 @@ model {
   wb.sandbox -> wb.setup 'uses'
   wb.sandbox -> wb.work 'uses'
   wb.sessions -> wb.cli 'uses'
+  wb.sessions -> wb.ends 'writes the end of each session with'
   wb.sessions -> wb.prompts 'uses'
   wb.sessions -> wb.records 'uses'
   wb.sessions -> wb.report 'uses'

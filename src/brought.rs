@@ -379,7 +379,8 @@ fn comment_of(issue: &str, questions: &[Question]) -> String {
 
 /// Posts the questions of the plan's file of `issue`, `bytes` as the planner's round wrote it on the plan's ref
 /// (#404), that the issue does not hold yet (#295): by `issue_comment`, after it is said on `err`. A file with no new
-/// question posts nothing. The error says why nothing was posted; it holds nothing raw.
+/// question posts nothing. The error says why nothing was posted, and whether their commit is left to be pushed by hand
+/// (#415); it holds nothing raw.
 pub fn post_questions(
     name: &str,
     root: &str,
@@ -387,7 +388,7 @@ pub fn post_questions(
     bytes: &[u8],
     signing: &crate::stamps::Signing,
     err: &mut dyn Write,
-) -> Result<(), String> {
+) -> Result<(), crate::stamps::NotWritten> {
     let written = questions_written(issue, bytes)?;
     if written.is_empty() {
         return Ok(());
@@ -433,14 +434,14 @@ fn record_questions(
     signing: &crate::stamps::Signing,
     ledger: &crate::stamps::Ledger,
     err: &mut dyn Write,
-) -> Result<(), String> {
+) -> Result<(), crate::stamps::NotWritten> {
     let held_back = |why: String| format!("{}. The questions are not written, and read:\n{}", why, comment);
     if let Some(why) = &ledger.broken {
-        return Err(held_back(why.clone()));
+        return Err(held_back(why.clone()).into());
     }
     let message = crate::stamps::thread_message(root, issue, comment)
         .map_err(|why| held_back(format!("the questions are not written: {}", why)))?;
-    let (commit, _) = crate::stamps::write(
+    let (commit, _) = crate::stamps::write_or_why(
         name,
         root,
         issue,
@@ -449,7 +450,10 @@ fn record_questions(
         signing,
         err,
     )
-    .map_err(held_back)?;
+    .map_err(|not| crate::stamps::NotWritten {
+        why: held_back(not.why),
+        by_hand: not.by_hand,
+    })?;
     // A plan of `wb plan` posts nothing to the tracker (#365).
     if crate::plan::posts_nothing(root, issue) {
         let _ = writeln!(
@@ -465,7 +469,8 @@ fn record_questions(
         Err(why) => Err(format!(
             "{}. The questions are the commit {} on {}; no copy of them is posted",
             why, commit, ledger.full
-        )),
+        )
+        .into()),
         Ok(None) => {
             let _ = writeln!(err, "{}: watchbill.yml has no `issue_comment`, so no copy of the questions is posted: they are the commit {} on {}.", name, commit, ledger.full);
             Ok(())
@@ -883,9 +888,11 @@ pub struct Ended<'a> {
 
 /// Posts what a session wrote for `wb` (#153), each after it is said: the new questions of `{questions}` for the
 /// tester, the build, the reviewer and the fixer; `{change_comment}` of the reviewer and the fixer on the change; and
-/// `{needs_person}` of any role. The status it adds: 1 where anything could not be posted, said as a limit.
-pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32 {
+/// `{needs_person}` of any role. What it adds to the end of `wb start`: the status, 1 where anything could not be posted,
+/// said as a limit; and whether the questions commit is left for the person to push by hand (#415).
+pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Posted {
     let mut code = 0;
+    let mut by_hand = false;
     let mut limit = |err: &mut dyn Write, why: String| {
         code = crate::refusal::limit(err, ended.name, &why);
     };
@@ -894,11 +901,16 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
         match written.questions {
             Ok(None) => {}
             Ok(Some(text)) => {
-                if let Err(why) = post_questions_of(ended, &text, err) {
+                if let Err(not) = post_questions_of(ended, &text, err) {
                     limit(
                         err,
-                        format!("the questions of {} are not posted: {}", crate::view::QUESTIONS, why),
+                        format!(
+                            "the questions of {} are not posted: {}",
+                            crate::view::QUESTIONS,
+                            not.why
+                        ),
                     );
+                    by_hand = not.by_hand;
                 }
             }
             Err(why) => limit(err, format!("the questions are not posted: {}", why)),
@@ -958,7 +970,16 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
         }
         Err(why) => limit(err, format!("needs_person is not posted: {}", why)),
     }
-    code
+    Posted { code, by_hand }
+}
+
+/// What `post_written` adds to the end of `wb start`.
+pub struct Posted {
+    /// 1 where anything could not be posted, else 0.
+    pub code: i32,
+    /// Whether the questions commit is left for the person to push by hand: then nothing goes on the plan's ref after it,
+    /// the end neither, so that the push stays a fast-forward (#415).
+    pub by_hand: bool,
 }
 
 /// Whether `text` says there is nothing for a person: `none` in any case, trimmed of white space, backticks and a final
@@ -1003,12 +1024,13 @@ fn say_and_post(ended: &Ended, on: &On, key: &str, comment: &str, err: &mut dyn 
     Ok(())
 }
 
-/// Posts the questions of `text` that `on` does not hold yet, in one comment, as #295 posts the planner's.
-fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
+/// Posts the questions of `text` that `on` does not hold yet, in one comment, as #295 posts the planner's. The error says
+/// why not, and whether their commit is left to be pushed by hand (#415).
+fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), crate::stamps::NotWritten> {
     let on = ended
         .session
         .on()
-        .ok_or("there is no plan and no change to post them on")?;
+        .ok_or_else(|| "there is no plan and no change to post them on".to_string())?;
     let prefix = ended.session.prefix(&on);
     let questions = split_questions(text)?
         .iter()
@@ -1052,7 +1074,7 @@ fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
     if new.is_empty() {
         return Ok(());
     }
-    say_and_post(ended, &on, on.post, &comment_of(&prefix, &new), err)
+    Ok(say_and_post(ended, &on, on.post, &comment_of(&prefix, &new), err)?)
 }
 
 /// The questions of a file: each from a line `q<n>: …` to the next. Text before the first is refused.

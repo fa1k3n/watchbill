@@ -217,6 +217,8 @@ fn test_WB_STATUS_97_the_questions_and_the_answers_are_entries_that_name_what_th
 
 #[test]
 fn test_WB_STATUS_98_a_session_that_ran_here_says_how_it_ended_and_any_other_is_not_known() {
+    // Changed by #415: the lines of this machine are said under `Outcome`, as `--oneline` names them, since `Ended:` is
+    // how the record of its end on the ref says the session ended.
     let (folder, commits) = with_history();
     let state = folder_named("state");
     lines_of_start(
@@ -231,7 +233,7 @@ fn test_WB_STATUS_98_a_session_that_ran_here_says_how_it_ended_and_any_other_is_
     let lines: Vec<&str> = out.lines().collect();
     let first = lines
         .iter()
-        .position(|line| line.starts_with("    Ended") && line.contains("diagnostics"))
+        .position(|line| line.starts_with("    Outcome") && line.contains("diagnostics"))
         .unwrap_or_else(|| panic!("{}", out));
     assert_eq!(
         &lines[first + 1..first + 4],
@@ -243,7 +245,7 @@ fn test_WB_STATUS_98_a_session_that_ran_here_says_how_it_ended_and_any_other_is_
     assert_eq!(
         lines
             .iter()
-            .filter(|line| **line == "    Ended: not known on this machine")
+            .filter(|line| **line == "    Outcome: not known on this machine")
             .count(),
         1,
         "{}",
@@ -432,6 +434,7 @@ fn test_WB_STATUS_99_an_issue_with_no_ref_has_no_history_and_ends_with_1() {
 
 #[test]
 fn test_WB_STATUS_100_oneline_gives_one_line_to_each_entry_and_no_other_word() {
+    // Changed by #415: a stamp's line says how it ended from the record of its end (`ended unknown`: it has none).
     let (folder, commits) = with_history();
     stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
     let marker = tip(&folder.path, "12");
@@ -440,7 +443,7 @@ fn test_WB_STATUS_100_oneline_gives_one_line_to_each_entry_and_no_other_word() {
     assert_eq!(status, Some(0), "{}", err);
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines.len(), 5, "{}", out);
-    assert_eq!(lines[0], format!("{} stamp tester round 1, model model-a, effort medium, revision 0123456789ab, time 2026-11-24T10:00:00Z, outcome not known on this machine, 1 commit taken back (from notes)", &commits[0][..12]));
+    assert_eq!(lines[0], format!("{} stamp tester round 1, model model-a, effort medium, revision 0123456789ab, time 2026-11-24T10:00:00Z, ended unknown, outcome not known on this machine, 1 commit taken back (from notes)", &commits[0][..12]));
     assert_eq!(lines[1], format!("{} questions 12.tester q1", &commits[1][..12]));
     assert_eq!(lines[2], format!("{} answers 12.tester q1>tester", &commits[2][..12]));
     assert!(
@@ -978,4 +981,193 @@ fn test_WB_ANSWER_61_log_shows_both_answers_and_marks_the_amended_one() {
         "only the answer taken the place of is marked: {}",
         out
     );
+}
+
+// ---- #415: how a session ended is read from the record of its end on the plan's ref ----
+//
+// `wb start` writes the end as a line `end: <word>` in the commit `[end] <the stamp's hash>` (#366, reading 1 of #415).
+// `wb log` says it under the stamp as a line `Ended: <word>`, as the acceptance test of WB-STORY-5 reads it; a stamp
+// with no end that counts is `Ended: unknown`. The lines a start leaves on its machine stay, as diagnostics.
+
+/// A stamp of `role` round `round` on the ref of 12, and its end with `word` where one is given: the stamp's commit.
+fn session_ended(folder: &Path, role: &str, round: u32, time: &str, word: Option<&str>) -> String {
+    stamps_on_ref(folder, "12", &[&stamp_text(role, round, "model-a", time)]);
+    let stamp = tip(folder, "12");
+    if let Some(word) = word {
+        stamps_on_ref(folder, "12", &[&format!("[end] {}\nend: {}\n", stamp, word)]);
+    }
+    stamp
+}
+
+/// The lines of the entry of the stamp `stamp` in what `wb log` wrote: its header and the indented lines under it.
+fn entry_of<'a>(out: &'a str, stamp: &str) -> Vec<&'a str> {
+    let header = format!("stamp {}", stamp);
+    out.lines()
+        .skip_while(|line| *line != header)
+        .enumerate()
+        .take_while(|(at, line)| *at == 0 || line.starts_with(' '))
+        .map(|(_, line)| line)
+        .collect()
+}
+
+/// Whether the entry of `stamp` has a line `Ended: <word>`.
+fn ended_says(out: &str, stamp: &str, word: &str) -> bool {
+    entry_of(out, stamp)
+        .iter()
+        .any(|line| line.trim() == format!("Ended: {}", word))
+}
+
+#[test]
+fn test_WB_STATUS_181_log_says_how_each_session_ended_from_the_record_of_its_end() {
+    let folder = set_up();
+    let words = ["completed", "failed", "cancelled", "interrupted"];
+    let stamps: Vec<String> = words
+        .iter()
+        .enumerate()
+        .map(|(at, word)| {
+            session_ended(
+                &folder.path,
+                "tester",
+                at as u32 + 1,
+                "2026-11-24T10:00:00Z",
+                Some(word),
+            )
+        })
+        .collect();
+    let (out, err, status) = log(&folder.path, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+    for (stamp, word) in stamps.iter().zip(words) {
+        assert!(ended_says(&out, stamp, word), "{} is not {} in {}", stamp, word, out);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_217_an_end_whose_line_is_not_end_colon_space_and_one_word_is_unknown() {
+    // The review of #635 (note 3): the line is read as `wb start` writes it, `end: <word>`, and nothing looser.
+    let folder = set_up();
+    let mut stamps = Vec::new();
+    for (round, line) in ["end:completed", "end:  completed"].iter().enumerate() {
+        stamps_on_ref(
+            &folder.path,
+            "12",
+            &[&stamp_text(
+                "tester",
+                round as u32 + 1,
+                "model-a",
+                "2026-11-24T10:00:00Z",
+            )],
+        );
+        let stamp = tip(&folder.path, "12");
+        stamps_on_ref(&folder.path, "12", &[&format!("[end] {}\n{}\n", stamp, line)]);
+        stamps.push(stamp);
+    }
+    let (out, err, status) = log(&folder.path, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+    for stamp in &stamps {
+        assert!(ended_says(&out, stamp, "unknown"), "{} in {}", stamp, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_182_log_says_unknown_of_a_stamp_with_no_end_and_never_that_it_completed() {
+    let folder = set_up();
+    let ended = session_ended(&folder.path, "tester", 1, "2026-11-24T10:00:00Z", Some("completed"));
+    let open = session_ended(&folder.path, "coder", 1, "2026-11-24T11:00:00Z", None);
+    // The lines of its start on this machine say it ended with 0: they are diagnostics, and decide nothing.
+    let state = folder_named("state");
+    lines_of_start(
+        &state.path,
+        &message_of(&folder.path, &open),
+        "coder",
+        "12",
+        "outcome: ended\nstatus: 0\nseconds: 5\n",
+    );
+    let (out, err, status) = log_in(&folder.path, &state.path, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+    assert!(ended_says(&out, &ended, "completed"), "{}", out);
+    assert!(ended_says(&out, &open, "unknown"), "{}", out);
+    assert!(!ended_says(&out, &open, "completed"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_184_log_on_a_clone_with_no_lines_of_the_starts_says_the_same_ends() {
+    let folder = set_up();
+    let first = session_ended(&folder.path, "tester", 1, "2026-11-24T10:00:00Z", Some("completed"));
+    let second = session_ended(&folder.path, "coder", 1, "2026-11-24T11:00:00Z", Some("interrupted"));
+    let state = folder_named("state");
+    lines_of_start(
+        &state.path,
+        &message_of(&folder.path, &first),
+        "tester",
+        "12",
+        "outcome: ended\nstatus: 0\nseconds: 5\n",
+    );
+    let (here, err, status) = log_in(&folder.path, &state.path, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+
+    // A clone, with the plans' refs fetched, and no lines of any start.
+    let clone = folder_named("clone");
+    let into = clone.path.join("repo");
+    git(
+        &clone.path,
+        &["clone", "-q", folder.path.to_str().unwrap(), into.to_str().unwrap()],
+    );
+    git(&into, &["fetch", "-q", "origin", "refs/watchbill/*:refs/watchbill/*"]);
+    let (there, err, status) = log(&into, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+
+    let ends = |out: &str, stamp: &str| -> Vec<String> {
+        entry_of(out, stamp)
+            .iter()
+            .map(|line| line.trim())
+            .filter(|line| ["Ended: completed", "Ended: interrupted", "Ended: unknown"].contains(line))
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(ends(&here, &first), ["Ended: completed"], "{}", here);
+    assert_eq!(ends(&here, &second), ["Ended: interrupted"], "{}", here);
+    assert_eq!(ends(&there, &first), ends(&here, &first), "{}", there);
+    assert_eq!(ends(&there, &second), ends(&here, &second), "{}", there);
+}
+
+#[test]
+fn test_WB_STATUS_206_an_end_that_is_not_signed_by_a_start_key_does_not_count_and_the_session_is_never_completed() {
+    // An end that is not signed with the role `start` makes the whole ref one that is not as `wb` writes it (#323):
+    // nothing on it counts, the end least of all, and no session of it is said to have completed. This holds before
+    // #415 too: it is the guard that the record of an end cannot be forged, not a test of new code.
+    let refused = |out: &str, err: &str, stamp: &str, end: &str| {
+        assert!(!ended_says(out, stamp, "completed"), "{}", out);
+        assert!(!out.lines().any(|line| line.trim() == "Ended: completed"), "{}", out);
+        let said = format!("{}{}", out, err);
+        assert!(said.contains("not as wb writes it") && said.contains(end), "{}", said);
+    };
+    // Not signed at all.
+    let folder = set_up();
+    let stamp = session_ended(&folder.path, "tester", 1, "2026-11-24T10:00:00Z", None);
+    unsigned_stamps_on_ref(&folder.path, "12", &[&format!("[end] {}\nend: completed\n", stamp)]);
+    let end = tip(&folder.path, "12");
+    let (out, err, _) = log(&folder.path, &["12"]);
+    refused(&out, &err, &stamp, &end);
+
+    // Signed by Bob, whose key `.watchbill/signers` holds with the role `accept` alone.
+    let folder = set_up();
+    let mut signers = read(&folder.path.join(".watchbill/signers"));
+    signers.push_str(&format!(
+        "bob@example.org roles=\"accept\" {}\n",
+        test_public(&folder.path, "bob")
+    ));
+    put(&folder.path, ".watchbill/signers", &signers);
+    git(
+        &folder.path,
+        &["commit", "-q", "-m", "Bob's key", "--", ".watchbill/signers"],
+    );
+    let stamp = session_ended(&folder.path, "tester", 1, "2026-11-24T10:00:00Z", None);
+    let ada = test_key(&folder.path, "ada");
+    let bob = test_key(&folder.path, "bob");
+    git(&folder.path, &["config", "user.signingkey", bob.to_str().unwrap()]);
+    stamps_on_ref(&folder.path, "12", &[&format!("[end] {}\nend: completed\n", stamp)]);
+    git(&folder.path, &["config", "user.signingkey", ada.to_str().unwrap()]);
+    let end = tip(&folder.path, "12");
+    let (out, err, _) = log(&folder.path, &["12"]);
+    refused(&out, &err, &stamp, &end);
 }

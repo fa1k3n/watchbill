@@ -240,11 +240,7 @@ pub struct Size {
 /// planner and for a role with no plan's file. The files are copied by git's own checkout from the view's index,
 /// never one `git show` for each. `.watchbill/` and `.watchbill/plans/` are folders of the view, made where they
 /// are not there, as the sandbox binds over them; one of them that is anything else, a link above all, is the error.
-pub fn make_whole(root: &str, below: &Path, base: &str) -> Result<(View, Size), String> {
-    make_whole_onto(root, below, base, None, None).map(|(view, size, _)| (view, size))
-}
-
-/// The same, with its commits to go back onto the branch `onto`, as `make_onto` says, and the commit of that branch.
+/// Its commits go back onto the branch `onto`, as `make_onto` says, and the commit of that branch is given back.
 /// `extra`, a path and its bytes, is a file of the view's first commit beside those of the commit it is made from, in
 /// place of one of them at that path: the plan's file of the plan's ref, for the planner (#404).
 pub fn make_whole_onto(
@@ -288,7 +284,7 @@ fn bind_points(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The work of `make` and `make_whole`: the listed paths, or every file where `paths` is none, of the commit
+/// The work of `make` and `make_whole_onto`: the listed paths, or every file where `paths` is none, of the commit
 /// `source_of` gives.
 fn make_of(
     root: &str,

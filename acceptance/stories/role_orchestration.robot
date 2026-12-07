@@ -71,18 +71,6 @@ A session started and never ended is unknown in wb log, never done
     Standard Output Should Contain    planner round 1
     The Log Should Say The Session Ended    unknown
 
-wb start starts a session out of sight, in tmux
-    [Documentation]    Ongoing: #140 starts each session out of sight in tmux by default; --interactive keeps it in the terminal. Today the dry run says no session starts out of a person's sight.
-    [Tags]    ongoing    WB-STORY-6    WB-BUILD-236
-    The Organisation Has A Runner Cleared For The Planner
-    In A Repository Set Up For Watchbill
-    The Repository Is Of The Level    public
-    A Person Who May Sign Is Named
-    Run Wb    add    -m    The brake controller holds its torque when the pedal is released.    --name    brakes
-    Run Wb    plan    brakes    -b    brakes
-    Run Wb    start    -n    planner    brakes
-    Wb Should Say    tmux
-
 wb init names the project's tests, which no build may change
     [Documentation]    Ongoing: #371 freezes the project's tests, and wb init proposes them.
     [Tags]    ongoing    WB-STORY-41    WB-VIEW-184

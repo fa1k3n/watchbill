@@ -6013,3 +6013,676 @@ fn test_WB_STATUS_344_one_status_checks_each_signature_once_with_each_list_of_ke
         verified
     );
 }
+
+// ---- #639: `wb status` names the next step by the rule `wb start` holds, and states the facts beside it ----
+//
+// WB-STATUS-354: the file `review_findings_open.json`, the case of #303. WB-STATUS-355: for each plan of the example
+// files of `wb status`, the role `waits_for` names is one that `wb start <role> <plan> -n` would start.
+
+/// The roles that `wb start` starts. Any other word `waits_for` names (`person`), or null, names no role to start.
+const STARTED_ROLES: [&str; 5] = ["planner", "tester", "coder", "reviewer", "fixer"];
+
+/// The patterns a start needs besides those of the stand-in tracker, each read from `.tracker/`: the text of a plan and
+/// of a change, the change of a branch (none where its file is not there), and the comments of a change.
+const START_PATTERNS: &str = "issue_text: \"cat .tracker/{issue}.text\"
+change_of_branch: \"cat .tracker/{branch}.change 2>/dev/null || true\"
+change_text: \"cat .tracker/change-{change}.text\"
+change_comment_bodies: \"cat .tracker/change-{change}.bodies\"
+";
+
+/// A repository set up as `set_up_on_main` does, with `START_PATTERNS` besides, Ada's key with the role `answer` too,
+/// and the files of the stand-in tracker ignored by git, so that a start sees no local change.
+fn set_up_to_start() -> Folder {
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    git(&folder.path, &["config", "commit.gpgsign", "false"]);
+    let run = wb(&folder.path, &["init", "--yes"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let mut file = fs::OpenOptions::new().append(true).open(config(&folder.path)).unwrap();
+    file.write_all(format!("{}{}", PATTERNS, START_PATTERNS).as_bytes())
+        .unwrap();
+    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    git(&folder.path, &["branch", "-m", "main"]);
+    signing_as(&folder.path, "accept,start,answer");
+    put(&folder.path, ".git/info/exclude", ".tracker/\n.gitignore\n");
+    folder
+}
+
+/// The change of the branch of `plan`, 178, as `change_of_branch` prints it, with the comments `bodies` on it, each
+/// ended by a NUL as `change_comment_bodies` prints them.
+fn change_with(folder: &Path, plan: &str, bodies: &[&str]) {
+    put(folder, &format!(".tracker/plan-{}-work.change", plan), "178\n");
+    let all: String = bodies.iter().map(|body| format!("{}\0", body)).collect();
+    put(folder, ".tracker/change-178.bodies", &all);
+}
+
+/// The comment of the reviewer's round 1 of #303 on the change: two `must` findings and a note.
+const REVIEW_1: &str = "[reviewer] 303 round 1 f1 f2 f3
+1. must The comparison reads the working tree, not git.
+2. must No test covers a tag.
+3. note A shorter name would read better.
+";
+
+/// The case of #303: the coder's round 1, the reviewer's round 1, which left two `must` findings on the change and asked
+/// q1, its needs_person, and a person's answer to q1. No fixer's round has come after the review.
+fn reviewed_with_findings_open(folder: &Path) {
+    open(folder, &["303"]);
+    comments(folder, "303", &["[stamp] coder round 1", "[stamp] reviewer round 1"]);
+    stamps_on_ref(
+        folder,
+        "303",
+        &[
+            "[questions] 303.reviewer q1\n\nq1: Is a tag of git a revision?\n",
+            "[needs_person] 303.reviewer\n\nTwo findings, and one question for you.\n",
+            "[answers] 303.reviewer q1\n\nq1: Yes.\n",
+        ],
+    );
+    branch(folder, "303", true);
+    change_with(folder, "303", &[REVIEW_1]);
+}
+
+/// The line of `plan` in the long form of `wb status`, and the heading it is under.
+fn line_and_heading(folder: &Path, plan: &str) -> (String, String) {
+    let (out, _) = stdout(folder, &["status"]);
+    let mut heading = String::new();
+    for line in out.lines() {
+        if !line.starts_with('\t') && !line.starts_with("  ") && line.ends_with(':') {
+            heading = line.to_string();
+        }
+        if line.starts_with(&format!("\t{}  ", plan)) {
+            return (heading, line.to_string());
+        }
+    }
+    panic!("{} is not listed: {}", plan, out);
+}
+
+/// The role, the reason and the name that `waits_for` of the line of `plan` names, in the JSON form of `wb status` with
+/// `args`.
+fn waits_for_of(folder: &Path, plan: &str, args: &[&str]) -> (Option<String>, Option<String>, Option<String>) {
+    let (out, _, run) = json_of(folder, None, args);
+    let lines = json::lines(&out);
+    let waits = plan_line(&lines, plan).at("waits_for").clone();
+    let field = |name: &str| waits.get(name).and_then(Json::as_str).map(str::to_string);
+    assert!(!out.is_empty(), "{}", text(&run.stderr));
+    (field("role"), field("reason"), field("name"))
+}
+
+#[test]
+fn test_WB_STATUS_350_after_a_review_with_findings_open_and_an_answered_question_next_names_the_fixer_not_reviewer_round_2(
+) {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+
+    // The long form: under the flow, the fixer's round 1 with its command; never the reviewer's round 2 (#303).
+    let (heading, line) = line_and_heading(&folder.path, "303");
+    assert_eq!(heading, "Plans in the flow:", "{}", line);
+    assert!(line.contains("reviewed"), "{}", line);
+    assert!(line.contains("next: fixer round 1 (wb start fixer 303)"), "{}", line);
+    assert!(!line.contains("reviewer round 2"), "{}", line);
+    assert!(!line.contains("wb start reviewer"), "{}", line);
+    // The short forms: the stage, and no letter of a person.
+    for flag in ["-s", "--porcelain"] {
+        let (out, _) = stdout(&folder.path, &["status", flag]);
+        assert_eq!(out, "R  303 plan-303-work\n", "{}", flag);
+    }
+    // The plan itself names the same.
+    let (plan, status) = stdout(&folder.path, &["status", "303"]);
+    assert_eq!(status, Some(0), "{}", plan);
+    assert!(plan.contains("next: fixer round 1 (wb start fixer 303)"), "{}", plan);
+    assert!(!plan.contains("reviewer round 2"), "{}", plan);
+    // The JSON form, in the list and for the plan: `waits_for` names the fixer.
+    for args in [&[][..], &["303"][..]] {
+        assert_eq!(
+            waits_for_of(&folder.path, "303", args),
+            (Some("fixer".to_string()), Some("needs_person".to_string()), None),
+            "{:?}",
+            args
+        );
+    }
+    // `wb start` would start the fixer it names.
+    let (code, said) = dry_start(&folder.path, "fixer", "303");
+    assert_eq!(code, Some(0), "{}", said);
+}
+
+#[test]
+fn test_WB_STATUS_350_after_a_tester_s_needs_person_with_no_question_next_names_the_coder_not_tester_round_3() {
+    // #663, plan `crc` of the trial: the tester asked q1, a person answered it, the tester's round 2 corrected its own
+    // test on the answer and ended with a needs_person that asked no question.
+    let folder = set_up_to_start();
+    open(&folder.path, &["663"]);
+    comments(&folder.path, "663", &["[stamp] tester round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "663",
+        &[
+            "[questions] 663.tester q1\n\nq1: Which polynomial?\n",
+            "[answers] 663.tester q1\n\nq1: 0x1021.\n",
+            "[stamp] tester round 2",
+            "[needs_person] 663.tester\n\nThe test is corrected on the answer.\n",
+        ],
+    );
+    branch(&folder.path, "663", true);
+
+    let (heading, line) = line_and_heading(&folder.path, "663");
+    assert_eq!(heading, "Plans in the flow:", "{}", line);
+    assert!(line.contains("next: coder round 1 (wb start coder 663)"), "{}", line);
+    assert!(!line.contains("tester round 3"), "{}", line);
+    let (plan, _) = stdout(&folder.path, &["status", "663"]);
+    assert!(plan.contains("next: coder round 1 (wb start coder 663)"), "{}", plan);
+    assert!(!plan.contains("tester round 3"), "{}", plan);
+    assert_eq!(
+        waits_for_of(&folder.path, "663", &[]),
+        (Some("coder".to_string()), Some("needs_person".to_string()), None)
+    );
+    let (code, said) = dry_start(&folder.path, "coder", "663");
+    assert_eq!(code, Some(0), "{}", said);
+}
+
+#[test]
+fn test_WB_STATUS_350_after_a_reviewer_s_needs_person_with_no_question_next_does_not_name_reviewer_round_2() {
+    // #663: a reviewer that ended with a needs_person and asked no question.
+    let folder = set_up_to_start();
+    open(&folder.path, &["664"]);
+    comments(
+        &folder.path,
+        "664",
+        &[
+            "[stamp] tester round 1",
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+        ],
+    );
+    stamps_on_ref(
+        &folder.path,
+        "664",
+        &["[needs_person] 664.reviewer\n\nThe findings are on the change.\n"],
+    );
+    branch(&folder.path, "664", true);
+    change_with(&folder.path, "664", &[]);
+
+    let (heading, line) = line_and_heading(&folder.path, "664");
+    assert_eq!(heading, "Plans in the flow:", "{}", line);
+    assert!(line.contains("next: fixer round 1 (wb start fixer 664)"), "{}", line);
+    assert!(!line.contains("reviewer round 2"), "{}", line);
+    let (plan, _) = stdout(&folder.path, &["status", "664"]);
+    assert!(!plan.contains("reviewer round 2"), "{}", plan);
+    assert_eq!(
+        waits_for_of(&folder.path, "664", &[]),
+        (Some("fixer".to_string()), Some("needs_person".to_string()), None)
+    );
+    let (code, said) = dry_start(&folder.path, "fixer", "664");
+    assert_eq!(code, Some(0), "{}", said);
+}
+
+#[test]
+fn test_WB_STATUS_350_after_a_fixer_s_needs_person_on_the_last_round_of_review_a_person_looks() {
+    // After the fix of round 2, the last that `review_rounds` of the rule table allows, the rule gives a person: the plan
+    // waits for a person, and names no round of the fixer that asked.
+    let folder = set_up_to_start();
+    open(&folder.path, &["665"]);
+    comments(
+        &folder.path,
+        "665",
+        &[
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+            "[stamp] fixer round 2",
+        ],
+    );
+    stamps_on_ref(
+        &folder.path,
+        "665",
+        &["[needs_person] 665.fixer\n\nEach finding is answered.\n"],
+    );
+    branch(&folder.path, "665", true);
+
+    let (heading, line) = line_and_heading(&folder.path, "665");
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
+    assert!(
+        line.contains("needs a person (fixer round 2: wb status 665)"),
+        "{}",
+        line
+    );
+    assert!(!line.contains("next:"), "{}", line);
+    let (short, _) = stdout(&folder.path, &["status", "-s"]);
+    assert_eq!(short, "FN 665 plan-665-work\n");
+    assert_eq!(
+        waits_for_of(&folder.path, "665", &[]),
+        (Some("person".to_string()), Some("needs_person".to_string()), None)
+    );
+}
+
+#[test]
+fn test_WB_STATUS_351_the_plan_states_the_findings_open_of_the_newest_review_and_that_no_fixer_round_came_after_it() {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+
+    let (out, status) = stdout(&folder.path, &["status", "303"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    // The two `must` findings are open; the note is not counted.
+    assert!(
+        out.contains("\nreview round 1: 2 findings open, no fixer round after it\n"),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_STATUS_351_the_newest_review_is_counted_with_its_open_findings_and_one_is_said_as_one() {
+    // Round 1 left two findings, the fixer answered them, and round 2 left one `open` and a note: the newest round is said.
+    let folder = set_up_to_start();
+    open(&folder.path, &["303"]);
+    comments(
+        &folder.path,
+        "303",
+        &[
+            "[stamp] coder round 1",
+            "[stamp] reviewer round 1",
+            "[stamp] fixer round 1",
+            "[stamp] reviewer round 2",
+        ],
+    );
+    branch(&folder.path, "303", true);
+    let review_2 = "[reviewer] 303 round 2 f1 f2\n1. open The tag is still read from the working tree.\n2. note The test reads well.\n";
+    change_with(&folder.path, "303", &[REVIEW_1, review_2]);
+
+    let (out, _) = stdout(&folder.path, &["status", "303"]);
+
+    assert!(
+        out.contains("\nreview round 2: 1 finding open, no fixer round after it\n"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("review round 1:"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_351_after_the_fixer_s_round_the_plan_states_it_came_after_the_review() {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+    stamps_on_ref(&folder.path, "303", &["[stamp] fixer round 1"]);
+
+    let (out, _) = stdout(&folder.path, &["status", "303"]);
+
+    let line = out
+        .lines()
+        .find(|line| line.starts_with("review round 1: "))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert!(line.ends_with(", fixer round 1 after it"), "{}", line);
+    assert!(!out.contains("no fixer round after it"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_351_a_plan_with_no_review_has_no_line_of_review() {
+    let folder = set_up_to_start();
+    open(&folder.path, &["183"]);
+    comments(
+        &folder.path,
+        "183",
+        &["[stamp] tester round 1", "[stamp] coder round 1"],
+    );
+    branch(&folder.path, "183", true);
+    change_with(&folder.path, "183", &[]);
+
+    let (out, status) = stdout(&folder.path, &["status", "183"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    assert!(!out.contains("review round"), "{}", out);
+    assert!(!out.contains("questions answered"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_352_the_plan_names_each_question_open_or_answered() {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+
+    let (out, _) = stdout(&folder.path, &["status", "303"]);
+    assert!(out.contains("\nquestions answered: 303.reviewer.q1\n"), "{}", out);
+    assert!(!out.contains("questions open:"), "{}", out);
+
+    // A question asked after it is open, and the answered one is still named, each in the order it was asked.
+    stamps_on_ref(
+        &folder.path,
+        "303",
+        &["[questions] 303.reviewer q2 q3\n\nq2: A tag or a branch?\nq3: Annotated only?\n"],
+    );
+    let (out, _) = stdout(&folder.path, &["status", "303"]);
+    assert!(
+        out.contains("\nquestions open: 303.reviewer.q2, 303.reviewer.q3\n"),
+        "{}",
+        out
+    );
+    assert!(out.contains("\nquestions answered: 303.reviewer.q1\n"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_353_each_plan_line_holds_its_answered_questions_and_its_newest_review_as_fields_of_format_1() {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+    open(&folder.path, &["183"]);
+    comments(&folder.path, "183", &["[stamp] tester round 1"]);
+    branch(&folder.path, "183", true);
+
+    // The list: the findings are not read for it, and the rest is known from the plan's ref.
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    let line = plan_line(&lines, "303");
+    assert_eq!(line.at("format").as_u64(), Some(1), "{}", out);
+    let answered: Vec<&str> = line
+        .at("answered")
+        .as_array()
+        .unwrap_or_else(|| panic!("no answered in {}", out))
+        .iter()
+        .filter_map(Json::as_str)
+        .collect();
+    assert_eq!(answered, ["303.reviewer.q1"], "{}", out);
+    let review = line.at("review");
+    assert_eq!(review.keys(), ["round", "findings_open", "fixer_after"], "{}", out);
+    assert_eq!(review.at("round").as_u64(), Some(1), "{}", out);
+    assert!(review.at("findings_open").is_null(), "{}", out);
+    assert_eq!(review.at("fixer_after").as_bool(), Some(false), "{}", out);
+    // Every field the line held before is still there.
+    for field in PLAN_FIELDS {
+        assert!(line.get(field).is_some(), "{} missing in {}", field, out);
+    }
+    // A plan with no review and no answered question: null and an empty list.
+    let other = plan_line(&lines, "183");
+    assert!(other.at("review").is_null(), "{}", out);
+    assert_eq!(other.at("answered").as_array().map(Vec::len), Some(0), "{}", out);
+
+    // One plan: its findings are read from its change.
+    let (out, _, _) = json_of(&folder.path, None, &["303"]);
+    let lines = json::lines(&out);
+    let review = plan_line(&lines, "303").at("review");
+    assert_eq!(review.at("findings_open").as_u64(), Some(2), "{}", out);
+    assert_eq!(review.at("fixer_after").as_bool(), Some(false), "{}", out);
+
+    // After the fixer's round 1.
+    stamps_on_ref(&folder.path, "303", &["[stamp] fixer round 1"]);
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    let review = plan_line(&lines, "303").at("review");
+    assert_eq!(review.at("round").as_u64(), Some(1), "{}", out);
+    assert_eq!(review.at("fixer_after").as_bool(), Some(true), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_354_the_case_of_303_is_the_file_review_findings_open() {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+    golden_status_of(&folder, "303", "review_findings_open");
+}
+
+/// The cases of `tests/golden/status/` made again for WB-STATUS-355, each on a repository of `set_up_to_start`, with the
+/// plan of each line and the arguments of `wb status`. The case `running` is made with no session running: what
+/// `waits_for` names does not follow the sessions of a machine.
+fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
+    let folder = set_up_to_start();
+    let path = folder.path.clone();
+    let (plans, args): (Vec<&str>, Vec<&str>) = match case {
+        "named_by_its_job" => {
+            added_job(&path, Some("brakes"), "Brake on a command.");
+            planned(&path, None, &["brakes"]);
+            let names = git_text(
+                &path,
+                &["for-each-ref", "--format=%(refname:strip=3)", "refs/watchbill/plans/"],
+            );
+            return (folder, vec![names.trim().to_string()], vec![]);
+        }
+        "in_the_flow" => {
+            open(&path, &["183"]);
+            comments(&path, "183", &["[stamp] tester round 1"]);
+            branch(&path, "183", true);
+            (vec!["183"], vec![])
+        }
+        "session_ends" => {
+            open(&path, &["183"]);
+            rounds_ended(
+                &path,
+                "183",
+                "tester",
+                &[
+                    Some("failed"),
+                    Some("cancelled"),
+                    Some("interrupted"),
+                    None,
+                    Some("completed"),
+                ],
+            );
+            branch(&path, "183", true);
+            (vec!["183"], vec![])
+        }
+        "running" => {
+            open(&path, &["3"]);
+            comments(&path, "3", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+            branch(&path, "3", true);
+            // The reviewer it waits for reads the plan's change.
+            change_with(&path, "3", &[]);
+            (vec!["3"], vec![])
+        }
+        "needs_person_no_question" => {
+            open(&path, &["54"]);
+            comments(&path, "54", &["[stamp] coder round 1"]);
+            stamps_on_ref(
+                &path,
+                "54",
+                &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+            );
+            branch(&path, "54", true);
+            // The reviewer it waits for reads the plan's change.
+            change_with(&path, "54", &[]);
+            (vec!["54"], vec![])
+        }
+        "needs_a_person" => {
+            open(&path, &["54"]);
+            comments(&path, "54", &["[stamp] coder round 1"]);
+            stamps_on_ref(
+                &path,
+                "54",
+                &[
+                    "[questions] 54.coder q1\n\nq1: Which one?\n",
+                    "[needs_person] 54.coder\n\nThe CRC part is not there.\n",
+                ],
+            );
+            branch(&path, "54", true);
+            (vec!["54"], vec![])
+        }
+        "waiting_on_a_person" => {
+            open(&path, &["176"]);
+            comments(&path, "176", &["[stamp] coder round 1"]);
+            stamps_on_ref(&path, "176", &["[questions] 176.coder q1\n\nq1: Which one?\n"]);
+            branch(&path, "176", true);
+            (vec!["176"], vec![])
+        }
+        "waits" => {
+            open(&path, &["56"]);
+            comments(
+                &path,
+                "56",
+                &[
+                    "[stamp] coder round 1",
+                    "[questions] 56.coder q3",
+                    "[answers] 56.coder q3>person",
+                ],
+            );
+            branch(&path, "56", true);
+            (vec!["56"], vec![])
+        }
+        "plan_to_accept" => {
+            open(&path, &["184"]);
+            comments(&path, "184", &[]);
+            branch(&path, "184", false);
+            (vec!["184"], vec![])
+        }
+        "not_read" => {
+            open(&path, &["7"]);
+            comments(&path, "7", &[]);
+            branch(&path, "7", true);
+            unsigned_stamps_on_ref(&path, "7", &["[stamp] coder round 1\ntime: 2000-01-01T00:00:00Z\n"]);
+            (vec!["7"], vec![])
+        }
+        "done" => {
+            comments(&path, "9", &["[stamp] coder round 1"]);
+            branch(&path, "9", true);
+            commit_on(&path, "plan-9-work", "work.txt");
+            git(&path, &["merge", "-q", "--no-edit", "plan-9-work"]);
+            (vec!["9"], vec!["9"])
+        }
+        "no_next_role" => {
+            open(&path, &["10"]);
+            comments(&path, "10", &[]);
+            (vec!["10"], vec!["10"])
+        }
+        "review_findings_open" => {
+            reviewed_with_findings_open(&path);
+            (vec!["303"], vec!["303"])
+        }
+        "answer_amended" => {
+            // As `amended` of `tests/thread.rs`, with the plan's branch and its accepted file, which `wb start` of any
+            // role asks for: what `waits_for` names does not follow them, as the comparison with the file checks.
+            stamps_on_ref(&path, "54", &["[stamp] tester round 1", ASKED_OF_THE_TESTER]);
+            for args in [
+                &["answer", "54", "tester.q1", "1", "tester.q2", "millimetres"][..],
+                &["answer", "54", "--amend", "tester.q2", "centimetres"][..],
+            ] {
+                let run = wb(&path, args, "");
+                assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+            }
+            open(&path, &["54"]);
+            branch(&path, "54", true);
+            (vec!["54"], vec!["54"])
+        }
+        other => panic!("WB-STATUS-355 does not make the case {}", other),
+    };
+    (folder, plans.iter().map(|plan| plan.to_string()).collect(), args)
+}
+
+/// The two questions of the tester of `answer_amended`, as `tests/thread.rs` asks them, the first with choices that name
+/// roles.
+const ASKED_OF_THE_TESTER: &str = "[questions] 54.tester q1 q2
+
+q1: Which brake?
+<details>
+
+Why it matters: the test differs.
+
+1. (tester) The front brake.
+2. (person) Both.
+
+Suggested: 1, because it is first.
+
+</details>
+
+q2: Which unit?
+";
+
+/// The cases of `tests/golden/status/` with a line of a plan, each made again by `golden_case`.
+const GOLDEN_PLANS: [&str; 14] = [
+    "answer_amended",
+    "named_by_its_job",
+    "in_the_flow",
+    "session_ends",
+    "running",
+    "needs_a_person",
+    "waiting_on_a_person",
+    "waits",
+    "plan_to_accept",
+    "not_read",
+    "done",
+    "no_next_role",
+    "needs_person_no_question",
+    "review_findings_open",
+];
+
+/// The lines of a plan of the example file `case`.
+fn golden_plan_lines(case: &str) -> Vec<Json> {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/status")
+        .join(format!("{}.json", case));
+    json::lines(&read(&file))
+        .into_iter()
+        .filter(|line| line.get("kind").and_then(Json::as_str) == Some("plan"))
+        .collect()
+}
+
+#[test]
+fn test_WB_STATUS_355_every_example_file_with_a_plan_is_checked_for_the_role_it_waits_for() {
+    // A case added to `tests/golden/status/` with a line of a plan must be made again for WB-STATUS-355 by `golden_case`.
+    // A case with no line of a plan (the jobs and the refs of #486, and nothing to do) names no role.
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/status");
+    let mut cases: Vec<String> = fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    cases.sort();
+    for case in cases {
+        let with_plans = !golden_plan_lines(&case).is_empty();
+        let checked = GOLDEN_PLANS.contains(&case.as_str());
+        assert_eq!(
+            with_plans, checked,
+            "{}: a line of a plan, and checked for WB-STATUS-355",
+            case
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_names_is_one_wb_start_n_would_start() {
+    let mut started = 0;
+    for case in GOLDEN_PLANS {
+        let held = golden_plan_lines(case);
+        let (folder, plans, args) = golden_case(case);
+        assert_eq!(held.len(), plans.len(), "{}", case);
+        let (out, _, run) = json_of(&folder.path, None, &args);
+        let lines = json::lines(&out);
+        for (file_line, plan) in held.iter().zip(&plans) {
+            let line = plan_line(&lines, plan);
+            // The case made again names what the file names.
+            assert_eq!(
+                line.at("waits_for"),
+                file_line.at("waits_for"),
+                "{}: {}\n{}",
+                case,
+                out,
+                text(&run.stderr)
+            );
+            let role = line.at("waits_for").get("role").and_then(Json::as_str);
+            match role {
+                Some(role) if STARTED_ROLES.contains(&role) => {
+                    let (code, said) = dry_start(&folder.path, role, plan);
+                    assert_eq!(code, Some(0), "{}: wb start {} {} -n\n{}", case, role, plan, said);
+                    started += 1;
+                }
+                // A person, or no one: no role of `wb start` is named, and there is nothing to start.
+                Some(role) => assert_eq!(role, "person", "{}", case),
+                None => assert!(line.at("waits_for").is_null(), "{}", case),
+            }
+        }
+    }
+    // answer_amended, in_the_flow, session_ends, running, needs_person_no_question and review_findings_open name a role
+    // to start.
+    assert_eq!(started, 6);
+}
+
+#[test]
+fn test_WB_STATUS_355_wb_start_n_refuses_a_role_the_rule_does_not_allow_on_this_machine() {
+    // The machine of `dry_start` is no reason to refuse: the fixer of a plan with no review is refused by the rule alone,
+    // and the coder of the same plan is not.
+    let folder = set_up_to_start();
+    open(&folder.path, &["183"]);
+    comments(&folder.path, "183", &["[stamp] tester round 1"]);
+    branch(&folder.path, "183", true);
+    change_with(&folder.path, "183", &[]);
+    let (code, said) = dry_start(&folder.path, "fixer", "183");
+    assert_eq!(code, Some(1), "{}", said);
+    assert!(said.contains("the fixer follows the reviewer"), "{}", said);
+    let (code, said) = dry_start(&folder.path, "coder", "183");
+    assert_eq!(code, Some(0), "{}", said);
+}

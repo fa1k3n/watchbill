@@ -405,6 +405,21 @@ pub fn start_in(folder: &Path, organisation: &Path, terminal: bool, state: Optio
     }
 }
 
+/// `wb start <role> <plan> -n` in the test process, as a person at a terminal runs it, on a machine of the test's own:
+/// an organisation's file with one runner, cleared for every role up to `confidential`, whose program does nothing. Its status and what it
+/// said, on standard output and then standard error (#639).
+pub fn dry_start(repo: &Path, role: &str, plan: &str) -> (Option<i32>, String) {
+    let org_folder = folder();
+    let org = org_folder.path.join("organisation.yml");
+    fs::write(
+        &org,
+        "levels: [public, internal, confidential]\nrunners:\n  stand-in:\n    tools: this machine\n    model: a stand-in\n    agreement: none\n    up_to: confidential\n    start: ['/bin/true']\n    reach: []\n    planner:\n      up_to: confidential\n      model: stand-in-1-0\n      effort: high\ndefault: stand-in\n",
+    )
+    .unwrap();
+    let run = start_with(repo, &org, true, &["start", role, plan, "-n"]);
+    (code(&run), format!("{}{}", text(&run.stdout), text(&run.stderr)))
+}
+
 /// An organisation's file that clears the runner `claude-code` for the planner up to `public`.
 pub const ORGANISATION: &str = "levels: [public, internal, confidential]
 runners:

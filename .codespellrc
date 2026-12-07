@@ -2,5 +2,5 @@
 # change it, and its list from British to American is not used. Words of the project go below.
 [codespell]
 skip = ./.git,./target,./build,*.png,*.svg,./tests/fixtures
-# Words a test spells wrong on purpose.
-ignore-words-list = crate,ser,ue,te,intreface,caf,froms,abd,aadd
+# Words of the code and the tests that codespell takes as misspelt.
+ignore-words-list = crate,ser,ue,te,intreface,caf,froms

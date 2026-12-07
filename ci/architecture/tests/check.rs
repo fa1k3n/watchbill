@@ -404,6 +404,79 @@ fn test_WB_CMD_317_a_list_on_main_with_a_role_wb_does_not_know_counts_for_nothin
     );
 }
 
+#[test]
+fn test_WB_CMD_317_a_list_on_main_with_a_line_that_does_not_hold_counts_for_nothing() {
+    let bench = Bench::new();
+    let list = format!("{}not a line\n", bench.line("ada@example.org", "architecture", "ada"));
+    list_on_main(&bench, &list);
+    bench.approve(ADDED_HASH, Some("ada"));
+    let run = bench.check("whole.json", "component-added.json");
+    assert_eq!(code(&run), Some(1), "{}", said(&run));
+    assert!(out_of(&run).contains("line 2: a line is an identity"), "{}", said(&run));
+}
+
+#[test]
+fn test_WB_CMD_317_a_list_on_main_with_a_key_on_two_lines_counts_for_nothing() {
+    let bench = Bench::new();
+    let list = format!(
+        "{}{}",
+        bench.line("ada@example.org", "architecture", "ada"),
+        bench.line("eve@example.org", "accept", "ada")
+    );
+    list_on_main(&bench, &list);
+    bench.approve(ADDED_HASH, Some("ada"));
+    let run = bench.check("whole.json", "component-added.json");
+    assert_eq!(code(&run), Some(1), "{}", said(&run));
+    assert!(
+        out_of(&run).contains("line 2: the key stands on two lines"),
+        "{}",
+        said(&run)
+    );
+}
+
+#[test]
+fn test_WB_CMD_317_an_approval_with_a_second_signature_header_does_not_check() {
+    let bench = Bench::new();
+    let signed = bench.approve(ADDED_HASH, Some("ada"));
+    let raw = bench.git(&["cat-file", "commit", &signed]);
+    // The header `gpgsig` and its continued lines, written a second time after the first.
+    let lines: Vec<&str> = raw.split_inclusive('\n').collect();
+    let start = lines.iter().position(|line| line.starts_with("gpgsig ")).unwrap();
+    let end = start
+        + 1
+        + lines[start + 1..]
+            .iter()
+            .take_while(|line| line.starts_with(' '))
+            .count();
+    let header: String = lines[start..end].concat();
+    let twice = format!("{}{}{}", lines[..end].concat(), header, lines[end..].concat());
+    let file = bench.home.path.join("twice");
+    fs::write(&file, twice).unwrap();
+    let forged = bench
+        .git(&[
+            "hash-object",
+            "-t",
+            "commit",
+            "-w",
+            "--literally",
+            file.to_str().unwrap(),
+        ])
+        .trim()
+        .to_string();
+    bench.git(&["update-ref", "HEAD", &forged]);
+    assert_eq!(
+        bench.git(&["cat-file", "commit", "HEAD"]).matches("\ngpgsig ").count(),
+        2
+    );
+    let run = bench.check("whole.json", "component-added.json");
+    assert_eq!(code(&run), Some(1), "{}", said(&run));
+    assert!(
+        out_of(&run).contains("has a signature that does not check"),
+        "{}",
+        said(&run)
+    );
+}
+
 /// An approval signed by Ada on a branch of its own, `signed`, and the same approval unsigned at `HEAD` of `change`,
 /// both from `main`: the commit unsigned and the commit signed.
 fn signed_beside(bench: &Bench) -> (String, String) {

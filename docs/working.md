@@ -55,7 +55,7 @@ It never merges and never tags a release. The owner merges every pull request, w
   - it touches none of the owner's gates: a merge, the session's own authority, the JSON format.
 
   What a person sees, and how a person works with `wb` or the extension, goes to the owner, unless it follows the standard of git or VS Code as it is.
-- **After the two looks:** where the second look still finds something that blocks, the pull request stays a draft, with no approval. The second look's review has the state Request changes, and its text says what still blocks after two looks, what the author answered, and what it recommends (another round, a narrower piece, or a change to the issue). The session tells the owner, and the piece waits. Only the owner allows a third look, or dismisses the review, and the owner's word is written on the issue. GitHub holds the merge only until the bot's next review, as it counts each reviewer's latest: the bot approves after a Request changes only with the owner's word. A third look is a fresh reviewer that starts from the issue and the diff, never the session judging its own fix (the owner, 2026-12-04, #589).
+- **After the two looks:** where the second look still finds something that blocks, the pull request stays a draft, with no approval. The second look's review has the state Request changes, and its text says what still blocks after two looks, what the author answered, and what it recommends (another round, a narrower piece, or a change to the issue). The session tells the owner, and the piece waits. Only the owner allows a third look, or dismisses the review, and the owner's word is written on the issue. A later review of the bot with the state Comment does not lift its Request changes. Only the bot's approval, given only with the owner's word, or the owner's dismissal of the review lifts it. A third look is a fresh reviewer that starts from the issue and the diff, never the session judging its own fix (the owner, 2026-12-04, #589).
 - **Before the approval:** the branch holds the latest `main`, and `gh pr view <n> --json mergeable` says it can be merged. Wait out `UNKNOWN`.
 - **The steps ready and the approval** are joined with `&&`, so that one that fails stops the other. An issue is closed only after the pull request says `MERGED`. A pull request whose body says `Closes #<n>` closes its issue on the owner's merge; one that does not is closed by hand then (#562).
 - **When GitHub fails** (502, 504, a GraphQL error), wait and retry, or use the REST API: `gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file>`. Then check that one comment or review landed, not two.
@@ -98,17 +98,17 @@ Every builder is given this, with the issue's number, its branch from the curren
   ```sh
   GH_TOKEN=$(gh auth token --user fa1k3n-bot) gh api repos/fa1k3n/watchbill/pulls/<pr>/reviews --input /var/tmp/wb-<n>-review.json
   ```
-  with `commit_id` (the whole SHA, from `gh pr view <pr> --json headRefOid`), `event` `COMMENT`, `body`, and `comments`: each a `path`, a `line` of the new file shown in the diff, `side` `RIGHT` and a `body`.
+  with `commit_id` (the whole SHA, from `gh pr view <pr> --json headRefOid -q .headRefOid`), `event` `COMMENT`, `body`, and `comments`: each a `path`, a `line` of the new file shown in the diff, `side` `RIGHT` and a `body`.
 - **The author answers,** from the account that opened the pull request, with a reply in each finding's thread: the commit that fixes it, or the reason it is left. The findings in the review's text are answered in one comment on the pull request, each by its number.
   ```sh
   gh api repos/fa1k3n/watchbill/pulls/<pr>/comments/<comment id>/replies -F body=@<file>
   ```
-- **The second look** reads the replies and the new commits only, and is a review of its own. It resolves each thread it accepts, as fa1k3n-bot, by GraphQL, as the REST API cannot. A thread's id is not the id of its comments, so it is found first:
+- **The second look** reads the replies and the new commits only, and is a review of its own. It resolves each thread it accepts, as fa1k3n-bot, by GraphQL, as the REST API cannot. A thread's id is not the id of its comments, so it is found first, one line a thread:
   ```sh
-  GH_TOKEN=$(gh auth token --user fa1k3n-bot) gh api graphql -f query='{repository(owner:"fa1k3n",name:"watchbill"){pullRequest(number:<pr>){reviewThreads(first:50){nodes{id isResolved comments(first:1){nodes{body}}}}}}}'
+  GH_TOKEN=$(gh auth token --user fa1k3n-bot) gh api graphql -f query='{repository(owner:"fa1k3n",name:"watchbill"){pullRequest(number:<pr>){reviewThreads(first:50){nodes{id isResolved comments(first:1){nodes{body}}}}}}}' --jq '.data.repository.pullRequest.reviewThreads.nodes[]|"\(.id) \(.isResolved) \(.comments.nodes[0].body|split("\n")[0])"'
   GH_TOKEN=$(gh auth token --user fa1k3n-bot) gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"<id>"}){thread{isResolved}}}'
   ```
-  A thread whose commit has moved reads `line` as null; its first line still names the finding. With nothing that blocks, its state is Comment and its text says so; with a finding that still blocks, its state is Request changes.
+  In the REST API, a review comment whose commit has moved reads `line` as null; its first line still names the finding. With nothing that blocks, its state is Comment and its text says so; with a finding that still blocks, its state is Request changes.
 - A reviewer changes no code and pushes nothing.
 
 ## What a session costs
@@ -173,7 +173,7 @@ How `wb` is developed is shaped so that a tool that only watches can tell which 
    Role: <tester | build | review | fix | release>
    ```
    A squash merge keeps the pull request's commits on GitHub, so the trailers can still be read there.
-4. **Each step on GitHub is what it says it is.** On a pull request the review is GitHub's own (#683): a look is a review by fa1k3n-bot, an answer a reply in a finding's thread, ready an approval, blocked a review that requests changes. For a plan of `wb`, its own `[reviewer]` and `[fixer]` comments, until #686 posts them as reviews and replies ([A piece as a plan of wb](#a-piece-as-a-plan-of-wb)). On an issue, `[session]`.
+4. **Each step on GitHub is what it says it is.** On a pull request the review is GitHub's own (#683): a look is a review by fa1k3n-bot, an answer a reply in a finding's thread, ready an approval, blocked a review that requests changes. For a plan of `wb` the same: `change_comment` of `.watchbill/watchbill.yml` is `adapter/github_review.py`, which posts a reviewer's round as a review by fa1k3n-bot with its findings on their lines, and a fixer's answers in their threads (#686, [A piece as a plan of wb](#a-piece-as-a-plan-of-wb)). On an issue, `[session]`.
 5. **The session that runs a release works on `main`** and coordinates. Its own commits are never on an issue's branch.
 
 ## Stories and their children
@@ -208,8 +208,8 @@ A piece is built as a plan of `wb`, so that `wb status` and the extension show i
 |---|---|
 | The pull request opened as a draft | `draft_change` of `.watchbill/watchbill.yml` opens it as a draft. |
 | The builder one model level below the reviewer | The model table of the revision, `.watchbill/revision/models.yml`: the tester, the coder and the fixer on sonnet, the reviewer on opus. The planner's model is the organisation's file's (opus). Never fable. |
-| The review, by a fresh session | `wb start reviewer`: `wb` posts `[reviewer] <plan> round <n>` and the names of the findings on the pull request, and it is the review (CLAUDE.md). It is one comment, so its findings are not on their lines (WB-PUSH-26), until the adapter `change_comment` posts it as a review (#686). |
-| The author's replies | `wb start fixer`: `wb` posts `[fixer] <plan> round <n>` on the pull request, and it is the answer to every finding (CLAUDE.md). |
+| The review, by a fresh session | `wb start reviewer`: `wb` posts `[reviewer] <plan> round <n>` and the names of the findings on the pull request, and it is the review (CLAUDE.md). `change_comment` of `.watchbill/watchbill.yml` is `adapter/github_review.py`: it posts the round as a review by fa1k3n-bot, with each finding on its line where the diff shows it (#686). |
+| The author's replies | `wb start fixer`: `wb` posts `[fixer] <plan> round <n>` on the pull request, and it is the answer to every finding (CLAUDE.md). The adapter posts each answer as a reply in its finding's thread, and the whole as one comment (#686). |
 | The second look, and at most two | The reviewer's round 2. `wb` does not refuse a third round: the session that runs the piece holds the limit of two, and `wb status` names a person after the last fix (`review_rounds: 2`). |
 | Still blocking after two looks | The session that runs the piece posts a review by fa1k3n-bot that requests changes, as without `wb`. |
 | The `[session]` note of each phase | Each round is a signed stamp on the plan's ref, not a comment on the issue. What a note says beyond it (what was decided, what is left) the session that runs the piece writes as a `[session]` comment on the issue. |

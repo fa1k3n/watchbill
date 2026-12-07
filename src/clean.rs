@@ -487,6 +487,9 @@ pub struct Entry {
     pub plan: String,
     /// The view, as the lines of its start name it, where they name one.
     pub view: Option<View>,
+    /// Whether `wb clean` brought its work in and the push or the change then failed (the review of #697): its commits
+    /// are on the branch, and it is brought in again, to push and open the change, before it goes.
+    pub unpushed: bool,
 }
 
 /// The most commits and the most paths that a named removal says.
@@ -641,6 +644,7 @@ pub fn entries_of(root: &str, state: &Path, plan: Option<&str>) -> Vec<Entry> {
             session: session.folder.clone(),
             plan: issue,
             view: session.place.as_ref().map(|place| place.view.clone()),
+            unpushed: unpushed(&session.folder),
         });
     }
     found.reverse();
@@ -649,6 +653,9 @@ pub fn entries_of(root: &str, state: &Path, plan: Option<&str>) -> Vec<Entry> {
         .iter_mut()
         .filter(|entry| entry.read && entry.ended && !entry.runs && !entry.cut_off)
     {
+        if entry.unpushed {
+            entry.done = done.of(root, &entry.plan);
+        }
         let Some(kept) = &entry.work else { continue };
         if kept.commits.is_empty() || kept.unread.is_some() {
             continue;
@@ -741,6 +748,9 @@ impl Entry {
             if !parts.is_empty() {
                 return parts.join(", ");
             }
+        }
+        if self.unpushed {
+            return "its commits are on its branch, and the push or the change failed".to_string();
         }
         if self.cut_off {
             return "its session was cut off".to_string();
@@ -1045,8 +1055,23 @@ pub enum Act {
 }
 
 /// What `wb clean` does with `entry`. A view of a session that runs is never touched; one cut off, not read, or of a
-/// plan that is done is never brought in.
+/// plan that is done is never brought in, nor one of the fixer (`fixer_kept`). A view whose bring-in put its commits on
+/// the branch and whose push or change then failed is brought in again, where it holds no path uncommitted.
 pub fn act(entry: &Entry) -> Act {
+    let can = entry.read
+        && entry.ended
+        && !entry.runs
+        && !entry.cut_off
+        && !entry.done
+        && entry.view.is_some()
+        && entry.role != "fixer";
+    let clear = entry
+        .work
+        .as_ref()
+        .is_none_or(|kept| kept.unread.is_none() && kept.uncommitted.is_empty());
+    if can && entry.unpushed && clear {
+        return Act::Bring;
+    }
     if removable(entry) {
         return Act::Remove;
     }
@@ -1054,12 +1079,26 @@ pub fn act(entry: &Entry) -> Act {
         .work
         .as_ref()
         .is_some_and(|kept| kept.unread.is_none() && kept.count() + kept.more > 0);
-    if entry.read && entry.ended && !entry.runs && !entry.cut_off && !entry.done && holds_commit && entry.view.is_some()
-    {
+    if can && holds_commit {
         Act::Bring
     } else {
         Act::Keep
     }
+}
+
+/// Why a fixer's view with work is kept by `wb clean` (#657, the review of #697): its answers went with its session, so
+/// what the end of its session does cannot be done here. `--take-back` is the name of a flag, said as it is.
+fn fixer_kept(entry: &Entry) -> Option<String> {
+    let holds_commit = entry
+        .work
+        .as_ref()
+        .is_some_and(|kept| kept.unread.is_none() && kept.count() + kept.more > 0);
+    (entry.role == "fixer" && holds_commit && !entry.done).then(|| {
+        format!(
+            "a fixer's work is not brought in, as its answers went with its session: see `wb start fixer {} --take-back`",
+            entry.issue
+        )
+    })
 }
 
 /// `wb clean` (#176, #657), once its words are read: with `view`, removes that view with what is left in it; with
@@ -1122,7 +1161,13 @@ pub fn run(
                 }
             }
             // A view that is kept is said, unless `-q` was given (#285): it only informs.
-            Act::Keep => refusal::inform(out, format_args!("Keeping {}: {}", folder, entry.left())),
+            Act::Keep => {
+                let why = match fixer_kept(entry) {
+                    Some(fixer) => format!("{}; {}", entry.left(), fixer),
+                    None => entry.left(),
+                };
+                refusal::inform(out, format_args!("Keeping {}: {}", folder, why))
+            }
         }
     }
     for folder in start_folders(root, state, &gone) {
@@ -1199,83 +1244,149 @@ fn remove_named(
 }
 
 /// Brings in the work of the kept view of `entry` as the end of a session brings it in (#657, S25): the take-back onto
-/// the branch of its stamp, by its stamp's `view:` (`take_back_of`, as `wb start --take-back`), then the push and, after
-/// the coder, the change opened as a draft with the description its start kept (`push::after`). Each is held to what
-/// holds after a session: where a path is left uncommitted, a commit is refused, or the session did not end with 0,
-/// nothing is pushed. The view goes where all came back. What is said on standard error is said in the words of
-/// `wb clean` (`Worded`); after it, `Brought in <k> commits from <folder> onto <branch>` on standard output. The status:
-/// 0 where all came back and was pushed, else 1, each thing said as a limit.
+/// the branch of its stamp, by its stamp's `view:` (`take_back_of`, as `wb start --take-back`, in the words of a
+/// bring-in), then the push and, after the coder, the change opened as a draft with the description its start kept
+/// (`push::after`). Each is held to what holds after a session: where a path is left uncommitted, a commit is refused,
+/// or the session did not end with 0, nothing is pushed, and the commands are said. The view goes once all came back
+/// and the push and the change hold, or were held back as after a session; where the push or the change fails, it is
+/// kept, the commands are said, and the next `wb clean` pushes and opens the change without bringing anything in twice
+/// (the review of #697). After the take-back, `Brought in <k> commits from <folder> onto <branch>` on standard output.
+/// The status: 0 where all came back and the push held, else 1, each thing said as a limit.
 fn bring_in(name: &str, root: &str, entry: &Entry, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(view) = &entry.view else { return 0 };
-    let mut err = Worded::new(err);
+    let shown = issue::shown(&entry.folder.display().to_string());
     if !crate::prompt::is_plain_name(&entry.plan) {
         return refusal::limit(
-            &mut err,
+            err,
             name,
             format_args!(
                 "{} is not brought in: its plan '{}' is not a plain name",
-                issue::shown(&entry.folder.display().to_string()),
+                shown,
                 issue::shown(&entry.plan)
             ),
         );
     }
-    let kept = ToTake {
-        session: entry.session.clone(),
-        role: entry.role.clone(),
-        round: entry.round.clone(),
-        view: view.clone(),
+    let holds_commit = entry.work.as_ref().is_some_and(|kept| kept.count() + kept.more > 0);
+    let mut took = crate::command::take_back::TakenBack {
+        back: view::Back::default(),
+        code: 0,
+        planned: None,
     };
-    let took = match crate::command::take_back::take_back_of(name, root, &entry.role, &entry.plan, &kept, &mut err) {
-        Ok(took) => took,
-        Err(code) => return code,
-    };
-    let _ = err.flush();
-    let brought = took.back.taken.len();
-    if brought > 0 {
-        refusal::inform(
-            out,
-            format_args!(
-                "Brought in {} {} from {} onto {}",
-                brought,
-                if brought == 1 { "commit" } else { "commits" },
-                issue::shown(&entry.folder.display().to_string()),
-                view.branch_name()
-            ),
-        );
-        let _ = out.flush();
+    if holds_commit {
+        let kept = ToTake {
+            session: entry.session.clone(),
+            role: entry.role.clone(),
+            round: entry.round.clone(),
+            view: view.clone(),
+        };
+        took = match crate::command::take_back::take_back_of(
+            name,
+            root,
+            &entry.role,
+            &entry.plan,
+            &kept,
+            view::BRING_IN,
+            true,
+            err,
+        ) {
+            Ok(took) => took,
+            Err(code) => return code,
+        };
+        let brought = took.back.taken.len();
+        if brought > 0 {
+            refusal::inform(
+                out,
+                format_args!(
+                    "Brought in {} {} from {} onto {}",
+                    brought,
+                    if brought == 1 { "commit" } else { "commits" },
+                    shown,
+                    view.branch_name()
+                ),
+            );
+            let _ = out.flush();
+        }
     }
+    // What is pushed: the commits that came back now, or, where none did, the last one that an earlier bring-in put on
+    // the branch and did not push.
+    let earlier;
+    let back = if took.back.taken.is_empty() && entry.unpushed {
+        earlier = view::Back {
+            taken: last_taken(&entry.session).into_iter().collect(),
+            ..Default::default()
+        };
+        &earlier
+    } else {
+        &took.back
+    };
     let ended = push::Ended {
         name,
         role: &entry.role,
         root,
         issue: Some(&entry.plan),
         branch: view.branch_name(),
-        back: &took.back,
+        back,
         ended_well: entry.ended_well,
         no_push: false,
         held: None,
-        description: push::read_description(&entry.session),
+        description: push::read_kept_description(&entry.session),
+        kept_in: Some(&entry.session),
+        verb: view::BRING_IN,
     };
-    let pushed = push::after(&ended, &mut err);
+    let pushed = push::after(&ended, err);
     let mut code = took.code;
-    if pushed.code != 0 {
+    let held = pushed.code == 0;
+    if !held {
         // not a refusal: what stopped the push or the change is said by `push::after` as a limit.
         code = 1;
+        let _ = writeln!(
+            err,
+            "{}: the view is kept until its push and its change hold: {}",
+            name, shown
+        );
+        push::say_commands(name, &entry.role, root, view.branch_name(), err);
     }
-    if let Some(text) = &pushed.lines {
-        if let Err(error) = sessions::append(&entry.session, "push", &format!("bring-in\n{}", text)) {
-            code = refusal::limit(
-                &mut err,
-                name,
-                format_args!(
-                    "the lines of the push could not be written in {}: {}",
-                    entry.session.display(),
-                    error
-                ),
-            );
+    let text = format!(
+        "bring-in\n{}{}",
+        pushed.lines.as_deref().unwrap_or_default(),
+        if held { "" } else { NOT_HELD }
+    );
+    if let Err(error) = sessions::append(&entry.session, "push", &text) {
+        code = refusal::limit(
+            err,
+            name,
+            format_args!(
+                "the lines of the push could not be written in {}: {}",
+                entry.session.display(),
+                error
+            ),
+        );
+    }
+    // The view goes once all of it came back and the push held, as after a session.
+    if held && took.back.all_taken() && back.all_taken() && fs::symlink_metadata(&entry.folder).is_ok() {
+        if let Err(error) = view::remove(&entry.folder) {
+            code = refusal::limit(err, name, format_args!("{} could not be removed: {}.", shown, error));
         }
     }
     code
+}
+
+/// The last line of a bring-in whose push or change failed, in the file `push` of its start (the review of #697).
+const NOT_HELD: &str = "bring-in: not held\n";
+
+/// Whether the last bring-in of the start in `folder` put commits on the branch and its push or change failed: the
+/// last line of its file `push` says so.
+fn unpushed(folder: &Path) -> bool {
+    small(&folder.join("push")).is_some_and(|text| text.ends_with(NOT_HELD))
+}
+
+/// The last commit that the take-backs of the start in `folder` put on the branch, with its subject: the last line
+/// `taken:` of its file `back`.
+fn last_taken(folder: &Path) -> Option<(String, String)> {
+    let back = small(&folder.join("back"))?;
+    let line = back.lines().rev().find_map(|line| line.strip_prefix("taken: "))?;
+    let (commit, subject) = line.split_once(' ').unwrap_or((line, ""));
+    view::is_object(commit).then(|| (commit.to_string(), subject.to_string()))
 }
 
 /// The start folders that `wb clean` removes (#657, WB-VIEW-355), oldest first: of a plan of this repository that is
@@ -1316,69 +1427,4 @@ fn start_folders(root: &str, state: &Path, gone: &[PathBuf]) -> Vec<PathBuf> {
     }
     found.reverse();
     found
-}
-
-/// Standard error as `wb clean` says it (#657, S23, WB-VIEW-354): what the take-back and the push say, each line with
-/// the words of a bring-in in place of those of a take-back. The work is brought in from the view, and the word says
-/// the direction. A line is written when it ends, and what is left when it is dropped.
-struct Worded<'a> {
-    inner: &'a mut dyn Write,
-    line: Vec<u8>,
-}
-
-/// The words of a take-back and those of a bring-in, in the order they are replaced.
-const WORDS: [(&str, &str); 10] = [
-    ("taken back", "brought in"),
-    ("Taken back", "Brought in"),
-    ("take-back", "bring-in"),
-    ("Take-back", "Bring-in"),
-    ("take back", "bring in"),
-    ("Take back", "Bring in"),
-    ("took back", "brought in"),
-    ("Took back", "Brought in"),
-    ("taking back", "bringing in"),
-    ("Taking back", "Bringing in"),
-];
-
-impl<'a> Worded<'a> {
-    fn new(inner: &'a mut dyn Write) -> Worded<'a> {
-        Worded {
-            inner,
-            line: Vec::new(),
-        }
-    }
-
-    fn put(&mut self) {
-        let mut text = String::from_utf8_lossy(&self.line).to_string();
-        for (from, to) in WORDS {
-            text = text.replace(from, to);
-        }
-        let _ = self.inner.write_all(text.as_bytes());
-        self.line.clear();
-    }
-}
-
-impl Write for Worded<'_> {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        for byte in bytes {
-            self.line.push(*byte);
-            if *byte == b'\n' {
-                self.put();
-            }
-        }
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        if !self.line.is_empty() {
-            self.put();
-        }
-        self.inner.flush()
-    }
-}
-
-impl Drop for Worded<'_> {
-    fn drop(&mut self) {
-        let _ = self.flush();
-    }
 }

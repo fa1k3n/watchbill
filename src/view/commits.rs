@@ -127,11 +127,12 @@ pub(super) fn commits(
         .is_ok();
         let how = if behind { "is behind" } else { "has gone apart from" };
         return Err(format!(
-            "the branch {} is at {}, which {} {}, the commit the view was made from, so nothing is taken back",
+            "the branch {} is at {}, which {} {}, the commit the view was made from, so nothing is {}",
             view.branch_name(),
             short(&onto),
             how,
-            short(&view.head)
+            short(&view.head),
+            taken.verb().done
         ));
     }
     let moved;
@@ -185,8 +186,10 @@ pub(super) fn commits(
         let found = listed.lines().count() - skipped;
         if found != said {
             return Err(format!(
-                "the view holds {} commits now, and {} were said, so nothing is taken back",
-                found, said
+                "the view holds {} commits now, and {} were said, so nothing is {}",
+                found,
+                said,
+                taken.verb().done
             ));
         }
     }
@@ -292,8 +295,9 @@ pub(super) fn commits(
                 let size = line(&git(store, &["cat-file", "-s", &change.object], &[], None)?);
                 if size.parse::<u64>().unwrap_or(u64::MAX) > crate::issue::MAX_BYTES {
                     return Err(format!(
-                        "{} is larger than 1 MiB, and a plan's file is not, so nothing is taken back",
-                        crate::issue::shown(file)
+                        "{} is larger than 1 MiB, and a plan's file is not, so nothing is {}",
+                        crate::issue::shown(file),
+                        taken.verb().done
                     ));
                 }
                 Some(git(store, &["cat-file", "blob", &change.object], &[], None)?)
@@ -322,11 +326,12 @@ pub(super) fn commits(
                 wanted.iter().map(|(commit, raw, _)| (commit.clone(), raw.subject())),
             );
             return Err(format!(
-                "the branch {} has moved on from {} to {}, and a commit there changes {}, which a commit of the view changes too, so nothing is taken back",
+                "the branch {} has moved on from {} to {}, and a commit there changes {}, which a commit of the view changes too, so nothing is {}",
                 view.branch_name(),
                 short(&origin),
                 short(&view.head),
-                crate::issue::shown(&path)
+                crate::issue::shown(&path),
+                taken.verb().done
             ));
         }
     }
@@ -339,9 +344,9 @@ pub(super) fn commits(
         );
     };
     let since = if later.is_some() {
-        "since the take-back began"
+        format!("since the {} began", taken.verb().noun)
     } else {
-        "since the view was made"
+        "since the view was made".to_string()
     };
     let now = match tip_of(root, &view.branch) {
         Ok(now) => now,

@@ -222,7 +222,7 @@ pub(crate) fn run_take_back(
         Ok(kept) => kept,
         Err(why) => return refuse(err, &why),
     };
-    let took = match take_back_of(name, &root, role, issue, &kept, err) {
+    let took = match take_back_of(name, &root, role, issue, &kept, view::TAKE_BACK, false, err) {
         Ok(took) => took,
         Err(code) => return code,
     };
@@ -255,13 +255,18 @@ pub(crate) struct TakenBack {
 /// Takes back the commits of the kept view `kept` of `role` for `issue` (#223), through the checks of the end of a
 /// session (`view::take_back_later_of`): what will be taken is said first, and the lines of the take-back are appended
 /// to the file `back` of its start. Nothing is pushed here: `wb start --take-back` says the commands, and `wb clean`
-/// pushes as the end of a session does (#657). The error is the status of a refusal said before anything was taken.
+/// pushes as the end of a session does (#657). What is said is said in the words of `verb`: `wb clean` brings in (the
+/// review of #697). With `keep`, a view whose work all came back is kept for the caller, who removes it once the push
+/// holds; one with anything left is kept as ever. The error is the status of a refusal said before anything was taken.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn take_back_of(
     name: &str,
     root: &str,
     role: &str,
     issue: &str,
     kept: &clean::ToTake,
+    verb: view::Verb,
+    keep: bool,
     err: &mut dyn Write,
 ) -> Result<TakenBack, i32> {
     let refuse = |err: &mut dyn Write, why: &str| refusal::limit(err, name, why);
@@ -291,13 +296,14 @@ pub(crate) fn take_back_of(
             return Err(refuse(
                 err,
                 &format!(
-                    "the stamp of the kept view says `view: {}`, and the plan's file on its ref gives `view: {}`: the rule its session ran under is not the one the plan's file gives now, so nothing is taken back",
+                    "the stamp of the kept view says `view: {}`, and the plan's file on its ref gives `view: {}`: the rule its session ran under is not the one the plan's file gives now, so nothing is {}",
                     issue::shown(&stamped),
-                    now
+                    now,
+                    verb.done
                 ),
             ))
         }
-        None => return Err(refuse(err, "the stamp of the kept view has no line `view:` that can be read, so what may come back is not known, and nothing is taken back")),
+        None => return Err(refuse(err, &format!("the stamp of the kept view has no line `view:` that can be read, so what may come back is not known, and nothing is {}", verb.done))),
     }
     let allowed = allowed_of(role, file.as_ref(), Some(issue));
     let build_files = match starter::settings(root).and_then(|settings| issue::build_files_of(&settings)) {
@@ -313,8 +319,9 @@ pub(crate) fn take_back_of(
             return Err(refuse(
                 err,
                 &format!(
-                    "the view {} was not read, and nothing is taken back: {}",
+                    "the view {} was not read, and nothing is {}: {}",
                     shown_view,
+                    verb.done,
                     issue::shown(&why)
                 ),
             ))
@@ -328,8 +335,9 @@ pub(crate) fn take_back_of(
             return Err(refuse(
                 err,
                 &format!(
-                    "the view {} was not read, and nothing is taken back: {}",
+                    "the view {} was not read, and nothing is {}: {}",
                     shown_view,
+                    verb.done,
                     issue::shown(&why)
                 ),
             ))
@@ -337,8 +345,9 @@ pub(crate) fn take_back_of(
     };
     let _ = writeln!(
         err,
-        "{}: will take back {}, kept by the {} round {}, onto {}:",
+        "{}: will {} {}, kept by the {} round {}, onto {}:",
         name,
+        verb.base,
         shown_view,
         issue::shown(role),
         kept.round,
@@ -378,7 +387,7 @@ pub(crate) fn take_back_of(
                 Err(why) => {
                     return Err(refuse(
                         err,
-                        &format!("the findings of the fixer's round could not be read, so nothing is taken back: {}", why),
+                        &format!("the findings of the fixer's round could not be read, so nothing is {}: {}", verb.done, why),
                     ))
                 }
             }
@@ -386,7 +395,7 @@ pub(crate) fn take_back_of(
         ("fixer", _) => {
             return Err(refuse(
                 err,
-                "the stamp of the kept view names no change, so the findings of the fixer's round cannot be read, and nothing is taken back",
+                &format!("the stamp of the kept view names no change, so the findings of the fixer's round cannot be read, and nothing is {}", verb.done),
             ))
         }
         _ => Vec::new(),
@@ -404,6 +413,7 @@ pub(crate) fn take_back_of(
         &taken,
         Some(&list),
         vet,
+        verb,
         err,
     );
     // The fixups taken back are named where they go beyond their finding, and recorded, as at the end of a session
@@ -433,7 +443,12 @@ pub(crate) fn take_back_of(
             }
         }
     }
-    let still = view::tidy(name, &kept.view, &back, err);
+    // With `keep`, a view whose work all came back stays for the caller, which removes it once the push holds (#657).
+    let still = if keep && back.all_taken() {
+        Some(kept.view.folder.clone())
+    } else {
+        view::tidy(name, &kept.view, &back, verb, err)
+    };
     // A local change in the way of a branch checked out writes nothing (#299): the take-back is as if not run.
     let written = if back.in_the_way {
         Ok(())
@@ -450,8 +465,9 @@ pub(crate) fn take_back_of(
             err,
             name,
             format_args!(
-                "{}the lines of this take-back could not be written in {}: {}",
+                "{}the lines of this {} could not be written in {}: {}",
                 held,
+                verb.noun,
                 kept.session.display(),
                 error
             ),

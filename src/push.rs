@@ -122,24 +122,33 @@ pub fn remove_out(out: &Path) {
 /// passes on holds (a control character but a line break or a tab, a line separator, a bidirectional control), is
 /// refused: the error says why, and holds nothing of it.
 pub fn read_description(out: &Path) -> Result<Option<String>, String> {
+    read_description_named(out, view::DESCRIPTION)
+}
+
+/// The same for the description that a start kept in its folder `start` (#657): held to the same checks, and its errors
+/// name that file, where `wb clean` read it, not the file of the sandbox.
+pub fn read_kept_description(start: &Path) -> Result<Option<String>, String> {
+    read_description_named(start, &kept_description_file(start))
+}
+
+/// The file of the description a start kept in its folder `start`, as `wb` says it.
+fn kept_description_file(start: &Path) -> String {
+    issue::shown(&start.join(DESCRIPTION_FILE).display().to_string())
+}
+
+/// `read_description`, its errors naming the file as `named`.
+fn read_description_named(out: &Path, named: &str) -> Result<Option<String>, String> {
     let path = out.join(DESCRIPTION_FILE);
     let bytes = match bounded::read_plain(&path, DESCRIPTION_CAP) {
         Ok(bytes) => bytes,
         Err(bounded::Fault::NotFound) => return Ok(None),
-        Err(fault) => {
-            return Err(format!(
-                "the description's file {} was not read: {}",
-                view::DESCRIPTION,
-                fault
-            ))
-        }
+        Err(fault) => return Err(format!("the description's file {} was not read: {}", named, fault)),
     };
-    let text = String::from_utf8(bytes)
-        .map_err(|_| format!("the description's file {} is not UTF-8 text", view::DESCRIPTION))?;
+    let text = String::from_utf8(bytes).map_err(|_| format!("the description's file {} is not UTF-8 text", named))?;
     if text.chars().any(|c| issue::is_unsafe(c, true)) {
         return Err(format!(
             "the description's file {} holds a control character, a line separator or a bidirectional control",
-            view::DESCRIPTION
+            named
         ));
     }
     if text.trim().is_empty() {
@@ -149,7 +158,7 @@ pub fn read_description(out: &Path) -> Result<Option<String>, String> {
     if text.trim() == "-" {
         return Err(format!(
             "the description's file {} holds `-` alone, which a command that opens a change reads as no description",
-            view::DESCRIPTION
+            named
         ));
     }
     Ok(Some(text))
@@ -179,6 +188,11 @@ pub struct Ended<'a> {
     pub held: Option<String>,
     /// What `read_description` found, read before the folder was removed.
     pub description: Result<Option<String>, String>,
+    /// The folder of the start where the description was kept, where it was read from there (#657, `wb clean`); none
+    /// at the end of a session, which reads it from the sandbox's file.
+    pub kept_in: Option<&'a Path>,
+    /// The words the take-back is said in (#657): `wb clean` brings in.
+    pub verb: view::Verb,
 }
 
 /// What came of the push: the status it adds (0 or 1), and the file `push` of the session's folder, where the
@@ -261,7 +275,10 @@ fn held_back(ended: &Ended) -> Option<String> {
         return Some(why.clone());
     }
     if ended.back.refused_any() {
-        return Some("a commit of the session was refused at the taking back".to_string());
+        return Some(format!(
+            "a commit of the session was refused at the {}",
+            ended.verb.doing
+        ));
     }
     if !ended.back.all_taken() {
         return Some("work of the session was left uncommitted in the view, or not taken".to_string());
@@ -371,12 +388,24 @@ fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String)
     let description = match &ended.description {
         Ok(Some(text)) => text.clone(),
         Ok(None) => {
-            let _ = writeln!(
-                err,
-                "{}: the session wrote no description of the change in {}.",
-                ended.name,
-                view::DESCRIPTION
-            );
+            match ended.kept_in {
+                Some(start) => {
+                    let _ = writeln!(
+                        err,
+                        "{}: no description was kept by its start in {}.",
+                        ended.name,
+                        kept_description_file(start)
+                    );
+                }
+                None => {
+                    let _ = writeln!(
+                        err,
+                        "{}: the session wrote no description of the change in {}.",
+                        ended.name,
+                        view::DESCRIPTION
+                    );
+                }
+            }
             no_description(issue)
         }
         Err(why) => return not_opened(err, why.clone()),

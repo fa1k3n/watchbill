@@ -219,7 +219,7 @@ The functions named are the main ones, not all.
   Functions: `arguments`, `arguments_in`, `arguments_out`, `without_logins`.
 - `src/view/run.rs`: running the sandbox: starting bubblewrap, watching the session, and finding the last change.
   Functions: `run`, `run_watched`, `run_reaching`, `new_session`, `last_change`.
-- `src/view/back.rs`: the take-back of what a session did, the work left in the view, and what is said of it.
+- `src/view/back.rs`: the take-back of what a session did, the work left in the view, and what is said of it, in the words of a take-back or of a bring-in (`Verb`, #657).
   Functions: `take_back`, `take_back_later`, `work_left`, `tidy`.
 - `src/view/commits.rs`: the commits of the view read one by one, and those that pass put on the branch, none where the branch is checked out and a local change is in the way (#299); of the planner's view, the plan's file of the last commit taken, for the plan's ref, and nothing put on a branch (#404).
   Functions: `commits`, `uncommitted`, `subject_capped`.

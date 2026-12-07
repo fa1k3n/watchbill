@@ -1113,7 +1113,7 @@ pub(crate) fn run_start(
                 failed: Some(why),
                 ..Default::default()
             };
-            let kept = view::tidy(name, &prepared.view, &back, err);
+            let kept = view::tidy(name, &prepared.view, &back, view::TAKE_BACK, err);
             lines.write("back", &back.text(kept.as_deref()), err);
             lines.close(
                 None,
@@ -1225,7 +1225,7 @@ pub(crate) fn run_start(
             code = 1;
         }
     }
-    let kept = view::tidy(name, &prepared.view, &back, err);
+    let kept = view::tidy(name, &prepared.view, &back, view::TAKE_BACK, err);
     let kept_view = kept.is_some();
     lines.write("back", &back.text(kept.as_deref()), err);
     // Where the view is kept, the session's description is kept beside it, in the start's folder (#657): `wb clean`
@@ -1330,6 +1330,8 @@ pub(crate) fn run_start(
         no_push: words.no_push,
         held: refused_round.clone(),
         description,
+        kept_in: None,
+        verb: view::TAKE_BACK,
     };
     let pushed = push::after(&ended, err);
     if let Some(text) = &pushed.lines {

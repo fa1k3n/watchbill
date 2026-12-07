@@ -31,7 +31,8 @@ mod shared;
 mod vet;
 
 pub use back::{
-    in_repository, objects_readable, take_back, take_back_later, take_back_later_of, tidy, work_left, Back, Left, Vet,
+    in_repository, objects_readable, take_back, take_back_later, take_back_later_of, tidy, work_left, Back, Left, Verb,
+    Vet, BRING_IN, TAKE_BACK,
 };
 pub use judge::{by_folder, facts, judge, Facts, Folder, Verdict};
 pub(crate) use make::remove;

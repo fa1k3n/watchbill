@@ -1310,12 +1310,14 @@ wb clean <view>           # removes that view with its work
 ```
 
 - **What it brings in** (#657): a view of this repository whose session ended and does not run, that git could read, that holds a commit not taken back, and whose plan is not done.
+  A fixer's view is kept, and not brought in: its answers went with its session, and `wb start fixer <plan> --take-back` checks its fixups against every finding.
   Its work comes back as the end of a session brings it in: the take-back onto the branch of its stamp, by its stamp's `view:`, through the checks of the end of a session; then the push to `origin`; then, after the coder, the change opened as a draft with the description the session wrote (S25).
-  Where a start keeps its view, it keeps the session's description beside it, as the file `description` of the start's folder, read with the checks of `/run/watchbill/description`; with none kept, the change says the session wrote none.
+  Where a start keeps its view, it keeps the session's description beside it, as the file `description` of the start's folder, read with the checks of `/run/watchbill/description`; with none kept, the change says the session wrote none, and `wb clean` names the file of the start's folder where it looked.
   Each step is held to what holds after a session: where a path is left uncommitted, a commit is refused, or the session did not end with 0, nothing is pushed.
-  The view goes where all of it came back, and is kept where a path is left uncommitted.
+  The view goes once all of it came back and the push and the change held (or were held back, as after a session), and is kept where a path is left uncommitted.
+  Where the push or the change fails, the view is kept, the commands that push and open the change are said, and `wb clean` ends with 1; the next `wb clean` pushes and opens the change, and brings nothing in twice.
   Where one view cannot be brought in, it is kept, the others are still cleaned, and `wb clean` ends with 1.
-  The word says the direction (S23): the work is brought in from the view, and nothing `wb clean` says speaks of taking back.
+  The word says the direction (S23): the work is brought in from the view, and nothing `wb clean` says in its own words speaks of taking back. A commit's subject, a branch, a path and what git says are said as they are.
 - **What it removes without being told:** a view of this repository whose session ended, that git could read, and that holds no commit not taken back and no path left uncommitted.
   A commit that a take-back took (`took:` in the `back` of its session, #277) is taken.
   The choice is one function (`clean::act`).

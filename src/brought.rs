@@ -888,9 +888,11 @@ pub struct Ended<'a> {
 
 /// Posts what a session wrote for `wb` (#153), each after it is said: the new questions of `{questions}` for the
 /// tester, the build, the reviewer and the fixer; `{change_comment}` of the reviewer and the fixer on the change; and
-/// `{needs_person}` of any role. The status it adds: 1 where anything could not be posted, said as a limit.
-pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32 {
+/// `{needs_person}` of any role. What it adds to the end of `wb start`: the status, 1 where anything could not be posted,
+/// said as a limit; and whether the questions commit is left for the person to push by hand (#415).
+pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Posted {
     let mut code = 0;
+    let mut by_hand = false;
     let mut limit = |err: &mut dyn Write, why: String| {
         code = crate::refusal::limit(err, ended.name, &why);
     };
@@ -899,11 +901,16 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
         match written.questions {
             Ok(None) => {}
             Ok(Some(text)) => {
-                if let Err(why) = post_questions_of(ended, &text, err) {
+                if let Err(not) = post_questions_of(ended, &text, err) {
                     limit(
                         err,
-                        format!("the questions of {} are not posted: {}", crate::view::QUESTIONS, why),
+                        format!(
+                            "the questions of {} are not posted: {}",
+                            crate::view::QUESTIONS,
+                            not.why
+                        ),
                     );
+                    by_hand = not.by_hand;
                 }
             }
             Err(why) => limit(err, format!("the questions are not posted: {}", why)),
@@ -963,7 +970,16 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> i32
         }
         Err(why) => limit(err, format!("needs_person is not posted: {}", why)),
     }
-    code
+    Posted { code, by_hand }
+}
+
+/// What `post_written` adds to the end of `wb start`.
+pub struct Posted {
+    /// 1 where anything could not be posted, else 0.
+    pub code: i32,
+    /// Whether the questions commit is left for the person to push by hand: then nothing goes on the plan's ref after it,
+    /// the end neither, so that the push stays a fast-forward (#415).
+    pub by_hand: bool,
 }
 
 /// Whether `text` says there is nothing for a person: `none` in any case, trimmed of white space, backticks and a final
@@ -1008,12 +1024,13 @@ fn say_and_post(ended: &Ended, on: &On, key: &str, comment: &str, err: &mut dyn 
     Ok(())
 }
 
-/// Posts the questions of `text` that `on` does not hold yet, in one comment, as #295 posts the planner's.
-fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
+/// Posts the questions of `text` that `on` does not hold yet, in one comment, as #295 posts the planner's. The error says
+/// why not, and whether their commit is left to be pushed by hand (#415).
+fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), crate::stamps::NotWritten> {
     let on = ended
         .session
         .on()
-        .ok_or("there is no plan and no change to post them on")?;
+        .ok_or_else(|| "there is no plan and no change to post them on".to_string())?;
     let prefix = ended.session.prefix(&on);
     let questions = split_questions(text)?
         .iter()
@@ -1039,8 +1056,7 @@ fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
             signing,
             &ledger,
             err,
-        )
-        .map_err(|not| not.why);
+        );
     }
     let read = pattern_to_post(ended.root, on.lines)?;
     let printed = starter::run_capped(
@@ -1058,7 +1074,7 @@ fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
     if new.is_empty() {
         return Ok(());
     }
-    say_and_post(ended, &on, on.post, &comment_of(&prefix, &new), err)
+    Ok(say_and_post(ended, &on, on.post, &comment_of(&prefix, &new), err)?)
 }
 
 /// The questions of a file: each from a line `q<n>: …` to the next. Text before the first is refused.

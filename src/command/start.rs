@@ -1128,6 +1128,12 @@ pub(crate) fn run_start(
     // the session ended is read from them when its end is written.
     let seen = held.seen();
     let stopped = lines.file("stop").is_some_and(|file| file.is_file());
+    // Whether the session itself ended by a signal: only then does a signal that came to `wb` count (note 2 of the second
+    // look at #635).
+    let by_signal = {
+        use std::os::unix::process::ExitStatusExt;
+        status.signal().is_some()
+    };
     if !status.success() {
         refusal::answer();
     }
@@ -1387,10 +1393,12 @@ pub(crate) fn run_start(
         written,
         err,
     );
-    if posted != 0 {
+    if posted.code != 0 {
         // not a refusal: what could not be posted is said by `brought::post_written` as a limit.
         code = 1;
     }
+    // A role's own questions left to push by hand, as the planner's above.
+    by_hand |= posted.by_hand;
     // The end of the session (#366, #415): how it ended, and the branch and the head the take-back left it at, the last
     // commit taken back or the head it found, as a signed commit on the plan's ref. What `wb checkout` reads, never the
     // notes, which are not signed. Written last, after the session's questions and answers, so that its word agrees with
@@ -1429,7 +1437,7 @@ pub(crate) fn run_start(
             stamp,
             crate::checkout::header(root, issue),
             place,
-            crate::ends::word(seen.terminated, seen.any, stopped, code)
+            crate::ends::word(seen.terminated, seen.any, stopped, by_signal, code)
         );
         if let Err(why) = stamps::write(name, root, issue, &message, &stamps::Held::End, signing, err) {
             refusal::limit(

@@ -13,16 +13,17 @@ pub const UNKNOWN: &str = "unknown";
 
 /// The word of the end of a session that `wb start` ran: `completed` where `wb start` ends with 0, whatever signal came
 /// before (WB-BUILD-245; the reading of WB-BUILD-218 against WB-BUILD-220 on #415: a signal counts only where it ended
-/// the session). Where it ends with another status: `cancelled` where a termination came to `wb` and `wb stop` had
-/// written the file `stop` first (`stopped`, WB-BUILD-219); `interrupted` where any other held signal came to it (a
-/// hangup, an interrupt, a quit, or a termination with no file `stop`, WB-BUILD-220); and else, as the session ended by
-/// itself, `failed` (WB-BUILD-218).
-pub fn word(terminated: bool, signalled: bool, stopped: bool, code: i32) -> &'static str {
+/// the session). Where it ends with another status and the session itself ended by a signal (`by_signal`, its own
+/// status): `cancelled` where a termination came to `wb` and `wb stop` had written the file `stop` first (`stopped`,
+/// WB-BUILD-219); `interrupted` where any other held signal came to it (a hangup, an interrupt, a quit, or a termination
+/// with no file `stop`, WB-BUILD-220). Else, as the session ended by itself, `failed` (WB-BUILD-218), whatever signal
+/// came to `wb` before.
+pub fn word(terminated: bool, signalled: bool, stopped: bool, by_signal: bool, code: i32) -> &'static str {
     if code == 0 {
         "completed"
-    } else if terminated && stopped {
+    } else if by_signal && terminated && stopped {
         "cancelled"
-    } else if signalled {
+    } else if by_signal && signalled {
         "interrupted"
     } else {
         "failed"
@@ -42,7 +43,7 @@ pub fn of_message(message: &str) -> &'static str {
 
 /// How the session of the stamp `session` ended, from its end on the ref of `ledger` that counts (WB-STATUS-181), or
 /// `unknown` where it has none (WB-STATUS-182). An end that is not signed with the role `start` does not count
-/// (WB-STATUS-185); of two ends of one session only the first counts (#366).
+/// (WB-STATUS-206); of two ends of one session only the first counts (#366).
 pub fn of_session(ledger: &Ledger, session: &str) -> &'static str {
     ledger
         .entries

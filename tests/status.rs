@@ -2504,63 +2504,8 @@ fn test_WB_STATUS_111_short_and_porcelain_of_one_issue_and_of_a_stage_print_the_
 }
 
 #[test]
-fn test_WB_STATUS_112_one_issue_lists_its_acceptances_and_each_session_from_its_stamp() {
-    // Changed by #415: each session says `end:` from the record of its end on the ref (`unknown`: these have none).
-    let folder = mock_up();
-    let (out, status) = said(&folder.path, &["179"]);
-    assert_eq!(status, Some(0));
-    assert!(out.contains("\naccepted: the plan's file "), "{}", out);
-    // The stamps alone: since #404 the plan's file is a commit on the ref too.
-    let tip = git_text(
-        &folder.path,
-        &[
-            "rev-list",
-            "--reverse",
-            "--grep=^\\[stamp\\] ",
-            "refs/watchbill/plans/179",
-        ],
-    );
-    let stamps: Vec<&str> = tip.lines().collect();
-    let first: String = stamps[stamps.len() - 2].chars().take(12).collect();
-    let second: String = stamps[stamps.len() - 1].chars().take(12).collect();
-    let want = format!(
-        "Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    ended: not known on this machine\n    came back: not known on this machine\n  coder round 1, 2000-01-01T00:00:00Z, {}\n    end: unknown\n    ended: not known on this machine\n    came back: not known on this machine\n",
-        first, second
-    );
-    assert!(out.contains(&want), "{:?} not in {}", want, out);
-    // The list names no session.
-    assert!(!said(&folder.path, &[]).0.contains("Sessions"));
-}
-
-#[test]
-fn test_WB_STATUS_112_a_session_says_how_it_ended_from_the_lines_of_its_start_on_this_machine() {
-    let (folder, state) = stamped_3();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    // The start's own copy of the stamp is its whole message, as the commit has it.
-    let first = git_text(&folder.path, &["rev-list", "--reverse", "refs/watchbill/plans/3"])
-        .lines()
-        .next()
-        .unwrap()
-        .to_string();
-    let message = git_text(&folder.path, &["log", "-1", "--format=%B", &first]);
-    fs::write(
-        state.path.join("watchbill/sessions/2026-11-24T100100Z-tester-3/stamp"),
-        message,
-    )
-    .unwrap();
-    let run = run_status_in(&folder.path, Some(&state.path), &["3"]);
-    let out = text(&run.stdout);
-    assert!(
-        out.contains("Sessions:\n  tester round 1, 2000-01-01T00:00:00Z, "),
-        "{}",
-        out
-    );
-    assert!(out.contains("    ended: outcome: ended; status: 0; seconds: 5\n    came back: taken: 1a2b3c4 Write the tests; view: removed\n"), "{}", out);
-    assert!(out.contains("  coder round 1, 2000-01-01T00:00:00Z, "), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_112_a_note_that_names_a_stamp_changes_nothing_of_what_its_session_says() {
+fn test_WB_STATUS_347_a_note_that_names_a_stamp_changes_nothing_of_what_its_session_says() {
+    // Was WB-STATUS-112 (#680): the sessions are said with no line `ended:`, and a note still changes nothing.
     let (folder, _state) = stamped_3();
     let before = said(&folder.path, &["3"]);
     let stamp = git_text(&folder.path, &["rev-list", "--reverse", "refs/watchbill/plans/3"])
@@ -3818,6 +3763,22 @@ fn test_WB_STATUS_136_the_model_and_the_time_a_round_ran_and_the_session_that_ru
         2,
         &format!("outcome: running\npid: {}\nsince: 1700000000\n", running.id()),
         Some(NOTHING),
+    );
+    // Changed by #680: the round ran 42 seconds as its signed end says, and `outcome` is not read for it.
+    let coder = git_text(
+        &folder.path,
+        &[
+            "log",
+            "-1",
+            "--format=%H",
+            "--grep=^\\[stamp\\] coder",
+            "refs/watchbill/plans/3",
+        ],
+    );
+    stamps_on_ref(
+        &folder.path,
+        "3",
+        &[&format!("[end] {}\nend: completed\nseconds: 42\n", coder.trim())],
     );
     let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
     let _ = running.kill();

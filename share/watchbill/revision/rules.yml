@@ -36,9 +36,8 @@ added_requirement_goes_to: [tester, coder]
 
 # For each role: the step and what it produces, what it may read, what it may do,
 # the roles the same team member may not also hold on one change, the prompt file, and the
-# limits of a session in minutes: past quiet_minutes with nothing changed in its view the
-# program says so, and past max_minutes it ends the session. The settings of a project may set
-# them lower for a role, never higher.
+# limit of a session in minutes: past max_minutes the program ends the session. The settings
+# of a project may set it lower for a role, never higher.
 roles:
   planner:
     step: Read the issue and the code, and write the plan's file. The planner comes before the tester. No other role of the plan is started until a person has accepted the plan's file.
@@ -54,7 +53,6 @@ roles:
       - Post its questions on the issue, in one comment per session.
     may_not_also_hold: [tester, coder, reviewer, fixer, officer]
     prompt: roles/planner.md
-    quiet_minutes: 30
     max_minutes: 240
 
   tester:
@@ -71,7 +69,6 @@ roles:
       - Post its questions on the issue, in one comment per session.
     may_not_also_hold: [planner, coder, reviewer, fixer, officer]
     prompt: roles/tester.md
-    quiet_minutes: 30
     max_minutes: 240
 
   coder:
@@ -89,7 +86,6 @@ roles:
       - Post its questions on the issue, in one comment per session.
     may_not_also_hold: [planner, tester, reviewer, fixer, officer]
     prompt: roles/coder.md
-    quiet_minutes: 30
     max_minutes: 240
 
   reviewer:
@@ -108,7 +104,6 @@ roles:
       - Post its questions on the issue, in one comment per session.
     may_not_also_hold: [planner, tester, coder, fixer, officer]
     prompt: roles/reviewer.md
-    quiet_minutes: 30
     max_minutes: 240
 
   fixer:
@@ -125,7 +120,6 @@ roles:
       - Post its questions on the issue, in one comment per session.
     may_not_also_hold: [planner, tester, coder, reviewer, officer]
     prompt: roles/fixer.md
-    quiet_minutes: 30
     max_minutes: 240
 
   officer:
@@ -139,5 +133,4 @@ roles:
       - Assign an issue through its own account, once the program has checked the handover.
     may_not_also_hold: [planner, tester, coder, reviewer, fixer]
     prompt: none
-    quiet_minutes: 30
     max_minutes: 240

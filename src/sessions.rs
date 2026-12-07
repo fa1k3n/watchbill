@@ -317,8 +317,8 @@ pub fn append_back(folder: &Path, text: &str) -> std::io::Result<()> {
     append(folder, "back", text)
 }
 
-/// Appends `text` to the file `name` of the folder of a start, as `append_back` does: `back`, or `quiet` (#267).
-pub fn append(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
+/// Appends `text` to the file `name` of the folder of a start, as `append_back` does.
+fn append(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
     let path = folder.join(name);
     match fs::symlink_metadata(&path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => new_file(&path, text),

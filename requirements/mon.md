@@ -22,4 +22,4 @@ What `wb start <role>` leaves on the machine where a session is started or refus
 | WB-MON-21 | `wb` shall read a file `waiting` in a start's folder as the session waiting for a person, and shall never write it: the runner's `start` writes and removes it. From: WB-STORY-6. Not built: #140 was closed as not planned (#633, the owner, 2026-12-06). Issue: #140. | T | Deprecated |
 | WB-MON-22 | `stamp` of the start's folder of every role, the reviewer included, shall be written from the one text of the stamp, its `reach:` line included. From: WB-STORY-9. Issue: #464. | T | Draft |
 | WB-MON-23 | The start's folder of a session that `wb stop` ended shall hold `stop`, with the line `by:` and git's `user.name <user.email>` of who stopped it. From: WB-STORY-4. Issue: #534. | T | Draft |
-| WB-MON-181 | The lines of a start shall hold no file `quiet`, however long nothing changes in the session's view. Issue: #658. | T | Draft |
+| WB-MON-181 | The lines of a start shall hold no file `quiet`, however long nothing changes in the session's view. Issue: #658. | T | Implemented |

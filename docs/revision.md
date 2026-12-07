@@ -53,7 +53,7 @@ For each role:
 - what it may do;
 - the roles the same team member may not also hold on the same change;
 - its prompt file, or `none` when no agent holds the role yet;
-- the limits of a session, from revision 0.12.0 (#267): `quiet_minutes`, past which with nothing changed in its view `wb start` says so, and `max_minutes`, past which it ends the session as a termination of `wb` does. Every role has 30 and 240, the planner too. `watchbill.yml` may set them lower for a role (`session_limits`), never higher: a higher one is refused by `wb check` and by `wb start`. Decided by the owner on 2026-11-23.
+- the limit of a session, from revision 0.12.0 (#267): `max_minutes`, past which `wb start` ends the session as a termination of `wb` does. Every role has 240, the planner too. `watchbill.yml` may set it lower for a role (`session_limits`), never higher: a higher one is refused by `wb check` and by `wb start`. Decided by the owner on 2026-11-23. The quiet limit, past which with nothing changed in its view `wb start` said so, was cut by #658 (the owner on 2026-12-07): a row or `session_limits` that holds its key is refused.
 
 For the whole table:
 

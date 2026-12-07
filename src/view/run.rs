@@ -102,7 +102,7 @@ pub fn run_out(
     run_watched(bwrap, plan, layout, out, None, name, err)
 }
 
-/// The same, with the session watched by `watch` while `wb` waits for it (#267): a quiet is said on `err`, and past
+/// The same, with the session watched by `watch` while `wb` waits for it (#267): past
 /// `max_minutes` the session is sent the termination, and killed after the grace.
 pub fn run_watched(
     bwrap: &Path,
@@ -217,9 +217,8 @@ pub fn run_reaching(
     })
 }
 
-/// Waits for bubblewrap as the watchdog (#267): it looks at the view now and then, says a quiet on `err`, and past
-/// `max_minutes` says the limit, sends the termination on to the session as a termination of `wb` is (#221), and after
-/// the grace kills the session and bubblewrap.
+/// Waits for bubblewrap as the watchdog (#267): past `max_minutes` it says the limit, sends the termination on to the
+/// session as a termination of `wb` is (#221), and after the grace kills the session and bubblewrap.
 fn wait_watched(
     child: &mut std::process::Child,
     watch: &mut crate::watchdog::Watchdog,
@@ -233,16 +232,6 @@ fn wait_watched(
             return Ok(status);
         }
         match watch.look() {
-            Some(Event::Quiet(minutes)) => {
-                let _ = writeln!(
-                    err,
-                    "{}: quiet: nothing has changed in the view for {} {}. The session goes on; it is ended at {} minutes (max_minutes).",
-                    name,
-                    minutes,
-                    if minutes == 1 { "minute" } else { "minutes" },
-                    watch.limits().max_minutes
-                );
-            }
             Some(Event::Max) => {
                 crate::refusal::limit(
                     err,
@@ -272,7 +261,7 @@ fn wait_watched(
 /// 1970, the newer of the time of the commit its `HEAD` names, where that is not the commit it was made with, and the
 /// newest time of the entries under `paths`. The commit is read as `work_left` reads a view: through the checkout's
 /// own repository with the view's objects as alternates, each git run within its bound; the entries by their metadata
-/// alone, as the watchdog looks at them (`watchdog::files_of`), within its deadline. None where nothing was found; an
+/// alone (`watchdog::files_of`), within its deadline. None where nothing was found; an
 /// error where a time is after now.
 pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<Option<u64>, String> {
     let _bound = bounded(test_seconds("WB_TEST_RUN_BOUND").unwrap_or(std::time::Duration::from_secs(3)));

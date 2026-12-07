@@ -4,7 +4,7 @@
 # writes nothing: it reads the names of the refs under refs/watchbill/plans/ of the repository from
 # git. The lists below are held to the commands, the usage and the roles of wb by tests/completion.rs.
 
-_wb_commands="init check doctor upgrade add rm plan accept start status view log answer checkout clean prompt revision compare"
+_wb_commands="init check doctor upgrade add rm plan accept start status view log answer clean prompt revision compare"
 _wb_roles="coder fixer planner reviewer tester"
 _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
@@ -16,12 +16,11 @@ _wb_flags_add="--file --message --from --name --source --level --dry-run --edit 
 _wb_flags_rm="--quiet"
 _wb_flags_plan="--all --name --file --message --from --source --level --dry-run --quiet"
 _wb_flags_accept="--no-commit --quiet"
-_wb_flags_start="--runner --prompt --ignore-local --ignore-kept --no-push --dry-run --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
+_wb_flags_start="--runner --prompt --ignore-local --ignore-kept --dry-run --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
 _wb_flags_status="--stage --session --short --porcelain --format --color --quiet"
 _wb_flags_view="--in --out --kept --verbose --quiet"
 _wb_flags_log="--oneline --quiet"
 _wb_flags_answer="--amend --change --show --suggested --quiet"
-_wb_flags_checkout="--change --quiet"
 _wb_flags_clean="--dry-run --quiet"
 _wb_flags_compare="--from --quiet"
 _wb_flags_prompt="--plan --change --requirements --round --checkout --branch --issue_address --change_address --runner --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --quiet"
@@ -41,7 +40,6 @@ _wb_short_status="-q -s"
 _wb_short_view="-q -v"
 _wb_short_log="-q"
 _wb_short_answer="-q"
-_wb_short_checkout="-q"
 _wb_short_clean="-n -q"
 _wb_short_prompt="-q"
 _wb_short_revision="-q"
@@ -165,9 +163,9 @@ _wb() {
         esac
     done
 
-    # --change <n> takes the place of the plan in checkout and answer.
+    # --change <n> takes the place of the plan in answer.
     case $command in
-    checkout | answer) position=$((position + changed)) ;;
+    answer) position=$((position + changed)) ;;
     esac
 
     case $command in
@@ -188,10 +186,6 @@ _wb() {
         0) COMPREPLY=($(compgen -W "$_wb_roles" -- "$cur")) ;;
         1) _wb_add_plans ;;
         esac
-        ;;
-    checkout)
-        # The session is the hash of a stamp: `wb log <plan> --oneline` lists them, and none is offered here.
-        ((position == 0)) && _wb_add_plans
         ;;
     accept | status | answer | log)
         ((position == 0)) && _wb_add_plans

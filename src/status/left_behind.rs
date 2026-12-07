@@ -36,7 +36,6 @@ pub(super) fn lines(
         ));
     }
     let done = found.is_some_and(|found| found.closed.is_some());
-    let mut names: Vec<String> = Vec::new();
     if done {
         // Every branch of the plan, here and then at `origin`: all of them are left, the job being done. The branches
         // that the records name, and those of the pattern; a branch that is another plan's by its name is not.
@@ -68,17 +67,8 @@ pub(super) fn lines(
         }
     } else if let Some(ledger) = found.and_then(|found| found.ledger.as_ref()) {
         // The lines that the records name and that the next start does not go on.
-        let current = match crate::checkout::next_line(root, number, ledger) {
-            Ok(Some(line)) => Some(line.branch),
-            Ok(None) => Some(patterns.branch.replace(issue::PLAN_WORD, number)),
-            Err(why) => {
-                failed = Some(issue::shown(&why));
-                None
-            }
-        };
-        if let Some(current) = current {
-            names = ledger.branches().into_iter().filter(|name| *name != current).collect();
-        }
+        let current = patterns.branch.replace(issue::PLAN_WORD, number);
+        let names: Vec<String> = ledger.branches().into_iter().filter(|name| *name != current).collect();
         for name in &names {
             let here = all.iter().any(|branch| branch.full == format!("refs/heads/{}", name));
             let there = all

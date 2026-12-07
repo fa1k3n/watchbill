@@ -59,7 +59,6 @@ The functions named are the main ones, not all.
   `src/command/accept.rs` (`run_accept`),
   `src/command/add.rs` (`run_add`, `add`, and `Sources`, the words that give a job's text, which `wb plan -b` takes too, #520),
   `src/command/answer.rs` (`run_answer`),
-  `src/command/checkout.rs` (`run_checkout`),
   `src/command/check.rs` (`run_check`, `check_on`),
   `src/command/clean.rs` (`run_clean`, and `run_view_kept` for `wb view --kept`),
   `src/command/compare.rs` (`run_compare`),
@@ -84,7 +83,7 @@ The functions named are the main ones, not all.
 - `src/check.rs`: `wb check`: whether a repository is still at its pinned revision, and the installed `wb` is that revision.
   Functions: `check`.
   Areas: CHECK. Tests: `tests/check.rs`.
-- `src/compare.rs`: `wb compare`: what changed between two revisions.
+- `src/compare.rs`: `wb compare`: what changed between the installed revision and the one a repository is pinned to; no revision is read from git history (#658).
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
 - `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, adds `.watchbill/plans/` to `.gitignore` (#404), and says first what it will write.
@@ -144,15 +143,12 @@ The functions named are the main ones, not all.
 - `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits; while `wb status` runs, the verdict of each signature is held under its signed bytes, its signature and its lists of keys (`held_for_run`, #681).
   Functions: `load`, `load_on`, `default_branch`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
   Areas: TASK. Tests: `tests/signed.rs`.
-- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
-  Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
+- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session is a commit of the same kind (#366), and a `[revert]` marker of 0.12.0 is still read. The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
+  Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `work_base`, `header`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
 - `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name, and whether a note names a stamp, for `Left behind:` alone (`names`).
   Functions: `names`.
   Areas: STATUS. Tests: `tests/session.rs`, `tests/log.rs`.
-- `src/checkout.rs`: `wb checkout`: moves a plan back to where a session left it by one signed commit on its ref, and works out where the next start goes after it, on a new line or a kept one (#366).
-  Functions: `checkout`, `find`, `next_line`, `said`, `header`, `make_branch`.
-  Areas: REVERT. Tests: `tests/revert.rs`, `tests/view.rs`.
 
 ## The session
 
@@ -183,11 +179,11 @@ The functions named are the main ones, not all.
 - `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs, and which of them came to `wb` (`Held::seen`, #415).
   Functions: `install`, `hold`, `Held::seen`, `terminate_session`, `kill_session`.
   Areas: INIT, BUILD, VIEW. Tests: `tests/init.rs`, `tests/starter.rs`, `tests/view.rs`.
-- `src/watchdog.rs`: a session that runs long or does nothing is seen, and ended past a hard limit.
+- `src/watchdog.rs`: a session that runs long is ended past `max_minutes`; there is no quiet limit (#658).
   Functions: `limits_for`, `limits_of`, `fault`, `newest_within`.
   Areas: BUILD, RULE, STATUS. Tests: `tests/watchdog.rs`.
 - `src/sessions.rs`: the lines a start leaves on the machine, for each start: diagnostics, not a record.
-  Functions: `state_folder`, `append`, `append_back`.
+  Functions: `state_folder`, `append_back`.
   Areas: MON. Tests: `tests/starter.rs`, `tests/view.rs`.
 - `src/kept.rs`: a view kept with work not taken back, and a session cut off; the views and the session folders of one plan (`entries_of`, `session_folders`, #368).
   Functions: `scan`, `scan_all`, `find`, `cut_off`, `refusal`, `entries_of`, `session_folders`.
@@ -198,7 +194,7 @@ The functions named are the main ones, not all.
 - `src/reach.rs`: the network of a view: a session reaches only its runner's endpoints, through `wb` as a forwarder; the proxy counts what it refused and names the places, for the end of the session (`Proxy::finish`, #680).
   Functions: `entry`, `endpoint`, `use_forwarder`, `forward`, `Proxy::finish`.
   Areas: VIEW. Tests: `tests/reach.rs`, `tests/plain.rs`.
-- `src/push.rs`: the push of the plan's branch after a session, and the draft change it opens.
+- `src/push.rs`: what a person runs after a session: `wb` pushes no branch and opens no change, and says the commands that would (#658).
   Functions: `after`, `login_of`, `read_description`, `say_commands`.
   Areas: PUSH. Tests: `tests/view.rs`, `tests/thread.rs`.
 - `src/bounded.rs`: the one reader of a file a session can write: only plain files, read through a cap.

@@ -296,7 +296,7 @@ fn test_WB_CMD_38_accept_n_of_a_plan_s_file_does_what_no_commit_does() {
 // ---- WB-CMD-39: -q / --quiet is taken by every command, by one reading ----
 
 /// Each command with the words it needs, run in a folder that is no repository.
-const COMMANDS: [&[&str]; 21] = [
+const COMMANDS: [&[&str]; 20] = [
     &["init"],
     &["check"],
     &["upgrade"],
@@ -313,7 +313,6 @@ const COMMANDS: [&[&str]; 21] = [
     &["status"],
     &["view", "54", "coder"],
     &["answer", "54"],
-    &["checkout", "54", "abcdef0"],
     &["clean"],
     &["prompt", "coder", "54"],
     &["revision"],
@@ -1054,17 +1053,6 @@ fn test_WB_CMD_40_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() 
         out_of(&run)
     );
     assert!(!out_of(&run).contains("committed .watchbill"), "{}", out_of(&run));
-}
-
-#[test]
-fn test_WB_CMD_40_checkout_says_nothing_that_only_confirms() {
-    // What it says, that it moves no branch and where the next start goes, a person has to know.
-    let source = fs::read_to_string(root().join("src/checkout.rs")).unwrap();
-    assert!(
-        !source.contains("refusal::inform"),
-        "wb checkout says nothing that only confirms"
-    );
-    assert!(source.contains("wb checkout moves no branch"));
 }
 
 // ---- WB-CMD-42 and 44: wb init names -y ----

@@ -187,7 +187,6 @@ fn test_WB_CMD_115_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() 
         vec!["log", ""],
         vec!["answer", ""],
         vec!["view", ""],
-        vec!["checkout", ""],
         vec!["plan", "show", ""],
         vec!["plan", "edit", ""],
         vec!["plan", "remove", ""],

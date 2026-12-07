@@ -13,9 +13,9 @@ use watchbill::layout;
 use watchbill::USAGE;
 
 /// Every command that takes options or words and is built.
-const COMMANDS: [&str; 18] = [
+const COMMANDS: [&str; 17] = [
     "init", "check", "doctor", "upgrade", "add", "rm", "plan", "accept", "start", "status", "view", "log", "answer",
-    "checkout", "clean", "prompt", "revision", "compare",
+    "clean", "prompt", "revision", "compare",
 ];
 
 /// Runs `wb` in the folder with a home folder of its own: nothing of the person's is read.
@@ -153,19 +153,6 @@ fn test_WB_CMD_74_the_usage_after_an_error_is_the_first_lines_of_help_of_the_com
     assert!(err.ends_with(&usage), "{}", err);
 }
 
-#[test]
-fn test_WB_CMD_74_revert_prints_its_message_and_the_usage_of_checkout_alone() {
-    let folder = set_up();
-    let result = run(&folder.path, &["revert"]);
-    let err = text(&result.stderr);
-    assert_eq!(code(&result), Some(2), "{}", err);
-    assert_eq!(text(&result.stdout), "");
-    let (message, usage) = err.split_once("\n\n").expect("no empty line after the message");
-    assert!(message.starts_with("wb: no command 'revert'"), "{}", err);
-    assert!(message.contains("wb checkout"), "{}", err);
-    assert_eq!(usage, usage_of(&folder.path, "checkout"), "{}", err);
-}
-
 // WB-CMD-75: no command appends the usage of another.
 
 #[test]
@@ -200,7 +187,7 @@ fn test_WB_CMD_75_start_with_no_role_prints_its_usage_alone() {
 #[test]
 fn test_WB_CMD_75_a_command_with_a_word_missing_prints_its_usage_alone() {
     let folder = set_up();
-    for command in ["rm", "accept", "view", "log", "checkout", "prompt", "compare"] {
+    for command in ["rm", "accept", "view", "log", "prompt", "compare"] {
         assert_usage_of(&folder.path, &[command], command);
     }
 }

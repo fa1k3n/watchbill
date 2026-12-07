@@ -144,12 +144,10 @@ pub(crate) fn fixer_round(
 }
 
 /// Why the fixer's answers are held back after its session (#153), or none: only where a commit came back, taken or
-/// refused, and the branch was not pushed. A fixer that commits nothing answers with reasons alone, and they are posted.
-pub(crate) fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -> Option<String> {
+/// refused, as `wb` pushes no branch (#658) and its answers would name commits the change does not hold. A fixer that
+/// commits nothing answers with reasons alone, and they are posted.
+pub(crate) fn fix_held_back(back: &view::Back, issue: Option<&str>) -> Option<String> {
     if back.taken.is_empty() && !back.refused_any() {
-        return None;
-    }
-    if pushed.is_some_and(|text| text.starts_with("pushed: ")) {
         return None;
     }
     Some(match issue {
@@ -176,7 +174,6 @@ pub(crate) fn run_take_back(
         || words.runner.is_some()
         || words.ignore_local
         || words.ignore_kept
-        || words.no_push
         || words.values.iter().any(|(given, _)| *given != "plan");
     if others {
         return used(
@@ -424,13 +421,17 @@ pub(crate) fn run_take_back(
         );
     }
     if !back.taken.is_empty() {
-        // A take-back is not the end of a session (#151): the person, who is there, pushes.
-        let _ = writeln!(
+        // `wb` pushes no branch (#658): the person pushes it, with the command said.
+        push::after(
+            &push::Ended {
+                name,
+                role,
+                root: &root,
+                branch: kept.view.branch_name(),
+                back: &back,
+            },
             err,
-            "{}: nothing is pushed: wb pushes at the end of a session, and --take-back is not one.",
-            name
         );
-        push::say_commands(name, role, &root, kept.view.branch_name(), err);
     }
     let code = if back.all_taken() && written.is_ok() && !beyond_failed {
         0

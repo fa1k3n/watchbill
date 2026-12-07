@@ -4312,12 +4312,23 @@ fn line_session(folder: &Path, stamp: &str) -> (String, String) {
     (session_on_ref(folder, "54", stamp, &branch, &head), head)
 }
 
-/// Plan 54 whose first line `plan-54` was left behind by a checkout to its first session: the second line `plan-54-2`
-/// is current, both at `origin`, and the change #9 is open on the first. The repository is on the default branch again.
+/// Plan 54 whose first line `plan-54` is left behind: the records name it, and the pattern `branch` names the second
+/// line `plan-54-2`, which is current. Both are at `origin`, and the change #9 is open on the first. The repository is on
+/// the default branch again. Changed by #658: the first line was left behind by a checkout of `wb checkout`, which is cut;
+/// a line left behind is still a branch the records name that is not the one the pattern names.
 fn two_lines() -> Folder {
     let folder = set_up_with(&format!("{}{}", PATTERNS, TWO_LINES_PATTERNS));
     put(&folder.path, ".git/info/exclude", ".tracker/\n");
     issues_ready(&folder.path, &["54"]);
+    let yml: String = read(&config(&folder.path))
+        .lines()
+        .map(|line| match line.starts_with("branch: ") {
+            true => "branch: 'plan-{plan}-2'\n".to_string(),
+            false => format!("{}\n", line),
+        })
+        .collect();
+    fs::write(config(&folder.path), yml).unwrap();
+    commit_config(&folder.path);
     put(&folder.path, ".tracker/plan-54.change", "9\n");
     put(&folder.path, ".tracker/plan-54-2.change", "");
     let back = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"])
@@ -4326,8 +4337,6 @@ fn two_lines() -> Folder {
     git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
     let first = line_session(&folder.path, "[stamp] tester round 1");
     line_session(&folder.path, "[stamp] coder round 1");
-    let run = wb(&folder.path, &["checkout", "54", &first.0], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&folder.path, &["checkout", "-q", "-b", "plan-54-2", &first.1]);
     line_session(&folder.path, "[stamp] coder round 1");
     git(&folder.path, &["checkout", "-q", &back]);

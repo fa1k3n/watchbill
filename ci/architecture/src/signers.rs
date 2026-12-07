@@ -3,12 +3,17 @@
 //! of a signed commit with `ssh-keygen`. They are taken in, not shared: this package needs nothing of `wb`.
 //!
 //! A line of the list is `<identity> roles="<role>,..." <key type> <base64 key> [comment]`, held to its form as `wb`
-//! holds it. A list with a line that does not hold counts for nothing, nor does a list with no key. The one difference:
-//! a role is any word of lowercase letters and hyphens, not one of `wb`'s list, so that a role `wb` adds later does not
-//! void the list here. Only the role this check asks for, `architecture`, gives a key any weight.
+//! holds it: a role is one of `wb`'s roles (`ROLES`), so that a list counts here only where it counts in `wb`. A list
+//! with a line that does not hold counts for nothing, nor does a list with no key. Only the role this check asks for,
+//! `architecture`, gives a key any weight.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
+
+/// The roles a key may hold: `wb`'s `ROLES` of `src/signers.rs`, as they are. They must follow it: a role `wb` adds is
+/// added here in the same pull request, and until then a list that names it counts for nothing here, as any list `wb`
+/// would refuse.
+const ROLES: [&str; 5] = ["accept", "start", "handover", "answer", "architecture"];
 
 /// The list, from the root of the repository.
 pub const PATH: &str = ".watchbill/signers";
@@ -176,8 +181,12 @@ fn line_of(text: &str) -> Result<Signer, String> {
     };
     let mut roles: Vec<String> = Vec::new();
     for role in inner.split(',') {
-        if role.is_empty() || !role.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
-            return Err("a role is a word of lowercase letters".to_string());
+        if !ROLES.contains(&role) {
+            return Err(format!(
+                "the role `{}` is not known; the roles are: {}",
+                role.escape_default(),
+                ROLES.join(", ")
+            ));
         }
         if roles.iter().any(|before| before == role) {
             return Err(format!("the role `{}` stands twice", role));

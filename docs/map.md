@@ -105,9 +105,6 @@ The functions named are the main ones, not all.
 - `src/rules.rs`: the rule table and the model table of the revision, read and checked; nothing here acts on a rule.
   Functions: `load`, `load_revision`, `now_named`, `renamed`.
   Areas: RULE. Tests: `tests/rules.rs`.
-- `src/word.rs`: the characters Python's `re` takes as word characters, for the checks of `src/rules.rs`.
-  Functions: `is_word`.
-  Areas: RULE. Tests: `tests/rules.rs`.
 - `src/confidentiality.rs`: the organisation's file, its resources and the `uses` of its runners (#388), the level of a repository, and whether a runner is cleared for the planner.
   Functions: `read`, `repository_level`, `clear_planner`.
   Areas: CONF, RES. Tests: `tests/confidentiality.rs`.

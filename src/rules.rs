@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::word::is_word;
 use crate::yamlfile::{self, Document, Part, YamlError};
 
 /// The roles of the revision. The officer has rows and no prompt yet. The planner has a prompt
@@ -95,21 +94,25 @@ fn with(place: &[Part], part: impl Into<Part>) -> Vec<Part> {
     longer
 }
 
-/// `merg` at the start of a word: merge, merges, merged, merging.
+/// `merg` at the start of a word: merge, merges, merged, merging, in any case. A word's
+/// characters are the ASCII letters, the digits and `_` alone: any other character before `merg`,
+/// one outside ASCII too, ends a word.
 fn says_merge(entry: &str) -> bool {
-    // Each character of the entry in lower case, beside the character it comes from. A character
-    // before `merg` is a letter only when both are: a capital that an older Unicode does not know
-    // stays itself in the Python of Enterprise Linux 9, and is no letter there.
-    let lower: Vec<(char, char)> = entry
-        .chars()
-        .flat_map(|c| c.to_lowercase().map(move |l| (l, c)))
-        .collect();
+    let chars: Vec<char> = entry.chars().collect();
     let merg = ['m', 'e', 'r', 'g'];
-    (0..lower.len()).any(|at| {
-        lower[at..].len() >= merg.len()
-            && lower[at..at + merg.len()].iter().map(|(l, _)| *l).eq(merg)
-            && !(at > 0 && is_word(lower[at - 1].0) && is_word(lower[at - 1].1))
+    (0..chars.len()).any(|at| {
+        chars[at..].len() >= merg.len()
+            && chars[at..at + merg.len()]
+                .iter()
+                .zip(merg)
+                .all(|(c, m)| c.eq_ignore_ascii_case(&m))
+            && !(at > 0 && is_word(chars[at - 1]))
     })
+}
+
+/// A word's character: an ASCII letter, a digit or `_`.
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
 }
 
 fn role(doc: &Document, name: &str) -> Result<Role, YamlError> {

@@ -45,7 +45,6 @@ pub mod status;
 pub mod upgrade;
 pub mod view;
 pub mod watchdog;
-mod word;
 pub mod yamlfile;
 
 mod command;

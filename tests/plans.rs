@@ -1103,3 +1103,69 @@ fn test_WB_TASK_76_wb_accept_of_a_plan_whose_acceptance_a_planner_round_voided_m
         bench.show("54")
     );
 }
+
+// ---- WB-JOB-258: an intake after the acceptance voids it (#520, #633) ----
+
+/// `wb plan` as the program, in the repository, with a home, a config folder and a global git config of the test's own
+/// and no ssh agent: the repository's own config signs with Ada's key of the test (`signing`).
+fn wb_at_home(bench: &Bench, args: &[&str]) -> Output {
+    let home = bench.log.path.join("home");
+    fs::create_dir_all(home.join(".config")).unwrap();
+    fs::write(home.join(".gitconfig"), "").unwrap();
+    Command::new(env!("CARGO_BIN_EXE_wb"))
+        .args(args)
+        .current_dir(&bench.repo.path)
+        .env_clear()
+        .envs(env().into_iter().filter(|(name, _)| {
+            !["HOME", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "SSH_AGENT_PID"].contains(&name.as_str())
+        }))
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("GIT_CONFIG_GLOBAL", home.join(".gitconfig"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started")
+}
+
+#[test]
+fn test_WB_JOB_258_a_second_intake_of_a_job_after_the_acceptance_voids_it_though_the_jobs_do_not_change() {
+    let bench = bench();
+    bench.comments(&[]);
+    bench.added(&["add", "54", "-m", "The brakes hold."]);
+    bench.planned();
+    bench.accept();
+    bench.worked();
+    assert!(bench.state("54").starts_with("state: accepted by "));
+    let jobs = bench.git(&["ls-tree", "--name-only", "refs/watchbill/plans/54:jobs"]);
+    let tip = bench.commit_of("54");
+
+    let run = wb_at_home(
+        &bench,
+        &[
+            "plan",
+            "-b",
+            "54",
+            "-m",
+            "The brakes hold.",
+            "--source",
+            "https://tracker.example.org/12",
+        ],
+    );
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert_ne!(bench.commit_of("54"), tip, "no intake was written");
+    assert_eq!(
+        bench.git(&["ls-tree", "--name-only", "refs/watchbill/plans/54:jobs"]),
+        jobs,
+        "the plan's jobs changed"
+    );
+    let state = bench.state("54");
+    assert!(
+        state.starts_with("state: ") && !state.starts_with("state: accepted"),
+        "{}",
+        state
+    );
+    let run = bench.wb(&["view", "54", "tester", "--in"]);
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+}

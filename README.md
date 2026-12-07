@@ -596,7 +596,7 @@ wb rm brakes                  # take it out
   The refusal names only what is wrong here (#397): no `tracker:`, a `tracker:` of another name (the one the file has), or no `issue_text`. Where `watchbill:` of the file is older than this `wb`, it says so and names `wb upgrade`, before the pipe it suggests.
 - **The level** of a job is `--level <level>`, or the repository's ([Confidentiality](#confidentiality)).
   The text is in every clone it reaches and cannot be deleted from them, so a level above the repository's is refused with 1, and so is a run on a machine with no organisation's file.
-  `--hash-only` keeps the hash and the source, not the text, where the organisation's file has `jobs: hash_only: allowed`; otherwise it is refused with 1.
+  `--hash-only` is refused with 1 since #520: a text that must not be kept is written as a pointer job, a text that says where it is kept.
 - **`wb add -e <job>`** (`--edit`, git's word in `git add -e`) opens the job's text in the editor git would use (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`), from a file in the git folder, `WB_JOB_EDIT`, that it names first, never writes over, and removes after.
   A changed text is a new job that takes the old one's place, with its source and its level: its names move to it, its commit comes after the old one's, and the old job is taken out by a marker that names the new.
   The old text stays in the history.
@@ -653,6 +653,12 @@ A person may check it out, to look at or change the work; only then are its loca
 - **The name** is `-b <name>` (`--name`, from `git checkout -b`, as the plan's name is its branch), else the plan's hash, the hash of its first `plan.yml`, shown by its first 12 hex digits and named by a prefix of 7 or more that one plan alone has, as a job is.
   A name is letters, digits, `.`, `_` and `-`, as the plan's file is named; a plan is not named `list`, `show`, `edit` or `remove`, nor by 7 or more hex digits and nothing else (1).
   `-b` of a plan that is there adds the jobs to it, after its own.
+- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`** takes a text into the plan by an intake (#520), with no `wb add` first.
+  The text, its source and its level are read as `wb add` reads them; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2).
+  An intake is one signed commit on the plan's ref, whose tree holds what the tip held and the text at `jobs/<hash>`, and whose message ends with the trailers `Source:` (the `--source` address, or `none`), `Level:` and, for `--from`, `From: <adapter> <number>`.
+  A name with no plan opens the plan with the job.
+  The same text again, from another source or at another level, is a second intake of the same job: the plan's jobs stay as they are, and the job's level is the most restrictive of its intakes. From the same source at the same level, it writes nothing.
+  An intake after the acceptance of the plan's file voids it.
 - **A job is in one plan at a time.**
   A job in a plan that is not removed is refused (1), naming that plan.
   A job of a plan removed may be planned again.
@@ -1016,8 +1022,7 @@ resources:                                 # what a session needs besides a mode
   Any other name, here, in `uses`, in the `resources` of `watchbill.yml` or of a plan's file, is refused where it is read, naming the place.
 - `uses` is there only when a session on the runner takes resources: a list of their names, each once.
   A name the file does not name is read, and `wb start` refuses it ([What it checks](#what-it-checks)).
-- `jobs` is there only when the organisation lets `wb add --hash-only` keep a job's hash without its text: `jobs: {hash_only: allowed}`.
-  Its one key is `hash_only`, `allowed` or `refused` ([Taking a job in](#taking-a-job-in)).
+- `jobs` (`jobs: {hash_only: ...}`), which let `wb add --hash-only` keep a job's hash without its text, is refused by name since #520, whatever its value: a text that must not be kept is written as a pointer job ([Taking a job in](#taking-a-job-in)).
 - A key that is not known, at any depth, a level written twice, a field missing or a value of the wrong type is refused, with the file and the place named.
 
 The repository states its own level, as the line `confidentiality:` of `.watchbill/watchbill.yml`.
@@ -2026,7 +2031,7 @@ Plans in the flow:
   `--color` is given once.
 - **The short form**, `-s` or `--short` (#284), is one line for each plan, in the order of the numbers, as `git status -s` has two columns: `XY <number> <branch>`.
   `X`, green, is the stage letter: `P` planned, `A` accepted, `T` tested, `B` built, `R` reviewed, `F` fixed, and blank for no stage.
-  `Y`, red, says why a person must move: `Q` a question is open, `N` a session ended needing a person and `wb` cannot name the next round of the role that asked, `W` an answer waits for a person, `P` the plan is to be accepted, in that order where more than one holds, and `L` a plan with no plan's file that a person must look at, or whose next step is the planner; blank is an agent's move.
+  `Y`, red, says why a person must move: `Q` a question is open, `N` a session ended needing a person and `wb` names no round that `wb start` would start after it, `W` an answer waits for a person, `P` the plan is to be accepted, in that order where more than one holds, and `L` a plan with no plan's file that a person must look at, or whose next step is the planner; blank is an agent's move.
   A plan that could not be read is `** <number>`, red, and why goes to standard error; it is not `??`, which is git's "untracked", since a plan that could not be read is not one that is not in the flow.
   `wb status -s <plan>` prints that plan's line, or nothing where it has none, as git prints nothing for a clean path; `--stage` keeps the lines of that stage word.
   **`--porcelain`** prints the same lines for a script: fixed, never coloured whatever `--color` says, with no hint.
@@ -2059,7 +2064,7 @@ Plans in the flow:
   - `waits_for`: null, or `{"role":…,"reason":…,"name":…}`.
     For a person the role is `person` and the reason one of `question`, `needs_person`, `answer`, `accept`, `look`, `rounds` (the last round of review is fixed), with `name` the first open question or the answer that waits, else null.
     A reason that a client does not know is shown by its word, with the person as the one the plan waits for: a new reason keeps format 1 (#630).
-    For a session that ended needing a person with no question open (#557) it is the role that asked, the reason `needs_person` and a null name; `move` is `agent` and `person_move` null, but for the planner, whose round a person starts: `move` is `person` and `person_move` `look`.
+    For a session that ended needing a person with no question open (#557) it is the role whose step follows the stage, with the round `wb start` gives it, never the role that asked by default (#639), the reason `needs_person` and a null name; for the planner it is the planner; `move` is `agent` and `person_move` null, but for the planner, whose round a person starts: `move` is `person` and `person_move` `look`.
     For an answer that waits for a role it is that role, the reason `answer` and the answer's name.
     Otherwise it is the role whose step follows the stage (`tester`, `coder`, `reviewer`, `fixer`), with a null reason and name; after the fix of the last round of review that the rule table allows (`review_rounds`, of the installed revision) a person checks it: `{"role":"person","reason":"rounds","name":null}`, and `move` is `person`.
     Whether a review left a finding to fix is on the change, not on the plan's ref, so after a review it names the fixer, whose session answers each finding and has none to answer after a review with none;
@@ -2067,8 +2072,9 @@ Plans in the flow:
     0.16.0 adds `since` to `waits_for` (#530, not built yet): `{"role":…,"reason":…,"name":…,"since":…}`, when the plan began to wait for the one it names, in the form of `rounds[].time` (UTC to the second, as `2026-11-24T09:12:40Z`), or null where no record gives a time.
     For `accept` it is the time of the commit that wrote the plan's file on the plan's ref (`[file]` or `[edit]`); for `question` and `needs_person`, of the commit on the ref that asked (`[questions]` or `[needs_person]`), and null for a question read from the tracker; for a role with a null reason, the end of the round before (the newest commit it brought back on the plan's branch), or the acceptance where no round counts since.
     It is worked out from the records each time and kept nowhere; `wb status` itself does not show it, and the format stays 1;
-  - `changes`: the open changes, as the numbers the pattern prints; `questions`: the names of the open questions;
+  - `changes`: the open changes, as the numbers the pattern prints; `questions`: the names of the open questions; `answered`: the names of the answered questions, in the order they were asked (#639);
   - `needs_person`: null, or `{"role":…,"round":…}`, the role and the round of the session that ended needing a person, the round null where no stamp of the role counts; the words are in `wb status <plan>`;
+  - `review`: null where no reviewer's round counts, else `{"round":…,"findings_open":…,"fixer_after":…}` (#639): the newest reviewer's round that counts, the findings of the level `must` or `open` of that round on the plan's change (null in the list, and where the plan has no change or `watchbill.yml` has no `change_comment_bodies`), and whether a fixer's round of that number counts after it;
   - `unpushed`: how many commits are not pushed;
   - `jobs`: each job of the plan in the order of its `plan.yml`, `{"name","hash"}`, its name or null and its whole hash; empty for a plan with no `plan.yml` (a plan of the tracker) and for one not read;
   - `rounds`: each round that counts, oldest first, `{"role","round","model","ran","time"}`: `model` and `time` as its stamp holds them, `ran` in seconds from the lines of its start on this machine, each null where not known;
@@ -2105,7 +2111,8 @@ Plans in the flow:
   Other words after `[answers] <plan>.<role>` close nothing.
 - **A session that needs a person** (#311).
   A plan whose last session ended with a `needs_person` that is not `none` is under `Plans waiting for you`, with `needs a person (<role> round <n>: wb status <plan>)` on its line, and no word of the session's reason (#368). `wb status <plan>` prints `waits for: person (<reason>)`, the reason as one line (each run of white space as one space, escaped, then cut so that the line is at most 200 characters as printed, with `...` at the end of a cut one, and never inside an escape), and the whole reason under `Needs a person:`, each line as written and indented by two spaces; a reason that holds a character that a prompt never holds is printed nowhere, and both say so.
-  Where no question of the plan is open, as `wb answer --show` finds none, a person has nothing to answer (#557): the plan is under `Plans in the flow`, its line says `next: <role> round <n> (wb start <role> <plan>)`, the round that `wb start` gives the role that asked, with no `N`, and `wb status <plan>` prints the reason under `Needs a person:` with no `waits for: person`. The planner's round is started by a person, as for any plan whose next step is the planner: the plan waits for you with `L` and the hint `wb start planner <plan>`, never `N`, and never `P` while its plan's file holds questions; where the file holds none and is to be accepted, the plan's state decides (`P`). Where `wb` cannot name the round, as `wb start` would refuse it (a fixer with no reviewer stamp that counts), it waits for a person, `N`, the most restrictive.
+  Where no question of the plan is open, as `wb answer --show` finds none, a person has nothing to answer (#557): the plan is under `Plans in the flow`, its line says `next: <role> round <n> (wb start <role> <plan>)`, the role whose step follows the stage (the coder after the tests, the reviewer after the build, the fixer after a review, the reviewer after a fix while rounds of review are left) with the round that `wb start` gives it, never the next round of the role that asked (#639), with no `N`, and `wb status <plan>` prints the reason under `Needs a person:` with no `waits for: person`. The planner's round is started by a person, as for any plan whose next step is the planner: the plan waits for you with `L` and the hint `wb start planner <plan>`, never `N`, and never `P` while its plan's file holds questions; where the file holds none and is to be accepted, the plan's state decides (`P`). Where `wb` cannot name the round, as `wb start` would refuse it (a fixer with no reviewer stamp that counts), or the order gives a person (after the fix of the last round of review), it waits for a person, `N`, the most restrictive.
+  `wb status <plan>` also states the facts: `questions answered: <names>` beside `questions open: <names>`, and `review round <r>: <n> findings open, no fixer round after it` (or `…, fixer round <r> after it`) for the newest review, its findings of the level `must` or `open` read from the reviewer's comments on the plan's change (`change_comment_bodies`).
   `wb status <plan>` prints `waits for: person (<reason>)`.
   After such a session `wb start` writes the text as a commit on the plan's ref, `[needs_person] <plan>.<role>`, signed with the role `start`, after the stamp and the questions commit and before it posts the comment of #153; it is read as a questions commit is, so an unsigned one breaks the ref, and so does one whose first line is not `[needs_person] <plan>` or `[needs_person] <plan>.<role>` for its own plan, as `wb start` writes it; one signed without `start`, or naming another plan or repository, counts for nothing.
   Where the commit cannot be written, `wb start` says so as a limit with the text whole, and posts the comment all the same.
@@ -2175,6 +2182,7 @@ Plans in the flow:
 - **What it reads:** the branches with git, the plan's file and its acceptance from the branch with `git show`, never by switching branches, and the comments through `issue_comments` and the change through `change_of_branch`, each once for each issue listed (`issue_address` for one issue, and `issue_text` once for one plan, where it read the newest job of the plan, #240).
   A plan of `wb plan` is no issue, so neither `issue_address` nor `issue_comments` is run for it; `issue_text` still looks at a job read from the tracker (#240, #558).
   Where `issue_address` fails for one plan, the title is left out and said in one line on standard error, the rest is shown, and the status is the same (#558).
+  `change_comment_bodies` is run for the long form and the JSON form of one plan with a review, never for `-s` or `--porcelain` (#639); where it fails, the count of the findings open is left out in the same way.
   It writes nothing, and asks the network only through those patterns.
 - **The exit status:** 0 when every plan could be read; 1 when a pattern failed for a plan (it is listed last, under `Not read`, with why; the others are printed); 2 when it was used wrongly, Watchbill is not set up, or no default branch is found.
 - **It is not a dashboard** ([Not goals](#not-goals)): a list in the terminal, of now, for one repository.

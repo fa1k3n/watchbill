@@ -1234,7 +1234,13 @@ pub(crate) fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], bod
     if planned {
         return void("planned again after the acceptance");
     }
-    checked(root, keys, &tag, "commit", &commit, &file_message(name, body, &jobs))
+    let verdict = checked(root, keys, &tag, "commit", &commit, &file_message(name, body, &jobs));
+    // An intake after it voids it, also one that leaves the plan's jobs as they were (#520, #633): it is a commit of
+    // `wb plan` that adds to the plan, signed as every commit that counts on the ref is.
+    if matches!(verdict, Signed::Good(_)) && after.iter().any(|(_, first)| first.starts_with(crate::plan::ADDS)) {
+        return void("a job was taken in on the plan's ref after the acceptance");
+    }
+    verdict
 }
 
 /// The signature of the acceptance of the work of `name`, whose record is `body` and names `commit`, against `keys`.

@@ -51,6 +51,7 @@ pub struct Add {
     pub text: Text,
     pub source: Option<String>,
     pub level: Option<String>,
+    /// `--hash-only`, which is refused by name since #520.
     pub hash_only: bool,
     /// `-n` (`--dry-run`, #422): every check is made, what it would take in is said, and nothing is written.
     pub dry_run: bool,
@@ -809,31 +810,16 @@ pub fn source_fault(source: &str) -> Option<&'static str> {
     None
 }
 
-/// Says what `wb add` will write: the blob of the text, or none, `job.yml`, the tree, the commit and the refs it makes.
+/// Says what `wb add` will write: the blob of the text, `job.yml`, the tree, the commit and the refs it makes. Its text is
+/// always kept since #520.
 fn say_add(out: &mut dyn Write, job: &Job, made: &[String], signing: &Signing) {
     let _ = writeln!(out, "It writes:");
-    if job.kept {
-        let _ = writeln!(out, "  the blob {} of the text", job.hash);
-    } else {
-        let _ = writeln!(
-            out,
-            "  no blob of the text: --hash-only keeps its hash {} and its source alone",
-            job.hash
-        );
-    }
+    let _ = writeln!(out, "  the blob {} of the text", job.hash);
     let _ = writeln!(out, "  {}:", FILE);
     for line in job_yml(job).lines() {
         let _ = writeln!(out, "    {}", line);
     }
-    let _ = writeln!(
-        out,
-        "  a tree of {}",
-        if job.kept {
-            format!("{}, {}", FILE, TEXT)
-        } else {
-            FILE.to_string()
-        }
-    );
+    let _ = writeln!(out, "  a tree of {}, {}", FILE, TEXT);
     let _ = writeln!(out, "  a commit, the first of the job, {}", signed_line(signing));
     for full in made {
         let _ = writeln!(out, "  the ref {} made at it", full);
@@ -859,23 +845,66 @@ fn say_dry_run(out: &mut dyn Write, hash: &str, name: Option<&str>, level: &str,
     }
 }
 
-/// Runs `wb add` in the repository at `root`, with a relative `-F` read from `folder`, and the organisation's file at
-/// `organisation`. 0 the job is taken in or nothing changes; 1 refused; 2 not set up, or no adapter for `--from`.
-pub fn add(
+/// What `--hash-only` and the key `jobs: hash_only` are now (#520): refused by name.
+pub(crate) const HASH_ONLY_REFUSED: &str = "--hash-only is refused since 0.14.0, as is the key `jobs: hash_only` of the organisation's file: a job's text is always kept, and a text that must not be kept is written as a pointer job, a text that says where the text is kept";
+
+/// A text taken in, as `wb add` and `wb plan -b` read it (#520): its bytes, its hash, its source, where `--from` took it
+/// in its adapter and number, its level and what decided it, and who took it in.
+pub(crate) struct Taken {
+    pub bytes: Vec<u8>,
+    pub hash: String,
+    /// The `--source` given, or for `--from` its adapter and number; none where neither was given.
+    pub source: Option<String>,
+    /// The adapter and the number, where `--from` took the text in.
+    pub from: Option<String>,
+    pub level: String,
+    /// What decided the level, as `-n` says it (#422).
+    pub decided: String,
+    pub by: String,
+    /// The organisation's file, which ranks the levels.
+    pub organisation: crate::confidentiality::Organisation,
+}
+
+/// What a text is taken in from: the text, `--source`, `--level` and `--hash-only`, as `run_add` read them.
+pub(crate) struct Given<'a> {
+    pub text: &'a Text,
+    pub source: Option<&'a str>,
+    pub level: Option<&'a str>,
+    pub hash_only: bool,
+}
+
+/// Reads a text as `wb add` takes it in, said as `command`, in the repository at `root`, with a relative `-F` read from
+/// `folder`, standard input `input` and the organisation's file at `organisation`: `--from` runs the pattern
+/// `issue_text`, and the level is the organisation's, no higher than the repository's. `fault` is asked before any text
+/// is read, so that a refusal of the caller's comes before a pattern runs. It writes nothing, and says the hash where
+/// `quiet_hash` is false. `Err` is the status it ends with, said on `err`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn take(
+    command: &str,
     root: &str,
     folder: &Path,
     organisation: &Path,
-    add: &Add,
+    given: &Given,
+    fault: &dyn Fn() -> Option<String>,
     input: &mut dyn BufRead,
+    quiet_hash: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> i32 {
-    let limit =
-        |err: &mut dyn Write, why: &str| crate::refusal::limit(err, ADD, format_args!("{}. Nothing written.", why));
+) -> Result<Taken, i32> {
+    let limit = |err: &mut dyn Write, why: &str| {
+        Err(crate::refusal::limit(
+            err,
+            command,
+            format_args!("{}. Nothing written.", why),
+        ))
+    };
+    if given.hash_only {
+        return limit(err, HASH_ONLY_REFUSED);
+    }
     let place = format!("{}/{}", crate::init::CONFIG_FOLDER, crate::init::CONFIG_FILE);
     // `--from`: until adapters are built, the adapter is the tracker of `watchbill.yml`, read by its pattern `issue_text`.
     let mut pattern = None;
-    if let Text::From(adapter, number) = &add.text {
+    if let Text::From(adapter, number) = given.text {
         let settings = match crate::starter::settings(root) {
             Ok(settings) => settings,
             Err(why) => return limit(err, &why),
@@ -908,29 +937,34 @@ pub fn add(
                     ),
                     None => String::new(),
                 };
+                // `wb plan -b` reads no standard input (#520): the text is given in a file.
+                let other = if command == ADD {
+                    "Or pipe the text in: <the command that prints it> | wb add -F -"
+                } else {
+                    "Or give the text in a file: <the command that prints it> > <file>, then wb plan -b <plan> -F <file>"
+                };
                 let _ = writeln!(
                     err,
-                    "{}: no adapter '{}' is set up: {} {}. {}Or pipe the text in: <the command that prints it> | wb add -F -",
-                    ADD,
+                    "{}: no adapter '{}' is set up: {} {}. {}{}",
+                    command,
                     adapter,
                     place,
                     wrong.join(" and "),
-                    step
+                    step,
+                    other
                 );
-                return 2;
+                return Err(2);
             }
         }
     }
-    if let Some(name) = &add.name {
-        if let Some(why) = name_fault(root, name) {
-            return limit(err, &why);
-        }
+    if let Some(why) = fault() {
+        return limit(err, &why);
     }
 
     // The text of -F and -m, read before anything else is asked: a file is read only where it is a plain file, through
     // the cap, so that a FIFO or a device never makes `wb` wait or fill the memory.
     let cap = crate::bounded::TEXT_CAP;
-    let read = match &add.text {
+    let read = match given.text {
         Text::File(path) if path == "-" => match read_capped(input, cap) {
             Ok(bytes) => Some(bytes),
             Err(error) => return limit(err, &format!("standard input cannot be read: {}", error)),
@@ -969,14 +1003,14 @@ pub fn add(
             )
         }
     };
-    let (repository, given) = match crate::confidentiality::repository_level_given(Path::new(root), &found) {
+    let (repository, from_file) = match crate::confidentiality::repository_level_given(Path::new(root), &found) {
         Ok(level) => level,
         Err(why) => return limit(err, &why),
     };
     // What decided the level, said by `-n` (#422): the --level given, else the repository's level.
-    let decided = match &add.level {
+    let decided = match given.level {
         Some(level) => format!("--level {}, given", level),
-        None if given => format!(
+        None if from_file => format!(
             "confidentiality: {} of {}, the level of the repository",
             repository, place
         ),
@@ -987,7 +1021,7 @@ pub fn add(
             place
         ),
     };
-    let level = match &add.level {
+    let level = match given.level {
         None => repository.clone(),
         Some(level) => match found.rank(level) {
             None => {
@@ -1003,18 +1037,9 @@ pub fn add(
             Some(rank) if Some(rank) > found.rank(&repository) => {
                 return limit(err, &format!("the level `{}` is above `{}`, the level of the repository: a job of it would be in every clone", level, repository));
             }
-            Some(_) => level.clone(),
+            Some(_) => level.to_string(),
         },
     };
-    if add.hash_only && !found.hash_only {
-        return limit(
-            err,
-            &format!(
-                "--hash-only is not allowed: the organisation's file {} has no `jobs: hash_only: allowed`",
-                organisation.display()
-            ),
-        );
-    }
     let by = match person(root) {
         Ok(by) => by,
         Err(why) => return limit(err, &why),
@@ -1022,13 +1047,13 @@ pub fn add(
 
     // The text of --from, read by its pattern after the level is known.
     let (bytes, source) = match read {
-        Some(bytes) => (bytes, add.source.clone()),
+        Some(bytes) => (bytes, given.source.map(str::to_string)),
         None => {
             let line = pattern.clone().unwrap_or_default();
             if let Some(why) = source_fault(&line) {
                 return limit(err, &format!("the pattern issue_text, filled, {}", why));
             }
-            let Text::From(adapter, number) = &add.text else {
+            let Text::From(adapter, number) = given.text else {
                 return limit(err, "no text was given");
             };
             match crate::starter::run_capped(root, "issue_text", &line, cap) {
@@ -1044,13 +1069,78 @@ pub fn add(
         Ok(hash) => hash,
         Err(why) => return limit(err, &why),
     };
-    // `-n` says a key and its value to a line and nothing else: the hash is `name:`.
-    if !add.dry_run {
+    if !quiet_hash {
         crate::refusal::inform(
             out,
-            format_args!("{}: the text is {} bytes, and its hash is {}.", ADD, bytes.len(), hash),
+            format_args!(
+                "{}: the text is {} bytes, and its hash is {}.",
+                command,
+                bytes.len(),
+                hash
+            ),
         );
     }
+    let from = match given.text {
+        Text::From(adapter, number) => Some(format!("{} {}", adapter, number)),
+        _ => None,
+    };
+    Ok(Taken {
+        bytes,
+        hash,
+        source,
+        from,
+        level,
+        decided,
+        by,
+        organisation: found,
+    })
+}
+
+/// Runs `wb add` in the repository at `root`, with a relative `-F` read from `folder`, and the organisation's file at
+/// `organisation`. 0 the job is taken in or nothing changes; 1 refused; 2 not set up, or no adapter for `--from`.
+pub fn add(
+    root: &str,
+    folder: &Path,
+    organisation: &Path,
+    add: &Add,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let limit =
+        |err: &mut dyn Write, why: &str| crate::refusal::limit(err, ADD, format_args!("{}. Nothing written.", why));
+    let given = Given {
+        text: &add.text,
+        source: add.source.as_deref(),
+        level: add.level.as_deref(),
+        hash_only: add.hash_only,
+    };
+    let name_fault = || add.name.as_ref().and_then(|name| name_fault(root, name));
+    // `-n` says a key and its value to a line and nothing else: the hash is `name:`.
+    let Taken {
+        bytes,
+        hash,
+        source,
+        from,
+        level,
+        decided,
+        by,
+        ..
+    } = match take(
+        ADD,
+        root,
+        folder,
+        organisation,
+        &given,
+        &name_fault,
+        input,
+        add.dry_run,
+        out,
+        err,
+    ) {
+        Ok(taken) => taken,
+        Err(code) => return code,
+    };
 
     // Every commit of a job is signed, and every job read is checked against the list (#327): before anything else.
     let signing = match signing(root) {
@@ -1147,16 +1237,13 @@ pub fn add(
     };
     let job = Job {
         hash: hash.clone(),
-        kept: !add.hash_only,
+        kept: true,
         source: source.unwrap_or_else(|| "none".to_string()),
         level,
         by,
         time,
         replaces: None,
-        from: match &add.text {
-            Text::From(adapter, number) => Some(format!("{} {}", adapter, number)),
-            _ => None,
-        },
+        from,
     };
     if add.dry_run {
         say_dry_run(out, &hash, add.name.as_deref(), &job.level, &decided, None);
@@ -1167,12 +1254,10 @@ pub fn add(
     crate::interrupt::writing();
     let failed =
         |err: &mut dyn Write, why: String| crate::refusal::limit(err, ADD, format_args!("{}. No ref is written.", why));
-    if job.kept {
-        match blob(root, &bytes) {
-            Ok(written) if written == hash => {}
-            Ok(written) => return failed(err, format!("git wrote the text as {}, not {}", written, hash)),
-            Err(why) => return failed(err, why),
-        }
+    match blob(root, &bytes) {
+        Ok(written) if written == hash => {}
+        Ok(written) => return failed(err, format!("git wrote the text as {}, not {}", written, hash)),
+        Err(why) => return failed(err, why),
     }
     let mut message = format!("add {}\n", hash);
     if let Some(name) = &add.name {

@@ -119,13 +119,16 @@ pub const USAGE: &str = "usage:
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb add (-F <file> | -m <text>... | --from <adapter> <number>) [--name <name>]
-            [--source <address>] [--level <level>] [--hash-only]
+            [--source <address>] [--level <level>]
             [--dry-run | -n] [-q | --quiet]
             -F is --file and -m is --message
             or (-e | --edit) <job> [-q | --quiet]
   wb rm <job> [-q | --quiet]
   wb plan (-a | --all | <job>...) [-b <name> | --name <name>] [--dry-run | -n]
             [-q | --quiet]
+            or -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>)
+            [--source <address>] [--level <level>] [-q | --quiet]
+            -F is --file and -m is --message
             or list [-q | --quiet]
             or show <plan> [-q | --quiet]
             or edit <plan> [-q | --quiet]
@@ -250,8 +253,9 @@ pub const USAGE: &str = "usage:
             another --name it is refused. The text of a job taken out is
             refused. --level <level> is a level of the organisation's file no
             higher than the repository's, which is taken when none is given.
-            --hash-only keeps the hash and the source and not the text, where
-            the organisation's file allows it with jobs: hash_only: allowed. -e
+            --hash-only is refused since 0.14.0, as is the key jobs: hash_only
+            of the organisation's file: a text that must not be kept is written
+            as a pointer job, a text that says where the text is kept. -e
             <job> (--edit) opens the text of the job in the editor git would use
             (GIT_EDITOR, core.editor, VISUAL, EDITOR), from a file in the git
             folder, WB_JOB_EDIT, that it names first, never writes over, and
@@ -316,7 +320,25 @@ pub const USAGE: &str = "usage:
             order, its level, the highest of its jobs', and each runner of the
             organisation's file whose planner wb start planner would clear for
             this repository; it makes every check wb plan makes, ends as wb
-            plan would, and writes nothing. wb rm and wb add
+            plan would, and writes nothing. wb plan -b <plan> with a text takes
+            it into the plan by an intake: the text is given as wb add takes
+            it, by exactly one of -F <file>, -m <text>... and --from
+            <adapter> <number>, with --source <address> and --level <level>,
+            read and held to their forms as wb add holds them; -n, -F -, -a and
+            a job named are used wrongly beside it, as is a text with no -b.
+            The intake is one commit on refs/watchbill/plans/<plan>, signed as
+            every commit of wb plan is, whose tree holds what the tip held and
+            the text at jobs/<hash>, and whose message ends with the trailers
+            Source: (the --source address, or none), Level: and, for --from,
+            From: <adapter> <number>, with Source: none. A name with no plan
+            opens the plan with the job. The same text again, from another
+            source or at another level, is a second intake of the same job: the
+            plan's jobs stay as they are, it says that the text is a job of the
+            plan already, and the job's level in plan.yml is the most
+            restrictive of its intakes; from the same source at the same level
+            it writes nothing. An intake after the acceptance of the plan's file
+            voids it. wb plan and wb plan show print the source of a job of
+            --from as its adapter and number. wb rm and wb add
             -e of a job in a plan take it out, or put the new job in its place,
             by a signed commit on the plan's ref, until the plan's work starts:
             its branch holds a commit the default branch does not, or this
@@ -524,8 +546,8 @@ pub const USAGE: &str = "usage:
             commit, the command to commit or push, or a refusal
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
-            is open, a session ended needing a person and wb cannot name the
-            round of the role that asked, an answer waits for a person, the
+            is open, a session ended needing a person and wb names no round
+            that wb start would start, an answer waits for a person, the
             plan's file is to be accepted, or the planner is to run) and Plans
             in the flow
             (an agent's move). Plans are in the order of their stage, then of
@@ -587,13 +609,17 @@ pub const USAGE: &str = "usage:
             plan, and a questions commit, an answers commit, a flag or a comment
             does not close it. Where no question of the plan is open, it is in
             the flow instead: its line says next: <role> round <n> (wb start
-            <role> <plan>), the round wb start gives the role that asked, and
-            <plan> prints the reason with no waits for: person; for the planner
-            a person starts that round, so the plan waits for you (L), unless
+            <role> <plan>), the role whose step follows the stage, with the
+            round wb start gives it, never the next round of the role that
+            asked, and <plan> prints the reason with no waits for: person; for
+            the planner a person starts its next round, so the plan waits for
+            you (L), unless
             its plan's file holds no question and is to be accepted (P). <plan>
             prints that
             plan, in the flow or not, with
-            its title (issue_address), each session (its stamp, how it ended,
+            its title (issue_address), its questions open and answered, the
+            findings open of its newest review and whether a fixer round came
+            after it, each session (its stamp, how it ended,
             what came back), what it was worked out from, and branch: <name> at
             <head>, its branch and the commit at its head, whatever branch is
             checked out; --stage <word>

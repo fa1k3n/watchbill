@@ -736,22 +736,28 @@ fn handed_back(folder: &Folder, asked: &[&str]) {
 }
 
 #[test]
-fn test_WB_STATUS_157_a_needs_person_with_no_question_open_names_the_role_s_next_round_on_its_line() {
+fn test_WB_STATUS_157_a_needs_person_with_no_question_open_names_the_round_of_the_role_the_rule_gives_on_its_line() {
     let folder = set_up();
     in_flow(&folder);
     handed_back(&folder, &[]);
 
     let out = out_of(&status(&folder, &[]));
 
-    // Not under the heading for a person: the move is the coder's next round, with its command.
+    // Not under the heading for a person: the move is the round of the role that follows the build, the reviewer's
+    // (#639), with its command; never the coder's next round, which asked.
     assert!(out.starts_with("Plans in the flow:\n"), "{}", out);
     assert!(!out.contains("Plans waiting for you"), "{}", out);
     let line = out
         .lines()
         .find(|line| line.starts_with("\t54  "))
         .unwrap_or_else(|| panic!("{}", out));
-    assert!(line.contains("coder round 3"), "{}", line);
-    assert!(line.contains("wb start coder 54"), "{}", line);
+    assert!(
+        line.contains("next: reviewer round 1 (wb start reviewer 54)"),
+        "{}",
+        line
+    );
+    assert!(!line.contains("coder round 3"), "{}", line);
+    assert!(!line.contains("wb start coder 54"), "{}", line);
     assert!(!line.contains("needs a person"), "{}", line);
     // No word of the reason on the line, as for any needs_person (#368).
     assert!(!line.contains("Answer q1"), "{}", line);
@@ -762,7 +768,7 @@ fn test_WB_STATUS_157_a_needs_person_with_no_question_open_names_the_role_s_next
 }
 
 #[test]
-fn test_WB_STATUS_157_the_plan_names_the_next_round_and_still_prints_the_reason() {
+fn test_WB_STATUS_157_the_plan_names_the_round_of_the_role_the_rule_gives_and_still_prints_the_reason() {
     let folder = set_up();
     in_flow(&folder);
     handed_back(&folder, &[]);
@@ -771,8 +777,9 @@ fn test_WB_STATUS_157_the_plan_names_the_next_round_and_still_prints_the_reason(
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = out_of(&run);
-    assert!(out.contains("wb start coder 54"), "{}", out);
-    assert!(out.contains("coder round 3"), "{}", out);
+    assert!(out.contains("next: reviewer round 1 (wb start reviewer 54)"), "{}", out);
+    assert!(!out.contains("coder round 3"), "{}", out);
+    assert!(!out.contains("wb start coder 54"), "{}", out);
     assert!(!out.contains("waits for: person"), "{}", out);
     assert!(!out.contains("needs a person ("), "{}", out);
     assert!(!out.contains("questions open"), "{}", out);
@@ -798,12 +805,13 @@ fn test_WB_STATUS_157_only_a_question_still_open_keeps_the_plan_waiting_for_a_pe
     assert!(out.starts_with("Plans waiting for you:\n"), "{}", out);
     assert!(out.contains("needs a person (coder round 2: wb status 54)"), "{}", out);
 
-    // Once q2 is answered no question is open: the move is the coder's next round.
+    // Once q2 is answered no question is open: the move is the round of the role the rule gives, the reviewer's (#639).
     stamps_on_ref(&folder.path, "54", &["[answers] 54.coder q2\n\nq2: 2\n"]);
     assert_eq!(out_of(&status(&folder, &["-s"])), "B  54 plan-54-work\n");
     let out = out_of(&status(&folder, &[]));
     assert!(out.starts_with("Plans in the flow:\n"), "{}", out);
-    assert!(out.contains("wb start coder 54"), "{}", out);
+    assert!(out.contains("next: reviewer round 1 (wb start reviewer 54)"), "{}", out);
+    assert!(!out.contains("wb start coder 54"), "{}", out);
 }
 
 // ---- The review of #557: the round `wb start` gives, the planner's case of #303, and the case kept for `N` ----
@@ -940,7 +948,7 @@ fn test_WB_STATUS_157_a_planner_s_written_file_with_no_questions_is_to_be_accept
 }
 
 #[test]
-fn test_WB_STATUS_157_the_fixer_s_next_round_is_the_one_wb_start_gives() {
+fn test_WB_STATUS_157_after_a_fixer_s_needs_person_the_next_round_is_the_reviewer_s_that_wb_start_gives() {
     let folder = set_up();
     in_flow(&folder);
     stamps_on_ref(
@@ -956,8 +964,15 @@ fn test_WB_STATUS_157_the_fixer_s_next_round_is_the_one_wb_start_gives() {
 
     let (heading, line) = line_of_54(&folder);
     assert_eq!(heading, "Plans in the flow:", "{}", line);
-    // The fixer's round is the number of reviewer stamps: `wb start fixer 54` gives round 1.
-    assert!(line.contains("next: fixer round 1 (wb start fixer 54)"), "{}", line);
+    // After the fix of round 1 of the two the rule table allows, the reviewer follows (#639): `wb start reviewer 54`
+    // gives round 2, one more than the reviewer's stamps. Never the fixer's round again, which asked.
+    assert!(
+        line.contains("next: reviewer round 2 (wb start reviewer 54)"),
+        "{}",
+        line
+    );
+    assert!(!line.contains("fixer round"), "{}", line);
+    assert!(!line.contains("wb start fixer 54"), "{}", line);
 }
 
 #[test]

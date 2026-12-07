@@ -97,9 +97,6 @@ pub struct Organisation {
     pub levels: Vec<String>,
     pub runners: Vec<Runner>,
     pub default: Option<String>,
-    /// Whether `wb plan add --hash-only` may keep a job's hash and source without its text (#234): `jobs: hash_only:
-    /// allowed`. With no `jobs`, it may not.
-    pub hash_only: bool,
     /// The resources the organisation names (#388), in the file's order. None where the file has no `resources`.
     pub resources: Vec<Resource>,
 }
@@ -505,26 +502,21 @@ fn read_document(doc: &Document) -> Result<Organisation, YamlError> {
         }
         default = Some(name);
     }
-    // What `wb plan add` may do with a job (#234): only `hash_only`, which is `allowed` or `refused`.
-    let mut hash_only = false;
+    // `jobs: hash_only` let `wb add --hash-only` keep a job's hash without its text until #520, which refuses the key by
+    // name, whatever its value: a text that must not be kept is written as a pointer job.
     let jobs = at(&["jobs"]);
     if doc.has(&jobs) {
-        doc.table(&jobs)?;
-        doc.only(&jobs, &["hash_only"])?;
-        doc.need(&jobs, &["hash_only"])?;
-        let place = at(&["jobs", "hash_only"]);
-        hash_only = match doc.text(&place)?.as_str() {
-            "allowed" => true,
-            "refused" => false,
-            other => return Err(doc.fail(&place, &format!("`{}` is not `allowed` or `refused`", other), false)),
-        };
+        return Err(doc.fail(
+            &jobs,
+            "the key `jobs` (`jobs: hash_only`) is refused since 0.14.0: a job's text is always kept, and a text that must not be kept is written as a pointer job: a text that says where the text is kept. Take the key out of the file",
+            true,
+        ));
     }
     let resources = read_resources(doc)?;
     Ok(Organisation {
         levels,
         runners,
         default,
-        hash_only,
         resources,
     })
 }

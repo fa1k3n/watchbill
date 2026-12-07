@@ -13506,6 +13506,32 @@ fn test_WB_BUILD_373_at_most_20_places_are_named_and_all_are_counted() {
 }
 
 #[test]
+fn test_WB_BUILD_373_a_place_that_names_a_user_is_counted_and_not_named() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    // The review of #691, f1: user info in a request (a token in a proxy URL) never goes into the signed end, which is
+    // pushed and never changed. A place that holds `@` is counted and not named, for `CONNECT` and plain HTTP alike.
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    asking(
+        &bench,
+        &[
+            "GET http://user:secret@host.example:8080/p HTTP/1.1".to_string(),
+            "CONNECT token@host.example:443 HTTP/1.1".to_string(),
+            "CONNECT example.org:443 HTTP/1.1".to_string(),
+        ],
+    );
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["3"], "{}", end);
+    assert_eq!(values_of(&end, "refused to"), ["example.org:443"], "{}", end);
+    assert!(!end.contains("secret") && !end.contains('@'), "{}", end);
+}
+
+#[test]
 fn test_WB_BUILD_373_a_session_with_nothing_refused_has_no_line_refused() {
     if !sandbox("test_WB_BUILD_373") {
         return;

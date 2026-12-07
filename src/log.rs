@@ -8,11 +8,10 @@
 //! why, and the command ends with 1. On a ref that is not as `wb` writes it nothing counts, so nothing is printed
 //! and the line that `wb status` gives is said.
 //!
-//! A stamp says its role, round, model, effort, revision and time, as it holds them, and by whom it is signed. Where
-//! this machine holds the lines of its start (`kept::ended`, #124) the outcome follows, as diagnostics; else it is
-//! said to be not known here. The commits taken back from its session are those that a note of `refs/notes/watchbill`
-//! names (#237): **a note is not signed**, so they are listed and said to be notes, and never counted and never an
-//! entry (`session_status::named_by_notes`, #239). A marker says which commits it took back; a commit it took back
+//! A stamp says its role, round, model, effort, revision and time, as it holds them, and by whom it is signed. How its
+//! session ended, how long it ran and the commits taken back from it are read from its signed end alone (`ends::said`,
+//! #680), the same on any machine: no `outcome` and no note is read. The commits taken back are listed under the stamp,
+//! never as an entry (`session_status::named_by_end`). A marker says which commits it took back; a commit it took back
 //! stays in the history and is said to be taken back.
 //!
 //! What a question or an answer says counts for nothing and is not printed: only which questions or answers. A
@@ -22,11 +21,9 @@
 //! replace ref, no graft, no lazy fetch, no variable `GIT_*`.
 
 use std::io::Write;
-use std::path::Path;
 
 use crate::issue::shown;
-use crate::kept::Ended;
-use crate::session_status::{named_by_notes, Named};
+use crate::session_status::{named_by_end, Named};
 use crate::stamps::{self, Entry, Kind};
 use crate::{refusal, starter};
 
@@ -45,47 +42,6 @@ fn field(message: &str, name: &str) -> Option<String> {
 fn after_tag(first: &str) -> String {
     let first = starter::said_now(first);
     shown(first.split_once("] ").map(|(_, rest)| rest).unwrap_or(&first).trim())
-}
-
-/// The outcome of a session, in lines for the default form, and the one word of it for `--oneline`: the value of the
-/// line `outcome:`, the diagnostics being left to the full form.
-fn ended_lines(ended: &Ended) -> (String, Vec<String>, String) {
-    match ended {
-        Ended::Unknown => (
-            "not known on this machine".to_string(),
-            Vec::new(),
-            "not known on this machine".to_string(),
-        ),
-        Ended::NoOutcome(_) => (
-            "not known: the lines of its start on this machine hold no outcome".to_string(),
-            Vec::new(),
-            "not known".to_string(),
-        ),
-        Ended::Runs(_) => (
-            "not yet: its start runs on this machine".to_string(),
-            Vec::new(),
-            "not yet".to_string(),
-        ),
-        Ended::CutOff(_) => (
-            "not known: its start was cut off, the wb that ran it is gone".to_string(),
-            Vec::new(),
-            "not known, cut off".to_string(),
-        ),
-        Ended::Lines(_, lines) => {
-            let word = lines
-                .iter()
-                .find_map(|line| line.strip_prefix("outcome:"))
-                .map(|value| crate::status::reason_line(value.trim()))
-                .filter(|value| !value.is_empty())
-                .unwrap_or_else(|| "not known".to_string());
-            let lines: Vec<String> = lines.iter().map(|line| shown(line)).collect();
-            (
-                "(from the lines of its start on this machine; diagnostics, nothing is decided from them)".to_string(),
-                lines,
-                word,
-            )
-        }
-    }
 }
 
 /// The role of a needs_person commit, from its first line (`[needs_person] <plan>.<role>`; none for the planner's), and
@@ -152,15 +108,8 @@ fn nothing_because(counting: &[&Entry], at: usize, role: &str, round: u64) -> (S
 }
 
 /// `wb log <plan> [--oneline]` in the repository at `root`: 0 the history is printed, 1 the issue has none or a commit
-/// does not count, or git could not be read. `state` is the state folder of this machine, for how a start ended.
-pub fn run(
-    root: &str,
-    issue: &str,
-    oneline: bool,
-    state: Option<&Path>,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
+/// does not count, or git could not be read.
+pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let name = "wb log";
     let ledger = match stamps::read(root, issue) {
         Ok(ledger) => ledger,
@@ -214,11 +163,11 @@ pub fn run(
     // What a `[revert]` marker took back, among the commits that count, as before #366.
     let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
     let gone = starter::taken_back(&firsts);
-    // Everything is read before anything is printed: a note that cannot be read leaves nothing half said.
-    let mut notes: Vec<Option<Named>> = Vec::new();
+    // Everything is read before anything is printed: commits that cannot be read leave nothing half said.
+    let mut ends: Vec<Option<(crate::ends::Said, Named)>> = Vec::new();
     for entry in &counting {
         if entry.kind != Kind::Stamp {
-            notes.push(None);
+            ends.push(None);
             continue;
         }
         let base = entry
@@ -226,13 +175,18 @@ pub fn run(
             .lines()
             .find_map(|line| line.strip_prefix("base: "))
             .map(str::to_string);
-        match named_by_notes(root, &entry.commit, base.as_deref()) {
-            Ok(named) => notes.push(Some(named)),
+        let said = crate::ends::said(&ledger, &entry.commit);
+        match named_by_end(root, &said.taken, base.as_deref()) {
+            Ok(named) => ends.push(Some((said, named))),
             Err(why) => {
                 return refusal::limit(
                     err,
                     name,
-                    format_args!("the notes of {} cannot be read: {}", crate::notes::REF, shown(&why)),
+                    format_args!(
+                        "the commits the end of {} names cannot be read: {}",
+                        entry.commit,
+                        shown(&why)
+                    ),
                 )
             }
         }
@@ -246,7 +200,8 @@ pub fn run(
     };
     for (at, entry) in counting.iter().enumerate() {
         let taken = gone.get(at).copied().unwrap_or(false);
-        let named = notes[at].as_ref();
+        let said = ends[at].as_ref().map(|(said, _)| said);
+        let named = ends[at].as_ref().map(|(_, named)| named);
         let dropped: Vec<usize> = if entry.kind == Kind::Marker {
             took_back(&counting, at)
         } else {
@@ -278,9 +233,12 @@ pub fn run(
                     if let Some(time) = field(&entry.message, "time") {
                         line.push_str(&format!(", time {}", time));
                     }
-                    let (_, _, word) = ended_lines(&crate::kept::ended(state, &entry.message));
-                    line.push_str(&format!(", ended {}", crate::ends::of_session(&ledger, commit)));
-                    line.push_str(&format!(", outcome {}", word));
+                    if let Some(said) = said {
+                        line.push_str(&format!(", ended {}", said.word));
+                        if let Some(seconds) = said.seconds {
+                            line.push_str(&format!(", ran {} seconds", seconds));
+                        }
+                    }
                     line
                 }
                 Kind::Marker if dropped.is_empty() => {
@@ -335,11 +293,7 @@ pub fn run(
             };
             if let Some(named) = named.filter(|named| !named.commits.is_empty()) {
                 let n = named.commits.len();
-                line.push_str(&format!(
-                    ", {} commit{} taken back (from notes)",
-                    n,
-                    if n == 1 { "" } else { "s" }
-                ));
+                line.push_str(&format!(", {} commit{} taken back", n, if n == 1 { "" } else { "s" }));
                 if !named.not_from_base.is_empty() {
                     line.push_str(&format!(", {} not from Base", named.not_from_base.len()));
                 }
@@ -440,22 +394,16 @@ pub fn run(
                 ));
             }
         }
-        if entry.kind == Kind::Stamp {
-            // How it ended, from the record of its end on the ref (#415), then the lines of its start on this machine.
-            text.push_str(&format!("    Ended: {}\n", crate::ends::of_session(&ledger, commit)));
-            let (ended, lines, _) = ended_lines(&crate::kept::ended(state, &entry.message));
-            if lines.is_empty() {
-                text.push_str(&format!("    Outcome: {}\n", ended));
-            } else {
-                text.push_str(&format!("    Outcome {}:\n", ended));
-                for line in lines {
-                    text.push_str(&format!("      {}\n", line));
-                }
+        if let Some(said) = said {
+            // How it ended and how long it ran, from its signed end alone (#415, #680).
+            text.push_str(&format!("    Ended: {}\n", said.word));
+            if let Some(seconds) = said.seconds {
+                text.push_str(&format!("    Ran: {} seconds\n", seconds));
             }
         }
         if let Some(named) = named {
             if !named.commits.is_empty() {
-                text.push_str(&format!("    Taken back (named by a note in {}, which is not signed: an index, and nothing counts from it), newest last:\n", crate::notes::REF));
+                text.push_str("    Taken back (as its end names them), oldest first:\n");
                 for (commit, subject) in &named.commits {
                     if subject.is_empty() {
                         text.push_str(&format!("      {}\n", commit));
@@ -472,9 +420,9 @@ pub fn run(
             }
             match named.left_out {
                 0 => {}
-                1 => text.push_str("    Left out: 1 object named by a note is not a commit of this repository\n"),
+                1 => text.push_str("    Left out: 1 commit its end names is not a commit of this repository\n"),
                 n => text.push_str(&format!(
-                    "    Left out: {} objects named by a note are not commits of this repository\n",
+                    "    Left out: {} commits its end names are not commits of this repository\n",
                     n
                 )),
             }

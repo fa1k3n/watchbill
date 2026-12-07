@@ -9,7 +9,7 @@ use super::prepared::{prepare_view, reach_list, Prepared};
 use super::prompt::print;
 use super::shared::{home_folder, old_form, renamed_role, STARTED};
 use super::shared::{used, value_of, whole_plan};
-use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, notes_held, run_take_back};
+use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, run_take_back};
 use super::words::{file_first, read_words};
 use crate::brought;
 use crate::confidentiality;
@@ -19,7 +19,6 @@ use crate::interrupt;
 use crate::issue;
 use crate::kept;
 use crate::layout;
-use crate::notes;
 use crate::plan;
 use crate::prompt;
 use crate::push;
@@ -864,7 +863,7 @@ pub(crate) fn run_start(
     // another start went before is refused, and nothing is started: the push is the lock.
     // Where origin took the stamp, what a later failure says: the stamp holds the round (the review of #322).
     let mut pushed_stamp: Option<String> = None;
-    // The commit of the stamp, which the note on each commit taken back names (#237): none for a stamp that is a comment.
+    // The commit of the stamp, which the end of the session names (#415): none for a stamp that is a comment.
     let mut stamp_commit: Option<String> = None;
     if let (Some(issue), Some(signing)) = (&job, &signing) {
         let view_list = paths.as_ref().map(|paths| view::list(paths));
@@ -1083,7 +1082,10 @@ pub(crate) fn run_start(
         err,
     );
     // The proxy ends with the session (#195), before anything is taken back, and its refusals are said once.
-    if let Some(count) = proxy.map(reach::Proxy::stop).filter(|count| *count > 0) {
+    // What it refused goes into the end of the session too (#680).
+    let refused_by_proxy = proxy.map(reach::Proxy::finish).unwrap_or_default();
+    if refused_by_proxy.count > 0 {
+        let count = refused_by_proxy.count;
         let named = match lines.file("refused").filter(|file| file.is_file()) {
             Some(file) => format!("each is named in {}", file.display()),
             None => "the lines of this start were not written, so they are not named".to_string(),
@@ -1330,25 +1332,6 @@ pub(crate) fn run_start(
         // not a refusal: what stopped the push or the change is said by `push::after` as a limit.
         code = 1;
     }
-    // A note on each commit taken back, naming the stamp, and the notes pushed after the branch (#237).
-    let taken: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
-    let noted = notes::after(
-        &notes::Session {
-            name,
-            root,
-            role,
-            stamp: stamp_commit
-                .as_deref()
-                .ok_or("the stamp of a change with no plan is a comment, not a commit, so there is no commit to name"),
-            taken: &taken,
-            held: notes_held(words.no_push, pushed.lines.as_deref()),
-        },
-        err,
-    );
-    if noted != 0 {
-        // not a refusal: what stopped the notes is said by `notes::after` as a limit.
-        code = 1;
-    }
     // Where the questions of the plan's file are not written, the next step is the one the limit names: no hint (#299).
     let mut asked = true;
     // Where their commit is left for the person to push by hand, nothing goes on the ref after it, the end neither (#415).
@@ -1400,8 +1383,8 @@ pub(crate) fn run_start(
     // A role's own questions left to push by hand, as the planner's above.
     by_hand |= posted.by_hand;
     // The end of the session (#366, #415): how it ended, and the branch and the head the take-back left it at, the last
-    // commit taken back or the head it found, as a signed commit on the plan's ref. What `wb checkout` reads, never the
-    // notes, which are not signed. Written last, after the session's questions and answers, so that its word agrees with
+    // commit taken back or the head it found, as a signed commit on the plan's ref. What `wb checkout` reads. It names
+    // the commits taken back, how long the session ran and what the proxy refused (#680). Written last, after the session's questions and answers, so that its word agrees with
     // the status `wb start` ends with (WB-BUILD-245).
     // Where the take-back kept the view, what the session did is not all on the branch yet, and a record of its head would
     // be wrong: the end names no branch and no head, and the session cannot be checked out to.
@@ -1415,6 +1398,8 @@ pub(crate) fn run_start(
         );
     }
     if let (Some(issue), Some(signing), Some(stamp), false) = (&job, &signing, &stamp_commit, by_hand) {
+        // The commits taken back, oldest first, as they are on the branch (#680): the end names them, as no note does.
+        let taken: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
         let place = if kept_view {
             let _ = writeln!(
                 err,
@@ -1432,12 +1417,22 @@ pub(crate) fn run_start(
             format!("branch: {}\nhead: {}\n", prepared.view.branch_name(), head)
         };
         let message = format!(
-            "{}{}\n{}{}end: {}\n",
+            "{}{}\n{}{}end: {}\n{}",
             stamps::END,
             stamp,
             crate::checkout::header(root, issue),
             place,
-            crate::ends::word(seen.terminated, seen.any, stopped, by_signal, code)
+            crate::ends::word(seen.terminated, seen.any, stopped, by_signal, code),
+            crate::ends::lines(
+                &taken,
+                seconds,
+                refused_by_proxy.count,
+                &refused_by_proxy
+                    .places
+                    .iter()
+                    .map(|place| issue::shown(place))
+                    .collect::<Vec<_>>()
+            )
         );
         if let Err(why) = stamps::write(name, root, issue, &message, &stamps::Held::End, signing, err) {
             refusal::limit(

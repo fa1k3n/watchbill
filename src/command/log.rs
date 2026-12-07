@@ -4,7 +4,6 @@ use super::shared::{used, whole_plan_of};
 use crate::init;
 use crate::issue;
 use crate::log;
-use crate::sessions;
 use crate::status;
 use crate::{named, next, quiet_of, word, Quiet, Word};
 use lexopt::Parser;
@@ -90,7 +89,7 @@ pub(crate) fn run_log(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn Wr
         }
         Ok(Some(root)) => match status::read_only_as(name, &root, err) {
             Ok(_guard) => match whole_plan_of(&root, &issue, name, err) {
-                Ok(issue) => log::run(&root, &issue, oneline, sessions::state_folder().as_deref(), out, err),
+                Ok(issue) => log::run(&root, &issue, oneline, out, err),
                 Err(code) => code,
             },
             Err(code) => code,

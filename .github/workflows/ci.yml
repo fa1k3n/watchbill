@@ -104,6 +104,8 @@ jobs:
           dnf install -y python3-robotframework
           robot --dryrun --output NONE --report NONE --log NONE acceptance/stories
           python3 -m unittest discover -s acceptance/storyboard
+      - name: The tests of the review adapter (adapter/, #686)
+        run: python3 -m unittest discover -s adapter
       - name: The spec of the RPM
         run: rpmlint packaging/watchbill.spec
 

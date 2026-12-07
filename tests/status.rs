@@ -6219,6 +6219,33 @@ fn test_WB_STATUS_350_after_a_fixer_s_needs_person_on_the_last_round_of_review_a
 }
 
 #[test]
+fn test_WB_STATUS_350_after_a_coder_round_that_brought_nothing_back_next_names_the_coder_again() {
+    // The coder's round 1 brought nothing back (WB-STATUS-79) and ended with a needs_person that asked no question: the
+    // stage is still `tested`, so the order of the roles gives the coder again, round 2, which `wb start` would start.
+    let folder = set_up_to_start();
+    let state = common::folder();
+    open(&folder.path, &["666"]);
+    comments(&folder.path, "666", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "666",
+        &["[needs_person] 666.coder\n\nThe part it needs is not there.\n"],
+    );
+    branch(&folder.path, "666", true);
+    session(&state.path, "tester", "666", 1, ENDED, Some(TAKEN));
+    session(&state.path, "coder", "666", 1, ENDED, Some(NOTHING));
+
+    let (out, status) = status_in(&folder.path, &state.path, &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    assert_eq!(
+        out,
+        "Plans in the flow:\n\t666  plan-666-work  tested, next: coder round 2 (wb start coder 666)\n"
+    );
+    let (code, said) = dry_start(&folder.path, "coder", "666");
+    assert_eq!(code, Some(0), "{}", said);
+}
+
+#[test]
 fn test_WB_STATUS_351_the_plan_states_the_findings_open_of_the_newest_review_and_that_no_fixer_round_came_after_it() {
     let folder = set_up_to_start();
     reviewed_with_findings_open(&folder.path);

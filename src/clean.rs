@@ -1114,6 +1114,7 @@ pub fn run(
                     continue;
                 }
                 if bring_in(name, root, entry, out, err) != 0 {
+                    // not a refusal: what kept the view from being brought in is said by `bring_in` as a limit.
                     code = 1;
                 }
                 if fs::symlink_metadata(&entry.folder).is_err() {

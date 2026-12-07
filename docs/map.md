@@ -101,10 +101,10 @@ The functions named are the main ones, not all.
   Areas: INIT. Tests: `tests/detect.rs`.
 - `src/style.rs`: the project's code style that `wb init` finds with no model, written into `.watchbill/project/all.md`.
   Functions: `facts`, `fit`.
-  Areas: INIT. Tests: `tests/survey.rs`.
+  Areas: INIT. Tests: none left: they went with WB-INIT-61 to 65 (#654).
 - `src/survey.rs`: `wb init --survey`: what needs judgement of the code style, drafted by a model on this machine alone.
   Functions: `survey`, `warn`.
-  Areas: INIT, CONF. Tests: `tests/survey.rs`.
+  Areas: INIT, CONF. Tests: `tests/confidentiality.rs` and `tests/starter.rs`, with `tests/common/local_runner.rs` (the rest went with WB-INIT-66 to 75, #654).
 - `src/doctor.rs`: `wb doctor`: what this machine needs to run Watchbill for this repository, one line to a check.
   Functions: `doctor`, `programs_of`.
   Areas: CMD. Tests: `tests/doctor.rs`.
@@ -323,7 +323,6 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/stamped.rs` | BUILD, JOB |
 | `tests/starter.rs` | BUILD, MON, RES |
 | `tests/status.rs` | STATUS |
-| `tests/survey.rs` | INIT, CONF |
 | `tests/thread.rs` | ANSWER, STATUS |
 | `tests/upgrade.rs` | UPGRADE |
 | `tests/view_command.rs` | VIEW, PROMPT |

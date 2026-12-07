@@ -1078,3 +1078,29 @@ fn test_WB_CHECK_7_verbose_in_a_repository_that_is_not_set_up_ends_with_2_and_sa
     assert_eq!(text(&run.stdout), "");
     assert!(text(&run.stderr).contains("not set up"), "{}", text(&run.stderr));
 }
+
+#[test]
+fn test_WB_CONF_251_check_says_nothing_of_runners_marked_local_or_of_style_md() {
+    let folder = set_up();
+    let place = folder_named("organisation");
+    let vendor = place.path.join("vendor.yml");
+    fs::write(
+        &vendor,
+        "levels: [public]\ndefault: vendor\nrunners:\n  vendor:\n    tools: this machine\n    model: a vendor's model\n    agreement: EU, no retention, no training\n    up_to: public\n",
+    )
+    .unwrap();
+    let none = place.path.join("none.yml");
+    assert!(!folder.path.join(".watchbill/project/style.md").exists());
+
+    for organisation in [&vendor, &none] {
+        for args in [&[][..], &["-q"][..]] {
+            let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+
+            let status = watchbill::check_on(&args, &folder.path, organisation, &mut out, &mut err);
+
+            assert_eq!(status, 0, "{}{}", text(&out), text(&err));
+            assert_eq!(text(&err), "", "{}: {:?}", organisation.display(), args);
+        }
+    }
+}

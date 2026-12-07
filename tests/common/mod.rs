@@ -4,6 +4,7 @@
 
 pub mod golden;
 pub mod json;
+pub mod local_runner;
 
 use std::ffi::OsStr;
 use std::fs;

@@ -1422,3 +1422,123 @@ fn test_WB_INIT_76_init_adds_the_line_after_the_lines_that_are_there_and_writes_
         assert!(config(&folder.path).exists());
     }
 }
+
+// ---- WB-INIT-241 to 243: wb init runs no model and writes no code style of its own (#654) ----
+
+#[test]
+fn test_WB_INIT_241_survey_and_runner_end_with_2_and_the_usage_as_options_init_does_not_know() {
+    // In a repository not set up, so that no session could run before the option is refused.
+    let folder = repository(None);
+    let usage = usage_alone("init");
+
+    for (args, word) in [
+        (&["init", "--survey"][..], "--survey"),
+        (&["init", "--survey", "--yes"][..], "--survey"),
+        (&["init", "--survey", "--runner", "x"][..], "--survey"),
+        (&["init", "--runner", "x"][..], "--runner"),
+        (&["init", "--runner", "x", "--survey"][..], "--runner"),
+    ] {
+        let run = wb(&folder.path, args, "");
+
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        assert_eq!(
+            text(&run.stderr),
+            format!("wb init: '{}' is not known\n\n{}", word, usage),
+            "{:?}",
+            args
+        );
+    }
+    assert!(!folder.path.join(".watchbill").exists());
+    assert!(
+        !usage.contains("--survey") && !usage.contains("--runner"),
+        "the usage of wb init names neither: {}",
+        usage
+    );
+}
+
+#[test]
+fn test_WB_INIT_242_init_writes_no_all_md_whatever_style_files_and_code_head_holds() {
+    let folder = repository(None);
+    put(
+        &folder.path,
+        ".editorconfig",
+        "root = true\n\n[*.{c,h}]\nindent_style = space\nindent_size = 4\n",
+    );
+    put(
+        &folder.path,
+        ".clang-format",
+        "BasedOnStyle: LLVM\nIndentWidth: 4\nColumnLimit: 100\n",
+    );
+    put(
+        &folder.path,
+        ".clang-tidy",
+        "Checks: 'readability-identifier-naming'\nCheckOptions:\n  - key: readability-identifier-naming.FunctionCase\n    value: lower_case\n",
+    );
+    put(&folder.path, "src/brake.c", "#include \"brake.h\"\n\nint brake_apply(int force)\n{\n    if (force > 0) {\n        return force;\n    }\n    return 0;\n}\n");
+    put(
+        &folder.path,
+        "src/brake.h",
+        "#ifndef BRAKE_H\n#define BRAKE_H\n\nint brake_apply(int force);\n\n#endif\n",
+    );
+    for path in [".editorconfig", ".clang-format", ".clang-tidy", "src"] {
+        git(&folder.path, &["add", "--", path]);
+    }
+    commit_path(&folder.path, "src");
+
+    let run = wb(&folder.path, &["init", "--yes"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(config(&folder.path).is_file());
+    assert!(
+        !folder.path.join(".watchbill/project/all.md").exists(),
+        "{}",
+        text(&run.stdout)
+    );
+    assert!(!text(&run.stdout).contains("all.md"), "{}", text(&run.stdout));
+}
+
+/// `wb init --yes` through the library, with the organisation's file at `organisation`, which may not be there.
+fn init_with_organisation(folder: &std::path::Path, organisation: &std::path::Path) -> (i32, String, String) {
+    let args: Vec<std::ffi::OsString> = vec!["--yes".into()];
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let machine = watchbill::Machine {
+        organisation,
+        terminal: false,
+        state: None,
+        sandbox: std::path::Path::new(watchbill::view::BWRAP),
+        home: None,
+    };
+    let status = watchbill::init_on(&args, folder, &machine, &mut std::io::empty(), &mut out, &mut err);
+    (status, text(&out), text(&err))
+}
+
+#[test]
+fn test_WB_INIT_243_init_says_nothing_of_runners_marked_local_whatever_the_organisations_file() {
+    let place = folder_named("organisation");
+    let vendor = place.path.join("vendor.yml");
+    fs::write(
+        &vendor,
+        "levels: [public]\ndefault: vendor\nrunners:\n  vendor:\n    tools: this machine\n    model: a vendor's model\n    agreement: EU, no retention, no training\n    up_to: public\n",
+    )
+    .unwrap();
+    let local = place.path.join("local.yml");
+    fs::write(
+        &local,
+        "levels: [public]\ndefault: local-a\nrunners:\n  local-a:\n    tools: this machine\n    model: a model on this machine\n    agreement: nothing leaves the machine\n    up_to: public\n    local: true\n",
+    )
+    .unwrap();
+    let none = place.path.join("none.yml");
+
+    for organisation in [&vendor, &none, &local] {
+        let folder = repository(None);
+
+        let (status, _, err) = init_with_organisation(&folder.path, organisation);
+
+        assert_eq!(status, 0, "{}: {}", organisation.display(), err);
+        assert!(config(&folder.path).is_file());
+        for words in ["marked local", "local: true", "--survey", "survey"] {
+            assert!(!err.contains(words), "{}: {}", organisation.display(), err);
+        }
+    }
+}

@@ -2941,3 +2941,31 @@ fn test_WB_BUILD_294_a_dry_start_says_a_name_the_organisation_s_file_does_not_na
     );
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
 }
+
+/// WB-BUILD-195 on a runner marked `local: true` (#289): its test, moved unchanged from `tests/survey.rs` when that
+/// file went (#654), with its machine in `tests/common/local_runner.rs`.
+mod local_runner {
+    use super::common::local_runner::*;
+    use super::common::*;
+
+    #[test]
+    fn test_WB_BUILD_195_the_survey_on_a_local_runner_with_no_reach_is_refused_and_nothing_is_run() {
+        let bench = Bench::new();
+        bench.organisation(&LOCAL.replace("    reach: []\n", ""));
+        let folder = set_up(&bench.home);
+
+        let run = bench.init(&folder.path, &["--survey"]);
+
+        assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+        let err = text(&run.stderr);
+        assert!(
+            err.contains("limit: the runner 'local-a' has no `reach` in the organisation's file")
+                && err.contains("reach: [<host>:<port>]")
+                && err.contains("reach: []"),
+            "{}",
+            err
+        );
+        assert!(!folder.path.join(STYLE_MD).exists());
+        assert!(bench.left().is_empty(), "{:?}", bench.left());
+    }
+}

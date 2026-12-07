@@ -757,3 +757,69 @@ fn test_WB_BUILD_103_an_organisation_file_kept_as_a_link_is_read() {
     let read = watchbill::confidentiality::read(&link);
     assert!(read.is_ok(), "{:?}", read.err());
 }
+
+/// The field `local` of a runner (#289): its tests, moved unchanged from `tests/survey.rs` when that file went (#654),
+/// with their machine in `tests/common/local_runner.rs`.
+mod local_runner {
+    use super::common::local_runner::*;
+    use super::common::*;
+
+    #[test]
+    fn test_WB_CONF_27_a_runner_is_local_only_by_local_true_never_by_its_name_or_words() {
+        let bench = Bench::new();
+        bench.organisation(
+            "levels: [public]
+default: local
+runners:
+  local:
+    tools: this machine, local
+    model: a local model on this machine
+    agreement: local, nothing leaves the machine
+    up_to: public
+    local: false
+    start: ['{tools}/session.sh', '{prompt}']
+    binds: ['{tools}']
+",
+        );
+        let folder = code_repository(&bench.home);
+
+        let init = bench.init(&folder.path, &["--yes"]);
+        bench.home.commit_all(&folder.path);
+        let survey = bench.init(&folder.path, &["--survey"]);
+
+        assert_eq!(code(&init), Some(0), "{}", text(&init.stderr));
+        assert!(has_warning(&text(&init.stderr)), "{}", text(&init.stderr));
+        assert_eq!(code(&survey), Some(1));
+        assert!(has_warning(&text(&survey.stderr)), "{}", text(&survey.stderr));
+        assert!(!folder.path.join(STYLE_MD).exists());
+    }
+
+    #[test]
+    fn test_WB_CONF_26_local_is_true_or_false_alone() {
+        let bench = Bench::new();
+        let folder = set_up(&bench.home);
+        for value in ["yes", "'true'", "True", "1", "[true]"] {
+            bench.organisation(&LOCAL.replace("local: true", &format!("local: {}", value)));
+
+            let run = bench.init(&folder.path, &["--survey"]);
+
+            assert_eq!(code(&run), Some(1), "{}: {}", value, text(&run.stderr));
+            let err = text(&run.stderr);
+            assert!(
+                err.contains(&bench.org_file().display().to_string()) && err.contains("runners.local-a.local"),
+                "{}: {}",
+                value,
+                err
+            );
+            assert!(!folder.path.join(STYLE_MD).exists());
+        }
+        bench.organisation(&LOCAL.replace("    local: true\n", "    locally: true\n"));
+        let unknown = bench.init(&folder.path, &["--survey"]);
+        assert_eq!(code(&unknown), Some(1));
+        assert!(
+            text(&unknown.stderr).contains("`local`"),
+            "the known keys name local: {}",
+            text(&unknown.stderr)
+        );
+    }
+}

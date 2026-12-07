@@ -268,6 +268,56 @@ fn test_WB_TASK_2_a_key_out_of_order_is_named() {
     assert!(err.contains("changes") && err.contains("order"), "{}", err);
 }
 
+// ---- WB-RES-7: the plan's `resources` (#388) ----
+
+#[test]
+fn test_WB_RES_7_the_plan_s_file_takes_resources_after_questions_and_wb_accept_accepts_it() {
+    let folder = set_up();
+    let file = format!("{}resources: [rig-c, gpu-a]\n", GOOD);
+    file_on_ref(&folder.path, "54", &file);
+
+    let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(acceptance(&folder).is_some());
+    let read = watchbill::issue::read_text("54.yml", file.as_bytes()).unwrap();
+    assert_eq!(read.resources, ["rig-c", "gpu-a"]);
+    // A file with no `resources` needs none.
+    let read = watchbill::issue::read_text("54.yml", GOOD.as_bytes()).unwrap();
+    assert!(read.resources.is_empty());
+}
+
+#[test]
+fn test_WB_RES_7_a_name_written_twice_in_the_plan_s_resources_is_refused() {
+    let folder = set_up();
+
+    let err = refused(&folder, &format!("{}resources: [gpu-a, rig-c, gpu-a]\n", GOOD));
+
+    assert!(err.contains("resources") && err.contains("gpu-a"), "{}", err);
+}
+
+#[test]
+fn test_WB_RES_36_a_name_of_the_plan_s_resources_not_named_as_a_plan_is_refused_with_the_place() {
+    let folder = set_up();
+    // A space and a line break are refused as names; an empty name and a number are refused by the loader, as no text.
+    for (list, words) in [
+        ("['gpu a']", "is not a name"),
+        ("[\"gpu\\na\"]", "is not a name"),
+        ("['']", "a text is expected"),
+        ("[1]", "a text is expected"),
+    ] {
+        let err = refused(&folder, &format!("{}resources: {}\n", GOOD, list));
+
+        assert!(
+            err.contains("(resources.0)") && err.contains(words),
+            "{}: {}",
+            list,
+            err
+        );
+        assert_eq!(err.trim_end().lines().count(), 1, "{}: {}", list, err);
+    }
+}
+
 #[test]
 fn test_WB_TASK_2_a_key_that_is_not_known_is_named() {
     let folder = set_up();

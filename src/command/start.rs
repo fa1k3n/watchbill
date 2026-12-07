@@ -594,6 +594,19 @@ pub(crate) fn run_start(
     if let Some(why) = chosen.no_reach(organisation) {
         return refused(&mut lines, err, "start", &why);
     }
+    // The resources the session takes (#388): the runner's `uses`, the role's and the plan's `resources`, each a
+    // resource of the organisation's file, or the start is a limit.
+    let resources = match starter::resources(
+        root,
+        role,
+        organisation,
+        &organisation_file,
+        chosen,
+        handed.file.as_ref().map(|file| file.issue.resources.as_slice()),
+    ) {
+        Ok(found) => found,
+        Err(why) => return refused(&mut lines, err, "start", &why),
+    };
     let model = match model_of(role, handed.cleared.as_ref()) {
         Ok(model) => model,
         Err(why) => return refused(&mut lines, err, "start", &why),
@@ -774,6 +787,8 @@ pub(crate) fn run_start(
     };
     // What the session reaches (#195): the stamp of a start says it, before its parts.
     let stamp: Result<String, String> = stamp.map(|text| prompt::with_reach(&text, &chosen.reach));
+    // The resources it takes (#388), on the line after `reach:`, where it takes any.
+    let stamp: Result<String, String> = stamp.map(|text| prompt::with_resources(&text, &resources));
     // The pattern that posts the stamp. From here, a fault leaves the stamp not posted, and no view.
     let not_posted = |lines: &mut sessions::Lines, err: &mut dyn Write, why: &str| {
         discard(&prepared);

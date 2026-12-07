@@ -12,7 +12,7 @@ use crate::yamlfile::{self, Document, Part, YamlError};
 /// The organisation's file. It is laid out by the organisation's own means, outside every repository.
 pub const ORGANISATION_FILE: &str = "/etc/watchbill/organisation.yml";
 
-const RUNNER_FIELDS: [&str; 9] = [
+const RUNNER_FIELDS: [&str; 10] = [
     "tools",
     "model",
     "agreement",
@@ -22,6 +22,7 @@ const RUNNER_FIELDS: [&str; 9] = [
     "start",
     "binds",
     "reach",
+    "uses",
 ];
 const RUNNER_NEEDS: [&str; 4] = ["tools", "model", "agreement", "up_to"];
 const PLANNER_FIELDS: [&str; 3] = ["up_to", "model", "effort"];
@@ -61,6 +62,9 @@ pub struct Runner {
     /// Whether the runner has a `reach` key at all (#398). `reach: []` says on purpose that the session reaches no
     /// network; a runner with no key is not set up for a view.
     pub reach_given: bool,
+    /// The names of the resources a session on this runner takes (#388), in the file's order, each once. A name the
+    /// file does not name is read here, and refused by `wb start` (WB-BUILD-294).
+    pub uses: Vec<String>,
 }
 
 impl Runner {
@@ -96,6 +100,18 @@ pub struct Organisation {
     /// Whether `wb plan add --hash-only` may keep a job's hash and source without its text (#234): `jobs: hash_only:
     /// allowed`. With no `jobs`, it may not.
     pub hash_only: bool,
+    /// The resources the organisation names (#388), in the file's order. None where the file has no `resources`.
+    pub resources: Vec<Resource>,
+}
+
+/// A resource of the organisation's file (#388): a name, and whether it is local or shared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resource {
+    pub name: String,
+    /// `kind: shared`: given to a session from outside this machine. `kind: local` where false.
+    pub shared: bool,
+    /// `exclusive` as written on a local resource, `None` where it is not written. What it means is #391's.
+    pub exclusive: Option<bool>,
 }
 
 impl Organisation {
@@ -204,6 +220,11 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
     if reach_given {
         reach = read_reach(doc, &list)?;
     }
+    let mut uses = Vec::new();
+    let list = with(&place, "uses");
+    if doc.has(&list) {
+        uses = read_names(doc, &list)?;
+    }
     Ok(Runner {
         name: name.to_string(),
         tools,
@@ -216,7 +237,95 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
         binds,
         reach,
         reach_given,
+        uses,
     })
+}
+
+/// What is wrong with the name of a resource (#388, WB-RES-36), if anything: it has the form of a plan's name
+/// (`issue::is_name`), since the stamp joins the names with a space, one line for them all.
+pub fn name_fault(name: &str) -> Option<String> {
+    if crate::issue::is_name(name) {
+        return None;
+    }
+    Some(format!(
+        "the resource '{}' is not a name; a resource is named by letters, digits, `.`, `_` and `-`, at most 64 of them, and not by a name that starts with `.`",
+        crate::issue::shown(name)
+    ))
+}
+
+/// A list of the names of resources (#388): a list of texts, maybe empty, each name once and each in the form of a
+/// name (WB-RES-36). The second of a name written twice is refused at its place.
+fn read_names(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> {
+    let names = doc.texts(place, true)?;
+    for (index, name) in names.iter().enumerate() {
+        if let Some(why) = name_fault(name) {
+            return Err(doc.fail(&with(place, index), &why, false));
+        }
+        if names[..index].contains(name) {
+            return Err(doc.fail(
+                &with(place, index),
+                &format!(
+                    "the resource `{}` is written twice in `{}`; each is written once",
+                    name,
+                    Document::dotted(place)
+                ),
+                false,
+            ));
+        }
+    }
+    Ok(names)
+}
+
+/// The organisation's `resources` (#388): a map from a name to `kind`, `local` or `shared`, and on a local one
+/// `exclusive`, `true` or `false`. A shared one has no `exclusive`: `wb` cannot see a hold on another machine.
+fn read_resources(doc: &Document) -> Result<Vec<Resource>, YamlError> {
+    let place = at(&["resources"]);
+    if !doc.has(&place) {
+        return Ok(Vec::new());
+    }
+    let mut resources = Vec::new();
+    for name in doc.table(&place)? {
+        // Refused at `resources`, as the place of the key would print the name as it is written.
+        if let Some(why) = name_fault(&name) {
+            return Err(doc.fail(&place, &why, true));
+        }
+        let here = with(&place, name.as_str());
+        doc.only(&here, &["kind", "exclusive"])?;
+        doc.need(&here, &["kind"])?;
+        let kind = with(&here, "kind");
+        let shared = match doc.text(&kind)?.as_str() {
+            "local" => false,
+            "shared" => true,
+            other => {
+                return Err(doc.fail(
+                    &kind,
+                    &format!("`{}` is not a kind of resource; it is `local` or `shared`", other),
+                    false,
+                ))
+            }
+        };
+        let mut exclusive = None;
+        let field = with(&here, "exclusive");
+        if doc.has(&field) {
+            if shared {
+                return Err(doc.fail(
+                    &field,
+                    &format!(
+                        "the shared resource `{}` has `exclusive`, and `wb` cannot see a hold on another machine; only a local resource is exclusive",
+                        name
+                    ),
+                    true,
+                ));
+            }
+            exclusive = Some(doc.truth(&field)?);
+        }
+        resources.push(Resource {
+            name,
+            shared,
+            exclusive,
+        });
+    }
+    Ok(resources)
 }
 
 /// A runner's `reach` (#195): a list of texts, each `<host>:<port>` or `http://<host>:<port>` (`reach::entry`, #336),
@@ -360,7 +469,7 @@ pub fn read(path: &Path) -> Result<Organisation, String> {
 }
 
 fn read_document(doc: &Document) -> Result<Organisation, YamlError> {
-    doc.only(&[], &["levels", "runners", "default", "jobs"])?;
+    doc.only(&[], &["levels", "runners", "default", "jobs", "resources"])?;
     doc.need(&[], &["levels", "runners"])?;
     let levels = doc.texts(&at(&["levels"]), false)?;
     for (index, name) in levels.iter().enumerate() {
@@ -410,11 +519,13 @@ fn read_document(doc: &Document) -> Result<Organisation, YamlError> {
             other => return Err(doc.fail(&place, &format!("`{}` is not `allowed` or `refused`", other), false)),
         };
     }
+    let resources = read_resources(doc)?;
     Ok(Organisation {
         levels,
         runners,
         default,
         hash_only,
+        resources,
     })
 }
 

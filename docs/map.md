@@ -117,9 +117,9 @@ The functions named are the main ones, not all.
 - `src/word.rs`: the characters Python's `re` takes as word characters, for the checks of `src/rules.rs`.
   Functions: `is_word`.
   Areas: RULE. Tests: `tests/rules.rs`.
-- `src/confidentiality.rs`: the organisation's file, the level of a repository, and whether a runner is cleared for the planner.
+- `src/confidentiality.rs`: the organisation's file, its resources and the `uses` of its runners (#388), the level of a repository, and whether a runner is cleared for the planner.
   Functions: `read`, `repository_level`, `clear_planner`.
-  Areas: CONF. Tests: `tests/confidentiality.rs`.
+  Areas: CONF, RES. Tests: `tests/confidentiality.rs`.
 
 ## The prompt and the roles
 
@@ -149,7 +149,7 @@ The functions named are the main ones, not all.
   Areas: JOB, TASK. Tests: `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
 - `src/issue.rs`: the plan's file, `file.yml` on the plan's ref (#404), read through the loader and held to its form, and `wb accept <plan>`, a signed tag on the ref's commit.
   Functions: `read`, `on_ref`, `accepted_on_ref`, `file_and_acceptance`, `is_accepted`, `accept_as`, `planner_gate`, `ignore_line_missing`, `add_ignore_line`.
-  Areas: TASK. Tests: `tests/issue.rs`, `tests/accept_commit.rs`, `tests/committed.rs`, `tests/needs.rs`, `tests/alone.rs`, `tests/plan_words.rs`.
+  Areas: TASK, RES. Tests: `tests/issue.rs`, `tests/accept_commit.rs`, `tests/committed.rs`, `tests/needs.rs`, `tests/alone.rs`, `tests/plan_words.rs`.
 - `src/finished.rs`: the final acceptance: `wb accept <name>` accepts the work, the head of the plan's branch whatever branch is checked out (#299), and the job is done; its record is a signed commit `[finished] <plan>` on the plan's ref (#404).
   Functions: `accept`, `newest`, `names_tip`, `holding`, `path_of`.
   Areas: TASK, STATUS. Tests: `tests/finished.rs`.
@@ -189,9 +189,9 @@ The functions named are the main ones, not all.
 - `src/command/take_back.rs`: the take-back after a session, and the fixer's round, from what the session leaves.
   Functions: `run_take_back`, `fixer_round`, `fixer_vet`, `notes_held`.
   Areas: VIEW, PUSH, ROLE. Tests: `tests/view.rs`, `tests/findings.rs`.
-- `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, posts the stamp and starts the session.
-  Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `run_said_held`, `read_stamps`, `counted`, `classed`, `session`.
-  Areas: BUILD. Tests: `tests/starter.rs`, `tests/head.rs`.
+- `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, works out the resources the session takes (#388), posts the stamp and starts the session.
+  Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `run_said_held`, `read_stamps`, `counted`, `classed`, `session`, `resources`.
+  Areas: BUILD, RES. Tests: `tests/starter.rs`, `tests/head.rs`.
 - `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs, and which of them came to `wb` (`Held::seen`, #415).
   Functions: `install`, `hold`, `Held::seen`, `terminate_session`, `kill_session`.
   Areas: INIT, BUILD, VIEW. Tests: `tests/init.rs`, `tests/starter.rs`, `tests/view.rs`.
@@ -221,7 +221,7 @@ The functions named are the main ones, not all.
 
 - `src/view.rs`: the view: a session sees only the paths its plan's file lists for it, and the program keeps that limit; this file joins the parts below.
   Areas: VIEW. Tests: `tests/view.rs`, `tests/plain.rs`, `tests/view_command.rs`.
-- `src/view/make.rs`: making a view: its folder, its branch and its repository, filled from the objects of the commit of the plan's branch, or of the default branch before it is there, whatever is checked out (`source_of`, #299), whether the checkout's local changes are of the view, and the worktree that has a branch checked out (`checked_out_elsewhere`).
+- `src/view/make.rs`: making a view: its folder, its branch and its repository, filled from the objects of the commit of the plan's branch, or of the default branch before it is there, whatever is checked out (`source_of`, #299), whether the checkout's local changes are of the view, the worktree that has a branch checked out (`checked_out_elsewhere`), and the checkout's ignore rules, read once for the view's `.git/info/exclude` and for the take-back (`ignore_files`, `checkout_exclude`, #662).
   Functions: `make`, `make_onto`, `make_whole`, `source_of`, `checked_out_elsewhere`, `discard`, `remove`, `branch_of`.
 - `src/view/judge.rs`: the folders of `HEAD`, and the verdict on whether a path is in the view of a role.
   Functions: `judge`, `by_folder`, `facts`.
@@ -280,7 +280,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/committed.rs` | TASK, PROMPT |
 | `tests/compare.rs` | REV |
 | `tests/completion.rs` | CMD, PKG |
-| `tests/confidentiality.rs` | CONF |
+| `tests/confidentiality.rs` | CONF, RES |
 | `tests/detect.rs` | INIT |
 | `tests/doctor.rs` | CMD, VIEW |
 | `tests/dry_run.rs` | JOB |
@@ -292,7 +292,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/hooks.rs` | VIEW |
 | `tests/init.rs` | INIT, ANSWER, PUSH |
 | `tests/issue_prompt.rs` | PROMPT, TASK |
-| `tests/issue.rs` | TASK |
+| `tests/issue.rs` | TASK, RES |
 | `tests/jobs.rs` | JOB, STATUS |
 | `tests/layout.rs` | CMD |
 | `tests/log.rs` | STATUS |
@@ -324,7 +324,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/short_flags.rs` | CMD |
 | `tests/signed.rs` | TASK |
 | `tests/stamped.rs` | BUILD, JOB |
-| `tests/starter.rs` | BUILD, MON |
+| `tests/starter.rs` | BUILD, MON, RES |
 | `tests/status.rs` | STATUS |
 | `tests/survey.rs` | INIT, CONF |
 | `tests/thread.rs` | ANSWER, STATUS |

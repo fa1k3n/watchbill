@@ -689,6 +689,87 @@ pub(crate) fn read_with(root: &str, name: &str, keys: &Keys) -> Result<Ledger, S
     let Ok(object) = git_line(root, &["rev-parse", "--verify", "-q", &full], None) else {
         return Ok(ledger);
     };
+    // While `wb status` runs, a ref is walked once for each tip and list of keys (#681).
+    let key = (root.to_string(), name.to_string(), object.clone(), keys_key(keys));
+    if let Some(held) = LEDGERS
+        .lock()
+        .ok()
+        .and_then(|held| held.as_ref().and_then(|held| held.get(&key).cloned()))
+    {
+        return Ok(held);
+    }
+    let ledger = walk(root, name, keys, ledger, object)?;
+    if let Ok(mut held) = LEDGERS.lock() {
+        if let Some(held) = held.as_mut() {
+            held.insert(key, ledger.clone());
+        }
+    }
+    Ok(ledger)
+}
+
+/// The key of a ledger held for a run: the root, the plan, the ref's tip, and the list of keys it was checked against,
+/// written whole.
+type LedgerKey = (String, String, String, String);
+
+/// The ledgers read while `wb status` runs (#681), under their ref, its tip and the list of keys. `None` where no run
+/// holds them. A ledger is never kept after the run, nor written anywhere; a ref that could not be read is not held.
+static LEDGERS: std::sync::Mutex<Option<std::collections::HashMap<LedgerKey, Ledger>>> = std::sync::Mutex::new(None);
+
+/// All of `keys` that a check of a signature reads, as one text: each part after its length, so that no two different
+/// lists give the same text.
+fn keys_key(keys: &Keys) -> String {
+    let mut key = String::new();
+    let mut part = |text: &str| key.push_str(&format!("{}:{}", text.len(), text));
+    match keys {
+        Keys::Missing(why) => {
+            part("missing");
+            part(why);
+        }
+        Keys::Fault(why) => {
+            part("fault");
+            part(why);
+        }
+        Keys::List(list) => {
+            part("list");
+            part(&list.on);
+            for signer in &list.signers {
+                part(&signer.identity);
+                part(&signer.roles.join(","));
+                part(&signer.kind);
+                part(&signer.key);
+            }
+        }
+    }
+    key
+}
+
+/// While it is open, `wb status` reads each plan's ref once for each tip and list of keys, and checks each signature
+/// once for the same bytes and lists (#681): however many parts of the run read a record, it is walked and checked
+/// once. What it holds is dropped with it, at the end of the run; nothing is kept after it.
+pub(crate) struct HeldForRun(());
+
+impl HeldForRun {
+    pub(crate) fn open() -> HeldForRun {
+        if let Ok(mut held) = LEDGERS.lock() {
+            *held = Some(std::collections::HashMap::new());
+        }
+        signers::held_for_run(true);
+        HeldForRun(())
+    }
+}
+
+impl Drop for HeldForRun {
+    fn drop(&mut self) {
+        if let Ok(mut held) = LEDGERS.lock() {
+            *held = None;
+        }
+        signers::held_for_run(false);
+    }
+}
+
+/// The ledger of the plan's ref `ledger.full` of `name`, whose tip is `object`, walked commit by commit.
+fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String) -> Result<Ledger, String> {
+    let full = ledger.full.clone();
     let said = |what: String| {
         format!(
             "{} is not as wb writes it: {}. Nothing on it counts until a person repairs the ref (see the README)",

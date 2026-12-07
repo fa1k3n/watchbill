@@ -2,6 +2,13 @@
 //! which `wb start` writes when the session ends, and which `wb log` and `wb status` read. The word is one of `WORDS`;
 //! `unknown` is worked out where a stamp has no end that counts, and is never written (WB-BUILD-221). What decides is
 //! the record alone, never the lines a start leaves on a machine (WB-STATUS-184).
+//!
+//! After the line `end:` the end holds (#680), in this order: a line `taken back: <whole hash>` for each commit taken
+//! back from the view, oldest first (WB-BUILD-371); `seconds: <n>`, the whole seconds the session ran (WB-BUILD-372);
+//! and, where the proxy of `reach` refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for
+//! each place it refused, at most 20 (WB-BUILD-373). `wb log` and `wb status` read how a session
+//! ended, how long it ran and what was taken back from these lines alone (`said`, WB-STATUS-345), never from `outcome`
+//! or a note.
 
 use crate::stamps::{self, Kind, Ledger};
 
@@ -41,14 +48,82 @@ pub fn of_message(message: &str) -> &'static str {
         .unwrap_or(UNKNOWN)
 }
 
-/// How the session of the stamp `session` ended, from its end on the ref of `ledger` that counts (WB-STATUS-181), or
-/// `unknown` where it has none (WB-STATUS-182). An end that is not signed with the role `start` does not count
-/// (WB-STATUS-206); of two ends of one session only the first counts (#366).
-pub fn of_session(ledger: &Ledger, session: &str) -> &'static str {
+/// The lines of an end after its line `end:` (#680), as `wb start` writes them: the commits `taken` back, oldest first,
+/// the `seconds` the session ran, and, where the proxy refused anything, how many it `refused` and the `places`, each
+/// already shown as `wb` shows untrusted text, on one line.
+pub fn lines(taken: &[String], seconds: u64, refused: usize, places: &[String]) -> String {
+    let mut text: String = taken.iter().map(|commit| format!("taken back: {}\n", commit)).collect();
+    text.push_str(&format!("seconds: {}\n", seconds));
+    if refused > 0 {
+        text.push_str(&format!("refused: {}\n", refused));
+        for place in places {
+            text.push_str(&format!("refused to: {}\n", place));
+        }
+    }
+    text
+}
+
+/// What the end of a session says (#680): how it ended, how long it ran, and the commits taken back, oldest first.
+pub struct Said {
+    pub word: &'static str,
+    /// The whole seconds of the line `seconds:`, where the end holds one.
+    pub seconds: Option<u64>,
+    /// The whole hashes of the lines `taken back:`, as written: oldest first.
+    pub taken: Vec<String>,
+}
+
+/// What the message of an end says, read as exactly the form `wb start` writes: only the lines after `end:`, a hash
+/// as 40 or 64 hex digits in lower case and the seconds as digits alone; a line not in that form says nothing.
+pub fn said_of(message: &str) -> Said {
+    let after: Vec<&str> = message
+        .lines()
+        .skip_while(|line| !line.starts_with("end: "))
+        .skip(1)
+        .collect();
+    let is_hash = |value: &&str| {
+        (value.len() == 40 || value.len() == 64) && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    Said {
+        word: of_message(message),
+        seconds: after
+            .iter()
+            .find_map(|line| line.strip_prefix("seconds: "))
+            .filter(|value| !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|value| value.parse().ok()),
+        taken: after
+            .iter()
+            .filter_map(|line| line.strip_prefix("taken back: "))
+            .filter(is_hash)
+            .map(str::to_string)
+            .collect(),
+    }
+}
+
+/// What the end of the session of the stamp `session` that counts says, as `of_session` finds it: `unknown`, no
+/// seconds and nothing taken back where it has none.
+pub fn said(ledger: &Ledger, session: &str) -> Said {
+    end_of(ledger, session).map_or(
+        Said {
+            word: UNKNOWN,
+            seconds: None,
+            taken: Vec::new(),
+        },
+        |entry| said_of(&entry.message),
+    )
+}
+
+/// The end of the session of the stamp `session` that counts: signed with the role `start`, and the first of two.
+fn end_of<'a>(ledger: &'a Ledger, session: &str) -> Option<&'a stamps::Entry> {
     ledger
         .entries
         .iter()
         .filter(|entry| entry.counts.is_ok() && entry.kind == Kind::End)
         .find(|entry| stamps::session_named(&entry.first, stamps::END) == Some(session))
-        .map_or(UNKNOWN, |entry| of_message(&entry.message))
+}
+
+/// How the session of the stamp `session` ended, from its end on the ref of `ledger` that counts (WB-STATUS-181), or
+/// `unknown` where it has none (WB-STATUS-182). An end that is not signed with the role `start` does not count
+/// (WB-STATUS-206); of two ends of one session only the first counts (#366).
+pub fn of_session(ledger: &Ledger, session: &str) -> &'static str {
+    end_of(ledger, session).map_or(UNKNOWN, |entry| of_message(&entry.message))
 }

@@ -72,6 +72,9 @@ pub const MOST_OPEN: usize = 64;
 /// The most lines of `refused` written; the count goes on.
 pub const MOST_LINES: usize = 1000;
 
+/// The most places refused that the end of a session names (#680); the count goes on.
+pub const MOST_PLACES: usize = 20;
+
 /// The most characters of a request line in `refused`.
 const SHOWN: usize = 200;
 
@@ -287,6 +290,8 @@ struct Shared {
     reach: Vec<Endpoint>,
     file: Option<PathBuf>,
     refused: AtomicUsize,
+    /// The places refused, each once, in the order first refused, at most `MOST_PLACES` (#680).
+    places: Mutex<Vec<String>>,
     written: Mutex<usize>,
     open: Mutex<HashMap<u64, Open>>,
     count: AtomicUsize,
@@ -295,9 +300,15 @@ struct Shared {
 }
 
 impl Shared {
-    /// Writes a refusal: the request line, escaped and cut, and why.
+    /// Writes a refusal: the request line, escaped and cut, and why; and the place it named, where it could be read.
     fn refuse(&self, asked: &str, why: &str) {
         self.refused.fetch_add(1, Ordering::SeqCst);
+        if let Some(place) = place_of(asked) {
+            let mut places = self.places.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if places.len() < MOST_PLACES && !places.contains(&place) {
+                places.push(place);
+            }
+        }
         let Some(file) = &self.file else { return };
         let mut written = self.written.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if *written >= MOST_LINES {
@@ -340,6 +351,48 @@ impl Shared {
     }
 }
 
+/// What the proxy of a session refused (#680): how many connections, and the places named, each once, in the order first
+/// refused, at most `MOST_PLACES`.
+#[derive(Default)]
+pub struct Refused {
+    pub count: usize,
+    pub places: Vec<String>,
+}
+
+/// The place a refused request line named, as `<host>:<port>` (#680): the target of a `CONNECT`, or the host and the
+/// port of plain HTTP in absolute form (`http://<host>[:<port>]/…`, port 80 where none is given). None where it cannot
+/// be read: a line that is not an HTTP request, or a target with no host or with a port that is not a number. None too
+/// where the place holds `@`, user info that may be a secret (the review of #691): the end that names it is pushed and
+/// never changed, so it is counted and not named. As the request named it, not changed in case, cut at `SHOWN`
+/// characters.
+fn place_of(line: &str) -> Option<String> {
+    let [method, target, version] = line.split(' ').collect::<Vec<&str>>()[..] else {
+        return None;
+    };
+    if version != "HTTP/1.1" && version != "HTTP/1.0" {
+        return None;
+    }
+    let place = if method == "CONNECT" {
+        target.to_string()
+    } else {
+        let authority = target.strip_prefix(PLAIN)?.split(['/', '?', '#']).next()?;
+        let has_port = authority.rsplit_once(':').is_some_and(|(_, port)| !port.contains(']'));
+        if has_port {
+            authority.to_string()
+        } else {
+            format!("{}:80", authority)
+        }
+    };
+    if place.contains('@') {
+        return None;
+    }
+    let (host, port) = place.rsplit_once(':')?;
+    if host.is_empty() || port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(place.chars().take(SHOWN).collect())
+}
+
 /// The proxy of a session (#195), run as threads of this process. `stop` ends it; so does the end of `wb`.
 pub struct Proxy {
     shared: Arc<Shared>,
@@ -378,6 +431,7 @@ impl Proxy {
             reach: reach.to_vec(),
             file: refused.map(Path::to_path_buf),
             refused: AtomicUsize::new(0),
+            places: Mutex::new(Vec::new()),
             written: Mutex::new(0),
             open: Mutex::new(HashMap::new()),
             count: AtomicUsize::new(0),
@@ -398,9 +452,22 @@ impl Proxy {
 
     /// Ends the proxy: it takes no more connections, shuts each open one down both ways, waits two seconds at most for
     /// them to end, and removes its socket. Gives how many connections it refused.
-    pub fn stop(mut self) -> usize {
+    pub fn stop(self) -> usize {
+        self.finish().count
+    }
+
+    /// Ends the proxy as `stop` does, and gives how many connections it refused and the places it refused (#680).
+    pub fn finish(mut self) -> Refused {
         self.end();
-        self.shared.refused.load(Ordering::SeqCst)
+        Refused {
+            count: self.shared.refused.load(Ordering::SeqCst),
+            places: self
+                .shared
+                .places
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone(),
+        }
     }
 
     fn end(&mut self) {

@@ -535,13 +535,12 @@ const USAGE: &str = "usage:
             temporary repository in $TMPDIR, removed after, where it reads a
             kept view. --session <hash>, with no plan and no --stage, prints one
             session from git alone: the lines of its stamp, Base: the commit it
-            was made from, the commits that a note names for it, newest last,
-            Last: the newest of them, and Ended: how its start ended where this
-            machine holds the lines of the start, else 'not known on this
-            machine'. <hash> is the commit of a stamp that counts, on a plan's
-            ref, or a unique start of it of 12 or more hex digits. A note is not
-            signed and counts for nothing: it is only where the commits are
-            found. A hash that names no stamp that counts, or not one only, ends
+            was made from, the commits its signed end names as taken back,
+            newest last, Last: the newest of them, Ended: how it ended and
+            Ran: how long it ran, from its signed end alone. <hash> is the
+            commit of a stamp that counts, on a plan's ref, or a unique start
+            of it of 12 or more hex digits. A note is not read. A hash that
+            names no stamp that counts, or not one only, ends
             with 1, and fewer than 12 digits with 2. It only reads: it writes
             nothing and asks nothing of the network. -q (--quiet) is taken and
             changes nothing: what it prints is what a script reads
@@ -576,11 +575,9 @@ const USAGE: &str = "usage:
             each commit of refs/watchbill/plans/<plan> that counts, oldest
             first. A
             stamp says its role, round, model, effort, revision and time, who
-            signed it, and, where this machine holds the lines of its start,
-            how the session ended, else 'not known on this machine'; the
-            commits that a note of refs/notes/watchbill names for it are
-            listed and said to be notes, which are not signed: they count for
-            nothing and are no entry. The questions, the answers and a
+            signed it, and, from the signed end of its session alone, how the
+            session ended, how long it ran and the commits taken back, which
+            are no entry. The questions, the answers and a
             needs_person commit are entries that name which, or the reason; a
             [revert] marker of 0.12.0 says what it took back, and a stamp it
             took back stays and says so. The end of a session names its

@@ -2005,21 +2005,6 @@ pub fn record(root: &str, made: &Made) -> Result<(), String> {
     signers::git(root, &["update-ref", "--no-deref", "--stdin"], Some(input.as_bytes())).map(|_| ())
 }
 
-/// The newest stamp that counts on the plan's ref of `name` whose whole message is `text`, as a start leaves it in the
-/// `stamp` of its lines, or none: where it is not there, the ref is not as `wb` writes it, or none counts (#237). A
-/// note names a commit found so, never one that only claims to be a session's.
-pub fn commit_of(root: &str, name: &str, text: &str) -> Option<String> {
-    let ledger = read(root, name).ok()?;
-    ledger
-        .entries
-        .iter()
-        .rev()
-        .find(|entry| {
-            entry.counts.is_ok() && entry.first.starts_with("[stamp] ") && entry.message.trim_end() == text.trim_end()
-        })
-        .map(|entry| entry.commit.clone())
-}
-
 /// What a start says where a later step failed after origin took its stamp `commit` (the review of #322): the stamp holds
 /// the round, and `wb checkout` to the session before it takes it back (#366).
 pub fn round_held(job: &str, commit: &str, _message: &str) -> String {

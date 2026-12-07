@@ -1602,7 +1602,8 @@ fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal(
     let shell = format!("{} doctor >'{}'", wb_path(), out.display());
     let seen = on_a_terminal(&bench, &shell, &[]);
     assert!(seen.contains("\x1b[31mwb doctor: "), "{:?}", seen);
-    assert!(!read(&out).contains('\x1b'), "{:?}", read(&out));
+    let plain = read(&out);
+    assert!(!plain.contains('\x1b') && plain.contains("fault: "), "{:?}", plain);
     // --color=always colours both streams, and --color=never neither.
     let shell = format!(
         "{} doctor --color=always >'{}' 2>'{}'",

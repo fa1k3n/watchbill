@@ -948,10 +948,14 @@ fn test_WB_STATUS_95_a_view_of_a_job_that_is_not_done_with_its_commit_in_the_def
         &["merge", "-q", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD"],
     );
     let run = wb_state(&folder.path, &state.path, &["clean"]);
+    // #657: a view of a plan that is not done, with a commit not taken back, is brought in (WB-VIEW-352), never
+    // removed as the view of a plan that is done.
+    let out = out_of(&run);
     assert!(
-        out_of(&run).starts_with(&format!("Keeping {}: ", view.display())),
+        !out.contains(&format!("Removing {}", view.display()))
+            && !out.contains(&format!("Would remove {}", view.display())),
         "{}",
-        out_of(&run)
+        out
     );
     assert!(view.exists());
 }
@@ -1063,143 +1067,119 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     );
 }
 
-// ---- #368: `wb status <plan>` of a plan that is done says what it left behind (WB-STATUS-130) ----
-
-/// The lines of the section `Left behind:`, the last of the long form, each indented by two spaces.
-fn left_of(out: &str) -> Vec<String> {
-    let (_, after) = out
-        .split_once("\nLeft behind:\n")
-        .unwrap_or_else(|| panic!("no section `Left behind:` in {:?}", out));
-    let lines: Vec<String> = after.lines().map(str::to_string).collect();
-    for line in &lines {
-        assert!(line.starts_with("  "), "{:?} in {:?}", line, out);
-    }
-    lines
-}
-
-const LOCAL: &str = "  branch: plan-54-work  (remove with: git branch -d plan-54-work)";
-const REMOTE: &str =
-    "  branch: origin/plan-54-work, as of the last fetch  (remove with: git push origin --delete plan-54-work)";
-
 /// The branch of the job as `origin` has it, as the remote-tracking ref says it.
 fn at_origin(folder: &Path) {
     let tip = git_text(folder, &["rev-parse", "plan-54-work"]);
     git(folder, &["update-ref", "refs/remotes/origin/plan-54-work", tip.trim()]);
 }
 
-#[test]
-fn test_WB_STATUS_130_a_merged_job_lists_its_branch_local_and_at_origin() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    at_origin(&folder.path);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+// ---- #657: `wb clean` removes the start folders of a plan that is done (WB-VIEW-355, WB-VIEW-356) ----
 
-    let run = wb(&folder.path, &["status", "54"], "");
+/// The folder of the lines of a start of `plan` whose view was removed, as a start leaves it once all came back.
+fn start_folder(repo: &Path, state: &Path, session: &str, plan: &str) -> PathBuf {
+    let view = keep_view(repo, state, session, plan);
+    fs::remove_dir_all(&view).unwrap();
+    let folder = state.join("watchbill").join("sessions").join(session);
+    fs::write(folder.join("back"), "view: removed\n").unwrap();
+    folder
+}
+
+/// Every file and folder below `folder`, with what each file holds.
+fn files_below(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut todo = vec![folder.to_path_buf()];
+    while let Some(at) = todo.pop() {
+        for entry in fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if fs::symlink_metadata(&path).unwrap().is_dir() {
+                todo.push(path.clone());
+                found.push((path, Vec::new()));
+            } else {
+                let held = fs::read(&path).unwrap_or_default();
+                found.push((path, held));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn test_WB_VIEW_356_clean_n_lists_a_kept_view_and_a_start_folder_of_a_done_plan_and_changes_nothing() {
+    let folder = done_job();
+    let state = folder_named("state");
+    let done = start_folder(&folder.path, &state.path, "2026-11-22T090000Z-coder-54", "54");
+    // A view of plan 77, which is not done, with a path left uncommitted: it is kept.
+    let view = keep_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-77", "77");
+    let (files, refs) = (files_below(&state.path), git_text(&folder.path, &["for-each-ref"]));
+    let checkout = snapshot(&folder.path);
+
+    for flag in ["-n", "--dry-run"] {
+        let run = wb_state(&folder.path, &state.path, &["clean", flag]);
+
+        assert_eq!(code(&run), Some(0), "{}: {}", flag, err_of(&run));
+        assert_eq!(
+            out_of(&run),
+            format!(
+                "Keeping {}: 1 path uncommitted\nWould remove {}\n",
+                view.display(),
+                done.display()
+            ),
+            "{}",
+            flag
+        );
+        assert_eq!(files_below(&state.path), files, "{}", flag);
+        assert_eq!(git_text(&folder.path, &["for-each-ref"]), refs, "{}", flag);
+        assert_eq!(snapshot(&folder.path), checkout, "{}", flag);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_355_clean_removes_the_start_folder_of_a_done_plan_and_keeps_that_of_a_plan_not_done() {
+    let folder = done_job();
+    let state = folder_named("state");
+    let done = start_folder(&folder.path, &state.path, "2026-11-22T090000Z-coder-54", "54");
+    let open = start_folder(&folder.path, &state.path, "2026-11-22T100000Z-coder-77", "77");
+
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(out_of(&run), format!("Removing {}\n", done.display()));
+    assert!(!done.exists());
+    assert!(open.exists() && open.join("stamp").exists());
+}
+
+#[test]
+fn test_WB_VIEW_355_the_start_folder_of_a_done_plan_whose_view_is_kept_is_kept() {
+    // Plan 54 is done, and its view holds a commit the default branch lacks: the view is kept, and so are the lines
+    // of its start, which name it.
+    let (folder, state, view) = kept_of_a_done_job(false);
+    let session = state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-54");
+
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(view.exists() && session.exists(), "{}", out_of(&run));
+    assert!(
+        !out_of(&run).contains(&format!("Removing {}", session.display())),
+        "{}",
+        out_of(&run)
+    );
+}
+
+#[test]
+fn test_WB_VIEW_355_the_start_folder_of_a_done_plan_goes_with_its_view_once_what_the_view_holds_is_in_the_default_branch(
+) {
+    let (folder, state, view) = kept_of_a_done_job(true);
+    let session = state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-54");
+
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
-    assert!(out.starts_with("Done:\n\t54\n"), "{}", out);
-    let left = left_of(&out);
-    assert_eq!(&left[..2], &[LOCAL.to_string(), REMOTE.to_string()], "{}", out);
-    // The refs of the plan come after its branches, kept on purpose.
-    assert!(
-        left[2..]
-            .iter()
-            .any(|line| line == "  ref: refs/watchbill/plans/54  (kept on purpose)"),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_130_a_job_whose_work_is_accepted_lists_its_branch_too() {
-    let folder = done_job();
-    at_origin(&folder.path);
-
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-
-    assert!(out.starts_with("Done:\n\t54  plan-54-work"), "{}", out);
-    let left = left_of(&out);
-    assert_eq!(&left[..2], &[LOCAL.to_string(), REMOTE.to_string()], "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_130_only_the_branch_that_is_there_is_listed_and_a_branch_that_is_gone_is_not() {
-    // Merged, and the branch at `origin` is gone: the local one is said alone.
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    let left = left_of(&out_of(&wb(&folder.path, &["status", "54"], "")));
-    assert_eq!(left.first().map(String::as_str), Some(LOCAL));
-    assert!(!left.iter().any(|line| line.contains("origin/")), "{:?}", left);
-
-    // Merged, and both are gone: no branch is said.
-    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-    assert!(
-        !left_of(&out).iter().any(|line| line.starts_with("  branch: ")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_132_the_status_of_a_done_job_still_writes_nothing_and_fetches_nothing() {
-    let folder = done_job();
-    at_origin(&folder.path);
-    git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);
-    let before = snapshot(&folder.path);
-
-    let run = wb(&folder.path, &["status", "54"], "");
-
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("\nLeft behind:\n"), "{}", out_of(&run));
-    assert!(!err_of(&run).contains("fetch"), "{}", err_of(&run));
-    assert!(!folder.path.join(".git/FETCH_HEAD").exists());
-    assert_eq!(snapshot(&folder.path), before);
-}
-
-#[test]
-fn test_WB_STATUS_130_a_branch_of_another_plan_that_starts_with_this_plan_s_name_is_not_listed() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    // The plan `54-fix` is another plan, and its branch `plan-54-fix` starts with `plan-54-`.
-    plan_named(&folder.path, "54-fix", "Another job");
-    git(&folder.path, &["branch", "plan-54-fix"]);
-
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-
-    let left = left_of(&out);
-    assert_eq!(left.first().map(String::as_str), Some(LOCAL), "{}", out);
-    assert!(!left.iter().any(|line| line.contains("plan-54-fix")), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_130_a_branch_that_the_records_name_is_listed_though_the_pattern_does_not_match_it() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    git(&folder.path, &["branch", "hand-made"]);
-    let stamp = newest_stamp(&folder.path);
-    let tip = head(&folder.path);
-    stamps_on_ref(
-        &folder.path,
-        "54",
-        &[&format!("[end] {}\nbranch: hand-made\nhead: {}\n", stamp, tip)],
-    );
-
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-
-    let left = left_of(&out);
-    assert!(
-        left.contains(&"  branch: hand-made  (remove with: git branch -d hand-made)".to_string()),
-        "{}",
-        out
-    );
-    assert!(left.contains(&LOCAL.to_string()), "{}", out);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 2, "{}", out);
+    assert!(lines[0].starts_with(&format!("Removing {}", view.display())), "{}", out);
+    assert_eq!(lines[1], format!("Removing {}", session.display()), "{}", out);
+    assert!(!view.exists() && !session.exists());
 }

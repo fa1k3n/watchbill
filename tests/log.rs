@@ -1131,7 +1131,7 @@ fn test_WB_STATUS_184_log_on_a_clone_with_no_lines_of_the_starts_says_the_same_e
 }
 
 #[test]
-fn test_WB_STATUS_185_an_end_that_is_not_signed_by_a_start_key_does_not_count_and_the_session_is_never_completed() {
+fn test_WB_STATUS_206_an_end_that_is_not_signed_by_a_start_key_does_not_count_and_the_session_is_never_completed() {
     // An end that is not signed with the role `start` makes the whole ref one that is not as `wb` writes it (#323):
     // nothing on it counts, the end least of all, and no session of it is said to have completed. This holds before
     // #415 too: it is the guard that the record of an end cannot be forged, not a test of new code.

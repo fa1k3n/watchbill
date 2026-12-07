@@ -4029,7 +4029,7 @@ fn test_WB_STATUS_182_status_of_a_plan_says_unknown_of_a_stamp_with_no_end_and_n
 }
 
 #[test]
-fn test_WB_STATUS_185_status_counts_no_end_that_is_not_signed_and_says_no_session_completed() {
+fn test_WB_STATUS_206_status_counts_no_end_that_is_not_signed_and_says_no_session_completed() {
     // An unsigned end makes the whole ref one that is not as `wb` writes it (#323): nothing on it counts, and no round
     // says it completed. This holds before #415 too: it is the guard that the record of an end cannot be forged.
     let folder = set_up();

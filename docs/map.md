@@ -25,7 +25,7 @@ The functions named are the main ones, not all.
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
 - **The architecture in C4:** `docs/architecture/`, a LikeC4 model, the project `watchbill`: `wb.c4` (the container `wb`, its components each naming its files of `src/`, its uses and libraries, #576), `interfaces.c4` (the two contracts `jsonForms` and `adapterInterface`), `landscape.c4` (people and systems, with the extension and the adapters imported from their own projects, #607) and `workspace.c4` (the views of the whole). `REPOS` pins the commits of the other two repositories, and `whole.sh <parent>` clones them there and links this checkout beside them. `tests/architecture.rs` holds it true; the test that LikeC4 reads the three whole is `acceptance/ArchitectureLibrary.py` with `acceptance/stories/architecture_as_code.robot`.
-- **The check of the approval of the model, in CI:** `ci/architecture/`, a Cargo package of its own and no part of `wb` (#652): the program `architecture <base> <head>`, run by the job `architecture` of `.github/workflows/ci.yml`, built from the base of a pull request. Its tests are in `ci/architecture/tests/` (`model.rs`, the model and its hash; `check.rs`, the program run as a process), with the exports of LikeC4 in `ci/architecture/tests/fixtures/` and helpers in `ci/architecture/tests/common/`.
+- **The check of the approval of the model, in CI:** `ci/architecture/`, a Cargo package of its own and no part of `wb` (#652): the program `architecture <base> <head>`, run by the job `architecture` of `.github/workflows/ci.yml`, built from the base of a pull request. It was the module `architecture` of `wb` until #652, moved: `ci/architecture/src/lib.rs` (`model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`, `read_export`, and its own strict reader of JSON), `ci/architecture/src/signers.rs` (the few lines of `wb`'s `src/signers.rs` it needs: `git` with no replace ref, no graft and nothing fetched, `load` of the list of the default branch, `verify_commit`) and `ci/architecture/src/main.rs` (the program). Its tests are in `ci/architecture/tests/` (`model.rs`, the model and its hash; `check.rs`, the program run as a process), with the exports of LikeC4 in `ci/architecture/tests/fixtures/` and helpers in `ci/architecture/tests/common/`.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -84,10 +84,6 @@ The functions named are the main ones, not all.
 - `src/check.rs`: `wb check`: whether a repository is still at its pinned revision, and the installed `wb` is that revision.
   Functions: `check`.
   Areas: CHECK. Tests: `tests/check.rs`.
-- `src/architecture.rs`: `wb check --architecture <base> <head>` (#579): the model of the project `watchbill` in an export of LikeC4 as JSON, its canonical form and hash, the difference of two models with the contracts said apart, and the signed approval in `docs/architecture/APPROVED`.
-  It holds its own reader of JSON, strict as RFC 8259 writes JSON and bounded (16 MiB, a nesting of 64): `src/json.rs` only writes.
-  Functions: `model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`.
-  Areas: CMD. Its tests moved with the check to `ci/architecture/tests/` (#652), which leaves `wb`.
 - `src/compare.rs`: `wb compare`: what changed between two revisions.
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.

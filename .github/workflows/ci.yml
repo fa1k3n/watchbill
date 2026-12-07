@@ -55,6 +55,8 @@ jobs:
         run: cargo build --all-targets
       - name: The tests
         run: cargo test
+      - name: The tests of the check of the architecture, ci/architecture/, a package of its own (#652)
+        run: cargo test --manifest-path ci/architecture/Cargo.toml
       - name: The docs of the code, no warning let through
         run: cargo doc --no-deps
 
@@ -75,6 +77,10 @@ jobs:
         run: cargo fmt --check
       - name: The lints (the [lints] of Cargo.toml)
         run: cargo clippy --all-targets -- -D warnings
+      - name: The formatting of ci/architecture/, a package of its own (#652)
+        run: cargo fmt --check --manifest-path ci/architecture/Cargo.toml
+      - name: The lints of ci/architecture/ (clippy's defaults, as its Cargo.toml says)
+        run: cargo clippy --manifest-path ci/architecture/Cargo.toml --all-targets -- -D warnings
 
   documents:
     runs-on: ubuntu-latest
@@ -145,7 +151,9 @@ jobs:
   architecture:
     # The model of the architecture is read by LikeC4, from npm, in CI only (the owner's decision, #575). On a pull
     # request, a model of watchbill that differs from the base's needs its signed approval, docs/architecture/APPROVED
-    # (#579). The wb that checks it is built from the base, never from the head; LikeC4 runs at one version, from a
+    # (#579). The program that checks it, `architecture` of ci/architecture/ (#652), is built from the base, never from
+    # the head; while the base has no ci/architecture/, the base's `wb check --architecture` checks it, as before #652,
+    # and where the base has neither, nothing is checked and the summary says so. LikeC4 runs at one version, from a
     # folder of its own, on trees laid out from their blobs, and only where no tree holds a LikeC4 config that runs code.
     # The limit: on pull_request GitHub runs this file as the head has it, so a pull request that changes
     # .github/workflows/ can change this job too. Such a pull request is read by a person; the check holds only while
@@ -160,7 +168,7 @@ jobs:
         # bash -eo pipefail: the steps read the trees with read -d '' and $'\t'.
         shell: bash
     env:
-      # One version, moved on purpose: a new LikeC4 may change what wb reads of an export, and so every hash.
+      # One version, moved on purpose: a new LikeC4 may change what the check reads of an export, and so every hash.
       LIKEC4: likec4@1.61.1
       # npm reads no .npmrc of the user's.
       NPM_CONFIG_USERCONFIG: /dev/null
@@ -175,7 +183,7 @@ jobs:
       - name: The container runs as root, so git is told the folder is safe
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # In a container LikeC4 lays the views out with the dot of Graphviz, not its own wasm build of it.
-      - name: npm and Graphviz for LikeC4, Rust and the crates for wb, and ssh-keygen, which wb checks a signature with, from Fedora's packages
+      - name: npm and Graphviz for LikeC4, Rust and the crates for the check (and for the wb of a base before #652), and ssh-keygen, which the check checks a signature with, from Fedora's packages
         run: dnf install -y --setopt=tsflags= nodejs-npm graphviz cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel openssh-clients
       - name: The base is the first parent of the merge commit that is checked out, a commit of the base branch
         id: base
@@ -212,21 +220,31 @@ jobs:
           done
       # Built before LikeC4 is installed or run. The base is a commit of the base branch, so git archive follows the
       # base's own .gitattributes, not the head's.
-      - name: wb, built from the base of the pull request, never from its head
-        id: wb
+      - name: The check, built from the base of the pull request, never from its head; the base's ci/architecture/, else its wb check --architecture
+        id: check
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
           set -eu
-          mkdir -p "$RUNNER_TEMP/wb-base"
-          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/wb-base"
-          (cd "$RUNNER_TEMP/wb-base" && cargo build --release --bin wb)
-          if "$RUNNER_TEMP/wb-base/target/release/wb" help check | grep -q -- "--architecture"; then
+          mkdir -p "$RUNNER_TEMP/base"
+          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
+          if [ -f "$RUNNER_TEMP/base/ci/architecture/Cargo.toml" ]; then
+            # Built in its own folder, so that the .cargo/config.toml of the base (crates from the distribution, nothing
+            # fetched) holds for it as for wb.
+            (cd "$RUNNER_TEMP/base/ci/architecture" && cargo build --release --bin architecture)
             echo "knows=yes" >> "$GITHUB_OUTPUT"
+            echo "by=architecture" >> "$GITHUB_OUTPUT"
           else
-            echo "knows=no" >> "$GITHUB_OUTPUT"
-            echo "The wb of the base ($BASE) does not know wb check --architecture: the approval of the model is not checked until main has it." | tee -a "$GITHUB_STEP_SUMMARY"
+            # A base from before #652: its wb holds the check, where it has it (#579).
+            (cd "$RUNNER_TEMP/base" && cargo build --release --bin wb)
+            if "$RUNNER_TEMP/base/target/release/wb" help check | grep -q -- "--architecture"; then
+              echo "knows=yes" >> "$GITHUB_OUTPUT"
+              echo "by=wb" >> "$GITHUB_OUTPUT"
+            else
+              echo "knows=no" >> "$GITHUB_OUTPUT"
+              echo "The base ($BASE) has no ci/architecture/, and its wb does not know wb check --architecture: the approval of the model is not checked until main has one." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
           fi
       - name: LikeC4, installed by npm in a folder of its own outside the checkout, with a cache of its own
         id: likec4
@@ -236,7 +254,7 @@ jobs:
           cd "$RUNNER_TEMP/likec4"
           npm install --no-audit --no-fund --cache "$RUNNER_TEMP/npm-cache" "$LIKEC4"
       - name: The models of the base and of the head, exported by LikeC4; beside each, the other repositories at the commits of its docs/architecture/REPOS, where it has one
-        if: steps.wb.outputs.knows == 'yes'
+        if: steps.check.outputs.knows == 'yes'
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
@@ -301,18 +319,28 @@ jobs:
           export_model "$BASE" base
           export_model HEAD head
       - name: The difference of the two models, and its signed approval
-        if: steps.wb.outputs.knows == 'yes'
+        if: steps.check.outputs.knows == 'yes'
+        env:
+          BY: ${{ steps.check.outputs.by }}
         run: |
           set -u
           models="$RUNNER_TEMP/models"
+          # Run in the checkout: the program reads docs/architecture/APPROVED and .watchbill/signers from its git.
+          if [ "$BY" = architecture ]; then
+            heading="architecture (ci/architecture/ of the base)"
+            check=("$RUNNER_TEMP/base/ci/architecture/target/release/architecture")
+          else
+            heading="wb check --architecture (the wb of the base)"
+            check=("$RUNNER_TEMP/base/target/release/wb" check --architecture)
+          fi
           status=0
-          "$RUNNER_TEMP/wb-base/target/release/wb" check --architecture "$models/base.json" "$models/head.json" > "$models/check.txt" 2>&1 || status=$?
+          "${check[@]}" "$models/base.json" "$models/head.json" > "$models/check.txt" 2>&1 || status=$?
           cat "$models/check.txt"
           # The output holds titles and ids of the head's model: its fence is longer than any run of backquotes in it.
           longest=$({ grep -o '`\+' "$models/check.txt" || true; } | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }')
           fence=$(printf '%*s' "$(( longest < 3 ? 3 : longest + 1 ))" '' | tr ' ' '`')
           {
-            echo "### wb check --architecture"
+            echo "### $heading"
             echo
             echo "$fence"
             cat "$models/check.txt"

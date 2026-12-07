@@ -20,3 +20,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "architecture"
 path = "src/main.rs"
+
+# The lints CI holds this package to are clippy's defaults, as errors, as for `wb`. The two that `wb` leaves off in its
+# [lints.clippy] (too_many_arguments, type_complexity) are for shapes of `wb`'s commands this package does not have,
+# so none is left off here.

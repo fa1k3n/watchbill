@@ -9,7 +9,7 @@ _wb_roles="coder fixer planner reviewer tester"
 _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
 _wb_flags_init="--yes --survey --runner --quiet"
-_wb_flags_check="--verbose --quiet --architecture"
+_wb_flags_check="--verbose --quiet"
 _wb_flags_doctor="--verbose --color --quiet"
 _wb_flags_upgrade="--dry-run --quiet"
 _wb_flags_add="--file --message --from --name --source --level --hash-only --dry-run --edit --quiet"
@@ -195,14 +195,6 @@ _wb() {
         ;;
     accept | status | answer | log)
         ((position == 0)) && _wb_add_plans
-        ;;
-    check)
-        # The two exports of --architecture are files.
-        if [[ " ${COMP_WORDS[*]:2:COMP_CWORD-2} " == *" --architecture "* ]] && ((position < 2)); then
-            mapfile -t files < <(compgen -f -- "$cur")
-            COMPREPLY=("${files[@]}")
-            compopt -o filenames 2>/dev/null
-        fi
         ;;
     view)
         case $position in

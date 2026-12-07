@@ -792,7 +792,8 @@ fn with_old_names() -> Folder {
         &read(&config(&folder.path)),
         &[("watchbill", Some("0.12.0")), ("revision", Some(&pin))],
     );
-    yml.push_str("session_limits:\n  build:\n    quiet_minutes: 20\n  tester:\n    max_minutes: 100\n  review:\n    max_minutes: 60\n");
+    // `max_minutes` of `build`, where `quiet_minutes` was until #658, which made that key one `wb check` refuses.
+    yml.push_str("session_limits:\n  build:\n    max_minutes: 20\n  tester:\n    max_minutes: 100\n  review:\n    max_minutes: 60\n");
     fs::write(config(&folder.path), yml).unwrap();
     put(&base, "project/build.md", "Build with make.\n");
     commit_all(&folder.path, "Watchbill 0.12.0");
@@ -855,7 +856,7 @@ fn test_WB_ROLE_128_wb_upgrade_renames_the_roles_of_a_project_and_keeps_their_li
     assert_eq!(read(&base.join("project/coder.md")), "Build with make.\n");
     let yml = read(&config(&folder.path));
     assert!(
-        yml.contains("session_limits:\n  coder:\n    quiet_minutes: 20\n  tester:\n    max_minutes: 100\n  reviewer:\n    max_minutes: 60\n"),
+        yml.contains("session_limits:\n  coder:\n    max_minutes: 20\n  tester:\n    max_minutes: 100\n  reviewer:\n    max_minutes: 60\n"),
         "{}",
         yml
     );

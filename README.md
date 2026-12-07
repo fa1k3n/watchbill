@@ -214,7 +214,7 @@ They hold in every command.
 Where the person's own signing is with GPG, or with no key, one setting of `wb`'s own names the key: `watchbill.signingkey`.
 Where that is not set, two settings of git say so: `gpg.format` is `ssh`, and `user.signingkey` names the key.
 The default branch's `.watchbill/signers` holds its public key, with the roles the person needs ([The signed acceptance](#the-signed-acceptance)).
-Without these, no start, acceptance, answer or plan commit of a plan works (#323).
+Without these, no start, acceptance, answer, plan commit or checkout of a plan works (#323).
 
 - **`wb` only reads the settings.**
   It never sets one, and it writes nothing of a person's signing setup.

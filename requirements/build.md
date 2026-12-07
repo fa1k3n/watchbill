@@ -147,7 +147,7 @@ What `wb start <role> <plan>` checks, posts and starts. One path for a person an
 | WB-BUILD-170 | `wb plan show <name>` shall say, on one line, where the plan's ref is not as `wb` writes it, naming the commit; the README shall say what the ref as `wb` writes it is, how a person repairs it, and that a forced push to another chain all as `wb` writes it is not seen; `wb` shall not repair it. Issue: #327, the review of #328. | T | Implemented |
 | WB-BUILD-174 | `wb start planner <plan>` shall give the planner every job of the plan, and its stamp's push shall take the plan's ref to `origin`. Issue: #365. | T | Implemented |
 | WB-BUILD-175 | A plan shall post nothing to the tracker: no `[accepted]` notice and no copy of a stamp, whatever `issue_comment` holds. Issue: #365. | T | Implemented |
-| WB-BUILD-176 | The build's change shall name `Closes #<n>` for each job of the plan taken in by `--from`, and none for a job of `-F` or `-m`. Issue: #365. | T | Implemented |
+| WB-BUILD-176 | The build's change shall name `Closes #<n>` for each job of the plan taken in by `--from`, and none for a job of `-F` or `-m`. Removed by #658 (the owner, 2026-12-07): `wb` opens no change; replaced by WB-PUSH-191. Issue: #365. | T | Deprecated |
 | WB-BUILD-177 | `wb start -n` on a plan that is blocked shall print every reason, and end with 1. Issue: #367. | T | Implemented |
 | WB-BUILD-178 | `wb start -n` shall print, for a guard that blocks, the flag that passes it. Issue: #367. | T | Implemented |
 | WB-BUILD-179 | `wb start -n` with every check holding shall print `would start`, end with 0, and start no session. Issue: #367. | T | Implemented |

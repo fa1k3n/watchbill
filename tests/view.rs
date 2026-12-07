@@ -9381,41 +9381,6 @@ fn called(bench: &Bench, word: &str) -> usize {
 }
 
 #[test]
-fn test_WB_BUILD_176_the_change_of_a_plan_names_closes_for_each_job_of_from_and_none_for_another() {
-    // It runs everywhere: under a stand-in for bubblewrap that makes no sandbox, as `pass_through`, and names the view
-    // `VIEW` and the folder bound at /run/watchbill `RUN`, where the session writes its description.
-    let (bench, _origin) = pushing();
-    // The repository's tracker is github: its jobs of `--from github` are the ones the change closes.
-    let yml: String = read(&config(&bench.repo.path))
-        .lines()
-        .filter(|line| !line.starts_with("tracker:"))
-        .map(|line| format!("{}\n", line))
-        .collect();
-    fs::write(config(&bench.repo.path), yml).unwrap();
-    with_line(&bench, "tracker: github");
-    let stand_in = bench.at("bwrap-run");
-    script(
-        &stand_in,
-        "here=$(pwd -P)\nVIEW=\nRUN=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --) shift; break ;;\n    --bind|--ro-bind)\n      if [ -z \"$VIEW\" ] && [ \"$3\" = \"$here\" ]; then VIEW=\"$2\"; fi\n      if [ \"$3\" = /run/watchbill ]; then RUN=\"$2\"; fi\n      shift 3 ;;\n    *) shift ;;\n  esac\ndone\nexport VIEW RUN\nexec \"$@\"\n",
-    );
-    // The plan 54 of three jobs: two taken in by `--from`, and one of `-m` whose source is written as the tracker's.
-    plan_named_from_tracker(&bench.repo.path, "54", "The text of issue 14.", "github 14");
-    plan_named_from(&bench.repo.path, "54", "Brakes: the front one.", "github 99");
-    plan_named_from_tracker(&bench.repo.path, "54", "The text of issue 15.", "github 15");
-    planner_read(&bench.repo.path, "54");
-    next_second();
-    plan_accept_again(&bench);
-    bench.session("cd \"$VIEW\" && echo 'int fresh;' > src/new.c && git add src/new.c && git -c commit.gpgsign=false commit -q -m 'A new file' && printf 'What changed, and why.\\n' > \"$RUN/description\"\n");
-
-    ok(&bench.start_by(&stand_in, &["start", "coder", "54"]));
-
-    assert_eq!(
-        bench.left("description"),
-        "What changed, and why.\n\nCloses #14\nCloses #15\n"
-    );
-}
-
-#[test]
 fn test_WB_PUSH_8_the_description_s_file_is_named_in_the_prompt_lies_outside_the_view_and_is_removed() {
     if !sandbox("test_WB_PUSH_8") {
         return;

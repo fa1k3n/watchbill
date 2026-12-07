@@ -2863,6 +2863,9 @@ const STORM: &str = "echo 'int fresh;' > src/new.c && git add src/new.c && git c
 const CHILD_SANDBOX: &str = "WB_SIGNAL_CHILD_SANDBOX";
 
 /// A session that commits, and at a termination takes a second, writes `got` and ends by the termination.
+/// As `TRAPS`, but at the termination it ends by itself with 1, not by the signal (the second look at #635, note 2).
+const TRAPS_FAILS: &str = "echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\ntrap 'echo got > {log}/got; kill $!; exit 1' TERM\nsleep 30 &\necho $$ > {log}/pid\nwait\n";
+
 const CLEANLY_TERM: &str = "echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\ntrap 'sleep 1; echo got > {log}/got; kill $!; trap - TERM; kill -TERM $$' TERM\nsleep 30 &\necho $$ > {log}/pid\nwait\n";
 
 /// The same at a hangup.
@@ -2900,6 +2903,9 @@ const QUIT_ALONE: &str = "ulimit -c 0\ntrap 'sleep 1; echo got > {log}/got; kill
 /// interrupt to the group kills the `sleep` of the moment, not the session. A minute is the ceiling.
 const COUNTS_INTS: &str = "trap 'echo int >> {log}/ints' INT\necho $$ > {log}/pid\nn=0\nwhile [ ! -e {log}/sent ] && [ $n -lt 1200 ]; do sleep 0.05; n=$((n+1)); done\necho got > {log}/got\n";
 
+/// The same, but it ends with 1 (the second look at #635, note 2): a session that never got the interrupt `wb` took.
+const COUNTS_INTS_FAILS: &str = "trap 'echo int >> {log}/ints' INT\necho $$ > {log}/pid\nn=0\nwhile [ ! -e {log}/sent ] && [ $n -lt 1200 ]; do sleep 0.05; n=$((n+1)); done\necho got > {log}/got\nexit 1\n";
+
 /// A session with no repository that ends by itself, writing `got`, once `wb` has taken the test's signal (`sent`)
 /// and has said that the session was not found (`said`), so that a kill of bubblewrap would have come before (#288).
 /// A minute is the ceiling.
@@ -2926,6 +2932,8 @@ fn a_helper_that_runs_wb_for_the_signal_tests_and_checks_nothing() {
         Ok("int-alone") => INT_ALONE,
         Ok("quit-alone") => QUIT_ALONE,
         Ok("counts-ints") => COUNTS_INTS,
+        Ok("counts-ints-fails") => COUNTS_INTS_FAILS,
+        Ok("traps-fails") => TRAPS_FAILS,
         Ok("ends-later") => ENDS_LATER,
         _ => WAITS,
     });
@@ -3425,6 +3433,44 @@ fn test_WB_BUILD_245_a_session_that_traps_a_termination_and_ends_with_0_is_compl
         );
         assert_eq!(found.status, 0, "stop {}: wb start did not end with 0", stop);
         assert_eq!(end_words(&found), ["completed"], "stop {}: {:?}", stop, found.ends);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_218_a_session_that_never_got_the_interrupt_and_ends_with_1_is_failed_never_interrupted() {
+    // The second look at #635 (note 2): `wb` takes an interrupt, the session never gets it and ends by itself with 1. A
+    // signal counts only where the session itself ended by one.
+    let found = signalled("counts-ints-fails", Some(SIGINT), None);
+    assert_eq!(found.got, "got\n", "the session did not end by itself");
+    assert_eq!(found.ints, "", "the session got the interrupt");
+    assert_eq!(found.status, 1, "wb start did not end with 1");
+    assert_eq!(end_words(&found), ["failed"], "{:?}", found.ends);
+}
+
+#[test]
+fn test_WB_BUILD_245_a_session_that_traps_a_termination_and_ends_with_1_is_failed_with_the_file_stop_or_without() {
+    // The second look at #635 (note 2), and the reading of WB-BUILD-219 on #415: a session that takes the termination
+    // and ends by itself with 1 was neither stopped nor ended by a signal, so it is `failed`, not `cancelled` or
+    // `interrupted`.
+    for stop in [false, true] {
+        let found = signalled_stopping(
+            How {
+                session_is: "traps-fails",
+                sandbox: "stand-in",
+                to_wb: Some(SIGTERM),
+                to_group: false,
+                to_session: None,
+                hangup_ignored: false,
+            },
+            stop,
+        );
+        assert_eq!(
+            found.got, "got\n",
+            "stop {}: the session was not sent the termination",
+            stop
+        );
+        assert_eq!(found.status, 1, "stop {}: wb start did not end with 1", stop);
+        assert_eq!(end_words(&found), ["failed"], "stop {}: {:?}", stop, found.ends);
     }
 }
 
@@ -8081,6 +8127,66 @@ fn test_WB_ANSWER_21_a_questions_commit_that_cannot_be_pushed_says_how_to_get_th
         text_of(&run.stdout),
         text_of(&run.stderr)
     );
+}
+
+#[test]
+fn test_WB_ANSWER_21_a_role_s_questions_commit_that_cannot_be_pushed_is_left_to_push_by_hand_with_no_end_after_it() {
+    // The second look at #635 (new finding 1): the tester's questions go through `post_written`, not the planner's path,
+    // and the push it prints must still be a fast-forward, so no end is written over them.
+    if !sandbox("test_WB_ANSWER_21") {
+        return;
+    }
+    let bench = bench();
+    refuse_questions_at_origin(&bench);
+    writing_session(&bench, "questions", TESTER_QUESTIONS, 0);
+
+    let run = bench.start(&["start", "tester", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(err.contains("[questions] 54.tester q1 q2"), "{}", err);
+    let after = err
+        .split("push it by hand: `git push origin ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no command to push by hand: {}", err));
+    let (command, _) = after.split_once('`').unwrap();
+    assert!(
+        err.contains(
+            "the end of the session is not recorded, so that the questions commit can still be pushed by hand"
+        ),
+        "{}",
+        err
+    );
+    let subjects =
+        |git_dir: &str| bench.git_text(&["--git-dir", git_dir, "log", "--format=%s", "refs/watchbill/plans/54"]);
+    let local = bench.git_text(&["rev-parse", "--absolute-git-dir"]);
+    let local = local.trim();
+    assert!(
+        !subjects(local).lines().any(|line| line.starts_with("[end] ")),
+        "{}",
+        subjects(local)
+    );
+    // The person lets origin take it, and runs the printed push: it goes through, and no end is on the ref.
+    fs::remove_file(Path::new(&bare_of(&bench)).join("hooks/pre-receive")).unwrap();
+    bench.git_text(&["push", "origin", command]);
+    for git_dir in [local.to_string(), bare_of(&bench)] {
+        let subjects = subjects(&git_dir);
+        assert!(
+            subjects
+                .lines()
+                .next()
+                .is_some_and(|line| line.starts_with("[questions] 54.tester q1 q2")),
+            "{}: {}",
+            git_dir,
+            subjects
+        );
+        assert!(
+            !subjects.lines().any(|line| line.starts_with("[end] ")),
+            "{}: {}",
+            git_dir,
+            subjects
+        );
+    }
 }
 
 #[test]

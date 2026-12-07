@@ -40,6 +40,8 @@ pub(crate) struct Dry<'a> {
 struct Report {
     lines: Vec<String>,
     blocked: usize,
+    /// The resources the session would take (#388), in the order of their names: a line each, after the runner.
+    resources: Vec<String>,
 }
 
 impl Report {
@@ -252,6 +254,8 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     let mut program: Option<String> = None;
     let mut binds_of: Option<Vec<confidentiality::Bind>> = None;
     let mut has_reach = false;
+    // The resources the session would take (#388), each named after the runner.
+    let mut resources: Vec<String> = Vec::new();
     match confidentiality::read(organisation) {
         Err(why) => report.limit(why),
         Ok(found) => match found.runners.iter().find(|one| one.name == runner) {
@@ -270,6 +274,15 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                     report.limit(why);
                 }
                 has_reach = !chosen.reach.is_empty();
+                let plan: Option<&[String]> = match (&handed, &file_read) {
+                    (Some(handed), _) => handed.file.as_ref().map(|file| file.issue.resources.as_slice()),
+                    (None, Some(file)) => Some(file.resources.as_slice()),
+                    (None, None) => None,
+                };
+                match starter::resources(&root, role, organisation, &found, chosen, plan) {
+                    Ok(found) => resources = found,
+                    Err(why) => report.limit(why),
+                }
                 match &chosen.start {
                     None => report.limit(format!(
                         "the runner '{}' has no `start` in the organisation's file {}, so wb starts no session on it. Use --prompt, and start the session by hand.",
@@ -463,6 +476,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         }
     }
+    report.resources = resources;
     finish(role, &job, on, handed.as_ref(), runner, report, out)
 }
 
@@ -489,6 +503,9 @@ fn finish(
         (None, true) => writeln!(out, "would start {}", role),
     };
     let _ = writeln!(out, "runner: {}", runner);
+    for resource in &report.resources {
+        let _ = writeln!(out, "resource: {}", resource);
+    }
     let _ = writeln!(
         out,
         "view: {}",

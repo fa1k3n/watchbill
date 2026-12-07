@@ -2,7 +2,9 @@
 
 use super::back::{Back, Taken, Vet};
 use super::git::{git, line, run_git_status};
-use super::make::{checked_out, checked_out_elsewhere, new_folder, remove, tip_of, View};
+use super::make::{
+    checked_out, checked_out_elsewhere, checkout_exclude, ignore_files, new_folder, remove, tip_of, View,
+};
 use super::shared::{head_of, short};
 use super::vet::{
     changes_of, covered, not_allowed, not_standard, raw_of, untracked_in_checkout, Allowed, Change, Raw, Rule,
@@ -605,72 +607,19 @@ fn rules(root: &str, store: &Path, head: &str, notes: &mut Vec<String>) -> Resul
     let root = Path::new(root);
     let tree = store.join("rules");
     fs::create_dir_all(&tree).map_err(|error| error.to_string())?;
-    let listed = git(root, &["ls-tree", "-r", "-z", "--full-tree", head], &[], None)?;
-    for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
-        let text = String::from_utf8_lossy(entry);
-        let Some((meta, path)) = text.split_once('\t') else {
-            continue;
-        };
-        let words: Vec<&str> = meta.split(' ').collect();
-        let [mode, kind, object] = words.as_slice() else {
-            continue;
-        };
-        let found = parts(path);
-        // A link is not read as a `.gitignore`, as git does not.
-        if *kind != "blob"
-            || *mode == "120000"
-            || found.last() != Some(&".gitignore")
-            || found.iter().any(|part| *part == ".git" || *part == "..")
-        {
-            continue;
-        }
-        let blob = git(root, &["cat-file", "blob", object], &[], None)?;
+    for (found, blob) in ignore_files(root, head)? {
         let at = found.iter().fold(tree.clone(), |at, part| at.join(part));
         if let Some(folder) = at.parent() {
             fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         }
         fs::write(&at, blob).map_err(|error| error.to_string())?;
     }
-    let exclude = line(&git(root, &["rev-parse", "--git-path", "info/exclude"], &[], None)?);
-    let exclude = if Path::new(&exclude).is_absolute() {
-        PathBuf::from(exclude)
-    } else {
-        root.join(exclude)
-    };
     let info = store.join("info");
     fs::create_dir_all(&info).map_err(|error| error.to_string())?;
-    let said = exclude.display();
-    let text = match fs::symlink_metadata(&exclude) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => {
-            notes.push(format!(
-                "the checkout's {} was not read, and its rules are not applied: {}",
-                said, error
-            ));
-            String::new()
-        }
-        Ok(found) if found.file_type().is_symlink() => {
-            notes.push(format!(
-                "the checkout's {} was not read, and its rules are not applied: it is a link",
-                said
-            ));
-            String::new()
-        }
-        Ok(found) if !found.is_file() || found.len() > 64 * 1024 * 1024 => {
-            notes.push(format!("the checkout's {} was not read, and its rules are not applied: it is not a plain file of 64 MiB or less", said));
-            String::new()
-        }
-        Ok(_) => crate::bounded::read_plain(&exclude, 64 * 1024 * 1024)
-            .map_err(|fault| fault.to_string())
-            .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_string()))
-            .unwrap_or_else(|error| {
-                notes.push(format!(
-                    "the checkout's {} was not read, and its rules are not applied: {}",
-                    said, error
-                ));
-                String::new()
-            }),
-    };
+    let text = checkout_exclude(root).unwrap_or_else(|note| {
+        notes.push(note);
+        String::new()
+    });
     fs::write(info.join("exclude"), text).map_err(|error| error.to_string())?;
     Ok(tree)
 }

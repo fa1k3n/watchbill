@@ -185,6 +185,83 @@ fn test_WB_ROLE_127_the_roles_not_run_of_an_old_acceptance_of_the_work_are_read_
     assert_eq!(read.not_run, ["reviewer", "fixer"]);
 }
 
+// ---- WB-ROLE-308: what was written under the old names is not read as the new (#656) ----
+
+const NEW: [&str; 3] = ["coder", "reviewer", "fixer"];
+
+#[test]
+fn test_WB_ROLE_308_a_stamp_under_an_old_name_is_not_read_as_the_new() {
+    let stamps = watchbill::starter::stamps_in("[stamp] build round 1\n[stamp] review round 1\n[stamp] fix round 1\n");
+    assert!(
+        !stamps.iter().any(|(role, _)| NEW.contains(&role.as_str())),
+        "{:?}",
+        stamps
+    );
+}
+
+#[test]
+fn test_WB_ROLE_308_a_marker_under_an_old_name_takes_back_no_stamp_of_the_new() {
+    assert_eq!(
+        watchbill::starter::counted("[stamp] coder round 1\n[revert] build round 1\n"),
+        ["[stamp] coder round 1"]
+    );
+    assert_eq!(
+        watchbill::starter::stamps_in("[stamp] reviewer round 1\n[revert] review round 1\n"),
+        [("reviewer".to_string(), 1)]
+    );
+}
+
+#[test]
+fn test_WB_ROLE_308_an_answer_that_names_an_old_role_waits_for_no_new_role() {
+    let lines = |given: &[&str]| -> Vec<String> { given.iter().map(|line| line.to_string()).collect() };
+    let waits = watchbill::answer::waits_for(
+        "54",
+        &lines(&["[questions] 54.build q1", "[answers] 54.build q1>build"]),
+    );
+    assert!(
+        !waits.as_ref().is_some_and(|(role, _)| NEW.contains(&role.as_str())),
+        "{:?}",
+        waits
+    );
+    // A stamp under an old name closes no answer that waits for the new.
+    assert_eq!(
+        watchbill::answer::waits_for(
+            "54",
+            &lines(&["[answers] 54.reviewer q1>coder", "[stamp] build round 2"])
+        ),
+        Some(("coder".to_string(), "54.reviewer.q1".to_string()))
+    );
+}
+
+#[test]
+fn test_WB_ROLE_308_a_plan_s_file_with_the_old_keys_of_reads_is_refused() {
+    let folder = folder();
+    let path = folder.path.join("54.yml");
+    fs::write(
+        &path,
+        "issue: '54'\nfrom: 3f0c1d9e\nrequirements: []\ninterface: |\n  none\nchanges: [src/a.c]\nreads:\n  tester: [t]\n  build: [b]\n  review: [r]\n  fix: [f]\nexisting_tests_changed: []\nquestions: []\n",
+    )
+    .unwrap();
+    let read = watchbill::issue::read(&path);
+    assert!(read.is_err(), "{:?}", read.map(|file| file.reads));
+}
+
+#[test]
+fn test_WB_ROLE_308_the_roles_not_run_of_an_old_acceptance_of_the_work_are_not_read_under_the_new_names() {
+    let record = format!(
+        "commit: {}\nby: Ada <ada@example.org>\ntime: 2026-11-20T10:00:00Z\nnot run: review, fix\n",
+        "a".repeat(40)
+    );
+    let read = watchbill::finished::parse(&record);
+    assert!(
+        !read
+            .as_ref()
+            .is_some_and(|record| record.not_run.iter().any(|role| NEW.contains(&role.as_str()))),
+        "{:?}",
+        read.map(|record| record.not_run)
+    );
+}
+
 // ---- WB-ROLE-130: an old name on the command line is used wrongly, naming the new ----
 
 #[test]

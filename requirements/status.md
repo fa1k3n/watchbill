@@ -6,7 +6,7 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 |---|---|---|---|
 | WB-STATUS-1 | `wb status` shall print a heading for each step that has issues, and under it one line per issue: its number and its title. Replaced by WB-STATUS-36. Issue: #139, #155. | T | Deprecated |
 | WB-STATUS-2 | `wb status` shall put a plan at the first stage that holds: `fixed` (the last stamp is `[stamp] fixer`), `reviewed` (the last stamp is `[stamp] reviewer`), `built` (a `[stamp] coder`), `tested` (a `[stamp] tester`), `accepted` (the plan's file and an acceptance that holds for it, on the plan's branch), `planned` (the plan's file on its branch), none (not broken down). Since #404 the plan's file and its acceptance are read on the plan's ref, not on its branch. The stage is said as a word (WB-STATUS-104). Issue: #139, #284, #404. | T | Implemented |
-| WB-STATUS-3 | `wb status` shall count a `[question]` as open until an `[answer]` of a person to its name closes it. Issue: #139. | T | Implemented |
+| WB-STATUS-3 | `wb status` shall count a `[question]` as open until an `[answer]` of a person to its name closes it. Replaced by WB-ROLE-304. Issue: #139, #656. | T | Deprecated |
 | WB-STATUS-4 | `wb status` shall take the issues and their titles from the pattern `open_issues` of `watchbill.yml`, and without it the issues that have a branch of the pattern `branch` or a file under `.watchbill/plans/`, with no title. Replaced by WB-STATUS-32 and WB-STATUS-33. Issue: #139, #155. | T | Deprecated |
 | WB-STATUS-5 | `wb status <plan>` shall print the heading and the line of that plan and, under them, the lines it was worked out from. Replaced by WB-STATUS-117. Issue: #139. | T | Deprecated |
 | WB-STATUS-6 | `wb status --stage <heading>` shall print only that heading, the name matched without regard to case. Replaced by WB-STATUS-114. Issue: #139. | T | Deprecated |
@@ -17,7 +17,7 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 | WB-STATUS-11 | `wb status` shall not print a heading that has no plan. Issue: #139. | T | Implemented |
 | WB-STATUS-12 | `wb status` shall print no line of a plan that holds a round, a command to run or a word for a step going on; the only lines with a command are the hint lines of WB-STATUS-106 and 113, each in git's parenthesised form `(use "..." to ...)`, which the owner turned on (2026-11-24). Issue: #139, #284. | T | Implemented |
 | WB-STATUS-13 | `wb status` shall print the steps in the order of the flow, `Not planned` first and `Fixed` last. Replaced by WB-STATUS-103. Issue: #139. | T | Deprecated |
-| WB-STATUS-14 | `wb status` shall never take a line that starts with `[question]` for an answer. Issue: #139. | T | Implemented |
+| WB-STATUS-14 | `wb status` shall never take a line that starts with `[question]` for an answer. Replaced by WB-ROLE-304. Issue: #139, #656. | T | Deprecated |
 | WB-STATUS-15 | Until `wb` reads who wrote a comment, `wb status` shall take every `[answer]` line for a person's. Issue: #139. | T | Implemented |
 | WB-STATUS-16 | `wb status --stage` with a heading that is not known shall end with 2. Issue: #139. | T | Implemented |
 | WB-STATUS-17 | `wb status` shall switch no branch. Issue: #139. | T | Implemented |
@@ -32,8 +32,8 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 | WB-STATUS-26 | Without `issue_comments`, `wb status` shall say so once on standard error. Issue: #139. | T | Implemented |
 | WB-STATUS-27 | `wb --help` shall name `wb status`. Replaced by WB-CMD-10. Issue: #139. | D | Deprecated |
 | WB-STATUS-28 | `wb status` shall run from any folder inside the repository. Issue: #139. | T | Implemented |
-| WB-STATUS-29 | `wb status` shall take `[answer] <plan> suggested` as an answer to every question asked before it, and to none asked after it. Issue: #139. | T | Implemented |
-| WB-STATUS-30 | `wb status` shall close a question by an `[answer]` of its name whatever follows the name, a choice number too. Issue: #139. | T | Implemented |
+| WB-STATUS-29 | `wb status` shall take `[answer] <plan> suggested` as an answer to every question asked before it, and to none asked after it. Replaced by WB-ROLE-304. Issue: #139, #656. | T | Deprecated |
+| WB-STATUS-30 | `wb status` shall close a question by an `[answer]` of its name whatever follows the name, a choice number too. Replaced by WB-ROLE-304. Issue: #139, #656. | T | Deprecated |
 | WB-STATUS-31 | `wb status` shall let only the stamps after the last `[stamp] planner` decide the step, so that a new planner takes the plan back to `accepted` or `planned` by its file. Issue: #139, #284. | T | Implemented |
 | WB-STATUS-32 | `wb status` shall list a plan only when its branch, by the pattern `branch`, local or at `origin`, holds a commit that the default branch of `origin` does not, and the branch is not done: its whole change is not one commit on the default branch (the same `git patch-id --stable` from the merge base), and it is not a local branch whose upstream at `origin` is gone. A listing of the branches that fails ends with 2. Issue: #155. | T | Implemented |
 | WB-STATUS-33 | `wb status` shall find the plans it lists with git alone, with no pattern. Issue: #155. | T | Implemented |

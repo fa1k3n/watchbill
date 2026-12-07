@@ -1003,6 +1003,32 @@ fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_log_under_th
     assert!(out.contains("needs_person reviewer"), "{}", out);
 }
 
+// ---- WB-ROLE-308: what was written under the old names of the roles is not read as the new (#656) ----
+
+#[test]
+fn test_WB_ROLE_308_a_stamp_under_an_old_name_is_not_shown_by_wb_log_as_the_new_role_s() {
+    let folder = set_up();
+    for message in [
+        stamp_text("tester", 1, "model-a", "2026-11-24T10:00:00Z"),
+        stamp_text("build", 1, "model-b", "2026-11-24T11:00:00Z"),
+        "[answers] 12.build q1>build\n\nq1: millimetres\n".to_string(),
+        stamp_text("review", 1, "model-c", "2026-11-24T12:00:00Z"),
+        "[needs_person] 12.review\n\nThe reviewer cannot tell.\n".to_string(),
+    ] {
+        stamps_on_ref(&folder.path, "12", &[&message]);
+    }
+    let (out, _, _) = log(&folder.path, &["12"]);
+    assert!(out.contains("    Role: tester round 1"), "{}", out);
+    for never in ["Role: coder", "Role: reviewer", ">coder"] {
+        assert!(!out.contains(never), "{} is in {}", never, out);
+    }
+    let (out, _, _) = log(&folder.path, &["12", "--oneline"]);
+    assert!(out.contains("stamp tester round 1"), "{}", out);
+    for never in ["stamp coder", "stamp reviewer", "needs_person reviewer"] {
+        assert!(!out.contains(never), "{} is in {}", never, out);
+    }
+}
+
 // ---- #553 (WB-ANSWER-61): wb log shows the amended answer, marked, and the answer that took its place ----
 
 #[test]

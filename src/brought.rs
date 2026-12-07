@@ -1227,4 +1227,19 @@ mod tests {
             assert!(!asked_or_answered("54", first), "{}", first);
         }
     }
+
+    #[test]
+    fn test_WB_ROLE_307_the_questions_and_answers_comments_are_kept_and_no_form_of_revision_0_0_8() {
+        for first in ["[questions] 54 q1", "[answers] 54 q1>planner"] {
+            assert!(asked_or_answered("54", first), "{}", first);
+        }
+        for first in [
+            "[question] 54.q3",
+            "[answer] 54.q3 2",
+            "[answer] 54 suggested",
+            "[stamp] planner round 1",
+        ] {
+            assert!(!asked_or_answered("54", first), "{}", first);
+        }
+    }
 }

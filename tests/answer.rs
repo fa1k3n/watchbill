@@ -511,6 +511,44 @@ fn test_WB_ANSWER_15_an_answer_of_revision_0_0_8_closes_its_question() {
     assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1\nq1: 1\n"]);
 }
 
+// ---- WB-ROLE-303: `wb answer` reads none of the forms of revision 0.0.8 (#656) ----
+
+#[test]
+fn test_WB_ROLE_303_a_question_comment_of_revision_0_0_8_is_not_shown_by_wb_answer() {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[OLD_PLANNER, STAMP, OLD_TESTER]);
+    let run = answer(&folder.path, &["175", "--suggested"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let out = text(&run.stdout);
+    for never in [
+        "which name and values does the event use?",
+        "may the tester read the two files of tests?",
+    ] {
+        assert!(!out.contains(never), "{}: {}", never, out);
+    }
+    assert!(
+        posted(&folder.path, "175").is_empty(),
+        "{:?}",
+        posted(&folder.path, "175")
+    );
+}
+
+#[test]
+fn test_WB_ROLE_303_an_answer_line_of_revision_0_0_8_answers_no_question() {
+    for old in ["[answer] 175.tester.q1 2", "[answer] 175 suggested"] {
+        let folder = set_up();
+        bodies(&folder.path, "175", &[TESTER, old]);
+        let run = answer(&folder.path, &["175", "--suggested"], "");
+        assert_eq!(code(&run), Some(0), "{}: {}", old, text(&run.stderr));
+        assert_eq!(
+            posted(&folder.path, "175"),
+            ["[answers] 175.tester q1\nq1: 1\n"],
+            "{}",
+            old
+        );
+    }
+}
+
 // ---- WB-ANSWER-17: what a marker took back ----
 
 #[test]

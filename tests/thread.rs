@@ -332,6 +332,32 @@ fn test_WB_ANSWER_25_an_issue_with_no_job_ref_is_read_from_the_tracker_as_before
     );
 }
 
+// ---- WB-ROLE-306: an issue with no job ref is read from the tracker, in the forms `wb` writes alone (#656) ----
+
+#[test]
+fn test_WB_ROLE_306_an_issue_with_no_job_ref_reads_the_questions_and_answers_comments_and_no_form_of_0_0_8() {
+    let folder = set_up();
+    put(
+        &folder.path,
+        ".tracker/54.comments",
+        "[question] 54.tester.q1\n[questions] 54.tester q2 q3\n[answers] 54.tester q2>tester\n[answer] 54.tester.q3 1\n",
+    );
+    branch_of_54(&folder.path);
+
+    let run = status(&folder.path, &["54"]);
+
+    assert!(
+        out_of(&run).contains("questions open: 54.tester.q3\n"),
+        "{}",
+        out_of(&run)
+    );
+    assert!(
+        out_of(&run).contains("waits for: tester (54.tester.q2)"),
+        "{}",
+        out_of(&run)
+    );
+}
+
 #[test]
 fn test_WB_ANSWER_52_an_issue_begun_before_with_comment_stamps_only_and_no_job_ref_is_read_from_the_tracker() {
     let folder = set_up();

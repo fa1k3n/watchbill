@@ -902,6 +902,50 @@ fn test_WB_ANSWER_11_the_old_and_the_new_forms_answer_each_other() {
     assert_eq!(open_of(&["[questions] 1.tester q1", "[answer] 1 suggested"]), "");
 }
 
+// ---- WB-ROLE-304 and 305: `wb status` reads none of the forms of revision 0.0.8 (#656) ----
+
+#[test]
+fn test_WB_ROLE_304_a_question_comment_of_revision_0_0_8_opens_no_question() {
+    assert_eq!(open_of(&["[question] 1.q1", "[question] 1.tester.q1"]), "");
+    let folder = set_up();
+    open(&folder.path, &["1"]);
+    comments(&folder.path, "1", &["[question] 1.q1", "[question] 1.q2"]);
+    let (out, _) = stdout(&folder.path, &["status"]);
+    assert!(
+        !out.contains("question open") && !out.contains("questions open"),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_ROLE_304_an_answer_line_of_revision_0_0_8_closes_no_question() {
+    for old in [
+        "[answer] 1.tester.q1 2",
+        "[answer] 1.tester.q1 only for the first command",
+        "[answer] 1 suggested",
+    ] {
+        assert_eq!(open_of(&["[questions] 1.tester q1", old]), "1.tester.q1", "{}", old);
+    }
+}
+
+#[test]
+fn test_WB_ROLE_305_only_an_answers_comment_closes_a_question_of_a_questions_comment() {
+    assert_eq!(
+        open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1"]),
+        "1.tester.q2"
+    );
+    assert_eq!(
+        open_of(&[
+            "[questions] 1.tester q1 q2",
+            "[answer] 1.tester.q1 1",
+            "[answer] 1 suggested",
+            "[answers] 1.tester q2",
+        ]),
+        "1.tester.q1"
+    );
+}
+
 #[test]
 fn test_WB_ANSWER_16_a_questions_comment_from_a_reverted_stamp_up_to_its_marker_does_not_count() {
     let out = open_of(&[
@@ -2991,6 +3035,45 @@ fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_status_under
     }
     for old in ["[stamp] build ", "[stamp] review ", ">fix\n", ">fix "] {
         assert!(!out.contains(old), "{} is in {}", old, out);
+    }
+}
+
+// ---- WB-ROLE-308: what was written under the old names of the roles is not read as the new (#656) ----
+
+#[test]
+fn test_WB_ROLE_308_a_plan_begun_under_the_old_names_is_not_shown_by_wb_status_under_the_new() {
+    // As `set_up`, with Ada's key holding `answer` too, so that an answer on the ref would count (#238).
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    git(&folder.path, &["config", "commit.gpgsign", "false"]);
+    let run = wb(&folder.path, &["init", "--yes"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let mut file = fs::OpenOptions::new().append(true).open(config(&folder.path)).unwrap();
+    file.write_all(PATTERNS.as_bytes()).unwrap();
+    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    signing_as(&folder.path, "accept,start,answer");
+    open(&folder.path, &["54"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &[
+            "[stamp] build round 1",
+            "[stamp] review round 1",
+            "[questions] 54.review q1\n\nq1: Which one?\n",
+            "[answers] 54.review q1>fix\n\nq1: 2\n",
+        ],
+    );
+    branch(&folder.path, "54", true);
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    for never in [
+        "[stamp] coder round 1",
+        "[stamp] reviewer round 1",
+        "54.review q1>fixer",
+        "waits for: fixer",
+    ] {
+        assert!(!out.contains(never), "{} is in {}", never, out);
     }
 }
 

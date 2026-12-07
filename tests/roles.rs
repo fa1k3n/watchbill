@@ -1863,6 +1863,16 @@ fn test_WB_ROLE_86_the_forms_of_revision_0_0_8_are_still_read_and_not_posted() {
 }
 
 #[test]
+fn test_WB_ROLE_309_no_role_s_prompt_describes_the_forms_of_revision_0_0_8() {
+    for role in ROLES {
+        let text = prompt(role);
+        for never in ["0.0.8", "[question] ", "`[answer] ", "[answer] {plan} suggested"] {
+            assert!(!text.contains(never), "{} describes {}", role, never);
+        }
+    }
+}
+
+#[test]
 fn test_WB_ROLE_76_every_role_gives_its_model_and_effort_from_its_stamp() {
     for role in ROLES {
         let text = after_fields(role);

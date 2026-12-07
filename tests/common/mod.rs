@@ -459,10 +459,39 @@ pub fn commit_path(folder: &Path, path: &str) {
     );
 }
 
+/// A process a test started, ended and waited for when it is dropped, so that it never outlives the test, also where the
+/// test fails or panics before it ends it itself. A run of the tests once left a stand-in for `wb` running for 18 hours
+/// (the shakedown of 0.13.0, #415). It is used as the `Child` it holds.
+pub struct Running(pub std::process::Child);
+
+impl std::ops::Deref for Running {
+    type Target = std::process::Child;
+    fn deref(&self) -> &std::process::Child {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Running {
+    fn deref_mut(&mut self) -> &mut std::process::Child {
+        &mut self.0
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        // One that has ended is only waited for: it is never killed, as its number may be another's by then.
+        if let Ok(None) = self.0.try_wait() {
+            let _ = self.0.kill();
+        }
+        let _ = self.0.wait();
+    }
+}
+
 /// A stand-in for a running `wb`: the program at `source` copied to `program`, written, closed and synced, then
 /// started with `args` and no input. Where another thread of the test has forked while the file was open for
-/// writing, the start fails with `ETXTBSY` ("text file busy"); it is tried again, a short wait between.
-pub fn stand_in(source: &str, program: &Path, args: &[&str]) -> std::process::Child {
+/// writing, the start fails with `ETXTBSY` ("text file busy"); it is tried again, a short wait between. It is ended
+/// when it is dropped (`Running`).
+pub fn stand_in(source: &str, program: &Path, args: &[&str]) -> Running {
     fs::copy(source, program).expect("the stand-in could not be copied");
     fs::File::open(program)
         .expect("the stand-in could not be opened")
@@ -470,7 +499,7 @@ pub fn stand_in(source: &str, program: &Path, args: &[&str]) -> std::process::Ch
         .expect("the stand-in could not be synced");
     for attempt in 0..100 {
         match Command::new(program).args(args).stdin(Stdio::null()).spawn() {
-            Ok(child) => return child,
+            Ok(child) => return Running(child),
             Err(error) if error.raw_os_error() == Some(26) && attempt < 99 => {
                 std::thread::sleep(std::time::Duration::from_millis(50))
             }

@@ -943,7 +943,7 @@ fn test_WB_VIEW_132_a_view_that_cannot_be_read_is_not_removed_named_or_not_and_w
 
 /// A process that is a `wb` to `wb` (`wb`, by the name of its program) and waits: a copy of the shell in a loop, started by
 /// `stand_in`, which is safe from `ETXTBSY` ("text file busy").
-fn running_wb() -> (Folder, Child) {
+fn running_wb() -> (Folder, Running) {
     let place = folder_named("running");
     let program = place.path.join("wb");
     let child = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);

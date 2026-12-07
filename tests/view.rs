@@ -3116,7 +3116,8 @@ fn signalled_full(how: How, ignored: &[i32], stop: bool) -> Signalled {
             Ok(())
         });
     }
-    let mut child = command.spawn().expect("the test binary could not be started");
+    // Ended and waited for when dropped, also where this test panics before the end below (#415).
+    let mut child = Running(command.spawn().expect("the test binary could not be started"));
     let found = (|| {
         if !wait_for(60, || folder.join("paths").exists()) {
             return Err("the folders were not made".to_string());

@@ -656,6 +656,8 @@ fn test_WB_JOB_11_with_no_organisations_file_it_ends_with_1_and_names_the_file()
 
 // ---- WB-JOB-12 and 13: only the hash ----
 
+// Since #520 `--hash-only` and the key `jobs: hash_only` are refused by name, each saying that a text that must not be
+// kept is written as a pointer job (WB-JOB-256, WB-JOB-257): the refusal names the one or the other.
 #[test]
 fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writes_nothing() {
     for extra in ["", "jobs:\n  hash_only: refused\n"] {
@@ -664,7 +666,12 @@ fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writ
         let ran = bench.add(&["--name", "97", "-F", "-", "--hash-only"], TEXT);
 
         refused(&bench, &ran);
-        assert!(ran.err.contains("hash_only"), "{}", ran.err);
+        assert!(
+            ran.err.contains("hash_only") || ran.err.contains("--hash-only"),
+            "{}",
+            ran.err
+        );
+        assert!(ran.err.contains("pointer job"), "{}", ran.err);
         assert!(
             !bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]),
             "the blob was written"
@@ -672,11 +679,13 @@ fn test_WB_JOB_12_hash_only_without_the_organisations_leave_ends_with_1_and_writ
     }
 }
 
+// WB-JOB-13 held while the organisation's file could allow `--hash-only`. Since #520 that leave is refused, and the same
+// words, with the leave, are refused with 1 and write no blob and no ref (WB-JOB-257).
 #[test]
-fn test_WB_JOB_13_hash_only_with_the_leave_writes_no_blob_and_job_yml_holds_the_hash_and_the_source() {
+fn test_WB_JOB_257_hash_only_with_the_leave_of_before_is_refused_and_writes_no_blob_and_no_job() {
     let bench = bench_with("jobs:\n  hash_only: allowed\n");
 
-    ok(&bench.add(
+    let ran = bench.add(
         &[
             "--name",
             "97",
@@ -687,28 +696,14 @@ fn test_WB_JOB_13_hash_only_with_the_leave_writes_no_blob_and_job_yml_holds_the_
             "https://tracker.example.org/issues/97",
         ],
         TEXT,
-    ));
+    );
 
-    let hash = bench.hash_of(TEXT);
+    refused(&bench, &ran);
+    assert!(ran.err.contains("hash_only"), "{}", ran.err);
+    assert!(ran.err.contains("pointer job"), "{}", ran.err);
     assert!(
-        !bench.git_ok(&["cat-file", "-e", &hash]),
+        !bench.git_ok(&["cat-file", "-e", &bench.hash_of(TEXT)]),
         "the blob of the text was written"
-    );
-    assert_eq!(
-        bench.git(&["ls-tree", "-r", "--name-only", "refs/watchbill/jobs/97"]),
-        "job.yml\n"
-    );
-    let yml = bench.job_yml("97");
-    assert!(yml.contains(&hash), "{}", yml);
-    assert!(
-        yml.contains("source: 'https://tracker.example.org/issues/97'\n"),
-        "{}",
-        yml
-    );
-    assert!(
-        yml.contains("text: hash only\n") || yml.contains("text: 'hash only'\n"),
-        "{}",
-        yml
     );
 }
 
@@ -1177,16 +1172,26 @@ fn test_WB_JOB_25_the_key_jobs_of_the_organisations_file_is_held_to_its_form() {
         refused(&bench, &ran);
         assert!(ran.err.contains("jobs"), "{}: {}", extra, ran.err);
     }
+    // Since #520 the key is refused by name whatever its value (WB-JOB-257), and a file without it is read.
     let path = folder_named("org");
     let file = path.path.join("organisation.yml");
-    fs::write(
-        &file,
-        format!("{}jobs:\n  hash_only: allowed\n", ORG.replace("{log}", "/nowhere")),
-    )
-    .unwrap();
-    assert!(watchbill::confidentiality::read(&file).unwrap().hash_only);
+    for value in ["allowed", "refused"] {
+        fs::write(
+            &file,
+            format!("{}jobs:\n  hash_only: {}\n", ORG.replace("{log}", "/nowhere"), value),
+        )
+        .unwrap();
+        let why = watchbill::confidentiality::read(&file).err();
+        assert!(
+            why.as_deref()
+                .is_some_and(|why| why.contains("hash_only") && why.contains("pointer job")),
+            "{}: {:?}",
+            value,
+            why
+        );
+    }
     fs::write(&file, ORG.replace("{log}", "/nowhere")).unwrap();
-    assert!(!watchbill::confidentiality::read(&file).unwrap().hash_only);
+    assert!(watchbill::confidentiality::read(&file).is_ok());
 }
 
 // ---- WB-JOB-26: wb plan with no subcommand ----

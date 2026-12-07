@@ -20,12 +20,13 @@ A job's hash is git hash-object of its text
     The Job Of The Text Should Be Its Blob    ${TEXT}
 
 The same text taken in from two sources keeps both intakes
-    [Documentation]    #520: one job for one text; each intake is a signed commit with its own source.
-    Run Wb    add    -m    ${TEXT}    --source    requirements/brake.md:42
+    [Documentation]    #520: one job for one text; each intake is a signed commit on the plan's ref with its own source.
+    Run Wb    plan    -b    brakes    -m    ${TEXT}    --source    requirements/brake.md:42
     Exit Status Should Be    0
-    Run Wb    add    -m    ${TEXT}    --source    https://tracker.example.org/12
+    Run Wb    plan    -b    brakes    -m    ${TEXT}    --source    https://tracker.example.org/12
     Exit Status Should Be    0
-    The Job Of The Text Should Have Intakes    ${TEXT}    2
+    The Only Plan Should Hold The Job Of The Text Once With Signed Intakes From
+    ...    ${TEXT}    requirements/brake.md:42    https://tracker.example.org/12
 
 A plan's tree holds its jobs as blobs, and no plan.yml
     [Documentation]    #521: the plan's tree is its membership.

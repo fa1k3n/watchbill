@@ -201,6 +201,31 @@ class WbLibrary:
         if int(found) != int(count):
             raise AssertionError(f"the job has {found} intakes, not {count}")
 
+    def the_only_plan_should_hold_the_job_of_the_text_once_with_signed_intakes_from(self, text, *sources):
+        """#520, read with git alone: the plan's tip holds the text's blob once under jobs/, and the commits of the
+        plan's ref whose tree holds it and whose message has a Source: trailer are one signed intake to each source
+        given, in that order."""
+        ref = self._the_only_plan()
+        blob = self._blob(text)
+        held = [name for name in self._git_text("ls-tree", "--name-only", f"{ref}:jobs").splitlines() if name == blob]
+        if len(held) != 1:
+            raise AssertionError(f"the plan's tip does not hold jobs/{blob} once: {held}")
+        found = []
+        for commit in reversed(self._git_text("rev-list", "--first-parent", ref).splitlines()):
+            run = subprocess.run(["git", "rev-parse", "-q", "--verify", f"{commit}:jobs/{blob}"], cwd=self.folder,
+                                 capture_output=True, text=True)
+            if run.returncode != 0 or run.stdout.strip() != blob:
+                continue
+            source = self._git_text("log", "-1", "--format=%(trailers:key=Source,valueonly,unfold)", commit)
+            if not source:
+                continue
+            raw = self._git_text("cat-file", "commit", commit)
+            if "\ngpgsig " not in raw:
+                raise AssertionError(f"the intake {commit} is not signed")
+            found.append(source)
+        if found != list(sources):
+            raise AssertionError(f"the intakes of the job are from {found}, not {list(sources)}")
+
     def the_only_plan_should_hold_the_job_of_the_text_and_no_plan_yml(self, text):
         names = self._git_text("ls-tree", "-r", "--name-only", self._the_only_plan()).splitlines()
         if f"jobs/{self._blob(text)}" not in names:

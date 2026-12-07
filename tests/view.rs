@@ -13865,3 +13865,284 @@ fn test_WB_CMD_321_clean_q_says_bringing_in_and_leaves_out_brought_in() {
         .to_string();
     assert_eq!(bench.git_text(&["log", "-1", "--format=%s", &tip]).trim(), "Work kept");
 }
+
+// ---- The review of #697: the words of data are said as they are, and the view stays until the push holds ----
+
+/// The subjects of the commits on `branch`, newest first.
+fn subjects_on(bench: &Bench, branch: &str) -> Vec<String> {
+    bench
+        .git_text(&["log", "--format=%s", &format!("refs/heads/{}", branch)])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn test_WB_VIEW_354_a_commit_subject_and_a_branch_that_say_take_back_come_out_as_they_are() {
+    let (bench, origin) = pushing();
+    let (folder, session) = keep(
+        &bench,
+        &Keep {
+            session: "2026-11-22T100000Z-coder-54",
+            role: "coder",
+            round: 1,
+            commits: &[],
+            uncommitted: &[],
+            outcome: RAN,
+        },
+    );
+    commit_in(
+        &folder,
+        "src/new.c",
+        "int kept;\n",
+        "Take back the brake test that was taken back",
+    );
+    // The branch of the start, named with the words of a take-back.
+    let lines = read(&session.join("folder"));
+    let branch_line = lines.lines().find(|line| line.starts_with("branch: ")).unwrap();
+    fs::write(
+        session.join("folder"),
+        lines.replace(branch_line, "branch: refs/heads/take-back-54"),
+    )
+    .unwrap();
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    let (out, err) = (text_of(&run.stdout), text_of(&run.stderr));
+    // The data, as it is: the subject, the branch, and the command that pushes it.
+    assert!(err.contains("Take back the brake test that was taken back"), "{}", err);
+    assert!(err.contains(":refs/heads/take-back-54"), "{}", err);
+    assert!(
+        !err.contains("Bring in the brake test") && !err.contains("bring-in-54"),
+        "{}",
+        err
+    );
+    assert!(
+        out.lines()
+            .any(|line| line == format!("Brought in 1 commit from {} onto take-back-54", folder.display())),
+        "{}",
+        out
+    );
+    assert_eq!(
+        subjects_on(&bench, "take-back-54").first().map(String::as_str),
+        Some("Take back the brake test that was taken back")
+    );
+    assert!(
+        refs_of(&origin).contains("refs/heads/take-back-54 "),
+        "{}",
+        refs_of(&origin)
+    );
+    // The words of `wb clean` still bring in.
+    assert!(err.contains("will bring in "), "{}", err);
+    assert!(!err.contains("will take back"), "{}", err);
+}
+
+#[test]
+fn test_WB_VIEW_352_a_push_that_fails_keeps_the_view_says_the_commands_and_ends_with_1() {
+    let (bench, _origin) = pushing();
+    let (folder, session) = kept_build(&bench);
+    let branch = branch_of_start(&session);
+    git(
+        &bench.repo.path,
+        &["config", "remote.origin.pushurl", "/nonexistent/watchbill-origin-gone"],
+    );
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(err.contains("limit: the branch "), "{}", err);
+    assert!(
+        err.contains(&format!("to push the branch, run:\n  git push origin {}\n", branch)),
+        "{}",
+        err
+    );
+    assert!(err.contains("to open the change as a draft"), "{}", err);
+    // The commit is on the branch, and the view is kept until the push holds.
+    assert_eq!(
+        subjects_on(&bench, &branch).first().map(String::as_str),
+        Some("Work kept")
+    );
+    assert!(folder.exists(), "{}", err);
+    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
+    // `wb clean -n` names it still.
+    let dry = wb_state(&bench, &["clean", "-n"]);
+    assert!(
+        text_of(&dry.stdout).starts_with(&format!("Would bring in {}: ", folder.display())),
+        "{}",
+        text_of(&dry.stdout)
+    );
+}
+
+#[test]
+fn test_WB_VIEW_352_after_a_push_that_failed_the_next_clean_pushes_and_opens_the_change_and_brings_in_nothing_twice() {
+    let (bench, origin) = pushing();
+    let (folder, session) = kept_build(&bench);
+    let branch = branch_of_start(&session);
+    git(
+        &bench.repo.path,
+        &["config", "remote.origin.pushurl", "/nonexistent/watchbill-origin-gone"],
+    );
+    let first = wb_state(&bench, &["clean"]);
+    assert_eq!(code(&first), Some(1), "{}", text_of(&first.stderr));
+    git(
+        &bench.repo.path,
+        &["config", "remote.origin.pushurl", origin.path.to_str().unwrap()],
+    );
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    let out = text_of(&run.stdout);
+    assert!(
+        out.lines()
+            .next()
+            .is_some_and(|line| line.starts_with(&format!("Bringing in {}: ", folder.display()))),
+        "{}",
+        out
+    );
+    let subjects = subjects_on(&bench, &branch);
+    assert_eq!(
+        subjects.iter().filter(|subject| *subject == "Work kept").count(),
+        1,
+        "{:?}",
+        subjects
+    );
+    let tip = bench
+        .git_text(&["rev-parse", &format!("refs/heads/{}", branch)])
+        .trim()
+        .to_string();
+    assert!(
+        refs_of(&origin).contains(&format!("refs/heads/{} {}\n", branch, tip)),
+        "{}",
+        refs_of(&origin)
+    );
+    assert_eq!(called(&bench, "draft"), 1, "{:?}", bench.calls());
+    assert!(!folder.exists(), "{}", text_of(&run.stderr));
+    // And nothing is left to do.
+    let dry = wb_state(&bench, &["clean", "-n"]);
+    assert!(
+        !text_of(&dry.stdout).contains(&folder.display().to_string()),
+        "{}",
+        text_of(&dry.stdout)
+    );
+}
+
+#[test]
+fn test_WB_VIEW_352_a_change_that_fails_keeps_the_view_and_ends_with_1() {
+    let (bench, origin) = pushing();
+    let (folder, session) = kept_build(&bench);
+    let branch = branch_of_start(&session);
+    fs::write(bench.at("draft.status"), "1\n").unwrap();
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(err.contains("limit: the change is not opened"), "{}", err);
+    assert!(err.contains("to open the change as a draft"), "{}", err);
+    assert!(
+        refs_of(&origin).contains(&format!("refs/heads/{} ", branch)),
+        "{}",
+        refs_of(&origin)
+    );
+    assert!(folder.exists(), "{}", err);
+}
+
+#[test]
+fn test_WB_VIEW_352_a_commit_refused_keeps_the_view_pushes_nothing_and_ends_with_1() {
+    let (bench, origin) = pushing();
+    let (folder, _session) = kept_build(&bench);
+    // A second commit, outside `changes`: it is refused.
+    commit_in(&folder, "outside.txt", "out\n", "Outside");
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(err.contains("limit: refused, and not taken"), "{}", err);
+    assert!(err.contains("nothing is pushed"), "{}", err);
+    assert_eq!(refs_of(&origin), "", "{}", err);
+    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
+    assert!(folder.exists(), "{}", err);
+}
+
+#[test]
+fn test_WB_VIEW_353_with_no_description_kept_clean_names_the_file_of_the_start_folder() {
+    let (bench, _origin) = pushing();
+    let (_folder, session) = kept_build(&bench);
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(
+        err.contains(&format!(
+            "no description was kept by its start in {}",
+            session.join("description").display()
+        )),
+        "{}",
+        err
+    );
+    assert!(!err.contains("/run/watchbill/description"), "{}", err);
+}
+
+#[test]
+fn test_WB_VIEW_353_a_description_kept_that_cannot_be_read_is_named_by_the_file_of_the_start_folder() {
+    let (bench, _origin) = pushing();
+    let (folder, session) = kept_build(&bench);
+    fs::write(session.join("description"), b"not \xff UTF-8\n").unwrap();
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
+    assert!(
+        err.contains(&format!(
+            "the description's file {} is not UTF-8 text",
+            session.join("description").display()
+        )),
+        "{}",
+        err
+    );
+    assert!(!err.contains("/run/watchbill/description"), "{}", err);
+    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
+    assert!(folder.exists(), "{}", err);
+}
+
+#[test]
+fn test_WB_VIEW_352_a_fixer_view_is_kept_and_not_brought_in() {
+    let (bench, origin) = pushing();
+    let (folder, session) = keep(
+        &bench,
+        &Keep {
+            session: "2026-11-22T100000Z-fixer-54",
+            role: "fixer",
+            round: 1,
+            commits: &[],
+            uncommitted: &[],
+            outcome: RAN,
+        },
+    );
+    commit_in(&folder, "src/new.c", "int kept;\n", "fixup: 54.review.f1");
+    let branch = branch_of_start(&session);
+    let before = bench.git_text(&["for-each-ref"]);
+
+    let dry = wb_state(&bench, &["clean", "-n"]);
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    for out in [text_of(&dry.stdout), text_of(&run.stdout)] {
+        assert_eq!(
+            out,
+            format!(
+                "Keeping {}: 1 commit not taken; a fixer's work is not brought in, as its answers went with its session: see `wb start fixer 54 --take-back`\n",
+                folder.display()
+            )
+        );
+    }
+    assert_eq!(bench.git_text(&["for-each-ref"]), before, "{}", branch);
+    assert_eq!(refs_of(&origin), "");
+    assert!(folder.exists());
+}

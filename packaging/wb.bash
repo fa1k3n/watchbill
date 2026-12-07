@@ -8,7 +8,7 @@ _wb_commands="init check doctor upgrade add rm plan accept start status view log
 _wb_roles="coder fixer planner reviewer tester"
 _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
-_wb_flags_init="--yes --survey --runner --quiet"
+_wb_flags_init="--yes --quiet"
 _wb_flags_check="--verbose --quiet --architecture"
 _wb_flags_doctor="--verbose --color --quiet"
 _wb_flags_upgrade="--dry-run --quiet"

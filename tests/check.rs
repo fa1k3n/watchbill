@@ -80,23 +80,13 @@ fn installed_hash() -> String {
 
 #[test]
 fn test_WB_CHECK_1_a_repository_fresh_from_init_passes_as_a_program() {
-    // The program reads the organisation's file of the machine, which a test cannot set: where it has no runner marked
-    // local, `wb check` warns (#289). So standard error is empty, or that warning alone.
+    // `wb check` says nothing of the organisation's file (#654), whatever the machine holds: standard error is empty.
     let folder = set_up();
 
     let run = wb(&folder.path, &["check"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
-    let err = text(&run.stderr);
-    let organisation = Path::new(watchbill::confidentiality::ORGANISATION_FILE);
-    let warning = watchbill::survey::warning(organisation, "");
-    let (_, after_the_first_line) = warning.split_once('\n').unwrap();
-    let warned = err.starts_with(&format!(
-        "wb check: no runner is marked local in {}",
-        organisation.display()
-    )) && err.ends_with(after_the_first_line)
-        && err.matches("wb check:").count() == 1;
-    assert!(err.is_empty() || warned, "{}", err);
+    assert_eq!(text(&run.stderr), "");
 }
 
 #[test]

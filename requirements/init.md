@@ -83,6 +83,6 @@ What `wb init` does today: it sets Watchbill up in a git repository. What it wri
 | WB-INIT-121 | Where no runner is local by the rule of WB-CONF-131, `wb init` shall say so on standard error, and how to make one, in place of the warning of WB-INIT-66. From: WB-STORY-42. Issue: #389. | T | Draft |
 | WB-INIT-122 | `wb init --survey` shall run on a runner that is local by the rule of WB-CONF-131. From: WB-STORY-42. Issue: #389. | T | Draft |
 | WB-INIT-123 | `wb init --survey` shall refuse with 1, naming it, a runner that is not local by the rule of WB-CONF-131. From: WB-STORY-42. Issue: #389. | T | Draft |
-| WB-INIT-241 | `wb init` shall end with 2 and the usage of `wb init`, as for an option it does not know, where it is given `--survey` or `--runner`. Issue: #654. | T | Draft |
-| WB-INIT-242 | `wb init` shall write no code style of its own: no `.watchbill/project/all.md`, whatever style files and code `HEAD` holds, and its standard output shall name no such file. Issue: #654. | T | Draft |
-| WB-INIT-243 | `wb init` shall say nothing on standard error of runners marked local, whether the organisation's file has a runner with `local: true`, has none, or is not there. Issue: #654. | T | Draft |
+| WB-INIT-241 | `wb init` shall end with 2 and the usage of `wb init`, as for an option it does not know, where it is given `--survey` or `--runner`. Issue: #654. | T | Implemented |
+| WB-INIT-242 | `wb init` shall write no code style of its own: no `.watchbill/project/all.md`, whatever style files and code `HEAD` holds, and its standard output shall name no such file. Issue: #654. | T | Implemented |
+| WB-INIT-243 | `wb init` shall say nothing on standard error of runners marked local, whether the organisation's file has a runner with `local: true`, has none, or is not there. Issue: #654. | T | Implemented |

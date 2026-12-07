@@ -6225,7 +6225,11 @@ fn test_WB_STATUS_350_after_a_coder_round_that_brought_nothing_back_next_names_t
     let folder = set_up_to_start();
     let state = common::folder();
     open(&folder.path, &["666"]);
-    comments(&folder.path, "666", &["[stamp] tester round 1", "[stamp] coder round 1"]);
+    comments(
+        &folder.path,
+        "666",
+        &["[stamp] tester round 1", "[stamp] coder round 1"],
+    );
     stamps_on_ref(
         &folder.path,
         "666",
@@ -6318,7 +6322,10 @@ fn counting_bodies(folder: &Path) {
     );
     fs::write(&path, now).unwrap();
     git(folder, &["add", "--", ".watchbill"]);
-    git(folder, &["commit", "-q", "-m", "Count the runs of change_comment_bodies"]);
+    git(
+        folder,
+        &["commit", "-q", "-m", "Count the runs of change_comment_bodies"],
+    );
 }
 
 /// How many times `change_comment_bodies` ran since it was last asked, as `counting_bodies` counts them.
@@ -6722,7 +6729,13 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
             let no_question = line.at("questions").as_array().is_some_and(|names| names.is_empty());
             if let (Some(asked), true) = (asked, no_question) {
                 let role = line.at("waits_for").get("role").and_then(Json::as_str);
-                assert_ne!(role, Some(asked), "{}: the old hint, the next round of the {}", case, asked);
+                assert_ne!(
+                    role,
+                    Some(asked),
+                    "{}: the old hint, the next round of the {}",
+                    case,
+                    asked
+                );
                 after_needs_person += 1;
             }
             // The case made again names what the file names.

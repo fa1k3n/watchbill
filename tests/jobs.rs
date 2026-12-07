@@ -1838,3 +1838,78 @@ fn test_WB_JOB_262_wb_plan_and_wb_plan_show_print_the_source_of_from_as_the_adap
         .unwrap_or_else(|| panic!("no job: {}", shown.out));
     assert!(job.contains("from github 3"), "{}", job);
 }
+
+#[test]
+fn test_WB_JOB_263_a_text_of_another_plan_or_of_a_ref_not_as_wb_writes_it_is_refused_with_only_its_own_step() {
+    let bench = bench();
+    let hash = bench.hash_of(TEXT);
+    bench.taken_in("doors", TEXT, &[]);
+    let before = bench.refs();
+
+    // A plan not removed holds the text: refused, naming that plan and `wb plan remove`, and nothing of a ref.
+    let live = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]);
+
+    refused(&bench, &live, "wb plan", &before);
+    assert!(live.err.contains(&hash[..12]), "{}", live.err);
+    assert!(live.err.contains("doors"), "{}", live.err);
+    assert!(live.err.contains("wb plan remove"), "{}", live.err);
+    assert!(!live.err.contains("wb status"), "{}", live.err);
+    assert!(!live.err.contains("not as wb writes it"), "{}", live.err);
+
+    // The plan removed, and a copy of its ref of before under another name, which is not as `wb` writes it: refused,
+    // naming that ref and `wb status`, and not `wb plan remove`.
+    let tip = bench.tip_of("doors").unwrap();
+    ok(&bench.wb(&["plan", "remove", "doors"]));
+    let copy = format!("{}copy", PLANS);
+    bench.git(&["update-ref", &copy, &tip]);
+    let before = bench.refs();
+
+    let copied = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]);
+
+    refused(&bench, &copied, "wb plan", &before);
+    assert!(copied.err.contains(&copy), "{}", copied.err);
+    assert!(copied.err.contains("wb status"), "{}", copied.err);
+    assert!(!copied.err.contains("wb plan remove"), "{}", copied.err);
+
+    // With the copy gone, the text of a plan removed is taken in again.
+    bench.git(&["update-ref", "-d", &copy]);
+
+    ok(&bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]));
+    assert_eq!(bench.jobs_of(&bench.tip_of("brakes").unwrap()), vec![hash]);
+}
+
+#[test]
+fn test_WB_JOB_264_the_plan_yml_of_an_intake_of_from_holds_the_adapter_and_the_number_once() {
+    let bench = bench();
+
+    ok(&bench.plan(&["-b", "issue", "--from", "github", "3"]));
+    bench.taken_in("issue", TEXT, &["--source", "requirements/brake.md:42"]);
+
+    let tip = bench.tip_of("issue").unwrap();
+    let yml = bench.git(&["cat-file", "blob", &format!("{}:plan.yml", tip)]);
+    assert_eq!(yml.matches("github 3").count(), 1, "{}", yml);
+    assert!(yml.contains("    from: 'github 3'\n"), "{}", yml);
+    assert_eq!(yml.matches("    source: none\n").count(), 1, "{}", yml);
+    assert!(yml.contains("    source: 'requirements/brake.md:42'\n"), "{}", yml);
+}
+
+#[test]
+fn test_WB_JOB_256_hash_only_is_refused_by_name_before_the_other_words_are_held_to_their_form() {
+    let bench = bench();
+    bench.added(OTHER, &["--name", "doors"]);
+    let before = bench.refs();
+
+    for (said, command) in [
+        (bench.plan(&["--hash-only"]), "wb plan"),
+        (bench.plan(&["-a", "--hash-only"]), "wb plan"),
+        (bench.plan(&["-b", "brakes", "--hash-only"]), "wb plan"),
+        (bench.plan(&["-b", "brakes", "--hash-only", "doors"]), "wb plan"),
+        (bench.add(&["--hash-only"], ""), "wb add"),
+        (bench.add(&["--hash-only", "-e", "doors"], ""), "wb add"),
+    ] {
+        refused(&bench, &said, command, &before);
+        assert!(said.err.contains("--hash-only"), "{}: {}", command, said.err);
+        assert!(said.err.contains("pointer job"), "{}: {}", command, said.err);
+    }
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}

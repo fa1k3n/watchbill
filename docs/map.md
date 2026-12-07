@@ -25,6 +25,7 @@ The functions named are the main ones, not all.
 - **The prompt of a role:** `assemble` in `src/prompt.rs`.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
 - **The architecture in C4:** `docs/architecture/`, a LikeC4 model, the project `watchbill`: `wb.c4` (the container `wb`, its components each naming its files of `src/`, its uses and libraries, #576), `interfaces.c4` (the two contracts `jsonForms` and `adapterInterface`), `landscape.c4` (people and systems, with the extension and the adapters imported from their own projects, #607) and `workspace.c4` (the views of the whole). `REPOS` pins the commits of the other two repositories, and `whole.sh <parent>` clones them there and links this checkout beside them. `tests/architecture.rs` holds it true; the test that LikeC4 reads the three whole is `acceptance/ArchitectureLibrary.py` with `acceptance/stories/architecture_as_code.robot`.
+- **The check of the approval of the model, in CI:** `ci/architecture/`, a Cargo package of its own and no part of `wb` (#652): the program `architecture <base> <head>`, run by the job `architecture` of `.github/workflows/ci.yml`, built from the base of a pull request. Its tests are in `ci/architecture/tests/` (`model.rs`, the model and its hash; `check.rs`, the program run as a process), with the exports of LikeC4 in `ci/architecture/tests/fixtures/` and helpers in `ci/architecture/tests/common/`.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -86,7 +87,7 @@ The functions named are the main ones, not all.
 - `src/architecture.rs`: `wb check --architecture <base> <head>` (#579): the model of the project `watchbill` in an export of LikeC4 as JSON, its canonical form and hash, the difference of two models with the contracts said apart, and the signed approval in `docs/architecture/APPROVED`.
   It holds its own reader of JSON, strict as RFC 8259 writes JSON and bounded (16 MiB, a nesting of 64): `src/json.rs` only writes.
   Functions: `model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`.
-  Areas: CMD. Tests: `tests/architecture_check.rs`, with `tests/fixtures/architecture/`.
+  Areas: CMD. Its tests moved with the check to `ci/architecture/tests/` (#652), which leaves `wb`.
 - `src/compare.rs`: `wb compare`: what changed between two revisions.
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
@@ -269,7 +270,6 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/accept_commit.rs` | TASK |
 | `tests/alone.rs` | PROMPT, TASK |
 | `tests/answer.rs` | ANSWER |
-| `tests/architecture_check.rs` | CMD |
 | `tests/bounded.rs` | BUILD |
 | `tests/check.rs` | CHECK |
 | `tests/clean.rs` | VIEW, CMD |
@@ -336,5 +336,5 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 - `tests/common/`: the helpers the test files share: repositories, keys and `wb` run as a process; `file_on_ref` writes a plan's file on its ref as `wb` does, and `issues_ready` accepts it there (#404).
 - `tests/golden/`: the example files of the JSON forms, one folder for each command; the extension reads them (#387).
 - `tests/golden-proposed/`: example files of the JSON forms that 0.14.0 adds, proposed at its fitting out (#630); no test writes them yet, and the extension does not read them. Each moves to `tests/golden/` when the piece that builds it has a test that writes it: `tests/golden-proposed/status/a_new_test_passes_after_the_tester.json`, `tests/golden-proposed/status/a_test_fails_after_the_coder.json`, `tests/golden-proposed/status/held.json`, `tests/golden-proposed/status/released.json`, `tests/golden-proposed/status/resource_free.json`, `tests/golden-proposed/status/resource_held.json`, `tests/golden-proposed/status/session_ends.json`, `tests/golden-proposed/status/tests_not_run.json`, `tests/golden-proposed/status/tests_red_after_the_tester.json`, `tests/golden-proposed/status/tool_not_signed_in.json`, `tests/golden-proposed/status/waiting_for_input.json`.
-- `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`; and in `tests/fixtures/architecture/`, exports of the model of the architecture by LikeC4, for `tests/architecture_check.rs` (#579).
+- `tests/fixtures/`: a small revision and its manifest, for `tests/manifest.rs`.
 - `tests/machine/organisation.yml`: the organisation's file that a machine running the suite carries at `/etc/watchbill/organisation.yml` (#545); CI and the containers install it (docs/working.md).

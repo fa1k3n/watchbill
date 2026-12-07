@@ -1,0 +1,22 @@
+[package]
+name = "architecture"
+# The check of the model of Watchbill's architecture and of its approval, run by this repository's CI (#652). It is
+# no part of `wb`: no member of a workspace, `wb` does not depend on it, and the RPM does not carry it.
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.97"
+description = "The check of the approval of the model of Watchbill's architecture, for this repository's CI"
+license = "Apache-2.0"
+publish = false
+
+# The crates come from the distribution's packages, as those of `wb` do (.cargo/config.toml of the repository holds
+# here too). sha2 is named as `wb` names it, without its default features.
+[dependencies]
+sha2 = { version = ">=0.10.9, <0.12", default-features = false }
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "architecture"
+path = "src/main.rs"

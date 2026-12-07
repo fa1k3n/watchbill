@@ -6306,6 +6306,49 @@ fn test_WB_STATUS_351_after_the_fixer_s_round_the_plan_states_it_came_after_the_
     assert!(!out.contains("no fixer round after it"), "{}", out);
 }
 
+/// Makes `change_comment_bodies` of a repository of `set_up_to_start` count its runs in `.tracker/bodies-runs`.
+fn counting_bodies(folder: &Path) {
+    let path = config(folder);
+    let was = read(&path);
+    let line = "change_comment_bodies: \"cat .tracker/change-{change}.bodies\"";
+    assert!(was.contains(line), "{}", was);
+    let now = was.replace(
+        line,
+        "change_comment_bodies: \"echo x >> .tracker/bodies-runs; cat .tracker/change-{change}.bodies\"",
+    );
+    fs::write(&path, now).unwrap();
+    git(folder, &["add", "--", ".watchbill"]);
+    git(folder, &["commit", "-q", "-m", "Count the runs of change_comment_bodies"]);
+}
+
+/// How many times `change_comment_bodies` ran since it was last asked, as `counting_bodies` counts them.
+fn bodies_runs(folder: &Path) -> usize {
+    let path = folder.join(".tracker/bodies-runs");
+    let runs = fs::read_to_string(&path).map_or(0, |text| text.lines().count());
+    let _ = fs::remove_file(&path);
+    runs
+}
+
+#[test]
+fn test_WB_STATUS_351_the_short_and_porcelain_forms_of_one_plan_run_no_change_comment_bodies() {
+    // The short and porcelain forms print no line of review, and ask the tracker nothing for one: only the long form and
+    // the JSON form of one plan read the findings.
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+    counting_bodies(&folder.path);
+
+    for (args, runs) in [
+        (&["status", "-s", "303"][..], 0),
+        (&["status", "--porcelain", "303"][..], 0),
+        (&["status", "303"][..], 1),
+        (&["status", "--format", "json", "303"][..], 1),
+    ] {
+        let (out, status) = stdout(&folder.path, args);
+        assert_eq!(status, Some(0), "{:?}: {}", args, out);
+        assert_eq!(bodies_runs(&folder.path), runs, "{:?}", args);
+    }
+}
+
 #[test]
 fn test_WB_STATUS_351_a_plan_with_no_review_has_no_line_of_review() {
     let folder = set_up_to_start();

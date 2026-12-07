@@ -1159,6 +1159,9 @@ struct Local {
     /// Why nothing counts where `.watchbill/signers` is missing, said once in the lines of the plan (#323).
     missing: Option<String>,
     with_title: bool,
+    /// Whether the findings open of the newest review are read (#639): for the long form and the JSON form of one plan
+    /// alone, which print them. The short and porcelain forms do not, and ask the tracker nothing for them.
+    with_findings: bool,
 }
 
 /// Reads all of a plan that is in this repository (#570): the comments of the tracker and the open changes are left
@@ -1431,6 +1434,7 @@ fn read_local(
         voided: voided_by,
         missing,
         with_title,
+        with_findings: false,
     })
 }
 
@@ -1487,9 +1491,10 @@ fn complete(
                 starter::changes_in(&said.run(root, "change_of_branch", &command.replace("{branch}", branch))?);
         }
     }
-    // The findings open of the newest review (#639), for one plan alone: read from the reviewer's comments on the plan's
-    // change, by `change_comment_bodies`. Where they cannot be read, they are not known, and nothing else changes.
-    if let (Some((round, _)), true, Some(change)) = (found.review, local.with_title, found.changes.first()) {
+    // The findings open of the newest review (#639), for the long form and the JSON form of one plan alone: read from the
+    // reviewer's comments on the plan's change, by `change_comment_bodies`. Where they cannot be read, they are not
+    // known, and nothing else changes.
+    if let (Some((round, _)), true, Some(change)) = (found.review, local.with_findings, found.changes.first()) {
         found.findings_open = findings_open(root, &number, change, round, said);
     }
     // A title that cannot be read is left out, and said in one line: the rest of the status is still shown (#558).
@@ -2453,7 +2458,10 @@ pub fn status(
                 with_title,
                 starts.as_ref(),
             ) {
-                Ok(local) => locals[at] = Some(local),
+                Ok(mut local) => {
+                    local.with_findings = with_title && matches!(look.form, Form::Long | Form::Json);
+                    locals[at] = Some(local)
+                }
                 Err(why) => results[at] = Some(Err(why)),
             }
             read_up_to = at + 1;

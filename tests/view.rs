@@ -13532,6 +13532,53 @@ fn test_WB_BUILD_373_a_place_that_names_a_user_is_counted_and_not_named() {
 }
 
 #[test]
+fn test_WB_BUILD_373_plain_http_is_named_with_port_80_where_it_gives_none() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    // The review of #691, f2: plain HTTP in absolute form is named as `<host>:<port>`, 80 where the request gives none.
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    asking(
+        &bench,
+        &[
+            "GET http://plain.example/p HTTP/1.1".to_string(),
+            "GET http://other.example:8080/p?q HTTP/1.1".to_string(),
+        ],
+    );
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["2"], "{}", end);
+    assert_eq!(
+        values_of(&end, "refused to"),
+        ["plain.example:80", "other.example:8080"],
+        "{}",
+        end
+    );
+}
+
+#[test]
+fn test_WB_BUILD_373_a_place_is_shown_as_untrusted_text_in_the_end() {
+    if !sandbox("test_WB_BUILD_373") {
+        return;
+    }
+    // The review of #691, f2: a control character and a backslash in the place are escaped, as `wb` shows untrusted
+    // text, so that the end holds no raw control character.
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    asking(&bench, &["CONNECT ev\\033[31mil\\\\x:443 HTTP/1.1".to_string()]);
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    let end = end_of(&bench, "[stamp] coder round 1\n");
+    assert_eq!(values_of(&end, "refused"), ["1"], "{}", end);
+    assert_eq!(values_of(&end, "refused to"), ["ev\\u{1b}[31mil\\\\x:443"], "{:?}", end);
+    assert!(!end.contains('\u{1b}'), "{:?}", end);
+}
+
+#[test]
 fn test_WB_BUILD_373_a_session_with_nothing_refused_has_no_line_refused() {
     if !sandbox("test_WB_BUILD_373") {
         return;

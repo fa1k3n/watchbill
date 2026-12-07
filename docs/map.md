@@ -267,7 +267,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/alone.rs` | PROMPT, TASK |
 | `tests/answer.rs` | ANSWER |
 | `tests/bounded.rs` | BUILD |
-| `tests/check.rs` | CHECK |
+| `tests/check.rs` | CHECK, CMD |
 | `tests/clean.rs` | VIEW, CMD |
 | `tests/cli.rs` | INIT, PKG |
 | `tests/committed.rs` | TASK, PROMPT |

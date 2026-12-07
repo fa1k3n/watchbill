@@ -161,9 +161,23 @@ fn system_words(error: &std::io::Error) -> String {
     }
 }
 
-/// `O_NONBLOCK`, the same on every architecture that Enterprise Linux 9 and Fedora are built for, as `wb` has it
-/// (`src/manifest.rs`): the standard library has no name for it.
+/// `O_NONBLOCK`, the same on every architecture that Enterprise Linux 9 and Fedora are built for (x86_64, aarch64,
+/// ppc64le, s390x, i686 and riscv64), as `wb` has it (`src/manifest.rs`): the standard library has no name for it. A
+/// build for any other architecture is refused, where the value is not the same.
 const O_NONBLOCK: i32 = 0o4000;
+
+#[cfg(not(all(
+    target_os = "linux",
+    any(
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "powerpc64",
+        target_arch = "s390x",
+        target_arch = "x86",
+        target_arch = "riscv64"
+    )
+)))]
+compile_error!("O_NONBLOCK is written out in ci/architecture/src/lib.rs and is known for Linux on x86_64, aarch64, powerpc64, s390x, x86 and riscv64 only");
 
 /// The text of `key` of an object, where it is there; `Err` where it is there and is no string.
 fn text_of<'a>(object: &'a Json, key: &str, what: &str) -> Result<Option<&'a str>, String> {

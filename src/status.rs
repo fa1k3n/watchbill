@@ -164,8 +164,9 @@ struct Found {
     /// planner asked, as its next round is then the plan's move, or where answers have come after the last planner's
     /// round of a plan of `wb plan` (#661). False where there is no file or it cannot be read.
     file_questions: bool,
-    /// Whether the plan's file holds questions, every question of the plan is answered, and no planner's round has
-    /// come after the answers to fold them in (#661): the plan waits for the planner, never for its acceptance.
+    /// Whether a plan of `wb plan` has a file that holds questions, every question is answered, and no planner's
+    /// round has come after the answers to fold them in (#661): the plan waits for the planner, never for its
+    /// acceptance.
     unfolded: bool,
     /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
     /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
@@ -1216,7 +1217,7 @@ fn read_local(
         && issue::file_and_acceptance(root, number)
             .and_then(|(bytes, _)| issue::read_text(&issue::shown_on_ref(number), &bytes).ok())
             .is_some_and(|file| !file.questions.is_empty());
-    let unfolded = answers_since_planner && file_questions;
+    let unfolded = answers_since_planner && plan_state.is_some() && file_questions;
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
     let next = next_role(step, reviews, review_rounds());
     let tracker_unread = !on_ref;

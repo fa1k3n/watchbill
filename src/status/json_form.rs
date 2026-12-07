@@ -314,8 +314,8 @@ fn person_word(letter: char) -> &'static str {
 
 /// Who the plan waits for: `person` with a fixed word for why (`question`, `needs_person`, `answer`, `accept`, `look`)
 /// and, where one names it, the question or the answer; or the role a needs_person with no question open hands the
-/// plan to, by the rule `wb start` holds (#639), with the word `needs_person` (#557); or the role that an answer waits for, with the word
-/// `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
+/// plan to, by the order of the roles with the round `wb start` gives it (#639), with the word `needs_person` (#557); or
+/// the role that an answer waits for, with the word `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
 /// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
 /// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
 /// `person`, `person_move` `look`), and it names the planner, whose round it is (#557). No word of a session is here.

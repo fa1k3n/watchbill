@@ -5975,7 +5975,8 @@ fn test_WB_STATUS_344_one_status_checks_each_signature_once_with_each_list_of_ke
     );
 }
 
-// ---- #639: `wb status` names the next step by the rule `wb start` holds, and states the facts beside it ----
+// ---- #639: `wb status` names the next step by the order of the roles, with the round `wb start` gives, and states the
+// facts beside it ----
 //
 // WB-STATUS-354: the file `review_findings_open.json`, the case of #303. WB-STATUS-355: for each plan of the example
 // files of `wb status`, the role `waits_for` names is one that `wb start <role> <plan> -n` would start.

@@ -550,7 +550,8 @@ pub(crate) fn run_start(
                 }
             }
         };
-        // The one rule of the order of the roles, which `wb status` names its next step by too (#639).
+        // The fixer's refusal, by the round `wb start` gives (`Stamps::round_of`), which `wb status` names its round by
+        // too (#639). The order of the roles is not checked here: it is `next_role`, in `wb status` alone.
         if let Err(why) = stamps.round_of(role) {
             return refused(&mut lines, err, "rule", &why);
         }

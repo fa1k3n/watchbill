@@ -369,7 +369,8 @@ impl Found {
             parts.push(format!("{} not pushed", self.unpushed));
         }
         // The line holds no word of a session's (#368): the role, the round, and where the reason is read. With no
-        // question open it names the round of the role the rule of `wb start` gives, and its command (#557, #639).
+        // question open it names the role the order of the roles gives, with the round `wb start` gives it, and its
+        // command (#557, #639).
         if let Some(words) = self.next_round_words() {
             parts.push(format!("next: {}", words));
         } else if self.person.is_some() {
@@ -1367,7 +1368,7 @@ fn read_local(
     let unfolded = answers_since_planner && plan_state.is_some() && file_questions;
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
     let next = next_role(step, reviews, review_rounds());
-    // The round `wb start` gives that role (#639), by the one rule `wb start` holds (`Stamps::round_of`).
+    // The round `wb start` gives that role (#639), by the function `wb start` takes it from (`Stamps::round_of`).
     let next_start = next.filter(|role| *role != PERSON).and_then(|role| {
         ledger
             .as_stamps()
@@ -2853,8 +2854,8 @@ pub fn status(
         }),
     ) = (only, stage, read.first())
     {
-        // With no question open the move is the round the rule of `wb start` gives, and the line of the plan says it
-        // (#557, #639).
+        // With no question open the move is the role the order of the roles gives, with the round `wb start` gives it,
+        // and the line of the plan says it (#557, #639).
         if read.first().is_some_and(|found| found.next_round().is_none()) {
             sections.push(format!("waits for: person ({})\n", reason));
         }

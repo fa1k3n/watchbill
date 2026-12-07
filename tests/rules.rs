@@ -1105,32 +1105,48 @@ fn test_WB_RULE_6_a_mark_that_python_takes_as_no_letter_before_merge_is_refused(
 }
 
 #[test]
-fn test_WB_RULE_6_a_letter_or_digit_python_takes_as_a_word_character_before_merge_is_accepted() {
+fn test_WB_RULE_221_merge_at_an_ascii_word_boundary_is_refused() {
     let mut t = Tables::new();
-    for letter in ['é', 'ſ', 'ß', 'Ω', 'я', '中', '٣', '_', 'ǅ', 'ª', '²'] {
-        t.role("coder")
-            .set("may", texts(&[&format!("Read the {}merge list.", letter)]));
+    for word in ["merge", "Merges", "MERGED", "merging"] {
+        for entry in [
+            format!("Open the change {} it.", word),
+            format!("Open the change.{} it.", word),
+            format!("Open the change-{} it.", word),
+            format!("{} the change.", word),
+        ] {
+            t.role("coder").set("may", texts(&[&entry]));
+            let message = t.refused();
+            assert!(message.contains("coder"), "{}: {}", entry, message);
+            assert!(message.contains("merge"), "{}: {}", entry, message);
+        }
+    }
+}
+
+#[test]
+fn test_WB_RULE_221_an_ascii_letter_digit_or_underscore_before_merge_is_accepted() {
+    let mut t = Tables::new();
+    for entry in [
+        "Read the emergency list.",
+        "Read the x2merge list.",
+        "Read the _merge list.",
+        "Read the 2merge list.",
+    ] {
+        t.role("coder").set("may", texts(&[entry]));
         t.load();
     }
 }
 
 #[test]
-fn test_WB_RULE_6_a_capital_whose_lower_case_python_does_not_know_before_merge_is_refused() {
-    // U+A7CB and U+A7DC are new in Unicode 16. Python 3.9 leaves them as they are, which is no
-    // word character, so `\b` holds before `merg`; Rust lower-cases them to word characters.
+fn test_WB_RULE_221_a_character_outside_ascii_before_merge_is_refused() {
+    // Only the ASCII letters, the digits and `_` are a word's characters: no letter or digit
+    // outside ASCII, whatever Python takes it to be, keeps `merg` from the start of a word.
     let mut t = Tables::new();
-    for capital in ['\u{a7cb}', '\u{a7dc}'] {
+    for letter in ['é', 'ſ', 'ß', 'Ω', 'я', '中', '٣', 'ǅ', 'ª', '²', 'É', 'Я', '\u{a7cb}'] {
         t.role("coder")
-            .set("may", texts(&[&format!("Open the chan{}merge for review.", capital)]));
+            .set("may", texts(&[&format!("Read the {}merge list.", letter)]));
         let message = t.refused();
-        assert!(message.contains("coder"), "U+{:04X}: {}", capital as u32, message);
-        assert!(message.contains("merge"), "U+{:04X}: {}", capital as u32, message);
-    }
-    // A capital Python knows still counts as a letter before `merge`.
-    for capital in ['É', 'Ω', 'Я'] {
-        t.role("coder")
-            .set("may", texts(&[&format!("Read the {}merge list.", capital)]));
-        t.load();
+        assert!(message.contains("coder"), "U+{:04X}: {}", letter as u32, message);
+        assert!(message.contains("merge"), "U+{:04X}: {}", letter as u32, message);
     }
 }
 

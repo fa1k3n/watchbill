@@ -1496,6 +1496,15 @@ fn wb_path() -> String {
     format!("'{}'", env!("CARGO_BIN_EXE_wb"))
 }
 
+/// A bench for the tests that run `wb doctor` as a process on a terminal. That process reads the host's own
+/// organisation, PATH and HOME, not the bench's, so a fault cannot come from them (#695). A pattern of
+/// `watchbill.yml` calls a program by a path in the repository that is not there: a fault on any host.
+fn terminal_bench() -> Bench {
+    let bench = bench();
+    bench.add("issue_comments: './nowhere-wb-tool x'\n");
+    bench
+}
+
 /// The tests of colour on a terminal read the lines of a fault, so the `wb doctor` they run as a process must find
 /// one on any host. That process reads the host's own organisation, PATH and HOME, not the bench's (#695): on a host
 /// where every check holds, it writes nothing and ends with 0.
@@ -1504,7 +1513,7 @@ fn the_terminal_tests_run_a_doctor_that_finds_a_fault_whatever_the_host_holds() 
     if !terminal_is_there() {
         return;
     }
-    let bench = bench();
+    let bench = terminal_bench();
     let shell = format!("{} doctor --color=never 2>&1; echo \"status $?\"", wb_path());
     let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
     assert!(seen.contains("fault: ") && seen.contains("status 1"), "{:?}", seen);
@@ -1515,7 +1524,7 @@ fn test_WB_CMD_87_the_program_reads_no_color_on_a_terminal_and_empty_is_not_set(
     if !terminal_is_there() {
         return;
     }
-    let bench = bench();
+    let bench = terminal_bench();
     let doctor = format!("{} doctor 2>&1", wb_path());
     let coloured = on_a_terminal(&bench.repo.path, &doctor, &[]);
     assert!(coloured.contains("\x1b[3"), "{:?}", coloured);
@@ -1563,7 +1572,7 @@ fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal(
     if !terminal_is_there() {
         return;
     }
-    let bench = bench();
+    let bench = terminal_bench();
     let out = bench.repo.path.join("out.txt");
     let err = bench.repo.path.join("err.txt");
     // Standard error to a file: the closing line there is plain, and the lines on the terminal are coloured.

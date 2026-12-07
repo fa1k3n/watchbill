@@ -117,6 +117,8 @@ struct Found {
     title: Option<String>,
     /// Why the title could not be read, where `issue_address` failed (#558).
     title_unread: Option<String>,
+    /// Why the findings open of the newest review could not be read (#639): they are left out, and this is said.
+    findings_unread: Option<String>,
     step: &'static str,
     questions: Vec<String>,
     /// The answered questions (#639), by their whole names, in the order they were asked.
@@ -1400,6 +1402,7 @@ fn read_local(
         unpushed,
         title: None,
         title_unread: None,
+        findings_unread: None,
         step,
         questions,
         answered,
@@ -1492,10 +1495,13 @@ fn complete(
         }
     }
     // The findings open of the newest review (#639), for the long form and the JSON form of one plan alone: read from the
-    // reviewer's comments on the plan's change, by `change_comment_bodies`. Where they cannot be read, they are not
-    // known, and nothing else changes.
+    // reviewer's comments on the plan's change, by `change_comment_bodies`. Where they cannot be read, the count is left
+    // out and said in one line, as the title is (#558): the rest is still shown, and the exit status does not change.
     if let (Some((round, _)), true, Some(change)) = (found.review, local.with_findings, found.changes.first()) {
-        found.findings_open = findings_open(root, &number, change, round, said);
+        match findings_open(root, &number, change, round, said) {
+            Ok(open) => found.findings_open = open,
+            Err(why) => found.findings_unread = Some(why),
+        }
     }
     // A title that cannot be read is left out, and said in one line: the rest of the status is still shown (#558).
     // A plan of `wb plan` is no issue of the tracker, and posts nothing to it (#365): `issue_address` is not run for it
@@ -1541,27 +1547,31 @@ fn complete(
 }
 
 /// The findings of the level `must` or `open` of the reviewer's round `round` of `number`, from the comments of its change
-/// `change` that `change_comment_bodies` prints (#639). None where the pattern is not there or could not be run.
-fn findings_open(root: &str, number: &str, change: &str, round: u64, said: &Said) -> Option<u64> {
-    let line = prompt::pattern_of(root, "change_comment_bodies").ok()??;
+/// `change` that `change_comment_bodies` prints (#639). None where `watchbill.yml` has no such pattern; `Err` is why they
+/// could not be read, which `wb status` says (as the title, #558).
+fn findings_open(root: &str, number: &str, change: &str, round: u64, said: &Said) -> Result<Option<u64>, String> {
+    let Some(line) = prompt::pattern_of(root, "change_comment_bodies").map_err(|why| why.to_string())? else {
+        return Ok(None);
+    };
     if !prompt::is_plain_name(change) {
-        return None;
+        return Err(format!(
+            "the change {} is not a plain name that fills `change_comment_bodies`",
+            issue::shown(change)
+        ));
     }
-    starter::held(root).ok()?;
-    let printed = said
-        .run_held(
-            root,
-            "change_comment_bodies",
-            &line.replace("{change}", change),
-            Some(crate::bounded::TEXT_CAP),
-        )
-        .ok()?;
+    starter::held(root)?;
+    let printed = said.run_held(
+        root,
+        "change_comment_bodies",
+        &line.replace("{change}", change),
+        Some(crate::bounded::TEXT_CAP),
+    )?;
     let bodies = answer::split_bodies(&printed);
     let open = crate::findings::of_round(&bodies, number, &round.to_string())
         .iter()
         .filter(|finding| finding.level == "must" || finding.level == "open")
         .count();
-    u64::try_from(open).ok()
+    Ok(u64::try_from(open).ok())
 }
 
 /// What stands where a reason is not printed (#368).
@@ -2526,6 +2536,15 @@ pub fn status(
                     let _ = writeln!(
                         err,
                         "wb status: the title of plan {} was not read, and is left out: {}",
+                        issue::shown(&number),
+                        issue::shown(why)
+                    );
+                    said.after(err, why);
+                }
+                if let Some(why) = &found.findings_unread {
+                    let _ = writeln!(
+                        err,
+                        "wb status: the findings of plan {} were not read, and are left out: {}",
                         issue::shown(&number),
                         issue::shown(why)
                     );

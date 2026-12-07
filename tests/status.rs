@@ -6350,6 +6350,42 @@ fn test_WB_STATUS_351_the_short_and_porcelain_forms_of_one_plan_run_no_change_co
 }
 
 #[test]
+fn test_WB_STATUS_351_where_change_comment_bodies_fails_the_count_is_left_out_with_one_line_that_says_so() {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+    let with_count = wb(&folder.path, &["status", "303"], "");
+    let json_with_count = wb(&folder.path, &["status", "--format", "json", "303"], "");
+    // The comments of the change cannot be read: `change_comment_bodies` fails.
+    fs::remove_file(folder.path.join(".tracker/change-178.bodies")).unwrap();
+
+    let run = wb(&folder.path, &["status", "303"], "");
+    let (out, said) = (text(&run.stdout), text(&run.stderr));
+    // The rest of the plan's status, and the line of review with no count.
+    assert!(out.contains("next: fixer round 1 (wb start fixer 303)"), "{}", out);
+    assert!(out.contains("\nreview round 1: no fixer round after it\n"), "{}", out);
+    // One line says so, and the exit status is the one it would have with the count (as WB-STATUS-156).
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("wb status: the findings of plan 303 were not read"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{}", said);
+    assert!(lines[0].contains("are left out"), "{}", said);
+    assert_eq!(code(&run), code(&with_count), "{}", said);
+
+    // The JSON form: `findings_open` is null, and the same line is said.
+    let (json, _, run) = json_of(&folder.path, None, &["303"]);
+    let review = plan_line(&json::lines(&json), "303").at("review").clone();
+    assert!(review.at("findings_open").is_null(), "{}", json);
+    let said = text(&run.stderr);
+    assert!(
+        said.contains("wb status: the findings of plan 303 were not read, and are left out: "),
+        "{}",
+        said
+    );
+    assert_eq!(code(&run), code(&json_with_count), "{}", said);
+}
+
+#[test]
 fn test_WB_STATUS_351_a_plan_with_no_review_has_no_line_of_review() {
     let folder = set_up_to_start();
     open(&folder.path, &["183"]);

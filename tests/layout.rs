@@ -560,3 +560,87 @@ fn test_WB_CMD_99_a_name_in_the_map_that_is_not_there_is_found() {
     let map = "`src/lib.rs`, `src/nothing.rs`, `src/command/`, `tests/layout.rs`, `wb view`, `docs/nothing.md`";
     assert_eq!(not_there(map, root), vec!["src/nothing.rs".to_string()]);
 }
+
+// ---- #658: `wb checkout` is cut; a person reads a plan's ref with `git log refs/watchbill/plans/<plan>` ----
+
+#[test]
+fn test_WB_CMD_331_checkout_and_revert_are_no_command_end_with_2_and_name_no_wb_checkout() {
+    for args in [
+        &["checkout"][..],
+        &["checkout", "54", "0123abcd"][..],
+        &["checkout", "--change", "7", "reviewer.1"][..],
+        &["revert"][..],
+        &["revert", "54", "coder"][..],
+    ] {
+        let folder = folder();
+        let run = wb(&folder.path, args, "");
+
+        assert_eq!(code(&run), Some(2), "{:?}", args);
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        let err = text(&run.stderr);
+        assert!(
+            err.starts_with(&format!("wb: no command '{}'", args[0])),
+            "{:?}: {}",
+            args,
+            err
+        );
+        assert!(err.contains("usage: wb <command>"), "{:?}: {}", args, err);
+        assert!(!err.contains("wb checkout"), "{:?}: {}", args, err);
+        assert_eq!(fs::read_dir(&folder.path).unwrap().count(), 0, "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_CMD_332_the_help_the_usage_the_completion_and_the_man_pages_name_no_checkout_command() {
+    let folder = folder();
+    let help = text(&wb(&folder.path, &["help"], "").stdout);
+    assert!(
+        !help.lines().any(|line| line.trim_start().starts_with("checkout ")),
+        "{}",
+        help
+    );
+    let run = wb(&folder.path, &["help", "checkout"], "");
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stdout));
+    assert!(
+        !watchbill::USAGE
+            .lines()
+            .any(|line| line.trim_start().starts_with("wb checkout")),
+        "{}",
+        watchbill::USAGE
+    );
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let completion = read(&root.join("packaging/wb.bash"));
+    let commands = completion
+        .lines()
+        .find(|line| line.starts_with("_wb_commands=\""))
+        .unwrap_or_else(|| panic!("{}", completion));
+    assert!(
+        !commands
+            .split(|c: char| c == '"' || c.is_whitespace())
+            .any(|word| word == "checkout"),
+        "{}",
+        commands
+    );
+    assert!(!root.join("packaging/man/wb-checkout.1").exists(), "wb-checkout.1");
+    let spec = read(&root.join("packaging/watchbill.spec"));
+    assert!(!spec.contains("wb-checkout"), "the spec names wb-checkout");
+    let page = read(&root.join("packaging/man/wb.1")).replace("\\-", "-");
+    assert!(!page.contains("wb-checkout"), "wb.1 names wb-checkout");
+}
+
+#[test]
+fn test_WB_REVERT_191_the_readme_and_the_words_name_no_wb_checkout_and_say_git_log_of_the_plan_s_ref() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let readme = read(&root.join("README.md"));
+    assert!(!readme.contains("wb checkout"), "the README names wb checkout");
+    assert!(
+        readme.contains("git log refs/watchbill/plans/<plan>"),
+        "the README does not say git log refs/watchbill/plans/<plan>"
+    );
+    let words = read(&root.join("docs/words.md"));
+    assert!(!words.contains("wb checkout"), "docs/words.md names wb checkout");
+    assert!(
+        !words.contains("| `checkout` |"),
+        "docs/words.md has a row for the word checkout"
+    );
+}

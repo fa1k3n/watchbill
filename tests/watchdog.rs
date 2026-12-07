@@ -1245,3 +1245,221 @@ fn test_WB_STATUS_88_status_with_no_issue_and_a_session_cut_off_say_no_running_l
         out
     );
 }
+
+// ---- #658: the watchdog keeps `max_minutes` and the end past it; `quiet_minutes` and the quiet line go ----
+
+/// The rule table of the package with every `quiet_minutes` taken out, and then `to` written for the first `from`, read
+/// as `wb` reads a table. The table holds no `quiet_minutes` once #658 is built; before it, this is the table as it
+/// will be.
+fn table_without_quiet_with(from: &str, to: &str) -> Result<watchbill::rules::Rules, String> {
+    let shipped = read(Path::new(watchbill::rules::RULES_FILE));
+    let shipped: String = shipped
+        .lines()
+        .filter(|line| line.trim_start() != "quiet_minutes: 30")
+        .map(|line| format!("{}\n", line))
+        .collect();
+    assert!(shipped.contains(from), "the table holds no {:?}", from);
+    let folder = folder_named("table");
+    let path = folder.path.join("rules.yml");
+    fs::write(&path, shipped.replacen(from, to, 1)).unwrap();
+    watchbill::rules::load(&path, watchbill::rules::MODELS_FILE).map_err(|why| why.to_string())
+}
+
+#[test]
+fn test_WB_RULE_222_every_role_of_the_table_has_a_most_of_240_minutes_and_no_quiet() {
+    let table = first_revision();
+    for role in watchbill::rules::ROLES {
+        assert_eq!(table.roles[role].max_minutes, 240, "{}", role);
+    }
+    let shipped = read(Path::new(watchbill::rules::RULES_FILE));
+    assert_eq!(
+        shipped.matches("    max_minutes: 240\n").count(),
+        watchbill::rules::ROLES.len(),
+        "{}",
+        shipped
+    );
+    assert!(!shipped.contains("quiet_minutes"), "{}", shipped);
+}
+
+#[test]
+fn test_WB_RULE_223_a_row_that_holds_quiet_minutes_is_refused_naming_the_place() {
+    let why = table_without_quiet_with(
+        "    max_minutes: 240\n",
+        "    quiet_minutes: 30\n    max_minutes: 240\n",
+    )
+    .expect_err("a row with quiet_minutes");
+    assert!(why.contains("roles.") && why.contains("quiet_minutes"), "{}", why);
+}
+
+#[test]
+fn test_WB_RULE_224_check_takes_a_lower_max_minutes_and_refuses_with_1_naming_the_key_a_higher_one_quiet_minutes_or_another_key_role_or_value(
+) {
+    let (_folder, run) = checked("session_limits:\n  coder:\n    max_minutes: 60\n  planner:\n    max_minutes: 240\n");
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    for (limits, place) in [
+        (
+            "session_limits:\n  coder:\n    max_minutes: 300\n",
+            "session_limits.coder.max_minutes",
+        ),
+        (
+            "session_limits:\n  coder:\n    quiet_minutes: 10\n",
+            "session_limits.coder.quiet_minutes",
+        ),
+        (
+            "session_limits:\n  reviewer:\n    quiet_minutes: 10\n    max_minutes: 60\n",
+            "session_limits.reviewer.quiet_minutes",
+        ),
+        (
+            "session_limits:\n  builder:\n    max_minutes: 10\n",
+            "session_limits.builder",
+        ),
+        (
+            "session_limits:\n  coder:\n    most_minutes: 10\n",
+            "session_limits.coder.most_minutes",
+        ),
+        (
+            "session_limits:\n  coder:\n    max_minutes: 0\n",
+            "session_limits.coder.max_minutes",
+        ),
+        (
+            "session_limits:\n  coder:\n    max_minutes: '10'\n",
+            "session_limits.coder.max_minutes",
+        ),
+    ] {
+        let (_folder, run) = checked(limits);
+        assert_eq!(code(&run), Some(1), "{}", limits);
+        assert!(text(&run.stdout).contains(place), "{}: {}", limits, text(&run.stdout));
+    }
+    let page = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/man/wb-check.1"));
+    assert!(
+        page.contains("a role or a key it does not know"),
+        "wb-check.1 does not say it"
+    );
+}
+
+#[test]
+fn test_WB_RULE_224_start_refuses_quiet_minutes_in_watchbill_yml_with_1_naming_the_key_before_anything_is_posted() {
+    let bench = bench_with("session_limits:\n  coder:\n    quiet_minutes: 10\n");
+    let mut err = Vec::new();
+    let status = bench.start_saying(&["start", "coder", "54"], &mut err);
+    let err = text(&err);
+    assert_eq!(status, 1, "{}", err);
+    assert!(
+        err.contains("limit: ") && err.contains("session_limits.coder.quiet_minutes"),
+        "{}",
+        err
+    );
+    assert!(
+        !bench
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("post ") || call == "start"),
+        "{:?}",
+        bench.calls()
+    );
+}
+
+#[test]
+fn test_WB_RULE_225_the_page_of_the_revision_says_max_minutes_set_lower_only_and_no_quiet_minutes() {
+    let page = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/revision.md"));
+    let point = &page[page.find("## 3. What the rule table says").unwrap()..page.find("## 4.").unwrap()];
+    assert!(point.contains("`max_minutes`"), "{}", point);
+    assert!(point.contains("lower") && point.contains("never higher"), "{}", point);
+    assert!(!point.contains("quiet_minutes"), "{}", point);
+}
+
+// WB-RULE-226 and 227 restate, without the quiet, what WB-RULE-56 and 57 said of `max_minutes`. That is kept as it is,
+// so their tests are green before the code of #658 as after it.
+
+#[test]
+fn test_WB_RULE_226_a_max_minutes_that_is_not_a_whole_number_of_at_least_1_is_refused_naming_the_place() {
+    for to in [
+        "    max_minutes: 0\n",
+        "    max_minutes: soon\n",
+        "    max_minutes: -5\n",
+        "    max_minutes: 2.5\n",
+    ] {
+        let why = table_without_quiet_with("    max_minutes: 240\n", to).expect_err(to);
+        assert!(why.contains("roles.") && why.contains("max_minutes"), "{}: {}", to, why);
+    }
+}
+
+#[test]
+fn test_WB_RULE_227_a_row_with_no_max_minutes_takes_240() {
+    let table = table_without_quiet_with("    max_minutes: 240\n", "").expect("a row with no limit is read");
+    for role in watchbill::rules::ROLES {
+        assert_eq!(table.roles[role].max_minutes, 240, "{}", role);
+    }
+}
+
+/// What the helper left of a session of the coder that does nothing for 33 seconds, with a minute of one second and
+/// no `session_limits`: past the 30 minutes that were the quiet of the rule table before #658, and short of its 240.
+fn idle_past_the_old_quiet() -> Watched {
+    watched(&idle("33"), "", &[], 90)
+}
+
+#[test]
+fn test_WB_BUILD_375_a_session_with_nothing_changed_in_its_view_is_said_to_be_quiet_on_no_line() {
+    if !minute_is_read() {
+        return;
+    }
+    let found = idle_past_the_old_quiet();
+    assert_eq!(found.status, 0, "the session went on to its end: {}", found.said);
+    assert!(!found.said.contains("wb start coder: quiet"), "{}", found.said);
+    assert!(
+        found.outcome.starts_with("outcome: ended\nstatus: 0\n"),
+        "{}",
+        found.outcome
+    );
+}
+
+#[test]
+fn test_WB_MON_181_the_lines_of_a_start_hold_no_file_quiet() {
+    if !minute_is_read() {
+        return;
+    }
+    let found = idle_past_the_old_quiet();
+    assert_eq!(found.status, 0, "{}", found.said);
+    assert!(found.outcome.starts_with("outcome: ended\n"), "{}", found.outcome);
+    assert_eq!(found.quiet, "", "the file quiet: {}", found.said);
+}
+
+#[test]
+fn test_WB_BUILD_377_outcome_running_says_since_when_in_seconds_since_1970() {
+    // Green before the code of #658: what WB-BUILD-159 said of `since:` is kept, restated without the quiet.
+    let before = now();
+    let found = watched(
+        &idle("0.2"),
+        "session_limits:\n  coder:\n    max_minutes: 30\n",
+        &[],
+        60,
+    );
+    let after = now();
+    let running = found.left("outcome-running");
+    assert!(running.starts_with("outcome: running\npid: "), "{}", running);
+    let since: u64 = running
+        .lines()
+        .find_map(|line| line.strip_prefix("since: "))
+        .unwrap_or_else(|| panic!("{}", running))
+        .parse()
+        .unwrap();
+    assert!(before <= since && since <= after, "{} {} {}", before, since, after);
+}
+
+#[test]
+fn test_WB_BUILD_378_the_readme_and_the_pages_say_max_minutes_and_nothing_of_a_quiet_limit() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let readme = read(&root.join("README.md"));
+    for word in ["max_minutes", "limit: max_minutes", "WB_TEST_MINUTE", "session_limits"] {
+        assert!(readme.contains(word), "the README says nothing of {}", word);
+    }
+    assert!(!readme.contains("quiet_minutes"), "the README names quiet_minutes");
+    let start = read(&root.join("packaging/man/wb-start.1"));
+    assert!(start.contains("max_minutes"), "wb-start.1 says nothing of max_minutes");
+    assert!(
+        !start.contains("quiet_minutes") && !start.contains("quiet:"),
+        "wb-start.1 names the quiet limit or its line"
+    );
+    let status = read(&root.join("packaging/man/wb-status.1"));
+    assert!(status.contains("running:"), "wb-status.1");
+}

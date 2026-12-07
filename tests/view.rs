@@ -13759,3 +13759,68 @@ fn test_WB_STATUS_346_log_names_the_commits_taken_back_with_no_note() {
         out
     );
 }
+
+// ---- #658: wb pushes its own refs alone; the person pushes the plan's branch, and wb opens no change ----
+
+/// The refs of the bare `origin` under `refs/watchbill/`, each as `<ref> <commit>`.
+fn watchbill_refs_of(origin: &Folder) -> String {
+    let run = Command::new("git")
+        .arg("-C")
+        .arg(&origin.path)
+        .args(["for-each-ref", "--format=%(refname) %(objectname)", "refs/watchbill/"])
+        .env_clear()
+        .envs(env())
+        .output()
+        .unwrap();
+    text_of(&run.stdout)
+}
+
+#[test]
+fn test_WB_PUSH_191_after_a_build_no_branch_is_pushed_and_no_change_opened_where_watchbill_yml_has_both_patterns() {
+    if !sandbox("test_WB_PUSH_191") {
+        return;
+    }
+    let (bench, origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let err = text_of(&run.stderr);
+    assert_eq!(bench.left("pushes"), "", "{}", err);
+    assert_eq!(refs_of(&origin), "", "{}", err);
+    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
+    assert!(!err.contains("will push"), "{}", err);
+    assert!(!err.contains("will open the change"), "{}", err);
+    // `wb` still pushes its own ref, the plan's, as the stamp and the end of the session are pushed.
+    let local = bench
+        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string();
+    assert!(
+        watchbill_refs_of(&origin).contains(&format!("refs/watchbill/plans/54 {}", local)),
+        "{}",
+        watchbill_refs_of(&origin)
+    );
+}
+
+#[test]
+fn test_WB_VIEW_371_after_any_session_whose_commits_are_taken_back_the_push_command_is_said_and_not_run() {
+    if !sandbox("test_WB_VIEW_371") {
+        return;
+    }
+    let (bench, origin) = pushing();
+    build_session(&bench, Some("What changed.\n"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let err = text_of(&run.stderr);
+    assert!(
+        err.lines().any(|line| line.trim() == "git push origin plan-54"),
+        "{}",
+        err
+    );
+    assert_eq!(bench.left("pushes"), "", "{}", err);
+    assert_eq!(refs_of(&origin), "", "{}", err);
+}

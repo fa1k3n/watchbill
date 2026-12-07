@@ -29,3 +29,4 @@ What `wb checkout` writes, how `wb` reads it, and the `[revert]` markers of `wb 
 | WB-REVERT-23 | `wb checkout` of a session not on the ref, or with no recorded end, shall end with 1. Issue: #366. | T | Implemented |
 | WB-REVERT-24 | `wb checkout --change <n> <session>` shall write the marker and make no branch. Issue: #366. | T | Implemented |
 | WB-REVERT-25 | `wb revert` shall end with 2 and name `wb checkout`. Issue: #366. | T | Implemented |
+| WB-REVERT-191 | The README shall say that a person reads what was done on a plan with `git log refs/watchbill/plans/<plan>`, and the README and `docs/words.md` shall name no `wb checkout` and have no word `checkout` of `wb`. Issue: #658. | T | Draft |

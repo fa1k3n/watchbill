@@ -1492,3 +1492,41 @@ fn test_303_compare_from_git_11_each_sentence_of_the_help_is_in_the_man_page() {
         assert!(page.contains(&sentence), "not in the man page: {}", sentence);
     }
 }
+
+// ---- #658: `wb compare` compares two revisions that are installed or pinned; history is not read (#303 cut) ----
+
+#[test]
+fn test_WB_REV_201_in_a_checkout_of_watchbill_a_revision_found_only_in_its_history_ends_with_2() {
+    let (repo, one, two) = two_releases();
+    for args in [
+        vec!["9.1.0", "9.2.0"],
+        vec![one.as_str(), two.as_str()],
+        vec![REVISION, "9.1.0"],
+        vec![REVISION, two.as_str()],
+    ] {
+        assert_not_found(&in_folder(&repo.path, &args));
+    }
+    // From below its root too.
+    assert_not_found(&in_folder(
+        &repo.path.join("share/watchbill/revision/roles"),
+        &["9.1.0", "9.2.0"],
+    ));
+    // The installed revision and the one pinned at `--from` still compare there.
+    let pinned = pinned_extra("One.\n");
+    assert_differs(
+        &in_folder(&repo.path, &["--from", pinned.path.to_str().unwrap(), REVISION, PINNED]),
+        ADDED_EXTRA,
+    );
+}
+
+#[test]
+fn test_WB_REV_202_the_help_and_the_page_of_compare_say_nothing_of_reading_a_revision_from_history() {
+    let help = help_words();
+    assert!(!help.contains("history"), "{}", help);
+    assert!(!help.contains("checkout of Watchbill"), "{}", help);
+    let page = read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packaging/man/wb-compare.1"));
+    let page = page.replace("\\-", "-").replace("\\fB", "").replace("\\fR", "");
+    let page = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(!page.contains("history"), "{}", page);
+    assert!(!page.contains("checkout of Watchbill"), "{}", page);
+}

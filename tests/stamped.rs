@@ -3754,3 +3754,45 @@ fn test_WB_TASK_67_a_signing_call_that_git_refuses_names_the_git_command_and_not
     assert!(added.err.contains("git commit-tree failed"), "{}", added.err);
     assert!(!added.err.contains("git -c"), "{}", added.err);
 }
+
+// #658: `wb checkout` is cut, with the reading of its commits; a checkout is no commit `wb` writes any more.
+
+#[test]
+fn test_WB_BUILD_376_a_signed_checkout_commit_makes_the_ref_not_as_wb_writes_it() {
+    let bench = bench(false, false);
+    ok(&bench.start(&["tester", "54"]));
+    let tip = tip_of(&bench);
+    assert!(not_as_written(&bench).is_empty(), "{}", bench.status());
+    // The checkout as `wb checkout` of 0.13.0 wrote it: `[checkout] <the stamp's hash>`, then the lines of the plan,
+    // its jobs and its base that the end of the session holds, on the tree of the commit before it.
+    let end = bench.git(&["log", "-1", "--format=%B", &tip]);
+    let stamp = end
+        .lines()
+        .next()
+        .and_then(|first| first.strip_prefix("[end] "))
+        .unwrap_or_else(|| panic!("{}", end))
+        .to_string();
+    let header: String = end
+        .lines()
+        .filter(|line| line.starts_with("plan:") || line.starts_with("job:") || line.starts_with("base:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    let checkout = raw_commit(
+        &bench,
+        &tree_of(&bench, &tip),
+        &[tip.as_str()],
+        &format!("[checkout] {}\n{}", stamp, header),
+        true,
+    );
+    bench.git(&["update-ref", JOB, &checkout]);
+
+    let lines = not_as_written(&bench);
+
+    assert_eq!(lines.len(), 1, "{}", bench.status());
+    assert!(
+        lines[0].contains(&checkout) && lines[0].contains("neither a stamp"),
+        "{}",
+        lines[0]
+    );
+    start_refused(&bench);
+}

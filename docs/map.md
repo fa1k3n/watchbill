@@ -281,7 +281,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/issue_prompt.rs` | PROMPT, TASK |
 | `tests/issue.rs` | TASK, RES |
 | `tests/jobs.rs` | JOB, STATUS |
-| `tests/layout.rs` | CMD |
+| `tests/layout.rs` | CMD, REVERT |
 | `tests/log.rs` | STATUS |
 | `tests/manifest.rs` | REV |
 | `tests/manpages.rs` | CMD, PKG |
@@ -317,7 +317,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/upgrade.rs` | UPGRADE |
 | `tests/view_command.rs` | VIEW, PROMPT |
 | `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE, REVERT |
-| `tests/watchdog.rs` | BUILD, RULE, STATUS |
+| `tests/watchdog.rs` | BUILD, RULE, STATUS, MON |
 | `tests/yamlfile.rs` | RULE |
 
 `tests/view.rs` is the largest file by far: search it by the ID of a row, not by reading it.

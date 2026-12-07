@@ -28,8 +28,8 @@
 /// The levels a finding is written with.
 pub const LEVELS: [&str; 3] = ["must", "note", "open"];
 
-/// The roles' words of the first line of a reviewer's comment: as `wb` writes it, and as it wrote it until 0.13.0.
-const REVIEWER_TAGS: [&str; 2] = ["[reviewer] ", "[review] "];
+/// The tag of the first line of a reviewer's comment. `[review] `, as `wb` wrote it until 0.13.0, is not read (#656).
+const REVIEWER_TAG: &str = "[reviewer] ";
 
 /// One finding of a reviewer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,16 +135,13 @@ pub fn reviewer_line(on: &str, round: &str, text: &str) -> String {
     line
 }
 
-/// Whether `first` is the first line of a reviewer's comment of round `round` on `on`: as `reviewer_line` writes it, or
-/// `[review] <on> round <r>` as `wb` wrote it until 0.13.0.
+/// Whether `first` is the first line of a reviewer's comment of round `round` on `on`, as `reviewer_line` writes it.
 pub fn is_review_of(first: &str, on: &str, round: &str) -> bool {
     let first = first.trim_end_matches('\r');
-    REVIEWER_TAGS.iter().any(|tag| {
-        first.strip_prefix(tag).is_some_and(|rest| {
-            let words: Vec<&str> = rest.split(' ').collect();
-            matches!(words.as_slice(), [named, "round", n, names @ ..]
-                if *named == on && *n == round && names.iter().all(|name| short_number(name).is_some()))
-        })
+    first.strip_prefix(REVIEWER_TAG).is_some_and(|rest| {
+        let words: Vec<&str> = rest.split(' ').collect();
+        matches!(words.as_slice(), [named, "round", n, names @ ..]
+            if *named == on && *n == round && names.iter().all(|name| short_number(name).is_some()))
     })
 }
 

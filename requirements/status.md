@@ -18,7 +18,7 @@ What `wb status` says of the plans in the flow. It only reads: it writes nothing
 | WB-STATUS-12 | `wb status` shall print no line of a plan that holds a round, a command to run or a word for a step going on; the only lines with a command are the hint lines of WB-STATUS-106 and 113, each in git's parenthesised form `(use "..." to ...)`, which the owner turned on (2026-11-24). Issue: #139, #284. | T | Implemented |
 | WB-STATUS-13 | `wb status` shall print the steps in the order of the flow, `Not planned` first and `Fixed` last. Replaced by WB-STATUS-103. Issue: #139. | T | Deprecated |
 | WB-STATUS-14 | `wb status` shall never take a line that starts with `[question]` for an answer. Replaced by WB-ROLE-304. Issue: #139, #656. | T | Deprecated |
-| WB-STATUS-15 | Until `wb` reads who wrote a comment, `wb status` shall take every `[answer]` line for a person's. Issue: #139. | T | Implemented |
+| WB-STATUS-15 | Until `wb` reads who wrote a comment, `wb status` shall take every `[answer]` line for a person's. Replaced by WB-ROLE-312. Issue: #139, #656. | T | Deprecated |
 | WB-STATUS-16 | `wb status --stage` with a heading that is not known shall end with 2. Issue: #139. | T | Implemented |
 | WB-STATUS-17 | `wb status` shall switch no branch. Issue: #139. | T | Implemented |
 | WB-STATUS-18 | `wb status` shall read the plan's file and its acceptance from the branch with `git show`, so that an acceptance that is written and not committed leaves the plan `planned`. Since #404 they are read from the plan's ref with git, so a file or an `.accepted` in the working tree or on a branch counts for nothing. Issue: #139, #284, #404. | T | Implemented |

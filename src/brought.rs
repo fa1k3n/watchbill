@@ -597,6 +597,14 @@ fn read_by(root: &str, key: &str, role: &str, word: &str, value: &str) -> Result
 }
 
 /// The comments of `bodies` whose first line `keep` keeps, whole and in order, each ended by a blank line.
+/// Whether `first` is the first line of a comment of the reviewer or the fixer on `on`, under the name of its role.
+/// `[review]` and `[fix]`, as `wb` wrote them until 0.13.0, are not read (#656).
+fn reviewer_or_fixer(on: &str, first: &str) -> bool {
+    ["[reviewer]", "[fixer]"]
+        .iter()
+        .any(|kind| first.starts_with(&format!("{} {} round ", kind, on)))
+}
+
 fn kept_of(bodies: &[String], keep: &dyn Fn(&str) -> bool) -> String {
     let kept: Vec<&str> = bodies
         .iter()
@@ -773,12 +781,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
             kept_of(&bodies, &|first| asked_or_answered_by(&prefix, first)).into_bytes(),
         ));
         if let Some(bodies) = &change_bodies {
-            // The comments of the reviewer and the fixer, under the names of their roles, and as they were until 0.13.0.
-            let ours = |first: &str| {
-                ["[reviewer]", "[fixer]", "[review]", "[fix]"]
-                    .iter()
-                    .any(|kind| first.starts_with(&format!("{} {} round ", kind, on.value)))
-            };
+            let ours = |first: &str| reviewer_or_fixer(on.value, first);
             if role == "fixer" {
                 findings = crate::findings::of_round(bodies, on.value, session.round.unwrap_or("1"));
             }

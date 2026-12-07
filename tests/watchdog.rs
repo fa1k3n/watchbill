@@ -889,7 +889,7 @@ fn running_session(bench: &Bench, pid: u32, since: Option<u64>) -> (PathBuf, Pat
     let session = bench.state.path.join("watchbill").join("sessions").join(name);
     fs::create_dir_all(&session).unwrap();
     fs::write(session.join("stamp"), "[stamp] coder round 2\n").unwrap();
-    let started = watchbill::kept::start_time(pid).unwrap();
+    let started = watchbill::clean::start_time(pid).unwrap();
     let since = since.map(|since| format!("since: {}\n", since)).unwrap_or_default();
     fs::write(
         session.join("outcome"),

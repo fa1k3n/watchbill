@@ -61,7 +61,7 @@ The functions named are the main ones, not all.
   `src/command/answer.rs` (`run_answer`),
   `src/command/checkout.rs` (`run_checkout`),
   `src/command/check.rs` (`run_check`, `check_on`),
-  `src/command/clean.rs` (`run_clean`, and `run_view_kept` for `wb view --kept`),
+  `src/command/clean.rs` (`run_clean`),
   `src/command/compare.rs` (`run_compare`),
   `src/command/doctor.rs` (`run_doctor`, `doctor`),
   `src/command/init.rs` (`run_init`, `init_on`),
@@ -147,7 +147,7 @@ The functions named are the main ones, not all.
 - `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
   Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
-- `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name, and whether a note names a stamp, for `Left behind:` alone (`names`).
+- `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name. Since #657 nothing reads a note.
   Functions: `names`.
   Areas: STATUS. Tests: `tests/session.rs`, `tests/log.rs`.
 - `src/checkout.rs`: `wb checkout`: moves a plan back to where a session left it by one signed commit on its ref, and works out where the next start goes after it, on a new line or a kept one (#366).
@@ -174,8 +174,8 @@ The functions named are the main ones, not all.
 - `src/command/stamps.rs`: the faults of the values of a stamp.
   Functions: `stamp_fault`, `stamp_fault_in`, `one_line`.
   Areas: BUILD. Tests: `tests/stamped.rs`.
-- `src/command/take_back.rs`: the take-back after a session, and the fixer's round, from what the session leaves.
-  Functions: `run_take_back`, `fixer_round`, `fixer_vet`.
+- `src/command/take_back.rs`: the take-back after a session, and the fixer's round, from what the session leaves. `take_back_of` is the take-back of a kept view that `wb start --take-back` and the bring-in of `wb clean` share (#657).
+  Functions: `run_take_back`, `take_back_of`, `fixer_round`, `fixer_vet`.
   Areas: VIEW, PUSH, ROLE. Tests: `tests/view.rs`, `tests/findings.rs`.
 - `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, works out the resources the session takes (#388), posts the stamp and starts the session.
   Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `run_said_held`, `read_stamps`, `counted`, `classed`, `session`, `resources`.
@@ -189,8 +189,8 @@ The functions named are the main ones, not all.
 - `src/sessions.rs`: the lines a start leaves on the machine, for each start: diagnostics, not a record.
   Functions: `state_folder`, `append`, `append_back`.
   Areas: MON. Tests: `tests/starter.rs`, `tests/view.rs`.
-- `src/kept.rs`: a view kept with work not taken back, and a session cut off; the views and the session folders of one plan (`entries_of`, `session_folders`, #368).
-  Functions: `scan`, `scan_all`, `find`, `cut_off`, `refusal`, `entries_of`, `session_folders`.
+- `src/clean.rs`: what the sessions of this machine leave, and `wb clean` (#657): a view kept with work not taken back, a session cut off, the views of this repository (`entries_of`), what `wb clean` does with each (`act`), the bring-in of a kept view as the end of a session does it (`bring_in`, through `take_back_of` and `push::after`), the start folders of plans that are done (`start_folders`), and the count of `wb status` (`left_count`).
+  Functions: `scan`, `find`, `cut_off`, `refusal`, `entries_of`, `act`, `run`, `left_count`.
   Areas: MON, STATUS, VIEW. Tests: `tests/clean.rs`, `tests/view.rs`, `tests/status.rs`.
 - `src/hooks.rs`: a runner's hooks in a view: names each hook whose program the sandbox does not hold.
   Functions: `unheld`, `said`.
@@ -237,8 +237,6 @@ The functions named are the main ones, not all.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
   Functions: `repository_line`, `plan_line`, `tail`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
-- `src/status/left_behind.rs`: the section `Left behind:` of `wb status <plan>`: what a plan leaves (views, old lines, the branch of a done plan, refs, session folders) and how each is removed (#368).
-  Functions: `lines`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/jobs.rs`.
 - `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.
   Functions: `Value::line`.

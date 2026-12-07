@@ -92,7 +92,7 @@ pub const COMMANDS: [Command; 19] = [
     Command {
         name: "clean",
         group: "take back",
-        summary: "remove what a finished session left",
+        summary: "bring in or remove what the sessions left",
     },
     Command {
         name: "prompt",

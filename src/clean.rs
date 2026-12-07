@@ -1,6 +1,9 @@
-//! A view kept with work not taken back, and a session cut off (#222). A start whose `wb` was ended before its
-//! session leaves a folder of its lines (`sessions`) whose `outcome` still says `running`, and a view with what the
-//! session committed in it. `wb start` refuses where such a view of its issue is kept, and `wb status` names it.
+//! What the sessions of this machine leave, and `wb clean`, which brings it in or removes it (#657). A view kept with
+//! work not taken back, and a session cut off (#222): a start whose `wb` was ended before its session leaves a folder of
+//! its lines (`sessions`) whose `outcome` still says `running`, and a view with what the session committed in it.
+//! `wb start` refuses where such a view of its issue is kept, and `wb status` counts the views left behind in one line.
+//! `wb clean` brings in the work of a kept view as the end of a session does, removes the views with nothing left in
+//! them, and removes the start folders of the plans that are done.
 //!
 //! What is read is the state folder of this machine: the folders of the lines of the starts, and the views. A view is
 //! hostile: a session may have written anything into it. So nothing of it is read except through `view::work_left`,
@@ -9,9 +12,11 @@
 //! directly below the folder of the views.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::view::{self, View};
+use crate::{issue, push, refusal, sessions};
 
 /// The most folders of the lines that are looked at.
 const MOST_FOLDERS: usize = 20_000;
@@ -437,11 +442,6 @@ pub fn count(root: &str, state: &Path, issue: &str) -> usize {
     kept_all(root, state, Some(issue), false).len()
 }
 
-/// The same for every issue (`wb status` with no plan counts them).
-pub fn scan_all(root: &str, state: &Path) -> Vec<Kept> {
-    kept_all(root, state, None, true)
-}
-
 fn kept_all(root: &str, state: &Path, issue: Option<&str>, look: bool) -> Vec<Kept> {
     let mut found: Vec<Kept> = Vec::new();
     // Newest first: a view named by two folders is the newest one's.
@@ -456,8 +456,7 @@ fn kept_all(root: &str, state: &Path, issue: Option<&str>, look: bool) -> Vec<Ke
     found
 }
 
-/// A view kept on this machine for this repository, as `wb view --kept` lists it and `wb clean` chooses among them
-/// (#176). Every view that a start of this repository left is one, with or without work in it.
+/// A view kept on this machine for this repository, as `wb clean` chooses among them (#176, #657). Every view that a start of this repository left is one, with or without work in it.
 pub struct Entry {
     pub folder: PathBuf,
     pub role: String,
@@ -478,6 +477,16 @@ pub struct Entry {
     /// Whether its job is done (#282) and every commit it holds, with nothing uncommitted, is in the default branch:
     /// what is left in it is nothing that is not already in the history.
     pub merged: bool,
+    /// Whether its plan is done (#657): its work is then never brought in.
+    pub done: bool,
+    /// Whether its session ended with 0, at no limit (#657): only then is what it brought pushed.
+    pub ended_well: bool,
+    /// The folder of the lines of its start.
+    pub session: PathBuf,
+    /// The plan, as the lines of its start name it, not escaped.
+    pub plan: String,
+    /// The view, as the lines of its start name it, where they name one.
+    pub view: Option<View>,
 }
 
 /// The most commits and the most paths that a named removal says.
@@ -610,6 +619,11 @@ pub fn entries_of(root: &str, state: &Path, plan: Option<&str>) -> Vec<Entry> {
             .as_ref()
             .map(|place| place.issue.clone())
             .unwrap_or_else(|| session.rest.clone());
+        let ended_well = outcome.as_deref().is_some_and(|outcome| {
+            outcome.lines().next() == Some("outcome: ended")
+                && value(outcome, "status") == Some("0")
+                && value(outcome, "limit").is_none()
+        });
         found.push(Entry {
             folder,
             role: session.role.clone(),
@@ -622,43 +636,77 @@ pub fn entries_of(root: &str, state: &Path, plan: Option<&str>) -> Vec<Entry> {
             cut_off: session.cut_off(),
             read,
             merged: false,
+            done: false,
+            ended_well,
+            session: session.folder.clone(),
+            plan: issue,
+            view: session.place.as_ref().map(|place| place.view.clone()),
         });
     }
     found.reverse();
-    let mut done: Vec<(String, bool)> = Vec::new();
+    let mut done = Done::default();
     for entry in found
         .iter_mut()
         .filter(|entry| entry.read && entry.ended && !entry.runs && !entry.cut_off)
     {
         let Some(kept) = &entry.work else { continue };
-        if kept.commits.is_empty() || kept.more > 0 || !kept.uncommitted.is_empty() || kept.unread.is_some() {
+        if kept.commits.is_empty() || kept.unread.is_some() {
             continue;
         }
-        let closed = match done.iter().find(|(issue, _)| *issue == entry.issue) {
-            Some((_, closed)) => *closed,
-            None => {
-                let closed = crate::status::done_of(root, &entry.issue).is_some();
-                done.push((entry.issue.clone(), closed));
-                closed
-            }
-        };
-        entry.merged = closed
+        entry.done = done.of(root, &entry.plan);
+        if kept.more > 0 || !kept.uncommitted.is_empty() {
+            continue;
+        }
+        entry.merged = entry.done
             && kept.fulls.len() == kept.commits.len()
             && kept.fulls.iter().all(|commit| crate::status::in_default(root, commit));
     }
     found
 }
 
-/// The folders of the lines of the starts of `plan` on this machine, oldest first, those of a session that runs left
-/// out (#368). Nothing in them is read but their names and their `outcome`.
-pub fn session_folders(state: &Path, plan: &str) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = sessions(state, Some(plan))
-        .into_iter()
-        .filter(|session| session.running() != Some(true))
-        .map(|session| session.folder)
-        .collect();
-    found.reverse();
-    found
+/// Whether each plan is done, each worked out once in a run.
+#[derive(Default)]
+struct Done(Vec<(String, bool)>);
+
+impl Done {
+    fn of(&mut self, root: &str, plan: &str) -> bool {
+        if let Some((_, done)) = self.0.iter().find(|(one, _)| one == plan) {
+            return *done;
+        }
+        let done = issue::is_name(plan) && crate::status::done_of(root, plan).is_some();
+        self.0.push((plan.to_string(), done));
+        done
+    }
+}
+
+/// How many views are left behind on this machine for the repository at `root` (#657): kept, whose session does not
+/// run, of `plan` where one is given; every view `wb clean -n` names, with or without work in it. No view is read: only
+/// the files of the lines of the starts, and whether the commit a view was made from is one of this repository's.
+pub fn left_count(root: &str, state: &Path, plan: Option<&str>) -> usize {
+    let mut found: Vec<(PathBuf, bool)> = Vec::new();
+    for session in sessions(state, plan) {
+        let running = session.running() == Some(true);
+        let kept = if running {
+            None
+        } else {
+            kept_of(root, state, &session, false)
+        };
+        let folder = match (kept, &session.place) {
+            (Some(kept), _) => kept.folder,
+            (None, Some(place)) => place.view.folder.clone(),
+            (None, None) => continue,
+        };
+        if found.iter().any(|(one, _)| *one == folder) {
+            continue;
+        }
+        if let Some(place) = &session.place {
+            if !view::in_repository(root, &place.view.head) {
+                continue;
+            }
+        }
+        found.push((folder, running));
+    }
+    found.iter().filter(|(_, running)| !running).count()
 }
 
 /// Whether `wb clean` removes the view without being told to: its session ended, it was read, and nothing is left
@@ -689,7 +737,7 @@ impl Entry {
     /// Empty where nothing is.
     pub fn left(&self) -> String {
         if let Some(kept) = &self.work {
-            let parts = kept.parts(false);
+            let parts = kept.parts();
             if !parts.is_empty() {
                 return parts.join(", ");
             }
@@ -704,26 +752,6 @@ impl Entry {
             return "its session left no outcome".to_string();
         }
         String::new()
-    }
-
-    /// The line of `wb view --kept` for the view, one to a line: the folder, the role, the round, the issue, and how
-    /// many commits are not taken and how many paths are uncommitted, or `not read`. The words are fixed, so that a
-    /// script can read them.
-    pub fn line(&self) -> String {
-        let head = format!(
-            "{} {} round {} plan {}",
-            crate::issue::shown(&self.folder.display().to_string()),
-            crate::issue::shown(&self.role),
-            self.round,
-            self.issue
-        );
-        let (commits, paths) = match &self.work {
-            Some(kept) if kept.unread.is_some() => return format!("{} not read", head),
-            Some(kept) => (kept.commits.len() + kept.more, kept.uncommitted.len()),
-            None if !self.read => return format!("{} not read", head),
-            None => (0, 0),
-        };
-        format!("{} {} commits not taken {} paths uncommitted", head, commits, paths)
     }
 
     /// What `wb clean` says of what a named removal loses, below the line `Removing <folder>`: each commit with its
@@ -744,30 +772,6 @@ impl Entry {
         let more = kept.uncommitted.len().saturating_sub(MOST_SAID);
         if more > 0 {
             lines.push(format!("  and {} more paths", more));
-        }
-        lines
-    }
-
-    /// The lines that `wb view --kept -v` adds below the line of the view: why it was kept, each commit not taken (the
-    /// first 200, then `and <k> more`), each path left uncommitted, and why it was not read.
-    pub fn details(&self) -> Vec<String> {
-        let mut lines = vec![format!("  why: {}", self.why)];
-        if let Some(kept) = &self.work {
-            for (commit, subject) in &kept.commits {
-                lines.push(format!("  commit {} {}", commit, crate::issue::shown(subject)));
-            }
-            if kept.more > 0 {
-                lines.push(format!("  and {} more", kept.more));
-            }
-            for path in &kept.uncommitted {
-                lines.push(format!("  uncommitted {}", path));
-            }
-            if let Some(why) = &kept.unread {
-                lines.push(format!("  not read: {}", why));
-            }
-        }
-        if self.work.is_none() && !self.read {
-            lines.push("  not read: its session left no file `folder`".to_string());
         }
         lines
     }
@@ -935,39 +939,16 @@ impl Kept {
         self.commits.len()
     }
 
-    /// The line of `wb status`.
-    pub fn line(&self) -> String {
-        format!("kept: {} round {}, {}", self.role, self.round, self.holds(true))
-    }
-
-    /// The same without the role and the round, and with no count of commits where none was not taken (#300).
-    pub fn detail(&self) -> String {
-        self.holds(false)
-    }
-
-    /// What the view holds and where it is, as the line of `wb status` says it after the role and the round.
-    fn holds(&self, zero: bool) -> String {
-        let mut parts = self.parts(zero);
-        parts.push(crate::issue::shown(&self.folder.display().to_string()));
-        parts.join(", ")
-    }
-
-    /// What the view holds, as `holds` says it and without where it is.
-    fn parts(&self, zero: bool) -> Vec<String> {
+    /// What the view holds, in words: `1 commit not taken, 2 paths uncommitted`, or `not read: <why>`.
+    fn parts(&self) -> Vec<String> {
         let mut parts = Vec::new();
         match (self.count(), &self.unread) {
             (_, Some(why)) => parts.push(format!("not read: {}", why)),
             (0, None) if !self.uncommitted.is_empty() => {
                 let n = self.uncommitted.len();
-                // Beside its round (`detail`) it says `uncommitted`, as it does after commits not taken.
-                parts.push(format!(
-                    "{} {} {}uncommitted",
-                    n,
-                    if n == 1 { "path" } else { "paths" },
-                    if zero { "left " } else { "" }
-                ));
+                parts.push(format!("{} {} uncommitted", n, if n == 1 { "path" } else { "paths" }));
             }
-            (0, None) if !zero => {}
+            (0, None) => {}
             (1, None) => parts.push("1 commit not taken".to_string()),
             (n, None) if self.more > 0 => parts.push(format!("{} commits not taken and {} more", n, self.more)),
             (n, None) => parts.push(format!("{} commits not taken", n)),
@@ -1050,4 +1031,353 @@ pub fn refusal(issue: &str, found: &[Kept]) -> String {
         remove
     ));
     text
+}
+
+/// What `wb clean` does with a view kept, where no view is named (#657).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Act {
+    /// Nothing is left in it, or what it holds is in the default branch of its plan that is done: it is removed.
+    Remove,
+    /// It holds a commit not taken, its session ended and was read, and its plan is not done: the work is brought in.
+    BringIn,
+    /// Anything else: it is kept, and said.
+    Keep,
+}
+
+/// What `wb clean` does with `entry`. A view of a session that runs is never touched; one cut off, not read, or of a
+/// plan that is done is never brought in.
+pub fn act(entry: &Entry) -> Act {
+    if removable(entry) {
+        return Act::Remove;
+    }
+    let holds_commit = entry
+        .work
+        .as_ref()
+        .is_some_and(|kept| kept.unread.is_none() && kept.count() + kept.more > 0);
+    if entry.read && entry.ended && !entry.runs && !entry.cut_off && !entry.done && holds_commit && entry.view.is_some()
+    {
+        Act::BringIn
+    } else {
+        Act::Keep
+    }
+}
+
+/// `wb clean` (#176, #657), once its words are read: with `view`, removes that view with what is left in it; with
+/// none, for each view kept for the repository at `root` whose session does not run, oldest first, brings in its work,
+/// removes it or keeps it, then removes the start folders of the plans that are done. Each thing is said first, on a
+/// line of its own on standard output. With `dry` it says what it would do, one to a line, and changes nothing.
+pub fn run(
+    name: &str,
+    root: &str,
+    state: &Path,
+    dry: bool,
+    view: Option<&str>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let entries = entries(root, state);
+    if let Some(given) = view {
+        return remove_named(name, &entries, given, dry, out, err);
+    }
+    let mut code = 0;
+    // The views removed, or that would be: the start folders that name them go after them.
+    let mut gone: Vec<PathBuf> = Vec::new();
+    for entry in entries.iter().filter(|entry| !entry.runs) {
+        let folder = issue::shown(&entry.folder.display().to_string());
+        match act(entry) {
+            Act::Remove => {
+                let say = if dry { "Would remove" } else { "Removing" };
+                let line = if entry.merged {
+                    format!(
+                        "{} {}: its plan is done, and what it holds is in the default branch",
+                        say, folder
+                    )
+                } else {
+                    format!("{} {}", say, folder)
+                };
+                said(out, &line);
+                if dry {
+                    gone.push(entry.folder.clone());
+                    continue;
+                }
+                match view::remove(&entry.folder) {
+                    Ok(()) => gone.push(entry.folder.clone()),
+                    Err(error) => {
+                        code = refusal::limit(err, name, format_args!("{} could not be removed: {}.", folder, error))
+                    }
+                }
+            }
+            Act::BringIn => {
+                let say = if dry { "Would bring in" } else { "Bringing in" };
+                said(out, &format!("{} {}: {}", say, folder, entry.left()));
+                if dry {
+                    continue;
+                }
+                if bring_in(name, root, entry, out, err) != 0 {
+                    code = 1;
+                }
+                if fs::symlink_metadata(&entry.folder).is_err() {
+                    gone.push(entry.folder.clone());
+                }
+            }
+            // A view that is kept is said, unless `-q` was given (#285): it only informs.
+            Act::Keep => refusal::inform(out, format_args!("Keeping {}: {}", folder, entry.left())),
+        }
+    }
+    for folder in start_folders(root, state, &gone) {
+        let shown = issue::shown(&folder.display().to_string());
+        said(
+            out,
+            &format!("{} {}", if dry { "Would remove" } else { "Removing" }, shown),
+        );
+        if dry {
+            continue;
+        }
+        if let Err(error) = fs::remove_dir_all(&folder) {
+            code = refusal::limit(err, name, format_args!("{} could not be removed: {}.", shown, error));
+        }
+    }
+    code
+}
+
+/// A line said before what it says is done: on standard output, at once.
+fn said(out: &mut dyn Write, line: &str) {
+    let _ = writeln!(out, "{}", line);
+    let _ = out.flush();
+}
+
+/// `wb clean <view>` (#176): removes the view named, with what is left in it, saying first what it loses.
+fn remove_named(
+    name: &str,
+    entries: &[Entry],
+    given: &str,
+    dry: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let found = entries
+        .iter()
+        .find(|entry| entry.folder.as_os_str() == given || entry.folder.file_name().is_some_and(|last| last == given));
+    let Some(entry) = found else {
+        return refusal::limit(
+            err,
+            name,
+            format_args!(
+                "'{}' is not a view kept on this machine for this repository; `wb clean -n` lists them.",
+                issue::shown(given)
+            ),
+        );
+    };
+    let folder = issue::shown(&entry.folder.display().to_string());
+    if let Some(why) = not_removable_named(entry) {
+        return refusal::limit(
+            err,
+            name,
+            format_args!("{} is not removed: {}.", folder, issue::shown(&why)),
+        );
+    }
+    let say = if dry { "Would remove" } else { "Removing" };
+    let left = entry.left();
+    let mut lines = vec![if left.is_empty() {
+        format!("{} {}", say, folder)
+    } else {
+        format!("{} {}: {}", say, folder, left)
+    }];
+    lines.extend(entry.lost());
+    for line in &lines {
+        let _ = writeln!(out, "{}", line);
+    }
+    let _ = out.flush();
+    if dry {
+        return 0;
+    }
+    match view::remove(&entry.folder) {
+        Ok(()) => 0,
+        Err(error) => refusal::limit(err, name, format_args!("{} could not be removed: {}.", folder, error)),
+    }
+}
+
+/// Brings in the work of the kept view of `entry` as the end of a session brings it in (#657, S25): the take-back onto
+/// the branch of its stamp, by its stamp's `view:` (`take_back_of`, as `wb start --take-back`), then the push and, after
+/// the coder, the change opened as a draft with the description its start kept (`push::after`). Each is held to what
+/// holds after a session: where a path is left uncommitted, a commit is refused, or the session did not end with 0,
+/// nothing is pushed. The view goes where all came back. What is said on standard error is said in the words of
+/// `wb clean` (`Worded`); after it, `Brought in <k> commits from <folder> onto <branch>` on standard output. The status:
+/// 0 where all came back and was pushed, else 1, each thing said as a limit.
+fn bring_in(name: &str, root: &str, entry: &Entry, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let Some(view) = &entry.view else { return 0 };
+    let mut err = Worded::new(err);
+    if !crate::prompt::is_plain_name(&entry.plan) {
+        return refusal::limit(
+            &mut err,
+            name,
+            format_args!(
+                "{} is not brought in: its plan '{}' is not a plain name",
+                issue::shown(&entry.folder.display().to_string()),
+                issue::shown(&entry.plan)
+            ),
+        );
+    }
+    let kept = ToTake {
+        session: entry.session.clone(),
+        role: entry.role.clone(),
+        round: entry.round.clone(),
+        view: view.clone(),
+    };
+    let took = match crate::command::take_back::take_back_of(name, root, &entry.role, &entry.plan, &kept, &mut err) {
+        Ok(took) => took,
+        Err(code) => return code,
+    };
+    let _ = err.flush();
+    let brought = took.back.taken.len();
+    if brought > 0 {
+        refusal::inform(
+            out,
+            format_args!(
+                "Brought in {} {} from {} onto {}",
+                brought,
+                if brought == 1 { "commit" } else { "commits" },
+                issue::shown(&entry.folder.display().to_string()),
+                view.branch_name()
+            ),
+        );
+        let _ = out.flush();
+    }
+    let ended = push::Ended {
+        name,
+        role: &entry.role,
+        root,
+        issue: Some(&entry.plan),
+        branch: view.branch_name(),
+        back: &took.back,
+        ended_well: entry.ended_well,
+        no_push: false,
+        held: None,
+        description: push::read_description(&entry.session),
+    };
+    let pushed = push::after(&ended, &mut err);
+    let mut code = took.code;
+    if pushed.code != 0 {
+        // not a refusal: what stopped the push or the change is said by `push::after` as a limit.
+        code = 1;
+    }
+    if let Some(text) = &pushed.lines {
+        if let Err(error) = sessions::append(&entry.session, "push", &format!("bring-in\n{}", text)) {
+            code = refusal::limit(
+                &mut err,
+                name,
+                format_args!(
+                    "the lines of the push could not be written in {}: {}",
+                    entry.session.display(),
+                    error
+                ),
+            );
+        }
+    }
+    code
+}
+
+/// The start folders that `wb clean` removes (#657, WB-VIEW-355), oldest first: of a plan of this repository that is
+/// done, as the file `folder` of each names the plan and the commit its view was made from. A start folder is kept where
+/// its session runs, where the view its lines name is still kept (it is not one of `gone`), where its plan is not done,
+/// and where its `folder` names no commit of this repository, or is not there.
+fn start_folders(root: &str, state: &Path, gone: &[PathBuf]) -> Vec<PathBuf> {
+    let mut done = Done::default();
+    let mut found = Vec::new();
+    for session in sessions(state, None) {
+        if session.running() == Some(true) {
+            continue;
+        }
+        let Some(text) = small(&session.folder.join("folder")) else {
+            continue;
+        };
+        let (Some(head), Some(plan)) = (value(&text, "head"), value(&text, "issue")) else {
+            continue;
+        };
+        if !view::in_repository(root, head) {
+            continue;
+        }
+        // The views its lines name: the one it was made with, and the one its `back` says is kept.
+        let back = small(&session.folder.join("back")).map(|back| section(&back));
+        let named = [
+            value(&text, "folder").map(PathBuf::from),
+            back.as_deref()
+                .and_then(|back| back.lines().last()?.strip_prefix("view: kept ").map(PathBuf::from)),
+        ];
+        let kept = named
+            .iter()
+            .flatten()
+            .any(|folder| !gone.contains(folder) && fs::symlink_metadata(folder).is_ok());
+        if kept || !done.of(root, plan) {
+            continue;
+        }
+        found.push(session.folder);
+    }
+    found.reverse();
+    found
+}
+
+/// Standard error as `wb clean` says it (#657, S23, WB-VIEW-354): what the take-back and the push say, each line with
+/// the words of a bring-in in place of those of a take-back. The work is brought in from the view, and the word says
+/// the direction. A line is written when it ends, and what is left when it is dropped.
+struct Worded<'a> {
+    inner: &'a mut dyn Write,
+    line: Vec<u8>,
+}
+
+/// The words of a take-back and those of a bring-in, in the order they are replaced.
+const WORDS: [(&str, &str); 10] = [
+    ("taken back", "brought in"),
+    ("Taken back", "Brought in"),
+    ("take-back", "bring-in"),
+    ("Take-back", "Bring-in"),
+    ("take back", "bring in"),
+    ("Take back", "Bring in"),
+    ("took back", "brought in"),
+    ("Took back", "Brought in"),
+    ("taking back", "bringing in"),
+    ("Taking back", "Bringing in"),
+];
+
+impl<'a> Worded<'a> {
+    fn new(inner: &'a mut dyn Write) -> Worded<'a> {
+        Worded {
+            inner,
+            line: Vec::new(),
+        }
+    }
+
+    fn put(&mut self) {
+        let mut text = String::from_utf8_lossy(&self.line).to_string();
+        for (from, to) in WORDS {
+            text = text.replace(from, to);
+        }
+        let _ = self.inner.write_all(text.as_bytes());
+        self.line.clear();
+    }
+}
+
+impl Write for Worded<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        for byte in bytes {
+            self.line.push(*byte);
+            if *byte == b'\n' {
+                self.put();
+            }
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if !self.line.is_empty() {
+            self.put();
+        }
+        self.inner.flush()
+    }
+}
+
+impl Drop for Worded<'_> {
+    fn drop(&mut self) {
+        let _ = self.flush();
+    }
 }

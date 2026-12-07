@@ -488,10 +488,11 @@ fn test_WB_VIEW_131_it_removes_no_checkout_no_branch_and_no_lines_of_a_session()
     let bench = bench();
     git(&bench.repo.path, &["branch", "plan-54"]);
     let (gone, session) = done(&bench, "2026-11-22T100000Z-coder-54");
+    // Kept by a path left uncommitted: since #657 a view with a commit not taken is brought in, not kept.
     let (kept, kept_session) = keep(
         &bench,
         &Keep {
-            commits: &["Not taken"],
+            uncommitted: &["left.txt"],
             ..Keep::new("2026-11-22T110000Z-tester-54")
         },
     );
@@ -608,7 +609,7 @@ fn test_WB_VIEW_132_a_view_of_a_session_that_runs_is_not_removed_named_or_not() 
     let outcome = format!(
         "outcome: running\npid: {}\nstarted: {}\n",
         child.id(),
-        watchbill::kept::start_time(child.id()).unwrap()
+        watchbill::clean::start_time(child.id()).unwrap()
     );
     let (folder, _) = keep(
         &bench,

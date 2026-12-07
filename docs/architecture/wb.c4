@@ -50,7 +50,7 @@ model {
     sessions = component 'Sessions' {
       description 'wb start and its dry run: a session started, watched, ended and its checkout kept or cleaned'
       metadata {
-        paths ['src/starter.rs', 'src/sessions.rs', 'src/session_status.rs', 'src/watchdog.rs', 'src/interrupt.rs', 'src/finished.rs', 'src/kept.rs', 'src/checkout.rs', 'src/command/start.rs', 'src/command/dry.rs', 'src/command/checkout.rs', 'src/command/clean.rs']
+        paths ['src/starter.rs', 'src/sessions.rs', 'src/session_status.rs', 'src/watchdog.rs', 'src/interrupt.rs', 'src/finished.rs', 'src/clean.rs', 'src/checkout.rs', 'src/command/start.rs', 'src/command/dry.rs', 'src/command/checkout.rs', 'src/command/clean.rs']
       }
     }
 
@@ -71,7 +71,7 @@ model {
     report = component 'Status and log' {
       description 'What holds now and the history of a job, in words and as JSON forms'
       metadata {
-        paths ['src/status.rs', 'src/status/json_form.rs', 'src/status/left_behind.rs', 'src/log.rs', 'src/json.rs', 'src/command/status.rs', 'src/command/log.rs']
+        paths ['src/status.rs', 'src/status/json_form.rs', 'src/log.rs', 'src/json.rs', 'src/command/status.rs', 'src/command/log.rs']
       }
     }
 

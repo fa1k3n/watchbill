@@ -13702,13 +13702,14 @@ fn kept_build(bench: &Bench) -> (PathBuf, PathBuf) {
     (folder, session)
 }
 
-/// The branch that the lines of a start name for its view.
+/// The branch that the lines of a start name for its view, by its name: the lines write it as `refs/heads/<name>`.
 fn branch_of_start(session: &Path) -> String {
-    read(&session.join("folder"))
+    let branch = read(&session.join("folder"))
         .lines()
         .find_map(|line| line.strip_prefix("branch: "))
         .unwrap()
-        .to_string()
+        .to_string();
+    branch.strip_prefix("refs/heads/").unwrap_or(&branch).to_string()
 }
 
 #[test]

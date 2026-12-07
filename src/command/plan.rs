@@ -1,6 +1,6 @@
 //! `wb plan`: its command line, not the module `crate::plan`.
 
-use super::add::set_up_root;
+use super::add::{set_up_root, Sources};
 use super::shared::used;
 use crate::init;
 use crate::plan::{self};
@@ -159,12 +159,14 @@ pub(crate) fn run_plan(
             )
         }
         Ok(Some(found)) => Some(found),
-        Err(given) => return used(err, NAME, &format!("'{}' is not known: wb plan takes -a, -b, -n and the jobs, or a subcommand: {}", given.escape_debug(), PLAN_SUBCOMMANDS)),
+        Err(given) => return used(err, NAME, &format!("'{}' is not known: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}", given.escape_debug(), PLAN_SUBCOMMANDS)),
     };
     let mut all = false;
     let mut dry_run = false;
     let mut plan_name: Option<String> = None;
     let mut jobs: Vec<String> = Vec::new();
+    // A text taken in by `-b <plan>` (#520), with the words of `wb add` that give it.
+    let mut sources = Sources::default();
     loop {
         let word_found = match found.take() {
             Some(word_found) => word_found,
@@ -176,7 +178,7 @@ pub(crate) fn run_plan(
                         err,
                         NAME,
                         &format!(
-                            "'{}' is not known: wb plan takes -a, -b, -n and the jobs, or a subcommand: {}",
+                            "'{}' is not known: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}",
                             refused.escape_debug(),
                             PLAN_SUBCOMMANDS
                         ),
@@ -189,6 +191,20 @@ pub(crate) fn run_plan(
             Quiet::Twice(why) => return used(err, NAME, &why),
             Quiet::Not => {}
         }
+        let word_found = match sources.take(word_found, parser) {
+            Ok(None) => continue,
+            Ok(Some(word_found)) => word_found,
+            Err(why) => {
+                return used(
+                    err,
+                    NAME,
+                    &format!(
+                        "{}: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}",
+                        why, PLAN_SUBCOMMANDS
+                    ),
+                )
+            }
+        };
         match word_found {
             Word::Short('a') if !all => all = true,
             Word::Long(option) if option == "all" && !all => all = true,
@@ -213,13 +229,16 @@ pub(crate) fn run_plan(
                     err,
                     NAME,
                     &format!(
-                        "'{}' is not known: wb plan takes -a, -b, -n and the jobs, or a subcommand: {}",
+                        "'{}' is not known: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}",
                         refused.escape_debug(),
                         PLAN_SUBCOMMANDS
                     ),
                 );
             }
         }
+    }
+    if sources.any() {
+        return intake(sources, all, dry_run, plan_name, &jobs, folder, organisation, out, err);
     }
     // As `git commit -a <paths>`: -a takes every job in no plan, and a job named beside it is used wrongly.
     if all && !jobs.is_empty() {
@@ -247,4 +266,74 @@ pub(crate) fn run_plan(
         dry_run,
     };
     plan::make(&root, &made, organisation, out, err)
+}
+
+/// `wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`
+/// (#520): a text taken into the plan, and nothing beside it: no `-a`, no job named, no `-n` and no `-F -`, as `wb plan`
+/// reads no standard input.
+#[allow(clippy::too_many_arguments)]
+fn intake(
+    mut sources: Sources,
+    all: bool,
+    dry_run: bool,
+    plan_name: Option<String>,
+    jobs: &[String],
+    folder: Option<&Path>,
+    organisation: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    const NAME: &str = "wb plan";
+    const FORM: &str = "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]";
+    // `--hash-only` is refused by name before any other word is held to its form (#520).
+    if sources.hash_only {
+        return sources.hash_only_refused(NAME, err);
+    }
+    if all || !jobs.is_empty() {
+        return used(
+            err,
+            NAME,
+            &format!(
+                "a text is taken into a plan alone, with no -a and no job named: {}",
+                FORM
+            ),
+        );
+    }
+    if dry_run {
+        return used(err, NAME, &format!("-n is not taken with a text: {}", FORM));
+    }
+    let Some(name) = plan_name else {
+        return used(
+            err,
+            NAME,
+            &format!("a text is taken into the plan that -b names: {}", FORM),
+        );
+    };
+    if sources.reads_input() {
+        return used(
+            err,
+            NAME,
+            "-F - reads standard input, which wb plan does not read: the text is given in a file, with -F <file>",
+        );
+    }
+    let text = match sources.text() {
+        Ok(text) => text,
+        Err(why) => return used(err, NAME, &why),
+    };
+    let root = match set_up_root(NAME, folder, err) {
+        Ok(root) => root,
+        Err(code) => return code,
+    };
+    let base = match folder {
+        Some(folder) => folder.to_path_buf(),
+        None => std::env::current_dir().unwrap_or_default(),
+    };
+    let given = plan::Intake {
+        name,
+        text,
+        source: sources.source,
+        level: sources.level,
+        hash_only: sources.hash_only,
+    };
+    plan::intake(&root, &base, organisation, &given, out, err)
 }

@@ -117,6 +117,8 @@ fn a_helper_that_runs_wb_for_the_job_tests_and_checks_nothing() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = match command.as_str() {
         "add" => watchbill::add(&words, &folder, Path::new(&org), &mut input, &mut out, &mut err),
+        // `wb plan` with the organisation's file of the test, which an intake reads for its level (#520).
+        "plan-on" => watchbill::plan_on(&words, &folder, Path::new(&org), &mut out, &mut err),
         _ => watchbill::plan(&words, &folder, &mut out, &mut err),
     };
     fs::write(said, format!("{}--\n{}", text(&out), text(&err))).unwrap();
@@ -193,6 +195,93 @@ impl Bench {
     /// `wb add` with the words given and `typed` on standard input.
     fn add(&self, args: &[&str], typed: &str) -> Said {
         self.child("add", args, typed)
+    }
+
+    /// `wb plan` with the words given, with the organisation's file of the test (#520).
+    fn plan(&self, args: &[&str]) -> Said {
+        self.child("plan-on", args, "")
+    }
+
+    /// `wb plan -b <plan> -m <text>`, with the words given after it, which must end with 0 (#520).
+    fn taken_in(&self, plan: &str, text: &str, more: &[&str]) {
+        let mut args = vec!["-b", plan, "-m", text.trim_end()];
+        args.extend(more);
+        ok(&self.plan(&args));
+    }
+
+    /// The commit the plan's ref of `plan` points at, none where it is not there.
+    fn tip_of(&self, plan: &str) -> Option<String> {
+        let run = self.run_in(
+            "git",
+            &["rev-parse", "--verify", "-q", &format!("refs/watchbill/plans/{}", plan)],
+            &self.repo.path,
+        );
+        run.status.success().then(|| text(&run.stdout).trim().to_string())
+    }
+
+    /// The values of the trailer `key` of a commit's message, as git reads its trailers, one to an item.
+    fn trailers(&self, commit: &str, key: &str) -> Vec<String> {
+        self.git(&[
+            "log",
+            "-1",
+            &format!("--format=%(trailers:key={},valueonly,unfold)", key),
+            commit,
+        ])
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect()
+    }
+
+    /// The names under `jobs/` of a commit's tree, one to an item, in git's order.
+    fn jobs_of(&self, commit: &str) -> Vec<String> {
+        self.git(&["ls-tree", "--name-only", &format!("{}:jobs", commit)])
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// A job of `text` as `wb add --hash-only` wrote it before #520 refused it: `refs/watchbill/jobs/<hash>` at a commit
+    /// signed with Ada's key, whose tree holds `job.yml` with `text: hash only`, and no blob of the text. Its hash.
+    fn hash_only_job_of_before(&self, text: &str) -> String {
+        let hash = self.hash_of(text);
+        let yaml = |value: &str| watchbill::init::yaml_value(value);
+        let yml = format!(
+            "# A job of Watchbill, written by `wb add` (docs/revision.md, point 15).\nhash: {}\ntext: {}\nsource: none\nlevel: internal\nby: {}\ntime: {}\n",
+            yaml(&hash),
+            yaml("hash only"),
+            yaml("Ada Lovelace <ada@example.org>"),
+            yaml("2026-12-01T00:00:00Z")
+        );
+        let with_input = |args: &[&str], input: &[u8]| -> String {
+            let mut child = Command::new("git")
+                .args(args)
+                .current_dir(&self.repo.path)
+                .env_clear()
+                .envs(env_in(&self.home.path))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            use std::io::Write;
+            child.stdin.take().unwrap().write_all(input).unwrap();
+            let run = child.wait_with_output().unwrap();
+            assert!(run.status.success(), "git {:?}: {}", args, text_of(&run.stderr));
+            text_of(&run.stdout).trim().to_string()
+        };
+        let blob = with_input(&["hash-object", "-w", "--stdin"], yml.as_bytes());
+        let tree = with_input(&["mktree"], format!("100644 blob {}\tjob.yml\n", blob).as_bytes());
+        let commit = with_input(
+            &["commit-tree", "-S", &tree, "-F", "-"],
+            format!("add {}\n", hash).as_bytes(),
+        );
+        self.git(&["update-ref", &format!("{}{}", JOBS, hash), &commit]);
+        assert!(
+            !self.git_ok(&["cat-file", "-e", &hash]),
+            "the blob of the text was written"
+        );
+        hash
     }
 
     /// `wb add -m <text>`, with the words given after it, which must end with 0.
@@ -1328,9 +1417,9 @@ fn test_WB_STATUS_166_a_job_in_no_plan_is_shown_and_said_to_be_in_no_plan_with_0
 #[test]
 fn test_WB_STATUS_166_a_job_taken_in_with_hash_only_is_shown_with_no_text_and_says_the_text_is_not_kept() {
     let bench = bench();
-    fs::write(&bench.org, format!("{}jobs:\n  hash_only: allowed\n", ORG)).unwrap();
-    ok(&bench.add(&["-F", "-", "--hash-only"], LONG));
-    let hash = bench.hash_of(LONG);
+    // Since #520 `--hash-only` is refused: a job of it is one taken in before, written here as `wb add --hash-only` wrote
+    // it, a signed commit whose tree holds `job.yml` alone.
+    let hash = bench.hash_only_job_of_before(LONG);
 
     let said = bench.wb(&["status", &hash]);
 
@@ -1412,6 +1501,415 @@ fn test_WB_STATUS_165_a_jobs_name_a_job_taken_out_and_a_prefix_of_6_are_no_plan(
         assert_eq!(said.code, 1, "{}: {}{}", name, said.out, said.err);
         assert_eq!(said.out, "", "{}", name);
         assert_eq!(said.err, format!("wb status: no plan {}\n", name), "{}", name);
+    }
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
+// ---- #520: a job is taken into a plan by `wb plan -b <plan>`, each intake a signed commit on the plan's ref ----
+
+const PLANS: &str = "refs/watchbill/plans/";
+
+/// The organisation's file of the test with the key `jobs` of before #520, `jobs: hash_only: <value>`.
+fn org_with_hash_only(bench: &Bench, value: &str) {
+    fs::write(&bench.org, format!("{}jobs:\n  hash_only: {}\n", ORG, value)).unwrap();
+}
+
+#[test]
+fn test_WB_JOB_251_plan_b_with_m_opens_the_plan_of_a_new_name_with_the_job_of_the_text() {
+    let bench = bench();
+    let hash = bench.hash_of(TEXT);
+
+    let said = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]);
+
+    ok(&said);
+    assert_eq!(bench.refs(), format!("{}brakes\n", PLANS), "{}", said.out);
+    let tip = bench.tip_of("brakes").unwrap();
+    assert_eq!(bench.jobs_of(&tip), vec![hash.clone()]);
+    assert_eq!(bench.git(&["cat-file", "-p", &format!("{}:jobs/{}", tip, hash)]), TEXT);
+    assert_eq!(bench.calls(), Vec::<String>::new(), "a pattern was run");
+}
+
+#[test]
+fn test_WB_JOB_251_plan_b_takes_F_and_from_as_wb_add_does() {
+    let bench = bench();
+    let file = bench.log.path.join("job.txt");
+    fs::write(&file, OTHER).unwrap();
+
+    ok(&bench.plan(&["-b", "doors", "-F", file.to_str().unwrap()]));
+    ok(&bench.plan(&["-b", "issue", "--from", "github", "3"]));
+
+    let doors = bench.tip_of("doors").expect("no plan doors");
+    assert_eq!(bench.jobs_of(&doors), vec![bench.hash_of(OTHER)]);
+    let issue = bench.tip_of("issue").expect("no plan issue");
+    assert_eq!(bench.jobs_of(&issue), vec![bench.hash_of("The text of issue 3.\n")]);
+    assert_eq!(bench.calls(), vec!["text 3".to_string()]);
+}
+
+#[test]
+fn test_WB_JOB_252_a_name_that_is_a_plan_gets_an_intake_one_commit_after_its_tip_and_the_job_after_its_jobs() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let before = bench.tip_of("brakes").unwrap();
+    let shown_before = bench.wb(&["plan", "show", "brakes"]);
+    ok(&shown_before);
+
+    bench.taken_in("brakes", OTHER, &["--source", "requirements/doors.md:7"]);
+
+    let tip = bench.tip_of("brakes").unwrap();
+    assert_ne!(tip, before);
+    assert_eq!(bench.git(&["rev-parse", &format!("{}^", tip)]).trim(), before);
+    let mut both = vec![bench.hash_of(TEXT), bench.hash_of(OTHER)];
+    both.sort();
+    assert_eq!(bench.jobs_of(&tip), both);
+    let shown = bench.wb(&["plan", "show", "brakes"]);
+    ok(&shown);
+    let jobs: Vec<&str> = shown.out.lines().filter(|line| line.starts_with("job ")).collect();
+    assert_eq!(jobs.len(), 2, "{}", shown.out);
+    assert!(jobs[0].contains(&bench.hash_of(TEXT)[..12]), "{}", shown.out);
+    assert!(jobs[1].contains(&bench.hash_of(OTHER)[..12]), "{}", shown.out);
+}
+
+#[test]
+fn test_WB_JOB_253_an_intake_is_a_signed_commit_whose_tree_holds_the_blob_of_git_hash_object_with_its_trailers() {
+    let bench = bench();
+    let hash = bench.hash_of(TEXT);
+
+    bench.taken_in(
+        "brakes",
+        TEXT,
+        &["--source", "requirements/brake.md:42", "--level", "public"],
+    );
+
+    let tip = bench.tip_of("brakes").unwrap();
+    assert!(bench.signed_by_ada(&tip), "the intake is not signed by Ada's key");
+    assert_eq!(
+        bench.git(&["rev-parse", &format!("{}:jobs/{}", tip, hash)]).trim(),
+        hash
+    );
+    assert_eq!(bench.git(&["cat-file", "-t", &hash]).trim(), "blob");
+    assert_eq!(bench.trailers(&tip, "Source"), vec!["requirements/brake.md:42"]);
+    assert_eq!(bench.trailers(&tip, "Level"), vec!["public"]);
+    assert_eq!(bench.trailers(&tip, "From"), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_JOB_253_an_intake_on_a_plan_keeps_what_the_tip_held_and_with_no_source_says_none() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let before = bench.tip_of("brakes").unwrap();
+    let held: Vec<String> = bench
+        .git(&["ls-tree", "-r", "--name-only", &before])
+        .lines()
+        .map(str::to_string)
+        .collect();
+
+    bench.taken_in("brakes", OTHER, &[]);
+
+    let tip = bench.tip_of("brakes").unwrap();
+    assert!(bench.signed_by_ada(&tip), "the intake is not signed by Ada's key");
+    let now = bench.git(&["ls-tree", "-r", "--name-only", &tip]);
+    for path in &held {
+        assert!(now.lines().any(|line| line == path), "{} is gone: {}", path, now);
+    }
+    let other = bench.hash_of(OTHER);
+    assert_eq!(
+        bench.git(&["rev-parse", &format!("{}:jobs/{}", tip, other)]).trim(),
+        other
+    );
+    assert_eq!(bench.trailers(&tip, "Source"), vec!["none"]);
+    assert_eq!(bench.trailers(&tip, "Level"), vec!["internal"]);
+}
+
+#[test]
+fn test_WB_JOB_254_the_same_text_from_a_second_source_is_a_second_intake_of_the_same_job_and_wb_plan_says_so() {
+    let bench = bench();
+    let hash = bench.hash_of(TEXT);
+    bench.taken_in("brakes", TEXT, &["--source", "requirements/brake.md:42"]);
+    let first = bench.tip_of("brakes").unwrap();
+    let jobs_before = bench.jobs_of(&first);
+
+    let said = bench.plan(&[
+        "-b",
+        "brakes",
+        "-m",
+        TEXT.trim_end(),
+        "--source",
+        "https://tracker.example.org/12",
+    ]);
+
+    ok(&said);
+    let second = bench.tip_of("brakes").unwrap();
+    assert_ne!(second, first, "no second intake was written");
+    assert_eq!(bench.git(&["rev-parse", &format!("{}^", second)]).trim(), first);
+    assert!(
+        bench.signed_by_ada(&second),
+        "the second intake is not signed by Ada's key"
+    );
+    assert_eq!(bench.jobs_of(&second), jobs_before, "the plan's jobs changed");
+    assert_eq!(bench.trailers(&first, "Source"), vec!["requirements/brake.md:42"]);
+    assert_eq!(
+        bench.trailers(&second, "Source"),
+        vec!["https://tracker.example.org/12"]
+    );
+    assert!(said.out.contains(&hash[..12]), "{}", said.out);
+    assert!(said.out.contains("already"), "{}", said.out);
+    let shown = bench.wb(&["plan", "show", "brakes"]);
+    ok(&shown);
+    assert_eq!(
+        shown.out.lines().filter(|line| line.starts_with("job ")).count(),
+        1,
+        "{}",
+        shown.out
+    );
+}
+
+#[test]
+fn test_WB_JOB_254_the_same_text_at_another_level_is_a_second_intake_and_from_the_same_source_and_level_writes_nothing()
+{
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &["--level", "public"]);
+    let first = bench.tip_of("brakes").unwrap();
+
+    bench.taken_in("brakes", TEXT, &["--level", "internal"]);
+    let second = bench.tip_of("brakes").unwrap();
+    assert_ne!(second, first, "no second intake was written");
+    assert_eq!(bench.jobs_of(&second), bench.jobs_of(&first));
+
+    let all = bench.all_refs();
+    let said = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end(), "--level", "internal"]);
+    ok(&said);
+    assert_eq!(bench.all_refs(), all, "the same intake again wrote a ref");
+}
+
+#[test]
+fn test_WB_JOB_255_the_level_of_a_job_is_the_most_restrictive_of_its_intakes() {
+    let level_shown = |bench: &Bench| -> String {
+        let shown = bench.wb(&["plan", "show", "brakes"]);
+        ok(&shown);
+        let job = shown
+            .out
+            .lines()
+            .find(|line| line.starts_with("job 1: "))
+            .unwrap_or_else(|| panic!("no job: {}", shown.out))
+            .to_string();
+        job
+    };
+    for order in [["public", "internal"], ["internal", "public"]] {
+        let bench = bench();
+        bench.taken_in("brakes", TEXT, &["--level", order[0], "--source", "one"]);
+        bench.taken_in("brakes", TEXT, &["--level", order[1], "--source", "two"]);
+
+        let job = level_shown(&bench);
+
+        assert!(job.contains("level internal"), "{:?}: {}", order, job);
+        assert!(!job.contains("level public"), "{:?}: {}", order, job);
+    }
+}
+
+#[test]
+fn test_WB_JOB_256_hash_only_is_refused_by_name_by_wb_plan_and_wb_add_and_names_the_pointer_job() {
+    let bench = bench();
+    let hash = bench.hash_of(TEXT);
+
+    let plan = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end(), "--hash-only"]);
+    let add = bench.add(&["-m", TEXT.trim_end(), "--hash-only"], "");
+
+    for (said, command) in [(&plan, "wb plan"), (&add, "wb add")] {
+        refused(&bench, said, command, "");
+        assert!(said.err.contains("--hash-only"), "{}: {}", command, said.err);
+        assert!(said.err.contains("pointer job"), "{}: {}", command, said.err);
+    }
+    assert!(
+        !bench.git_ok(&["cat-file", "-e", &hash]),
+        "the blob of the text was written"
+    );
+}
+
+#[test]
+fn test_WB_JOB_257_the_key_jobs_hash_only_of_the_organisations_file_is_refused_by_name_whatever_its_value() {
+    for value in ["allowed", "refused"] {
+        let bench = bench();
+        org_with_hash_only(&bench, value);
+        let hash = bench.hash_of(TEXT);
+
+        let read = watchbill::confidentiality::read(&bench.org);
+        let plan = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]);
+        let add = bench.add(&["-m", TEXT.trim_end()], "");
+
+        let Err(why) = read else {
+            panic!("{}: the organisation's file was read", value)
+        };
+        assert!(why.contains("hash_only"), "{}: {}", value, why);
+        assert!(why.contains("pointer job"), "{}: {}", value, why);
+        for (said, command) in [(&plan, "wb plan"), (&add, "wb add")] {
+            refused(&bench, said, command, "");
+            assert!(said.err.contains("hash_only"), "{}: {}: {}", value, command, said.err);
+            assert!(said.err.contains("pointer job"), "{}: {}: {}", value, command, said.err);
+        }
+        assert!(
+            !bench.git_ok(&["cat-file", "-e", &hash]),
+            "the blob of the text was written"
+        );
+    }
+    let bench = bench();
+    assert!(watchbill::confidentiality::read(&bench.org).is_ok());
+}
+
+#[test]
+fn test_WB_JOB_259_an_intake_of_from_holds_the_adapter_and_the_number_once() {
+    let bench = bench();
+
+    ok(&bench.plan(&["-b", "issue", "--from", "github", "3"]));
+
+    let tip = bench.tip_of("issue").unwrap();
+    assert_eq!(bench.trailers(&tip, "From"), vec!["github 3"]);
+    assert_eq!(bench.trailers(&tip, "Source"), vec!["none"]);
+    let message = bench.git(&["log", "-1", "--format=%B", &tip]);
+    assert_eq!(message.matches("github 3").count(), 1, "{}", message);
+}
+
+#[test]
+fn test_WB_JOB_259_from_with_source_ends_with_2_and_writes_nothing() {
+    let bench = bench();
+
+    let said = bench.plan(&["-b", "issue", "--from", "github", "3", "--source", "elsewhere"]);
+
+    assert_eq!(said.code, 2, "{}{}", said.out, said.err);
+    assert!(said.err.contains("--source"), "{}", said.err);
+    assert_eq!(bench.refs(), "");
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_JOB_260_a_source_with_no_b_or_with_a_or_a_job_named_ends_with_2_and_writes_nothing() {
+    let bench = bench();
+    bench.added(OTHER, &["--name", "doors"]);
+    let all = bench.all_refs();
+
+    for args in [
+        &["-m", "The brakes hold."][..],
+        &["-a", "-b", "brakes", "-m", "The brakes hold."][..],
+        &["-b", "brakes", "-m", "The brakes hold.", "doors"][..],
+        &["-b", "brakes", "--from", "github", "3", "doors"][..],
+    ] {
+        let said = bench.plan(args);
+        assert_eq!(said.code, 2, "{:?}: {}{}", args, said.out, said.err);
+        assert_eq!(bench.all_refs(), all, "{:?}: a ref was written", args);
+    }
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_JOB_261_plan_b_with_a_text_takes_no_n_and_no_F_dash_and_writes_nothing() {
+    let bench = bench();
+    let file = bench.log.path.join("job.txt");
+    fs::write(&file, OTHER).unwrap();
+    let all = bench.all_refs();
+
+    for args in [
+        &["-b", "brakes", "-m", "The brakes hold.", "-n"][..],
+        &["-b", "brakes", "-m", "The brakes hold.", "--dry-run"][..],
+        &["-b", "brakes", "-F", "-"][..],
+        &["-n", "-b", "doors", "-F", file.to_str().unwrap()][..],
+    ] {
+        let said = bench.plan(args);
+        assert_eq!(said.code, 2, "{:?}: {}{}", args, said.out, said.err);
+        assert_eq!(said.out, "", "{:?}", args);
+        assert_eq!(bench.all_refs(), all, "{:?}: a ref was written", args);
+    }
+    assert_eq!(bench.calls(), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_JOB_262_wb_plan_and_wb_plan_show_print_the_source_of_from_as_the_adapter_and_the_number() {
+    let bench = bench();
+
+    let said = bench.plan(&["-b", "issue", "--from", "github", "3"]);
+
+    ok(&said);
+    assert!(said.out.contains("from github 3"), "{}", said.out);
+    assert!(!said.out.contains("from none"), "{}", said.out);
+    let shown = bench.wb(&["plan", "show", "issue"]);
+    ok(&shown);
+    let job = shown
+        .out
+        .lines()
+        .find(|line| line.starts_with("job 1: "))
+        .unwrap_or_else(|| panic!("no job: {}", shown.out));
+    assert!(job.contains("from github 3"), "{}", job);
+}
+
+#[test]
+fn test_WB_JOB_263_a_text_of_another_plan_or_of_a_ref_not_as_wb_writes_it_is_refused_with_only_its_own_step() {
+    let bench = bench();
+    let hash = bench.hash_of(TEXT);
+    bench.taken_in("doors", TEXT, &[]);
+    let before = bench.refs();
+
+    // A plan not removed holds the text: refused, naming that plan and `wb plan remove`, and nothing of a ref.
+    let live = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]);
+
+    refused(&bench, &live, "wb plan", &before);
+    assert!(live.err.contains(&hash[..12]), "{}", live.err);
+    assert!(live.err.contains("doors"), "{}", live.err);
+    assert!(live.err.contains("wb plan remove"), "{}", live.err);
+    assert!(!live.err.contains("wb status"), "{}", live.err);
+    assert!(!live.err.contains("not as wb writes it"), "{}", live.err);
+
+    // The plan removed, and a copy of its ref of before under another name, which is not as `wb` writes it: refused,
+    // naming that ref and `wb status`, and not `wb plan remove`.
+    let tip = bench.tip_of("doors").unwrap();
+    ok(&bench.wb(&["plan", "remove", "doors"]));
+    let copy = format!("{}copy", PLANS);
+    bench.git(&["update-ref", &copy, &tip]);
+    let before = bench.refs();
+
+    let copied = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]);
+
+    refused(&bench, &copied, "wb plan", &before);
+    assert!(copied.err.contains(&copy), "{}", copied.err);
+    assert!(copied.err.contains("wb status"), "{}", copied.err);
+    assert!(!copied.err.contains("wb plan remove"), "{}", copied.err);
+
+    // With the copy gone, the text of a plan removed is taken in again.
+    bench.git(&["update-ref", "-d", &copy]);
+
+    ok(&bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]));
+    assert_eq!(bench.jobs_of(&bench.tip_of("brakes").unwrap()), vec![hash]);
+}
+
+#[test]
+fn test_WB_JOB_264_the_plan_yml_of_an_intake_of_from_holds_the_adapter_and_the_number_once() {
+    let bench = bench();
+
+    ok(&bench.plan(&["-b", "issue", "--from", "github", "3"]));
+    bench.taken_in("issue", TEXT, &["--source", "requirements/brake.md:42"]);
+
+    let tip = bench.tip_of("issue").unwrap();
+    let yml = bench.git(&["cat-file", "blob", &format!("{}:plan.yml", tip)]);
+    assert_eq!(yml.matches("github 3").count(), 1, "{}", yml);
+    assert!(yml.contains("    from: 'github 3'\n"), "{}", yml);
+    assert_eq!(yml.matches("    source: none\n").count(), 1, "{}", yml);
+    assert!(yml.contains("    source: 'requirements/brake.md:42'\n"), "{}", yml);
+}
+
+#[test]
+fn test_WB_JOB_256_hash_only_is_refused_by_name_before_the_other_words_are_held_to_their_form() {
+    let bench = bench();
+    bench.added(OTHER, &["--name", "doors"]);
+    let before = bench.refs();
+
+    for (said, command) in [
+        (bench.plan(&["--hash-only"]), "wb plan"),
+        (bench.plan(&["-a", "--hash-only"]), "wb plan"),
+        (bench.plan(&["-b", "brakes", "--hash-only"]), "wb plan"),
+        (bench.plan(&["-b", "brakes", "--hash-only", "doors"]), "wb plan"),
+        (bench.add(&["--hash-only"], ""), "wb add"),
+        (bench.add(&["--hash-only", "-e", "doors"], ""), "wb add"),
+    ] {
+        refused(&bench, &said, command, &before);
+        assert!(said.err.contains("--hash-only"), "{}: {}", command, said.err);
+        assert!(said.err.contains("pointer job"), "{}: {}", command, said.err);
     }
     assert_eq!(bench.calls(), Vec::<String>::new());
 }

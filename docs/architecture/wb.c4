@@ -22,14 +22,14 @@ model {
       description 'The words of each command, its help and its usage, the refusals, and the one list of commands'
       metadata {
         commands ['init', 'check', 'doctor', 'upgrade', 'add', 'rm', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'checkout', 'clean', 'prompt', 'revision', 'compare']
-        paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/word.rs', 'src/style.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
+        paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/word.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
       }
     }
 
     setup = component 'Set-up and checks' {
       description 'wb init, wb upgrade, wb check and wb doctor: the repository set up, the revision pinned, the machine checked'
       metadata {
-        paths ['src/init.rs', 'src/upgrade.rs', 'src/check.rs', 'src/doctor.rs', 'src/detect.rs', 'src/hooks.rs', 'src/survey.rs', 'src/compare.rs', 'src/command/init.rs', 'src/command/upgrade.rs', 'src/command/check.rs', 'src/command/doctor.rs', 'src/command/revision.rs', 'src/command/compare.rs']
+        paths ['src/init.rs', 'src/upgrade.rs', 'src/check.rs', 'src/doctor.rs', 'src/detect.rs', 'src/hooks.rs', 'src/compare.rs', 'src/command/init.rs', 'src/command/upgrade.rs', 'src/command/check.rs', 'src/command/doctor.rs', 'src/command/revision.rs', 'src/command/compare.rs']
       }
     }
 

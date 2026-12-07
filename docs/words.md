@@ -57,7 +57,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 
 | `wb` | Nearest in git | Differs in |
 |---|---|---|
-| `init` | `git init` | never writes over what is there; `--survey` drafts `style.md` on a local runner and commits nothing |
+| `init` | `git init` | never writes over what is there; runs no model and writes no code style |
 | `check` | `git fsck` | also checks the installed `wb` |
 | `status` | `git status` | lists plans, not files, under two headings by whose move it is; see [`wb status` and `git status`](#wb-status-and-git-status) |
 | `log <plan>` | `git log` | reads the plan's ref and git alone and stores nothing; `--oneline` and `-q` as git; oldest first, where git's newest is first |

@@ -5,41 +5,29 @@ use crate::check;
 use crate::init;
 use crate::manifest;
 use crate::refusal;
-use crate::survey;
 use crate::{named, next, quiet_of, usage_of, Quiet, Word, VERSION};
 use lexopt::Parser;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::Path;
 
-/// `wb check`, with the words after `check`, in the repository of `folder`, with the organisation's file at
-/// `organisation`: `run` gives the folder it runs in and the path fixed in `wb`, so that a test can give its own (#289).
+/// `wb check`, with the words after `check`, in the repository of `folder`: `run` gives the folder it runs in. `wb check`
+/// reads no organisation's file (#654). `_organisation` is unread: it stays only because an existing test,
+/// `test_WB_CHECK_1_a_repository_fresh_from_init_passes`, gives one, and that test is changed only with leave.
 pub fn check_on(
     args: &[OsString],
     folder: &Path,
-    organisation: &Path,
+    _organisation: &Path,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
     refusal::begin();
-    let code = run_check(
-        &mut Parser::from_args(args.iter().cloned()),
-        Some(folder),
-        organisation,
-        out,
-        err,
-    );
+    let code = run_check(&mut Parser::from_args(args.iter().cloned()), Some(folder), out, err);
     refusal::ended(code, err)
 }
 
 /// `wb check`: the repository against its pinned revision and the installed `wb`. It writes nothing.
-pub(crate) fn run_check(
-    parser: &mut Parser,
-    folder: Option<&Path>,
-    organisation: &Path,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
+pub(crate) fn run_check(parser: &mut Parser, folder: Option<&Path>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut quiet: Option<&'static str> = None;
     // `-v` or `--verbose`, as it was typed: where all holds, the one line that says so (#355).
     let mut verbose: Option<&'static str> = None;
@@ -89,20 +77,13 @@ pub(crate) fn run_check(
             );
             2
         }
-        Ok(Some(root)) => {
-            let code = check::check(
-                &root,
-                VERSION,
-                Path::new(manifest::PACKAGE_FOLDER),
-                verbose.is_some(),
-                out,
-                err,
-            );
-            // Where it holds, the warning of `wb init` is said again while there is no draft of the code style (#289).
-            if code == 0 && survey::style_is_there(&root).is_none() {
-                survey::warn("wb check", organisation, err);
-            }
-            code
-        }
+        Ok(Some(root)) => check::check(
+            &root,
+            VERSION,
+            Path::new(manifest::PACKAGE_FOLDER),
+            verbose.is_some(),
+            out,
+            err,
+        ),
     }
 }

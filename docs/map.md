@@ -96,12 +96,6 @@ The functions named are the main ones, not all.
 - `src/detect.rs`: what `wb init` proposes, read from the repository itself: its folder, `origin`, the files of a CI driver.
   Functions: `detect`, `parse_remote`, `git_output`, `project_name`, `ci_files`.
   Areas: INIT. Tests: `tests/detect.rs`.
-- `src/style.rs`: the project's code style that `wb init` finds with no model, written into `.watchbill/project/all.md`.
-  Functions: `facts`, `fit`.
-  Areas: INIT. Tests: `tests/survey.rs`.
-- `src/survey.rs`: `wb init --survey`: what needs judgement of the code style, drafted by a model on this machine alone.
-  Functions: `survey`, `warn`.
-  Areas: INIT, CONF. Tests: `tests/survey.rs`.
 - `src/doctor.rs`: `wb doctor`: what this machine needs to run Watchbill for this repository, one line to a check.
   Functions: `doctor`, `programs_of`.
   Areas: CMD. Tests: `tests/doctor.rs`.
@@ -219,7 +213,7 @@ The functions named are the main ones, not all.
 - `src/view.rs`: the view: a session sees only the paths its plan's file lists for it, and the program keeps that limit; this file joins the parts below.
   Areas: VIEW. Tests: `tests/view.rs`, `tests/plain.rs`, `tests/view_command.rs`.
 - `src/view/make.rs`: making a view: its folder, its branch and its repository, filled from the objects of the commit of the plan's branch, or of the default branch before it is there, whatever is checked out (`source_of`, #299), whether the checkout's local changes are of the view, the worktree that has a branch checked out (`checked_out_elsewhere`), and the checkout's ignore rules, read once for the view's `.git/info/exclude` and for the take-back (`ignore_files`, `checkout_exclude`, #662).
-  Functions: `make`, `make_onto`, `make_whole`, `source_of`, `checked_out_elsewhere`, `discard`, `remove`, `branch_of`.
+  Functions: `make`, `make_onto`, `make_whole_onto`, `source_of`, `checked_out_elsewhere`, `discard`, `remove`, `branch_of`.
 - `src/view/judge.rs`: the folders of `HEAD`, and the verdict on whether a path is in the view of a role.
   Functions: `judge`, `by_folder`, `facts`.
 - `src/view/paths.rs`: the paths of a view, the local changes in the checkout that a view would not carry, and those in the way of a take-back onto the branch checked out (`modified`, #299).
@@ -322,7 +316,6 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/stamped.rs` | BUILD, JOB |
 | `tests/starter.rs` | BUILD, MON, RES |
 | `tests/status.rs` | STATUS |
-| `tests/survey.rs` | INIT, CONF |
 | `tests/thread.rs` | ANSWER, STATUS |
 | `tests/upgrade.rs` | UPGRADE |
 | `tests/view_command.rs` | VIEW, PROMPT |

@@ -52,7 +52,7 @@ These files are the project's own. They are not part of the revision, they are n
 manifest, and `wb check` does not fail on them. They may be changed at any time.
 
 - `all.md` is added to the prompt of every role.
-- `style.md`, the code style that `wb init --survey` drafts, is added to the prompt of every role, after `all.md`.
+- `style.md`, the code style the team writes itself, is added to the prompt of every role, after `all.md`.
 - `<role>.md` is added to the prompt of that role only: `coder.md`, `reviewer.md`, `fixer.md`, `tester.md`.
 
 Each is optional. Write in them how things are done here: the commands, the board, the words.

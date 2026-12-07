@@ -1303,6 +1303,24 @@ pub fn with_reach(stamp: &str, reach: &[crate::reach::Endpoint]) -> String {
     }
 }
 
+/// `stamp` with the line `resources:` straight after its line `reach:` (#388): the resources the session takes, split
+/// by a space, in the order of their names. Where it takes none, the stamp is as it was: no line.
+pub fn with_resources(stamp: &str, resources: &[String]) -> String {
+    if resources.is_empty() {
+        return stamp.to_string();
+    }
+    let line = format!("resources: {}\n", resources.join(" "));
+    let reach = if stamp.starts_with("reach: ") {
+        Some(0)
+    } else {
+        stamp.find("\nreach: ").map(|at| at + 1)
+    };
+    match reach.and_then(|at| stamp[at..].find('\n').map(|end| at + end + 1)) {
+        Some(after) => format!("{}{}{}", &stamp[..after], line, &stamp[after..]),
+        None => format!("{}{}", stamp, line),
+    }
+}
+
 /// The stamp of an assignment (`docs/revision.md`, point 12): lines of `name: value` in a fixed order,
 /// then one line `part: <sha256>  <path>` for each part, as `--parts` gives it. A value that is empty, or (but for the
 /// round, #136) that the prompt does not hold, is written as the name and the colon alone. `runner` is empty when no runner is given (#93).

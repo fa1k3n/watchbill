@@ -76,4 +76,4 @@ Where an assignment may run. The levels and the runners are the organisation's; 
 | WB-CONF-138 | `wb` shall take as local a runner with `reach: []` whose every resource of `uses` is `kind: local`. From: WB-STORY-42. Issue: #389. | T | Draft |
 | WB-CONF-139 | `wb` shall not resolve a name of `reach` to tell whether it is on this machine: only `localhost` and a loopback address written as such are. From: WB-STORY-42. Issue: #389. | T | Draft |
 | WB-CONF-140 | `wb doctor` shall say an organisation's file that holds `local:` on a runner as a fault, naming the runner and saying to write `uses:` with a local resource. From: WB-STORY-42. Issue: #389. | T | Draft |
-| WB-CONF-171 | The README shall say that a shared resource that is also an endpoint of a runner's `reach` is held to both: being given it does not clear it for a level, and being cleared for a level does not give it. Issue: #388, #382. | I | Draft |
+| WB-CONF-171 | The README shall say that a shared resource that is also an endpoint of a runner's `reach` is held to both: being given it does not clear it for a level, and being cleared for a level does not give it. Issue: #388, #382. | I | Implemented |

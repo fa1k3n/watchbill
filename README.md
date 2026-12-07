@@ -12,7 +12,7 @@
 
 A harness for AI agents in embedded software development, deployed at a fixed revision onto a project that already exists.
 
-**Status: 0.13.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb add`, `wb rm`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb checkout`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
+**Status: 0.14.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb add`, `wb rm`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb checkout`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
 For a plan with an accepted file the session runs in a view: only the files its work needs, and none of the history.
 A person starts each role.
 Nothing hands work from one role to the next yet.
@@ -996,6 +996,7 @@ Confidentiality is three questions, and the view ([below](#the-view)) is the ans
 A view decides how much is seen.
 The level decides by whom.
 A session in a view reaches the endpoints of its runner's `reach` and nothing else (#195), so every file in a view can go to them, the model of its runner among them: a view is not a barrier against sending to those.
+A shared resource that is also an endpoint of a runner's `reach` is held to both rules: being given it does not clear it for a level, and being cleared for a level does not give it (#388).
 
 Every session that `wb start` starts runs in a view, in bubblewrap (#202).
 The planner and a role started for a plan with no file have a view of every file of `HEAD`, with no history ([A view of the whole tree](#the-view)).
@@ -1024,6 +1025,13 @@ runners:
     start: [claude, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start <role>` starts a session
     binds: ['~/.local/bin/claude', '~/.local/share/claude', {writable: '~/.claude'}, {writable: '~/.claude.json'}]
     reach: [api.anthropic.com:443]         # what a session in a view reaches, and nothing else
+    uses: [gpu-0]                          # the resources a session on it takes
+resources:                                 # what a session needs besides a model
+  gpu-0:
+    kind: local                            # on this machine
+    exclusive: true
+  hil-rig:
+    kind: shared                           # given to the session from outside this machine
 ```
 
 - `levels` is at least one name, each once, from the least to the most restrictive.
@@ -1051,6 +1059,15 @@ runners:
   Any other scheme, `https://` among them, is refused: an endpoint reached by TLS is `<host>:<port>`.
   The endpoint above is an example, not a promise.
 - `default` is the name of one of the runners.
+- `resources` is there only when the organisation names resources (#388): a map from the name of each to its fields.
+  `kind` is `local`, a resource of this machine, or `shared`, one used by more than one person or machine, which a person or a scheduler outside `wb` gives to the session.
+  A local one may have `exclusive`, `true` or `false`, written plain; what it means for a start is #391's.
+  A shared one has no `exclusive`: `wb` cannot see a hold on another machine.
+  `wb` counts no capacity, keeps no queue and books nothing (#382).
+  A resource is named as a plan is: letters, digits, `.`, `_` and `-`, at most 64 of them, and not starting with `.`.
+  Any other name, here, in `uses`, in the `resources` of `watchbill.yml` or of a plan's file, is refused where it is read, naming the place.
+- `uses` is there only when a session on the runner takes resources: a list of their names, each once.
+  A name the file does not name is read, and `wb start` refuses it ([What it checks](#what-it-checks)).
 - `jobs` is there only when the organisation lets `wb add --hash-only` keep a job's hash without its text: `jobs: {hash_only: allowed}`.
   Its one key is `hash_only`, `allowed` or `refused` ([Taking a job in](#taking-a-job-in)).
 - A key that is not known, at any depth, a level written twice, a field missing or a value of the wrong type is refused, with the file and the place named.
@@ -1480,7 +1497,7 @@ Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--promp
 Each check is made in the order of a start, and none ends the run.
 A reason is a line on standard output, `blocked: limit: <why>` or `blocked: guard: <why>`; a guard names the flag that passes it, a limit none, and a guard that a flag given passes is not said.
 A check that asks the network, as the CI of a reviewer by `change_checks`, is not made, and is said as `not checked: <why>`.
-Where nothing blocks, the first line is `would start <role> on <plan>`, then `runner: <name>` and `view: <hash>`, and it ends with 0; where something blocks, it ends with 1.
+Where nothing blocks, the first line is `would start <role> on <plan>`, then `runner: <name>`, a line `resource: <name>` for each resource the session would take, in the order of their names (#388), and `view: <hash>`, and it ends with 0; where something blocks, it ends with 1.
 It makes no view, no line of a start, no stamp, no post and no branch, and it does not read the planner's issue.
 A pattern of `watchbill.yml` is never run: where a start would run one to work out the change or the round, or to bring in the issue's text and the comments, the pattern being there is checked, and the run is said as `not checked`; a pattern that is not there is a limit, as in a start.
 The making of the view and the proxy of a runner with `reach` write, and are not made; the binds, the sandbox and the program of `wb` are checked.
@@ -1510,7 +1527,11 @@ The first fault ends it, before anything is posted or started:
    The class: no classed code is worked on by a session started here until a session sees only its files (#65).
    See [Classed code](#classed-code).
 4.
-   The runner has `start`, and no word of it is 128 KiB or more once filled: Linux hands a program no longer word.
+   The runner has `start`; otherwise 1, saying to use `--prompt`.
+   Each resource the session takes is one the organisation's file names (#388): those of the runner's `uses`, of the role's `resources` in `watchbill.yml` (a map from a role to its list, as `resources: {tester: [gpu-0]}`) and of the plan's `resources`, together, each once.
+   Otherwise 1 (`limit:`), naming the resource and where it is written.
+   A name written twice in the role's `resources`, or not in the form of a name, is refused with 1, naming the place.
+   No word of `start` is 128 KiB or more once filled: Linux hands a program no longer word.
    Otherwise 1, saying to use `--prompt`.
    A program that `start` names by its path is there, as a session in a sandbox that cannot find it is said only on the terminal (#202); otherwise 1, naming it.
 5.
@@ -1560,6 +1581,7 @@ They are worked out, never asked.
 - **The stamp.**
   `wb` says on standard error what it will post.
   It then runs `issue_comment` with `{issue}` filled and the stamp on standard input: the line `[stamp] <role> round <n>`, then the lines `wb prompt --stamp` prints, with `runner:` the runner it starts and `ran:` its `model` line (#336), and before the parts the line `reach:`, the endpoints the session reaches split by a space, or `reach: none` (#195).
+  Straight after it, where the session takes any resource, the line `resources:` names each, split by a space, in the order of their names, local and shared, by their names in the organisation's file (#388); where it takes none, there is no line.
   A reviewer or a fixer with no plan posts it by `change_comment`, with `{change}` filled.
   What the command prints goes to standard error.
   When it ends with anything but 0, nothing is started, and `wb` ends with 1.
@@ -2422,9 +2444,10 @@ reads:
   fixer: [<paths>]
 existing_tests_changed: [<test names>]
 questions: [<what the issue leaves open>]
+resources: [<names of the organisation's resources the jobs need>]
 ```
 
-- Every key is there, in this order.
+- Every key is there, in this order, but `resources`, which may be left out (#388).
   A list may be empty.
   A key that is not on the list is refused.
   A requirement holds `id`, `text`, `source` and, if it has one, `guard`, in that order.

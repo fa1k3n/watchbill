@@ -14,7 +14,7 @@ wb log of a resource with no record says so and ends with 0
     Exit Status Should Be    0
 
 A second session on a local exclusive GPU is refused, and names the session that holds it
-    [Documentation]    Ongoing: #388 names the resources and takes them all or none; #391 makes a local resource exclusive and records its holds. Today the organisation's file with resources is not read.
+    [Documentation]    Ongoing: #391 makes a local resource exclusive, records its holds and takes them all or none (WB-BUILD-292). #388 reads the resources and names them on the stamp. The refusal comes after the line on the round, and the keyword reads only the first line of standard error (#388).
     [Tags]    ongoing    WB-STORY-81    WB-BUILD-297
     Two Plans On A Machine With One Exclusive Local Resource
     A Session Of The Planner Runs On The Plan    brakes
@@ -35,7 +35,7 @@ wb status as JSON gives a local resource and the session that holds it
     The Resource Should Be Held By    gpu    planner    brakes
 
 A runner that uses a resource the organisation does not name is refused, as a limit
-    [Documentation]    Ongoing: #388 refuses a need that names no resource of the organisation's file. Today uses is a key the organisation's file does not know.
+    [Documentation]    Ongoing: #388 refuses a need that names no resource of the organisation's file. The refusal is said after the round wb start worked out, and the keyword reads only the first line of standard error.
     [Tags]    ongoing    WB-STORY-83    WB-BUILD-294
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill

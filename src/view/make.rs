@@ -461,6 +461,10 @@ fn fill(
         &[],
         None,
     )?;
+    // The view ignores what the checkout ignores (#662): `--template=` makes no `info/exclude`.
+    let info = folder.join(".git").join("info");
+    fs::create_dir_all(&info).map_err(|error| error.to_string())?;
+    fs::write(info.join("exclude"), view_exclude(root, head)?).map_err(|error| error.to_string())?;
     // The session commits as the person: the identity of the checkout, where it has one.
     for key in ["user.name", "user.email"] {
         if let Ok(value) = git(root, &["config", "--get", key], &[], None) {
@@ -523,4 +527,152 @@ fn fill(
     )?);
     git(folder, &["update-ref", branch, &commit], &[], None)?;
     Ok((commit, size))
+}
+
+/// The `.gitignore` files of the commit `head` of the checkout at `root`: the parts of each one's path, and its
+/// bytes. A link is not read as one, as git does not, nor a path with a `.git` or `..` part.
+pub(super) fn ignore_files(root: &Path, head: &str) -> Result<Vec<(Vec<String>, Vec<u8>)>, String> {
+    let listed = git(root, &["ls-tree", "-r", "-z", "--full-tree", head], &[], None)?;
+    let mut files = Vec::new();
+    for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
+        let text = String::from_utf8_lossy(entry);
+        let Some((meta, path)) = text.split_once('\t') else {
+            continue;
+        };
+        let words: Vec<&str> = meta.split(' ').collect();
+        let [mode, kind, object] = words.as_slice() else {
+            continue;
+        };
+        let found = parts(path);
+        if *kind != "blob"
+            || *mode == "120000"
+            || found.last() != Some(&".gitignore")
+            || found.iter().any(|part| *part == ".git" || *part == "..")
+        {
+            continue;
+        }
+        let blob = git(root, &["cat-file", "blob", object], &[], None)?;
+        files.push((found.iter().map(|part| part.to_string()).collect(), blob));
+    }
+    Ok(files)
+}
+
+/// The text of the checkout's `.git/info/exclude`, none where it is not there. One that is a link, not a plain file
+/// of 64 MiB or less, or not UTF-8 text, is not read: the error is the note that says so.
+pub(super) fn checkout_exclude(root: &Path) -> Result<String, String> {
+    let exclude = line(&git(root, &["rev-parse", "--git-path", "info/exclude"], &[], None)?);
+    let exclude = if Path::new(&exclude).is_absolute() {
+        PathBuf::from(exclude)
+    } else {
+        root.join(exclude)
+    };
+    let not_read = |why: &dyn std::fmt::Display| {
+        format!(
+            "the checkout's {} was not read, and its rules are not applied: {}",
+            exclude.display(),
+            why
+        )
+    };
+    match fs::symlink_metadata(&exclude) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(not_read(&error)),
+        Ok(found) if found.file_type().is_symlink() => Err(not_read(&"it is a link")),
+        Ok(found) if !found.is_file() || found.len() > 64 * 1024 * 1024 => {
+            Err(not_read(&"it is not a plain file of 64 MiB or less"))
+        }
+        Ok(_) => crate::bounded::read_plain(&exclude, 64 * 1024 * 1024)
+            .map_err(|fault| fault.to_string())
+            .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_string()))
+            .map_err(|why| not_read(&why)),
+    }
+}
+
+/// The ignore rules of the checkout as one exclude file for the view (#662): the checkout's `.git/info/exclude`
+/// first, then every `.gitignore` of `head`, the shallower before the deeper, as a later rule wins in one file and a
+/// deeper `.gitignore` wins in the checkout. A rule of a `.gitignore` below the top keeps its folder (`scoped`).
+/// An exclude that cannot be read is left out: the take-back reads it again, and says so.
+fn view_exclude(root: &Path, head: &str) -> Result<Vec<u8>, String> {
+    let mut text = checkout_exclude(root).unwrap_or_default().into_bytes();
+    if !text.is_empty() && !text.ends_with(b"\n") {
+        text.push(b'\n');
+    }
+    let mut files = ignore_files(root, head)?;
+    files.sort_by_key(|(found, _)| found.len());
+    for (found, blob) in files {
+        text.extend(scoped(&found[..found.len() - 1], &blob));
+    }
+    Ok(text)
+}
+
+/// The rules of a `.gitignore` in `folder`, as they read in an exclude file of the top with the effect they have
+/// there: a rule with a `/` before its end holds from that folder, `src/.gitignore`'s `/x` and `a/b` as `/src/x` and
+/// `/src/a/b`, and one without holds at any depth below it, `*.o` as `/src/**/*.o`. A `!` stays in front. A blank
+/// line and a comment are left out, and trailing spaces are taken off as git takes them off. A folder whose name has
+/// a line break cannot be written so, and its rules are left out.
+fn scoped(folder: &[String], blob: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    if folder.iter().any(|part| part.contains(['\n', '\r'])) {
+        return out;
+    }
+    let mut prefix = Vec::new();
+    for part in folder {
+        prefix.push(b'/');
+        for byte in part.bytes() {
+            if matches!(byte, b'*' | b'?' | b'[' | b'\\') {
+                prefix.push(b'\\');
+            }
+            prefix.push(byte);
+        }
+    }
+    let blob = blob.strip_prefix(b"\xef\xbb\xbf").unwrap_or(blob);
+    for raw in blob.split(|byte| *byte == b'\n') {
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if raw.first() == Some(&b'#') {
+            continue;
+        }
+        let rule = trimmed(raw);
+        let (negated, pattern) = match rule.strip_prefix(b"!") {
+            Some(pattern) => (true, pattern),
+            None => (false, rule),
+        };
+        let body = pattern.strip_suffix(b"/").unwrap_or(pattern);
+        if body.is_empty() {
+            continue;
+        }
+        if negated {
+            out.push(b'!');
+        }
+        out.extend(&prefix);
+        if body.contains(&b'/') {
+            if !pattern.starts_with(b"/") {
+                out.push(b'/');
+            }
+        } else if !prefix.is_empty() {
+            out.extend(b"/**/");
+        }
+        out.extend(pattern);
+        out.push(b'\n');
+    }
+    out
+}
+
+/// A rule without its trailing spaces, as git takes them off: a space after a `\` stays.
+fn trimmed(line: &[u8]) -> &[u8] {
+    let mut space = None;
+    let mut at = 0;
+    while at < line.len() {
+        if line[at] == b' ' {
+            space.get_or_insert(at);
+        } else {
+            if line[at] == b'\\' {
+                at += 1;
+            }
+            if at >= line.len() {
+                break;
+            }
+            space = None;
+        }
+        at += 1;
+    }
+    &line[..space.unwrap_or(line.len())]
 }

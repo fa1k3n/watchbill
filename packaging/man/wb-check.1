@@ -4,18 +4,12 @@ wb\-check \- say whether the repository is at its revision
 .SH SYNOPSIS
 .nf
 \fBwb\fR check [\-v | \-\-verbose] [\-q | \-\-quiet]
-.br
-or \-\-architecture <base> <head>
 .fi
 .SH DESCRIPTION
 .PP
 Say whether the repository still is at the revision it is pinned to: each file under .watchbill/revision/ against the manifest, the manifest against the revision line of watchbill.yml, and that revision against the installed wb, and the project text for a placeholder the revision does not know. Ends with 0 when all of it holds, and says nothing then; \-v (\-\-verbose) says one line. Ends with 1 when something differs, and says each difference. Writes nothing. A limit of session_limits in watchbill.yml higher than the rule table's, one that is not a whole number of at least 1, or a role or a key it does not know, is a difference too. So is each line of .watchbill/signers in the working tree that does not hold its form (<identity> roles="<role>,..." <key type> <key>), among them a role that is not accept, start, handover, answer or architecture, named by its line. So is a .watchbill/signers that is not in the working tree, or one with no key line: without a list on the default branch nothing that needs a signature counts, and wb prompt and wb start, which run this check, hand out nothing.
 .PP
 \-q (\-\-quiet) leaves out the line \-v says, and no difference. The line is "ok: the repository is at its pinned revision, and wb is that revision".
-.PP
-\-\-architecture compares the model of watchbill in two exports of LikeC4 (likec4 export json \-\-skip\-layout), of the base and of the head, and says what differs, its contracts apart, and the hash of the head's model. Only the model whose projectId is watchbill counts, and of it: each element by its id and kind; each relationship by its two ends, each with its project, and its kind; and of an element of kind contract, its title, technology and metadata as well. A description, any other title, technology, metadata or tags, a view, the layout, the order of the export and the file a thing is written in make no difference. The hash is the SHA\-256 of the canonical form of what counts: one line for each thing, each field a JSON string, the lines sorted.
-.PP
-Where nothing differs it says "no difference" and ends with 0, and reads nothing more. Where they differ, it ends with 0 only where docs/architecture/APPROVED at HEAD holds that hash and the last commit that changed it is signed by a key with the role architecture of .watchbill/signers of the default branch. The list of the head does not count, and the commits are read with no replace ref and no graft; a shallow repository is refused, as git reads its boundary as a commit with no parent. Otherwise it ends with 1 and says why, and how it is approved. An export is read strictly as JSON, up to 16 MiB and a nesting of 64; one that cannot be read ends with 2 and is named. The flag takes exactly two files and no other flag. In CI the exports are made by LikeC4 of the base and of the head, and the wb that checks them is built from the base. That holds only while the workflow that runs it is the base's: on a pull request the workflow is the head's, so a pull request that changes it is read by a person.
 .SH OPTIONS
 .TP
 .B \-v, \-\-verbose
@@ -23,19 +17,16 @@ Say one line where all holds, which is otherwise said by the exit status alone.
 .TP
 .B \-q, \-\-quiet
 Leave out the lines that only confirm what was done or say there was nothing to do; never a refusal, a warning, what is said before a write, or a command the person has to run.
-.TP
-.B \-\-architecture <base> <head>
-Compare the model of watchbill in the two exports, and say whether a difference is approved. It stands alone.
 .SH EXIT STATUS
 .TP
 .B 0
-All of it holds; with \-\-architecture, nothing differs or the difference is approved.
+All of it holds.
 .TP
 .B 1
-Something differs; with \-\-architecture, a difference is not approved.
+Something differs.
 .TP
 .B 2
-It was used wrongly or the repository is not set up; with \-\-architecture, also an export that cannot be read, or a folder in no git repository.
+It was used wrongly or the repository is not set up.
 .SH SEE ALSO
 .BR wb (1) ,
 .BR wb\-init (1) ,

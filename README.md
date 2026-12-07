@@ -393,17 +393,9 @@ The exit status:
 
 ### The model of the architecture
 
-`wb check --architecture <base> <head>` compares the model of `watchbill` in two exports of LikeC4 (`likec4 export json --skip-layout`), of the base of a pull request and of its head (#579).
-It counts each element by its id and kind, each relationship by its two ends and its kind, and of a contract its title, technology and metadata as well; a description, a layout or a move to another file makes no difference.
-It prints what differs, the changes of a contract under their own heading, and the hash of the head's model: the SHA-256 of the canonical form of what counts.
-Where nothing differs it ends with 0.
-Where something differs it ends with 0 only where `docs/architecture/APPROVED` at `HEAD` holds that hash and a line feed, and the last commit that changed it is signed by a key with the role `architecture` in `.watchbill/signers` of the default branch; otherwise with 1, saying why.
-The commits are read with no replace ref and no graft, and a shallow repository is refused, as git reads its boundary as a commit with no parent.
-An export that cannot be read, and a folder in no git repository, end with 2.
-It writes nothing.
-The job `architecture` of CI runs it on a pull request with a `wb` built from the base, never from the head.
-LikeC4 runs there at one version, from a folder of its own, on the trees of the base and the head laid out from their blobs, so that no `.gitattributes` leaves a file out; a tree that holds a LikeC4 config that runs code (`likec4.config.js`, `.ts` and the like, `likec4.app.config.*`), or a config other than `docs/architecture/likec4.config.json`, fails the job.
-The check holds only while that job is the base's: on a pull request GitHub runs the workflow as the head has it, so a pull request that changes `.github/workflows/` can change the job, and a person reads it.
+The check of the model of Watchbill's own architecture is no part of `wb` (#652): `wb check` has no `--architecture`.
+It is the program `architecture <base> <head>` of `ci/architecture/`, a Cargo package of this repository's own, which its CI builds from the base of a pull request and runs on the exports of LikeC4 of the base and of the head.
+It compares the model of `watchbill` in the two, and where it differs it holds only where `docs/architecture/APPROVED` at `HEAD` holds the hash of the head's model and the last commit that changed it is signed by a key with the role `architecture` in `.watchbill/signers` of the default branch (#579).
 
 ## Checking the machine
 

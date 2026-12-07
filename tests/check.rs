@@ -1113,3 +1113,60 @@ fn test_WB_CONF_251_check_says_nothing_where_style_md_is_committed() {
         assert_eq!(text(&run.stderr), "", "{:?}", args);
     }
 }
+
+// ---- WB-CMD-311: `--architecture` is no option of `wb check` (#652) ----
+
+#[test]
+fn test_WB_CMD_311_check_architecture_ends_with_2_as_an_option_check_does_not_know() {
+    let folder = repository(None);
+    put(
+        &folder.path,
+        "a.json",
+        r#"{"projectId":"watchbill","elements":{},"relations":{}}"#,
+    );
+    put(
+        &folder.path,
+        "b.json",
+        r#"{"projectId":"watchbill","elements":{},"relations":{}}"#,
+    );
+    for args in [
+        vec!["check", "--architecture", "a.json", "b.json"],
+        vec!["check", "--architecture"],
+    ] {
+        let run = wb(&folder.path, &args, "");
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, err);
+        assert!(
+            err.starts_with("wb check: '--architecture' is not known\n\n"),
+            "{:?}: {}",
+            args,
+            err
+        );
+        assert!(err.ends_with(&usage_alone("check")), "{:?}: {}", args, err);
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_CMD_311_the_usage_help_man_page_completion_and_words_of_check_name_no_architecture() {
+    let folder = repository(None);
+    let run = wb(&folder.path, &["help", "check"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let help = text(&run.stdout);
+    assert!(help.contains("wb check"), "{}", help);
+    assert!(!help.contains("--architecture"), "{}", help);
+    assert!(
+        !usage_alone("check").contains("--architecture"),
+        "{}",
+        usage_alone("check")
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for file in ["packaging/man/wb-check.1", "packaging/wb.bash", "docs/words.md"] {
+        let body = fs::read_to_string(root.join(file)).unwrap();
+        assert!(
+            !body.contains("--architecture") && !body.contains("\\-\\-architecture"),
+            "{} names --architecture",
+            file
+        );
+    }
+}

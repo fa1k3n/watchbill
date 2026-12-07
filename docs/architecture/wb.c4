@@ -29,7 +29,7 @@ model {
     setup = component 'Set-up and checks' {
       description 'wb init, wb upgrade, wb check and wb doctor: the repository set up, the revision pinned, the machine checked'
       metadata {
-        paths ['src/init.rs', 'src/upgrade.rs', 'src/check.rs', 'src/architecture.rs', 'src/doctor.rs', 'src/detect.rs', 'src/hooks.rs', 'src/compare.rs', 'src/command/init.rs', 'src/command/upgrade.rs', 'src/command/check.rs', 'src/command/doctor.rs', 'src/command/revision.rs', 'src/command/compare.rs']
+        paths ['src/init.rs', 'src/upgrade.rs', 'src/check.rs', 'src/doctor.rs', 'src/detect.rs', 'src/hooks.rs', 'src/compare.rs', 'src/command/init.rs', 'src/command/upgrade.rs', 'src/command/check.rs', 'src/command/doctor.rs', 'src/command/revision.rs', 'src/command/compare.rs']
       }
     }
 

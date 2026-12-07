@@ -1,6 +1,7 @@
-//! `wb check --architecture <base> <head>` (#579): the difference between two models of the architecture, as LikeC4
+//! The check of the model of Watchbill's architecture and of its approval (#579), run by this repository's CI as the
+//! program `architecture <base> <head>` (#652): the difference between two models of the architecture, as LikeC4
 //! exports them (`likec4 export json --skip-layout`), and the signed approval of the head's model in
-//! `docs/architecture/APPROVED`.
+//! `docs/architecture/APPROVED`. It was `wb check --architecture` until #652 took it out of `wb`.
 //!
 //! Only the model of the project `watchbill` counts. Of it, only what the issue counts is kept, as the lines of a
 //! canonical form: an element by its id and kind; a relationship by its two ends, each with its project, and its kind;
@@ -8,13 +9,18 @@
 //! a view, the layout and the order of the export make no difference. Each field of a line is written as a JSON string,
 //! and the lines are sorted, so that two exports of one model give one form, and one hash.
 //!
-//! The export is read by the reader of JSON at the end of this file, strict as RFC 8259 writes JSON and bounded: no
-//! crate reads JSON for `wb` (#34), and `src/json.rs` only writes it.
+//! The export is read by the reader of JSON at the end of this file, strict as RFC 8259 writes JSON and bounded: sha2
+//! is the one crate of this package, as it is of `wb` for the hash.
 
 use std::collections::BTreeSet;
+use std::io::Read;
+use std::path::Path;
 
-use crate::json::Value;
-use crate::signers::{self, Keys, Verdict};
+use sha2::{Digest, Sha256};
+
+pub mod signers;
+
+use signers::{Keys, Verdict};
 
 /// The project whose model counts: the name in `docs/architecture/likec4.config.json`.
 pub const PROJECT: &str = "watchbill";
@@ -50,7 +56,10 @@ impl Model {
 
     /// The SHA-256 of the canonical form, as 64 lowercase hexadecimal digits.
     pub fn hash(&self) -> String {
-        crate::manifest::hash_bytes(self.canonical().as_bytes())
+        Sha256::digest(self.canonical().as_bytes())
+            .iter()
+            .map(|byte| format!("{:02x}", byte))
+            .collect()
     }
 }
 
@@ -85,12 +94,90 @@ pub fn model_of(export: &str, project: &str) -> Result<Model, String> {
     }
 }
 
-/// A field as a JSON string, quotes included.
+/// A field as a JSON string, quotes included, as `wb` writes one (`src/json.rs`): the short forms where JSON has them,
+/// `\u00XX` for the other control characters and DEL, and every other character as it is. The hashes approved in
+/// `docs/architecture/APPROVED` were made with this form, so it does not change.
 fn quoted(text: &str) -> String {
-    let mut line = Value::Text(text.to_string()).line();
-    line.pop();
-    line
+    let mut into = String::with_capacity(text.len() + 2);
+    into.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => into.push_str("\\\""),
+            '\\' => into.push_str("\\\\"),
+            '\n' => into.push_str("\\n"),
+            '\r' => into.push_str("\\r"),
+            '\t' => into.push_str("\\t"),
+            '\u{8}' => into.push_str("\\b"),
+            '\u{c}' => into.push_str("\\f"),
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => into.push_str(&format!("\\u{:04x}", c as u32)),
+            c => into.push(c),
+        }
+    }
+    into.push('"');
+    into
 }
+
+/// The text of the export at `path`: a plain file of `CAP` bytes or fewer, as `wb` read it (`src/bounded.rs`). A link
+/// is never followed, and what is not a plain file is never read: it is opened without waiting, so that a named pipe
+/// does not make the check wait, and the open file is looked at again. `Err` says why it was not read.
+pub fn read_export(path: &Path) -> Result<String, String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let looked = std::fs::symlink_metadata(path).map_err(|error| system_words(&error))?;
+    if !looked.file_type().is_file() {
+        return Err("it is not a plain file".to_string());
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK)
+        .open(path)
+        .map_err(|error| system_words(&error))?;
+    let opened = file.metadata().map_err(|error| system_words(&error))?;
+    if !opened.file_type().is_file() {
+        return Err("it is not a plain file".to_string());
+    }
+    let too_big = || format!("it is over {} MiB", CAP / (1024 * 1024));
+    if opened.len() > CAP {
+        return Err(too_big());
+    }
+    let mut bytes = Vec::new();
+    file.take(CAP + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| system_words(&error))?;
+    if bytes.len() as u64 > CAP {
+        return Err(too_big());
+    }
+    String::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_string())
+}
+
+/// The words of an error of the system, without the number the standard library adds.
+fn system_words(error: &std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        return "it is not there".to_string();
+    }
+    let words = error.to_string();
+    match words.find(" (os error") {
+        Some(at) => words[..at].to_string(),
+        None => words,
+    }
+}
+
+/// `O_NONBLOCK`, the same on every architecture that Enterprise Linux 9 and Fedora are built for (x86_64, aarch64,
+/// ppc64le, s390x, i686 and riscv64), as `wb` has it (`src/manifest.rs`): the standard library has no name for it. A
+/// build for any other architecture is refused, where the value is not the same.
+const O_NONBLOCK: i32 = 0o4000;
+
+#[cfg(not(all(
+    target_os = "linux",
+    any(
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "powerpc64",
+        target_arch = "s390x",
+        target_arch = "x86",
+        target_arch = "riscv64"
+    )
+)))]
+compile_error!("O_NONBLOCK is written out in ci/architecture/src/lib.rs and is known for Linux on x86_64, aarch64, powerpc64, s390x, x86 and riscv64 only");
 
 /// The text of `key` of an object, where it is there; `Err` where it is there and is no string.
 fn text_of<'a>(object: &'a Json, key: &str, what: &str) -> Result<Option<&'a str>, String> {
@@ -246,9 +333,8 @@ pub fn difference(base: &Model, head: &Model) -> Difference {
 /// `architecture`. Every read goes through `signers::git`: no replace ref, no graft, nothing fetched. A shallow
 /// repository is refused, as its boundary is a graft.
 pub fn approval(root: &str, hash: &str) -> Result<String, String> {
-    let git_text = |args: &[&str]| {
-        signers::git(root, args, None).map(|printed| String::from_utf8_lossy(&printed).trim().to_string())
-    };
+    let git_text =
+        |args: &[&str]| signers::git(root, args).map(|printed| String::from_utf8_lossy(&printed).trim().to_string());
     if git_text(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).is_err() {
         return Err(format!("there is no {}: HEAD has no commit", APPROVED));
     }
@@ -268,7 +354,7 @@ pub fn approval(root: &str, hash: &str) -> Result<String, String> {
         .ok_or_else(|| format!("git could not say the size of {} at HEAD", APPROVED))?;
     // 64 hexadecimal digits and a line feed; what is larger is no hash and is not read.
     let held = if size <= 65 {
-        signers::git(root, &["cat-file", "blob", &object], None)?
+        signers::git(root, &["cat-file", "blob", &object])?
     } else {
         Vec::new()
     };
@@ -306,7 +392,7 @@ pub fn approval(root: &str, hash: &str) -> Result<String, String> {
             commit, APPROVED
         ));
     }
-    let raw = signers::git(root, &["cat-file", "commit", &commit], None)?;
+    let raw = signers::git(root, &["cat-file", "commit", &commit])?;
     let list = match signers::load(root) {
         Keys::List(list) => list,
         Keys::Missing(why) | Keys::Fault(why) => return Err(why),
@@ -330,7 +416,7 @@ pub fn approval(root: &str, hash: &str) -> Result<String, String> {
 
 /// The object of `APPROVED` in the tree of `commit`, where it is there, as a plain file.
 fn entry(root: &str, commit: &str) -> Result<Option<String>, String> {
-    let printed = signers::git(root, &["ls-tree", "-z", commit, "--", APPROVED], None)?;
+    let printed = signers::git(root, &["ls-tree", "-z", commit, "--", APPROVED])?;
     if printed.is_empty() {
         return Ok(None);
     }

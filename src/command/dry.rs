@@ -227,8 +227,9 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         };
         if let Some(stamps) = held {
-            if stamps.count("reviewer") == 0 {
-                report.limit(starter::no_review(&stamps.on, &stamps.key));
+            // The one rule of the order of the roles, as `wb start` and `wb status` hold it (#639).
+            if let Err(why) = stamps.round_of(role) {
+                report.limit(why);
             }
         }
     }

@@ -283,11 +283,17 @@ fn on_ref(root: &str, plan: &str, given: &str, err: &mut dyn Write) -> i32 {
         }
     };
     let Some(ended) = ledger.end_of(&session) else {
+        // An end with no branch and no head is one whose view was kept (#415): it is recorded, and names no place.
+        let why = if ledger.has_end(&session) {
+            "its end names no branch and no head: the view was kept when it ended, so what it did is not all on a branch and wb checkout cannot go back to it"
+        } else {
+            "its end is not recorded: it is a session of 0.12.0 or before, or one that did not end, so where it left the branch is not known"
+        };
         return limit(
             err,
             format!(
-                "the session {} is on {}, and its end is not recorded: it is a session of 0.12.0 or before, or one that did not end, so where it left the branch is not known. Nothing is written.",
-                session, ledger.full
+                "the session {} is on {}, and {}. Nothing is written.",
+                session, ledger.full, why
             ),
         );
     };

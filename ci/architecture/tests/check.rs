@@ -376,6 +376,34 @@ fn test_WB_CMD_317_a_key_the_head_s_own_signers_adds_does_not_count() {
     );
 }
 
+/// Puts `list` as `.watchbill/signers` on `main`, in a commit of its own, and goes back to `change`.
+fn list_on_main(bench: &Bench, list: &str) {
+    bench.git(&["checkout", "-q", "main"]);
+    bench.put(SIGNERS, list);
+    bench.git(&["add", "--", SIGNERS]);
+    bench.commit(None, "The project's keys, changed");
+    bench.git(&["checkout", "-q", "change"]);
+}
+
+#[test]
+fn test_WB_CMD_317_a_list_on_main_with_a_role_wb_does_not_know_counts_for_nothing() {
+    let bench = Bench::new();
+    let list = format!(
+        "{}{}",
+        bench.line("ada@example.org", "architecture,bogus", "ada"),
+        bench.line("bob@example.org", "accept,start", "bob")
+    );
+    list_on_main(&bench, &list);
+    bench.approve(ADDED_HASH, Some("ada"));
+    let run = bench.check("whole.json", "component-added.json");
+    assert_eq!(code(&run), Some(1), "{}", said(&run));
+    assert!(
+        out_of(&run).contains("line 1: the role `bogus` is not known"),
+        "{}",
+        said(&run)
+    );
+}
+
 /// An approval signed by Ada on a branch of its own, `signed`, and the same approval unsigned at `HEAD` of `change`,
 /// both from `main`: the commit unsigned and the commit signed.
 fn signed_beside(bench: &Bench) -> (String, String) {

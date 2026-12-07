@@ -5706,3 +5706,172 @@ fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_fo
     assert_eq!(got, all);
     assert_eq!(code, status);
 }
+
+// ---- wb status is quick over many branches and many signed records (#681) ----
+
+/// `count` branches of `origin`, `plan-<n>-work` for each `n` from `first` on, each one commit off the default branch's
+/// tip with one file of its own, and each merged into the default branch as one commit of the same change, as the
+/// branches of pull requests squashed on GitHub and never deleted. They are made in one `git fast-import`, so that two
+/// hundred take no longer than a few, and the checkout is moved to the new tip.
+fn squashed_in_one_import(folder: &Path, first: u32, count: u32) {
+    let default = default_branch(folder);
+    let base = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
+    let data = |text: &str| format!("data {}\n{}\n", text.len(), text);
+    let who = "committer Ada Lovelace <ada@example.org> 1700000000 +0000\n";
+    let mut stream = String::new();
+    let mut tip = base.clone();
+    for issue in first..first + count {
+        let file = format!("done-{}.txt", issue);
+        let work = data(&format!("work of {}\n", issue));
+        stream.push_str(&format!(
+            "commit refs/remotes/origin/plan-{}-work\n{}{}from {}\nM 100644 inline {}\n{}",
+            issue,
+            who,
+            data("Work"),
+            base,
+            file,
+            work
+        ));
+        stream.push_str(&format!(
+            "commit refs/heads/{}\nmark :{}\n{}{}from {}\nM 100644 inline {}\n{}",
+            default,
+            issue,
+            who,
+            data(&format!("Issue {0} (#{0})", issue)),
+            tip,
+            file,
+            work
+        ));
+        tip = format!(":{}", issue);
+    }
+    let run = git_with(folder, &["fast-import", "--quiet"], &[], stream.as_bytes());
+    assert!(run.status.success(), "git fast-import: {}", text(&run.stderr));
+    git(folder, &["reset", "-q", "--hard"]);
+}
+
+#[test]
+fn test_WB_STATUS_342_the_git_processes_of_one_status_do_not_grow_with_the_branches_that_are_done() {
+    let counted = |count: u32| {
+        let folder = set_up();
+        squashed_in_one_import(&folder.path, 100, count);
+        let (out, status, calls) = status_counted(&folder.path);
+        assert_eq!(status, Some(0), "{}", out);
+        // Every branch is done: nothing is listed.
+        assert!(!out.contains("plan-"), "{} branches: {}", count, out);
+        calls
+    };
+    let few = counted(20);
+    let many = counted(200);
+    // 180 branches more, all done, ask git for nothing more than a few commands that read them all together.
+    assert!(
+        many.len() <= few.len() + 3,
+        "200 branches done took {} git processes, against {} for 20: it grows with the branches",
+        many.len(),
+        few.len()
+    );
+}
+
+#[test]
+fn test_WB_STATUS_343_a_plan_whose_branch_is_done_has_no_issue_comments_run_for_it() {
+    let folder = set_up_with(
+        "issue_comments: \"mkdir -p .calls && echo {issue} >> .calls/issue_comments && cat .tracker/{issue}.comments\"
+",
+    );
+    // Neither has a stamp on its ref, so each would be read from the tracker. 41 is squashed into the default branch
+    // with its branches kept, so it is done; 42 is still in the flow.
+    for issue in ["41", "42"] {
+        comments(&folder.path, issue, &[]);
+        branch(&folder.path, issue, true);
+    }
+    squash(&folder.path, "41");
+
+    let (out, status) = stdout(&folder.path, &["status"]);
+
+    assert_eq!(status, Some(0));
+    assert_eq!(out, "Plans in the flow:\n\t42  plan-42-work  accepted\n");
+    assert_eq!(calls(&folder.path, "issue_comments"), ["42"]);
+}
+
+/// A folder with an `ssh-keygen` that writes a line to `checks` in the folder for each `-Y find-principals` and
+/// `-Y verify` it is run for: the operation, the name of its list of keys (`-f`), and the SHA-256 of the signature
+/// (`-s`), then runs the `ssh-keygen` of `PATH`; and the `PATH` that finds it first. The folder is held until the test
+/// ends. `wb` runs `ssh-keygen` by `PATH`, as the stand-in for signing does, so the stand-in breaks no rule of trust: it
+/// changes no answer, and the keys are the test's own.
+fn counting_ssh_keygen() -> (Folder, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var("PATH").unwrap_or_default();
+    let real = path
+        .split(':')
+        .map(|dir| Path::new(dir).join("ssh-keygen"))
+        .find(|program| program.is_file())
+        .expect("no ssh-keygen on PATH");
+    let folder = folder_named("counting-ssh-keygen");
+    let script = folder.path.join("ssh-keygen");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh
+if [ \"$1\" = -Y ]; then
+  list=; signature=; previous=
+  for word in \"$@\"; do
+    [ \"$previous\" = -f ] && list=${{word##*/}}
+    [ \"$previous\" = -s ] && signature=$(sha256sum < \"$word\" | cut -d' ' -f1)
+    previous=$word
+  done
+  printf '%s %s %s\\n' \"$2\" \"$list\" \"$signature\" >> '{}'
+fi
+exec '{}' \"$@\"
+",
+            folder.path.join("checks").display(),
+            real.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", folder.path.display(), path);
+    (folder, path)
+}
+
+#[test]
+fn test_WB_STATUS_344_one_status_checks_each_signature_once_with_each_list_of_keys() {
+    let folder = at_every_step();
+    let (counter, path) = counting_ssh_keygen();
+    let home = folder_named("home");
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .current_dir(&folder.path)
+        .env_clear()
+        .envs(env())
+        .env("PATH", path)
+        .env("HOME", &home.path)
+        .env("XDG_CONFIG_HOME", home.path.join(".config"))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let checks: Vec<String> = fs::read_to_string(counter.path.join("checks"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let verified = checks.iter().filter(|line| line.starts_with("verify ")).count();
+    assert!(verified > 0, "no signature was verified: {:?}", checks);
+    let mut once = checks.clone();
+    once.sort();
+    once.dedup();
+    let signatures = {
+        let mut all: Vec<&str> = checks.iter().filter_map(|line| line.rsplit(' ').next()).collect();
+        all.sort_unstable();
+        all.dedup();
+        all.len()
+    };
+    assert_eq!(
+        checks.len(),
+        once.len(),
+        "{} runs of ssh-keygen -Y for {} signatures ({} -Y verify), where each signature is checked once with each list of keys",
+        checks.len(),
+        signatures,
+        verified
+    );
+}

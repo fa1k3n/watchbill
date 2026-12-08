@@ -192,10 +192,9 @@ fn sessions(state: &Path, issue: Option<&str>) -> Vec<Session> {
             .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
             .map(str::to_string);
         let place = small(&folder.join("folder")).and_then(|text| place_of(state, &text));
-        // A start of before 0.13.0 named its role as it was then (#406): it is read under the name the role has now.
         let session = Session {
             folder,
-            role: crate::rules::now_named(role).to_string(),
+            role: role.to_string(),
             round,
             rest: rest.to_string(),
             place,

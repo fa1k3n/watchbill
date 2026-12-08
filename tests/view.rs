@@ -11472,25 +11472,20 @@ fn test_WB_ROLE_325_a_fixup_that_changes_a_test_of_the_tester_its_finding_does_n
         return;
     }
     let (bench, origin) = pushing();
-    // The tester's round brought tests/test_brake.c: it changed between the base of its stamp and the next stamp's.
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] tester round 1"]);
-    put(&bench.repo.path, "tests/test_brake.c", "int main(void) { return 1; }\n");
-    git(&bench.repo.path, &["commit", "-q", "-a", "-m", "The tester's test"]);
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] coder round 1"]);
+    // Changed by #371 (WB-ROLE-327, WB-VIEW-181): the freeze refuses it, no longer the round's check. The tester's
+    // commit is told by the end of its session (WB-VIEW-245).
+    let tester = tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
     fixing(
         &bench,
         "1. must src/brake.c:1 returns 1.\n",
         "echo 'int main(void) { return 0; }' > tests/test_brake.c && echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 54.review.f1'",
         "54.review.f1: fixed\n",
     );
+    let head = bench.head();
     let run = bench.start(&["start", "fixer", "54"]);
-    assert_eq!(code(&run), Some(1));
+    frozen_back(&bench, &run, &head, "fixup: 54.review.f1", &["tests/test_brake.c"], Some(&tester));
     let err = text_of(&run.stderr);
-    assert!(
-        err.contains("of 54.review.f1 changes the test tests/test_brake.c, which its finding does not name"),
-        "{}",
-        err
-    );
+    assert!(!err.contains("which its finding does not name"), "{}", err);
     assert_eq!(refs_of(&origin), "");
     assert_eq!(bench.left("posted-change-174"), "");
 }
@@ -13755,6 +13750,90 @@ fn test_WB_VIEW_246_start_fixer_refuses_before_anything_is_posted_where_a_tester
     assert_eq!(bench.left("posted-change-174"), "");
     assert_eq!(tip_of(&bench, "refs/watchbill/plans/54"), ledger, "{}", err);
     assert_eq!(bench.head(), head);
+}
+
+/// `wb start coder` refuses with 1 before anything is posted or written, and says why: the words hold `tester`.
+fn coder_refused_before_anything(bench: &Bench, case: &str) {
+    bench.session(&writes("src/new.c", "int fresh;", "A new file"));
+    let head = bench.head();
+    let ledger = tip_of(bench, "refs/watchbill/plans/54");
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}: {}", case, err);
+    assert!(err.contains("tester"), "{}: it does not say why: {}", case, err);
+    assert!(!bench.started() && !bench.any_posted(), "{}: {:?}", case, bench.calls());
+    assert_eq!(tip_of(bench, "refs/watchbill/plans/54"), ledger, "{}: {}", case, err);
+    assert_eq!(bench.head(), head, "{}", case);
+}
+
+/// The end of the session of `stamp` on the plan's ref of 54, with `lines` after its first line.
+fn end_with(bench: &Bench, stamp: &str, lines: &str) {
+    stamps_on_ref(&bench.repo.path, "54", &[&format!("[end] {}\n{}", stamp, lines)]);
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_refuses_where_the_end_of_a_tester_s_session_names_no_branch_and_no_head() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    // The view was kept. In the second case its commit was taken back later, and stands on the branch.
+    for taken_later in [false, true] {
+        let bench = bench_for(FREEZE);
+        let stamp = stamp_of(&bench, "tester", 1);
+        end_with(&bench, &stamp, "end: completed\nseconds: 5\n");
+        if taken_later {
+            commit_paths(&bench, "The tester's tests", &[("tests/test_brake.c", Some(TESTED))]);
+        }
+        coder_refused_before_anything(&bench, if taken_later { "taken back later" } else { "kept" });
+    }
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_refuses_where_the_end_of_a_tester_s_session_is_from_before_the_lines_taken_back() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    // An end written before #680 holds no line `taken back:` and no line `seconds:`; before #415, no line `end:`.
+    for end in ["end: completed\n", ""] {
+        let bench = bench_for(FREEZE);
+        let stamp = stamp_of(&bench, "tester", 1);
+        commit_paths(&bench, "The tester's tests", &[("tests/test_brake.c", Some(TESTED))]);
+        end_with(&bench, &stamp, &format!("branch: plan-54\nhead: {}\n{}", bench.head(), end));
+        coder_refused_before_anything(&bench, end);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_refuses_where_the_end_of_a_tester_s_session_names_a_commit_no_longer_on_the_branch() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    let named = tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
+    // The commit is written again, as after a rebase: the one the end names is on the branch no more.
+    git(&bench.repo.path, &["commit", "-q", "--amend", "-m", "The tester's tests, rebased"]);
+    assert_ne!(bench.head(), named);
+
+    coder_refused_before_anything(&bench, "rebased");
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_goes_on_after_a_tester_s_session_that_committed_nothing() {
+    // A guard: it holds before the change too.
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    let stamp = stamp_of(&bench, "tester", 1);
+    end_naming(&bench, &stamp, &[]);
+    bench.session(&writes("src/new.c", "int fresh;", "A new file"));
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    assert!(bench.started());
+    assert_eq!(subjects(&bench, 1), vec!["A new file"]);
 }
 
 /// The bench of `FREEZE` with `tests: <list>` in `watchbill.yml` of `HEAD`, and no session of the tester.

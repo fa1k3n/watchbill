@@ -938,6 +938,7 @@ fn test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form() {
             "changes",
             "reads",
             "existing_tests_changed",
+            "tests_in_source",
             "questions"
         ],
         "{}",

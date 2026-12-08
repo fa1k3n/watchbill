@@ -30,7 +30,6 @@ use std::io::Write;
 use crate::{answer, issue, prompt, starter};
 
 mod json_form;
-mod left_behind;
 
 /// The steps of the flow, in order, as they are worked out. A step is shown to a person as its stage word.
 pub const STEPS: [&str; 7] = [
@@ -184,7 +183,7 @@ struct Found {
     /// The findings of the level `must` or `open` of that round, read from the reviewer's comments on the plan's change
     /// (#639): for `wb status <plan>` alone, and none where they are not read.
     findings_open: Option<u64>,
-    /// The sessions of the plan that run on this machine (#704), as `kept::running` finds them: each as its role and
+    /// The sessions of the plan that run on this machine (#704), as `clean::running` finds them: each as its role and
     /// round, oldest first. While one runs, the plan is nobody's move. Empty where no state folder is known.
     running: Vec<(String, String)>,
 }
@@ -1113,7 +1112,7 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
     };
     let default = default_branch(root).ok_or_else(|| "no default branch was found".to_string())?;
     let flow = in_flow(root, &default, &patterns.branch)?;
-    let starts = state.map(crate::kept::Starts::read);
+    let starts = state.map(crate::clean::Starts::read);
     let found = read_issue(
         root,
         number,
@@ -1150,7 +1149,7 @@ fn read_issue(
     default: &str,
     keys: &crate::signers::Keys,
     with_title: bool,
-    starts: Option<&crate::kept::Starts>,
+    starts: Option<&crate::clean::Starts>,
     said: &Said,
 ) -> Result<Found, String> {
     let local = read_local(root, number, patterns, all, flow, default, keys, with_title, starts)?;
@@ -1185,7 +1184,7 @@ fn read_local(
     default: &str,
     keys: &crate::signers::Keys,
     with_title: bool,
-    starts: Option<&crate::kept::Starts>,
+    starts: Option<&crate::clean::Starts>,
 ) -> Result<Local, String> {
     let pattern = patterns.branch.as_str();
     let mut from = Vec::new();
@@ -2402,7 +2401,7 @@ pub fn status(
     let mut diagnosis: Vec<String> = Vec::new();
     let mut read: Vec<Found> = Vec::new();
     // The folders of the starts are read once for every issue (#300).
-    let starts = state.map(crate::kept::Starts::read);
+    let starts = state.map(crate::clean::Starts::read);
     // Whether a plan read has a line in the list: not broken, listed (in the list), and at the stage asked for.
     let wanted = |found: &Found| stage.is_none_or(|word| found.stage().is_some_and(|(shown, _)| shown == word));
     let in_list = |found: &Found| found.broken.is_none() && (only.is_some() || found.listed()) && wanted(found);
@@ -2624,7 +2623,7 @@ pub fn status(
         };
         let _ = writeln!(err, "wb status: {} {} was not read: {}", what, shown, issue::shown(why));
     }
-    let mut failed_code = if failed.is_empty() && added_failed.is_empty() {
+    let failed_code = if failed.is_empty() && added_failed.is_empty() {
         0
     } else {
         // The issue is listed under Not read, and the rest is printed: not a refusal.
@@ -2905,57 +2904,17 @@ pub fn status(
         let lines: String = found.from.iter().map(|line| format!("  {}\n", line)).collect();
         sections.push(format!("Worked out from:\n{}", lines));
     }
-    let mut entries: Vec<crate::kept::Entry> = Vec::new();
-    // What the sessions of this machine left (#222): the views kept with work not taken back, and the sessions cut
-    // off, of one issue below what was printed of it; for the list, only the count of the views, on standard error.
-    // Only the state folder of this machine and the objects of a view are read, and the view's settings never.
+    // What the sessions of this machine left (#222): for one plan, a round that brought nothing back, the sessions cut
+    // off and those that run. The views left behind are counted on standard error alone (#657, `left_count`).
     if let Some(state) = state {
         if let (Some(number), None) = (only, stage) {
-            // The views of the plan are read once, for these lines and for `Left behind:` (#368).
-            entries = crate::kept::entries_of(root, state, Some(number));
-            let kept: Vec<&crate::kept::Kept> = entries
-                .iter()
-                .filter(|entry| !entry.runs)
-                .filter_map(|entry| entry.work.as_ref())
-                .collect();
-            // A round that brought nothing back is said, with the view kept for it where there is one (#300).
-            // How to start again over a view that was read (#284), as a hint, where the hints are on.
-            let hint = |view: &&crate::kept::Kept| {
-                let said = format!(
-                    "  (use \"wb start {} {} --ignore-kept\" to start again, or remove the folder)",
-                    issue::shown(&view.role),
-                    issue::shown(number)
-                );
-                (hints && view.unread.is_none()).then_some(said)
-            };
             let mut lines: Vec<String> = Vec::new();
             for (role, round) in read.first().map(|found| found.empty.iter()).into_iter().flatten() {
-                let mut line = format!("{} round {}: no commit came back", issue::shown(role), round);
-                let view = kept
-                    .iter()
-                    .find(|view| view.role == *role && view.round == round.to_string());
-                if let Some(view) = view {
-                    line.push_str(&format!("; kept: {}", view.detail()));
-                }
-                lines.push(line);
-                lines.extend(view.and_then(hint));
+                lines.push(format!("{} round {}: no commit came back", issue::shown(role), round));
             }
-            // A view named beside its round is not named again on a `kept:` line.
-            let named = |view: &&crate::kept::Kept| {
-                read.first().is_some_and(|found| {
-                    found
-                        .empty
-                        .iter()
-                        .any(|(role, round)| view.role == *role && view.round == round.to_string())
-                })
-            };
-            for view in kept.iter().filter(|view| !named(view)) {
-                lines.push(view.line());
-                lines.extend(hint(view));
-            }
-            lines.extend(crate::kept::cut_off(state, number).iter().map(|cut| cut.line()));
+            lines.extend(crate::clean::cut_off(state, number).iter().map(|cut| cut.line()));
             // A session that runs, with how long it has run and been quiet (#267), and when its work comes back (#704).
-            for running in crate::kept::running(root, state, number) {
+            for running in crate::clean::running(root, state, number) {
                 lines.push(running.line());
                 lines.push(format!(
                     "  its work comes back when the session ends (exit the session, or wb start {} {} --take-back)",
@@ -2999,39 +2958,30 @@ pub fn status(
             ));
         }
     }
-    // One plan: what it left behind, and how each thing is removed (#368). It is the last section.
-    if let (Some(number), None) = (only, stage) {
-        let (lines, why) = left_behind::lines(root, number, read.first(), &patterns, &all, state, &entries, &said);
-        // What could not be read is said as the list says it: under Not read, and the status is 1 (#368).
-        if let Some(why) = why {
-            said.after(err, &why);
-            if !failed.iter().any(|(shown, _)| shown == &issue::shown(number)) {
-                sections.push(format!("{}:\n  {}  {}\n", NOT_READ, issue::shown(number), why));
-            }
-            crate::refusal::answer();
-            failed_code = 1;
-        }
-        sections.push(format!(
-            "Left behind:\n{}",
-            lines.iter().map(|line| format!("  {}\n", line)).collect::<String>()
-        ));
-    }
     kept_count(root, only, state, err);
     let _ = out.write_all(sections.join("\n").as_bytes());
     failed_code
 }
 
-/// For the list: how many views with work not taken back are kept on this machine, on standard error (#222).
+/// How many views are left behind on this machine, of the plan where one is given, in one line on standard error
+/// (#657): whatever `status_hints` is. No view is read to say it (`clean::left_count`).
 fn kept_count(root: &str, only: Option<&str>, state: Option<&std::path::Path>, err: &mut dyn Write) {
-    let (None, Some(state)) = (only, state) else { return };
-    let count = crate::kept::scan_all(root, state).len();
-    if count > 0 {
-        let _ = writeln!(
-            err,
-            "wb status: {} kept {} with work not taken back on this machine. `wb status <plan>` names them.",
-            count,
-            if count == 1 { "view" } else { "views" }
-        );
+    let Some(state) = state else { return };
+    match crate::clean::left_count(root, state, only) {
+        0 => {}
+        1 => {
+            let _ = writeln!(
+                err,
+                "wb status: 1 view left behind on this machine (use \"wb clean\" to bring in its work or remove it)"
+            );
+        }
+        count => {
+            let _ = writeln!(
+                err,
+                "wb status: {} views left behind on this machine (use \"wb clean\" to bring in their work or remove them)",
+                count
+            );
+        }
     }
 }
 

@@ -932,32 +932,53 @@ fn asked() -> Folder {
     fs::write(config(&folder.path), yml).unwrap();
     put(&folder.path, ".git/info/exclude", ".tracker/\n");
     put(&folder.path, ".tracker/post.sh", "cat > \".tracker/posted-$1\"\n");
-    put(&folder.path, ".tracker/175.bodies", &format!("{}\0", QUESTION));
     git(&folder.path, &["add", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Patterns"]);
+    // Since #659 the question is a commit on the plan's ref, and the answers are signed with the role `answer`.
+    put(
+        &folder.path,
+        ".watchbill/signers",
+        &ada_line_with(&folder.path, "accept,start,answer"),
+    );
+    git(&folder.path, &["add", "--", ".watchbill/signers"]);
+    git(&folder.path, &["commit", "-q", "-m", "Signers"]);
+    let (first, rest) = QUESTION.split_once('\n').unwrap();
+    stamps_on_ref(&folder.path, "175", &[&format!("{}\n\n{}", first, rest)]);
     folder
 }
 
 #[test]
-fn test_WB_CMD_335_answer_q_says_what_it_will_post_and_leaves_out_that_it_is_posted() {
-    let folder = asked();
-
-    let plain = wb(&folder.path, &["answer", "175", "--suggested"], "");
-    fs::remove_file(folder.path.join(".tracker/posted-175")).unwrap();
-    let quiet = wb(&folder.path, &["answer", "175", "--suggested", "-q"], "");
+fn test_WB_CMD_335_answer_q_says_what_it_will_write_and_leaves_out_that_it_is_written() {
+    // Since #659 `wb answer` writes its answers as commits on the plan's ref and posts nothing: what was the line that
+    // says they are posted is the line that says they are written.
+    let full = "refs/watchbill/plans/175";
+    let (one, two) = (asked(), asked());
+    let before = git_text(&two.path, &["rev-parse", full]).unwrap();
+    let plain = wb(&one.path, &["answer", "175", "--suggested"], "");
+    let quiet = wb(&two.path, &["answer", "175", "--suggested", "-q"], "");
+    let folder = two;
 
     assert_eq!(code(&plain), Some(0), "{}", err_of(&plain));
-    assert!(err_of(&plain).contains("wb answer: posted."), "{}", err_of(&plain));
+    assert!(err_of(&plain).contains("wb answer: wrote "), "{}", err_of(&plain));
     assert_eq!(code(&quiet), Some(0), "{}", err_of(&quiet));
-    assert!(err_of(&quiet).contains("will post on"), "{}", err_of(&quiet));
-    assert!(!err_of(&quiet).contains("wb answer: posted."), "{}", err_of(&quiet));
-    assert!(folder.path.join(".tracker/posted-175").exists());
+    assert!(err_of(&quiet).contains("will write on"), "{}", err_of(&quiet));
+    assert!(!err_of(&quiet).contains("wb answer: wrote "), "{}", err_of(&quiet));
+    assert_ne!(git_text(&folder.path, &["rev-parse", full]).unwrap(), before);
+    assert!(!folder.path.join(".tracker/posted-175").exists());
 }
 
 #[test]
 fn test_WB_CMD_335_answer_q_leaves_out_that_there_is_no_open_question() {
-    let folder = asked();
-    put(&folder.path, ".tracker/175.bodies", "[stamp] tester round 1\0");
+    // Since #659 the plan's ref is what holds the questions: a stamp and no question.
+    let folder = set_up();
+    put(
+        &folder.path,
+        ".watchbill/signers",
+        &ada_line_with(&folder.path, "accept,start,answer"),
+    );
+    git(&folder.path, &["add", "--", ".watchbill/signers"]);
+    git(&folder.path, &["commit", "-q", "-m", "Signers"]);
+    stamps_on_ref(&folder.path, "175", &["[stamp] tester round 1"]);
 
     let plain = wb(&folder.path, &["answer", "175"], "");
     let quiet = wb(&folder.path, &["answer", "175", "-q"], "");

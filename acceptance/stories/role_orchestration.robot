@@ -65,8 +65,9 @@ A session started and never ended is unknown in wb log, never done
     [Documentation]    #415 records how a session ended, and works out unknown from a stamp with no end.
     [Tags]    WB-STORY-5    WB-STATUS-182
     A Plan Of One Job, Brakes
-    A Session Of The Planner Was Started On The Plan And Never Ended    brakes
-    Run Wb    log    brakes
+    ${plan}=    The Plan Named    brakes
+    A Session Of The Planner Was Started On The Plan And Never Ended    ${plan}
+    Run Wb    log    ${plan}
     Exit Status Should Be    0
     Standard Output Should Contain    planner round 1
     The Log Should Say The Session Ended    unknown

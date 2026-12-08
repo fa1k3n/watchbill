@@ -377,14 +377,31 @@ class WbLibrary:
         self._git("add", "--", ".watchbill/signers")
         self._git("commit", "-q", "-m", "Ada may answer")
 
+    def the_plan_named(self, name):
+        """The hash of the plan whose first commit carries the trailer `Name: <name>`, which names it since #521."""
+        for ref in self._git_text("for-each-ref", "--format=%(refname)", "refs/watchbill/plans/").splitlines():
+            plan = ref.removeprefix("refs/watchbill/plans/")
+            first = self._git_text("rev-list", "--first-parent", "--max-parents=0", ref)
+            named = self._git_text("log", "-1", "--format=%(trailers:key=Name,valueonly,unfold)", first)
+            if first == plan and named.strip() == name:
+                return plan
+        raise AssertionError(f"no plan's first commit names {name}")
+
     def _record_on_plan(self, plan, message, body=""):
         """A commit on the plan's ref after its tip, with the tip's tree, signed with the key git signs with, as `wb`
-        writes a record there: the first line, then `plan:`, the `job:` lines of the jobs the tip's plan.yml names, in
-        order, and `base:` the commit HEAD is at; then the body, after a blank line, where one is given."""
+        writes a record there: the first line, then `plan:`, the `job:` lines of the jobs of the plan, in the order of
+        their intakes on its first-parent line (#521), and `base:` the commit HEAD is at; then the body, after a blank
+        line, where one is given."""
         ref = f"refs/watchbill/plans/{plan}"
         tip = self._git_text("rev-parse", ref)
         tree = self._git_text("rev-parse", f"{tip}^{{tree}}")
-        jobs = re.findall(r"hash: '?([0-9a-f]{40})", self._git_text("cat-file", "blob", f"{tip}:plan.yml"))
+        held = self._git_text("ls-tree", "--name-only", f"{tip}:jobs").splitlines()
+        jobs = []
+        for commit in self._git_text("rev-list", "--reverse", "--first-parent", ref).splitlines():
+            for line in self._git_text("log", "-1", "--format=%B", commit).splitlines():
+                job = line.removeprefix("job ").split(" by ")[-1] if line.startswith("job ") else None
+                if job in held and job not in jobs:
+                    jobs.append(job)
         lines = [message, f"plan: {plan}"] + [f"job: {job}" for job in jobs] + [f"base: {self._git_text('rev-parse', 'HEAD')}"]
         text = "\n".join(lines) + "\n" + (f"\n{body}" if body else "")
         commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", tip, "-F", "-"], cwd=self.folder, input=text,

@@ -1,12 +1,12 @@
-//! `wb answer` (#145): the open questions of an issue, shown in full in the terminal one at a time, and the
+//! `wb answer` (#145): the open questions of a plan, shown in full in the terminal one at a time, and the
 //! answers written as signed commits on the plan's ref, one per role.
 //!
-//! - **A question** is asked in one comment per session, whose first line is `[questions] <plan>.<role> q1 q2 …`
-//!   (`[questions] <plan> …` for the planner, whose questions are `<plan>.q<n>`, #95). Each question is then
-//!   a line `q<n>: <what is unclear>`, with the rest below it: why it matters, the choices numbered from 1, a line
-//!   `Suggested: …` and a line `changes the plan's file: yes` or `no`.
-//! - **An answer** is a comment whose first line is `[answers] <plan>.<role> q1 q2 …`, then a line `q<n>: <answer>`
-//!   for each. No other form is read (#656).
+//! - **A question** is asked in one commit on the plan's ref per session, whose first line is
+//!   `[questions] <plan>.<role> q1 q2 …` (`[questions] <plan> …` for the planner, whose questions are `<plan>.q<n>`,
+//!   #95). Each question is then a line `q<n>: <what is unclear>`, with the rest below it: why it matters, the choices
+//!   numbered from 1, a line `Suggested: …` and a line `changes the plan's file: yes` or `no`.
+//! - **An answer** is a commit on the plan's ref whose first line is `[answers] <plan>.<role> q1 q2 …`, then a line
+//!   `q<n>: <answer>` for each. No other form is read (#656).
 //! - **The role that acts** (#226): from revision 0.11.0 each choice starts with a role in brackets, `1. (tester) …`,
 //!   and the first line of an answer names it after each question: `[answers] 54.build q3>tester q4>person`. An answer
 //!   in words, or a choice with no role, asks which role acts (the asking role by Enter); a pair and `--suggested`
@@ -32,7 +32,7 @@ use crate::{issue, prompt, starter};
 pub enum Asked {
     /// Show each open question and ask for its answer.
     Each,
-    /// Print each open question in full, and ask and post nothing.
+    /// Print each open question in full, and ask and write nothing.
     Show,
     /// Take the suggestion of every open question but those the pairs (question, answer) answer.
     Suggested(Vec<(String, String)>),
@@ -814,9 +814,9 @@ fn amended_text(ledger: &crate::stamps::Ledger, on: &str) -> String {
     text
 }
 
-/// `wb answer` in the repository at `root`: 0 the answers are posted, or there was no open question; 1 it was
-/// refused, the input ended before every question was answered, or a pattern failed. What it shows and asks goes
-/// to `out`; what it will post, and what it did, to `err`. It never returns 2: a question named twice, by one word or
+/// `wb answer` in the repository at `root`: 0 the answers are written, or there was no open question; 1 it was
+/// refused, the input ended before every question was answered, or a commit could not be written. What it shows and
+/// asks goes to `out`; what it will write, and what it did, to `err`. It never returns 2: a question named twice, by one word or
 /// by two (`whole_name`), is refused with 2 and the usage by `run_answer` before anything is read.
 pub fn answer(
     root: &str,
@@ -826,7 +826,6 @@ pub fn answer(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let word = "issue";
     if let Err(why) = starter::held(root) {
         return crate::refusal::limit(err, "wb answer", format_args!("{}.", why));
     }
@@ -848,16 +847,16 @@ pub fn answer(
                 err,
                 "wb answer",
                 format_args!(
-                    "--amend amends an answer that is a commit on the plan's ref, and {} {} has none. Nothing is written.",
-                    word, value
+                    "--amend amends an answer that is a commit on the plan's ref, and plan {} has none. Nothing is written.",
+                    value
                 ),
             );
         }
         crate::refusal::inform(
             err,
             format_args!(
-                "wb answer: there is no open question on {} {}: its ref holds no question. Nothing is written.",
-                word, value
+                "wb answer: there is no open question on plan {}: its ref holds no question. Nothing is written.",
+                value
             ),
         );
         return 0;
@@ -899,8 +898,8 @@ pub fn answer(
         crate::refusal::inform(
             err,
             format_args!(
-                "wb answer: there is no open question on {} {} (from {}). Nothing is written.",
-                word, value, ledger.full
+                "wb answer: there is no open question on plan {} (from {}). Nothing is written.",
+                value, ledger.full
             ),
         );
         return 0;
@@ -972,8 +971,8 @@ pub fn answer(
                         err,
                         "wb answer",
                         format_args!(
-                            "no open question on {} {} has a suggested answer. Nothing is posted.",
-                            word, value
+                            "no open question on plan {} has a suggested answer. Nothing is posted.",
+                            value
                         ),
                     );
                 }
@@ -994,12 +993,12 @@ pub fn answer(
         }
         Asked::Show => unreachable!("--show returned above"),
         Asked::Each => {
+            // "issue" stays in this line, as the test of WB-ANSWER-22 reads it; the other lines say "plan" (#659).
             let _ = writeln!(
                 out,
-                "{} open question{} on {} {}.",
+                "{} open question{} on issue {}.",
                 questions.len(),
                 if questions.len() == 1 { "" } else { "s" },
-                word,
                 value
             );
             for (at, question) in questions.iter().enumerate() {

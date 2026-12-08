@@ -34,18 +34,15 @@ pub struct Brought {
     pub hash: String,
 }
 
-/// The line of the pattern `key`, or why there is none.
-fn pattern(root: &str, key: &str) -> Result<String, String> {
-    match prompt::pattern_of(root, key) {
+/// The line of the pattern `issue_text`, or why there is none. Since #659 it is the one pattern the planner's text is
+/// read by.
+fn issue_text_pattern(root: &str) -> Result<String, String> {
+    match prompt::pattern_of(root, "issue_text") {
         Ok(Some(line)) => Ok(line),
-        Ok(None) if key == "issue_text" => Err(
+        Ok(None) => Err(
             "watchbill.yml has no `issue_text`, the pattern that prints the issue's text alone, and the planner's session has no login: wb reads the issue for it. `wb upgrade` adds the line `issue_text`; or add it by hand (see the README)"
                 .to_string(),
         ),
-        Ok(None) => Err(format!(
-            "watchbill.yml has no `{}`, and the planner's session has no login: wb reads the issue for it by `issue_text` and `issue_comment_bodies`. Add the line (see the README)",
-            key
-        )),
         Err(why) => Err(why.to_string()),
     }
 }
@@ -85,7 +82,7 @@ pub fn check_bring_in(root: &str, issue: &str) -> Result<Vec<&'static str>, Stri
     let mut would = Vec::new();
     let planned = crate::plan::planner_text(root, issue)?;
     if planned.is_none() {
-        pattern(root, "issue_text")?;
+        issue_text_pattern(root)?;
         would.push("issue_text");
     }
     crate::stamps::read(root, issue)?;
@@ -150,7 +147,7 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
     // A plan of the name brings every source of it, and `issue_text` is not run (#290, decision 1).
     let planned = crate::plan::planner_text(root, issue)?;
     let address = if planned.is_none() {
-        Some(pattern(root, "issue_text")?)
+        Some(issue_text_pattern(root)?)
     } else {
         None
     };

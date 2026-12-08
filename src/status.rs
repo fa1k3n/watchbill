@@ -1486,7 +1486,10 @@ fn complete(
             }
         }
     }
-    // A plan whose ref holds none: `issue_comments` is read as before, and no question or answer of it counts (#659).
+    // A plan whose ref holds none: `issue_comments` (or the one `issues_comments`) is still run for it, as WB-STATUS-161
+    // and 162 count it, and where it fails the plan is not read. Since #659 nothing it prints counts: no question, no
+    // answer, no stamp (WB-ANSWER-233). It says only that the plan was read from the tracker. Whether `wb status` stops
+    // running it is for an issue of its own, since it changes those rows.
     if lines.is_some() {
         said_once(&mut found.from, local.missing.as_deref());
         found.tracker_unread = false;

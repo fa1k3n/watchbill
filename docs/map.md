@@ -26,6 +26,7 @@ The functions named are the main ones, not all.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
 - **The architecture in C4:** `docs/architecture/`, a LikeC4 model, the project `watchbill`: `wb.c4` (the container `wb`, its components each naming its files of `src/`, its uses and libraries, #576), `interfaces.c4` (the two contracts `jsonForms` and `adapterInterface`), `landscape.c4` (people and systems, with the extension and the adapters imported from their own projects, #607) and `workspace.c4` (the views of the whole). `REPOS` pins the commits of the other two repositories, and `whole.sh <parent>` clones them there and links this checkout beside them. `tests/architecture.rs` holds it true; the test that LikeC4 reads the three whole is `acceptance/ArchitectureLibrary.py` with `acceptance/stories/architecture_as_code.robot`.
 - **The check of the approval of the model, in CI:** `ci/architecture/`, a Cargo package of its own and no part of `wb` (#652): the program `architecture <base> <head>`, run by the job `architecture` of `.github/workflows/ci.yml`, built from the base of a pull request. It was the module `architecture` of `wb` until #652, moved: `ci/architecture/src/lib.rs` (`model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`, `read_export`, and its own strict reader of JSON), `ci/architecture/src/signers.rs` (the few lines of `wb`'s `src/signers.rs` it needs: `git` with no replace ref, no graft and nothing fetched, `load` of the list of the default branch, `verify_commit`) and `ci/architecture/src/main.rs` (the program). Its tests are in `ci/architecture/tests/` (`model.rs`, the model and its hash; `check.rs`, the program run as a process), with the exports of LikeC4 in `ci/architecture/tests/fixtures/` and helpers in `ci/architecture/tests/common/`.
+- **The review adapter of this repository:** `adapter/github_review.py`, no part of `wb` and not in the RPM (#686). The patterns `change_comment`, `change_comment_bodies` and `change_comments` of `.watchbill/watchbill.yml` name it: `main` reads the words, `findings_in` reads the findings as `src/findings.rs` does, and `right_lines` gives the lines a diff shows. Its tests are `adapter/test_github_review.py`, run by the job `documents` of `.github/workflows/ci.yml`.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -60,7 +61,7 @@ The functions named are the main ones, not all.
   `src/command/add.rs` (`run_add`, `add`, and `Sources`, the words that give a job's text, which `wb plan -b` takes too, #520),
   `src/command/answer.rs` (`run_answer`),
   `src/command/check.rs` (`run_check`, `check_on`),
-  `src/command/clean.rs` (`run_clean`, and `run_view_kept` for `wb view --kept`),
+  `src/command/clean.rs` (`run_clean`),
   `src/command/compare.rs` (`run_compare`),
   `src/command/doctor.rs` (`run_doctor`, `doctor`),
   `src/command/init.rs` (`run_init`, `init_on`),
@@ -146,7 +147,7 @@ The functions named are the main ones, not all.
 - `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session is a commit of the same kind (#366), and a `[revert]` marker of 0.12.0 is still read. The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
   Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `work_base`, `header`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
-- `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name, and whether a note names a stamp, for `Left behind:` alone (`names`).
+- `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name. Since #657 nothing reads a note.
   Functions: `names`.
   Areas: STATUS. Tests: `tests/session.rs`, `tests/log.rs`.
 
@@ -170,8 +171,8 @@ The functions named are the main ones, not all.
 - `src/command/stamps.rs`: the faults of the values of a stamp.
   Functions: `stamp_fault`, `stamp_fault_in`, `one_line`.
   Areas: BUILD. Tests: `tests/stamped.rs`.
-- `src/command/take_back.rs`: the take-back after a session, and the fixer's round, from what the session leaves.
-  Functions: `run_take_back`, `fixer_round`, `fixer_vet`.
+- `src/command/take_back.rs`: the take-back after a session, and the fixer's round, from what the session leaves. `take_back_of` is the take-back of a kept view that `wb start --take-back` and the bring-in of `wb clean` share (#657).
+  Functions: `run_take_back`, `take_back_of`, `fixer_round`, `fixer_vet`.
   Areas: VIEW, PUSH, ROLE. Tests: `tests/view.rs`, `tests/findings.rs`.
 - `src/starter.rs`: the starter: after the checks of `wb prompt`, it reads the stamps, checks the class of the paths, works out the resources the session takes (#388), posts the stamp and starts the session.
   Functions: `run`, `run_held`, `run_capped`, `run_capped_held`, `run_said_held`, `read_stamps`, `counted`, `classed`, `session`, `resources`.
@@ -185,8 +186,8 @@ The functions named are the main ones, not all.
 - `src/sessions.rs`: the lines a start leaves on the machine, for each start: diagnostics, not a record.
   Functions: `state_folder`, `append_back`.
   Areas: MON. Tests: `tests/starter.rs`, `tests/view.rs`.
-- `src/kept.rs`: a view kept with work not taken back, and a session cut off; the views and the session folders of one plan (`entries_of`, `session_folders`, #368).
-  Functions: `scan`, `scan_all`, `find`, `cut_off`, `refusal`, `entries_of`, `session_folders`.
+- `src/clean.rs`: what the sessions of this machine leave, and `wb clean` (#657): a view kept with work not taken back, a session cut off, the views of this repository (`entries_of`), what `wb clean` does with each (`act`), the bring-in of a kept view as the end of a session does it (`bring_in`, through `take_back_of` and `push::after`), the start folders of plans that are done (`start_folders`), and the count of `wb status` (`left_count`).
+  Functions: `scan`, `find`, `cut_off`, `refusal`, `entries_of`, `act`, `run`, `left_count`.
   Areas: MON, STATUS, VIEW. Tests: `tests/clean.rs`, `tests/view.rs`, `tests/status.rs`.
 - `src/hooks.rs`: a runner's hooks in a view: names each hook whose program the sandbox does not hold.
   Functions: `unheld`, `said`.
@@ -215,7 +216,7 @@ The functions named are the main ones, not all.
   Functions: `arguments`, `arguments_in`, `arguments_out`, `without_logins`.
 - `src/view/run.rs`: running the sandbox: starting bubblewrap, watching the session, and finding the last change.
   Functions: `run`, `run_watched`, `run_reaching`, `new_session`, `last_change`.
-- `src/view/back.rs`: the take-back of what a session did, the work left in the view, and what is said of it.
+- `src/view/back.rs`: the take-back of what a session did, the work left in the view, and what is said of it, in the words of a take-back or of a bring-in (`Verb`, #657).
   Functions: `take_back`, `take_back_later`, `work_left`, `tidy`.
 - `src/view/commits.rs`: the commits of the view read one by one, and those that pass put on the branch, none where the branch is checked out and a local change is in the way (#299); of the planner's view, the plan's file of the last commit taken, for the plan's ref, and nothing put on a branch (#404).
   Functions: `commits`, `uncommitted`, `subject_capped`.
@@ -233,8 +234,6 @@ The functions named are the main ones, not all.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/person.rs`.
 - `src/status/json_form.rs`: `wb status --format json`: the lines of format 1, worked out from the same `Found` of each plan as the long form.
   Functions: `repository_line`, `plan_line`, `tail`, `repository`, `plan`, `waits_for`, `watch`, `round_line`.
-- `src/status/left_behind.rs`: the section `Left behind:` of `wb status <plan>`: what a plan leaves (views, old lines, the branch of a done plan, refs, session folders) and how each is removed (#368).
-  Functions: `lines`.
   Areas: STATUS. Tests: `tests/status.rs`, `tests/jobs.rs`.
 - `src/json.rs`: the writer of JSON lines, which every JSON form uses: a value and its one line, with every string escaped.
   Functions: `Value::line`.

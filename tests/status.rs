@@ -1966,31 +1966,6 @@ fn test_WB_STATUS_82_one_issue_says_the_round_that_brought_nothing_back() {
 }
 
 #[test]
-fn test_WB_STATUS_83_a_round_with_work_kept_in_a_view_names_the_view_beside_it() {
-    let (folder, state) = stamped_3();
-    let view = state.path.join("watchbill/views/view-1");
-    fs::create_dir_all(&view).unwrap();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(
-        &state.path,
-        "coder",
-        "3",
-        1,
-        ENDED,
-        Some(&format!(
-            "uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
-            view.display()
-        )),
-    );
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-    let line = format!(
-        "coder round 1: no commit came back; kept: 2 paths uncommitted, {}",
-        view.display()
-    );
-    assert!(out.lines().any(|one| one == line), "{}", out);
-}
-
-#[test]
 fn test_WB_STATUS_84_a_review_round_is_not_held_to_a_commit() {
     let folder = set_up();
     open(&folder.path, &["3"]);
@@ -2055,27 +2030,6 @@ fn test_WB_STATUS_82_a_round_that_a_revert_took_back_is_not_said() {
     session(&state.path, "coder", "3", 1, ENDED, Some(NOTHING));
     let (out, _) = status_in(&folder.path, &state.path, &["3"]);
     assert!(!out.contains("no commit came back"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_83_a_view_named_beside_its_round_is_not_named_again_on_a_kept_line() {
-    let (folder, state) = stamped_3();
-    let view = state.path.join("watchbill/views/view-1");
-    fs::create_dir_all(&view).unwrap();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(
-        &state.path,
-        "coder",
-        "3",
-        1,
-        ENDED,
-        Some(&format!("uncommitted: src/a.c\nview: kept {}\n", view.display())),
-    );
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-    // #368: the view is also listed under `Left behind:`, the last section; it is named once above it.
-    let above = out.split("\nLeft behind:\n").next().unwrap();
-    assert_eq!(above.matches(&view.display().to_string()).count(), 1, "{}", out);
-    assert!(!out.contains("kept: coder round 1"), "{}", out);
 }
 
 // ---- #284: `wb status` as `git status`: by whose move, coloured, with git's short and porcelain forms ----
@@ -2445,36 +2399,6 @@ fn test_WB_STATUS_347_a_note_that_names_a_stamp_changes_nothing_of_what_its_sess
     let after = said(&folder.path, &["3"]);
     assert_eq!(above(&after), above(&before));
     assert_eq!(after.1, before.1);
-}
-
-#[test]
-fn test_WB_STATUS_113_a_kept_view_has_a_hint_that_says_how_to_start_again() {
-    let (folder, state) = stamped_3();
-    let view = state.path.join("watchbill/views/view-1");
-    fs::create_dir_all(&view).unwrap();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(
-        &state.path,
-        "coder",
-        "3",
-        1,
-        ENDED,
-        Some(&format!(
-            "{}uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
-            TAKEN,
-            view.display()
-        )),
-    );
-    let run = run_status_in(&folder.path, Some(&state.path), &["3"]);
-    let out = text(&run.stdout);
-    let kept = format!("kept: coder round 1, 2 paths left uncommitted, {}\n  (use \"wb start coder 3 --ignore-kept\" to start again, or remove the folder)\n", view.display());
-    assert!(out.contains(&kept), "{:?} not in {}", kept, out);
-    // The setting turns it off, as every hint.
-    add_patterns(&folder.path, "status_hints: false\n");
-    let run = run_status_in(&folder.path, Some(&state.path), &["3"]);
-    let out = text(&run.stdout);
-    assert!(out.contains("kept: coder round 1, 2 paths left uncommitted"), "{}", out);
-    assert!(!out.contains("(use"), "{}", out);
 }
 
 #[test]
@@ -4009,24 +3933,7 @@ fn test_WB_STATUS_152_an_open_plan_with_no_next_role_is_the_file_no_next_role() 
     golden_status_of(&folder, "10", "no_next_role");
 }
 
-// ---- #368: `wb status <plan>` says what a plan has left behind (WB-STATUS-127 to 132) ----
-//
-// The section is the last of the long form of one plan: `Left behind:`, then a line to a thing, indented by two spaces,
-// each as `<what>  (<how it is removed>)`, in this order: the views kept, the branches of the lines that are not
-// current (local, then at `origin`, then the change open on it), the branch of a plan that is done (local, then at
-// `origin`), the refs of the plan, the lines of its sessions. Where nothing is left, one line: `nothing`.
-
-/// The lines of the section `Left behind:` of the long form of a plan: it is the last section, every line indented.
-fn left_of(out: &str) -> Vec<String> {
-    let (_, after) = out
-        .split_once("\nLeft behind:\n")
-        .unwrap_or_else(|| panic!("no section `Left behind:` in {:?}", out));
-    let lines: Vec<String> = after.lines().map(str::to_string).collect();
-    for line in &lines {
-        assert!(line.starts_with("  "), "{:?} in {:?}", line, out);
-    }
-    lines
-}
+// ---- #657: `wb status` says the views left behind in one line naming `wb clean` (WB-STATUS-356) ----
 
 const GIT_USER: [&str; 6] = [
     "-c",
@@ -4084,42 +3991,32 @@ fn with_a_file(folder: &Path) {
     git(folder, &["commit", "-q", "-m", "The code"]);
 }
 
-/// The line of `wb view --kept` for a view with `commits` commits not taken, of the coder's round 1.
-fn kept_line(view: &Path, plan: &str, commits: usize) -> String {
-    format!(
-        "{} coder round 1 plan {} {} commits not taken 0 paths uncommitted",
-        view.display(),
-        plan,
-        commits
-    )
+/// `wb status` with these words, with the state folder given: what it printed, what it said on standard error, and
+/// how it ended.
+fn status_said(folder: &Path, state: &Path, args: &[&str]) -> (String, String, Option<i32>) {
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env().into_iter().filter(|(name, _)| name != "XDG_STATE_HOME"))
+        .env("XDG_STATE_HOME", state)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    (text(&run.stdout), text(&run.stderr), code(&run))
 }
 
-/// The refs that `wb status <plan>` names as its own, as git lists them: the plan's ref, then its tags of acceptance
-/// and of the acceptance of the work.
-fn refs_of(folder: &Path, plan: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for prefix in [
-        format!("refs/watchbill/plans/{}", plan),
-        format!("refs/tags/watchbill/accept/{}", plan),
-        format!("refs/tags/watchbill/finished/{}", plan),
-    ] {
-        found.extend(
-            git_text(folder, &["for-each-ref", "--format=%(refname)", &prefix])
-                .lines()
-                .map(str::to_string),
-        );
-    }
-    found
+/// The lines of standard error that say what is left behind.
+fn left_lines(err: &str) -> Vec<&str> {
+    err.lines().filter(|line| line.contains("left behind")).collect()
 }
 
-fn kept_on_purpose(refs: &[String]) -> Vec<String> {
-    refs.iter()
-        .map(|name| format!("  ref: {}  (kept on purpose)", name))
-        .collect()
-}
+const ONE_LEFT: &str =
+    "wb status: 1 view left behind on this machine (use \"wb clean\" to bring in its work or remove it)";
 
 #[test]
-fn test_WB_STATUS_364_a_kept_view_is_listed_under_left_behind_with_how_it_is_removed() {
+fn test_WB_STATUS_356_status_of_a_plan_with_a_view_left_behind_says_one_line_naming_wb_clean() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
     let view = kept_view(
@@ -4129,501 +4026,106 @@ fn test_WB_STATUS_364_a_kept_view_is_listed_under_left_behind_with_how_it_is_rem
         &["Write the code"],
     );
 
-    let (out, status) = status_in(&folder.path, &state.path, &["3"]);
+    let (out, err, status) = status_said(&folder.path, &state.path, &["3"]);
 
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    // The line of `wb view --kept`, then how it is removed.
-    let line = format!(
-        "  view: {}  (remove with: wb clean {})",
-        kept_line(&view, "3", 1),
-        view.display()
-    );
-    assert_eq!(left.first(), Some(&line), "{}", out);
+    assert_eq!(status, Some(0), "{}{}", out, err);
+    assert_eq!(left_lines(&err), vec![ONE_LEFT], "{}", err);
+    // Nothing of it on standard output: no section, no line `kept:`, no hint, no folder.
+    assert!(!out.contains("Left behind"), "{}", out);
+    assert!(!out.lines().any(|line| line.starts_with("kept: ")), "{}", out);
+    assert!(!out.contains("--ignore-kept"), "{}", out);
+    assert!(!out.contains(&view.display().to_string()), "{}", out);
+    assert!(!out.contains("Write the code"), "{}", out);
 }
 
 #[test]
-fn test_WB_STATUS_364_a_view_with_nothing_left_in_it_is_listed_as_wb_view_kept_lists_it() {
+fn test_WB_STATUS_356_status_with_no_plan_counts_every_view_left_behind_in_one_line() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
-    let view = kept_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-3", &[]);
-    // Its session took everything back.
-    fs::write(
-        state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-3/back"),
-        "view: kept\n",
-    )
-    .unwrap();
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-
-    let line = format!(
-        "  view: {}  (remove with: wb clean {})",
-        kept_line(&view, "3", 0),
-        view.display()
-    );
-    assert!(left_of(&out).contains(&line), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_364_the_views_of_another_plan_are_not_listed() {
-    let (folder, state) = stamped_3();
-    with_a_file(&folder.path);
-    let other = kept_view(&folder.path, &state.path, "2026-11-22T110000Z-coder-4", &["Another"]);
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-
-    assert!(!out.contains(&other.display().to_string()), "{}", out);
-    assert!(
-        !left_of(&out).iter().any(|line| line.starts_with("  view: ")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_364_a_view_of_a_session_that_runs_is_not_a_thing_left_behind() {
-    let (folder, state) = stamped_3();
-    with_a_file(&folder.path);
-    let view = kept_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-3", &["Work"]);
-    // The session has not ended and its `wb` is alive (a process whose program is called `wb`, as in tests/clean.rs).
-    let place = folder_named("running");
-    let mut child = stand_in("/bin/sh", &place.path.join("wb"), &["-c", "while :; do sleep 1; done"]);
-    fs::write(
-        state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-3/outcome"),
-        format!(
-            "outcome: running\npid: {}\nstarted: {}\n",
-            child.id(),
-            watchbill::kept::start_time(child.id()).unwrap()
-        ),
-    )
-    .unwrap();
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-    let _ = child.kill();
-    let _ = child.wait();
-
-    assert!(
-        !left_of(&out)
-            .iter()
-            .any(|line| line.contains(&view.display().to_string()) && line.starts_with("  view: ")),
-        "{}",
-        out
-    );
-}
-
-/// The patterns of the tests of a line that is not current: where a comment is posted, and the change of a branch.
-const TWO_LINES_PATTERNS: &str = "issue_comment: \"cat >> .tracker/{issue}.bodies\"
-change_of_branch: \"cat .tracker/{branch}.change\"
-";
-
-/// A session of plan 54 on the branch checked out: an empty commit, then its stamp and its end on the plan's ref.
-/// The stamp's hash, and the head it left.
-fn line_session(folder: &Path, stamp: &str) -> (String, String) {
-    git(
-        folder,
-        &["commit", "-q", "--allow-empty", "-m", &format!("The work of {}", stamp)],
-    );
-    let head = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
-    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .trim()
-        .to_string();
-    (session_on_ref(folder, "54", stamp, &branch, &head), head)
-}
-
-/// Plan 54 whose first line `plan-54` is left behind: the records name it, and the pattern `branch` names the second
-/// line `plan-54-2`, which is current. Both are at `origin`, and the change #9 is open on the first. The repository is on
-/// the default branch again. Changed by #658: the first line was left behind by a checkout of `wb checkout`, which is cut;
-/// a line left behind is still a branch the records name that is not the one the pattern names.
-fn two_lines() -> Folder {
-    let folder = set_up_with(&format!("{}{}", PATTERNS, TWO_LINES_PATTERNS));
-    put(&folder.path, ".git/info/exclude", ".tracker/\n");
-    issues_ready(&folder.path, &["54"]);
-    let yml: String = read(&config(&folder.path))
-        .lines()
-        .map(|line| match line.starts_with("branch: ") {
-            true => "branch: 'plan-{plan}-2'\n".to_string(),
-            false => format!("{}\n", line),
-        })
-        .collect();
-    fs::write(config(&folder.path), yml).unwrap();
-    commit_config(&folder.path);
-    put(&folder.path, ".tracker/plan-54.change", "9\n");
-    put(&folder.path, ".tracker/plan-54-2.change", "");
-    let back = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .trim()
-        .to_string();
-    git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
-    let first = line_session(&folder.path, "[stamp] tester round 1");
-    line_session(&folder.path, "[stamp] coder round 1");
-    git(&folder.path, &["checkout", "-q", "-b", "plan-54-2", &first.1]);
-    line_session(&folder.path, "[stamp] coder round 1");
-    git(&folder.path, &["checkout", "-q", &back]);
-    at_origin(&folder.path, "plan-54");
-    at_origin(&folder.path, "plan-54-2");
-    folder
-}
-
-#[test]
-fn test_WB_STATUS_365_an_old_line_is_listed_local_and_at_origin_with_how_each_is_removed() {
-    let folder = two_lines();
-
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
-
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    let local = "  branch: plan-54  (remove with: git branch -d plan-54)";
-    let remote = "  branch: origin/plan-54, as of the last fetch  (remove with: git push origin --delete plan-54)";
-    let at = left
-        .iter()
-        .position(|line| line == local)
-        .unwrap_or_else(|| panic!("{}", out));
-    assert_eq!(left.get(at + 1).map(String::as_str), Some(remote), "{}", out);
-    // The current line is not left behind.
-    assert!(!left.iter().any(|line| line.contains("plan-54-2")), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_365_an_old_line_that_is_only_at_origin_or_only_here_is_listed_where_it_is() {
-    let folder = two_lines();
-    git(&folder.path, &["update-ref", "-d", "refs/remotes/origin/plan-54"]);
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    let left = left_of(&out);
-    assert!(
-        left.contains(&"  branch: plan-54  (remove with: git branch -d plan-54)".to_string()),
-        "{}",
-        out
-    );
-    assert!(!left.iter().any(|line| line.contains("origin/plan-54")), "{}", out);
-
-    let folder = two_lines();
-    git(&folder.path, &["update-ref", "-d", "refs/heads/plan-54"]);
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    let left = left_of(&out);
-    assert!(
-        left.contains(
-            &"  branch: origin/plan-54, as of the last fetch  (remove with: git push origin --delete plan-54)"
-                .to_string()
-        ),
-        "{}",
-        out
-    );
-    assert!(!left.iter().any(|line| line.contains("git branch -d")), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_366_the_change_open_on_an_old_line_is_listed_with_how_it_is_closed() {
-    let folder = two_lines();
-
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-
-    let left = left_of(&out);
-    let change = "  change: #9 open on plan-54  (close it at the tracker)";
-    assert!(left.contains(&change.to_string()), "{}", out);
-    // After the branches of its line.
-    let at = |text: &str| left.iter().position(|line| line.contains(text)).unwrap();
-    assert!(at("git push origin --delete plan-54") < at("change: #9"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_366_an_old_line_with_no_open_change_lists_no_change() {
-    let folder = two_lines();
-    put(&folder.path, ".tracker/plan-54.change", "");
-
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-
-    assert!(
-        !left_of(&out).iter().any(|line| line.starts_with("  change: ")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_364_a_plan_with_a_kept_view_an_old_line_and_an_open_change_lists_each_in_order() {
-    let folder = two_lines();
-    with_a_file(&folder.path);
-    let state = common::folder();
-    let view = kept_view(
-        &folder.path,
-        &state.path,
-        "2026-11-22T100000Z-coder-54",
-        &["Write the code"],
-    );
-    let session = state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-54");
-
-    let (out, status) = status_in(&folder.path, &state.path, &["54"]);
-
-    assert_eq!(status, Some(0), "{}", out);
-    let mut expected = vec![
-        format!(
-            "  view: {}  (remove with: wb clean {})",
-            kept_line(&view, "54", 1),
-            view.display()
-        ),
-        "  branch: plan-54  (remove with: git branch -d plan-54)".to_string(),
-        "  branch: origin/plan-54, as of the last fetch  (remove with: git push origin --delete plan-54)".to_string(),
-        "  change: #9 open on plan-54  (close it at the tracker)".to_string(),
-    ];
-    expected.extend(kept_on_purpose(&refs_of(&folder.path, "54")));
-    expected.push(format!(
-        "  session: {}  (remove with: rm -r {})",
-        session.display(),
-        session.display()
-    ));
-    assert_eq!(left_of(&out), expected, "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_364_the_refs_of_a_plan_are_said_to_be_kept_on_purpose() {
-    let folder = two_lines();
-    let refs = refs_of(&folder.path, "54");
-    // The plan's ref and the tag of its acceptance, at least.
-    assert!(refs.iter().any(|name| name == "refs/watchbill/plans/54"), "{:?}", refs);
-    assert!(
-        refs.iter()
-            .any(|name| name.starts_with("refs/tags/watchbill/accept/54/")),
-        "{:?}",
-        refs
-    );
-
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-
-    let left = left_of(&out);
-    let kept = kept_on_purpose(&refs);
-    // The plan's ref first, then the tags, and none of the refs of another plan.
-    let at = left
-        .iter()
-        .position(|line| *line == kept[0])
-        .unwrap_or_else(|| panic!("{}", out));
-    assert_eq!(&left[at..at + kept.len()], &kept[..], "{}", out);
-    assert!(
-        !left.iter().any(|line| line.contains("refs/watchbill/plans/55")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_364_the_lines_of_its_sessions_in_the_state_folder_are_listed_with_how_they_are_removed() {
-    let (folder, state) = stamped_3();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(&state.path, "coder", "3", 2, ENDED, Some(NOTHING));
-    session(&state.path, "coder", "4", 1, ENDED, Some(NOTHING));
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-
-    let left = left_of(&out);
-    let mine = [
-        state.path.join("watchbill/sessions/2026-11-24T100100Z-tester-3"),
-        state.path.join("watchbill/sessions/2026-11-24T100200Z-coder-3"),
-    ];
-    let lines: Vec<String> = mine
-        .iter()
-        .map(|folder| {
-            format!(
-                "  session: {}  (remove with: rm -r {})",
-                folder.display(),
-                folder.display()
-            )
-        })
-        .collect();
-    let at = left
-        .iter()
-        .position(|line| *line == lines[0])
-        .unwrap_or_else(|| panic!("{}", out));
-    assert_eq!(&left[at..at + 2], &lines[..], "{}", out);
-    // The session of another plan is not.
-    assert!(!out.contains("coder-4"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_131_a_plan_with_nothing_left_behind_says_nothing() {
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    comments(&folder.path, "1", &[]);
-    // No plan's file: since #404 it is a commit on the plan's ref, and that ref is kept on purpose, which is said.
-    let (out, status) = stdout(&folder.path, &["status", "1"]);
-
-    assert_eq!(status, Some(0), "{}", out);
-    assert!(out.ends_with("\nLeft behind:\n  nothing\n"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_367_it_writes_nothing_and_fetches_nothing_for_what_is_left_behind() {
-    let folder = two_lines();
-    // `origin` is a place that is not there: a fetch would fail and say so, and would write FETCH_HEAD.
-    git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);
-    with_a_file(&folder.path);
-    let state = common::folder();
     kept_view(
         &folder.path,
         &state.path,
-        "2026-11-22T100000Z-coder-54",
+        "2026-11-22T100000Z-coder-3",
         &["Write the code"],
     );
-    let before = (
-        repository_state(&folder.path),
-        tree(&folder.path),
-        tree(&state.path),
-        git_text(&folder.path, &["for-each-ref"]),
-    );
+    // A view with nothing in it is left behind too: `wb clean` removes it.
+    kept_view(&folder.path, &state.path, "2026-11-22T110000Z-tester-4", &[]);
 
-    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
-        .args(["status", "54"])
-        .current_dir(&folder.path)
-        .env_clear()
-        .envs(env().into_iter().filter(|(name, _)| name != "XDG_STATE_HOME"))
-        .env("XDG_STATE_HOME", &state.path)
-        .stdin(Stdio::null())
-        .output()
-        .expect("wb could not be started");
+    let (out, err, _) = status_said(&folder.path, &state.path, &[]);
 
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    // The section is there, and the old line at `origin` is said as of the last fetch.
-    assert!(text(&run.stdout).contains("\nLeft behind:\n"), "{}", text(&run.stdout));
-    assert!(
-        text(&run.stdout).contains("as of the last fetch"),
+    assert_eq!(
+        left_lines(&err),
+        vec!["wb status: 2 views left behind on this machine (use \"wb clean\" to bring in their work or remove them)"],
         "{}",
-        text(&run.stdout)
+        err
     );
-    assert!(!text(&run.stderr).contains("fetch"), "{}", text(&run.stderr));
-    assert!(!folder.path.join(".git/FETCH_HEAD").exists());
-    let after = (
-        repository_state(&folder.path),
-        tree(&folder.path),
-        tree(&state.path),
-        git_text(&folder.path, &["for-each-ref"]),
-    );
-    assert_eq!(before, after);
-}
-
-/// The hashes of the jobs that the plan ref holds, as `plan_named` writes them: a blob under `jobs/<hash>`.
-fn job_hashes_of(folder: &Path, plan: &str) -> Vec<String> {
-    git_text(
-        folder,
-        &["ls-tree", "--name-only", &format!("refs/watchbill/plans/{}:jobs", plan)],
-    )
-    .lines()
-    .map(str::to_string)
-    .collect()
+    assert!(!out.contains("left behind") && !out.contains("kept"), "{}", out);
 }
 
 #[test]
-fn test_WB_STATUS_364_the_refs_of_its_jobs_are_listed_after_the_plan_s_ref() {
-    let folder = set_up();
-    plan_named(&folder.path, "55", "A job of the plan");
-    plan_named(&folder.path, "56", "A job of another plan");
-    let hashes = job_hashes_of(&folder.path, "55");
-    let others = job_hashes_of(&folder.path, "56");
-    assert_eq!((hashes.len(), others.len()), (1, 1));
-    // A job's ref is a commit of `wb add`; here any commit will do, and a named ref beside it at the same commit.
-    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
-    git(
+fn test_WB_STATUS_356_status_of_a_plan_counts_the_views_of_that_plan_alone() {
+    let (folder, state) = stamped_3();
+    with_a_file(&folder.path);
+    kept_view(
         &folder.path,
-        &["update-ref", &format!("refs/watchbill/jobs/{}", hashes[0]), &head],
+        &state.path,
+        "2026-11-22T100000Z-coder-3",
+        &["Write the code"],
     );
-    git(&folder.path, &["update-ref", "refs/watchbill/jobs/github/55", &head]);
-    // A job of another plan, at another commit: not listed.
-    git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Another"]);
-    let other = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
-    git(
-        &folder.path,
-        &["update-ref", &format!("refs/watchbill/jobs/{}", others[0]), &other],
-    );
-    git(&folder.path, &["update-ref", "refs/watchbill/jobs/github/56", &other]);
+    kept_view(&folder.path, &state.path, "2026-11-22T110000Z-coder-4", &["Another"]);
 
-    let (out, status) = stdout(&folder.path, &["status", "55"]);
+    let (_, err, _) = status_said(&folder.path, &state.path, &["3"]);
 
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    let expected = kept_on_purpose(&[
-        "refs/watchbill/plans/55".to_string(),
-        format!("refs/watchbill/jobs/{}", hashes[0]),
-        "refs/watchbill/jobs/github/55".to_string(),
-    ]);
-    assert_eq!(left, expected, "{}", out);
+    assert_eq!(left_lines(&err), vec![ONE_LEFT], "{}", err);
 }
 
 #[test]
-fn test_WB_STATUS_364_the_notes_ref_is_listed_where_a_note_names_a_commit_of_the_plan() {
-    let folder = two_lines();
-    let stamps = git_text(&folder.path, &["log", "--format=%H %s", "refs/watchbill/plans/54"]);
-    let stamp = stamps
-        .lines()
-        .find(|line| line.contains("[stamp]"))
-        .and_then(|line| line.split(' ').next())
-        .unwrap_or_else(|| panic!("{}", stamps))
-        .to_string();
-    // No note: not listed.
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    assert!(!out.contains("refs/notes/watchbill"), "{}", out);
-    // A note that names no stamp of the plan: not listed.
-    git(
-        &folder.path,
-        &[
-            "notes",
-            "--ref=refs/notes/watchbill",
-            "add",
-            "-m",
-            "stamp: 0123abc\nrole: coder",
-            "HEAD",
-        ],
-    );
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    assert!(!out.contains("refs/notes/watchbill"), "{}", out);
-    // A note that names a stamp of the plan: listed, after the tags of the plan.
-    git(
-        &folder.path,
-        &[
-            "notes",
-            "--ref=refs/notes/watchbill",
-            "add",
-            "-f",
-            "-m",
-            &format!("stamp: {}\nrole: coder", stamp),
-            "HEAD",
-        ],
-    );
+fn test_WB_STATUS_356_with_no_view_left_behind_no_line_is_said() {
+    let (folder, state) = stamped_3();
 
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
-
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    let notes = left
-        .iter()
-        .position(|line| line == "  ref: refs/notes/watchbill  (kept on purpose)")
-        .unwrap_or_else(|| panic!("{}", out));
-    let tag = left
-        .iter()
-        .rposition(|line| line.starts_with("  ref: refs/tags/watchbill/"))
-        .unwrap_or_else(|| panic!("{}", out));
-    assert!(tag < notes, "{}", out);
+    for args in [&[][..], &["3"][..]] {
+        let (out, err, _) = status_said(&folder.path, &state.path, args);
+        assert!(left_lines(&err).is_empty(), "{:?}: {}", args, err);
+        assert!(
+            !out.contains("Left behind") && !out.contains("left behind"),
+            "{:?}: {}",
+            args,
+            out
+        );
+    }
 }
 
 #[test]
-fn test_WB_STATUS_366_a_change_of_branch_that_fails_for_an_old_line_is_said_as_the_list_says_it_and_ends_with_1() {
-    let folder = two_lines();
-    fs::remove_file(folder.path.join(".tracker/plan-54.change")).unwrap();
+fn test_WB_STATUS_356_a_round_that_brought_nothing_back_names_no_view() {
+    let (folder, state) = stamped_3();
+    let view = state.path.join("watchbill/views/view-1");
+    fs::create_dir_all(&view).unwrap();
+    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
+    session(
+        &state.path,
+        "coder",
+        "3",
+        1,
+        ENDED,
+        Some(&format!(
+            "uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
+            view.display()
+        )),
+    );
 
-    let run = wb(&folder.path, &["status", "54"], "");
+    let (out, _, _) = status_said(&folder.path, &state.path, &["3"]);
 
-    let out = text(&run.stdout);
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    // The same words as the list: under Not read, the plan and the pattern.
+    // The round is said as it was (WB-STATUS-82), and no view beside it.
     assert!(
-        out.contains("\nNot read:\n  54  `change_of_branch` of watchbill.yml ended with 1\n"),
+        out.lines().any(|line| line == "coder round 1: no commit came back"),
         "{}",
         out
     );
-    // What is known of the old line is still said, and no change is said open.
     assert!(
-        left_of(&out)
-            .iter()
-            .any(|line| line == "  branch: plan-54  (remove with: git branch -d plan-54)"),
+        !out.contains("; kept:") && !out.contains(&view.display().to_string()),
         "{}",
         out
     );
-    assert!(!out.contains("change: #"), "{}", out);
 }
 
 // ---- #516: the example files hold each move of a person and a round running; a plan's line lists its jobs ----

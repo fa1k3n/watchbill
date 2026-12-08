@@ -76,6 +76,37 @@ impl Back {
     }
 }
 
+/// The words a take-back is said in (#657, the review of #697): the end of a session and `wb start --take-back` take
+/// back; `wb clean` brings in, as the work comes in from the view. Only `wb`'s own words change: a subject, a branch, a
+/// path or what git says is always said as it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Verb {
+    /// `take back`, `bring in`.
+    pub base: &'static str,
+    /// `taken back`, `brought in`.
+    pub done: &'static str,
+    /// `take-back`, `bring-in`: the noun.
+    pub noun: &'static str,
+    /// `taking back`, `bringing in`.
+    pub doing: &'static str,
+}
+
+/// The words of the end of a session and of `wb start --take-back`.
+pub const TAKE_BACK: Verb = Verb {
+    base: "take back",
+    done: "taken back",
+    noun: "take-back",
+    doing: "taking back",
+};
+
+/// The words of `wb clean` (#657, S23).
+pub const BRING_IN: Verb = Verb {
+    base: "bring in",
+    done: "brought in",
+    noun: "bring-in",
+    doing: "bringing in",
+};
+
 /// A check of the commits a take-back would put on the branch, before any is (#406, the review of #438): each the
 /// commit of the view, its subject and the paths it changes. Where it refuses, nothing is taken, the first commit is
 /// refused with its words, and the view is kept.
@@ -115,14 +146,14 @@ pub fn take_back(
 pub(super) enum Taken {
     /// At the end of the session: the branch is as the view was made with it, at this commit or not there.
     AtTheEnd(Option<String>),
-    /// After the session (#223), the number of commits that was said.
-    Later(usize, Vec<String>),
+    /// After the session (#223), the number of commits that was said, those taken before, and the words it is said in.
+    Later(usize, Vec<String>, Verb),
 }
 
 impl Taken {
     pub(super) fn later(&self) -> Option<usize> {
         match self {
-            Taken::Later(count, _) => Some(*count),
+            Taken::Later(count, _, _) => Some(*count),
             Taken::AtTheEnd(_) => None,
         }
     }
@@ -130,8 +161,16 @@ impl Taken {
     /// The commits of the view that an earlier take-back put on the branch (#277).
     pub(super) fn already(&self) -> &[String] {
         match self {
-            Taken::Later(_, already) => already,
+            Taken::Later(_, already, _) => already,
             Taken::AtTheEnd(_) => &[],
+        }
+    }
+
+    /// The words it is said in: those of a take-back at the end of a session.
+    pub(super) fn verb(&self) -> Verb {
+        match self {
+            Taken::Later(_, _, verb) => *verb,
+            Taken::AtTheEnd(_) => TAKE_BACK,
         }
     }
 }
@@ -163,12 +202,13 @@ pub fn take_back_later(
         &[],
         list,
         None,
+        TAKE_BACK,
         err,
     )
 }
 
 /// The same, with what may come back as `allowed` (#202), and the commits of the view that an earlier take-back put on
-/// the branch, which are not taken again (#277).
+/// the branch, which are not taken again (#277), said in the words of `verb` (#657).
 #[allow(clippy::too_many_arguments)]
 pub fn take_back_later_of(
     name: &str,
@@ -180,10 +220,11 @@ pub fn take_back_later_of(
     already: &[String],
     list: Option<&Path>,
     vet: Option<&Vet>,
+    verb: Verb,
     err: &mut dyn Write,
 ) -> Back {
     let _bound = bounded(std::time::Duration::from_secs(60));
-    let _deadline = deadline(TAKE_BACK_DEADLINE, "take-back");
+    let _deadline = deadline(TAKE_BACK_DEADLINE, verb.noun);
     take_back_in(
         name,
         root,
@@ -191,7 +232,7 @@ pub fn take_back_later_of(
         allowed,
         build_files,
         list,
-        Taken::Later(expected, already.to_vec()),
+        Taken::Later(expected, already.to_vec(), verb),
         vet,
         err,
     )
@@ -455,9 +496,9 @@ fn said(name: &str, view: &View, back: Back, list: Option<&Path>, err: &mut dyn 
     back
 }
 
-/// Removes the view when all of its work was taken back, and keeps it otherwise. What it did is said; the result
-/// is the folder kept, or none.
-pub fn tidy(name: &str, view: &View, back: &Back, err: &mut dyn Write) -> Option<PathBuf> {
+/// Removes the view when all of its work was taken back, and keeps it otherwise. What it did is said, in the words of
+/// `verb`; the result is the folder kept, or none.
+pub fn tidy(name: &str, view: &View, back: &Back, verb: Verb, err: &mut dyn Write) -> Option<PathBuf> {
     if back.all_taken() {
         match remove(&view.folder) {
             Ok(()) => return None,
@@ -475,8 +516,9 @@ pub fn tidy(name: &str, view: &View, back: &Back, err: &mut dyn Write) -> Option
     }
     let _ = writeln!(
         err,
-        "{}: the view is kept, with what was not taken back: {}",
+        "{}: the view is kept, with what was not {}: {}",
         name,
+        verb.done,
         view.folder.display()
     );
     Some(view.folder.clone())

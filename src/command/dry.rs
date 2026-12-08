@@ -8,10 +8,10 @@ use super::shared::value_of;
 use super::start::{refusal_in, Machine};
 use super::words::Words;
 use crate::brought;
+use crate::clean;
 use crate::confidentiality;
 use crate::init;
 use crate::issue;
-use crate::kept;
 use crate::plan;
 use crate::prompt;
 use crate::refusal;
@@ -138,12 +138,12 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         _ => None,
     };
     let kept_views = match (&job, state) {
-        (Some(issue), Some(state)) if !words.ignore_kept => kept::scan(&root, state, issue),
+        (Some(issue), Some(state)) if !words.ignore_kept => clean::scan(&root, state, issue),
         _ => Vec::new(),
     };
     let kept_ignored = match (&job, state) {
         (Some(issue), Some(state)) if words.ignore_kept => {
-            Some(kept::count(&root, state, issue)).filter(|count| *count > 0)
+            Some(clean::count(&root, state, issue)).filter(|count| *count > 0)
         }
         _ => None,
     };
@@ -160,7 +160,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     // 1b. A view kept with work not taken back (#222).
     if let (Some(issue), false) = (&job, kept_views.is_empty()) {
-        report.block(refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)));
+        report.block(refusal::guard_text("--ignore-kept", clean::refusal(issue, &kept_views)));
     }
     let stamped = handed.as_ref().and_then(|handed| {
         handed

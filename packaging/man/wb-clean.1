@@ -1,29 +1,29 @@
 .TH WB\-CLEAN 1 "" "watchbill"
 .SH NAME
-wb\-clean \- remove the views that a session left and nothing is left in
+wb\-clean \- bring in or remove what the sessions left
 .SH SYNOPSIS
 .nf
 \fBwb\fR clean [\-\-dry\-run | \-n] [<view>] [\-q | \-\-quiet]
 .fi
 .SH DESCRIPTION
 .PP
-Remove the views kept on this machine for this repository that have nothing left in them: those whose session ended and that hold no commit not taken back (a commit a take\-back took is taken) and no path left uncommitted, and those of a plan that is done whose commits are all in the default branch. It says first, on standard output, Removing <folder> for each view it will remove and Keeping <folder>: <what is left> for each it keeps, then removes. \-\-dry\-run (\-n) says Would remove and removes nothing. <view>, the name of the folder of a view or its whole path, as wb view \-\-kept prints it, removes that view although work is left in it, and says first each commit (20 at most) and each path (20 at most) it loses. Naming a view is the one waiver of the work left in it. A view that git could not read, or whose session runs, is never removed, named or not. It never removes the checkout, a branch or the lines of a session. Ends with 0 when it is done or there is nothing to remove, 1 when a named view is not removed, 2 when it was used wrongly or this folder is not in a git repository
+Bring in or remove what the sessions left on this machine for this repository. For each view kept whose session does not run, oldest first: where it holds a commit not taken, its session ended and was read, and its plan is not done, it brings in its work as the end of a session does: the commits onto the branch of its stamp, then it says the command that pushes the branch and, after the coder, the command that opens the change as a draft and the description its start kept, and runs neither. A view whose work all came back goes. One with a path left uncommitted or a commit refused is kept. A fixer's view is kept, and not brought in: its answers went with its session. It removes the views with nothing left in them, and those of a plan that is done whose commits are all in the default branch, and keeps the others. Then it removes the start folder of each plan of this repository that is done, unless its session runs or its view is kept. It says first, on standard output, one to a line, Bringing in <folder>: <what it holds>, Removing <folder> or Keeping <folder>: <why>, and Brought in <k> commits from <folder> onto <branch> after a bring\-in. \-\-dry\-run (\-n) says Would bring in and Would remove, and changes nothing. <view>, the name of the folder of a view or its whole path, as wb clean \-n prints it, removes that view although work is left in it, and says first each commit (20 at most) and each path (20 at most) it loses. Naming a view is the one waiver of the work left in it. A view that git could not read, or whose session runs, is never removed, named or not, and one cut off is never brought in. It never removes the checkout or a branch. Ends with 0 when it is done or there is nothing to do, 1 when a view could not be brought in or a named view is not removed, 2 when it was used wrongly or this folder is not in a git repository
 .PP
-\-q (\-\-quiet) leaves out the Keeping lines, and not Removing or Would remove, which it says before it removes.
+\-q (\-\-quiet) leaves out the Keeping and Brought in lines, and not Bringing in, Removing or Would remove, which it says before it writes.
 .SH OPTIONS
 .TP
 .B \-\-dry\-run, \-n
-Say what would be removed, as Would remove <folder>, and remove nothing.
+Say what would be done, as Would bring in <folder>: <what it holds>, Would remove <folder> or Keeping <folder>: <why>, one to a line, and change nothing.
 .TP
 .B \-q, \-\-quiet
 Leave out the lines that only confirm what was done or say there was nothing to do; never a refusal, a warning, what is said before a write, or a command the person has to run.
 .SH EXIT STATUS
 .TP
 .B 0
-It is done, or there is nothing to remove.
+It is done, or there is nothing to do.
 .TP
 .B 1
-A named view is not removed: it is not a view kept for this repository, it was not read, its session runs, or it could not be removed.
+A view could not be brought in, or could not be removed, or a named view is not removed: it is not a view kept for this repository, it was not read, or its session runs.
 .TP
 .B 2
 It was used wrongly, or this folder is not in a git repository.

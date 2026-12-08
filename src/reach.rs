@@ -290,8 +290,9 @@ struct Shared {
     reach: Vec<Endpoint>,
     file: Option<PathBuf>,
     refused: AtomicUsize,
-    /// The places refused, each once, in the order first refused, at most `MOST_PLACES` (#680).
-    places: Mutex<Vec<String>>,
+    /// The places refused, each once, in the order first refused, at most `MOST_PLACES` (#680), each with how many
+    /// times it was refused (#708).
+    places: Mutex<Vec<(String, usize)>>,
     written: Mutex<usize>,
     open: Mutex<HashMap<u64, Open>>,
     count: AtomicUsize,
@@ -305,8 +306,10 @@ impl Shared {
         self.refused.fetch_add(1, Ordering::SeqCst);
         if let Some(place) = place_of(asked) {
             let mut places = self.places.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            if places.len() < MOST_PLACES && !places.contains(&place) {
-                places.push(place);
+            if let Some((_, times)) = places.iter_mut().find(|(named, _)| *named == place) {
+                *times += 1;
+            } else if places.len() < MOST_PLACES {
+                places.push((place, 1));
             }
         }
         let Some(file) = &self.file else { return };
@@ -352,11 +355,11 @@ impl Shared {
 }
 
 /// What the proxy of a session refused (#680): how many connections, and the places named, each once, in the order first
-/// refused, at most `MOST_PLACES`.
+/// refused, at most `MOST_PLACES`, each with how many times it was refused (#708).
 #[derive(Default)]
 pub struct Refused {
     pub count: usize,
-    pub places: Vec<String>,
+    pub places: Vec<(String, usize)>,
 }
 
 /// The place a refused request line named, as `<host>:<port>` (#680): the target of a `CONNECT`, or the host and the

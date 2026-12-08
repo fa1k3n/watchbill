@@ -144,8 +144,6 @@ struct Found {
     /// Whether the questions are not known: they are on the tracker (the ref holds no questions commit), and the
     /// pattern that reads it is not there (#238).
     tracker_unread: bool,
-    /// Whether the questions are read from the ref and one is open: an answer at the tracker is not read (#238).
-    tracker_not_read: bool,
     /// The stamps and markers of the plan's ref, for the sessions of `wb status <plan>` (#284).
     ledger: Option<crate::stamps::Ledger>,
     /// Whether anything of `wb` is on the plan's ref: a stamp, a marker or a commit of questions or of needs_person, counted
@@ -1360,7 +1358,6 @@ fn read_local(
         (round, fixed)
     });
     let tracker_unread = !on_ref;
-    let tracker_not_read = on_ref && !questions.is_empty();
     let (started, broken) = (
         !ledger.entries.is_empty() || ledger.broken.is_some(),
         ledger.broken.clone(),
@@ -1385,7 +1382,6 @@ fn read_local(
         acceptances,
         closed,
         tracker_unread,
-        tracker_not_read,
         ledger: with_title.then_some(ledger),
         started,
         broken,
@@ -2535,14 +2531,8 @@ pub fn status(
     if patterns.comments.is_none() && read.iter().any(|found| found.tracker_unread) {
         let _ = writeln!(err, "wb status: watchbill.yml has no `issue_comments`, so no question or answer is read from the tracker for a plan whose ref holds no stamp; the questions and answers of a plan whose ref holds a stamp are read from its ref.");
     }
-    // An open question that is read from the plan's ref: an answer typed at the tracker is not read (#238).
-    for found in read
-        .iter()
-        .filter(|found| found.tracker_not_read && (only.is_some() || found.closed.is_none()))
-    {
-        let shown = issue::shown(&found.number);
-        let _ = writeln!(err, "wb status: plan {} has an open question: an answer typed at the tracker is not read, and is given with `wb answer {}`.", shown, shown);
-    }
+    // An open question is answered with `wb answer`, as the hint under `Plans waiting for you` says: no line of the
+    // tracker is said for it (#708).
     // A job that is done is not listed (#282): only `wb status <plan>`, asked by name, says it. A job not broken down has
     // no line, unless a person's move is open on it (#284).
     if only.is_none() {

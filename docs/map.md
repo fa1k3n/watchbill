@@ -299,7 +299,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/release.rs` | PKG |
 | `tests/renamed.rs` | ROLE |
 | `tests/render.rs` | INIT |
-| `tests/revert.rs` | REVERT, CMD, PUSH |
+| `tests/revert.rs` | REVERT, BUILD |
 | `tests/roles_ref.rs` | PROMPT |
 | `tests/roles.rs` | ROLE |
 | `tests/rules.rs` | RULE |
@@ -310,9 +310,9 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/starter.rs` | BUILD, MON, RES |
 | `tests/status.rs` | STATUS |
 | `tests/thread.rs` | ANSWER, STATUS |
-| `tests/upgrade.rs` | UPGRADE |
+| `tests/upgrade.rs` | UPGRADE, ROLE, RULE |
 | `tests/view_command.rs` | VIEW, PROMPT |
-| `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE, REVERT |
+| `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE, REVERT, CMD |
 | `tests/watchdog.rs` | BUILD, RULE, STATUS, MON |
 | `tests/yamlfile.rs` | RULE |
 

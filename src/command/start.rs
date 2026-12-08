@@ -1270,6 +1270,10 @@ pub(crate) fn run_start(
         },
         err,
     );
+    // The description the coder wrote, for the command that opens the change (#658): its folder goes with the session.
+    if role == "coder" {
+        push::say_description(name, &description, !back.taken.is_empty(), err);
+    }
     // Where the questions of the plan's file are not written, the next step is the one the limit names: no hint (#299).
     let mut asked = true;
     // Where their commit is left for the person to push by hand, nothing goes on the ref after it, the end neither (#415).
@@ -1306,9 +1310,13 @@ pub(crate) fn run_start(
             session: session_of(),
             round: value_of(&handed.values, "round"),
             ended_well,
-            held: refused_round
-                .clone()
-                .or_else(|| fix_held_back(&back, value_of(&handed.values, "plan"))),
+            held: match refused_round.clone() {
+                Some(why) => brought::FixHeld {
+                    whole: Some(why),
+                    copy: None,
+                },
+                None => fix_held_back(&back, value_of(&handed.values, "plan")),
+            },
             signing: signing.as_ref(),
         },
         written,

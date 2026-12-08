@@ -1,6 +1,6 @@
 # Taking a step back
 
-What `wb checkout` writes, how `wb` reads it, and the `[revert]` markers of `wb revert` until 0.13.0, which a plan's ref still holds and `wb` still reads (#366). Nothing is deleted. The area keeps the name REVERT, as an ID is never used again.
+What `wb checkout` wrote until #658 cut it, the end of a session that `wb start` writes, and the `[revert]` markers of `wb revert` until 0.13.0, which a plan's ref still holds and `wb` still reads (#366). Nothing is deleted. The area keeps the name REVERT, as an ID is never used again.
 
 | ID | Requirement | Ver | Status |
 |---|---|---|---|
@@ -19,7 +19,7 @@ What `wb checkout` writes, how `wb` reads it, and the `[revert]` markers of `wb 
 | WB-REVERT-13 | `wb status <plan>` shall mark, in what it was worked out from, each line that a `[revert]` marker took back. Issue: #142. | T | Implemented |
 | WB-REVERT-14 | `wb checkout <plan> <session>` shall write a signed `[checkout]` commit on the plan's ref, push it, and move no branch. Removed by #658 (the owner, 2026-12-07): `wb checkout` is cut, and a person reads the ref with `git log`; replaced by WB-CMD-331 and WB-REVERT-191. Issue: #366. | T | Deprecated |
 | WB-REVERT-15 | After a checkout, the sessions after that point shall not count for `wb status`, `wb start` and `wb prompt`. Removed by #658 (the owner, 2026-12-07): `wb checkout` is cut, and a person reads the ref with `git log`; replaced by WB-CMD-331 and WB-REVERT-191. Issue: #366. | T | Deprecated |
-| WB-REVERT-16 | A session's take-back shall write a signed record of the branch head it left, or of the head it found where it committed nothing. Issue: #366. | T | Implemented |
+| WB-REVERT-16 | A session's take-back shall write a signed record of the branch head it left, or of the head it found where it committed nothing. Issue: #366. Replaced by WB-REVERT-192 (#658): its test checked that `wb checkout` could not go back to the session, which #658 cuts. | T | Deprecated |
 | WB-REVERT-17 | The first `wb start` after a checkout shall make `plan-<plan>-2` from the recorded head, push it without force, and leave `plan-<plan>` as it was. Removed by #658 (the owner, 2026-12-07): `wb checkout` is cut, and a person reads the ref with `git log`; replaced by WB-CMD-331 and WB-REVERT-191. Issue: #366. | T | Deprecated |
 | WB-REVERT-18 | `wb checkout` of a session on the old line shall make `plan-<plan>` current again. Removed by #658 (the owner, 2026-12-07): `wb checkout` is cut, and a person reads the ref with `git log`; replaced by WB-CMD-331 and WB-REVERT-191. Issue: #366. | T | Deprecated |
 | WB-REVERT-19 | A line made from before the acceptance shall not be accepted. Removed by #658 (the owner, 2026-12-07): `wb checkout` is cut, and a person reads the ref with `git log`; replaced by WB-CMD-331 and WB-REVERT-191. Issue: #366. | T | Deprecated |
@@ -30,3 +30,4 @@ What `wb checkout` writes, how `wb` reads it, and the `[revert]` markers of `wb 
 | WB-REVERT-24 | `wb checkout --change <n> <session>` shall write the marker and make no branch. Removed by #658 (the owner, 2026-12-07): `wb checkout` is cut, and a person reads the ref with `git log`; replaced by WB-CMD-331 and WB-REVERT-191. Issue: #366. | T | Deprecated |
 | WB-REVERT-25 | `wb revert` shall end with 2 and name `wb checkout`. Removed by #658 (the owner, 2026-12-07): `wb checkout` is cut, and a person reads the ref with `git log`; replaced by WB-CMD-331 and WB-REVERT-191. Issue: #366. | T | Deprecated |
 | WB-REVERT-191 | The README shall say that a person reads what was done on a plan with `git log refs/watchbill/plans/<plan>`, and the README and `docs/words.md` shall name no `wb checkout` and have no word `checkout` of `wb`. Issue: #658. | T | Implemented |
+| WB-REVERT-192 | A session's take-back shall write a signed record of the branch head it left, or of the head it found where it committed nothing. Replaces WB-REVERT-16. Issue: #366, #658. | T | Implemented |

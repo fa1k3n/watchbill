@@ -174,23 +174,6 @@ pub fn after(ended: &Ended, err: &mut dyn Write) {
     say_commands(ended.name, ended.role, ended.root, ended.branch, err);
 }
 
-/// The description of a change with the lines `closing` after it (#365): `Closes #<n>` for each job of the plan that
-/// came from the tracker, after one blank line. As it is where there are none.
-pub fn with_closing(description: &str, closing: &str) -> String {
-    if closing.is_empty() {
-        return description.to_string();
-    }
-    let mut text = description.to_string();
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    if !text.is_empty() {
-        text.push('\n');
-    }
-    text.push_str(closing);
-    text
-}
-
 /// Says the command that pushes `branch` and, after a coder, the command that opens the change as a draft: the
 /// pattern `draft_change` of `watchbill.yml`, filled. `wb` runs neither here (#145): a person does.
 pub fn say_commands(name: &str, role: &str, root: &str, branch: &str, err: &mut dyn Write) {
@@ -215,6 +198,34 @@ pub fn say_commands(name: &str, role: &str, root: &str, branch: &str, err: &mut 
         }
         Err(why) => {
             let _ = writeln!(err, "{}: {}", name, why);
+        }
+    }
+}
+
+/// After a session of the coder: says the description it wrote, which a person gives the command that opens the change
+/// on standard input (#658), as `wb` opens no change and removes the file with its folder. Where it wrote none, that is
+/// said only where commits came back; a file refused by `read_description` is said with why, and nothing of it.
+pub fn say_description(name: &str, description: &Result<Option<String>, String>, came_back: bool, err: &mut dyn Write) {
+    match description {
+        Ok(Some(text)) => {
+            let mut text = text.trim_end().to_string();
+            text.push('\n');
+            let _ = write!(
+                err,
+                "{}: the description the session wrote, to give the command that opens the change on standard input:\n{}",
+                name, text
+            );
+        }
+        Ok(None) if came_back => {
+            let _ = writeln!(
+                err,
+                "{}: the session wrote no description: write one when you open the change.",
+                name
+            );
+        }
+        Ok(None) => {}
+        Err(why) => {
+            let _ = writeln!(err, "{}: the description is not said: {}", name, why);
         }
     }
 }

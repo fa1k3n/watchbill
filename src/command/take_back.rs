@@ -143,17 +143,32 @@ pub(crate) fn fixer_round(
     findings::check(on, of_round, answers, &commits, &tests).map_err(|why| why.join("; "))
 }
 
-/// Why the fixer's answers are held back after its session (#153), or none: only where a commit came back, taken or
-/// refused, as `wb` pushes no branch (#658) and its answers would name commits the change does not hold. A fixer that
-/// commits nothing answers with reasons alone, and they are posted.
-pub(crate) fn fix_held_back(back: &view::Back, issue: Option<&str>) -> Option<String> {
-    if back.taken.is_empty() && !back.refused_any() {
-        return None;
+/// Why the fixer's answers are held back after its session (#153), whole or the copy on the change alone, or neither.
+/// Where a commit was refused, the round's commits are not all on the branch: nothing of the answers is written, as
+/// before #658. Where commits came back and none was refused, `wb` pushes no branch (#658), so the change does not hold
+/// them yet: the answers are written on the plan's ref all the same, `wb`'s own, and only their copy is held back, for a
+/// person to post after the push. A fixer that commits nothing answers with reasons alone, and they are posted.
+pub(crate) fn fix_held_back(back: &view::Back, issue: Option<&str>) -> brought::FixHeld {
+    if back.refused_any() {
+        return brought::FixHeld {
+            whole: Some(
+                "a commit of the fixer was refused, so its answers would name commits the branch does not hold"
+                    .to_string(),
+            ),
+            copy: None,
+        };
     }
-    Some(match issue {
+    if back.taken.is_empty() {
+        return brought::FixHeld::default();
+    }
+    let copy = match issue {
         None => "there is no plan, so there is no plan's branch to push the fixer's commits to, and its answers would name commits the change does not hold".to_string(),
-        Some(_) => "the fixer's branch was not pushed, so its answers would name commits the change does not hold".to_string(),
-    })
+        Some(_) => "wb pushes no branch, and the change does not hold the fixer's commits until a person pushes them: post it on the change after the push".to_string(),
+    };
+    brought::FixHeld {
+        whole: None,
+        copy: Some(copy),
+    }
 }
 
 /// `wb start <role> <plan> --take-back` (#223): takes back the commits of the newest kept view of that role and

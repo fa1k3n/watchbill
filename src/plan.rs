@@ -2624,38 +2624,3 @@ pub(crate) fn planner_text(root: &str, name: &str) -> Result<Option<Vec<u8>>, St
     }
     Ok(Some(text))
 }
-
-/// The lines that tie the change of a plan back to the tracker (#365): `Closes #<n>` for each job of the plan that its
-/// commit records as taken in by `wb add --from <adapter> <number>`, where the adapter is `tracker:` of `watchbill.yml`,
-/// one line each, in its order, in the closing form of
-/// the git server, so that it closes the tracker's issue when the change is merged. A job of `-F` or `-m` is not named,
-/// whatever its source says, and neither is a job whose record does not say. Empty where there is no plan of `name`.
-pub fn closing_lines(root: &str, name: &str) -> String {
-    let Some(plan) = plan_of(root, name).filter(|plan| !plan.removed) else {
-        return String::new();
-    };
-    // Only a job of the repository's tracker: its issue is the one the git server closes (#365).
-    let Some(tracker) = crate::starter::settings(root)
-        .ok()
-        .and_then(|settings| settings.text(&[Part::from("tracker")]).ok())
-    else {
-        return String::new();
-    };
-    let mut lines = String::new();
-    for job in &plan.jobs {
-        let number = job
-            .from
-            .as_deref()
-            .and_then(|from| from.split_once(' '))
-            .filter(|(adapter, _)| *adapter == tracker)
-            .map(|(_, number)| number)
-            .filter(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()));
-        if let Some(number) = number {
-            let line = format!("Closes #{}\n", number);
-            if !lines.contains(&line) {
-                lines.push_str(&line);
-            }
-        }
-    }
-    lines
-}

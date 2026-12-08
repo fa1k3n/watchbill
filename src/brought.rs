@@ -879,11 +879,20 @@ pub struct Ended<'a> {
     pub round: Option<&'a str>,
     /// Whether the session ended with 0.
     pub ended_well: bool,
-    /// Why the fixer's answers are held back, or none: where a commit of the session came back and was not pushed, as
-    /// the answers would name commits the change does not hold, or where its round was refused (#406).
-    pub held: Option<String>,
+    /// Why the fixer's answers are held back, whole or their copy on the change alone (#406, #658).
+    pub held: FixHeld,
     /// How a commit on the plan's ref is signed, for the questions of an issue (#238); none for a change with no plan.
     pub signing: Option<&'a crate::stamps::Signing>,
+}
+
+/// Why the fixer's answers are held back, or none.
+#[derive(Default)]
+pub struct FixHeld {
+    /// Nothing of them is written: where its round was refused (#406) or a commit of it was refused at the taking back.
+    pub whole: Option<String>,
+    /// Their signed commit is written on the plan's ref, `wb`'s own, and only their copy on the change is held back and
+    /// said: where its commits came back, as `wb` pushes no branch and the change does not hold them yet (#658).
+    pub copy: Option<String>,
 }
 
 /// Posts what a session wrote for `wb` (#153), each after it is said: the new questions of `{questions}` for the
@@ -921,7 +930,7 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
             Ok(None) => {}
             Ok(Some(text)) => match post_change_comment(ended, &text, err) {
                 Ok(()) => {}
-                Err(Held::Back(why)) => {
+                Err(Held::Back(why, said)) => {
                     let _ = write!(
                         err,
                         "{}: the comment of the {} in {} is not posted: {}. It reads:\n{}",
@@ -929,7 +938,7 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
                         role,
                         crate::view::CHANGE_COMMENT,
                         why,
-                        with_end(&text)
+                        with_end(said.as_deref().unwrap_or(&text))
                     );
                 }
                 Err(Held::Failed(why)) => limit(
@@ -1107,9 +1116,10 @@ fn split_questions(text: &str) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// Why the comment on the change is not posted: held back, as the person may post it, or failed.
+/// Why the comment on the change is not posted: held back, as the person may post it, with what is said of it where it
+/// is not the session's text alone (the comment with its first line and its commit, #658), or failed.
 enum Held {
-    Back(String),
+    Back(String, Option<String>),
     Failed(String),
 }
 
@@ -1118,13 +1128,13 @@ enum Held {
 fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), Held> {
     let role = ended.session.role;
     if !ended.ended_well {
-        return Err(Held::Back("the session did not end with 0".to_string()));
+        return Err(Held::Back("the session did not end with 0".to_string(), None));
     }
-    if let (true, Some(why)) = (role == "fixer", &ended.held) {
-        return Err(Held::Back(why.clone()));
+    if let (true, Some(why)) = (role == "fixer", &ended.held.whole) {
+        return Err(Held::Back(why.clone(), None));
     }
     let Some(change) = ended.session.change else {
-        return Err(Held::Back("the change is not known".to_string()));
+        return Err(Held::Back("the change is not known".to_string(), None));
     };
     let on = ended.session.on().map(|on| on.value).unwrap_or(change);
     let round = ended.round.unwrap_or("1");
@@ -1153,6 +1163,10 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
         )
         .map_err(Held::Failed)?;
         comment = crate::stamps::with_commit(&comment, &commit);
+    }
+    // The record is on the plan's ref; the copy waits for the person's push of the branch (#658).
+    if let (true, Some(why)) = (role == "fixer", &ended.held.copy) {
+        return Err(Held::Back(why.clone(), Some(comment)));
     }
     let change_on = On {
         word: "change",

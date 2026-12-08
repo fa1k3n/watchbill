@@ -783,6 +783,21 @@ impl Starts {
         Starts(sessions(state, None))
     }
 
+    /// The sessions of `issue` that run, as `running` finds them (its `wb` alive), each as its role and round, oldest
+    /// first: at most the newest `MOST_CUT_OFF` (#704). Only the lines of each start are read, never its view. A
+    /// session cut off is not running.
+    pub fn running_of(&self, issue: &str) -> Vec<(String, String)> {
+        let mut found: Vec<(String, String)> = self
+            .0
+            .iter()
+            .filter(|session| session.is_for(issue) && session.running() == Some(true))
+            .take(MOST_CUT_OFF)
+            .map(|session| (session.role.clone(), session.round()))
+            .collect();
+        found.reverse();
+        found
+    }
+
     /// The rounds of `issue` that are known to have brought nothing back: of a role of `COMMIT_ROLES`, each of
     /// whose starts on this machine ended, has a file `back` that can be read, and has no line `taken:` in it,
     /// however many takes-back it holds. A round with a start that runs, with none that left a `back`, or with no

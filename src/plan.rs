@@ -2156,6 +2156,25 @@ pub fn accept(
         Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why)),
     };
     let name = name.as_str();
+    // While a planner round of the plan runs on this machine, what would be accepted is about to be replaced: nothing
+    // is accepted until the session ends (#704). A session cut off is not running.
+    let planner = state
+        .map(|state| crate::kept::Starts::read(state).running_of(name))
+        .unwrap_or_default()
+        .into_iter()
+        .find(|(role, _)| role == "planner");
+    if let Some((_, round)) = planner {
+        return crate::refusal::limit(
+            err,
+            COMMAND,
+            format_args!(
+                "planner round {} of the plan {} runs on this machine: its work comes back when the session ends (exit the session, or wb start planner {} --take-back). Nothing written.",
+                crate::issue::shown(&round),
+                shown(name),
+                shown(name)
+            ),
+        );
+    }
     let file_said = |out: &mut dyn Write| {
         let _ = writeln!(out, "{}: accepting the plan's file of {}.", COMMAND, shown(name));
         let _ = out.flush();

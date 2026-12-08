@@ -2890,3 +2890,47 @@ fn test_WB_JOB_279_the_plans_branch_is_made_from_its_name_through_the_pattern_br
     ok(&said);
     assert!(bench.git_ok(&["rev-parse", "--verify", "-q", &format!("refs/heads/plan-{}", hashed)]));
 }
+
+// ---- WB-JOB-282: a pattern that asks the tracker about a plan is given its name, and its hash where it has none ----
+
+#[test]
+fn test_WB_JOB_282_a_pattern_that_asks_the_tracker_of_a_plan_is_given_its_name_and_its_whole_hash_where_it_has_none() {
+    let bench = bench();
+    let (one, two) = (bench.job(ONE), bench.job(TWO));
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    let fixes = bench.h("fixes");
+    ok(&bench.wb(&["plan", &two]));
+    let unnamed = bench
+        .refs(PLANS)
+        .lines()
+        .filter_map(|full| full.strip_prefix(PLANS))
+        .find(|plan| *plan != fixes)
+        .unwrap()
+        .to_string();
+
+    // A planner start reads `issue_comment_bodies` once, for the notice (#333): with the name `-b` gave.
+    bench.on_branch("fixes");
+    ok(&bench.start(&["planner", &fixes]));
+    let calls = bench.calls();
+    assert_eq!(
+        calls.iter().filter(|call| *call == "bodies fixes").count(),
+        1,
+        "{:?}",
+        calls
+    );
+    assert!(!calls.iter().any(|call| call.contains(&fixes)), "{:?}", calls);
+
+    // A plan with no name: with its whole hash.
+    bench.on_branch(&unnamed);
+    ok(&bench.start(&["planner", &unnamed]));
+    let calls = bench.calls();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|call| **call == format!("bodies {}", unnamed))
+            .count(),
+        1,
+        "{:?}",
+        calls
+    );
+}

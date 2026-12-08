@@ -1,6 +1,6 @@
 //! `wb plan` groups jobs into a plan, the planner is started on it, and `wb accept` accepts what waits (#365;
-//! `docs/revision.md`, point 15). A plan is `refs/watchbill/plans/<plan>`, a signed commit whose tree holds `plan.yml`,
-//! listing its jobs by hash in their order, and the text of each job. `wb plan` writes it locally only; the planner's
+//! `docs/revision.md`, point 15). A plan is `refs/watchbill/plans/<hash>`, named by its first commit, a line of signed
+//! intakes whose tree holds the text of each job under `jobs/` (#521). `wb plan` writes it locally only; the planner's
 //! stamp, pushed as the lock, takes it to `origin`.
 //!
 //! Each test makes its repository, its bare `origin`, its stand-ins and its own SSH key, in folders of its own: `HOME`,
@@ -300,20 +300,32 @@ impl Bench {
     }
 
     /// The hashes of the jobs a plan holds under `jobs/` at its tip, in the order of their intakes on its first-parent
-    /// line (#521): the line `job <hash>` of each intake.
+    /// line (#521): the line `job <hash>` of each intake, a job taken out by the line `job <hash>` of `plan rm`, and a
+    /// job put in the place of another by the line `job <old> by <new>` of `wb add -e`.
     fn jobs_of(&self, plan: &str) -> Vec<String> {
         let full = format!("{}{}", PLANS, self.h(plan));
-        let held = self.git(&["ls-tree", "--name-only", &format!("{}:jobs", full)]);
         let mut jobs: Vec<String> = Vec::new();
         for commit in self.git(&["rev-list", "--reverse", "--first-parent", &full]).lines() {
-            for line in self.message(commit).lines() {
-                if let Some(hash) = line.strip_prefix("job ") {
-                    if held.lines().any(|held| held == hash) && !jobs.iter().any(|job| job == hash) {
-                        jobs.push(hash.to_string());
+            let message = self.message(commit);
+            let removes = message.starts_with("plan rm ");
+            for line in message.lines() {
+                let Some(named) = line.strip_prefix("job ") else {
+                    continue;
+                };
+                match named.split_once(" by ") {
+                    None if removes => jobs.retain(|job| job != named),
+                    Some((old, new)) => {
+                        if let Some(job) = jobs.iter_mut().find(|job| *job == old) {
+                            *job = new.to_string();
+                        }
                     }
+                    None if !jobs.iter().any(|job| job == named) => jobs.push(named.to_string()),
+                    None => {}
                 }
             }
         }
+        let held = self.git(&["ls-tree", "--name-only", &format!("{}:jobs", full)]);
+        jobs.retain(|job| held.lines().any(|held| held == job));
         jobs
     }
 
@@ -575,7 +587,7 @@ fn test_WB_JOB_65_plan_b_makes_the_plan_of_the_jobs_locally_on_a_signed_commit_a
     sorted.sort();
     assert_eq!(
         listed,
-        format!("jobs/{}\njobs/{}\nplan.yml\n", sorted[0], sorted[1]),
+        format!("jobs/{}\njobs/{}\n", sorted[0], sorted[1]),
         "{}",
         listed
     );
@@ -751,7 +763,7 @@ fn test_WB_JOB_72_a_job_in_a_plan_is_refused_with_1_naming_that_plan() {
     ] {
         let said = bench.wb(&args);
         assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
-        assert!(said.err.contains("brakes"), "{}", said.err);
+        assert!(said.err.contains(&bench.h("brakes")[..12]), "{}", said.err);
     }
     assert_eq!(bench.refs("refs/watchbill/"), before);
     assert_eq!(bench.jobs_of("brakes"), [one]);
@@ -784,12 +796,12 @@ fn test_WB_JOB_73_rm_and_add_e_of_a_job_in_a_plan_take_it_out_or_put_the_new_one
     assert_eq!(jobs.len(), 3, "{:?}", jobs);
     assert_eq!((&jobs[0], &jobs[2]), (&one, &three));
     assert_ne!(jobs[1], two);
-    assert!(said.out.contains("fixes"), "{}", said.out);
+    assert!(said.out.contains(&bench.h("fixes")[..12]), "{}", said.out);
     assert!(bench.signed_by_ada(&bench.tip("fixes")));
 
     let said = bench.wb(&["rm", &one]);
     ok(&said);
-    assert!(said.out.contains("fixes"), "{}", said.out);
+    assert!(said.out.contains(&bench.h("fixes")[..12]), "{}", said.out);
     assert_eq!(bench.jobs_of("fixes"), [jobs[1].clone(), three]);
     assert!(bench.signed_by_ada(&bench.tip("fixes")));
     assert_eq!(bench.at_origin(), "");
@@ -949,9 +961,14 @@ fn planned(bench: &Bench, jobs: &[&str]) {
 }
 
 fn accept_refused_stale(bench: &Bench) {
-    let said = bench.wb(&["accept", "-n", "fixes"]);
+    let fixes = bench.h("fixes");
+    let said = bench.wb(&["accept", "-n", &fixes]);
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
-    assert!(said.err.contains("wb start planner fixes"), "{}", said.err);
+    assert!(
+        said.err.contains(&format!("wb start planner {}", &fixes[..12])),
+        "{}",
+        said.err
+    );
     assert_eq!(bench.accept_tags("fixes"), 0);
 }
 
@@ -1074,7 +1091,11 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     ok(&said);
     let first = said.out.lines().next().unwrap_or_default();
     assert!(first.contains("plan's file"), "{}", said.out);
-    assert!(!bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
+    assert!(!bench
+        .repo
+        .path
+        .join(format!(".watchbill/plans/{}.accepted", bench.h("fixes")))
+        .exists());
     let tags = bench.git(&["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/"]);
     assert_eq!(tags.lines().count(), 1, "{}", tags);
     assert!(
@@ -1091,7 +1112,11 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     let first = said.out.lines().next().unwrap_or_default();
     assert!(first.contains("work"), "{}", said.out);
     assert!(bench.finished_on_ref("fixes"), "{}{}", said.out, said.err);
-    assert!(!bench.repo.path.join(".watchbill/plans/fixes.finished").exists());
+    assert!(!bench
+        .repo
+        .path
+        .join(format!(".watchbill/plans/{}.finished", bench.h("fixes")))
+        .exists());
     let tags = bench.git(&["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/finished/"]);
     assert_eq!(tags.lines().count(), 1, "{}", tags);
 }
@@ -1298,7 +1323,11 @@ fn copied() -> (Bench, String) {
     ok(&bench.wb(&["plan", "-b", "fixes", &one]));
     let tip = bench.tip("fixes");
     bench.git(&["update-ref", &format!("{}copy", PLANS), &tip]);
-    bench.git(&["symbolic-ref", &format!("{}sym", PLANS), &format!("{}fixes", PLANS)]);
+    bench.git(&[
+        "symbolic-ref",
+        &format!("{}sym", PLANS),
+        &format!("{}{}", PLANS, bench.h("fixes")),
+    ]);
     (bench, one)
 }
 
@@ -1309,13 +1338,14 @@ fn test_WB_JOB_65_a_copy_or_a_symbolic_ref_of_a_plan_is_no_plan_and_list_passes_
     let said = bench.wb(&["plan", "list"]);
 
     ok(&said);
-    assert_eq!(said.out, "fixes\n");
+    let fixes = bench.h("fixes");
+    assert_eq!(said.out, format!("{}\n", &fixes[..12]));
     assert!(said.err.contains("copy") && said.err.contains("sym"), "{}", said.err);
     // One job is in one plan: the copy holds it in no plan of its own.
     let refused = bench.wb(&["plan", "-b", "other", &one]);
     assert_eq!(refused.code, 1, "{}{}", refused.out, refused.err);
     assert!(
-        refused.err.contains("fixes") && !refused.err.contains("copy"),
+        refused.err.contains(&fixes[..12]) && !refused.err.contains("copy"),
         "{}",
         refused.err
     );
@@ -1364,15 +1394,17 @@ fn test_WB_BUILD_174_a_start_on_a_copy_or_a_symbolic_ref_writes_nothing_and_a_st
 
 // ---- WB-JOB-75 and the states in wb status: each plan is listed by its name, with its state ----
 
-/// The line of `wb status` of the plan `fixes`, under its heading: the heading and the line.
+/// The line of `wb status` of the plan `fixes`, under its heading: the heading and the line. The plan is listed by
+/// the first 12 hex digits of its hash, which names it since #521.
 fn listed(bench: &Bench) -> (String, String) {
     let said = bench.wb(&["status"]);
+    let shown = format!("\t{}", &bench.h("fixes")[..12]);
     let mut heading = String::new();
     for line in said.out.lines() {
         if !line.starts_with('\t') && !line.starts_with("  ") && line.ends_with(':') {
             heading = line.to_string();
         }
-        if line.starts_with("\tfixes") {
+        if line.starts_with(&shown) {
             return (heading, line.to_string());
         }
     }
@@ -1390,7 +1422,11 @@ fn test_WB_STATUS_105_status_lists_a_plan_named_by_b_in_each_state_with_its_lett
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
     assert!(line.contains("no file"), "{}", line);
     let short = bench.wb(&["status", "--porcelain"]);
-    assert!(short.out.contains(" L fixes"), "{}", short.out);
+    assert!(
+        short.out.contains(&format!(" L {}", &bench.h("fixes")[..12])),
+        "{}",
+        short.out
+    );
     // WB-STATUS-106: the hint of the planner.
     assert!(
         bench
@@ -1413,7 +1449,11 @@ fn test_WB_STATUS_105_status_lists_a_plan_named_by_b_in_each_state_with_its_lett
         .contains("(use \"wb accept <plan>...\" to accept the plan)"));
     // WB-STATUS-109: planned (P), and a plan's file to accept (P).
     let short = bench.wb(&["status", "--porcelain"]);
-    assert!(short.out.contains("PP fixes"), "{}", short.out);
+    assert!(
+        short.out.contains(&format!("PP {}", &bench.h("fixes")[..12])),
+        "{}",
+        short.out
+    );
 
     // Accepted: an agent moves.
     ok(&bench.wb(&["accept", &bench.h("fixes")]));
@@ -1457,8 +1497,10 @@ fn test_WB_STATUS_116_a_plan_s_ref_replaced_by_a_copy_is_listed_under_not_read_a
     let (one, two) = (bench.job(ONE), bench.job(TWO));
     ok(&bench.wb(&["plan", "-b", "fixes", &one]));
     ok(&bench.wb(&["plan", "-b", "other", &two]));
+    // The hashes are taken before the ref is replaced: the ref of `fixes` no longer names it after.
+    let (fixes, other) = (bench.h("fixes"), bench.h("other"));
     // What a forced fetch does where someone pushed the tip of `other` to the ref of `fixes`.
-    bench.git(&["update-ref", &format!("{}fixes", PLANS), &bench.tip("other")]);
+    bench.git(&["update-ref", &format!("{}{}", PLANS, fixes), &bench.tip(&other)]);
 
     let said = bench.wb(&["status"]);
 
@@ -1469,12 +1511,12 @@ fn test_WB_STATUS_116_a_plan_s_ref_replaced_by_a_copy_is_listed_under_not_read_a
         .unwrap_or_else(|| panic!("{}", said.out));
     let line = below
         .lines()
-        .find(|line| line.contains("refs/watchbill/plans/fixes"))
+        .find(|line| line.contains(&format!("refs/watchbill/plans/{}", fixes)))
         .unwrap_or_else(|| panic!("{}", below));
-    assert!(line.contains("other"), "{}", line);
+    assert!(line.contains(&other[..12]), "{}", line);
     let porcelain = bench.wb(&["status", "--porcelain"]);
     assert!(
-        porcelain.out.contains("** refs/watchbill/plans/fixes"),
+        porcelain.out.contains(&format!("** refs/watchbill/plans/{}", fixes)),
         "{}",
         porcelain.out
     );
@@ -1489,11 +1531,15 @@ fn test_WB_JOB_72_a_job_that_a_copy_of_a_plan_s_ref_holds_is_refused_naming_the_
     // `other` removed, the copy alone holds the job.
     ok(&bench.wb(&["plan", "remove", &bench.h("other")]));
 
+    let before = bench.refs(PLANS);
+
     let said = bench.wb(&["plan", "-b", "third", &two]);
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
     assert!(said.err.contains("refs/watchbill/plans/fixes"), "{}", said.err);
-    assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", &format!("{}third", PLANS)]));
+    // No plan `third` is written: no ref under `plans/` came, and no plan's first commit names it.
+    assert_eq!(bench.refs(PLANS), before);
+    assert_eq!(bench.h("third"), "third");
     ok(&bench.wb(&["plan", "-ab", "fourth"]));
     assert_eq!(bench.jobs_of("fourth"), [one]);
 }
@@ -1503,7 +1549,13 @@ fn test_WB_JOB_72_a_job_that_a_copy_of_a_plan_s_ref_holds_is_refused_naming_the_
 // A plan is blocked where its first agent step, the tester, cannot start for the plan's own state: it is stale, or its
 // file is written and not accepted. The hint is a line of git's form, under the plan's line, and only for one plan.
 
-const HINT: &str = "  (use \"wb start tester fixes -n\" to see why it cannot start)";
+/// The hint under the plan `fixes`, which names it by its whole hash (#521).
+fn hint(bench: &Bench) -> String {
+    format!(
+        "  (use \"wb start tester {} -n\" to see why it cannot start)",
+        bench.h("fixes")
+    )
+}
 
 /// The lines of `wb status fixes` that hint at a dry run.
 fn dry_run_hints(bench: &Bench, args: &[&str]) -> Vec<String> {
@@ -1535,7 +1587,7 @@ fn test_WB_BUILD_182_status_of_a_stale_plan_hints_at_the_dry_run_under_the_plan(
     let lines: Vec<&str> = said.out.lines().collect();
     let hint = lines
         .iter()
-        .position(|line| *line == HINT)
+        .position(|line| *line == hint(&bench))
         .unwrap_or_else(|| panic!("{}", said.out));
     // Under the plan's line, which names its state.
     assert!(hint > 0 && lines[hint - 1].contains("stale ("), "{}", said.out);
@@ -1547,7 +1599,7 @@ fn test_WB_BUILD_182_status_of_a_written_plan_hints_and_of_an_accepted_plan_does
     let bench = bench();
     let one = bench.job(ONE);
     planned(&bench, &[&one]);
-    assert_eq!(dry_run_hints(&bench, &["status", &bench.h("fixes")]), [HINT]);
+    assert_eq!(dry_run_hints(&bench, &["status", &bench.h("fixes")]), [hint(&bench)]);
 
     ok(&bench.wb(&["accept", &bench.h("fixes")]));
 
@@ -1585,8 +1637,15 @@ fn test_WB_BUILD_182_the_list_has_no_hint_at_a_dry_run_and_status_hints_false_tu
 /// session note on #404 says so).
 const FILE_ON_REF: &str = "file.yml";
 
-/// What is said where a plan's file is read once from its branch and written on its ref (#404).
-const MOVED: &str = "the plan's file of fixes is now on refs/watchbill/plans/fixes; .watchbill/plans/fixes.yml on plan-fixes is no longer read, and may be removed";
+/// What is said where a plan's file of `fixes` is read once from its branch and written on its ref (#404). The plan is
+/// named by its hash, and its branch by its name (#521).
+fn moved(bench: &Bench) -> String {
+    let fixes = bench.h("fixes");
+    format!(
+        "the plan's file of {0} is now on refs/watchbill/plans/{0}; .watchbill/plans/{0}.yml on plan-fixes is no longer read, and may be removed",
+        fixes
+    )
+}
 
 /// Whether bubblewrap can make a sandbox here: the planner's stand-in commits in its view, and under the stand-in for
 /// bubblewrap it would commit in the checkout. A test that needs a sandbox says on standard error that it checked
@@ -1779,7 +1838,12 @@ fn test_WB_TASK_80_a_planner_round_commits_the_plan_s_file_on_the_plan_s_ref_aft
     let held = bench.git(&["ls-tree", "-r", "--name-only", "plan-fixes"]);
     assert!(!held.contains(".watchbill/plans/"), "{}", held);
     // What reads the plan's file reads it from the ref, whatever the working tree holds.
-    let _ = fs::remove_file(bench.repo.path.join(".watchbill/plans/fixes.yml"));
+    let _ = fs::remove_file(
+        bench
+            .repo
+            .path
+            .join(format!(".watchbill/plans/{}.yml", bench.h("fixes"))),
+    );
     assert!(
         bench.state("fixes").starts_with("state: written"),
         "{}",
@@ -1937,7 +2001,10 @@ fn test_WB_TASK_82_a_file_commit_that_changes_more_than_the_file_or_is_signed_wi
     let log = bench.wb(&["log", &bench.h("fixes")]);
     assert_eq!(log.code, 1, "{}{}", log.out, log.err);
     assert!(
-        log.err.contains("refs/watchbill/plans/fixes is not as wb writes it"),
+        log.err.contains(&format!(
+            "refs/watchbill/plans/{} is not as wb writes it",
+            bench.h("fixes")
+        )),
         "{}",
         log.err
     );
@@ -1947,7 +2014,10 @@ fn test_WB_TASK_82_a_file_commit_that_changes_more_than_the_file_or_is_signed_wi
     let log = bench.wb(&["log", &bench.h("fixes")]);
     assert_eq!(log.code, 1, "{}{}", log.out, log.err);
     assert!(
-        log.err.contains("refs/watchbill/plans/fixes is not as wb writes it"),
+        log.err.contains(&format!(
+            "refs/watchbill/plans/{} is not as wb writes it",
+            bench.h("fixes")
+        )),
         "{}",
         log.err
     );
@@ -2008,7 +2078,10 @@ fn test_WB_TASK_82_a_commit_of_wb_plan_that_changes_the_plan_s_file_makes_the_re
 
     assert_eq!(log.code, 1, "{}{}", log.out, log.err);
     assert!(
-        log.err.contains("refs/watchbill/plans/fixes is not as wb writes it"),
+        log.err.contains(&format!(
+            "refs/watchbill/plans/{} is not as wb writes it",
+            bench.h("fixes")
+        )),
         "{}",
         log.err
     );
@@ -2072,7 +2145,7 @@ fn test_WB_TASK_84_accept_on_the_default_branch_signs_a_tag_on_the_ref_s_commit_
     let tags = bench.git(&[
         "for-each-ref",
         "--format=%(refname) %(*objecttype) %(*objectname)",
-        "refs/tags/watchbill/accept/fixes/",
+        &format!("refs/tags/watchbill/accept/{}/", bench.h("fixes")),
     ]);
     let found: Vec<&str> = tags.lines().collect();
     assert_eq!(found.len(), 1, "{}", tags);
@@ -2090,7 +2163,11 @@ fn test_WB_TASK_84_accept_on_the_default_branch_signs_a_tag_on_the_ref_s_commit_
     // No file is written, and nothing is committed.
     assert_eq!(bench.git(&["rev-parse", "HEAD"]), head);
     assert_eq!(bench.git(&["status", "--porcelain"]), status);
-    assert!(!bench.repo.path.join(".watchbill/plans/fixes.accepted").exists());
+    assert!(!bench
+        .repo
+        .path
+        .join(format!(".watchbill/plans/{}.accepted", bench.h("fixes")))
+        .exists());
     assert!(
         bench.state("fixes").starts_with("state: accepted by "),
         "{}",
@@ -2153,7 +2230,12 @@ fn test_WB_BUILD_200_the_tester_starts_from_the_plan_s_file_on_the_ref_with_no_p
     let held = bench.git(&["ls-tree", "-r", "--name-only", "HEAD"]);
     assert!(!held.contains(".watchbill/plans/"), "{}", held);
     // A file left in the working tree is not what is read.
-    let _ = fs::remove_file(bench.repo.path.join(".watchbill/plans/fixes.yml"));
+    let _ = fs::remove_file(
+        bench
+            .repo
+            .path
+            .join(format!(".watchbill/plans/{}.yml", bench.h("fixes"))),
+    );
     bench.session_commits_nothing();
 
     let said = bench.start(&["tester", &bench.h("fixes")]);
@@ -2238,21 +2320,25 @@ fn test_WB_TASK_86_a_plan_s_file_on_its_branch_alone_is_read_once_by_the_next_ro
     // A plan begun before: its file committed on its branch, as a planner before #404 left it.
     bench.commit_plan_file("fixes");
     let branch = bench.git(&["rev-parse", "plan-fixes"]).trim().to_string();
-    let text = BARE_ISSUE.replace("{issue}", "fixes");
+    let text = BARE_ISSUE.replace("{issue}", &bench.h("fixes"));
     bench.session_commits_nothing();
 
     let said = bench.start(&["planner", &bench.h("fixes")]);
 
     ok(&said);
     let all = format!("{}{}", said.out, said.err);
-    assert!(all.contains(MOVED), "{}", all);
+    assert!(all.contains(&moved(&bench)), "{}", all);
     let file = bench.file_commit("fixes");
     assert_eq!(bench.file_at(&file), Some(text.clone()));
     assert!(bench.signed_by_ada(&file));
     // The branch is not changed: wb removes nothing from it.
     assert_eq!(bench.git(&["rev-parse", "plan-fixes"]).trim(), branch);
     assert_eq!(
-        bench.git(&["cat-file", "blob", "plan-fixes:.watchbill/plans/fixes.yml"]),
+        bench.git(&[
+            "cat-file",
+            "blob",
+            &format!("plan-fixes:.watchbill/plans/{}.yml", bench.h("fixes"))
+        ]),
         text
     );
 
@@ -2274,12 +2360,9 @@ fn test_WB_TASK_86_a_plan_s_file_on_its_branch_larger_than_1_mib_is_not_read_and
     let one = bench.job(ONE);
     ok(&bench.wb(&["plan", "-b", "fixes", &one]));
     bench.on_branch("fixes");
-    put(
-        &bench.repo.path,
-        ".watchbill/plans/fixes.yml",
-        &"#".repeat(1024 * 1024 + 1),
-    );
-    bench.git(&["add", "-f", "--", ".watchbill/plans/fixes.yml"]);
+    let path = format!(".watchbill/plans/{}.yml", bench.h("fixes"));
+    put(&bench.repo.path, &path, &"#".repeat(1024 * 1024 + 1));
+    bench.git(&["add", "-f", "--", &path]);
     bench.git(&["commit", "-q", "-m", "A plan's file too large"]);
     bench.session_commits_nothing();
 
@@ -2361,12 +2444,13 @@ fn test_WB_BUILD_203_bring_in_for_of_a_plan_of_wb_plan_writes_the_planner_s_text
     fs::write(config(&bench.repo.path), yml).unwrap();
     bench.git(&["add", "--", ".watchbill/watchbill.yml"]);
     bench.git(&["commit", "-q", "-m", "The patterns of the change"]);
+    let fixes = bench.h("fixes");
     for role in ["tester", "coder", "reviewer", "fixer"] {
         let out = folder_named("brought");
         let alone = ["reviewer", "fixer"].contains(&role);
         let session = watchbill::brought::Session {
             role,
-            issue: Some("fixes"),
+            issue: Some(&fixes),
             change: alone.then_some("7"),
             branch: alone.then_some("main"),
             paths: None,
@@ -2381,7 +2465,10 @@ fn test_WB_BUILD_203_bring_in_for_of_a_plan_of_wb_plan_writes_the_planner_s_text
         let text = read(&out.path.join("in/issue.text"));
         assert!(text.contains(ONE), "{}: {}", role, text);
         assert!(
-            !bench.calls().iter().any(|call| call == "text fixes"),
+            !bench
+                .calls()
+                .iter()
+                .any(|call| call == "text fixes" || *call == format!("text {}", fixes)),
             "{}: {:?}",
             role,
             bench.calls()
@@ -2473,7 +2560,8 @@ fn test_WB_PROMPT_95_a_prompt_of_a_plan_of_wb_plan_holds_none_for_the_issue_addr
     let bench = bench();
     accepted_plan_with_an_address(&bench);
     for role in ["tester", "coder", "reviewer", "fixer"] {
-        let mut args = vec![role, "fixes"];
+        let fixes = bench.h("fixes");
+        let mut args = vec![role, fixes.as_str()];
         if ["reviewer", "fixer"].contains(&role) {
             args.extend(["--change", "7", "--branch", "main", "--round", "1"]);
         }

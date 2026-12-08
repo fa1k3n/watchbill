@@ -1,5 +1,5 @@
 //! `wb answer` (#145): the open questions of an issue, shown in full in the terminal one at a time, and the
-//! answers posted in one comment per role.
+//! answers written as signed commits on the plan's ref, one per role.
 //!
 //! - **A question** is asked in one comment per session, whose first line is `[questions] <plan>.<role> q1 q2 …`
 //!   (`[questions] <plan> …` for the planner, whose questions are `<plan>.q<n>`, #95). Each question is then
@@ -16,27 +16,16 @@
 //! - **Which count:** `open_names` decides from first lines alone, so that `wb status` and `wb answer` agree. What a
 //!   `[revert]` marker took back counts for nothing (`starter::taken_back`).
 //!
-//! - **On the ref** (#238, #333): where the plan's ref holds a stamp or a questions commit, the questions and the answers are the commits
-//!   of that ref (`stamps`), and `wb answer` reads them there, with no `issue_comment_bodies`. It writes the answers as
-//!   one commit for each role, signed by the person with a key that `.watchbill/signers` holds with the role `answer`,
-//!   pushes each, and then posts the same text as a copy through `issue_comment` where it is set up. An `[answers]`
-//!   comment at the tracker is not read for such a job, and none is open before its first questions commit. A job whose ref
-//!   holds no stamp (begun before), and a change with no plan, are read and answered at the tracker as before.
-//!
-//! At the tracker, the whole comments are read through `issue_comment_bodies` (or `change_comment_bodies`), each body
-//! followed by a NUL byte. Answers are posted through `issue_comment` (or `change_comment`), after `wb` says what it
-//! will post. Nothing is posted until every question shown has its answer: an input that ends, or Ctrl-C, posts nothing.
+//! - **On the ref** (#238, #333, #659): the questions and the answers are the commits of the plan's ref (`stamps`), and
+//!   `wb answer` reads them there alone. It writes the answers as one commit for each role, signed by the person with a
+//!   key that `.watchbill/signers` holds with the role `answer`, and pushes each. Nothing is read from the tracker and
+//!   nothing is posted to it: a plan whose ref holds no stamp and no questions commit has no open question, and a change
+//!   with no plan has no questions to answer (#659). Nothing is written until every question shown has its answer: an
+//!   input that ends, or Ctrl-C, writes nothing.
 
 use std::io::{BufRead, Write};
 
 use crate::{issue, prompt, starter};
-
-/// Where the questions are: an issue, or a change with no plan.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum On<'a> {
-    Issue(&'a str),
-    Change(&'a str),
-}
 
 /// What `wb answer` was asked to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -831,140 +820,91 @@ fn amended_text(ledger: &crate::stamps::Ledger, on: &str) -> String {
 /// by two (`whole_name`), is refused with 2 and the usage by `run_answer` before anything is read.
 pub fn answer(
     root: &str,
-    on: On,
+    value: &str,
     asked: &Asked,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let (word, value, read, post) = match on {
-        On::Issue(issue) => ("issue", issue, "issue_comment_bodies", "issue_comment"),
-        On::Change(change) => ("change", change, "change_comment_bodies", "change_comment"),
-    };
+    let word = "issue";
     if let Err(why) = starter::held(root) {
         return crate::refusal::limit(err, "wb answer", format_args!("{}.", why));
     }
-    // A job whose ref holds a stamp or a questions commit (#238, #333) has its questions and answers on the ref, and the tracker is not
-    // read for them: the answers are written as commits, signed by the person, and a copy is posted where a tracker is
-    // set up. Any other job, and a change with no plan, is read from the tracker and answered there, as before.
-    let ledger = match on {
-        On::Issue(issue) if prompt::is_plain_name(issue) => match crate::stamps::read(root, issue) {
+    // The questions and answers of a plan are the commits of its ref (#238, #333), and the tracker is never read for them
+    // (#659): the answers are written as commits, signed by the person, and nothing is posted. A plan whose ref holds no
+    // stamp and no questions commit has no open question.
+    let ledger = if prompt::is_plain_name(value) {
+        match crate::stamps::read(root, value) {
             Ok(ledger) if ledger.on_ref() => Some(ledger),
             Ok(_) => None,
             Err(why) => return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written.", why)),
-        },
-        _ => None,
+        }
+    } else {
+        None
     };
-    if matches!(asked, Asked::Amend(_)) && ledger.is_none() {
-        return crate::refusal::limit(
+    let Some(ledger) = ledger else {
+        if matches!(asked, Asked::Amend(_)) {
+            return crate::refusal::limit(
+                err,
+                "wb answer",
+                format_args!(
+                    "--amend amends an answer that is a commit on the plan's ref, and {} {} has none. Nothing is written.",
+                    word, value
+                ),
+            );
+        }
+        crate::refusal::inform(
             err,
-            "wb answer",
             format_args!(
-                "--amend amends an answer that is a commit on the plan's ref, and {} {} has none. Nothing is written.",
+                "wb answer: there is no open question on {} {}: its ref holds no question. Nothing is written.",
                 word, value
             ),
         );
-    }
-    let mut commands = Vec::new();
-    let mut signing = None;
-    // Where a copy of the answers is posted, in the way of the ref: none where no tracker is set up.
-    let mut copy: Option<String> = None;
-    let questions = match &ledger {
-        Some(ledger) => {
-            // `--show` writes nothing, so it needs no key; every other way writes commits that count only if signed.
-            if *asked != Asked::Show {
-                match crate::stamps::ready_for_answer(root) {
-                    Ok(made) => signing = Some(made),
-                    Err(why) => {
-                        return crate::refusal::limit(
-                            err,
-                            "wb answer",
-                            format_args!("{}. Nothing is written and nothing is posted.", why),
-                        )
-                    }
-                }
-            }
-            if let Some(why) = &ledger.broken {
+        return 0;
+    };
+    // `--show` writes nothing, so it needs no key; every other way writes commits that count only if signed.
+    let signing = if *asked != Asked::Show {
+        match crate::stamps::ready_for_answer(root) {
+            Ok(made) => Some(made),
+            Err(why) => {
                 return crate::refusal::limit(
                     err,
                     "wb answer",
                     format_args!("{}. Nothing is written and nothing is posted.", why),
-                );
+                )
             }
-            if let Some(why) = &ledger.missing {
-                return crate::refusal::limit(
-                    err,
-                    "wb answer",
-                    format_args!("{}, so no question or answer on {} counts.", why, ledger.full),
-                );
-            }
-            // A plan of `wb plan` posts nothing to the tracker (#365).
-            if *asked != Asked::Show && !crate::plan::posts_nothing(root, value) {
-                match prompt::pattern_of(root, post) {
-                    Ok(line) => copy = line.map(|line| line.replace(&format!("{{{}}}", word), value)),
-                    Err(why) => return crate::refusal::limit(err, "wb answer", format_args!("{}", why)),
-                }
-            }
-            let questions = open_questions(value, &ledger.comments());
-            if questions.is_empty() && !matches!(asked, Asked::Amend(_)) {
-                if *asked == Asked::Show {
-                    let _ = out.write_all(amended_text(ledger, value).as_bytes());
-                }
-                crate::refusal::inform(
-                    err,
-                    format_args!(
-                        "wb answer: there is no open question on {} {} (from {}). Nothing is posted.",
-                        word, value, ledger.full
-                    ),
-                );
-                return 0;
-            }
-            questions
         }
-        None => {
-            // `--show` posts nothing, so it needs only the pattern that reads.
-            let keys: &[&str] = if *asked == Asked::Show { &[read] } else { &[read, post] };
-            for &key in keys {
-                match prompt::pattern_of(root, key) {
-                    Ok(Some(line)) if prompt::is_plain_name(value) => {
-                        commands.push(line.replace(&format!("{{{}}}", word), value))
-                    }
-                    Ok(Some(_)) => {
-                        return crate::refusal::limit(
-                            err,
-                            "wb answer",
-                            format_args!("'{}' is not a plain name that fills `{}`.", value.escape_debug(), key),
-                        );
-                    }
-                    Ok(None) => {
-                        return crate::refusal::limit(
-                            err,
-                            "wb answer",
-                            format_args!(
-                                "watchbill.yml has no `{}`. Add the line (see the README). Nothing is posted.",
-                                key
-                            ),
-                        );
-                    }
-                    Err(why) => {
-                        return crate::refusal::limit(err, "wb answer", format_args!("{}", why));
-                    }
-                }
-            }
-            let printed = match starter::run(root, read, &commands[0], None) {
-                Ok(printed) => printed,
-                Err(why) => {
-                    return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is posted.", why));
-                }
-            };
-            let questions = open_questions(value, &split_bodies(&printed));
-            if questions.is_empty() {
-                crate::refusal::inform(err, format_args!("wb answer: there is no open question on {} {} (from `{}` of watchbill.yml). Nothing is posted.", word, value, read));
-                return 0;
-            }
-            questions
-        }
+    } else {
+        None
     };
+    if let Some(why) = &ledger.broken {
+        return crate::refusal::limit(
+            err,
+            "wb answer",
+            format_args!("{}. Nothing is written and nothing is posted.", why),
+        );
+    }
+    if let Some(why) = &ledger.missing {
+        return crate::refusal::limit(
+            err,
+            "wb answer",
+            format_args!("{}, so no question or answer on {} counts.", why, ledger.full),
+        );
+    }
+    let questions = open_questions(value, &ledger.comments());
+    if questions.is_empty() && !matches!(asked, Asked::Amend(_)) {
+        if *asked == Asked::Show {
+            let _ = out.write_all(amended_text(&ledger, value).as_bytes());
+        }
+        crate::refusal::inform(
+            err,
+            format_args!(
+                "wb answer: there is no open question on {} {} (from {}). Nothing is written.",
+                word, value, ledger.full
+            ),
+        );
+        return 0;
+    }
     if *asked == Asked::Show {
         let shown: Vec<String> = questions
             .iter()
@@ -972,11 +912,9 @@ pub fn answer(
             .map(|(at, question)| show(question, at + 1, questions.len()))
             .collect();
         let _ = out.write_all(shown.concat().trim_start_matches('\n').as_bytes());
-        if let Some(ledger) = &ledger {
-            let changed = amended_text(ledger, value);
-            if !changed.is_empty() {
-                let _ = write!(out, "\n{}", changed);
-            }
+        let changed = amended_text(&ledger, value);
+        if !changed.is_empty() {
+            let _ = write!(out, "\n{}", changed);
         }
         return 0;
     }
@@ -1044,10 +982,7 @@ pub fn answer(
             }
         }
         Asked::Amend(pairs) => {
-            let Some(ledger) = &ledger else {
-                unreachable!("--amend returned above for a plan with no ref")
-            };
-            amending = match to_amend(ledger, value, pairs) {
+            amending = match to_amend(&ledger, value, pairs) {
                 Ok(found) => found,
                 Err(why) => {
                     return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written.", why));
@@ -1161,176 +1096,107 @@ pub fn answer(
             commits
         })
         .collect();
-    if let (Some(ledger), Some(signing)) = (&ledger, &signing) {
-        // The answers are commits on the plan's ref (#238), one for each role; then each copy is posted, where a tracker is
-        // set up.
-        let _ = writeln!(
-            err,
-            "wb answer: will write on plan {}, as {} on {} signed with the role answer, {}:",
-            value,
-            if texts.len() == 1 {
-                "one commit".to_string()
-            } else {
-                format!("{} commits, one per role,", texts.len())
-            },
-            ledger.full,
-            if texts.len() == 1 {
-                "the answers"
-            } else {
-                "the answers of each"
-            }
-        );
-        for (text, replaced) in texts.iter().zip(&replacing) {
-            let _ = write!(
-                err,
-                "\n{}",
-                text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
-            );
-            for commit in replaced {
-                let _ = writeln!(err, "amends: {}", commit);
-            }
+    // The answers are commits on the plan's ref (#238), one for each role, and nothing is posted (#659).
+    let Some(signing) = &signing else {
+        unreachable!("--show returned above")
+    };
+    let _ = writeln!(
+        err,
+        "wb answer: will write on plan {}, as {} on {} signed with the role answer, {}:",
+        value,
+        if texts.len() == 1 {
+            "one commit".to_string()
+        } else {
+            format!("{} commits, one per role,", texts.len())
+        },
+        ledger.full,
+        if texts.len() == 1 {
+            "the answers"
+        } else {
+            "the answers of each"
         }
-        let _ = writeln!(err);
-        // A ref that stopped being as `wb` writes it while the answers were typed: nothing is written on it.
-        match crate::stamps::not_as_written(root, value) {
-            Ok(None) => {}
-            Ok(Some(why)) | Err(why) => {
+    );
+    for (text, replaced) in texts.iter().zip(&replacing) {
+        let _ = write!(
+            err,
+            "\n{}",
+            text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
+        );
+        for commit in replaced {
+            let _ = writeln!(err, "amends: {}", commit);
+        }
+    }
+    let _ = writeln!(err);
+    // A ref that stopped being as `wb` writes it while the answers were typed: nothing is written on it.
+    match crate::stamps::not_as_written(root, value) {
+        Ok(None) => {}
+        Ok(Some(why)) | Err(why) => {
+            return crate::refusal::limit(
+                err,
+                "wb answer",
+                format_args!("{}. Nothing is written and nothing is posted.", why),
+            )
+        }
+    }
+    let mut messages: Vec<String> = Vec::new();
+    for (text, replaced) in texts.iter().zip(&replacing) {
+        match crate::stamps::thread_message(root, value, text) {
+            Ok(message) => messages.push(crate::stamps::with_amends(&message, replaced)),
+            Err(why) => {
                 return crate::refusal::limit(
                     err,
                     "wb answer",
-                    format_args!("{}. Nothing is written and nothing is posted.", why),
+                    format_args!(
+                        "the answers are not written: {}. Nothing is written and nothing is posted.",
+                        why
+                    ),
                 )
             }
         }
-        let mut messages: Vec<String> = Vec::new();
-        for (text, replaced) in texts.iter().zip(&replacing) {
-            match crate::stamps::thread_message(root, value, text) {
-                Ok(message) => messages.push(crate::stamps::with_amends(&message, replaced)),
-                Err(why) => {
-                    return crate::refusal::limit(
-                        err,
-                        "wb answer",
-                        format_args!(
-                            "the answers are not written: {}. Nothing is written and nothing is posted.",
-                            why
-                        ),
-                    )
-                }
-            }
-        }
-        let mut written: Vec<String> = Vec::new();
-        for (at, message) in messages.iter().enumerate() {
-            match crate::stamps::write(
-                "wb answer",
-                root,
-                value,
-                message,
-                &crate::stamps::Held::Answers,
-                signing,
-                err,
-            ) {
-                Ok((commit, _)) => written.push(commit),
-                Err(why) => {
-                    let done = match at {
-                        0 => "No answer commit was written".to_string(),
-                        n => format!(
-                            "The first {} of {} answer commits were written: {}",
-                            n,
-                            messages.len(),
-                            written.join(", ")
-                        ),
-                    };
-                    return crate::refusal::limit(
-                        err,
-                        "wb answer",
-                        format_args!("{}. {}; nothing is posted.", why, done),
-                    );
-                }
-            }
-        }
-        match &copy {
-            None if crate::plan::posts_nothing(root, value) => {
-                let _ = writeln!(
-                    err,
-                    "{}: they are the commits on {}.",
-                    crate::plan::posts_nothing_said("wb answer", "answers", value),
-                    ledger.full
-                );
-            }
-            None => {
-                let _ = writeln!(err, "wb answer: watchbill.yml has no `{}`, so no copy of the answers is posted: they are the commits on {}.", post, ledger.full);
-            }
-            Some(line) => {
-                let _ = writeln!(
-                    err,
-                    "wb answer: will post on {} {}, by `{}` of watchbill.yml, a copy of each commit:",
-                    word, value, post
-                );
-                for (text, commit) in texts.iter().zip(&written) {
-                    // Each copy names the commit it copies (#240), and is said as it will be posted.
-                    let copy = crate::stamps::with_commit(text, commit);
-                    let _ = write!(
-                        err,
-                        "\n{}",
-                        copy.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
-                    );
-                    match starter::run(root, post, line, Some(copy.as_bytes())) {
-                        Ok(said) => {
-                            let _ = err.write_all(&said);
-                        }
-                        Err(why) => {
-                            return crate::refusal::limit(
-                                err,
-                                "wb answer",
-                                format_args!("{}. The answer commit {} is on {}; its copy may not be posted, and no later copy is.", why, commit, ledger.full),
-                            );
-                        }
-                    }
-                }
-                crate::refusal::inform(err, format_args!("wb answer: posted."));
-            }
-        }
-    } else {
-        let _ = writeln!(
-            err,
-            "wb answer: will post on {} {}, by `{}` of watchbill.yml, {}:",
-            word,
-            value,
-            post,
-            if texts.len() == 1 {
-                "one comment".to_string()
-            } else {
-                format!("{} comments, one per role", texts.len())
-            }
-        );
-        for text in &texts {
-            let _ = write!(
-                err,
-                "\n{}",
-                text.split('\n').map(issue::shown).collect::<Vec<_>>().join("\n")
-            );
-        }
-        let _ = writeln!(err);
-        for (at, text) in texts.iter().enumerate() {
-            match starter::run(root, post, &commands[1], Some(text.as_bytes())) {
-                Ok(said) => {
-                    let _ = err.write_all(&said);
-                }
-                Err(why) => {
-                    let posted = match at {
-                        0 => "No comment was posted".to_string(),
-                        n => format!("The first {} of {} comments were posted", n, texts.len()),
-                    };
-                    return crate::refusal::limit(
-                        err,
-                        "wb answer",
-                        format_args!("{}. {}; this one may not be.", why, posted),
-                    );
-                }
-            }
-        }
-        crate::refusal::inform(err, format_args!("wb answer: posted."));
     }
+    let mut written: Vec<String> = Vec::new();
+    for (at, message) in messages.iter().enumerate() {
+        match crate::stamps::write(
+            "wb answer",
+            root,
+            value,
+            message,
+            &crate::stamps::Held::Answers,
+            signing,
+            err,
+        ) {
+            Ok((commit, _)) => written.push(commit),
+            Err(why) => {
+                let done = match at {
+                    0 => "No answer commit was written".to_string(),
+                    n => format!(
+                        "The first {} of {} answer commits were written: {}",
+                        n,
+                        messages.len(),
+                        written.join(", ")
+                    ),
+                };
+                return crate::refusal::limit(
+                    err,
+                    "wb answer",
+                    format_args!("{}. {}; nothing is posted.", why, done),
+                );
+            }
+        }
+    }
+    crate::refusal::inform(
+        err,
+        format_args!(
+            "wb answer: wrote {} on {}: {}.",
+            if written.len() == 1 {
+                "1 answer commit".to_string()
+            } else {
+                format!("{} answer commits", written.len())
+            },
+            ledger.full,
+            written.join(", ")
+        ),
+    );
     // An answer that changes the plan's file is taken by a person, never by `wb`.
     for (_, kept) in &comments {
         let changing: Vec<String> = kept
@@ -1345,13 +1211,8 @@ pub fn answer(
         let file = format!("{}/{}.yml", issue::FOLDER, value);
         // The command that accepts it: `wb accept`, plan or not (#365).
         let accepting = "wb accept";
-        let said = match (on, role.as_str()) {
-            (On::Change(_), _) => format!(
-                "the answer to {} changes the plan's file, and change {} has no plan: change its description, which is its spec, before the role is started again. wb answer does not change it.",
-                changing.join(", "),
-                value
-            ),
-            (On::Issue(_), "planner") => format!(
+        let said = match role.as_str() {
+            "planner" => format!(
                 "the answer to {} changes the plan's file: start `wb start planner {}` again to fold it into {}, and accept the file with `{} {}`. wb answer does not change the file.",
                 changing.join(", "),
                 value,
@@ -1359,7 +1220,7 @@ pub fn answer(
                 accepting,
                 value
             ),
-            (On::Issue(_), _) => format!(
+            _ => format!(
                 "the answer to {} changes the plan's file: change {} to hold it and accept it again with `{} {}`, before `wb start {} {}` is started again. wb answer does not change the file.",
                 changing.join(", "),
                 file,

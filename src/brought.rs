@@ -1,20 +1,20 @@
 //! The planner reads its issue without a login (#295). Its session runs in a sandbox with no login to the tracker
 //! (#202), so `wb` reads the issue for it, as the person and outside the sandbox, and brings it into the view; after
-//! the session `wb` posts the planner's questions from the plan's file that came back.
+//! the session `wb` writes the planner's questions from the plan's file that came back on the plan's ref.
 //!
-//! - **The issue's text** is what `issue_text` prints, the issue's text alone, whole and byte for byte:
-//!   `.watchbill/issue/<plan>.md`. Nothing is cut from it (the second look at #297): no rule can tell the end of an
-//!   issue's text from a tracker's lines around a comment. Its SHA-256 goes in the stamp, as
-//!   `issue_text:`, and the planner writes it under `from`.
-//! - **Its questions and answers** are the comments whose first line is `[questions] <plan>` or `[answers] <plan>`,
-//!   whole and in order: `.watchbill/issue/<plan>.questions`. A stamp and any other
-//!   comment are not brought in.
+//! - **The issue's text** is what `issue_text` prints, the issue's text alone, whole and byte for byte, or the plan's
+//!   text for a plan of `wb plan`: `.watchbill/issue/<plan>.md`. It is the one way in (#659). Nothing is cut from it
+//!   (the second look at #297): no rule can tell the end of an issue's text from a tracker's lines around a comment.
+//!   Its SHA-256 goes in the stamp, as `issue_text:`, and the planner writes it under `from`.
+//! - **Its questions and answers** are the commits of the plan's ref whose first line is `[questions] <plan>` or
+//!   `[answers] <plan>`, in the form of their copy and in order: `.watchbill/issue/<plan>.questions`. Nothing of the
+//!   tracker is read for them (#659).
 //! - Both are read through the cap of a text file (#261), and are read-only in the sandbox: they lie under
 //!   `.watchbill/`. They are never taken back.
-//! - **The questions** of the plan's file, each written in full, are posted after the session in one comment
-//!   `[questions] <plan> q1 q2 …`, by `issue_comment`, but for those the issue holds already. The file is read from
-//!   the last commit taken back. A question that holds a character a prompt never holds (`issue::is_unsafe`) is
-//!   refused, and nothing is posted: what the session wrote never reaches the terminal or the tracker raw.
+//! - **The questions** of the plan's file, each written in full, are written after the session as one commit on the
+//!   plan's ref, `[questions] <plan> q1 q2 …`, but for those the ref holds already, and nothing is posted (#659). The
+//!   file is read from the last commit taken back. A question that holds a character a prompt never holds
+//!   (`issue::is_unsafe`) is refused, and nothing is written: what the session wrote never reaches the terminal raw.
 
 use std::fs;
 use std::io::Write;
@@ -32,9 +32,6 @@ pub const FOLDER: &str = ".watchbill/issue";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Brought {
     pub hash: String,
-    /// What the tracker holds of the job that is not read once its first stamp is on the ref (#333), where the job had
-    /// none yet: said before the stamp is written.
-    pub notice: Option<String>,
 }
 
 /// The line of the pattern `key`, or why there is none.
@@ -91,11 +88,7 @@ pub fn check_bring_in(root: &str, issue: &str) -> Result<Vec<&'static str>, Stri
         pattern(root, "issue_text")?;
         would.push("issue_text");
     }
-    let ledger = crate::stamps::read(root, issue)?;
-    if !ledger.on_ref() {
-        pattern(root, "issue_comment_bodies")?;
-        would.push("issue_comment_bodies");
-    }
+    crate::stamps::read(root, issue)?;
     Ok(would)
 }
 
@@ -128,14 +121,9 @@ pub fn check_bring_in_for(root: &str, session: &Session) -> Result<Vec<&'static 
         would.push("change_text");
         would.push("change_comment_bodies");
     }
-    if let Some(on) = session.on() {
-        let on_ref = match (on.word, session.issue) {
-            ("issue", Some(issue)) => Some(crate::stamps::read(root, issue)?).filter(|ledger| ledger.on_ref()),
-            _ => None,
-        };
-        if on_ref.is_none() && !(alone && on.word == "change") {
-            needed(root, on.bodies, role)?;
-            would.push(on.bodies);
+    if session.on().is_some() {
+        if let Some(issue) = session.issue {
+            crate::stamps::read(root, issue)?;
         }
         if alone {
             diff_of(root, session.branch, Some(&[]))?;
@@ -144,10 +132,10 @@ pub fn check_bring_in_for(root: &str, session: &Session) -> Result<Vec<&'static 
     Ok(would)
 }
 
-/// Reads the issue's text of `issue` by `issue_text` and its comments by `issue_comment_bodies`, as the person, in the root
-/// of the checkout, each through the cap of a text file, and writes the issue's text and its questions and answers
-/// into `.watchbill/issue/` of the view at `view`. Refused, with nothing written, where `HEAD` holds that folder, a
-/// pattern is not there, fails, or prints more than the cap.
+/// Reads the issue's text of `issue` by `issue_text`, as the person, in the root of the checkout, through the cap of a
+/// text file, and writes it and the questions and answers of the planner on the plan's ref into `.watchbill/issue/` of
+/// the view at `view`. No question or answer is read from the tracker (#659). Refused, with nothing written, where
+/// `HEAD` holds that folder, or the pattern is not there, fails, or prints more than the cap.
 pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String> {
     let folder = view.join(FOLDER);
     match fs::symlink_metadata(&folder) {
@@ -166,16 +154,9 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
     } else {
         None
     };
-    // Where the plan's ref holds a stamp, a questions commit or a commit of `wb plan`, its questions and answers are read
-    // from the ref, and the tracker is not read for them (#238, #333): a project with no tracker, and so no
-    // `issue_comment_bodies`, runs the planner's first round of a plan, which brings in no question. Any other job is
-    // read from the tracker, where a missing pattern is refused.
+    // The questions and answers are the commits of the plan's ref (#238, #333), and the tracker is never read for them
+    // (#659): a ref that holds none brings in an empty file.
     let ledger = crate::stamps::read(root, issue)?;
-    let comments = if ledger.on_ref() {
-        None
-    } else {
-        Some(pattern(root, "issue_comment_bodies")?)
-    };
     let text = match planned {
         Some(text) => text,
         None => starter::run_capped(
@@ -185,25 +166,7 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
             bounded::TEXT_CAP,
         )?,
     };
-    let bodies = match &comments {
-        Some(comments) => answer::split_bodies(&starter::run_capped(
-            root,
-            "issue_comment_bodies",
-            &comments.replace("{issue}", issue),
-            bounded::TEXT_CAP,
-        )?),
-        None => ledger.thread(),
-    };
-    // A job with no stamp on its ref yet is read from the tracker for the last time: what it holds is said. A plan has a
-    // ref of its commits and no stamp yet: where `issue_comment_bodies` is set, it is read once, for the notice alone
-    // (#333), and nothing of it is brought in or counted.
-    let notice = if comments.is_some() {
-        tracker_notice(issue, &bodies)
-    } else if ledger.plan_commit && !ledger.has_session() && ledger.broken.is_none() {
-        notice_alone(root, issue)
-    } else {
-        None
-    };
+    let bodies = ledger.thread();
     let kept: Vec<&str> = bodies
         .iter()
         .filter(|body| {
@@ -233,62 +196,7 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
         .iter()
         .map(|byte| format!("{:02x}", byte))
         .collect();
-    Ok(Brought { hash, notice })
-}
-
-/// The notice of `tracker_notice` for a plan with no stamp on its ref yet, from one read of `issue_comment_bodies` where it
-/// is set. A pattern that is not there, fails or prints too much gives no notice and no refusal: what it prints reaches
-/// nothing but this notice.
-fn notice_alone(root: &str, issue: &str) -> Option<String> {
-    let line = prompt::pattern_of(root, "issue_comment_bodies").ok().flatten()?;
-    let printed = starter::run_capped(
-        root,
-        "issue_comment_bodies",
-        &line.replace("{issue}", issue),
-        bounded::TEXT_CAP,
-    )
-    .ok()?;
-    tracker_notice(issue, &answer::split_bodies(&printed))
-}
-
-/// What the tracker holds of `issue` that is not read once the first stamp of its job is on the ref (#333): every question
-/// of any role still open, and every answer that waits for a role, from the first lines of `bodies` (the whole comments of
-/// the issue), counted as `wb status` counts them. None where nothing is open or waits. It is a notice and no refusal: a
-/// refusal would leave no way on.
-fn tracker_notice(issue: &str, bodies: &[String]) -> Option<String> {
-    let firsts: Vec<String> = bodies
-        .iter()
-        .map(|body| {
-            body.split('\n')
-                .next()
-                .unwrap_or_default()
-                .trim_end_matches('\r')
-                .to_string()
-        })
-        .collect();
-    let counted = starter::counted(&firsts.join("\n"));
-    let open = answer::open_names(issue, &counted);
-    let waiting = answer::waiting(issue, &counted);
-    if open.is_empty() && waiting.is_empty() {
-        return None;
-    }
-    let mut held: Vec<String> = open
-        .iter()
-        .map(|name| format!("{} (open at the tracker)", crate::issue::shown(name)))
-        .collect();
-    held.extend(waiting.iter().map(|(role, name)| {
-        format!(
-            "{} (answered at the tracker, waits for {})",
-            crate::issue::shown(name),
-            crate::issue::shown(role)
-        )
-    }));
-    Some(format!(
-        "the tracker holds questions and answers of issue {issue} that are not read from this start on: {held}. This start writes the first stamp of the plan on {full}, and from it on the tracker is not read for {issue}. The questions are asked again by the next round of their role, and are answered with wb answer {issue}.",
-        issue = crate::issue::shown(issue),
-        held = held.join(", "),
-        full = crate::stamps::full(issue)
-    ))
+    Ok(Brought { hash })
 }
 
 /// One question of the plan's file: its number and the line of what is unclear, then the rest as it was written.
@@ -361,9 +269,9 @@ fn comment_of(issue: &str, questions: &[Question]) -> String {
     format!("[questions] {} {}\n{}", issue, names.join(" "), parts.join("\n"))
 }
 
-/// Posts the questions of the plan's file of `issue`, `bytes` as the planner's round wrote it on the plan's ref
-/// (#404), that the issue does not hold yet (#295): by `issue_comment`, after it is said on `err`. A file with no new
-/// question posts nothing. The error says why nothing was posted, and whether their commit is left to be pushed by hand
+/// Writes the questions of the plan's file of `issue`, `bytes` as the planner's round wrote it on the plan's ref
+/// (#404), that the plan's ref does not hold yet (#295), as a commit on that ref, and posts nothing (#659). A file with
+/// no new question writes nothing. The error says why nothing was posted, and whether their commit is left to be pushed by hand
 /// (#415); it holds nothing raw.
 pub fn post_questions(
     name: &str,
@@ -408,7 +316,7 @@ pub fn questions_written(issue: &str, bytes: &[u8]) -> Result<Vec<String>, Strin
 }
 
 /// Writes `comment`, the questions of a session in the form of their copy, as a commit on the plan's ref of `issue` after
-/// the stamp (#238), then posts the copy by `issue_comment` where it is set up. Where the commit cannot be written, the
+/// the stamp (#238), and posts nothing (#659). Where the commit cannot be written, the
 /// error holds the questions whole, so that they are not lost with the session's files.
 fn record_questions(
     name: &str,
@@ -449,40 +357,9 @@ fn record_questions(
         );
         return Ok(());
     }
-    match prompt::pattern_of(root, "issue_comment") {
-        Err(why) => Err(format!(
-            "{}. The questions are the commit {} on {}; no copy of them is posted",
-            why, commit, ledger.full
-        )
-        .into()),
-        Ok(None) => {
-            let _ = writeln!(err, "{}: watchbill.yml has no `issue_comment`, so no copy of the questions is posted: they are the commit {} on {}.", name, commit, ledger.full);
-            Ok(())
-        }
-        Ok(Some(line)) => {
-            // The copy names the commit it copies (#240).
-            let copy = crate::stamps::with_commit(comment, &commit);
-            let _ = write!(
-                err,
-                "{}: will post on issue {}, by `issue_comment` of watchbill.yml:\n{}",
-                name, issue, copy
-            );
-            let said = starter::run(
-                root,
-                "issue_comment",
-                &line.replace("{issue}", issue),
-                Some(copy.as_bytes()),
-            )
-            .map_err(|why| {
-                format!(
-                    "{}. The questions are the commit {} on {}; their copy may not be posted",
-                    why, commit, ledger.full
-                )
-            })?;
-            let _ = err.write_all(&said);
-            Ok(())
-        }
-    }
+    // Nothing of the questions is posted to the tracker (#659).
+    let _ = writeln!(err, "{}: wrote the questions as the commit {} on {}.", name, commit, ledger.full);
+    Ok(())
 }
 
 /// The line of a pattern the questions are posted by, or why there is none.
@@ -517,21 +394,17 @@ pub struct Session<'a> {
 
 impl Session<'_> {
     /// Where the role's comments stand: the issue, or the change where the issue is none. The word that names it, and
-    /// the patterns that read the whole comments, read their first lines, and post one.
+    /// the pattern that posts one.
     fn on(&self) -> Option<On<'_>> {
         match (self.issue, self.change) {
             (Some(issue), _) => Some(On {
                 word: "issue",
                 value: issue,
-                bodies: "issue_comment_bodies",
-                lines: "issue_comments",
                 post: "issue_comment",
             }),
             (None, Some(change)) => Some(On {
                 word: "change",
                 value: change,
-                bodies: "change_comment_bodies",
-                lines: "change_comments",
                 post: "change_comment",
             }),
             _ => None,
@@ -548,11 +421,10 @@ impl Session<'_> {
     }
 }
 
-/// What `bring_in_for` brought, beside the files: what it says of the tracker, and for the fixer the findings of its
-/// round (#406), from the reviewer's comments on the change.
+/// What `bring_in_for` brought, beside the files: for the fixer the findings of its round (#406), from the reviewer's
+/// comments on the change.
 #[derive(Default)]
 pub struct BroughtFor {
-    pub notice: Option<String>,
     pub findings: Vec<crate::findings::Finding>,
 }
 
@@ -560,8 +432,6 @@ pub struct BroughtFor {
 struct On<'a> {
     word: &'static str,
     value: &'a str,
-    bodies: &'static str,
-    lines: &'static str,
     post: &'static str,
 }
 
@@ -730,7 +600,6 @@ fn git_capped(root: &str, args: &[String], cap: u64, what: &str) -> Result<Vec<u
 pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<BroughtFor, String> {
     let role = session.role;
     let mut files: Vec<(&str, Vec<u8>)> = Vec::new();
-    let mut notice = None;
     let mut findings = Vec::new();
     if let Some(issue) = session.issue {
         // A plan of `wb plan` is no issue of the tracker: the planner's text is brought in, no `issue_text` is run (#605).
@@ -760,21 +629,12 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
         _ => None,
     };
     if let Some(on) = session.on() {
-        // Where the plan's ref holds a stamp or a questions commit, the questions and answers are those of the ref, and the
-        // tracker is not read for them (#238, #333).
-        let on_ref = match (on.word, session.issue) {
-            ("issue", Some(issue)) => Some(crate::stamps::read(root, issue)?).filter(|ledger| ledger.on_ref()),
-            _ => None,
+        // The questions and answers are the commits of the plan's ref (#238, #333), and the tracker is never read for them
+        // (#659): a change with no plan has no ref, and is brought no question.
+        let bodies = match session.issue {
+            Some(issue) => crate::stamps::read(root, issue)?.thread(),
+            None => Vec::new(),
         };
-        let bodies = match (&on_ref, &change_bodies, on.word) {
-            (Some(ledger), _, _) => ledger.thread(),
-            (None, Some(bodies), "change") => bodies.clone(),
-            _ => answer::split_bodies(&read_by(root, on.bodies, role, on.word, on.value)?),
-        };
-        // An issue with no stamp on its ref yet is read from the tracker for the last time: what it holds is said (#333).
-        if on_ref.is_none() && on.word == "issue" {
-            notice = tracker_notice(on.value, &bodies);
-        }
         let prefix = session.prefix(&on);
         files.push((
             "questions",
@@ -797,7 +657,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
     for (name, bytes) in files {
         write_new(&folder.join(name), &bytes, "the folder of what wb brings in")?;
     }
-    Ok(BroughtFor { notice, findings })
+    Ok(BroughtFor { findings })
 }
 
 /// What a session wrote for `wb` to post, each read before the folder goes: none where the file is not there or
@@ -883,20 +743,34 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
     if BROUGHT_FOR.contains(&role) {
         match written.questions {
             Ok(None) => {}
-            Ok(Some(text)) => {
-                if let Err(not) = post_questions_of(ended, &text, err) {
-                    limit(
-                        err,
-                        format!(
-                            "the questions of {} are not posted: {}",
-                            crate::view::QUESTIONS,
-                            not.why
-                        ),
-                    );
-                    by_hand = not.by_hand;
+            Ok(Some(text)) => match (ended.session.issue, ended.session.change) {
+                // A change with no plan has no ref, and so no place for questions: they are said whole, and nothing is
+                // posted (#659).
+                (None, Some(change)) => limit(
+                    err,
+                    format!(
+                        "the questions of {} are not written: change {} has no plan, and a change with no plan has no place for questions. Plan the change with `wb plan`, and start the {} of the plan. It reads:\n{}",
+                        crate::view::QUESTIONS,
+                        crate::issue::shown(change),
+                        role,
+                        with_end(&text)
+                    ),
+                ),
+                _ => {
+                    if let Err(not) = record_questions_of(ended, &text, err) {
+                        limit(
+                            err,
+                            format!(
+                                "the questions of {} are not written: {}",
+                                crate::view::QUESTIONS,
+                                not.why
+                            ),
+                        );
+                        by_hand = not.by_hand;
+                    }
                 }
-            }
-            Err(why) => limit(err, format!("the questions are not posted: {}", why)),
+            },
+            Err(why) => limit(err, format!("the questions are not written: {}", why)),
         }
     }
     if crate::prompt::ALONE.contains(&role) {
@@ -932,19 +806,21 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
         Ok(None) => {}
         Ok(Some(text)) if says_none(&text) => {}
         Ok(Some(text)) => {
-            // The commit on the plan's ref first (#311), so that `wb status` says it; its comment is posted all the same.
-            if let Err(why) = record_needs_person(ended, &text, err) {
-                limit(
-                    err,
-                    format!(
-                        "what {} holds is not written on the plan's ref: {}. It reads:\n{}",
-                        crate::view::NEEDS_PERSON,
-                        why,
-                        with_end(&text)
-                    ),
-                );
-            }
-            if let Err(why) = post_needs_person(ended, &text, err) {
+            // A plan's is a commit on its ref alone (#311, #659), so that `wb status` says it; a change with no plan has no
+            // ref, and its needs_person is posted on the change.
+            if ended.session.issue.is_some() {
+                if let Err(why) = record_needs_person(ended, &text, err) {
+                    limit(
+                        err,
+                        format!(
+                            "what {} holds is not written on the plan's ref: {}. Nothing is posted. It reads:\n{}",
+                            crate::view::NEEDS_PERSON,
+                            why,
+                            with_end(&text)
+                        ),
+                    );
+                }
+            } else if let Err(why) = post_needs_person(ended, &text, err) {
                 limit(
                     err,
                     format!("what {} holds is not posted: {}", crate::view::NEEDS_PERSON, why),
@@ -1007,49 +883,20 @@ fn say_and_post(ended: &Ended, on: &On, key: &str, comment: &str, err: &mut dyn 
     Ok(())
 }
 
-/// Posts the questions of `text` that `on` does not hold yet, in one comment, as #295 posts the planner's. The error says
-/// why not, and whether their commit is left to be pushed by hand (#415).
-fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), crate::stamps::NotWritten> {
-    let on = ended
-        .session
-        .on()
-        .ok_or_else(|| "there is no plan and no change to post them on".to_string())?;
+/// Writes the questions of `text` that the plan's ref does not hold yet as one commit on it, as the planner's are written
+/// (#238, #295), and posts nothing (#659). The error says why not, and whether their commit is left to be pushed by hand
+/// (#415).
+fn record_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), crate::stamps::NotWritten> {
+    let (Some(on), Some(signing)) = (ended.session.on(), ended.signing) else {
+        return Err("there is no plan to write them on".to_string().into());
+    };
     let prefix = ended.session.prefix(&on);
     let questions = split_questions(text)?
         .iter()
         .map(|one| question_led("", &format!("in {}", crate::view::QUESTIONS), one))
         .collect::<Result<Vec<_>, _>>()?;
-    // The questions of an issue are commits on its job's ref (#238), and what is asked already is what the ref holds; the
-    // questions of a change with no plan are comments, read from the tracker as before.
-    if let (Some(signing), "issue") = (ended.signing, on.word) {
-        let ledger = crate::stamps::read(ended.root, on.value)?;
-        let asked = answer::asked_names(on.value, &starter::counted(&ledger.lines()));
-        let new: Vec<Question> = questions
-            .into_iter()
-            .filter(|question| !asked.contains(&format!("{}.q{}", prefix, question.number)))
-            .collect();
-        if new.is_empty() {
-            return Ok(());
-        }
-        return record_questions(
-            ended.name,
-            ended.root,
-            on.value,
-            &comment_of(&prefix, &new),
-            signing,
-            &ledger,
-            err,
-        );
-    }
-    let read = pattern_to_post(ended.root, on.lines)?;
-    let printed = starter::run_capped(
-        ended.root,
-        on.lines,
-        &read.replace(&format!("{{{}}}", on.word), on.value),
-        bounded::TEXT_CAP,
-    )?;
-    let lines = starter::counted(&String::from_utf8_lossy(&printed));
-    let asked = answer::asked_names(on.value, &lines);
+    let ledger = crate::stamps::read(ended.root, on.value)?;
+    let asked = answer::asked_names(on.value, &starter::counted(&ledger.lines()));
     let new: Vec<Question> = questions
         .into_iter()
         .filter(|question| !asked.contains(&format!("{}.q{}", prefix, question.number)))
@@ -1057,7 +904,15 @@ fn post_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(
     if new.is_empty() {
         return Ok(());
     }
-    Ok(say_and_post(ended, &on, on.post, &comment_of(&prefix, &new), err)?)
+    record_questions(
+        ended.name,
+        ended.root,
+        on.value,
+        &comment_of(&prefix, &new),
+        signing,
+        &ledger,
+        err,
+    )
 }
 
 /// The questions of a file: each from a line `q<n>: …` to the next. Text before the first is refused.
@@ -1145,8 +1000,6 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
     let change_on = On {
         word: "change",
         value: change,
-        bodies: "change_comment_bodies",
-        lines: "change_comments",
         post: "change_comment",
     };
     say_and_post(ended, &change_on, "change_comment", &comment, err).map_err(Held::Failed)
@@ -1177,8 +1030,8 @@ fn record_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
     .map(|_| ())
 }
 
-/// Posts what only a person can settle on the issue, or on the change where the issue is none, under a first line
-/// of `wb`'s own.
+/// Posts what only a person can settle on a change with no plan, which has no ref to write it on (#659), under a first
+/// line of `wb`'s own.
 fn post_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
     let on = ended
         .session
@@ -1194,7 +1047,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_WB_ROLE_307_the_questions_and_answers_comments_are_kept_and_no_form_of_revision_0_0_8() {
+    fn test_WB_ANSWER_237_only_the_planner_s_own_questions_and_answers_of_the_ref_are_brought_and_no_form_of_revision_0_0_8(
+    ) {
         for first in ["[questions] 54 q1", "[answers] 54 q1>planner"] {
             assert!(asked_or_answered("54", first), "{}", first);
         }

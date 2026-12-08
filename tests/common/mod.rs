@@ -698,6 +698,18 @@ pub fn push_beside(repo: &Path) -> PathBuf {
 /// held. A line of another kind is left to the comments. `bodies` gives a whole message for a first line where it has
 /// one (a planner's `time:`); a line with none is given a time long past, as a stamp whose time is not read stood.
 pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str]) {
+    entries_from_lines(folder, issue, lines, bodies, false);
+}
+
+/// As `stamps_from_lines`, and the questions and the answers among `lines` too (`[questions] …`, `[answers] …`), each a
+/// commit on the plan's ref in its place among the stamps and markers: where `wb` reads them since #659, which reads no
+/// question or answer of the tracker. Ada's key must hold `answer` for an answer to count (`signing_as`).
+pub fn thread_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str]) {
+    entries_from_lines(folder, issue, lines, bodies, true);
+}
+
+fn entries_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str], thread: bool) {
+    let asks = |line: &str| thread && (line.starts_with("[questions] ") || line.starts_with("[answers] "));
     let full = format!("refs/watchbill/plans/{}", issue);
     // The stamps and markers on the ref go; a plan's commits under them stay.
     let read = |args: &[&str]| {
@@ -739,7 +751,7 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
                 })
                 .collect();
             files.insert(0, (bytes, tags));
-        } else if !first.starts_with("[stamp] ") && !first.starts_with("[revert] ") {
+        } else if !first.starts_with("[stamp] ") && !first.starts_with("[revert] ") && !asks(&first) {
             break;
         }
         match read(&["rev-parse", "--verify", "-q", &format!("{}^", tip)]) {
@@ -747,7 +759,7 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
             None => git(folder, &["update-ref", "-d", &full]),
         }
     }
-    let is_entry = |line: &str| line.starts_with("[stamp] ") || line.starts_with("[revert] ");
+    let is_entry = |line: &str| line.starts_with("[stamp] ") || line.starts_with("[revert] ") || asks(line);
     let messages: Vec<String> = lines
         .iter()
         .filter(|line| is_entry(line))

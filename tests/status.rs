@@ -34,8 +34,9 @@ fn set_up_with(patterns: &str) -> Folder {
     file.write_all(patterns.as_bytes()).unwrap();
     git(&folder.path, &["add", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Set up"]);
-    // An acceptance and a stamp count only against `.watchbill/signers` of the default branch (#323).
-    signing(&folder.path);
+    // An acceptance and a stamp count only against `.watchbill/signers` of the default branch (#323); an answer, which is a
+    // commit on the plan's ref since #659, only with the role `answer`.
+    signing_as(&folder.path, "accept,start,answer");
     folder
 }
 
@@ -83,18 +84,17 @@ fn at_origin(folder: &Path, name: &str) {
 fn comments(folder: &Path, issue: &str, lines: &[&str]) {
     let all: String = lines.iter().map(|line| format!("{}\n", line)).collect();
     put(folder, &format!(".tracker/{}.comments", issue), &all);
-    // An issue whose lines hold a question or an answer is one begun before this revision (#333): its job has no stamp
-    // on its ref, and its questions and answers are read from the tracker, the `[stamp]` and `[revert]` lines of its
-    // comments placing them. Any other has its stamps and markers as commits on its job's ref (#236), and `wb` reads no
-    // `[stamp]` comment; a job with a stamp on its ref is read from the ref alone, so no question of the tracker counts.
-    let asks = |line: &&str| {
-        ["[question] ", "[questions] ", "[answer] ", "[answers] "]
-            .iter()
-            .any(|start| line.starts_with(start))
-    };
-    if !lines.iter().any(asks) {
-        stamps_from_lines(folder, issue, lines, &[]);
-    }
+    // The stamps and markers are commits on the plan's ref (#236), and since #659 the questions and the answers are too:
+    // `wb` reads no `[stamp]`, `[questions]` or `[answers]` comment of the tracker. A line of another form (revision
+    // 0.0.8) is left to the tracker's comments alone.
+    thread_from_lines(folder, issue, lines, &[]);
+}
+
+/// The first lines of the comments of an issue at the tracker alone, with nothing on the plan's ref: a plan begun before,
+/// which `wb status` reads `issue_comments` for, and of which no question or answer counts (#659).
+fn tracker_comments(folder: &Path, issue: &str, lines: &[&str]) {
+    let all: String = lines.iter().map(|line| format!("{}\n", line)).collect();
+    put(folder, &format!(".tracker/{}.comments", issue), &all);
 }
 
 /// Makes the branch `plan-<issue>-work`, writes the plan's file on the plan's ref, accepts it when `accepted`, and
@@ -414,15 +414,6 @@ fn test_WB_STATUS_22_an_issue_with_an_open_question_stays_under_its_step() {
     assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n");
 }
 
-#[test]
-fn test_WB_ROLE_312_every_answers_comment_counts_as_a_persons_until_wb_reads_who_wrote_a_comment() {
-    // `issue_comments` prints no author: an answer from an account that is not a person's cannot be told apart.
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    comments(&folder.path, "1", &["[questions] 1 q1", "[answers] 1 q1"]);
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "");
-}
 
 #[test]
 fn test_WB_STATUS_4_a_branch_of_another_issue_whose_number_starts_the_same_is_not_taken() {
@@ -732,44 +723,8 @@ fn open_of(lines: &[&str]) -> String {
         .to_string()
 }
 
-#[test]
-fn test_WB_ROLE_305_a_question_of_a_questions_comment_is_open_until_an_answers_comment_names_it() {
-    assert_eq!(open_of(&["[questions] 1.tester q1 q2"]), "1.tester.q1, 1.tester.q2");
-    assert_eq!(
-        open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1"]),
-        "1.tester.q2"
-    );
-    assert_eq!(open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1 q2"]), "");
-    // The planner names its questions with the issue alone.
-    assert_eq!(open_of(&["[questions] 1 q1 q2", "[answers] 1 q2"]), "1.q1");
-}
 
-#[test]
-fn test_WB_ROLE_305_an_answers_comment_closes_only_the_questions_of_its_own_role_and_issue() {
-    let out = open_of(&[
-        "[questions] 1.tester q1",
-        "[questions] 1.coder q1",
-        "[questions] 1 q1",
-        "[answers] 1.coder q1",
-        "[answers] 2.tester q1",
-    ]);
-    assert_eq!(out, "1.tester.q1, 1.q1");
-}
 
-#[test]
-fn test_WB_ROLE_305_words_after_the_role_that_are_no_question_name_close_nothing() {
-    // The form the owner wrote in the trial of 0.0.8, which no prompt gives.
-    assert_eq!(open_of(&["[questions] 1 q1", "[answers] 1 as you suggested"]), "1.q1");
-    // A line that only names the form is no answer.
-    assert_eq!(
-        open_of(&[
-            "[questions] 1 q1",
-            "[comment] [answers] 1 q1",
-            "[questions] [answers] 1 q1"
-        ]),
-        "1.q1"
-    );
-}
 
 // ---- WB-ROLE-304 and 305: `wb status` reads none of the forms of revision 0.0.8 (#656) ----
 
@@ -798,44 +753,8 @@ fn test_WB_ROLE_304_an_answer_line_of_revision_0_0_8_closes_no_question() {
     }
 }
 
-#[test]
-fn test_WB_ROLE_305_only_an_answers_comment_closes_a_question_of_a_questions_comment() {
-    assert_eq!(
-        open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1"]),
-        "1.tester.q2"
-    );
-    assert_eq!(
-        open_of(&[
-            "[questions] 1.tester q1 q2",
-            "[answer] 1.tester.q1 1",
-            "[answer] 1 suggested",
-            "[answers] 1.tester q2",
-        ]),
-        "1.tester.q1"
-    );
-}
 
-#[test]
-fn test_WB_ANSWER_16_a_questions_comment_from_a_reverted_stamp_up_to_its_marker_does_not_count() {
-    let out = open_of(&[
-        "[questions] 1 q1",
-        "[stamp] tester round 1",
-        "[questions] 1.tester q1",
-        "[revert] tester round 1",
-    ]);
-    assert_eq!(out, "1.q1");
-}
 
-#[test]
-fn test_WB_ANSWER_16_an_answers_comment_from_a_reverted_stamp_up_to_its_marker_does_not_count() {
-    let out = open_of(&[
-        "[questions] 1 q1",
-        "[stamp] tester round 1",
-        "[answers] 1 q1",
-        "[revert] tester round 1",
-    ]);
-    assert_eq!(out, "1.q1");
-}
 
 // ---- Only the issues in the flow (#155) ----
 
@@ -1681,51 +1600,7 @@ fn test_WB_STATUS_53_the_list_prints_no_waits_for_line() {
     assert!(!out.contains("waits for"), "{}", out);
 }
 
-#[test]
-fn test_WB_STATUS_54_an_answer_of_0_10_0_closes_its_question_and_names_no_role() {
-    let folder = set_up();
-    open(&folder.path, &["54"]);
-    comments(
-        &folder.path,
-        "54",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 54.coder q3",
-            "[answers] 54.coder q3",
-        ],
-    );
-    branch(&folder.path, "54", true);
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
-    assert_eq!(status, Some(0));
-    assert!(!out.contains("waits for"), "{}", out);
-    assert!(!out.contains("questions open"), "{}", out);
-}
 
-#[test]
-fn test_WB_STATUS_55_the_comments_are_read_once_for_each_issue_with_the_role_too() {
-    let folder = set_up_with("issue_comments: \"echo run >> .tracker/count; cat .tracker/{issue}.comments\"\n");
-    open(&folder.path, &["54"]);
-    comments(
-        &folder.path,
-        "54",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 54.coder q3",
-            "[answers] 54.coder q3>tester",
-        ],
-    );
-    branch(&folder.path, "54", true);
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
-    assert_eq!(status, Some(0));
-    assert!(out.contains("waits for: tester (54.coder.q3)"), "{}", out);
-    assert_eq!(
-        fs::read_to_string(folder.path.join(".tracker/count"))
-            .unwrap()
-            .lines()
-            .count(),
-        1
-    );
-}
 
 #[test]
 fn test_WB_STATUS_56_a_stamp_of_the_role_newer_than_the_answer_clears_waits_for() {
@@ -1784,24 +1659,6 @@ fn test_WB_STATUS_56_person_is_never_cleared_by_a_stamp() {
     assert!(out.contains("\nwaits for: person (54.coder.q3)\n"), "{}", out);
 }
 
-#[test]
-fn test_WB_STATUS_57_a_word_that_is_no_role_closes_the_question_and_names_none() {
-    let folder = set_up();
-    open(&folder.path, &["54"]);
-    comments(
-        &folder.path,
-        "54",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 54.coder q3",
-            "[answers] 54.coder q3>optional",
-        ],
-    );
-    branch(&folder.path, "54", true);
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    assert!(!out.contains("waits for"), "{}", out);
-    assert!(!out.contains("questions open"), "{}", out);
-}
 
 // ---- #300: a stage only where its work came back, and a round that brought nothing back is said ----
 
@@ -2517,14 +2374,12 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
             "[needs_person] 55.coder\n\n",
         ],
     );
+    // The coder's stamp of 56 stood at the tracker, where it never counted; since #659 its question and answer are on
+    // the plan's ref, and the stamp is left out, so that 56 stays accepted.
     comments(
         &folder.path,
         "56",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 56.coder q3",
-            "[answers] 56.coder q3>person",
-        ],
+        &["[questions] 56.coder q3", "[answers] 56.coder q3>person"],
     );
     branch(&folder.path, "54", true);
     branch(&folder.path, "55", true);
@@ -4229,14 +4084,12 @@ fn test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_per
 fn test_WB_STATUS_149_a_plan_that_waits_for_an_answer_is_the_file_waits() {
     let folder = set_up_on_main();
     open(&folder.path, &["56"]);
+    // As in WB-STATUS-118: the question and the answer are on the plan's ref (#659), with no stamp, which at the tracker
+    // never counted.
     comments(
         &folder.path,
         "56",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 56.coder q3",
-            "[answers] 56.coder q3>person",
-        ],
+        &["[questions] 56.coder q3", "[answers] 56.coder q3>person"],
     );
     branch(&folder.path, "56", true);
     golden_status(&folder, "waits", &[]);
@@ -4418,7 +4271,8 @@ const ISSUES_COMMENTS: &str =
 /// The issues that `tracked_plans` puts in the flow.
 const MANY: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 
-/// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and an open question at the tracker.
+/// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and a question at the tracker, which
+/// since #659 opens no question.
 fn many_lines(issue: &str) -> Vec<&'static str> {
     if issue == "5" {
         vec!["[stamp] coder round 1", "[questions] 5.coder q1"]
@@ -4432,7 +4286,8 @@ fn many_lines(issue: &str) -> Vec<&'static str> {
 /// issue and a branch more that are not in the flow.
 fn tracked_plans(folder: &Path) {
     for issue in MANY {
-        comments(folder, issue, &many_lines(issue));
+        // At the tracker alone, as a plan begun before: since #659 its question there counts for nothing.
+        tracker_comments(folder, issue, &many_lines(issue));
         branch(folder, issue, true);
         let change = match issue {
             "2" => "202\n",
@@ -4471,7 +4326,8 @@ fn test_WB_STATUS_161_one_status_over_many_plans_asks_the_tracker_and_the_git_se
             .unwrap_or_default();
         assert!(line.contains(change), "{}", listed);
     }
-    assert!(listed.contains("1 question open"), "{}", listed);
+    // Since #659 the question of 5 at the tracker opens none (WB-ANSWER-233), in either form.
+    assert!(!listed.contains("question open"), "{}", listed);
     assert_eq!(calls(&folder.path, "issue_comments").len(), MANY.len());
     assert_eq!(calls(&folder.path, "change_of_branch").len(), MANY.len());
     fs::remove_dir_all(folder.path.join(".calls")).unwrap();
@@ -5163,76 +5019,6 @@ fn test_WB_STATUS_164_the_long_form_is_as_before_whichever_plan_is_read_first() 
         assert_eq!(got, all, "with {} held", held);
         assert_eq!(code, status);
     }
-}
-
-/// The patterns of a stand-in tracker and git server whose calls can each be held: the comments of a plan held under
-/// `.hold/comments-<plan>` and the change of a branch held under `.hold/<branch>` wait until `.go`, or the same name
-/// under `.let/`, is there; each call that ends writes its name to `.calls/ended`.
-const HELD_EACH: &str = "issue_comments: \"if [ -e .hold/comments-{issue} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/comments-{issue} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{issue}.comments && mkdir -p .calls && echo comments-{issue} >> .calls/ended\"
-change_of_branch: \"if [ -e .hold/{branch} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/{branch} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{branch}.change && mkdir -p .calls && echo {branch} >> .calls/ended\"
-";
-
-/// The JSON form writes no plan's line while a plan read from the tracker may still be moved to the heading that waits
-/// for a person, nor before a plan with a higher number at an earlier stage is read; let go, its bytes are as before.
-#[test]
-fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_for_an_earlier_stage() {
-    let folder = set_up_with(HELD_EACH);
-    // 3 is read from the tracker (#333): only its comments say it waits for an answer. 2 and 4 are accepted, and 1 is
-    // built: a later stage than 4, with a lower number. 5 is planned, and waits for its acceptance: its line comes
-    // first, once every plan is read. Every plan but 3 is read from its ref.
-    comments(&folder.path, "1", &["[stamp] tester round 1", "[stamp] coder round 1"]);
-    comments(&folder.path, "2", &["[stamp] planner round 1"]);
-    comments(&folder.path, "3", &["[questions] 3 q1"]);
-    comments(&folder.path, "4", &["[stamp] planner round 1"]);
-    comments(&folder.path, "5", &[]);
-    for issue in ["1", "2", "3", "4", "5"] {
-        branch(&folder.path, issue, issue != "5");
-        put(&folder.path, &format!(".tracker/plan-{}-work.change", issue), "");
-    }
-    let args = ["status", "--format", "json"];
-    let (all, status) = unheld(&folder.path, &args);
-    let expected: Vec<&str> = all.split_inclusive('\n').collect();
-    // The repository's line, then 5 and 3 under the heading that waits for a person, then 2, 4 and 1 in the flow.
-    assert_eq!(expected.len(), 6, "{}", all);
-    for (at, plan) in [(1, "5"), (2, "3"), (3, "2"), (4, "4"), (5, "1")] {
-        let branch = format!("\"branch\":\"plan-{}-work\"", plan);
-        assert!(expected[at].contains(&branch), "{} is not line {}: {}", plan, at, all);
-    }
-    let _ = fs::remove_dir_all(folder.path.join(".let"));
-    let mut run = Streamed::start(&folder.path, &args, &["comments-3", "plan-4-work"]);
-
-    // 5's line comes once every plan is read.
-    let mut got = first_lines(&run, &expected, 2, "comments-3");
-
-    // 1 and 2 are read, and 3 but for its comments: 3 may still wait for a person, so 2's line does not come yet.
-    for branch in ["plan-1-work", "plan-2-work", "plan-3-work"] {
-        wait_until_ended(&folder.path, branch);
-    }
-    if let Some(line) = run.next(NOTHING_MORE) {
-        panic!(
-            "a line came before 3's comments were read: {:?}; written before it: {:?}",
-            line, got
-        );
-    }
-    // With 3's comments read, 3's line and 2's come; 1's waits for 4, which comes before it by stage.
-    put(&folder.path, ".let/comments-3", "");
-    for line in &expected[2..4] {
-        let came = run
-            .next(COMES_WITHIN)
-            .unwrap_or_else(|| panic!("no line came with 3's comments read; written so far: {:?}", got));
-        assert_eq!(came, *line, "written so far: {:?}", got);
-        got.push_str(&came);
-    }
-    if let Some(line) = run.next(NOTHING_MORE) {
-        panic!(
-            "a line came before 4 was read: {:?}; written before it: {:?}",
-            line, got
-        );
-    }
-    let (rest, code) = run.finish();
-    got.push_str(&rest);
-    assert_eq!(got, all);
-    assert_eq!(code, status);
 }
 
 // ---- wb status is quick over many branches and many signed records (#681) ----

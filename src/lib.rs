@@ -143,7 +143,7 @@ pub const USAGE: &str = "usage:
             or --session <hash> [-q | --quiet]
   wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]
   wb log <plan> [--oneline] [-q | --quiet]
-  wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
+  wb answer <plan> [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
             or <plan> --amend (<question> <answer>)... [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
@@ -580,11 +580,10 @@ pub const USAGE: &str = "usage:
             branch, local or at origin, holds a commit that the default branch
             of origin does not: git alone says which, and fetches nothing. The
             stamps are the commits on the plan's ref that count. The questions
-            and answers of a plan whose ref holds a stamp, a commit of wb plan
-            or a questions commit are read from the ref alone, from the first of
-            them on, and no issue_comments is run for it, so a project with no
-            issue_comments reads it; those of a plan begun before, whose ref
-            holds none of them, come from issue_comments. For an open question
+            and answers of a plan are read from its ref alone, and no
+            question or answer comment of the tracker counts; no
+            issue_comments is run for a plan whose ref holds a stamp, a commit
+            of wb plan or a questions commit. For an open question
             read from the ref it says on standard error that an answer typed at
             the tracker is not read. An acceptance that a job or a planner round
             after it voided puts the plan back to planned. For one plan it says
@@ -719,43 +718,35 @@ pub const USAGE: &str = "usage:
             Brought in lines, and not Bringing in, Removing or Would remove,
             which it says before it writes
   answer    answer the open questions of a plan: wb answer <plan> reads
-            the questions from the plan's ref where it holds a stamp, a
-            commit of wb plan or a questions commit (none is open before
-            the first questions commit), else the whole comments by
-            issue_comment_bodies of
-            watchbill.yml, shows each open question in full, one at a time,
+            the questions from the plan's ref alone (none is open before
+            the first questions commit, and none is read from the tracker),
+            shows each open question in full, one at a time,
             and asks: Enter takes the suggestion, a number takes that choice,
             other text is the answer in words; a number that is not a choice
-            is asked again. Then it says what it will write or post. For a
-            plan whose ref holds a stamp, a commit of wb plan or a questions
-            commit it writes one commit per role on refs/watchbill/plans/<plan>,
+            is asked again. Then it says what it will write. It writes one
+            commit per role on refs/watchbill/plans/<plan>,
             signed with a key of .watchbill/signers that holds the role
-            answer, pushes it, and posts a copy by issue_comment where that
-            is set up, and needs neither issue_comment_bodies nor
-            issue_comment; for a plan begun before, whose ref holds none of
-            them, it posts one [answers] comment per role by issue_comment.
-            Nothing is written or posted before every question is answered,
+            answer, and pushes it; it runs no pattern of watchbill.yml and
+            posts nothing.
+            Nothing is written before every question is answered,
             and nothing after Ctrl-C. --suggested takes every
             suggestion and names the questions with none. --show prints every
             open question in full, as it is laid out when asked, to standard
-            output, and asks nothing, posts nothing and ends with 0; it takes
+            output, and asks nothing, writes nothing and ends with 0; it takes
             no --suggested and no answer. <question> <answer>, as
             tester.q1 2 (q1 for the planner), answers a question
             without asking, and the pairs repeat; with --suggested the
             suggestion is taken for every question they do not answer.
-            One comment or commit per role is written, or none when a pair is wrong
+            One commit per role is written, or none when a pair is wrong
             (a question not open, a number not a choice: 1); a question
-            named twice ends with 2. --change <n> answers on a change
-            with no plan, by
-            change_comment_bodies and change_comment. It never changes the
+            named twice ends with 2. It never changes the
             plan's file: where an answer does, it says so. Ends with 0 when
-            the answers are posted or written or no question is open, 1 when
+            the answers are written or no question is open, 1 when
             it was refused (also where the ref is not as wb writes it, or no
-            key holds the role answer), the input ended, a pattern failed or a
-            copy could not be posted, 2 when it was used wrongly or the
-            repository is not set up. -q (--quiet) leaves out
-            the line that says the answers are posted and the line that says
-            no question is open, and not what it will post, a question or a
+            key holds the role answer) or the input ended, 2 when it was used
+            wrongly or the repository is not set up. -q (--quiet) leaves out
+            the line that says the answers are written and the line that says
+            no question is open, and not what it will write, a question or a
             refusal
 ";
 

@@ -23,7 +23,6 @@ fn level_of(root: &str, settings: &yamlfile::Document, organisation: &Path) -> R
     ))
 }
 
-/// `wb answer <plan> [--show | [--suggested] [<question> <answer>]...]` and `wb answer --change <n> […]` (#145).
 /// The level the stamp holds for a session in a view (#209), and why where it is not the level the repository
 /// gives. Where the organisation's file can be read, the rule decides: a `watchbill.yml` that gives no level
 /// that holds (a level not on the list, or `levels` or `runners`) is the organisation's most restrictive level,

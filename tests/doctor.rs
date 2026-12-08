@@ -1936,3 +1936,43 @@ fn test_WB_TASK_68_doctor_warns_where_wb_cannot_sign_and_says_how_to_set_a_key()
     assert!(line.contains("watchbill.signingkey"), "{}", line);
     assert!(line.contains("key::nonsense"), "{}", line);
 }
+
+// ---- #371 (WB-VIEW-185): `wb doctor` warns where `watchbill.yml` has no `tests` ----
+
+/// The warnings that speak of what is frozen.
+fn frozen_warnings(run: &Output) -> Vec<String> {
+    text(&run.stdout)
+        .lines()
+        .filter(|line| line.starts_with("warning: ") && line.contains("frozen"))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn test_WB_VIEW_185_doctor_warns_where_watchbill_yml_has_no_tests_that_only_the_tester_s_paths_are_frozen() {
+    let bench = bench();
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        all_hold(&run);
+        let found = frozen_warnings(&run);
+        assert_eq!(found.len(), 1, "{}", text(&run.stdout));
+        let line = &found[0];
+        assert!(
+            line.contains("tests") && line.contains("only") && line.contains("tester"),
+            "{}",
+            line
+        );
+    }
+}
+
+#[test]
+fn test_WB_VIEW_185_doctor_gives_no_such_warning_where_watchbill_yml_has_tests() {
+    // A guard: it holds before the change too.
+    let bench = bench();
+    bench.add("tests: [tests]\n");
+
+    let run = bench.doctor();
+
+    all_hold(&run);
+    assert!(frozen_warnings(&run).is_empty(), "{}", text(&run.stdout));
+}

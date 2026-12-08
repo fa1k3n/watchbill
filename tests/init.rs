@@ -1512,3 +1512,37 @@ fn test_WB_INIT_243_init_says_nothing_of_runners_marked_local_whatever_the_organ
         assert!(!err.contains(words), "{}", err);
     }
 }
+
+// ---- #371 (WB-VIEW-184): `wb init` proposes `tests` ----
+
+#[test]
+fn test_WB_VIEW_184_init_proposes_tests_where_the_repository_has_the_folder_tests() {
+    let folder = repository(None);
+    put(&folder.path, "tests/test_brake.c", "");
+
+    let run = wb(&folder.path, &["init", "--yes"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // Shown before it is written, and written.
+    let shown = text(&run.stdout);
+    assert!(shown.lines().any(|line| line.trim() == "tests: [tests]"), "{}", shown);
+    let file = read(&config(&folder.path));
+    assert!(file.lines().any(|line| line == "tests: [tests]"), "{}", file);
+}
+
+#[test]
+fn test_WB_VIEW_184_init_writes_no_tests_where_the_repository_has_no_folder_tests() {
+    // A guard: it holds before the change too.
+    for files in [vec![], vec!["tests"], vec!["src/brake.c"]] {
+        let folder = repository(None);
+        for file in &files {
+            put(&folder.path, file, "");
+        }
+
+        let run = wb(&folder.path, &["init", "--yes"], "");
+
+        assert_eq!(code(&run), Some(0), "{:?}: {}", files, text(&run.stderr));
+        let file = read(&config(&folder.path));
+        assert!(!file.lines().any(|line| line.starts_with("tests:")), "{:?}: {}", files, file);
+    }
+}

@@ -216,3 +216,38 @@ fn test_WB_ROLE_325_an_indented_numbered_line_or_heading_ends_a_finding_too() {
         assert!(!names_path(&found[0].text, "tests/guard.rs"), "{}", text);
     }
 }
+
+// ---- #371 (WB-ROLE-327): the freeze refuses a fixup of a tester's file, and the round's check no longer does ----
+
+#[test]
+fn test_WB_ROLE_327_the_round_s_check_neither_refuses_a_test_its_finding_does_not_name_nor_names_it_beyond() {
+    let findings = findings_in("1. must `src/a.c`: bad\n");
+    let tests = vec!["tests/a.rs".to_string()];
+    let commits = vec![Commit {
+        commit: "b".repeat(40),
+        subject: "fixup: 209.review.f1".to_string(),
+        files: vec!["src/a.c".to_string(), "tests/a.rs".to_string(), "src/other.c".to_string()],
+    }];
+    assert_eq!(
+        check("209", &findings, None, &commits, &tests),
+        Ok(vec![format!("beyond: 209.review.f1 {} src/other.c", "b".repeat(12))])
+    );
+}
+
+#[test]
+fn test_WB_ROLE_327_a_finding_with_neither_a_fixup_nor_a_reason_is_refused_naming_it() {
+    // A guard: it holds before the change too.
+    let findings = findings_in("1. must src/a.c bad\n2. note src/b.c slow\n");
+    let commits = vec![Commit {
+        commit: "a".repeat(40),
+        subject: "fixup: 209.review.f1".to_string(),
+        files: vec!["src/a.c".to_string()],
+    }];
+    let refused = check("209", &findings, None, &commits, &[]).unwrap_err();
+    assert_eq!(refused.len(), 1, "{:?}", refused);
+    assert!(
+        refused[0].starts_with("209.review.f2 has neither a fixup"),
+        "{}",
+        refused[0]
+    );
+}

@@ -838,3 +838,62 @@ fn test_WB_TASK_1_a_fault_names_the_path_from_the_root_of_the_repository() {
     assert!(err.contains(".watchbill/plans/54.yml"), "{}", err);
     assert!(!err.contains(folder.path.to_str().unwrap()), "{}", err);
 }
+
+// ---- #371 (WB-VIEW-375): `tests_in_source` of the plan's file ----
+
+/// `GOOD` with the line of `tests_in_source` where the key stands.
+fn with_tests_in_source(list: &str) -> String {
+    GOOD.replace(
+        "existing_tests_changed: []\n",
+        &format!("existing_tests_changed: []\ntests_in_source: {}\n", list),
+    )
+}
+
+#[test]
+fn test_WB_VIEW_375_the_plan_s_file_names_files_under_tests_in_source_and_is_accepted_with_them() {
+    let folder = set_up();
+    for (list, paths) in [
+        ("[src/issue.rs, src/lib.rs]", vec!["src/issue.rs", "src/lib.rs"]),
+        ("[]", vec![]),
+    ] {
+        let file = with_tests_in_source(list);
+        file_on_ref(&folder.path, "54", &file);
+
+        let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
+
+        assert_eq!(code(&run), Some(0), "{}: {}", list, text(&run.stderr));
+        let read = watchbill::issue::read_text("54.yml", file.as_bytes()).unwrap();
+        assert_eq!(read.tests_in_source, paths, "{}", list);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_375_a_plan_s_file_written_before_without_tests_in_source_is_still_read() {
+    let read = watchbill::issue::read_text("54.yml", GOOD.as_bytes()).unwrap();
+    assert!(read.tests_in_source.is_empty());
+}
+
+#[test]
+fn test_WB_VIEW_375_tests_in_source_stands_after_existing_tests_changed_and_before_questions() {
+    let folder = set_up();
+    for file in [
+        GOOD.replace(
+            "existing_tests_changed: []\n",
+            "tests_in_source: []\nexisting_tests_changed: []\n",
+        ),
+        format!("{}tests_in_source: []\n", GOOD),
+    ] {
+        let err = refused(&folder, &file);
+
+        assert!(err.contains("tests_in_source") && err.contains("order"), "{}", err);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_375_the_key_tests_in_source_has_its_entry_in_the_words() {
+    let words = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/words.md")).unwrap();
+    assert!(
+        words.lines().any(|line| line.starts_with("- **`tests_in_source`")),
+        "docs/words.md has no entry of `tests_in_source`"
+    );
+}

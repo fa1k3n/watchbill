@@ -2373,3 +2373,44 @@ fn test_WB_ROLE_302_every_role_asks_to_settle_or_confirm_by_a_question_and_keeps
         assert!(confirm.contains(words), "{}: {}", words, confirm);
     }
 }
+
+// ---- #371 (WB-PROMPT-144): the planner and `tests_in_source` ----
+
+#[test]
+fn test_WB_PROMPT_144_the_planner_s_form_holds_tests_in_source_after_existing_tests_changed_and_before_questions() {
+    let body = part("planner", "## What you produce");
+    let form = body
+        .split_once("```yaml\n")
+        .expect("the form")
+        .1
+        .split_once("```")
+        .expect("the end of the form")
+        .0;
+    let keys: Vec<&str> = form
+        .split('\n')
+        .filter(|line| !line.starts_with(' ') && line.contains(':'))
+        .map(|line| line.split(':').next().unwrap())
+        .collect();
+    let at = keys
+        .iter()
+        .position(|key| *key == "tests_in_source")
+        .unwrap_or_else(|| panic!("no tests_in_source in the form: {}", form));
+    assert_eq!(keys.get(at - 1), Some(&"existing_tests_changed"), "{}", form);
+    assert_eq!(keys.get(at + 1), Some(&"questions"), "{}", form);
+    assert!(
+        form.split('\n').any(|line| line.starts_with("tests_in_source: [<") && line.ends_with(">]")),
+        "{}",
+        form
+    );
+}
+
+#[test]
+fn test_WB_PROMPT_144_the_planner_asks_a_person_where_a_plan_s_tests_must_sit_in_a_source_file() {
+    let text = prompt("planner");
+    // Outside the form, whose line of the key says nothing of a question.
+    assert!(
+        text.split('\n')
+            .any(|line| line.contains("`tests_in_source`") && line.contains("question")),
+        "no line of the planner's prompt asks it as a question"
+    );
+}

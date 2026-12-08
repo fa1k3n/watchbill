@@ -13375,3 +13375,63 @@ fn test_WB_ANSWER_246_the_review_of_a_change_with_no_plan_is_brought_no_question
 
     assert_eq!(bench.left("in-questions"), "");
 }
+
+/// Every message of a commit on any ref of `refs/watchbill/`.
+fn watchbill_ref_messages(bench: &Bench) -> String {
+    bench.git_text(&["log", "--format=%B", "--glob=refs/watchbill/*"])
+}
+
+#[test]
+fn test_WB_ANSWER_245_the_needs_person_of_a_review_of_a_change_with_no_plan_is_posted_on_the_change_after_it_is_said() {
+    if !sandbox("test_WB_ANSWER_245") {
+        return;
+    }
+    let bench = bench();
+    writing_session(&bench, "needs_person", PERSON_NEEDED, 1);
+
+    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+
+    // Whatever the session ended with.
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let posted = bench.left("posted-change-174");
+    assert_eq!(posted, format!("[needs_person] 174.reviewer\n{}", PERSON_NEEDED));
+    assert!(
+        text_of(&run.stderr).contains(&format!(
+            "will post on change 174, by `change_comment` of watchbill.yml:\n{}",
+            posted
+        )),
+        "{}",
+        text_of(&run.stderr)
+    );
+    assert!(
+        !watchbill_ref_messages(&bench).contains("[needs_person]"),
+        "{}",
+        watchbill_ref_messages(&bench)
+    );
+    assert_eq!(bench.left("posted-issue-174"), "", "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_ANSWER_245_white_space_or_none_in_any_case_posts_nothing_on_the_change() {
+    if !sandbox("test_WB_ANSWER_245") {
+        return;
+    }
+    for written in ["  \n", "none\n", "None.\n", "`none`\n", " NONE \n", "`None`.\n"] {
+        let bench = bench();
+        writing_session(&bench, "needs_person", written, 0);
+
+        ok(&bench.start(&["start", "reviewer", "--change", "174"]));
+
+        assert!(
+            !bench.left("posted-change-174").contains("[needs_person]"),
+            "{:?}: {}",
+            written,
+            bench.left("posted-change-174")
+        );
+        assert!(
+            !watchbill_ref_messages(&bench).contains("[needs_person]"),
+            "{:?}",
+            written
+        );
+    }
+}

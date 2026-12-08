@@ -1300,6 +1300,7 @@ fn test_WB_ROLE_321_no_role_is_told_that_the_program_pushes_or_opens_the_change(
                 "pushing the branch",
                 "pushes it",
                 "after they push",
+                "not pushed yet",
             ];
             if COMMITTERS.contains(&role) {
                 let rest = allowed

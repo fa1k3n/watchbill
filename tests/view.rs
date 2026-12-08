@@ -9381,8 +9381,8 @@ fn called(bench: &Bench, word: &str) -> usize {
 }
 
 #[test]
-fn test_WB_PUSH_8_the_description_s_file_is_named_in_the_prompt_lies_outside_the_view_and_is_removed() {
-    if !sandbox("test_WB_PUSH_8") {
+fn test_WB_PUSH_195_the_description_s_file_is_named_in_the_prompt_lies_outside_the_view_and_is_removed() {
+    if !sandbox("test_WB_PUSH_195") {
         return;
     }
     let (bench, _origin) = pushing();
@@ -9400,7 +9400,13 @@ fn test_WB_PUSH_8_the_description_s_file_is_named_in_the_prompt_lies_outside_the
     );
     // Not in the view's tree: git sees nothing to commit after it is written.
     assert_eq!(bench.left("status"), "");
-    assert_eq!(bench.left("description"), "Described.\n");
+    // Changed by #658: `wb` opens no change, so the description is said (WB-PUSH-193), and given to no command.
+    assert_eq!(bench.left("description"), "");
+    assert!(
+        text_of(&run.stderr).contains("standard input:\nDescribed.\n"),
+        "{}",
+        text_of(&run.stderr)
+    );
     // The folder `wb` made for it is gone.
     assert!(bench.below("out").is_empty(), "{:?}", bench.below("out"));
 }
@@ -9956,11 +9962,13 @@ fn test_WB_PUSH_192_the_fix_s_answers_are_a_signed_commit_on_the_plan_s_ref_and_
         .git_text(&["rev-parse", "refs/watchbill/plans/54^"])
         .trim()
         .to_string();
-    let subject = bench
-        .git_text(&["log", "-1", "--format=%s", &answers])
-        .trim()
-        .to_string();
-    assert_eq!(subject, "[fixer] 54 round 1", "{}", text_of(&run.stderr));
+    let message = bench.git_text(&["log", "-1", "--format=%B", &answers]);
+    assert_eq!(
+        message.lines().next(),
+        Some("[fixer] 54 round 1"),
+        "{}",
+        text_of(&run.stderr)
+    );
     let local = bench
         .git_text(&["rev-parse", "refs/watchbill/plans/54"])
         .trim()
@@ -10854,10 +10862,10 @@ fn test_WB_BUILD_391_a_take_back_later_that_finds_no_stamp_commit_still_takes_th
 }
 
 #[test]
-fn test_WB_VIEW_38_a_clone_that_fetches_with_the_lines_wb_init_wrote_ends_with_0_where_origin_holds_no_notes() {
+fn test_WB_VIEW_374_a_clone_that_fetches_with_the_lines_wb_init_wrote_ends_with_0_where_origin_holds_no_notes() {
     // Was WB-VIEW-38 and 39 (#680): no note is written, so the clone finds none; the fetch line of the notes, a pattern,
     // still fetches with 0, and the commits of the session are those its signed end names (WB-BUILD-371).
-    if !sandbox("test_WB_VIEW_38") {
+    if !sandbox("test_WB_VIEW_374") {
         return;
     }
     let (bench, origin) = pushing();
@@ -10867,8 +10875,8 @@ fn test_WB_VIEW_38_a_clone_that_fetches_with_the_lines_wb_init_wrote_ends_with_0
     // The stamp, before the end of the session that `wb start` writes after it (#366).
     let stamp = on_ref_starting(&bench, "[stamp] coder round 1\n");
     let commits = commits_after(&bench, &head);
-    // The branch was pushed by the start.
-    assert!(git_in(&origin.path, &["rev-parse", "refs/heads/plan-54"]).0);
+    // Changed by #658: the branch is not pushed by the start; the plan's ref, `wb`'s own, is.
+    assert!(!git_in(&origin.path, &["rev-parse", "--verify", "-q", "refs/heads/plan-54"]).0);
 
     // A clone with no tracker and no `wb`: git alone, with the fetch lines `wb init` wrote in the checkout.
     let clone = folder_named("clone");
@@ -11393,9 +11401,9 @@ const TWO_FINDINGS: &str = "1. must src/brake.c:1 returns 1.\n2. note src/brake.
 const FIXUP_1: &str = "echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 54.review.f1'";
 
 #[test]
-fn test_WB_ROLE_132_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is_refused_and_nothing_is_pushed_or_posted(
+fn test_WB_ROLE_325_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is_refused_and_nothing_is_pushed_or_posted(
 ) {
-    if !sandbox("test_WB_ROLE_132") {
+    if !sandbox("test_WB_ROLE_325") {
         return;
     }
     let (bench, origin) = pushing();
@@ -11414,24 +11422,29 @@ fn test_WB_ROLE_132_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is
     assert_eq!(refs_of(&origin), "");
     assert_eq!(bench.left("posted-change-174"), "");
 
-    // With a reason for the second, the round holds: the branch is pushed and the answers posted.
+    // With a reason for the second, the round holds: its answers are a commit on the plan's ref. Changed by #658: `wb`
+    // pushes no branch, so the copy on the change is said, for a person to post after the push, and not posted.
     let (bench, origin) = pushing();
     let answers = "54.review.f1: fixed by its fixup\n54.review.f2: reason: the header src/brake.h says it.\n";
     fixing(&bench, TWO_FINDINGS, FIXUP_1, answers);
-    ok(&bench.start(&["start", "fixer", "54"]));
-    assert_ne!(refs_of(&origin), "");
+    let run = bench.start(&["start", "fixer", "54"]);
+    ok(&run);
+    assert_eq!(refs_of(&origin), "");
     // Changed by #415: the end of the session is written last, after its questions or answers, so their commit is the
     // one before the end on the ref.
     let tip = git_text(&bench.repo.path, &["rev-parse", "refs/watchbill/plans/54^"]).unwrap();
-    assert_eq!(
-        bench.left("posted-change-174"),
-        format!("[fixer] 54 round 1\n{}commit: {}\n", answers, tip)
+    assert_eq!(bench.left("posted-change-174"), "");
+    let err = text_of(&run.stderr);
+    assert!(
+        err.contains(&format!("[fixer] 54 round 1\n{}commit: {}\n", answers, tip)),
+        "{}",
+        err
     );
 }
 
 #[test]
-fn test_WB_ROLE_132_a_commit_of_the_fixer_that_is_no_fixup_of_a_finding_is_refused() {
-    if !sandbox("test_WB_ROLE_132") {
+fn test_WB_ROLE_325_a_commit_of_the_fixer_that_is_no_fixup_of_a_finding_is_refused() {
+    if !sandbox("test_WB_ROLE_325") {
         return;
     }
     let (bench, origin) = pushing();
@@ -11454,8 +11467,8 @@ fn test_WB_ROLE_132_a_commit_of_the_fixer_that_is_no_fixup_of_a_finding_is_refus
 }
 
 #[test]
-fn test_WB_ROLE_132_a_fixup_that_changes_a_test_of_the_tester_its_finding_does_not_name_is_refused_naming_the_file() {
-    if !sandbox("test_WB_ROLE_132") {
+fn test_WB_ROLE_325_a_fixup_that_changes_a_test_of_the_tester_its_finding_does_not_name_is_refused_naming_the_file() {
+    if !sandbox("test_WB_ROLE_325") {
         return;
     }
     let (bench, origin) = pushing();
@@ -11483,8 +11496,8 @@ fn test_WB_ROLE_132_a_fixup_that_changes_a_test_of_the_tester_its_finding_does_n
 }
 
 #[test]
-fn test_WB_ROLE_133_a_fixup_beyond_its_finding_s_files_is_named_in_the_fixer_s_answers() {
-    if !sandbox("test_WB_ROLE_133") {
+fn test_WB_ROLE_326_a_fixup_beyond_its_finding_s_files_is_named_in_the_fixer_s_answers() {
+    if !sandbox("test_WB_ROLE_326") {
         return;
     }
     let (bench, origin) = pushing();
@@ -11496,8 +11509,14 @@ fn test_WB_ROLE_133_a_fixup_beyond_its_finding_s_files_is_named_in_the_fixer_s_a
     );
     let run = bench.start(&["start", "fixer", "54"]);
     ok(&run);
-    assert_ne!(refs_of(&origin), "");
-    let posted = bench.left("posted-change-174");
+    // Changed by #658: `wb` pushes no branch, so the copy of the answers is said, and not posted; it is as it was.
+    assert_eq!(refs_of(&origin), "");
+    assert_eq!(bench.left("posted-change-174"), "");
+    let err = text_of(&run.stderr);
+    let from = err.find("[fixer] 54 round 1\n").unwrap_or_else(|| panic!("{}", err));
+    let to = from + err[from..].find("\ncommit: ").unwrap_or_else(|| panic!("{}", err)) + 1;
+    let to = to + err[to..].find('\n').unwrap() + 1;
+    let posted = err[from..to].to_string();
     let lines: Vec<&str> = posted.lines().collect();
     assert_eq!(lines[..2], ["[fixer] 54 round 1", "54.review.f1: fixed"], "{}", posted);
     let beyond = lines[lines.len() - 2];
@@ -11520,8 +11539,8 @@ fn tip_of(bench: &Bench, name: &str) -> String {
 }
 
 #[test]
-fn test_WB_ROLE_132_a_refused_fixer_s_round_leaves_the_branch_as_it_was_and_its_view_kept() {
-    if !sandbox("test_WB_ROLE_132") {
+fn test_WB_ROLE_325_a_refused_fixer_s_round_leaves_the_branch_as_it_was_and_its_view_kept() {
+    if !sandbox("test_WB_ROLE_325") {
         return;
     }
     let (bench, origin) = pushing();
@@ -11547,8 +11566,8 @@ fn test_WB_ROLE_132_a_refused_fixer_s_round_leaves_the_branch_as_it_was_and_its_
 }
 
 #[test]
-fn test_WB_ROLE_132_the_take_back_of_a_fixer_s_view_is_checked_as_the_end_of_its_session_is() {
-    if !sandbox("test_WB_ROLE_132") {
+fn test_WB_ROLE_325_the_take_back_of_a_fixer_s_view_is_checked_as_the_end_of_its_session_is() {
+    if !sandbox("test_WB_ROLE_325") {
         return;
     }
     let (bench, _origin) = pushing();
@@ -11568,8 +11587,8 @@ fn test_WB_ROLE_132_the_take_back_of_a_fixer_s_view_is_checked_as_the_end_of_its
 }
 
 #[test]
-fn test_WB_ROLE_133_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_plan_s_ref() {
-    if !sandbox("test_WB_ROLE_133") {
+fn test_WB_ROLE_326_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_plan_s_ref() {
+    if !sandbox("test_WB_ROLE_326") {
         return;
     }
     let (bench, _origin) = pushing();
@@ -11623,8 +11642,8 @@ fn ref_tip_message(bench: &Bench) -> String {
 }
 
 #[test]
-fn test_WB_ROLE_133_a_take_back_of_a_fixer_s_view_names_a_fixup_beyond_its_finding_and_records_it() {
-    if !sandbox("test_WB_ROLE_133") {
+fn test_WB_ROLE_326_a_take_back_of_a_fixer_s_view_names_a_fixup_beyond_its_finding_and_records_it() {
+    if !sandbox("test_WB_ROLE_326") {
         return;
     }
     let (bench, _origin) = pushing();
@@ -11664,8 +11683,8 @@ fn test_WB_ROLE_133_a_take_back_of_a_fixer_s_view_names_a_fixup_beyond_its_findi
 }
 
 #[test]
-fn test_WB_ROLE_133_the_fixups_taken_before_a_commit_refused_are_named_beyond_their_finding_and_recorded() {
-    if !sandbox("test_WB_ROLE_133") {
+fn test_WB_ROLE_326_the_fixups_taken_before_a_commit_refused_are_named_beyond_their_finding_and_recorded() {
+    if !sandbox("test_WB_ROLE_326") {
         return;
     }
     let (bench, _origin) = pushing();

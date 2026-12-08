@@ -495,7 +495,7 @@ fn job_names(root: &str) -> std::collections::HashMap<String, String> {
 }
 
 /// Whether the tree of a plan's commit holds the marker of `wb plan remove`.
-fn is_removed(root: &str, commit: &str) -> bool {
+pub(crate) fn is_removed(root: &str, commit: &str) -> bool {
     git(root, &["cat-file", "-e", &format!("{}:{}", commit, REMOVED)], None).is_ok()
 }
 

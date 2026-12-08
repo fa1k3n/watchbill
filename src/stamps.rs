@@ -820,7 +820,11 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
     // replaced later does not make the stamps before it another repository's; where the tip holds a plan, a stamp
     // written where there was none does not count.
     let sources = crate::plan::source_hashes_at(root, &tip);
-    let tip_live = !sources.is_empty();
+    // The tip holds a plan where its tree holds jobs (#521), though its first-parent line is not a plan's, as where a
+    // commit of another line is put first under it: a stamp with `job: none` is then not this repository's either.
+    let tip_live = !sources.is_empty()
+        || (!crate::plan::is_removed(root, &tip)
+            && git_line(root, &["cat-file", "-t", &format!("{}:jobs", tip)], None).is_ok_and(|kind| kind == "tree"));
     let mut before_of: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
     // Where the tip holds a plan removed: the commit that removed it and the sources it had (#329).
     let removed = if sources.is_empty() {

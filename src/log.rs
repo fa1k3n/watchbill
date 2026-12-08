@@ -40,8 +40,7 @@ fn field(message: &str, name: &str) -> Option<String> {
 
 /// What a first line says after the tag that names its kind: `[questions] 54.tester q1 q2` is `54.tester q1 q2`.
 fn after_tag(first: &str) -> String {
-    let first = starter::said_now(first);
-    shown(first.split_once("] ").map(|(_, rest)| rest).unwrap_or(&first).trim())
+    shown(first.split_once("] ").map(|(_, rest)| rest).unwrap_or(first).trim())
 }
 
 /// The role of a needs_person commit, from its first line (`[needs_person] <plan>.<role>`; none for the planner's), and
@@ -49,7 +48,7 @@ fn after_tag(first: &str) -> String {
 fn needs_person(entry: &Entry, issue: &str) -> (Option<String>, String) {
     let who = stamps::needs_person_role(&entry.first, issue)
         .flatten()
-        .map(|role| crate::rules::now_named(role).to_string());
+        .map(str::to_string);
     let reason = stamps::copy_of(&entry.message)
         .split_once('\n')
         .map(|(_, reason)| crate::status::reason_line(reason))
@@ -390,7 +389,7 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
                 text.push_str(&format!(
                     "      {}  {}\n",
                     counting[*place].commit,
-                    shown(&starter::said_now(&counting[*place].first))
+                    shown(&counting[*place].first)
                 ));
             }
         }

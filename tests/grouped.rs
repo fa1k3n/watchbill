@@ -2934,3 +2934,107 @@ fn test_WB_JOB_282_a_pattern_that_asks_the_tracker_of_a_plan_is_given_its_name_a
         calls
     );
 }
+
+// ---- WB-JOB-283: a plan whose branch is made from the word of another's is refused where its branch or word is used ----
+
+/// Two plans whose first commits both name `fixes`, as two people make them before a fetch: the first is set aside while
+/// the second is made, then put back. Their hashes, the first's first.
+fn two_plans_named_fixes(bench: &Bench) -> (String, String) {
+    let (one, two) = (bench.job(ONE), bench.job(TWO));
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    let first = bench.h("fixes");
+    let full = format!("{}{}", PLANS, first);
+    bench.git(&["update-ref", "refs/kept/first", &full]);
+    bench.git(&["update-ref", "-d", &full]);
+    ok(&bench.wb(&["plan", "-b", "fixes", &two]));
+    let second = bench.h("fixes");
+    bench.git(&["update-ref", &full, "refs/kept/first"]);
+    bench.git(&["update-ref", "-d", "refs/kept/first"]);
+    assert_ne!(first, second);
+    (first, second)
+}
+
+/// Each command that makes, uses or accepts a plan's branch, or fills a pattern with its word, given `plan`: it ends with
+/// 1, names `plan` and each of `others`, and writes no ref.
+fn refused_for_a_word_shared(bench: &Bench, plan: &str, others: &[&str]) {
+    let before = bench.git(&["for-each-ref", "--format=%(refname) %(objectname)"]);
+    let shown = |name: &str| name.chars().take(12).collect::<String>();
+    for (command, args) in [
+        ("start", vec!["planner", plan]),
+        ("start", vec!["tester", plan]),
+        ("prompt", vec!["tester", plan]),
+        ("wb", vec!["accept", plan]),
+        ("wb", vec!["status", plan]),
+        ("wb", vec!["answer", plan]),
+    ] {
+        let said = if command == "wb" {
+            bench.wb(&args)
+        } else {
+            bench.child(command, &args)
+        };
+        assert_eq!(said.code, 1, "{} {:?}: {}{}", command, args, said.out, said.err);
+        for name in std::iter::once(plan).chain(others.iter().copied()) {
+            assert!(
+                said.err.contains(&shown(name)),
+                "{} {:?} does not name {}: {}",
+                command,
+                args,
+                name,
+                said.err
+            );
+        }
+        assert_eq!(
+            bench.git(&["for-each-ref", "--format=%(refname) %(objectname)"]),
+            before,
+            "{} {:?} wrote a ref",
+            command,
+            args
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_283_two_plans_of_one_name_are_each_refused_by_start_prompt_accept_status_and_answer_naming_both() {
+    let bench = bench();
+    let (first, second) = two_plans_named_fixes(&bench);
+
+    refused_for_a_word_shared(&bench, &first, &[&second]);
+    refused_for_a_word_shared(&bench, &second, &[&first]);
+    assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", "refs/heads/plan-fixes"]));
+
+    // The whole list reads neither: each is under Not read, and the status is 1.
+    let status = bench.wb(&["status"]);
+    assert_eq!(status.code, 1, "{}{}", status.out, status.err);
+    for plan in [&first, &second] {
+        assert!(
+            status.err.contains(&format!("plan {} was not read", plan)),
+            "{}",
+            status.err
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_283_a_plan_removed_shares_its_word_no_more() {
+    let bench = bench();
+    let (first, second) = two_plans_named_fixes(&bench);
+
+    ok(&bench.wb(&["plan", "remove", &first]));
+
+    ok(&bench.start(&["planner", &second]));
+    assert!(bench.git_ok(&["rev-parse", "--verify", "-q", "refs/heads/plan-fixes"]));
+}
+
+#[test]
+fn test_WB_JOB_283_a_plan_named_as_the_ref_of_an_issue_is_refused_and_so_is_the_issue() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "54", &one]));
+    let plan = bench.h("54");
+    // The ref of the issue 54 (#282), made after the plan, as by a fetch: a ref of stamps alone.
+    bench.git(&["update-ref", &format!("{}54", PLANS), "main"]);
+
+    refused_for_a_word_shared(&bench, &plan, &["54"]);
+    refused_for_a_word_shared(&bench, "54", &[&plan]);
+    assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", "refs/heads/plan-54"]));
+}

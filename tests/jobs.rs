@@ -2362,3 +2362,178 @@ fn test_WB_STATUS_368_a_plans_line_holds_its_jobs_in_the_order_of_their_intakes(
         line
     );
 }
+
+// ---- WB-JOB-284: `wb plan -b <name>` where a ref under refs/watchbill/plans/ is named by the name ----
+
+#[test]
+fn test_WB_JOB_284_plan_b_of_the_name_of_a_ref_of_an_issue_ends_with_1_names_the_ref_and_writes_nothing() {
+    let bench = bench();
+    bench.added(OTHER, &[]);
+    // The ref of the issue 54 (#282), a ref of stamps alone.
+    bench.git(&["update-ref", &format!("{}54", PLANS), "main"]);
+    let before = bench.all_refs();
+
+    for args in [
+        vec!["-b", "54", "-m", MORE.trim_end()],
+        vec!["-b", "54", &bench.hash_of(OTHER)],
+    ] {
+        let said = bench.plan(&args);
+        assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
+        assert!(said.err.contains("wb plan: limit: "), "{:?}: {}", args, said.err);
+        assert!(said.err.contains("refs/watchbill/plans/54"), "{:?}: {}", args, said.err);
+        assert_eq!(bench.all_refs(), before, "{:?} wrote a ref", args);
+    }
+    assert!(
+        !bench.git_ok(&["cat-file", "-e", &bench.hash_of(MORE)]),
+        "the text was written"
+    );
+}
+
+// ---- WB-JOB-286: a plan's ref whose tree holds a blob under jobs/ that no intake names is not as wb writes it ----
+
+#[test]
+fn test_WB_JOB_286_a_blob_under_jobs_that_no_intake_names_makes_the_ref_not_as_wb_writes_it() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    let full = format!("{}{}", PLANS, plan);
+    let tip = plan_tip(&bench, &plan);
+    // A commit signed by Ada, as `wb plan` signs, whose tree adds a blob under jobs/ that its message names in no intake.
+    let stray = bench.git_with(&["hash-object", "-w", "--stdin"], MORE.as_bytes());
+    let mut jobs = bench.git(&["ls-tree", &format!("{}:jobs", tip)]);
+    jobs.push_str(&format!("100644 blob {}\t{}\n", stray, stray));
+    let jobs = bench.git_with(&["mktree"], jobs.as_bytes());
+    let tree = bench.git_with(&["mktree"], format!("040000 tree {}\tjobs\n", jobs).as_bytes());
+    let commit = bench.git_with(
+        &["commit-tree", "-S", &tree, "-p", &tip, "-F", "-"],
+        format!("plan rm {}\n", plan).as_bytes(),
+    );
+    bench.git(&["update-ref", &full, &commit]);
+    let before = bench.all_refs();
+
+    // `wb plan show` shows what the ref holds, and says it is not as wb writes it, naming the blob.
+    let show = bench.wb(&["plan", "show", &plan]);
+    let line = show
+        .out
+        .lines()
+        .find(|line| line.contains("is not as wb writes it"))
+        .unwrap_or_else(|| panic!("{}{}", show.out, show.err));
+    assert!(
+        line.contains(&stray) && !line.contains(&bench.hash_of(TEXT)),
+        "{}",
+        line
+    );
+
+    let status = bench.wb(&["status"]);
+    assert_eq!(status.code, 1, "{}{}", status.out, status.err);
+    assert!(status.err.contains(&stray), "{}", status.err);
+
+    let taken = bench.plan(&["-b", "brakes", "-m", OTHER.trim_end()]);
+    assert_eq!(taken.code, 1, "{}{}", taken.out, taken.err);
+    assert_eq!(bench.all_refs(), before, "a ref was written");
+}
+
+// ---- WB-JOB-271, WB-JOB-272 and WB-JOB-280 for every command that takes a plan ----
+
+/// The commands that take a plan, each with `plan` in its place.
+fn taking(plan: &str) -> Vec<Vec<String>> {
+    [
+        &["plan", "show"][..],
+        &["plan", "edit"],
+        &["plan", "remove"],
+        &["status"],
+        &["log"],
+        &["answer"],
+        &["accept"],
+        &["start", "-n", "planner"],
+        &["prompt", "tester"],
+    ]
+    .iter()
+    .map(|words| {
+        let mut words: Vec<String> = words.iter().map(|word| word.to_string()).collect();
+        words.push(plan.to_string());
+        words
+    })
+    .collect()
+}
+
+#[test]
+fn test_WB_JOB_271_every_command_that_takes_a_plan_takes_a_prefix_of_7_as_the_whole_hash() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    // An editor that fails, so that `wb plan edit` ends as it would for the whole hash, and writes nothing.
+    bench.git(&["config", "core.editor", "false"]);
+    let before = bench.all_refs();
+
+    // Each command but `wb plan remove`, which writes, ends as it does for the whole hash and says the same.
+    let writes = |words: &[String]| words[..2] == ["plan".to_string(), "remove".to_string()];
+    for (whole, prefix) in taking(&plan)
+        .into_iter()
+        .zip(taking(&plan[..7]))
+        .filter(|(whole, _)| !writes(whole))
+    {
+        let whole_args: Vec<&str> = whole.iter().map(String::as_str).collect();
+        let prefix_args: Vec<&str> = prefix.iter().map(String::as_str).collect();
+        let by_hash = bench.wb(&whole_args);
+        let by_prefix = bench.wb(&prefix_args);
+        assert_eq!(
+            by_prefix.code, by_hash.code,
+            "{:?}: {}{}",
+            prefix_args, by_prefix.out, by_prefix.err
+        );
+        assert_eq!(
+            by_prefix.out.replace(&plan[..7], ""),
+            by_hash.out.replace(&plan[..7], ""),
+            "{:?}",
+            prefix_args
+        );
+        assert!(
+            !by_prefix.err.contains("prefix"),
+            "{:?}: {}",
+            prefix_args,
+            by_prefix.err
+        );
+        assert_eq!(bench.all_refs(), before, "{:?} wrote a ref", prefix_args);
+    }
+    // `wb plan remove` of the prefix removes the plan of the whole hash.
+    let removed = bench.wb(&["plan", "remove", &plan[..7]]);
+    ok(&removed);
+    assert!(bench.git_ok(&["cat-file", "-e", &format!("{}:removed", plan_tip(&bench, &plan))]));
+}
+
+#[test]
+fn test_WB_JOB_272_every_command_that_takes_a_plan_refuses_a_prefix_two_refs_share_and_writes_nothing() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    let flipped = if plan.as_bytes()[7] == b'0' { '1' } else { '0' };
+    let twin = format!("{}{}{}", &plan[..7], flipped, &plan[8..]);
+    bench.git(&["update-ref", &format!("{}{}", PLANS, twin), &plan]);
+    let before = bench.all_refs();
+
+    for words in taking(&plan[..7]) {
+        let args: Vec<&str> = words.iter().map(String::as_str).collect();
+        let said = bench.wb(&args);
+        assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
+        assert!(said.err.contains(&plan[..12]), "{:?}: {}", args, said.err);
+        assert!(said.err.contains(&twin[..12]), "{:?}: {}", args, said.err);
+        assert_eq!(bench.all_refs(), before, "{:?} wrote a ref", args);
+    }
+}
+
+#[test]
+fn test_WB_JOB_280_every_command_that_takes_a_plan_refuses_a_plan_of_the_old_form_by_name() {
+    let bench = bench();
+    let named = bench.plan_of_before("brakes", TEXT);
+    let before = bench.all_refs();
+
+    for words in taking("brakes") {
+        let args: Vec<&str> = words.iter().map(String::as_str).collect();
+        let said = bench.wb(&args);
+        assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
+        assert!(said.err.contains("plan.yml"), "{:?}: {}", args, said.err);
+        assert!(said.err.contains(named.as_str()), "{:?}: {}", args, said.err);
+        assert_eq!(bench.all_refs(), before, "{:?} wrote a ref", args);
+    }
+}

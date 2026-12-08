@@ -2942,10 +2942,10 @@ fn test_WB_BUILD_170_the_readme_says_a_forced_push_to_a_chain_all_signed_is_not_
     assert!(readme.contains("only the holders of the keys"), "README.md");
 }
 
-// ---- WB-JOB-46 to 48: the rounds of a plan removed (#329) ----
+// ---- WB-JOB-285 (WB-JOB-46 before #521), 47 and 48: the rounds of a plan removed (#329) ----
 
 #[test]
-fn test_WB_JOB_46_plan_remove_says_how_many_rounds_of_each_role_stop_counting_before_it_writes() {
+fn test_WB_JOB_285_plan_remove_says_how_many_rounds_of_each_role_stop_counting_before_it_writes() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", bench.id()]));
@@ -2981,7 +2981,7 @@ fn test_WB_JOB_46_plan_remove_says_how_many_rounds_of_each_role_stop_counting_be
 }
 
 #[test]
-fn test_WB_JOB_46_plan_remove_of_a_plan_with_no_round_says_that_none_is_counted() {
+fn test_WB_JOB_285_plan_remove_of_a_plan_with_no_round_says_that_none_is_counted() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
 
@@ -3150,12 +3150,10 @@ fn test_WB_JOB_47_a_stamp_after_the_removing_commit_keeps_the_line_of_another_re
 }
 
 #[test]
-fn test_WB_JOB_46_plan_remove_names_the_rounds_made_before_the_plan_that_count_again() {
+fn test_WB_JOB_285_plan_remove_says_no_round_counts_again_where_every_round_was_made_under_the_plan() {
     let bench = bench(false, false);
-    // A round before any plan, then the plan, then a round under it. Since #521 a plan's ref starts with its first
-    // commit: the round before the plan is on the ref of the issue 54, which the plan's removal does not touch, so it
-    // never stopped counting and is not said to count again; the round under the plan stops counting.
-    ok(&bench.start(&["tester", "54"]));
+    // Since #521 a plan's ref starts with its first commit, so no round on it is made before the plan: the round under
+    // the plan stops counting, and none counts again.
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", bench.id()]));
 
@@ -3163,7 +3161,6 @@ fn test_WB_JOB_46_plan_remove_names_the_rounds_made_before_the_plan_that_count_a
 
     assert_eq!(said.code, 0, "{}", said.err);
     assert!(!said.out.contains("count again"), "{}", said.out);
-    assert!(!said.out.contains("refs/watchbill/plans/54"), "{}", said.out);
     let stop = said
         .out
         .lines()
@@ -3179,17 +3176,10 @@ fn test_WB_JOB_46_plan_remove_names_the_rounds_made_before_the_plan_that_count_a
         "{}",
         said.out
     );
-    // The round of the issue still counts on its own ref.
-    let issue = bench.wb(&["status", "54"]);
-    assert!(
-        text(&issue.stdout).contains("[stamp] tester round 1  (on refs/watchbill/plans/54, signed by ada@example.org)"),
-        "{}",
-        text(&issue.stdout)
-    );
 }
 
 #[test]
-fn test_WB_JOB_46_plan_remove_says_the_rounds_of_its_own_ref_and_leaves_another_plan_alone() {
+fn test_WB_JOB_285_plan_remove_says_the_rounds_of_its_own_ref_and_leaves_another_plan_alone() {
     // A plan has one name since #365: another plan of the same text is a plan of its own, and keeps its ref.
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
@@ -3214,7 +3204,7 @@ fn test_WB_JOB_46_plan_remove_says_the_rounds_of_its_own_ref_and_leaves_another_
 }
 
 #[test]
-fn test_WB_JOB_46_a_ledger_that_cannot_be_read_ends_plan_remove_with_1_and_writes_nothing() {
+fn test_WB_JOB_285_a_ledger_that_cannot_be_read_ends_plan_remove_with_1_and_writes_nothing() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     let tip = tip_of(&bench);
@@ -3284,7 +3274,7 @@ fn test_WB_JOB_48_the_readme_does_not_say_always_where_a_merge_may_name_a_side_c
 }
 
 #[test]
-fn test_WB_JOB_46_plan_remove_names_a_job_none_stamp_placed_after_the_plan_that_counts_again() {
+fn test_WB_JOB_285_plan_remove_names_a_job_none_stamp_placed_after_the_plan_that_counts_again() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     let base = bench.head();

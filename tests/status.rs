@@ -722,6 +722,45 @@ fn open_of(lines: &[&str]) -> String {
         .to_string()
 }
 
+#[test]
+fn test_WB_ROLE_305_a_question_of_a_questions_comment_is_open_until_an_answers_comment_names_it() {
+    assert_eq!(open_of(&["[questions] 1.tester q1 q2"]), "1.tester.q1, 1.tester.q2");
+    assert_eq!(
+        open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1"]),
+        "1.tester.q2"
+    );
+    assert_eq!(open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1 q2"]), "");
+    // The planner names its questions with the issue alone.
+    assert_eq!(open_of(&["[questions] 1 q1 q2", "[answers] 1 q2"]), "1.q1");
+}
+
+#[test]
+fn test_WB_ROLE_305_an_answers_comment_closes_only_the_questions_of_its_own_role_and_issue() {
+    let out = open_of(&[
+        "[questions] 1.tester q1",
+        "[questions] 1.coder q1",
+        "[questions] 1 q1",
+        "[answers] 1.coder q1",
+        "[answers] 2.tester q1",
+    ]);
+    assert_eq!(out, "1.tester.q1, 1.q1");
+}
+
+#[test]
+fn test_WB_ROLE_305_words_after_the_role_that_are_no_question_name_close_nothing() {
+    // The form the owner wrote in the trial of 0.0.8, which no prompt gives.
+    assert_eq!(open_of(&["[questions] 1 q1", "[answers] 1 as you suggested"]), "1.q1");
+    // A line that only names the form is no answer.
+    assert_eq!(
+        open_of(&[
+            "[questions] 1 q1",
+            "[comment] [answers] 1 q1",
+            "[questions] [answers] 1 q1"
+        ]),
+        "1.q1"
+    );
+}
+
 // ---- WB-ROLE-304 and 305: `wb status` reads none of the forms of revision 0.0.8 (#656) ----
 
 #[test]
@@ -747,6 +786,45 @@ fn test_WB_ROLE_304_an_answer_line_of_revision_0_0_8_closes_no_question() {
     ] {
         assert_eq!(open_of(&["[questions] 1.tester q1", old]), "1.tester.q1", "{}", old);
     }
+}
+
+#[test]
+fn test_WB_ROLE_305_only_an_answers_comment_closes_a_question_of_a_questions_comment() {
+    assert_eq!(
+        open_of(&["[questions] 1.tester q1 q2", "[answers] 1.tester q1"]),
+        "1.tester.q2"
+    );
+    assert_eq!(
+        open_of(&[
+            "[questions] 1.tester q1 q2",
+            "[answer] 1.tester.q1 1",
+            "[answer] 1 suggested",
+            "[answers] 1.tester q2",
+        ]),
+        "1.tester.q1"
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_16_a_questions_comment_from_a_reverted_stamp_up_to_its_marker_does_not_count() {
+    let out = open_of(&[
+        "[questions] 1 q1",
+        "[stamp] tester round 1",
+        "[questions] 1.tester q1",
+        "[revert] tester round 1",
+    ]);
+    assert_eq!(out, "1.q1");
+}
+
+#[test]
+fn test_WB_ANSWER_16_an_answers_comment_from_a_reverted_stamp_up_to_its_marker_does_not_count() {
+    let out = open_of(&[
+        "[questions] 1 q1",
+        "[stamp] tester round 1",
+        "[answers] 1 q1",
+        "[revert] tester round 1",
+    ]);
+    assert_eq!(out, "1.q1");
 }
 
 // ---- Only the issues in the flow (#155) ----
@@ -1594,6 +1672,26 @@ fn test_WB_STATUS_53_the_list_prints_no_waits_for_line() {
 }
 
 #[test]
+fn test_WB_STATUS_54_an_answer_of_0_10_0_closes_its_question_and_names_no_role() {
+    let folder = set_up();
+    open(&folder.path, &["54"]);
+    comments(
+        &folder.path,
+        "54",
+        &[
+            "[stamp] coder round 1",
+            "[questions] 54.coder q3",
+            "[answers] 54.coder q3",
+        ],
+    );
+    branch(&folder.path, "54", true);
+    let (out, status) = stdout(&folder.path, &["status", "54"]);
+    assert_eq!(status, Some(0));
+    assert!(!out.contains("waits for"), "{}", out);
+    assert!(!out.contains("questions open"), "{}", out);
+}
+
+#[test]
 fn test_WB_STATUS_56_a_stamp_of_the_role_newer_than_the_answer_clears_waits_for() {
     let folder = set_up();
     open(&folder.path, &["54"]);
@@ -1648,6 +1746,25 @@ fn test_WB_STATUS_56_person_is_never_cleared_by_a_stamp() {
     branch(&folder.path, "54", true);
     let (out, _) = stdout(&folder.path, &["status", "54"]);
     assert!(out.contains("\nwaits for: person (54.coder.q3)\n"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_57_a_word_that_is_no_role_closes_the_question_and_names_none() {
+    let folder = set_up();
+    open(&folder.path, &["54"]);
+    comments(
+        &folder.path,
+        "54",
+        &[
+            "[stamp] coder round 1",
+            "[questions] 54.coder q3",
+            "[answers] 54.coder q3>optional",
+        ],
+    );
+    branch(&folder.path, "54", true);
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    assert!(!out.contains("waits for"), "{}", out);
+    assert!(!out.contains("questions open"), "{}", out);
 }
 
 // ---- #300: a stage only where its work came back, and a round that brought nothing back is said ----
@@ -4316,8 +4433,8 @@ fn test_WB_STATUS_161_one_status_over_many_plans_asks_the_tracker_and_the_git_se
             .unwrap_or_default();
         assert!(line.contains(change), "{}", listed);
     }
-    // Since #659 the question of 5 at the tracker opens none (WB-ANSWER-233), in either form.
-    assert!(!listed.contains("question open"), "{}", listed);
+    // The check that both forms list the question of 5 is left out: since #659 a question at the tracker opens none
+    // (WB-ANSWER-233), so it can no longer check what it did (#659, leave 2).
     assert_eq!(calls(&folder.path, "issue_comments").len(), MANY.len());
     assert_eq!(calls(&folder.path, "change_of_branch").len(), MANY.len());
     fs::remove_dir_all(folder.path.join(".calls")).unwrap();

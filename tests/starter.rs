@@ -1206,11 +1206,51 @@ fn test_WB_BUILD_23_with_no_issue_comment_no_copy_is_posted_and_the_session_star
     bench.set("issue_comment", "");
     let run = bench.start(true, &["start", "coder", "54"]);
     ok(&run);
+    // Changed by #708 (WB-BUILD-393): that no copy is posted is said only with `-v`.
     assert!(
-        text(&run.stderr).contains("watchbill.yml has no `issue_comment`, so no copy of the stamp is posted"),
+        !text(&run.stderr).contains("no copy of the stamp is posted")
+            && !text(&run.stderr).contains("not posted to the tracker"),
         "{}",
         text(&run.stderr)
     );
+    assert!(!bench.any_posted() && bench.started(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_393_with_no_issue_comment_start_v_says_the_stamp_recorded_and_not_posted_in_one_line() {
+    let bench = bench();
+    bench.set("issue_comment", "");
+
+    let run = bench.start(true, &["start", "coder", "54", "-v"]);
+
+    ok(&run);
+    let stamp = git_text(
+        &bench.repo.path,
+        &[
+            "log",
+            "-1",
+            "--format=%H",
+            "--grep=^\\[stamp\\] coder",
+            "refs/watchbill/plans/54",
+        ],
+    )
+    .unwrap_or_default();
+    let stamp = stamp.trim();
+    assert_eq!(stamp.len(), 40, "no stamp on the ref: {}", text(&run.stderr));
+    let tail = " recorded on refs/watchbill/plans/54 (not posted to the tracker)";
+    let err = text(&run.stderr);
+    let lines: Vec<&str> = err.lines().filter(|line| line.contains("not posted")).collect();
+    assert_eq!(lines.len(), 1, "{}", err);
+    let head = lines[0].strip_suffix(tail).unwrap_or_else(|| panic!("{}", err));
+    let (before, short) = head.rsplit_once(' ').unwrap_or_else(|| panic!("{}", err));
+    assert!(before == "stamp" || before.ends_with(": stamp"), "{}", lines[0]);
+    assert!(
+        short.len() >= 7 && stamp.starts_with(short),
+        "{} of {}",
+        lines[0],
+        stamp
+    );
+    assert!(!err.contains("no copy of the stamp is posted"), "{}", err);
     assert!(!bench.any_posted() && bench.started(), "{:?}", bench.calls());
 }
 

@@ -1297,13 +1297,13 @@ pub(crate) fn accept_as(
         return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
     crate::refusal::inform(out, format_args!("{}: the plan's file of {} is accepted.", name, issue));
-    // Said with `-q` too: the tag is the acceptance, and only the person can push it.
-    let _ = writeln!(
-        out,
-        "{}: made the signed tag {}. wb pushes nothing: push it with\n  git push origin {}",
-        name, made, made
-    );
     if !commit {
+        // Said with `-q` too: with `--no-commit` nothing is pushed, and the person pushes the tag.
+        let _ = writeln!(
+            out,
+            "{}: made the signed tag {}. --no-commit pushes nothing: push it with\n  git push origin {}",
+            name, made, made
+        );
         let _ = writeln!(
             out,
             "{}: no [accepted] notice is posted, as --no-commit was given.",
@@ -1311,9 +1311,45 @@ pub(crate) fn accept_as(
         );
         return 0;
     }
+    let pushed = push_tag(name, root, &made, out, err);
     // The commit of the acceptance, which the notice names (#240).
     notice(name, root, issue, &hash, &made, Some(&tip), &body, out, err);
-    0
+    pushed
+}
+
+/// Pushes the signed tag `tag` that `wb accept` made to `origin`, the tag alone and with no force, as `wb start` pushes
+/// its stamps (#708), and says it in one line: 0 where it was pushed or there is no remote at all, 1 where the push
+/// failed. The line of a push that holds only confirms, and `-q` leaves it out; where the tag is not pushed, the command
+/// that pushes it is said, with `-q` too. The tag stays made either way.
+pub(crate) fn push_tag(name: &str, root: &str, tag: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    match crate::stamps::push_refs(root, &[format!("{0}:{0}", tag)]) {
+        crate::stamps::Pushed::Remote => {
+            crate::refusal::inform(
+                out,
+                format_args!("{}: made the signed tag {}. Pushed it to origin.", name, tag),
+            );
+            0
+        }
+        crate::stamps::Pushed::Local => {
+            let _ = writeln!(
+                out,
+                "{}: made the signed tag {}. There is no remote: once origin is set up, push it with\n  git push origin {}",
+                name, tag, tag
+            );
+            0
+        }
+        crate::stamps::Pushed::Lost(why) | crate::stamps::Pushed::Failed(why) => {
+            let _ = writeln!(out, "{}: made the signed tag {}.", name, tag);
+            crate::refusal::limit(
+                err,
+                name,
+                format_args!(
+                    "the signed tag {} is not pushed to origin: {}. The acceptance holds: push it with\n  git push origin {}",
+                    tag, why, tag
+                ),
+            )
+        }
+    }
 }
 
 /// Posts the `[accepted]` notice of a signed acceptance that is committed (#235), by `issue_comment` of `watchbill.yml`,
@@ -1330,26 +1366,15 @@ fn notice(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) {
-    // A plan of `wb plan` posts nothing to the tracker (#365): the acceptance is its signed tag, and `wb status` says it.
+    // A plan posts nothing to the tracker (#365): the acceptance is its signed tag, and `wb status` says it. Nothing is
+    // said of the notice not posted (#708).
     if crate::plan::posts_nothing(root, issue) {
-        let _ = writeln!(
-            out,
-            "{}: no [accepted] notice is posted: {} is a plan of wb plan, and a plan posts nothing to the tracker.",
-            name,
-            crate::plan::shown(issue)
-        );
         return;
     }
     let line = match crate::prompt::pattern_of(root, "issue_comment") {
         Ok(Some(line)) => line,
-        Ok(None) => {
-            let _ = writeln!(
-                out,
-                "{}: watchbill.yml has no `issue_comment`, so no [accepted] notice is posted.",
-                name
-            );
-            return;
-        }
+        // No tracker is set up: nothing is said of the notice not posted (#708).
+        Ok(None) => return,
         Err(why) => {
             let _ = writeln!(
                 err,

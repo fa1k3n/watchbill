@@ -303,7 +303,7 @@ pub fn accept(
     if !seen
         .roles
         .iter()
-        .any(|role| crate::kept::COMMIT_ROLES.contains(&role.as_str()))
+        .any(|role| crate::clean::COMMIT_ROLES.contains(&role.as_str()))
     {
         return crate::refusal::limit(
             err,
@@ -332,12 +332,12 @@ pub fn accept(
         );
     }
     if let Some(state) = state {
-        let found = crate::kept::scan(root, state, issue);
+        let found = crate::clean::scan(root, state, issue);
         if !found.is_empty() {
             return crate::refusal::limit(
                 err,
                 NAME,
-                format_args!("{}\nNothing written.", crate::kept::refusal(issue, &found)),
+                format_args!("{}\nNothing written.", crate::clean::refusal(issue, &found)),
             );
         }
     }

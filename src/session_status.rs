@@ -390,7 +390,7 @@ pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<Str
             lines.push(format!("    ran: {} seconds", seconds));
         }
         // What came back is read from the lines of the start on this machine (diagnostics): a note says nothing here.
-        let came = match crate::kept::came_back(state, &entry.message) {
+        let came = match crate::clean::came_back(state, &entry.message) {
             None => "not known on this machine".to_string(),
             Some(back) if back.is_empty() => {
                 "not known: the lines of its start on this machine hold no back".to_string()

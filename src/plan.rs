@@ -1866,7 +1866,7 @@ pub(crate) fn work_started(root: &str, name: &str, state: Option<&Path>) -> Resu
         .map(|(full, _)| format!("the branch {} holds work that {} does not", full, default))
         .collect();
     if let Some(state) = state {
-        let kept = crate::kept::count(root, state, name);
+        let kept = crate::clean::count(root, state, name);
         if kept > 0 {
             holding.push(format!(
                 "this machine keeps {} view{} of it with work not taken back",
@@ -2510,7 +2510,7 @@ pub fn accept(
                 Ok(ledger) => ledger
                     .stamps()
                     .iter()
-                    .any(|(role, _)| crate::kept::COMMIT_ROLES.contains(&role.as_str())),
+                    .any(|(role, _)| crate::clean::COMMIT_ROLES.contains(&role.as_str())),
                 Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why)),
             };
             if !worked {

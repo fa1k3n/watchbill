@@ -623,7 +623,6 @@ fn test_WB_CMD_336_where_nothing_only_informs_q_changes_nothing() {
         &["status"][..],
         &["plan", "list"][..],
         &["plan", "show", &plan][..],
-        &["view", "--kept"][..],
         &["start", "--list"][..],
         &["revision"][..],
         &["prompt", "coder", &plan, "--parts"][..],

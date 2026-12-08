@@ -12,12 +12,12 @@ use super::shared::{used, value_of, whole_plan};
 use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, run_take_back};
 use super::words::{file_first, read_words};
 use crate::brought;
+use crate::clean;
 use crate::confidentiality;
 use crate::findings;
 use crate::hooks;
 use crate::interrupt;
 use crate::issue;
-use crate::kept;
 use crate::layout;
 use crate::plan;
 use crate::prompt;
@@ -385,13 +385,13 @@ pub(crate) fn run_start(
     // The views of this issue kept with work not taken back (#222), from any role: they stop the start, below, unless
     // `--ignore-kept` passes them, and then the stamp says how many.
     let kept_views = match (words.get("plan"), state) {
-        (Some(issue), Some(state)) if !words.ignore_kept => kept::scan(root, state, issue),
+        (Some(issue), Some(state)) if !words.ignore_kept => clean::scan(root, state, issue),
         _ => Vec::new(),
     };
     // `--ignore-kept` runs no git on any view: it counts them, for the stamp.
     let kept_ignored = match (words.get("plan"), state) {
         (Some(issue), Some(state)) if words.ignore_kept => {
-            Some(kept::count(root, state, issue)).filter(|count| *count > 0)
+            Some(clean::count(root, state, issue)).filter(|count| *count > 0)
         }
         _ => None,
     };
@@ -460,7 +460,7 @@ pub(crate) fn run_start(
             &mut lines,
             err,
             "kept",
-            refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)),
+            refusal::guard_text("--ignore-kept", clean::refusal(issue, &kept_views)),
         );
     }
     // 1b''. The branch the commits come back onto checked out in another worktree (#299, the review of #602): the
@@ -788,7 +788,7 @@ pub(crate) fn run_start(
     lines.write("reach", &reach_list(&chosen.reach), err);
     // Where the view is, and what it was made from (#222): a `wb` ended before its session leaves no `back`, and the
     // view is found by this file.
-    if let Some(text) = kept::folder_text(&prepared.view, words.get("plan")) {
+    if let Some(text) = clean::folder_text(&prepared.view, words.get("plan")) {
         lines.write("folder", &text, err);
     }
     if let (Some(Ok(found)), Some(_)) = (&local, ignored) {
@@ -1059,7 +1059,7 @@ pub(crate) fn run_start(
                 failed: Some(why),
                 ..Default::default()
             };
-            let kept = view::tidy(name, &prepared.view, &back, err);
+            let kept = view::tidy(name, &prepared.view, &back, view::TAKE_BACK, err);
             lines.write("back", &back.text(kept.as_deref()), err);
             lines.close(
                 None,
@@ -1171,9 +1171,15 @@ pub(crate) fn run_start(
             code = 1;
         }
     }
-    let kept = view::tidy(name, &prepared.view, &back, err);
+    let kept = view::tidy(name, &prepared.view, &back, view::TAKE_BACK, err);
     let kept_view = kept.is_some();
     lines.write("back", &back.text(kept.as_deref()), err);
+    // Where the view is kept, the session's description is kept beside it, in the start's folder (#657), as the
+    // session's folder goes (WB-PUSH-195): `wb clean` says it when it brings the work in, for the command that opens
+    // the change (#658). It is the text `push::read_description` gave.
+    if let (true, Ok(Some(text))) = (kept_view, &description) {
+        lines.write("description", text, err);
+    }
     if back.refused_any() {
         // not a refusal: what was refused at the take-back is said by `view::take_back` as a limit.
         code = 1;

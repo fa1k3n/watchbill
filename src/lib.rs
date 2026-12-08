@@ -10,6 +10,7 @@ pub mod answer;
 pub mod bounded;
 pub mod brought;
 pub mod check;
+pub mod clean;
 pub mod compare;
 pub mod confidentiality;
 pub mod detect;
@@ -23,7 +24,6 @@ pub mod interrupt;
 pub mod issue;
 pub mod job;
 pub mod json;
-pub mod kept;
 pub mod layout;
 pub mod log;
 pub mod manifest;
@@ -142,7 +142,6 @@ pub const USAGE: &str = "usage:
             [--color[=<when>]] [-q | --quiet]
             or --session <hash> [-q | --quiet]
   wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]
-            or --kept [<plan>] [-v | --verbose]
   wb log <plan> [--oneline] [-q | --quiet]
   wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
@@ -625,18 +624,12 @@ pub const USAGE: &str = "usage:
             case. A plan whose work is accepted, or whose change is merged, is
             done: it is not listed, and <plan> prints Done and what closed it,
             and a line accepted: for each acceptance, by its object. For one
-            plan it also prints a line kept: <role> round <n>, <k> commits not
-            taken, <folder> for each view kept with work not taken back, and cut
-            off: <role> round <n>, <folder> for each session whose wb ended
-            before it did. With no plan it says on standard error how many such
-            views are kept on this machine. A view of over 200 commits is said
-            as the first 200 and 'and <k> more', and each view is read within 20
-            seconds. For one plan it ends with Left behind:, a line for each
-            view kept for it, each branch of a line that is not current (here,
-            and at origin as of the last fetch) with the change open on it, the
-            branch of a plan that is done, its refs (kept on purpose) and the
-            lines of its sessions, each with how it is removed, or nothing.
-            It removes nothing and fetches nothing. A <plan> that is no plan
+            plan it also prints a line cut off: <role> round <n>, <folder> for
+            each session whose wb ended before it did. On standard error it says
+            in one line how many views are left behind on this machine (of the
+            plan, for one plan), and that wb clean brings in their work or
+            removes them; it reads no view to say it. It removes nothing and
+            fetches nothing. A <plan> that is no plan
             here (no plan's ref and no branch of it, here or at origin) and no
             job's hash is said in one line, wb status: no plan <plan>, with 1,
             and no pattern is run. A job's hash, whole or a prefix of 7 hex
@@ -673,14 +666,6 @@ pub const USAGE: &str = "usage:
             same for what the view leaves out. A folder is a path from the
             root, with or without a closing /. The level and the line view:
             are in wb prompt <role> <plan> --stamp.
-            wb view --kept takes no other word but a plan and -v. It lists the
-            views kept on this machine for this repository (for the plan, where
-            one is given) whose session does not
-            run, one to a line: the folder, the role, round <n>, plan
-            <plan>, and <k> commits not taken <m> paths uncommitted, or not
-            read where git could not read the view. -v (--verbose) adds below
-            each line why it was kept, each commit not taken, each path left
-            uncommitted, and why a view was not read. It writes nothing.
             wb view <plan> <path> says for each role whether the path, from
             the root, is in its view: in, with the list and the line of the
             plan's file that hold it, or out, and why. A path named as a role
@@ -710,25 +695,35 @@ pub const USAGE: &str = "usage:
             set up. It only reads: it writes nothing and asks nothing of the
             network or of a tracker. -q (--quiet) is taken and changes
             nothing: what it prints is what a script reads
-  clean     remove the views kept on this machine for this repository that
-            have nothing left in them: those whose session ended and that hold
-            no commit not taken back (a commit a take-back took is taken) and
-            no path left uncommitted, and those of a plan that is done whose
-            commits are all in the default branch. It says first, on standard
-            output, Removing <folder> for each view it will remove and Keeping
-            <folder>: <what is left> for each it keeps, then removes.
-            --dry-run (-n) says Would remove and removes nothing. <view>, the
-            name of the folder of a view or its whole path, as wb view --kept
-            prints it, removes that view although work is left in it, and says
-            first each commit (20 at most) and each path (20 at most) it
-            loses. Naming a view is the one waiver of the work left in it. A
-            view that git could not read, or whose session runs, is never
-            removed, named or not. It never removes the checkout, a branch or
-            the lines of a session. Ends with 0 when it is done or there is
-            nothing to remove, 1 when a named view is not removed, 2 when it was
-            used wrongly or this folder is not in a git repository. -q (--quiet)
-            leaves out the Keeping lines, and not Removing or Would remove,
-            which it says before it removes
+  clean     bring in or remove what the sessions left on this machine for
+            this repository. For each view kept whose session does not run,
+            oldest first: where it holds a commit not taken, its session ended
+            and was read, and its plan is not done, it brings in its work as the
+            end of a session does: the commits onto the branch of its stamp,
+            then it says the command that pushes the branch and, after the
+            coder, the command that opens the change as a draft and the
+            description its start kept, and runs neither. A view whose work all
+            came back goes. It removes the views with nothing left in them, and
+            those of a plan that is done whose commits are all in the default
+            branch, and keeps the others. Then it removes the start folder of
+            each plan of this repository that is done, unless its session runs
+            or its view is kept. It says first, on standard output, one to a
+            line, Bringing in <folder>: <what it holds>, Removing <folder> or
+            Keeping <folder>: <why>, and Brought in <k> commits from <folder>
+            onto <branch> after a bring-in. --dry-run (-n) says Would bring in
+            and Would remove, and changes nothing. <view>, the name of the
+            folder of a view or its whole path, as wb clean -n prints it,
+            removes that view although work is left in it, and says first each
+            commit (20 at most) and each path (20 at most) it loses. Naming a
+            view is the one waiver of the work left in it. A view that git
+            could not read, or whose session runs, is never removed, named or
+            not, and one cut off is never brought in. It never removes the
+            checkout or a branch. Ends with 0 when it is done or there is
+            nothing to do, 1 when a view could not be brought in or a named
+            view is not removed, 2 when it was used wrongly or this folder is
+            not in a git repository. -q (--quiet) leaves out the Keeping and
+            Brought in lines, and not Bringing in, Removing or Would remove,
+            which it says before it writes
   answer    answer the open questions of a plan: wb answer <plan> reads
             the questions from the plan's ref where it holds a stamp, a
             commit of wb plan or a questions commit (none is open before

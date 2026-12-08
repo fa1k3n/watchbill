@@ -33,6 +33,8 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **`changes` and `reads`:** the paths a role may change, and the paths it may read.
 - **View:** the folder a session works in: only its paths, no history.
 - **Kept view:** a view left in place because work was refused or left uncommitted.
+- **Bring in:** what `wb clean` does with the work of a kept view: the commits onto the plan's branch, then the commands that push the branch and open the change, said and not run, as the end of a session says them since #658 (#657). The word says the direction: the work comes in from the view. `wb start --take-back` and the end of a session still take back.
+- **Start folder:** the folder a start leaves on its machine, `<state>/watchbill/sessions/<time>-<role>-<plan>/`, which holds the lines of the start (its stamp, outcome, `back` and, where the view is kept, the session's description). `wb clean` removes those of a plan that is done (#657).
 - **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up; a plan of `wb plan` posts nothing (#365).
 - **Own signing key:** `watchbill.signingkey` in git's config, the SSH key `wb` alone signs with: each call of git that `wb` makes to sign is given it with `-c`, for that call only, and the person's own `gpg.format` and `user.signingkey` are left as they are. Where it is not set, `wb` signs with `gpg.format ssh` and `user.signingkey`, as git does. `wb` reads it and never writes it (#340).
 - **Record:** something written once and never changed, as a stamp is. **State:** what holds now (a stage, a holder, a queue, a wait): worked out from the records each time it is asked and never kept. `wb` keeps records, not state (`CLAUDE.md`, decided 2026-11-28).
@@ -77,8 +79,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `start` | `git worktree add`, then run | makes a view, no history |
 | `run` (not built yet, #183) | `git rebase` | stops at gates, no `--continue` |
 | `answer` | resolving, then continuing | writes a signed commit on the plan's ref, and posts a copy where `issue_comment` is set up; a plan begun before the refs is answered at the tracker |
-| `clean` | `git clean`, `git worktree prune` | removes the kept views whose work is all taken back, and says each first; `-n` and `--dry-run` as git; a view named is removed with its work, no `--force` |
-| `view --kept` | `git status` | the kept views, what each holds |
+| `clean` | `git clean`, `git worktree prune` | brings in the work of a kept view as the end of a session does (#657): the commits onto the branch, then the push and the change said, not run (#658); removes the kept views whose work is all taken back and the start folders of plans that are done, and says each first; `-n` and `--dry-run` as git, and `-n` lists each view, which `wb view --kept` did before #657; a view named is removed with its work, no `--force` |
 | `view --in` | `git ls-files` | |
 | `view --out` | `git ls-files --others` | by folder, with counts |
 | `view <path>` | `git check-ignore -v` | says the list and the line |

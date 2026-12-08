@@ -1155,7 +1155,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
   - **No notes** (#680).
     `wb` writes no note in `refs/notes/watchbill` and pushes none, at the end of a session or by `--take-back`.
     The signed end of a session names the commits taken back, one line `taken back: <hash>` each, oldest first, with `seconds: <n>`, how long it ran, and, where the proxy refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for each place, each once, at most 20; a place that cannot be read, or that holds `@` (user info, which may be a secret), is counted and not named.
-    Before #680 each commit taken back got a note naming the stamp (#237). Only `Left behind:` of `wb status <plan>` still reads the notes ref, to name it where a note names a stamp of the plan (#368); nothing else reads a note.
+    Before #680 each commit taken back got a note naming the stamp (#237). Since #657 nothing reads a note: `Left behind:` of `wb status <plan>`, which named the notes ref where a note named a stamp of the plan (#368), is gone.
   - **The description** is written by the coder's session to `{description}`, the file `/run/watchbill/description` in the sandbox: a new empty folder of `wb`'s own, `<state>/watchbill/out/<the view's name>/`, bound writable at `/run/watchbill`, outside the view's tree, so that it is never a commit.
     `wb` removes the folder after the session; it opens no change with the description (#658): after a coder it says the description it read, after the command that opens the change, for the person to give that command on standard input, or that the session wrote none.
     `--description` is taken by `wb start` only with `--prompt`, `--stamp` or `--parts`; otherwise it is used wrongly (2).
@@ -1192,13 +1192,13 @@ No session that `wb start` starts runs as the person with the checkout writable.
   It says how to take it back, `wb start <role> <plan> --take-back`, and that the folder can be removed.
   The refusal is a guard (`guard:`): `--ignore-kept` goes on, passes this check alone, and the stamp says `kept: ignored <n>`, after `local:`.
   `<n>` counts every view that the file `folder` of a start of the plan names, with work in it or not, so it can be more than the start without the flag would have named.
-  A view of more than 200 commits is said as the first 200 and `and <k> more`, in `wb status` and in the refusal.
-  `wb status <plan>` prints `kept: <role> round <n>, <k> commits not taken, <folder>` for each, or `kept: <role> round <n>, <k> paths left uncommitted, <folder>` where no commit is not taken (its commits were taken, or it made none), and `cut off: <role> round <n>, <folder>` for a session whose `outcome` still says `running` and whose `wb` is gone; `wb status` with no plan says on standard error how many views are kept on this machine.
-  A stamp of the tester, the coder or the fixer puts a plan at its step only where a commit of its round came back (#300): a round whose start on this machine left a file `back` with no line `taken:` counts for no step, and `wb status <plan>` says `<role> round <n>: no commit came back`, with `; kept: <what it holds>, <folder>` where a view is kept for it.
+  A view of more than 200 commits is said as the first 200 and `and <k> more`, in `wb clean -n` and in the refusal.
+  `wb status <plan>` prints `cut off: <role> round <n>, <folder>` for a session whose `outcome` still says `running` and whose `wb` is gone.
+  Since #657 `wb status` and `wb status <plan>` name no kept view: they say one line on standard error, `wb status: <n> views left behind on this machine (use "wb clean" to bring in their work or remove them)` (`1 view`, `its work`, `it` for one), whatever `status_hints` is, and read no view to say it; `wb clean -n` says what each holds.
+  A stamp of the tester, the coder or the fixer puts a plan at its step only where a commit of its round came back (#300): a round whose start on this machine left a file `back` with no line `taken:` counts for no step, and `wb status <plan>` says `<role> round <n>: no commit came back`.
   A round with no start on this machine, or with a start that left no `back`, counts by its stamp: `wb` writes no trailer on the commits it takes back, so another machine cannot tell a round from the branch.
   The review and the planner are not held to a commit.
   A view with no commit not taken and nothing left uncommitted is not named.
-  `wb status <plan>` ends with `Left behind:` (#368), a line to each thing the plan leaves, as `<what>  (<how it is removed>)`: each view kept for it (the line of `wb view --kept`, `wb clean <folder>`), each branch of a line that is not current, here (`git branch -d`) and at `origin` as of the last fetch (`git push origin --delete`), the change open on it (`close it at the tracker`), for a plan that is done each branch of it that is still there, its refs (the plan's, its jobs' and their names, its signed tags, and `refs/notes/watchbill` where a note names a stamp of the plan; `kept on purpose`) and the folders of its sessions in the state folder (`rm -r`); `nothing` where nothing is left. It reads only: nothing is removed, fetched or written by `wb`; the change open on an old line is read with `change_of_branch`, as the list reads it, and the team's command may ask the tracker. Where it fails, or the next line cannot be worked out, the plan is listed under `Not read` and the status is 1.
   They read the state folder of this machine only, and the view as described next.
   They write nothing but that temporary repository.
 - **How it is read.**
@@ -1287,15 +1287,6 @@ wb view 54 src/brake.c        # in or out, for each role, and why
   `watchbill.yml` is read as `HEAD` has it (#186): where the working tree's file differs, `wb view` says so in one line on standard error and goes on with the file of `HEAD` (#254); a file missing from the working tree but in `HEAD` counts as differing; where it is not in `HEAD`, it ends with 2.
   A word that is not known, or a path that starts with `/`, holds `..` or names the root, ends with 2.
 
-- **`wb view --kept [<plan>]`** lists the views kept on this machine for this repository (#176), or for one plan (#368), one to a line, and takes no other word but a plan and `-v`.
-  A kept view is the folder a session left, with work in it that was not taken back, or with nothing left.
-  For each view whose session does not run it prints `<folder> <role> round <n> plan <plan> <k> commits not taken <m> paths uncommitted`, or `<folder> <role> round <n> plan <plan> not read` where git could not read the view within its bound, and nothing else, so that a script can read it.
-  The words are fixed.
-  **`-v`** (`--verbose`, as `git branch -v`) adds below each line, indented: `why:` it was kept (read from the `back` of its session: a commit refused, commits not taken, paths left uncommitted, a take-back that failed, a session cut off, or that nothing is left in it), `commit <short> <subject>` for each commit not taken back (the first 200, then `and <k> more`), `uncommitted <path>` for each path left, and `not read: <why>`.
-  It reads only the state folder of this machine and the objects of a view, and writes nothing.
-  The files that a commit changes are the commit's own: they are not listed.
-  A view of another repository on the same machine is not listed.
-
 ### Seeing the history of a plan
 
 `wb log <plan>` prints what was done to a plan, as `git log` prints a branch (#177): one entry for each commit of its ref that counts, oldest first.
@@ -1313,38 +1304,49 @@ wb log 54 --oneline   # one line to each step
 
 ### Taking away what is done
 
-`wb clean` is a new command (#176): none of the others takes away what `wb` left on the machine.
-`wb status` and `wb view --kept` show it; `wb start <role> <plan> --take-back` takes one role's work back and removes only that view.
+`wb clean` is a new command (#176): none of the others takes away what `wb` left on the machine, and since #657 it is the one way to bring in or remove what sessions left.
+`wb clean -n` shows it; `wb start <role> <plan> --take-back` takes one role's work back and removes only that view.
 In the trial of 0.0.9 every view was kept, and a person removed them by hand with `rm -rf`.
 
 ```
-wb clean -n               # Would remove <folder> ... / Keeping <folder>: <what is left>
-wb clean                  # Removing <folder> ..., then removes
+wb clean -n               # Would bring in <folder>: <what it holds> / Would remove <folder> / Keeping <folder>: <why>
+wb clean                  # Bringing in <folder>: ..., Removing <folder> ..., each before it is done
 wb clean <view>           # removes that view with its work
 ```
 
+- **What it brings in** (#657): a view of this repository whose session ended and does not run, that git could read, that holds a commit not taken back, and whose plan is not done.
+  A fixer's view is kept, and not brought in: its answers went with its session, and `wb start fixer <plan> --take-back` checks its fixups against every finding.
+  Its work comes back as the end of a session brings it in: the take-back onto the branch of its stamp, by its stamp's `view:`, through the checks of the end of a session; then, on standard error, what the end of a session says since #658: `git push origin <branch>`, and after the coder the command that opens the change as a draft (`draft_change`, filled) and the description the session wrote (S25).
+  `wb clean` runs neither: it pushes no branch and opens no change, whatever `watchbill.yml` holds; a person does.
+  Where a start keeps its view, it keeps the session's description beside it, as the file `description` of the start's folder, read with the checks of `/run/watchbill/description`, as the session's folder at `/run/watchbill` is removed; with none kept, `wb clean` says so and names the file of the start's folder where it looked.
+  The view goes once all of it came back, as after a session, and is kept where a path is left uncommitted or a commit is refused; then `wb clean` ends with 1.
+  Where one view cannot be brought in, it is kept, the others are still cleaned, and `wb clean` ends with 1.
+  The word says the direction (S23): the work is brought in from the view, and nothing `wb clean` says in its own words speaks of taking back. A commit's subject, a branch, a path and what git says are said as they are.
 - **What it removes without being told:** a view of this repository whose session ended, that git could read, and that holds no commit not taken back and no path left uncommitted.
   A commit that a take-back took (`took:` in the `back` of its session, #277) is taken.
-  The choice is one function (`kept::removable`), so that a later piece can widen it: a plan whose change is merged is done (#282).
-- **What "work left" is:** the first-parent commits from the commit the view was made with to its `HEAD`, and the paths that are not committed, as `wb status` reads them (#222, #277).
+  The choice is one function (`clean::act`).
+  Then the start folders (`<state>/watchbill/sessions/<time>-<role>-<plan>/`) of each plan of this repository that is done, as the file `folder` of each names it; it keeps those of a plan that is not done, of a session that runs, of a start whose view is still kept, and of a start whose `folder` names no commit of this repository.
+- **What "work left" is:** the first-parent commits from the commit the view was made with to its `HEAD`, and the paths that are not committed (#222, #277).
   A commit on another branch of the view, a stash, or a commit that the session reset away is not seen, and the view is removed with it.
   The session's `wb` is known to be alive by its process ID and its start time, which is read on this machine: a view of a `wb` that runs on another host that shares the state folder, or under another name than `wb`, reads as cut off.
   The state folder is per machine and per person (`XDG_STATE_HOME`).
-- **What it says first:** on standard output, `Removing <folder>` for each view it will remove and `Keeping <folder>: <what is left>` for each view it keeps, all of them before the first removal.
-  The words are those of `git clean`.
-  `--dry-run` (`-n`) says `Would remove` and removes nothing.
-- **A view with work left** is kept unless it is named: `wb clean <view>`, with the name of its folder or its whole path as `wb view --kept` prints it, removes it with its work, and says first each commit (its short name and subject) and each path it loses, 20 of each at most and then `and <k> more commits` or `and <k> more paths`.
+- **What it says first:** on standard output, one to a line, `Bringing in <folder>: <what it holds>`, `Removing <folder>` or `Keeping <folder>: <why>`, each before it is done, and `Brought in <k> commits from <folder> onto <branch>` after a bring-in.
+  `<what it holds>` is `1 commit not taken, 2 paths uncommitted`, or `not read: <why>`.
+  The words of a removal are those of `git clean`.
+  `--dry-run` (`-n`) says `Would bring in`, `Would remove` and `Keeping`, one to a line and nothing else, and changes nothing; it does not run the checks of a bring-in.
+  `-q` leaves out `Keeping` and `Brought in`, and keeps what is said before a write.
+- **A view with work left** that is not brought in is kept unless it is named: `wb clean <view>`, with the name of its folder or its whole path as `wb clean -n` prints it, removes it with its work, and says first each commit (its short name and subject) and each path it loses, 20 of each at most and then `and <k> more commits` or `and <k> more paths`.
   Naming it is the waiver; there is no `--force`.
   Only a view of the listing is taken: a path elsewhere, `..` or a link is refused.
 - **Never removed:** a view that git could not read (a FIFO for an object, a view that is not as `wb` made it), and a view whose session runs, named or not.
-  A view whose session was cut off is kept unless it is named.
-  `wb clean` never removes the checkout, a branch or the lines of a session, and it removes only a folder directly below the folder of the views.
+  A view whose session was cut off is kept unless it is named, and is never brought in.
+  `wb clean` never removes the checkout or a branch, and it removes only a folder directly below the folder of the views or of the start folders.
 - **A plan that is done** (#282): a view that was read, whose session ended and whose commits are all in the default branch, with no path uncommitted, is removed where its plan is done ([A plan is done](#a-plan-is-done)).
   A commit of a view is in the default branch only where that very commit was merged: a take-back makes new commits, and those it took are not counted as left.
-  A done plan's view with a commit that the default branch lacks is kept and named.
-- **Not built here:** the worktrees of sessions out of sight (#140) are not built yet, so `wb clean` handles kept views only.
+  A done plan's view with a commit that the default branch lacks is kept and named, and never brought in.
+- **Not built here:** the worktrees of sessions out of sight (#140) are not built yet, so `wb clean` handles kept views and start folders only.
 - **A session that is starting:** `wb start` writes `outcome: running`, with its process ID and start time, before it writes the file `folder` and before it posts the stamp, so a view is never without the mark of a `wb` that is alive, and a view named to `wb clean` while its session starts is not removed.
-- **The exit status:** 0 it is done or there is nothing to remove; 1 a named view is not removed (not a view of this repository, not read, its session runs, or it could not be removed), written as `wb clean: limit: …`; 2 it was used wrongly or this folder is not in a git repository.
+- **The exit status:** 0 it is done or there is nothing to do; 1 a view could not be brought in or removed, or a named view is not removed (not a view of this repository, not read, its session runs), written as `wb clean: limit: …`; 2 it was used wrongly or this folder is not in a git repository.
 
 ### A runner's hooks
 

@@ -252,7 +252,7 @@ fn jobs_of(root: &str, number_of: &str) -> Value {
 /// The sessions of this machine that run on the plan.
 fn running_of(root: &str, state: &Path, number_of: &str) -> Value {
     Value::Array(
-        crate::kept::running(root, state, number_of)
+        crate::clean::running(root, state, number_of)
             .iter()
             .map(|running| {
                 Value::object(vec![
@@ -277,7 +277,7 @@ fn running_of(root: &str, state: &Path, number_of: &str) -> Value {
 /// The views of this machine kept with work not taken back.
 fn kept_of(root: &str, state: &Path, number_of: &str) -> Value {
     Value::Array(
-        crate::kept::scan(root, state, number_of)
+        crate::clean::scan(root, state, number_of)
             .iter()
             .map(|view| {
                 Value::object(vec![

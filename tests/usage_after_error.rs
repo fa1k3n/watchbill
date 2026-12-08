@@ -13,9 +13,9 @@ use watchbill::layout;
 use watchbill::USAGE;
 
 /// Every command that takes options or words and is built.
-const COMMANDS: [&str; 18] = [
+const COMMANDS: [&str; 17] = [
     "init", "check", "doctor", "upgrade", "add", "rm", "plan", "accept", "start", "status", "view", "log", "answer",
-    "checkout", "clean", "prompt", "revision", "compare",
+    "clean", "prompt", "revision", "compare",
 ];
 
 /// Runs `wb` in the folder with a home folder of its own: nothing of the person's is read.
@@ -128,7 +128,7 @@ fn test_WB_CMD_73_the_text_after_a_wrong_word_is_short_and_has_no_usage_of_a_com
 // WB-CMD-74: a command given an option it does not know.
 
 #[test]
-fn test_WB_CMD_74_status_with_an_unknown_option_prints_its_usage_alone() {
+fn test_WB_CMD_338_status_with_an_unknown_option_prints_its_usage_alone() {
     let folder = set_up();
     let result = run(&folder.path, &["status", "--bogus"]);
     let err = text(&result.stderr);
@@ -144,7 +144,7 @@ fn test_WB_CMD_74_status_with_an_unknown_option_prints_its_usage_alone() {
 }
 
 #[test]
-fn test_WB_CMD_74_the_usage_after_an_error_is_the_first_lines_of_help_of_the_command() {
+fn test_WB_CMD_338_the_usage_after_an_error_is_the_first_lines_of_help_of_the_command() {
     let folder = set_up();
     let help = text(&run(&folder.path, &["help", "status"]).stdout);
     let err = text(&run(&folder.path, &["status", "--bogus"]).stderr);
@@ -153,23 +153,10 @@ fn test_WB_CMD_74_the_usage_after_an_error_is_the_first_lines_of_help_of_the_com
     assert!(err.ends_with(&usage), "{}", err);
 }
 
-#[test]
-fn test_WB_CMD_74_revert_prints_its_message_and_the_usage_of_checkout_alone() {
-    let folder = set_up();
-    let result = run(&folder.path, &["revert"]);
-    let err = text(&result.stderr);
-    assert_eq!(code(&result), Some(2), "{}", err);
-    assert_eq!(text(&result.stdout), "");
-    let (message, usage) = err.split_once("\n\n").expect("no empty line after the message");
-    assert!(message.starts_with("wb: no command 'revert'"), "{}", err);
-    assert!(message.contains("wb checkout"), "{}", err);
-    assert_eq!(usage, usage_of(&folder.path, "checkout"), "{}", err);
-}
-
 // WB-CMD-75: no command appends the usage of another.
 
 #[test]
-fn test_WB_CMD_75_every_command_given_an_unknown_option_prints_its_own_usage_alone() {
+fn test_WB_CMD_339_every_command_given_an_unknown_option_prints_its_own_usage_alone() {
     let folder = set_up();
     for command in COMMANDS {
         assert_usage_of(&folder.path, &[command, "--bogus"], command);
@@ -177,7 +164,7 @@ fn test_WB_CMD_75_every_command_given_an_unknown_option_prints_its_own_usage_alo
 }
 
 #[test]
-fn test_WB_CMD_75_plan_with_a_word_missing_or_too_many_prints_its_usage_alone() {
+fn test_WB_CMD_339_plan_with_a_word_missing_or_too_many_prints_its_usage_alone() {
     let folder = set_up();
     for args in [
         &["plan"][..],
@@ -192,21 +179,21 @@ fn test_WB_CMD_75_plan_with_a_word_missing_or_too_many_prints_its_usage_alone() 
 }
 
 #[test]
-fn test_WB_CMD_75_start_with_no_role_prints_its_usage_alone() {
+fn test_WB_CMD_339_start_with_no_role_prints_its_usage_alone() {
     let folder = set_up();
     assert_usage_of(&folder.path, &["start"], "start");
 }
 
 #[test]
-fn test_WB_CMD_75_a_command_with_a_word_missing_prints_its_usage_alone() {
+fn test_WB_CMD_339_a_command_with_a_word_missing_prints_its_usage_alone() {
     let folder = set_up();
-    for command in ["rm", "accept", "view", "log", "checkout", "prompt", "compare"] {
+    for command in ["rm", "accept", "view", "log", "prompt", "compare"] {
         assert_usage_of(&folder.path, &[command], command);
     }
 }
 
 #[test]
-fn test_WB_CMD_75_a_command_with_a_word_too_many_prints_its_usage_alone() {
+fn test_WB_CMD_339_a_command_with_a_word_too_many_prints_its_usage_alone() {
     let folder = set_up();
     for command in ["check", "doctor", "upgrade", "revision"] {
         assert_usage_of(&folder.path, &[command, "one", "two", "three"], command);

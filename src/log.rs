@@ -40,8 +40,7 @@ fn field(message: &str, name: &str) -> Option<String> {
 
 /// What a first line says after the tag that names its kind: `[questions] 54.tester q1 q2` is `54.tester q1 q2`.
 fn after_tag(first: &str) -> String {
-    let first = starter::said_now(first);
-    shown(first.split_once("] ").map(|(_, rest)| rest).unwrap_or(&first).trim())
+    shown(first.split_once("] ").map(|(_, rest)| rest).unwrap_or(first).trim())
 }
 
 /// The role of a needs_person commit, from its first line (`[needs_person] <plan>.<role>`; none for the planner's), and
@@ -49,7 +48,7 @@ fn after_tag(first: &str) -> String {
 fn needs_person(entry: &Entry, issue: &str) -> (Option<String>, String) {
     let who = stamps::needs_person_role(&entry.first, issue)
         .flatten()
-        .map(|role| crate::rules::now_named(role).to_string());
+        .map(str::to_string);
     let reason = stamps::copy_of(&entry.message)
         .split_once('\n')
         .map(|(_, reason)| crate::status::reason_line(reason))
@@ -278,7 +277,6 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
                         crate::ends::of_message(&entry.message)
                     ),
                 },
-                Kind::Checkout => format!("{} checkout to {}", short, stamps::short_hash(&after_tag(&entry.first))),
                 Kind::NeedsPerson => {
                     let (who, reason) = needs_person(entry, issue);
                     let mut line = format!("{} needs_person", short);
@@ -300,9 +298,6 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
             }
             if taken {
                 line.push_str(", taken back by a [revert] marker");
-            }
-            if let Some(to) = &entry.gone {
-                line.push_str(&format!(", after the checkout to {}: kept", stamps::short_hash(to)));
             }
             text.push_str(&line);
             text.push('\n');
@@ -356,10 +351,6 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
                     field(&entry.message, "head").unwrap_or_else(|| "none".to_string())
                 ));
             }
-            Kind::Checkout => {
-                text.push_str(&format!("checkout {}\n", commit));
-                text.push_str(&format!("    Session: {}\n", after_tag(&entry.first)));
-            }
             Kind::Fixer => {
                 text.push_str(&format!("fixer answers {}\n", commit));
                 text.push_str(&format!("    Answers: {}\n", after_tag(&entry.first)));
@@ -377,9 +368,6 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
         if taken {
             text.push_str("    Taken back: by a [revert] marker\n");
         }
-        if let Some(to) = &entry.gone {
-            text.push_str(&format!("    After the checkout to {}: kept, and not counted\n", to));
-        }
         if entry.kind == Kind::Marker && dropped.is_empty() {
             let (full, _) = nothing_because(&counting, at, &role, round);
             text.push_str(&format!("    Took back: {}\n", full));
@@ -390,7 +378,7 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
                 text.push_str(&format!(
                     "      {}  {}\n",
                     counting[*place].commit,
-                    shown(&starter::said_now(&counting[*place].first))
+                    shown(&counting[*place].first)
                 ));
             }
         }

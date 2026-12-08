@@ -863,7 +863,7 @@ fn test_WB_VIEW_133_with_no_state_folder_nothing_is_kept_and_it_ends_with_0() {
 // ---- WB-CMD-40: -q leaves out the lines of a view kept, and says each view it removes (#285) ----
 
 #[test]
-fn test_WB_CMD_40_clean_q_leaves_out_a_keeping_line_and_says_a_removing_line() {
+fn test_WB_CMD_335_clean_q_leaves_out_a_keeping_line_and_says_a_removing_line() {
     let bench = bench();
     let (kept, _) = keep(
         &bench,
@@ -884,7 +884,7 @@ fn test_WB_CMD_40_clean_q_leaves_out_a_keeping_line_and_says_a_removing_line() {
 }
 
 #[test]
-fn test_WB_CMD_40_clean_q_with_dry_run_says_what_would_be_removed() {
+fn test_WB_CMD_335_clean_q_with_dry_run_says_what_would_be_removed() {
     let bench = bench();
     let (kept, _) = keep(
         &bench,

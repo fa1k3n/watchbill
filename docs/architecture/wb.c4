@@ -21,7 +21,7 @@ model {
     cli = component 'Command line' {
       description 'The words of each command, its help and its usage, the refusals, and the one list of commands'
       metadata {
-        commands ['init', 'check', 'doctor', 'upgrade', 'add', 'rm', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'checkout', 'clean', 'prompt', 'revision', 'compare']
+        commands ['init', 'check', 'doctor', 'upgrade', 'add', 'rm', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'clean', 'prompt', 'revision', 'compare']
         paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
       }
     }
@@ -50,7 +50,7 @@ model {
     sessions = component 'Sessions' {
       description 'wb start and its dry run: a session started, watched, ended and its checkout kept or cleaned'
       metadata {
-        paths ['src/starter.rs', 'src/sessions.rs', 'src/session_status.rs', 'src/watchdog.rs', 'src/interrupt.rs', 'src/finished.rs', 'src/clean.rs', 'src/checkout.rs', 'src/command/start.rs', 'src/command/dry.rs', 'src/command/checkout.rs', 'src/command/clean.rs']
+        paths ['src/starter.rs', 'src/sessions.rs', 'src/session_status.rs', 'src/watchdog.rs', 'src/interrupt.rs', 'src/finished.rs', 'src/clean.rs', 'src/command/start.rs', 'src/command/dry.rs', 'src/command/clean.rs']
       }
     }
 
@@ -62,7 +62,7 @@ model {
     }
 
     records = component 'Signed records' {
-      description 'The signatures, the stamps, the notes, and what is pushed'
+      description 'The signatures, the stamps, the notes, and the refs wb pushes'
       metadata {
         paths ['src/signers.rs', 'src/stamps.rs', 'src/notes.rs', 'src/push.rs', 'src/command/stamps.rs']
       }

@@ -960,16 +960,6 @@ pub fn derive_with(
             values.push(("change_address", found.replace("{change}", change)));
         }
     }
-    // After a checkout, the plan's ref says which branch the next start goes on (#366): one of several of the pattern,
-    // or a new line not made yet.
-    if let (false, Some(issue)) = (has(&values, "branch"), &issue) {
-        if let Ok(Some(line)) =
-            crate::stamps::read(root, issue).and_then(|ledger| crate::checkout::next_line(root, issue, &ledger))
-        {
-            plain("plan", issue)?;
-            values.push(("branch", line.branch));
-        }
-    }
     if let (false, Some(issue)) = (has(&values, "branch"), &issue) {
         if let Some(found) = pattern("branch")? {
             plain("plan", issue)?;

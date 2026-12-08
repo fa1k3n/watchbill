@@ -26,6 +26,7 @@ The functions named are the main ones, not all.
 - **The start of a session:** `start` in `src/command/start.rs`, then `run` in `src/starter.rs`.
 - **The architecture in C4:** `docs/architecture/`, a LikeC4 model, the project `watchbill`: `wb.c4` (the container `wb`, its components each naming its files of `src/`, its uses and libraries, #576), `interfaces.c4` (the two contracts `jsonForms` and `adapterInterface`), `landscape.c4` (people and systems, with the extension and the adapters imported from their own projects, #607) and `workspace.c4` (the views of the whole). `REPOS` pins the commits of the other two repositories, and `whole.sh <parent>` clones them there and links this checkout beside them. `tests/architecture.rs` holds it true; the test that LikeC4 reads the three whole is `acceptance/ArchitectureLibrary.py` with `acceptance/stories/architecture_as_code.robot`.
 - **The check of the approval of the model, in CI:** `ci/architecture/`, a Cargo package of its own and no part of `wb` (#652): the program `architecture <base> <head>`, run by the job `architecture` of `.github/workflows/ci.yml`, built from the base of a pull request. It was the module `architecture` of `wb` until #652, moved: `ci/architecture/src/lib.rs` (`model_of`, `Model::canonical`, `Model::hash`, `difference`, `approval`, `read_export`, and its own strict reader of JSON), `ci/architecture/src/signers.rs` (the few lines of `wb`'s `src/signers.rs` it needs: `git` with no replace ref, no graft and nothing fetched, `load` of the list of the default branch, `verify_commit`) and `ci/architecture/src/main.rs` (the program). Its tests are in `ci/architecture/tests/` (`model.rs`, the model and its hash; `check.rs`, the program run as a process), with the exports of LikeC4 in `ci/architecture/tests/fixtures/` and helpers in `ci/architecture/tests/common/`.
+- **The review adapter of this repository:** `adapter/github_review.py`, no part of `wb` and not in the RPM (#686). The patterns `change_comment`, `change_comment_bodies` and `change_comments` of `.watchbill/watchbill.yml` name it: `main` reads the words, `findings_in` reads the findings as `src/findings.rs` does, and `right_lines` gives the lines a diff shows. Its tests are `adapter/test_github_review.py`, run by the job `documents` of `.github/workflows/ci.yml`.
 - **The test helpers:** `tests/common/`.
 
 ## The command line
@@ -59,7 +60,6 @@ The functions named are the main ones, not all.
   `src/command/accept.rs` (`run_accept`),
   `src/command/add.rs` (`run_add`, `add`, and `Sources`, the words that give a job's text, which `wb plan -b` takes too, #520),
   `src/command/answer.rs` (`run_answer`),
-  `src/command/checkout.rs` (`run_checkout`),
   `src/command/check.rs` (`run_check`, `check_on`),
   `src/command/clean.rs` (`run_clean`),
   `src/command/compare.rs` (`run_compare`),
@@ -84,7 +84,7 @@ The functions named are the main ones, not all.
 - `src/check.rs`: `wb check`: whether a repository is still at its pinned revision, and the installed `wb` is that revision.
   Functions: `check`.
   Areas: CHECK. Tests: `tests/check.rs`.
-- `src/compare.rs`: `wb compare`: what changed between two revisions.
+- `src/compare.rs`: `wb compare`: what changed between the installed revision and the one a repository is pinned to; no revision is read from git history (#658).
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
 - `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, adds `.watchbill/plans/` to `.gitignore` (#404), and says first what it will write.
@@ -103,7 +103,7 @@ The functions named are the main ones, not all.
   Functions: `load`, `load_bytes`, `load_following`, `reading`.
   Areas: RULE. Tests: `tests/yamlfile.rs`.
 - `src/rules.rs`: the rule table and the model table of the revision, read and checked; nothing here acts on a rule.
-  Functions: `load`, `load_revision`, `now_named`, `renamed`.
+  Functions: `load`, `load_revision`, `renamed`.
   Areas: RULE. Tests: `tests/rules.rs`.
 - `src/confidentiality.rs`: the organisation's file, its resources and the `uses` of its runners (#388), the level of a repository, and whether a runner is cleared for the planner.
   Functions: `read`, `repository_level`, `clear_planner`.
@@ -144,15 +144,12 @@ The functions named are the main ones, not all.
 - `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits; while `wb status` runs, the verdict of each signature is held under its signed bytes, its signature and its lists of keys (`held_for_run`, #681).
   Functions: `load`, `load_on`, `default_branch`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
   Areas: TASK. Tests: `tests/signed.rs`.
-- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session and a checkout are commits of the same kind, and what a checkout took back is worked out there (#366). The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
-  Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `next`, `end_of`, `work_base`.
+- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session is a commit of the same kind (#366), and a `[revert]` marker of 0.12.0 is still read. The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
+  Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `work_base`, `header`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
 - `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name. Since #657 nothing reads a note.
   Functions: `names`.
   Areas: STATUS. Tests: `tests/session.rs`, `tests/log.rs`.
-- `src/checkout.rs`: `wb checkout`: moves a plan back to where a session left it by one signed commit on its ref, and works out where the next start goes after it, on a new line or a kept one (#366).
-  Functions: `checkout`, `find`, `next_line`, `said`, `header`, `make_branch`.
-  Areas: REVERT. Tests: `tests/revert.rs`, `tests/view.rs`.
 
 ## The session
 
@@ -183,11 +180,11 @@ The functions named are the main ones, not all.
 - `src/interrupt.rs`: an interrupt while `wb init` asks, and the signals sent on to a session that runs, and which of them came to `wb` (`Held::seen`, #415).
   Functions: `install`, `hold`, `Held::seen`, `terminate_session`, `kill_session`.
   Areas: INIT, BUILD, VIEW. Tests: `tests/init.rs`, `tests/starter.rs`, `tests/view.rs`.
-- `src/watchdog.rs`: a session that runs long or does nothing is seen, and ended past a hard limit.
+- `src/watchdog.rs`: a session that runs long is ended past `max_minutes`; there is no quiet limit (#658).
   Functions: `limits_for`, `limits_of`, `fault`, `newest_within`.
   Areas: BUILD, RULE, STATUS. Tests: `tests/watchdog.rs`.
 - `src/sessions.rs`: the lines a start leaves on the machine, for each start: diagnostics, not a record.
-  Functions: `state_folder`, `append`, `append_back`.
+  Functions: `state_folder`, `append_back`.
   Areas: MON. Tests: `tests/starter.rs`, `tests/view.rs`.
 - `src/clean.rs`: what the sessions of this machine leave, and `wb clean` (#657): a view kept with work not taken back, a session cut off, the views of this repository (`entries_of`), what `wb clean` does with each (`act`), the bring-in of a kept view as the end of a session does it (`bring_in`, through `take_back_of` and `push::after`), the start folders of plans that are done (`start_folders`), and the count of `wb status` (`left_count`).
   Functions: `scan`, `find`, `cut_off`, `refusal`, `entries_of`, `act`, `run`, `left_count`.
@@ -198,7 +195,7 @@ The functions named are the main ones, not all.
 - `src/reach.rs`: the network of a view: a session reaches only its runner's endpoints, through `wb` as a forwarder; the proxy counts what it refused and names the places, for the end of the session (`Proxy::finish`, #680).
   Functions: `entry`, `endpoint`, `use_forwarder`, `forward`, `Proxy::finish`.
   Areas: VIEW. Tests: `tests/reach.rs`, `tests/plain.rs`.
-- `src/push.rs`: the push of the plan's branch after a session, and the draft change it opens.
+- `src/push.rs`: what a person runs after a session: `wb` pushes no branch and opens no change, and says the commands that would (#658).
   Functions: `after`, `login_of`, `read_description`, `say_commands`.
   Areas: PUSH. Tests: `tests/view.rs`, `tests/thread.rs`.
 - `src/bounded.rs`: the one reader of a file a session can write: only plain files, read through a cap.
@@ -279,7 +276,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/issue_prompt.rs` | PROMPT, TASK |
 | `tests/issue.rs` | TASK, RES |
 | `tests/jobs.rs` | JOB, STATUS |
-| `tests/layout.rs` | CMD |
+| `tests/layout.rs` | CMD, REVERT |
 | `tests/log.rs` | STATUS |
 | `tests/manifest.rs` | REV |
 | `tests/manpages.rs` | CMD, PKG |
@@ -301,7 +298,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/release.rs` | PKG |
 | `tests/renamed.rs` | ROLE |
 | `tests/render.rs` | INIT |
-| `tests/revert.rs` | REVERT, CMD, PUSH |
+| `tests/revert.rs` | REVERT, BUILD |
 | `tests/roles_ref.rs` | PROMPT |
 | `tests/roles.rs` | ROLE |
 | `tests/rules.rs` | RULE |
@@ -312,10 +309,10 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/starter.rs` | BUILD, MON, RES |
 | `tests/status.rs` | STATUS |
 | `tests/thread.rs` | ANSWER, STATUS |
-| `tests/upgrade.rs` | UPGRADE |
+| `tests/upgrade.rs` | UPGRADE, ROLE, RULE |
 | `tests/view_command.rs` | VIEW, PROMPT |
-| `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE, REVERT |
-| `tests/watchdog.rs` | BUILD, RULE, STATUS |
+| `tests/view.rs` | VIEW, BUILD, PUSH, STATUS, ANSWER, ROLE, REVERT, CMD |
+| `tests/watchdog.rs` | BUILD, RULE, STATUS, MON |
 | `tests/yamlfile.rs` | RULE |
 
 `tests/view.rs` is the largest file by far: search it by the ID of a row, not by reading it.

@@ -11,17 +11,10 @@ use crate::yamlfile::{self, Document, Part, YamlError};
 /// The roles of the revision. The officer has rows and no prompt yet. The planner has a prompt
 /// from 0.0.5 (#75). Every role is named for the one who does it (#406).
 pub const ROLES: [&str; 6] = ["planner", "tester", "coder", "reviewer", "fixer", "officer"];
-/// The names three roles had until 0.13.0 (#406), each beside the name it has now. A record or a plan's file written
-/// under an old name is read as the new one; `wb` writes only the new, and takes no old name on its command line.
+/// The names three roles had until 0.13.0 (#406), each beside the name it has now. `wb upgrade` renames a project's
+/// roles by it, and a refusal names the new name for an old one; no record or plan's file is read under an old name
+/// (#656). `wb` writes only the new, and takes no old name on its command line.
 pub const RENAMED: [(&str, &str); 3] = [("build", "coder"), ("review", "reviewer"), ("fix", "fixer")];
-
-/// The name a role has now, for a name a record holds: the new name of an old one (`RENAMED`), else the name as it is.
-pub fn now_named(role: &str) -> &str {
-    RENAMED
-        .iter()
-        .find(|(old, _)| *old == role)
-        .map_or(role, |(_, new)| new)
-}
 
 /// The new name of a role named as it was until 0.13.0, or none for any other word (#406).
 pub fn renamed(role: &str) -> Option<&'static str> {
@@ -31,11 +24,9 @@ pub fn renamed(role: &str) -> Option<&'static str> {
 /// runner, or where a person has cleared another for them (docs/revision.md, point 5).
 pub const LOCAL_ONLY: [&str; 1] = ["planner"];
 pub const ROLE_FIELDS: [&str; 6] = ["step", "produces", "reads", "may", "may_not_also_hold", "prompt"];
-/// The limits of a session of a role (#267), each a whole number of minutes: a row may leave them out, and then has
-/// `DEFAULT_QUIET_MINUTES` and `DEFAULT_MAX_MINUTES`.
-pub const LIMIT_FIELDS: [&str; 2] = ["quiet_minutes", "max_minutes"];
-/// The quiet of a row that names none: past it with nothing changed in the view, `wb start` says so (#267).
-pub const DEFAULT_QUIET_MINUTES: i64 = 30;
+/// The limit of a session of a role (#267), a whole number of minutes: a row may leave it out, and then has
+/// `DEFAULT_MAX_MINUTES`. There is no `quiet_minutes` since #658: a row that holds it is refused.
+pub const LIMIT_FIELDS: [&str; 1] = ["max_minutes"];
 /// The most a session of a row that names none runs: past it `wb start` ends the session (#267).
 pub const DEFAULT_MAX_MINUTES: i64 = 240;
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
@@ -56,8 +47,6 @@ pub struct Role {
     pub may_not_also_hold: Vec<String>,
     /// A file below the revision folder, or `none`.
     pub prompt: String,
-    /// Past this many minutes with nothing changed in its view, a session is said to be quiet (#267).
-    pub quiet_minutes: i64,
     /// Past this many minutes a session is ended (#267).
     pub max_minutes: i64,
 }
@@ -141,19 +130,8 @@ fn role(doc: &Document, name: &str) -> Result<Role, YamlError> {
         may: doc.texts(&with(&place, "may"), false)?,
         may_not_also_hold: doc.texts(&with(&place, "may_not_also_hold"), false)?,
         prompt,
-        quiet_minutes: limit_of(doc, &place, "quiet_minutes", DEFAULT_QUIET_MINUTES)?,
         max_minutes: limit_of(doc, &place, "max_minutes", DEFAULT_MAX_MINUTES)?,
     };
-    if row.quiet_minutes > row.max_minutes {
-        return Err(doc.fail(
-            &with(&place, "quiet_minutes"),
-            &format!(
-                "the quiet of {} minutes is longer than the {} minutes of `max_minutes`, which end the session first",
-                row.quiet_minutes, row.max_minutes
-            ),
-            false,
-        ));
-    }
     for (index, entry) in row.may.iter().enumerate() {
         if says_merge(entry) {
             return Err(doc.fail(

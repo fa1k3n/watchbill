@@ -306,27 +306,27 @@ fn test_WB_ANSWER_24_wb_answer_shows_the_question_a_comment_on_the_tracker_claim
     );
 }
 
-// ---- WB-ANSWER-25 and 26: which of the two is read ----
+// ---- WB-ROLE-306 and WB-ANSWER-26: which of the two is read; with no job ref, the tracker, in the forms `wb` writes alone (#656) ----
 
 #[test]
-fn test_WB_ANSWER_25_an_issue_with_no_job_ref_is_read_from_the_tracker_as_before() {
+fn test_WB_ROLE_306_an_issue_with_no_job_ref_reads_the_questions_and_answers_comments_and_no_form_of_0_0_8() {
     let folder = set_up();
     put(
         &folder.path,
         ".tracker/54.comments",
-        "[questions] 54.tester q1 q2\n[answers] 54.tester q1>tester\n",
+        "[question] 54.tester.q1\n[questions] 54.tester q2 q3\n[answers] 54.tester q2>tester\n[answer] 54.tester.q3 1\n",
     );
     branch_of_54(&folder.path);
 
     let run = status(&folder.path, &["54"]);
 
     assert!(
-        out_of(&run).contains("questions open: 54.tester.q2\n"),
+        out_of(&run).contains("questions open: 54.tester.q3\n"),
         "{}",
         out_of(&run)
     );
     assert!(
-        out_of(&run).contains("waits for: tester (54.tester.q1)"),
+        out_of(&run).contains("waits for: tester (54.tester.q2)"),
         "{}",
         out_of(&run)
     );
@@ -352,7 +352,7 @@ fn test_WB_ANSWER_52_an_issue_begun_before_with_comment_stamps_only_and_no_job_r
 }
 
 #[test]
-fn test_WB_ANSWER_25_wb_answer_of_an_issue_with_no_questions_commit_posts_a_comment_as_before() {
+fn test_WB_ROLE_306_wb_answer_of_an_issue_with_no_questions_commit_posts_a_comment_as_before() {
     let folder = set_up();
     put(&folder.path, ".tracker/54.bodies", &format!("{}\0", ASKED));
     let before = tip(&folder.path, "54");
@@ -984,10 +984,10 @@ fn test_WB_ANSWER_21_a_first_line_that_is_the_old_form_of_one_question_is_no_com
     );
 }
 
-// ---- WB-REVERT-2: a marker on the ref takes back the questions after the stamp, whether or not its copy is posted ----
+// ---- WB-ROLE-313 (was WB-REVERT-2): a marker on the ref takes back the questions after the stamp, whether or not its copy is posted ----
 
 #[test]
-fn test_WB_REVERT_2_a_questions_commit_after_the_reverted_stamp_is_taken_back_by_the_marker_on_the_ref_with_no_copy_posted(
+fn test_WB_ROLE_313_a_questions_commit_after_the_reverted_stamp_is_taken_back_by_the_marker_on_the_ref_with_no_copy_posted(
 ) {
     let folder = no_tracker();
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
@@ -1005,7 +1005,7 @@ fn test_WB_REVERT_2_a_questions_commit_after_the_reverted_stamp_is_taken_back_by
 }
 
 #[test]
-fn test_WB_REVERT_2_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_wb_answer_shows_nothing_of_it() {
+fn test_WB_ROLE_313_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_wb_answer_shows_nothing_of_it() {
     let folder = no_tracker();
     stamps_on_ref(
         &folder.path,
@@ -1025,27 +1025,6 @@ fn test_WB_REVERT_2_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_
     assert!(!out.contains("waits for"), "{}", out);
     let shown = answer(&folder.path, &["54", "--show"], "");
     assert!(out_of(&shown).contains("54.tester.q1 (1 of 2)"), "{}", out_of(&shown));
-}
-
-#[test]
-fn test_WB_REVERT_15_wb_checkout_writes_a_marker_that_takes_back_the_questions_after_the_session() {
-    let folder = no_tracker();
-    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
-    let planner = session_on_ref(&folder.path, "54", "[stamp] planner round 1", "plan-54", &head);
-    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
-    assert!(out_of(&status(&folder.path, &["54"])).contains("questions open: "));
-
-    // No `issue_comment` is set up, so no copy of the marker is posted: the marker on the ref alone decides.
-    let run = wb(&folder.path, &["checkout", "54", &planner], "");
-
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(
-        err_of(&run).contains("no copy of the checkout is posted"),
-        "{}",
-        err_of(&run)
-    );
-    let out = out_of(&status(&folder.path, &["54"]));
-    assert!(!out.contains("questions open: "), "{}", out);
 }
 
 // ---- WB-ANSWER-21 / 26: the questions a session is brought are those of the ref ----
@@ -1321,7 +1300,7 @@ fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_hold
 // ---- WB-PUSH-13: a notice names the commit it copies ----
 
 #[test]
-fn test_WB_PUSH_13_the_copy_of_each_answer_commit_names_its_own_commit() {
+fn test_WB_PUSH_194_the_copy_of_each_answer_commit_names_its_own_commit() {
     let folder = set_up();
     let build = "[questions] 54.coder q1\n\nq1: Which unit?\n";
     stamps_on_ref(

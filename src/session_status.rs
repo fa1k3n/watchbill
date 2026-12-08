@@ -185,15 +185,6 @@ pub fn run(root: &str, hash: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
                 format!("{} is the end of a session on {}, not a stamp.", stamp, ledger.full),
             )
         }
-        Kind::Checkout => {
-            return none(
-                err,
-                format!(
-                    "{} is a checkout of wb checkout on {}, not a stamp.",
-                    stamp, ledger.full
-                ),
-            )
-        }
         Kind::Answers => {
             return none(
                 err,
@@ -257,13 +248,12 @@ pub fn run(root: &str, hash: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
             return refusal::limit(err, name, said);
         }
     };
-    // Whether a `[revert]` marker took it back: counted among the stamps and markers that count and that no checkout took
-    // back (#366), as `Ledger::said` does.
+    // Whether a `[revert]` marker took it back: counted among the stamps and markers that count, as `Ledger::said` does.
     let counting: Vec<usize> = ledger
         .entries
         .iter()
         .enumerate()
-        .filter(|(_, entry)| entry.counts.is_ok() && entry.gone.is_none())
+        .filter(|(_, entry)| entry.counts.is_ok())
         .map(|(at, _)| at)
         .collect();
     let gone = crate::starter::taken_back(&ledger.lines());
@@ -305,9 +295,6 @@ pub fn run(root: &str, hash: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     if taken_back {
         text.push_str("Taken back: by a [revert] marker\n");
-    }
-    if let Some(to) = &entry.gone {
-        text.push_str(&format!("After the checkout to {}: kept, and not counted\n", to));
     }
     match base {
         Some(base) => text.push_str(&format!("Base: {}\n", shown(&base))),
@@ -356,7 +343,7 @@ pub fn run(root: &str, hash: &str, out: &mut dyn Write, err: &mut dyn Write) -> 
 /// its signed end alone (#415, #680), then what came back from the lines its start left on this machine (diagnostics,
 /// nothing is decided from them; a note, which is not signed, is not read).
 pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<String> {
-    // What a `[revert]` took back, among what no checkout took back (#366); what a checkout took back is said as kept.
+    // What a `[revert]` took back, among what counts.
     let live: Vec<&stamps::Entry> = ledger.live().collect();
     let reverted: Vec<&str> = live
         .iter()
@@ -394,11 +381,7 @@ pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<Str
             round,
             time,
             short,
-            match (&entry.gone, gone) {
-                (Some(to), _) => format!(", after the checkout to {}: kept", stamps::short_hash(to)),
-                (None, true) => ", taken back by a [revert] marker".to_string(),
-                (None, false) => String::new(),
-            }
+            if gone { ", taken back by a [revert] marker" } else { "" }
         ));
         // How it ended and how long it ran, from its signed end alone (#415, #680).
         let said = crate::ends::said(ledger, &entry.commit);

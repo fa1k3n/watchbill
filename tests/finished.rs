@@ -113,34 +113,6 @@ fn job(folder: &Path, stamps: &[&str]) {
 
 const BUILT: [&str; 2] = ["[stamp] tester round 1", "[stamp] coder round 1"];
 
-/// The end of the newest stamp on the plan's ref of 54, as `wb start` writes it since #366, on the branch checked out
-/// at its head: the stamp's hash, by which `wb checkout` names the session.
-fn ended(folder: &Path) -> String {
-    // The newest stamp, not the ref's tip: since #404 the plan's file and the work's end are commits there too.
-    let stamp = git_text(
-        folder,
-        &[
-            "log",
-            "-1",
-            "--format=%H",
-            "--grep=^\\[stamp\\] ",
-            "refs/watchbill/plans/54",
-        ],
-    )
-    .trim()
-    .to_string();
-    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .trim()
-        .to_string();
-    let head = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
-    stamps_on_ref(
-        folder,
-        "54",
-        &[&format!("[end] {}\nbranch: {}\nhead: {}\n", stamp, branch, head)],
-    );
-    stamp
-}
-
 /// The newest stamp on the plan's ref of 54.
 fn newest_stamp(folder: &Path) -> String {
     // Since #404 the plan's file and the work's end are commits on the ref too, after the stamps.
@@ -425,7 +397,7 @@ fn checkout_of(folder: &Path) -> (String, String, String, String) {
 }
 
 #[test]
-fn test_WB_BUILD_186_with_main_checked_out_the_work_of_the_plan_s_branch_is_accepted_and_head_the_index_and_the_tree_are_as_before(
+fn test_WB_BUILD_392_with_main_checked_out_the_work_of_the_plan_s_branch_is_accepted_and_head_the_index_and_the_tree_are_as_before(
 ) {
     let folder = set_up();
     job(&folder.path, &BUILT);
@@ -519,7 +491,7 @@ fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_in_another_worktree_a_lo
 }
 
 #[test]
-fn test_WB_BUILD_186_a_plan_s_branch_only_at_origin_is_not_accepted_as_a_local_branch() {
+fn test_WB_BUILD_392_a_plan_s_branch_only_at_origin_is_not_accepted_as_a_local_branch() {
     // The review of #602: `wb start` refuses where no local branch is the plan's, and the acceptance of the work does
     // the same: the head of `origin`'s branch is never accepted under the local name.
     let folder = set_up();
@@ -594,7 +566,7 @@ fn test_WB_TASK_51_no_commit_writes_no_record_pushes_nothing_says_what_it_would_
 }
 
 #[test]
-fn test_WB_TASK_52_a_commit_after_the_record_voids_it() {
+fn test_WB_TASK_254_a_commit_after_the_record_voids_it() {
     let folder = done_job();
     assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
     put(&folder.path, "src/more.c", "int more;\n");
@@ -658,48 +630,6 @@ fn test_WB_TASK_76_wb_accept_of_a_file_not_accepted_with_no_plan_accepts_the_fil
     assert!(record(&folder.path).is_none());
 }
 
-#[test]
-fn test_WB_TASK_54_checkout_of_a_done_job_ends_with_1_and_posts_nothing() {
-    let folder = done_job();
-    let stamp = newest_stamp(&folder.path);
-    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
-    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(
-        err_of(&run).contains("limit:") && err_of(&run).contains("done"),
-        "{}",
-        err_of(&run)
-    );
-    assert!(!folder.path.join(".tracker/54.bodies").exists());
-}
-
-#[test]
-fn test_WB_REVERT_22_checkout_of_a_plan_whose_work_is_accepted_ends_with_1_and_writes_nothing() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    let stamp = ended(&folder.path);
-    let run = wb(&folder.path, &["accept", "54"], "");
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    let before = git_text(&folder.path, &["for-each-ref"]);
-    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
-    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
-    assert!(err_of(&run).contains("accepted"), "{}", err_of(&run));
-    assert_eq!(git_text(&folder.path, &["for-each-ref"]), before);
-}
-
-#[test]
-fn test_WB_TASK_54_checkout_of_a_merged_job_ends_with_1_too() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    let stamp = ended(&folder.path);
-    let main = default_branch(&folder.path);
-    git(&folder.path, &["checkout", "-q", &main]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
-    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(err_of(&run).contains("merged"), "{}", err_of(&run));
-    assert!(!folder.path.join(".tracker/54.bodies").exists());
-}
-
 // ---- wb status ----
 
 #[test]
@@ -749,7 +679,7 @@ fn test_WB_STATUS_90_a_squash_merged_job_is_done_too() {
 }
 
 #[test]
-fn test_WB_STATUS_91_a_job_whose_work_is_accepted_is_not_listed_and_wb_status_of_it_says_done() {
+fn test_WB_STATUS_362_a_job_whose_work_is_accepted_is_not_listed_and_wb_status_of_it_says_done() {
     let folder = done_job();
     assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
@@ -818,7 +748,7 @@ fn test_WB_STATUS_94_there_is_no_stage_done_and_a_done_job_is_in_no_stage_of_the
 }
 
 #[test]
-fn test_WB_STATUS_96_with_no_branch_of_the_issue_left_a_file_on_the_default_branch_is_not_a_merge() {
+fn test_WB_STATUS_363_with_no_branch_of_the_issue_left_a_file_on_the_default_branch_is_not_a_merge() {
     let folder = set_up();
     issues_ready(&folder.path, &["54"]);
     comments(&folder.path, "54", &BUILT);
@@ -961,7 +891,7 @@ fn test_WB_STATUS_95_a_view_of_a_job_that_is_not_done_with_its_commit_in_the_def
 }
 
 #[test]
-fn test_WB_STATUS_96_a_branch_made_where_the_file_and_its_acceptance_are_already_in_the_default_branch_is_not_a_merge()
+fn test_WB_STATUS_363_a_branch_made_where_the_file_and_its_acceptance_are_already_in_the_default_branch_is_not_a_merge()
 {
     let folder = set_up();
     issues_ready(&folder.path, &["54"]);
@@ -969,14 +899,10 @@ fn test_WB_STATUS_96_a_branch_made_where_the_file_and_its_acceptance_are_already
     comments(&folder.path, "54", &["[stamp] tester round 1"]);
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert!(!out.contains("Done") && !out.contains("merged:"), "{}", out);
-    let stamp = ended(&folder.path);
-    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(folder.path.join(".tracker/54.bodies").exists());
 }
 
 #[test]
-fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_deleted() {
+fn test_WB_STATUS_362_accepted_work_that_is_merged_is_done_with_its_branches_deleted() {
     let folder = done_job();
     let main = default_branch(&folder.path);
     git(&folder.path, &["checkout", "-q", &main]);
@@ -989,10 +915,6 @@ fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_dele
         "{}",
         out
     );
-    let stamp = newest_stamp(&folder.path);
-    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
-    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
-    assert!(!folder.path.join(".tracker/54.bodies").exists());
 }
 
 #[test]
@@ -1008,7 +930,7 @@ fn test_WB_TASK_50_the_refusal_says_how_to_accept_again() {
 }
 
 #[test]
-fn test_WB_TASK_52_new_work_on_a_branch_of_the_issue_after_the_record_was_merged_puts_the_job_back_in_the_list() {
+fn test_WB_TASK_254_new_work_on_a_branch_of_the_issue_after_the_record_was_merged_puts_the_job_back_in_the_list() {
     let folder = done_job();
     let main = default_branch(&folder.path);
     git(&folder.path, &["checkout", "-q", &main]);
@@ -1026,10 +948,6 @@ fn test_WB_TASK_52_new_work_on_a_branch_of_the_issue_after_the_record_was_merged
     );
     let one = out_of(&wb(&folder.path, &["status", "54"], ""));
     assert!(one.starts_with("Plans in the flow:\n"), "{}", one);
-    git(&folder.path, &["checkout", "-q", "plan-54-work"]);
-    let stamp = ended(&folder.path);
-    let run = wb(&folder.path, &["checkout", "54", &stamp], "");
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
 }
 
 #[test]

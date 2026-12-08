@@ -1,18 +1,13 @@
-//! The push after a session (#151): once the commits of a session of the tester, the coder or the fixer of an issue
-//! are taken back whole, `wb` pushes the plan's branch to `origin` with git, as the person and outside the sandbox,
-//! and after a build with no change open it opens one as a draft by `draft_change`, with the description the session
-//! wrote. The session holds no login to the code host. Where `wb` does not push, it says why and the commands that
-//! would, as 0.0.9 did (#145).
+//! After a session (#151, #658): `wb` pushes no branch and opens no change. Once the commits of a session are taken
+//! back, it says the command that pushes the plan's branch and, after a coder, the one that opens the change as a
+//! draft, as 0.0.9 did (#145): a person runs them. `wb` pushes its own refs alone (`refs/watchbill/*`, `stamps`). The
+//! session holds no login to the code host.
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
-use crate::{bounded, issue, prompt, refusal, starter, view};
-
-/// The roles whose branch `wb` pushes after their session.
-pub const PUSHED: [&str; 3] = ["tester", "coder", "fixer"];
+use crate::{bounded, issue, prompt, starter, view};
 
 /// The name of the description's file in the folder `wb` makes for a session (`view::DESCRIPTION` in the sandbox).
 const DESCRIPTION_FILE: &str = "description";
@@ -132,7 +127,7 @@ pub fn read_kept_description(start: &Path) -> Result<Option<String>, String> {
 }
 
 /// The file of the description a start kept in its folder `start`, as `wb` says it.
-fn kept_description_file(start: &Path) -> String {
+pub fn kept_description_file(start: &Path) -> String {
     issue::shown(&start.join(DESCRIPTION_FILE).display().to_string())
 }
 
@@ -164,300 +159,28 @@ fn read_description_named(out: &Path, named: &str) -> Result<Option<String>, Str
     Ok(Some(text))
 }
 
-/// The description of a change whose session wrote none.
-fn no_description(issue: &str) -> String {
-    format!(
-        "Issue {}.\n\nThe coder's session wrote no description of this change.\n",
-        issue
-    )
-}
-
 /// The end of a session, as the push sees it.
 pub struct Ended<'a> {
     pub name: &'a str,
     pub role: &'a str,
     pub root: &'a str,
-    pub issue: Option<&'a str>,
     /// The stamp's branch, which the commits went back onto.
     pub branch: &'a str,
     pub back: &'a view::Back,
-    /// Whether the session ended with 0.
-    pub ended_well: bool,
-    pub no_push: bool,
-    /// Why the branch is held back after a round that was refused (#406), or none.
-    pub held: Option<String>,
-    /// What `read_description` found, read before the folder was removed.
-    pub description: Result<Option<String>, String>,
-    /// The folder of the start where the description was kept, where it was read from there (#657, `wb clean`); none
-    /// at the end of a session, which reads it from the sandbox's file.
-    pub kept_in: Option<&'a Path>,
-    /// The words the take-back is said in (#657): `wb clean` brings in.
-    pub verb: view::Verb,
 }
 
-/// What came of the push: the status it adds (0 or 1), and the file `push` of the session's folder, where the
-/// role is one `wb` pushes for.
-pub struct Pushed {
-    pub code: i32,
-    pub lines: Option<String>,
-}
-
-/// After the commits of a session were taken back: pushes the branch and opens the change, or says why not and the
-/// commands that would.
-pub fn after(ended: &Ended, err: &mut dyn Write) -> Pushed {
-    let issue = ended.issue.filter(|_| PUSHED.contains(&ended.role));
-    let Some(issue) = issue else {
-        if !ended.back.taken.is_empty() {
-            let why = match ended.issue {
-                None => "there is no plan, so there is no plan's branch to push".to_string(),
-                Some(_) => format!(
-                    "wb pushes after the tester, the coder and the fixer, and this is the {}",
-                    issue::shown(ended.role)
-                ),
-            };
-            let _ = writeln!(err, "{}: nothing is pushed: {}.", ended.name, why);
-            say_commands(ended.name, ended.role, ended.root, ended.branch, err);
-        }
-        return Pushed { code: 0, lines: None };
-    };
-    let Some((commit, _)) = ended.back.taken.last() else {
-        return Pushed {
-            code: 0,
-            lines: Some("not pushed: no commit of the session came back\n".to_string()),
-        };
-    };
-    if let Some(why) = held_back(ended) {
-        let _ = writeln!(err, "{}: nothing is pushed: {}.", ended.name, why);
-        say_commands(ended.name, ended.role, ended.root, ended.branch, err);
-        return Pushed {
-            code: 0,
-            lines: Some(format!("not pushed: {}\n", why)),
-        };
+/// After the commits of a session were taken back: says that nothing is pushed, and the commands that would push the
+/// branch and open the change (#658). Nothing where no commit came back.
+pub fn after(ended: &Ended, err: &mut dyn Write) {
+    if ended.back.taken.is_empty() {
+        return;
     }
-    let refspec = format!("{}:refs/heads/{}", commit, ended.branch);
     let _ = writeln!(
         err,
-        "{}: will push {} to the branch {} at origin, as the person, outside the sandbox:\n  git push origin {}",
-        ended.name, commit, ended.branch, refspec
+        "{}: nothing is pushed: wb pushes no branch and opens no change, a person does.",
+        ended.name
     );
-    if let Err(why) = push(ended.root, &refspec, err) {
-        let why = format!(
-            "the branch {} was not pushed, and no change is opened: {}",
-            ended.branch, why
-        );
-        let code = refusal::limit(err, ended.name, &why);
-        return Pushed {
-            code,
-            lines: Some(format!("not pushed: {}\n", issue::shown(&why))),
-        };
-    }
-    let mut lines = format!("pushed: {}\n", commit);
-    if ended.role != "coder" {
-        return Pushed {
-            code: 0,
-            lines: Some(lines),
-        };
-    }
-    let (code, change) = open_change(ended, issue, err);
-    lines.push_str(&change);
-    Pushed {
-        code,
-        lines: Some(lines),
-    }
-}
-
-/// Why the branch is not pushed after a session of a role that `wb` pushes for, or none.
-fn held_back(ended: &Ended) -> Option<String> {
-    if ended.no_push {
-        return Some("--no-push was given".to_string());
-    }
-    if let Some(why) = &ended.held {
-        return Some(why.clone());
-    }
-    if ended.back.refused_any() {
-        return Some(format!(
-            "a commit of the session was refused at the {}",
-            ended.verb.doing
-        ));
-    }
-    if !ended.back.all_taken() {
-        return Some("work of the session was left uncommitted in the view, or not taken".to_string());
-    }
-    if !ended.ended_well {
-        return Some("the session did not end with 0".to_string());
-    }
-    if !prompt::is_plain_name(ended.branch) {
-        return Some(format!(
-            "the branch '{}' is not a plain name that fills the patterns",
-            ended.branch.escape_debug()
-        ));
-    }
-    for key in ["change_of_branch", "draft_change"] {
-        match prompt::pattern_of(ended.root, key) {
-            Ok(Some(_)) => {}
-            // The coder is told the line; the tester and the fixer open no change, and are told of no line that opens one.
-            Ok(None) if ended.role == "coder" => {
-                return Some(format!("watchbill.yml has no `{}`, and wb pushes only where it has both `change_of_branch` and `draft_change`", key))
-            }
-            Ok(None) => return Some("wb pushes only where watchbill.yml has both lines of the change, and it lacks one (see The patterns in the README)".to_string()),
-            Err(why) => return Some(why.to_string()),
-        }
-    }
-    None
-}
-
-/// Runs `git push origin <refspec>` at the root of the checkout, as the person: with the person's settings and
-/// login, and nothing on standard input. What git said goes to `err`, escaped. The error says how it ended.
-fn push(root: &str, refspec: &str, err: &mut dyn Write) -> Result<(), String> {
-    let output = Command::new("git")
-        .args(["push", "origin", refspec])
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|error| format!("git could not be run: {}", error))?;
-    for said in [&output.stdout, &output.stderr] {
-        for line in String::from_utf8_lossy(said).lines() {
-            let _ = writeln!(err, "  {}", issue::shown(line));
-        }
-    }
-    match output.status.code() {
-        Some(0) => Ok(()),
-        Some(code) => Err(format!("git push ended with {}", code)),
-        None => Err("git push was ended by a signal".to_string()),
-    }
-}
-
-/// The description of a change with the lines `closing` after it (#365): `Closes #<n>` for each job of the plan that
-/// came from the tracker, after one blank line. As it is where there are none.
-pub fn with_closing(description: &str, closing: &str) -> String {
-    if closing.is_empty() {
-        return description.to_string();
-    }
-    let mut text = description.to_string();
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    if !text.is_empty() {
-        text.push('\n');
-    }
-    text.push_str(closing);
-    text
-}
-
-/// After a build that was pushed: the change of the branch, opened as a draft where none is open. The status it
-/// adds, and the line `change:` of the file `push`.
-fn open_change(ended: &Ended, issue: &str, err: &mut dyn Write) -> (i32, String) {
-    let not_opened = |err: &mut dyn Write, why: String| {
-        let code = refusal::limit(err, ended.name, format_args!("the change is not opened: {}", why));
-        (code, format!("change: not opened: {}\n", issue::shown(&why)))
-    };
-    let pattern = |key: &str| match prompt::pattern_of(ended.root, key) {
-        Ok(Some(line)) => Ok(line.replace("{branch}", ended.branch)),
-        Ok(None) => Err(format!("watchbill.yml has no `{}`", key)),
-        Err(why) => Err(why.to_string()),
-    };
-    let open = match pattern("change_of_branch").and_then(|line| starter::open_changes(ended.root, &line)) {
-        Ok(open) => open,
-        Err(why) => return not_opened(err, why),
-    };
-    match open.as_slice() {
-        [] => {}
-        [one] => {
-            let _ = writeln!(
-                err,
-                "{}: the change {} is open from the branch {}, so none is opened.",
-                ended.name,
-                issue::shown(one),
-                ended.branch
-            );
-            return (0, format!("change: {}\n", issue::shown(one)));
-        }
-        more => {
-            let named: Vec<String> = more.iter().map(|one| issue::shown(one)).collect();
-            let why = format!(
-                "more than one change is open from the branch {}: {}",
-                ended.branch,
-                named.join(", ")
-            );
-            let _ = writeln!(err, "{}: {}, so none is opened.", ended.name, why);
-            return (0, format!("change: not opened: {}\n", why));
-        }
-    }
-    let description = match &ended.description {
-        Ok(Some(text)) => text.clone(),
-        Ok(None) => {
-            match ended.kept_in {
-                Some(start) => {
-                    let _ = writeln!(
-                        err,
-                        "{}: no description was kept by its start in {}.",
-                        ended.name,
-                        kept_description_file(start)
-                    );
-                }
-                None => {
-                    let _ = writeln!(
-                        err,
-                        "{}: the session wrote no description of the change in {}.",
-                        ended.name,
-                        view::DESCRIPTION
-                    );
-                }
-            }
-            no_description(issue)
-        }
-        Err(why) => return not_opened(err, why.clone()),
-    };
-    // The tie-back to the tracker (#365): the tracker's issue of each job of the plan taken in by `--from`, in the
-    // closing form of the git server, so that it closes them when the change is merged.
-    let description = with_closing(&description, &crate::plan::closing_lines(ended.root, issue));
-    let line = match pattern("draft_change") {
-        Ok(line) => line,
-        Err(why) => return not_opened(err, why),
-    };
-    let _ = write!(
-        err,
-        "{}: will open the change of {} as a draft, by `draft_change` of watchbill.yml:\n  {}\nwith this description on standard input:\n{}",
-        ended.name, ended.branch, line, description
-    );
-    if !description.ends_with('\n') {
-        let _ = writeln!(err);
-    }
-    match starter::run(ended.root, "draft_change", &line, Some(description.as_bytes())) {
-        Ok(said) => {
-            let _ = err.write_all(&said);
-        }
-        Err(why) => return not_opened(err, why),
-    }
-    match pattern("change_of_branch").and_then(|line| starter::open_changes(ended.root, &line)) {
-        Ok(open) if open.len() == 1 => {
-            let _ = writeln!(
-                err,
-                "{}: the change {} is opened as a draft.",
-                ended.name,
-                issue::shown(&open[0])
-            );
-            (0, format!("change: {}\n", issue::shown(&open[0])))
-        }
-        Ok(open) => {
-            let why = format!(
-                "it was opened, and `change_of_branch` printed {} changes for the branch after it",
-                open.len()
-            );
-            let _ = writeln!(err, "{}: {}.", ended.name, why);
-            (0, format!("change: not read: {}\n", why))
-        }
-        Err(why) => {
-            let code = refusal::limit(
-                err,
-                ended.name,
-                format_args!("the change was opened, and its number could not be read: {}", why),
-            );
-            (code, format!("change: not read: {}\n", issue::shown(&why)))
-        }
-    }
+    say_commands(ended.name, ended.role, ended.root, ended.branch, err);
 }
 
 /// Says the command that pushes `branch` and, after a coder, the command that opens the change as a draft: the
@@ -484,6 +207,34 @@ pub fn say_commands(name: &str, role: &str, root: &str, branch: &str, err: &mut 
         }
         Err(why) => {
             let _ = writeln!(err, "{}: {}", name, why);
+        }
+    }
+}
+
+/// After a session of the coder: says the description it wrote, which a person gives the command that opens the change
+/// on standard input (#658), as `wb` opens no change and removes the file with its folder. Where it wrote none, that is
+/// said only where commits came back; a file refused by `read_description` is said with why, and nothing of it.
+pub fn say_description(name: &str, description: &Result<Option<String>, String>, came_back: bool, err: &mut dyn Write) {
+    match description {
+        Ok(Some(text)) => {
+            let mut text = text.trim_end().to_string();
+            text.push('\n');
+            let _ = write!(
+                err,
+                "{}: the description the session wrote, to give the command that opens the change on standard input:\n{}",
+                name, text
+            );
+        }
+        Ok(None) if came_back => {
+            let _ = writeln!(
+                err,
+                "{}: the session wrote no description: write one when you open the change.",
+                name
+            );
+        }
+        Ok(None) => {}
+        Err(why) => {
+            let _ = writeln!(err, "{}: the description is not said: {}", name, why);
         }
     }
 }

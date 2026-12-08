@@ -143,19 +143,32 @@ pub(crate) fn fixer_round(
     findings::check(on, of_round, answers, &commits, &tests).map_err(|why| why.join("; "))
 }
 
-/// Why the fixer's answers are held back after its session (#153), or none: only where a commit came back, taken or
-/// refused, and the branch was not pushed. A fixer that commits nothing answers with reasons alone, and they are posted.
-pub(crate) fn fix_held_back(back: &view::Back, issue: Option<&str>, pushed: Option<&str>) -> Option<String> {
-    if back.taken.is_empty() && !back.refused_any() {
-        return None;
+/// Why the fixer's answers are held back after its session (#153), whole or the copy on the change alone, or neither.
+/// Where a commit was refused, the round's commits are not all on the branch: nothing of the answers is written, as
+/// before #658. Where commits came back and none was refused, `wb` pushes no branch (#658), so the change does not hold
+/// them yet: the answers are written on the plan's ref all the same, `wb`'s own, and only their copy is held back, for a
+/// person to post after the push. A fixer that commits nothing answers with reasons alone, and they are posted.
+pub(crate) fn fix_held_back(back: &view::Back, issue: Option<&str>) -> brought::FixHeld {
+    if back.refused_any() {
+        return brought::FixHeld {
+            whole: Some(
+                "a commit of the fixer was refused, so its answers would name commits the branch does not hold"
+                    .to_string(),
+            ),
+            copy: None,
+        };
     }
-    if pushed.is_some_and(|text| text.starts_with("pushed: ")) {
-        return None;
+    if back.taken.is_empty() {
+        return brought::FixHeld::default();
     }
-    Some(match issue {
+    let copy = match issue {
         None => "there is no plan, so there is no plan's branch to push the fixer's commits to, and its answers would name commits the change does not hold".to_string(),
-        Some(_) => "the fixer's branch was not pushed, so its answers would name commits the change does not hold".to_string(),
-    })
+        Some(_) => "wb pushes no branch, and the change does not hold the fixer's commits until a person pushes them: post it on the change after the push".to_string(),
+    };
+    brought::FixHeld {
+        whole: None,
+        copy: Some(copy),
+    }
 }
 
 /// `wb start <role> <plan> --take-back` (#223): takes back the commits of the newest kept view of that role and
@@ -176,7 +189,6 @@ pub(crate) fn run_take_back(
         || words.runner.is_some()
         || words.ignore_local
         || words.ignore_kept
-        || words.no_push
         || words.values.iter().any(|(given, _)| *given != "plan");
     if others {
         return used(
@@ -222,19 +234,21 @@ pub(crate) fn run_take_back(
         Ok(kept) => kept,
         Err(why) => return refuse(err, &why),
     };
-    let took = match take_back_of(name, &root, role, issue, &kept, view::TAKE_BACK, false, err) {
+    let took = match take_back_of(name, &root, role, issue, &kept, view::TAKE_BACK, err) {
         Ok(took) => took,
         Err(code) => return code,
     };
-    if !took.back.taken.is_empty() {
-        // A take-back is not the end of a session (#151): the person, who is there, pushes.
-        let _ = writeln!(
-            err,
-            "{}: nothing is pushed: wb pushes at the end of a session, and --take-back is not one.",
-            name
-        );
-        push::say_commands(name, role, &root, kept.view.branch_name(), err);
-    }
+    // `wb` pushes no branch (#658): the person pushes it, with the command said.
+    push::after(
+        &push::Ended {
+            name,
+            role,
+            root: &root,
+            branch: kept.view.branch_name(),
+            back: &took.back,
+        },
+        err,
+    );
     // The next step, where the planner's file came back onto the plan's ref (#299), and only where the take-back ends
     // with 0. A take-back writes no questions commit (#606): where the file holds questions, `wb answer` finds none yet
     // and `wb status` names no answer, so no hint is given for them.
@@ -254,11 +268,10 @@ pub(crate) struct TakenBack {
 
 /// Takes back the commits of the kept view `kept` of `role` for `issue` (#223), through the checks of the end of a
 /// session (`view::take_back_later_of`): what will be taken is said first, and the lines of the take-back are appended
-/// to the file `back` of its start. Nothing is pushed here: `wb start --take-back` says the commands, and `wb clean`
-/// pushes as the end of a session does (#657). What is said is said in the words of `verb`: `wb clean` brings in (the
-/// review of #697). With `keep`, a view whose work all came back is kept for the caller, who removes it once the push
-/// holds; one with anything left is kept as ever. The error is the status of a refusal said before anything was taken.
-#[allow(clippy::too_many_arguments)]
+/// to the file `back` of its start. Nothing is pushed here, nor anywhere (#658): `wb start --take-back` and `wb clean`
+/// say the commands, as the end of a session does (#657). What is said is said in the words of `verb`: `wb clean` brings
+/// in (the review of #697). A view whose work all came back goes, as after a session. The error is the status of a
+/// refusal said before anything was taken.
 pub(crate) fn take_back_of(
     name: &str,
     root: &str,
@@ -266,7 +279,6 @@ pub(crate) fn take_back_of(
     issue: &str,
     kept: &clean::ToTake,
     verb: view::Verb,
-    keep: bool,
     err: &mut dyn Write,
 ) -> Result<TakenBack, i32> {
     let refuse = |err: &mut dyn Write, why: &str| refusal::limit(err, name, why);
@@ -443,12 +455,7 @@ pub(crate) fn take_back_of(
             }
         }
     }
-    // With `keep`, a view whose work all came back stays for the caller, which removes it once the push holds (#657).
-    let still = if keep && back.all_taken() {
-        Some(kept.view.folder.clone())
-    } else {
-        view::tidy(name, &kept.view, &back, verb, err)
-    };
+    let still = view::tidy(name, &kept.view, &back, verb, err);
     // A local change in the way of a branch checked out writes nothing (#299): the take-back is as if not run.
     let written = if back.in_the_way {
         Ok(())

@@ -146,26 +146,6 @@ const KEYS: [&str; 9] = [
 /// The keys of `reads`, in the order they stand.
 const READS: [&str; 4] = ["tester", "coder", "reviewer", "fixer"];
 
-/// The keys of `reads` as a plan's file of before 0.13.0 has them (#406): read as the new, and never mixed with them.
-const OLD_READS: [&str; 4] = ["tester", "build", "review", "fix"];
-
-/// The keys of `reads` that `document` is written with: the old names where it holds one of them, else the new.
-fn reads_keys(document: &Document) -> &'static [&'static str; 4] {
-    let present = document.table(&[Part::from("reads")]).unwrap_or_default();
-    if present.iter().any(|key| crate::rules::renamed(key).is_some()) {
-        &OLD_READS
-    } else {
-        &READS
-    }
-}
-
-/// The key of `reads` under which `document` holds the list of `role`, a role as it is named now.
-fn reads_key(document: &Document, role: &str) -> &'static str {
-    let keys = reads_keys(document);
-    let at = READS.iter().position(|name| *name == role).unwrap_or(0);
-    keys[at]
-}
-
 /// The keys of a requirement, in the order they stand. The last, `guard`, may be left out.
 const REQUIREMENT: [&str; 4] = ["id", "text", "source", "guard"];
 
@@ -333,7 +313,7 @@ fn read_bytes(path: &Path, bytes: Vec<u8>) -> Result<(Issue, Vec<Listed>), Strin
         issue.reads.iter().map(|(role, list)| {
             (
                 format!("reads.{}", role),
-                vec![Part::from("reads"), Part::from(reads_key(&document, role))],
+                vec![Part::from("reads"), Part::from(role.as_str())],
                 list,
             )
         }),
@@ -416,15 +396,13 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
     let interface = text(document, &["interface"])?;
     let changes = paths(document, &[Part::from("changes")])?;
 
-    // A plan's file of before 0.13.0 names the roles of `reads` as they were then (#406): it is read under the names they
-    // have now, and a file that mixes the two is refused, as a key is not known.
-    let keys = reads_keys(document);
-    keys_of(document, &[Part::from("reads")], keys, keys.len())?;
+    // A key of `reads` under a name a role had until 0.13.0 is not known, and is refused (#656).
+    keys_of(document, &[Part::from("reads")], &READS, READS.len())?;
     let mut reads = Vec::new();
-    for (role, key) in READS.iter().zip(keys.iter()) {
+    for role in READS {
         reads.push((
             role.to_string(),
-            paths(document, &[Part::from("reads"), Part::from(*key)])?,
+            paths(document, &[Part::from("reads"), Part::from(role)])?,
         ));
     }
 
@@ -1464,18 +1442,6 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
                 "the checkout is on no branch, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",
                 expected, pattern
             )))
-        }
-    }
-    // After a checkout the plan's ref says which branch is the plan's (#366): the file of another line is not accepted.
-    if let (Some(current), Some(branch)) = (crate::status::current_of(root, issue), current_branch(root)) {
-        if current != branch {
-            return Err(NotReady::Fault(format!(
-                "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}.",
-                shown(issue),
-                shown(&current),
-                shown(&branch),
-                shown(&current)
-            )));
         }
     }
     Ok(())

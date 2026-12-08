@@ -1432,9 +1432,11 @@ fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
 
 // ---- the colour as the process reads it: standard output and standard error each on their own (#354) ----
 
-/// Runs `shell` in `folder` with a pseudo-terminal as its standard input, output and error (Python's `pty`), with
-/// `TERM=xterm`, the variables given, and no `NO_COLOR` but what is given. Gives what was written to the terminal.
-fn on_a_terminal(folder: &Path, shell: &str, vars: &[(&str, &str)]) -> String {
+/// Runs `shell` in the bench's repository with a pseudo-terminal as its standard input, output and error (Python's
+/// `pty`), with `TERM=xterm`, the variables given, and no `NO_COLOR` but what is given. Gives what was written to the
+/// terminal. `HOME`, `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` are the bench's home folder, and no ssh agent and no git
+/// config of `/etc` is handed on, so no person's key, agent or config is read (#695).
+fn on_a_terminal(bench: &Bench, shell: &str, vars: &[(&str, &str)]) -> String {
     const SCRIPT: &str = "import os, pty, select, signal, sys, time
 pid, fd = pty.fork()
 if pid == 0:
@@ -1460,17 +1462,28 @@ while True:
 os.waitpid(pid, 0)
 sys.stdout.buffer.write(out)
 ";
+    let own = [
+        "NO_COLOR",
+        "TERM",
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "SSH_AUTH_SOCK",
+        "SSH_AGENT_PID",
+        "GNUPGHOME",
+    ];
+    let home = &bench.home.path;
     let run = std::process::Command::new("python3")
         .args(["-I", "-c", SCRIPT])
-        .arg(folder)
+        .arg(&bench.repo.path)
         .arg(shell)
         .env_clear()
-        .envs(
-            env()
-                .into_iter()
-                .filter(|(name, _)| name != "NO_COLOR" && name != "TERM"),
-        )
+        .envs(env().into_iter().filter(|(name, _)| !own.contains(&name.as_str())))
         .env("TERM", "xterm")
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("GIT_CONFIG_GLOBAL", home.join(".gitconfig"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GNUPGHOME", home.join(".gnupg"))
         .envs(vars.iter().copied())
         .output()
         .expect("python3 could not be started");
@@ -1496,24 +1509,47 @@ fn wb_path() -> String {
     format!("'{}'", env!("CARGO_BIN_EXE_wb"))
 }
 
+/// A bench for the tests that run `wb doctor` as a process on a terminal. That process reads the host's own
+/// organisation and PATH, not the bench's, so a fault cannot come from them (#695). A pattern of
+/// `watchbill.yml` calls a program by a path in the repository that is not there: a fault on any host.
+fn terminal_bench() -> Bench {
+    let bench = bench();
+    bench.add("issue_comments: './nowhere-wb-tool x'\n");
+    bench
+}
+
+/// The tests of colour on a terminal read the lines of a fault, so the `wb doctor` they run as a process must find
+/// one on any host. That process reads the host's own organisation and PATH, not the bench's (#695): on a host
+/// where every check holds, it writes nothing and ends with 0.
+#[test]
+fn the_terminal_tests_run_a_doctor_that_finds_a_fault_whatever_the_host_holds() {
+    if !terminal_is_there() {
+        return;
+    }
+    let bench = terminal_bench();
+    let shell = format!("{} doctor --color=never 2>&1; echo \"status $?\"", wb_path());
+    let seen = on_a_terminal(&bench, &shell, &[]);
+    assert!(seen.contains("fault: ") && seen.contains("status 1"), "{:?}", seen);
+}
+
 #[test]
 fn test_WB_CMD_87_the_program_reads_no_color_on_a_terminal_and_empty_is_not_set() {
     if !terminal_is_there() {
         return;
     }
-    let bench = bench();
+    let bench = terminal_bench();
     let doctor = format!("{} doctor 2>&1", wb_path());
-    let coloured = on_a_terminal(&bench.repo.path, &doctor, &[]);
+    let coloured = on_a_terminal(&bench, &doctor, &[]);
     assert!(coloured.contains("\x1b[3"), "{:?}", coloured);
-    let plain = on_a_terminal(&bench.repo.path, &doctor, &[("NO_COLOR", "1")]);
+    let plain = on_a_terminal(&bench, &doctor, &[("NO_COLOR", "1")]);
     assert!(!plain.contains('\x1b') && plain.contains("fault: "), "{:?}", plain);
-    let empty = on_a_terminal(&bench.repo.path, &doctor, &[("NO_COLOR", "")]);
+    let empty = on_a_terminal(&bench, &doctor, &[("NO_COLOR", "")]);
     assert!(empty.contains("\x1b[3"), "{:?}", empty);
-    let dumb = on_a_terminal(&bench.repo.path, &doctor, &[("TERM", "dumb")]);
-    assert!(!dumb.contains('\x1b'), "{:?}", dumb);
+    let dumb = on_a_terminal(&bench, &doctor, &[("TERM", "dumb")]);
+    assert!(!dumb.contains('\x1b') && dumb.contains("fault: "), "{:?}", dumb);
     // --color=always is on whatever NO_COLOR says.
     let always = format!("{} doctor --color=always 2>&1", wb_path());
-    assert!(on_a_terminal(&bench.repo.path, &always, &[("NO_COLOR", "1")]).contains("\x1b[3"));
+    assert!(on_a_terminal(&bench, &always, &[("NO_COLOR", "1")]).contains("\x1b[3"));
 }
 
 #[test]
@@ -1538,9 +1574,9 @@ fn test_WB_CMD_87_the_program_reads_no_color_for_wb_status_too() {
     git(&bench.repo.path, &["commit", "-q", "-m", "Work"]);
     git(&bench.repo.path, &["checkout", "-q", back.trim()]);
     let status = format!("{} status", wb_path());
-    let coloured = on_a_terminal(&bench.repo.path, &status, &[]);
+    let coloured = on_a_terminal(&bench, &status, &[]);
     assert!(coloured.contains("\x1b["), "{:?}", coloured);
-    let plain = on_a_terminal(&bench.repo.path, &status, &[("NO_COLOR", "1")]);
+    let plain = on_a_terminal(&bench, &status, &[("NO_COLOR", "1")]);
     assert!(plain.contains("175") && !plain.contains('\x1b'), "{:?}", plain);
 }
 
@@ -1549,12 +1585,12 @@ fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal(
     if !terminal_is_there() {
         return;
     }
-    let bench = bench();
+    let bench = terminal_bench();
     let out = bench.repo.path.join("out.txt");
     let err = bench.repo.path.join("err.txt");
     // Standard error to a file: the closing line there is plain, and the lines on the terminal are coloured.
     let shell = format!("{} doctor 2>'{}'", wb_path(), err.display());
-    let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
+    let seen = on_a_terminal(&bench, &shell, &[]);
     assert!(seen.contains("\x1b[31mfault\x1b[m: "), "{:?}", seen);
     let closing = read(&err);
     assert!(
@@ -1564,9 +1600,10 @@ fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal(
     );
     // Standard output to a file: the lines there are plain, and the closing line on the terminal is red.
     let shell = format!("{} doctor >'{}'", wb_path(), out.display());
-    let seen = on_a_terminal(&bench.repo.path, &shell, &[]);
+    let seen = on_a_terminal(&bench, &shell, &[]);
     assert!(seen.contains("\x1b[31mwb doctor: "), "{:?}", seen);
-    assert!(!read(&out).contains('\x1b'), "{:?}", read(&out));
+    let plain = read(&out);
+    assert!(!plain.contains('\x1b') && plain.contains("fault: "), "{:?}", plain);
     // --color=always colours both streams, and --color=never neither.
     let shell = format!(
         "{} doctor --color=always >'{}' 2>'{}'",
@@ -1574,11 +1611,12 @@ fn test_WB_CMD_85_with_auto_each_stream_is_coloured_by_whether_it_is_a_terminal(
         out.display(),
         err.display()
     );
-    on_a_terminal(&bench.repo.path, &shell, &[]);
+    on_a_terminal(&bench, &shell, &[]);
     assert!(read(&out).contains("\x1b[31mfault"), "{:?}", read(&out));
     assert!(read(&err).starts_with("\x1b[31mwb doctor: "), "{:?}", read(&err));
     let shell = format!("{} doctor --color=never", wb_path());
-    assert!(!on_a_terminal(&bench.repo.path, &shell, &[]).contains('\x1b'));
+    let never = on_a_terminal(&bench, &shell, &[]);
+    assert!(!never.contains('\x1b') && never.contains("fault: "), "{:?}", never);
 }
 
 // ---- WB-CMD-92 to 95: a runner with no `reach`, the warnings counted, the ok lines with -v (#398) ----

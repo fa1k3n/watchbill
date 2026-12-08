@@ -32,7 +32,7 @@ const USAGE: &str = "usage:
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [--no-push] [-n | --dry-run] [-q | --quiet]
+            [-n | --dry-run] [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
             or --list [-v | --verbose]
@@ -45,7 +45,6 @@ const USAGE: &str = "usage:
   wb answer (<plan> | --change <n>) [--show | [--suggested] [<question> <answer>]...]
             [-q | --quiet]
             or <plan> --amend (<question> <answer>)... [-q | --quiet]
-  wb checkout (<plan> <session> | --change <n> <role>.<round>) [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
             [-q | --quiet]
   wb prompt <role> [<plan>] [--plan <text>] [--change <text>]
@@ -354,14 +353,10 @@ const USAGE: &str = "usage:
             comes back, the view is kept, nothing is pushed and its answers
             are not posted. A file of a fixup that its finding does not name
             is named in its answers, which for a plan are a signed commit on
-            refs/watchbill/plans/<plan>, and the comment its copy. After the tester,
-            the coder or the fixer of a plan whose commits all came back, and
-            whose session ended with 0, it pushes the branch to origin with
-            git, never with force, and after a coder with no change open it
-            opens one as a draft by draft_change, with
-            the description the session wrote and a line Closes #<n> for each
-            job of the plan taken in by --from; without change_of_branch and
-            draft_change, or with --no-push, it says the commands and runs
+            refs/watchbill/plans/<plan>, and the comment its copy. It pushes
+            no branch and opens no change: after commits came back it says
+            the command that pushes the branch and, after a coder, the one
+            that opens the change as a draft by draft_change, and runs
             neither. --take-back, given with the role
             and the plan alone, starts and posts nothing: it says what it will
             take, then takes back the commits of the newest view of that role
@@ -570,9 +565,7 @@ const USAGE: &str = "usage:
             needs_person commit are entries that name which, or the reason; a
             [revert] marker of 0.12.0 says what it took back, and a stamp it
             took back stays and says so. The end of a session names its
-            session, branch and head, and a checkout names its session; an
-            entry written after a session that a checkout went back to stays
-            and says so. A commit that does not
+            session, branch and head. A commit that does not
             count is no entry: it is said on standard error, and a plan's ref
             that is not as wb writes it prints nothing and says so, as wb
             status does. --oneline gives one line to each entry. Ends with 0
@@ -581,44 +574,15 @@ const USAGE: &str = "usage:
             set up. It only reads: it writes nothing and asks nothing of the
             network or of a tracker. -q (--quiet) is taken and changes
             nothing: what it prints is what a script reads
-  checkout  move a plan back to where a session left it, as git checkout
-            moves to a commit: nothing is undone and nothing is deleted.
-            wb checkout <plan> <session> names the session by the hash of its
-            stamp, a commit on refs/watchbill/plans/<plan>, whole or by 7 or
-            more of its first hex digits (wb log <plan> --oneline lists them).
-            It says what it will write, then writes one commit on that ref,
-            [checkout] <session>, signed and pushed to origin as a stamp is,
-            and posts its copy by issue_comment of watchbill.yml where it is
-            there. It moves no branch. After it, no stamp, question or answer
-            written after the session counts, for wb start, wb prompt, wb
-            status and wb accept: it is kept, and a later checkout to a session
-            after it brings it back. wb start records where each session
-            ended, its branch and the head it left. The first wb start after a
-            checkout to a session that is not the last of its branch makes a
-            new branch from that head, the pattern branch with -2, -3 added,
-            says so, and goes on on it, whatever branch is checked out; the branch of the old
-            line stays as it is, and its change may be closed: wb closes
-            nothing. A checkout to a session on another branch makes that
-            branch current again. The plan's file and the acceptances are
-            files on the branch, so they follow it. Refused: a plan whose work
-            is accepted or merged, a session not on the ref, a prefix that two
-            sessions share (it names them), and a session whose end is not
-            recorded, such as one of 0.12.0. wb checkout --change <n>
-            <role>.<round> posts the marker [checkout] <role> round <n> on a
-            change with no plan, by change_comment, and makes no branch. Ends
-            with 0 when the checkout is written, 1 when it was refused or its
-            writing failed, 2 when it was used wrongly or the repository is not
-            set up. -q (--quiet) is taken and changes nothing: what it says is
-            what a person must know
   clean     bring in or remove what the sessions left on this machine for
             this repository. For each view kept whose session does not run,
             oldest first: where it holds a commit not taken, its session ended
             and was read, and its plan is not done, it brings in its work as the
             end of a session does: the commits onto the branch of its stamp,
-            then the push to origin and, after the coder, the change opened as
-            a draft with the description its start kept, nothing pushed where a
-            path is left uncommitted, a commit is refused or the session did not
-            end with 0. It removes the views with nothing left in them, and
+            then it says the command that pushes the branch and, after the
+            coder, the command that opens the change as a draft and the
+            description its start kept, and runs neither. A view whose work all
+            came back goes. It removes the views with nothing left in them, and
             those of a plan that is done whose commits are all in the default
             branch, and keeps the others. Then it removes the start folder of
             each plan of this repository that is done, unless its session runs

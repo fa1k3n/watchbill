@@ -463,55 +463,6 @@ pub(crate) fn run_start(
             refusal::guard_text("--ignore-kept", clean::refusal(issue, &kept_views)),
         );
     }
-    // 1b'. A new line (#366): the first start after a checkout to a session that is not the last of its branch makes the
-    // branch of the new line at the head the session left, says so first, and goes on: the view is made from that
-    // branch, whatever is checked out (#299).
-    if let (Some(issue), Some(stamped)) = (&job, value_of(&handed.values, "branch")) {
-        let line = stamps::read(root, issue).and_then(|ledger| crate::checkout::next_line(root, issue, &ledger));
-        match line {
-            Ok(Some(crate::checkout::Line {
-                branch,
-                from: Some(from),
-                made: false,
-            })) if branch == stamped => {
-                let _ = writeln!(
-                    err,
-                    "{}: will make the branch {} at {}, where the session {} left {}: a new line, after the checkout. It moves no other branch, and nothing is pushed until a session on it ends",
-                    name,
-                    issue::shown(&branch),
-                    from.head,
-                    stamps::short_hash(&from.session),
-                    issue::shown(&from.branch)
-                );
-                let made = crate::checkout::make_branch(root, &branch, &from.head, err);
-                let _ = writeln!(err, "{}: {}", name, crate::checkout::old_line_said(&from.branch));
-                // The view is made from the new branch whatever is checked out (#299), so the start goes on.
-                if let Err(why) = made {
-                    let why = format!(
-                        "the branch {} could not be made: {}. No session is started",
-                        issue::shown(&branch),
-                        why
-                    );
-                    return refused(&mut lines, err, "branch", &why);
-                }
-            }
-            // After a checkout the plan's ref says which branch the next start goes on: another branch, as by
-            // `--branch`, would run on what the checkout took back, and is a limit.
-            Ok(Some(line)) if line.branch != stamped => {
-                let why = format!(
-                    "after a checkout, the next start of plan {} goes on {}, not on {}: a session on {} would run on what the checkout took back. Give no --branch, or --branch {}",
-                    issue::shown(issue),
-                    issue::shown(&line.branch),
-                    issue::shown(stamped),
-                    issue::shown(stamped),
-                    issue::shown(&line.branch)
-                );
-                return refused(&mut lines, err, "branch", &why);
-            }
-            Ok(_) => {}
-            Err(why) => return refused(&mut lines, err, "branch", &why),
-        }
-    }
     // 1b''. The branch the commits come back onto checked out in another worktree (#299, the review of #602): the
     // session's work could not come back there, and its local changes are not looked at. Before anything is posted.
     if let Some(why) = value_of(&handed.values, "branch").and_then(|onto| elsewhere_of(root, onto)) {
@@ -1062,13 +1013,8 @@ pub(crate) fn run_start(
         new_session: view::new_session(),
         words: &filled,
     };
-    // The `wb` that waits is the watchdog (#267): what the view holds now is where its quiet starts from.
-    let mut watch = watchdog::Watchdog::new(
-        limits,
-        &prepared.view.folder,
-        paths.as_deref().unwrap_or(&[]),
-        lines.folder(),
-    );
+    // The `wb` that waits is the watchdog (#267): the time of the session is counted from here.
+    let mut watch = watchdog::Watchdog::new(limits);
     let (proxy, net) = match net {
         Some((proxy, net)) => (Some(proxy), Some(net)),
         None => (None, None),
@@ -1228,8 +1174,9 @@ pub(crate) fn run_start(
     let kept = view::tidy(name, &prepared.view, &back, view::TAKE_BACK, err);
     let kept_view = kept.is_some();
     lines.write("back", &back.text(kept.as_deref()), err);
-    // Where the view is kept, the session's description is kept beside it, in the start's folder (#657): `wb clean`
-    // opens the change with it when it brings the work in. It is the text `push::read_description` gave.
+    // Where the view is kept, the session's description is kept beside it, in the start's folder (#657), as the
+    // session's folder goes (WB-PUSH-195): `wb clean` says it when it brings the work in, for the command that opens
+    // the change (#658). It is the text `push::read_description` gave.
     if let (true, Ok(Some(text))) = (kept_view, &description) {
         lines.write("description", text, err);
     }
@@ -1318,28 +1265,20 @@ pub(crate) fn run_start(
         };
         refusal::inform(err, format_args!("{}: the {} committed nothing{}", name, role, network));
     }
-    // The push and the change (#151): by `wb`, as the person, outside the sandbox, or said where `wb` does not push.
-    let ended = push::Ended {
-        name,
-        role,
-        root,
-        issue: value_of(&handed.values, "plan"),
-        branch: prepared.view.branch_name(),
-        back: &back,
-        ended_well,
-        no_push: words.no_push,
-        held: refused_round.clone(),
-        description,
-        kept_in: None,
-        verb: view::TAKE_BACK,
-    };
-    let pushed = push::after(&ended, err);
-    if let Some(text) = &pushed.lines {
-        lines.write("push", text, err);
-    }
-    if pushed.code != 0 {
-        // not a refusal: what stopped the push or the change is said by `push::after` as a limit.
-        code = 1;
+    // The push and the change (#151, #658): `wb` runs neither, and says the commands a person runs.
+    push::after(
+        &push::Ended {
+            name,
+            role,
+            root,
+            branch: prepared.view.branch_name(),
+            back: &back,
+        },
+        err,
+    );
+    // The description the coder wrote, for the command that opens the change (#658): its folder goes with the session.
+    if role == "coder" {
+        push::say_description(name, &description, !back.taken.is_empty(), err);
     }
     // Where the questions of the plan's file are not written, the next step is the one the limit names: no hint (#299).
     let mut asked = true;
@@ -1377,9 +1316,13 @@ pub(crate) fn run_start(
             session: session_of(),
             round: value_of(&handed.values, "round"),
             ended_well,
-            held: refused_round
-                .clone()
-                .or_else(|| fix_held_back(&back, value_of(&handed.values, "plan"), pushed.lines.as_deref())),
+            held: match refused_round.clone() {
+                Some(why) => brought::FixHeld {
+                    whole: Some(why),
+                    copy: None,
+                },
+                None => fix_held_back(&back, value_of(&handed.values, "plan")),
+            },
             signing: signing.as_ref(),
         },
         written,
@@ -1392,11 +1335,10 @@ pub(crate) fn run_start(
     // A role's own questions left to push by hand, as the planner's above.
     by_hand |= posted.by_hand;
     // The end of the session (#366, #415): how it ended, and the branch and the head the take-back left it at, the last
-    // commit taken back or the head it found, as a signed commit on the plan's ref. What `wb checkout` reads. It names
-    // the commits taken back, how long the session ran and what the proxy refused (#680). Written last, after the session's questions and answers, so that its word agrees with
+    // commit taken back or the head it found, as a signed commit on the plan's ref. It names the commits taken back, how long the session ran and what the proxy refused (#680). Written last, after the session's questions and answers, so that its word agrees with
     // the status `wb start` ends with (WB-BUILD-245).
     // Where the take-back kept the view, what the session did is not all on the branch yet, and a record of its head would
-    // be wrong: the end names no branch and no head, and the session cannot be checked out to.
+    // be wrong: the end names no branch and no head.
     // Where the questions commit is left to be pushed by hand, an end written over it would make that push no
     // fast-forward: none is written, and the session is unknown, never done.
     if let (Some(_), Some(_), true) = (&job, &stamp_commit, by_hand) {
@@ -1412,7 +1354,7 @@ pub(crate) fn run_start(
         let place = if kept_view {
             let _ = writeln!(
                 err,
-                "{}: the view is kept, so the end of the session names no branch and no head, and wb checkout cannot go back to it",
+                "{}: the view is kept, so the end of the session names no branch and no head",
                 name
             );
             String::new()
@@ -1429,7 +1371,7 @@ pub(crate) fn run_start(
             "{}{}\n{}{}end: {}\n{}",
             stamps::END,
             stamp,
-            crate::checkout::header(root, issue),
+            stamps::header(root, issue),
             place,
             crate::ends::word(seen.terminated, seen.any, stopped, by_signal, code),
             crate::ends::lines(

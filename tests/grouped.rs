@@ -1180,32 +1180,6 @@ fn test_WB_BUILD_175_a_plan_posts_no_copy_of_a_stamp_and_no_accepted_where_issue
     assert!(!bench.log.path.join("posted-issue-fixes").exists());
 }
 
-// ---- WB-BUILD-176: the build's change names Closes #<n> for each --from job ----
-
-#[test]
-fn test_WB_BUILD_176_the_change_names_closes_for_each_from_job_and_none_for_a_job_of_m_or_f() {
-    let bench = bench();
-    let fourteen = bench.add(&["--from", "github", "14"]);
-    let one = bench.job(ONE);
-    let file = bench.log.path.join("job.txt");
-    fs::write(&file, format!("{}\n", TWO)).unwrap();
-    let two = bench.add(&["-F", file.to_str().unwrap()]);
-    let fifteen = bench.add(&["--from", "github", "15"]);
-    // A source written as the tracker's by hand is no job of --from.
-    let ninety_nine = bench.add(&["-m", "As if from the tracker.", "--source", "github 99"]);
-    ok(&bench.wb(&["plan", "-b", "fixes", &fourteen, &one, &two, &fifteen, &ninety_nine]));
-
-    let lines = watchbill::plan::closing_lines(bench.repo.path.to_str().unwrap(), "fixes");
-
-    assert_eq!(lines, "Closes #14\nCloses #15\n");
-    let description = watchbill::push::with_closing("The brakes hold.\n", &lines);
-    assert_eq!(description, "The brakes hold.\n\nCloses #14\nCloses #15\n");
-    assert_eq!(
-        watchbill::push::with_closing("The brakes hold.\n", ""),
-        "The brakes hold.\n"
-    );
-}
-
 // ---- WB-BUILD-176: a job is known to be of --from by what its commit records ----
 
 #[test]
@@ -1483,27 +1457,6 @@ fn test_WB_JOB_72_a_job_that_a_copy_of_a_plan_s_ref_holds_is_refused_naming_the_
     assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", &format!("{}third", PLANS)]));
     ok(&bench.wb(&["plan", "-ab", "fourth"]));
     assert_eq!(bench.jobs_of("fourth"), [one]);
-}
-
-// ---- WB-BUILD-176: a job of another adapter than the repository's tracker closes nothing ----
-
-#[test]
-fn test_WB_BUILD_176_a_job_of_another_adapter_than_the_tracker_gets_no_closes() {
-    let bench = bench();
-    let fourteen = bench.add(&["--from", "github", "14"]);
-    ok(&bench.wb(&["plan", "-b", "fixes", &fourteen]));
-    // A job taken in by `--from gitlab 21` elsewhere, in this repository whose tracker is github.
-    plan_named_from_tracker(&bench.repo.path, "fixes", "The text of gitlab's 21.", "gitlab 21");
-    assert!(
-        bench.plan_yml("fixes").contains("from: 'gitlab 21'"),
-        "{}",
-        bench.plan_yml("fixes")
-    );
-
-    let lines = watchbill::plan::closing_lines(bench.repo.path.to_str().unwrap(), "fixes");
-
-    assert_eq!(lines, "Closes #14\n");
-    assert!(!lines.contains("#21"), "{}", lines);
 }
 
 // ---- WB-BUILD-182: `wb status <plan>` hints at `wb start <role> <plan> -n` under a plan that is blocked (#367) ----

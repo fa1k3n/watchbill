@@ -67,7 +67,7 @@ fn refused_as(run: &Output, name: &str, kind: &str) -> String {
 // ---- WB-CMD-27: each refusal of each command holds limit: or guard: ----
 
 #[test]
-fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_s_name() {
+fn test_WB_CMD_334_a_refusal_of_each_command_starts_with_limit_after_the_command_s_name() {
     let folder = set_up();
     let at = &folder.path;
     // init: the files are there already.
@@ -89,8 +89,6 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     // answer: no open question of that name.
     put(at, ".tracker/174.bodies", &format!("{}\0", PLANNER));
     refused_as(&wb(at, &["answer", "174", "q9", "1"], ""), "wb answer", "limit");
-    // checkout: no session of the plan has this hash (#366).
-    refused_as(&wb(at, &["checkout", "174", "abcdef0"], ""), "wb checkout", "limit");
     // upgrade: the repository is pinned to a version newer than the installed one.
     let yml = read(&config(at)).replace(&format!("watchbill: {}", REVISION), "watchbill: 999.0.0");
     fs::write(config(at), yml).unwrap();
@@ -103,13 +101,7 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
     refused_as(&wb(at, &["status"], ""), "wb status", "limit");
     refused_as(&wb(at, &["view", "174", "coder"], ""), "wb view", "limit");
     // Exit 2, used wrongly or not set up, is no refusal and has no label.
-    for args in [
-        &["plan", "accept"][..],
-        &["view", "174"],
-        &["checkout", "174"],
-        &["prompt"],
-        &["start"],
-    ] {
+    for args in [&["plan", "accept"][..], &["view", "174"], &["prompt"], &["start"]] {
         let run = wb(at, args, "");
         assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
         let err = text(&run.stderr);
@@ -123,7 +115,7 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
 }
 
 #[test]
-fn test_WB_CMD_27_a_refusal_of_wb_revision_starts_with_limit() {
+fn test_WB_CMD_334_a_refusal_of_wb_revision_starts_with_limit() {
     let empty = folder();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = watchbill::revision(&[], &empty.path, &mut out, &mut err);
@@ -137,7 +129,7 @@ fn test_WB_CMD_27_a_refusal_of_wb_revision_starts_with_limit() {
 }
 
 #[test]
-fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
+fn test_WB_CMD_334_a_refusal_of_several_lines_carries_the_label_on_its_first() {
     let folder = set_up();
     // The plan's file is read from the plan's ref (#404).
     file_on_ref(

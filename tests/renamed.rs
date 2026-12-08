@@ -94,95 +94,81 @@ fn test_WB_ROLE_126_wb_start_list_names_the_new_roles() {
     assert_eq!(text(&run.stdout), "planner\ntester\ncoder\nreviewer\nfixer\n");
 }
 
-// ---- WB-ROLE-127: what was written under the old names is read as the new ----
+// ---- WB-ROLE-308: what was written under the old names is not read as the new (#656) ----
+
+const NEW: [&str; 3] = ["coder", "reviewer", "fixer"];
 
 #[test]
-fn test_WB_ROLE_127_a_stamp_or_a_marker_under_an_old_name_is_read_as_the_new() {
-    assert_eq!(
-        watchbill::starter::stamps_in("[stamp] build round 1\n[stamp] review round 1\n[stamp] fix round 1\n"),
-        [
-            ("coder".to_string(), 1),
-            ("reviewer".to_string(), 1),
-            ("fixer".to_string(), 1)
-        ]
-    );
-    // A marker of either name takes back a stamp of either.
-    assert_eq!(
-        watchbill::starter::counted("[stamp] build round 1\n[stamp] reviewer round 1\n[revert] coder round 1\n"),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        watchbill::starter::counted("[stamp] coder round 1\n[revert] build round 1\n"),
-        Vec::<String>::new()
-    );
-    // The name `breakdown` stays as it was read before: no role.
-    assert_eq!(
-        watchbill::starter::stamps_in("[stamp] breakdown round 1\n"),
-        [("breakdown".to_string(), 1)]
+fn test_WB_ROLE_308_a_stamp_under_an_old_name_is_not_read_as_the_new() {
+    let stamps = watchbill::starter::stamps_in("[stamp] build round 1\n[stamp] review round 1\n[stamp] fix round 1\n");
+    assert!(
+        !stamps.iter().any(|(role, _)| NEW.contains(&role.as_str())),
+        "{:?}",
+        stamps
     );
 }
 
 #[test]
-fn test_WB_ROLE_127_an_answer_that_names_an_old_role_waits_for_the_new_and_its_stamp_closes_it() {
+fn test_WB_ROLE_308_a_marker_under_an_old_name_takes_back_no_stamp_of_the_new() {
+    assert_eq!(
+        watchbill::starter::counted("[stamp] coder round 1\n[revert] build round 1\n"),
+        ["[stamp] coder round 1"]
+    );
+    assert_eq!(
+        watchbill::starter::stamps_in("[stamp] reviewer round 1\n[revert] review round 1\n"),
+        [("reviewer".to_string(), 1)]
+    );
+}
+
+#[test]
+fn test_WB_ROLE_308_an_answer_that_names_an_old_role_waits_for_no_new_role() {
     let lines = |given: &[&str]| -> Vec<String> { given.iter().map(|line| line.to_string()).collect() };
-    assert_eq!(
-        watchbill::answer::waits_for(
-            "54",
-            &lines(&["[questions] 54.build q1", "[answers] 54.build q1>build"])
-        ),
-        Some(("coder".to_string(), "54.build.q1".to_string()))
+    let waits = watchbill::answer::waits_for(
+        "54",
+        &lines(&["[questions] 54.build q1", "[answers] 54.build q1>build"]),
     );
-    assert_eq!(
-        watchbill::answer::waits_for("54", &lines(&["[answers] 54.review q1>fix", "[stamp] fixer round 1"])),
-        None
+    assert!(
+        !waits.as_ref().is_some_and(|(role, _)| NEW.contains(&role.as_str())),
+        "{:?}",
+        waits
     );
+    // A stamp under an old name closes no answer that waits for the new.
     assert_eq!(
         watchbill::answer::waits_for(
             "54",
             &lines(&["[answers] 54.reviewer q1>coder", "[stamp] build round 2"])
         ),
-        None
+        Some(("coder".to_string(), "54.reviewer.q1".to_string()))
     );
 }
 
 #[test]
-fn test_WB_ROLE_127_a_plan_s_file_with_the_old_keys_of_reads_is_read_under_the_new_and_a_mix_is_refused() {
+fn test_WB_ROLE_308_a_plan_s_file_with_the_old_keys_of_reads_is_refused() {
     let folder = folder();
-    let file = |reads: &str| {
-        format!(
-            "issue: '54'\nfrom: 3f0c1d9e\nrequirements: []\ninterface: |\n  none\nchanges: [src/a.c]\nreads:\n{}existing_tests_changed: []\nquestions: []\n",
-            reads
-        )
-    };
     let path = folder.path.join("54.yml");
-    fs::write(&path, file("  tester: [t]\n  build: [b]\n  review: [r]\n  fix: [f]\n")).unwrap();
-    let read = watchbill::issue::read(&path).unwrap();
-    let want: Vec<(String, Vec<String>)> = [("tester", "t"), ("coder", "b"), ("reviewer", "r"), ("fixer", "f")]
-        .iter()
-        .map(|(role, path)| (role.to_string(), vec![path.to_string()]))
-        .collect();
-    assert_eq!(read.reads, want);
-
     fs::write(
         &path,
-        file("  tester: [t]\n  coder: [b]\n  reviewer: [r]\n  fixer: [f]\n"),
+        "issue: '54'\nfrom: 3f0c1d9e\nrequirements: []\ninterface: |\n  none\nchanges: [src/a.c]\nreads:\n  tester: [t]\n  build: [b]\n  review: [r]\n  fix: [f]\nexisting_tests_changed: []\nquestions: []\n",
     )
     .unwrap();
-    assert_eq!(watchbill::issue::read(&path).unwrap().reads, want);
-
-    fs::write(&path, file("  tester: [t]\n  coder: [b]\n  review: [r]\n  fix: [f]\n")).unwrap();
-    let why = watchbill::issue::read(&path).unwrap_err();
-    assert!(why.contains("coder"), "{}", why);
+    let read = watchbill::issue::read(&path);
+    assert!(read.is_err(), "{:?}", read.map(|file| file.reads));
 }
 
 #[test]
-fn test_WB_ROLE_127_the_roles_not_run_of_an_old_acceptance_of_the_work_are_read_under_the_new_names() {
+fn test_WB_ROLE_308_the_roles_not_run_of_an_old_acceptance_of_the_work_are_not_read_under_the_new_names() {
     let record = format!(
         "commit: {}\nby: Ada <ada@example.org>\ntime: 2026-11-20T10:00:00Z\nnot run: review, fix\n",
         "a".repeat(40)
     );
-    let read = watchbill::finished::parse(&record).unwrap();
-    assert_eq!(read.not_run, ["reviewer", "fixer"]);
+    let read = watchbill::finished::parse(&record);
+    assert!(
+        !read
+            .as_ref()
+            .is_some_and(|record| record.not_run.iter().any(|role| NEW.contains(&role.as_str()))),
+        "{:?}",
+        read.map(|record| record.not_run)
+    );
 }
 
 // ---- WB-ROLE-130: an old name on the command line is used wrongly, naming the new ----

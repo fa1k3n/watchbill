@@ -7,7 +7,7 @@
 //!   issue's text from a tracker's lines around a comment. Its SHA-256 goes in the stamp, as
 //!   `issue_text:`, and the planner writes it under `from`.
 //! - **Its questions and answers** are the comments whose first line is `[questions] <plan>` or `[answers] <plan>`,
-//!   or a form of revision 0.0.8, whole and in order: `.watchbill/issue/<plan>.questions`. A stamp and any other
+//!   whole and in order: `.watchbill/issue/<plan>.questions`. A stamp and any other
 //!   comment are not brought in.
 //! - Both are read through the cap of a text file (#261), and are read-only in the sandbox: they lie under
 //!   `.watchbill/`. They are never taken back.
@@ -54,34 +54,18 @@ fn pattern(root: &str, key: &str) -> Result<String, String> {
 }
 
 /// Whether the first line of a comment is a question or an answer of the planner of `issue`: `[questions] <plan>`
-/// or `[answers] <plan>` with the names after it, or `[question] <plan>.q<n>`, `[answer] <plan>.q<n>` and
-/// `[answer] <plan> suggested` of revision 0.0.8.
+/// or `[answers] <plan>` with the names after it. No form of revision 0.0.8 is one (#656).
 fn asked_or_answered(issue: &str, first: &str) -> bool {
-    asked_or_answered_by(issue, issue, first)
+    asked_or_answered_by(issue, first)
 }
 
-/// The same for the questions named `<prefix>.q<n>` on `on`, the issue or the change (#153): `<prefix>` is
-/// `<on>.<role>` for every role but the planner.
-fn asked_or_answered_by(on: &str, prefix: &str, first: &str) -> bool {
-    asked_or_answered_by_any(on, &[prefix.to_string()], first)
-}
-
-/// The same for any of `prefixes`: the role's, and the one it had until 0.13.0 (#406).
-fn asked_or_answered_by_any(on: &str, prefixes: &[String], first: &str) -> bool {
-    let words: Vec<&str> = first.split_whitespace().collect();
-    let named = |name: &str| {
-        prefixes.iter().any(|prefix| {
-            name.strip_prefix(prefix.as_str())
-                .and_then(|rest| rest.strip_prefix(".q"))
-                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        })
-    };
-    match words.as_slice() {
-        ["[questions]" | "[answers]", named_on, ..] => prefixes.iter().any(|prefix| named_on == prefix),
-        ["[answer]", named_on, "suggested", ..] if *named_on == on => true,
-        ["[question]" | "[answer]", name, ..] => named(name),
-        _ => false,
-    }
+/// The same for the questions named `<prefix>.q<n>` (#153): `<prefix>` is `<on>` for the planner and `<on>.<role>` for
+/// every other role.
+fn asked_or_answered_by(prefix: &str, first: &str) -> bool {
+    matches!(
+        first.split_whitespace().collect::<Vec<_>>().as_slice(),
+        ["[questions]" | "[answers]", named_on, ..] if named_on == &prefix
+    )
 }
 
 /// Writes a new file in `place`, the view or the folder of what `wb` brings in, never over a file that is there: a
@@ -562,19 +546,6 @@ impl Session<'_> {
             format!("{}.{}", on.value, self.role)
         }
     }
-
-    /// The prefixes of the role's questions: `prefix`, and `<on>.<role>` under the name the role had until 0.13.0, so that
-    /// a question asked then is still the role's (#406).
-    fn prefixes(&self, on: &On) -> Vec<String> {
-        let mut found = vec![self.prefix(on)];
-        found.extend(
-            crate::rules::RENAMED
-                .iter()
-                .filter(|(_, new)| *new == self.role)
-                .map(|(old, _)| format!("{}.{}", on.value, old)),
-        );
-        found
-    }
 }
 
 /// What `bring_in_for` brought, beside the files: what it says of the tracker, and for the fixer the findings of its
@@ -626,6 +597,14 @@ fn read_by(root: &str, key: &str, role: &str, word: &str, value: &str) -> Result
 }
 
 /// The comments of `bodies` whose first line `keep` keeps, whole and in order, each ended by a blank line.
+/// Whether `first` is the first line of a comment of the reviewer or the fixer on `on`, under the name of its role.
+/// `[review]` and `[fix]`, as `wb` wrote them until 0.13.0, are not read (#656).
+fn reviewer_or_fixer(on: &str, first: &str) -> bool {
+    ["[reviewer]", "[fixer]"]
+        .iter()
+        .any(|kind| first.starts_with(&format!("{} {} round ", kind, on)))
+}
+
 fn kept_of(bodies: &[String], keep: &dyn Fn(&str) -> bool) -> String {
     let kept: Vec<&str> = bodies
         .iter()
@@ -796,18 +775,13 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
         if on_ref.is_none() && on.word == "issue" {
             notice = tracker_notice(on.value, &bodies);
         }
-        let prefixes = session.prefixes(&on);
+        let prefix = session.prefix(&on);
         files.push((
             "questions",
-            kept_of(&bodies, &|first| asked_or_answered_by_any(on.value, &prefixes, first)).into_bytes(),
+            kept_of(&bodies, &|first| asked_or_answered_by(&prefix, first)).into_bytes(),
         ));
         if let Some(bodies) = &change_bodies {
-            // The comments of the reviewer and the fixer, under the names of their roles, and as they were until 0.13.0.
-            let ours = |first: &str| {
-                ["[reviewer]", "[fixer]", "[review]", "[fix]"]
-                    .iter()
-                    .any(|kind| first.starts_with(&format!("{} {} round ", kind, on.value)))
-            };
+            let ours = |first: &str| reviewer_or_fixer(on.value, first);
             if role == "fixer" {
                 findings = crate::findings::of_round(bodies, on.value, session.round.unwrap_or("1"));
             }
@@ -879,11 +853,20 @@ pub struct Ended<'a> {
     pub round: Option<&'a str>,
     /// Whether the session ended with 0.
     pub ended_well: bool,
-    /// Why the fixer's answers are held back, or none: where a commit of the session came back and was not pushed, as
-    /// the answers would name commits the change does not hold, or where its round was refused (#406).
-    pub held: Option<String>,
+    /// Why the fixer's answers are held back, whole or their copy on the change alone (#406, #658).
+    pub held: FixHeld,
     /// How a commit on the plan's ref is signed, for the questions of an issue (#238); none for a change with no plan.
     pub signing: Option<&'a crate::stamps::Signing>,
+}
+
+/// Why the fixer's answers are held back, or none.
+#[derive(Default)]
+pub struct FixHeld {
+    /// Nothing of them is written: where its round was refused (#406) or a commit of it was refused at the taking back.
+    pub whole: Option<String>,
+    /// Their signed commit is written on the plan's ref, `wb`'s own, and only their copy on the change is held back and
+    /// said: where its commits came back, as `wb` pushes no branch and the change does not hold them yet (#658).
+    pub copy: Option<String>,
 }
 
 /// Posts what a session wrote for `wb` (#153), each after it is said: the new questions of `{questions}` for the
@@ -921,7 +904,7 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
             Ok(None) => {}
             Ok(Some(text)) => match post_change_comment(ended, &text, err) {
                 Ok(()) => {}
-                Err(Held::Back(why)) => {
+                Err(Held::Back(why, said)) => {
                     let _ = write!(
                         err,
                         "{}: the comment of the {} in {} is not posted: {}. It reads:\n{}",
@@ -929,7 +912,7 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
                         role,
                         crate::view::CHANGE_COMMENT,
                         why,
-                        with_end(&text)
+                        with_end(said.as_deref().unwrap_or(&text))
                     );
                 }
                 Err(Held::Failed(why)) => limit(
@@ -1107,9 +1090,10 @@ fn split_questions(text: &str) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// Why the comment on the change is not posted: held back, as the person may post it, or failed.
+/// Why the comment on the change is not posted: held back, as the person may post it, with what is said of it where it
+/// is not the session's text alone (the comment with its first line and its commit, #658), or failed.
 enum Held {
-    Back(String),
+    Back(String, Option<String>),
     Failed(String),
 }
 
@@ -1118,13 +1102,13 @@ enum Held {
 fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), Held> {
     let role = ended.session.role;
     if !ended.ended_well {
-        return Err(Held::Back("the session did not end with 0".to_string()));
+        return Err(Held::Back("the session did not end with 0".to_string(), None));
     }
-    if let (true, Some(why)) = (role == "fixer", &ended.held) {
-        return Err(Held::Back(why.clone()));
+    if let (true, Some(why)) = (role == "fixer", &ended.held.whole) {
+        return Err(Held::Back(why.clone(), None));
     }
     let Some(change) = ended.session.change else {
-        return Err(Held::Back("the change is not known".to_string()));
+        return Err(Held::Back("the change is not known".to_string(), None));
     };
     let on = ended.session.on().map(|on| on.value).unwrap_or(change);
     let round = ended.round.unwrap_or("1");
@@ -1153,6 +1137,10 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
         )
         .map_err(Held::Failed)?;
         comment = crate::stamps::with_commit(&comment, &commit);
+    }
+    // The record is on the plan's ref; the copy waits for the person's push of the branch (#658).
+    if let (true, Some(why)) = (role == "fixer", &ended.held.copy) {
+        return Err(Held::Back(why.clone(), Some(comment)));
     }
     let change_on = On {
         word: "change",
@@ -1206,17 +1194,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_WB_BUILD_136_only_the_planner_s_questions_and_answers_of_the_issue_are_kept() {
-        for first in [
-            "[questions] 54 q1",
-            "[answers] 54 q1>planner",
-            "[question] 54.q3",
-            "[answer] 54.q3 2",
-            "[answer] 54 suggested",
-        ] {
+    fn test_WB_ROLE_307_the_questions_and_answers_comments_are_kept_and_no_form_of_revision_0_0_8() {
+        for first in ["[questions] 54 q1", "[answers] 54 q1>planner"] {
             assert!(asked_or_answered("54", first), "{}", first);
         }
         for first in [
+            "[question] 54.q3",
+            "[answer] 54.q3 2",
+            "[answer] 54 suggested",
             "[stamp] planner round 1",
             "[questions] 54.tester q1",
             "[answers] 541 q1",
@@ -1225,6 +1210,22 @@ mod tests {
             "Thanks",
         ] {
             assert!(!asked_or_answered("54", first), "{}", first);
+        }
+    }
+
+    #[test]
+    fn test_WB_ROLE_310_the_change_s_comments_under_the_old_tags_are_not_brought() {
+        for first in ["[reviewer] 54 round 1 f1", "[fixer] 54 round 1"] {
+            assert!(reviewer_or_fixer("54", first), "{}", first);
+        }
+        for first in [
+            "[review] 54 round 2",
+            "[fix] 54 round 1",
+            "[reviewer] 541 round 1",
+            "[fixer] 5 round 1",
+            "Thanks",
+        ] {
+            assert!(!reviewer_or_fixer("54", first), "{}", first);
         }
     }
 }

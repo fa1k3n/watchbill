@@ -13713,7 +13713,7 @@ fn branch_of_start(session: &Path) -> String {
 }
 
 #[test]
-fn test_WB_VIEW_352_clean_brings_in_a_kept_view_pushes_its_branch_and_opens_the_change_as_a_draft() {
+fn test_WB_VIEW_352_clean_brings_in_a_kept_view_and_says_the_push_and_the_change_and_runs_neither() {
     let (bench, origin) = pushing();
     let (folder, session) = kept_build(&bench);
     let branch = branch_of_start(&session);
@@ -13735,37 +13735,54 @@ fn test_WB_VIEW_352_clean_brings_in_a_kept_view_pushes_its_branch_and_opens_the_
         "{}",
         out
     );
-    // The commit is on the plan's branch, the branch at `origin`, and the change opened with the description that
-    // the start kept.
+    // The commit is on the plan's branch.
     let tip = bench
         .git_text(&["rev-parse", &format!("refs/heads/{}", branch)])
         .trim()
         .to_string();
     assert_eq!(bench.git_text(&["log", "-1", "--format=%s", &tip]).trim(), "Work kept");
-    assert!(
-        refs_of(&origin).contains(&format!("refs/heads/{} {}\n", branch, tip)),
-        "{}",
-        refs_of(&origin)
-    );
-    assert_eq!(called(&bench, "draft"), 1, "{:?}", bench.calls());
-    assert_eq!(bench.left("description"), "What changed, and why.\n");
+    // As after a session since #658 (WB-VIEW-371, WB-VIEW-372, WB-PUSH-193): the push, then the change and the
+    // description the start kept, said in that order, and neither run.
+    let err = text_of(&run.stderr);
+    let push = err
+        .find(&format!("to push the branch, run:\n  git push origin {}\n", branch))
+        .unwrap_or_else(|| panic!("{}", err));
+    let draft = err
+        .find(&format!(
+            "to open the change as a draft, where none is open yet, run:\n  {} {}\n",
+            bench.at("draft.sh").display(),
+            branch
+        ))
+        .unwrap_or_else(|| panic!("{}", err));
+    let description = err
+        .find("to give the command that opens the change on standard input:\nWhat changed, and why.\n")
+        .unwrap_or_else(|| panic!("{}", err));
+    assert!(push < draft && draft < description, "{}", err);
+    assert_eq!(refs_of(&origin), "", "{}", err);
+    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
     // All of it came back: the view is gone, as after a session.
     assert!(!folder.exists());
 }
 
 #[test]
-fn test_WB_VIEW_353_with_no_description_kept_the_change_is_opened_with_the_text_for_none() {
-    let (bench, _origin) = pushing();
-    kept_build(&bench);
+fn test_WB_VIEW_353_with_no_description_kept_clean_says_so_and_opens_no_change() {
+    let (bench, origin) = pushing();
+    let (_folder, session) = kept_build(&bench);
 
     let run = wb_state(&bench, &["clean"]);
 
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
-    assert_eq!(called(&bench, "draft"), 1, "{:?}", bench.calls());
-    assert_eq!(
-        bench.left("description"),
-        "Issue 54.\n\nThe coder's session wrote no description of this change.\n"
+    let err = text_of(&run.stderr);
+    assert!(
+        err.contains(&format!(
+            "wb clean: no description was kept by its start in {}: write one when you open the change.\n",
+            session.join("description").display()
+        )),
+        "{}",
+        err
     );
+    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
+    assert_eq!(refs_of(&origin), "", "{}", err);
 }
 
 #[test]
@@ -13844,7 +13861,7 @@ fn test_WB_VIEW_356_clean_n_of_a_view_it_would_bring_in_pushes_nothing_and_opens
 
 #[test]
 fn test_WB_CMD_321_clean_q_says_bringing_in_and_leaves_out_brought_in() {
-    let (bench, _origin) = pushing();
+    let (bench, origin) = pushing();
     let (folder, session) = kept_build(&bench);
     let branch = branch_of_start(&session);
 
@@ -13864,9 +13881,17 @@ fn test_WB_CMD_321_clean_q_says_bringing_in_and_leaves_out_brought_in() {
         .trim()
         .to_string();
     assert_eq!(bench.git_text(&["log", "-1", "--format=%s", &tip]).trim(), "Work kept");
+    // The push is what a person does next: `-q` does not leave it out, and nothing is pushed (#658).
+    let err = text_of(&run.stderr);
+    assert!(
+        err.contains(&format!("to push the branch, run:\n  git push origin {}\n", branch)),
+        "{}",
+        err
+    );
+    assert_eq!(refs_of(&origin), "", "{}", err);
 }
 
-// ---- The review of #697: the words of data are said as they are, and the view stays until the push holds ----
+// ---- The review of #697: the words of data are said as they are ----
 
 /// The subjects of the commits on `branch`, newest first.
 fn subjects_on(bench: &Bench, branch: &str) -> Vec<String> {
@@ -13912,7 +13937,7 @@ fn test_WB_VIEW_354_a_commit_subject_and_a_branch_that_say_take_back_come_out_as
     let (out, err) = (text_of(&run.stdout), text_of(&run.stderr));
     // The data, as it is: the subject, the branch, and the command that pushes it.
     assert!(err.contains("Take back the brake test that was taken back"), "{}", err);
-    assert!(err.contains(":refs/heads/take-back-54"), "{}", err);
+    assert!(err.contains("\n  git push origin take-back-54\n"), "{}", err);
     assert!(
         !err.contains("Bring in the brake test") && !err.contains("bring-in-54"),
         "{}",
@@ -13928,11 +13953,8 @@ fn test_WB_VIEW_354_a_commit_subject_and_a_branch_that_say_take_back_come_out_as
         subjects_on(&bench, "take-back-54").first().map(String::as_str),
         Some("Take back the brake test that was taken back")
     );
-    assert!(
-        refs_of(&origin).contains("refs/heads/take-back-54 "),
-        "{}",
-        refs_of(&origin)
-    );
+    // Said, and not run (#658).
+    assert_eq!(refs_of(&origin), "", "{}", err);
     // The words of `wb clean` still bring in.
     assert!(err.contains("will bring in "), "{}", err);
     assert!(!err.contains("will take back"), "{}", err);
@@ -14029,118 +14051,6 @@ fn test_WB_VIEW_354_a_branch_checked_out_in_another_worktree_is_said_as_a_bring_
 }
 
 #[test]
-fn test_WB_VIEW_352_a_push_that_fails_keeps_the_view_says_the_commands_and_ends_with_1() {
-    let (bench, _origin) = pushing();
-    let (folder, session) = kept_build(&bench);
-    let branch = branch_of_start(&session);
-    git(
-        &bench.repo.path,
-        &["config", "remote.origin.pushurl", "/nonexistent/watchbill-origin-gone"],
-    );
-
-    let run = wb_state(&bench, &["clean"]);
-
-    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
-    let err = text_of(&run.stderr);
-    assert!(err.contains("limit: the branch "), "{}", err);
-    assert!(
-        err.contains(&format!("to push the branch, run:\n  git push origin {}\n", branch)),
-        "{}",
-        err
-    );
-    assert!(err.contains("to open the change as a draft"), "{}", err);
-    // The commit is on the branch, and the view is kept until the push holds.
-    assert_eq!(
-        subjects_on(&bench, &branch).first().map(String::as_str),
-        Some("Work kept")
-    );
-    assert!(folder.exists(), "{}", err);
-    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
-    // `wb clean -n` names it still.
-    let dry = wb_state(&bench, &["clean", "-n"]);
-    assert!(
-        text_of(&dry.stdout).starts_with(&format!("Would bring in {}: ", folder.display())),
-        "{}",
-        text_of(&dry.stdout)
-    );
-}
-
-#[test]
-fn test_WB_VIEW_352_after_a_push_that_failed_the_next_clean_pushes_and_opens_the_change_and_brings_in_nothing_twice() {
-    let (bench, origin) = pushing();
-    let (folder, session) = kept_build(&bench);
-    let branch = branch_of_start(&session);
-    git(
-        &bench.repo.path,
-        &["config", "remote.origin.pushurl", "/nonexistent/watchbill-origin-gone"],
-    );
-    let first = wb_state(&bench, &["clean"]);
-    assert_eq!(code(&first), Some(1), "{}", text_of(&first.stderr));
-    git(
-        &bench.repo.path,
-        &["config", "remote.origin.pushurl", origin.path.to_str().unwrap()],
-    );
-
-    let run = wb_state(&bench, &["clean"]);
-
-    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
-    let out = text_of(&run.stdout);
-    assert!(
-        out.lines()
-            .next()
-            .is_some_and(|line| line.starts_with(&format!("Bringing in {}: ", folder.display()))),
-        "{}",
-        out
-    );
-    let subjects = subjects_on(&bench, &branch);
-    assert_eq!(
-        subjects.iter().filter(|subject| *subject == "Work kept").count(),
-        1,
-        "{:?}",
-        subjects
-    );
-    let tip = bench
-        .git_text(&["rev-parse", &format!("refs/heads/{}", branch)])
-        .trim()
-        .to_string();
-    assert!(
-        refs_of(&origin).contains(&format!("refs/heads/{} {}\n", branch, tip)),
-        "{}",
-        refs_of(&origin)
-    );
-    assert_eq!(called(&bench, "draft"), 1, "{:?}", bench.calls());
-    assert!(!folder.exists(), "{}", text_of(&run.stderr));
-    // And nothing is left to do.
-    let dry = wb_state(&bench, &["clean", "-n"]);
-    assert!(
-        !text_of(&dry.stdout).contains(&folder.display().to_string()),
-        "{}",
-        text_of(&dry.stdout)
-    );
-}
-
-#[test]
-fn test_WB_VIEW_352_a_change_that_fails_keeps_the_view_and_ends_with_1() {
-    let (bench, origin) = pushing();
-    let (folder, session) = kept_build(&bench);
-    let branch = branch_of_start(&session);
-    fs::write(bench.at("draft.status"), "1\n").unwrap();
-
-    let run = wb_state(&bench, &["clean"]);
-
-    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
-    let err = text_of(&run.stderr);
-    assert!(err.contains("limit: the change is not opened"), "{}", err);
-    assert!(err.contains("to open the change as a draft"), "{}", err);
-    assert!(
-        refs_of(&origin).contains(&format!("refs/heads/{} ", branch)),
-        "{}",
-        refs_of(&origin)
-    );
-    assert!(folder.exists(), "{}", err);
-}
-
-#[test]
 fn test_WB_VIEW_352_a_commit_refused_keeps_the_view_pushes_nothing_and_ends_with_1() {
     let (bench, origin) = pushing();
     let (folder, _session) = kept_build(&bench);
@@ -14186,19 +14096,21 @@ fn test_WB_VIEW_353_a_description_kept_that_cannot_be_read_is_named_by_the_file_
 
     let run = wb_state(&bench, &["clean"]);
 
-    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    // As after a session (WB-PUSH-193): the description is said with why, nothing of it, and the work still comes in.
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
     let err = text_of(&run.stderr);
     assert!(
         err.contains(&format!(
-            "the description's file {} is not UTF-8 text",
+            "the description is not said: the description's file {} is not UTF-8 text",
             session.join("description").display()
         )),
         "{}",
         err
     );
     assert!(!err.contains("/run/watchbill/description"), "{}", err);
+    assert!(!err.contains("not \u{fffd} UTF-8"), "{}", err);
     assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
-    assert!(folder.exists(), "{}", err);
+    assert!(!folder.exists(), "{}", err);
 }
 
 #[test]

@@ -7259,12 +7259,7 @@ fn next_second() {
     std::thread::sleep(std::time::Duration::from_millis(1100));
 }
 
-/// `wb accept 54` again: the person's word again, a new tag on the plan's ref (#404).
-fn plan_accept_again(bench: &Bench) {
-    plan_accept_again_of(bench, "54");
-}
-
-/// `wb accept <plan>`, which must end with 0.
+/// `wb accept <plan>` again, which must end with 0: the person's word again, a new tag on the plan's ref (#404).
 fn plan_accept_again_of(bench: &Bench, plan: &str) {
     let run = wb(&bench.repo.path, &["accept", plan], "");
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));

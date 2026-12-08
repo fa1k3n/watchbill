@@ -309,8 +309,9 @@ fn test_WB_JOB_27_list_prints_one_plan_to_a_line_and_nothing_else() {
     bench.added(&["add", "54", "-m", "The brakes hold."]);
     let plan = bench.p("54");
     bench.added(&["add", "fixes", "-m", "The lights blink."]);
-    // A second job of a plan: still one line.
+    // A second job of a plan: still one line, of the same plan.
     bench.added(&["add", "54", "-m", "On a slope too."]);
+    assert_eq!(bench.p("54"), plan);
     bench.added(&["add", "horn", "-m", "The horn sounds."]);
     // Since #521 every plan is named by its hash, and listed by its first 12 hex digits, in the order of their refs.
     let mut listed: Vec<String> = ["54", "fixes", "horn"]

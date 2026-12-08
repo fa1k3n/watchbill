@@ -414,7 +414,6 @@ fn test_WB_STATUS_22_an_issue_with_an_open_question_stays_under_its_step() {
     assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n");
 }
 
-
 #[test]
 fn test_WB_STATUS_4_a_branch_of_another_issue_whose_number_starts_the_same_is_not_taken() {
     let folder = set_up();
@@ -723,9 +722,6 @@ fn open_of(lines: &[&str]) -> String {
         .to_string()
 }
 
-
-
-
 // ---- WB-ROLE-304 and 305: `wb status` reads none of the forms of revision 0.0.8 (#656) ----
 
 #[test]
@@ -752,9 +748,6 @@ fn test_WB_ROLE_304_an_answer_line_of_revision_0_0_8_closes_no_question() {
         assert_eq!(open_of(&["[questions] 1.tester q1", old]), "1.tester.q1", "{}", old);
     }
 }
-
-
-
 
 // ---- Only the issues in the flow (#155) ----
 
@@ -1600,8 +1593,6 @@ fn test_WB_STATUS_53_the_list_prints_no_waits_for_line() {
     assert!(!out.contains("waits for"), "{}", out);
 }
 
-
-
 #[test]
 fn test_WB_STATUS_56_a_stamp_of_the_role_newer_than_the_answer_clears_waits_for() {
     let folder = set_up();
@@ -1658,7 +1649,6 @@ fn test_WB_STATUS_56_person_is_never_cleared_by_a_stamp() {
     let (out, _) = stdout(&folder.path, &["status", "54"]);
     assert!(out.contains("\nwaits for: person (54.coder.q3)\n"), "{}", out);
 }
-
 
 // ---- #300: a stage only where its work came back, and a round that brought nothing back is said ----
 

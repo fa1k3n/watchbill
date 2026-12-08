@@ -358,7 +358,11 @@ fn record_questions(
         return Ok(());
     }
     // Nothing of the questions is posted to the tracker (#659).
-    let _ = writeln!(err, "{}: wrote the questions as the commit {} on {}.", name, commit, ledger.full);
+    let _ = writeln!(
+        err,
+        "{}: wrote the questions as the commit {} on {}.",
+        name, commit, ledger.full
+    );
     Ok(())
 }
 

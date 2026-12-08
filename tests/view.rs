@@ -7300,7 +7300,6 @@ fn test_WB_ROLE_104_the_planner_s_prompt_as_handed_out_names_the_issue_s_file_an
     assert!(!prompt.contains("address.sh") && !words.contains(&"gh"), "{}", prompt);
 }
 
-
 #[test]
 fn test_WB_ANSWER_238_a_failing_issue_text_is_refused_as_a_limit_naming_it() {
     // Since #659 `issue_comment_bodies` is not run for the planner (WB-ANSWER-236): its case is gone.
@@ -7341,8 +7340,6 @@ fn test_WB_BUILD_143_a_head_that_holds_watchbill_issue_is_refused_naming_it() {
     let run = bench.start_by(&pass_through(&bench), &["start", "planner", "99"]);
     refused_before_posting(&bench, &run, &[".watchbill/issue"]);
 }
-
-
 
 #[test]
 fn test_WB_BUILD_141_a_file_with_no_question_or_none_new_posts_nothing_after_the_session() {
@@ -7595,7 +7592,6 @@ fn test_WB_BUILD_202_a_planner_round_that_ends_with_1_for_another_limit_prints_n
     }
 }
 
-
 /// The messages of the commits of the plan's ref of 54, oldest first: what follows the header of each commit.
 fn ref_messages(bench: &Bench) -> Vec<String> {
     let commits = bench.git_text(&["rev-list", "--reverse", "refs/watchbill/plans/54"]);
@@ -7721,8 +7717,6 @@ fn test_WB_ANSWER_21_a_session_with_no_new_question_writes_no_commit() {
 
     assert_eq!(ref_messages(&bench).len(), 1);
 }
-
-
 
 #[test]
 fn test_WB_ANSWER_21_a_ref_that_is_not_as_wb_writes_it_at_the_end_of_the_session_holds_back_the_questions_and_says_them(
@@ -9332,7 +9326,6 @@ fn reading_session(bench: &Bench) {
     );
 }
 
-
 #[test]
 fn test_WB_ANSWER_243_every_role_but_the_planner_gets_the_issue_s_text() {
     if !sandbox("test_WB_ANSWER_243") {
@@ -9413,7 +9406,6 @@ fn test_WB_PUSH_22_the_review_gets_the_change_s_description_and_the_comments_of_
         calls
     );
 }
-
 
 #[test]
 fn test_WB_PUSH_22_a_failing_or_missing_change_text_refuses_the_review_before_posting() {
@@ -9505,8 +9497,6 @@ fn writing_session(bench: &Bench, name: &str, text: &str, status: u8) {
         "cat {{log}}/write-{name} > /run/watchbill/{name}\nexit {status}\n"
     ));
 }
-
-
 
 #[test]
 fn test_WB_PUSH_192_the_review_s_findings_are_posted_on_the_change_under_a_first_line_of_wb_s_own() {
@@ -9626,8 +9616,6 @@ fn test_WB_PUSH_192_a_review_that_did_not_end_with_0_posts_no_findings_and_says_
     );
 }
 
-
-
 const PERSON_NEEDED: &str = "The CRC part of build.rs, the person's step of 3.1, is not there.\n";
 
 #[test]
@@ -9734,7 +9722,6 @@ fn test_WB_ANSWER_244_none_writes_no_commit() {
         assert_eq!(ref_messages(&bench).len(), 1, "{:?}", written);
     }
 }
-
 
 #[test]
 fn test_WB_PUSH_28_a_written_file_with_an_unsafe_character_is_refused_and_nothing_of_it_is_posted() {
@@ -10542,7 +10529,6 @@ fn test_WB_ANSWER_47_the_questions_commit_of_a_session_runs_no_issue_comments_fo
     );
 }
 
-
 #[test]
 fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_runs_the_planner_the_tester_and_the_build(
 ) {
@@ -10617,13 +10603,7 @@ fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_ru
     );
 }
 
-
 // ---- #333, the review of #334 ----
-
-
-
-
-
 
 #[test]
 fn test_WB_ANSWER_47_a_forged_comment_is_not_brought_into_the_first_round_of_the_planner_of_a_new_plan() {
@@ -10661,8 +10641,6 @@ fn test_WB_ANSWER_47_a_forged_comment_is_not_brought_into_the_first_round_of_the
     );
     assert_eq!(called(&bench, "comments"), before, "{:?}", bench.calls());
 }
-
-
 
 // ---- WB-ROLE-131 to WB-ROLE-133: the reviewer's findings are named, and the fixer's round is checked (#406) ----
 
@@ -13349,8 +13327,8 @@ fn test_WB_ANSWER_244_a_needs_person_whose_commit_cannot_be_written_is_a_limit_w
 }
 
 #[test]
-fn test_WB_ANSWER_246_the_review_s_questions_on_a_change_with_no_plan_are_a_limit_with_the_text_whole_and_nothing_is_posted()
-{
+fn test_WB_ANSWER_246_the_review_s_questions_on_a_change_with_no_plan_are_a_limit_with_the_text_whole_and_nothing_is_posted(
+) {
     if !sandbox("test_WB_ANSWER_246") {
         return;
     }
@@ -13366,8 +13344,16 @@ fn test_WB_ANSWER_246_the_review_s_questions_on_a_change_with_no_plan_are_a_limi
     assert!(limit.contains("174"), "{}", limit);
     assert!(err.contains("wb plan"), "{}", err);
     assert!(err.contains(&format!("It reads:\n{}", questions)), "{}", err);
-    assert!(!bench.left("posted-change-174").contains("[questions]"), "{}", bench.left("posted-change-174"));
-    assert!(!bench.left("posted-issue-174").contains("[questions]"), "{:?}", bench.calls());
+    assert!(
+        !bench.left("posted-change-174").contains("[questions]"),
+        "{}",
+        bench.left("posted-change-174")
+    );
+    assert!(
+        !bench.left("posted-issue-174").contains("[questions]"),
+        "{:?}",
+        bench.calls()
+    );
 }
 
 #[test]

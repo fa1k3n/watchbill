@@ -1176,11 +1176,7 @@ pub fn answer(
                         written.join(", ")
                     ),
                 };
-                return crate::refusal::limit(
-                    err,
-                    "wb answer",
-                    format_args!("{}. {}; nothing is posted.", why, done),
-                );
+                return crate::refusal::limit(err, "wb answer", format_args!("{}. {}; nothing is posted.", why, done));
             }
         }
     }

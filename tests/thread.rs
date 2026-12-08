@@ -249,7 +249,6 @@ fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_it
     );
 }
 
-
 // ---- WB-ANSWER-24: a comment of the tracker answers nothing ----
 
 #[test]
@@ -294,9 +293,6 @@ fn test_WB_ANSWER_24_wb_answer_shows_the_question_a_comment_on_the_tracker_claim
 }
 
 // ---- WB-ROLE-306 and WB-ANSWER-26: which of the two is read; with no job ref, the tracker, in the forms `wb` writes alone (#656) ----
-
-
-
 
 #[test]
 fn test_WB_ANSWER_26_an_issue_whose_ref_holds_a_questions_commit_reads_no_question_or_answer_of_the_tracker() {
@@ -539,9 +535,6 @@ fn test_WB_ANSWER_22_show_reads_the_questions_of_the_ref_and_needs_no_tracker_an
     );
     assert_eq!(tip(&folder.path, "54"), before);
 }
-
-
-
 
 // ---- WB-ANSWER-27 and 28: an answer counts only with the signature that the list gives the role ----
 
@@ -1034,7 +1027,6 @@ fn test_WB_ANSWER_48_wb_answer_of_a_job_whose_ref_holds_a_stamp_needs_no_tracker
     );
 }
 
-
 /// A branch `plan-54-work` with the plan's file accepted and one commit of work, as `wb accept` needs.
 fn accepted_work(folder: &Path) {
     git(folder, &["checkout", "-q", "-b", "plan-54-work"]);
@@ -1116,7 +1108,6 @@ fn test_WB_ANSWER_51_status_says_once_that_a_job_with_no_stamp_on_its_ref_is_rea
     );
 }
 
-
 // ---- #333, the review of #334: a commit of `wb plan` counts as the ref too ----
 
 #[test]
@@ -1138,7 +1129,6 @@ fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_hold
 }
 
 // ---- WB-PUSH-13: a notice names the commit it copies ----
-
 
 // ---- WB-PUSH-14: nothing posted is read back ----
 

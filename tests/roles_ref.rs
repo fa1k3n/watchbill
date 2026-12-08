@@ -72,21 +72,28 @@ fn test_WB_PROMPT_83_the_planner_reads_the_issue_and_questions_from_the_ref_for_
         text.contains("its jobs from its ref"),
         "the source of a plan's text is not said"
     );
+    // The questions are never read from the tracker, for a plan begun before too (#659).
     assert!(
-        text.contains("until the plan's ref holds its first commit (a plan begun before, or its first start)"),
-        "the tracker is not limited to the time before the first commit"
+        text.contains("the questions and the answers from the commits of the plan's ref alone, never from the tracker"),
+        "the ref is not said to be the only source of the questions"
+    );
+    assert!(
+        !text.contains("reads the questions from the tracker"),
+        "the questions are still read from the tracker"
     );
 }
 
 #[test]
-fn test_WB_PROMPT_83_the_answer_line_says_wb_answer_writes_a_commit_with_a_copy_posted() {
+fn test_WB_PROMPT_83_the_answer_line_says_wb_answer_writes_a_commit_and_posts_no_copy() {
     let text = role("planner");
     let line = text
         .lines()
         .find(|l| l.starts_with("- A person answers with `wb answer`"))
         .expect("no answer line");
     assert!(line.contains("commit on the plan's ref"), "{}", line);
-    assert!(line.contains("copy"), "{}", line);
+    // Nothing of `wb answer` is posted (#659).
+    assert!(line.contains("and posts them nowhere"), "{}", line);
+    assert!(!line.contains("copy"), "{}", line);
     assert!(
         !line.contains("Until the program reads from the tracker who wrote a comment"),
         "{}",
@@ -103,7 +110,9 @@ fn test_WB_PROMPT_83_every_role_says_wb_answer_writes_a_commit_and_the_questions
             .find(|l| l.starts_with("- A person answers with `wb answer`"))
             .expect("no answer line");
         assert!(
-            line.contains("commit on the plan's ref") && line.contains("copy"),
+            line.contains("commit on the plan's ref")
+                && line.contains("and posts them nowhere")
+                && !line.contains("copy"),
             "{}: {}",
             name,
             line
@@ -116,26 +125,20 @@ fn test_WB_PROMPT_83_every_role_says_wb_answer_writes_a_commit_and_the_questions
         // The conditions of an answer (#338).
         assert!(
             line.contains(
-                "For a plan on the ref, an answer counts only as a commit of `wb answer`, signed with the role `answer`"
+                "An answer counts only as a commit of `wb answer`, signed with the role `answer`, and a comment at the tracker, whatever its first line, is not one."
             ),
             "{}: {}",
             name,
             line
         );
+        // No answer is read from the tracker, for a plan begun before or a change with no plan (#659).
         assert!(
-            line.contains(
-                "For a plan begun before, and for a change with no plan, an answer counts only from a person"
-            ),
+            !line.contains("an answer counts only from a person"),
             "{}: {}",
             name,
             line
         );
-        assert!(
-            line.contains("a comment that starts with `[question]` or `[questions]` is never an answer"),
-            "{}: {}",
-            name,
-            line
-        );
+        assert!(!line.contains("begun before"), "{}: {}", name, line);
     }
 }
 
@@ -144,10 +147,14 @@ fn test_WB_PROMPT_83_each_role_says_the_questions_come_from_the_commits_of_the_r
     for name in ROLES {
         let text = role(name);
         assert!(
-            text.contains("from the commits of the plan's ref"),
-            "{}: the questions are not said to come from the ref",
+            text.contains("from the commits of the plan's ref alone, never from the tracker"),
+            "{}: the questions are not said to come from the ref alone",
             name
         );
+        // Nothing of the questions is read from the tracker or posted (#659).
+        assert!(!text.contains("reads the questions from the tracker"), "{}", name);
+        assert!(!text.contains("with a copy posted on the issue"), "{}", name);
+        assert!(!text.contains("posts a copy"), "{}", name);
         assert!(!text.contains("posts the new questions on the issue"), "{}", name);
         assert!(
             !text.contains("are also posted on the issue, in one comment for the session"),

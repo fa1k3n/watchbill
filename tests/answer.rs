@@ -72,8 +72,16 @@ fn bodies(folder: &Path, on: &str, all: &[&str]) {
         .collect();
     let commits: Vec<&str> = commits.iter().map(String::as_str).collect();
     stamps_on_ref(folder, on, &commits);
-    let tip = git_text(folder, &["rev-parse", "-q", "--verify", &format!("refs/watchbill/plans/{}", on)]).unwrap_or_default();
-    tracker_bodies(folder, on, &all.iter().copied().filter(|body| !on_the_ref(body)).collect::<Vec<_>>());
+    let tip = git_text(
+        folder,
+        &["rev-parse", "-q", "--verify", &format!("refs/watchbill/plans/{}", on)],
+    )
+    .unwrap_or_default();
+    tracker_bodies(
+        folder,
+        on,
+        &all.iter().copied().filter(|body| !on_the_ref(body)).collect::<Vec<_>>(),
+    );
     fs::write(folder.join(".tracker").join(format!("tip-{}", on)), tip.trim()).unwrap();
 }
 
@@ -99,7 +107,11 @@ fn posted(folder: &Path, on: &str) -> Vec<String> {
     let mut found = Vec::new();
     let full = format!("refs/watchbill/plans/{}", on);
     let since = fs::read_to_string(folder.join(".tracker").join(format!("tip-{}", on))).unwrap_or_default();
-    let range = if since.is_empty() { full.clone() } else { format!("{}..{}", since, full) };
+    let range = if since.is_empty() {
+        full.clone()
+    } else {
+        format!("{}..{}", since, full)
+    };
     let listed = git_text(folder, &["rev-list", "--reverse", &range]).unwrap_or_default();
     for commit in listed.lines().filter(|line| !line.is_empty()) {
         let raw = git_text(folder, &["cat-file", "commit", commit]).unwrap_or_default();
@@ -185,9 +197,6 @@ fn answer(folder: &Path, args: &[&str], typed: &str) -> std::process::Output {
     wb(folder, &all, typed)
 }
 
-
-
-
 // ---- WB-ANSWER-2: Enter, a number and words ----
 
 #[test]
@@ -229,8 +238,6 @@ fn test_WB_ANSWER_3_a_number_that_is_not_one_of_the_choices_is_asked_again() {
     assert!(out.contains("0 is not one of the choices"), "{}", out);
     assert_eq!(posted(&folder.path, "175"), ["[answers] 175.tester q1\nq1: 2\n"]);
 }
-
-
 
 // ---- WB-ANSWER-5: nothing is posted before every question is answered, nor after Ctrl-C ----
 
@@ -397,7 +404,6 @@ fn test_WB_ANSWER_8_an_answer_that_does_not_change_the_file_says_nothing_of_it()
     assert!(!text(&run.stderr).contains("wb accept"), "{}", text(&run.stderr));
 }
 
-
 // ---- WB-ROLE-303: `wb answer` reads none of the forms of revision 0.0.8 (#656) ----
 
 /// Questions as the planner and the tester of revision 0.0.8 posted them: one comment each, which `wb` reads no more.
@@ -461,12 +467,7 @@ fn test_WB_ROLE_303_an_answer_line_of_revision_0_0_8_answers_no_question() {
     }
 }
 
-
-
-
-
 // ---- WB-ANSWER-19: used wrongly ----
-
 
 #[test]
 fn test_WB_ANSWER_19_help_names_answer() {
@@ -574,8 +575,6 @@ fn test_WB_ANSWER_32_show_with_suggested_or_an_answer_ends_with_2() {
         assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
     }
 }
-
-
 
 // ---- WB-ANSWER-35 to 38: several answers in one call (#181) ----
 

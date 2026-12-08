@@ -1372,6 +1372,37 @@ fn plan_named_with(
     plan
 }
 
+/// The hash of the plan whose first commit names `name` by its trailer `Name:`, as `wb plan -b <name>` writes it
+/// (#521): the name of its ref under `refs/watchbill/plans/`. It panics where not one plan is so named.
+pub fn plan_hash_of(folder: &Path, name: &str) -> String {
+    let refs = git_text(
+        folder,
+        &["for-each-ref", "--format=%(refname)", "refs/watchbill/plans/"],
+    )
+    .unwrap_or_default();
+    let named: Vec<String> = refs
+        .lines()
+        .filter_map(|full| full.strip_prefix("refs/watchbill/plans/"))
+        .filter(|plan| {
+            let full = format!("refs/watchbill/plans/{}", plan);
+            let first = git_text(folder, &["rev-list", "--first-parent", "--max-parents=0", &full]).unwrap_or_default();
+            let named =
+                git_text(folder, &["log", "-1", "--format=%(trailers:key=Name,valueonly)", plan]).unwrap_or_default();
+            first == *plan && named.trim() == name
+        })
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        named.len(),
+        1,
+        "not one plan named {}: {:?}; the refs: {}",
+        name,
+        named,
+        refs
+    );
+    named[0].clone()
+}
+
 /// A planner round on the plan of `name`, its hash (#365, #521), where its ref holds a plan of `wb plan`: a `[stamp] planner round 1`
 /// whose `job:` lines are the jobs the plan holds now and whose `time:` is long past, signed with the key git signs
 /// with, as `wb start planner` writes it. A plan's file is accepted only where the last planner round read every job of

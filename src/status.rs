@@ -2773,7 +2773,7 @@ pub fn status(
                 let _ = writeln!(
                     err,
                     "wb status: the newest job of {} was not looked at: {}",
-                    issue::shown(number),
+                    crate::plan::shown(number),
                     issue::shown(&why)
                 );
                 said.after(err, &why);

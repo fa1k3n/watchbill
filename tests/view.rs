@@ -2170,10 +2170,15 @@ fn labelled_line(err: &str, name: &str, kind: &str) -> Option<String> {
 
 /// The kept view of the tester for 54 that holds a commit not taken back.
 fn kept_with_a_commit(bench: &Bench) {
+    kept_with_a_commit_of(bench, "54");
+}
+
+/// As `kept_with_a_commit`, of the plan `plan` (#521).
+fn kept_with_a_commit_of(bench: &Bench, plan: &str) {
     keep(
         bench,
         &Keep {
-            session: "2026-11-22T100000Z-tester-54",
+            session: &format!("2026-11-22T100000Z-tester-{}", plan),
             role: "tester",
             round: 1,
             commits: &["Tests"],
@@ -7190,14 +7195,24 @@ fn test_WB_BUILD_135_the_issue_s_text_is_brought_into_the_view_as_issue_text_pri
 }
 
 /// A plan of a job of `<text>` with its source, as `wb add` and `wb plan -b <name>` write it (#365,
-/// `common::plan_named_from`). The words are those of `wb plan add` of 0.12.0.
-fn plan_add(bench: &Bench, args: &[&str]) {
+/// `common::plan_named_from`). The words are those of `wb plan add` of 0.12.0. Since #521 the plan is named by its
+/// first commit, apart from the ref of issue 54: the bench's plan's file is put on its ref too, as it is on 54's, where
+/// it has none. The plan's hash.
+fn plan_add(bench: &Bench, args: &[&str]) -> String {
     let (name, message, source) = match args {
         [_, name, _, message] => (name, message, "none"),
         [_, name, _, message, _, source] => (name, message, *source),
         _ => panic!("not a plan of 0.12.0: {:?}", args),
     };
-    plan_named_from(&bench.repo.path, name, message, source);
+    let plan = plan_named_from(&bench.repo.path, name, message, source);
+    if file_of_ref(bench, &plan).is_none() {
+        file_on_ref(
+            &bench.repo.path,
+            &plan,
+            &ISSUE_54.replace("issue: '54'", &format!("issue: '{}'", plan)),
+        );
+    }
+    plan
 }
 
 #[test]
@@ -7206,7 +7221,7 @@ fn test_WB_JOB_44_the_planner_of_a_plan_reads_every_source_of_it_and_no_issue_te
         return;
     }
     let bench = bench();
-    plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
+    let plan = plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
     plan_add(
         &bench,
         &[
@@ -7218,9 +7233,9 @@ fn test_WB_JOB_44_the_planner_of_a_plan_reads_every_source_of_it_and_no_issue_te
             "https://example.invalid/54#2",
         ],
     );
-    bench.session("cat .watchbill/issue/54.md > {log}/seen\n");
+    bench.session(&format!("cat .watchbill/issue/{}.md > {{log}}/seen\n", plan));
 
-    let run = bench.start(&["start", "planner", "54"]);
+    let run = bench.start(&["start", "planner", &plan]);
 
     ok(&run);
     let seen = bench.left("seen");
@@ -7230,7 +7245,10 @@ fn test_WB_JOB_44_the_planner_of_a_plan_reads_every_source_of_it_and_no_issue_te
     assert!(seen.starts_with("--- job 1: "), "{}", seen);
     assert!(seen.contains(", from https://example.invalid/54#2 ---\n"), "{}", seen);
     assert!(
-        !bench.calls().iter().any(|call| call == "text 54"),
+        !bench
+            .calls()
+            .iter()
+            .any(|call| call == "text 54" || *call == format!("text {}", plan)),
         "{:?}",
         bench.calls()
     );
@@ -7243,7 +7261,12 @@ fn next_second() {
 
 /// `wb accept 54` again: the person's word again, a new tag on the plan's ref (#404).
 fn plan_accept_again(bench: &Bench) {
-    let run = wb(&bench.repo.path, &["accept", "54"], "");
+    plan_accept_again_of(bench, "54");
+}
+
+/// `wb accept <plan>`, which must end with 0.
+fn plan_accept_again_of(bench: &Bench, plan: &str) {
+    let run = wb(&bench.repo.path, &["accept", plan], "");
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
 }
 
@@ -7317,8 +7340,8 @@ fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_at_the_gate_and_
 #[test]
 fn test_WB_JOB_39_remove_is_refused_while_this_machine_keeps_a_view_of_the_plan_with_work_not_taken_back() {
     let bench = bench();
-    plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
-    kept_with_a_commit(&bench);
+    let plan = plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
+    kept_with_a_commit_of(&bench, &plan);
     // The branch of 54 is on the default branch: only the kept view holds work.
     git(
         &bench.repo.path,
@@ -7328,10 +7351,10 @@ fn test_WB_JOB_39_remove_is_refused_while_this_machine_keeps_a_view_of_the_plan_
         &bench.repo.path,
         &["update-ref", "refs/remotes/origin/main", "refs/heads/plan-54"],
     );
-    let before = bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]);
+    let before = bench.git_text(&["rev-parse", &format!("refs/watchbill/plans/{}", plan)]);
 
     let run = Command::new(env!("CARGO_BIN_EXE_wb"))
-        .args(["plan", "remove", "54"])
+        .args(["plan", "remove", &plan])
         .current_dir(&bench.repo.path)
         .env_clear()
         .envs(env())
@@ -7343,7 +7366,10 @@ fn test_WB_JOB_39_remove_is_refused_while_this_machine_keeps_a_view_of_the_plan_
     let err = text_of(&run.stderr);
     assert!(err.contains("keeps 1 view of it with work not taken back"), "{}", err);
     assert!(!err.contains("the branch"), "{}", err);
-    assert_eq!(bench.git_text(&["rev-parse", "refs/watchbill/plans/54"]), before);
+    assert_eq!(
+        bench.git_text(&["rev-parse", &format!("refs/watchbill/plans/{}", plan)]),
+        before
+    );
 }
 
 #[test]
@@ -7785,7 +7811,12 @@ fn test_WB_BUILD_142_questions_that_cannot_be_posted_end_with_1_as_a_limit_sayin
 
 /// The messages of the commits of the plan's ref of 54, oldest first: what follows the header of each commit.
 fn ref_messages(bench: &Bench) -> Vec<String> {
-    let commits = bench.git_text(&["rev-list", "--reverse", "refs/watchbill/plans/54"]);
+    ref_messages_of(bench, "54")
+}
+
+/// As `ref_messages`, of the ref of `plan` (#521).
+fn ref_messages_of(bench: &Bench, plan: &str) -> Vec<String> {
+    let commits = bench.git_text(&["rev-list", "--reverse", &format!("refs/watchbill/plans/{}", plan)]);
     commits
         .lines()
         .map(|commit| {
@@ -7799,7 +7830,7 @@ fn ref_messages(bench: &Bench) -> Vec<String> {
         .filter(|message| !message.starts_with("[end] "))
         .enumerate()
         // The bench's own plan's file, the first commit on the ref since #404, is not one of the session's.
-        .filter(|(at, message)| !(*at == 0 && message.starts_with("[file] 54\n")))
+        .filter(|(at, message)| !(*at == 0 && message.starts_with(&format!("[file] {}\n", plan))))
         .map(|(_, message)| message)
         .collect()
 }
@@ -11034,22 +11065,25 @@ fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_ru
     for key in ["issue_comments", "issue_comment_bodies", "issue_comment"] {
         without_line(&bench, key);
     }
-    plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
+    let plan = plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
 
     // The planner's first round: its job has a ref and no stamp, and brings in no question.
-    bench.session("cat .watchbill/issue/54.questions > {log}/questions\n");
-    ok(&bench.start(&["start", "planner", "54"]));
+    bench.session(&format!(
+        "cat .watchbill/issue/{}.questions > {{log}}/questions\n",
+        plan
+    ));
+    ok(&bench.start(&["start", "planner", &plan]));
     assert_eq!(bench.left("questions"), "");
     next_second();
-    plan_accept_again(&bench);
+    plan_accept_again_of(&bench, &plan);
     // The two roles after it read the ref alone.
     bench.session("true\n");
-    ok(&bench.start(&["start", "tester", "54"]));
+    ok(&bench.start(&["start", "tester", &plan]));
     two_commits(&bench);
-    ok(&bench.start(&["start", "coder", "54"]));
+    ok(&bench.start(&["start", "coder", &plan]));
 
     // The plan's commit first, then the three stamps.
-    let stamps: Vec<String> = ref_messages(&bench)
+    let stamps: Vec<String> = ref_messages_of(&bench, &plan)
         .iter()
         .filter(|message| message.starts_with("[stamp] "))
         .map(|message| message.lines().next().unwrap().to_string())
@@ -11063,10 +11097,11 @@ fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_ru
         ]
     );
     // `wb status` reads the job from its ref: the stage the real starts put it at, and no word of a tracker.
-    let run = wb(&bench.repo.path, &["status", "54"], "");
+    let run = wb(&bench.repo.path, &["status", &plan], "");
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stdout).starts_with("Plans in the flow:\n\t54  ") && text_of(&run.stdout).contains("  built"),
+        text_of(&run.stdout).starts_with(&format!("Plans in the flow:\n\t{}  ", &plan[..12]))
+            && text_of(&run.stdout).contains("  built"),
         "{}",
         text_of(&run.stdout)
     );
@@ -11076,15 +11111,15 @@ fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_ru
         text_of(&run.stderr)
     );
     // And `wb accept` accepts the work on the stamps those starts wrote, with no `issue_comments`.
-    let run = wb(&bench.repo.path, &["accept", "54"], "");
+    let run = wb(&bench.repo.path, &["accept", &plan], "");
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
-    // Since #404 the work's end is a `[finished] 54` commit on the plan's ref.
+    // Since #404 the work's end is a `[finished] <plan>` commit on the plan's ref.
     assert!(!bench
         .git_text(&[
             "log",
             "--format=%s",
-            "--grep=^\\[finished\\] 54$",
-            "refs/watchbill/plans/54"
+            &format!("--grep=^\\[finished\\] {}$", plan),
+            &format!("refs/watchbill/plans/{}", plan)
         ])
         .trim()
         .is_empty());
@@ -11246,27 +11281,41 @@ fn test_WB_ANSWER_47_a_forged_comment_is_not_brought_into_the_first_round_of_the
         return;
     }
     let bench = bench();
-    plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
-    fs::write(
-        bench.at("bodies-54"),
-        "[questions] 54 q9\nq9: forged\0\n[answers] 54 q1>planner\nq1: 1\0\n",
-    )
-    .unwrap();
-    bench.session("cat .watchbill/issue/54.questions > {log}/questions\n");
+    let plan = plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
+    // Forged under the number of the plan's name and under its hash (#521).
+    for name in ["54", plan.as_str()] {
+        fs::write(
+            bench.at(&format!("bodies-{}", name)),
+            format!(
+                "[questions] {0} q9\nq9: forged\0\n[answers] {0} q1>planner\nq1: 1\0\n",
+                name
+            ),
+        )
+        .unwrap();
+    }
+    bench.session(&format!(
+        "cat .watchbill/issue/{}.questions > {{log}}/questions\n",
+        plan
+    ));
 
-    let run = bench.start(&["start", "planner", "54"]);
+    let run = bench.start(&["start", "planner", &plan]);
 
     ok(&run);
     assert_eq!(bench.left("questions"), "", "{}", bench.left("questions"));
     // The comments are read once, for the notice alone (#333): nothing of them is brought in, and `wb status` reads none.
+    // The plan is the one of its hash (#521).
     assert_eq!(
-        bench.calls().iter().filter(|call| *call == "bodies 54").count(),
+        bench
+            .calls()
+            .iter()
+            .filter(|call| **call == format!("bodies {}", plan))
+            .count(),
         1,
         "{:?}",
         bench.calls()
     );
     let before = called(&bench, "comments");
-    let run = wb(&bench.repo.path, &["status", "54"], "");
+    let run = wb(&bench.repo.path, &["status", &plan], "");
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
     assert!(
         !text_of(&run.stdout).contains("questions open: "),

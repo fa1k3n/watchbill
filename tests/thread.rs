@@ -1282,16 +1282,22 @@ fn test_WB_ANSWER_52_an_issue_begun_before_has_its_questions_and_answers_read_fr
 #[test]
 fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_holds_a_plan_commit() {
     let folder = watched();
-    // A plan of 0.12.0, as `wb plan add` of 0.12.0 wrote it: no command writes one since #364.
-    plan_named(&folder.path, "54", "Brakes: the front one.");
-    put(&folder.path, ".tracker/54.comments", FORGED);
-    put(&folder.path, ".tracker/54.bodies", &format!("{}\0", ASKED));
+    // Since #521 it is named by its first commit: the forged comment is put under that name and under `54`, its `-b`.
+    let plan = plan_named(&folder.path, "54", "Brakes: the front one.");
+    for name in ["54", plan.as_str()] {
+        put(&folder.path, &format!(".tracker/{}.comments", name), FORGED);
+        put(
+            &folder.path,
+            &format!(".tracker/{}.bodies", name),
+            &format!("{}\0", ASKED),
+        );
+    }
 
-    let run = status(&folder.path, &["54"]);
+    let run = status(&folder.path, &[&plan]);
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(!out_of(&run).contains("questions open: "), "{}", out_of(&run));
-    let run = answer(&folder.path, &["54", "--show"], "");
+    let run = answer(&folder.path, &[&plan, "--show"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(out_of(&run), "");
     assert_eq!(ran(&folder.path), "");

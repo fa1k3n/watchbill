@@ -1144,14 +1144,33 @@ pub struct Make {
 }
 
 /// What `wb plan -n` (#422) says, a key and its value to a line: the plan (`plan` none: a new plan, named by the hash of
-/// its first commit when it is written, which holds the time), its jobs in order, its level, the highest of its jobs',
-/// and the runners of the organisation's file at `organisation` that `wb start planner` would clear for this repository.
-fn say_dry_run(root: &str, plan: Option<&str>, jobs: &[PlanJob], organisation: &Path, out: &mut dyn Write) {
-    match plan {
-        Some(plan) => {
+/// its first commit when it is written, which holds the time), with its name where `-b` gives one (#521), its jobs in
+/// order, its level, the highest of its jobs', and the runners of the organisation's file at `organisation` that
+/// `wb start planner` would clear for this repository.
+fn say_dry_run(
+    root: &str,
+    plan: Option<&str>,
+    name: Option<&str>,
+    jobs: &[PlanJob],
+    organisation: &Path,
+    out: &mut dyn Write,
+) {
+    let name = name.map(crate::issue::shown);
+    match (plan, name) {
+        (Some(plan), Some(name)) => {
+            let _ = writeln!(out, "plan: {} {}", plan, name);
+        }
+        (Some(plan), None) => {
             let _ = writeln!(out, "plan: {}", plan);
         }
-        None => {
+        (None, Some(name)) => {
+            let _ = writeln!(
+                out,
+                "plan: {}, named by the hash of its first commit when it is written, and that hash holds the time",
+                name
+            );
+        }
+        (None, None) => {
             let _ = writeln!(
                 out,
                 "plan: named by the hash of its first commit when it is written, and that hash holds the time"
@@ -1332,7 +1351,14 @@ pub fn make(root: &str, made: &Make, organisation: &Path, out: &mut dyn Write, e
         .collect();
     if made.dry_run {
         let shown_plan = base.as_ref().map(|(hash, _)| shown(hash));
-        say_dry_run(root, shown_plan.as_deref(), &all_jobs, organisation, out);
+        say_dry_run(
+            root,
+            shown_plan.as_deref(),
+            made.name.as_deref(),
+            &all_jobs,
+            organisation,
+            out,
+        );
         return 0;
     }
     let plan_said = match &base {
@@ -2156,13 +2182,15 @@ pub(crate) fn changed_source(
         return Ok(None);
     };
     let tracker = crate::starter::settings(root)?.text(&[Part::from("tracker")]).ok();
+    // The plan's name, as `-b` gave it, is what a person who piped the text in filled the pattern with (#521).
+    let name = branch_word(root, issue);
     let read_by = |job: &PlanJob| -> Option<String> {
         if let Some((adapter, number)) = job.source.split_once(' ') {
             if Some(adapter) == tracker.as_deref() && crate::prompt::is_plain_name(number) {
                 return Some(pattern.replace("{issue}", number));
             }
         }
-        if crate::prompt::is_plain_name(issue) && job.source == pattern.replace("{issue}", issue) {
+        if crate::prompt::is_plain_name(&name) && job.source == pattern.replace("{issue}", &name) {
             return Some(job.source.clone());
         }
         None

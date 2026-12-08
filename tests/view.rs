@@ -7303,7 +7303,8 @@ fn test_WB_ROLE_104_the_planner_s_prompt_as_handed_out_names_the_issue_s_file_an
 #[test]
 fn test_WB_ANSWER_238_a_failing_issue_text_is_refused_as_a_limit_naming_it() {
     // Since #659 `issue_comment_bodies` is not run for the planner (WB-ANSWER-236): its case is gone.
-    for (status, named) in [("text.status", "issue_text")] {
+    {
+        let (status, named) = ("text.status", "issue_text");
         let bench = on_99();
         fs::write(bench.at(status), "1\n").unwrap();
         let run = bench.start_by(&pass_through(&bench), &["start", "planner", "99"]);
@@ -7314,7 +7315,8 @@ fn test_WB_ANSWER_238_a_failing_issue_text_is_refused_as_a_limit_naming_it() {
 #[test]
 fn test_WB_ANSWER_238_without_issue_text_the_planner_is_refused_naming_it() {
     // Since #659 `issue_comment_bodies` is not run for the planner (WB-ANSWER-236): its case is gone.
-    for key in ["issue_text"] {
+    {
+        let key = "issue_text";
         let bench = on_99();
         without_line(&bench, key);
         let run = bench.start_by(&pass_through(&bench), &["start", "planner", "99"]);
@@ -7325,7 +7327,8 @@ fn test_WB_ANSWER_238_without_issue_text_the_planner_is_refused_naming_it() {
 #[test]
 fn test_WB_ANSWER_239_more_than_1_mib_from_issue_text_is_refused_naming_it() {
     // Since #659 `issue_comment_bodies` is not run for the planner (WB-ANSWER-236): its case is gone.
-    for (file, named) in [("text-99", "issue_text")] {
+    {
+        let (file, named) = ("text-99", "issue_text");
         let bench = on_99();
         fs::write(bench.at(file), "a".repeat(1024 * 1024 + 1)).unwrap();
         let run = bench.start_by(&pass_through(&bench), &["start", "planner", "99"]);
@@ -9344,13 +9347,15 @@ fn test_WB_ANSWER_243_every_role_but_the_planner_gets_the_issue_s_text() {
 #[test]
 fn test_WB_ANSWER_243_a_failing_or_missing_issue_text_refuses_the_tester_before_posting() {
     // Since #659 `issue_comment_bodies` is not run for the tester (WB-ANSWER-242): its cases are gone.
-    for (status, named) in [("text.status", "issue_text")] {
+    {
+        let (status, named) = ("text.status", "issue_text");
         let bench = bench();
         fs::write(bench.at(status), "1\n").unwrap();
         let run = bench.start_by(&pass_through(&bench), &["start", "tester", "54"]);
         refused_before_posting(&bench, &run, &[named]);
     }
-    for key in ["issue_text"] {
+    {
+        let key = "issue_text";
         let bench = bench();
         without_line(&bench, key);
         let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);

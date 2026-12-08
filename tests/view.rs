@@ -13963,3 +13963,40 @@ fn test_WB_ANSWER_244_a_needs_person_whose_commit_cannot_be_written_is_a_limit_w
     );
     assert_eq!(posts_on_54(&bench), 1, "{:?}", bench.calls());
 }
+
+#[test]
+fn test_WB_ANSWER_246_the_review_s_questions_on_a_change_with_no_plan_are_a_limit_with_the_text_whole_and_nothing_is_posted()
+{
+    if !sandbox("test_WB_ANSWER_246") {
+        return;
+    }
+    let bench = bench();
+    let questions = "q1: Which brake?\nThe front one or the back one.\nq2: Which bound?\n";
+    writing_session(&bench, "questions", questions, 0);
+
+    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    let limit = labelled_line(&err, "wb start reviewer", "limit").unwrap_or_else(|| panic!("{}", err));
+    assert!(limit.contains("174"), "{}", limit);
+    assert!(err.contains("wb plan"), "{}", err);
+    assert!(err.contains(&format!("It reads:\n{}", questions)), "{}", err);
+    assert!(!bench.left("posted-change-174").contains("[questions]"), "{}", bench.left("posted-change-174"));
+    assert!(!bench.left("posted-issue-174").contains("[questions]"), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_ANSWER_246_the_review_of_a_change_with_no_plan_is_brought_no_question_of_the_change() {
+    if !sandbox("test_WB_ANSWER_246") {
+        return;
+    }
+    let bench = bench();
+    let comments = ["[questions] 174.reviewer q1\nq1: Which brake?"];
+    fs::write(bench.at("cbodies-174"), bodies_of(&comments)).unwrap();
+    reading_session(&bench);
+
+    ok(&bench.start(&["start", "reviewer", "--change", "174"]));
+
+    assert_eq!(bench.left("in-questions"), "");
+}

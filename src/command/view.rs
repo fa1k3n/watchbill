@@ -1,6 +1,5 @@
 //! `wb view`: its command line, not the module `crate::view`.
 
-use super::clean::run_view_kept;
 use super::shared::{used, STARTED};
 use crate::init;
 use crate::issue;
@@ -47,7 +46,7 @@ pub(crate) fn run_view(
 ) -> i32 {
     let name = "wb view";
     let mut words: Vec<String> = Vec::new();
-    let (mut inside, mut outside, mut kept, mut verbose) = (false, false, false, false);
+    let (mut inside, mut outside) = (false, false);
     let mut quiet: Option<&'static str> = None;
     loop {
         let found = match next(parser) {
@@ -61,24 +60,6 @@ pub(crate) fn run_view(
             Quiet::Not => {}
         }
         match found {
-            Word::Long(option) if option == "verbose" => {
-                if verbose {
-                    return used(err, name, "'--verbose' is given twice");
-                }
-                verbose = true;
-            }
-            Word::Short('v') => {
-                if verbose {
-                    return used(err, name, "'--verbose' is given twice");
-                }
-                verbose = true;
-            }
-            Word::Long(option) if option == "kept" => {
-                if kept {
-                    return used(err, name, "'--kept' is given twice");
-                }
-                kept = true;
-            }
             Word::Long(option) if option == "in" || option == "out" => {
                 let flag = if option == "in" { &mut inside } else { &mut outside };
                 if *flag {
@@ -93,28 +74,6 @@ pub(crate) fn run_view(
                 return used(err, name, &format!("'{}' is not known", refused));
             }
         }
-    }
-    if kept {
-        if inside || outside || words.len() > 1 {
-            return used(err, name, "'--kept' takes no other word but a plan and '-v'");
-        }
-        // One plan after it (#368): its views alone.
-        if let Some(plan) = words.first() {
-            if !issue::is_name(plan) {
-                return used(
-                    err,
-                    name,
-                    &format!(
-                        "'{}' is not a plan: a plan is letters, digits, '.', '_' and '-', and does not start with '.'",
-                        plan.escape_debug()
-                    ),
-                );
-            }
-        }
-        return run_view_kept(folder, words.first().map(String::as_str), verbose, out, err);
-    }
-    if verbose {
-        return used(err, name, "'--verbose' goes with '--kept'");
     }
     if inside && outside {
         return used(err, name, "'--in' and '--out' are not used together");

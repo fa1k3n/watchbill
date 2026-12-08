@@ -255,7 +255,7 @@ impl Lines {
     pub fn running(&mut self, err: &mut dyn Write) {
         self.open(None, err);
         let Some(folder) = &self.made else { return };
-        let started = crate::kept::start_time(std::process::id())
+        let started = crate::clean::start_time(std::process::id())
             .map(|ticks| format!("started: {}\n", ticks))
             .unwrap_or_default();
         let since = std::time::SystemTime::now()

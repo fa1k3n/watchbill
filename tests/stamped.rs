@@ -609,19 +609,19 @@ fn test_WB_BUILD_44_the_stamps_tree_holds_the_jobs_tree_the_views_list_and_the_i
     // entries: the file stays beside them.
     assert_eq!(names, ["file.yml", "issue.yml", source.as_str(), "view"], "{}", tree);
     assert_eq!(
-        bench.git(&["cat-file", "blob", &format!("{}:issue.yml", &bench.full())]),
+        bench.git(&["cat-file", "blob", &format!("{}:issue.yml", bench.full())]),
         bench.git(&["cat-file", "blob", &format!("{}:file.yml", bench.full())])
     );
     assert_eq!(
-        bench.git(&["cat-file", "blob", &format!("{}:file.yml", &bench.full())]),
-        bench.git(&["cat-file", "blob", &format!("{}:issue.yml", &bench.full())])
+        bench.git(&["cat-file", "blob", &format!("{}:file.yml", bench.full())]),
+        bench.git(&["cat-file", "blob", &format!("{}:issue.yml", bench.full())])
     );
     assert!(
         bench
-            .git(&["cat-file", "blob", &format!("{}:view", &bench.full())])
+            .git(&["cat-file", "blob", &format!("{}:view", bench.full())])
             .contains("src/brake.c"),
         "{}",
-        bench.git(&["cat-file", "blob", &format!("{}:view", &bench.full())])
+        bench.git(&["cat-file", "blob", &format!("{}:view", bench.full())])
     );
 }
 
@@ -749,7 +749,7 @@ fn test_WB_BUILD_46_with_no_remote_the_stamp_is_local_the_start_goes_on_and_says
         said.err
     );
     assert!(
-        said.err.contains(&format!("is on the local {} alone", &bench.full())),
+        said.err.contains(&format!("is on the local {} alone", bench.full())),
         "{}",
         said.err
     );
@@ -774,7 +774,7 @@ fn test_WB_BUILD_47_two_stamps_of_the_tester_give_round_2_with_no_tracker_set_up
     assert!(
         second
             .err
-            .contains(&format!("round 2 (1 tester stamp on {})", &bench.full())),
+            .contains(&format!("round 2 (1 tester stamp on {})", bench.full())),
         "{}",
         second.err
     );

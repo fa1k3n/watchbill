@@ -656,7 +656,7 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
                     for line in String::from_utf8_lossy(&log.stdout).lines() {
                         let hash = line
                             .strip_prefix("job ")
-                            .map(|rest| rest.split(' ').last().unwrap_or(rest));
+                            .map(|rest| rest.split(' ').next_back().unwrap_or(rest));
                         if let Some(hash) = hash {
                             if held.lines().any(|one| one == hash) && !order.iter().any(|one| one == hash) {
                                 order.push(hash.to_string());

@@ -1520,3 +1520,52 @@ fn test_WB_ANSWER_66_the_usage_the_man_page_the_completion_and_the_readme_offer_
         "the README names wb answer --amend"
     );
 }
+
+// ---- WB-ANSWER-234 and 235: `--change` is no word of `wb answer` (#659) ----
+
+#[test]
+fn test_WB_ANSWER_234_change_is_refused_as_not_known_with_2_and_nothing_is_posted() {
+    let folder = set_up();
+    bodies(
+        &folder.path,
+        "change-7",
+        &[TESTER.replace("175.tester", "7.tester").as_str()],
+    );
+    for args in [
+        &["--change", "7"][..],
+        &["--change", "7", "--show"],
+        &["--change", "7", "--suggested"],
+        &["--change", "7", "tester.q1", "1"],
+        &["175", "--change", "7"],
+    ] {
+        let run = answer(&folder.path, args, "1\n");
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+        let err = text(&run.stderr);
+        assert!(err.contains("'--change' is not known"), "{:?}: {}", args, err);
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        assert!(posted(&folder.path, "change-7").is_empty(), "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_234_with_no_plan_it_ends_with_2_and_names_no_change() {
+    let folder = set_up();
+    let run = answer(&folder.path, &[], "");
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
+    assert!(!text(&run.stderr).contains("--change"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_ANSWER_235_the_usage_and_the_help_of_wb_answer_do_not_name_change() {
+    let folder = set_up();
+    let help = wb(&folder.path, &["help", "answer"], "");
+    assert!(
+        text(&help.stdout).contains("wb answer <plan>"),
+        "{}",
+        text(&help.stdout)
+    );
+    assert!(!text(&help.stdout).contains("--change"), "{}", text(&help.stdout));
+    let usage = answer(&folder.path, &["--no-such-word"], "");
+    assert_eq!(code(&usage), Some(2));
+    assert!(!text(&usage.stderr).contains("--change"), "{}", text(&usage.stderr));
+}

@@ -1481,3 +1481,107 @@ fn test_WB_ANSWER_65_the_json_form_of_a_plan_with_an_amended_answer_is_the_examp
 
     common::golden::check("status", "answer_amended", &fixed);
 }
+
+// ---- #659: no question and no answer is read from or written to the tracker ----
+
+/// Every pattern of a tracker, each noting in `.tracker/calls` that it was run: the readers print a question and an
+/// answer of 54 at the tracker, and the posters keep what they are given.
+const RECORDED: &str = "issue_comments: \"echo issue_comments >> .tracker/calls; cat .tracker/{issue}.comments\"
+issue_comment_bodies: \"echo issue_comment_bodies >> .tracker/calls; cat .tracker/{issue}.bodies\"
+issue_comment: \"echo issue_comment >> .tracker/calls; sh .tracker/post.sh {issue}\"
+change_comments: \"echo change_comments >> .tracker/calls; cat .tracker/{change}.comments\"
+change_comment_bodies: \"echo change_comment_bodies >> .tracker/calls; cat .tracker/{change}.bodies\"
+change_comment: \"echo change_comment >> .tracker/calls; sh .tracker/post.sh change-{change}\"
+";
+
+/// The patterns that were run, one to a line, in the order run.
+fn calls(folder: &Path) -> String {
+    fs::read_to_string(folder.join(".tracker/calls")).unwrap_or_default()
+}
+
+/// What the tracker holds of 54: the tester's two questions, as `issue_comment_bodies` and `issue_comments` print them.
+fn tracker_asks(folder: &Path) {
+    put(folder, ".tracker/54.bodies", &format!("{}\0", ASKED));
+    put(folder, ".tracker/54.comments", "[questions] 54.tester q1 q2\n");
+}
+
+#[test]
+fn test_WB_ANSWER_231_wb_answer_writes_a_signed_commit_on_the_ref_and_runs_no_pattern_of_the_tracker() {
+    let folder = set_up_with(RECORDED, ROLES);
+    tracker_asks(&folder.path);
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    let before = tip(&folder.path, "54");
+
+    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "millimetres"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let after = tip(&folder.path, "54");
+    assert_ne!(after, before);
+    assert_eq!(message_of(&folder.path, &after).lines().next(), ANSWERED.lines().next());
+    // Nothing is posted and no pattern is run, though every one is set up.
+    assert_eq!(calls(&folder.path), "");
+    assert!(!folder.path.join(".tracker/posted-54-0").exists());
+    assert!(!err_of(&run).contains("will post"), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_ANSWER_231_typed_and_suggested_answers_post_nothing_either() {
+    for (args, typed) in [(&["54"][..], "1\nmillimetres\n\n"), (&["54", "--suggested"][..], "")] {
+        let folder = set_up_with(RECORDED, ROLES);
+        stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+        let before = tip(&folder.path, "54");
+
+        let run = answer(&folder.path, args, typed);
+
+        assert_eq!(code(&run), Some(0), "{:?}: {}", args, err_of(&run));
+        assert_ne!(tip(&folder.path, "54"), before, "{:?}", args);
+        assert_eq!(calls(&folder.path), "", "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_232_a_question_at_the_tracker_of_a_plan_with_no_ref_is_not_shown_and_no_pattern_is_run() {
+    let folder = set_up_with(RECORDED, ROLES);
+    tracker_asks(&folder.path);
+    branch_of_54(&folder.path);
+
+    let run = answer(&folder.path, &["54", "--show"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(out_of(&run), "");
+    assert!(err_of(&run).contains("no open question"), "{}", err_of(&run));
+    assert_eq!(calls(&folder.path), "");
+}
+
+#[test]
+fn test_WB_ANSWER_232_a_question_at_the_tracker_is_not_answered_and_nothing_is_written_or_posted() {
+    let folder = set_up_with(RECORDED, ROLES);
+    tracker_asks(&folder.path);
+    branch_of_54(&folder.path);
+    let before = tip(&folder.path, "54");
+
+    let run = answer(&folder.path, &["54"], "1\n");
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(err_of(&run).contains("no open question"), "{}", err_of(&run));
+    assert_eq!(tip(&folder.path, "54"), before);
+    assert_eq!(calls(&folder.path), "");
+    assert!(!folder.path.join(".tracker/posted-54-0").exists());
+}
+
+#[test]
+fn test_WB_ANSWER_233_status_counts_no_question_or_answer_comment_of_the_tracker_for_a_plan_with_no_ref() {
+    let folder = set_up();
+    put(
+        &folder.path,
+        ".tracker/54.comments",
+        "[questions] 54.tester q2 q3\n[answers] 54.tester q2>tester\n",
+    );
+    branch_of_54(&folder.path);
+
+    let run = status(&folder.path, &["54"]);
+
+    assert!(!out_of(&run).contains("questions open"), "{}", out_of(&run));
+    assert!(!out_of(&run).contains("waits for: tester"), "{}", out_of(&run));
+    assert!(!out_of(&run).contains("[questions]"), "{}", out_of(&run));
+}

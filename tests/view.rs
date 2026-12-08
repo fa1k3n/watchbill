@@ -13327,3 +13327,250 @@ fn test_WB_CMD_333_no_push_given_to_start_ends_with_2_names_it_and_writes_nothin
         assert_eq!(bench.git_text(&["for-each-ref"]), refs, "{:?}", args);
     }
 }
+
+// ---- #659: the questions and the answers leave the tracker; the planner's text comes in one way ----
+
+/// The comments of issue 54 at the tracker: a question and an answer of the planner and of the tester, that no start
+/// reads any more (#659).
+const TRACKER_54: [&str; 4] = [
+    "[questions] 54 q1\nq1: The planner's question at the tracker.\n<details>\n\n1. (planner) The front brake.\n\n</details>",
+    "[answers] 54 q1>planner\nq1: 1",
+    "[questions] 54.tester q1\nq1: The tester's question at the tracker.\n<details>\n\n1. (tester) The front brake.\n\n</details>",
+    "[answers] 54.tester q1>tester\nq1: 1",
+];
+
+/// The stamp a start wrote on the plan's ref for `role`, its message whole.
+fn stamp_on_ref(bench: &Bench, role: &str) -> String {
+    ref_messages(bench)
+        .into_iter()
+        .find(|message| message.starts_with(&format!("[stamp] {} round", role)))
+        .unwrap_or_else(|| panic!("no stamp of the {} on the ref: {:?}", role, ref_messages(bench)))
+}
+
+#[test]
+fn test_WB_ANSWER_236_the_planner_s_text_comes_by_issue_text_alone_and_no_issue_comment_bodies_is_run() {
+    if !sandbox("test_WB_ANSWER_236") {
+        return;
+    }
+    let bench = bench();
+    let issue = "Brakes: the front one.\n";
+    fs::write(bench.at("text-54"), issue).unwrap();
+    fs::write(bench.at("bodies-54"), bodies_of(&TRACKER_54)).unwrap();
+    bench.session("cat .watchbill/issue/54.md > {log}/text\n");
+
+    ok(&bench.start(&["start", "planner", "54"]));
+
+    // The text, byte for byte, by the team's command, and its SHA-256 in the stamp.
+    assert_eq!(bench.left("text"), issue);
+    assert!(
+        bench.calls().iter().any(|call| call == "text 54"),
+        "{:?}",
+        bench.calls()
+    );
+    assert_eq!(
+        line_of(&stamp_on_ref(&bench, "planner"), "issue_text"),
+        Some(sha256(issue))
+    );
+    // No comment of the tracker is read, the plan's ref holding no stamp yet.
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("bodies ")),
+        "{:?}",
+        bench.calls()
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_236_a_missing_or_failing_issue_comment_bodies_refuses_no_planner() {
+    if !sandbox("test_WB_ANSWER_236") {
+        return;
+    }
+    let bench = bench();
+    fs::write(bench.at("bodies.status"), "1\n").unwrap();
+    ok(&bench.start(&["start", "planner", "54"]));
+    assert!(bench.started(), "{:?}", bench.calls());
+
+    let bench = crate::bench();
+    without_line(&bench, "issue_comment_bodies");
+    ok(&bench.start(&["start", "planner", "54"]));
+    assert!(bench.started(), "{:?}", bench.calls());
+
+    let bench = crate::bench();
+    fs::write(bench.at("bodies-54"), "a".repeat(1024 * 1024 + 1)).unwrap();
+    ok(&bench.start(&["start", "planner", "54"]));
+    assert!(bench.started(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_ANSWER_237_the_planner_is_brought_the_questions_and_answers_of_the_ref_alone_and_none_of_the_tracker() {
+    if !sandbox("test_WB_ANSWER_237") {
+        return;
+    }
+    // No stamp on the ref yet: the tracker's comments are not brought, and the file is empty.
+    let bench = bench();
+    fs::write(bench.at("bodies-54"), bodies_of(&TRACKER_54)).unwrap();
+    bench.session("cat .watchbill/issue/54.questions > {log}/questions\n");
+    ok(&bench.start(&["start", "planner", "54"]));
+    assert_eq!(bench.left("questions"), "");
+
+    // A question on the ref is brought, and the tracker's are not.
+    let bench = crate::bench();
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &["[questions] 54 q1\n\nq1: Which brake does the issue mean?\n"],
+    );
+    fs::write(bench.at("bodies-54"), bodies_of(&TRACKER_54)).unwrap();
+    bench.session("cat .watchbill/issue/54.questions > {log}/questions\n");
+    ok(&bench.start(&["start", "planner", "54"]));
+    let questions = bench.left("questions");
+    assert!(
+        questions.contains("[questions] 54 q1") && questions.contains("Which brake does the issue mean?"),
+        "{}",
+        questions
+    );
+    assert!(!questions.contains("at the tracker"), "{}", questions);
+}
+
+#[test]
+fn test_WB_ANSWER_240_the_planner_s_questions_are_a_commit_on_the_ref_and_no_comment_is_posted() {
+    if !sandbox("test_WB_ANSWER_240") {
+        return;
+    }
+    let bench = bench();
+    planner_writes(&bench, TWO_QUESTIONS);
+
+    let run = bench.start(&["start", "planner", "54"]);
+
+    ok(&run);
+    let messages = ref_messages(&bench);
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.starts_with("[questions] 54 q1 q2\n")),
+        "{:?}",
+        messages
+    );
+    // The one post is the copy of the stamp, before the session; no comment of questions follows it.
+    assert_eq!(posts_on_54(&bench), 1, "{:?}", bench.calls());
+    assert!(!bench.posted().contains("[questions]"), "{}", bench.posted());
+    assert!(
+        !text_of(&run.stderr).contains("will post on issue 54, by `issue_comment` of watchbill.yml:\n[questions]"),
+        "{}",
+        text_of(&run.stderr)
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_241_the_tester_s_questions_are_a_commit_on_the_ref_and_no_comment_is_posted() {
+    if !sandbox("test_WB_ANSWER_241") {
+        return;
+    }
+    let bench = bench();
+    writing_session(&bench, "questions", TESTER_QUESTIONS, 0);
+
+    let run = bench.start(&["start", "tester", "54"]);
+
+    ok(&run);
+    let messages = ref_messages(&bench);
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.starts_with("[questions] 54.tester q1 q2\n")),
+        "{:?}",
+        messages
+    );
+    assert_eq!(posts_on_54(&bench), 1, "{:?}", bench.calls());
+    assert!(!bench.posted().contains("[questions]"), "{}", bench.posted());
+}
+
+#[test]
+fn test_WB_ANSWER_242_the_tester_is_brought_no_question_of_the_tracker_and_no_issue_comment_bodies_is_run() {
+    if !sandbox("test_WB_ANSWER_242") {
+        return;
+    }
+    let bench = bench();
+    fs::write(bench.at("text-54"), "Brakes: the front one.\n").unwrap();
+    fs::write(bench.at("bodies-54"), bodies_of(&TRACKER_54)).unwrap();
+    reading_session(&bench);
+
+    ok(&bench.start(&["start", "tester", "54"]));
+
+    assert_eq!(bench.left("in-issue.text"), "Brakes: the front one.\n");
+    assert_eq!(bench.left("in-questions"), "");
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("bodies ")),
+        "{:?}",
+        bench.calls()
+    );
+
+    // Without the pattern, or with one that fails, the start is not refused for it.
+    for broken in ["missing", "failing"] {
+        let bench = crate::bench();
+        if broken == "missing" {
+            without_line(&bench, "issue_comment_bodies");
+        } else {
+            fs::write(bench.at("bodies.status"), "1\n").unwrap();
+        }
+        ok(&bench.start(&["start", "tester", "54"]));
+        assert!(bench.started(), "{}: {:?}", broken, bench.calls());
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_244_a_needs_person_is_a_commit_on_the_ref_and_no_comment_is_posted() {
+    if !sandbox("test_WB_ANSWER_244") {
+        return;
+    }
+    for (role, first) in [
+        ("coder", "[needs_person] 54.coder\n"),
+        ("planner", "[needs_person] 54\n"),
+    ] {
+        let bench = bench();
+        writing_session(&bench, "needs_person", PERSON_NEEDED, 0);
+
+        let run = bench.start(&["start", role, "54"]);
+
+        ok(&run);
+        let messages = ref_messages(&bench);
+        assert!(
+            messages.iter().any(|message| message.starts_with(first)),
+            "{}: {:?}",
+            role,
+            messages
+        );
+        assert_eq!(posts_on_54(&bench), 1, "{}: {:?}", role, bench.calls());
+        assert!(
+            !bench.posted().contains("[needs_person]"),
+            "{}: {}",
+            role,
+            bench.posted()
+        );
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_244_a_needs_person_whose_commit_cannot_be_written_is_a_limit_with_the_text_whole_and_nothing_is_posted(
+) {
+    if !sandbox("test_WB_ANSWER_244") {
+        return;
+    }
+    let bench = bench();
+    // Over what a commit of the ref may hold (48 KiB), and under what a session may write (64 KiB).
+    let long = format!("{}\n", "a".repeat(50_000));
+    writing_session(&bench, "needs_person", &long, 0);
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", &err[..err.len().min(2000)]);
+    assert!(
+        labelled_line(&err, "wb start coder", "limit").is_some(),
+        "{}",
+        &err[..err.len().min(2000)]
+    );
+    assert!(
+        err.contains(&format!("It reads:\n{}\n", "a".repeat(50_000))),
+        "the limit does not hold the text whole"
+    );
+    assert_eq!(posts_on_54(&bench), 1, "{:?}", bench.calls());
+}

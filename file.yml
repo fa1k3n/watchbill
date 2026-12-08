@@ -48,8 +48,8 @@ requirements:
     text: '`wb doctor` warns where `watchbill.yml` has no `tests`, saying that only the tester''s paths are then frozen; `wb start coder` and `wb start fixer` go on in such a repository, with the tester''s paths frozen.'
     source: 'Change, "wb doctor"; Question for the owner; Tests first, point 7; answer to q1 (choice 1)'
   - id: 'WB-ROLE-327'
-    text: 'A fixer''s round where a finding has neither a fixup nor a reason is refused as a limit, naming the finding, before any commit of the round comes back onto the branch, at the end of its session and at a take-back of its view alike. It replaces WB-ROLE-325, which is set Deprecated: a fixup that changes a test of the tester is refused by the freeze (WB-VIEW-181), whatever its finding names.'
-    source: 'Answer to q4 (choice 1): "WB-ROLE-325 is replaced by a row without its clause on tests"; answer to q9 (choice 1): the new row is WB-ROLE-327, and the clause on tests of the round''s check is removed'
+    text: 'A fixer''s round where a finding has neither a fixup nor a reason is refused as a limit, naming the finding, before any commit of the round comes back onto the branch, at the end of its session and at a take-back of its view alike. It replaces WB-ROLE-325, which is set Deprecated: a fixup that changes a test of the tester is refused by the freeze (WB-VIEW-181), whatever its finding names. The round''s check no longer refuses a fixup that changes a file of the tester its finding does not name, and leaves such a file out of what it names `beyond`, as it does today.'
+    source: 'Answer to q4 (choice 1): "WB-ROLE-325 is replaced by a row without its clause on tests"; answer to q9 (choice 1): the new row is WB-ROLE-327, and the clause on tests of the round''s check is removed; answer to q12 (choice 1)'
   - id: 'WB-PROMPT-141'
     text: 'The prompt of the coder says that `wb` refuses a commit that changes, adds over or deletes a path of the tester or a path under `tests`, besides that the coder must not. Shown by reading the prompt: no test.'
     source: 'Change, "The prompts of the build and the fix"'
@@ -125,7 +125,7 @@ interface: |
     view::take_back_later(name, root, view, changes, build_files, expected, list, err) -> view::Back
     findings::check(on, findings, answers, commits, tests) -> Result<Vec<String>, Vec<String>>
       It no longer refuses a fixup that changes a file of `tests` its finding does not name (WB-ROLE-327): the
-      freeze refuses it first. What it says of such a file is open (q12).
+      freeze refuses it first. It leaves such a file out of what it names `beyond`, as `beyond_of` does today.
     findings::tests_of(root, ledger) -> Result<Vec<String>, String>
 changes:
   - src/view.rs
@@ -215,7 +215,7 @@ existing_tests_changed:
   - 'test_WB_ROLE_325_a_fixup_that_changes_a_test_its_finding_does_not_name_is_refused_naming_the_file (tests/findings.rs): removed, with the clause on tests of the round''s check (answer to q9, choice 1).'
   - 'test_WB_ROLE_325_a_finding_with_neither_a_fixup_nor_a_reason_is_refused_naming_it (tests/findings.rs): renamed test_WB_ROLE_327_…, as WB-ROLE-327 replaces WB-ROLE-325 (answer to q9, choice 1).'
   - 'test_WB_ROLE_325_a_commit_that_is_no_fixup_of_a_finding_of_the_round_is_refused (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
-  - 'test_WB_ROLE_325_a_finding_ends_at_the_next_numbered_line_of_any_kind (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1); what becomes of its last part, which waits for the clause on tests that is removed, is open (q12).'
+  - 'test_WB_ROLE_325_a_finding_ends_at_the_next_numbered_line_of_any_kind (tests/findings.rs): renamed test_WB_ROLE_327_…, and its last part, which waits for the round''s check to refuse the fixup of tests/guard.rs, is dropped: the test keeps to where a finding ends (answers to q9 and q12, choice 1).'
   - 'test_WB_ROLE_325_text_after_the_last_finding_is_not_part_of_it (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
   - 'test_WB_ROLE_325_an_empty_fixup_does_not_answer_its_finding (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
   - 'test_WB_ROLE_325_an_indented_numbered_line_or_heading_ends_a_finding_too (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
@@ -228,13 +228,4 @@ existing_tests_changed:
   - 'The bench of tests/doctor.rs (`bench`), and so every test of tests/doctor.rs that uses it: it commits a folder `tests` before `wb init`, so that no test of it sees the new warning; the tests of WB-CMD-85, WB-CMD-93 and WB-CMD-94 stay as they are, and the test of WB-VIEW-185 makes its own repository with no `tests` (answer to q11, choice 2).'
   - '"wb init names the project''s tests, which no build may change" (acceptance/stories/role_orchestration.robot): the tag `ongoing` comes off once WB-VIEW-184 is built (answer to q5, choice 1).'
   - '"wb doctor warns where the project''s tests are not named, as only the tester''s are then kept from a build" (acceptance/stories/role_orchestration.robot): the tag `ongoing` comes off once WB-VIEW-185 is built (answer to q5, choice 1).'
-questions:
-  - |
-    371-tests-held.q12: What becomes of the test test_WB_ROLE_325_a_finding_ends_at_the_next_numbered_line_of_any_kind, in tests/findings.rs, whose last part waits for the clause on tests that the answer to q9 removes?
-    Why it matters: The answer to q9 renames it test_WB_ROLE_327_… and keeps it, but its last part has the round's check refuse a fixup of a test its finding does not name, and that check no longer refuses it, so renamed alone it fails. The answer also sets what the round's check says of such a file, which the freeze lets through only where a plan's tests sit in a source file.
-
-    1. (planner) Renamed, and its last part dropped: the test keeps to where a finding ends, and the round's check leaves a file of the tester out of what it names `beyond`, as it does today.
-    2. (planner) Renamed, and its last part waits for the file named `beyond: 9.review.f2 <commit> tests/guard.rs`: the round's check names a file of the tester that its finding does not name as beyond, as any other file.
-    3. (planner) Removed, as the other test of the clause on tests in tests/findings.rs is.
-
-    Suggested: 1, because the test is about where a finding ends, which its first part shows, and what is said of a file of the tester stays as it is today.
+questions: []

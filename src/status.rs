@@ -235,7 +235,16 @@ impl Found {
     /// open is the next round's move (#557): an agent's, or the planner's, which a person starts (`L`). While a session
     /// of the plan runs, it comes before every one of them: no person moves until it ends (#704).
     fn person_move(&self) -> Option<char> {
-        if self.closed.is_some() || !self.running.is_empty() {
+        if self.running.is_empty() {
+            self.move_held()
+        } else {
+            None
+        }
+    }
+
+    /// The person's move as `person_move` gives it where no session of the plan runs (#704).
+    fn move_held(&self) -> Option<char> {
+        if self.closed.is_some() {
             return None;
         }
         if !self.questions.is_empty() {
@@ -348,6 +357,14 @@ impl Found {
             && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
     }
 
+    /// Whether a session of the plan runs where, with none running, a person would move, a needs_person would be
+    /// said, or a next round would be named (#704).
+    fn holds_back(&self) -> bool {
+        !self.running.is_empty()
+            && self.closed.is_none()
+            && (self.move_held().is_some() || self.person.is_some() || self.next_round().is_some())
+    }
+
     /// The words of the sessions of the plan that run (#704), as `running: planner round 2`, oldest first.
     fn running_words(&self) -> Vec<String> {
         self.running
@@ -388,8 +405,9 @@ impl Found {
         // The line holds no word of a session's (#368): the role, the round, and where the reason is read. With no
         // question open it names the role the order of the roles gives, with the round `wb start` gives it, and its
         // command (#557, #639).
-        // While a session of the plan runs, it names the session, and no next round to start (#704).
-        if !self.running.is_empty() {
+        // While a session of the plan runs, it names the session where the session holds back a person's move or a
+        // next round, and no next round to start (#704). A plan whose move is an agent's anyway is said as before.
+        if self.holds_back() {
             parts.extend(self.running_words());
         } else if let Some(words) = self.next_round_words() {
             parts.push(format!("next: {}", words));

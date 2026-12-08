@@ -353,8 +353,9 @@ pub(super) fn commits(
         Err(why) => {
             not_taken(back);
             return Err(format!(
-                "the branch {} could not be read, so nothing is taken back: {}",
+                "the branch {} could not be read, so nothing is {}: {}",
                 view.branch_name(),
+                taken.verb().done,
                 why
             ));
         }
@@ -368,9 +369,10 @@ pub(super) fn commits(
             (None, None) => String::new(),
         };
         return Err(format!(
-            "the branch {} {}, so nothing is taken back",
+            "the branch {} {}, so nothing is {}",
             view.branch_name(),
-            how
+            how,
+            taken.verb().done
         ));
     }
     let here = match checked_out(root) {
@@ -378,7 +380,8 @@ pub(super) fn commits(
         Err(why) => {
             not_taken(back);
             return Err(format!(
-                "the branch checked out could not be read, so nothing is taken back: {}",
+                "the branch checked out could not be read, so nothing is {}: {}",
+                taken.verb().done,
                 why
             ));
         }
@@ -389,15 +392,17 @@ pub(super) fn commits(
             Ok(Some(tree)) => {
                 not_taken(back);
                 return Err(format!(
-                    "the branch {} is checked out in the worktree {}, and moving it would leave its files behind, so nothing is taken back",
+                    "the branch {} is checked out in the worktree {}, and moving it would leave its files behind, so nothing is {}",
                     view.branch_name(),
-                    crate::issue::shown(&tree)
+                    crate::issue::shown(&tree),
+                    taken.verb().done
                 ));
             }
             Err(why) => {
                 not_taken(back);
                 return Err(format!(
-                    "the worktrees of the repository could not be read, so nothing is taken back: {}",
+                    "the worktrees of the repository could not be read, so nothing is {}: {}",
+                    taken.verb().done,
                     why
                 ));
             }
@@ -417,7 +422,8 @@ pub(super) fn commits(
             Err(why) => {
                 not_taken(back);
                 return Err(format!(
-                    "the local changes of the checkout could not be looked at, so nothing is taken back: {}",
+                    "the local changes of the checkout could not be looked at, so nothing is {}: {}",
+                    taken.verb().done,
                     why
                 ));
             }
@@ -427,9 +433,11 @@ pub(super) fn commits(
             back.in_the_way = true;
             let named: Vec<String> = in_the_way.iter().map(|path| crate::issue::shown(path)).collect();
             return Err(format!(
-                "{} is checked out, and a local change is in the way of the commits that would come back onto it, so nothing is taken back: {}. Commit the change or put it away (git stash), and take back again",
+                "{} is checked out, and a local change is in the way of the commits that would come back onto it, so nothing is {}: {}. Commit the change or put it away (git stash), and {} again",
                 view.branch_name(),
-                named.join(", ")
+                taken.verb().done,
+                named.join(", "),
+                taken.verb().base
             ));
         }
     }

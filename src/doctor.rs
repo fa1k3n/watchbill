@@ -642,7 +642,10 @@ fn reach(report: &mut Report, host: &Host, runner: Option<&Runner>) {
         report.fault("reach", &flat(&why));
         return;
     }
-    login_host(report, runner);
+    // `reach: []` reaches no network on purpose (WB-CMD-93), so it lacks no host (the first look at #714).
+    if !runner.reach.is_empty() {
+        login_host(report, runner);
+    }
     if runner.reach.is_empty() {
         report.ok(
             "reach",

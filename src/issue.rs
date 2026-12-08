@@ -1318,18 +1318,22 @@ pub(crate) fn accept_as(
 }
 
 /// Pushes the signed tag `tag` that `wb accept` made to `origin`, the tag alone and with no force, as `wb start` pushes
-/// its stamps (#708), and says it in one line, with `-q` too: 0 where it was pushed or there is no remote at all, 1
-/// where the push failed. The tag stays made either way, and where it is not pushed the command that pushes it is said.
+/// its stamps (#708), and says it in one line: 0 where it was pushed or there is no remote at all, 1 where the push
+/// failed. The line of a push that holds only confirms, and `-q` leaves it out; where the tag is not pushed, the command
+/// that pushes it is said, with `-q` too. The tag stays made either way.
 pub(crate) fn push_tag(name: &str, root: &str, tag: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     match crate::stamps::push_refs(root, &[format!("{0}:{0}", tag)]) {
         crate::stamps::Pushed::Remote => {
-            let _ = writeln!(out, "{}: made the signed tag {}. Pushed it to origin.", name, tag);
+            crate::refusal::inform(
+                out,
+                format_args!("{}: made the signed tag {}. Pushed it to origin.", name, tag),
+            );
             0
         }
         crate::stamps::Pushed::Local => {
             let _ = writeln!(
                 out,
-                "{}: made the signed tag {}. There is no remote to push it to: push it with\n  git push origin {}",
+                "{}: made the signed tag {}. There is no remote: once origin is set up, push it with\n  git push origin {}",
                 name, tag, tag
             );
             0

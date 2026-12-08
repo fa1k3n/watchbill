@@ -1021,8 +1021,7 @@ fn say_and_post(
     recorded: Option<(&str, &str)>,
     err: &mut dyn Write,
 ) -> Result<(), String> {
-    // A plan posts nothing to the tracker (#365): said only with `-v` (#708).
-    if on.word == "issue" && crate::plan::posts_nothing(ended.root, on.value) {
+    let said_recorded = |err: &mut dyn Write| {
         if let (true, Some((what, commit))) = (ended.verbose, recorded) {
             let _ = writeln!(
                 err,
@@ -1030,6 +1029,16 @@ fn say_and_post(
                 crate::plan::recorded_said(ended.name, what, commit, on.value)
             );
         }
+    };
+    // A plan posts nothing to the tracker (#365): said only with `-v` (#708).
+    if on.word == "issue" && crate::plan::posts_nothing(ended.root, on.value) {
+        said_recorded(err);
+        return Ok(());
+    }
+    // What is recorded on the plan's ref, where no tracker is set up: no copy is posted, and that is said only with `-v`,
+    // as of the questions (#708, the first look at #714).
+    if let (true, Some(_), Ok(None)) = (on.word == "issue", recorded, prompt::pattern_of(ended.root, key)) {
+        said_recorded(err);
         return Ok(());
     }
     let line = pattern_to_post(ended.root, key)?;

@@ -477,7 +477,8 @@ pub fn accept(
         format_args!("{}: the work of plan {} is accepted.", NAME, issue::shown(issue)),
     );
     if let Some((made, _)) = &tag {
-        // Pushed as `wb start` pushes its stamps, and said with `-q` too (#708).
+        // Pushed as `wb start` pushes its stamps (#708): `-q` leaves out the line of a push that holds, and not the command
+        // that pushes the tag where it is not pushed.
         return issue::push_tag(NAME, root, made, out, err);
     }
     0

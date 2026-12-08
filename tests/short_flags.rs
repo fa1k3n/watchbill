@@ -521,11 +521,8 @@ fn test_WB_CMD_335_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
         "{}",
         out
     );
-    assert!(
-        out.contains(&format!("wb pushes nothing: push it with\n  git push origin {}", tag)),
-        "{}",
-        out
-    );
+    // Changed by #708 (WB-TASK-257): `wb accept` pushes its tag, and no longer says that it pushes nothing.
+    assert!(!out.contains("wb pushes nothing"), "{}", out);
     assert!(!folder.path.join(ACCEPTED).exists());
     assert_eq!(say(&folder.path, &["rev-parse", "HEAD"]), head);
 }

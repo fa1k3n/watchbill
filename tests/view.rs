@@ -7864,8 +7864,9 @@ fn test_WB_ANSWER_21_with_no_issue_comment_the_commit_is_written_and_no_copy_is_
 
     ok(&run);
     assert!(!bench.any_posted(), "{:?}", bench.calls());
+    // Changed by #708 (WB-BUILD-394): that no copy is posted is said only with `-v`.
     assert!(
-        text_of(&run.stderr).contains("no copy of the questions is posted"),
+        !text_of(&run.stderr).contains("no copy of the questions is posted"),
         "{}",
         text_of(&run.stderr)
     );
@@ -10667,6 +10668,68 @@ fn test_WB_VIEW_150_after_the_session_wb_says_how_many_connections_were_refused_
         "{}",
         refused
     );
+}
+
+#[test]
+fn test_WB_VIEW_376_the_last_lines_of_start_name_each_host_refused_with_its_count_under_a_heading() {
+    if !sandbox("test_WB_VIEW_376") {
+        return;
+    }
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    let l = bench.log.path.to_str().unwrap();
+    let ask = |place: &str| {
+        format!(
+            "exec 3<>/dev/tcp/127.0.0.1/3128 && printf 'CONNECT {} HTTP/1.1\\r\\n\\r\\n' >&3 && read -r -t 15 status <&3; exec 3<&-\n",
+            place
+        )
+    };
+    fs::write(
+        bench.at("session.sh"),
+        format!(
+            "#!/bin/bash\necho start >> {l}/calls\n{}{}{}exit 0\n",
+            ask("example.org:443"),
+            ask("example.net:443"),
+            ask("example.org:443")
+        ),
+    )
+    .unwrap();
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let err = text(&run.stderr);
+    // The count and the file of WB-VIEW-150 stay.
+    assert!(
+        err.contains("wb start coder: the proxy refused 3 connections"),
+        "{}",
+        err
+    );
+    let file = bench.lines().join("refused");
+    assert!(err.contains(file.to_str().unwrap()), "{}", err);
+    // The last lines: a heading, then each host, in the order first refused, with its count, indented as git lists.
+    let lines: Vec<&str> = err.lines().collect();
+    assert!(lines.len() >= 3, "{}", err);
+    let last = &lines[lines.len() - 3..];
+    assert!(
+        last[0].trim_end().ends_with(':'),
+        "no heading before the hosts: {}",
+        err
+    );
+    for (line, host, count) in [(last[1], "example.org:443", "2"), (last[2], "example.net:443", "1")] {
+        assert!(line.starts_with('\t') || line.starts_with(' '), "{:?}: {}", line, err);
+        assert!(line.contains(host), "{:?}: {}", line, err);
+        assert!(
+            line.replace(host, " ")
+                .split(|c: char| !c.is_ascii_digit())
+                .any(|word| word == count),
+            "{:?} does not say {} for {}: {}",
+            line,
+            count,
+            host,
+            err
+        );
+    }
 }
 
 // ---- #237, changed by #680: no commit taken back carries a note; the signed end names them ----

@@ -120,7 +120,7 @@ fn test_WB_CMD_18_each_role_of_the_revision_is_in_the_completion_and_no_other() 
 }
 
 #[test]
-fn test_WB_CMD_115_the_plans_are_the_refs_under_watchbill_plans_of_the_repository() {
+fn test_WB_CMD_341_the_plans_are_the_refs_under_watchbill_plans_of_the_repository() {
     let text = completion();
     assert!(
         text.contains("refs/watchbill/plans/"),
@@ -175,7 +175,7 @@ fn ref_to(folder: &Path, name: &str) {
 }
 
 #[test]
-fn test_WB_CMD_115_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() {
+fn test_WB_CMD_341_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() {
     let folder = with_plan();
     ref_to(&folder.path, "55-fix");
     let both = vec!["54".to_string(), "55-fix".to_string()];
@@ -187,7 +187,6 @@ fn test_WB_CMD_115_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() 
         vec!["log", ""],
         vec!["answer", ""],
         vec!["view", ""],
-        vec!["checkout", ""],
         vec!["plan", "show", ""],
         vec!["plan", "edit", ""],
         vec!["plan", "remove", ""],
@@ -197,7 +196,7 @@ fn test_WB_CMD_115_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() 
 }
 
 #[test]
-fn test_WB_CMD_115_the_plans_offered_start_with_the_word_under_the_cursor() {
+fn test_WB_CMD_341_the_plans_offered_start_with_the_word_under_the_cursor() {
     let folder = with_plan();
     ref_to(&folder.path, "55-fix");
     assert_eq!(offered(&folder.path, &["status", "55"]), vec!["55-fix".to_string()]);
@@ -206,7 +205,7 @@ fn test_WB_CMD_115_the_plans_offered_start_with_the_word_under_the_cursor() {
 }
 
 #[test]
-fn test_WB_CMD_115_a_ref_that_is_not_in_the_form_of_a_plan_s_name_is_not_offered() {
+fn test_WB_CMD_341_a_ref_that_is_not_in_the_form_of_a_plan_s_name_is_not_offered() {
     let folder = with_plan();
     for name in ["a+b", "a@b", "ab%c", &"x".repeat(65)] {
         ref_to(&folder.path, name);
@@ -219,7 +218,7 @@ fn test_WB_CMD_115_a_ref_that_is_not_in_the_form_of_a_plan_s_name_is_not_offered
 }
 
 #[test]
-fn test_WB_CMD_115_a_file_of_the_checkout_with_no_ref_is_not_offered() {
+fn test_WB_CMD_341_a_file_of_the_checkout_with_no_ref_is_not_offered() {
     let folder = with_plan();
     put(&folder.path, ".watchbill/plans/decoy.yml", "jobs: []\n");
     put(&folder.path, ".watchbill/plans/54.yml", "jobs: []\n");

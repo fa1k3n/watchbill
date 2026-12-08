@@ -23,10 +23,11 @@ fn test_WB_ROLE_131_each_finding_is_named_plan_review_f_n() {
 }
 
 #[test]
-fn test_WB_ROLE_131_the_findings_of_a_round_are_read_from_the_reviewer_s_comment_old_or_new() {
+fn test_WB_ROLE_131_the_findings_of_a_round_are_read_from_the_reviewer_s_comment_and_not_the_old_tag() {
     let bodies = vec![
         "[reviewer] 209 round 1 f1\n1. must a\n".to_string(),
-        "[review] 209 round 2\n2. must b\n".to_string(),
+        "[reviewer] 209 round 2 f2\n2. must b\n".to_string(),
+        "[review] 209 round 2\n5. must e\n".to_string(),
         "[reviewer] 2090 round 1 f3\n3. must c\n".to_string(),
         "[fixer] 209 round 1\n209.review.f4: reason: x\n".to_string(),
     ];
@@ -36,8 +37,23 @@ fn test_WB_ROLE_131_the_findings_of_a_round_are_read_from_the_reviewer_s_comment
     assert!(numbers("3").is_empty());
 }
 
+// ---- WB-ROLE-310: the tags of a reviewer's and a fixer's comment of before 0.13.0 are not read (#656) ----
+
 #[test]
-fn test_WB_ROLE_132_a_finding_with_neither_a_fixup_nor_a_reason_is_refused_naming_it() {
+fn test_WB_ROLE_310_a_reviewer_s_comment_under_the_old_tag_gives_no_finding() {
+    let bodies = vec![
+        "[review] 209 round 2\n2. must b\n".to_string(),
+        "[review] 209 round 1 f1\n1. must a\n".to_string(),
+    ];
+    assert!(of_round(&bodies, "209", "1").is_empty());
+    assert!(of_round(&bodies, "209", "2").is_empty());
+    assert!(!is_review_of("[review] 209 round 2", "209", "2"));
+    assert!(!is_review_of("[review] 209 round 1 f1", "209", "1"));
+    assert!(is_review_of("[reviewer] 209 round 1 f1", "209", "1"));
+}
+
+#[test]
+fn test_WB_ROLE_325_a_finding_with_neither_a_fixup_nor_a_reason_is_refused_naming_it() {
     let findings = findings_in("1. must src/a.c bad\n2. note src/b.c slow\n3. must src/c.c odd\n");
     let commits = vec![Commit {
         commit: "a".repeat(40),
@@ -57,7 +73,7 @@ fn test_WB_ROLE_132_a_finding_with_neither_a_fixup_nor_a_reason_is_refused_namin
 }
 
 #[test]
-fn test_WB_ROLE_132_a_fixup_that_changes_a_test_its_finding_does_not_name_is_refused_naming_the_file() {
+fn test_WB_ROLE_325_a_fixup_that_changes_a_test_its_finding_does_not_name_is_refused_naming_the_file() {
     let findings = findings_in("1. must `src/a.c`: bad\n2. must tests/b.rs: weak\n");
     let tests = vec!["tests/a.rs".to_string(), "tests/b.rs".to_string()];
     let commits = vec![
@@ -82,7 +98,7 @@ fn test_WB_ROLE_132_a_fixup_that_changes_a_test_its_finding_does_not_name_is_ref
 }
 
 #[test]
-fn test_WB_ROLE_132_a_commit_that_is_no_fixup_of_a_finding_of_the_round_is_refused() {
+fn test_WB_ROLE_325_a_commit_that_is_no_fixup_of_a_finding_of_the_round_is_refused() {
     let findings = findings_in("1. must src/a.c bad\n");
     for subject in [
         "Mend it",
@@ -105,7 +121,7 @@ fn test_WB_ROLE_132_a_commit_that_is_no_fixup_of_a_finding_of_the_round_is_refus
 }
 
 #[test]
-fn test_WB_ROLE_133_a_fixup_beyond_its_finding_s_files_is_named() {
+fn test_WB_ROLE_326_a_fixup_beyond_its_finding_s_files_is_named() {
     let findings = findings_in("1. must src/a.c:3 bad\n");
     let commits = vec![Commit {
         commit: "e".repeat(40),
@@ -122,7 +138,7 @@ fn test_WB_ROLE_133_a_fixup_beyond_its_finding_s_files_is_named() {
 }
 
 #[test]
-fn test_WB_ROLE_133_a_path_is_named_only_whole() {
+fn test_WB_ROLE_326_a_path_is_named_only_whole() {
     assert!(names_path("see src/a.c:3.", "src/a.c"));
     assert!(names_path("(`src/a.c`)", "src/a.c"));
     assert!(names_path("src/a.c", "src/a.c"));
@@ -134,7 +150,7 @@ fn test_WB_ROLE_133_a_path_is_named_only_whole() {
 // ---- The review of #438: where a finding ends, and an empty fixup ----
 
 #[test]
-fn test_WB_ROLE_132_a_finding_ends_at_the_next_numbered_line_of_any_kind() {
+fn test_WB_ROLE_325_a_finding_ends_at_the_next_numbered_line_of_any_kind() {
     let text = "1. fixed ok\n2. open src/a.c still wrong\n3. dismissed tests/guard.rs is right as it is\n";
     let found = findings_in(text);
     assert_eq!(found.len(), 1, "{:?}", found);
@@ -151,7 +167,7 @@ fn test_WB_ROLE_132_a_finding_ends_at_the_next_numbered_line_of_any_kind() {
 }
 
 #[test]
-fn test_WB_ROLE_132_text_after_the_last_finding_is_not_part_of_it() {
+fn test_WB_ROLE_325_text_after_the_last_finding_is_not_part_of_it() {
     let text = "1. must src/a.c:3 returns 0.\n   It should return 1, as\n   tests/a.rs says.\n\n   More of it, indented.\n\nWhat I ran: cargo test (tests/guard.rs).\n";
     let found = findings_in(text);
     assert_eq!(found.len(), 1);
@@ -171,7 +187,7 @@ fn test_WB_ROLE_132_text_after_the_last_finding_is_not_part_of_it() {
 }
 
 #[test]
-fn test_WB_ROLE_132_an_empty_fixup_does_not_answer_its_finding() {
+fn test_WB_ROLE_325_an_empty_fixup_does_not_answer_its_finding() {
     let findings = findings_in("1. must src/a.c bad\n");
     let commits = vec![Commit {
         commit: "e".repeat(40),
@@ -189,7 +205,7 @@ fn test_WB_ROLE_132_an_empty_fixup_does_not_answer_its_finding() {
 }
 
 #[test]
-fn test_WB_ROLE_132_an_indented_numbered_line_or_heading_ends_a_finding_too() {
+fn test_WB_ROLE_325_an_indented_numbered_line_or_heading_ends_a_finding_too() {
     for text in [
         "2. open src/a.c\n   3. dismissed tests/guard.rs is fine\n",
         "2. open src/a.c\n   ## Run tests/guard.rs\n",

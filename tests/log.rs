@@ -965,42 +965,44 @@ fn test_WB_STATUS_102_the_help_of_log_gives_its_usage_and_it_is_no_longer_planne
     assert!(!out.contains("planned"), "{}", out);
 }
 
-// ---- WB-ROLE-129: a plan begun under the old names of the roles is shown under the new (#406) ----
+// ---- WB-ROLE-308: what was written under the old names of the roles is not read as the new (#656) ----
 
 #[test]
-fn test_WB_ROLE_129_a_plan_begun_under_the_old_names_is_shown_by_wb_log_under_the_new() {
+fn test_WB_ROLE_308_a_stamp_under_an_old_name_is_not_shown_by_wb_log_as_the_new_role_s() {
     let folder = set_up();
     for message in [
+        stamp_text("tester", 1, "model-a", "2026-11-24T10:00:00Z"),
         stamp_text("build", 1, "model-b", "2026-11-24T11:00:00Z"),
-        "[questions] 12.build q1\n\nq1: Which unit?\n".to_string(),
         "[answers] 12.build q1>build\n\nq1: millimetres\n".to_string(),
         stamp_text("review", 1, "model-c", "2026-11-24T12:00:00Z"),
-        "[needs_person] 12.review\n\nThe reviewer cannot tell.\n".to_string(),
     ] {
         stamps_on_ref(&folder.path, "12", &[&message]);
     }
-    let (out, err, status) = log(&folder.path, &["12"]);
-    assert_eq!(status, Some(0), "{}", err);
-    let lines: Vec<&str> = out.lines().collect();
-    for wanted in [
-        "    Role: coder round 1",
-        "    Questions: 12.build q1",
-        "    Answers: 12.build q1>coder",
-        "    Role: reviewer round 1",
-        "    Role: reviewer",
-    ] {
-        assert!(lines.contains(&wanted), "{} is not in {}", wanted, out);
-    }
-    for old in ["Role: build", "Role: review\n", "Role: review round", ">build"] {
-        assert!(!out.contains(old), "{} is in {}", old, out);
+    let (out, _, _) = log(&folder.path, &["12"]);
+    assert!(out.contains("    Role: tester round 1"), "{}", out);
+    for never in ["Role: coder", "Role: reviewer", ">coder"] {
+        assert!(!out.contains(never), "{} is in {}", never, out);
     }
     let (out, _, _) = log(&folder.path, &["12", "--oneline"]);
-    assert!(
-        out.contains("stamp coder round 1") && out.contains("stamp reviewer round 1"),
-        "{}",
-        out
+    assert!(out.contains("stamp tester round 1"), "{}", out);
+    for never in ["stamp coder", "stamp reviewer"] {
+        assert!(!out.contains(never), "{} is in {}", never, out);
+    }
+    // A needs_person under an old name is no needs_person of a role: the ref is not as `wb` writes it, and nothing on
+    // it is shown as the reviewer's.
+    stamps_on_ref(
+        &folder.path,
+        "12",
+        &["[needs_person] 12.review\n\nThe reviewer cannot tell.\n"],
     );
-    assert!(out.contains("needs_person reviewer"), "{}", out);
+    let (out, err, status) = log(&folder.path, &["12", "--oneline"]);
+    assert_eq!(status, Some(1), "{}{}", out, err);
+    assert!(
+        err.contains("is not as wb writes it") && err.contains("needs_person"),
+        "{}",
+        err
+    );
+    assert!(!out.contains("needs_person reviewer"), "{}", out);
 }
 
 // ---- #553 (WB-ANSWER-61): wb log shows the amended answer, marked, and the answer that took its place ----

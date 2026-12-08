@@ -4,7 +4,6 @@ pub(crate) mod accept;
 pub(crate) mod add;
 pub(crate) mod answer;
 pub(crate) mod check;
-pub(crate) mod checkout;
 pub(crate) mod clean;
 pub(crate) mod color;
 pub(crate) mod compare;

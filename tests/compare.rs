@@ -194,7 +194,7 @@ fn test_WB_REV_28_a_diff_has_only_the_files_that_changed() {
 }
 
 #[test]
-fn test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_nothing_on_standard_output() {
+fn test_WB_REV_203_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_nothing_on_standard_output() {
     let repo = pinned_with(|_| {});
     let unknown_hash = "0".repeat(64);
     let released = manifest::released(share().join("revisions.txt")).unwrap();
@@ -227,7 +227,7 @@ fn test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_no
 }
 
 #[test]
-fn test_WB_REV_29_a_repository_that_is_not_set_up_ends_with_2() {
+fn test_WB_REV_203_a_repository_that_is_not_set_up_ends_with_2() {
     // No `.watchbill/` at all.
     let empty = folder_named("empty");
     let run = from(&empty.path, REVISION, PINNED);
@@ -258,7 +258,7 @@ fn assert_limit(run: &Output, named: &str) {
 }
 
 #[test]
-fn test_WB_REV_29_files_that_are_not_the_revision_the_repository_names_are_refused_with_1() {
+fn test_WB_REV_203_files_that_are_not_the_revision_the_repository_names_are_refused_with_1() {
     // A file changed after the pin.
     let repo = pinned_with(|_| {});
     let rules = repo.path.join(".watchbill/revision/rules.yml");
@@ -268,7 +268,7 @@ fn test_WB_REV_29_files_that_are_not_the_revision_the_repository_names_are_refus
 }
 
 #[test]
-fn test_WB_REV_29_a_version_that_two_different_revisions_have_ends_with_2_and_the_hash_names_one() {
+fn test_WB_REV_203_a_version_that_two_different_revisions_have_ends_with_2_and_the_hash_names_one() {
     let repo = pinned_with(|watch| fs::write(watch.join("revision/roles/extra.md"), "Extra.\n").unwrap());
     pin(&repo.path, REVISION);
     let run = from(&repo.path, REVISION, REVISION);
@@ -324,7 +324,7 @@ fn test_WB_REV_31_a_link_a_hidden_file_or_a_file_not_in_the_fixed_form_in_the_pi
 }
 
 #[test]
-fn test_WB_REV_32_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_hunk_is_refused() {
+fn test_WB_REV_204_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_hunk_is_refused() {
     let repo = pinned_with(|watch| {
         let file = watch.join("revision/roles/coder.md");
         fs::write(&file, format!("{}\0 after a nul byte\n", read(&file))).unwrap();
@@ -352,7 +352,7 @@ fn test_WB_REV_32_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_
 }
 
 #[test]
-fn test_WB_REV_32_the_output_does_not_change_with_the_git_configuration_of_the_person() {
+fn test_WB_REV_204_the_output_does_not_change_with_the_git_configuration_of_the_person() {
     let repo = changed_repo();
     let plain = from(&repo.path, REVISION, PINNED);
     assert_eq!(code(&plain), Some(1));
@@ -463,9 +463,6 @@ fn test_WB_REV_34_a_wrong_use_ends_with_2_and_prints_the_usage() {
 
 const EXTRA: &str = "share/watchbill/revision/roles/extra.md";
 
-/// The most a file of the revision is read, as `REVISION_CAP` has it.
-const CAP: usize = 16 * 1024 * 1024;
-
 fn commit(repo: &Path) {
     git(repo, &["add", "-A", "-f"]);
     git(
@@ -518,24 +515,6 @@ fn add_line(repo: &Path, version: &str, hash: &str) {
     fs::write(&path, format!("{}{}  {}\n", read(&path), version, hash)).unwrap();
 }
 
-fn remove_line(repo: &Path, version: &str) {
-    let path = repo.join("share/watchbill/revisions.txt");
-    let kept: String = read(&path)
-        .lines()
-        .filter(|line| !line.starts_with(&format!("{} ", version)))
-        .map(|line| format!("{}\n", line))
-        .collect();
-    fs::write(path, kept).unwrap();
-}
-
-/// Commits a revision with `roles/extra.md` holding `extra`, and no new line in `revisions.txt`. Its hash.
-fn step(repo: &Path, extra: &str) -> String {
-    put(repo, EXTRA, extra);
-    let hash = disk_hash(repo);
-    commit(repo);
-    hash
-}
-
 /// Commits a revision with the line of its version. Its hash.
 fn release(repo: &Path, version: &str, extra: &str) -> String {
     put(repo, EXTRA, extra);
@@ -552,8 +531,6 @@ fn two_releases() -> (Folder, String, String) {
     (repo, one, two)
 }
 
-const ONE_TO_TWO: &str = "changed: revision/roles/extra.md\n\n--- a/revision/roles/extra.md\n+++ b/revision/roles/extra.md\n@@ -1 +1 @@\n-One.\n+Two.\n";
-
 const ADDED_EXTRA: &str = "added: revision/roles/extra.md\n";
 
 fn in_folder(folder: &Path, args: &[&str]) -> Output {
@@ -563,22 +540,6 @@ fn in_folder(folder: &Path, args: &[&str]) -> Output {
 /// A repository pinned to the installed revision with `roles/extra.md` holding `extra`.
 fn pinned_extra(extra: &str) -> Folder {
     pinned_with(|watch| fs::write(watch.join("revision/roles/extra.md"), extra).unwrap())
-}
-
-/// The revision of the version `name` in the history of `repo` has the files of the installed one and `extra`.
-fn assert_holds(repo: &Path, name: &str, extra: &str) {
-    let expected = pinned_extra(extra);
-    let run = in_folder(repo, &["--from", expected.path.to_str().unwrap(), name, PINNED]);
-    assert_eq!(
-        code(&run),
-        Some(0),
-        "{} {:?}: {}{}",
-        name,
-        extra,
-        text(&run.stdout),
-        text(&run.stderr)
-    );
-    assert_eq!(text(&run.stdout), "");
 }
 
 fn assert_differs(run: &Output, expected: &str) {
@@ -595,860 +556,6 @@ fn assert_not_found(run: &Output) {
     assert!(!said.starts_with("wb compare: limit: "), "{}", said);
 }
 
-#[test]
-fn test_WB_REV_35_a_revision_neither_installed_nor_pinned_is_found_by_version_in_the_history_of_a_checkout() {
-    let (repo, _, _) = two_releases();
-    assert_differs(&in_folder(&repo.path, &["9.1.0", "9.2.0"]), ONE_TO_TWO);
-    assert_differs(&in_folder(&repo.path, &[REVISION, "9.1.0"]), ADDED_EXTRA);
-}
-
-#[test]
-fn test_WB_REV_35_a_revision_neither_installed_nor_pinned_is_found_by_hash_in_the_history_of_a_checkout() {
-    let (repo, one, two) = two_releases();
-    assert_differs(&in_folder(&repo.path, &[&one, &two]), ONE_TO_TWO);
-    assert_differs(&in_folder(&repo.path, &[REVISION, &one]), ADDED_EXTRA);
-}
-
-#[test]
-fn test_WB_REV_35_the_repository_is_that_of_a_folder_below_the_root_that_wb_runs_in() {
-    let (repo, _, _) = two_releases();
-    assert_differs(
-        &in_folder(&repo.path.join("share/watchbill/revision/roles"), &["9.1.0", "9.2.0"]),
-        ONE_TO_TWO,
-    );
-}
-
-#[test]
-fn test_WB_REV_35_the_history_of_the_folder_wb_runs_in_is_searched_beside_the_repository_at_from() {
-    let (repo, _, _) = two_releases();
-    let other = pinned_extra("Two.\n");
-    let run = in_folder(&repo.path, &["--from", other.path.to_str().unwrap(), "9.1.0", PINNED]);
-    assert_differs(&run, ONE_TO_TWO);
-}
-
-#[test]
-fn test_WB_REV_35_the_history_of_the_repository_at_from_is_not_searched() {
-    let (repo, one, _) = two_releases();
-    copy_all(
-        &pinned_extra("Pinned.\n").path.join(".watchbill"),
-        &repo.path.join(".watchbill"),
-    );
-    commit(&repo.path);
-    let path = repo.path.to_str().unwrap();
-    // A folder in no repository, and a repository that is not a checkout of Watchbill.
-    let plain = folder();
-    let other = repository_named("other", None);
-    put(&other.path, "a.txt", "a\n");
-    commit(&other.path);
-    for here in [&plain.path, &other.path] {
-        assert_not_found(&in_folder(here, &["--from", path, REVISION, "9.1.0"]));
-        assert_not_found(&in_folder(here, &["--from", path, REVISION, &one]));
-    }
-}
-
-#[test]
-fn test_WB_REV_35_a_checkout_that_holds_the_files_only_on_disk_at_head_is_not_one() {
-    for gone in [
-        &["share/watchbill/revision", "share/watchbill/revisions.txt"][..],
-        &["share/watchbill/revision"][..],
-        &["share/watchbill/revisions.txt"][..],
-    ] {
-        let (repo, one, _) = two_releases();
-        // HEAD no longer holds them; they stay on disk, and then are staged and not committed.
-        git(&repo.path, &[&["rm", "-r", "-q", "--cached", "--"], gone].concat());
-        git(
-            &repo.path,
-            &[
-                "-c",
-                "user.name=Ada Lovelace",
-                "-c",
-                "user.email=ada@example.org",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "-m",
-                "Gone",
-            ],
-        );
-        assert_not_found(&in_folder(&repo.path, &[REVISION, "9.1.0"]));
-        assert_not_found(&in_folder(&repo.path, &[REVISION, &one]));
-        git(&repo.path, &["add", "-A", "-f"]);
-        assert_not_found(&in_folder(&repo.path, &[REVISION, "9.1.0"]));
-        assert_not_found(&in_folder(&repo.path, &[REVISION, &one]));
-    }
-}
-
-#[test]
-fn test_WB_REV_43_a_version_is_read_from_the_commit_that_adds_its_line_not_from_one_before_or_after() {
-    let repo = checkout();
-    step(&repo.path, "Before.\n");
-    release(&repo.path, "9.1.0", "At the line.\n");
-    step(&repo.path, "After.\n");
-    release(&repo.path, "9.2.0", "Later.\n");
-    assert_holds(&repo.path, "9.1.0", "At the line.\n");
-}
-
-#[test]
-fn test_WB_REV_43_the_first_commit_that_adds_the_line_of_a_version_counts_when_a_later_one_adds_it_again() {
-    let repo = checkout();
-    release(&repo.path, "9.1.0", "First.\n");
-    remove_line(&repo.path, "9.1.0");
-    commit(&repo.path);
-    release(&repo.path, "9.1.0", "Added again.\n");
-    remove_line(&repo.path, "9.1.0");
-    release(&repo.path, "9.1.0", "Changed in place.\n");
-    assert_holds(&repo.path, "9.1.0", "First.\n");
-}
-
-#[test]
-fn test_WB_REV_43_a_version_whose_line_was_added_on_a_branch_that_is_merged_is_found() {
-    let repo = checkout();
-    let main = git_text(&repo.path, &["symbolic-ref", "--short", "HEAD"]).unwrap();
-    git(&repo.path, &["checkout", "-q", "-b", "side"]);
-    release(&repo.path, "9.1.0", "On the side.\n");
-    step(&repo.path, "Further on the side.\n");
-    git(&repo.path, &["checkout", "-q", &main]);
-    put(&repo.path, "a.txt", "a\n");
-    commit(&repo.path);
-    git(
-        &repo.path,
-        &[
-            "-c",
-            "user.name=Ada Lovelace",
-            "-c",
-            "user.email=ada@example.org",
-            "-c",
-            "commit.gpgsign=false",
-            "merge",
-            "-q",
-            "--no-ff",
-            "-m",
-            "Merge",
-            "side",
-        ],
-    );
-    assert_holds(&repo.path, "9.1.0", "On the side.\n");
-}
-
-#[test]
-fn test_WB_REV_44_a_hash_is_read_from_a_commit_whose_files_give_it_also_where_no_line_names_it() {
-    let repo = checkout();
-    release(&repo.path, "9.1.0", "One.\n");
-    let between = step(&repo.path, "Between.\n");
-    release(&repo.path, "9.2.0", "Two.\n");
-    assert_differs(
-        &in_folder(&repo.path, &[&between, "9.2.0"]),
-        &ONE_TO_TWO.replace("-One.", "-Between."),
-    );
-}
-
-#[test]
-fn test_WB_REV_35_the_history_searched_is_that_of_head_and_not_of_other_branches_tags_or_refs() {
-    let repo = checkout();
-    let main = git_text(&repo.path, &["symbolic-ref", "--short", "HEAD"]).unwrap();
-    git(&repo.path, &["checkout", "-q", "-b", "side"]);
-    let side = release(&repo.path, "9.1.0", "On the side.\n");
-    let only = release(&repo.path, "9.3.0", "Only on the side.\n");
-    git(&repo.path, &["tag", "kept"]);
-    git(&repo.path, &["update-ref", "refs/remotes/origin/side", "HEAD"]);
-    git(&repo.path, &["checkout", "-q", &main]);
-    let head = release(&repo.path, "9.1.0", "On HEAD.\n");
-    // The line of 9.1.0 was added on the side first, which HEAD does not reach.
-    assert_holds(&repo.path, "9.1.0", "On HEAD.\n");
-    for name in ["9.3.0", only.as_str(), side.as_str()] {
-        assert_not_found(&in_folder(&repo.path, &[REVISION, name]));
-        assert_not_found(&in_folder(&repo.path, &[name, REVISION]));
-    }
-    // With the side checked out, HEAD reaches its commits and no longer those of the other branch.
-    git(&repo.path, &["checkout", "-q", "side"]);
-    assert_holds(&repo.path, "9.3.0", "Only on the side.\n");
-    assert_not_found(&in_folder(&repo.path, &[REVISION, &head]));
-}
-
-#[test]
-fn test_WB_REV_36_the_files_of_a_revision_in_history_are_not_those_of_the_working_tree() {
-    let (repo, one, _) = two_releases();
-    // The disk differs from every commit, also from HEAD, which holds 9.2.0.
-    put(&repo.path, EXTRA, "On disk.\n");
-    put(&repo.path, "share/watchbill/revision/roles/disk.md", "Disk.\n");
-    assert_differs(&in_folder(&repo.path, &["9.1.0", "9.2.0"]), ONE_TO_TWO);
-    assert_differs(&in_folder(&repo.path, &[REVISION, &one]), ADDED_EXTRA);
-    // Nothing of them on disk at all: HEAD holds them.
-    fs::remove_dir_all(repo.path.join("share")).unwrap();
-    assert_differs(&in_folder(&repo.path, &["9.1.0", "9.2.0"]), ONE_TO_TWO);
-}
-
-/// Runs `wb compare` in `folder` with a `git` first in `PATH` that runs the real one and keeps its arguments
-/// and what it prints. The run, the arguments and the number of bytes git printed.
-fn watched(folder: &Path, args: &[&str]) -> (Output, String, u64) {
-    let (run, asked, bytes, _) = watched_output(folder, args);
-    (run, asked, bytes)
-}
-
-/// As `watched`, with what git printed as well.
-fn watched_output(folder: &Path, args: &[&str]) -> (Output, String, u64, String) {
-    let vars = env();
-    let path = vars
-        .iter()
-        .find(|(name, _)| name == "PATH")
-        .map(|(_, v)| v.clone())
-        .unwrap();
-    let real = std::env::split_paths(&path)
-        .map(|dir| dir.join("git"))
-        .find(|git| git.is_file())
-        .expect("git is not in PATH");
-    let kept = folder_named("watched");
-    let script = kept.path.join("git");
-    fs::write(
-        &script,
-        format!(
-            "#!/bin/bash\nprintf '%s\\n' \"$*\" >> '{0}/args'\nset -o pipefail\n'{1}' \"$@\" | tee -a '{0}/printed'\n",
-            kept.path.display(),
-            real.display()
-        ),
-    )
-    .unwrap();
-    fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let run = std::process::Command::new(env!("CARGO_BIN_EXE_wb"))
-        .arg("compare")
-        .args(args)
-        .current_dir(folder)
-        .env_clear()
-        .envs(vars)
-        .env("PATH", format!("{}:{}", kept.path.display(), path))
-        .output()
-        .unwrap();
-    let asked = fs::read_to_string(kept.path.join("args")).unwrap_or_default();
-    let printed = fs::read(kept.path.join("printed")).unwrap_or_default();
-    let said = String::from_utf8_lossy(&printed).into_owned();
-    (run, asked, printed.len() as u64, said)
-}
-
-#[test]
-fn test_WB_REV_36_the_files_of_a_revision_in_history_are_read_with_git_cat_file() {
-    let (repo, _, _) = two_releases();
-    let (run, asked, _) = watched(&repo.path, &["9.1.0", "9.2.0"]);
-    assert_differs(&run, ONE_TO_TWO);
-    assert!(asked.contains("cat-file"), "git was asked:\n{}", asked);
-}
-
-/// A checkout whose version 9.1.0 has a file `roles/big.md` of `size` bytes. The line of the version has the
-/// hash of all the files where the file is within the cap, and of the others where it is over.
-fn with_big_file(size: usize) -> Folder {
-    let repo = checkout();
-    put(&repo.path, EXTRA, "One.\n");
-    let without = disk_hash(&repo.path);
-    let big = format!("{}\n", "a".repeat(size - 1));
-    put(&repo.path, "share/watchbill/revision/roles/big.md", &big);
-    let hash = if size <= CAP { disk_hash(&repo.path) } else { without };
-    add_line(&repo.path, "9.1.0", &hash);
-    commit(&repo.path);
-    fs::remove_file(repo.path.join("share/watchbill/revision/roles/big.md")).unwrap();
-    commit(&repo.path);
-    repo
-}
-
-#[test]
-fn test_WB_REV_37_a_file_in_history_of_the_size_of_the_cap_is_read() {
-    let repo = with_big_file(CAP);
-    assert_differs(
-        &in_folder(&repo.path, &[REVISION, "9.1.0"]),
-        "added: revision/roles/big.md\nadded: revision/roles/extra.md\n",
-    );
-}
-
-#[test]
-fn test_WB_REV_37_a_file_in_history_over_the_cap_is_refused_and_its_content_is_never_taken_from_git() {
-    let repo = with_big_file(CAP + 1);
-    let (run, asked, printed) = watched(&repo.path, &[REVISION, "9.1.0"]);
-    assert_limit(&run, "roles/big.md");
-    assert!(asked.contains("cat-file"), "git was asked:\n{}", asked);
-    assert!(printed < 1024 * 1024, "git printed {} bytes", printed);
-}
-
-#[test]
-fn test_WB_REV_37_a_list_of_releases_in_history_over_the_cap_is_never_taken_from_git() {
-    let repo = checkout();
-    put(&repo.path, EXTRA, "One.\n");
-    let path = repo.path.join("share/watchbill/revisions.txt");
-    let small = read(&path);
-    add_line(&repo.path, "9.1.0", &disk_hash(&repo.path));
-    let mut big = read(&path);
-    let other = "1".repeat(64);
-    let mut n = 0;
-    while big.len() <= CAP {
-        big.push_str(&format!("1.0.{}  {}\n", n, other));
-        n += 1;
-    }
-    fs::write(&path, big).unwrap();
-    commit(&repo.path);
-    fs::write(&path, small).unwrap();
-    commit(&repo.path);
-    let (run, asked, printed) = watched(&repo.path, &[REVISION, "9.1.0"]);
-    // The line stands only in the list that is over the cap: that list is passed over, and the version is not found.
-    assert_not_found(&run);
-    assert!(asked.contains("cat-file"), "git was asked:\n{}", asked);
-    assert!(printed < 1024 * 1024, "git printed {} bytes", printed);
-}
-
-#[test]
-fn test_WB_REV_37_a_list_of_releases_in_history_over_the_cap_is_passed_over_in_the_search_for_a_version() {
-    let repo = checkout();
-    release(&repo.path, "9.1.0", "One.\n");
-    // A commit whose list is over the cap, with a line that no other list has, and then the list as it was.
-    let path = repo.path.join("share/watchbill/revisions.txt");
-    let small = read(&path);
-    add_line(&repo.path, "9.5.0", &disk_hash(&repo.path));
-    let mut big = read(&path);
-    let other = "1".repeat(64);
-    let mut n = 0;
-    while big.len() <= CAP {
-        big.push_str(&format!("1.0.{}  {}\n", n, other));
-        n += 1;
-    }
-    fs::write(&path, big).unwrap();
-    commit(&repo.path);
-    fs::write(&path, small).unwrap();
-    commit(&repo.path);
-    release(&repo.path, "9.2.0", "Two.\n");
-    // The versions that other commits add a line for, one before that list and one after it, are found.
-    let (run, _, printed) = watched(&repo.path, &["9.1.0", "9.2.0"]);
-    assert_differs(&run, ONE_TO_TWO);
-    assert!(printed < CAP as u64, "git printed {} bytes", printed);
-    assert_not_found(&in_folder(&repo.path, &[REVISION, "9.5.0"]));
-    assert_not_found(&in_folder(&repo.path, &["9.5.0", REVISION]));
-    assert_not_found(&in_folder(&repo.path, &[REVISION, "9.9.9"]));
-}
-
-#[test]
-fn test_WB_REV_37_there_is_no_cap_on_how_many_commits_that_change_the_revision_are_looked_at() {
-    let repo = checkout();
-    let one = release(&repo.path, "9.1.0", "One.\n");
-    let branch = git_text(&repo.path, &["symbolic-ref", "HEAD"]).unwrap();
-    let mut stream = String::new();
-    for n in 0..2500 {
-        let content = format!("Step {}.\n", n);
-        stream.push_str(&format!(
-            "commit {}\ncommitter Ada Lovelace <ada@example.org> {} +0000\ndata 5\nStep\n",
-            branch,
-            2_000_000_000u64 + n
-        ));
-        if n == 0 {
-            stream.push_str(&format!("from {}^0\n", branch));
-        }
-        stream.push_str(&format!(
-            "M 100644 inline {}\ndata {}\n{}\n",
-            EXTRA,
-            content.len(),
-            content
-        ));
-    }
-    let run = git_with(&repo.path, &["fast-import", "--quiet"], &[], stream.as_bytes());
-    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
-    assert_differs(&in_folder(&repo.path, &[REVISION, "9.1.0"]), ADDED_EXTRA);
-    assert_differs(&in_folder(&repo.path, &[REVISION, &one]), ADDED_EXTRA);
-}
-
-#[test]
-fn test_WB_REV_37_only_the_commits_that_change_share_watchbill_are_looked_at() {
-    let repo = checkout();
-    let one = release(&repo.path, "9.1.0", "One.\n");
-    let mut others = Vec::new();
-    for n in 0..3 {
-        put(&repo.path, "a.txt", &format!("{}\n", n));
-        commit(&repo.path);
-        others.push(git_text(&repo.path, &["rev-parse", "HEAD"]).unwrap());
-    }
-    release(&repo.path, "9.2.0", "Two.\n");
-    // The middle one of the three is neither HEAD nor the parent of a commit that changes `share/watchbill/`:
-    // git has no reason to print its name, also in a search that goes through all that is looked at.
-    for (args, status) in [
-        ([REVISION, one.as_str()], 1),
-        ([REVISION, "9.1.0"], 1),
-        ([REVISION, &"0".repeat(64)], 2),
-    ] {
-        let (run, asked, _, printed) = watched_output(&repo.path, &args);
-        assert_eq!(code(&run), Some(status), "{:?}: {}", args, text(&run.stderr));
-        assert!(!printed.contains(&others[1]), "{:?}: git was asked:\n{}", args, asked);
-    }
-}
-
-/// A checkout whose version 9.1.0 is committed with what `spoil` puts in its `revision/`. The line of the
-/// version has the hash of the files without it, so that a file left out in silence would pass.
-fn spoiled(spoil: impl FnOnce(&Path)) -> Folder {
-    let repo = checkout();
-    put(&repo.path, EXTRA, "One.\n");
-    let hash = disk_hash(&repo.path);
-    add_line(&repo.path, "9.1.0", &hash);
-    spoil(&repo.path.join("share/watchbill/revision"));
-    commit(&repo.path);
-    // HEAD is in order again, and so is the disk.
-    fs::remove_dir_all(repo.path.join("share/watchbill/revision")).unwrap();
-    copy_all(&share().join("revision"), &repo.path.join("share/watchbill/revision"));
-    commit(&repo.path);
-    repo
-}
-
-/// The files that are not in the fixed form: the path of each below `revision/`, and its bytes.
-const NOT_FIXED: [(&str, &[u8]); 4] = [
-    ("roles/.hidden.md", b"Hidden.\n"),
-    ("roles/latin.md", b"\xe5\n"),
-    ("roles/crlf.md", b"a\r\nb\r\n"),
-    ("roles/open.md", b"No line break"),
-];
-
-fn assert_refused_in_history(path: &str, bytes: &[u8]) {
-    let repo = spoiled(|revision| {
-        let file = revision.join(path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, bytes).unwrap();
-    });
-    assert_limit(&in_folder(&repo.path, &[REVISION, "9.1.0"]), path);
-    assert_limit(&in_folder(&repo.path, &["9.1.0", REVISION]), path);
-}
-
-#[test]
-fn test_WB_REV_38_a_link_in_a_revision_read_from_git_is_refused_by_name_with_1() {
-    let repo = spoiled(|revision| symlink("../rules.yml", revision.join("roles/link.md")).unwrap());
-    assert_limit(&in_folder(&repo.path, &[REVISION, "9.1.0"]), "roles/link.md");
-}
-
-#[test]
-fn test_WB_REV_38_a_file_not_in_the_fixed_form_in_a_revision_read_from_git_is_refused_by_name_with_1() {
-    for (path, bytes) in NOT_FIXED {
-        assert_refused_in_history(path, bytes);
-    }
-}
-
-#[test]
-fn test_WB_REV_38_what_wb_revision_refuses_besides_is_refused_in_a_revision_read_from_git() {
-    // An empty file (WB-REV-11), a hidden folder and a name that ends with `~` (WB-REV-18).
-    assert_refused_in_history("roles/empty.md", b"");
-    assert_refused_in_history("roles/.folder/a.md", b"A.\n");
-    assert_refused_in_history("roles/old.md~", b"Old.\n");
-    // A name with a backslash (WB-REV-17).
-    let repo = spoiled(|revision| fs::write(revision.join("roles/back\\slash.md"), "A.\n").unwrap());
-    assert_limit(&in_folder(&repo.path, &[REVISION, "9.1.0"]), "roles/back");
-}
-
-#[test]
-fn test_303_compare_from_git_12_files_read_from_git_are_held_to_the_checks_of_the_fixed_form_as_pinned_ones_are() {
-    for (path, bytes) in NOT_FIXED {
-        let pinned = pinned_with(|_| {});
-        fs::write(pinned.path.join(".watchbill/revision").join(path), bytes).unwrap();
-        assert_limit(&from(&pinned.path, REVISION, PINNED), path);
-        assert_refused_in_history(path, bytes);
-    }
-}
-
-/// Files that are not as `wb revision` reads them, beside a link: the path of each below `revision/`, and its
-/// bytes.
-const REFUSED: [(&str, &[u8]); 8] = [
-    NOT_FIXED[0],
-    NOT_FIXED[1],
-    NOT_FIXED[2],
-    NOT_FIXED[3],
-    ("roles/empty.md", b""),
-    ("roles/.folder/a.md", b"A.\n"),
-    ("roles/old.md~", b"Old.\n"),
-    ("roles/back\\slash.md", b"A.\n"),
-];
-
-/// Commits the revision with what `spoil` puts in its `revision/`, and then the revision as it was before.
-fn spoiled_step(repo: &Path, spoil: impl FnOnce(&Path)) {
-    let revision = repo.join("share/watchbill/revision");
-    let kept = folder_named("kept");
-    copy_all(&revision, &kept.path);
-    spoil(&revision);
-    commit(repo);
-    fs::remove_dir_all(&revision).unwrap();
-    copy_all(&kept.path, &revision);
-    commit(repo);
-}
-
-fn write_below(revision: &Path, path: &str, bytes: &[u8]) {
-    let file = revision.join(path);
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
-    fs::write(file, bytes).unwrap();
-}
-
-/// A commit for each kind of file that is refused, a link among them, each followed by one that takes it out.
-fn every_spoiled_step(repo: &Path) {
-    spoiled_step(repo, |revision| {
-        symlink("../rules.yml", revision.join("roles/link.md")).unwrap()
-    });
-    for (path, bytes) in REFUSED {
-        spoiled_step(repo, |revision| write_below(revision, path, bytes));
-    }
-}
-
-#[test]
-fn test_WB_REV_44_a_commit_with_files_not_in_the_fixed_form_is_passed_over_in_the_search_for_a_hash() {
-    let repo = checkout();
-    every_spoiled_step(&repo.path);
-    let one = release(&repo.path, "9.1.0", "One.\n");
-    every_spoiled_step(&repo.path);
-    let two = release(&repo.path, "9.2.0", "Two.\n");
-    every_spoiled_step(&repo.path);
-    assert_differs(&in_folder(&repo.path, &[&one, &two]), ONE_TO_TWO);
-    assert_differs(&in_folder(&repo.path, &[&two, REVISION]), &removed_extra());
-    // A hash that no commit gives: the search passes every one of them and finds nothing.
-    let unknown = "0".repeat(64);
-    assert_not_found(&in_folder(&repo.path, &[REVISION, &unknown]));
-    assert_not_found(&in_folder(&repo.path, &[&unknown, REVISION]));
-}
-
-fn removed_extra() -> String {
-    ADDED_EXTRA.replace("added:", "removed:")
-}
-
-/// The hash of every file under `revision/` in `share/watchbill/`, whatever its form: that of the lines
-/// `sha256sum` prints, sorted by path. `wb` and `manifest` give none for files they refuse.
-fn hash_of_all(base: &Path) -> String {
-    fn walk(base: &Path, below: &str, found: &mut Vec<String>) {
-        for entry in fs::read_dir(base.join(below)).unwrap() {
-            let entry = entry.unwrap();
-            let path = format!("{}/{}", below, entry.file_name().to_str().unwrap());
-            if entry.file_type().unwrap().is_dir() {
-                walk(base, &path, found);
-            } else {
-                found.push(path);
-            }
-        }
-    }
-    let mut paths = Vec::new();
-    walk(base, "revision", &mut paths);
-    paths.sort();
-    let run = std::process::Command::new("sha256sum")
-        .arg("--")
-        .args(&paths)
-        .current_dir(base)
-        .output()
-        .expect("sha256sum could not be started");
-    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
-    manifest::hash_of(&text(&run.stdout))
-}
-
-#[test]
-fn test_WB_REV_38_a_hash_that_the_files_of_a_commit_give_which_are_not_in_the_fixed_form_is_refused_by_name_with_1() {
-    // The hash made here is the one of `wb` for files that it reads.
-    assert_eq!(hash_of_all(&share()), installed_hash());
-    // A name with a backslash is left out: `sha256sum` writes its line in another form.
-    for (path, bytes) in REFUSED.iter().filter(|(path, _)| !path.contains('\\')) {
-        let repo = checkout();
-        // Other commits that are not in the fixed form, before and after, do not answer for this one.
-        spoiled_step(&repo.path, |revision| write_below(revision, "roles/aaa.md", b"a\r\n"));
-        let mut hash = String::new();
-        spoiled_step(&repo.path, |revision| {
-            write_below(revision, path, bytes);
-            hash = hash_of_all(revision.parent().unwrap());
-        });
-        spoiled_step(&repo.path, |revision| write_below(revision, "roles/zzz.md", b"z\r\n"));
-        assert_limit(&in_folder(&repo.path, &[REVISION, &hash]), path);
-        assert_limit(&in_folder(&repo.path, &[&hash, REVISION]), path);
-    }
-}
-
-#[test]
-fn test_WB_REV_44_a_commit_with_a_link_gives_no_hash_and_is_passed_over_in_the_search_for_one() {
-    // Beside the link, once nothing else is wrong, and once a file that is not in the fixed form.
-    for beside in [None, Some(("roles/crlf.md", &b"a\r\n"[..]))] {
-        let repo = checkout();
-        let one = release(&repo.path, "9.1.0", "One.\n");
-        // The only commit with these files. The hashes a search could make of them: with the link left out, with
-        // the link as a file that holds the path it points at, and with the link followed.
-        let mut hashes = Vec::new();
-        spoiled_step(&repo.path, |revision| {
-            write_below(revision, "roles/extra.md", b"Beside a link.\n");
-            if let Some((path, bytes)) = beside {
-                write_below(revision, path, bytes);
-            }
-            let base = revision.parent().unwrap();
-            hashes.push(hash_of_all(base));
-            let link = revision.join("roles/link.md");
-            fs::write(&link, "../rules.yml").unwrap();
-            hashes.push(hash_of_all(base));
-            fs::remove_file(&link).unwrap();
-            symlink("../rules.yml", &link).unwrap();
-            hashes.push(hash_of_all(base));
-        });
-        let two = release(&repo.path, "9.2.0", "Two.\n");
-        // The search passes the commit with the link and finds what is older.
-        assert_differs(&in_folder(&repo.path, &[&one, &two]), ONE_TO_TWO);
-        for hash in &hashes {
-            assert_not_found(&in_folder(&repo.path, &[REVISION, hash]));
-            assert_not_found(&in_folder(&repo.path, &[hash, REVISION]));
-        }
-    }
-}
-
-#[test]
-fn test_WB_REV_37_a_commit_with_a_file_over_the_cap_is_passed_over_in_the_search_for_a_hash() {
-    let repo = checkout();
-    let one = release(&repo.path, "9.1.0", "One.\n");
-    // The only commit with these files. Its hash with the big file, and with the big file left out.
-    let mut hashes = Vec::new();
-    spoiled_step(&repo.path, |revision| {
-        write_below(revision, "roles/extra.md", b"Beside a big file.\n");
-        let base = revision.parent().unwrap();
-        hashes.push(hash_of_all(base));
-        let big = format!("{}\n", "a".repeat(CAP));
-        write_below(revision, "roles/big.md", big.as_bytes());
-        hashes.push(hash_of_all(base));
-    });
-    let two = release(&repo.path, "9.2.0", "Two.\n");
-    // The search passes that commit and finds what is older, without taking the big file from git.
-    let (run, asked, printed) = watched(&repo.path, &[&one, &two]);
-    assert_differs(&run, ONE_TO_TWO);
-    assert!(printed < CAP as u64, "git printed {} bytes:\n{}", printed, asked);
-    hashes.push("0".repeat(64));
-    for hash in &hashes {
-        for args in [[REVISION, hash.as_str()], [hash.as_str(), REVISION]] {
-            let (run, asked, printed) = watched(&repo.path, &args);
-            assert_not_found(&run);
-            assert!(printed < CAP as u64, "git printed {} bytes:\n{}", printed, asked);
-        }
-    }
-}
-
-#[test]
-fn test_WB_REV_39_a_version_whose_line_has_a_hash_that_its_commit_does_not_give_is_refused_with_1() {
-    let repo = checkout();
-    // The hash on the line is that of files that only a later commit has, and a later commit sets the line right.
-    put(&repo.path, EXTRA, "Said.\n");
-    let said = disk_hash(&repo.path);
-    put(&repo.path, EXTRA, "Given.\n");
-    let given = disk_hash(&repo.path);
-    add_line(&repo.path, "9.1.0", &said);
-    commit(&repo.path);
-    step(&repo.path, "Said.\n");
-    remove_line(&repo.path, "9.1.0");
-    release(&repo.path, "9.1.0", "Given.\n");
-    assert_eq!(disk_hash(&repo.path), given);
-    for args in [[REVISION, "9.1.0"], ["9.1.0", REVISION]] {
-        assert_limit(&in_folder(&repo.path, &args), "");
-    }
-}
-
-#[test]
-fn test_WB_REV_40_a_version_that_no_commit_adds_a_line_for_ends_with_2() {
-    let (repo, _, _) = two_releases();
-    // A line on disk alone is in no commit.
-    add_line(&repo.path, "9.3.0", &disk_hash(&repo.path));
-    for name in ["9.9.9", "9.3.0", "9.1", "1.0"] {
-        assert_not_found(&in_folder(&repo.path, &[REVISION, name]));
-        assert_not_found(&in_folder(&repo.path, &[name, REVISION]));
-    }
-}
-
-#[test]
-fn test_WB_REV_40_a_hash_that_no_commit_gives_ends_with_2() {
-    let (repo, _, _) = two_releases();
-    put(&repo.path, EXTRA, "On disk alone.\n");
-    for hash in ["0".repeat(64), disk_hash(&repo.path)] {
-        assert_not_found(&in_folder(&repo.path, &[REVISION, &hash]));
-        assert_not_found(&in_folder(&repo.path, &[&hash, REVISION]));
-    }
-}
-
-#[test]
-fn test_WB_REV_41_it_writes_nothing_when_it_reads_a_revision_from_git() {
-    let (repo, one, _) = two_releases();
-    // The same bytes written again: a git that refreshes the index would write it.
-    let rules = repo.path.join("share/watchbill/revision/rules.yml");
-    fs::write(&rules, read(&rules)).unwrap();
-    let beside = folder_named("beside");
-    let snapshot = || {
-        let mut found = Vec::new();
-        tree(&repo.path, &mut found);
-        tree(&share(), &mut found);
-        tree(&beside.path, &mut found);
-        found
-    };
-    let before = snapshot();
-    for args in [[one.as_str(), "9.2.0"], ["9.1.0", "9.2.0"]] {
-        let run = std::process::Command::new(env!("CARGO_BIN_EXE_wb"))
-            .arg("compare")
-            .args(args)
-            .current_dir(&repo.path)
-            .env_clear()
-            .envs(env())
-            .env("HOME", &beside.path)
-            .env("TMPDIR", &beside.path)
-            .output()
-            .unwrap();
-        assert_differs(&run, ONE_TO_TWO);
-    }
-    assert!(before == snapshot(), "a file was written");
-}
-
-#[test]
-fn test_WB_REV_41_an_object_that_a_partial_clone_lacks_is_not_asked_of_the_network() {
-    let (repo, _, _) = two_releases();
-    let blob = git_text(&repo.path, &["rev-parse", &format!("HEAD~1:{}", EXTRA)]).unwrap();
-    fs::remove_file(repo.path.join(".git/objects").join(&blob[..2]).join(&blob[2..])).unwrap();
-    // The repository is a partial clone: git asks its remote for an object it lacks. What would reach the
-    // network is a program of the test, which only leaves a mark.
-    let net = folder_named("net");
-    let mark = net.path.join("asked");
-    let ssh = net.path.join("ssh");
-    fs::write(&ssh, format!("#!/bin/sh\n: > '{}'\nexit 1\n", mark.display())).unwrap();
-    fs::set_permissions(&ssh, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    for (name, value) in [
-        ("core.repositoryformatversion", "1"),
-        ("extensions.partialClone", "origin"),
-        ("remote.origin.url", "ssh://nowhere.invalid/watchbill.git"),
-        ("remote.origin.promisor", "true"),
-        ("core.sshCommand", ssh.to_str().unwrap()),
-    ] {
-        git(&repo.path, &["config", name, value]);
-    }
-    // The stand-in is sound: git left to itself asks.
-    let own = git_with(&repo.path, &["cat-file", "blob", &blob], &[], b"");
-    assert!(!own.status.success() && mark.exists(), "git did not ask the remote");
-    fs::remove_file(&mark).unwrap();
-
-    let run = in_folder(&repo.path, &[REVISION, "9.1.0"]);
-    assert!(!mark.exists(), "the remote was asked");
-    assert_limit(&run, "");
-}
-
-#[test]
-fn test_WB_REV_42_the_installed_revision_answers_as_without_history_when_the_history_says_otherwise() {
-    let hash = installed_hash();
-    let right = checkout();
-    release(&right.path, REVISION, "Another under the installed version.\n");
-    // A line of the installed version whose hash its commit does not give.
-    let wrong = checkout();
-    add_line(&wrong.path, REVISION, &"2".repeat(64));
-    step(&wrong.path, "Wrong.\n");
-    for repo in [&right, &wrong] {
-        for args in [
-            [REVISION, REVISION],
-            [REVISION, hash.as_str()],
-            [hash.as_str(), REVISION],
-        ] {
-            let run = in_folder(&repo.path, &args);
-            assert_eq!(code(&run), Some(0), "{:?}: {}", args, text(&run.stderr));
-            assert_eq!(text(&run.stdout), "", "{:?}", args);
-            assert_eq!(text(&run.stderr), "", "{:?}", args);
-        }
-    }
-}
-
-#[test]
-fn test_WB_REV_42_the_revision_at_from_answers_as_without_history_when_the_history_says_otherwise() {
-    let repo = checkout();
-    release(&repo.path, PINNED, "In history.\n");
-    let pinned = pinned_extra("At from.\n");
-    let path = pinned.path.to_str().unwrap();
-    let there = pinned_hash(&pinned.path);
-    for name in [PINNED, there.as_str()] {
-        let run = in_folder(&repo.path, &["--from", path, REVISION, name]);
-        assert_differs(&run, ADDED_EXTRA);
-    }
-    // A version that two revisions have, the installed and the pinned one, stays so.
-    pin(&pinned.path, REVISION);
-    release(&repo.path, "9.1.0", "One.\n");
-    let run = in_folder(&repo.path, &["--from", path, REVISION, REVISION]);
-    assert_not_found(&run);
-    assert!(text(&run.stderr).contains("two revisions"), "{}", text(&run.stderr));
-}
-
-/// A checkout whose version 9.1.0 has the files of `changed_repo`.
-fn changed_in_history() -> Folder {
-    let repo = checkout();
-    let changed = changed_repo();
-    let revision = repo.path.join("share/watchbill/revision");
-    fs::remove_dir_all(&revision).unwrap();
-    copy_all(&changed.path.join(".watchbill/revision"), &revision);
-    add_line(&repo.path, "9.1.0", &disk_hash(&repo.path));
-    commit(&repo.path);
-    fs::remove_dir_all(&revision).unwrap();
-    copy_all(&share().join("revision"), &revision);
-    commit(&repo.path);
-    repo
-}
-
-#[test]
-fn test_WB_REV_32_the_output_with_a_side_read_from_git_does_not_change_with_configuration_attributes_or_external_diff()
-{
-    let repo = changed_in_history();
-    let expected = expected_diff(&repo);
-    assert_differs(&in_folder(&repo.path, &[REVISION, "9.1.0"]), &expected);
-    let reverse = in_folder(&repo.path, &["9.1.0", REVISION]);
-    assert_eq!(code(&reverse), Some(1), "{}", text(&reverse.stderr));
-
-    let settings = "[diff]\n\tnoprefix = true\n\tcontext = 0\n\talgorithm = patience\n\tmnemonicPrefix = true\n\tcolorMoved = zebra\n\texternal = /bin/false\n\tinterHunkContext = 5\n[color]\n\tui = always\n\tdiff = always\n[core]\n\tabbrev = 4\n\tautocrlf = true\n[log]\n\tdecorate = full\n\tshowSignature = true\n[diff \"x\"]\n\ttextconv = /bin/false\n\tcommand = /bin/false\n[filter \"x\"]\n\tsmudge = /bin/false\n\trequired = true\n";
-    let attributes = "* -text diff=x filter=x\n";
-    let home = folder_named("home");
-    let config = home.path.join("config");
-    fs::write(&config, settings).unwrap();
-    put(&home.path, "git/attributes", attributes);
-    put(&repo.path, ".gitattributes", attributes);
-    commit(&repo.path);
-    put(&repo.path, ".git/info/attributes", attributes);
-    let local = repo.path.join(".git/config");
-    fs::write(&local, format!("{}{}", read(&local), settings)).unwrap();
-    for (args, wanted) in [
-        ([REVISION, "9.1.0"], expected.as_bytes()),
-        (["9.1.0", REVISION], reverse.stdout.as_slice()),
-    ] {
-        let run = std::process::Command::new(env!("CARGO_BIN_EXE_wb"))
-            .arg("compare")
-            .args(args)
-            .current_dir(&repo.path)
-            .env_clear()
-            .envs(env())
-            .env("HOME", &home.path)
-            .env("XDG_CONFIG_HOME", &home.path)
-            .env("GIT_CONFIG_GLOBAL", &config)
-            .env("GIT_CONFIG_SYSTEM", &config)
-            .env("GIT_CONFIG_COUNT", "1")
-            .env("GIT_CONFIG_KEY_0", "diff.noprefix")
-            .env("GIT_CONFIG_VALUE_0", "true")
-            .env("GIT_EXTERNAL_DIFF", "/bin/false")
-            .env("GIT_DIFF_OPTS", "--unified=0")
-            .output()
-            .unwrap();
-        assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-        assert_eq!(text(&run.stdout), text(wanted), "{:?}", args);
-    }
-}
-
-#[test]
-fn test_WB_REV_32_a_file_read_from_git_is_diffed_against_the_installed_file_as_text_with_nothing_written() {
-    let repo = checkout();
-    let file = repo.path.join("share/watchbill/revision/roles/coder.md");
-    let installed = read(&file);
-    fs::write(&file, format!("{}\0 after a nul byte\n", installed)).unwrap();
-    add_line(&repo.path, "9.1.0", &disk_hash(&repo.path));
-    commit(&repo.path);
-    fs::write(&file, &installed).unwrap();
-    put(&repo.path, ".gitattributes", "*.md binary\n");
-    commit(&repo.path);
-    // No folder for a temporary file can be made or used.
-    let run = std::process::Command::new(env!("CARGO_BIN_EXE_wb"))
-        .args(["compare", REVISION, "9.1.0"])
-        .current_dir(&repo.path)
-        .env_clear()
-        .envs(env())
-        .env("TMPDIR", "/dev/null/no-folder")
-        .output()
-        .unwrap();
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    let out = text(&run.stdout);
-    assert!(
-        out.starts_with(
-            "changed: revision/roles/coder.md\n\n--- a/revision/roles/coder.md\n+++ b/revision/roles/coder.md\n@@ "
-        ),
-        "{}",
-        out
-    );
-    assert!(out.ends_with("+\0 after a nul byte\n"), "{}", out);
-}
-
 /// The words of `wb help compare` below its usage, on one line.
 fn help_words() -> String {
     let here = folder();
@@ -1460,35 +567,40 @@ fn help_words() -> String {
     words.strip_prefix("compare ").unwrap_or(&words).to_string()
 }
 
+// ---- #658: `wb compare` compares two revisions that are installed or pinned; history is not read (#303 cut) ----
+
 #[test]
-fn test_303_compare_from_git_11_the_help_no_longer_says_that_the_other_revision_is_that_of_the_repository_at_from() {
-    let help = help_words();
-    assert!(
-        !help.contains("The installed revision is one; the other is that of the repository at --from"),
-        "{}",
-        help
+fn test_WB_REV_201_in_a_checkout_of_watchbill_a_revision_found_only_in_its_history_ends_with_2() {
+    let (repo, one, two) = two_releases();
+    for args in [
+        vec!["9.1.0", "9.2.0"],
+        vec![one.as_str(), two.as_str()],
+        vec![REVISION, "9.1.0"],
+        vec![REVISION, two.as_str()],
+    ] {
+        assert_not_found(&in_folder(&repo.path, &args));
+    }
+    // From below its root too.
+    assert_not_found(&in_folder(
+        &repo.path.join("share/watchbill/revision/roles"),
+        &["9.1.0", "9.2.0"],
+    ));
+    // The installed revision and the one pinned at `--from` still compare there.
+    let pinned = pinned_extra("One.\n");
+    assert_differs(
+        &in_folder(&repo.path, &["--from", pinned.path.to_str().unwrap(), REVISION, PINNED]),
+        ADDED_EXTRA,
     );
 }
 
 #[test]
-fn test_303_compare_from_git_11_the_help_says_a_revision_can_be_read_from_the_history_of_a_checkout() {
+fn test_WB_REV_202_the_help_and_the_page_of_compare_say_nothing_of_reading_a_revision_from_history() {
     let help = help_words();
-    let says_it = |sentence: &str| {
-        sentence.contains("revision")
-            && sentence.contains("read")
-            && sentence.contains("history")
-            && sentence.contains("checkout of Watchbill")
-    };
-    assert!(help.split(". ").any(says_it), "{}", help);
-}
-
-#[test]
-fn test_303_compare_from_git_11_each_sentence_of_the_help_is_in_the_man_page() {
+    assert!(!help.contains("history"), "{}", help);
+    assert!(!help.contains("checkout of Watchbill"), "{}", help);
     let page = read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packaging/man/wb-compare.1"));
     let page = page.replace("\\-", "-").replace("\\fB", "").replace("\\fR", "");
-    let page = page.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-    for sentence in help_words().split(". ") {
-        let sentence = sentence.trim_end_matches('.').to_lowercase();
-        assert!(page.contains(&sentence), "not in the man page: {}", sentence);
-    }
+    let page = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(!page.contains("history"), "{}", page);
+    assert!(!page.contains("checkout of Watchbill"), "{}", page);
 }

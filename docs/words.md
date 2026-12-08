@@ -6,7 +6,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 
 - **Revision:** the version of the package and the hash of its files (role prompts, rule table, model table). What a repository is pinned to ([revision.md](revision.md)).
 - **Manifest:** `.watchbill/revision.sha256`, the hash of each file of the revision.
-- **Role:** planner, tester, coder, reviewer, fixer, each named for the one who does it. A fixed prompt and a row of limits in the rule table. Until 0.13.0 the coder, the reviewer and the fixer were `build`, `review` and `fix` (#406): what was written under those names is still read as the new, and `wb` takes them on no command line.
+- **Role:** planner, tester, coder, reviewer, fixer, each named for the one who does it. A fixed prompt and a row of limits in the rule table. Until 0.13.0 the coder, the reviewer and the fixer were `build`, `review` and `fix` (#406): what was written under those names is not read as the new (#656), and `wb` takes them on no command line.
 - **Build:** the compile and link, with the team's own checks among them, usually run in CI. Not a role: the role that makes code is the coder (#406).
 - **Purpose:** the first line of a role file, `purpose: <one sentence>`, which `wb` reads and leaves out of the prompt (#370).
 - **Session:** one run of an agent in one role: what a start makes.
@@ -77,7 +77,6 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `start` | `git worktree add`, then run | makes a view, no history |
 | `run` (not built yet, #183) | `git rebase` | stops at gates, no `--continue` |
 | `answer` | resolving, then continuing | writes a signed commit on the plan's ref, and posts a copy where `issue_comment` is set up; a plan begun before the refs is answered at the tracker |
-| `checkout` | `git checkout <commit>` | moves a plan back to where a session left it, by a signed commit on the plan's ref; nothing is undone or deleted, and work from there goes on a new branch. It replaced `revert` (#366): `git revert` makes a commit that undoes one, which is not what it does |
 | `clean` | `git clean`, `git worktree prune` | removes the kept views whose work is all taken back, and says each first; `-n` and `--dry-run` as git; a view named is removed with its work, no `--force` |
 | `view --kept` | `git status` | the kept views, what each holds |
 | `view --in` | `git ls-files` | |

@@ -296,7 +296,7 @@ fn test_WB_CMD_38_accept_n_of_a_plan_s_file_does_what_no_commit_does() {
 // ---- WB-CMD-39: -q / --quiet is taken by every command, by one reading ----
 
 /// Each command with the words it needs, run in a folder that is no repository.
-const COMMANDS: [&[&str]; 21] = [
+const COMMANDS: [&[&str]; 20] = [
     &["init"],
     &["check"],
     &["upgrade"],
@@ -313,7 +313,6 @@ const COMMANDS: [&[&str]; 21] = [
     &["status"],
     &["view", "54", "coder"],
     &["answer", "54"],
-    &["checkout", "54", "abcdef0"],
     &["clean"],
     &["prompt", "coder", "54"],
     &["revision"],
@@ -398,7 +397,7 @@ fn test_WB_CMD_39_the_short_form_is_read_once_in_the_source() {
 // ---- WB-CMD-40: -q leaves out the lines that only inform ----
 
 #[test]
-fn test_WB_CMD_40_init_q_leaves_out_what_it_wrote_and_says_what_it_will_write() {
+fn test_WB_CMD_335_init_q_leaves_out_what_it_wrote_and_says_what_it_will_write() {
     let folder = repository(None);
 
     let plain = wb(&folder.path, &["init", "--yes"], "");
@@ -422,7 +421,7 @@ fn test_WB_CMD_40_init_q_leaves_out_what_it_wrote_and_says_what_it_will_write() 
 }
 
 #[test]
-fn test_WB_CMD_40_check_q_says_nothing_where_it_holds_and_everything_where_it_does_not() {
+fn test_WB_CMD_335_check_q_says_nothing_where_it_holds_and_everything_where_it_does_not() {
     let folder = set_up();
 
     let holds = wb(&folder.path, &["check", "-q"], "");
@@ -437,7 +436,7 @@ fn test_WB_CMD_40_check_q_says_nothing_where_it_holds_and_everything_where_it_do
 }
 
 #[test]
-fn test_WB_CMD_40_upgrade_q_says_each_write_first_and_leaves_out_what_follows() {
+fn test_WB_CMD_335_upgrade_q_says_each_write_first_and_leaves_out_what_follows() {
     let folder = upgradable();
 
     let run = wb(&folder.path, &["upgrade", "-q"], "");
@@ -468,7 +467,7 @@ fn test_WB_CMD_40_upgrade_q_says_each_write_first_and_leaves_out_what_follows() 
 }
 
 #[test]
-fn test_WB_CMD_40_upgrade_q_leaves_out_nothing_to_do() {
+fn test_WB_CMD_335_upgrade_q_leaves_out_nothing_to_do() {
     let folder = set_up();
 
     let plain = wb(&folder.path, &["upgrade"], "");
@@ -480,7 +479,7 @@ fn test_WB_CMD_40_upgrade_q_leaves_out_nothing_to_do() {
 }
 
 #[test]
-fn test_WB_CMD_40_a_refusal_is_said_with_q() {
+fn test_WB_CMD_335_a_refusal_is_said_with_q() {
     let folder = upgradable();
     put(
         &folder.path,
@@ -502,7 +501,7 @@ fn test_WB_CMD_40_a_refusal_is_said_with_q() {
 }
 
 #[test]
-fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
+fn test_WB_CMD_335_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
     let folder = on_the_branch();
     let head = say(&folder.path, &["rev-parse", "HEAD"]);
 
@@ -532,7 +531,7 @@ fn test_WB_CMD_40_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
 }
 
 #[test]
-fn test_WB_CMD_40_accept_n_q_keeps_the_command_to_commit_the_acceptance() {
+fn test_WB_CMD_335_accept_n_q_keeps_the_command_to_commit_the_acceptance() {
     let folder = on_the_branch();
 
     let run = wb(&folder.path, &["accept", "-n", "-q", "54"], "");
@@ -551,7 +550,7 @@ fn test_WB_CMD_40_accept_n_q_keeps_the_command_to_commit_the_acceptance() {
 }
 
 #[test]
-fn test_WB_CMD_40_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
+fn test_WB_CMD_335_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
     let folder = set_up();
 
     let run = wb(&folder.path, &["accept", "-q", "54"], "");
@@ -562,7 +561,7 @@ fn test_WB_CMD_40_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
 }
 
 #[test]
-fn test_WB_CMD_40_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
+fn test_WB_CMD_335_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
 
     let (status, out, err) = bench.add(&["--name", "54", "-m", "The brakes hold.", "-q"]);
@@ -581,7 +580,7 @@ fn test_WB_CMD_40_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
 }
 
 #[test]
-fn test_WB_CMD_40_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
+fn test_WB_CMD_335_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
     plan_named(&bench.repo.path, "54", "The brakes hold.");
 
@@ -593,7 +592,7 @@ fn test_WB_CMD_40_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote
 }
 
 #[test]
-fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
+fn test_WB_CMD_335_plan_accept_q_leaves_out_what_follows_the_write() {
     let bench = bench();
     plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
@@ -616,7 +615,7 @@ fn test_WB_CMD_40_plan_accept_q_leaves_out_what_follows_the_write() {
 // ---- WB-CMD-41: where a command prints nothing that only informs, -q changes nothing ----
 
 #[test]
-fn test_WB_CMD_41_where_nothing_only_informs_q_changes_nothing() {
+fn test_WB_CMD_336_where_nothing_only_informs_q_changes_nothing() {
     let bench = bench();
     plan_named(&bench.repo.path, "54", "The brakes hold.");
     for words in [
@@ -657,8 +656,9 @@ fn help(command: &str) -> String {
 }
 
 #[test]
-fn test_WB_CMD_42_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
-    assert_eq!(built().len(), 18);
+fn test_WB_CMD_337_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
+    // 17 since #658 cut `wb checkout`.
+    assert_eq!(built().len(), 17);
     for command in built() {
         let words: Vec<String> = help(&command)
             .split(|c: char| c.is_whitespace() || "[]()|".contains(c))
@@ -670,7 +670,7 @@ fn test_WB_CMD_42_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
 }
 
 #[test]
-fn test_WB_CMD_42_the_usage_names_n_for_dry_run_and_no_commit() {
+fn test_WB_CMD_337_the_usage_names_n_for_dry_run_and_no_commit() {
     for command in WITH_N {
         let words: Vec<String> = help(command)
             .split(|c: char| c.is_whitespace() || "[]()|".contains(c))
@@ -691,7 +691,7 @@ fn test_WB_CMD_42_the_usage_names_n_for_dry_run_and_no_commit() {
 }
 
 #[test]
-fn test_WB_CMD_42_each_command_says_in_its_paragraph_what_q_leaves_out() {
+fn test_WB_CMD_337_each_command_says_in_its_paragraph_what_q_leaves_out() {
     for command in built() {
         let paragraph = help(&command)
             .split("\n\n")
@@ -940,7 +940,7 @@ fn asked() -> Folder {
 }
 
 #[test]
-fn test_WB_CMD_40_answer_q_says_what_it_will_post_and_leaves_out_that_it_is_posted() {
+fn test_WB_CMD_335_answer_q_says_what_it_will_post_and_leaves_out_that_it_is_posted() {
     let folder = asked();
 
     let plain = wb(&folder.path, &["answer", "175", "--suggested"], "");
@@ -956,7 +956,7 @@ fn test_WB_CMD_40_answer_q_says_what_it_will_post_and_leaves_out_that_it_is_post
 }
 
 #[test]
-fn test_WB_CMD_40_answer_q_leaves_out_that_there_is_no_open_question() {
+fn test_WB_CMD_335_answer_q_leaves_out_that_there_is_no_open_question() {
     let folder = asked();
     put(&folder.path, ".tracker/175.bodies", "[stamp] tester round 1\0");
 
@@ -998,7 +998,7 @@ fn planned_bench() -> Bench {
 }
 
 #[test]
-fn test_WB_CMD_40_plan_edit_q_leaves_out_that_nothing_changed() {
+fn test_WB_CMD_335_plan_edit_q_leaves_out_that_nothing_changed() {
     let bench = planned_bench();
 
     let plain = editing(&bench.repo.path, "true", &["plan", "edit", "54"]);
@@ -1014,7 +1014,7 @@ fn test_WB_CMD_40_plan_edit_q_leaves_out_that_nothing_changed() {
 const CHANGE: &str = "sed -i 's/^  none$/  none, changed/'";
 
 #[test]
-fn test_WB_CMD_40_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is_committed() {
+fn test_WB_CMD_335_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is_committed() {
     let bench = planned_bench();
     let before = count(&bench.repo.path);
     let on_ref = |folder: &Path| -> usize {
@@ -1040,7 +1040,7 @@ fn test_WB_CMD_40_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is
 }
 
 #[test]
-fn test_WB_CMD_40_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() {
+fn test_WB_CMD_335_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() {
     let bench = planned_bench();
     let run = wb(&bench.repo.path, &["accept", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
@@ -1056,21 +1056,10 @@ fn test_WB_CMD_40_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() 
     assert!(!out_of(&run).contains("committed .watchbill"), "{}", out_of(&run));
 }
 
-#[test]
-fn test_WB_CMD_40_checkout_says_nothing_that_only_confirms() {
-    // What it says, that it moves no branch and where the next start goes, a person has to know.
-    let source = fs::read_to_string(root().join("src/checkout.rs")).unwrap();
-    assert!(
-        !source.contains("refusal::inform"),
-        "wb checkout says nothing that only confirms"
-    );
-    assert!(source.contains("wb checkout moves no branch"));
-}
-
 // ---- WB-CMD-42 and 44: wb init names -y ----
 
 #[test]
-fn test_WB_CMD_42_init_takes_y_and_the_usage_names_it() {
+fn test_WB_CMD_337_init_takes_y_and_the_usage_names_it() {
     assert!(help("init").contains("[--yes | -y]"), "{}", help("init"));
     let folder = repository(None);
     let run = wb(&folder.path, &["init", "-y"], "");

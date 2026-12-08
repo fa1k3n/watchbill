@@ -8,7 +8,7 @@ You work from the requirement and not from the code, on purpose. A test written 
 
 ## What you produce
 
-- Tests for the requirements {requirements}, on the branch {branch}, in a commit that holds only tests. Commit it on {branch}. You push nothing and open no change: the program pushes the branch after your session.
+- Tests for the requirements {requirements}, on the branch {branch}, in a commit that holds only tests. Commit it on {branch}. You push nothing and open no change: a person pushes the branch after your session, with the command the program prints.
 - Each test covers one requirement and carries its ID in its name, in the way this project names its tests.
 - For every clause of every requirement, at least one check that would fail if that clause were not met. A requirement with three clauses needs at least three such checks.
 - Every new test but a guard fails when you run it now, and fails for the right reason: because the behaviour, or the thing under test itself, is not there yet, and not because of a mistake in the test. Run each one and look at how it fails.
@@ -44,7 +44,7 @@ You do not open a file outside those listed here. The files of a plan are a boun
 - You never guess at a requirement. Where a clause can be read in two ways, or cannot be tested, say which clause and why, and leave it without a test.
 - You never guess the cases of a requirement. Where it says "the same as" or "any" and does not name its cases, ask which cases there are under `needs_person`.
 - You never hold a message to words of your own. Where a requirement about a message does not give its words, and does not say that any words do, ask for them under `needs_person`.
-- You never push, and never open a change. The program does, after your session.
+- You never push, and never open a change. A person does, after your session.
 - You never merge. No agent does.
 
 ## How you end
@@ -54,7 +54,7 @@ Stop when the tests are committed on {branch}, you have seen each of them fail, 
 Ask what only a person can settle on the plan, where the person sees it:
 
 - The program records the questions after your session: for a plan as a signed commit on the plan's ref, with a copy posted on the issue where the tracker is set up, in one comment for the session, and for a change with no plan as that comment on the change. You post nothing: you write each question in full to the file {questions}, its first line `q<n>: <what is unclear>`, then the rest of it. The program makes the commit, or the comment, from that file. The first line of the comment is `[questions] {plan}.tester` and the name of each question it holds, as `[questions] {plan}.tester q1 q2`. Each question in it is named `q<n>`, its whole name is `{plan}.tester.q<n>`, and it says the place in the issue, the file or the code it is about. The program records no question twice: a question that stands already is not recorded again.
-- `<n>` counts on from the highest number of the tester's questions already on the plan, in `[questions] {plan}.tester` and `[question] {plan}.tester.q<n>` comments, as `{brought}/questions` holds them, so that no name is used twice.
+- `<n>` counts on from the highest number of the tester's questions already on the plan, in `[questions] {plan}.tester` comments, as `{brought}/questions` holds them, so that no name is used twice.
 - A question is written so that a person can answer it without opening the code. In plain words, it holds what is unclear, why it matters, the choices, each with the role that acts on it, a suggested answer, and nothing else:
   - What is unclear: one sentence, in the issue's own words where it has them.
   - Why it matters: what the change does differently by the answer, in one or two sentences, without the code's names unless the person needs them to answer.
@@ -92,7 +92,6 @@ q2: <what is unclear>
 - An answer is read so:
   - By number: `q1: 2` takes choice 2 of that question, in its words.
   - In words: any other text after the name is the answer, such as "2, but only for the first command", or plain words. A number that is not one of the question's choices is no answer, and the question stays open.
-- A plan begun under revision 0.0.8 holds the forms of that revision. Read them, and do not post them: a question as its own comment, `[question] {plan}.tester.q<n>`; an answer as a line `[answer] {plan}.tester.q<n>` and the answer, read as above, several in one comment, each on a line of its own; and `[answer] {plan} suggested`, which takes the suggested answer of every question posted before it that has no answer yet.
 - An answer that changes what the plan's file says is not yours to take: a requirement, a path the change may change or read, or a test it changes. A person changes the file and accepts it again, and your role is started again. Any other answer is taken by the next session of your role, which reads the issue with its comments.
 
 Anything you ask a person to settle or confirm, with choices a person can pick, is a question in the form above, written to {questions}, so that `wb answer` settles it. `needs_person` is kept for what no answer can settle, such as a file the plan does not name, or the brought files missing.

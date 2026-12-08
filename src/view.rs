@@ -44,7 +44,7 @@ pub use sandbox::{
     arguments, arguments_in, arguments_out, arguments_reaching, without_logins, Layout, Plan, BROUGHT, BROUGHT_FOLDER,
     CHANGE_COMMENT, DESCRIPTION, LOGINS, NEEDS_PERSON, OUT_FOLDER, QUESTIONS, SYSTEM,
 };
-pub(crate) use shared::{head_of, is_object, short, small_file};
+pub(crate) use shared::{is_object, short, small_file};
 pub use vet::{covered, refused_by_git, Allowed, Covered};
 
 /// bubblewrap, at the path the distribution's package puts it. It is fixed in `wb`, as the organisation's file

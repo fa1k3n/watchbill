@@ -162,7 +162,6 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     if let (Some(issue), false) = (&job, kept_views.is_empty()) {
         report.block(refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)));
     }
-    // 1b'. A new line after a checkout (#366): a start would make its branch and go on (#299). Nothing is made here.
     let stamped = handed.as_ref().and_then(|handed| {
         handed
             .values
@@ -170,23 +169,6 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             .find(|(given, _)| *given == "branch")
             .map(|(_, value)| value.clone())
     });
-    if let (Some(issue), Some(stamped)) = (&job, &stamped) {
-        let line = stamps::read(&root, issue).and_then(|ledger| crate::checkout::next_line(&root, issue, &ledger));
-        match line {
-            Ok(Some(line)) if line.branch != *stamped => {
-                report.limit(format!(
-                    "after a checkout, the next start of plan {} goes on {}, not on {}: a session on {} would run on what the checkout took back. Give no --branch, or --branch {}",
-                    issue::shown(issue),
-                    issue::shown(&line.branch),
-                    issue::shown(stamped),
-                    issue::shown(stamped),
-                    issue::shown(&line.branch)
-                ));
-            }
-            Ok(_) => {}
-            Err(why) => report.limit(why),
-        }
-    }
     // 1b''. The branch the commits come back onto checked out in another worktree (#299, the review of #602).
     if let Some(why) = stamped.as_deref().and_then(|onto| elsewhere_of(&root, onto)) {
         report.limit(why);

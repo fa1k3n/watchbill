@@ -880,7 +880,7 @@ fn test_WB_TASK_34_a_signature_in_another_namespace_than_git_does_not_check() {
 }
 
 #[test]
-fn test_WB_TASK_36_a_list_on_main_with_a_comma_or_a_pattern_makes_every_acceptance_count_for_nothing() {
+fn test_WB_TASK_255_a_list_on_main_with_a_comma_or_a_pattern_makes_every_acceptance_count_for_nothing() {
     let bench = accepted();
     let key = bench.public("ada");
     bench.signers_on_main(&format!("eve@example.org,ada@example.org roles=\"accept\" {}\n", key));
@@ -993,7 +993,7 @@ fn test_WB_TASK_35_prompt_refuses_with_1_for_a_tag_signed_by_a_key_without_accep
 // ---- WB-TASK-36: the list as the default branch has it ----
 
 #[test]
-fn test_WB_TASK_36_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
+fn test_WB_TASK_255_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
     let bench = bench(Some(&|bench: &Bench| bench.line("bob@example.org", "accept", "bob")));
     bench.job();
     // The plan's branch adds Ada's key; the default branch does not have it.
@@ -1016,7 +1016,7 @@ fn test_WB_TASK_36_a_key_added_on_the_issues_branch_alone_is_not_trusted() {
 }
 
 #[test]
-fn test_WB_TASK_36_a_tag_checks_by_the_list_of_the_default_branch_not_by_the_one_of_the_checkout() {
+fn test_WB_TASK_255_a_tag_checks_by_the_list_of_the_default_branch_not_by_the_one_of_the_checkout() {
     let bench = accepted();
     // Ada's role accept leaves the list of `main`, and stays in the working tree and on the plan's branch. She keeps
     // `start` on main, which the commit of the plan's file on its ref needs (#404).
@@ -1041,7 +1041,7 @@ fn test_WB_TASK_36_a_tag_checks_by_the_list_of_the_default_branch_not_by_the_one
 }
 
 #[test]
-fn test_WB_TASK_36_check_passes_the_four_roles_and_refuses_a_role_it_does_not_know_with_1_naming_the_line() {
+fn test_WB_TASK_255_check_passes_the_four_roles_and_refuses_a_role_it_does_not_know_with_1_naming_the_line() {
     let bench = bench(None);
     let mut lines = String::from("# The keys of the project.\n");
     lines.push_str(&bench.line("ada@example.org", "accept,start,handover,answer", "ada"));
@@ -1139,7 +1139,7 @@ fn test_WB_TASK_89_check_refuses_a_role_architect_and_names_architecture_among_t
 }
 
 #[test]
-fn test_WB_TASK_36_check_names_a_line_that_is_not_a_key_of_the_list() {
+fn test_WB_TASK_255_check_names_a_line_that_is_not_a_key_of_the_list() {
     let bench = bench(None);
     let mut lines = bench.line("ada@example.org", "accept", "ada");
     lines.push_str("bob@example.org ssh-ed25519 AAAA\n");
@@ -1161,7 +1161,7 @@ fn test_WB_TASK_36_check_names_a_line_that_is_not_a_key_of_the_list() {
 }
 
 #[test]
-fn test_WB_TASK_36_a_replace_of_the_list_of_main_is_not_trusted() {
+fn test_WB_TASK_255_a_replace_of_the_list_of_main_is_not_trusted() {
     let bench = bench(Some(&|bench: &Bench| bench.line("bob@example.org", "accept", "bob")));
     bench.job();
     // A replace ref swaps the blob of `main:.watchbill/signers` for a list that holds Ada; `main` itself does not.
@@ -1193,7 +1193,7 @@ fn test_WB_TASK_36_a_replace_of_the_list_of_main_is_not_trusted() {
 }
 
 #[test]
-fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_followed() {
+fn test_WB_TASK_255_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_followed() {
     let bench = accepted();
     // The plan's file is on its ref (#404): an edit there, whose blob is replaced by the one accepted.
     let accepted_blob = bench
@@ -1223,7 +1223,7 @@ fn test_WB_TASK_36_a_replace_of_the_issues_file_by_the_blob_accepted_is_not_foll
 }
 
 #[test]
-fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_not_followed() {
+fn test_WB_TASK_255_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_not_followed() {
     let bench = accepted();
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
@@ -1247,8 +1247,6 @@ fn test_WB_TASK_36_a_replace_of_a_later_commit_by_the_acceptance_of_the_work_is_
     let status = bench.status();
     assert!(!status.starts_with("Done:\n"), "{}", status);
     assert!(!status.contains("accepted: the work"), "{}", status);
-    let run = bench.wb(&["checkout", "54", "abcdef0"]);
-    assert!(!err_of(&run).contains("is done"), "{}", err_of(&run));
 }
 
 // ---- WB-TASK-56 to WB-TASK-62: no list, nothing counts (#323) ----
@@ -1283,7 +1281,7 @@ fn no_list_on_main(bench: &Bench) {
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_list_plan_accept_ends_with_1_writes_nothing_and_names_the_file_and_how_to_add_a_key() {
+fn test_WB_TASK_252_with_no_list_plan_accept_ends_with_1_writes_nothing_and_names_the_file_and_how_to_add_a_key() {
     // Git signs with Ada's key: only the list is missing.
     let bench = bench(None);
     bench.job();
@@ -1303,7 +1301,7 @@ fn test_WB_TASK_56_with_no_list_plan_accept_ends_with_1_writes_nothing_and_names
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_list_accept_of_the_work_ends_with_1_writes_nothing_and_names_the_file() {
+fn test_WB_TASK_252_with_no_list_accept_of_the_work_ends_with_1_writes_nothing_and_names_the_file() {
     let bench = bench(None);
     bench.job();
     accepted_by_hand(&bench);
@@ -1362,7 +1360,7 @@ fn test_WB_TASK_57_a_signed_acceptance_counts_for_nothing_once_the_list_is_gone_
 }
 
 #[test]
-fn test_WB_TASK_58_a_finished_with_no_list_counts_for_nothing_and_the_job_is_not_done() {
+fn test_WB_TASK_253_a_finished_with_no_list_counts_for_nothing_and_the_job_is_not_done() {
     let bench = accepted();
     bench.put("src/work.c", "int work;\n");
     bench.git(&["add", "--", "src/work.c"]);
@@ -1508,7 +1506,7 @@ fn test_WB_TASK_60_check_of_a_list_with_no_key_line_ends_with_1_naming_it() {
 }
 
 #[test]
-fn test_WB_TASK_56_a_list_with_no_key_line_on_main_is_missing_and_plan_accept_makes_no_tag() {
+fn test_WB_TASK_252_a_list_with_no_key_line_on_main_is_missing_and_plan_accept_makes_no_tag() {
     let bench = bench_with(&no_key);
     bench.job();
     let before = snapshot(&bench);
@@ -1759,7 +1757,7 @@ fn test_WB_TASK_42_after_wb_add_takes_in_changed_text_prompt_of_a_later_role_ref
 }
 
 #[test]
-fn test_WB_PUSH_13_the_accepted_notice_ends_with_the_hash_of_the_commit_of_the_acceptance() {
+fn test_WB_PUSH_194_the_accepted_notice_ends_with_the_hash_of_the_commit_of_the_acceptance() {
     let bench = ada_accepts();
     bench.job();
     bench.accept();

@@ -1230,7 +1230,7 @@ const NOTES_FETCH: &str = "+refs/notes/watchbill*:refs/notes/watchbill*";
 const NOTES_FETCH_OLD: &str = "+refs/notes/watchbill:refs/notes/watchbill";
 
 #[test]
-fn test_WB_VIEW_38_after_init_a_fetch_ends_with_0_where_origin_holds_no_notes() {
+fn test_WB_VIEW_374_after_init_a_fetch_ends_with_0_where_origin_holds_no_notes() {
     let origin = folder_named("origin");
     git(&origin.path, &["init", "-q", "--bare"]);
     let repo = repository(Some(origin.path.to_str().unwrap()));
@@ -1265,7 +1265,7 @@ fn test_WB_VIEW_38_after_init_a_fetch_ends_with_0_where_origin_holds_no_notes() 
 }
 
 #[test]
-fn test_WB_VIEW_38_upgrade_replaces_the_line_that_names_one_ref_with_the_pattern() {
+fn test_WB_VIEW_374_upgrade_replaces_the_line_that_names_one_ref_with_the_pattern() {
     let folder = set_up();
     git(
         &folder.path,
@@ -1307,7 +1307,7 @@ fn test_WB_VIEW_38_upgrade_replaces_the_line_that_names_one_ref_with_the_pattern
 }
 
 #[test]
-fn test_WB_VIEW_38_init_adds_the_fetch_line_of_the_notes_to_origin_and_says_so_first() {
+fn test_WB_VIEW_374_init_adds_the_fetch_line_of_the_notes_to_origin_and_says_so_first() {
     let repo = repository(Some("https://github.com/acme/brake-controller.git"));
 
     let run = wb(&repo.path, &["init", "--yes"], "");
@@ -1338,7 +1338,7 @@ fn test_WB_VIEW_38_init_adds_the_fetch_line_of_the_notes_to_origin_and_says_so_f
 }
 
 #[test]
-fn test_WB_VIEW_38_upgrade_adds_the_fetch_line_of_the_notes_where_only_the_jobs_line_is_there_and_says_so_first() {
+fn test_WB_VIEW_374_upgrade_adds_the_fetch_line_of_the_notes_where_only_the_jobs_line_is_there_and_says_so_first() {
     let folder = set_up();
     git(
         &folder.path,
@@ -1381,7 +1381,7 @@ fn test_WB_VIEW_38_upgrade_adds_the_fetch_line_of_the_notes_where_only_the_jobs_
 }
 
 #[test]
-fn test_WB_VIEW_38_upgrade_adds_both_lines_where_neither_is_there() {
+fn test_WB_VIEW_374_upgrade_adds_both_lines_where_neither_is_there() {
     let folder = set_up();
     git(
         &folder.path,

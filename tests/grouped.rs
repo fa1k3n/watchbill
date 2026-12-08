@@ -2544,3 +2544,198 @@ fn test_WB_PROMPT_95_the_plan_of_an_issue_is_still_filled_from_the_pattern_with_
         said.out
     );
 }
+
+// ---- #521: a plan's tree is its jobs, and a plan is named by its first commit ----
+//
+// The owner's choice of 2026-12-08 (#521): `wb plan <job>... [-b <name>]` writes the plan in the form of an intake of
+// #520, one signed commit to a job on the plan's first-parent line, the first with no parent; the ref is named by the
+// hash of that first commit, and `-b <name>` is written once in it, as its trailer `Name:`. The record is read with git
+// alone.
+
+impl Bench {
+    /// The names under `refs/watchbill/plans/`, one to an item.
+    fn plan_names(&self) -> Vec<String> {
+        self.refs(PLANS)
+            .lines()
+            .filter_map(|full| full.strip_prefix(PLANS))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The commits of a ref's first-parent line, oldest first.
+    fn first_parents(&self, full: &str) -> Vec<String> {
+        self.git(&["rev-list", "--reverse", "--first-parent", full])
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The values of the trailer `key` of a commit's message, as git reads its trailers.
+    fn trailer(&self, commit: &str, key: &str) -> Vec<String> {
+        self.git(&[
+            "log",
+            "-1",
+            &format!("--format=%(trailers:key={},valueonly,unfold)", key),
+            commit,
+        ])
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect()
+    }
+
+    /// The hash of the one plan, which must be the hash of its ref's first commit, with no parent.
+    fn only_plan(&self) -> String {
+        let names = self.plan_names();
+        assert_eq!(names.len(), 1, "{}", self.refs(PLANS));
+        let plan = names[0].clone();
+        let firsts = self.first_parents(&format!("{}{}", PLANS, plan));
+        assert_eq!(
+            firsts.first(),
+            Some(&plan),
+            "the plan's ref is not named by its first commit"
+        );
+        let parents = self.git(&["rev-list", "--parents", "-n", "1", &plan]);
+        assert_eq!(
+            parents.split_whitespace().count(),
+            1,
+            "the first commit has a parent: {}",
+            parents
+        );
+        plan
+    }
+}
+
+#[test]
+fn test_WB_JOB_266_wb_plan_of_jobs_with_or_without_b_is_named_by_its_first_commit_with_no_plan_yml() {
+    for name in [Some("fixes"), None] {
+        let bench = bench();
+        let (one, two) = (bench.job(ONE), bench.job(TWO));
+        let mut args = vec!["plan"];
+        if let Some(name) = name {
+            args.extend(["-b", name]);
+        }
+        args.extend([one.as_str(), two.as_str()]);
+
+        ok(&bench.wb(&args));
+
+        let plan = bench.only_plan();
+        assert!(watchbill::job::is_hash(&plan), "{}", plan);
+        let mut sorted = [one.clone(), two.clone()];
+        sorted.sort();
+        let listed = bench.git(&["ls-tree", "-r", "--name-only", &format!("{}{}", PLANS, plan)]);
+        assert_eq!(
+            listed,
+            format!("jobs/{}\njobs/{}\n", sorted[0], sorted[1]),
+            "{:?}",
+            name
+        );
+        let first = bench.first_parents(&format!("{}{}", PLANS, plan))[0].clone();
+        let named = bench.trailer(&first, "Name");
+        match name {
+            Some(name) => assert_eq!(named, vec![name.to_string()]),
+            None => assert_eq!(named, Vec::<String>::new()),
+        }
+        assert_eq!(bench.git(&["for-each-ref", "refs/watchbill/aliases/"]), "");
+    }
+}
+
+#[test]
+fn test_WB_JOB_276_wb_plan_of_jobs_writes_one_signed_intake_to_a_job_in_the_order_given_with_its_source_and_level() {
+    let bench = bench();
+    let one = bench.add(&["-m", ONE, "--source", "requirements/brake.md:42", "--level", "public"]);
+    let two = bench.add(&["--from", "github", "14"]);
+    let three = bench.job(THREE);
+
+    ok(&bench.wb(&["plan", "-b", "fixes", &three, &one, &two]));
+
+    let plan = bench.only_plan();
+    let commits = bench.first_parents(&format!("{}{}", PLANS, plan));
+    assert_eq!(commits.len(), 3, "{:?}", commits);
+    let mut before: Vec<String> = Vec::new();
+    for ((commit, job), (source, level, from)) in commits.iter().zip([&three, &one, &two]).zip([
+        ("none", "internal", None),
+        ("requirements/brake.md:42", "public", None),
+        ("none", "internal", Some("github 14")),
+    ]) {
+        let message = bench.message(commit);
+        assert!(
+            message.lines().any(|line| line == format!("job {}", job)),
+            "{}",
+            message
+        );
+        assert_eq!(bench.trailer(commit, "Source"), vec![source.to_string()], "{}", message);
+        assert_eq!(bench.trailer(commit, "Level"), vec![level.to_string()], "{}", message);
+        assert_eq!(
+            bench.trailer(commit, "From"),
+            from.map(|from| vec![from.to_string()]).unwrap_or_default(),
+            "{}",
+            message
+        );
+        assert!(bench.signed_by_ada(commit), "{} is not signed", commit);
+        // Each commit adds its own job, and no other.
+        let held: Vec<String> = bench
+            .git(&["ls-tree", "--name-only", &format!("{}:jobs", commit)])
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let added: Vec<&String> = held.iter().filter(|hash| !before.contains(hash)).collect();
+        assert_eq!(added, vec![job], "{}", commit);
+        before = held;
+    }
+}
+
+#[test]
+fn test_WB_JOB_278_the_stamp_of_a_session_on_a_plan_holds_the_plans_whole_hash() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    let plan = bench.only_plan();
+    bench.on_branch("fixes");
+
+    let said = bench.start(&["planner", &plan[..7]]);
+
+    ok(&said);
+    let full = format!("{}{}", PLANS, plan);
+    let stamp = bench
+        .git(&["rev-list", &full])
+        .lines()
+        .find(|commit| bench.message(commit).starts_with("[stamp] planner round 1\n"))
+        .map(str::to_string)
+        .unwrap_or_else(|| panic!("no stamp of the planner: {}", bench.git(&["log", "--format=%s", &full])));
+    let message = bench.message(&stamp);
+    assert!(
+        message.lines().any(|line| line == format!("plan: {}", plan)),
+        "{}",
+        message
+    );
+    assert!(!message.lines().any(|line| line == "plan: fixes"), "{}", message);
+}
+
+#[test]
+fn test_WB_JOB_279_the_plans_branch_is_made_from_its_name_through_the_pattern_branch_and_from_its_hash_with_no_name() {
+    let bench = bench();
+    let (one, two) = (bench.job(ONE), bench.job(TWO));
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    let named = bench.only_plan();
+
+    let said = bench.start(&["planner", &named]);
+
+    ok(&said);
+    assert!(bench.git_ok(&["rev-parse", "--verify", "-q", "refs/heads/plan-fixes"]));
+    assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", &format!("refs/heads/plan-{}", named)]));
+
+    // A plan with no name: its branch is made from its hash.
+    bench.git(&["checkout", "-q", "main"]);
+    ok(&bench.wb(&["plan", &two]));
+    let hashed = bench
+        .plan_names()
+        .into_iter()
+        .find(|plan| *plan != named)
+        .unwrap_or_else(|| panic!("no second plan: {}", bench.refs(PLANS)));
+
+    let said = bench.start(&["planner", &hashed]);
+
+    ok(&said);
+    assert!(bench.git_ok(&["rev-parse", "--verify", "-q", &format!("refs/heads/plan-{}", hashed)]));
+}

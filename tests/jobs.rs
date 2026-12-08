@@ -1913,3 +1913,486 @@ fn test_WB_JOB_256_hash_only_is_refused_by_name_before_the_other_words_are_held_
     }
     assert_eq!(bench.calls(), Vec::<String>::new());
 }
+
+// ---- #521: a plan's tree is its jobs, and a plan is named by its first commit ----
+//
+// The owner's choice of 2026-12-08 (#521): the plan's ref is `refs/watchbill/plans/<hash>`, the hash of its first
+// commit, which has no parent and is its first intake; `-b <name>` writes the name once, as the trailer `Name:` of that
+// commit, and a later `-b <name>` finds the one plan whose first commit names it; no alias ref; no `plan.yml`. Every
+// check of the record here is made with git alone.
+
+impl Bench {
+    /// git with `input` on its standard input, which must end with 0; what it printed, trimmed.
+    fn git_with(&self, args: &[&str], input: &[u8]) -> String {
+        let mut child = Command::new("git")
+            .args(args)
+            .current_dir(&self.repo.path)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let run = child.wait_with_output().unwrap();
+        assert!(run.status.success(), "git {:?}: {}", args, text_of(&run.stderr));
+        text_of(&run.stdout).trim().to_string()
+    }
+
+    /// The names under `refs/watchbill/plans/`, one to an item.
+    fn plan_names(&self) -> Vec<String> {
+        self.git(&["for-each-ref", "--format=%(refname)", PLANS])
+            .lines()
+            .filter_map(|full| full.strip_prefix(PLANS))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The first commit of a ref, as `git rev-list --first-parent` ends there: the one commit of its first-parent line
+    /// that has no parent.
+    fn first_commit(&self, full: &str) -> String {
+        let roots = self.git(&["rev-list", "--first-parent", "--max-parents=0", full]);
+        let roots: Vec<&str> = roots.lines().collect();
+        assert_eq!(roots.len(), 1, "{}: {:?}", full, roots);
+        roots[0].to_string()
+    }
+
+    /// The hashes of the plans whose first commit names `name` by its trailer `Name:`, read with git alone.
+    fn plans_named(&self, name: &str) -> Vec<String> {
+        self.plan_names()
+            .into_iter()
+            .filter(|plan| {
+                let first = self.first_commit(&format!("{}{}", PLANS, plan));
+                self.trailers(&first, "Name") == vec![name.to_string()]
+            })
+            .collect()
+    }
+
+    /// The hash of the one plan whose first commit names `name`, and which its ref is named by.
+    fn plan_hash(&self, name: &str) -> String {
+        let named = self.plans_named(name);
+        assert_eq!(
+            named.len(),
+            1,
+            "not one plan whose first commit names {}: {:?}; the refs: {}",
+            name,
+            named,
+            self.refs()
+        );
+        let hash = named[0].clone();
+        assert_eq!(self.first_commit(&format!("{}{}", PLANS, hash)), hash);
+        hash
+    }
+
+    /// The commits of a plan's first-parent line, oldest first.
+    fn first_parents(&self, hash: &str) -> Vec<String> {
+        let listed = self.git(&["rev-list", "--reverse", "--first-parent", &format!("{}{}", PLANS, hash)]);
+        listed.lines().map(str::to_string).collect()
+    }
+
+    /// The parents of a commit, in order.
+    fn parents_of(&self, commit: &str) -> Vec<String> {
+        self.git(&["rev-list", "--parents", "-n", "1", commit])
+            .split_whitespace()
+            .skip(1)
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The names under `jobs/` of a commit's tree, none where it has no `jobs/`.
+    fn jobs_at(&self, commit: &str) -> Vec<String> {
+        if !self.git_ok(&["cat-file", "-e", &format!("{}:jobs", commit)]) {
+            return Vec::new();
+        }
+        self.jobs_of(commit)
+    }
+
+    /// A plan as `wb plan -b <name>` wrote it before #521, `refs/watchbill/plans/<name>`: a commit signed with Ada's key,
+    /// whose tree holds `plan.yml` and the text at `jobs/<hash>`. Its ref.
+    fn plan_of_before(&self, name: &str, text: &str) -> String {
+        let hash = self.git_with(&["hash-object", "-w", "--stdin"], text.as_bytes());
+        let yml = format!(
+            "# A plan of Watchbill, written by `wb plan` (docs/revision.md, point 15).\nby: 'Ada Lovelace <ada@example.org>'\ntime: '2026-12-01T00:00:00Z'\njobs:\n  - hash: '{}'\n    text: kept\n    source: none\n    level: internal\n    by: 'Ada Lovelace <ada@example.org>'\n    time: '2026-12-01T00:00:00Z'\n",
+            hash
+        );
+        let blob = self.git_with(&["hash-object", "-w", "--stdin"], yml.as_bytes());
+        let jobs = self.git_with(&["mktree"], format!("100644 blob {}\t{}\n", hash, hash).as_bytes());
+        let tree = self.git_with(
+            &["mktree"],
+            format!("040000 tree {}\tjobs\n100644 blob {}\tplan.yml\n", jobs, blob).as_bytes(),
+        );
+        let name = if name.is_empty() {
+            blob.clone()
+        } else {
+            name.to_string()
+        };
+        let commit = self.git_with(
+            &["commit-tree", "-S", &tree, "-F", "-"],
+            format!("plan add {}\n\njob {}\n\nSource: none\nLevel: internal\n", name, hash).as_bytes(),
+        );
+        let full = format!("{}{}", PLANS, name);
+        self.git(&["update-ref", &full, &commit]);
+        full
+    }
+}
+
+#[test]
+fn test_WB_JOB_265_plan_b_with_m_F_or_from_opens_a_new_plan_whose_first_commit_is_the_intake_of_the_job() {
+    let bench = bench();
+    let file = bench.log.path.join("job.txt");
+    fs::write(&file, OTHER).unwrap();
+
+    ok(&bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]));
+    ok(&bench.plan(&["-b", "doors", "-F", file.to_str().unwrap()]));
+    ok(&bench.plan(&["-b", "issue", "--from", "github", "3"]));
+
+    assert_eq!(bench.plan_names().len(), 3, "{}", bench.refs());
+    for (name, text) in [("brakes", TEXT), ("doors", OTHER), ("issue", "The text of issue 3.\n")] {
+        let plan = bench.plan_hash(name);
+        let hash = bench.hash_of(text);
+        // One commit, the first: the intake itself, with its job and its trailers; no empty root before it.
+        assert_eq!(bench.first_parents(&plan), vec![plan.clone()], "{}", name);
+        assert_eq!(bench.jobs_of(&plan), vec![hash.clone()], "{}", name);
+        assert_eq!(bench.git(&["cat-file", "-p", &format!("{}:jobs/{}", plan, hash)]), text);
+        let message = bench.git(&["log", "-1", "--format=%B", &plan]);
+        assert!(
+            message.lines().any(|line| line == format!("job {}", hash)),
+            "{}",
+            message
+        );
+        assert_eq!(bench.trailers(&plan, "Level"), vec!["internal"], "{}", name);
+        assert!(bench.signed_by_ada(&plan), "{}", name);
+    }
+    assert_eq!(bench.calls(), vec!["text 3".to_string()]);
+}
+
+#[test]
+fn test_WB_JOB_266_the_plans_ref_is_named_by_the_hash_of_its_first_commit_which_has_no_parent() {
+    let bench = bench();
+
+    bench.taken_in("brakes", TEXT, &[]);
+    bench.taken_in("brakes", OTHER, &[]);
+
+    let names = bench.plan_names();
+    assert_eq!(names.len(), 1, "{}", bench.refs());
+    let plan = &names[0];
+    assert!(
+        watchbill::job::is_hash(plan),
+        "the plan's ref is not named by a hash: {}",
+        plan
+    );
+    let full = format!("{}{}", PLANS, plan);
+    let firsts = bench.git(&["rev-list", "--first-parent", &full]);
+    let first = firsts.lines().last().unwrap().to_string();
+    assert_eq!(&first, plan, "{}", firsts);
+    assert_eq!(bench.parents_of(&first), Vec::<String>::new());
+    assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", &format!("{}brakes", PLANS)]));
+}
+
+#[test]
+fn test_WB_JOB_267_each_commit_of_a_plan_holds_its_jobs_as_blobs_under_jobs_and_no_plan_yml() {
+    let bench = bench();
+    let (one, two) = (bench.hash_of(TEXT), bench.hash_of(OTHER));
+
+    bench.taken_in("brakes", TEXT, &["--source", "requirements/brake.md:42"]);
+    bench.taken_in("brakes", OTHER, &[]);
+    ok(&bench.plan(&["-b", "brakes", "--from", "github", "3"]));
+
+    let plan = bench.plan_hash("brakes");
+    let three = bench.hash_of("The text of issue 3.\n");
+    let commits = bench.first_parents(&plan);
+    assert_eq!(commits.len(), 3, "{:?}", commits);
+    for commit in &commits {
+        let held = bench.git(&["ls-tree", "-r", "--name-only", commit]);
+        assert!(!held.lines().any(|path| path == "plan.yml"), "{}: {}", commit, held);
+        assert!(
+            held.lines().all(|path| path.starts_with("jobs/")),
+            "{}: {}",
+            commit,
+            held
+        );
+    }
+    let tip = commits.last().unwrap();
+    let mut all = vec![one, two, three];
+    all.sort();
+    assert_eq!(bench.jobs_of(tip), all);
+    for hash in &all {
+        assert_eq!(
+            bench.git(&["cat-file", "-t", &format!("{}:jobs/{}", tip, hash)]).trim(),
+            "blob"
+        );
+        assert_eq!(
+            bench.git(&["rev-parse", &format!("{}:jobs/{}", tip, hash)]).trim(),
+            hash
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_268_the_name_is_written_once_as_the_trailer_name_of_the_plans_first_commit() {
+    let bench = bench();
+
+    bench.taken_in("brakes", TEXT, &[]);
+    bench.taken_in("brakes", OTHER, &[]);
+
+    let plan = bench.plan_hash("brakes");
+    let commits = bench.first_parents(&plan);
+    assert_eq!(commits.len(), 2, "{:?}", commits);
+    assert_eq!(bench.trailers(&commits[0], "Name"), vec!["brakes"]);
+    assert_eq!(bench.trailers(&commits[1], "Name"), Vec::<String>::new());
+}
+
+#[test]
+fn test_WB_JOB_269_a_later_plan_b_of_the_same_name_takes_the_text_into_the_plan_whose_first_commit_names_it() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    let before = bench.first_parents(&plan);
+
+    bench.taken_in("brakes", OTHER, &[]);
+
+    assert_eq!(bench.plan_names(), vec![plan.clone()], "{}", bench.refs());
+    let after = bench.first_parents(&plan);
+    assert_eq!(after.len(), 2, "{:?}", after);
+    assert_eq!(after[0], before[0]);
+    assert_eq!(bench.parents_of(&after[1]), vec![after[0].clone()]);
+    let mut both = vec![bench.hash_of(TEXT), bench.hash_of(OTHER)];
+    both.sort();
+    assert_eq!(bench.jobs_of(&after[1]), both);
+}
+
+#[test]
+fn test_WB_JOB_270_where_two_plans_first_commits_name_it_plan_b_ends_with_1_writes_nothing_and_names_each() {
+    let bench = bench();
+    // Two plans of one name, each written by `wb plan`: the first set aside while the second is opened, then put back.
+    bench.taken_in("brakes", TEXT, &[]);
+    let first = bench.plan_hash("brakes");
+    let full = format!("{}{}", PLANS, first);
+    bench.git(&["update-ref", "refs/kept/first", &full]);
+    bench.git(&["update-ref", "-d", &full]);
+    bench.taken_in("brakes", OTHER, &[]);
+    let second = bench.plan_hash("brakes");
+    bench.git(&["update-ref", &full, "refs/kept/first"]);
+    bench.git(&["update-ref", "-d", "refs/kept/first"]);
+    assert_eq!(bench.plans_named("brakes").len(), 2, "{}", bench.refs());
+    let before = bench.all_refs();
+    let objects = bench.git(&["count-objects", "-v"]);
+
+    let said = bench.plan(&["-b", "brakes", "-m", MORE.trim_end()]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.err.contains("wb plan: limit: "), "{}", said.err);
+    assert!(said.err.contains(&first[..12]), "{}", said.err);
+    assert!(said.err.contains(&second[..12]), "{}", said.err);
+    assert_eq!(bench.all_refs(), before, "a ref was written");
+    assert_eq!(bench.git(&["count-objects", "-v"]), objects, "an object was written");
+    assert!(
+        !bench.git_ok(&["cat-file", "-e", &bench.hash_of(MORE)]),
+        "the text was written"
+    );
+}
+
+#[test]
+fn test_WB_JOB_271_the_whole_hash_or_a_prefix_of_7_names_the_plan_in_plan_show_and_status() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+
+    for given in [&plan[..], &plan[..7], &plan[..12]] {
+        let shown = bench.wb(&["plan", "show", given]);
+        ok(&shown);
+        assert!(
+            shown.out.starts_with(&format!("plan {}\n", &plan[..12])),
+            "{}: {}",
+            given,
+            shown.out
+        );
+        assert!(shown.out.contains(&bench.hash_of(TEXT)), "{}: {}", given, shown.out);
+        let status = bench.wb(&["status", given]);
+        assert_eq!(status.code, 0, "{}: {}{}", given, status.out, status.err);
+        assert!(status.out.contains(&plan[..12]), "{}: {}", given, status.out);
+    }
+}
+
+#[test]
+fn test_WB_JOB_272_a_prefix_of_6_or_one_two_refs_of_plans_share_ends_with_1_and_writes_nothing() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    // A ref under `refs/watchbill/plans/` whose name shares the first 7 hex digits of the plan's hash, and no more.
+    let flipped = if plan.as_bytes()[7] == b'0' { '1' } else { '0' };
+    let twin = format!("{}{}{}", &plan[..7], flipped, &plan[8..]);
+    bench.git(&["update-ref", &format!("{}{}", PLANS, twin), &plan]);
+    let before = bench.all_refs();
+
+    let short = bench.wb(&["plan", "show", &plan[..6]]);
+    assert_eq!(short.code, 1, "{}{}", short.out, short.err);
+    assert_eq!(short.out, "");
+
+    for command in [&["plan", "show"][..], &["status"][..]] {
+        let mut args = command.to_vec();
+        args.push(&plan[..7]);
+        let shared = bench.wb(&args);
+        assert_eq!(shared.code, 1, "{:?}: {}{}", args, shared.out, shared.err);
+        assert_eq!(shared.out, "", "{:?}", args);
+        assert!(shared.err.contains(&plan[..12]), "{:?}: {}", args, shared.err);
+        assert!(shared.err.contains(&twin[..12]), "{:?}: {}", args, shared.err);
+    }
+    assert_eq!(bench.all_refs(), before, "a ref was written");
+    // One digit more, and it is the plan's alone.
+    let one = bench.wb(&["plan", "show", &plan[..8]]);
+    ok(&one);
+    assert!(one.out.starts_with(&format!("plan {}\n", &plan[..12])), "{}", one.out);
+}
+
+#[test]
+fn test_WB_JOB_273_a_plans_name_names_no_plan_to_plan_show_or_status() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    let before = bench.all_refs();
+
+    for command in [&["plan", "show", "brakes"][..], &["status", "brakes"][..]] {
+        let said = bench.wb(command);
+        assert_eq!(said.code, 1, "{:?}: {}{}", command, said.out, said.err);
+        assert_eq!(said.out, "", "{:?}", command);
+        assert!(!said.err.contains(&plan[..12]), "{:?}: {}", command, said.err);
+    }
+    assert_eq!(bench.all_refs(), before, "a ref was written");
+}
+
+#[test]
+fn test_WB_JOB_274_no_ref_under_refs_watchbill_aliases_is_written() {
+    let bench = bench();
+
+    bench.taken_in("brakes", TEXT, &[]);
+    bench.taken_in("brakes", OTHER, &[]);
+    bench.added(MORE, &[]);
+    ok(&bench.plan(&["-b", "doors", &bench.hash_of(MORE)]));
+
+    assert_eq!(bench.git(&["for-each-ref", "refs/watchbill/aliases/"]), "");
+    let refs = bench.all_refs();
+    assert!(!refs.contains("aliases"), "{}", refs);
+    // Each plan is there under its hash alone.
+    let plans = bench.plan_names();
+    assert_eq!(plans.len(), 2, "{}", refs);
+    assert!(plans.iter().all(|plan| watchbill::job::is_hash(plan)), "{:?}", plans);
+}
+
+#[test]
+fn test_WB_JOB_275_each_blob_under_jobs_came_in_through_a_signed_intake_on_the_plans_first_parent_line() {
+    let bench = bench();
+
+    bench.taken_in("brakes", TEXT, &["--source", "requirements/brake.md:42"]);
+    bench.taken_in("brakes", OTHER, &["--level", "public"]);
+    ok(&bench.plan(&["-b", "brakes", "--from", "github", "3"]));
+
+    let plan = bench.plan_hash("brakes");
+    let mut seen: Vec<String> = Vec::new();
+    for commit in bench.first_parents(&plan) {
+        let parents = bench.parents_of(&commit);
+        assert!(parents.len() <= 1, "{} has a second parent: {:?}", commit, parents);
+        let before = parents.first().map(|parent| bench.jobs_at(parent)).unwrap_or_default();
+        let message = bench.git(&["log", "-1", "--format=%B", &commit]);
+        for hash in bench.jobs_at(&commit).into_iter().filter(|hash| !before.contains(hash)) {
+            assert!(
+                message.lines().any(|line| line == format!("job {}", hash)),
+                "{}",
+                message
+            );
+            assert_eq!(bench.trailers(&commit, "Source").len(), 1, "{}", message);
+            assert_eq!(bench.trailers(&commit, "Level").len(), 1, "{}", message);
+            assert!(bench.signed_by_ada(&commit), "{} is not signed", commit);
+            seen.push(hash);
+        }
+    }
+    seen.sort();
+    assert_eq!(seen, bench.jobs_of(&plan_tip(&bench, &plan)));
+    assert_eq!(seen.len(), 3, "{:?}", seen);
+}
+
+/// The commit the plan's ref of `hash` points at.
+fn plan_tip(bench: &Bench, hash: &str) -> String {
+    bench
+        .git(&["rev-parse", &format!("{}{}", PLANS, hash)])
+        .trim()
+        .to_string()
+}
+
+#[test]
+fn test_WB_JOB_277_an_intake_after_the_first_names_the_plan_by_its_whole_hash() {
+    let bench = bench();
+
+    bench.taken_in("brakes", TEXT, &[]);
+    bench.taken_in("brakes", OTHER, &[]);
+    bench.taken_in("brakes", OTHER, &["--source", "requirements/doors.md:7"]);
+
+    let plan = bench.plan_hash("brakes");
+    let commits = bench.first_parents(&plan);
+    assert_eq!(commits.len(), 3, "{:?}", commits);
+    for commit in &commits[1..] {
+        let subject = bench.git(&["log", "-1", "--format=%s", commit]);
+        assert_eq!(subject.trim(), format!("plan add {}", plan), "{}", commit);
+    }
+    let all = bench.git(&["log", "--format=%B", &format!("{}{}", PLANS, plan)]);
+    assert!(!all.contains("plan add brakes"), "{}", all);
+}
+
+#[test]
+fn test_WB_JOB_280_a_plan_of_the_old_form_with_plan_yml_is_refused_by_name_and_nothing_is_written() {
+    let bench = bench();
+    let named = bench.plan_of_before("brakes", TEXT);
+    let hashed = bench.plan_of_before("", OTHER);
+    let before = bench.all_refs();
+
+    // Shown by its name of before, or its hash of before: refused, saying what it is.
+    for (given, full) in [("brakes", &named), (hashed.strip_prefix(PLANS).unwrap(), &hashed)] {
+        let said = bench.wb(&["plan", "show", given]);
+        assert_eq!(said.code, 1, "{}: {}{}", given, said.out, said.err);
+        assert_eq!(said.out, "", "{}", given);
+        assert!(said.err.contains("plan.yml"), "{}: {}", given, said.err);
+        assert!(said.err.contains(full.as_str()), "{}: {}", given, said.err);
+    }
+    // A text taken in under the name of a plan of before: refused, and nothing written.
+    let taken = bench.plan(&["-b", "brakes", "-m", MORE.trim_end()]);
+    assert_eq!(taken.code, 1, "{}{}", taken.out, taken.err);
+    assert!(taken.err.contains("wb plan: limit: "), "{}", taken.err);
+    assert!(taken.err.contains("plan.yml"), "{}", taken.err);
+    assert!(taken.err.contains(named.as_str()), "{}", taken.err);
+    assert_eq!(bench.all_refs(), before, "a ref was written");
+    assert!(
+        !bench.git_ok(&["cat-file", "-e", &bench.hash_of(MORE)]),
+        "the text was written"
+    );
+}
+
+#[test]
+fn test_WB_STATUS_368_a_plans_line_holds_its_jobs_in_the_order_of_their_intakes() {
+    let bench = bench();
+    let (one, two) = (bench.hash_of(TEXT), bench.hash_of(OTHER));
+    // Taken in in the order that is not git's order of their names.
+    let (first, second) = if one > two { (TEXT, OTHER) } else { (OTHER, TEXT) };
+    bench.taken_in("brakes", first, &[]);
+    bench.taken_in("brakes", second, &[]);
+    let plan = bench.plan_hash("brakes");
+
+    let said = bench.wb(&["status", "--format", "json"]);
+
+    ok(&said);
+    let line = said
+        .out
+        .lines()
+        .find(|line| line.contains(&format!("\"number\":\"{}\"", plan)))
+        .unwrap_or_else(|| panic!("no line of the plan {}: {}", plan, said.out));
+    assert!(
+        line.contains(&format!(
+            "\"jobs\":[{{\"name\":null,\"hash\":\"{}\"}},{{\"name\":null,\"hash\":\"{}\"}}]",
+            bench.hash_of(first),
+            bench.hash_of(second)
+        )),
+        "{}",
+        line
+    );
+}

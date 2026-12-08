@@ -237,30 +237,52 @@ class WbLibrary:
         if "plan.yml" in names:
             raise AssertionError("the plan's tree holds plan.yml")
 
-    def the_only_plan_should_be_named_by_its_first_commit_and_have_the_alias(self, alias):
+    def the_only_plan_should_be_named_by_its_first_commit_which_names(self, name):
+        """#521, read with git alone: the one plan's ref is named by the last commit of its first-parent line, which
+        has no parent and carries the trailer `Name: <name>`; no later commit carries `Name:`, and no ref is under
+        refs/watchbill/aliases/."""
         ref = self._the_only_plan()
-        root = self._git_text("rev-list", "--first-parent", ref).splitlines()[-1]
+        line = self._git_text("rev-list", "--first-parent", ref).splitlines()
+        root = line[-1]
         if not ref.endswith("/" + root):
             raise AssertionError(f"the plan's ref {ref} is not named by its first commit {root}")
         parents = self._git_text("rev-list", "--parents", "-n", "1", root).split()[1:]
         if parents:
             raise AssertionError(f"the plan's first commit has parents: {parents}")
-        held = self._git_text("rev-parse", f"refs/watchbill/aliases/{alias}")
-        if held != root:
-            raise AssertionError(f"the alias {alias} holds {held}, not the plan's first commit {root}")
+        named = self._git_text("log", "-1", "--format=%(trailers:key=Name,valueonly,unfold)", root)
+        if named != name:
+            raise AssertionError(f"the plan's first commit names {named!r}, not {name!r}")
+        for commit in line[:-1]:
+            if self._git_text("log", "-1", "--format=%(trailers:key=Name,valueonly,unfold)", commit):
+                raise AssertionError(f"the commit {commit} of the plan names it again")
+        aliases = self._git_text("for-each-ref", "refs/watchbill/aliases/")
+        if aliases:
+            raise AssertionError(f"a ref is under refs/watchbill/aliases/: {aliases}")
 
-    def each_job_of_the_only_plan_should_have_its_intake_as_a_parent(self):
-        """Every blob under jobs/ of a plan commit is held in the tree of a parent other than the first, of the
-        commit that added it."""
+    def each_job_of_the_only_plan_should_have_come_in_through_a_signed_intake_on_its_line(self):
+        """Every blob under jobs/ of the plan's tip was added by a commit of its first-parent line that has one parent
+        or none, is signed, names the job by its line `job <blob>`, and has the trailers Source: and Level:."""
         ref = self._the_only_plan()
+        seen = set()
         for commit in self._git_text("rev-list", "--first-parent", ref).splitlines():
-            line = self._git_text("rev-list", "--parents", "-n", "1", commit).split()
-            first, others = line[1:2], line[2:]
+            parents = self._git_text("rev-list", "--parents", "-n", "1", commit).split()[1:]
+            if len(parents) > 1:
+                raise AssertionError(f"the commit {commit} of the plan has a second parent: {parents}")
             now = set(self._git_text("ls-tree", "--name-only", f"{commit}:jobs").splitlines()) if self._has_jobs(commit) else set()
-            before = set(self._git_text("ls-tree", "--name-only", f"{first[0]}:jobs").splitlines()) if first and self._has_jobs(first[0]) else set()
+            before = set(self._git_text("ls-tree", "--name-only", f"{parents[0]}:jobs").splitlines()) if parents and self._has_jobs(parents[0]) else set()
+            message = self._git_text("log", "-1", "--format=%B", commit)
             for blob in now - before:
-                if not any(blob in self._git_text("ls-tree", "-r", other) for other in others):
-                    raise AssertionError(f"commit {commit} adds the job {blob} with no parent that holds it")
+                if f"job {blob}" not in message.splitlines():
+                    raise AssertionError(f"the commit {commit} adds the job {blob} and does not name it")
+                for key in ("Source", "Level"):
+                    if not self._git_text("log", "-1", f"--format=%(trailers:key={key},valueonly,unfold)", commit):
+                        raise AssertionError(f"the commit {commit} that adds the job {blob} has no {key}: trailer")
+                if "\ngpgsig " not in self._git_text("cat-file", "commit", commit):
+                    raise AssertionError(f"the commit {commit} that adds the job {blob} is not signed")
+                seen.add(blob)
+        held = set(self._git_text("ls-tree", "--name-only", f"{ref}:jobs").splitlines())
+        if seen != held or not held:
+            raise AssertionError(f"the jobs {sorted(held - seen)} came in through no intake on the plan's line")
 
     def _has_jobs(self, commit):
         run = subprocess.run(["git", "cat-file", "-e", f"{commit}:jobs"], cwd=self.folder, capture_output=True)

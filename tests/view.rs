@@ -13779,3 +13779,67 @@ fn test_WB_CMD_333_no_push_given_to_start_ends_with_2_names_it_and_writes_nothin
         assert_eq!(bench.git_text(&["for-each-ref"]), refs, "{:?}", args);
     }
 }
+
+// ---- #708, the first look (f7): with no `issue_comment`, a needs_person is recorded on the ref and not posted, as the
+// questions are (WB-BUILD-394) ----
+
+#[test]
+fn test_WB_BUILD_394_with_no_issue_comment_a_needs_person_is_recorded_and_said_only_with_v() {
+    if !sandbox("test_WB_BUILD_394") {
+        return;
+    }
+    for verbose in [false, true] {
+        let bench = bench();
+        without_line(&bench, "issue_comment");
+        writing_session(&bench, "needs_person", PERSON_NEEDED, 0);
+
+        let run = if verbose {
+            bench.start(&["start", "coder", "54", "-v"])
+        } else {
+            bench.start(&["start", "coder", "54"])
+        };
+
+        ok(&run);
+        assert!(!bench.any_posted(), "{:?}", bench.calls());
+        let messages = ref_messages(&bench);
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.starts_with("[needs_person] 54.coder\n")),
+            "{:?}",
+            messages
+        );
+        let person = bench
+            .git_text(&[
+                "log",
+                "-1",
+                "--format=%H",
+                "--grep=^\\[needs_person\\] 54.coder",
+                "refs/watchbill/plans/54",
+            ])
+            .trim()
+            .to_string();
+        let err = text_of(&run.stderr);
+        assert!(!err.contains("is not posted") && !err.contains("limit:"), "{}", err);
+        let said: Vec<&str> = err
+            .lines()
+            .filter(|line| line.contains("needs_person") && line.contains("not posted to the tracker"))
+            .collect();
+        if verbose {
+            assert_eq!(said.len(), 1, "{}", err);
+            let short = said[0]
+                .strip_suffix(" recorded on refs/watchbill/plans/54 (not posted to the tracker)")
+                .and_then(|head| head.rsplit_once(' '))
+                .map(|(_, short)| short)
+                .unwrap_or_else(|| panic!("{}", err));
+            assert!(
+                short.len() >= 7 && person.starts_with(short),
+                "{} of {}",
+                said[0],
+                person
+            );
+        } else {
+            assert!(said.is_empty(), "{}", err);
+        }
+    }
+}

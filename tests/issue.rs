@@ -856,3 +856,33 @@ fn test_WB_BUILD_394_accept_with_no_issue_comment_says_nothing_of_a_notice_not_p
         assert!(!all.contains(words), "{}: {}", words, all);
     }
 }
+
+// ---- #708, the first look (f4): with no remote at all, wb accept says the command for when origin is set up ----
+
+#[test]
+fn test_WB_TASK_257_with_no_remote_accept_says_to_push_the_tag_once_origin_is_set_up_and_ends_with_0() {
+    let folder = set_up();
+    assert_eq!(git_text(&folder.path, &["remote"]).unwrap_or_default().trim(), "");
+    with_good(&folder);
+
+    let run = wb(&folder.path, &["accept", "54"], "");
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    let tag = git_text(
+        &folder.path,
+        &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/54/"],
+    )
+    .unwrap_or_default();
+    let tag = tag.trim();
+    assert!(!tag.is_empty(), "{}", text(&run.stdout));
+    let out = text(&run.stdout);
+    assert!(
+        out.contains(&format!(
+            "There is no remote: once origin is set up, push it with\n  git push origin {}",
+            tag
+        )),
+        "{}",
+        out
+    );
+    assert!(!out.contains("no remote to push it to"), "{}", out);
+}

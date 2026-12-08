@@ -2846,3 +2846,72 @@ fn test_WB_BUILD_394_a_plan_s_ref_that_holds_no_plan_is_said_as_holding_no_plan_
         assert!(!said.err.contains("plan of wb plan"), "{:?}: {}", words, said.err);
     }
 }
+
+// ---- #708, the first look (f6): the line of the push only confirms, so `-q` leaves it out ----
+
+#[test]
+fn test_WB_TASK_257_q_leaves_out_the_line_of_the_push_and_the_tag_is_pushed_all_the_same() {
+    let bench = bench();
+    written_plan(&bench);
+
+    let said = bench.wb(&["accept", "-q", "fixes"]);
+
+    ok(&said);
+    let tag = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/tags/watchbill/accept/fixes/",
+    ]);
+    assert_eq!(tag.lines().count(), 1, "{}", tag);
+    assert_eq!(at_origin_under(&bench, "refs/tags/"), tag, "{}{}", said.out, said.err);
+    assert!(!says_the_push(&said, tag.trim()), "{}{}", said.out, said.err);
+    assert!(
+        !said.out.contains("Pushed it to origin") && !said.err.contains("Pushed it to origin"),
+        "{}{}",
+        said.out,
+        said.err
+    );
+}
+
+// ---- #708, the first look (f8): `wb start -v` says the needs_person recorded on the plan's ref ----
+
+/// The runner's session from now on writes `text` as its needs_person, and commits nothing.
+fn session_needs_person(bench: &Bench, text: &str) {
+    let l = bench.log.path.display().to_string();
+    fs::write(bench.log.path.join("needs_person"), text).unwrap();
+    script(
+        &bench.log.path.join("start.sh"),
+        &format!("echo start >> {l}/calls\ncat {l}/needs_person > /run/watchbill/needs_person\nexit 0\n"),
+    );
+}
+
+#[test]
+fn test_WB_BUILD_394_start_v_says_the_needs_person_recorded_and_not_posted_in_the_form_of_the_stamp() {
+    if !sandboxed("test_WB_BUILD_394") {
+        return;
+    }
+    for verbose in [false, true] {
+        let bench = bench();
+        written_plan(&bench);
+        ok(&bench.wb(&["accept", "fixes"]));
+        session_needs_person(&bench, "The part is not there.\n");
+
+        let said = if verbose {
+            bench.start(&["tester", "fixes", "-v"])
+        } else {
+            bench.start(&["tester", "fixes"])
+        };
+
+        ok(&said);
+        let all = format!("{}{}", said.out, said.err);
+        let person = newest_on_ref(&bench, "fixes", "[needs_person] fixes");
+        if verbose {
+            let stamp = newest_on_ref(&bench, "fixes", "[stamp] tester");
+            assert!(recorded(&all, "stamp", &stamp, "fixes"), "{}", all);
+            assert!(recorded(&all, "needs_person", &person, "fixes"), "{}", all);
+            assert_eq!(not_posted_lines(&said).len(), 2, "{:?}", not_posted_lines(&said));
+        } else {
+            assert_eq!(not_posted_lines(&said), Vec::<String>::new(), "{}", all);
+        }
+    }
+}

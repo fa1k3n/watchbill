@@ -2004,3 +2004,15 @@ fn test_WB_CONF_252_no_warning_where_reach_holds_the_login_host_or_the_program_i
     all_hold(&run);
     assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
 }
+
+#[test]
+fn test_WB_CONF_252_no_warning_where_reach_is_empty_as_no_network_is_reached_on_purpose() {
+    // The first look at #714 (f5): `reach: []` reaches no network on purpose (WB-CMD-93), and lacks no host.
+    let bench = bench();
+    bench.claude_runner("claude", "[]");
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        all_hold(&run);
+        assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+    }
+}

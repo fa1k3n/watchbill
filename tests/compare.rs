@@ -194,7 +194,7 @@ fn test_WB_REV_28_a_diff_has_only_the_files_that_changed() {
 }
 
 #[test]
-fn test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_nothing_on_standard_output() {
+fn test_WB_REV_203_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_nothing_on_standard_output() {
     let repo = pinned_with(|_| {});
     let unknown_hash = "0".repeat(64);
     let released = manifest::released(share().join("revisions.txt")).unwrap();
@@ -227,7 +227,7 @@ fn test_WB_REV_29_a_version_or_a_hash_that_is_not_held_ends_with_2_and_prints_no
 }
 
 #[test]
-fn test_WB_REV_29_a_repository_that_is_not_set_up_ends_with_2() {
+fn test_WB_REV_203_a_repository_that_is_not_set_up_ends_with_2() {
     // No `.watchbill/` at all.
     let empty = folder_named("empty");
     let run = from(&empty.path, REVISION, PINNED);
@@ -258,7 +258,7 @@ fn assert_limit(run: &Output, named: &str) {
 }
 
 #[test]
-fn test_WB_REV_29_files_that_are_not_the_revision_the_repository_names_are_refused_with_1() {
+fn test_WB_REV_203_files_that_are_not_the_revision_the_repository_names_are_refused_with_1() {
     // A file changed after the pin.
     let repo = pinned_with(|_| {});
     let rules = repo.path.join(".watchbill/revision/rules.yml");
@@ -268,7 +268,7 @@ fn test_WB_REV_29_files_that_are_not_the_revision_the_repository_names_are_refus
 }
 
 #[test]
-fn test_WB_REV_29_a_version_that_two_different_revisions_have_ends_with_2_and_the_hash_names_one() {
+fn test_WB_REV_203_a_version_that_two_different_revisions_have_ends_with_2_and_the_hash_names_one() {
     let repo = pinned_with(|watch| fs::write(watch.join("revision/roles/extra.md"), "Extra.\n").unwrap());
     pin(&repo.path, REVISION);
     let run = from(&repo.path, REVISION, REVISION);
@@ -324,7 +324,7 @@ fn test_WB_REV_31_a_link_a_hidden_file_or_a_file_not_in_the_fixed_form_in_the_pi
 }
 
 #[test]
-fn test_WB_REV_32_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_hunk_is_refused() {
+fn test_WB_REV_204_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_hunk_is_refused() {
     let repo = pinned_with(|watch| {
         let file = watch.join("revision/roles/coder.md");
         fs::write(&file, format!("{}\0 after a nul byte\n", read(&file))).unwrap();
@@ -352,7 +352,7 @@ fn test_WB_REV_32_a_file_with_a_nul_byte_is_diffed_as_text_and_a_file_without_a_
 }
 
 #[test]
-fn test_WB_REV_32_the_output_does_not_change_with_the_git_configuration_of_the_person() {
+fn test_WB_REV_204_the_output_does_not_change_with_the_git_configuration_of_the_person() {
     let repo = changed_repo();
     let plain = from(&repo.path, REVISION, PINNED);
     assert_eq!(code(&plain), Some(1));

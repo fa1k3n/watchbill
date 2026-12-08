@@ -4201,7 +4201,7 @@ fn kept_on_purpose(refs: &[String]) -> Vec<String> {
 }
 
 #[test]
-fn test_WB_STATUS_127_a_kept_view_is_listed_under_left_behind_with_how_it_is_removed() {
+fn test_WB_STATUS_364_a_kept_view_is_listed_under_left_behind_with_how_it_is_removed() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
     let view = kept_view(
@@ -4225,7 +4225,7 @@ fn test_WB_STATUS_127_a_kept_view_is_listed_under_left_behind_with_how_it_is_rem
 }
 
 #[test]
-fn test_WB_STATUS_127_a_view_with_nothing_left_in_it_is_listed_as_wb_view_kept_lists_it() {
+fn test_WB_STATUS_364_a_view_with_nothing_left_in_it_is_listed_as_wb_view_kept_lists_it() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
     let view = kept_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-3", &[]);
@@ -4247,7 +4247,7 @@ fn test_WB_STATUS_127_a_view_with_nothing_left_in_it_is_listed_as_wb_view_kept_l
 }
 
 #[test]
-fn test_WB_STATUS_127_the_views_of_another_plan_are_not_listed() {
+fn test_WB_STATUS_364_the_views_of_another_plan_are_not_listed() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
     let other = kept_view(&folder.path, &state.path, "2026-11-22T110000Z-coder-4", &["Another"]);
@@ -4263,7 +4263,7 @@ fn test_WB_STATUS_127_the_views_of_another_plan_are_not_listed() {
 }
 
 #[test]
-fn test_WB_STATUS_127_a_view_of_a_session_that_runs_is_not_a_thing_left_behind() {
+fn test_WB_STATUS_364_a_view_of_a_session_that_runs_is_not_a_thing_left_behind() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
     let view = kept_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-3", &["Work"]);
@@ -4346,7 +4346,7 @@ fn two_lines() -> Folder {
 }
 
 #[test]
-fn test_WB_STATUS_128_an_old_line_is_listed_local_and_at_origin_with_how_each_is_removed() {
+fn test_WB_STATUS_365_an_old_line_is_listed_local_and_at_origin_with_how_each_is_removed() {
     let folder = two_lines();
 
     let (out, status) = stdout(&folder.path, &["status", "54"]);
@@ -4365,7 +4365,7 @@ fn test_WB_STATUS_128_an_old_line_is_listed_local_and_at_origin_with_how_each_is
 }
 
 #[test]
-fn test_WB_STATUS_128_an_old_line_that_is_only_at_origin_or_only_here_is_listed_where_it_is() {
+fn test_WB_STATUS_365_an_old_line_that_is_only_at_origin_or_only_here_is_listed_where_it_is() {
     let folder = two_lines();
     git(&folder.path, &["update-ref", "-d", "refs/remotes/origin/plan-54"]);
     let (out, _) = stdout(&folder.path, &["status", "54"]);
@@ -4393,7 +4393,7 @@ fn test_WB_STATUS_128_an_old_line_that_is_only_at_origin_or_only_here_is_listed_
 }
 
 #[test]
-fn test_WB_STATUS_129_the_change_open_on_an_old_line_is_listed_with_how_it_is_closed() {
+fn test_WB_STATUS_366_the_change_open_on_an_old_line_is_listed_with_how_it_is_closed() {
     let folder = two_lines();
 
     let (out, _) = stdout(&folder.path, &["status", "54"]);
@@ -4407,7 +4407,7 @@ fn test_WB_STATUS_129_the_change_open_on_an_old_line_is_listed_with_how_it_is_cl
 }
 
 #[test]
-fn test_WB_STATUS_129_an_old_line_with_no_open_change_lists_no_change() {
+fn test_WB_STATUS_366_an_old_line_with_no_open_change_lists_no_change() {
     let folder = two_lines();
     put(&folder.path, ".tracker/plan-54.change", "");
 
@@ -4421,7 +4421,7 @@ fn test_WB_STATUS_129_an_old_line_with_no_open_change_lists_no_change() {
 }
 
 #[test]
-fn test_WB_STATUS_127_a_plan_with_a_kept_view_an_old_line_and_an_open_change_lists_each_in_order() {
+fn test_WB_STATUS_364_a_plan_with_a_kept_view_an_old_line_and_an_open_change_lists_each_in_order() {
     let folder = two_lines();
     with_a_file(&folder.path);
     let state = common::folder();
@@ -4456,7 +4456,7 @@ fn test_WB_STATUS_127_a_plan_with_a_kept_view_an_old_line_and_an_open_change_lis
 }
 
 #[test]
-fn test_WB_STATUS_127_the_refs_of_a_plan_are_said_to_be_kept_on_purpose() {
+fn test_WB_STATUS_364_the_refs_of_a_plan_are_said_to_be_kept_on_purpose() {
     let folder = two_lines();
     let refs = refs_of(&folder.path, "54");
     // The plan's ref and the tag of its acceptance, at least.
@@ -4486,7 +4486,7 @@ fn test_WB_STATUS_127_the_refs_of_a_plan_are_said_to_be_kept_on_purpose() {
 }
 
 #[test]
-fn test_WB_STATUS_127_the_lines_of_its_sessions_in_the_state_folder_are_listed_with_how_they_are_removed() {
+fn test_WB_STATUS_364_the_lines_of_its_sessions_in_the_state_folder_are_listed_with_how_they_are_removed() {
     let (folder, state) = stamped_3();
     session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
     session(&state.path, "coder", "3", 2, ENDED, Some(NOTHING));
@@ -4531,7 +4531,7 @@ fn test_WB_STATUS_131_a_plan_with_nothing_left_behind_says_nothing() {
 }
 
 #[test]
-fn test_WB_STATUS_132_it_writes_nothing_and_fetches_nothing_for_what_is_left_behind() {
+fn test_WB_STATUS_367_it_writes_nothing_and_fetches_nothing_for_what_is_left_behind() {
     let folder = two_lines();
     // `origin` is a place that is not there: a fetch would fail and say so, and would write FETCH_HEAD.
     git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);
@@ -4591,7 +4591,7 @@ fn job_hashes_of(folder: &Path, plan: &str) -> Vec<String> {
 }
 
 #[test]
-fn test_WB_STATUS_127_the_refs_of_its_jobs_are_listed_after_the_plan_s_ref() {
+fn test_WB_STATUS_364_the_refs_of_its_jobs_are_listed_after_the_plan_s_ref() {
     let folder = set_up();
     plan_named(&folder.path, "55", "A job of the plan");
     plan_named(&folder.path, "56", "A job of another plan");
@@ -4627,7 +4627,7 @@ fn test_WB_STATUS_127_the_refs_of_its_jobs_are_listed_after_the_plan_s_ref() {
 }
 
 #[test]
-fn test_WB_STATUS_127_the_notes_ref_is_listed_where_a_note_names_a_commit_of_the_plan() {
+fn test_WB_STATUS_364_the_notes_ref_is_listed_where_a_note_names_a_commit_of_the_plan() {
     let folder = two_lines();
     let stamps = git_text(&folder.path, &["log", "--format=%H %s", "refs/watchbill/plans/54"]);
     let stamp = stamps
@@ -4683,7 +4683,7 @@ fn test_WB_STATUS_127_the_notes_ref_is_listed_where_a_note_names_a_commit_of_the
 }
 
 #[test]
-fn test_WB_STATUS_129_a_change_of_branch_that_fails_for_an_old_line_is_said_as_the_list_says_it_and_ends_with_1() {
+fn test_WB_STATUS_366_a_change_of_branch_that_fails_for_an_old_line_is_said_as_the_list_says_it_and_ends_with_1() {
     let folder = two_lines();
     fs::remove_file(folder.path.join(".tracker/plan-54.change")).unwrap();
 

@@ -67,7 +67,7 @@ fn refused_as(run: &Output, name: &str, kind: &str) -> String {
 // ---- WB-CMD-27: each refusal of each command holds limit: or guard: ----
 
 #[test]
-fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_s_name() {
+fn test_WB_CMD_334_a_refusal_of_each_command_starts_with_limit_after_the_command_s_name() {
     let folder = set_up();
     let at = &folder.path;
     // init: the files are there already.
@@ -115,7 +115,7 @@ fn test_WB_CMD_27_a_refusal_of_each_command_starts_with_limit_after_the_command_
 }
 
 #[test]
-fn test_WB_CMD_27_a_refusal_of_wb_revision_starts_with_limit() {
+fn test_WB_CMD_334_a_refusal_of_wb_revision_starts_with_limit() {
     let empty = folder();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = watchbill::revision(&[], &empty.path, &mut out, &mut err);
@@ -129,7 +129,7 @@ fn test_WB_CMD_27_a_refusal_of_wb_revision_starts_with_limit() {
 }
 
 #[test]
-fn test_WB_CMD_27_a_refusal_of_several_lines_carries_the_label_on_its_first() {
+fn test_WB_CMD_334_a_refusal_of_several_lines_carries_the_label_on_its_first() {
     let folder = set_up();
     // The plan's file is read from the plan's ref (#404).
     file_on_ref(

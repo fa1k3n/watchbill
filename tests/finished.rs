@@ -397,7 +397,7 @@ fn checkout_of(folder: &Path) -> (String, String, String, String) {
 }
 
 #[test]
-fn test_WB_BUILD_186_with_main_checked_out_the_work_of_the_plan_s_branch_is_accepted_and_head_the_index_and_the_tree_are_as_before(
+fn test_WB_BUILD_392_with_main_checked_out_the_work_of_the_plan_s_branch_is_accepted_and_head_the_index_and_the_tree_are_as_before(
 ) {
     let folder = set_up();
     job(&folder.path, &BUILT);
@@ -491,7 +491,7 @@ fn test_WB_BUILD_188_with_the_plan_s_branch_checked_out_in_another_worktree_a_lo
 }
 
 #[test]
-fn test_WB_BUILD_186_a_plan_s_branch_only_at_origin_is_not_accepted_as_a_local_branch() {
+fn test_WB_BUILD_392_a_plan_s_branch_only_at_origin_is_not_accepted_as_a_local_branch() {
     // The review of #602: `wb start` refuses where no local branch is the plan's, and the acceptance of the work does
     // the same: the head of `origin`'s branch is never accepted under the local name.
     let folder = set_up();
@@ -566,7 +566,7 @@ fn test_WB_TASK_51_no_commit_writes_no_record_pushes_nothing_says_what_it_would_
 }
 
 #[test]
-fn test_WB_TASK_52_a_commit_after_the_record_voids_it() {
+fn test_WB_TASK_254_a_commit_after_the_record_voids_it() {
     let folder = done_job();
     assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
     put(&folder.path, "src/more.c", "int more;\n");
@@ -679,7 +679,7 @@ fn test_WB_STATUS_90_a_squash_merged_job_is_done_too() {
 }
 
 #[test]
-fn test_WB_STATUS_91_a_job_whose_work_is_accepted_is_not_listed_and_wb_status_of_it_says_done() {
+fn test_WB_STATUS_362_a_job_whose_work_is_accepted_is_not_listed_and_wb_status_of_it_says_done() {
     let folder = done_job();
     assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
@@ -748,7 +748,7 @@ fn test_WB_STATUS_94_there_is_no_stage_done_and_a_done_job_is_in_no_stage_of_the
 }
 
 #[test]
-fn test_WB_STATUS_96_with_no_branch_of_the_issue_left_a_file_on_the_default_branch_is_not_a_merge() {
+fn test_WB_STATUS_363_with_no_branch_of_the_issue_left_a_file_on_the_default_branch_is_not_a_merge() {
     let folder = set_up();
     issues_ready(&folder.path, &["54"]);
     comments(&folder.path, "54", &BUILT);
@@ -887,7 +887,7 @@ fn test_WB_STATUS_95_a_view_of_a_job_that_is_not_done_with_its_commit_in_the_def
 }
 
 #[test]
-fn test_WB_STATUS_96_a_branch_made_where_the_file_and_its_acceptance_are_already_in_the_default_branch_is_not_a_merge()
+fn test_WB_STATUS_363_a_branch_made_where_the_file_and_its_acceptance_are_already_in_the_default_branch_is_not_a_merge()
 {
     let folder = set_up();
     issues_ready(&folder.path, &["54"]);
@@ -898,7 +898,7 @@ fn test_WB_STATUS_96_a_branch_made_where_the_file_and_its_acceptance_are_already
 }
 
 #[test]
-fn test_WB_STATUS_91_accepted_work_that_is_merged_is_done_with_its_branches_deleted() {
+fn test_WB_STATUS_362_accepted_work_that_is_merged_is_done_with_its_branches_deleted() {
     let folder = done_job();
     let main = default_branch(&folder.path);
     git(&folder.path, &["checkout", "-q", &main]);
@@ -926,7 +926,7 @@ fn test_WB_TASK_50_the_refusal_says_how_to_accept_again() {
 }
 
 #[test]
-fn test_WB_TASK_52_new_work_on_a_branch_of_the_issue_after_the_record_was_merged_puts_the_job_back_in_the_list() {
+fn test_WB_TASK_254_new_work_on_a_branch_of_the_issue_after_the_record_was_merged_puts_the_job_back_in_the_list() {
     let folder = done_job();
     let main = default_branch(&folder.path);
     git(&folder.path, &["checkout", "-q", &main]);
@@ -1064,7 +1064,7 @@ fn test_WB_STATUS_130_only_the_branch_that_is_there_is_listed_and_a_branch_that_
 }
 
 #[test]
-fn test_WB_STATUS_132_the_status_of_a_done_job_still_writes_nothing_and_fetches_nothing() {
+fn test_WB_STATUS_367_the_status_of_a_done_job_still_writes_nothing_and_fetches_nothing() {
     let folder = done_job();
     at_origin(&folder.path);
     git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);

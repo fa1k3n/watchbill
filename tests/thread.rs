@@ -1300,7 +1300,7 @@ fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_hold
 // ---- WB-PUSH-13: a notice names the commit it copies ----
 
 #[test]
-fn test_WB_PUSH_13_the_copy_of_each_answer_commit_names_its_own_commit() {
+fn test_WB_PUSH_194_the_copy_of_each_answer_commit_names_its_own_commit() {
     let folder = set_up();
     let build = "[questions] 54.coder q1\n\nq1: Which unit?\n";
     stamps_on_ref(

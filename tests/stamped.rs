@@ -759,7 +759,7 @@ fn test_WB_BUILD_47_two_stamps_of_the_tester_give_round_2_with_no_tracker_set_up
 // ---- WB-BUILD-48: a stamp that does not check is not a stamp ----
 
 #[test]
-fn test_WB_BUILD_48_an_unsigned_stamp_commit_is_not_counted_and_status_says_so() {
+fn test_WB_BUILD_384_an_unsigned_stamp_commit_is_not_counted_and_status_says_so() {
     let bench = bench(false, false);
     bench.signers("ada", "start");
     bench.sign_with("ada");
@@ -799,7 +799,7 @@ fn test_WB_BUILD_48_an_unsigned_stamp_commit_is_not_counted_and_status_says_so()
 }
 
 #[test]
-fn test_WB_BUILD_48_a_stamp_signed_by_a_key_not_in_the_list_with_start_is_not_counted() {
+fn test_WB_BUILD_384_a_stamp_signed_by_a_key_not_in_the_list_with_start_is_not_counted() {
     let bench = bench(false, false);
     bench.signers("ada", "start");
     // Bob's key is in no list; Ada signs the next start.
@@ -858,7 +858,7 @@ fn test_WB_BUILD_49_the_stamp_comment_is_posted_as_a_copy_of_the_commit() {
 // ---- WB-PUSH-13: the stamp's copy names the commit ----
 
 #[test]
-fn test_WB_PUSH_13_the_copy_of_a_stamp_ends_with_the_hash_of_its_commit() {
+fn test_WB_PUSH_194_the_copy_of_a_stamp_ends_with_the_hash_of_its_commit() {
     let bench = bench(true, false);
     ok(&bench.start(&["tester", "54"]));
     let posted = bench.posted().expect("no copy was posted");
@@ -930,7 +930,7 @@ fn test_WB_BUILD_50_with_the_list_the_stamp_is_signed_by_the_starters_key_and_co
 // ---- WB-TASK-56, WB-TASK-58 and WB-TASK-59: with no list, no stamp is written and none counts (#323) ----
 
 #[test]
-fn test_WB_TASK_56_with_the_list_on_the_branch_alone_the_start_names_it_and_gives_no_key_line_and_with_it_in_no_tree_wb_check_refuses_first(
+fn test_WB_TASK_252_with_the_list_on_the_branch_alone_the_start_names_it_and_gives_no_key_line_and_with_it_in_no_tree_wb_check_refuses_first(
 ) {
     // Git signs with Ada's key: only the list on the default branch is missing. The branch's own is not trusted.
     let bench = bench_listed(true, false, false);
@@ -1080,7 +1080,7 @@ fn test_WB_TASK_79_a_list_at_a_detached_head_is_said_to_be_at_head_and_to_count_
 }
 
 #[test]
-fn test_WB_TASK_58_with_no_list_a_stamp_commit_signed_or_not_counts_for_nothing() {
+fn test_WB_TASK_253_with_no_list_a_stamp_commit_signed_or_not_counts_for_nothing() {
     let bench = bench_listed(false, false, false);
     // One stamp signed by Ada's key, which no list holds, and one unsigned after it.
     let tree = bench.git(&["write-tree"]).trim().to_string();
@@ -1135,7 +1135,7 @@ fn test_WB_TASK_58_with_no_list_a_stamp_commit_signed_or_not_counts_for_nothing(
 }
 
 #[test]
-fn test_WB_TASK_58_with_no_list_a_marker_takes_nothing_back() {
+fn test_WB_TASK_253_with_no_list_a_marker_takes_nothing_back() {
     let bench = bench(false, false);
     let first = session_on_ref(
         &bench.repo.path,
@@ -1307,7 +1307,7 @@ fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_for_prompt_of_an
 // ---- WB-BUILD-48: a stamp of another job is not a stamp of this one (the review of PR #322) ----
 
 #[test]
-fn test_WB_BUILD_48_a_signed_stamp_of_another_issue_under_an_unsigned_child_is_not_counted() {
+fn test_WB_BUILD_384_a_signed_stamp_of_another_issue_under_an_unsigned_child_is_not_counted() {
     let bench = bench(false, false);
     bench.signers("ada", "start");
     bench.sign_with("ada");
@@ -1582,7 +1582,7 @@ fn test_WB_BUILD_162_a_stamp_commit_over_64_kib_is_not_counted_and_status_names_
 }
 
 #[test]
-fn test_WB_BUILD_163_a_stamp_whose_base_is_no_commit_of_this_repository_is_not_counted_as_one_of_another() {
+fn test_WB_BUILD_388_a_stamp_whose_base_is_no_commit_of_this_repository_is_not_counted_as_one_of_another() {
     let bench = listed();
     let blob = blob(&bench, "not a commit\n");
     // A commit this repository does not have, a blob it has, a base that is no hash, and none.
@@ -1625,7 +1625,7 @@ fn test_WB_BUILD_163_a_stamp_whose_base_is_no_commit_of_this_repository_is_not_c
 }
 
 #[test]
-fn test_WB_BUILD_163_a_stamp_with_two_base_lines_is_not_counted_and_one_with_this_repositorys_commit_is() {
+fn test_WB_BUILD_388_a_stamp_with_two_base_lines_is_not_counted_and_one_with_this_repositorys_commit_is() {
     let bench = listed();
     let base = bench.head();
     raw_stamp(
@@ -1884,7 +1884,7 @@ fn test_WB_BUILD_164_where_the_plan_is_removed_only_job_none_counts() {
 // ---- WB-BUILD-163: no commit at HEAD, no stamp (the review of #326) ----
 
 #[test]
-fn test_WB_BUILD_163_a_start_with_no_commit_at_head_is_refused_with_1_before_anything_is_written() {
+fn test_WB_BUILD_388_a_start_with_no_commit_at_head_is_refused_with_1_before_anything_is_written() {
     let bench = listed();
     bench.git(&["checkout", "-q", "--orphan", "lone"]);
     let before = bench.git(&["for-each-ref"]);
@@ -1943,7 +1943,7 @@ fn test_WB_BUILD_165_a_stamp_of_another_repository_is_one_line_that_names_the_li
 // ---- WB-BUILD-163: a base is a commit object, not a tag (the review of #326) ----
 
 #[test]
-fn test_WB_BUILD_163_a_base_that_is_a_tag_object_is_not_counted() {
+fn test_WB_BUILD_388_a_base_that_is_a_tag_object_is_not_counted() {
     let bench = listed();
     bench.git(&["tag", "-a", "-m", "A tag", "tagged", "HEAD"]);
     let tag = bench.git(&["rev-parse", "refs/tags/tagged"]).trim().to_string();
@@ -2015,7 +2015,7 @@ fn plan_named(bench: &Bench, name: &str, text: &str) {
 }
 
 #[test]
-fn test_WB_BUILD_166_a_signed_stamp_spliced_in_by_a_signed_merge_counts_for_nothing_and_the_ref_is_refused() {
+fn test_WB_BUILD_389_a_signed_stamp_spliced_in_by_a_signed_merge_counts_for_nothing_and_the_ref_is_refused() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let old = tip_of(&bench);
@@ -2062,7 +2062,7 @@ fn test_WB_BUILD_166_a_signed_stamp_spliced_in_by_a_signed_merge_counts_for_noth
 }
 
 #[test]
-fn test_WB_BUILD_166_an_unsigned_commit_on_top_of_signed_stamps_counts_for_nothing_and_start_and_revert_are_refused() {
+fn test_WB_BUILD_389_an_unsigned_commit_on_top_of_signed_stamps_counts_for_nothing_and_start_is_refused() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     unsigned_stamps_on_ref(
@@ -2093,7 +2093,7 @@ fn test_WB_BUILD_166_an_unsigned_commit_on_top_of_signed_stamps_counts_for_nothi
 }
 
 #[test]
-fn test_WB_BUILD_166_an_unsigned_tip_that_sets_the_plan_lets_no_stamp_count() {
+fn test_WB_BUILD_389_an_unsigned_tip_that_sets_the_plan_lets_no_stamp_count() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     // The tree of a plan with this text, from a plan of another name.
@@ -2134,7 +2134,7 @@ fn test_WB_BUILD_166_an_unsigned_tip_that_sets_the_plan_lets_no_stamp_count() {
 }
 
 #[test]
-fn test_WB_BUILD_166_an_unsigned_tip_with_a_removed_plan_lets_no_stamp_count() {
+fn test_WB_BUILD_389_an_unsigned_tip_with_a_removed_plan_lets_no_stamp_count() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
@@ -2193,7 +2193,7 @@ fn test_WB_BUILD_169_a_plan_commit_signed_by_a_key_without_accept_makes_the_ref_
 }
 
 #[test]
-fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_plan_commits_are_signed() {
+fn test_WB_BUILD_389_a_line_of_commits_as_wb_writes_them_counts_as_before_and_plan_commits_are_signed() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
@@ -2252,7 +2252,7 @@ fn test_WB_BUILD_166_a_line_of_commits_as_wb_writes_them_counts_as_before_and_pl
 }
 
 #[test]
-fn test_WB_BUILD_168_plan_remove_on_a_ref_not_as_wb_writes_it_is_refused_with_1_before_writing() {
+fn test_WB_BUILD_390_plan_remove_on_a_ref_not_as_wb_writes_it_is_refused_with_1_before_writing() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     unsigned_stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1\nrole: reviewer\n"]);
@@ -2317,7 +2317,7 @@ fn test_WB_BUILD_169_with_the_list_on_the_branch_alone_add_is_refused_with_1_nam
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_list_add_and_plan_remove_are_refused_with_1_and_write_nothing() {
+fn test_WB_TASK_252_with_no_list_add_and_plan_remove_are_refused_with_1_and_write_nothing() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     // The list gone from `main`.
@@ -2377,7 +2377,7 @@ fn assert_step_given(err: &str, role: &str) {
 }
 
 #[test]
-fn test_WB_TASK_56_with_no_key_in_the_list_the_start_is_refused_with_1_writes_nothing_and_says_how_to_add_a_key() {
+fn test_WB_TASK_252_with_no_key_in_the_list_the_start_is_refused_with_1_writes_nothing_and_says_how_to_add_a_key() {
     // Only `start` has this case apart: with the list in no tree, `wb check` refuses first and no key line is given.
     let bench = bench(false, false);
     list_with_no_key(&bench);
@@ -2402,7 +2402,7 @@ fn test_WB_TASK_56_with_no_key_in_the_list_the_start_is_refused_with_1_writes_no
 }
 
 #[test]
-fn test_WB_TASK_56_with_the_list_nowhere_add_is_refused_with_1_and_says_how_to_add_a_key() {
+fn test_WB_TASK_252_with_the_list_nowhere_add_is_refused_with_1_and_says_how_to_add_a_key() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     list_nowhere(&bench);
@@ -2417,7 +2417,7 @@ fn test_WB_TASK_56_with_the_list_nowhere_add_is_refused_with_1_and_says_how_to_a
 }
 
 #[test]
-fn test_WB_TASK_56_with_the_list_nowhere_plan_remove_is_refused_with_1_and_says_how_to_add_a_key() {
+fn test_WB_TASK_252_with_the_list_nowhere_plan_remove_is_refused_with_1_and_says_how_to_add_a_key() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     list_nowhere(&bench);
@@ -2478,7 +2478,7 @@ fn tree_of(bench: &Bench, commit: &str) -> String {
 }
 
 #[test]
-fn test_WB_BUILD_168_a_bad_ref_voids_the_acceptance_a_planner_round_voided_and_prompt_is_refused() {
+fn test_WB_BUILD_390_a_bad_ref_voids_the_acceptance_a_planner_round_voided_and_prompt_is_refused() {
     let bench = bench(false, false);
     bench.issue_file();
     // A signed planner round after the acceptance voids it.
@@ -2514,7 +2514,7 @@ fn test_WB_BUILD_168_a_bad_ref_voids_the_acceptance_a_planner_round_voided_and_p
 }
 
 #[test]
-fn test_WB_BUILD_168_plan_accept_on_a_bad_ref_is_refused_with_1_and_writes_nothing() {
+fn test_WB_BUILD_390_plan_accept_on_a_bad_ref_is_refused_with_1_and_writes_nothing() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     std::thread::sleep(std::time::Duration::from_millis(1100));
@@ -2535,7 +2535,7 @@ fn test_WB_BUILD_168_plan_accept_on_a_bad_ref_is_refused_with_1_and_writes_nothi
 }
 
 #[test]
-fn test_WB_BUILD_166_a_signed_stamp_whose_tree_marks_the_plan_removed_makes_the_ref_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_a_signed_stamp_whose_tree_marks_the_plan_removed_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     bench.plan("The brakes hold.");
     ok(&bench.start(&["tester", "54"]));
@@ -2573,7 +2573,7 @@ fn test_WB_BUILD_166_a_signed_stamp_whose_tree_marks_the_plan_removed_makes_the_
 }
 
 #[test]
-fn test_WB_BUILD_166_a_signed_marker_whose_tree_is_not_its_parents_makes_the_ref_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_a_signed_marker_whose_tree_is_not_its_parents_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     ok(&bench.start(&["tester", "54"]));
@@ -2671,7 +2671,7 @@ fn test_WB_BUILD_167_a_side_chain_with_its_own_root_is_named_by_its_merge() {
 }
 
 #[test]
-fn test_WB_BUILD_166_a_graft_of_this_machine_hides_no_stamp() {
+fn test_WB_BUILD_389_a_graft_of_this_machine_hides_no_stamp() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     ok(&bench.start(&["tester", "54"]));
@@ -2703,7 +2703,7 @@ fn test_WB_BUILD_166_a_graft_of_this_machine_hides_no_stamp() {
 }
 
 #[test]
-fn test_WB_BUILD_166_in_a_shallow_repository_the_ref_is_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_in_a_shallow_repository_the_ref_is_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     ok(&bench.start(&["tester", "54"]));
@@ -2719,7 +2719,7 @@ fn test_WB_BUILD_166_in_a_shallow_repository_the_ref_is_not_as_wb_writes_it() {
 }
 
 #[test]
-fn test_WB_BUILD_166_a_ref_at_an_annotated_tag_or_a_tree_is_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_a_ref_at_an_annotated_tag_or_a_tree_is_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let tip = tip_of(&bench);
@@ -2743,7 +2743,7 @@ fn test_WB_BUILD_166_a_ref_at_an_annotated_tag_or_a_tree_is_not_as_wb_writes_it(
 // The cases WB-BUILD-166 lists that 3b3d8ca built with no test of their own (the review of #328, note 10).
 
 #[test]
-fn test_WB_BUILD_166_a_signed_commit_of_another_kind_makes_the_ref_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_a_signed_commit_of_another_kind_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let tip = tip_of(&bench);
@@ -2768,7 +2768,7 @@ fn test_WB_BUILD_166_a_signed_commit_of_another_kind_makes_the_ref_not_as_wb_wri
 }
 
 #[test]
-fn test_WB_BUILD_166_a_commit_over_64_kib_makes_the_ref_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_a_commit_over_64_kib_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let padding = "x".repeat(70 * 1024);
@@ -2793,7 +2793,7 @@ fn test_WB_BUILD_166_a_commit_over_64_kib_makes_the_ref_not_as_wb_writes_it() {
 }
 
 #[test]
-fn test_WB_BUILD_166_a_stamp_signed_by_a_key_with_accept_alone_makes_the_ref_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_a_stamp_signed_by_a_key_with_accept_alone_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     // The stamp, before the end of the session that `wb start` writes after it (#366).
@@ -2811,7 +2811,7 @@ fn test_WB_BUILD_166_a_stamp_signed_by_a_key_with_accept_alone_makes_the_ref_not
 }
 
 #[test]
-fn test_WB_BUILD_166_an_octopus_merge_makes_the_ref_not_as_wb_writes_it() {
+fn test_WB_BUILD_389_an_octopus_merge_makes_the_ref_not_as_wb_writes_it() {
     let bench = bench(false, false);
     ok(&bench.start(&["tester", "54"]));
     let tip = tip_of(&bench);

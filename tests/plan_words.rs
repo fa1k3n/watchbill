@@ -348,7 +348,7 @@ fn test_WB_UPGRADE_14_a_name_that_is_not_plain_is_shown_escaped_and_given_no_rea
 }
 
 #[test]
-fn test_WB_CMD_89_the_usage_of_every_command_says_plan_and_never_issue() {
+fn test_WB_CMD_340_the_usage_of_every_command_says_plan_and_never_issue() {
     let folder = folder();
     let help = wb(&folder.path, &["--help"], "");
     assert_eq!(code(&help), Some(0), "{}", both(&help));

@@ -431,7 +431,7 @@ fn checked(limits: &str) -> (Folder, Output) {
 }
 
 #[test]
-fn test_WB_RULE_59_start_refuses_a_higher_limit_with_1_naming_the_key_before_anything_is_posted() {
+fn test_WB_RULE_229_start_refuses_a_higher_limit_with_1_naming_the_key_before_anything_is_posted() {
     let bench = bench_with(&limits(241));
     let mut err = Vec::new();
     let status = bench.start_saying(&["start", "coder", "54"], &mut err);
@@ -475,7 +475,7 @@ fn idle(seconds: &str) -> String {
 const WAITS: &str = "echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\necho $$ > {log}/pid\nexec sleep 30\n";
 
 #[test]
-fn test_WB_BUILD_155_past_max_minutes_the_session_is_ended_its_commit_taken_back_and_wb_ends_with_1() {
+fn test_WB_BUILD_386_past_max_minutes_the_session_is_ended_its_commit_taken_back_and_wb_ends_with_1() {
     if !minute_is_read() {
         return;
     }
@@ -513,7 +513,7 @@ fn test_WB_BUILD_155_past_max_minutes_the_session_is_ended_its_commit_taken_back
 }
 
 #[test]
-fn test_WB_BUILD_155_a_session_that_ignores_the_termination_is_killed_after_the_grace() {
+fn test_WB_BUILD_386_a_session_that_ignores_the_termination_is_killed_after_the_grace() {
     if !minute_is_read() {
         return;
     }
@@ -535,7 +535,7 @@ fn test_WB_BUILD_155_a_session_that_ignores_the_termination_is_killed_after_the_
 }
 
 #[test]
-fn test_WB_BUILD_155_a_session_that_ends_with_0_at_the_termination_still_ends_wb_with_1() {
+fn test_WB_BUILD_386_a_session_that_ends_with_0_at_the_termination_still_ends_wb_with_1() {
     if !minute_is_read() {
         return;
     }
@@ -555,7 +555,7 @@ fn test_WB_BUILD_155_a_session_that_ends_with_0_at_the_termination_still_ends_wb
 }
 
 #[test]
-fn test_WB_BUILD_158_a_build_without_debug_assertions_ignores_the_test_minute() {
+fn test_WB_BUILD_387_a_build_without_debug_assertions_ignores_the_test_minute() {
     if cfg!(debug_assertions) {
         eprintln!("WB-BUILD-158 is not tested by a debug build: only a release run tests it (cargo test --release, or the RPM's %check)");
         return;
@@ -797,7 +797,7 @@ fn fifo_for_head(view: &Path) {
 }
 
 #[test]
-fn test_WB_STATUS_87_a_fifo_or_a_link_to_dev_zero_in_a_running_view_does_not_make_status_wait() {
+fn test_WB_STATUS_361_a_fifo_or_a_link_to_dev_zero_in_a_running_view_does_not_make_status_wait() {
     let bench = bench();
     let (_place, mut child) = running_wb();
     let at = now();
@@ -858,8 +858,8 @@ fn comb(at: &Path, depth: usize, width: usize, seconds: u64) {
 }
 
 #[test]
-fn test_WB_STATUS_87_a_tree_of_25000_entries_in_a_running_view_is_read_to_the_bound_and_every_listed_path_is_looked_at()
-{
+fn test_WB_STATUS_361_a_tree_of_25000_entries_in_a_running_view_is_read_to_the_bound_and_every_listed_path_is_looked_at(
+) {
     let bench = bench();
     let (_place, mut child) = running_wb();
     let at = now();
@@ -883,7 +883,7 @@ fn test_WB_STATUS_87_a_tree_of_25000_entries_in_a_running_view_is_read_to_the_bo
 }
 
 #[test]
-fn test_WB_STATUS_87_a_link_in_any_part_of_a_listed_path_of_a_running_view_is_not_followed() {
+fn test_WB_STATUS_361_a_link_in_any_part_of_a_listed_path_of_a_running_view_is_not_followed() {
     let bench = bench();
     let (_place, mut child) = running_wb();
     let at = now();

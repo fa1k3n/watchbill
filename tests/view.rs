@@ -1022,8 +1022,8 @@ fn with_line(bench: &Bench, line: &str) {
 }
 
 #[test]
-fn test_WB_VIEW_15_after_a_build_the_command_that_opens_the_change_as_a_draft_is_said_and_not_run() {
-    if !sandbox("test_WB_VIEW_15") {
+fn test_WB_VIEW_372_after_a_build_the_command_that_opens_the_change_as_a_draft_is_said_and_not_run() {
+    if !sandbox("test_WB_VIEW_372") {
         return;
     }
     let bench = bench();
@@ -1045,8 +1045,8 @@ fn test_WB_VIEW_15_after_a_build_the_command_that_opens_the_change_as_a_draft_is
 }
 
 #[test]
-fn test_WB_VIEW_15_without_draft_change_it_says_the_line_is_not_there() {
-    if !sandbox("test_WB_VIEW_15") {
+fn test_WB_VIEW_372_without_draft_change_it_says_the_line_is_not_there() {
+    if !sandbox("test_WB_VIEW_372") {
         return;
     }
     let bench = bench();
@@ -1061,7 +1061,7 @@ fn test_WB_VIEW_15_without_draft_change_it_says_the_line_is_not_there() {
 }
 
 #[test]
-fn test_WB_BUILD_39_a_draft_change_the_session_wrote_and_did_not_commit_is_not_said() {
+fn test_WB_BUILD_381_a_draft_change_the_session_wrote_and_did_not_commit_is_not_said() {
     let bench = bench();
     git(&bench.repo.path, &["checkout", "-q", "plan-99"]);
     with_line(&bench, "draft_change: 'draft-stand-in --head {branch}'");
@@ -5434,7 +5434,7 @@ fn test_WB_BUILD_78_take_back_puts_the_commit_of_a_kept_view_on_the_branch_and_s
 }
 
 #[test]
-fn test_WB_CMD_40_take_back_q_leaves_out_how_to_see_the_commit_and_keeps_what_is_not_pushed() {
+fn test_WB_CMD_335_take_back_q_leaves_out_how_to_see_the_commit_and_keeps_what_is_not_pushed() {
     let bench = bench();
     let (folder, _) = kept_tester(&bench);
     commit_in(
@@ -6741,8 +6741,8 @@ fn test_WB_VIEW_81_in_the_view_of_a_role_with_no_issue_s_file_watchbill_cannot_b
 }
 
 #[test]
-fn test_WB_VIEW_82_the_commits_of_a_role_with_no_issue_s_file_come_back_with_the_same_commands() {
-    if !sandbox("test_WB_VIEW_82") {
+fn test_WB_VIEW_373_the_commits_of_a_role_with_no_issue_s_file_come_back_with_the_same_commands() {
+    if !sandbox("test_WB_VIEW_373") {
         return;
     }
     let bench = on_99();
@@ -9888,8 +9888,8 @@ fn test_WB_PUSH_25_with_no_issue_the_review_s_questions_are_posted_on_the_change
 }
 
 #[test]
-fn test_WB_PUSH_26_the_review_s_findings_are_posted_on_the_change_under_a_first_line_of_wb_s_own() {
-    if !sandbox("test_WB_PUSH_26") {
+fn test_WB_PUSH_192_the_review_s_findings_are_posted_on_the_change_under_a_first_line_of_wb_s_own() {
+    if !sandbox("test_WB_PUSH_192") {
         return;
     }
     let bench = bench();
@@ -9923,10 +9923,12 @@ fn test_WB_PUSH_26_the_review_s_findings_are_posted_on_the_change_under_a_first_
 }
 
 #[test]
-fn test_WB_PUSH_26_the_fix_s_answers_are_held_back_where_its_commits_came_back_as_no_branch_is_pushed() {
-    // Changed by #658: `wb` pushes no branch, so the answers of a fixer whose commits came back would name commits the
-    // change does not hold. They are said and not posted, as they were with --no-push, which is cut.
-    if !sandbox("test_WB_PUSH_26") {
+fn test_WB_PUSH_192_the_fix_s_answers_are_a_signed_commit_on_the_plan_s_ref_and_their_copy_is_held_back_where_its_commits_came_back(
+) {
+    // `wb` pushes no branch (#658), so the answers of a fixer whose commits came back would name commits the change does
+    // not hold: their copy on the change is said and not posted. Their record on the plan's ref, `wb`'s own, is written
+    // and pushed all the same, as the stamp and the end are.
+    if !sandbox("test_WB_PUSH_192") {
         return;
     }
     // Since #406 the fixer's commit is a fixup of a finding of the round, which the reviewer's comment on the change holds.
@@ -9946,11 +9948,35 @@ fn test_WB_PUSH_26_the_fix_s_answers_are_held_back_where_its_commits_came_back_a
 
     let run = bench.start(&["start", "fixer", "54"]);
 
+    ok(&run);
     assert_eq!(refs_of(&origin), "");
     assert_eq!(bench.left("posted-change-174"), "");
-    let err = text_of(&run.stderr);
+    // The end of the session is written last, after the answers (#415), so their commit is the one before the end.
+    let answers = bench
+        .git_text(&["rev-parse", "refs/watchbill/plans/54^"])
+        .trim()
+        .to_string();
+    let subject = bench
+        .git_text(&["log", "-1", "--format=%s", &answers])
+        .trim()
+        .to_string();
+    assert_eq!(subject, "[fixer] 54 round 1", "{}", text_of(&run.stderr));
+    let local = bench
+        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string();
     assert!(
-        err.contains("is not posted") && err.contains("54.review.f1: fixed by its fixup"),
+        watchbill_refs_of(&origin).contains(&format!("refs/watchbill/plans/54 {}", local)),
+        "{}",
+        watchbill_refs_of(&origin)
+    );
+    let err = text_of(&run.stderr);
+    assert!(err.contains("is not posted"), "{}", err);
+    assert!(
+        err.contains(&format!(
+            "[fixer] 54 round 1\n54.review.f1: fixed by its fixup\ncommit: {}\n",
+            answers
+        )),
         "{}",
         err
     );
@@ -9958,8 +9984,8 @@ fn test_WB_PUSH_26_the_fix_s_answers_are_held_back_where_its_commits_came_back_a
 }
 
 #[test]
-fn test_WB_PUSH_26_a_review_that_did_not_end_with_0_posts_no_findings_and_says_them() {
-    if !sandbox("test_WB_PUSH_26") {
+fn test_WB_PUSH_192_a_review_that_did_not_end_with_0_posts_no_findings_and_says_them() {
+    if !sandbox("test_WB_PUSH_192") {
         return;
     }
     let bench = bench();
@@ -10350,8 +10376,8 @@ fn test_WB_PUSH_23_the_person_s_diff_submodule_does_not_change_the_diff() {
 }
 
 #[test]
-fn test_WB_PUSH_26_a_fix_that_commits_nothing_posts_its_answers() {
-    if !sandbox("test_WB_PUSH_26") {
+fn test_WB_PUSH_192_a_fix_that_commits_nothing_posts_its_answers() {
+    if !sandbox("test_WB_PUSH_192") {
         return;
     }
     let (bench, origin) = pushing();
@@ -10381,8 +10407,8 @@ fn test_WB_PUSH_26_a_fix_that_commits_nothing_posts_its_answers() {
 }
 
 #[test]
-fn test_WB_PUSH_26_a_fix_of_a_change_with_no_issue_posts_its_answers_where_it_commits_nothing() {
-    if !sandbox("test_WB_PUSH_26") {
+fn test_WB_PUSH_192_a_fix_of_a_change_with_no_issue_posts_its_answers_where_it_commits_nothing() {
+    if !sandbox("test_WB_PUSH_192") {
         return;
     }
     let bench = bench();
@@ -10407,8 +10433,8 @@ fn test_WB_PUSH_26_a_fix_of_a_change_with_no_issue_posts_its_answers_where_it_co
 }
 
 #[test]
-fn test_WB_PUSH_26_a_fix_of_a_change_with_no_issue_that_commits_says_why_its_answers_are_held_back() {
-    if !sandbox("test_WB_PUSH_26") {
+fn test_WB_PUSH_192_a_fix_of_a_change_with_no_issue_that_commits_says_why_its_answers_are_held_back() {
+    if !sandbox("test_WB_PUSH_192") {
         return;
     }
     let bench = bench();
@@ -10757,9 +10783,9 @@ fn two_commits(bench: &Bench) {
 }
 
 #[test]
-fn test_WB_BUILD_374_a_session_that_commits_nothing_writes_no_note_and_pushes_none() {
+fn test_WB_BUILD_391_a_session_that_commits_nothing_writes_no_note_and_pushes_none() {
     // Was WB-VIEW-37 (#680): no session writes a note now; its second half, on notes written before, is gone.
-    if !sandbox("test_WB_BUILD_374") {
+    if !sandbox("test_WB_BUILD_391") {
         return;
     }
     let (bench, origin) = pushing();
@@ -10775,9 +10801,9 @@ fn test_WB_BUILD_374_a_session_that_commits_nothing_writes_no_note_and_pushes_no
 }
 
 #[test]
-fn test_WB_BUILD_374_a_fix_of_a_change_with_no_issue_takes_its_commit_and_writes_no_note() {
+fn test_WB_BUILD_391_a_fix_of_a_change_with_no_issue_takes_its_commit_and_writes_no_note() {
     // Was WB-VIEW-37 (#680): the commit is still taken, and no note is written; there is nothing left to say of a note.
-    if !sandbox("test_WB_BUILD_374") {
+    if !sandbox("test_WB_BUILD_391") {
         return;
     }
     let bench = bench();
@@ -10804,7 +10830,7 @@ fn test_WB_BUILD_374_a_fix_of_a_change_with_no_issue_takes_its_commit_and_writes
 }
 
 #[test]
-fn test_WB_BUILD_374_a_take_back_later_that_finds_no_stamp_commit_still_takes_the_commit_and_writes_no_note() {
+fn test_WB_BUILD_391_a_take_back_later_that_finds_no_stamp_commit_still_takes_the_commit_and_writes_no_note() {
     // Was WB-VIEW-37 (#680).
     let bench = bench();
     let (folder, _) = kept_tester(&bench);
@@ -10962,8 +10988,8 @@ fn test_WB_ANSWER_47_the_questions_commit_of_a_session_runs_no_issue_comments_fo
 }
 
 #[test]
-fn test_WB_PUSH_13_the_copy_of_the_questions_ends_with_the_hash_of_their_commit() {
-    if !sandbox("test_WB_PUSH_13") {
+fn test_WB_PUSH_194_the_copy_of_the_questions_ends_with_the_hash_of_their_commit() {
+    if !sandbox("test_WB_PUSH_194") {
         return;
     }
     let bench = bench();
@@ -11690,8 +11716,8 @@ fn message_of(bench: &Bench, commit: &str) -> String {
 }
 
 #[test]
-fn test_WB_REVERT_16_a_session_s_take_back_writes_a_signed_end_naming_the_branch_and_the_last_commit_taken_back() {
-    if !sandbox("test_WB_REVERT_16") {
+fn test_WB_REVERT_192_a_session_s_take_back_writes_a_signed_end_naming_the_branch_and_the_last_commit_taken_back() {
+    if !sandbox("test_WB_REVERT_192") {
         return;
     }
     let (bench, _origin) = pushing();
@@ -11718,8 +11744,8 @@ fn test_WB_REVERT_16_a_session_s_take_back_writes_a_signed_end_naming_the_branch
 }
 
 #[test]
-fn test_WB_REVERT_16_a_session_that_committed_nothing_records_the_head_it_found() {
-    if !sandbox("test_WB_REVERT_16") {
+fn test_WB_REVERT_192_a_session_that_committed_nothing_records_the_head_it_found() {
+    if !sandbox("test_WB_REVERT_192") {
         return;
     }
     let (bench, _origin) = pushing();
@@ -11739,11 +11765,11 @@ fn test_WB_REVERT_16_a_session_that_committed_nothing_records_the_head_it_found(
 }
 
 #[test]
-fn test_WB_REVERT_16_where_the_take_back_keeps_the_view_the_end_names_no_branch_and_no_head() {
+fn test_WB_REVERT_192_where_the_take_back_keeps_the_view_the_end_names_no_branch_and_no_head() {
     // Changed by #415 (reading 2): where the take-back keeps the view, the end is written all the same, for how the
     // session ended, but with no branch and no head. Before, no end was written at all. Changed by #658: `wb checkout`,
     // which could not go back to it, is cut, and the line no longer names it.
-    if !sandbox("test_WB_REVERT_16") {
+    if !sandbox("test_WB_REVERT_192") {
         return;
     }
     let (bench, _origin) = pushing();
@@ -12897,8 +12923,8 @@ fn test_WB_BUILD_373_a_session_with_nothing_refused_has_no_line_refused() {
 }
 
 #[test]
-fn test_WB_BUILD_374_a_start_writes_no_note_and_pushes_none() {
-    if !sandbox("test_WB_BUILD_374") {
+fn test_WB_BUILD_391_a_start_writes_no_note_and_pushes_none() {
+    if !sandbox("test_WB_BUILD_391") {
         return;
     }
     let (bench, origin) = pushing();
@@ -12930,7 +12956,7 @@ fn test_WB_BUILD_374_a_start_writes_no_note_and_pushes_none() {
 }
 
 #[test]
-fn test_WB_BUILD_374_a_take_back_writes_no_note_and_pushes_none() {
+fn test_WB_BUILD_391_a_take_back_writes_no_note_and_pushes_none() {
     let bench = bench();
     let (folder, session) = kept_tester(&bench);
     let view = line_of(&read(&session.join("stamp")), "view").unwrap();
@@ -13109,6 +13135,8 @@ fn test_WB_VIEW_371_after_any_session_whose_commits_are_taken_back_the_push_comm
     if !sandbox("test_WB_VIEW_371") {
         return;
     }
+    let said_alone = |err: &str| err.lines().any(|line| line.trim() == "git push origin plan-54");
+    // The coder, with both patterns of the change.
     let (bench, origin) = pushing();
     build_session(&bench, Some("What changed.\n"));
 
@@ -13116,11 +13144,167 @@ fn test_WB_VIEW_371_after_any_session_whose_commits_are_taken_back_the_push_comm
 
     ok(&run);
     let err = text_of(&run.stderr);
+    assert!(said_alone(&err), "{}", err);
+    assert_eq!(bench.left("pushes"), "", "{}", err);
+    assert_eq!(refs_of(&origin), "", "{}", err);
+
+    // The tester, with no pattern of the change in watchbill.yml.
+    let (bench, origin) = pushing();
+    without_change_patterns(&bench);
+    bench.session("echo 'int main(void) { return 1; }' > tests/test_brake.c && git commit -q -a -m 'A test'\n");
+    let run = bench.start(&["start", "tester", "54"]);
+    ok(&run);
+    let err = text_of(&run.stderr);
+    assert!(said_alone(&err), "{}", err);
+    assert_eq!(bench.left("pushes"), "", "{}", err);
+    assert_eq!(refs_of(&origin), "", "{}", err);
+
+    // The fixer, with both patterns.
+    let (bench, origin) = pushing();
+    review_stamp(&bench);
+    fs::write(bench.at("open"), "174\n").unwrap();
+    fs::write(
+        bench.at("cbodies-174"),
+        bodies_of(&["[reviewer] 54 round 1 f1\n1. must src/brake.c:1 returns 1."]),
+    )
+    .unwrap();
+    bench.session("echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 54.review.f1'\n");
+    let run = bench.start(&["start", "fixer", "54"]);
+    ok(&run);
+    let err = text_of(&run.stderr);
+    assert!(said_alone(&err), "{}", err);
+    assert_eq!(bench.left("pushes"), "", "{}", err);
+    assert_eq!(refs_of(&origin), "", "{}", err);
+}
+
+#[test]
+fn test_WB_VIEW_371_a_take_back_that_takes_commits_says_the_push_command_and_pushes_no_branch() {
+    let bench = bench();
+    without_change_patterns(&bench);
+    let (folder, session) = kept_tester(&bench);
+    let view = line_of(&read(&session.join("stamp")), "view").unwrap();
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[&format!(
+            "[stamp] tester round 1\nview: {}\ntime: 2026-11-22T10:00:00Z",
+            view
+        )],
+    );
+    let stamp = bench
+        .git_text(&["rev-parse", "refs/watchbill/plans/54"])
+        .trim()
+        .to_string();
+    fs::write(
+        session.join("stamp"),
+        bench.git_text(&["log", "-1", "--format=%B", &stamp]),
+    )
+    .unwrap();
+    commit_in(
+        &folder,
+        "tests/test_brake.c",
+        "int main(void) { return 1; }\n",
+        "The tests of 54",
+    );
+    let at_origin = git_in(&origin_of(&bench), &["for-each-ref", "refs/heads/"]).1;
+
+    let run = take_back(&bench, &[]);
+
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+    let err = text_of(&run.stderr);
     assert!(
         err.lines().any(|line| line.trim() == "git push origin plan-54"),
         "{}",
         err
     );
-    assert_eq!(bench.left("pushes"), "", "{}", err);
-    assert_eq!(refs_of(&origin), "", "{}", err);
+    assert_eq!(
+        git_in(&origin_of(&bench), &["for-each-ref", "refs/heads/"]).1,
+        at_origin,
+        "{}",
+        err
+    );
+}
+
+/// `watchbill.yml` with neither `change_of_branch` nor `draft_change`, committed.
+fn without_change_patterns(bench: &Bench) {
+    let yml: String = read(&config(&bench.repo.path))
+        .lines()
+        .filter(|line| !line.starts_with("change_of_branch:") && !line.starts_with("draft_change:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    fs::write(config(&bench.repo.path), yml).unwrap();
+    commit_config_keeping_refs(&bench.repo.path);
+}
+
+#[test]
+fn test_WB_PUSH_193_after_a_coder_the_description_it_wrote_is_said_for_the_command_that_opens_the_change() {
+    if !sandbox("test_WB_PUSH_193") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    build_session(&bench, Some("Brakes hold on a slope.\nWB-BRAKE-1 is met.\n"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let err = text_of(&run.stderr);
+    let draft = err
+        .find("to open the change as a draft")
+        .unwrap_or_else(|| panic!("{}", err));
+    let said = err
+        .find("wb start coder: the description the session wrote, to give the command that opens the change on standard input:\nBrakes hold on a slope.\nWB-BRAKE-1 is met.\n")
+        .unwrap_or_else(|| panic!("{}", err));
+    assert!(draft < said, "{}", err);
+    assert_eq!(called(&bench, "draft"), 0, "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_PUSH_193_a_coder_that_wrote_no_description_or_one_that_is_refused_is_said_so() {
+    if !sandbox("test_WB_PUSH_193") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    build_session(&bench, None);
+    let run = bench.start(&["start", "coder", "54"]);
+    ok(&run);
+    let err = text_of(&run.stderr);
+    assert!(
+        err.contains("wb start coder: the session wrote no description: write one when you open the change."),
+        "{}",
+        err
+    );
+
+    // A description that holds `-` alone is refused, and nothing of it is said.
+    let (bench, _origin) = pushing();
+    build_session(&bench, Some("-"));
+    let run = bench.start(&["start", "coder", "54"]);
+    let err = text_of(&run.stderr);
+    assert!(
+        err.contains("wb start coder: the description is not said: the description's file"),
+        "{}",
+        err
+    );
+    assert!(!err.contains("standard input:\n-"), "{}", err);
+}
+
+#[test]
+fn test_WB_CMD_333_no_push_given_to_start_ends_with_2_names_it_and_writes_nothing() {
+    let bench = bench();
+    let refs = bench.git_text(&["for-each-ref"]);
+    for args in [
+        &["start", "coder", "54", "--no-push"][..],
+        &["start", "tester", "54", "--take-back", "--no-push"],
+    ] {
+        let run = start_unsandboxed(&bench, args);
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text_of(&run.stderr));
+        assert_eq!(text_of(&run.stdout), "", "{:?}", args);
+        assert!(
+            text_of(&run.stderr).contains("'--no-push' is no longer known (#658)"),
+            "{:?}: {}",
+            args,
+            text_of(&run.stderr)
+        );
+        assert!(!bench.any_posted() && !bench.started(), "{:?}", args);
+        assert_eq!(bench.git_text(&["for-each-ref"]), refs, "{:?}", args);
+    }
 }

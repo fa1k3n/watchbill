@@ -1444,7 +1444,11 @@ fn complete(
                     issue::shown(&number)
                 ));
             }
-            let printed = said.run(root, "issue_comments", &command.replace("{issue}", &number))?;
+            let printed = said.run(
+                root,
+                "issue_comments",
+                &command.replace("{issue}", &crate::plan::branch_word(root, &number)),
+            )?;
             Some(comment_lines(&printed))
         }
         (false, None, None) => None,
@@ -1481,7 +1485,11 @@ fn complete(
     // (#558).
     if let (Some(command), true) = (&patterns.issue_address, local.with_title) {
         if !crate::plan::posts_nothing(root, &number) {
-            match said.run(root, "issue_address", &command.replace("{issue}", &number)) {
+            match said.run(
+                root,
+                "issue_address",
+                &command.replace("{issue}", &crate::plan::branch_word(root, &number)),
+            ) {
                 Ok(printed) => {
                     found.title = String::from_utf8_lossy(&printed)
                         .lines()
@@ -1942,7 +1950,11 @@ fn ask_each(
                 match (covered.remove(number), &patterns.comments) {
                     (Some(lines), _) => send(Answer::Comments(number.clone(), Some(Ok(lines)))),
                     (None, Some(line)) if prompt::is_plain_name(number) => {
-                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
+                        each.push((
+                            "issue_comments",
+                            number.clone(),
+                            line.replace("{issue}", &crate::plan::branch_word(root, number)),
+                        ));
                     }
                     // A name that is not plain is refused by `complete`, as before. With no `issue_comments`, the
                     // plan is read as with neither pattern: its comments are not read, and `wb status` says so.
@@ -1954,7 +1966,11 @@ fn ask_each(
             for number in comments_of {
                 match &patterns.comments {
                     Some(line) if prompt::is_plain_name(number) => {
-                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
+                        each.push((
+                            "issue_comments",
+                            number.clone(),
+                            line.replace("{issue}", &crate::plan::branch_word(root, number)),
+                        ));
                     }
                     _ => send(Answer::Comments(number.clone(), None)),
                 }

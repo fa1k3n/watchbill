@@ -7276,37 +7276,39 @@ fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_at_the_gate_and_
         return;
     }
     let bench = bench();
-    plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
+    // The plan of `wb plan -b 54`, named by its hash; every step below is on its own ref (#521).
+    let plan = plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
     // Since #365 the plan's file is accepted after a planner round that read every job of the plan.
     bench.session("true\n");
-    ok(&bench.start(&["start", "planner", "54"]));
+    ok(&bench.start(&["start", "planner", &plan]));
     next_second();
-    plan_accept_again(&bench);
+    plan_accept_again_of(&bench, &plan);
 
     // A planner round whose session leaves the plan's file as it was. A plan posts nothing to the tracker (#365): its
     // stamp is the commit on the plan's ref, and the tracker is given its first line by hand.
-    ok(&bench.start(&["start", "planner", "54"]));
+    ok(&bench.start(&["start", "planner", &plan]));
     // The newest commit on the ref but the end of the session (#366).
-    let stamp = ref_tip_message(&bench);
+    let stamp = ref_tip_message_of(&bench, &plan);
     assert!(
         stamp.starts_with("[stamp] planner round 2\n") && stamp.contains("\ntime: "),
         "{}",
         stamp
     );
     fs::write(
-        bench.at("comments-issue-54"),
+        bench.at(&format!("comments-issue-{}", plan)),
         format!("{}\n", stamp.lines().next().unwrap()),
     )
     .unwrap();
-    fs::write(bench.at("bodies-54"), format!("{}\0\n", stamp)).unwrap();
+    fs::write(bench.at(&format!("bodies-{}", plan)), format!("{}\0\n", stamp)).unwrap();
     // The plan's file is read from its ref (#404), as it was.
-    assert_eq!(file_of_ref(&bench, "54").as_deref(), Some(ISSUE_54));
+    let file = ISSUE_54.replace("issue: '54'", &format!("issue: '{}'", plan));
+    assert_eq!(file_of_ref(&bench, &plan).as_deref(), Some(file.as_str()));
     let starts = bench.calls().iter().filter(|call| *call == "start").count();
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", &plan]);
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stderr).contains("wb accept 54"),
+        text_of(&run.stderr).contains(&format!("wb accept {}", plan)),
         "{}",
         text_of(&run.stderr)
     );
@@ -7315,25 +7317,25 @@ fn test_WB_JOB_42_a_planner_round_after_the_acceptance_voids_it_at_the_gate_and_
     let run = prompt_with(
         &bench.repo.path,
         &bench.organisation(),
-        &["coder", "54", "--round", "1"],
+        &["coder", &plan, "--round", "1"],
     );
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     assert_eq!(text_of(&run.stdout), "");
     assert!(
-        text_of(&run.stderr).contains("wb accept 54"),
+        text_of(&run.stderr).contains(&format!("wb accept {}", plan)),
         "{}",
         text_of(&run.stderr)
     );
 
     // The person's word again.
     next_second();
-    plan_accept_again(&bench);
+    plan_accept_again_of(&bench, &plan);
     ok(&prompt_with(
         &bench.repo.path,
         &bench.organisation(),
-        &["coder", "54", "--round", "1"],
+        &["coder", &plan, "--round", "1"],
     ));
-    ok(&bench.start(&["start", "coder", "54"]));
+    ok(&bench.start(&["start", "coder", &plan]));
     assert_eq!(bench.calls().iter().filter(|call| *call == "start").count(), starts + 1);
 }
 
@@ -11303,14 +11305,20 @@ fn test_WB_ANSWER_47_a_forged_comment_is_not_brought_into_the_first_round_of_the
     ok(&run);
     assert_eq!(bench.left("questions"), "", "{}", bench.left("questions"));
     // The comments are read once, for the notice alone (#333): nothing of them is brought in, and `wb status` reads none.
-    // The plan is the one of its hash (#521).
+    // The tracker is asked by the plan's name, 54, never by its hash (#521, WB-JOB-282).
+    assert_eq!(
+        bench.calls().iter().filter(|call| *call == "bodies 54").count(),
+        1,
+        "{:?}",
+        bench.calls()
+    );
     assert_eq!(
         bench
             .calls()
             .iter()
             .filter(|call| **call == format!("bodies {}", plan))
             .count(),
-        1,
+        0,
         "{:?}",
         bench.calls()
     );
@@ -11333,10 +11341,14 @@ fn test_WB_ANSWER_52_the_first_planner_round_of_a_plan_taken_up_for_a_job_begun_
     let bench = bench();
     // The job has `54.coder.q1` open and `54.coder.q2>coder` waiting at the tracker; then it is taken into a plan.
     fs::write(bench.at("bodies-54"), BEGUN_BEFORE).unwrap();
-    plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
-    bench.session("cat .watchbill/issue/54.questions > {log}/questions\n");
+    // The plan of `wb plan -b 54`, named by its hash: the tracker knows it by its name, 54 (#521, WB-JOB-282).
+    let plan = plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
+    bench.session(&format!(
+        "cat .watchbill/issue/{}.questions > {{log}}/questions\n",
+        plan
+    ));
 
-    let run = bench.start(&["start", "planner", "54"]);
+    let run = bench.start(&["start", "planner", &plan]);
 
     ok(&run);
     let err = text_of(&run.stderr);
@@ -11378,9 +11390,10 @@ fn test_WB_ANSWER_52_a_plan_with_nothing_open_or_waiting_at_the_tracker_gets_no_
         "[stamp] coder round 1\0\n[questions] 54.coder q1\nq1: Which unit?\0\n[answers] 54.coder q1\nq1: 1\0\n",
     )
     .unwrap();
-    plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
+    // The plan of `wb plan -b 54`, named by its hash: the tracker knows it by its name, 54 (#521, WB-JOB-282).
+    let plan = plan_add(&bench, &["add", "54", "-m", "Brakes: the front one."]);
     bench.session("true\n");
-    let run = bench.start(&["start", "planner", "54"]);
+    let run = bench.start(&["start", "planner", &plan]);
     ok(&run);
     assert!(
         !text_of(&run.stderr).contains("at the tracker"),
@@ -11390,9 +11403,9 @@ fn test_WB_ANSWER_52_a_plan_with_nothing_open_or_waiting_at_the_tracker_gets_no_
     // A second round has a stamp on its ref: the tracker is not read again.
     fs::write(bench.at("bodies-54"), BEGUN_BEFORE).unwrap();
     next_second();
-    plan_accept_again(&bench);
+    plan_accept_again_of(&bench, &plan);
     let before = bench.calls().iter().filter(|call| *call == "bodies 54").count();
-    let run = bench.start(&["start", "planner", "54"]);
+    let run = bench.start(&["start", "planner", &plan]);
     ok(&run);
     assert!(
         !text_of(&run.stderr).contains("at the tracker"),
@@ -11675,7 +11688,12 @@ fn test_WB_ROLE_326_the_outcome_of_a_fixer_s_round_is_a_signed_commit_on_the_pla
 
 /// The tip of the plan's ref of 54 and its message.
 fn ref_tip_message(bench: &Bench) -> String {
-    let tip = tip_of(bench, "refs/watchbill/plans/54");
+    ref_tip_message_of(bench, "54")
+}
+
+/// As `ref_tip_message`, of the ref of `plan`.
+fn ref_tip_message_of(bench: &Bench, plan: &str) -> String {
+    let tip = tip_of(bench, &format!("refs/watchbill/plans/{}", plan));
     // The newest commit but the end of a session, which `wb start` writes last since #366 (WB-REVERT-16).
     let newest = git_text(&bench.repo.path, &["log", "--format=%H %s", &tip])
         .unwrap()

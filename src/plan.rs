@@ -545,7 +545,8 @@ fn plan_of(root: &str, name: &str) -> Option<Plan> {
 }
 
 /// The word that stands for `{plan}` in the pattern `branch` for the plan `plan` (#521): the name its first commit
-/// holds, where `-b` gave one, else `plan` as it is (its whole hash, or the number of an issue).
+/// holds, where `-b` gave one, else `plan` as it is (its whole hash, or the number of an issue). It is also the word
+/// every pattern that asks the tracker or the git server about the plan is given for `{issue}` (WB-JOB-282).
 pub(crate) fn branch_word(root: &str, plan: &str) -> String {
     if !is_hash(plan) {
         return plan.to_string();

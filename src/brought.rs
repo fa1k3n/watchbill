@@ -181,7 +181,9 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
         None => starter::run_capped(
             root,
             "issue_text",
-            &address.unwrap_or_default().replace("{issue}", issue),
+            &address
+                .unwrap_or_default()
+                .replace("{issue}", &crate::plan::branch_word(root, issue)),
             bounded::TEXT_CAP,
         )?,
     };
@@ -189,7 +191,7 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
         Some(comments) => answer::split_bodies(&starter::run_capped(
             root,
             "issue_comment_bodies",
-            &comments.replace("{issue}", issue),
+            &comments.replace("{issue}", &crate::plan::branch_word(root, issue)),
             bounded::TEXT_CAP,
         )?),
         None => ledger.thread(),
@@ -198,7 +200,7 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
     // ref of its commits and no stamp yet: where `issue_comment_bodies` is set, it is read once, for the notice alone
     // (#333), and nothing of it is brought in or counted.
     let notice = if comments.is_some() {
-        tracker_notice(issue, &bodies)
+        tracker_notice(root, issue, &bodies)
     } else if ledger.plan_commit && !ledger.has_session() && ledger.broken.is_none() {
         notice_alone(root, issue)
     } else {
@@ -244,18 +246,31 @@ fn notice_alone(root: &str, issue: &str) -> Option<String> {
     let printed = starter::run_capped(
         root,
         "issue_comment_bodies",
-        &line.replace("{issue}", issue),
+        &line.replace("{issue}", &crate::plan::branch_word(root, issue)),
         bounded::TEXT_CAP,
     )
     .ok()?;
-    tracker_notice(issue, &answer::split_bodies(&printed))
+    tracker_notice(root, issue, &answer::split_bodies(&printed))
+}
+
+/// The word a pattern of `word` (`issue` or `change`) is given for `value` (WB-JOB-282): of a plan, the name `-b` gave it,
+/// else its whole hash or its number; of a change, its number.
+fn filled(root: &str, word: &str, value: &str) -> String {
+    if word == "issue" {
+        crate::plan::branch_word(root, value)
+    } else {
+        value.to_string()
+    }
 }
 
 /// What the tracker holds of `issue` that is not read once the first stamp of its job is on the ref (#333): every question
 /// of any role still open, and every answer that waits for a role, from the first lines of `bodies` (the whole comments of
 /// the issue), counted as `wb status` counts them. None where nothing is open or waits. It is a notice and no refusal: a
-/// refusal would leave no way on.
-fn tracker_notice(issue: &str, bodies: &[String]) -> Option<String> {
+/// refusal would leave no way on. The tracker knows a plan of `wb plan` by the word its patterns are given
+/// (WB-JOB-282): its questions are named by that word, and the notice names it, and the plan's ref by its hash.
+fn tracker_notice(root: &str, issue: &str, bodies: &[String]) -> Option<String> {
+    let full = crate::stamps::full(issue);
+    let issue = &crate::plan::branch_word(root, issue);
     let firsts: Vec<String> = bodies
         .iter()
         .map(|body| {
@@ -287,7 +302,7 @@ fn tracker_notice(issue: &str, bodies: &[String]) -> Option<String> {
         "the tracker holds questions and answers of issue {issue} that are not read from this start on: {held}. This start writes the first stamp of the plan on {full}, and from it on the tracker is not read for {issue}. The questions are asked again by the next round of their role, and are answered with wb answer {issue}.",
         issue = crate::issue::shown(issue),
         held = held.join(", "),
-        full = crate::stamps::full(issue)
+        full = full
     ))
 }
 
@@ -470,7 +485,7 @@ fn record_questions(
             let said = starter::run(
                 root,
                 "issue_comment",
-                &line.replace("{issue}", issue),
+                &line.replace("{issue}", &crate::plan::branch_word(root, issue)),
                 Some(copy.as_bytes()),
             )
             .map_err(|why| {
@@ -591,7 +606,7 @@ fn read_by(root: &str, key: &str, role: &str, word: &str, value: &str) -> Result
     starter::run_capped(
         root,
         key,
-        &line.replace(&format!("{{{}}}", word), value),
+        &line.replace(&format!("{{{}}}", word), &filled(root, word, value)),
         bounded::TEXT_CAP,
     )
 }
@@ -773,7 +788,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
         };
         // An issue with no stamp on its ref yet is read from the tracker for the last time: what it holds is said (#333).
         if on_ref.is_none() && on.word == "issue" {
-            notice = tracker_notice(on.value, &bodies);
+            notice = tracker_notice(root, on.value, &bodies);
         }
         let prefix = session.prefix(&on);
         files.push((

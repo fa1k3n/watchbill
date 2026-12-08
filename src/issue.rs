@@ -1390,7 +1390,7 @@ fn notice(
     match crate::starter::run(
         root,
         "issue_comment",
-        &line.replace("{issue}", issue),
+        &line.replace("{issue}", &crate::plan::branch_word(root, issue)),
         Some(comment.as_bytes()),
     ) {
         Ok(said) => {

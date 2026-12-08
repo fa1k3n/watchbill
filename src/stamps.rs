@@ -446,7 +446,7 @@ impl Ledger {
             .newest_person_entry()
             .filter(|entry| entry.kind == Kind::NeedsPerson)?;
         Some(match needs_person_role(&newest.first, issue) {
-            Some(Some(role)) => crate::rules::now_named(role).to_string(),
+            Some(Some(role)) => role.to_string(),
             _ => "planner".to_string(),
         })
     }
@@ -477,7 +477,7 @@ impl Ledger {
                 !gone
                     && entry.kind == Kind::Stamp
                     && crate::starter::role_and_round("[stamp] ", &entry.first)
-                        .is_some_and(|(role, _)| crate::rules::now_named(&role) == "planner")
+                        .is_some_and(|(role, _)| role == "planner")
             })
             .map(|(entry, _)| entry)
             .next_back()?;
@@ -505,7 +505,7 @@ impl Ledger {
         let amended = self.amended();
         let mut lines = Vec::new();
         for entry in &self.entries {
-            let shown = crate::issue::shown(&crate::starter::said_now(&entry.first));
+            let shown = crate::issue::shown(&entry.first);
             let line = match &entry.counts {
                 Err(why) => format!(
                     "{}  (on {}, not counted: {})",
@@ -1068,8 +1068,7 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
 pub fn work_base(ledger: &Ledger) -> Option<String> {
     let live: Vec<&Entry> = ledger.live().filter(|entry| entry.kind == Kind::Stamp).collect();
     let is_planner = |entry: &&Entry| {
-        crate::starter::role_and_round("[stamp] ", &entry.first)
-            .is_some_and(|(role, _)| crate::rules::now_named(&role) == "planner")
+        crate::starter::role_and_round("[stamp] ", &entry.first).is_some_and(|(role, _)| role == "planner")
     };
     let since = live.iter().rposition(is_planner).map_or(0, |at| at + 1);
     live[since..]
@@ -1167,9 +1166,8 @@ pub(crate) fn needs_person_role<'a>(first: &'a str, issue: &str) -> Option<Optio
     if rest.is_empty() {
         return Some(None);
     }
-    // A role named as it was until 0.13.0 is still one (#406), and is given as it is written.
     rest.strip_prefix('.')
-        .filter(|role| crate::issue::ROLES.contains(&crate::rules::now_named(role)))
+        .filter(|role| crate::issue::ROLES.contains(role))
         .map(Some)
 }
 

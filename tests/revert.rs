@@ -152,10 +152,10 @@ fn status_of(folder: &Path) -> String {
     text(&wb(folder, &["status", "174"], "").stdout)
 }
 
-// ---- WB-REVERT-2: a [revert] marker of 0.12.0 still takes back what it took back ----
+// ---- WB-ROLE-313 (was WB-REVERT-2): a [revert] marker of 0.12.0 still takes back what it took back ----
 
 #[test]
-fn test_WB_REVERT_2_the_review_is_round_1_again_and_a_fix_follows_no_review() {
+fn test_WB_ROLE_313_the_review_is_round_1_again_and_a_fix_follows_no_review() {
     let folder = set_up();
     comments(
         &folder.path,
@@ -191,7 +191,7 @@ fn test_WB_REVERT_2_the_review_is_round_1_again_and_a_fix_follows_no_review() {
 }
 
 #[test]
-fn test_WB_REVERT_2_an_earlier_round_takes_the_later_rounds_and_the_fix_with_it() {
+fn test_WB_ROLE_313_an_earlier_round_takes_the_later_rounds_and_the_fix_with_it() {
     let folder = set_up();
     comments(
         &folder.path,
@@ -207,7 +207,7 @@ fn test_WB_REVERT_2_an_earlier_round_takes_the_later_rounds_and_the_fix_with_it(
 }
 
 #[test]
-fn test_WB_REVERT_2_a_stamp_before_the_reverted_one_still_counts() {
+fn test_WB_ROLE_313_a_stamp_before_the_reverted_one_still_counts() {
     let folder = set_up();
     comments(
         &folder.path,
@@ -223,7 +223,7 @@ fn test_WB_REVERT_2_a_stamp_before_the_reverted_one_still_counts() {
 }
 
 #[test]
-fn test_WB_REVERT_2_a_question_after_the_reverted_stamp_is_no_longer_open_in_status() {
+fn test_WB_ROLE_313_a_question_after_the_reverted_stamp_is_no_longer_open_in_status() {
     let folder = set_up();
     // The plan's ref holds a stamp (#333), so the question is a commit on it too.
     comments(&folder.path, "174", &["[stamp] reviewer round 1"]);
@@ -240,7 +240,7 @@ fn test_WB_REVERT_2_a_question_after_the_reverted_stamp_is_no_longer_open_in_sta
 }
 
 #[test]
-fn test_WB_REVERT_2_status_puts_the_issue_at_the_step_before() {
+fn test_WB_ROLE_313_status_puts_the_issue_at_the_step_before() {
     let folder = set_up();
     comments(
         &folder.path,

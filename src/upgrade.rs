@@ -334,7 +334,7 @@ fn limits_renamed(text: &str, document: &Document) -> Result<(String, Vec<String
         )
     })?;
     for (key, node) in entries {
-        let name = crate::rules::now_named(&key.text);
+        let name = crate::rules::renamed(&key.text).unwrap_or(&key.text);
         let holds = read
             .node(&[Part::from(crate::watchdog::KEY), Part::from(name)])
             .is_some_and(|now| same(node, now));

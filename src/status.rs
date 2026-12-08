@@ -1323,7 +1323,7 @@ fn read_local(
     // Whether answers have come after the last planner's round that counts (#661): read only on the ref, where no
     // question is open, for a plan of `wb plan`.
     let answers_since_planner = on_ref && questions.is_empty() && {
-        let is_answer = |line: &String| line.starts_with("[answers] ") || line.starts_with("[answer] ");
+        let is_answer = |line: &String| line.starts_with("[answers] ");
         let is_planner = |line: &String| {
             starter::stamps_in(&format!("{}\n", line))
                 .iter()
@@ -1495,16 +1495,14 @@ fn complete(
         let counted = starter::counted(&lines.join("\n"));
         let gone = starter::taken_back(&lines.join("\n"));
         for (line, gone) in lines.iter().zip(gone) {
-            if ["[question] ", "[questions] ", "[answer] ", "[answers] "]
+            if ["[questions] ", "[answers] "]
                 .iter()
                 .any(|start| line.starts_with(start))
             {
-                // A role of before 0.13.0 after `>` is shown under the name it has now (#406).
-                let line = starter::said_now(line);
                 found.from.push(if gone {
-                    format!("{}  (taken back by a [revert] marker)", issue::shown(&line))
+                    format!("{}  (taken back by a [revert] marker)", issue::shown(line))
                 } else {
-                    issue::shown(&line)
+                    issue::shown(line)
                 });
             }
         }

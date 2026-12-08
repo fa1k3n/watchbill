@@ -81,7 +81,11 @@ pub fn newest(root: &str, issue: &str) -> Option<(Record, String)> {
 
 /// As `newest`, with the plan's ref read against `keys`, the list `signers::load` read in the same run (#565).
 pub(crate) fn newest_with(root: &str, issue: &str, keys: &crate::signers::Keys) -> Option<(Record, String)> {
-    let ledger = crate::stamps::read_with(root, issue, keys).ok()?;
+    newest_in(&crate::stamps::read_with(root, issue, keys).ok()?)
+}
+
+/// As `newest_with`, from the plan's ref already read as `ledger`.
+pub(crate) fn newest_in(ledger: &crate::stamps::Ledger) -> Option<(Record, String)> {
     let entry = ledger
         .live()
         .filter(|entry| entry.kind == crate::stamps::Kind::Finished)

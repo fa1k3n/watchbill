@@ -300,11 +300,9 @@ pub fn missing(keys: &Keys, role: &str) -> Option<String> {
 /// The graft file every read that decides trust gives git: below a file, so it cannot be there.
 pub(crate) const NO_GRAFTS: &str = "/dev/null/wb-no-grafts";
 
-/// Runs git in `root` with no variable `GIT_*` of this process, as `plan` does, and with no replace ref: what a replace
-/// ref says an object is never decides what the list, a tag or its object is. What it printed, or what it said.
-pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
-    let mut command = Command::new("git");
-    command.arg("--no-replace-objects").arg("-C").arg(root).args(args);
+/// Sets `command`, a git process, as every read that decides trust runs: with no variable `GIT_*` of this process, no
+/// lazy fetch and no graft. `git` and the pipe of `status::patch_ids` use it (#701).
+pub(crate) fn read_only(command: &mut Command) {
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {
             command.env_remove(name);
@@ -316,6 +314,14 @@ pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec
     // Nor does a graft of this machine (`.git/info/grafts`), which `--no-replace-objects` leaves on: the graft file is
     // one that cannot be there (the review of #328).
     command.env("GIT_GRAFT_FILE", NO_GRAFTS);
+}
+
+/// Runs git in `root` with no variable `GIT_*` of this process, as `plan` does, and with no replace ref: what a replace
+/// ref says an object is never decides what the list, a tag or its object is. What it printed, or what it said.
+pub(crate) fn git(root: &str, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    let mut command = Command::new("git");
+    command.arg("--no-replace-objects").arg("-C").arg(root).args(args);
+    read_only(&mut command);
     command
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())

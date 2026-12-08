@@ -13938,6 +13938,96 @@ fn test_WB_VIEW_354_a_commit_subject_and_a_branch_that_say_take_back_come_out_as
     assert!(!err.contains("will take back"), "{}", err);
 }
 
+/// A kept view of the build of 54 whose commit changes `src/brake.c`, a path of the checkout, with the plan's branch
+/// checked out there: the second look of #697, f1.
+fn kept_build_of_brake(bench: &Bench) -> PathBuf {
+    let (folder, _) = keep(
+        bench,
+        &Keep {
+            session: "2026-11-22T100000Z-coder-54",
+            role: "coder",
+            round: 1,
+            commits: &[],
+            uncommitted: &[],
+            outcome: RAN,
+        },
+    );
+    commit_in(&folder, "src/brake.c", "int brake(void) { return 9; }\n", "Work kept");
+    folder
+}
+
+/// The words of WB-VIEW-354 that `wb clean` never says of its own.
+fn says_no_take_back(said: &str) {
+    let lower = said.to_lowercase();
+    for word in ["take back", "taken back", "take-back", "took back", "taking back"] {
+        assert!(!lower.contains(word), "{:?} in {}", word, said);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_354_a_local_change_in_the_way_of_a_bring_in_is_said_as_a_bring_in() {
+    let (bench, _origin) = pushing();
+    let folder = kept_build_of_brake(&bench);
+    put(&bench.repo.path, "src/brake.c", "int brake(void) { return 10; }\n");
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(folder.exists());
+    let (out, err) = (text_of(&run.stdout), text_of(&run.stderr));
+    assert!(
+        err.contains("a local change is in the way") && err.contains("so nothing is brought in: src/brake.c"),
+        "{}",
+        err
+    );
+    assert!(err.contains("and bring in again"), "{}", err);
+    says_no_take_back(&format!("{}{}", out, err));
+}
+
+#[test]
+fn test_WB_VIEW_354_a_branch_moved_on_in_the_way_of_a_bring_in_is_said_as_a_bring_in() {
+    let (bench, _origin) = pushing();
+    let folder = kept_build_of_brake(&bench);
+    put(&bench.repo.path, "src/brake.c", "int brake(void) { return 10; }\n");
+    git(&bench.repo.path, &["commit", "-q", "-a", "-m", "Moved on"]);
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(folder.exists());
+    let (out, err) = (text_of(&run.stdout), text_of(&run.stderr));
+    assert!(
+        err.contains("moved on") && err.contains("so nothing is brought in"),
+        "{}",
+        err
+    );
+    says_no_take_back(&format!("{}{}", out, err));
+}
+
+#[test]
+fn test_WB_VIEW_354_a_branch_checked_out_in_another_worktree_is_said_as_a_bring_in() {
+    let (bench, _origin) = pushing();
+    let folder = kept_build_of_brake(&bench);
+    let tree = bench.state.path.join("other-tree");
+    git(&bench.repo.path, &["checkout", "-q", "--detach"]);
+    git(
+        &bench.repo.path,
+        &["worktree", "add", "-q", tree.to_str().unwrap(), "plan-54"],
+    );
+
+    let run = wb_state(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(folder.exists());
+    let (out, err) = (text_of(&run.stdout), text_of(&run.stderr));
+    assert!(
+        err.contains("is checked out in the worktree") && err.contains("so nothing is brought in"),
+        "{}",
+        err
+    );
+    says_no_take_back(&format!("{}{}", out, err));
+}
+
 #[test]
 fn test_WB_VIEW_352_a_push_that_fails_keeps_the_view_says_the_commands_and_ends_with_1() {
     let (bench, _origin) = pushing();

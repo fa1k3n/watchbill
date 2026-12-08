@@ -1,0 +1,231 @@
+issue: '371-tests-held'
+from: 'aceecf0a96681f0320b745560d08b7061eadd6b8aff55b700a6dba70bdfbf05e'
+requirements:
+  - id: 'WB-VIEW-179'
+    text: 'When a session of the build ends, `wb start coder` refuses with 1 a commit that changes a path that a commit of the tester on the plan''s branch changed, names the path and the tester''s commit, and puts neither that commit nor any later one on the branch, as WB-VIEW-5 does for a path outside `changes`.'
+    source: 'Change, "The tester''s paths are frozen"; Tests first, point 1'
+  - id: 'WB-VIEW-180'
+    text: 'A commit of the build that deletes a file the tester committed is refused as WB-VIEW-179 says.'
+    source: 'Change, "The tester''s paths are frozen" ("deletes"); Tests first, point 2'
+  - id: 'WB-VIEW-231'
+    text: 'A commit of the build or the fix that adds a file at a path that a commit of the tester on the plan''s branch changed or deleted is refused as WB-VIEW-179 says.'
+    source: 'Change, "The tester''s paths are frozen" ("adds over")'
+  - id: 'WB-VIEW-181'
+    text: 'When a session of the fixer ends, `wb start fixer` holds its commits to the rule of WB-VIEW-179, also where a finding of the round names the tester''s test: a finding does not lift the freeze.'
+    source: 'Change, "The tester''s paths are frozen" ("a session of the build or the fix"); Tests first, point 3; answer to q4 (choice 1)'
+  - id: 'WB-VIEW-232'
+    text: '`wb` reads the tester''s paths from the plan''s branch, with `git diff --name-only` over the tester''s commits, and never from what a session writes or says.'
+    source: 'Change, "The tester''s paths are frozen", last sentence'
+  - id: 'WB-VIEW-245'
+    text: '`wb` tells the tester''s commits on the plan''s branch from the records of the sessions'' ends on the plan''s ref (#415), never from the notes or from a session.'
+    source: 'Row WB-VIEW-245 of requirements/view.md (From: WB-STORY-41); answer to q2 (choice 1)'
+  - id: 'WB-VIEW-246'
+    text: 'Where the tester''s commits cannot be told from those records, `wb start coder` and `wb start fixer` refuse with 1 before anything is posted, saying why.'
+    source: 'Row WB-VIEW-246 of requirements/view.md (From: WB-STORY-41); answer to q2 (choice 1)'
+  - id: 'WB-VIEW-182'
+    text: '`watchbill.yml` gets `tests`, the paths of the project''s tests, read from `HEAD` as `build_files` is. A commit of the build or the fix that changes, adds over or deletes a path under `tests` that the plan''s branch holds when the session starts is refused as WB-VIEW-179 says; a new file under `tests` comes back, and is frozen for the sessions after it. A commit of the tester that changes a test named in `existing_tests_changed` is not refused.'
+    source: 'Change, "The project''s tests are frozen"; Tests first, point 4; answer to q3 (choice 2)'
+  - id: 'WB-VIEW-248'
+    text: '`wb` reads each entry of `tests` of `watchbill.yml` as a file or a folder of the repository, as `build_files`, and matches no pattern.'
+    source: 'Row WB-VIEW-248 of requirements/view.md (From: WB-STORY-41); answer to q2 (choice 1)'
+  - id: 'WB-VIEW-247'
+    text: '`wb start <role> <plan> --take-back` refuses a commit of the build or the fix as WB-VIEW-179, WB-VIEW-182 and WB-VIEW-231 say, as the end of a session does.'
+    source: 'Row WB-VIEW-247 of requirements/view.md (From: WB-STORY-41); answer to q2 (choice 1)'
+  - id: 'WB-VIEW-249'
+    text: '`wb start <role>` refuses with 1 a commit of the view of a role with no plan''s file that changes, adds over or deletes a path under `tests` that the branch held when its session started, names the path, and puts neither it nor any later commit on the branch. A new file under `tests` comes back, as WB-VIEW-182 says.'
+    source: 'Row WB-VIEW-249 of requirements/view.md (From: WB-STORY-41); answers to q2 (choice 1) and q8 (choice 1)'
+  - id: 'WB-VIEW-183'
+    text: 'A commit of the build that keeps off the tester''s paths and `tests` comes back as WB-VIEW-6 says, as today.'
+    source: 'Tests first, point 5'
+    guard: 'test_WB_VIEW_6_commits_inside_the_list_are_put_on_the_branch_in_order_with_their_messages_and_authors'
+  - id: 'WB-VIEW-375'
+    text: 'Where a person accepts that a plan''s tests sit in a source file, the plan''s file names those files under `tests_in_source: [<paths>]`, accepted with the file, and the freeze of WB-VIEW-179 to 182 and 231 passes those paths alone, for the build and the fix of that plan. The key stands after `existing_tests_changed` and before `questions`, and is written `[]` where there are none; a plan''s file written before, without it, is still read. The key has its entry in docs/words.md.'
+    source: 'Change, "A test inside a source file"; answers to q6 (choice 1) and q10 (choice 1)'
+  - id: 'WB-VIEW-184'
+    text: '`wb init` proposes `tests: [tests]` where the repository has the folder `tests`, and writes no `tests` where it has none.'
+    source: 'Change, "wb init"; Tests first, point 6; answer to q7 (choice 1)'
+  - id: 'WB-VIEW-185'
+    text: '`wb doctor` warns where `watchbill.yml` has no `tests`, saying that only the tester''s paths are then frozen; `wb start coder` and `wb start fixer` go on in such a repository, with the tester''s paths frozen.'
+    source: 'Change, "wb doctor"; Question for the owner; Tests first, point 7; answer to q1 (choice 1)'
+  - id: 'WB-ROLE-327'
+    text: 'A fixer''s round where a finding has neither a fixup nor a reason is refused as a limit, naming the finding, before any commit of the round comes back onto the branch, at the end of its session and at a take-back of its view alike. It replaces WB-ROLE-325, which is set Deprecated: a fixup that changes a test of the tester is refused by the freeze (WB-VIEW-181), whatever its finding names. The round''s check no longer refuses a fixup that changes a file of the tester its finding does not name, and leaves such a file out of what it names `beyond`, as it does today.'
+    source: 'Answer to q4 (choice 1): "WB-ROLE-325 is replaced by a row without its clause on tests"; answer to q9 (choice 1): the new row is WB-ROLE-327, and the clause on tests of the round''s check is removed; answer to q12 (choice 1)'
+  - id: 'WB-PROMPT-141'
+    text: 'The prompt of the coder says that `wb` refuses a commit that changes, adds over or deletes a path of the tester or a path under `tests`, besides that the coder must not. Shown by reading the prompt: no test.'
+    source: 'Change, "The prompts of the build and the fix"'
+  - id: 'WB-PROMPT-142'
+    text: 'The prompt of the fixer says that `wb` refuses a commit that changes, adds over or deletes a path of the tester or a path under `tests` that was there when its session started, besides that the fixer must not, and that a finding does not lift it. Shown by reading the prompt: no test.'
+    source: 'Change, "The prompts of the build and the fix"; answers to q3 (choice 2) and q4 (choice 1)'
+  - id: 'WB-PROMPT-143'
+    text: 'The prompt of the planner asks for new tests in files of their own: under `tests/`, or a test module in a file of its own. Shown by reading the prompt: no test.'
+    source: 'Change, "A test inside a source file", third sentence'
+  - id: 'WB-PROMPT-144'
+    text: 'The prompt of the planner says that where a plan''s tests must sit in a source file, the planner asks it as a question for a person to accept, and, once accepted, names those files under `tests_in_source` (WB-VIEW-375). Its form of the plan''s file holds `tests_in_source: [<paths>]` after `existing_tests_changed` and before `questions`, as test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form reads the form.'
+    source: 'Change, "A test inside a source file", fourth sentence; answers to q6 (choice 1) and q10 (choice 1)'
+  - id: 'WB-VIEW-233'
+    text: 'The README and `docs/revision.md` say that a test written in a source file the build must change cannot be frozen, and that the review is then the only check. Shown by reading them: no test.'
+    source: 'Change, "A test inside a source file", last sentence'
+  - id: 'WB-VIEW-234'
+    text: 'The help and the man page of `wb start`, and the README, say that `wb` refuses a commit of the build or the fix that touches a path of the tester or a path under `tests`. Shown by reading them: no test.'
+    source: 'Change, last point ("The help, the man page and the README say it")'
+interface: |
+  The tests run `wb` as a process, as the benches of tests/view.rs, tests/doctor.rs and tests/init.rs do today.
+
+  watchbill.yml (read from HEAD, as `build_files` is, through `issue::build_files_of`):
+    tests: [<path>, ...]      # each a file or a folder from the root of the repository, never a pattern (WB-VIEW-248)
+
+  wb start coder <plan>
+  wb start fixer <plan>
+  wb start <role> <plan> --take-back      (for the coder and the fixer)
+    After the session, or at the take-back, a commit of the view that changes, adds at or deletes a frozen path is
+    refused as a limit, as `view::take_back` says a refusal today:
+      <name>: refused, and not taken: the commit <short> "<subject>" of the view: <why>
+    where <why> names the path and, for a tester's path, the tester's commit. `wb start` ends with 1, nothing of that
+    commit or a later one comes onto the branch, and the view is kept and named (as `refused_back` of tests/view.rs
+    checks for WB-VIEW-5). A frozen path is:
+      - a path that a commit of the tester on the plan's branch changed (`git diff --name-only` over those commits);
+      - a path under `tests` that the plan's branch holds when the session starts; a new file under `tests` is not.
+    A path under `tests_in_source` of the plan's file (WB-VIEW-375) is not frozen.
+    Where the plan's ref holds a session of the tester whose commits cannot be told from its end, `wb start coder`
+    and `wb start fixer` end with 1 before anything is posted, saying why (WB-VIEW-246).
+  wb start tester <plan>
+    Not held to the freeze.
+  wb start <role>               (a role with no plan's file)
+    A commit that changes, adds over or deletes a path under `tests` that the branch held when the session started is
+    refused as above, naming the path; a new file under `tests` comes back (WB-VIEW-249).
+
+  The tester's commits are those of the tester's sessions on the plan's ref, refs/watchbill/plans/<plan>: the lines
+  `taken back: <whole hash>` of the signed end `[end] <stamp>` of each, as `ends::said(&stamps::Ledger, session).taken`
+  reads them (src/ends.rs), with the ledger from `stamps::read(root, plan)`. A test writes a stamp and an end with
+  `stamps_on_ref` or `stamps_on_ref_as_given` of tests/common/mod.rs; an end is
+    [end] <stamp>
+    <header lines>
+    branch: <branch>
+    head: <commit>
+    end: completed
+    taken back: <whole hash>
+    seconds: <n>
+  The tester's paths are `git diff --name-only` over those commits on the plan's branch.
+
+  wb init --yes
+    Writes a line `tests: [tests]` where the repository has the folder `tests`, and no line `tests:` where it has
+    none. `init::render_with(revision, hash, setup, classed, build_files, host) -> String` is what renders the file
+    today.
+
+  wb doctor
+    A line `warning: <check>: <words>`, holding the word `tests`, where watchbill.yml has no `tests`, saying that only
+    the tester's paths are then frozen; a warning alone ends with 0.
+
+  The plan's file (src/issue.rs, `issue::Issue`, its keys in `KEYS`) gains, after `existing_tests_changed` and before
+  `questions`:
+    tests_in_source: [<path>, ...]     # written [] where there are none; a file without the key is still read
+  and `issue::Issue` a field `tests_in_source: Vec<String>`, empty where the file has none.
+
+  Public functions a test calls today, whose signatures stay as they are:
+    view::take_back_later(name, root, view, changes, build_files, expected, list, err) -> view::Back
+    findings::check(on, findings, answers, commits, tests) -> Result<Vec<String>, Vec<String>>
+      It no longer refuses a fixup that changes a file of `tests` its finding does not name (WB-ROLE-327): the
+      freeze refuses it first. It leaves such a file out of what it names `beyond`, as `beyond_of` does today.
+    findings::tests_of(root, ledger) -> Result<Vec<String>, String>
+changes:
+  - src/view.rs
+  - src/view/vet.rs
+  - src/view/commits.rs
+  - src/view/back.rs
+  - src/command/start.rs
+  - src/command/take_back.rs
+  - src/command/handout.rs
+  - src/command/prepared.rs
+  - src/command/dry.rs
+  - src/issue.rs
+  - src/findings.rs
+  - src/ends.rs
+  - src/init.rs
+  - src/detect.rs
+  - src/upgrade.rs
+  - src/doctor.rs
+  - src/lib.rs
+  - packaging/man/wb-start.1
+  - packaging/man/wb-init.1
+  - packaging/man/wb-doctor.1
+  - README.md
+  - docs/revision.md
+  - docs/words.md
+  - share/watchbill/revision/roles/coder.md
+  - share/watchbill/revision/roles/fixer.md
+  - share/watchbill/revision/roles/planner.md
+  - share/watchbill/revision.sha256
+  - requirements/view.md
+  - requirements/role.md
+  - requirements/prompt.md
+  - tests/view.rs
+  - tests/init.rs
+  - tests/doctor.rs
+  - tests/cli.rs
+  - tests/findings.rs
+  - tests/issue.rs
+  - tests/roles.rs
+  - acceptance/stories/role_orchestration.robot
+reads:
+  tester:
+    - tests/common/mod.rs
+    - tests/common/golden.rs
+    - tests/common/json.rs
+    - src/view.rs
+    - src/ends.rs
+    - acceptance/WbLibrary.py
+  coder:
+    - tests/common/mod.rs
+    - tests/common/golden.rs
+    - tests/common/json.rs
+    - src/stamps.rs
+    - src/starter.rs
+    - src/yamlfile.rs
+    - src/refusal.rs
+    - src/sessions.rs
+    - src/signers.rs
+    - src/view/make.rs
+    - src/view/git.rs
+    - src/view/shared.rs
+    - src/view/judge.rs
+    - src/view/paths.rs
+    - acceptance/WbLibrary.py
+  reviewer:
+    - tests/common/mod.rs
+    - src/stamps.rs
+    - src/starter.rs
+    - src/yamlfile.rs
+    - src/view/make.rs
+    - requirements/story.md
+    - acceptance/WbLibrary.py
+  fixer:
+    - tests/common/mod.rs
+    - tests/common/golden.rs
+    - tests/common/json.rs
+    - src/stamps.rs
+    - src/starter.rs
+    - src/yamlfile.rs
+    - src/refusal.rs
+    - src/view/make.rs
+    - src/view/git.rs
+    - src/view/shared.rs
+    - acceptance/WbLibrary.py
+existing_tests_changed:
+  - 'test_WB_ROLE_325_a_fixup_that_changes_a_test_of_the_tester_its_finding_does_not_name_is_refused_naming_the_file (tests/view.rs): renamed test_WB_VIEW_181_…; it writes the end of the tester''s session with its commit, as WB-VIEW-246 refuses a tester''s stamp with no end, and waits for the freeze''s words, naming the path and the tester''s commit, as the freeze refuses the fixup before the round''s check (answers to q4 and q9, choice 1).'
+  - 'test_WB_ROLE_325_a_fixup_that_changes_a_test_its_finding_does_not_name_is_refused_naming_the_file (tests/findings.rs): removed, with the clause on tests of the round''s check (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_a_finding_with_neither_a_fixup_nor_a_reason_is_refused_naming_it (tests/findings.rs): renamed test_WB_ROLE_327_…, as WB-ROLE-327 replaces WB-ROLE-325 (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_a_commit_that_is_no_fixup_of_a_finding_of_the_round_is_refused (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_a_finding_ends_at_the_next_numbered_line_of_any_kind (tests/findings.rs): renamed test_WB_ROLE_327_…, and its last part, which waits for the round''s check to refuse the fixup of tests/guard.rs, is dropped: the test keeps to where a finding ends (answers to q9 and q12, choice 1).'
+  - 'test_WB_ROLE_325_text_after_the_last_finding_is_not_part_of_it (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_an_empty_fixup_does_not_answer_its_finding (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_an_indented_numbered_line_or_heading_ends_a_finding_too (tests/findings.rs): renamed test_WB_ROLE_327_… (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_a_fixer_s_round_with_a_finding_neither_fixed_nor_reasoned_is_refused_and_nothing_is_pushed_or_posted (tests/view.rs): renamed test_WB_ROLE_327_…, with the name it gives `sandbox` (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_a_commit_of_the_fixer_that_is_no_fixup_of_a_finding_is_refused (tests/view.rs): renamed test_WB_ROLE_327_…, with the name it gives `sandbox` (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_a_refused_fixer_s_round_leaves_the_branch_as_it_was_and_its_view_kept (tests/view.rs): renamed test_WB_ROLE_327_…, with the name it gives `sandbox` (answer to q9, choice 1).'
+  - 'test_WB_ROLE_325_the_take_back_of_a_fixer_s_view_is_checked_as_the_end_of_its_session_is (tests/view.rs): renamed test_WB_ROLE_327_…, with the name it gives `sandbox` (answer to q9, choice 1).'
+  - 'test_WB_ROLE_49_the_planner_writes_the_issue_s_file_in_its_form (tests/roles.rs): the keys of the form it lists hold `tests_in_source` after `existing_tests_changed` and before `questions` (answer to q10, choice 1).'
+  - 'test_WB_INIT_25_the_commands_that_are_not_built_yet_are_not_known (tests/cli.rs, through the constant `USAGE`): `USAGE` follows the new help of `wb start` (answer to q5, choice 1). test_WB_INIT_27_help_prints_the_usage_and_ends_with_0 reads only the start of the help and is not changed.'
+  - 'The bench of tests/doctor.rs (`bench`), and so every test of tests/doctor.rs that uses it: it commits a folder `tests` before `wb init`, so that no test of it sees the new warning; the tests of WB-CMD-85, WB-CMD-93 and WB-CMD-94 stay as they are, and the test of WB-VIEW-185 makes its own repository with no `tests` (answer to q11, choice 2).'
+  - '"wb init names the project''s tests, which no build may change" (acceptance/stories/role_orchestration.robot): the tag `ongoing` comes off once WB-VIEW-184 is built (answer to q5, choice 1).'
+  - '"wb doctor warns where the project''s tests are not named, as only the tester''s are then kept from a build" (acceptance/stories/role_orchestration.robot): the tag `ongoing` comes off once WB-VIEW-185 is built (answer to q5, choice 1).'
+questions: []

@@ -195,7 +195,7 @@ pub fn accept(
     let branch = seen
         .branch
         .clone()
-        .unwrap_or_else(|| pattern.replace(issue::PLAN_WORD, issue));
+        .unwrap_or_else(|| pattern.replace(issue::PLAN_WORD, &crate::plan::branch_word(root, issue)));
     // The work is that of a branch of this repository, as a start runs on one: a branch only at `origin` is not
     // accepted under the local name (the review of #602).
     let full = format!("refs/heads/{}", branch);

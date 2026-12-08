@@ -955,7 +955,14 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
         if is_plan_commit(&first) {
             ledger.plan_commit = true;
             // A commit of `wb plan` names its plan (#365): one of another plan, as on a copy of its ref, is not this one's.
+            // The plan's first commit cannot hold its own hash (#521): it has no parent, and the plan's ref is named by
+            // its hash.
             let named = first.splitn(3, ' ').nth(2).unwrap_or("");
+            let named = if parents.is_empty() && commit == name {
+                name
+            } else {
+                named
+            };
             if checking && named != name {
                 note(
                     &commit,

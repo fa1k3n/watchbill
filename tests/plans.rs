@@ -109,7 +109,7 @@ impl Bench {
             [_, name, _, message] => plan_named(&self.repo.path, name, message),
             [_, name, _, message, _, source] => plan_named_from(&self.repo.path, name, message, source),
             _ => panic!("not the words of a plan: {:?}", args),
-        }
+        };
     }
 
     /// `wb` as the program, in the repository.

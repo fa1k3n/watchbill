@@ -963,7 +963,8 @@ pub fn derive_with(
     if let (false, Some(issue)) = (has(&values, "branch"), &issue) {
         if let Some(found) = pattern("branch")? {
             plain("plan", issue)?;
-            let start = found.replace(crate::issue::PLAN_WORD, issue);
+            // A plan of `wb plan` makes its branch from its name, where `-b` gave one (#521).
+            let start = found.replace(crate::issue::PLAN_WORD, &crate::plan::branch_word(root, issue));
             if role == "planner" {
                 values.push(("branch", start));
             } else {

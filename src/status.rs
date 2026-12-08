@@ -770,10 +770,10 @@ pub(crate) fn is_of(pattern: &str, issue: &str, name: &str) -> bool {
 }
 
 /// The branch of the plan that is shown: the first of the plan's branches in the flow, a local one before one at
-/// `origin`.
-fn shown_of<'b>(pattern: &str, number: &str, all: &'b [Branch], flow: &[String]) -> Option<&'b Branch> {
+/// `origin`. `word` stands for `{plan}` in the pattern (`plan::branch_word`).
+fn shown_of<'b>(pattern: &str, word: &str, all: &'b [Branch], flow: &[String]) -> Option<&'b Branch> {
     all.iter()
-        .find(|branch| is_of(pattern, number, &branch.name) && flow.contains(&branch.full))
+        .find(|branch| is_of(pattern, word, &branch.name) && flow.contains(&branch.full))
 }
 
 /// The plan that a branch is of, by the pattern: what stands where `{plan}` stands, up to the digits' end.
@@ -795,7 +795,8 @@ fn on_branches(
     keys: &crate::signers::Keys,
     from: &mut Vec<String>,
 ) -> (bool, Option<String>) {
-    if !all.iter().any(|branch| is_of(pattern, number, &branch.name)) {
+    let word = crate::plan::branch_word(root, number);
+    if !all.iter().any(|branch| is_of(pattern, &word, &branch.name)) {
         from.push(format!("no branch of the plan, from the pattern `branch`: {}", pattern));
     }
     let full = crate::stamps::full(number);
@@ -917,7 +918,8 @@ fn closing(
 ) -> Option<Closed> {
     let loaded = std::cell::OnceCell::new();
     let keys = || keys.unwrap_or_else(|| loaded.get_or_init(|| crate::signers::load(root)));
-    let mine = || all.iter().filter(|branch| is_of(pattern, number, &branch.name));
+    let word = crate::plan::branch_word(root, number);
+    let mine = || all.iter().filter(|branch| is_of(pattern, &word, &branch.name));
     let work = |record: &crate::finished::Record, on: &str| {
         let said = crate::finished::said(&record.commit, &[]);
         let not_run = if record.not_run.is_empty() {
@@ -1189,7 +1191,7 @@ fn read_local(
         .map(|body| file_line(body))
         .collect();
     // The branch that is shown: the first of the plan's branches in the flow, a local one before one at `origin`.
-    let shown = shown_of(pattern, number, all, flow);
+    let shown = shown_of(pattern, &crate::plan::branch_word(root, number), all, flow);
     let mut unpushed = 0;
     let mut not_in_flow = None;
     match shown {
@@ -1889,7 +1891,7 @@ fn wanted_answers(
         if !ledger.on_ref() {
             comments_of.push(number.clone());
         }
-        if let Some(branch) = shown_of(&patterns.branch, number, all, flow) {
+        if let Some(branch) = shown_of(&patterns.branch, &crate::plan::branch_word(root, number), all, flow) {
             changes_of.push(branch.name.clone());
         }
     }
@@ -2138,7 +2140,9 @@ fn is_plan_here(root: &str, name: &str, pattern: &str, all: &[Branch]) -> bool {
     let full = crate::stamps::full(name);
     git(root, &["for-each-ref", "--format=%(refname)", &full])
         .is_some_and(|listed| String::from_utf8_lossy(&listed).lines().any(|line| line == full))
-        || all.iter().any(|branch| is_of(pattern, name, &branch.name))
+        || all
+            .iter()
+            .any(|branch| is_of(pattern, &crate::plan::branch_word(root, name), &branch.name))
 }
 
 /// The digits of a hash that `wb status` names a job by, as the issue writes it (#573).
@@ -2189,8 +2193,8 @@ fn not_a_plan(
         Some(plan) => format!(
             "{} is a job of plan {}: wb status {}",
             short,
-            issue::shown(plan),
-            issue::shown(plan)
+            crate::plan::shown(plan),
+            crate::plan::shown(plan)
         ),
         None => format!(
             "{} is a job in no plan: wb plan -b <plan> {} puts it in one",

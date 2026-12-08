@@ -43,15 +43,18 @@ pub(super) fn lines(
             .and_then(|found| found.ledger.as_ref())
             .map(|ledger| ledger.branches())
             .unwrap_or_default();
+        let word = crate::plan::branch_word(root, number);
         let others: Vec<String> = crate::plan::live_names(root)
             .into_iter()
-            .filter(|other| other != number && other.starts_with(&format!("{}-", number)))
+            .filter(|other| other != number)
+            .map(|other| crate::plan::branch_word(root, &other))
+            .filter(|other| other.starts_with(&format!("{}-", word)))
             .collect();
         let mine: Vec<&Branch> = all
             .iter()
             .filter(|branch| {
                 named.contains(&branch.name)
-                    || (is_of(&patterns.branch, number, &branch.name)
+                    || (is_of(&patterns.branch, &word, &branch.name)
                         && !others.iter().any(|other| is_of(&patterns.branch, other, &branch.name)))
             })
             .collect();
@@ -67,7 +70,9 @@ pub(super) fn lines(
         }
     } else if let Some(ledger) = found.and_then(|found| found.ledger.as_ref()) {
         // The lines that the records name and that the next start does not go on.
-        let current = patterns.branch.replace(issue::PLAN_WORD, number);
+        let current = patterns
+            .branch
+            .replace(issue::PLAN_WORD, &crate::plan::branch_word(root, number));
         let names: Vec<String> = ledger.branches().into_iter().filter(|name| *name != current).collect();
         for name in &names {
             let here = all.iter().any(|branch| branch.full == format!("refs/heads/{}", name));

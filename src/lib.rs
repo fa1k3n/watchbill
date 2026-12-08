@@ -300,17 +300,22 @@ pub const USAGE: &str = "usage:
             -a (--all) takes every job in no plan, in the order they were
             added, and is used wrongly with a job named. With neither, it is
             used wrongly. -b <name> (--name) names the plan, as its branch is
-            named; a plan of that name that is there takes the jobs after its
-            own. With no name the plan is named by its hash, shown by its first
-            12 hex digits and named by a prefix of 7 or more that one plan alone
-            has. A plan is not named list, show, edit or remove, nor by 7 or
-            more hex digits and nothing else. A job is in one plan at a time: a
-            job in a plan that is not removed is refused, naming that plan. No
-            job in no plan for -a ends with 1 and nothing to plan. The plan is
-            the ref refs/watchbill/plans/<plan>, a signed commit whose tree holds
-            plan.yml, which lists its jobs by hash in their order, each with its
-            name, source, level, who added it and when, and the text of each job
-            under jobs/<hash>. It says first the plan's name and its jobs, writes
+            made from it: the name is written once, as the trailer Name: of the
+            plan's first commit, and a later -b <name> takes the jobs into the
+            one plan whose first commit names it, after its own; where two do,
+            it ends with 1 and names each. A plan is named by the hash of its
+            first commit, shown by its first 12 hex digits and named by a
+            prefix of 7 or more that one ref of a plan alone has; its name
+            names it to wb plan -b alone. A plan is not named list, show, edit
+            or remove, nor by 7 or more hex digits and nothing else. A job is
+            in one plan at a time: a job in a plan that is not removed is
+            refused, naming that plan. No job in no plan for -a ends with 1
+            and nothing to plan. The plan is the ref
+            refs/watchbill/plans/<hash>, one signed commit to a job, an
+            intake, whose tree holds the text of each job of the plan under
+            jobs/<hash> and nothing else; the first has no parent. A plan of
+            the old form, whose tip holds plan.yml, is refused by name. It says
+            first the plan and its jobs, writes
             the ref locally only, and starts and pushes nothing: the planner's
             stamp, pushed as the lock, takes the plan to origin. --dry-run (-n)
             says, a key and its value to a line, the plan's name, its jobs in
@@ -323,15 +328,16 @@ pub const USAGE: &str = "usage:
             <adapter> <number>, with --source <address> and --level <level>,
             read and held to their forms as wb add holds them; -n, -F -, -a and
             a job named are used wrongly beside it, as is a text with no -b.
-            The intake is one commit on refs/watchbill/plans/<plan>, signed as
+            The intake is one commit on refs/watchbill/plans/<hash>, signed as
             every commit of wb plan is, whose tree holds what the tip held and
             the text at jobs/<hash>, and whose message ends with the trailers
             Source: (the --source address, or none), Level: and, for --from,
-            From: <adapter> <number>, with Source: none. A name with no plan
-            opens the plan with the job. The same text again, from another
+            From: <adapter> <number>, with Source: none. A name that no plan's
+            first commit holds opens a new plan, whose first commit is the
+            intake. The same text again, from another
             source or at another level, is a second intake of the same job: the
             plan's jobs stay as they are, it says that the text is a job of the
-            plan already, and the job's level in plan.yml is the most
+            plan already, and the job's level is the most
             restrictive of its intakes; from the same source at the same level
             it writes nothing. An intake after the acceptance of the plan's file
             voids it. wb plan and wb plan show print the source of a job of
@@ -341,7 +347,7 @@ pub const USAGE: &str = "usage:
             its branch holds a commit the default branch does not, or this
             machine keeps a view of it with work not taken back; the last job of
             a plan stays in it. wb plan list prints each plan once, by its
-            name, one to a line, and nothing else; a plan removed is not listed,
+            hash, one to a line, and nothing else; a plan removed is not listed,
             and a ref under refs/watchbill/plans/ that is not a plan, a
             symbolic ref or a copy of another plan's ref, is passed over and
             said on standard error. A plan whose tip says removed, on a

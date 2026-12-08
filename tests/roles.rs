@@ -1245,27 +1245,27 @@ fn test_WB_ROLE_103_the_last_message_of_the_planner_names_the_commit_in_its_view
     assert!(!file.contains("push"), "{}", file);
 }
 
-// The roles that commit in a view, and push nothing (#145): the program pushes their branch after the session (#151).
+// The roles that commit in a view, and push nothing (#145): a person pushes their branch after the session, with the
+// command the program prints (#658; from #151 to #658 the program pushed it).
 const COMMITTERS: [&str; 3] = ["tester", "coder", "fixer"];
 
 #[test]
-fn test_WB_ROLE_88_the_tester_the_build_and_the_fix_commit_on_the_branch_and_push_nothing() {
+fn test_WB_ROLE_321_the_tester_the_coder_and_the_fixer_commit_on_the_branch_and_a_person_pushes_it() {
     for role in COMMITTERS {
         let body = part(role, "## What you produce");
         let point = body.split('\n').find(|line| {
-            line.contains("You push nothing and open no change: the program pushes the branch after your session")
+            line.contains("You push nothing and open no change: a person pushes the branch after your session, with the command the program prints")
         });
-        let point = point.unwrap_or_else(|| panic!("{}: no point says that the program pushes: {}", role, body));
+        let point = point.unwrap_or_else(|| panic!("{}: no point says that a person pushes: {}", role, body));
         assert!(
             point.to_lowercase().contains("commit") && point.contains("{branch}"),
             "{}: {}",
             role,
             point
         );
-        assert!(!point.contains("a person pushes"), "{}: {}", role, point);
         let never = part(role, "## What you never do");
         assert!(
-            never.contains("- You never push, and never open a change. The program does, after your session."),
+            never.contains("- You never push, and never open a change. A person does, after your session."),
             "{}: {}",
             role,
             never
@@ -1277,23 +1277,105 @@ fn test_WB_ROLE_88_the_tester_the_build_and_the_fix_commit_on_the_branch_and_pus
 }
 
 #[test]
-fn test_WB_ROLE_88_the_tester_the_build_and_the_fix_are_not_told_to_push_anywhere() {
-    for role in COMMITTERS {
+fn test_WB_ROLE_321_no_role_is_told_that_the_program_pushes_or_opens_the_change() {
+    for role in ROLES {
         for line in prompt(role).split('\n') {
             let lower = line.to_lowercase();
-            // What the project's own text says about pushing is read (WB-ROLE-20), and the program pushes (#151).
+            for said in [
+                "the program pushes",
+                "the program does, after your session",
+                "after the program pushes",
+                "the program opens",
+                "opens the change with it after your session",
+            ] {
+                assert!(!lower.contains(said), "{}: {}", role, line);
+            }
+            // What the project's own text says about pushing is read (WB-ROLE-20), and a person pushes (#658).
             let allowed = [
                 "how work is pushed and posted here",
                 "you push nothing",
                 "you never push",
-                "the program pushes",
+                "a person pushes",
+                "pushes nothing",
+                "pushing the branch",
+                "pushes it",
+                "after they push",
+                "not pushed yet",
             ];
-            let rest = allowed
-                .iter()
-                .fold(lower.clone(), |text, phrase| text.replace(phrase, ""));
-            assert!(!rest.contains("push"), "{}: {}", role, line);
+            if COMMITTERS.contains(&role) {
+                let rest = allowed
+                    .iter()
+                    .fold(lower.clone(), |text, phrase| text.replace(phrase, ""));
+                assert!(!rest.contains("push"), "{}: {}", role, line);
+            }
         }
     }
+}
+
+#[test]
+fn test_WB_ROLE_322_the_coder_writes_the_description_that_the_program_prints_and_a_person_opens_the_change_with() {
+    let body = part("coder", "## What you produce");
+    assert!(
+        body.contains("- The description of the change, written to the file {description}: it names the plan {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect."),
+        "{}",
+        body
+    );
+    assert!(
+        body.contains("The file is not in the checkout and is never committed: after your session the program prints it, and a person opens the change with it."),
+        "{}",
+        body
+    );
+    assert!(!body.contains("the change is opened from your commits"), "{}", body);
+    let list = String::from_utf8(raw("placeholders.md")).unwrap();
+    let description = list
+        .split('\n')
+        .find(|line| line.starts_with("- `{description}`:"))
+        .unwrap_or_else(|| panic!("{}", list));
+    assert!(
+        description
+            .contains("The program reads it after the session and prints it, and a person opens the change with it."),
+        "{}",
+        description
+    );
+    assert!(
+        !description.contains("The program reads it after the session, and opens the change with it."),
+        "{}",
+        description
+    );
+    let rules = fs::read_to_string(roles_folder().parent().unwrap().join("rules.yml")).unwrap();
+    let produces = rules
+        .split('\n')
+        .find(|line| line.trim_start().starts_with("produces: The smallest change"))
+        .unwrap_or_else(|| panic!("{}", rules));
+    assert!(
+        produces.contains("A person pushes it after the session and opens the change as a draft with that description, with the command and the description the program prints."),
+        "{}",
+        produces
+    );
+    assert!(!produces.contains("The program pushes"), "{}", produces);
+}
+
+#[test]
+fn test_WB_ROLE_324_the_fixer_is_told_its_answers_go_on_the_plan_s_ref_and_a_person_posts_the_copy_after_the_push() {
+    let body = part("fixer", "## What you produce");
+    assert!(
+        body.contains("After your session the program posts that file on the change, as one comment whose first line it writes: `[fixer] {plan} round {round}`, with `{change}` in place of `{plan}` where the plan is none. For a plan, the program first writes it as a signed commit on the plan's ref, and the comment is its copy."),
+        "{}",
+        body
+    );
+    assert!(
+        body.contains("Where your commits came back onto {branch}, the comment is not posted, as the branch is not pushed yet: the program prints it, and a person posts it after they push the branch."),
+        "{}",
+        body
+    );
+    assert!(
+        body.contains(
+            "refuses the round: none of your commits comes back, your view is kept, and your answers are not posted."
+        ),
+        "{}",
+        body
+    );
+    assert!(!body.contains("after the program pushes your branch"), "{}", body);
 }
 
 #[test]
@@ -1313,18 +1395,6 @@ fn test_WB_ROLE_89_the_last_message_names_the_last_commit_made() {
     }
     let found = fields(&part("coder", "## How you end"));
     assert!(!found.iter().any(|name| name == "change"), "{:?}", found);
-}
-
-#[test]
-fn test_WB_ROLE_90_the_build_writes_the_description_of_the_change_to_its_file() {
-    let body = part("coder", "## What you produce");
-    assert!(
-        body.contains("- The description of the change, written to the file {description}: it names the plan {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect."),
-        "{}",
-        body
-    );
-    assert!(body.contains("The file is not in the checkout and is never committed: the program opens the change with it after your session."), "{}", body);
-    assert!(!body.contains("the change is opened from your commits"), "{}", body);
 }
 
 #[test]

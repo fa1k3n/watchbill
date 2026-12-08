@@ -1210,16 +1210,6 @@ pub(crate) fn file_signed(root: &str, keys: &Keys, name: &str, bytes: &[u8], bod
     {
         return void("the plan's file was written again since the acceptance");
     }
-    // A checkout after it back to a session before it goes on a line made before the acceptance, which is not accepted
-    // (WB-REVERT-19), as a planner round or an edit after it.
-    let back = after
-        .iter()
-        .filter_map(|(_, first)| first.strip_prefix(crate::stamps::CHECKOUT))
-        .filter_map(|rest| rest.split_whitespace().next())
-        .any(|session| git(root, &["merge-base", "--is-ancestor", session, &commit], None).is_ok());
-    if back {
-        return void("a checkout after the acceptance went back to a session before it");
-    }
     // A planner round after it voids it, unless a `[revert]` took the round back (WB-JOB-42). The ref is read against
     // `keys`, which every caller has from `load` in the same run (#565).
     let Ok(ledger) = crate::stamps::read_with(root, name, keys) else {

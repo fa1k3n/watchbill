@@ -189,14 +189,12 @@ pub fn accept(
         Ok(seen) => seen,
         Err(why) => return crate::refusal::limit(err, NAME, format_args!("{}. Nothing written.", why)),
     };
-    // The work is the head of the plan's branch as `wb status` shows it (#299): the branch the next start goes on after
-    // a checkout (#366), else the first of the plan's branches in the flow, its own before the one at `origin`; where
-    // none is in the flow, the one the pattern names. It is read whatever branch is checked out, and the checkout plays
+    // The work is the head of the plan's branch as `wb status` shows it (#299): the first of the plan's branches in the
+    // flow, its own before the one at `origin`; where none is in the flow, the one the pattern names. It is read whatever branch is checked out, and the checkout plays
     // no part but where it is that branch.
     let branch = seen
         .branch
         .clone()
-        .or_else(|| crate::status::current_of(root, issue))
         .unwrap_or_else(|| pattern.replace(issue::PLAN_WORD, issue));
     // The work is that of a branch of this repository, as a start runs on one: a branch only at `origin` is not
     // accepted under the local name (the review of #602).

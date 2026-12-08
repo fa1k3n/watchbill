@@ -13,7 +13,7 @@ pub struct Command {
 pub const GROUPS: [&str; 5] = ["set up", "work", "see", "take back", "plumbing"];
 
 /// The commands of the layout, in the order of `wb help` within each group.
-pub const COMMANDS: [Command; 19] = [
+pub const COMMANDS: [Command; 18] = [
     Command {
         name: "init",
         group: "set up",
@@ -83,11 +83,6 @@ pub const COMMANDS: [Command; 19] = [
         name: "answer",
         group: "see",
         summary: "answer the open questions of a plan",
-    },
-    Command {
-        name: "checkout",
-        group: "take back",
-        summary: "move a plan back to where a session left it",
     },
     Command {
         name: "clean",

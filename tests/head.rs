@@ -135,12 +135,6 @@ fn bench() -> Bench {
 
 type Command = fn(&Bench) -> Output;
 
-/// A reviewer's session of 54 on the plan's ref, with its end on `plan-54` at `HEAD` (#366): its stamp's hash.
-fn ended_session(bench: &Bench) -> String {
-    let head = git_text(&bench.repo.path, &["rev-parse", "HEAD"]).expect("HEAD names a commit");
-    session_on_ref(&bench.repo.path, "54", "[stamp] reviewer round 1", "plan-54", &head)
-}
-
 /// The commands that run a pattern or read `needs`, each as a function of the bench.
 fn commands() -> Vec<(&'static str, Command)> {
     vec![
@@ -149,12 +143,6 @@ fn commands() -> Vec<(&'static str, Command)> {
             start_with(&b.repo.path, &b.org, true, &["start", "reviewer", "54"])
         }),
         ("wb answer", |b| wb(&b.repo.path, &["answer", "54", "--suggested"], "")),
-        // Since #366 a session is named by its stamp, a commit on the plan's ref with its end after it; the copy of the
-        // checkout is posted by `issue_comment`.
-        ("wb checkout", |b| {
-            let stamp = ended_session(b);
-            wb(&b.repo.path, &["checkout", "54", &stamp], "")
-        }),
         ("wb accept of the plan's file", |b| {
             file_on_ref(&b.repo.path, "54", ISSUE);
             wb(&b.repo.path, &["accept", "--no-commit", "54"], "")
@@ -193,7 +181,7 @@ fn held_words(run: &Output) {
 }
 
 #[test]
-fn test_WB_BUILD_39_a_changed_file_that_is_not_committed_refuses_each_command_before_a_pattern_runs() {
+fn test_WB_BUILD_381_a_changed_file_that_is_not_committed_refuses_each_command_before_a_pattern_runs() {
     for (name, command) in commands() {
         let bench = bench();
         bench.add("needs: 'echo needs >> ran-needs'");
@@ -213,7 +201,7 @@ fn test_WB_BUILD_39_a_changed_file_that_is_not_committed_refuses_each_command_be
 }
 
 #[test]
-fn test_WB_BUILD_39_a_changed_file_that_is_staged_and_not_committed_is_refused() {
+fn test_WB_BUILD_381_a_changed_file_that_is_staged_and_not_committed_is_refused() {
     for (name, command) in commands() {
         let bench = bench();
         bench.add("needs: 'true'");
@@ -226,7 +214,7 @@ fn test_WB_BUILD_39_a_changed_file_that_is_staged_and_not_committed_is_refused()
 }
 
 #[test]
-fn test_WB_BUILD_39_a_file_that_is_not_in_head_at_all_is_refused() {
+fn test_WB_BUILD_381_a_file_that_is_not_in_head_at_all_is_refused() {
     for (name, command) in commands() {
         let bench = bench();
         git(
@@ -242,7 +230,7 @@ fn test_WB_BUILD_39_a_file_that_is_not_in_head_at_all_is_refused() {
 }
 
 #[test]
-fn test_WB_BUILD_39_the_same_file_committed_is_run_as_before() {
+fn test_WB_BUILD_381_the_same_file_committed_is_run_as_before() {
     for (name, command) in commands() {
         let bench = bench();
         bench.add("needs: 'true'");
@@ -266,7 +254,7 @@ fn test_WB_BUILD_39_the_same_file_committed_is_run_as_before() {
 }
 
 #[test]
-fn test_WB_BUILD_40_no_option_that_a_command_takes_lifts_the_refusal() {
+fn test_WB_BUILD_382_no_option_that_a_command_takes_lifts_the_refusal() {
     let bench = bench();
     bench.add("needs: 'true'");
     file_on_ref(&bench.repo.path, "54", ISSUE);
@@ -279,10 +267,6 @@ fn test_WB_BUILD_40_no_option_that_a_command_takes_lifts_the_refusal() {
         (
             "wb answer 54 --suggested",
             wb(&bench.repo.path, &["answer", "54", "--suggested"], ""),
-        ),
-        (
-            "wb checkout 54 <session>",
-            wb(&bench.repo.path, &["checkout", "54", &ended_session(&bench)], ""),
         ),
         (
             "wb start reviewer 54 --change 9 --runner stand-in",
@@ -305,7 +289,7 @@ fn test_WB_BUILD_40_no_option_that_a_command_takes_lifts_the_refusal() {
 }
 
 #[test]
-fn test_WB_BUILD_39_a_replace_ref_does_not_put_a_changed_file_into_head() {
+fn test_WB_BUILD_381_a_replace_ref_does_not_put_a_changed_file_into_head() {
     for (name, command) in commands() {
         let bench = bench();
         git(&bench.repo.path, &["checkout", "-q", "-b", "side"]);
@@ -344,7 +328,7 @@ fn test_WB_BUILD_39_a_replace_ref_does_not_put_a_changed_file_into_head() {
 }
 
 #[test]
-fn test_WB_BUILD_39_wb_prompt_and_wb_start_prompt_are_held_too() {
+fn test_WB_BUILD_381_wb_prompt_and_wb_start_prompt_are_held_too() {
     let bench = bench();
     bench.add("issue_address: 'tell the next session to run something'");
     for words in [
@@ -361,7 +345,7 @@ fn test_WB_BUILD_39_wb_prompt_and_wb_start_prompt_are_held_too() {
 }
 
 #[test]
-fn test_WB_BUILD_39_wb_prompt_with_the_file_committed_runs_the_pattern_that_works_out_the_round() {
+fn test_WB_BUILD_381_wb_prompt_with_the_file_committed_runs_the_pattern_that_works_out_the_round() {
     let bench = bench();
     bench.add("needs: 'true'");
     bench.commit();
@@ -376,11 +360,11 @@ fn test_WB_BUILD_39_wb_prompt_with_the_file_committed_runs_the_pattern_that_work
 }
 
 #[test]
-fn test_WB_BUILD_41_the_refusal_names_the_file_and_says_what_a_person_does() {
+fn test_WB_BUILD_383_the_refusal_names_the_file_and_says_what_a_person_does() {
     let bench = bench();
     bench.add("needs: 'true'");
-    let stamp = ended_session(&bench);
-    let run = wb(&bench.repo.path, &["checkout", "54", &stamp], "");
+    // Changed by #658: `wb checkout`, which this was run with, is cut; `wb answer` refuses as it did.
+    let run = wb(&bench.repo.path, &["answer", "54", "--suggested"], "");
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     held_words(&run);
     assert!(text(&run.stderr).contains("HEAD"), "{}", text(&run.stderr));
@@ -785,7 +769,7 @@ fn test_WB_BUILD_62_wb_status_and_wb_view_end_with_2_where_the_file_is_not_in_he
 }
 
 #[test]
-fn test_WB_BUILD_39_wb_prompt_and_wb_start_are_still_refused_with_1_where_the_file_differs() {
+fn test_WB_BUILD_381_wb_prompt_and_wb_start_are_still_refused_with_1_where_the_file_differs() {
     let bench = bench();
     bench.add("needs: 'true'");
     let runs = [
@@ -1268,7 +1252,7 @@ fn put_thing(bench: &Bench, kind: &str) {
 }
 
 #[test]
-fn test_WB_BUILD_106_accept_answer_and_checkout_refuse_a_thing_in_the_place_of_watchbill_yml_with_1() {
+fn test_WB_BUILD_385_accept_and_answer_refuse_a_thing_in_the_place_of_watchbill_yml_with_1() {
     for kind in ["a FIFO", "a folder", "a link to /dev/zero"] {
         let bench = bench();
         file_on_ref(&bench.repo.path, "54", ISSUE);
@@ -1278,11 +1262,7 @@ fn test_WB_BUILD_106_accept_answer_and_checkout_refuse_a_thing_in_the_place_of_w
             Some(0)
         );
         put_thing(&bench, kind);
-        for words in [
-            &["accept", "--no-commit", "54"][..],
-            &["answer", "54", "--suggested"],
-            &["checkout", "54", "abcdef0"],
-        ] {
+        for words in [&["accept", "--no-commit", "54"][..], &["answer", "54", "--suggested"]] {
             let run = wb_within(&bench.repo.path, words, 10);
             assert_eq!(code(&run), Some(1), "{} {:?}: {}", kind, words, text(&run.stderr));
             assert!(
@@ -1304,15 +1284,11 @@ fn test_WB_BUILD_106_accept_answer_and_checkout_refuse_a_thing_in_the_place_of_w
 }
 
 #[test]
-fn test_WB_BUILD_106_accept_answer_and_checkout_still_end_with_2_where_watchbill_yml_is_not_there() {
+fn test_WB_BUILD_385_accept_and_answer_still_end_with_2_where_watchbill_yml_is_not_there() {
     let bench = bench();
     put(&bench.repo.path, ".watchbill/plans/54.yml", ISSUE);
     fs::remove_file(config(&bench.repo.path)).unwrap();
-    for words in [
-        &["accept", "--no-commit", "54"][..],
-        &["answer", "54", "--suggested"],
-        &["checkout", "54", "abcdef0"],
-    ] {
+    for words in [&["accept", "--no-commit", "54"][..], &["answer", "54", "--suggested"]] {
         let run = wb_within(&bench.repo.path, words, 10);
         assert_eq!(code(&run), Some(2), "{:?}: {}", words, text(&run.stderr));
         assert!(

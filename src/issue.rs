@@ -1444,18 +1444,6 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
             )))
         }
     }
-    // After a checkout the plan's ref says which branch is the plan's (#366): the file of another line is not accepted.
-    if let (Some(current), Some(branch)) = (crate::status::current_of(root, issue), current_branch(root)) {
-        if current != branch {
-            return Err(NotReady::Fault(format!(
-                "after a checkout, the branch of plan {} is {}, and the checkout is on {}. Check out {}.",
-                shown(issue),
-                shown(&current),
-                shown(&branch),
-                shown(&current)
-            )));
-        }
-    }
     Ok(())
 }
 

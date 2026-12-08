@@ -792,7 +792,8 @@ fn with_old_names() -> Folder {
         &read(&config(&folder.path)),
         &[("watchbill", Some("0.12.0")), ("revision", Some(&pin))],
     );
-    yml.push_str("session_limits:\n  build:\n    quiet_minutes: 20\n  tester:\n    max_minutes: 100\n  review:\n    max_minutes: 60\n");
+    // `quiet_minutes` of `build` is no key since #658: `wb upgrade` takes it out (WB-RULE-228) and keeps `max_minutes`.
+    yml.push_str("session_limits:\n  build:\n    quiet_minutes: 20\n    max_minutes: 20\n  tester:\n    max_minutes: 100\n  review:\n    max_minutes: 60\n");
     fs::write(config(&folder.path), yml).unwrap();
     put(&base, "project/build.md", "Build with make.\n");
     commit_all(&folder.path, "Watchbill 0.12.0");
@@ -800,7 +801,7 @@ fn with_old_names() -> Folder {
 }
 
 #[test]
-fn test_WB_ROLE_128_wb_upgrade_says_what_it_renames_first_and_dry_run_writes_nothing() {
+fn test_WB_ROLE_323_wb_upgrade_says_what_it_renames_first_and_dry_run_writes_nothing() {
     let folder = with_old_names();
     let before = snapshot(&folder.path);
     let run = wb(&folder.path, &["upgrade", "--dry-run"], "");
@@ -842,7 +843,7 @@ fn test_WB_ROLE_128_wb_upgrade_says_what_it_renames_first_and_dry_run_writes_not
 }
 
 #[test]
-fn test_WB_ROLE_128_wb_upgrade_renames_the_roles_of_a_project_and_keeps_their_limits_and_text() {
+fn test_WB_ROLE_323_wb_upgrade_renames_the_roles_of_a_project_and_keeps_their_limits_and_text() {
     let folder = with_old_names();
     let run = wb(&folder.path, &["upgrade"], "");
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
@@ -855,14 +856,14 @@ fn test_WB_ROLE_128_wb_upgrade_renames_the_roles_of_a_project_and_keeps_their_li
     assert_eq!(read(&base.join("project/coder.md")), "Build with make.\n");
     let yml = read(&config(&folder.path));
     assert!(
-        yml.contains("session_limits:\n  coder:\n    quiet_minutes: 20\n  tester:\n    max_minutes: 100\n  reviewer:\n    max_minutes: 60\n"),
+        yml.contains("session_limits:\n  coder:\n    max_minutes: 20\n  tester:\n    max_minutes: 100\n  reviewer:\n    max_minutes: 60\n"),
         "{}",
         yml
     );
 }
 
 #[test]
-fn test_WB_ROLE_128_an_old_role_of_session_limits_or_an_old_project_text_is_not_read_and_names_wb_upgrade() {
+fn test_WB_ROLE_323_an_old_role_of_session_limits_or_an_old_project_text_is_not_read_and_names_wb_upgrade() {
     let folder = with_old_names();
     let run = wb(&folder.path, &["check"], "");
     assert_eq!(code(&run), Some(1));
@@ -975,4 +976,92 @@ fn test_WB_UPGRADE_16_a_gitignore_that_holds_the_line_is_neither_said_nor_change
     let run = upgrade(&other.path, &[]);
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     assert_eq!(read(&other.path.join(".gitignore")), "build/\n.watchbill/plans/\n");
+}
+
+// ---- WB-RULE-228: `wb upgrade` takes `quiet_minutes` out of `session_limits` (#658) ----
+
+/// A repository of an older revision whose `session_limits` holds `quiet_minutes`: alone under `coder`, beside
+/// `max_minutes` under `tester`.
+fn with_quiet() -> Folder {
+    let (folder, _) = older();
+    let mut yml = read(&config(&folder.path));
+    yml.push_str(
+        "session_limits:\n  coder:\n    quiet_minutes: 30\n  tester:\n    quiet_minutes: 10\n    max_minutes: 100\n",
+    );
+    fs::write(config(&folder.path), yml).unwrap();
+    commit_all(&folder.path, "Quiet limits");
+    folder
+}
+
+const UNSET_CODER: &str = "  unset   .watchbill/watchbill.yml: session_limits.coder.quiet_minutes";
+const UNSET_TESTER: &str = "  unset   .watchbill/watchbill.yml: session_limits.tester.quiet_minutes";
+
+#[test]
+fn test_WB_RULE_228_a_dry_run_says_each_quiet_minutes_it_would_take_out_and_writes_nothing() {
+    let folder = with_quiet();
+    let before = snapshot(&folder.path);
+
+    let run = upgrade(&folder.path, &["--dry-run"]);
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    let out = text(&run.stdout);
+    let lines: Vec<&str> = out.lines().collect();
+    for wanted in [UNSET_CODER, UNSET_TESTER] {
+        assert!(lines.contains(&wanted), "{} is not in {}", wanted, out);
+    }
+    assert_eq!(snapshot(&folder.path), before);
+}
+
+#[test]
+fn test_WB_RULE_228_the_upgrade_takes_quiet_minutes_out_says_it_first_and_its_check_holds() {
+    let folder = with_quiet();
+
+    let run = upgrade(&folder.path, &[]);
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    let out = text(&run.stdout);
+    let said = out.find(UNSET_CODER).unwrap_or_else(|| panic!("{}", out));
+    assert!(said < out.find("\nWritten.").unwrap(), "{}", out);
+    let yml = read(&config(&folder.path));
+    assert!(!yml.contains("quiet_minutes"), "{}", yml);
+    // A role that held nothing else goes with it; the others keep their limits.
+    assert!(!yml.contains("  coder:"), "{}", yml);
+    assert!(
+        yml.contains("session_limits:\n  tester:\n    max_minutes: 100\n"),
+        "{}",
+        yml
+    );
+    assert!(!out.contains("unknown key"), "{}", out);
+    commit_all(&folder.path, "Upgraded");
+    let run = wb(&folder.path, &["check"], "");
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+}
+
+#[test]
+fn test_WB_RULE_228_session_limits_that_held_only_quiet_minutes_goes_and_a_quiet_not_on_a_line_of_its_own_is_refused() {
+    let (folder, _) = older();
+    let mut yml = read(&config(&folder.path));
+    yml.push_str("session_limits:\n  coder:\n    quiet_minutes: 30\n");
+    fs::write(config(&folder.path), &yml).unwrap();
+    commit_all(&folder.path, "Quiet limits");
+    let run = upgrade(&folder.path, &[]);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    let yml = read(&config(&folder.path));
+    assert!(!yml.contains("session_limits"), "{}", yml);
+
+    // Written in flow, it is not taken out: the upgrade writes nothing and says to take it out by hand.
+    let (folder, _) = older();
+    let mut yml = read(&config(&folder.path));
+    yml.push_str("session_limits:\n  coder: {quiet_minutes: 30}\n");
+    fs::write(config(&folder.path), &yml).unwrap();
+    commit_all(&folder.path, "Quiet limits");
+    let before = snapshot(&folder.path);
+    let run = upgrade(&folder.path, &[]);
+    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("quiet_minutes") && text(&run.stderr).contains("by hand"),
+        "{}",
+        text(&run.stderr)
+    );
+    assert_eq!(snapshot(&folder.path), before);
 }

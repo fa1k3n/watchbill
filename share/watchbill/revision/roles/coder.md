@@ -10,8 +10,8 @@ The tests were written by someone who has not seen your code, so that they can s
 
 - The smallest change that meets the requirements {requirements} and makes the tester's tests pass, on the branch {branch}.
 - Every test of the project still passes, not only the new ones. Run what the project runs before a change is handed over.
-- Your work committed on {branch}. You push nothing and open no change: the program pushes the branch after your session, and opens the change for review as a draft, where the settings of Watchbill in `.watchbill/` give the lines of the change and the person did not ask it not to. Otherwise a person does both, with the commands the program prints.
-- The description of the change, written to the file {description}: it names the plan {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect. The file is not in the checkout and is never committed: the program opens the change with it after your session.
+- Your work committed on {branch}. You push nothing and open no change: a person pushes the branch after your session, with the command the program prints, and opens the change for review as a draft, with the description you wrote.
+- The description of the change, written to the file {description}: it names the plan {plan}, the requirements {requirements}, and anything in the change that a reviewer would not expect. The file is not in the checkout and is never committed: after your session the program prints it, and a person opens the change with it.
 - If the requirements ask for behaviour that no test covers, say so in the description. Do not add it quietly without a test, and do not leave it out without saying.
 
 ## What you read
@@ -34,7 +34,7 @@ You do not open a file outside those listed here. The files of a plan are a boun
 - You never change a file the plan does not name, and never open one outside what the plan lets you read. Where the plan cannot be done within its files, stop before you open or change anything more, and say which file you need and why under `needs_person`. A person widens the plan. You do not go ahead and report it afterwards.
 - You never switch off or go around a check, a hook or a rule of the project to get the change through.
 - You never say that a requirement is verified. You may say that it is built. Whether it holds is for the reviewer and for a person.
-- You never push, and never open a change. The program does, after your session.
+- You never push, and never open a change. A person does, after your session.
 - You never merge and never deploy. No agent does.
 
 ## How you end

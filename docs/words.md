@@ -77,7 +77,6 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `start` | `git worktree add`, then run | makes a view, no history |
 | `run` (not built yet, #183) | `git rebase` | stops at gates, no `--continue` |
 | `answer` | resolving, then continuing | writes a signed commit on the plan's ref, and posts a copy where `issue_comment` is set up; a plan begun before the refs is answered at the tracker |
-| `checkout` | `git checkout <commit>` | moves a plan back to where a session left it, by a signed commit on the plan's ref; nothing is undone or deleted, and work from there goes on a new branch. It replaced `revert` (#366): `git revert` makes a commit that undoes one, which is not what it does |
 | `clean` | `git clean`, `git worktree prune` | removes the kept views whose work is all taken back, and says each first; `-n` and `--dry-run` as git; a view named is removed with its work, no `--force` |
 | `view --kept` | `git status` | the kept views, what each holds |
 | `view --in` | `git ls-files` | |

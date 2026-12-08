@@ -349,6 +349,140 @@ fn limits_renamed(text: &str, document: &Document) -> Result<(String, Vec<String
     Ok((new, said))
 }
 
+/// `watchbill.yml` with `quiet_minutes` taken out of each role under `session_limits` (#658), where `wb` no longer reads
+/// it and `wb check` refuses it: the role's line too where it held nothing else, and `session_limits` where it then
+/// holds no role; and what is said of each, by the role's name in `text`. The text as it is where there is none. Only a
+/// key on a line of its own, with its value on that line, is taken out: another form is refused, to be taken out by hand.
+fn limits_unquiet(text: &str, document: &Document) -> Result<(String, Vec<String>), String> {
+    let place = format!("{}/{}", CONFIG_FOLDER, CONFIG_FILE);
+    let top = [Part::from(crate::watchdog::KEY)];
+    let Some(Node {
+        value: Value::Table(roles),
+        ..
+    }) = document.node(&top)
+    else {
+        return Ok((text.to_string(), Vec::new()));
+    };
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    // Whether line `at` (from 1) is `<indent><key>:` and, where `bare`, nothing after the colon but white space.
+    let holds = |at: usize, key: &str, bare: bool| {
+        let Some(line) = at.checked_sub(1).and_then(|at| lines.get(at)) else {
+            return false;
+        };
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        let rest = &line[indent..];
+        let Some(after) = rest.strip_prefix(key).and_then(|rest| rest.strip_prefix(':')) else {
+            return false;
+        };
+        !bare || after.trim().is_empty()
+    };
+    let mut gone: Vec<usize> = Vec::new();
+    let mut said = Vec::new();
+    let mut left = roles.len();
+    for (role, node) in roles {
+        let Value::Table(keys) = &node.value else {
+            continue;
+        };
+        let Some((key, value)) = keys.iter().find(|(key, _)| key.text == QUIET) else {
+            continue;
+        };
+        let by_hand = || {
+            format!(
+                "{} holds `{}` under `{}.{}`, which wb no longer reads since #658 and `wb check` refuses, not on a line of its own: take it out by hand",
+                place,
+                QUIET,
+                crate::watchdog::KEY,
+                role.text
+            )
+        };
+        if key.line == role.line || value.line != key.line || !holds(key.line, QUIET, false) {
+            return Err(by_hand());
+        }
+        gone.push(key.line);
+        if keys.len() == 1 {
+            if !holds(role.line, &role.text, true) {
+                return Err(by_hand());
+            }
+            gone.push(role.line);
+            left -= 1;
+        }
+        said.push(format!(
+            "  unset   {}: {}.{}.{}",
+            place,
+            crate::watchdog::KEY,
+            role.text,
+            QUIET
+        ));
+    }
+    if said.is_empty() {
+        return Ok((text.to_string(), said));
+    }
+    if left == 0 {
+        let at = entries(document)
+            .iter()
+            .find(|(key, _)| key.text == crate::watchdog::KEY)
+            .map_or(0, |(key, _)| key.line);
+        if !holds(at, crate::watchdog::KEY, true) {
+            return Err(format!(
+                "{} holds `{}` only under `{}`, not on a line of its own: take it out by hand",
+                place,
+                QUIET,
+                crate::watchdog::KEY
+            ));
+        }
+        gone.push(at);
+    }
+    let new: String = lines
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| !gone.contains(&(at + 1)))
+        .map(|(_, line)| *line)
+        .collect();
+    // What the loader reads back holds the same limits, but `quiet_minutes`.
+    let read = yamlfile::load_bytes(document.path(), new.clone().into_bytes()).map_err(|why| {
+        format!(
+            "{} would not be read once `{}` is taken out of {} ({}): take it out by hand",
+            place,
+            QUIET,
+            crate::watchdog::KEY,
+            why
+        )
+    })?;
+    let holds_the_same = roles.iter().all(|(role, node)| {
+        let now = read.node(&[Part::from(crate::watchdog::KEY), Part::from(role.text.as_str())]);
+        let Value::Table(keys) = &node.value else {
+            return now.is_some_and(|now| same(node, now));
+        };
+        let kept: Vec<_> = keys.iter().filter(|(key, _)| key.text != QUIET).collect();
+        match now {
+            None => kept.is_empty(),
+            Some(Node {
+                value: Value::Table(now),
+                ..
+            }) => {
+                now.len() == kept.len()
+                    && now
+                        .iter()
+                        .zip(&kept)
+                        .all(|((k, x), (l, y))| k.text == l.text && same(x, y))
+            }
+            Some(_) => false,
+        }
+    });
+    if !holds_the_same || (left == 0 && read.has(&top)) {
+        return Err(format!(
+            "{} would not be read back with the same limits once `{}` is taken out of {}: take it out by hand",
+            place,
+            QUIET,
+            crate::watchdog::KEY
+        ));
+    }
+    Ok((new, said))
+}
+
+/// The key of `session_limits` that `wb` read until #658.
+const QUIET: &str = "quiet_minutes";
+
 /// The same value, as the loader reads it, wherever it stands in the file.
 pub(crate) fn same(a: &Node, b: &Node) -> bool {
     match (&a.value, &b.value) {
@@ -810,6 +944,20 @@ pub fn upgrade(
             Err(why) => return refused(err, &why.to_string()),
         }
     };
+    // `quiet_minutes` is taken out after the roles are renamed, so it is said by the role's new name (#658).
+    let (limits_text, unquiet_said) = match limits_unquiet(&limits_text, &document) {
+        Ok(found) => found,
+        Err(why) => return refused(err, &why),
+    };
+    let document = if unquiet_said.is_empty() {
+        document
+    } else {
+        match yamlfile::load_bytes(&config, limits_text.clone().into_bytes()) {
+            Ok(document) => document,
+            Err(why) => return refused(err, &why.to_string()),
+        }
+    };
+    let limits_said: Vec<String> = limits_said.into_iter().chain(unquiet_said).collect();
     let added = match missing_patterns(root, &document, version, &pin.hash) {
         Ok(added) => added,
         Err(why) => return refused(err, &why),

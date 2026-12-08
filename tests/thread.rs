@@ -1027,27 +1027,6 @@ fn test_WB_ROLE_313_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_
     assert!(out_of(&shown).contains("54.tester.q1 (1 of 2)"), "{}", out_of(&shown));
 }
 
-#[test]
-fn test_WB_REVERT_15_wb_checkout_writes_a_marker_that_takes_back_the_questions_after_the_session() {
-    let folder = no_tracker();
-    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
-    let planner = session_on_ref(&folder.path, "54", "[stamp] planner round 1", "plan-54", &head);
-    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
-    assert!(out_of(&status(&folder.path, &["54"])).contains("questions open: "));
-
-    // No `issue_comment` is set up, so no copy of the marker is posted: the marker on the ref alone decides.
-    let run = wb(&folder.path, &["checkout", "54", &planner], "");
-
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(
-        err_of(&run).contains("no copy of the checkout is posted"),
-        "{}",
-        err_of(&run)
-    );
-    let out = out_of(&status(&folder.path, &["54"]));
-    assert!(!out.contains("questions open: "), "{}", out);
-}
-
 // ---- WB-ANSWER-21 / 26: the questions a session is brought are those of the ref ----
 
 #[test]
@@ -1321,7 +1300,7 @@ fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_hold
 // ---- WB-PUSH-13: a notice names the commit it copies ----
 
 #[test]
-fn test_WB_PUSH_13_the_copy_of_each_answer_commit_names_its_own_commit() {
+fn test_WB_PUSH_194_the_copy_of_each_answer_commit_names_its_own_commit() {
     let folder = set_up();
     let build = "[questions] 54.coder q1\n\nq1: Which unit?\n";
     stamps_on_ref(

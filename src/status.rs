@@ -769,39 +769,11 @@ pub(crate) fn is_of(pattern: &str, issue: &str, name: &str) -> bool {
     pattern.contains(issue::PLAN_WORD) && (name == start || name.starts_with(&format!("{}-", start)))
 }
 
-/// The branch the next start of `number` goes on, where a checkout counts on its ref (#366).
-pub(crate) fn current_of(root: &str, number: &str) -> Option<String> {
-    current_of_with(root, number, &crate::signers::load(root))
-}
-
-/// As `current_of`, with the plan's ref read against `keys`, the list `signers::load` read in the same run (#565).
-fn current_of_with(root: &str, number: &str, keys: &crate::signers::Keys) -> Option<String> {
-    let ledger = crate::stamps::read_with(root, number, keys).ok()?;
-    current_in(root, number, &ledger)
-}
-
-/// As `current_of`, from the plan's ref read already.
-fn current_in(root: &str, number: &str, ledger: &crate::stamps::Ledger) -> Option<String> {
-    crate::checkout::next_line(root, number, ledger)
-        .ok()
-        .flatten()
-        .map(|line| line.branch)
-}
-
 /// The branch of the plan that is shown: the first of the plan's branches in the flow, a local one before one at
-/// `origin`, and the one the next start goes on where a checkout named it (`current`).
-fn shown_of<'b>(
-    pattern: &str,
-    number: &str,
-    current: Option<&String>,
-    all: &'b [Branch],
-    flow: &[String],
-) -> Option<&'b Branch> {
-    all.iter().find(|branch| {
-        is_of(pattern, number, &branch.name)
-            && current.is_none_or(|current| *current == branch.name)
-            && flow.contains(&branch.full)
-    })
+/// `origin`.
+fn shown_of<'b>(pattern: &str, number: &str, all: &'b [Branch], flow: &[String]) -> Option<&'b Branch> {
+    all.iter()
+        .find(|branch| is_of(pattern, number, &branch.name) && flow.contains(&branch.full))
 }
 
 /// The plan that a branch is of, by the pattern: what stands where `{plan}` stands, up to the digits' end.
@@ -1085,8 +1057,8 @@ pub(crate) struct Inspected {
     pub roles: Vec<String>,
     /// The questions no answer has closed.
     pub questions: Vec<String>,
-    /// The plan's branch as the list shows it (#299): the one the next start goes on after a checkout, else the first
-    /// of the plan's branches in the flow, its own before the one at `origin`; none where no branch is in the flow.
+    /// The plan's branch as the list shows it (#299): the first of the plan's branches in the flow, its own before the
+    /// one at `origin`; none where no branch is in the flow.
     pub branch: Option<String>,
 }
 
@@ -1217,8 +1189,7 @@ fn read_local(
         .map(|body| file_line(body))
         .collect();
     // The branch that is shown: the first of the plan's branches in the flow, a local one before one at `origin`.
-    let current = current_in(root, number, &ledger);
-    let shown = shown_of(pattern, number, current.as_ref(), all, flow);
+    let shown = shown_of(pattern, number, all, flow);
     let mut unpushed = 0;
     let mut not_in_flow = None;
     match shown {
@@ -1918,8 +1889,7 @@ fn wanted_answers(
         if !ledger.on_ref() {
             comments_of.push(number.clone());
         }
-        let current = current_in(root, number, &ledger);
-        if let Some(branch) = shown_of(&patterns.branch, number, current.as_ref(), all, flow) {
+        if let Some(branch) = shown_of(&patterns.branch, number, all, flow) {
             changes_of.push(branch.name.clone());
         }
     }
@@ -2790,18 +2760,6 @@ pub fn status(
     }
     // One issue: a source that changed since `wb plan add` took it in is said, and nothing is taken in (#240). A pattern
     // that fails is said on standard error, and the status is the same.
-    // One plan after a checkout (#366): the session it is at, what is kept after it, and where the next start goes.
-    if let (Some(number), None) = (only, stage) {
-        if let Ok(ledger) = crate::stamps::read_with(root, number, &keys) {
-            let lines: String = crate::checkout::said(root, number, &ledger)
-                .iter()
-                .map(|line| format!("{}\n", line))
-                .collect();
-            if !lines.is_empty() {
-                sections.push(lines);
-            }
-        }
-    }
     if let (Some(number), None) = (only, stage) {
         // `issue_text` is run through `said` as the other patterns are (#573): its standard error is not passed on.
         match crate::plan::changed_source(root, number, &|key, line, cap| said.run_capped(root, key, line, cap)) {

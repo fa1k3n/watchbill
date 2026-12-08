@@ -370,6 +370,37 @@ class Reviewer(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertNotEqual(err.strip(), "")
 
+    # A POST of the review that fails with no refusal of GitHub (a 502, a timeout) may still have landed (#698, f2).
+    def test_a_review_that_failed_but_landed_is_not_posted_again_as_a_comment(self):
+        gh = reviewer_gh()
+        gh.post_result[f"repos/{REPO}/pulls/{CHANGE}/reviews"] = (1, "", "gh: Bad Gateway (HTTP 502)\n")
+        gh.pages[f"repos/{REPO}/pulls/{CHANGE}/reviews"] = [[
+            {"id": 7, "user": {"login": "someone"}, "body": REVIEW, "submitted_at": "2026-12-01T10:00:00Z"},
+            {"id": 8, "user": {"login": BOT}, "body": REVIEW, "submitted_at": "2026-12-01T10:00:01Z"},
+        ]]
+        status, _, _ = post(self, gh, REVIEW)
+        self.assertEqual(status, 0)
+        self.assertEqual(gh.pr_comments(), [])
+
+    def test_a_review_that_failed_and_did_not_land_is_posted_whole_as_one_comment(self):
+        gh = reviewer_gh()
+        gh.post_result[f"repos/{REPO}/pulls/{CHANGE}/reviews"] = (1, "", "gh: Bad Gateway (HTTP 502)\n")
+        gh.pages[f"repos/{REPO}/pulls/{CHANGE}/reviews"] = [[
+            {"id": 7, "user": {"login": "someone"}, "body": REVIEW, "submitted_at": "2026-12-01T10:00:00Z"},
+            {"id": 8, "user": {"login": BOT}, "body": "[reviewer] 209 round 0\n", "submitted_at": "2026-12-01T10:00:01Z"},
+        ]]
+        status, _, _ = post(self, gh, REVIEW)
+        self.assertEqual(status, 0)
+        self.assertEqual([c.input for c in gh.pr_comments()], [REVIEW])
+
+    def test_a_review_that_failed_where_the_reviews_cannot_be_read_is_posted_whole_as_one_comment(self):
+        gh = reviewer_gh()
+        gh.post_result[f"repos/{REPO}/pulls/{CHANGE}/reviews"] = (1, "", "context deadline exceeded\n")
+        gh.get_fail[f"repos/{REPO}/pulls/{CHANGE}/reviews"] = (1, "", "gh: Bad Gateway (HTTP 502)\n")
+        status, _, _ = post(self, gh, REVIEW)
+        self.assertEqual(status, 0)
+        self.assertEqual([c.input for c in gh.pr_comments()], [REVIEW])
+
 
 FIXER = (
     "[fixer] 209 round 1\n"

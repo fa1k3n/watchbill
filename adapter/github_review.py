@@ -12,7 +12,8 @@ review by fa1k3n-bot with the state Comment, at the pull request's head commit: 
 finding that names `path:line` of a line the diff shows a line comment on it, first line `f<n> **<level>**`. A fixer's
 round, `[fixer] <on> round <r>`, is a reply in the thread of each finding it names, then the whole text as one comment.
 Any other text is one comment. Where the review cannot be posted, the whole text is posted as one comment: nothing
-`wb` gave is lost. `bodies` and `lines` read the comments and the reviews' bodies, oldest first.
+`wb` gave is lost. Where its POST failed with no refusal (a 502, a timeout), the reviews are read first, and a review
+by the bot that holds the whole text is not posted again. `bodies` and `lines` read the comments and the reviews' bodies, oldest first.
 
 It calls `gh` as a process. Ends with 0 when it is done, 1 when the text landed nowhere or reading failed, and 2 when
 used wrongly. Python's standard library only.
@@ -32,6 +33,8 @@ USAGE = "usage: github_review.py post|bodies|lines <change> --repo <owner/name>"
 
 REVIEWER = re.compile(r"\[reviewer\] (\S+) round (\d+)((?: f[1-9]\d*)*)")
 FIXER = re.compile(r"\[fixer\] (\S+) round (\d+)")
+# GitHub refused the request, so nothing of it landed: an answer of 4xx.
+REFUSED = re.compile(r"\bHTTP 4\d\d\b")
 HUNK = re.compile(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 # A path and a line, `path:line`: at the start or after a space, a backtick, a quote or a bracket.
 PLACE = re.compile(r"(?:^|(?<=[\s`'\"(\[]))([^\s`'\"()\[\]:]+):(\d+)(?![\d])")
@@ -200,7 +203,22 @@ def review(run, change, repo, text):
                 })
                 break
     body = {"commit_id": head, "body": text, "event": "COMMENT", "comments": comments}
-    api_post(run, f"repos/{repo}/pulls/{change}/reviews", body, env={"GH_TOKEN": token})
+    try:
+        api_post(run, f"repos/{repo}/pulls/{change}/reviews", body, env={"GH_TOKEN": token})
+    except Failed as why:
+        if not REFUSED.search(str(why)) and landed(run, change, repo, text):
+            return
+        raise
+
+
+def landed(run, change, repo, text):
+    """Whether a review by the bot holds the whole text: a POST that failed with no refusal (a 502, a timeout) may
+    still have landed. Where the reviews cannot be read, it did not, so that the text is posted as a comment."""
+    try:
+        reviews = api_list(run, f"repos/{repo}/pulls/{change}/reviews")
+    except Failed:
+        return False
+    return any((item.get("user") or {}).get("login") == BOT and item.get("body") == text for item in reviews)
 
 
 def names(line, on, number):

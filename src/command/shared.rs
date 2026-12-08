@@ -31,7 +31,11 @@ pub(crate) fn whole_plan(values: &mut [(&'static str, String)], folder: Option<&
         return Ok(());
     };
     values[at].1 = plan::resolve(&root, &values[at].1)?;
-    Ok(())
+    // A branch made from a word that another plan's branch is made from too is refused (WB-JOB-283).
+    match plan::word_shared(&root, &values[at].1) {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
 }
 
 /// The plan that `given` names in the repository at `root`, a prefix of its hash made whole (#365), or the 1 that `name`

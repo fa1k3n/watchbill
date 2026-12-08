@@ -1153,6 +1153,11 @@ fn read_local(
     with_title: bool,
     starts: Option<&crate::kept::Starts>,
 ) -> Result<Local, String> {
+    // A plan whose branch is made from the word of another's is not read (WB-JOB-283): its branch and its word at the
+    // tracker are not its own.
+    if let Some(why) = crate::plan::word_shared(root, number) {
+        return Err(why);
+    }
     let pattern = patterns.branch.as_str();
     let mut from = Vec::new();
     // The stamps are the commits on the plan's ref that count (#236), with what a marker took back left out; a `[stamp]`

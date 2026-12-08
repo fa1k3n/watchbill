@@ -426,11 +426,8 @@ fn read_at(
                 let Some((old, new)) = line.split_once(" by ") else {
                     continue;
                 };
-                let took = took_in(&trailers).unwrap_or_else(|| Took {
-                    source: "none".to_string(),
-                    level: String::new(),
-                    from: None,
-                });
+                // A replace with no `Source:` and `Level:` is no intake: the blob it puts in came in through none.
+                let Some(took) = took_in(&trailers) else { continue };
                 if let Some(job) = order.iter_mut().find(|job| job.hash == old) {
                     *job = job_of(new, took, by, time);
                 }
@@ -444,6 +441,8 @@ fn read_at(
     };
     let rank = ranker(organisation);
     let mut jobs: Vec<PlanJob> = order.into_iter().filter(|job| held.contains(&job.hash)).collect();
+    // A blob that no intake on the line names came in through none (WB-JOB-286): a job with no intake, which makes the
+    // ref not as `wb` writes it (`stray_jobs`).
     for hash in &held {
         if !jobs.iter().any(|job| job.hash == *hash) {
             let took = Took {
@@ -451,13 +450,28 @@ fn read_at(
                 level: String::new(),
                 from: None,
             };
-            jobs.push(job_of(hash, took, "", ""));
+            let mut job = job_of(hash, took, "", "");
+            job.intakes.clear();
+            jobs.push(job);
         }
     }
     for job in &mut jobs {
         job.level = level_of(&job.intakes, &rank);
     }
     Ok(Some((first, name, jobs)))
+}
+
+/// The blobs under `jobs/` of the commit `at`, which holds a plan, that no intake on its first-parent line names
+/// (WB-JOB-275, WB-JOB-286): a plan's ref whose tip holds one is not as `wb` writes it.
+pub(crate) fn stray_jobs(root: &str, at: &str) -> Vec<String> {
+    match read_at(root, at, Path::new("")) {
+        Ok(Some((_, _, jobs))) => jobs
+            .into_iter()
+            .filter(|job| job.intakes.is_empty())
+            .map(|job| job.hash)
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The plan's jobs that `at` holds, with the levels ranked by the organisation's file of this machine.
@@ -551,6 +565,61 @@ pub(crate) fn branch_word(root: &str, plan: &str) -> String {
     if !is_hash(plan) {
         return plan.to_string();
     }
+    let key = (root.to_string(), plan.to_string());
+    if let Some(word) = WORDS.lock().ok().and_then(|held| held.as_ref()?.get(&key).cloned()) {
+        return word;
+    }
+    let word = word_of(root, plan);
+    if let Ok(mut held) = WORDS.lock() {
+        if let Some(held) = held.as_mut() {
+            held.insert(key, word.clone());
+        }
+    }
+    word
+}
+
+/// The words of the branches worked out while `wb status` runs (#681), under the root and the plan: each is worked out
+/// once a run. `None` where no run holds them; nothing is kept after the run.
+static WORDS: std::sync::Mutex<Option<std::collections::HashMap<(String, String), String>>> =
+    std::sync::Mutex::new(None);
+
+/// Holds the words of the branches for a run (`on`), or drops them at its end (`stamps::HeldForRun`).
+pub(crate) fn held_for_run(on: bool) {
+    if let Ok(mut held) = WORDS.lock() {
+        *held = on.then(std::collections::HashMap::new);
+    }
+}
+
+/// Why the branch of `plan`, and its word at the tracker, cannot be told from another's (WB-JOB-283): another ref under
+/// `PREFIX` makes its branch from the same word, a plan not removed whose first commit holds the same name, or the ref
+/// of an issue (#282) named by it. Each is named by its first 12 hex digits, or by its name. `None` where the word is
+/// the plan's alone. The program refuses here; it does not choose a branch.
+pub(crate) fn word_shared(root: &str, plan: &str) -> Option<String> {
+    let word = branch_word(root, plan);
+    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None).unwrap_or_default();
+    let others: Vec<String> = listed
+        .lines()
+        .filter_map(|full| full.strip_prefix(PREFIX))
+        .filter(|other| *other != plan && branch_word(root, other) == word)
+        .filter(|other| {
+            !is_hash(other) || tip_of(root, &format!("{}{}", PREFIX, other)).is_none_or(|tip| !is_removed(root, &tip))
+        })
+        .map(shown)
+        .collect();
+    if others.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "the branch of {} is made from the word {}, as the branch of {} is: they would work on one branch, and be one plan to the tracker. A person removes all but one with `wb plan remove <hash>`, or the ref of an issue with `git update-ref -d {}<issue>`",
+        shown(plan),
+        crate::issue::shown(&word),
+        others.join(" and of "),
+        PREFIX
+    ))
+}
+
+/// The word of the branch of the plan of the whole hash `plan`, as `branch_word` says it, read from its ref.
+fn word_of(root: &str, plan: &str) -> String {
     let full = format!("{}{}", PREFIX, plan);
     let Some(tip) = tip_of(root, &full) else {
         return plan.to_string();
@@ -1018,6 +1087,15 @@ fn move_ref(root: &str, plan: &str, tip: &str, old: Option<&str>) -> Result<Stri
 fn plan_named(root: &str, name: &str) -> Result<Option<(String, Plan)>, String> {
     if let Some(why) = old_form(root, name) {
         return Err(why);
+    }
+    // A ref named by the name, as the ref of an issue is (#282), makes its branch from the same word (WB-JOB-284).
+    let full = format!("{}{}", PREFIX, name);
+    if ref_fits(root, name) && git(root, &["rev-parse", "--verify", "-q", &full], None).is_ok() {
+        return Err(format!(
+            "{} is there, as the ref of an issue is, and a plan named {} would make its branch, and its word at the tracker, from the same word: name the plan otherwise",
+            crate::issue::shown(&full),
+            crate::issue::shown(name)
+        ));
     }
     let listed = git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None)?;
     let mut named: Vec<(String, Plan)> = listed
@@ -2348,6 +2426,10 @@ pub fn accept(
         Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why)),
     };
     let name = name.as_str();
+    // The branch accepted is the plan's alone (WB-JOB-283).
+    if let Some(why) = word_shared(root, name) {
+        return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why));
+    }
     let file_said = |out: &mut dyn Write| {
         let _ = writeln!(out, "{}: accepting the plan's file of {}.", COMMAND, shown(name));
         let _ = out.flush();

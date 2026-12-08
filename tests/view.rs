@@ -7197,13 +7197,18 @@ fn test_WB_BUILD_135_the_issue_s_text_is_brought_into_the_view_as_issue_text_pri
 /// A plan of a job of `<text>` with its source, as `wb add` and `wb plan -b <name>` write it (#365,
 /// `common::plan_named_from`). The words are those of `wb plan add` of 0.12.0. Since #521 the plan is named by its
 /// first commit, apart from the ref of issue 54: the bench's plan's file is put on its ref too, as it is on 54's, where
-/// it has none. The plan's hash.
+/// it has none. A plan named as the ref of an issue that is there shares its branch with it, and is refused
+/// (WB-JOB-283): the plan takes the place of the bench's issue, whose ref is deleted. The plan's hash.
 fn plan_add(bench: &Bench, args: &[&str]) -> String {
     let (name, message, source) = match args {
         [_, name, _, message] => (name, message, "none"),
         [_, name, _, message, _, source] => (name, message, *source),
         _ => panic!("not a plan of 0.12.0: {:?}", args),
     };
+    let issue = format!("refs/watchbill/plans/{}", name);
+    if git_text(&bench.repo.path, &["rev-parse", "--verify", "-q", &issue]).is_some() {
+        git(&bench.repo.path, &["update-ref", "-d", &issue]);
+    }
     let plan = plan_named_from(&bench.repo.path, name, message, source);
     if file_of_ref(bench, &plan).is_none() {
         file_on_ref(

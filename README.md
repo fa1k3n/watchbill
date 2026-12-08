@@ -680,7 +680,12 @@ A person may check it out, to look at or change the work; only then are its loca
   The tree of each of its commits holds the text of each of its jobs as a blob under `jobs/<hash>`, and nothing else of the plan: the tree is the plan's membership.
   `wb plan <job>...` writes one intake to each job, in the order given, as `wb plan -b` with a text does, with the job's source and level as `wb add` took them in.
   What a job of the plan is, its source, its level, who took it in and when, is read from its intakes' trailers and commits, and its order is the order of its intakes; a plan's own history is read with `git log --first-parent`.
-  A plan of the old form, before #521, whose tip holds `plan.yml` or whose ref is named by a name, is refused by name (1), with how to take its jobs in again.
+  A plan of the old form, before #521, whose tip holds `plan.yml`, is refused by name (1), with how to take its jobs in again.
+  A blob under `jobs/` that no intake on the plan's line names makes the ref not as `wb` writes it.
+- **One branch, one plan.**
+  Where two plans make their branch from one word (two plans whose first commits hold one name, as two people may make them before a fetch, or a plan named as the ref of an issue is), `wb start`, `wb prompt`, `wb accept` and `wb answer` of either refuse (1), naming both, and `wb status` lists both under Not read.
+  A person removes all but one; a plan removed shares its word no more.
+  `wb plan -b <name>` where `refs/watchbill/plans/<name>` is there, as the ref of an issue is, is refused (1).
   Every commit on it is signed by the key git signs with, which `.watchbill/signers` of the default branch must hold with the role `accept` (#327); where it does not, git has no signing key set, or the default branch holds no list, it refuses with 1 before it writes anything.
   It also refuses where the ref is not as `wb` writes it ([The stamp on the plan's ref](#the-stamp-on-the-plans-ref)).
   The stamps are on it.

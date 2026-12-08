@@ -156,7 +156,13 @@ pub(crate) fn run_answer(
             // A plan named by a prefix of its hash (#365).
             let whole = match &on {
                 answer::On::Issue(given) => match whole_plan_of(&root, given, "wb answer", err) {
-                    Ok(whole) => Some(whole),
+                    // The word a pattern is given is the plan's alone (WB-JOB-283).
+                    Ok(whole) => match crate::plan::word_shared(&root, &whole) {
+                        Some(why) => {
+                            return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing posted.", why))
+                        }
+                        None => Some(whole),
+                    },
                     Err(code) => return code,
                 },
                 answer::On::Change(_) => None,

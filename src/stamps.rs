@@ -735,6 +735,7 @@ impl HeldForRun {
             *held = Some(std::collections::HashMap::new());
         }
         signers::held_for_run(true);
+        crate::plan::held_for_run(true);
         HeldForRun(())
     }
 }
@@ -745,6 +746,7 @@ impl Drop for HeldForRun {
             *held = None;
         }
         signers::held_for_run(false);
+        crate::plan::held_for_run(false);
     }
 }
 
@@ -775,6 +777,15 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
             "{} is not as wb writes it: this repository is shallow (git rev-parse --is-shallow-repository), so not every commit of the ref can be read. Nothing on it counts until a person makes it whole (git fetch --unshallow)",
             full
         ));
+        return Ok(ledger);
+    }
+    // Each blob under `jobs/` of a plan came in through an intake on its line (WB-JOB-286): one that none names is not
+    // as `wb` writes it.
+    if let Some(stray) = crate::plan::stray_jobs(root, &tip).first() {
+        ledger.broken = Some(said(format!(
+            "its tree holds the blob jobs/{} that no intake on its line names, so it came in through none",
+            stray
+        )));
         return Ok(ledger);
     }
     // Every commit the ref reaches, not only the first parents (#327): a merge or a commit on a side chain is seen.

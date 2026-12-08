@@ -1219,6 +1219,147 @@ fn test_WB_STATUS_376_the_squash_of_a_plan_with_no_branch_takes_at_most_three_gi
 }
 
 #[test]
+fn test_WB_STATUS_373_a_squash_whose_acceptance_does_not_hold_is_not_done() {
+    let folder = squashed_and_deleted();
+    // The acceptance's tags are gone, so its signature cannot be checked: the acceptance does not hold.
+    let tags = git_text(
+        &folder.path,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/tags/watchbill/finished/54/",
+        ],
+    );
+    assert!(!tags.trim().is_empty(), "no tag of the acceptance to delete");
+    for tag in tags.lines().filter(|line| !line.is_empty()) {
+        git(&folder.path, &["update-ref", "-d", tag]);
+    }
+
+    let run = wb(&folder.path, &["status", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+    // The reason is said under `Worked out from:`.
+    assert!(out.contains("so the acceptance counts for nothing"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_373_the_same_patch_before_the_merge_base_is_not_the_squash() {
+    // Before the plan starts, the default branch adds what the work will add, then takes it out again.
+    let folder = set_up();
+    put(&folder.path, "src/work.c", "int work;\n");
+    git(&folder.path, &["add", "--", "src/work.c"]);
+    git(&folder.path, &["commit", "-q", "-m", "Work, too early"]);
+    git(&folder.path, &["rm", "-q", "--", "src/work.c"]);
+    git(&folder.path, &["commit", "-q", "-m", "Revert the work, too early"]);
+    job(&folder.path, &BUILT);
+    let run = wb(&folder.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_376_in_a_partial_clone_the_accepted_commit_is_not_fetched() {
+    // At the origin: the work accepted with the default branch checked out, squashed, and its branch deleted, as in the
+    // test of 375. Only the origin holds the accepted commit, on the tags of the acceptance.
+    let origin = set_up();
+    job(&origin.path, &BUILT);
+    git(&origin.path, &["checkout", "-q", "main"]);
+    let run = wb(&origin.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    git(&origin.path, &["merge", "-q", "--squash", "plan-54-work"]);
+    git(&origin.path, &["commit", "-q", "-m", "The work (#54)"]);
+    git(&origin.path, &["branch", "-q", "-D", "plan-54-work"]);
+    let accepted = accepted_commit(&origin.path);
+    // The origin serves a partial clone and any object asked for by its hash, so a lazy fetch would get the commit.
+    git(&origin.path, &["config", "uploadpack.allowFilter", "true"]);
+    git(&origin.path, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+
+    // A blobless clone with no tags, and the plan's ref fetched with its blobs: the accepted commit is not there.
+    let clone = folder_named("partial");
+    let url = format!("file://{}", origin.path.display());
+    git(
+        &clone.path,
+        &["clone", "-q", "--filter=blob:none", "--no-tags", &url, "."],
+    );
+    git(
+        &clone.path,
+        &[
+            "fetch",
+            "-q",
+            "--no-tags",
+            "origin",
+            "+refs/watchbill/*:refs/watchbill/*",
+        ],
+    );
+    for key in ["gpg.format", "user.signingkey", "gpg.ssh.program"] {
+        let value = git_text(&origin.path, &["config", "--local", "--get", key]);
+        git(&clone.path, &["config", key, value.trim()]);
+    }
+    // Set-up: every blob the run reads is fetched now, so the run itself has no need to ask the origin for one.
+    let objects = git_text(&clone.path, &["rev-list", "--objects", "--all"]);
+    let ids: String = objects
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .map(|id| format!("{}\n", id))
+        .collect();
+    let mut batch = Command::new("git")
+        .arg("-C")
+        .arg(&clone.path)
+        .args(["cat-file", "--batch-check"])
+        .env_clear()
+        .envs(env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    batch.stdin.take().unwrap().write_all(ids.as_bytes()).unwrap();
+    assert!(batch.wait().unwrap().success());
+    let present = |folder: &Path| {
+        Command::new("git")
+            .arg("-C")
+            .arg(folder)
+            .args(["cat-file", "-e", &format!("{}^{{commit}}", accepted)])
+            .env_clear()
+            .envs(env())
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    };
+    assert!(!present(&clone.path), "{} is in the clone before the run", accepted);
+    assert_eq!(
+        git_text(&clone.path, &["config", "--get", "remote.origin.promisor"]).trim(),
+        "true"
+    );
+
+    let run = wb(&clone.path, &["status", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(!present(&clone.path), "{} was fetched by the run:\n{}", accepted, out);
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+    let why = format!(
+        "  the work {} is not in the repository, so git cannot say whether it was merged",
+        &accepted[..12]
+    );
+    assert_eq!(
+        out.lines().filter(|line| *line == why).count(),
+        1,
+        "{:?} not once in:\n{}",
+        why,
+        out
+    );
+}
+
+#[test]
 fn test_WB_TASK_50_the_refusal_says_how_to_accept_again() {
     let folder = done_job();
     let run = wb(&folder.path, &["accept", "54"], "");

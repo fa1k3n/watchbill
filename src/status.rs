@@ -463,7 +463,10 @@ pub(crate) fn default_branch(root: &str) -> Option<String> {
 fn patch_ids(root: &str, lines: String) -> std::collections::HashMap<String, String> {
     use std::process::{Command, Stdio};
     let run = || -> Option<Vec<u8>> {
-        let mut diffs = Command::new("git")
+        // Both read as `signers::git` reads: no lazy fetch, no graft, no `GIT_*` of this process (#701).
+        let mut diffs = Command::new("git");
+        crate::signers::read_only(&mut diffs);
+        let mut diffs = diffs
             .args([
                 "--no-replace-objects",
                 "-C",
@@ -483,7 +486,9 @@ fn patch_ids(root: &str, lines: String) -> std::collections::HashMap<String, Str
             let _ = diffs.wait();
             return None;
         };
-        let ids = Command::new("git")
+        let mut ids = Command::new("git");
+        crate::signers::read_only(&mut ids);
+        let ids = ids
             .args(["--no-replace-objects", "-C", root, "patch-id", "--stable"])
             .stdin(Stdio::from(out))
             .stdout(Stdio::piped())
@@ -958,10 +963,11 @@ fn closing(
         }
     }
     // The commit it names reached the default branch with the merge of the branch: no branch is needed then, but a
-    // branch of the plan in the flow, with a commit after it, puts the job back (#282).
+    // branch of the plan in the flow, with a commit after it, puts the job back (#282). Read as `signers::git` reads: in a
+    // partial clone without the commit, git would fetch it from the server (#701).
     if let Some((record, body)) = &newest {
         if !mine().any(|branch| flow.contains(&branch.full))
-            && git(root, &["merge-base", "--is-ancestor", &record.commit, default]).is_some()
+            && crate::signers::git(root, &["merge-base", "--is-ancestor", &record.commit, default], None).is_ok()
             && signed(record, body, from)
         {
             return Some(work(record, short_ref(default)));
@@ -1028,8 +1034,10 @@ enum Squash {
 /// together, as `squashed` reads them. Where the rev-list fails, `git cat-file -e` says whether `commit` is missing.
 fn squash_of(root: &str, commit: &str, base: Option<&str>, default: &str) -> Squash {
     let range = format!("^{}", commit);
-    let Some(listed) = git(root, &["rev-list", "--parents", default, &range, "--"]) else {
-        let there = git(root, &["cat-file", "-e", &format!("{}^{{commit}}", commit)]).is_some();
+    // Read as `signers::git` reads, so that a partial clone never asks its server for what is missing (WB-STATUS-376).
+    let read = |args: &[&str]| crate::signers::git(root, args, None).ok();
+    let Some(listed) = read(&["rev-list", "--parents", default, &range, "--"]) else {
+        let there = read(&["cat-file", "-e", &format!("{}^{{commit}}", commit)]).is_some();
         return if there { Squash::NotFound } else { Squash::Missing };
     };
     let Some(base) = base else {

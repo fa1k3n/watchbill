@@ -1,0 +1,46 @@
+**Run:** model opus · effort high · needs none · depends on #365
+**Start:** `src/view.rs` (`Allowed`, `not_allowed`, `take_back`), `src/lib.rs` (`wb start`, the take-back after a session), `share/watchbill/revision/roles/build.md` and `fix.md`, `src/init.rs`, `src/doctor.rs`, `requirements/view.md` (WB-VIEW-5), watchbill-trial PR #13 (F-51)
+**Review:** a fresh session, model opus (fable spared)
+
+## Goal
+
+A build or a fix never changes a test, and the program refuses it, not the model. Today only the build's prompt says so.
+
+## Why
+
+The trial of 2026-11-27 runs a build on a local model and the tester and the review on Claude. A local model claims what it did not do (watchbill-trial F-50, F-51). Whether the tests the tester wrote still stand is the one thing the split leans on. Today `wb` takes back any commit of a build or a fix that keeps to `changes`, and the tester's test files are in `changes`. A build that changes, weakens or removes a test comes back, and only a review can see it. That is a model deciding what a rule can decide.
+
+## Change
+
+- **The tester's paths are frozen.** When a session of the build or the fix ends, `wb` refuses with 1 a commit that changes, adds over or deletes a path that a commit of the tester on the plan's branch changed. It names the path and the tester's commit, and takes back neither that commit nor any later one, as WB-VIEW-5 does for a path outside `changes`. The paths are read from the branch with `git diff --name-only` over the tester's commits, never from what the session says.
+- **The project's tests are frozen.** `watchbill.yml` gets `tests: [<patterns>]`, the paths of the project's tests, read from `HEAD` as `build_files` is. A commit of the build or the fix that touches one is refused in the same way. A test named in `existing_tests_changed` is the tester's to change, never the build's or the fix's.
+- **`wb init`** proposes `tests` from what it finds (`tests/`, and the test folders of the build files it knows), and writes none where it found none.
+- **`wb doctor`** warns where `watchbill.yml` has no `tests`: only the tester's paths are then frozen.
+- **A test inside a source file.** A path is the unit, so a test written in the file the build must change cannot be frozen: the tester's paths would shut the build out of its own file. The planner's prompt asks for new tests in files of their own (`tests/`, or a test module in a file of its own). Where a plan's tests must sit in a source file, the planner says so in a question, a person accepts it, and the review is then the only check. The README and `docs/revision.md` say this limit.
+- **The prompts of the build and the fix** say that `wb` refuses such a commit, besides that they must not.
+- The help, the man page and the README say it.
+
+## Question for the owner
+
+1. **Where `tests` is not given,** only the tester's paths are frozen, and `wb doctor` warns. Suggested.
+2. Where `tests` is not given, `wb start build` and `wb start fix` refuse with 1 until it is, `tests: []` included.
+
+Suggested: 1, because a project without tests of its own still gets the freeze of the tester's paths, and the warning says what is not covered.
+
+## Tests first
+
+Rows WB-VIEW-179 to 185:
+
+- a build that changes a file the tester committed is refused with 1, naming the path and the tester's commit, and nothing of it comes to the branch;
+- a build that deletes a test file of the tester is refused in the same way;
+- a fix is held to the same rule;
+- a build that touches a path under `tests` of `watchbill.yml` is refused, and a tester that changes a test of `existing_tests_changed` is not;
+- a build that keeps off both comes back as today;
+- `wb init` proposes `tests` where it finds a test folder, and writes none where it finds none;
+- `wb doctor` warns where `tests` is not given.
+
+## Done when
+
+- The tests pass on the Rust that Enterprise Linux 9 packages and on the newest at hand.
+- The rows are Implemented.
+

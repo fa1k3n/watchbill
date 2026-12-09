@@ -17,7 +17,7 @@ With no terminal and no word that no person is present, a start is refused as be
     No Stamp Should Be On The Plan    ${plan}
 
 A start with no person present runs the role in the foreground, and its stamp says so
-    [Documentation]    Ongoing: #650 builds wb start --unattended, which starts with no terminal and ends with the session, and the stamp's line started: unattended. The session runs in a view, so it needs bubblewrap where the test runs.
+    [Documentation]    Ongoing: #650 builds wb start --unattended, which starts with no terminal and ends with the session, and the stamp's line started: unattended. The session runs in a view, so it needs bubblewrap where the test runs, which #650 gives the run (the owner, 2026-12-09, gap 13 of #721).
     [Tags]    ongoing    WB-STORY-131    WB-STORY-132
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
@@ -51,7 +51,7 @@ A key that may start only with no person present cannot sign the stamp of a star
     No Stamp Should Be On The Plan    ${plan}
 
 Past the last round of review, a reviewer is refused with no person present, and started by a person as today
-    [Documentation]    Ongoing: #651 refuses an unattended reviewer past review_rounds of the rule table, as a limit. A person at a terminal decides, as today: the start works out round 3, goes on past the rounds and stamps it. The session runs in a view, so the half at a terminal needs bubblewrap where the test runs (gap 13 of #721).
+    [Documentation]    Ongoing: #651 refuses an unattended reviewer past review_rounds of the rule table, as a limit. A person at a terminal decides, as today: the start works out round 3, goes on past the rounds and stamps it. The session runs in a view, so the half at a terminal needs bubblewrap where the test runs, which #650 gives the run (the owner, 2026-12-09, gap 13 of #721).
     [Tags]    ongoing    WB-STORY-133
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes

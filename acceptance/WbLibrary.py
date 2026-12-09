@@ -1168,8 +1168,8 @@ class WbLibrary:
 
     def the_lines_after_the_refusal_should_be_the_names(self, *names):
         """After the refusal's own line, standard error holds the names given, one to a line, in that order, each after
-        the same lead and with nothing else on its line. The lead is a tab (option i of gap 19c of #721) or `  - `
-        (option ii); once the owner settles 19c, it is the one chosen."""
+        a tab and with nothing else on its line, as `git status` lists files (WB-TASK-266; the owner, 2026-12-09,
+        gap 19c of #721)."""
         lines = self.result.stderr.splitlines()[1:]
-        if not any(lines == [lead + name for name in names] for lead in ("\t", "  - ")):
+        if lines != ["\t" + name for name in names]:
             raise AssertionError(f"the lines after the refusal are not the names {list(names)}: {self.result.stderr!r}")

@@ -236,7 +236,7 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
     Value::object(fields)
 }
 
-/// The jobs of the plan as its `plan.yml` lists them, in its order: the name, or null, and the whole hash (#516).
+/// The jobs of the plan in the order of their intakes (#521): the name, or null, and the whole hash (#516).
 fn jobs_of(root: &str, number_of: &str) -> Value {
     Value::Array(
         crate::plan::named_sources(root, number_of)

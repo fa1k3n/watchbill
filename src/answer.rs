@@ -825,6 +825,15 @@ fn amended_text(ledger: &crate::stamps::Ledger, on: &str) -> String {
     text
 }
 
+/// The word a pattern of `on` is given (WB-JOB-282): of a plan, the name `-b` gave it, else its whole hash or its number;
+/// of a change, its number.
+fn filled(root: &str, on: On) -> String {
+    match on {
+        On::Issue(issue) => crate::plan::branch_word(root, issue),
+        On::Change(change) => change.to_string(),
+    }
+}
+
 /// `wb answer` in the repository at `root`: 0 the answers are posted, or there was no open question; 1 it was
 /// refused, the input ended before every question was answered, or a pattern failed. What it shows and asks goes
 /// to `out`; what it will post, and what it did, to `err`. It never returns 2: a question named twice, by one word or
@@ -901,7 +910,7 @@ pub fn answer(
             // A plan of `wb plan` posts nothing to the tracker (#365).
             if *asked != Asked::Show && !crate::plan::posts_nothing(root, value) {
                 match prompt::pattern_of(root, post) {
-                    Ok(line) => copy = line.map(|line| line.replace(&format!("{{{}}}", word), value)),
+                    Ok(line) => copy = line.map(|line| line.replace(&format!("{{{}}}", word), &filled(root, on))),
                     Err(why) => return crate::refusal::limit(err, "wb answer", format_args!("{}", why)),
                 }
             }
@@ -927,7 +936,7 @@ pub fn answer(
             for &key in keys {
                 match prompt::pattern_of(root, key) {
                     Ok(Some(line)) if prompt::is_plain_name(value) => {
-                        commands.push(line.replace(&format!("{{{}}}", word), value))
+                        commands.push(line.replace(&format!("{{{}}}", word), &filled(root, on)))
                     }
                     Ok(Some(_)) => {
                         return crate::refusal::limit(

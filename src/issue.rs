@@ -1415,7 +1415,7 @@ fn notice(
     match crate::starter::run(
         root,
         "issue_comment",
-        &line.replace("{issue}", issue),
+        &line.replace("{issue}", &crate::plan::branch_word(root, issue)),
         Some(comment.as_bytes()),
     ) {
         Ok(said) => {
@@ -1451,9 +1451,10 @@ pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
                     .to_string(),
             )
         })?;
-    let expected = pattern.replace(PLAN_WORD, issue);
+    let word = crate::plan::branch_word(root, issue);
+    let expected = pattern.replace(PLAN_WORD, &word);
     match current_branch(root) {
-        Some(branch) if crate::status::is_of(&pattern, issue, &branch) => {}
+        Some(branch) if crate::status::is_of(&pattern, &word, &branch) => {}
         Some(branch) => {
             return Err(NotReady::Guard(format!(
                 "the checkout is on the branch {}, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",

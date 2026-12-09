@@ -4363,7 +4363,7 @@ fn test_WB_STATUS_149_a_plan_named_by_its_hash_whose_one_job_has_a_name_is_the_f
 }
 
 #[test]
-fn test_WB_STATUS_150_a_plans_line_holds_its_jobs_with_their_names_and_whole_hashes_in_the_plans_order() {
+fn test_WB_STATUS_368_a_plans_line_holds_its_jobs_with_their_names_and_whole_hashes_in_the_order_of_their_intakes() {
     let folder = set_up_on_main();
     let named = added_job(&folder.path, Some("brakes"), "Brake on a command.");
     let unnamed = added_job(&folder.path, None, "Hold the brake.");
@@ -4374,11 +4374,12 @@ fn test_WB_STATUS_150_a_plans_line_holds_its_jobs_with_their_names_and_whole_has
         named,
         unnamed
     );
-    // The order of `plan.yml` is the order the jobs are given, not the order they were added.
+    // The order of the intakes is the order the jobs are given, not the order they were added (#521).
     planned(&folder.path, Some("work"), &[&unnamed, "brakes"]);
+    let plan = plan_hash_of(&folder.path, "work");
     let (out, _, _) = json_of(&folder.path, None, &[]);
     let lines = json::lines(&out);
-    let line = plan_line(&lines, "work");
+    let line = plan_line(&lines, &plan);
     let jobs = line
         .at("jobs")
         .as_array()
@@ -4406,21 +4407,19 @@ fn test_WB_STATUS_155_one_plan_of_wb_plan_shows_its_status_and_runs_no_tracker_c
     git(&folder.path, &["branch", "-m", "main"]);
     let job = added_job(&folder.path, None, "Compare from git.");
     planned(&folder.path, Some("303-compare-from-git"), &[&job]);
+    // The plan is named by its first commit, shown by 12 digits (#521).
+    let plan = plan_hash_of(&folder.path, "303-compare-from-git");
     // The list reads it.
     let listed = wb(&folder.path, &["status"], "");
     assert_eq!(code(&listed), Some(0), "{}", text(&listed.stderr));
-    assert!(
-        text(&listed.stdout).contains("303-compare-from-git"),
-        "{}",
-        text(&listed.stdout)
-    );
+    assert!(text(&listed.stdout).contains(&plan[..12]), "{}", text(&listed.stdout));
     let _ = fs::remove_dir_all(folder.path.join(".calls"));
 
-    let run = wb(&folder.path, &["status", "303-compare-from-git"], "");
+    let run = wb(&folder.path, &["status", &plan], "");
 
     let (out, err) = (text(&run.stdout), text(&run.stderr));
     assert_eq!(code(&run), code(&listed), "{}\n{}", out, err);
-    assert!(out.contains("303-compare-from-git"), "{}\n{}", out, err);
+    assert!(out.contains(&plan[..12]), "{}\n{}", out, err);
     assert!(!out.contains("Not read:"), "{}\n{}", out, err);
     assert!(!err.contains("issue_address"), "{}", err);
     // No tracker command is run for a plan that posts nothing to the tracker (#365).

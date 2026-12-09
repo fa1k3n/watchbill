@@ -55,6 +55,9 @@ default: stand-in
 struct Bench {
     repo: Folder,
     home: Folder,
+    /// The plan the bench works on: `54`, the issue, or the hash of the plan of `wb plan -b 54` once `plan_add` has
+    /// written it (#521).
+    plan: std::cell::RefCell<String>,
 }
 
 /// The environment of a test: that of `common::env`, with the home, git's config and the ssh agent of the test's own.
@@ -237,23 +240,25 @@ impl Bench {
         self.git(&["add", "--", "docs/54.txt"]);
         self.git(&["commit", "-q", "-m", "The branch of 54"]);
         let vars = env_in(&self.home.path);
+        let plan = self.plan();
         if git_in_env(
             &self.repo.path,
             &vars,
-            &["cat-file", "-e", "refs/watchbill/plans/54:plan.yml"],
+            &["cat-file", "-e", &format!("refs/watchbill/plans/{}:jobs", plan)],
             b"",
         )
         .is_some()
         {
-            planner_read(&self.repo.path, "54");
+            planner_read(&self.repo.path, &plan);
         }
-        self.file_on_ref(&BARE_ISSUE.replace("{issue}", "54"));
+        self.file_on_ref(&BARE_ISSUE.replace("{issue}", &plan));
     }
 
     /// Writes `text` as the plan's file of 54 on its plan's ref (#404), as a planner round of `wb` writes it: one commit
     /// `[file] 54` after the tip, its tree the tip's with `file.yml` alone put in, signed with the key git signs with here.
     fn file_on_ref(&self, text: &str) -> String {
-        let full = "refs/watchbill/plans/54";
+        let plan = self.plan();
+        let full = &format!("refs/watchbill/plans/{}", plan);
         let blob = self.git_input(&["hash-object", "-w", "--no-filters", "--stdin"], text.as_bytes());
         let tip = self.git_run(&["rev-parse", "--verify", "-q", full]);
         let tip = String::from_utf8_lossy(&tip.stdout).trim().to_string();
@@ -269,7 +274,7 @@ impl Bench {
         entries.push(format!("100644 blob {}\tfile.yml", blob.trim()));
         let listed: String = entries.iter().map(|entry| format!("{}\n", entry)).collect();
         let tree = self.git_input(&["mktree"], listed.as_bytes()).trim().to_string();
-        let message = format!("[file] 54\nplan: 54\njob: none\nbase: {}\n", self.head());
+        let message = format!("[file] {0}\nplan: {0}\njob: none\nbase: {1}\n", plan, self.head());
         let mut args = vec!["commit-tree", tree.as_str(), "-S", "-F", "-"];
         if !tip.is_empty() {
             args.extend(["-p", tip.as_str()]);
@@ -281,8 +286,12 @@ impl Bench {
 
     /// The bytes of the plan's file of 54 on its plan's ref (#404).
     fn file_bytes(&self) -> Vec<u8> {
-        self.git(&["cat-file", "blob", "refs/watchbill/plans/54:file.yml"])
-            .into_bytes()
+        self.git(&[
+            "cat-file",
+            "blob",
+            &format!("refs/watchbill/plans/{}:file.yml", self.plan()),
+        ])
+        .into_bytes()
     }
 
     /// The record of the newest acceptance of the work of 54 (#404): the lines of the record in its `[finished] 54`
@@ -292,8 +301,8 @@ impl Bench {
             "log",
             "-1",
             "--format=%B",
-            "--grep=^\\[finished\\] 54",
-            "refs/watchbill/plans/54",
+            &format!("--grep=^\\[finished\\] {}", self.plan()),
+            &format!("refs/watchbill/plans/{}", self.plan()),
         ]);
         let message = text(&found.stdout);
         let lines: String = message
@@ -310,7 +319,7 @@ impl Bench {
 
     /// `wb accept 54`, which must end with 0. The tag it made is kept in the bench's home, for `tag`.
     fn accept(&self) -> Output {
-        let run = self.wb(&["accept", "54"]);
+        let run = self.wb(&["accept", &self.plan()]);
         assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
         let out = text(&run.stdout);
         if let Some((_, after)) = out.split_once("made the signed tag ") {
@@ -396,12 +405,18 @@ impl Bench {
     }
 
     fn status(&self) -> String {
-        let run = self.wb(&["status", "54"]);
+        let run = self.wb(&["status", &self.plan()]);
         text(&run.stdout)
     }
 
+    /// The plan the bench works on (#521).
+    fn plan(&self) -> String {
+        self.plan.borrow().clone()
+    }
+
     fn prompt(&self, role: &str) -> Output {
-        let mut args = vec!["prompt", role, "54"];
+        let plan = self.plan();
+        let mut args = vec!["prompt", role, plan.as_str()];
         args.extend(REST);
         self.wb(&args)
     }
@@ -413,7 +428,11 @@ fn bench(signers: Option<&dyn Fn(&Bench) -> String>) -> Bench {
     let repo = folder_named("brake-controller");
     let home = folder_named("home");
     fs::write(home.path.join(".gitconfig"), "").unwrap();
-    let bench = Bench { repo, home };
+    let bench = Bench {
+        repo,
+        home,
+        plan: std::cell::RefCell::new("54".to_string()),
+    };
     bench.git(&["init", "-q"]);
     for (key, value) in [
         ("user.name", "Ada Lovelace"),
@@ -541,14 +560,15 @@ fn test_WB_TASK_31_the_message_names_the_hash_of_each_source_of_the_plan() {
     plan_add(&bench, &["add", "54", "-m", "The brakes hold."]);
     bench.job();
     bench.accept();
-    let job = bench.git(&["cat-file", "blob", "refs/watchbill/plans/54:plan.yml"]);
-    let hash = job
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("- hash: "))
-        .unwrap()
-        .trim_matches('\'')
-        .trim_matches('"')
-        .to_string();
+    // The plan holds the text of its job under `jobs/<hash>` (#521).
+    let listed = bench.git(&[
+        "ls-tree",
+        "--name-only",
+        &format!("refs/watchbill/plans/{}:jobs", bench.plan()),
+    ]);
+    let hashes: Vec<&str> = listed.lines().collect();
+    assert_eq!(hashes.len(), 1, "{}", listed);
+    let hash = hashes[0].to_string();
     let message = bench.message(&bench.tag());
     assert!(message.contains(&format!("\njob: {}\n", hash)), "{}", message);
 }
@@ -1694,7 +1714,9 @@ fn plan_add(bench: &Bench, args: &[&str]) {
     };
     let vars = env_in(&bench.home.path);
     let run = |words: &[&str], input: &[u8]| git_in_env(&bench.repo.path, &vars, words, input);
-    plan_named_by(&run, &bench.repo.path, name, message, "none");
+    let plan = plan_named_by(&run, &bench.repo.path, name, message, "none");
+    // The plan of `wb plan -b <name>` is named by its first commit (#521): the bench works on it from here.
+    *bench.plan.borrow_mut() = plan;
 }
 
 /// Sets the repository at the level `internal`, and gives the bench's home the organisation's file: its path.

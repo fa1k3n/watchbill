@@ -818,79 +818,104 @@ fn test_WB_STATUS_157_only_a_question_still_open_keeps_the_plan_waiting_for_a_pe
 
 /// The line of plan 54 in the long form of `wb status`, and the heading it is under.
 fn line_of_54(folder: &Folder) -> (String, String) {
+    line_of(folder, "54")
+}
+
+/// How `wb status` names `plan` (#521): a plan of `wb plan` by the first 12 digits of its hash, an issue by its number.
+fn shown(plan: &str) -> &str {
+    if plan.len() == 40 {
+        &plan[..12]
+    } else {
+        plan
+    }
+}
+
+/// The line of `plan` in the long form of `wb status`, and the heading it is under.
+fn line_of(folder: &Folder, plan: &str) -> (String, String) {
     let out = out_of(&status(folder, &[]));
     let mut heading = String::new();
     for line in out.lines() {
         if !line.starts_with('\t') && !line.starts_with("  ") && line.ends_with(':') {
             heading = line.to_string();
         }
-        if line.starts_with("\t54  ") {
+        if line.starts_with(&format!("\t{}  ", shown(plan))) {
             return (heading, line.to_string());
         }
     }
-    panic!("54 is not listed: {}", out);
+    panic!("{} is not listed: {}", plan, out);
 }
 
 /// The JSON line of plan 54 of `wb status --format json`.
 fn json_of_54(folder: &Folder) -> String {
+    json_of(folder, "54")
+}
+
+/// The JSON line of `plan` of `wb status --format json`.
+fn json_of(folder: &Folder, plan: &str) -> String {
     let out = out_of(&status(folder, &["--format", "json"]));
     out.lines()
-        .find(|line| line.contains("\"kind\":\"plan\"") && line.contains("\"number\":\"54\""))
+        .find(|line| line.contains("\"kind\":\"plan\"") && line.contains(&format!("\"number\":\"{}\"", plan)))
         .unwrap_or_else(|| panic!("{}", out))
         .to_string()
 }
 
-/// The plan's file of 54 as a planner writes it, holding `questions`, each a whole text.
-fn planner_file(questions: &[&str]) -> String {
+/// The plan's file of `plan` as a planner writes it, holding `questions`, each a whole text after `<plan>.`.
+fn planner_file(plan: &str, questions: &[&str]) -> String {
     let listed = if questions.is_empty() {
         "questions: []\n".to_string()
     } else {
         let items: String = questions
             .iter()
-            .map(|question| format!("  - '{}'\n", question))
+            .map(|question| format!("  - '{}.{}'\n", plan, question))
             .collect();
         format!("questions:\n{}", items)
     };
-    BARE_ISSUE.replace("{issue}", "54").replace("questions: []\n", &listed)
+    BARE_ISSUE.replace("{issue}", plan).replace("questions: []\n", &listed)
 }
 
 /// The ref of #303: a plan of `wb plan`; planner round 1 asks q1 in its file, a person answers it with words that say
 /// nothing, rounds 2 and 3 keep q1 in the file, and round 3 ends with a needs_person that sends the person to
 /// `wb answer`, while no question is open on the ref. `questions` is what the file holds after round 3.
-fn planner_handed_back(folder: &Folder, questions: &[&str]) {
-    plan_named(&folder.path, "54", "The brakes hold the train on a slope of 4 %.");
-    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
-    file_on_ref(&folder.path, "54", &planner_file(&["54.q1: Which one?"]));
+/// The plan's hash, which names it since #521; `questions` are each a whole text after `<plan>.`.
+fn planner_handed_back(folder: &Folder, questions: &[&str]) -> String {
+    let plan = plan_named(&folder.path, "54", "The brakes hold the train on a slope of 4 %.");
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    file_on_ref(&folder.path, &plan, &planner_file(&plan, &["q1: Which one?"]));
     stamps_on_ref(
         &folder.path,
-        "54",
+        &plan,
         &[
-            "[questions] 54 q1\n\nq1: Which one?\n",
-            "[answers] 54 q1\n\nq1: ..\n",
+            &format!("[questions] {} q1\n\nq1: Which one?\n", plan),
+            &format!("[answers] {} q1\n\nq1: ..\n", plan),
             "[stamp] planner round 2",
         ],
     );
-    file_on_ref(&folder.path, "54", &planner_file(&["54.q1: Which one?"]));
-    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 3"]);
-    file_on_ref(&folder.path, "54", &planner_file(questions));
+    file_on_ref(&folder.path, &plan, &planner_file(&plan, &["q1: Which one?"]));
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 3"]);
+    file_on_ref(&folder.path, &plan, &planner_file(&plan, questions));
     // A planner's needs_person names the plan alone, as a planner session writes it.
     stamps_on_ref(
         &folder.path,
-        "54",
-        &[&format!("[needs_person] 54\n\n{}\n", HANDED_BACK)],
+        &plan,
+        &[&format!("[needs_person] {}\n\n{}\n", plan, HANDED_BACK)],
     );
+    plan
 }
 
 #[test]
 fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_is_the_one_wb_start_gives() {
     let folder = set_up();
-    planner_handed_back(&folder, &["54.q1: Which one?"]);
+    let plan = planner_handed_back(&folder, &["q1: Which one?"]);
 
     // As any plan whose next step is the planner: a person starts it, under the heading for a person, with its hint.
-    let (heading, line) = line_of_54(&folder);
+    let (heading, line) = line_of(&folder, &plan);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
-    // `wb start planner 54` gives round 4: one more than the planner's stamps.
-    assert!(line.contains("next: planner round 4 (wb start planner 54)"), "{}", line);
+    // `wb start planner <plan>` gives round 4: one more than the planner's stamps.
+    assert!(
+        line.contains(&format!("next: planner round 4 (wb start planner {})", plan)),
+        "{}",
+        line
+    );
     assert!(!line.contains("needs a person"), "{}", line);
     let out = out_of(&status(&folder, &[]));
     assert!(
@@ -901,19 +926,28 @@ fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_
     assert!(!out.contains("wb accept <plan>"), "{}", out);
     // The letter of a plan to be planned: never `N`, and never `P` while the plan's file holds questions.
     for flag in ["-s", "--porcelain"] {
-        assert_eq!(out_of(&status(&folder, &[flag])), "PL 54\n", "{}", flag);
+        assert_eq!(
+            out_of(&status(&folder, &[flag])),
+            format!("PL {}\n", shown(&plan)),
+            "{}",
+            flag
+        );
     }
     // The plan itself: the round and its command, the reason under its heading, and no `waits for: person`.
-    let plan = out_of(&status(&folder, &["54"]));
-    assert!(plan.contains("next: planner round 4 (wb start planner 54)"), "{}", plan);
-    assert!(!plan.contains("waits for: person"), "{}", plan);
+    let said = out_of(&status(&folder, &[&plan]));
     assert!(
-        plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        said.contains(&format!("next: planner round 4 (wb start planner {})", plan)),
         "{}",
-        plan
+        said
+    );
+    assert!(!said.contains("waits for: person"), "{}", said);
+    assert!(
+        said.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        "{}",
+        said
     );
     // The JSON form: a person's move, to look, and it waits for the planner.
-    let json = json_of_54(&folder);
+    let json = json_of(&folder, &plan);
     assert!(
         json.contains(
             "\"move\":\"person\",\"person_move\":\"look\",\"waits_for\":{\"role\":\"planner\",\"reason\":\"needs_person\",\"name\":null}"
@@ -926,20 +960,20 @@ fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_
 #[test]
 fn test_WB_STATUS_157_a_planner_s_written_file_with_no_questions_is_to_be_accepted_as_before() {
     let folder = set_up();
-    planner_handed_back(&folder, &[]);
+    let plan = planner_handed_back(&folder, &[]);
 
-    let (heading, line) = line_of_54(&folder);
+    let (heading, line) = line_of(&folder, &plan);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
     assert!(line.contains("written"), "{}", line);
     assert!(!line.contains("next:"), "{}", line);
-    assert_eq!(out_of(&status(&folder, &["-s"])), "PP 54\n");
-    let plan = out_of(&status(&folder, &["54"]));
+    assert_eq!(out_of(&status(&folder, &["-s"])), format!("PP {}\n", shown(&plan)));
+    let said = out_of(&status(&folder, &[&plan]));
     assert!(
-        plan.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
+        said.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
         "{}",
-        plan
+        said
     );
-    let json = json_of_54(&folder);
+    let json = json_of(&folder, &plan);
     assert!(
         json.contains("\"person_move\":\"accept\",\"waits_for\":{\"role\":\"person\",\"reason\":\"accept\""),
         "{}",
@@ -1011,28 +1045,29 @@ fn test_WB_STATUS_157_where_wb_start_gives_the_role_no_round_the_plan_waits_for_
 // ---- #661: a plan's file whose questions are all answered and not folded in waits for the planner (WB-STATUS-341) ----
 
 /// The three questions of the planner's file of #661, each a whole text.
-const ASKED_IN_FILE: [&str; 3] = [
-    "54.q1: Which polynomial?",
-    "54.q2: Which width?",
-    "54.q3: Which initial value?",
-];
+const ASKED_IN_FILE: [&str; 3] = ["q1: Which polynomial?", "q2: Which width?", "q3: Which initial value?"];
 
 /// The ref of #661, as the shakedown left plan `crc`: a plan of `wb plan`; planner round 1 writes the plan's file with
 /// three questions and asks them, and `wb answer --suggested` answers all three. No planner's round has come after the
 /// answers to fold them in, and no needs_person is open: the file still holds the questions.
-fn answered_not_folded(folder: &Folder) {
-    plan_named(&folder.path, "54", "The brakes hold the train on a slope of 4 %.");
-    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
-    file_on_ref(&folder.path, "54", &planner_file(&ASKED_IN_FILE));
+/// The plan's hash, which names it since #521.
+fn answered_not_folded(folder: &Folder) -> String {
+    let plan = plan_named(&folder.path, "54", "The brakes hold the train on a slope of 4 %.");
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    file_on_ref(&folder.path, &plan, &planner_file(&plan, &ASKED_IN_FILE));
     stamps_on_ref(
         &folder.path,
-        "54",
+        &plan,
         &[
-            "[questions] 54 q1 q2 q3\n\nq1: Which polynomial?\n\nq2: Which width?\n\nq3: Which initial value?\n",
+            &format!(
+                "[questions] {} q1 q2 q3\n\nq1: Which polynomial?\n\nq2: Which width?\n\nq3: Which initial value?\n",
+                plan
+            ),
             // As `wb answer --suggested` writes a planner's answers: no role named.
-            "[answers] 54 q1 q2 q3\n\nq1: 1\nq2: 1\nq3: 1\n",
+            &format!("[answers] {} q1 q2 q3\n\nq1: 1\nq2: 1\nq3: 1\n", plan),
         ],
     );
+    plan
 }
 
 /// The hint of WB-STATUS-341.
@@ -1041,16 +1076,16 @@ const FOLD_IN: &str = "(use \"wb start planner <plan>\" to fold in the answers)"
 #[test]
 fn test_WB_STATUS_341_the_list_puts_the_plan_under_waiting_for_you_with_the_planner_s_hint() {
     let folder = set_up();
-    answered_not_folded(&folder);
+    let plan = answered_not_folded(&folder);
     // No question is open: every one is answered.
-    let show = wb(&folder.path, &["answer", "54", "--show"], "");
+    let show = wb(&folder.path, &["answer", &plan, "--show"], "");
     assert!(
         !text(&show.stdout).contains("Which polynomial"),
         "{}",
         text(&show.stdout)
     );
 
-    let (heading, line) = line_of_54(&folder);
+    let (heading, line) = line_of(&folder, &plan);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
     let out = out_of(&status(&folder, &[]));
     assert!(out.contains(&format!("  {}\n", FOLD_IN)), "{}", out);
@@ -1061,9 +1096,9 @@ fn test_WB_STATUS_341_the_list_puts_the_plan_under_waiting_for_you_with_the_plan
 #[test]
 fn test_WB_STATUS_341_the_plan_itself_waits_for_the_planner_and_names_no_role_after_the_acceptance() {
     let folder = set_up();
-    answered_not_folded(&folder);
+    let plan = answered_not_folded(&folder);
 
-    let run = status(&folder, &["54"]);
+    let run = status(&folder, &[&plan]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = out_of(&run);
@@ -1077,20 +1112,30 @@ fn test_WB_STATUS_341_the_plan_itself_waits_for_the_planner_and_names_no_role_af
 #[test]
 fn test_WB_STATUS_341_the_short_forms_give_the_letter_l_never_p() {
     let folder = set_up();
-    answered_not_folded(&folder);
+    let plan = answered_not_folded(&folder);
 
     for flag in ["-s", "--porcelain"] {
-        assert_eq!(out_of(&status(&folder, &[flag])), "PL 54\n", "{}", flag);
-        assert_eq!(out_of(&status(&folder, &[flag, "54"])), "PL 54\n", "{} 54", flag);
+        assert_eq!(
+            out_of(&status(&folder, &[flag])),
+            format!("PL {}\n", shown(&plan)),
+            "{}",
+            flag
+        );
+        assert_eq!(
+            out_of(&status(&folder, &[flag, &plan])),
+            format!("PL {}\n", shown(&plan)),
+            "{} <plan>",
+            flag
+        );
     }
 }
 
 #[test]
 fn test_WB_STATUS_341_the_json_form_gives_a_person_s_move_to_look_never_to_accept() {
     let folder = set_up();
-    answered_not_folded(&folder);
+    let plan = answered_not_folded(&folder);
 
-    let json = json_of_54(&folder);
+    let json = json_of(&folder, &plan);
     assert!(
         json.contains("\"move\":\"person\",\"person_move\":\"look\""),
         "{}",
@@ -1104,11 +1149,11 @@ fn test_WB_STATUS_341_the_json_form_gives_a_person_s_move_to_look_never_to_accep
 fn test_WB_STATUS_341_once_a_planner_s_round_folds_the_answers_in_the_plan_is_to_be_accepted() {
     // The other side of the row: round 2 writes the file with no question left, and the plan's state decides (`P`).
     let folder = set_up();
-    answered_not_folded(&folder);
-    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 2"]);
-    file_on_ref(&folder.path, "54", &planner_file(&[]));
+    let plan = answered_not_folded(&folder);
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 2"]);
+    file_on_ref(&folder.path, &plan, &planner_file(&plan, &[]));
 
-    assert_eq!(out_of(&status(&folder, &["-s"])), "PP 54\n");
+    assert_eq!(out_of(&status(&folder, &["-s"])), format!("PP {}\n", shown(&plan)));
     let out = out_of(&status(&folder, &[]));
     assert!(out.contains("wb accept <plan>"), "{}", out);
     assert!(!out.contains(FOLD_IN), "{}", out);
@@ -1118,15 +1163,15 @@ fn test_WB_STATUS_341_once_a_planner_s_round_folds_the_answers_in_the_plan_is_to
 fn test_WB_STATUS_341_with_a_planner_s_needs_person_open_the_plan_still_waits_for_the_planner_to_fold_in() {
     // The row holds whether or not a needs_person is open: here the planner's, after the answers.
     let folder = set_up();
-    answered_not_folded(&folder);
+    let plan = answered_not_folded(&folder);
     // A planner's needs_person names the plan alone, as a planner session writes it.
     stamps_on_ref(
         &folder.path,
-        "54",
-        &[&format!("[needs_person] 54\n\n{}\n", HANDED_BACK)],
+        &plan,
+        &[&format!("[needs_person] {}\n\n{}\n", plan, HANDED_BACK)],
     );
 
-    assert_eq!(out_of(&status(&folder, &["-s"])), "PL 54\n");
+    assert_eq!(out_of(&status(&folder, &["-s"])), format!("PL {}\n", shown(&plan)));
     let out = out_of(&status(&folder, &[]));
     assert!(out.contains(&format!("  {}\n", FOLD_IN)), "{}", out);
     assert!(!out.contains("to plan it"), "{}", out);

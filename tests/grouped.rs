@@ -2897,6 +2897,55 @@ fn test_WB_JOB_279_the_plans_branch_is_made_from_its_name_through_the_pattern_br
     assert!(bench.git_ok(&["rev-parse", "--verify", "-q", &format!("refs/heads/plan-{}", hashed)]));
 }
 
+// ---- WB-JOB-282: a pattern that asks the tracker about a plan is given its name, and its hash where it has none ----
+
+#[test]
+fn test_WB_JOB_282_a_pattern_that_asks_the_tracker_of_a_plan_is_given_its_name_and_its_whole_hash_where_it_has_none() {
+    let bench = bench();
+    let (one, two) = (bench.job(ONE), bench.job(TWO));
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    let fixes = bench.h("fixes");
+    ok(&bench.wb(&["plan", &two]));
+    let unnamed = bench
+        .refs(PLANS)
+        .lines()
+        .filter_map(|full| full.strip_prefix(PLANS))
+        .find(|plan| *plan != fixes)
+        .unwrap()
+        .to_string();
+    // Changed by #659: a start reads no `issue_comment_bodies`, and a plan of `wb plan` brings in its planner's text in
+    // place of `issue_text`. A plan removed by `wb plan remove` has no planner's text, so its planner start runs
+    // `issue_text`, and that is the pattern held to the plan's word here.
+    ok(&bench.wb(&["plan", "remove", &fixes]));
+    ok(&bench.wb(&["plan", "remove", &unnamed]));
+
+    // A planner start runs `issue_text` once: with the name `-b` gave.
+    bench.on_branch("fixes");
+    ok(&bench.start(&["planner", &fixes]));
+    let calls = bench.calls();
+    assert_eq!(
+        calls.iter().filter(|call| *call == "text fixes").count(),
+        1,
+        "{:?}",
+        calls
+    );
+    assert!(!calls.iter().any(|call| call.contains(&fixes)), "{:?}", calls);
+
+    // A plan with no name: with its whole hash.
+    bench.on_branch(&unnamed);
+    ok(&bench.start(&["planner", &unnamed]));
+    let calls = bench.calls();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|call| **call == format!("text {}", unnamed))
+            .count(),
+        1,
+        "{:?}",
+        calls
+    );
+}
+
 // ---- WB-JOB-283: a plan whose branch is made from the word of another's is refused where its branch or word is used ----
 
 /// Two plans whose first commits both name `fixes`, as two people make them before a fetch: the first is set aside while

@@ -1950,9 +1950,10 @@ fn test_WB_STATUS_81_a_round_with_no_record_on_this_machine_counts_by_its_stamp(
         out,
         "Plans in the flow:\n\t3  plan-3-work  built, next: reviewer round 1 (wb start reviewer 3)\n"
     );
-    // A session that still runs: its process is one that is read as `wb` (a copy of `sleep` named `wb`).
+    // A session that still runs: its process is one that is read as `wb` (a copy of `sh` named `wb`, as the tests of
+    // #704 have it: on Enterprise Linux 9 `sleep` is a script run by `coreutils`, whose process is not read as `wb`).
     let program = state.path.join("wb");
-    let mut running = stand_in("/usr/bin/sleep", &program, &["60"]);
+    let mut running = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);
     fs::write(
         state.path.join("watchbill/sessions/2026-11-24T100100Z-coder-3/outcome"),
         format!("outcome: running\npid: {}\n", running.id()),
@@ -1966,14 +1967,8 @@ fn test_WB_STATUS_81_a_round_with_no_record_on_this_machine_counts_by_its_stamp(
     let (out, _) = status_in(&folder.path, &state.path, &[]);
     let _ = running.kill();
     let _ = running.wait();
-    // Where the session is seen to run, no next round is named (#704, #722); where it is not, the line names the
-    // reviewer's, the move of the stage. Either way the round counts by its stamp, and nothing else is said.
-    assert!(
-        out == "Plans in the flow:\n\t3  plan-3-work  built\n"
-            || out == "Plans in the flow:\n\t3  plan-3-work  built, next: reviewer round 1 (wb start reviewer 3)\n",
-        "{}",
-        out
-    );
+    // While the session runs, no next round is named (WB-STATUS-369, 399), and the round counts by its stamp.
+    assert_eq!(out, "Plans in the flow:\n\t3  plan-3-work  built\n");
 }
 
 #[test]
@@ -5786,16 +5781,11 @@ fn test_WB_STATUS_350_after_a_coder_round_that_brought_nothing_back_next_names_t
     // #722 (WB-STATUS-394, 395): the plan waits for a person, and the command to go on names the coder again.
     let (out, status) = status_in(&folder.path, &state.path, &[]);
     assert_eq!(status, Some(0), "{}", out);
-    // The round that brought nothing back does not count (WB-STATUS-79): whether the line names it as `coder round 1` or
-    // as `coder` alone is not said by the rows, so the line is held up to the role and from `: wb status 666)`.
-    let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines.len(), 2, "{}", out);
-    assert_eq!(lines[0], "Plans waiting for you:", "{}", out);
-    assert!(
-        lines[1].starts_with("\t666  plan-666-work  tested, needs a person (coder")
-            && lines[1].ends_with(": wb status 666)"),
-        "{}",
-        out
+    // The round that brought nothing back does not count for the stage (WB-STATUS-79), but it is the round that asked:
+    // the line names it (WB-STATUS-394).
+    assert_eq!(
+        out,
+        "Plans waiting for you:\n\t666  plan-666-work  tested, needs a person (coder round 1: wb status 666)\n"
     );
     assert!(!out.contains("next:"), "{}", out);
     let (plan, status) = status_in(&folder.path, &state.path, &["666"]);
@@ -5845,6 +5835,17 @@ fn test_WB_STATUS_395_after_a_tester_round_that_brought_nothing_back_the_command
         plan
     );
     assert!(!plan.contains("wb start coder 667"), "{}", plan);
+    // The JSON form names the round that asked, though it brought nothing back, in the list and for the plan.
+    for args in [&[][..], &["667"][..]] {
+        let (json, status, _) = json_of(&folder.path, Some(&state.path), args);
+        assert_eq!(status, Some(0), "{:?}: {}", args, json);
+        assert!(
+            json.contains("\"needs_person\":{\"role\":\"tester\",\"round\":1}"),
+            "{:?}: {}",
+            args,
+            json
+        );
+    }
     let (code, said) = dry_start(&folder.path, "tester", "667");
     assert_eq!(code, Some(0), "{}", said);
 }

@@ -1375,6 +1375,13 @@ fn test_WB_STATUS_400_the_planner_s_needs_person_over_a_file_to_accept_waits_for
             out
         );
         assert!(!out.contains("\"person_move\":\"accept\""), "{:?}: {}", args, out);
+        // The round that asked, as the line names it.
+        assert!(
+            out.contains("\"needs_person\":{\"role\":\"planner\",\"round\":3}"),
+            "{:?}: {}",
+            args,
+            out
+        );
     }
 }
 

@@ -41,3 +41,59 @@ wb status of a plan it lists does not say the plan is not in the flow
     Exit Status Should Be    0
     Standard Output Should Contain    brakes
     Standard Output Should Not Contain    not in the flow
+
+A round that ends needing a person, with no question open, is said as the person's move
+    [Documentation]    Ongoing: #722 makes a needs_person of a role other than the planner, with no question open, the person's move, as it was before #557: N in wb status, the reason and the command to go on in wb status <plan>, and move person in the JSON form, format 1. Today it is said as the next round's, an agent's move. The command names the coder, the role the order of the roles gives after the tests (gap 18b of #721).
+    [Tags]    ongoing    WB-STATUS-394    WB-STATUS-395    WB-STATUS-396
+    A Plan Of One Job, Brakes, Set Up For Watchbill
+    ${plan}=    The Plan Named    brakes
+    The Planner Wrote The File Of The Plan With No Questions    ${plan}
+    Run Wb    accept    ${plan}
+    Exit Status Should Be    0
+    The Tester Of The Plan Ended Its Round Needing A Person    ${plan}
+    Run Wb    status
+    Exit Status Should Be    0
+    Standard Output Should Contain    Plans waiting for you
+    Standard Output Should Contain    needs a person (tester round 1
+    Standard Output Should Not Contain    next:
+    Standard Output Should Not Contain    Cargo.toml
+    Run Wb    status    -s
+    Exit Status Should Be    0
+    Standard Output Should Match    ^.N [0-9a-f]
+    Run Wb    status    ${plan}
+    Exit Status Should Be    0
+    Standard Output Should Contain    waits for: person (The view holds no Cargo.toml
+    Standard Output Should Contain    (use "wb start coder ${plan}" to go on
+    Standard Output Should Not Contain    next:
+    Run Wb    status    --format    json
+    Exit Status Should Be    0
+    Every Line Of Standard Output Should Carry Format 1
+    The Move Of The Plan Should Be    ${plan}    person    needs_person
+    The Plan Should Wait For    ${plan}    person    needs_person
+
+A planner's round that ends needing a person, with no question open, stays the planner's next round
+    [Documentation]    Passing: #557 made it the planner's next round, which a person starts with wb start planner, and #722 keeps it so (WB-STATUS-398).
+    [Tags]    WB-STATUS-398
+    A Plan Of One Job, Brakes, Set Up For Watchbill
+    ${plan}=    The Plan Named    brakes
+    The Planner Of The Plan Ended Its Round Needing A Person    ${plan}
+    Run Wb    status
+    Exit Status Should Be    0
+    Standard Output Should Contain    Plans waiting for you
+    Standard Output Should Contain    next: planner round 2 (wb start planner ${plan})
+    Standard Output Should Not Contain    needs a person (
+    Run Wb    status    --format    json
+    Exit Status Should Be    0
+    The Move Of The Plan Should Be    ${plan}    person    look
+    The Plan Should Wait For    ${plan}    planner    needs_person
+
+
+*** Keywords ***
+A Plan Of One Job, Brakes, Set Up For Watchbill
+    The Organisation Has A File Of Levels And One Runner
+    In A Repository Set Up For Watchbill
+    The Repository Is Of The Level    public
+    A Person Who May Sign Is Named
+    A Plan Of One Job    brakes
+    Every Untracked File Is Committed
+    The Plan Has A Branch Of Work    brakes

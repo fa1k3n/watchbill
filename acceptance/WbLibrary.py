@@ -1037,3 +1037,56 @@ class WbLibrary:
                 text = file.read()
             if "wb --version" not in text or not re.search(r"\b[0-9a-f]{64}\b", text):
                 raise AssertionError(f"{name} gives not wb --version and the SHA-256 of the RPMs installed")
+
+    # A needs_person with no question open (#722).
+
+    VIEW_NEEDS_PERSON = "The view holds no Cargo.toml and only part of src/, so the tests cannot be built.\n"
+
+    def the_planner_wrote_the_file_of_the_plan_with_no_questions(self, plan):
+        """On the plan's ref: the planner's round 1, its plan's file with no questions as the entry `file.yml` of a
+        signed commit `[file] <plan>` after the stamp, as a planner round writes it (#404), and the record of its end,
+        `completed`. Nothing is accepted."""
+        self._record_on_plan(plan, "[stamp] planner round 1\nrole: planner\ntime: 2026-12-01T10:00:00Z")
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.folder,
+                              input=self.PLANS_FILE.format(plan=plan), capture_output=True, text=True,
+                              check=True).stdout.strip()
+        # The record is written as any other, and then again with the file added to its tree.
+        self._record_on_plan(plan, f"[file] {plan}")
+        written = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        message = subprocess.run(["git", "log", "-1", "--format=%B", written], cwd=self.folder, capture_output=True,
+                                 text=True, check=True).stdout
+        entries = self._git_text("ls-tree", stamp)
+        tree = subprocess.run(["git", "mktree"], cwd=self.folder, input=f"{entries}\n100644 blob {blob}\tfile.yml\n",
+                              capture_output=True, text=True, check=True).stdout.strip()
+        commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", stamp, "-F", "-"], cwd=self.folder,
+                                input=message, capture_output=True, text=True, check=True).stdout.strip()
+        self._git("update-ref", f"refs/watchbill/plans/{plan}", commit, written)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    def the_tester_of_the_plan_ended_its_round_needing_a_person(self, plan):
+        """On the plan's ref, after what is there: the tester's round 1, which ended needing a person for what no round
+        can mend, `[needs_person] <plan>.tester` with its reason, and then `completed`. No question is asked (#722)."""
+        self._round_on_plan(plan, "tester", 1, end=None)
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        self._record_on_plan(plan, f"[needs_person] {plan}.tester", self.VIEW_NEEDS_PERSON)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    PLANNER_NEEDS_PERSON = "The answers came back and the planner did not ask again.\n"
+
+    def the_planner_of_the_plan_ended_its_round_needing_a_person(self, plan):
+        """On the plan's ref: the planner's round 1, which ended needing a person, `[needs_person] <plan>` with its
+        reason, and then `completed`. No question is asked: the case #557 made the planner's next round."""
+        self._round_on_plan(plan, "planner", 1, end=None)
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        self._record_on_plan(plan, f"[needs_person] {plan}", self.PLANNER_NEEDS_PERSON)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    def the_move_of_the_plan_should_be(self, plan, move, person_move):
+        """`move` and `person_move` of the plan's line of `wb status --format json` are the ones given; `null` is a
+        `person_move` of null."""
+        line = self._plan_line(plan)
+        expected = None if person_move == "null" else person_move
+        if line.get("move") != move or line.get("person_move") != expected:
+            raise AssertionError(f"the plan {plan} has move {line.get('move')!r} and person_move "
+                                 f"{line.get('person_move')!r}, not {move} and {person_move}")

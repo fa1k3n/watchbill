@@ -772,10 +772,10 @@ pub(crate) fn is_of(pattern: &str, issue: &str, name: &str) -> bool {
 }
 
 /// The branch of the plan that is shown: the first of the plan's branches in the flow, a local one before one at
-/// `origin`.
-fn shown_of<'b>(pattern: &str, number: &str, all: &'b [Branch], flow: &[String]) -> Option<&'b Branch> {
+/// `origin`. `word` stands for `{plan}` in the pattern (`plan::branch_word`).
+fn shown_of<'b>(pattern: &str, word: &str, all: &'b [Branch], flow: &[String]) -> Option<&'b Branch> {
     all.iter()
-        .find(|branch| is_of(pattern, number, &branch.name) && flow.contains(&branch.full))
+        .find(|branch| is_of(pattern, word, &branch.name) && flow.contains(&branch.full))
 }
 
 /// The plan that a branch is of, by the pattern: what stands where `{plan}` stands, up to the digits' end.
@@ -797,7 +797,8 @@ fn on_branches(
     keys: &crate::signers::Keys,
     from: &mut Vec<String>,
 ) -> (bool, Option<String>) {
-    if !all.iter().any(|branch| is_of(pattern, number, &branch.name)) {
+    let word = crate::plan::branch_word(root, number);
+    if !all.iter().any(|branch| is_of(pattern, &word, &branch.name)) {
         from.push(format!("no branch of the plan, from the pattern `branch`: {}", pattern));
     }
     let full = crate::stamps::full(number);
@@ -919,7 +920,8 @@ fn closing(
 ) -> Option<Closed> {
     let loaded = std::cell::OnceCell::new();
     let keys = || keys.unwrap_or_else(|| loaded.get_or_init(|| crate::signers::load(root)));
-    let mine = || all.iter().filter(|branch| is_of(pattern, number, &branch.name));
+    let word = crate::plan::branch_word(root, number);
+    let mine = || all.iter().filter(|branch| is_of(pattern, &word, &branch.name));
     let work = |record: &crate::finished::Record, on: &str| {
         let said = crate::finished::said(&record.commit, &[]);
         let not_run = if record.not_run.is_empty() {
@@ -1228,6 +1230,11 @@ fn read_local(
     with_title: bool,
     starts: Option<&crate::clean::Starts>,
 ) -> Result<Local, String> {
+    // A plan whose branch is made from the word of another's is not read (WB-JOB-283): its branch and its word at the
+    // tracker are not its own.
+    if let Some(why) = crate::plan::word_shared(root, number) {
+        return Err(why);
+    }
     let pattern = patterns.branch.as_str();
     let mut from = Vec::new();
     // The stamps are the commits on the plan's ref that count (#236), with what a marker took back left out; a `[stamp]`
@@ -1266,7 +1273,7 @@ fn read_local(
         .map(|body| file_line(body))
         .collect();
     // The branch that is shown: the first of the plan's branches in the flow, a local one before one at `origin`.
-    let shown = shown_of(pattern, number, all, flow);
+    let shown = shown_of(pattern, &crate::plan::branch_word(root, number), all, flow);
     let mut unpushed = 0;
     let mut not_in_flow = None;
     match shown {
@@ -1517,7 +1524,11 @@ fn complete(
                     issue::shown(&number)
                 ));
             }
-            let printed = said.run(root, "issue_comments", &command.replace("{issue}", &number))?;
+            let printed = said.run(
+                root,
+                "issue_comments",
+                &command.replace("{issue}", &crate::plan::branch_word(root, &number)),
+            )?;
             Some(comment_lines(&printed))
         }
         (false, None, None) => None,
@@ -1554,7 +1565,11 @@ fn complete(
     // (#558).
     if let (Some(command), true) = (&patterns.issue_address, local.with_title) {
         if !crate::plan::posts_nothing(root, &number) {
-            match said.run(root, "issue_address", &command.replace("{issue}", &number)) {
+            match said.run(
+                root,
+                "issue_address",
+                &command.replace("{issue}", &crate::plan::branch_word(root, &number)),
+            ) {
                 Ok(printed) => {
                     found.title = String::from_utf8_lossy(&printed)
                         .lines()
@@ -1964,7 +1979,7 @@ fn wanted_answers(
         if !ledger.on_ref() {
             comments_of.push(number.clone());
         }
-        if let Some(branch) = shown_of(&patterns.branch, number, all, flow) {
+        if let Some(branch) = shown_of(&patterns.branch, &crate::plan::branch_word(root, number), all, flow) {
             changes_of.push(branch.name.clone());
         }
     }
@@ -2015,7 +2030,11 @@ fn ask_each(
                 match (covered.remove(number), &patterns.comments) {
                     (Some(lines), _) => send(Answer::Comments(number.clone(), Some(Ok(lines)))),
                     (None, Some(line)) if prompt::is_plain_name(number) => {
-                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
+                        each.push((
+                            "issue_comments",
+                            number.clone(),
+                            line.replace("{issue}", &crate::plan::branch_word(root, number)),
+                        ));
                     }
                     // A name that is not plain is refused by `complete`, as before. With no `issue_comments`, the
                     // plan is read as with neither pattern: its comments are not read, and `wb status` says so.
@@ -2027,7 +2046,11 @@ fn ask_each(
             for number in comments_of {
                 match &patterns.comments {
                     Some(line) if prompt::is_plain_name(number) => {
-                        each.push(("issue_comments", number.clone(), line.replace("{issue}", number)));
+                        each.push((
+                            "issue_comments",
+                            number.clone(),
+                            line.replace("{issue}", &crate::plan::branch_word(root, number)),
+                        ));
                     }
                     _ => send(Answer::Comments(number.clone(), None)),
                 }
@@ -2213,7 +2236,9 @@ fn is_plan_here(root: &str, name: &str, pattern: &str, all: &[Branch]) -> bool {
     let full = crate::stamps::full(name);
     git(root, &["for-each-ref", "--format=%(refname)", &full])
         .is_some_and(|listed| String::from_utf8_lossy(&listed).lines().any(|line| line == full))
-        || all.iter().any(|branch| is_of(pattern, name, &branch.name))
+        || all
+            .iter()
+            .any(|branch| is_of(pattern, &crate::plan::branch_word(root, name), &branch.name))
 }
 
 /// The digits of a hash that `wb status` names a job by, as the issue writes it (#573).
@@ -2264,8 +2289,8 @@ fn not_a_plan(
         Some(plan) => format!(
             "{} is a job of plan {}: wb status {}",
             short,
-            issue::shown(plan),
-            issue::shown(plan)
+            crate::plan::shown(plan),
+            crate::plan::shown(plan)
         ),
         None => format!(
             "{} is a job in no plan: wb plan -b <plan> {} puts it in one",
@@ -2838,7 +2863,7 @@ pub fn status(
                 let _ = writeln!(
                     err,
                     "wb status: the newest job of {} was not looked at: {}",
-                    issue::shown(number),
+                    crate::plan::shown(number),
                     issue::shown(&why)
                 );
                 said.after(err, &why);

@@ -260,6 +260,14 @@ impl Bench {
         self.git(&["for-each-ref", "--format=%(refname)", prefix])
     }
 
+    /// The hash of the one plan there is, the name of its ref (#521).
+    fn the_plan(&self) -> String {
+        let refs = self.refs(PLANS);
+        let plans: Vec<&str> = refs.lines().filter_map(|full| full.strip_prefix(PLANS)).collect();
+        assert_eq!(plans.len(), 1, "{}", refs);
+        plans[0].to_string()
+    }
+
     /// What the repository holds now: its refs, its objects, and every file of it, `.git` too.
     fn held(&self) -> Held {
         let mut files = Vec::new();
@@ -473,7 +481,10 @@ fn test_WB_JOB_77_plan_n_says_the_name_the_jobs_in_order_the_level_and_the_runne
     let said = bench.plan(&["-n", "-b", "fixes", &two[..7], &one]);
 
     ok(&said);
-    assert_eq!(values(&said.out, "plan:"), ["fixes"], "{}", said.out);
+    // A new plan is named by its first commit, which is not written yet, and by the name `-b` gives (#521).
+    let plan = values(&said.out, "plan:");
+    assert_eq!(plan.len(), 1, "{}", said.out);
+    assert!(plan[0].starts_with("fixes, "), "{}", said.out);
     let jobs = values(&said.out, "job:");
     assert_eq!(jobs.len(), 2, "{}", said.out);
     assert!(jobs[0].starts_with(&two[..12]), "{}", said.out);
@@ -512,11 +523,18 @@ fn test_WB_JOB_77_plan_n_of_a_plan_that_is_there_says_its_jobs_and_then_the_new_
     let two = bench.job(TWO);
     ok(&bench.plan(&["-b", "fixes", &one]));
     let before = bench.refs(PLANS);
+    let plan = bench.the_plan();
 
     let said = bench.plan(&["-n", "-b", "fixes", &two]);
 
     ok(&said);
-    assert_eq!(values(&said.out, "plan:"), ["fixes"], "{}", said.out);
+    // The plan that is there is named by its 12 digits, and by its name (#521).
+    assert_eq!(
+        values(&said.out, "plan:"),
+        [format!("{} fixes", &plan[..12])],
+        "{}",
+        said.out
+    );
     let jobs = values(&said.out, "job:");
     assert_eq!(jobs.len(), 2, "{}", said.out);
     assert!(jobs[0].starts_with(&one[..12]), "{}", said.out);
@@ -569,11 +587,12 @@ fn test_WB_JOB_78_plan_n_ends_with_1_and_the_reason_where_plan_would_be_refused(
     let one = bench.job(ONE);
     ok(&bench.plan(&["-b", "brakes", &one]));
     let before = bench.refs(PLANS);
+    let plan = bench.the_plan();
 
-    // A job in another plan.
+    // A job in another plan, named by its 12 digits (#521).
     let held = bench.plan(&["-n", "-b", "fixes", &one]);
     assert_eq!(held.code, 1, "{}{}", held.out, held.err);
-    assert!(held.err.contains("brakes"), "{}", held.err);
+    assert!(held.err.contains(&plan[..12]), "{}", held.err);
 
     // Every job is in a plan: nothing to plan.
     let nothing = bench.plan(&["--dry-run", "-a"]);

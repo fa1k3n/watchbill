@@ -687,17 +687,11 @@ pub(crate) fn run_start(
         );
         return refused(&mut lines, err, "start", &why);
     }
-    // The planner has no login (#295): its issue, and the questions and answers under it, are read here, as the
-    // person and outside the sandbox, and brought into its view before anything is posted. The stamp holds the hash.
+    // The planner has no login (#295): its issue is read here, as the person and outside the sandbox, and brought into its
+    // view with the questions and answers of the plan's ref, before anything is posted. The stamp holds the hash.
     let brought = match (role, value_of(&handed.values, "plan")) {
         ("planner", Some(issue)) => match brought::bring_in(root, issue, &prepared.view.folder) {
-            Ok(found) => {
-                // A job with no stamp on its ref yet: what the tracker holds is said, before the stamp is written (#333).
-                if let Some(notice) = &found.notice {
-                    let _ = writeln!(err, "{}: {}", name, notice);
-                }
-                Some(found)
-            }
+            Ok(found) => Some(found),
             Err(why) => {
                 discard(&prepared);
                 return refused(&mut lines, err, "issue", &why);
@@ -720,12 +714,7 @@ pub(crate) fn run_start(
     let mut of_round: Vec<findings::Finding> = Vec::new();
     if brought::BROUGHT_FOR.contains(&role) {
         match brought::bring_in_for(root, &session_of(), &prepared.out) {
-            Ok(found) => {
-                if let Some(notice) = &found.notice {
-                    let _ = writeln!(err, "{}: {}", name, notice);
-                }
-                of_round = found.findings;
-            }
+            Ok(found) => of_round = found.findings,
             Err(why) => {
                 discard(&prepared);
                 return refused(&mut lines, err, "issue", &why);
@@ -1276,7 +1265,7 @@ pub(crate) fn run_start(
     {
         // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
         // They are read from the file the session wrote, as it went on the plan's ref (#404), not from the working tree.
-        // They are written as a commit on the plan's ref after the stamp, and the copy is posted (#238).
+        // They are written as a commit on the plan's ref after the stamp, and nothing is posted (#238, #659).
         if let (true, Some(issue), Some(bytes), Some(signing)) = (
             role == "planner",
             value_of(&handed.values, "plan"),
@@ -1287,7 +1276,7 @@ pub(crate) fn run_start(
                 refusal::limit(
                     err,
                     name,
-                    format_args!("the questions of the plan's file are not posted: {}", not.why),
+                    format_args!("the questions of the plan's file are not written: {}", not.why),
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;

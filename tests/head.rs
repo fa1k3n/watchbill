@@ -247,6 +247,15 @@ fn test_WB_BUILD_381_the_same_file_committed_is_run_as_before() {
         } else if name == "wb accept" {
             // The work is not accepted here: no `issue_comments` says which roles ran. It is not the file's drift.
             assert_eq!(code(&run), Some(1), "{}: {}", name, text(&run.stderr));
+        } else if name == "wb answer" {
+            // Since #659 `wb answer` runs no pattern: it goes past the check of `needs` and finds no open question.
+            assert_eq!(code(&run), Some(0), "{}: {}", name, text(&run.stderr));
+            assert!(
+                text(&run.stderr).contains("no open question"),
+                "{}: {}",
+                name,
+                text(&run.stderr)
+            );
         } else {
             assert_ne!(bench.ran(), "", "{} ran no pattern: {}", name, text(&run.stderr));
         }

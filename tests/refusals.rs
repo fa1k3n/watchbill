@@ -36,8 +36,24 @@ issue_comment: \"sh .tracker/post.sh {issue}\"
     put(&folder.path, ".tracker/post.sh", POST);
     git(&folder.path, &["add", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    // Since #659 the questions and answers are commits on the plan's ref, and an answer is signed with the role `answer`.
+    signing_as(&folder.path, "accept,start,answer");
     issues_ready(&folder.path, &["174"]);
     folder
+}
+
+/// Each of `bodies`, a questions comment as a test gave it, as a commit on the plan's ref of `plan`, where `wb answer`
+/// reads it since #659: its first line, the header, an empty line, the rest.
+fn asked_on_ref(folder: &Path, plan: &str, bodies: &[&str]) {
+    let messages: Vec<String> = bodies
+        .iter()
+        .map(|body| {
+            let (first, rest) = body.split_once('\n').unwrap_or((body, ""));
+            format!("{}\n\n{}", first, rest)
+        })
+        .collect();
+    let messages: Vec<&str> = messages.iter().map(String::as_str).collect();
+    stamps_on_ref(folder, plan, &messages);
 }
 
 /// The comments posted on an issue, in the order they were posted.
@@ -87,7 +103,7 @@ fn test_WB_CMD_334_a_refusal_of_each_command_starts_with_limit_after_the_command
     // view: an issue with no file.
     refused_as(&wb(at, &["view", "999", "coder"], ""), "wb view", "limit");
     // answer: no open question of that name.
-    put(at, ".tracker/174.bodies", &format!("{}\0", PLANNER));
+    asked_on_ref(at, "174", &[PLANNER]);
     refused_as(&wb(at, &["answer", "174", "q9", "1"], ""), "wb answer", "limit");
     // upgrade: the repository is pinned to a version newer than the installed one.
     let yml = read(&config(at)).replace(&format!("watchbill: {}", REVISION), "watchbill: 999.0.0");
@@ -474,11 +490,7 @@ changes the plan's file: no
 #[test]
 fn test_WB_CMD_32_wb_answer_with_one_answer_wrong_posts_none_and_says_it_as_a_limit() {
     let folder = set_up();
-    put(
-        &folder.path,
-        ".tracker/174.bodies",
-        &format!("{}\0{}\0", PLANNER, TESTER),
-    );
+    asked_on_ref(&folder.path, "174", &[PLANNER, TESTER]);
     // The answer to the planner is right, and would be posted first; the tester's is no choice.
     let run = wb(&folder.path, &["answer", "174", "q1", "1", "tester.q1", "9"], "");
     refused_as(&run, "wb answer", "limit");

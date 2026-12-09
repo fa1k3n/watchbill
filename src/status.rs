@@ -17,12 +17,9 @@
 //! once in a run where `watchbill.yml` has `issues_comments` and `changes_of_branches` (#569), and runs the per-plan
 //! patterns in their place side by side, a few at a time.
 //!
-//! `issue_comments` prints only the first line of each comment and no author. An answer therefore cannot be told
-//! from a person's: until the program reads who wrote a comment (#484), every `[answers]` and `[answer]` line counts
-//! as a person's. A line that starts with `[question]` or `[questions]` is never an answer. The questions and the
-//! answers are read from first lines alone (`answer::open_names`, #145): `[questions] <plan>.<role> q1 q2` names
-//! every question of its comment, as `[answers]` names every answer. A choice number that is not one of the
-//! choices is not seen.
+//! The questions and the answers are the commits of the plan's ref, and no `[questions]` or `[answers]` comment of
+//! the tracker counts (#659). They are read from first lines alone (`answer::open_names`, #145):
+//! `[questions] <plan>.<role> q1 q2` names every question of its commit, as `[answers]` names every answer.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -1371,8 +1368,8 @@ fn read_local(
         _ if file => "Planned",
         _ => "Not planned",
     };
-    // The stamps and the markers on the plan's ref, each with whether it counts (#236); the questions and the answers of
-    // the comments are added by `complete`.
+    // The stamps and the markers on the plan's ref, each with whether it counts (#236); no question or answer of the
+    // tracker's comments counts (#659).
     from.extend(ledger.said());
     // Where `.watchbill/signers` is missing, why nothing counts is said once (#323), however many things it voids.
     let missing = ledger.missing.clone();
@@ -1612,26 +1609,12 @@ fn complete(
             }
         }
     }
-    // The questions and the answers of the comments, read from the tracker where the ref holds none.
-    if let Some(lines) = lines {
-        let counted = starter::counted(&lines.join("\n"));
-        let gone = starter::taken_back(&lines.join("\n"));
-        for (line, gone) in lines.iter().zip(gone) {
-            if ["[questions] ", "[answers] "]
-                .iter()
-                .any(|start| line.starts_with(start))
-            {
-                found.from.push(if gone {
-                    format!("{}  (taken back by a [revert] marker)", issue::shown(line))
-                } else {
-                    issue::shown(line)
-                });
-            }
-        }
+    // A plan whose ref holds none: `issue_comments` (or the one `issues_comments`) is still run for it, as WB-STATUS-161
+    // and 162 count it, and where it fails the plan is not read. Since #659 nothing it prints counts: no question, no
+    // answer, no stamp (WB-ANSWER-233). It says only that the plan was read from the tracker. Whether `wb status` stops
+    // running it is for an issue of its own, since it changes those rows.
+    if lines.is_some() {
         said_once(&mut found.from, local.missing.as_deref());
-        found.questions = answer::open_names(&number, &counted);
-        found.answered = answer::answered_names(&number, &counted);
-        found.waits = answer::waits_for(&number, &counted);
         found.tracker_unread = false;
     }
     Ok(found)

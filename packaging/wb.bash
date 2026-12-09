@@ -18,7 +18,7 @@ _wb_flags_start="--runner --prompt --ignore-local --ignore-kept --dry-run --take
 _wb_flags_status="--stage --session --short --porcelain --format --color --quiet"
 _wb_flags_view="--in --out --quiet"
 _wb_flags_log="--oneline --quiet"
-_wb_flags_answer="--amend --change --show --suggested --quiet"
+_wb_flags_answer="--amend --show --suggested --quiet"
 _wb_flags_clean="--dry-run --quiet"
 _wb_flags_compare="--from --quiet"
 _wb_flags_prompt="--plan --change --requirements --round --checkout --branch --issue_address --change_address --runner --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --quiet"
@@ -54,7 +54,7 @@ _wb_add_plans() {
 }
 
 _wb() {
-    local cur=${COMP_WORDS[COMP_CWORD]} prev="" command word i position=0 flags var stage files changed=0
+    local cur=${COMP_WORDS[COMP_CWORD]} prev="" command word i position=0 flags var stage files
     COMPREPLY=()
     ((COMP_CWORD > 0)) && prev=${COMP_WORDS[COMP_CWORD - 1]}
 
@@ -140,11 +140,7 @@ _wb() {
     for ((i = 2; i < COMP_CWORD; i++)); do
         word=${COMP_WORDS[i]}
         case $word in
-        --change)
-            changed=1
-            ((i++))
-            ;;
-        --stage | --session | --runner | --plan | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
+        --change | --stage | --session | --runner | --plan | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
             ((i++))
             ;;
         -b | -F | -m | --file | --message | --source | --level)
@@ -158,11 +154,6 @@ _wb() {
         *) position=$((position + 1)) ;;
         esac
     done
-
-    # --change <n> takes the place of the plan in answer.
-    case $command in
-    answer) position=$((position + changed)) ;;
-    esac
 
     case $command in
     plan)

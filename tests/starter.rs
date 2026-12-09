@@ -2311,8 +2311,9 @@ fn test_WB_BUILD_36_wb_start_build_does_what_wb_build_did_the_stamp_and_the_star
     bench.changes("plan-54", &["174"]);
     ok(&bench.start(true, &["start", "coder", "54"]));
     // The checks read the comments and the changes, then the stamp is posted, then the session starts.
-    // What `wb` brings in for the session is read before the stamp is posted (#153).
-    assert_eq!(bench.calls(), ["address 54", "bodies 54", "post issue 54", "start"]);
+    // What `wb` brings in for the session is read before the stamp is posted (#153); since #659 that is no comment of
+    // the tracker, so `issue_comment_bodies` is not run.
+    assert_eq!(bench.calls(), ["address 54", "post issue 54", "start"]);
     let posted = read(&bench.at("posted-issue-54"));
     assert!(posted.starts_with("[stamp] coder round 1\n"), "{}", posted);
     assert!(posted.contains("\nrole: coder\n"), "{}", posted);

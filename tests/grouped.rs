@@ -2786,13 +2786,18 @@ fn test_WB_JOB_282_a_pattern_that_asks_the_tracker_of_a_plan_is_given_its_name_a
     let fixes = bench.h("fixes");
     // A plan with no name, which no command makes since #655 and is still read.
     let unnamed = bench.unnamed(TWO);
+    // Changed by #659: a start reads no `issue_comment_bodies`, and a plan of `wb plan` brings in its planner's text in
+    // place of `issue_text`. A plan removed by `wb plan remove` has no planner's text, so its planner start runs
+    // `issue_text`, and that is the pattern held to the plan's word here.
+    ok(&bench.wb(&["plan", "remove", &fixes]));
+    ok(&bench.wb(&["plan", "remove", &unnamed]));
 
-    // A planner start reads `issue_comment_bodies` once, for the notice (#333): with the name `-b` gave.
+    // A planner start runs `issue_text` once: with the name `-b` gave.
     bench.on_branch("fixes");
     ok(&bench.start(&["planner", &fixes]));
     let calls = bench.calls();
     assert_eq!(
-        calls.iter().filter(|call| *call == "bodies fixes").count(),
+        calls.iter().filter(|call| *call == "text fixes").count(),
         1,
         "{:?}",
         calls
@@ -2806,7 +2811,7 @@ fn test_WB_JOB_282_a_pattern_that_asks_the_tracker_of_a_plan_is_given_its_name_a
     assert_eq!(
         calls
             .iter()
-            .filter(|call| **call == format!("bodies {}", unnamed))
+            .filter(|call| **call == format!("text {}", unnamed))
             .count(),
         1,
         "{:?}",

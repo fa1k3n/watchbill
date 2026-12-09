@@ -5,14 +5,14 @@ use crate::answer;
 use crate::bounded;
 use crate::init;
 use crate::issue;
-use crate::prompt;
 use crate::{named, next, quiet_of, usage_of, word, Quiet, Word};
 use lexopt::Parser;
 use std::io::{BufRead, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-/// `wb answer <plan> [--show | --suggested | [--amend] <question> <answer>]` and `wb answer --change <n> […]` (#145).
+/// `wb answer <plan> [--show | --suggested | [--amend] <question> <answer>]` (#145). A change with no plan has no
+/// questions to answer, so `--change` is no word of it (#659).
 pub(crate) fn run_answer(
     parser: &mut Parser,
     input: &mut dyn BufRead,
@@ -24,7 +24,6 @@ pub(crate) fn run_answer(
         2
     };
     let mut values: Vec<String> = Vec::new();
-    let mut change: Option<String> = None;
     let mut suggested = false;
     let mut show = false;
     let mut amend = false;
@@ -42,10 +41,6 @@ pub(crate) fn run_answer(
         }
         match found {
             Word::Value(value) => values.push(word(value.as_bytes())),
-            Word::Long(option) if option == "change" && change.is_none() => match parser.value() {
-                Ok(value) => change = Some(word(value.as_bytes())),
-                Err(_) => return used(err, "'--change' needs a change".to_string()),
-            },
             Word::Long(option) if option == "suggested" && !suggested => suggested = true,
             Word::Long(option) if option == "show" && !show => show = true,
             Word::Long(option) if option == "amend" && !amend => amend = true,
@@ -55,10 +50,9 @@ pub(crate) fn run_answer(
             }
         }
     }
-    let (on_value, rest) = match (&change, values.as_slice()) {
-        (Some(change), rest) => (change.clone(), rest.to_vec()),
-        (None, [issue, rest @ ..]) => (issue.clone(), rest.to_vec()),
-        (None, []) => return used(err, "a plan is needed, or --change and a change".to_string()),
+    let (on_value, rest) = match values.as_slice() {
+        [issue, rest @ ..] => (issue.clone(), rest.to_vec()),
+        [] => return used(err, "a plan is needed".to_string()),
     };
     if show && suggested {
         return used(
@@ -66,12 +60,8 @@ pub(crate) fn run_answer(
             "--show reads the questions and answers none, so it takes no --suggested".to_string(),
         );
     }
-    if amend && (suggested || show || change.is_some()) {
-        let with = match (suggested, show) {
-            (true, _) => "--suggested",
-            (_, true) => "--show",
-            _ => "--change",
-        };
+    if amend && (suggested || show) {
+        let with = if suggested { "--suggested" } else { "--show" };
         return used(
             err,
             format!("--amend amends the answers of a plan, so it takes no {}", with),
@@ -117,7 +107,7 @@ pub(crate) fn run_answer(
         (false, _, true) => answer::Asked::Each,
         (false, _, false) => answer::Asked::Pairs(pairs),
     };
-    if change.is_none() && !issue::is_name(&on_value) {
+    if !issue::is_name(&on_value) {
         return used(
             err,
             format!(
@@ -126,13 +116,6 @@ pub(crate) fn run_answer(
             ),
         );
     }
-    if change.is_some() && !prompt::is_plain_name(&on_value) {
-        return used(err, format!("'{}' is not a change: a change is letters, digits, '.', '_' and '-', and does not start with '.' or '-'", on_value.escape_debug()));
-    }
-    let on = match &change {
-        Some(change) => answer::On::Change(change),
-        None => answer::On::Issue(&on_value),
-    };
     match init::repository_root(None) {
         Err(why) => {
             let _ = writeln!(err, "wb answer: {}.", why);
@@ -154,24 +137,17 @@ pub(crate) fn run_answer(
                 return 2;
             }
             // A plan named by a prefix of its hash (#365).
-            let whole = match &on {
-                answer::On::Issue(given) => match whole_plan_of(&root, given, "wb answer", err) {
-                    // The word a pattern is given is the plan's alone (WB-JOB-283).
-                    Ok(whole) => match crate::plan::word_shared(&root, &whole) {
-                        Some(why) => {
-                            return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing posted.", why))
-                        }
-                        None => Some(whole),
-                    },
-                    Err(code) => return code,
+            let whole = match whole_plan_of(&root, &on_value, "wb answer", err) {
+                // A branch made from a word that another plan's branch is made from too is refused (WB-JOB-283).
+                Ok(whole) => match crate::plan::word_shared(&root, &whole) {
+                    Some(why) => {
+                        return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written.", why))
+                    }
+                    None => whole,
                 },
-                answer::On::Change(_) => None,
+                Err(code) => return code,
             };
-            let on = match &whole {
-                Some(whole) => answer::On::Issue(whole),
-                None => on,
-            };
-            answer::answer(&root, on, &asked, input, out, err)
+            answer::answer(&root, &whole, &asked, input, out, err)
         }
     }
 }

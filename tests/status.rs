@@ -7001,3 +7001,34 @@ fn test_WB_STATUS_369_a_coder_round_running_comes_before_the_next_round_it_is() 
     assert!(!line.contains("next:"), "{}", out);
     assert!(!out.contains("wb start coder 663"), "{}", out);
 }
+
+#[test]
+fn test_WB_STATUS_370_while_a_round_of_the_plan_runs_a_needs_person_with_no_question_open_gives_no_hint_to_go_on() {
+    // The review of #722: a coder's needs_person with no question open waits for a person (WB-STATUS-394), and `wb
+    // status <plan>` gives the command to go on, the reviewer (WB-STATUS-395). Once a person has started that round,
+    // and while it runs, no hint to start a role is given (WB-STATUS-370 comes first): not the round that runs.
+    let folder = set_up_to_start();
+    open(&folder.path, &["671"]);
+    comments(&folder.path, "671", &["[stamp] tester round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "671",
+        &[
+            "[stamp] coder round 1",
+            "[needs_person] 671.coder\n\nThe view lacks it.\n",
+        ],
+    );
+    branch(&folder.path, "671", true);
+    let state = common::folder();
+    let _running = running_session(&state.path, "reviewer", "671", 1);
+
+    let out = status_with_state(&folder.path, &state.path, &["671"]);
+
+    let back = "its work comes back when the session ends (exit the session, or wb start reviewer 671 --take-back)";
+    let (next, starts) = after_running(&out, "reviewer", 1);
+    assert_eq!(next, back, "{}", out);
+    // The only line that names `wb start` is that one: no hint to go on with the round that runs.
+    assert_eq!(starts.len(), 1, "{}", out);
+    assert!(!out.contains("to go on once a person has acted"), "{}", out);
+    assert!(!out.contains("next:"), "{}", out);
+}

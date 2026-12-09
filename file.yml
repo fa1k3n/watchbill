@@ -2,45 +2,54 @@ issue: '410-build-once-promote'
 from: 72989ed2d711ce575e8e5cae80313a08cd3f3e17c91374a5f15f89cfdcca1855
 requirements:
   - id: WB-PKG-31
-    text: '`wb --version` shall name the version in `Cargo.toml`, the commit and the build, as `wb 0.13.0 (commit 1a2b3c4, build 2026-11-29, run 123)`.'
-    source: 'The version, first point; Done when, third point'
+    text: '`wb --version` of a build CI made shall name the version in `Cargo.toml`, the commit and the build, as `wb 0.13.0 (commit 1a2b3c4, build 2026-11-29, run 123)`, where the date of the build is the date of the commit, from `SOURCE_DATE_EPOCH`, and the run is the workflow run that made it.'
+    source: 'The version, first point; Done when, third point; the answers to q3 (1)'
   - id: 410-build-once-promote.1
     text: 'A build shall not say whether it is a release: `wb --version` of a nightly build and of the release made from it print the same, as they are the same file. Whether a build is a release is said by the release on GitHub that promoted it, never by the binary.'
     source: 'The version, both points'
+  - id: 410-build-once-promote.2
+    text: '`wb --version` of a build that CI did not make, such as a `cargo build` in a checkout or `packaging/rpm.sh` run by hand, shall name the version, the commit and `build local`, as `wb 0.14.0 (commit 1a2b3c4, build local)`.'
+    source: 'The answer to q2 (1)'
   - id: WB-PKG-161
-    text: 'The nightly workflow shall run once a night and build only when `main` has changed since the last nightly build; where nothing changed, it shall stop at once.'
-    source: 'The nightly build, first point; Goals, third point; Done when, first point'
+    text: 'The nightly workflow, `.github/workflows/nightly.yml` with `name: nightly`, shall run once a night and build only when `main` has changed since the last nightly build; where nothing changed, it shall stop at once.'
+    source: 'The nightly build, first point; Goals, third point; Done when, first point; the answer to q10 (1)'
   - id: WB-PKG-162
     text: 'The nightly workflow shall be startable by hand for any commit of `main`, also where nothing changed.'
     source: 'The nightly build, second point; Goals, second point; Done when, first point'
+  - id: 410-build-once-promote.3
+    text: 'A run of the nightly workflow whose commit already has a pre-release shall stop at once and name that pre-release, as a night with no change does; a run by hand builds a commit with no build yet, or after a run that failed.'
+    source: 'The nightly build, second point; the answer to q4 (1)'
   - id: WB-PKG-163
     text: 'The nightly workflow shall build the RPMs for Fedora and Enterprise Linux 9 with the same `packaging/rpm.sh` as today.'
     source: 'The nightly build, third point'
   - id: WB-PKG-164
-    text: 'The nightly workflow shall run the full tests on the containers of both systems, and the coverage (#411).'
-    source: 'The nightly build, fourth point'
+    text: 'The nightly workflow shall run the full tests on the containers of both systems. The coverage is not in this change: it is blocked by #411, and the nightly runs it once #411 is built.'
+    source: 'The nightly build, fourth point; the answer to q7 (1)'
   - id: WB-PKG-165
-    text: 'The nightly workflow shall install the RPM on a clean container of each system, and run `wb --version`, `wb doctor` and `wb help` from it.'
-    source: 'The nightly build, fourth point; Done when, second point'
+    text: 'The nightly workflow shall install the RPM on a clean container of each system and run `wb --version`, `wb help` and `wb doctor` from it; `wb --version` and `wb help` must end with 0, and `wb doctor` must run and print its report, its exit status shown and not held.'
+    source: 'The nightly build, fourth point; Done when, second point; the answer to q11 (1)'
   - id: WB-PKG-166
     text: 'The nightly workflow shall build the commit a second time, in a fresh container, with `SOURCE_DATE_EPOCH` from the commit, and fail, naming the difference, where the payloads of the two RPMs are not the same byte for byte.'
     source: 'The nightly build, fifth point; Done when, fifth point'
     guard: test_WB_PKG_14_rpm_sh_takes_the_date_of_the_package_from_the_commit_it_builds
   - id: WB-PKG-167
-    text: 'A nightly build shall carry a software bill of materials (SBOM) of the crates and their versions, from the distribution''s packages, which goes with the build.'
-    source: 'The nightly build, sixth point; Done when, fifth point'
+    text: 'A nightly build shall carry a software bill of materials (SBOM) of the crates and their versions, in SPDX 2.3 in JSON, written by the nightly from `rpm -q` of the crates'' packages installed in each build container, with no tool beyond the distribution''s, which goes with the build.'
+    source: 'The nightly build, sixth point; Done when, fifth point; the answer to q8 (1)'
   - id: WB-PKG-168
     text: 'A nightly build shall carry a provenance attestation of GitHub (`actions/attest-build-provenance`) that ties each RPM to the commit and the workflow run, and that `gh attestation verify` checks.'
     source: 'The nightly build, sixth point; Done when, fifth point'
   - id: WB-PKG-169
-    text: 'A nightly build shall be kept as a pre-release on GitHub named `build-<date>-<commit>`, with its RPMs, `SHA256SUMS` and the reports, kept as long as it may still be promoted, not one week as artefacts are. That it is kept so long no test shows: the review reads for it.'
-    source: 'The nightly build, last point; Done when, second point'
+    text: 'A nightly build shall be kept as a pre-release on GitHub named `build-<date>-<commit>`, where the date is the date of the commit, with its RPMs, `SHA256SUMS` and the reports, kept as long as it may still be promoted, not one week as artefacts are. That it is kept so long no test shows: the review reads for it.'
+    source: 'The nightly build, last point; Done when, second point; the answer to q3 (1)'
   - id: WB-PKG-170
-    text: 'The README shall show the badge of the nightly workflow, and the latest release from shields.io (`https://img.shields.io/github/v/release/Fa1k3n/watchbill`), each linked to its page.'
-    source: 'Done when, fourth point'
+    text: 'The README shall show the badge of the nightly workflow (`nightly.yml`), and the latest release from shields.io (`https://img.shields.io/github/v/release/Fa1k3n/watchbill`), each linked to its page.'
+    source: 'Done when, fourth point; the answer to q10 (1)'
   - id: WB-PKG-171
     text: 'The release workflow (`release.yml`) shall become the promotion and build nothing: it shall take the RPMs of the pre-release of the tag''s commit as they are and publish them under the tag.'
     source: 'Verification and promotion, second and last points; Goals, first point; Done when, sixth point'
+  - id: 410-build-once-promote.4
+    text: 'The rows WB-PKG-19 and WB-PKG-21 shall be set Deprecated, replaced by WB-PKG-171, as the release builds nothing.'
+    source: 'The answer to q9 (1)'
   - id: WB-PKG-172
     text: 'The release workflow shall check the RPMs of the pre-release against its `SHA256SUMS`, and refuse, naming why, where the sums do not hold.'
     source: 'Verification and promotion, second and fourth points'
@@ -51,11 +60,11 @@ requirements:
     text: 'The release workflow shall refuse, naming why, where the version of the build is not the tag''s.'
     source: 'Verification and promotion, fourth point'
   - id: WB-PKG-175
-    text: 'The release workflow shall refuse, naming why, where the build has no verification record `verification/runs/<build>.md` (#399) in which every case passed or each failure has a deviation the owner accepted.'
-    source: 'Verification and promotion, first and third points; Done when, sixth point'
+    text: 'The release workflow shall refuse, naming why, where the build has no verification record `verification/runs/<build>.md` in which every case passed or each failure has a deviation the owner accepted, read in the form of a record that #399 sets; #410 is blocked by #399.'
+    source: 'Verification and promotion, first and third points; Done when, sixth point; the answer to q6 (1)'
   - id: WB-PKG-176
-    text: 'The release workflow shall publish only after the owner''s approval, through a GitHub environment with a required reviewer (the environment `release`).'
-    source: 'Verification and promotion, third point; Done when, sixth point; the Run line'
+    text: 'The release workflow shall publish only after the owner''s approval, through a GitHub environment with a required reviewer (the environment `release`, whose rule of tags the owner sets to the tags'' form, three numbers with no `v`).'
+    source: 'Verification and promotion, third point; Done when, sixth point; the Run line; the answer to q5 (1)'
   - id: WB-PKG-177
     text: 'The notes of a release shall name the build, its sums and its verification record.'
     source: 'Done when, sixth point'
@@ -66,23 +75,30 @@ interface: |
   The command, run as a process:
     wb --version
     wb -v
-      One line on standard output, nothing on standard error, exit status 0:
+      One line on standard output, nothing on standard error, exit status 0.
+      A build CI made:
         wb <version> (commit <commit>, build <date>, run <run>)
-      as `wb 0.13.0 (commit 1a2b3c4, build 2026-11-29, run 123)` (the issue's example).
-      <version> is the version in Cargo.toml; <commit> the short commit; <date> the build's date;
-      <run> the number of the workflow run. Words after `--version` change nothing, as today.
-      What a build that CI did not make prints is open (q2); which date <date> is, is open (q3).
+        as `wb 0.13.0 (commit 1a2b3c4, build 2026-11-29, run 123)` (the issue's example).
+      A build CI did not make (a `cargo build` in a checkout, `packaging/rpm.sh` by hand):
+        wb <version> (commit <commit>, build local)
+        as `wb 0.14.0 (commit 1a2b3c4, build local)`.
+      <version> is the version in Cargo.toml; <commit> the short commit; <date> the date of the
+      commit, from SOURCE_DATE_EPOCH, as YYYY-MM-DD; <run> the number of the workflow run.
+      Words after `--version` change nothing, as today.
+      How the commit, the date and the run reach the program is the build's (build.rs,
+      packaging/rpm.sh, packaging/watchbill.spec, the workflows), all files of the build (q12).
 
   In the library, unchanged:
     pub const VERSION: &str = env!("CARGO_PKG_VERSION");   // src/lib.rs, the version of the package
 
   The workflows, read as files by the tests (tests/release.rs reads release.yml so):
     .github/workflows/release.yml   the promotion; builds nothing
-    the nightly workflow            its file name is open (q10)
-  The pre-release of a build: a GitHub pre-release named build-<date>-<commit>, holding the RPMs,
-  SHA256SUMS, the reports, the SBOM and the attestation.
-  The verification record of a build: verification/runs/<build>.md (#399).
-  The README badges: the nightly workflow's badge, linked to its page, and
+    .github/workflows/nightly.yml   the nightly build, `name: nightly`
+  The pre-release of a build: a GitHub pre-release named build-<date>-<commit>, the date the
+  commit's, holding the RPMs, SHA256SUMS, the reports, the SBOM (SPDX 2.3, JSON) and the
+  attestation.
+  The verification record of a build: verification/runs/<build>.md, in the form #399 sets.
+  The README badges: the badge of nightly.yml, linked to its page, and
     https://img.shields.io/github/v/release/Fa1k3n/watchbill, linked to the releases.
 changes: [src/lib.rs, tests/cli.rs, tests/nightly.rs, tests/release.rs, README.md, docs/working.md, requirements/pkg.md, acceptance/stories/build_promotion.robot]
 reads:
@@ -90,98 +106,43 @@ reads:
   coder: [Cargo.toml, build.rs, .cargo/config.toml, src/, share/watchbill/, packaging/, .github/workflows/, acceptance/WbLibrary.py, acceptance/README.md, requirements/init.md, requirements/README.md, tests/machine/organisation.yml]
   reviewer: [Cargo.toml, build.rs, .cargo/config.toml, src/, share/watchbill/, packaging/, .github/workflows/, acceptance/WbLibrary.py, acceptance/README.md, requirements/init.md, requirements/README.md, tests/machine/organisation.yml, CLAUDE.md, docs/words.md]
   fixer: [Cargo.toml, build.rs, .cargo/config.toml, src/, share/watchbill/, packaging/, .github/workflows/, acceptance/WbLibrary.py, acceptance/README.md, requirements/init.md, requirements/README.md, tests/machine/organisation.yml]
-existing_tests_changed: []
+existing_tests_changed:
+  - 'test_WB_INIT_26_version_prints_the_version_of_the_package: holds the new line of `wb --version`, with the commit and the build (q9, 1)'
+  - 'test_WB_INIT_36_dash_v_does_as_dash_dash_version: holds the new line of `wb -v` (q9, 1)'
+  - 'test_WB_INIT_25_only_the_first_word_is_the_command: holds the new line of `wb --version` (q9, 1)'
+  - 'test_WB_PKG_9_wb_version_prints_the_version_in_cargo_toml: holds the new line, the version in `Cargo.toml` in it (q9, 1)'
+  - 'test_WB_PKG_19_the_build_runs_in_fedora_and_in_enterprise_linux_9_with_rpm_sh: removed, as the release builds nothing; replaced by WB-PKG-171 (q9, 1)'
+  - 'test_WB_PKG_19_the_build_installs_the_rpm_and_stops_unless_wb_revision_gives_the_tag: removed, as the release builds nothing; replaced by WB-PKG-171 (q9, 1)'
+  - 'test_WB_PKG_19_the_fedora_release_is_45_and_the_workflow_says_why_the_install_keeps_the_documents: removed, as the release builds nothing; replaced by WB-PKG-171 (q9, 1)'
+  - 'test_WB_PKG_21_the_build_installs_its_packages_with_the_documents: removed, as the release builds nothing; replaced by WB-PKG-171 (q9, 1)'
+  - 'test_WB_PKG_20_the_release_needs_both_builds_and_uploads_three_kinds_of_file_and_no_debug_package: the part that needs the builds removed (q9, 1)'
+  - 'test_WB_PKG_20_each_upload_has_a_wildcard_in_the_file_name_only_so_the_file_lands_at_the_root_of_its_artifact: removed, as a release with no build uploads no artefact (q9, 1)'
+  - 'test_WB_PKG_20_the_token_can_write_only_in_the_release_job: the part on the job `build` removed (q9, 1)'
+  - 'A build names the build it was made in, and never says dev (acceptance/stories/build_promotion.robot): the tag `ongoing` comes off once it passes (q9, 1)'
+  - 'wb --version names its version, its commit and the build it was made in (acceptance/stories/build_promotion.robot): the tag `ongoing` comes off once it passes (q9, 1)'
 questions:
   - |
-    410-build-once-promote.q1: Most of the issue (the nightly workflow, `release.yml` as the promotion, and how the commit and the build get into `wb`) is in files of the build, which a plan may not change: `.github/workflows`, `build.rs`, `packaging/rpm.sh`, `packaging/watchbill.spec`, `packaging/check-tag.sh`. How is that part built?
-    Why it matters: `wb accept` refuses a plan that changes a file of the build, so this plan can hold only the version line in the code, the README, `docs/working.md`, the rows and the tests; the rest needs another way in, and its tests should land with it so that they are red first.
+    410-build-once-promote.q12: The answer to q1 splits #410 into two issues and writes this plan anew from the second, but the text of #410 this plan reads is still the whole issue. From which text is this plan written?
+    Why it matters: until the split reaches an issue's text, this plan reads the whole of #410, most of it in files of the build that `wb accept` refuses in a plan, so the plan cannot be accepted as it stands.
 
-    1. (planner) This plan keeps only what is no file of the build (the version line in `src/`, its tests, the README badges, `docs/working.md`, the rows); the workflows, `build.rs`, `rpm.sh`, the spec and the tests of the workflows are a piece built at the top level, which the owner reviews.
-    2. (person) Split #410 into two issues: one for the files of the build, built at the top level, and one for the rest, planned with `wb`, blocked by the first; this plan is then written anew from the second.
-    3. (person) Build the whole of #410 at the top level, and drop this plan.
+    1. (person) Rewrite #410 as the second issue (the rest, planned with `wb`, blocked by the first), and raise the files of the build as a new issue; this plan is then written anew from #410's new text.
+    2. (person) Raise both halves as new issues and drop this plan; the second gets a plan of its own.
+    3. (planner) Keep #410's text, and cut this plan to the rest as q1's choice 2 named it: the version line in `src/`, its tests, the README badges, `docs/working.md` and the rows; the files of the build and their tests are the other issue's.
 
-    Suggested: 2, because each issue is then its own spec, and the tests of the workflows land with the workflows they test.
+    Suggested: 1, because the issue is the spec, and the answer to q1 says this plan is written anew from the second issue.
   - |
-    410-build-once-promote.q2: What does `wb --version` print in a build that CI did not make, such as a `cargo build` in a checkout or `packaging/rpm.sh` run by hand? The issue gives only the CI form.
-    Why it matters: the acceptance tests of story #500 (gap D17) run a `wb` built by cargo and expect `(commit <hex>, build …)` and never `dev`; without a run number or a CI date, the build part needs some other value.
+    410-build-once-promote.q13: The answer to q9 sets "their rows Deprecated" for the tests of the build removed from `tests/release.rs`, but only parts of WB-PKG-20 go. What becomes of the row WB-PKG-20?
+    Why it matters: WB-PKG-20 also holds that a release is never written over and asks no permission beyond `contents: write`, which tests keep holding after the build goes; a Deprecated row would leave those tests on a row that no longer stands.
 
-    1. (planner) The commit, and `build local`: `wb 0.14.0 (commit 1a2b3c4, build local)`.
-    2. (planner) The commit, and the commit's date with no run: `wb 0.14.0 (commit 1a2b3c4, build 2026-11-29)`.
-    3. (planner) The version alone, as today, where no commit and build are given; the acceptance tests of #500 then fail for such a build.
+    1. (planner) WB-PKG-20 stays Implemented, its text cut to what holds with no build: the release of the tag with the RPMs and `SHA256SUMS`, no debug package, never written over, and no permission beyond `contents: write`.
+    2. (planner) WB-PKG-20 is set Deprecated with WB-PKG-19 and WB-PKG-21, and the tests that still hold carry a new row of the promotion.
 
-    Suggested: 1, because a build by hand can then never be taken for a CI build in a verification record, which records `wb --version`.
+    Suggested: 1, because what the row holds beyond the build stays true of the promotion.
   - |
-    410-build-once-promote.q3: Which date is the `<date>` of `build <date>` in `wb --version` and of the name `build-<date>-<commit>`: the date of the commit, or the date of the run?
-    Why it matters: the two builds of the reproducibility check must give the same payload byte for byte, so the date and the run they carry must be the same; a date of the clock can differ across midnight.
+    410-build-once-promote.q14: Does test_WB_PKG_18_the_tag_is_checked_by_the_script_before_any_build in `tests/release.rs` change? It holds that the job `build` of `release.yml` needs the job `check`, and the promotion has no job `build`; neither the issue nor the answer to q9 names it.
+    Why it matters: an existing test is changed only where the issue says so, and without a job `build` this test fails.
 
-    1. (planner) The date of the commit, from `SOURCE_DATE_EPOCH`, as `rpm.sh` dates the package; the second build of the check runs in the same workflow run, so both carry the same run.
-    2. (planner) The date the run started, in UTC; the second build of the check runs in the same workflow run.
+    1. (planner) It changes: the job of the promotion needs the job `check`, so the tag is checked before anything is published.
+    2. (planner) It is removed, with WB-PKG-18 cut to the script alone.
 
-    Suggested: 1, because it is the date `rpm.sh` already gives the package, and both builds carry it whatever the hour.
-  - |
-    410-build-once-promote.q4: What happens when a commit that already has a build is built again, by a hand run "also where nothing changed"? Both builds would be named `build-<date>-<commit>`, and the promotion of the tag's commit would find two.
-    Why it matters: it decides whether a second pre-release of one commit can be made, what it is named, and which one the promotion takes.
-
-    1. (planner) A run whose commit already has a pre-release stops at once and names it, as a night with no change does; a hand run builds a commit with no build yet, or after a run that failed.
-    2. (planner) The name also carries the run, `build-<date>-<commit>-<run>`, and the promotion takes the build its verification record names.
-    3. (planner) The second build replaces the first pre-release.
-
-    Suggested: 1, because a build is reproducible, so a second build of one commit gives the same files and needs no name of its own.
-  - |
-    410-build-once-promote.q5: The Run line says the environment `release` allows tags `v*` only, but the release workflow and `packaging/check-tag.sh` take tags `<digits>.<digits>.<digits>`, with no `v` (WB-PKG-17). Which is right?
-    Why it matters: a job of the tag `0.15.0` could not use an environment that allows only `v*`, so the owner's approval could never be given and no release could be made.
-
-    1. (person) The owner changes the rule of the environment `release` to the form of the tags, `[0-9]*.[0-9]*.[0-9]*`.
-    2. (planner) The tags become `v<digits>.<digits>.<digits>`, and WB-PKG-17, `check-tag.sh`, `revisions.txt` and their tests change with it.
-
-    Suggested: 1, because the tags, `revisions.txt` and every release so far use the form without `v`.
-  - |
-    410-build-once-promote.q6: How does the promotion read in `verification/runs/<build>.md` that "every case passed or each failure has a deviation the owner accepted"? #399, which writes the records, is not built, and the form of a record is not set.
-    Why it matters: the promotion must refuse by a rule the program holds, and it cannot read a pass, a failure or an accepted deviation from a form no one has written yet.
-
-    1. (person) Mark #410 blocked by #399, so that the promotion reads the form #399 sets.
-    2. (planner) Until #399 sets the form, the promotion checks only that the record of the build is in the tag's commit, and the owner's approval stands for the rest.
-    3. (planner) This change sets the form: a line `Result: passed` or `Result: deviations accepted` in the record, which #399 then writes.
-
-    Suggested: 1, because the form of a record is #399's to decide, and a check of a guessed form would hold nothing.
-  - |
-    410-build-once-promote.q7: The nightly runs "the coverage (#411)", but there is no coverage in the repository yet. Is the coverage part of this change?
-    Why it matters: without #411 there is nothing for the nightly to run, and choosing how coverage is measured here would decide #411.
-
-    1. (person) Mark the coverage of the nightly blocked by #411: this change builds the rest, and the nightly runs the coverage once #411 is built.
-    2. (planner) This change adds the coverage to the nightly, with a tool from Fedora's packages.
-
-    Suggested: 1, because #411 is the issue that decides how coverage is measured.
-  - |
-    410-build-once-promote.q8: In what form is the software bill of materials written? The issue says "of the crates and their versions, from the distribution's packages", and no form.
-    Why it matters: an assessor checks it with a tool that reads one form, and the test of the workflow holds the form.
-
-    1. (planner) SPDX 2.3 in JSON, written by the nightly from `rpm -q` of the crates' packages installed in each build container, with no tool beyond the distribution's.
-    2. (planner) CycloneDX in JSON, written the same way.
-    3. (planner) A plain text list, one crate and its version to a line.
-
-    Suggested: 1, because SPDX is an ISO standard (ISO/IEC 5962) that an assessor can read with common tools.
-  - |
-    410-build-once-promote.q9: Which existing tests change? The issue changes what they hold but names none of them.
-    Why it matters: an existing test is changed only where the issue says so. Today `tests/cli.rs` holds `wb --version` and `wb -v` to the bare version in test_WB_INIT_26_version_prints_the_version_of_the_package, test_WB_INIT_36_dash_v_does_as_dash_dash_version, test_WB_INIT_25_only_the_first_word_is_the_command and test_WB_PKG_9_wb_version_prints_the_version_in_cargo_toml; `tests/release.rs` holds the build of `release.yml` in the tests of WB-PKG-19, WB-PKG-20 and WB-PKG-21; and the two tests of WB-PKG-31 in `acceptance/stories/build_promotion.robot` carry `ongoing`.
-
-    1. (planner) All of them: the four of `tests/cli.rs` hold the new line; the tests of the build in `release.rs` (WB-PKG-19, WB-PKG-21, and the parts of WB-PKG-20 that need the build) are removed and their rows Deprecated, replaced by WB-PKG-171; the tag `ongoing` comes off the two tests of WB-PKG-31 once they pass.
-    2. (planner) Only the four of `tests/cli.rs` and the two tags `ongoing`; the tests of `release.rs` go with the piece of the files of the build (q1).
-
-    Suggested: 1, because a release that builds nothing makes the tests of its build fail, and each must then be named.
-  - |
-    410-build-once-promote.q10: What is the file of the nightly workflow named? The issue says "the nightly workflow" and its badge, and no file.
-    Why it matters: the README badge and the tests of the workflow name the file.
-
-    1. (planner) `.github/workflows/nightly.yml`, with `name: nightly`.
-    2. (planner) `.github/workflows/build.yml`, with `name: build`.
-
-    Suggested: 1, because the issue and `ci.yml` call it the nightly build.
-  - |
-    410-build-once-promote.q11: Must `wb doctor` end with 0 when the nightly runs it from the RPM installed on a clean container?
-    Why it matters: a clean container has no organisation's file and may not run a sandbox, both of which `wb doctor` checks, so it may end with 1 on a sound build and turn the nightly red.
-
-    1. (planner) `wb --version` and `wb help` must end with 0; `wb doctor` must run and print its report, and its exit status is shown, not held.
-    2. (planner) All three must end with 0; the container is given what `wb doctor` checks first.
-
-    Suggested: 1, because the point is that the installed program runs, and a clean container lacks what `wb doctor` looks for.
+    Suggested: 1, because the check of the tag still has to come first, before the promotion.

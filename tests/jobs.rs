@@ -1,10 +1,10 @@
-//! `wb add` and `wb rm` (#364; `docs/revision.md`, point 15): a job is a text that `wb add` takes in, named by its hash,
-//! as `git add` takes content in. `wb add -e` puts a new job in the place of one, `wb rm` takes one out, and `wb status`
-//! lists the jobs in no plan. The jobs are local: no command of `wb` pushes or fetches them.
+//! The jobs (#364, #655; `docs/revision.md`, point 15): a job is a text taken into a plan, named by its hash. `wb add`
+//! and `wb rm`, and the store of jobs they kept under `refs/watchbill/jobs/`, went with #655: each use ends with 2, no
+//! command writes a ref there, and `wb status` lists each ref there under Not read, with how to take it into a plan.
 //!
 //! Each test makes its repository, its bare `origin`, its stand-ins and its own SSH key, in folders of its own: `HOME`,
 //! `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` point at a home folder of the test, and no ssh agent is handed on, so no
-//! person's key, agent or git config is read or touched. `wb add`, which `wb` as a program runs only with the
+//! person's key, agent or git config is read or touched. `wb plan`, which `wb` as a program runs only with the
 //! organisation's file of `/etc`, runs in a child of this test binary with that same environment; the other commands
 //! run as the program. The patterns of `watchbill.yml` are stand-ins that write what they were given in a folder of the
 //! test: never the network.

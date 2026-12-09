@@ -21,7 +21,7 @@ model {
     cli = component 'Command line' {
       description 'The words of each command, its help and its usage, the refusals, and the one list of commands'
       metadata {
-        commands ['init', 'check', 'doctor', 'upgrade', 'add', 'rm', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'clean', 'prompt', 'revision', 'compare']
+        commands ['init', 'check', 'doctor', 'upgrade', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'clean', 'prompt', 'revision', 'compare']
         paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
       }
     }
@@ -36,7 +36,7 @@ model {
     work = component 'Jobs and plans' {
       description 'The jobs taken in, the plans made of them, their questions, answers, findings and acceptance'
       metadata {
-        paths ['src/job.rs', 'src/plan.rs', 'src/issue.rs', 'src/answer.rs', 'src/findings.rs', 'src/confidentiality.rs', 'src/command/add.rs', 'src/command/rm.rs', 'src/command/plan.rs', 'src/command/accept.rs', 'src/command/answer.rs', 'src/command/list.rs', 'src/command/level.rs']
+        paths ['src/plan.rs', 'src/plan/take.rs', 'src/issue.rs', 'src/answer.rs', 'src/findings.rs', 'src/confidentiality.rs', 'src/command/sources.rs', 'src/command/plan.rs', 'src/command/accept.rs', 'src/command/answer.rs', 'src/command/list.rs', 'src/command/level.rs']
       }
     }
 

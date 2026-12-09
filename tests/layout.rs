@@ -11,7 +11,7 @@ use std::fs;
 
 const GROUPS: [(&str, &[&str]); 5] = [
     ("set up", &["init", "check", "doctor", "upgrade"]),
-    ("work", &["add", "rm", "plan", "accept", "start", "run"]),
+    ("work", &["plan", "accept", "start", "run"]),
     ("see", &["status", "view", "log", "answer"]),
     ("take back", &["clean"]),
     ("plumbing", &["prompt", "revision", "compare"]),

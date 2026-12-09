@@ -94,7 +94,5 @@ A Plan Of One Job, Brakes
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public
     A Person Who May Sign Is Named
-    Run Wb    add    -m    The brake controller holds its torque when the pedal is released.    --name    brakes
-    Exit Status Should Be    0
-    Run Wb    plan    brakes    -b    brakes
+    Run Wb    plan    -b    brakes    -m    The brake controller holds its torque when the pedal is released.
     Exit Status Should Be    0

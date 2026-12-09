@@ -55,6 +55,11 @@ pub(crate) fn run_help(
             return 2;
         }
     }
+    // A command that is gone has no help: `wb help <it>` says what `wb <it>` says, and ends with 2 (#655).
+    if let Some(said) = layout::gone(&name) {
+        let _ = writeln!(err, "wb {}: {}", name, said);
+        return 2;
+    }
     if STARTED.contains(&name.as_str()) {
         return help_of_role(&name, folder, organisation, out, err);
     }

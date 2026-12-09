@@ -927,10 +927,10 @@ fn test_WB_VIEW_151_the_forwarder_ends_with_the_session() {
     assert_eq!(forwarders_in(&session.checkout.path), Vec::<String>::new());
 }
 
-// ---- WB-VIEW-375 (#708): the README's runner for Claude Code reaches its login host too ----
+// ---- WB-VIEW-377 (#708): the README's runner for Claude Code reaches its login host too ----
 
 #[test]
-fn test_WB_VIEW_375_the_readme_s_claude_code_runner_reaches_the_login_host_and_says_why() {
+fn test_WB_VIEW_377_the_readme_s_claude_code_runner_reaches_the_login_host_and_says_why() {
     let readme = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md")).unwrap();
     // The example of the organisation's file: from the runner `claude-code` to the next key of `runners` or the end.
     let at = readme

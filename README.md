@@ -14,9 +14,7 @@ A harness for AI agents in embedded software development, deployed at a fixed re
 
 **Status: 0.14.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
 For a plan with an accepted file the session runs in a view: only the files its work needs, and none of the history.
-A person starts each role.
-Nothing hands work from one role to the next yet.
-`wb run` is not built yet (#183).
+A person, or the team's own script, starts each role: `wb` hands no work from one role to the next (#633).
 A command that is not built is marked with the issue that builds it, and the issue's milestone says when.**
 
 ## What Watchbill is for
@@ -105,14 +103,10 @@ Watchbill is set up in an existing repository with one command, and uses the tra
     **It needs no other product.**
     One package to install.
     `wb` asks nothing of the network unless the command is about a system on the network.
-12.
-    **Work is handed from one role to the next by the program.**
-    When a session ends, the program checks the rule table and the next role is started, without a person starting each step.
-    The rules, the gates and the stamps are the same as when a person starts it, and a person still accepts, answers and merges.
 
 ### When it works
 
-A team takes an issue from its text to a merged change, and a person only accepts what is to be built, starts each role, answers questions and merges.
+A team takes an issue from its text to a merged change, and a person only accepts what is to be built, starts each role or has the team's own script start it, answers questions and merges.
 
 ### Where it stands
 
@@ -122,34 +116,47 @@ An issue that changes a verdict changes its row.
 |---|---|---|
 | 1. Fits the workflow | Partly: any tracker and git server with a command line, by a pattern the team writes. `wb init` writes the patterns for GitHub and GitLab only. The CI and the requirements tool are names and nothing more. `wb` installs on Fedora and Enterprise Linux only | |
 | 2. What the agents are told | Held for what `wb` hands out: the pinned revision, `wb check`. `wb start <role>` posts the stamp and starts the session with that prompt itself. A session started by hand is the word of the one who started it, and so is the effort of a runner whose `start` cannot set it | |
-| 3. Rules enforced | Partly: the pinned revision, the acceptance, the planner's runner and the placeholders are checked in code. What a session of a plan with an accepted file reads and changes is held by its view, and what the planner and a role with no plan's file change by theirs (#202). No other limit of the rule table is | #28 names each limit and what holds it; then #88 and the pieces #28 writes |
+| 3. Rules enforced | Partly: the pinned revision, the acceptance, the planner's runner and the placeholders are checked in code. What a session of a plan with an accepted file reads and changes is held by its view, and what the planner and a role with no plan's file change by theirs (#202). No other limit of the rule table is | #28 names each limit and what holds it; then the pieces #28 writes |
 | 4. People keep the decisions | Partly: `wb accept` asks for a person's word, signed by a key of `.watchbill/signers` (#235), which a session in a view cannot reach. That an agent cannot merge rests on the git server's settings, which are the organisation's | Signed records rebuilt from git (#496) |
-| 5. Duties separated | Partly: the rule table says it, and the stamps say which session held which role | #88 and #493, for work that is handed on |
+| 5. Duties separated | Partly: the rule table says it, and the stamps say which session held which role | #493: each hand-over a signed record, and every gate refused by `wb start` |
 | 6. Sees only the code it needs | Partly: a session that `wb start <role>` starts for a plan with an accepted file runs in a view, in bubblewrap. It sees the paths of its lists and no history, and its commits come back only where `changes` allows ([The view](#the-view)). `wb accept` checks that the lists hold what each file needs to build, by the team's own command `needs` ([below](#the-lists-checked-at-acceptance)). The planner and a session for a plan with no file run in a view of every file of `HEAD`, with no history (#202). A session started by hand sees the whole checkout. What still leaks is [said below](#what-still-leaks) | No issue yet for a session started by hand |
 | 7. Code goes only where allowed | Partly: checked for the planner. A session in a view reaches only the endpoints its runner's `reach` names ([The network of a view](#the-view)) | The other roles, #11. No issue yet for a local model for them |
 | 8. Starts small | Held: `wb start <role>` starts any role alone, for a plan with no file, and a reviewer or a fixer of a change with no plan, and posts the stamp on the plan's ref or the change ([one role at a time](#taking-it-on-one-role-at-a-time)) | |
 | 9. Starts strict, opens up | Not yet: one level for the whole repository, and no level given means the strictest | #11, #65, and a level for each path, which has no issue yet |
 | 10. Shown to an assessor | Partly: what the agents are told can be read. The rule table says more than the program enforces | #28 |
 | 11. Needs no other product | Held: one RPM, `git`, and a build with the network off | |
-| 12. Work is handed on by the program | Not yet: a person starts each role. `wb status` says where each plan stands, and nothing more | `wb handover` (#88), the officer (#86) and `wb run` (#183), which a build server runs from a timer |
 
 ### Not goals
 
+- Orchestration.
+  `wb` starts one session when asked. A person or the team's own script decides which comes next.
 - Reports.
-  `wb` keeps its state in git (decided, not built: [point 15](docs/revision.md#15-identity-history-and-trust)), and a report of it is for the team's own tools or a recorder.
+  git is the store of `wb`'s records ([point 15](docs/revision.md#15-identity-history-and-trust)), and a report of them is for the team's own tools or a recorder.
 - A backlog or priorities.
   What is built next, and in which order, is a person's.
+  A job is only an input of a plan, never a backlog.
 - Assignment of work to people, and discussion.
-  Those stay at the tracker; `wb` posts notices there.
+  Those stay at the tracker.
+- Posting to the tracker as a bot.
+  What `wb` posts, it posts as the person who runs it, never as the organisation's bot.
 - A dashboard.
 - A model or an agent of its own.
   Watchbill ships neither.
 - Deciding what is built.
   That is a person's.
 - Scheduling.
-  `wb` records the resources each session used, and refuses at once to start a session whose exclusive resource on this machine another session holds, naming the holder.
-  It never waits or queues, counts capacity or books.
+  `wb` records the resources each session used.
+  It never refuses a start for a resource another session holds, and never waits or queues, counts capacity or books.
   A person or a scheduler decides who goes, and runs `wb` as a process.
+
+### What #633 cut
+
+The owner decided on 2026-12-05 and 2026-12-06 (#633) what `wb` is, and these pieces left it or its milestones.
+
+- Closed as not planned: `wb run` (#183, with `wb handover`, #88, folded into it), the officer (#86), the listener (#85), holding a plan (#533), sessions out of sight (#140), the refusal of a held resource (#391), renaming a job (#517), posting to the tracker as the bot (#480, #483, #484, #485), acting on a requested review (#616, to be this repository's own), and an estimate of a session's time (#360, to the extension).
+- Moved to 2.0.0: the tiers (#403, #463, #339), the person's settings in git's config (#374) and `wb doctor --bench` (#361).
+- Out of their milestones: the architecture as code (#575, #609, this repository's own), and `wb` in layers (#582, #608, #610 to #614), which wait for the cuts.
+- New, for code that had no issue: `wb check --architecture` cut (#652), `word.rs` cut (#653), `wb init --survey` cut (#654), a job only inside a plan (#655), the readers of old formats cut (#656), one `wb clean` (#657), watchdog, push, checkout, compare and hooks demoted (#658), `answer` and `brought` without the tracker formats (#659), and this account (#660).
 
 ### Later
 
@@ -485,7 +492,7 @@ VS Code's terminal on a remote machine is a terminal of that machine.
   `wb start` runs a session in the foreground.
   Where the SSH connection drops, the terminal goes and the session with it.
   Start `tmux` on the remote machine first, and the session goes on; `tmux attach` finds it again.
-  Sessions out of sight by default are #140.
+  `wb` starts no session out of sight ([What #633 cut](#what-633-cut)).
 - **A machine in a cloud is not on the premises.**
   A model on it is not local in the sense of classed code, whatever a file on that machine says.
   `wb` cannot tell where a machine stands; the organisation's file says it, and the organisation answers for it.
@@ -560,7 +567,8 @@ The exit status:
 ## Taking a job in
 
 A job is a text of what is to be built ([docs/revision.md](docs/revision.md), point 15).
-A job is taken in only into a plan, by `wb plan -b <plan>` ([Grouping jobs into a plan](#grouping-jobs-into-a-plan)): its text is stored in git as a blob, under the hash of its content, and the job is named by that hash (#364, #520, #655).
+A job exists only as an input of a plan, planned, tested and accepted with it as one batch (#633).
+It is taken in only into a plan, by `wb plan -b <plan>` ([Grouping jobs into a plan](#grouping-jobs-into-a-plan)): its text is stored in git as a blob, under the hash of its content, and the job is named by that hash (#364, #520, #655).
 `wb plan` reads no standard input, so text that another command prints is written to a file first, and `wb` needs no tracker:
 
 ```sh
@@ -615,6 +623,7 @@ The exit status: 0 the job is taken in, or nothing changes; 1 it was refused, an
 
 A plan groups one job or more, as `git commit` groups what was added (#365).
 It is the unit of work: the planner writes its file, a person accepts it, and the roles start on it.
+Its jobs are planned, tested and accepted together, as one batch, and no job is outside a plan (#633).
 A plan is named by the hash of its first commit, as a commit is, and shown by its first 12 hex digits (#521).
 The start of work is:
 
@@ -1009,7 +1018,7 @@ resources:                                 # what a session needs besides a mode
 - `default` is the name of one of the runners.
 - `resources` is there only when the organisation names resources (#388): a map from the name of each to its fields.
   `kind` is `local`, a resource of this machine, or `shared`, one used by more than one person or machine, which a person or a scheduler outside `wb` gives to the session.
-  A local one may have `exclusive`, `true` or `false`, written plain; what it means for a start is #391's.
+  A local one may have `exclusive`, `true` or `false`, written plain; it is recorded, and no start is refused for it ([Not goals](#not-goals)).
   A shared one has no `exclusive`: `wb` cannot see a hold on another machine.
   `wb` counts no capacity, keeps no queue and books nothing (#382).
   A resource is named as a plan is: letters, digits, `.`, `_` and `-`, at most 64 of them, and not starting with `.`.
@@ -1327,7 +1336,7 @@ wb clean <view>           # removes that view with its work
 - **A plan that is done** (#282): a view that was read, whose session ended and whose commits are all in the default branch, with no path uncommitted, is removed where its plan is done ([A plan is done](#a-plan-is-done)).
   A commit of a view is in the default branch only where that very commit was merged: a take-back makes new commits, and those it took are not counted as left.
   A done plan's view with a commit that the default branch lacks is kept and named, and never brought in.
-- **Not built here:** the worktrees of sessions out of sight (#140) are not built yet, so `wb clean` handles kept views and start folders only.
+- **Only views and start folders:** `wb clean` handles kept views and start folders, and nothing else.
 - **A session that is starting:** `wb start` writes `outcome: running`, with its process ID and start time, before it writes the file `folder` and before it posts the stamp, so a view is never without the mark of a `wb` that is alive, and a view named to `wb clean` while its session starts is not removed.
 - **The exit status:** 0 it is done or there is nothing to do; 1 a view could not be brought in or removed, or a named view is not removed (not a view of this repository, not read, its session runs), written as `wb clean: limit: …`; 2 it was used wrongly or this folder is not in a git repository.
 
@@ -1452,7 +1461,7 @@ The first fault ends it, before anything is posted or started:
    The rule table: the fixer follows the reviewer.
    A fixer with no reviewer stamp before it is refused with 1, also when `--round` is given, and also when the stamps cannot be read.
    The number of review rounds is not checked: a person who starts one more review has decided to.
-   That limit is held where roles are handed on without a person (#88).
+   That limit is a person's: `wb` hands no role on ([Not goals](#not-goals)).
 3.
    The class: no classed code is worked on by a session started here until a session sees only its files (#65).
    See [Classed code](#classed-code).
@@ -1936,9 +1945,9 @@ The person answers the questions with `wb answer`, and merges.
 
 ### What it does not do
 
-- Start a session without a terminal, for `wb run` (#183).
-- Keep the session's last message and hand it on (#88).
-- Know whether a session of the same role already runs on the plan (#88).
+- Start a session without a terminal, or start the next role: a person or the team's own script does ([Not goals](#not-goals)).
+- Keep the session's last message and hand it on.
+- Know whether a session of the same role already runs on the plan.
 - Say what the session does with its prompt.
   The stamp says what was handed out and started.
 
@@ -2160,7 +2169,6 @@ Plans in the flow:
   It writes nothing, and asks the network only through those patterns.
 - **The exit status:** 0 when every plan could be read; 1 when a pattern failed for a plan (it is listed last, under `Not read`, with why; the others are printed); 2 when it was used wrongly, Watchbill is not set up, or no default branch is found.
 - **It is not a dashboard** ([Not goals](#not-goals)): a list in the terminal, of now, for one repository.
-  The sessions that run on this machine are for #140.
 
 ## Answering the questions
 
@@ -2298,8 +2306,8 @@ Then the team adds the rest when it is ready:
 - **Plans with no file:** the tester, the coder, the reviewer and the fixer are handed out for a plan, and work from the issue's own numbered items.
 - **The planner and the acceptance:** once a plan has a file, the chain's gates bind.
   The file must be accepted, and the file and its acceptance committed, before any role of the plan is handed out.
-- **The hand-on** from one role to the next always needs the whole chain: an accepted file for every plan.
-  It is not built yet: `wb handover` (#88), `wb run` (#183) and the officer (#86).
+- **No hand-on:** `wb` hands nothing on from one role to the next.
+  A person or the team's own script starts the next role ([Not goals](#not-goals)).
 
 ## The plan's file and its acceptance
 

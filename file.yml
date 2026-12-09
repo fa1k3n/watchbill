@@ -50,6 +50,12 @@ requirements:
   - id: 410-build-once-promote.4
     text: 'The rows WB-PKG-19 and WB-PKG-21 shall be set Deprecated, replaced by WB-PKG-171, as the release builds nothing.'
     source: 'The answer to q9 (1)'
+  - id: 410-build-once-promote.5
+    text: 'The row WB-PKG-20 shall stay Implemented, its text cut to what holds with no build: the release of the tag with the RPMs and `SHA256SUMS`, no debug package, never written over, and no permission beyond `contents: write`.'
+    source: 'The answer to q13 (1)'
+  - id: 410-build-once-promote.6
+    text: 'The job of the promotion in `release.yml` shall need the job `check`, so that the tag is checked by `packaging/check-tag.sh` before anything is published.'
+    source: 'The answer to q14 (1)'
   - id: WB-PKG-172
     text: 'The release workflow shall check the RPMs of the pre-release against its `SHA256SUMS`, and refuse, naming why, where the sums do not hold.'
     source: 'Verification and promotion, second and fourth points'
@@ -86,7 +92,7 @@ interface: |
       commit, from SOURCE_DATE_EPOCH, as YYYY-MM-DD; <run> the number of the workflow run.
       Words after `--version` change nothing, as today.
       How the commit, the date and the run reach the program is the build's (build.rs,
-      packaging/rpm.sh, packaging/watchbill.spec, the workflows), all files of the build (q12).
+      packaging/rpm.sh, packaging/watchbill.spec, the workflows), all files of the build (q1, q12).
 
   In the library, unchanged:
     pub const VERSION: &str = env!("CARGO_PKG_VERSION");   // src/lib.rs, the version of the package
@@ -111,6 +117,7 @@ existing_tests_changed:
   - 'test_WB_INIT_36_dash_v_does_as_dash_dash_version: holds the new line of `wb -v` (q9, 1)'
   - 'test_WB_INIT_25_only_the_first_word_is_the_command: holds the new line of `wb --version` (q9, 1)'
   - 'test_WB_PKG_9_wb_version_prints_the_version_in_cargo_toml: holds the new line, the version in `Cargo.toml` in it (q9, 1)'
+  - 'test_WB_PKG_18_the_tag_is_checked_by_the_script_before_any_build: the job of the promotion, not a job `build`, needs the job `check`, so the tag is checked before anything is published (q14, 1)'
   - 'test_WB_PKG_19_the_build_runs_in_fedora_and_in_enterprise_linux_9_with_rpm_sh: removed, as the release builds nothing; replaced by WB-PKG-171 (q9, 1)'
   - 'test_WB_PKG_19_the_build_installs_the_rpm_and_stops_unless_wb_revision_gives_the_tag: removed, as the release builds nothing; replaced by WB-PKG-171 (q9, 1)'
   - 'test_WB_PKG_19_the_fedora_release_is_45_and_the_workflow_says_why_the_install_keeps_the_documents: removed, as the release builds nothing; replaced by WB-PKG-171 (q9, 1)'
@@ -120,29 +127,4 @@ existing_tests_changed:
   - 'test_WB_PKG_20_the_token_can_write_only_in_the_release_job: the part on the job `build` removed (q9, 1)'
   - 'A build names the build it was made in, and never says dev (acceptance/stories/build_promotion.robot): the tag `ongoing` comes off once it passes (q9, 1)'
   - 'wb --version names its version, its commit and the build it was made in (acceptance/stories/build_promotion.robot): the tag `ongoing` comes off once it passes (q9, 1)'
-questions:
-  - |
-    410-build-once-promote.q12: The answer to q1 splits #410 into two issues and writes this plan anew from the second, but the text of #410 this plan reads is still the whole issue. From which text is this plan written?
-    Why it matters: until the split reaches an issue's text, this plan reads the whole of #410, most of it in files of the build that `wb accept` refuses in a plan, so the plan cannot be accepted as it stands.
-
-    1. (person) Rewrite #410 as the second issue (the rest, planned with `wb`, blocked by the first), and raise the files of the build as a new issue; this plan is then written anew from #410's new text.
-    2. (person) Raise both halves as new issues and drop this plan; the second gets a plan of its own.
-    3. (planner) Keep #410's text, and cut this plan to the rest as q1's choice 2 named it: the version line in `src/`, its tests, the README badges, `docs/working.md` and the rows; the files of the build and their tests are the other issue's.
-
-    Suggested: 1, because the issue is the spec, and the answer to q1 says this plan is written anew from the second issue.
-  - |
-    410-build-once-promote.q13: The answer to q9 sets "their rows Deprecated" for the tests of the build removed from `tests/release.rs`, but only parts of WB-PKG-20 go. What becomes of the row WB-PKG-20?
-    Why it matters: WB-PKG-20 also holds that a release is never written over and asks no permission beyond `contents: write`, which tests keep holding after the build goes; a Deprecated row would leave those tests on a row that no longer stands.
-
-    1. (planner) WB-PKG-20 stays Implemented, its text cut to what holds with no build: the release of the tag with the RPMs and `SHA256SUMS`, no debug package, never written over, and no permission beyond `contents: write`.
-    2. (planner) WB-PKG-20 is set Deprecated with WB-PKG-19 and WB-PKG-21, and the tests that still hold carry a new row of the promotion.
-
-    Suggested: 1, because what the row holds beyond the build stays true of the promotion.
-  - |
-    410-build-once-promote.q14: Does test_WB_PKG_18_the_tag_is_checked_by_the_script_before_any_build in `tests/release.rs` change? It holds that the job `build` of `release.yml` needs the job `check`, and the promotion has no job `build`; neither the issue nor the answer to q9 names it.
-    Why it matters: an existing test is changed only where the issue says so, and without a job `build` this test fails.
-
-    1. (planner) It changes: the job of the promotion needs the job `check`, so the tag is checked before anything is published.
-    2. (planner) It is removed, with WB-PKG-18 cut to the script alone.
-
-    Suggested: 1, because the check of the tag still has to come first, before the promotion.
+questions: []

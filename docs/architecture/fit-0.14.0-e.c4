@@ -39,14 +39,14 @@ model {
     }
 
     oneSession = component 'One session to a plan' {
-      description 'No second start on a plan whose last stamp has no end (#718): refused as a limit while its session runs on this machine, naming the round, the start folder and since when; refused as a round cut off where none runs here, naming the take-back, which writes the end interrupted where there is nothing to take back'
+      description 'No second start on a plan whose last stamp has no end (#718): refused as a limit while its session runs on this machine, naming the round, the start folder and since when; refused as a round cut off where none runs here, naming the take-back, which writes the end interrupted where there is nothing to take back, and only for a start folder of this machine'
       metadata {
         issues ['#718']
       }
     }
 
     workWaiting = component 'Work waiting to come back' {
-      description 'Once a role has committed its work, the person learns that it comes back when the session ends, and how to end it (#706): the last step of the role text, beside the running line of wb status (#704); the owner chooses among a, b and c of #706'
+      description 'Once a role has committed its work, the person learns that it comes back when the session ends, and how to end it (#706): the last step of the role text, beside the running line of wb status (#704); nothing ends the session by itself (option c of #706, the owner, 2026-12-09)'
       metadata {
         issues ['#706']
       }

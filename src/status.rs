@@ -144,8 +144,6 @@ struct Found {
     /// Whether the questions are not known: they are on the tracker (the ref holds no questions commit), and the
     /// pattern that reads it is not there (#238).
     tracker_unread: bool,
-    /// Whether the questions are read from the ref and one is open: an answer at the tracker is not read (#238).
-    tracker_not_read: bool,
     /// The stamps and markers of the plan's ref, for the sessions of `wb status <plan>` (#284).
     ledger: Option<crate::stamps::Ledger>,
     /// Whether anything of `wb` is on the plan's ref: a stamp, a marker or a commit of questions or of needs_person, counted
@@ -499,7 +497,10 @@ pub(crate) fn default_branch(root: &str) -> Option<String> {
 fn patch_ids(root: &str, lines: String) -> std::collections::HashMap<String, String> {
     use std::process::{Command, Stdio};
     let run = || -> Option<Vec<u8>> {
-        let mut diffs = Command::new("git")
+        // Both read as `signers::git` reads: no lazy fetch, no graft, no `GIT_*` of this process (#701).
+        let mut diffs = Command::new("git");
+        crate::signers::read_only(&mut diffs);
+        let mut diffs = diffs
             .args([
                 "--no-replace-objects",
                 "-C",
@@ -519,7 +520,9 @@ fn patch_ids(root: &str, lines: String) -> std::collections::HashMap<String, Str
             let _ = diffs.wait();
             return None;
         };
-        let ids = Command::new("git")
+        let mut ids = Command::new("git");
+        crate::signers::read_only(&mut ids);
+        let ids = ids
             .args(["--no-replace-objects", "-C", root, "patch-id", "--stable"])
             .stdin(Stdio::from(out))
             .stdout(Stdio::piped())
@@ -983,7 +986,9 @@ fn closing(
         }
     };
     // The newest acceptance of the work on the plan's ref (#404): it holds on the branch whose tip is the commit it names.
-    let newest = crate::finished::newest_with(root, number, keys());
+    // The plan's ref is read once here: for the newest acceptance and, where no branch is left, the base of the work.
+    let ledger = crate::stamps::read_with(root, number, keys()).ok();
+    let newest = ledger.as_ref().and_then(crate::finished::newest_in);
     if let Some((record, body)) = &newest {
         for branch in mine() {
             if crate::finished::names_tip(root, record, &branch.full) && signed(record, body, from) {
@@ -992,13 +997,41 @@ fn closing(
         }
     }
     // The commit it names reached the default branch with the merge of the branch: no branch is needed then, but a
-    // branch of the plan in the flow, with a commit after it, puts the job back (#282).
+    // branch of the plan in the flow, with a commit after it, puts the job back (#282). Read as `signers::git` reads: in a
+    // partial clone without the commit, git would fetch it from the server (#701).
     if let Some((record, body)) = &newest {
         if !mine().any(|branch| flow.contains(&branch.full))
-            && git(root, &["merge-base", "--is-ancestor", &record.commit, default]).is_some()
+            && crate::signers::git(root, &["merge-base", "--is-ancestor", &record.commit, default], None).is_ok()
             && signed(record, body, from)
         {
             return Some(work(record, short_ref(default)));
+        }
+    }
+    // No branch of the plan is left, as where a git server deletes the branch on merge: the work is merged where a
+    // commit of the default branch is its squash (#701).
+    if let Some((record, body)) = &newest {
+        if mine().next().is_none() {
+            let base = ledger.as_ref().and_then(crate::stamps::work_base);
+            match squash_of(root, &record.commit, base.as_deref(), default) {
+                Squash::Found if signed(record, body, from) => {
+                    let into = short_ref(default);
+                    return Some(Closed {
+                        line: format!("merged: into {}", issue::shown(into)),
+                        said: format!("its change is merged into {}", issue::shown(into)),
+                    });
+                }
+                Squash::Missing => {
+                    let line = format!(
+                        "{} is not in the repository, so git cannot say whether it was merged",
+                        crate::finished::said(&record.commit, &[])
+                    );
+                    if !from.contains(&line) {
+                        from.push(line);
+                    }
+                    return None;
+                }
+                _ => {}
+            }
         }
     }
     // A branch of the plan is there, none is in the flow, one holds work after the base of the plan's first round of
@@ -1016,6 +1049,51 @@ fn closing(
         line: format!("merged: into {}", issue::shown(into)),
         said: format!("its change is merged into {}", issue::shown(into)),
     })
+}
+
+/// What git says of the squash of accepted work whose branch is gone (#701).
+enum Squash {
+    /// A commit of the default branch has the patch id of the work.
+    Found,
+    /// None has, or git cannot say.
+    NotFound,
+    /// The accepted commit is not in the repository.
+    Missing,
+}
+
+/// Whether a commit of the default branch, after the merge base of `commit` and the default branch, has the patch id
+/// of the accepted work: the diff from `base`, the base of the plan's first round of work, to `commit` (#701). Three git
+/// processes: one `git rev-list --parents` of the default branch without the commits that `commit` holds (so without
+/// what its merge base holds), and one `git diff-tree` piped into one `git patch-id` for those commits and the work
+/// together, as `squashed` reads them. Where the rev-list fails, `git cat-file -e` says whether `commit` is missing.
+fn squash_of(root: &str, commit: &str, base: Option<&str>, default: &str) -> Squash {
+    let range = format!("^{}", commit);
+    // Read as `signers::git` reads, so that a partial clone never asks its server for what is missing (WB-STATUS-376).
+    let read = |args: &[&str]| crate::signers::git(root, args, None).ok();
+    let Some(listed) = read(&["rev-list", "--parents", default, &range, "--"]) else {
+        let there = read(&["cat-file", "-e", &format!("{}^{{commit}}", commit)]).is_some();
+        return if there { Squash::NotFound } else { Squash::Missing };
+    };
+    let Some(base) = base else {
+        return Squash::NotFound;
+    };
+    // Each commit of the range with one parent or none: a merge has no diff of its own in `patch_ids`.
+    let listed = String::from_utf8_lossy(&listed);
+    let logged: Vec<&str> = listed
+        .lines()
+        .filter(|line| line.split_whitespace().count() <= 2)
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    if logged.is_empty() {
+        return Squash::NotFound;
+    }
+    let mut lines: String = logged.iter().map(|one| format!("{}\n", one)).collect();
+    lines.push_str(&format!("{} {}\n", commit, base));
+    let ids = patch_ids(root, lines);
+    match ids.get(commit) {
+        Some(work) if logged.iter().any(|one| ids.get(*one) == Some(work)) => Squash::Found,
+        _ => Squash::NotFound,
+    }
 }
 
 /// Whether the branch `full` holds work: a path other than the plan's own files of before #404 changes between the base
@@ -1396,7 +1474,6 @@ fn read_local(
         (round, fixed)
     });
     let tracker_unread = !on_ref;
-    let tracker_not_read = on_ref && !questions.is_empty();
     let (started, broken) = (
         !ledger.entries.is_empty() || ledger.broken.is_some(),
         ledger.broken.clone(),
@@ -1421,7 +1498,6 @@ fn read_local(
         acceptances,
         closed,
         tracker_unread,
-        tracker_not_read,
         ledger: with_title.then_some(ledger),
         started,
         broken,
@@ -2578,14 +2654,8 @@ pub fn status(
     if patterns.comments.is_none() && read.iter().any(|found| found.tracker_unread) {
         let _ = writeln!(err, "wb status: watchbill.yml has no `issue_comments`, so no question or answer is read from the tracker for a plan whose ref holds no stamp; the questions and answers of a plan whose ref holds a stamp are read from its ref.");
     }
-    // An open question that is read from the plan's ref: an answer typed at the tracker is not read (#238).
-    for found in read
-        .iter()
-        .filter(|found| found.tracker_not_read && (only.is_some() || found.closed.is_none()))
-    {
-        let shown = issue::shown(&found.number);
-        let _ = writeln!(err, "wb status: plan {} has an open question: an answer typed at the tracker is not read, and is given with `wb answer {}`.", shown, shown);
-    }
+    // An open question is answered with `wb answer`, as the hint under `Plans waiting for you` says: no line of the
+    // tracker is said for it (#708).
     // A job that is done is not listed (#282): only `wb status <plan>`, asked by name, says it. A job not broken down has
     // no line, unless a person's move is open on it (#284).
     if only.is_none() {

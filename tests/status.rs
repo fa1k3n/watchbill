@@ -4128,6 +4128,78 @@ fn test_WB_STATUS_356_a_round_that_brought_nothing_back_names_no_view() {
     );
 }
 
+// ---- WB-STATUS-378 (#708): the lines of a round ended and taken back are no view left behind ----
+
+/// A round of `session` whose view was kept, then taken back: its commits on the branch, the view removed, and the lines
+/// `take-back`, `took:` and `view: removed` after its `back`, as a take-back leaves them.
+fn taken_back(folder: &Path, state: &Path, session: &str) {
+    let view = kept_view(folder, state, session, &["Write the code"]);
+    let head = git_text(&view, &["rev-parse", "HEAD"]).trim().to_string();
+    let lines = state.join("watchbill").join("sessions").join(session);
+    fs::write(
+        lines.join("back"),
+        format!(
+            "not taken: {} Write the code\nview: kept {}\ntake-back\ntook: {} Write the code\nview: removed\n",
+            head,
+            view.display(),
+            head
+        ),
+    )
+    .unwrap();
+    fs::remove_dir_all(&view).unwrap();
+}
+
+#[test]
+fn test_WB_STATUS_378_a_round_ended_and_taken_back_is_not_counted_as_left_behind_and_no_rm_r_is_offered() {
+    // A control where it is green before the code of #708: since #657 `wb status` has no section `Left behind:`, and a
+    // view removed is not counted (`clean::left_count`); the test holds that it stays so.
+    let (folder, state) = stamped_3();
+    with_a_file(&folder.path);
+    taken_back(&folder.path, &state.path, "2026-11-22T100000Z-coder-3");
+    taken_back(&folder.path, &state.path, "2026-11-22T110000Z-tester-3");
+
+    for args in [&[][..], &["3"][..]] {
+        let (out, err, status) = status_said(&folder.path, &state.path, args);
+
+        assert_eq!(status, Some(0), "{:?}: {}{}", args, out, err);
+        assert!(left_lines(&err).is_empty(), "{:?}: {}", args, err);
+        assert!(
+            !out.contains("left behind") && !out.contains("Left behind"),
+            "{:?}: {}",
+            args,
+            out
+        );
+        assert!(
+            !out.contains("rm -r") && !err.contains("rm -r"),
+            "{:?}: {}{}",
+            args,
+            out,
+            err
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_378_beside_a_round_taken_back_a_view_still_kept_is_counted_alone() {
+    let (folder, state) = stamped_3();
+    with_a_file(&folder.path);
+    taken_back(&folder.path, &state.path, "2026-11-22T100000Z-coder-3");
+    kept_view(&folder.path, &state.path, "2026-11-22T120000Z-fixer-3", &["A fix"]);
+
+    for args in [&[][..], &["3"][..]] {
+        let (out, err, _) = status_said(&folder.path, &state.path, args);
+
+        assert_eq!(left_lines(&err), vec![ONE_LEFT], "{:?}: {}", args, err);
+        assert!(
+            !out.contains("rm -r") && !err.contains("rm -r"),
+            "{:?}: {}{}",
+            args,
+            out,
+            err
+        );
+    }
+}
+
 // ---- #516: the example files hold each move of a person and a round running; a plan's line lists its jobs ----
 //
 // WB-STATUS-149: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and `named_by_its_job` of

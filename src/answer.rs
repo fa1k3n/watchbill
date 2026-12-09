@@ -1249,17 +1249,9 @@ pub fn answer(
             }
         }
         match &copy {
-            None if crate::plan::posts_nothing(root, value) => {
-                let _ = writeln!(
-                    err,
-                    "{}: they are the commits on {}.",
-                    crate::plan::posts_nothing_said("wb answer", "answers", value),
-                    ledger.full
-                );
-            }
-            None => {
-                let _ = writeln!(err, "wb answer: watchbill.yml has no `{}`, so no copy of the answers is posted: they are the commits on {}.", post, ledger.full);
-            }
+            // No copy is posted, for a plan or where no tracker is set up: `wb answer` has no `-v`, and says nothing of
+            // it (#708).
+            None => {}
             Some(line) => {
                 let _ = writeln!(
                     err,

@@ -785,17 +785,26 @@ class WbLibrary:
         """Runs `wb log <plan>`."""
         self.run_wb("log", plan)
 
+    def _the_signer_holds_the_roles(self, roles, message):
+        path = os.path.join(self.folder, ".watchbill", "signers")
+        with open(path, encoding="utf-8") as file:
+            line = file.read().replace('roles="accept,start"', f'roles="{roles}"')
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(line)
+        self._git("add", "--", ".watchbill/signers")
+        self._git("commit", "-q", "-m", message)
+
     def the_key_of_the_signer_may_start_only_unattended(self):
         """The line of the person who may sign, in .watchbill/signers, holds the roles `accept` and `unattended`, and
         not `start`, committed: the key signs a stamp only for a start with no person present (#650). The intakes
         it signed with `accept` still count."""
-        path = os.path.join(self.folder, ".watchbill", "signers")
-        with open(path, encoding="utf-8") as file:
-            line = file.read().replace('roles="accept,start"', 'roles="accept,unattended"')
-        with open(path, "w", encoding="utf-8") as file:
-            file.write(line)
-        self._git("add", "--", ".watchbill/signers")
-        self._git("commit", "-q", "-m", "Ada's key starts only unattended")
+        self._the_signer_holds_the_roles("accept,unattended", "Ada's key starts only unattended")
+
+    def the_key_of_the_signer_may_also_start_unattended(self):
+        """The line of the person who may sign, in .watchbill/signers, holds the roles `accept`, `start` and
+        `unattended`, committed: the key signs the stamp of a start at a terminal and of a start with no person
+        present (#650). The intakes it signed with `accept` still count."""
+        self._the_signer_holds_the_roles("accept,start,unattended", "Ada's key also starts unattended")
 
     def _round_on_plan(self, plan, role, number, end="completed"):
         """A stamp of the role's round on the plan's ref, signed, as the planner's of `A Session Of The Planner Was

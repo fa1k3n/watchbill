@@ -21,6 +21,7 @@ A start with no person present runs the role in the foreground, and its stamp sa
     [Tags]    ongoing    WB-STORY-131    WB-STORY-132
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
+    The Key Of The Signer May Also Start Unattended
     Start The Role Unattended    planner    ${plan}
     Exit Status Should Be    0
     The Last Stamp On The Plan Should Have The Line    ${plan}    started: unattended
@@ -50,10 +51,11 @@ A key that may start only with no person present cannot sign the stamp of a star
     No Stamp Should Be On The Plan    ${plan}
 
 Past the last round of review, a reviewer is refused with no person present, and started by a person as today
-    [Documentation]    Ongoing: #651 refuses an unattended reviewer past review_rounds of the rule table, as a limit. A person at a terminal decides, as today: the start works out round 3 and goes on past the rounds.
+    [Documentation]    Ongoing: #651 refuses an unattended reviewer past review_rounds of the rule table, as a limit. A person at a terminal decides, as today: the start works out round 3, goes on past the rounds and stamps it. The session runs in a view, so the half at a terminal needs bubblewrap where the test runs (gap 13 of #721).
     [Tags]    ongoing    WB-STORY-133
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
+    The Key Of The Signer May Also Start Unattended
     The Plan Has Had Its Last Round Of Review    ${plan}
     Start The Role Unattended    reviewer    ${plan}    change=7
     Exit Status Should Be    1
@@ -61,6 +63,7 @@ Past the last round of review, a reviewer is refused with no person present, and
     Start The Role At A Terminal    reviewer    ${plan}    change=7
     Wb Should Say    round 3
     The Start Should Not Be Refused For    review_rounds
+    The Last Stamp On The Plan Should Have The Line    ${plan}    [stamp] reviewer round 3
 
 A start with no person present passes no guard
     [Documentation]    Ongoing: #650 makes --unattended with a flag that passes a guard a command used wrongly, naming the flag. Today --unattended is not known, so the refusal does not name the flag of the guard.
@@ -79,6 +82,7 @@ Asked whether a role would start with no person present, wb lists every gate tha
     [Tags]    ongoing    WB-STORY-133
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
+    The Key Of The Signer May Also Start Unattended
     The Plan Waits At Every Gate Of A Start With No Person Present    ${plan}
     Ask Whether The Role Would Start Unattended    reviewer    ${plan}    change=7
     Exit Status Should Be    1

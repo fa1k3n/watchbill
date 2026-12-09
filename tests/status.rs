@@ -6439,19 +6439,20 @@ fn running_session(state: &Path, role: &str, plan: &str, round: u32) -> Running 
     running
 }
 
-/// Plan 54 of `wb plan`, with no plan's file on its ref: no planner round has come back.
-fn plan_54_no_file() -> Folder {
+/// Plan 54 of `wb plan`, with no plan's file on its ref: no planner round has come back. With the folder, the plan's
+/// hash, which names it since #521.
+fn plan_54_no_file() -> (Folder, String) {
     let folder = set_up_on_main();
-    plan_named(&folder.path, "54", JOB_54);
-    folder
+    let plan = plan_named(&folder.path, "54", JOB_54);
+    (folder, plan)
 }
 
 /// Plan 54 of `wb plan`, whose planner round 1 has come back with a plan's file and no question: written, to accept.
-fn plan_54_written() -> Folder {
-    let folder = plan_54_no_file();
-    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
-    file_on_ref(&folder.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
-    folder
+fn plan_54_written() -> (Folder, String) {
+    let (folder, plan) = plan_54_no_file();
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    file_on_ref(&folder.path, &plan, &BARE_ISSUE.replace("{issue}", &plan));
+    (folder, plan)
 }
 
 /// What `wb status` with `args` printed on standard output, with the state folder `state`, as it ends with 0.
@@ -6490,13 +6491,13 @@ fn short_of(out: &str, plan: &str) -> String {
 fn test_WB_STATUS_369_a_planner_round_running_with_no_file_is_in_the_flow_with_no_hint_to_start_the_planner() {
     // The first case of #704: the planner of a plan with no file runs; the plan was listed as waiting for you, with the
     // hint to start the planner that runs.
-    let folder = plan_54_no_file();
+    let (folder, plan) = plan_54_no_file();
     let state = common::folder();
-    let _running = running_session(&state.path, "planner", "54", 1);
+    let _running = running_session(&state.path, "planner", &plan, 1);
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, "54");
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
     assert_eq!(heading, "Plans in the flow:", "{}", out);
     assert!(line.contains("running: planner round 1"), "{}", out);
     assert!(!out.contains("Plans waiting for you:"), "{}", out);
@@ -6506,13 +6507,13 @@ fn test_WB_STATUS_369_a_planner_round_running_with_no_file_is_in_the_flow_with_n
 #[test]
 fn test_WB_STATUS_369_a_planner_round_running_over_a_written_file_is_in_the_flow_with_no_hint_to_accept() {
     // The second case of #704: planner round 2 runs over the written file of round 1, which it is about to replace.
-    let folder = plan_54_written();
+    let (folder, plan) = plan_54_written();
     let state = common::folder();
-    let _running = running_session(&state.path, "planner", "54", 2);
+    let _running = running_session(&state.path, "planner", &plan, 2);
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, "54");
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
     assert_eq!(heading, "Plans in the flow:", "{}", out);
     assert!(line.contains("running: planner round 2"), "{}", out);
     assert!(!out.contains("Plans waiting for you:"), "{}", out);
@@ -6522,13 +6523,13 @@ fn test_WB_STATUS_369_a_planner_round_running_over_a_written_file_is_in_the_flow
 #[test]
 fn test_WB_STATUS_369_the_short_forms_give_a_plan_with_a_round_running_no_person_s_letter() {
     for (written, round) in [(false, 1), (true, 2)] {
-        let folder = if written { plan_54_written() } else { plan_54_no_file() };
+        let (folder, plan) = if written { plan_54_written() } else { plan_54_no_file() };
         let state = common::folder();
-        let _running = running_session(&state.path, "planner", "54", round);
+        let _running = running_session(&state.path, "planner", &plan, round);
         for flag in ["-s", "--porcelain"] {
-            for args in [vec![flag], vec![flag, "54"]] {
+            for args in [vec![flag], vec![flag, plan.as_str()]] {
                 let out = status_with_state(&folder.path, &state.path, &args);
-                let line = short_of(&out, "54");
+                let line = short_of(&out, &plan[..12]);
                 assert_eq!(&line[1..2], " ", "written {}, {:?}: {:?}", written, args, out);
             }
         }
@@ -6565,12 +6566,12 @@ fn test_WB_STATUS_369_a_coder_round_running_comes_before_an_open_question() {
 #[test]
 fn test_WB_STATUS_369_a_session_cut_off_is_not_running_and_the_plan_still_waits_for_you() {
     // The edge of the row: a start whose `wb` is gone is cut off (WB-STATUS-60), not running, and changes nothing.
-    let folder = plan_54_no_file();
+    let (folder, plan) = plan_54_no_file();
     let state = common::folder();
     session(
         &state.path,
         "planner",
-        "54",
+        &plan,
         1,
         "outcome: running\npid: 999999999\nsince: 1700000000\n",
         None,
@@ -6578,7 +6579,7 @@ fn test_WB_STATUS_369_a_session_cut_off_is_not_running_and_the_plan_still_waits_
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, "54");
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
     assert_eq!(heading, "Plans waiting for you:", "{}", out);
     assert!(!line.contains("running:"), "{}", out);
     assert!(
@@ -6609,13 +6610,16 @@ fn after_running(out: &str, role: &str, round: u32) -> (String, Vec<String>) {
 
 #[test]
 fn test_WB_STATUS_370_status_of_the_plan_says_the_work_comes_back_when_the_session_ends_and_hints_at_no_start() {
-    let folder = plan_54_no_file();
+    let (folder, plan) = plan_54_no_file();
     let state = common::folder();
-    let _running = running_session(&state.path, "planner", "54", 1);
+    let _running = running_session(&state.path, "planner", &plan, 1);
 
-    let out = status_with_state(&folder.path, &state.path, &["54"]);
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
 
-    let back = "its work comes back when the session ends (exit the session, or wb start planner 54 --take-back)";
+    let back = format!(
+        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
+        plan
+    );
     let (next, starts) = after_running(&out, "planner", 1);
     assert_eq!(next, back, "{}", out);
     // The only line that names `wb start` is that one: no hint to start the planner that runs.
@@ -6626,13 +6630,16 @@ fn test_WB_STATUS_370_status_of_the_plan_says_the_work_comes_back_when_the_sessi
 #[test]
 fn test_WB_STATUS_370_status_of_a_written_plan_with_a_planner_round_running_hints_at_no_acceptance_and_no_role_after_it(
 ) {
-    let folder = plan_54_written();
+    let (folder, plan) = plan_54_written();
     let state = common::folder();
-    let _running = running_session(&state.path, "planner", "54", 2);
+    let _running = running_session(&state.path, "planner", &plan, 2);
 
-    let out = status_with_state(&folder.path, &state.path, &["54"]);
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
 
-    let back = "its work comes back when the session ends (exit the session, or wb start planner 54 --take-back)";
+    let back = format!(
+        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
+        plan
+    );
     let (next, starts) = after_running(&out, "planner", 2);
     assert_eq!(next, back, "{}", out);
     assert_eq!(starts.len(), 1, "{}", out);
@@ -6643,20 +6650,20 @@ fn test_WB_STATUS_370_status_of_a_written_plan_with_a_planner_round_running_hint
 #[test]
 fn test_WB_STATUS_371_the_json_form_gives_the_move_to_the_role_that_runs_never_to_a_person() {
     for (written, round) in [(false, 1), (true, 2)] {
-        let folder = if written { plan_54_written() } else { plan_54_no_file() };
+        let (folder, plan) = if written { plan_54_written() } else { plan_54_no_file() };
         let state = common::folder();
-        let _running = running_session(&state.path, "planner", "54", round);
+        let _running = running_session(&state.path, "planner", &plan, round);
         let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
         let lines = json::lines(&json);
-        let plan = plan_line(&lines, "54");
-        assert_eq!(plan.at("move").as_str(), Some("agent"), "{}", json);
-        assert!(plan.at("person_move").is_null(), "{}", json);
-        assert_eq!(waits(plan), (Some("planner"), None), "{}", json);
-        assert!(plan.at("waits_for").at("name").is_null(), "{}", json);
+        let line_of = plan_line(&lines, &plan);
+        assert_eq!(line_of.at("move").as_str(), Some("agent"), "{}", json);
+        assert!(line_of.at("person_move").is_null(), "{}", json);
+        assert_eq!(waits(line_of), (Some("planner"), None), "{}", json);
+        assert!(line_of.at("waits_for").at("name").is_null(), "{}", json);
         // The whole of the move, as `running.json` gives it for a reviewer that runs, and never a person's.
         let line = json
             .lines()
-            .find(|line| line.contains("\"kind\":\"plan\"") && line.contains("\"number\":\"54\""))
+            .find(|line| line.contains("\"kind\":\"plan\"") && line.contains(&format!("\"number\":\"{}\"", plan)))
             .unwrap_or_else(|| panic!("{}", json));
         assert!(
             line.contains(
@@ -6675,22 +6682,26 @@ fn test_WB_STATUS_371_the_json_form_gives_the_move_to_the_role_that_runs_never_t
 #[test]
 fn test_WB_STATUS_372_once_the_session_has_ended_and_its_questions_came_back_the_plan_waits_for_an_answer() {
     // After the end: the session's commit came back on the plan's ref, with a plan's file that asks, and its question.
-    let folder = plan_54_no_file();
+    let (folder, plan) = plan_54_no_file();
     let state = common::folder();
-    session(&state.path, "planner", "54", 1, ENDED, Some(TAKEN));
-    stamps_on_ref(&folder.path, "54", &["[stamp] planner round 1"]);
+    session(&state.path, "planner", &plan, 1, ENDED, Some(TAKEN));
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
     file_on_ref(
         &folder.path,
-        "54",
+        &plan,
         &BARE_ISSUE
-            .replace("{issue}", "54")
-            .replace("questions: []", "questions:\n  - '54.q1: Which one?'"),
+            .replace("{issue}", &plan)
+            .replace("questions: []", &format!("questions:\n  - '{}.q1: Which one?'", plan)),
     );
-    stamps_on_ref(&folder.path, "54", &["[questions] 54 q1\n\nq1: Which one?\n"]);
+    stamps_on_ref(
+        &folder.path,
+        &plan,
+        &[&format!("[questions] {} q1\n\nq1: Which one?\n", plan)],
+    );
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, "54");
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
     assert_eq!(heading, "Plans waiting for you:", "{}", out);
     assert!(line.contains("1 question open"), "{}", out);
     assert!(!line.contains("running:"), "{}", out);
@@ -6700,7 +6711,7 @@ fn test_WB_STATUS_372_once_the_session_has_ended_and_its_questions_came_back_the
         out
     );
     let short = status_with_state(&folder.path, &state.path, &["-s"]);
-    assert_eq!(&short_of(&short, "54")[1..2], "Q", "{:?}", short);
+    assert_eq!(&short_of(&short, &plan[..12])[1..2], "Q", "{:?}", short);
 }
 
 #[test]

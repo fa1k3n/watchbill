@@ -1263,14 +1263,15 @@ fn test_WB_JOB_258_a_second_intake_of_a_job_after_the_acceptance_voids_it_though
 
 // ---- WB-TASK-256 (#704): wb accept refuses while a planner round of the plan runs on this machine ----
 
-/// The lines of a start of planner round `round` of plan 54 below `state` that runs, as `wb start` leaves them: its
-/// `wb` a stand-in that is alive. The stand-in ends, and the start is then cut off, when what is given back is dropped.
-fn planner_running(state: &Path, round: u32) -> Running {
+/// The lines of a start of planner round `round` of the plan `plan` below `state` that runs, as `wb start` leaves them:
+/// its `wb` a stand-in that is alive. The stand-in ends, and the start is then cut off, when what is given back is
+/// dropped.
+fn planner_running(state: &Path, plan: &str, round: u32) -> Running {
     let program = state.join("wb");
     let running = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);
     let folder = state
         .join("watchbill/sessions")
-        .join(format!("2026-12-08T10{:02}00Z-planner-54", round));
+        .join(format!("2026-12-08T10{:02}00Z-planner-{}", round, plan));
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("stamp"), format!("[stamp] planner round {}\n", round)).unwrap();
     fs::write(
@@ -1311,10 +1312,15 @@ fn test_WB_TASK_256_accept_refuses_with_1_naming_the_planner_round_that_runs_and
     bench.planned();
     next_second();
     let state = folder_named("state");
-    let running = planner_running(&state.path, 2);
+    // The plan is named by its first commit (#521).
+    let plan = bench.p("54");
+    let running = planner_running(&state.path, &plan, 2);
     let before = written(&bench);
 
-    for args in [vec!["accept", "54"], vec!["accept", "--no-commit", "54"]] {
+    for args in [
+        vec!["accept", plan.as_str()],
+        vec!["accept", "--no-commit", plan.as_str()],
+    ] {
         let run = wb_with_state(&bench.repo.path, &state.path, &args);
 
         let err = text(&run.stderr);
@@ -1328,7 +1334,7 @@ fn test_WB_TASK_256_accept_refuses_with_1_naming_the_planner_round_that_runs_and
 
     // Once the session is cut off it no longer runs (WB-STATUS-60), and the file is accepted as before.
     drop(running);
-    let run = wb_with_state(&bench.repo.path, &state.path, &["accept", "54"]);
+    let run = wb_with_state(&bench.repo.path, &state.path, &["accept", &plan]);
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     assert!(bench.acceptance().is_some());
 }

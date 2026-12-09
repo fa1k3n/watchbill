@@ -1,0 +1,59 @@
+issue: '380-log-json'
+from: cfaa0f0ec2b8741c181f6d890feed26cd9616325aa9485476b643f6ab5844217
+requirements:
+  - id: WB-STATUS-141
+    text: '`wb log <plan> --format json` shall print one JSON object to an entry, each with `"format":1` and its `kind`, oldest first, one line for every entry the text form prints. The five kinds the issue names take its words: `stamp`, `question` (a commit of questions), `answer` (a commit of answers), `needs_person` and `revert` (a marker of `wb revert`); every other kind takes the text form''s word: `end`, `file`, `edit`, `finished`, `commit` (a commit that is not read) and `fixer_answers`. (The issue writes `<job>`; its Decisions read it as `<plan>`, #655. The kinds as answered, q1: 2.)'
+    source: 'Goal; Change, point 2; Tests first, WB-STATUS-141; Rows, WB-STATUS-141; Decisions; answer to q1'
+  - id: WB-STATUS-142
+    text: '`wb log --format` shall take `json` alone; any other value ends with 2 and prints nothing on standard output, and so does `--format json` with `--oneline`. The exit status of the JSON form is that of the text form.'
+    source: 'Change, point 1; Tests first, WB-STATUS-142; Rows, WB-STATUS-142'
+  - id: 380-log-json.3
+    text: 'Each line of the JSON form shall carry the fields the text form says of its entry: role, round (each stamp and marker keeps its round; the form has no separate list of rounds), model, effort, revision, time, who signed it, how the session ended and how long it ran, what a revert took back, and whether a later revert took it back. How the session ended, how long it ran and the commits taken back are read from its signed end alone, as the text form reads them (#680, WB-STATUS-345, 346); no note is read. (Answers to q2: 1 and q3: 1.)'
+    source: 'Change, point 2, first sentence; Decisions; answers to q2 and q3'
+  - id: WB-STATUS-145
+    text: 'A stamp''s line of the JSON form shall hold each of its `part:` lines (hash and path) and, for a part that is a file of the revision, whether it is the same at the pinned revision today (any other part, such as the plan''s file or the project''s text, says null); its base commit; the commits taken back as its signed end names them, each with the files it changed (lines added and removed) as git gives them; and, where this machine holds the lines of its start, how many paths its view held. Each says where it was read from: the parts and the base `stamp`, the commits taken back `end`, the count of the view''s paths `this machine`. No note is read and there is no list of commits that notes name. The row''s text in `requirements/status.md` is brought to this. (Answers to q2: 1 and q5: 1.)'
+    source: 'Change, point 2, second to fourth sentences; Tests first, WB-STATUS-145; Rows, WB-STATUS-145; answers to q2 and q5'
+  - id: WB-STATUS-143
+    text: 'A commit that does not count shall give a line `"kind":"not_counted"`, with its hash, its signer where it has one, and `wb`''s reason, in its place in the order of the entries; it is also said on standard error as in the text form, and the status stays 1. On a plan''s ref that is not as `wb` writes it, where nothing counts, the JSON form prints nothing on standard output, as the text form, says the reason on standard error and ends with 1. (Answer to q6: 1.)'
+    source: 'Change, point 3; Tests first, WB-STATUS-143; Rows, WB-STATUS-143; answer to q6'
+  - id: WB-STATUS-144
+    text: 'The README and `wb-log.1` shall describe the fields of format 1 of the JSON form of `wb log` and name it among the plumbing.'
+    source: 'Change, point 4, first sentence; Tests first, WB-STATUS-144; Rows, WB-STATUS-144'
+  - id: 380-log-json.7
+    text: 'The bash completion shall offer `--format` for `wb log`, and `json` as its value.'
+    source: 'Change, point 4, second sentence'
+  - id: 380-log-json.8
+    text: 'The tests of WB-STATUS-141, 143 and 145 shall compare their output with example files in `tests/golden/log/` (#387), and the model shall list `log` among the forms of the contract `JSON forms` in `docs/architecture/interfaces.c4`, so that WB-CMD-112 holds. The new approval of the model, `docs/architecture/APPROVED`, is signed by a person and is not part of the change: the change waits for it. (Answer to q4: 1.)'
+    source: 'Answer to q4; CLAUDE.md, The extension, the golden files (#387)'
+interface: |
+  The command line, as the usage will give it:
+    wb log <plan> [--oneline | --format json] [-q | --quiet]
+    --format json or --format=json, given once.
+  Exit status as the text form: 0 the history is printed; 1 the plan has none,
+  a commit did not count, or git could not be read; 2 used wrongly or not set up.
+  Standard output of the JSON form: one JSON object to a line, UTF-8, each with
+  "format":1 and "kind":<word>; nothing else on it.
+  Kinds: stamp, question, answer, needs_person, revert, end, file, edit,
+  finished, commit, fixer_answers, not_counted.
+  Where a field was read from: "stamp", "end" or "this machine".
+
+  src/log.rs (today; the form may be one more argument):
+    pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32
+  src/json.rs (#378):
+    pub enum Value { Null, Bool(bool), Number(u64), Text(String), Array(Vec<Value>), Object(Vec<(String, Value)>) }
+    Value::object(fields: Vec<(&str, Value)>) -> Value
+    Value::text_or_null(text: Option<&str>) -> Value
+    Value::texts<S: AsRef<str>>(texts: &[S]) -> Value
+    Value::line(&self) -> String
+  tests/common/json.rs: the strict JSON reader of the tests (enum Json).
+  tests/common/golden.rs:
+    pub fn compare(root: &Path, command: &str, case: &str, output: &str, write: bool) -> Result<(), String>
+    called with root tests/golden and command "log"; WB_GOLDEN=write writes the files.
+changes: [src/log.rs, src/command/log.rs, src/lib.rs, src/stamps.rs, tests/log.rs, tests/golden/log/, docs/architecture/interfaces.c4, packaging/man/wb-log.1, packaging/wb.bash, README.md, requirements/status.md, docs/words.md]
+reads:
+  tester: [tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/revert.rs]
+  coder: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/issue.rs, src/status.rs, src/status/json_form.rs, src/clean.rs, src/sessions.rs, src/prompt.rs, src/signers.rs, src/refusal.rs, src/view.rs, src/command/shared.rs, src/command/status.rs, src/command/start.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
+  reviewer: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/status/json_form.rs, src/clean.rs, src/prompt.rs, src/command/status.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
+  fixer: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/issue.rs, src/status.rs, src/status/json_form.rs, src/clean.rs, src/sessions.rs, src/prompt.rs, src/signers.rs, src/refusal.rs, src/view.rs, src/command/shared.rs, src/command/status.rs, src/command/start.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
+existing_tests_changed: []
+questions: []

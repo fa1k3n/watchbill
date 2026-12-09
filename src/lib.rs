@@ -500,7 +500,8 @@ pub const USAGE: &str = "usage:
             after it voided puts the plan back to planned. For one plan it says
             job changed where issue_text, the pattern that read its newest job,
             prints other text now: a person takes the new text into a plan with
-            wb plan -b, and wb status takes nothing in. A plan whose last session ended
+            wb plan -b, and wb status takes nothing in. A plan whose last
+            session ended
             needing a person, written as a signed commit on its ref, says needs
             a person (<role> round <n>: wb status <plan>) on its line, with no
             word of the session's, and <plan> prints waits for: person

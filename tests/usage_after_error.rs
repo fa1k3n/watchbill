@@ -12,10 +12,10 @@ use std::process::{Command, Output};
 use watchbill::layout;
 use watchbill::USAGE;
 
-/// Every command that takes options or words and is built.
-const COMMANDS: [&str; 17] = [
-    "init", "check", "doctor", "upgrade", "add", "rm", "plan", "accept", "start", "status", "view", "log", "answer",
-    "clean", "prompt", "revision", "compare",
+/// Every command that takes options or words and is built. `wb add` and `wb rm` went with #655.
+const COMMANDS: [&str; 15] = [
+    "init", "check", "doctor", "upgrade", "plan", "accept", "start", "status", "view", "log", "answer", "clean",
+    "prompt", "revision", "compare",
 ];
 
 /// Runs `wb` in the folder with a home folder of its own: nothing of the person's is read.
@@ -187,7 +187,7 @@ fn test_WB_CMD_339_start_with_no_role_prints_its_usage_alone() {
 #[test]
 fn test_WB_CMD_339_a_command_with_a_word_missing_prints_its_usage_alone() {
     let folder = set_up();
-    for command in ["rm", "accept", "view", "log", "prompt", "compare"] {
+    for command in ["accept", "view", "log", "prompt", "compare"] {
         assert_usage_of(&folder.path, &[command], command);
     }
 }

@@ -4202,8 +4202,9 @@ fn test_WB_STATUS_378_beside_a_round_taken_back_a_view_still_kept_is_counted_alo
 
 // ---- #516: the example files hold each move of a person and a round running; a plan's line lists its jobs ----
 //
-// WB-STATUS-149: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and `named_by_its_job` of
-// `tests/golden/status/`, each from the helper of #387. WB-STATUS-150: a plan's line holds `jobs`.
+// WB-STATUS-387, 149 before #655: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and
+// `named_by_its_job` of `tests/golden/status/`, each from the helper of #387. WB-STATUS-150: a plan's line holds
+// `jobs`.
 
 /// As `golden_status`, with the state folder the test gives, and the words of the output that differ from one run to the
 /// next as `(what, fixed word)`: the state folder, and the name of a plan that is the hash of its first `plan.yml`.
@@ -4218,16 +4219,12 @@ fn golden_status_fixed(folder: &Folder, state: Option<&Path>, case: &str, fixed:
     common::golden::check("status", case, &out);
 }
 
-/// `wb add` of a job of the text, named `name` where one is given: its whole hash, as `wb add` says it.
-fn added_job(folder: &Path, name: Option<&str>, message: &str) -> String {
-    let mut args = vec!["add"];
-    if let Some(name) = name {
-        args.extend(["--name", name]);
-    }
-    args.extend(["-m", message]);
+/// `wb plan -b <name> -m <message>`: the text taken in as a job of the plan of `name` (#655). Its whole hash.
+fn taken_in(folder: &Path, name: &str, message: &str) -> String {
+    let args = ["-b", name, "-m", message];
     // In this process, with an organisation's file of the test: the real `/etc/watchbill` is not read, and a machine
     // without one (a container) gives the same files.
-    let words: Vec<std::ffi::OsString> = args[1..].iter().map(std::ffi::OsString::from).collect();
+    let words: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
     let org_folder = common::folder();
     let org = org_folder.path.join("organisation.yml");
     fs::write(
@@ -4236,27 +4233,45 @@ fn added_job(folder: &Path, name: Option<&str>, message: &str) -> String {
     )
     .unwrap();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let mut input = std::io::Cursor::new(Vec::new());
-    let ran = watchbill::add(&words, folder, &org, &mut input, &mut out, &mut err);
-    assert_eq!(ran, 0, "{}", text(&err));
-    let said = text(&out);
-    let after = said.split("its hash is ").nth(1).unwrap_or_else(|| panic!("{}", said));
-    after.split('.').next().unwrap().to_string()
+    let ran = watchbill::plan_on(&words, folder, &org, &mut out, &mut err);
+    assert_eq!(ran, 0, "{}{}", text(&out), text(&err));
+    let hashed = git_with(
+        folder,
+        &["hash-object", "--stdin"],
+        &[],
+        format!("{}\n", message).as_bytes(),
+    );
+    text(&hashed.stdout).trim().to_string()
 }
 
-/// `wb plan` of the jobs, as `wb plan -b <name>` where a name is given.
-fn planned(folder: &Path, name: Option<&str>, jobs: &[&str]) {
-    let mut args = vec!["plan"];
-    if let Some(name) = name {
-        args.extend(["-b", name]);
-    }
-    args.extend(jobs);
-    let run = wb(folder, &args, "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+/// A plan of one job of the text with no name, as `wb plan <job>` of 0.13.0 wrote it: one signed commit with no parent
+/// and no trailer `Name:`, whose hash names the plan's ref. `wb` makes no such plan since #655, and reads it still. The
+/// plan's hash.
+fn plan_with_no_name(folder: &Path, message: &str) -> String {
+    let must = |args: &[&str], input: &[u8]| -> String {
+        let run = git_with(folder, args, &[], input);
+        assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
+        text(&run.stdout).trim().to_string()
+    };
+    let hash = must(&["hash-object", "-w", "--stdin"], format!("{}\n", message).as_bytes());
+    let jobs = must(&["mktree"], format!("100644 blob {}\t{}\n", hash, hash).as_bytes());
+    let tree = must(&["mktree"], format!("040000 tree {}\tjobs\n", jobs).as_bytes());
+    let level = fs::read_to_string(config(folder))
+        .unwrap_or_default()
+        .lines()
+        .find_map(|line| line.strip_prefix("confidentiality: ").map(str::to_string))
+        .unwrap_or_else(|| "confidential".to_string());
+    let message = format!("plan add new\n\njob {}\n\nSource: none\nLevel: {}\n", hash, level);
+    let commit = must(&["commit-tree", "-S", &tree], message.as_bytes());
+    must(
+        &["update-ref", &format!("refs/watchbill/plans/{}", commit), &commit],
+        b"",
+    );
+    commit
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_to_accept_is_the_file_plan_to_accept() {
+fn test_WB_STATUS_387_a_plan_to_accept_is_the_file_plan_to_accept() {
     let folder = set_up_on_main();
     open(&folder.path, &["184"]);
     comments(&folder.path, "184", &[]);
@@ -4265,7 +4280,7 @@ fn test_WB_STATUS_149_a_plan_to_accept_is_the_file_plan_to_accept() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_session_that_ended_needing_a_person_is_the_file_needs_a_person() {
+fn test_WB_STATUS_387_a_session_that_ended_needing_a_person_is_the_file_needs_a_person() {
     let folder = set_up_on_main();
     open(&folder.path, &["54"]);
     comments(&folder.path, "54", &["[stamp] coder round 1"]);
@@ -4298,7 +4313,7 @@ fn test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_per
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_that_waits_for_an_answer_is_the_file_waits() {
+fn test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits() {
     let folder = set_up_on_main();
     open(&folder.path, &["56"]);
     comments(
@@ -4315,7 +4330,7 @@ fn test_WB_STATUS_149_a_plan_that_waits_for_an_answer_is_the_file_waits() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_with_a_round_running_is_the_file_running() {
+fn test_WB_STATUS_387_a_plan_with_a_round_running_is_the_file_running() {
     let folder = set_up_on_main();
     open(&folder.path, &["3"]);
     comments(&folder.path, "3", &["[stamp] tester round 1", "[stamp] coder round 1"]);
@@ -4345,10 +4360,10 @@ fn test_WB_STATUS_149_a_plan_with_a_round_running_is_the_file_running() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_named_by_its_hash_whose_one_job_has_a_name_is_the_file_named_by_its_job() {
+fn test_WB_STATUS_387_a_plan_named_by_its_hash_is_the_file_named_by_its_job() {
     let folder = set_up_on_main();
-    added_job(&folder.path, Some("brakes"), "Brake on a command.");
-    planned(&folder.path, None, &["brakes"]);
+    // Since #655 a job has no name, and `wb` makes no plan with no name: the plan is one of 0.13.0.
+    plan_with_no_name(&folder.path, "Brake on a command.");
     let names = git_text(
         &folder.path,
         &["for-each-ref", "--format=%(refname:strip=3)", "refs/watchbill/plans/"],
@@ -4363,19 +4378,18 @@ fn test_WB_STATUS_149_a_plan_named_by_its_hash_whose_one_job_has_a_name_is_the_f
 }
 
 #[test]
-fn test_WB_STATUS_368_a_plans_line_holds_its_jobs_with_their_names_and_whole_hashes_in_the_order_of_their_intakes() {
+fn test_WB_STATUS_368_a_plans_line_holds_its_jobs_with_no_name_and_their_whole_hashes_in_the_order_of_their_intakes() {
     let folder = set_up_on_main();
-    let named = added_job(&folder.path, Some("brakes"), "Brake on a command.");
-    let unnamed = added_job(&folder.path, None, "Hold the brake.");
+    // The order of the intakes is the order the texts are taken in (#521); a job has no name since #655.
+    let first = taken_in(&folder.path, "work", "Hold the brake.");
+    let second = taken_in(&folder.path, "work", "Brake on a command.");
     assert_eq!(
-        (named.len() >= 40, unnamed.len() >= 40),
+        (second.len() >= 40, first.len() >= 40),
         (true, true),
         "{} {}",
-        named,
-        unnamed
+        second,
+        first
     );
-    // The order of the intakes is the order the jobs are given, not the order they were added (#521).
-    planned(&folder.path, Some("work"), &[&unnamed, "brakes"]);
     let plan = plan_hash_of(&folder.path, "work");
     let (out, _, _) = json_of(&folder.path, None, &[]);
     let lines = json::lines(&out);
@@ -4386,9 +4400,9 @@ fn test_WB_STATUS_368_a_plans_line_holds_its_jobs_with_their_names_and_whole_has
         .unwrap_or_else(|| panic!("no jobs in {:?}", line));
     assert_eq!(jobs.len(), 2, "{}", out);
     assert!(jobs[0].at("name").is_null(), "{}", out);
-    assert_eq!(jobs[0].at("hash").as_str(), Some(unnamed.as_str()), "{}", out);
-    assert_eq!(jobs[1].at("name").as_str(), Some("brakes"), "{}", out);
-    assert_eq!(jobs[1].at("hash").as_str(), Some(named.as_str()), "{}", out);
+    assert_eq!(jobs[0].at("hash").as_str(), Some(first.as_str()), "{}", out);
+    assert!(jobs[1].at("name").is_null(), "{}", out);
+    assert_eq!(jobs[1].at("hash").as_str(), Some(second.as_str()), "{}", out);
     for job in jobs {
         assert_eq!(job.keys(), ["name", "hash"], "{}", out);
     }
@@ -4405,8 +4419,7 @@ issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && cat 
 fn test_WB_STATUS_155_one_plan_of_wb_plan_shows_its_status_and_runs_no_tracker_command() {
     let folder = set_up_with(TRACKER_THAT_REFUSES);
     git(&folder.path, &["branch", "-m", "main"]);
-    let job = added_job(&folder.path, None, "Compare from git.");
-    planned(&folder.path, Some("303-compare-from-git"), &[&job]);
+    taken_in(&folder.path, "303-compare-from-git", "Compare from git.");
     // The plan is named by its first commit, shown by 12 digits (#521).
     let plan = plan_hash_of(&folder.path, "303-compare-from-git");
     // The list reads it.
@@ -6001,13 +6014,8 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
     let path = folder.path.clone();
     let (plans, args): (Vec<&str>, Vec<&str>) = match case {
         "named_by_its_job" => {
-            added_job(&path, Some("brakes"), "Brake on a command.");
-            planned(&path, None, &["brakes"]);
-            let names = git_text(
-                &path,
-                &["for-each-ref", "--format=%(refname:strip=3)", "refs/watchbill/plans/"],
-            );
-            return (folder, vec![names.trim().to_string()], vec![]);
+            let plan = plan_with_no_name(&path, "Brake on a command.");
+            return (folder, vec![plan], vec![]);
         }
         "in_the_flow" => {
             open(&path, &["183"]);

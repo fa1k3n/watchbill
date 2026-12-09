@@ -1248,7 +1248,7 @@ pub fn plan_named(folder: &Path, name: &str, message: &str) -> String {
     plan_named_from(folder, name, message, "none")
 }
 
-/// As `plan_named`, with the source of the job given, as `wb add --source` or `--from` gives it.
+/// As `plan_named`, with the source of the job given, as `wb plan -b --source` or `--from` gives it.
 pub fn plan_named_from(folder: &Path, name: &str, message: &str, source: &str) -> String {
     let run = |args: &[&str], input: &[u8]| -> Option<String> {
         let run = git_with(folder, args, &[], input);
@@ -1271,8 +1271,8 @@ pub fn plan_named_by(
     plan_named_with(run, folder, name, message, source, None)
 }
 
-/// As `plan_named`, with a job taken in by `wb add --from <adapter> <number>` (#365): its source and its record `from:`
-/// are `from`, as `wb add --from` writes them.
+/// As `plan_named`, with a job taken in by `wb plan -b --from <adapter> <number>` (#365): its source and its record `from:`
+/// are `from`, as `wb plan -b --from` writes them.
 pub fn plan_named_from_tracker(folder: &Path, name: &str, message: &str, from: &str) -> String {
     let run = |args: &[&str], input: &[u8]| -> Option<String> {
         let run = git_with(folder, args, &[], input);

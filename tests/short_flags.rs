@@ -217,7 +217,7 @@ fn test_WB_CMD_38_accept_n_passes_the_commit_checks_as_no_commit_does_and_no_oth
     assert_eq!(untimed(&long_out), untimed(&out_of(&short)));
 }
 
-/// A repository for `wb add`, in the test process, as `tests/plan.rs` makes it, and for a plan of 0.12.0.
+/// A repository for `wb plan -b`, in the test process, as `tests/plan.rs` makes it, and for a plan of 0.12.0.
 struct Bench {
     repo: Folder,
     org: PathBuf,
@@ -255,12 +255,11 @@ fn bench() -> Bench {
 }
 
 impl Bench {
-    /// `wb add` with the words after `add`, in the test process: its status, standard output and standard error.
-    fn add(&self, args: &[&str]) -> (i32, String, String) {
+    /// `wb plan` with the words after `plan`, in the test process: its status, standard output and standard error.
+    fn plan(&self, args: &[&str]) -> (i32, String, String) {
         let words: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let mut input = std::io::Cursor::new(Vec::new());
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let status = watchbill::add(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
+        let status = watchbill::plan_on(&words, &self.repo.path, &self.org, &mut out, &mut err);
         (status, text(&out), text(&err))
     }
 
@@ -297,16 +296,15 @@ fn test_WB_CMD_38_accept_n_of_a_plan_s_file_does_what_no_commit_does() {
 // ---- WB-CMD-39: -q / --quiet is taken by every command, by one reading ----
 
 /// Each command with the words it needs, run in a folder that is no repository.
-const COMMANDS: [&[&str]; 20] = [
+// `wb add` and `wb rm` went with #655: a job is taken in by `wb plan -b`.
+const COMMANDS: [&[&str]; 18] = [
     &["init"],
     &["check"],
     &["upgrade"],
-    &["add", "-m", "x"],
-    &["rm", "x"],
     &["plan", "list"],
     &["plan", "show", "54"],
     &["plan", "edit", "54"],
-    &["plan", "-b", "fixes", "54"],
+    &["plan", "-b", "fixes", "-m", "x"],
     &["plan", "remove", "54"],
     &["accept", "54"],
     &["start", "coder", "54"],
@@ -561,20 +559,26 @@ fn test_WB_CMD_335_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
 }
 
 #[test]
-fn test_WB_CMD_335_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
+fn test_WB_CMD_335_plan_b_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
 
-    let (status, out, err) = bench.add(&["--name", "54", "-m", "The brakes hold.", "-q"]);
+    let (status, out, err) = bench.plan(&["-b", "54", "-m", "The brakes hold.", "-q"]);
 
     assert_eq!(status, 0, "{}{}", out, err);
     assert!(
-        out.contains("It writes:") && out.contains("the ref refs/watchbill/jobs/54 made at it"),
+        out.contains("It writes:") && out.contains("the ref refs/watchbill/plans/<the hash of the commit> made at it"),
         "{}",
         out
     );
     assert!(!out.contains("Wrote ") && !out.contains("the text is "), "{}", out);
-    assert!(!say(&bench.repo.path, &["rev-parse", "refs/watchbill/jobs/54"]).is_empty());
-    let (status, out, _) = bench.add(&["--name", "54", "-m", "The brakes hold.", "-q"]);
+    let plan = plan_hash_of(&bench.repo.path, "54");
+    assert!(!say(
+        &bench.repo.path,
+        &["rev-parse", &format!("refs/watchbill/plans/{}", plan)]
+    )
+    .is_empty());
+    // The same text again is nothing to do, which only informs.
+    let (status, out, _) = bench.plan(&["-b", "54", "-m", "The brakes hold.", "-q"]);
     assert_eq!(status, 0);
     assert_eq!(out, "");
 }
@@ -656,8 +660,8 @@ fn help(command: &str) -> String {
 
 #[test]
 fn test_WB_CMD_337_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
-    // 17 since #658 cut `wb checkout`.
-    assert_eq!(built().len(), 17);
+    // 17 since #658 cut `wb checkout`, 15 since #655 cut `wb add` and `wb rm`.
+    assert_eq!(built().len(), 15);
     for command in built() {
         let words: Vec<String> = help(&command)
             .split(|c: char| c.is_whitespace() || "[]()|".contains(c))
@@ -679,10 +683,10 @@ fn test_WB_CMD_337_the_usage_names_n_for_dry_run_and_no_commit() {
     }
     assert!(help("upgrade").contains("[--dry-run | -n]"), "{}", help("upgrade"));
     assert!(help("accept").contains("[--no-commit | -n]"), "{}", help("accept"));
-    // No `-n` is left in `wb plan`: its `-a` and `-b` are git's `commit -a` and `checkout -b` (#365).
+    // No `-n` is left in `wb plan`: its `-b` is git's `checkout -b` (#365), and a job is taken in only by it (#655).
     assert!(!help("plan").contains("--no-commit"), "{}", help("plan"));
     assert!(
-        help("plan").contains("(-a | --all | <job>...) [-b <name> | --name <name>]"),
+        help("plan").contains("wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>)"),
         "{}",
         help("plan")
     );

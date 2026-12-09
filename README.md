@@ -12,7 +12,7 @@
 
 A harness for AI agents in embedded software development, deployed at a fixed revision onto a project that already exists.
 
-**Status: 0.14.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb add`, `wb rm`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
+**Status: 0.14.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
 For a plan with an accepted file the session runs in a view: only the files its work needs, and none of the history.
 A person starts each role.
 Nothing hands work from one role to the next yet.
@@ -533,7 +533,7 @@ Nothing is committed. Commit the change alone, with nothing else in the commit; 
   Where the remote `origin` is there and has no fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` (#365), or none `+refs/notes/watchbill*:refs/notes/watchbill*` (#237, a pattern, so that a fetch ends with 0 where `origin` holds no notes yet), it adds each that is missing in `.git/config`, said with the other writes, and leaves each that is there.
   `wb upgrade` replaces the line `+refs/notes/watchbill:refs/notes/watchbill`, which the first build of #237 wrote and which names the one ref, and says so.
   It replaces the line `+refs/watchbill/*:refs/watchbill/*` of 0.12.0 with the line of the plans, and says so: a forced fetch by the old line, with `fetch.prune`, deletes the local jobs that `origin` does not hold.
-- **The refs of 0.12.0** (#365): each ref under `refs/watchbill/` that is neither a job's nor a plan's, a plan of 0.12.0 with `job.yml` and `sources/`, is named on standard error with how to take its text in again with `wb add`, and none is changed.
+- **The refs of 0.12.0 and the jobs of `wb add`** (#365, #655): each ref under `refs/watchbill/` that is not a plan's, a plan of 0.12.0 with `job.yml` and `sources/` or a job of `wb add` under `refs/watchbill/jobs/`, is named on standard error with how to take its text into a plan with `wb plan -b`, and none is changed.
   No command reads it.
   Where that is all there is to write, it writes it and runs no check and says no commit: nothing under `.watchbill/` changed.
 - **The roles renamed** (#406).
@@ -560,70 +560,56 @@ The exit status:
 ## Taking a job in
 
 A job is a text of what is to be built ([docs/revision.md](docs/revision.md), point 15).
-`wb add` takes one in, as `git add` takes content in: its text is stored in git as a blob, under the hash of its content, and the job is named by that hash (#364).
-`wb plan` groups jobs into a plan ([Grouping jobs into a plan](#grouping-jobs-into-a-plan)).
-The pipe is the way in, so `wb` needs no tracker:
+A job is taken in only into a plan, by `wb plan -b <plan>` ([Grouping jobs into a plan](#grouping-jobs-into-a-plan)): its text is stored in git as a blob, under the hash of its content, and the job is named by that hash (#364, #520, #655).
+`wb plan` reads no standard input, so text that another command prints is written to a file first, and `wb` needs no tracker:
 
 ```sh
-gh issue view 54 | wb add -F - --source https://github.com/acme/brake-controller/issues/54
-wb add -F job.txt
-wb add --name brakes -m 'The brakes hold the train on a slope of 4 %.' -m 'They are tested at 80 km/h.'
-wb add --from github 54
-wb add -e brakes              # edit its text
-wb rm brakes                  # take it out
+gh issue view 54 > job.txt
+wb plan -b brakes -F job.txt --source https://github.com/acme/brake-controller/issues/54
+wb plan -b brakes -m 'The brakes hold the train on a slope of 4 %.' -m 'They are tested at 80 km/h.'
+wb plan -b brakes --from github 54
 ```
 
-- **The text** is given in exactly one way: `-F <file>` (`--file`), `-F -` for standard input (a pipe or a here-document), `-m <text>` (`--message`), or `--from <adapter> <number>`.
+- **The text** is given in exactly one way: `-F <file>` (`--file`), `-m <text>` (`--message`), or `--from <adapter> <number>`.
   `-m` may be given more than once, and the texts are joined and cleaned up as `git commit -m` does it: each a paragraph, the whitespace at the end of each line taken off, runs of blank lines made one, and blank lines at the start and the end taken out.
-  A file is read only where it is a plain file: a FIFO, a device or a folder is refused with 1, and a pipe is read with `-F -`.
+  A file is read only where it is a plain file: a FIFO, a device or a folder is refused with 1.
+  `-F -` is used wrongly (2): `wb plan` reads no standard input.
   A text that is empty, not UTF-8, or over 1 MiB is refused with 1.
-  A word on its own, as `wb add 14`, is used wrongly (2): a tracker's issue is taken in with `--from`.
-- **The name** of a job is its hash: the ref `refs/watchbill/jobs/<hash>`.
-  A job is named by its whole hash, or by a prefix of 7 hex digits or more that one job alone has, as git names a commit; a prefix that several jobs have is refused with 1, and they are listed.
-  It is shown by its first 12 hex digits.
-  `--name <name>` names it by that name too, the ref `refs/watchbill/jobs/<name>`.
-  A name may hold `/`; a name that `git check-ref-format` refuses, one that meets another as a folder, one that is taken, and one of which a part between `/` is 7 or more hex digits and nothing else, which would read as a hash, are refused with 1, as is a text whose hash meets a ref there as a folder.
-- **What it writes:** the blob of the text, `job.yml`, a tree of `job.yml` and `text`, a commit, and the refs of its hash and its name, in one transaction.
-  It says each first.
-  `job.yml` holds the hash, whether the text is kept, the source (`--source <address>`, the adapter and the number of `--from`, or `none`), the level, the person's git identity and the time.
-  The commit is signed by the key git signs with (`watchbill.signingkey` where set, #340), which `.watchbill/signers` of the default branch must hold with the role `accept`, as a commit of `wb plan` is (#327); where it does not, git has no signing key set, or the list is missing, it is refused with 1 before anything is written.
-  A job's ref that is not one line of such commits, or is a symbolic ref, is not read, and nothing is written on it.
-- **The same text again** changes nothing, ends with 0 and names the job.
-  With another `--name` it is refused with 1: a job keeps the name it was taken in under.
-  The text of a job taken out is refused with 1.
-- **`--from <adapter> <number>`** runs the pattern `issue_text` of `watchbill.yml` for the number, as the person, takes what it prints as `-F -` takes it, and keeps the adapter and the number as the source.
-  Until adapters are built, the adapter is set up where `tracker:` of `watchbill.yml` is its name and the file has `issue_text`; otherwise it ends with 2 and says to pipe the text in.
-  The refusal names only what is wrong here (#397): no `tracker:`, a `tracker:` of another name (the one the file has), or no `issue_text`. Where `watchbill:` of the file is older than this `wb`, it says so and names `wb upgrade`, before the pipe it suggests.
+  A word on its own, as `wb plan -b brakes 14`, is used wrongly (2): a tracker's issue is taken in with `--from`.
+- **The name** of a job is its hash, and it has no other.
+  A job is named by its whole hash, or by a prefix of 7 hex digits or more that one job alone has, as git names a commit, and it is shown by its first 12 hex digits.
+  `wb status <hash>` shows a job of a plan and the plan that holds it.
+- **What it writes** is one intake, a commit on the plan's ref signed by the key git signs with (`watchbill.signingkey` where set, #340), which `.watchbill/signers` of the default branch must hold with the role `accept` (#327).
+  Where it does not, git has no signing key set, or the list is missing, it is refused with 1 before anything is written.
+- **`--from <adapter> <number>`** runs the pattern `issue_text` of `watchbill.yml` for the number, as the person, takes what it prints as the text, and keeps the adapter and the number as the source; it takes no `--source`.
+  Until adapters are built, the adapter is set up where `tracker:` of `watchbill.yml` is its name and the file has `issue_text`; otherwise it ends with 2 and says to give the text in a file.
+  The refusal names only what is wrong here (#397): no `tracker:`, a `tracker:` of another name (the one the file has), or no `issue_text`. Where `watchbill:` of the file is older than this `wb`, it says so and names `wb upgrade`, before the file it suggests.
 - **The level** of a job is `--level <level>`, or the repository's ([Confidentiality](#confidentiality)).
   The text is in every clone it reaches and cannot be deleted from them, so a level above the repository's is refused with 1, and so is a run on a machine with no organisation's file.
   `--hash-only` is refused with 1 since #520: a text that must not be kept is written as a pointer job, a text that says where it is kept.
-- **`wb add -e <job>`** (`--edit`, git's word in `git add -e`) opens the job's text in the editor git would use (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`), from a file in the git folder, `WB_JOB_EDIT`, that it names first, never writes over, and removes after.
-  A changed text is a new job that takes the old one's place, with its source and its level: its names move to it, its commit comes after the old one's, and the old job is taken out by a marker that names the new.
-  The old text stays in the history.
-  Where nothing changed, or the editor fails, nothing is written.
-  A job in a plan is put in its place in the plan too, in the same order, by a signed commit on the plan's ref (#365).
-- **`wb rm <job>`** (git's pair to `wb add`) takes the job out by a marker: a commit after the job's whose tree adds `removed`, with the person's git identity and the time, and every ref of the job moved to it in one transaction.
-  Nothing is rewritten, and its name and its hash stay taken.
-  A job in a plan is taken out of the plan too, by a signed commit on the plan's ref (#365).
-- **A job of a plan whose work has started** is not changed: `wb rm` and `wb add -e` end with 1 and name the plan, once its branch holds a commit the default branch does not, or this machine keeps a view of it with work not taken back, as `wb plan remove` refuses.
-  The last job of a plan stays in it: `wb plan remove` removes the plan.
-- **The jobs not planned** are listed by `wb status` under the heading "Jobs not planned", by their names or their first 12 hex digits, with their sources ([Where each plan stands](#where-each-plan-stands)).
-  A job taken out is not listed, and neither is a job in a plan.
-- **`wb add -n`** (`--dry-run`, git's word in `git add -n`) makes every check `wb add` makes and writes nothing (#422).
-  It says, a key and its value to a line, the job's name (`name:`, by its hash, and by `--name` where one is given), its level (`level:`), what decided it (`decided by:`: the `--level` given, else the line `confidentiality:` of `watchbill.yml`, else the organisation's most restrictive level), and whether the text is a job already (`already a job:`).
-  It ends with 0 where `wb add` would go through, and with 1 and the reason where it would be refused.
-- **It only queues.**
+- **A job is not edited, and not taken out of its plan.**
+  A changed text is a new job, taken in with `wb plan -b`, and a plan is removed whole with `wb plan remove`.
+- **It only takes in.**
   It runs no prompt and starts no session.
   With `-F` and `-m` it asks nothing of the network and runs no pattern.
-  With `--from`, `-n` still runs the pattern `issue_text`, as `wb add --from` does: what the pattern does is the team's.
-- **The jobs are local,** as git's index is.
-  No command of `wb` pushes or fetches `refs/watchbill/jobs/`: the shared backlog is the tracker.
-  A person who wants to hand a job over pushes its ref with git.
-- **`wb plan add`** took a job in until 0.13.0.
-  It is no longer known: it ends with 2 and names `wb add`.
-  The plans that `wb plan add` of 0.12.0 wrote, `refs/watchbill/<name>`, are read by no command since #365: `wb status` lists each under "Not read", and says how to take its text in again with `wb add`.
+- **`wb add` and `wb rm`** took a job in with no plan, and took it out, from 0.13.0 (#364), and are gone since 0.14.0 (#655).
+  Each ends with 2, writes nothing, and names `wb plan -b`.
+  Their `--name`, `wb add -e`, `wb add -n`, and `wb plan <job>...` and `-a`, which made a plan of their jobs, went with them.
+  The jobs they kept, the refs under `refs/watchbill/jobs/`, are read by no command, and no command writes there.
+  `wb status` lists each under "Not read", and `wb upgrade` names each and changes none.
+  To move one into a plan, write its text to a file, take it in, then delete the ref:
 
-The exit status: 0 the job is taken in, taken out, or nothing changes; 1 it was refused, and nothing is written; 2 it was used wrongly, no adapter is set up for `--from`, or the repository is not set up.
+  ```sh
+  git cat-file blob refs/watchbill/jobs/<hash>:text > job.txt
+  wb plan -b <plan> -F job.txt
+  git update-ref -d refs/watchbill/jobs/<hash>
+  ```
+
+- **`wb plan add`** took a job in until 0.13.0.
+  It is no longer known: it ends with 2 and names `wb plan -b`.
+  The plans that `wb plan add` of 0.12.0 wrote, `refs/watchbill/<name>`, are read by no command since #365: `wb status` lists each under "Not read", and says how to take the text of each of its jobs into a plan with `wb plan -b`.
+
+The exit status: 0 the job is taken in, or nothing changes; 1 it was refused, and nothing is written; 2 it was used wrongly, no adapter is set up for `--from`, or the repository is not set up.
 
 ## Grouping jobs into a plan
 
@@ -633,8 +619,8 @@ A plan is named by the hash of its first commit, as a commit is, and shown by it
 The start of work is:
 
 ```sh
-wb add --from github 14 && wb add --from github 15
-wb plan -ab fixes             # every job in no plan, into a new plan of the name "fixes"
+wb plan -b fixes --from github 14   # a new plan of the name "fixes", with its first job
+wb plan -b fixes --from github 15   # a second job of the plan
 wb plan list                  # its hash: 3f2a9c81d0b4
 wb start planner 3f2a9c8      # the planner writes the plan's file; its stamp pushes the plan
 wb plan show 3f2a9c8          # read it
@@ -646,39 +632,30 @@ wb accept 3f2a9c8             # accept the work
 The person never has to check out the plan's branch (#299): `wb` reads it and writes to it whatever branch is checked out.
 A person may check it out, to look at or change the work; only then are its local changes looked at.
 
-- **`wb plan [-a | <job>...] [-b <name>]`** makes a plan of the jobs, locally, and starts nothing.
-  It says first the plan and its jobs, then what it writes.
-  The jobs are named as `wb add -e` names a job, and taken in the order given.
-  `-a` (`--all`) takes every job in no plan, in the order they were added, as `git commit -a`; `-ab fixes` bundles, as git's short flags do.
-  `-a` with a job named is used wrongly (2), as `git commit -a <paths>` is, and so is neither.
-  With no job in no plan, `-a` ends with 1 and says `nothing to plan`.
 - **The hash** names the plan (#521): its ref is `refs/watchbill/plans/<hash>`, the hash of its first commit, which has no parent, as `git rev-list --first-parent` ends there.
   Every command that takes a plan takes its whole hash, or a prefix of 7 hex digits or more that one ref under `refs/watchbill/plans/` alone has; a shorter prefix, or one two refs share, ends with 1 and names each.
   A plan's stamps, trailers and paths hold its hash: `plan: <hash>`, `.watchbill/plans/<hash>.yml`.
 - **The name** is `-b <name>` (`--name`, from `git checkout -b`, as the plan's branch is made from it).
   It is written once, as the trailer `Name: <name>` of the plan's first commit, and names the plan to `wb plan -b` alone: any other command given the name ends with 1 as for no plan.
   The plan's branch is made from it once, through the pattern `branch` (`plan-<name>`); a plan with no name has its branch from its whole hash.
-  A later `wb plan -b <name>` takes the jobs or the text into the one plan whose first commit names it, after its own; where the first commits of two plans name it, it ends with 1 and names each by its hash.
+  A later `wb plan -b <name>` takes the text into the one plan whose first commit names it, after its own; where the first commits of two plans name it, it ends with 1 and names each by its hash.
   There is no ref of the name and no rename.
   A name is letters, digits, `.`, `_` and `-`; a plan is not named `list`, `show`, `edit` or `remove`, nor by 7 or more hex digits and nothing else (1).
-- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`** takes a text into the plan by an intake (#520), with no `wb add` first.
-  The text, its source and its level are read as `wb add` reads them; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2).
+- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`** takes a text into the plan by an intake (#520), locally, and starts nothing.
+  It is the only way a job is taken in (#655).
+  It says first the plan and the job, then what it writes.
+  The text, its source and its level are read as [Taking a job in](#taking-a-job-in) says; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2), and so are a text with no `-b` and `wb plan` with no text.
   An intake is one signed commit on the plan's ref, whose tree holds what the tip held and the text at `jobs/<hash>`, whose message holds the line `job <hash>`, and ends with the trailers `Source:` (the `--source` address, or `none`), `Level:` and, for `--from`, `From: <adapter> <number>`.
   Its first line is `plan add <hash>`, the plan's whole hash.
   A name that no plan's first commit holds opens a new plan: the intake is its first commit, with no parent, the first line `plan add new` and the trailer `Name: <name>`.
   The same text again, from another source or at another level, is a second intake of the same job: the plan's jobs stay as they are, and the job's level is the most restrictive of its intakes. From the same source at the same level, it writes nothing.
   An intake after the acceptance of the plan's file voids it.
 - **A job is in one plan at a time.**
-  A job in a plan that is not removed is refused (1), naming that plan.
-  A job of a plan removed may be planned again.
-- **`wb plan -n`** (`--dry-run`) makes every check `wb plan` makes and writes nothing (#422).
-  It says, a key and its value to a line, the plan (`plan:`, its hash; for a new plan, that it is named by the hash of its first commit when it is written), its jobs in order (`job:`, those of a plan that is there first), its level (`level:`, the highest of its jobs'), and each runner of the organisation's file whose planner `wb start planner` would clear for this repository (`runner:`).
-  It ends with 0 where `wb plan` would go through, and with 1 and the reason where it would be refused.
-  Where no runner may run the planner it says `runner: none,` and the reason, and with no organisation's file it still ends with 0.
+  The text of a job of another plan that is not removed is refused (1), naming that plan.
+  The text of a job of a plan removed may be taken into a plan again.
 - **The store.**
   A plan is `refs/watchbill/plans/<hash>`, the hash of its first commit.
   The tree of each of its commits holds the text of each of its jobs as a blob under `jobs/<hash>`, and nothing else of the plan: the tree is the plan's membership.
-  `wb plan <job>...` writes one intake to each job, in the order given, as `wb plan -b` with a text does, with the job's source and level as `wb add` took them in.
   What a job of the plan is, its source, its level, who took it in and when, is read from its intakes' trailers and commits, and its order is the order of its intakes; a plan's own history is read with `git log --first-parent`.
   A plan of the old form, before #521, whose tip holds `plan.yml`, is refused by name (1), with how to take its jobs in again.
   A blob under `jobs/` that no intake on the plan's line names makes the ref not as `wb` writes it.
@@ -692,24 +669,22 @@ A person may check it out, to look at or change the work; only then are its loca
 - **Shared by the planner's push.**
   `wb plan` writes the plan's ref locally only.
   The planner's stamp, pushed as the lock (#236), takes the plan to `origin`.
-  The fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*`, which `wb init` writes and `wb upgrade` puts in place of `+refs/watchbill/*:refs/watchbill/*`, fetches the plans and leaves the jobs alone.
-- **`wb rm` and `wb add -e`** of a job in a plan take it out of the plan, or put the new job in the old one's place, in the same order, by a signed commit on the plan's ref, in the same transaction as the job's own refs.
-  Once the plan's work has started they are refused ([Taking a job in](#taking-a-job-in)).
+  The fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*`, which `wb init` writes and `wb upgrade` puts in place of `+refs/watchbill/*:refs/watchbill/*`, fetches the plans alone.
 - **`wb plan list`** prints each plan once, by its first 12 hex digits, one to a line, and nothing else, for a script to read.
   A plan removed is not listed.
   A ref under `refs/watchbill/plans/` that is not a plan, a symbolic ref, or a copy of another plan's ref, is passed over and said once on standard error: a job is in one plan at a time.
-  `wb status` lists a symbolic ref or a copy under "Not read", with why and how to repair it, and ends with 1, and `wb plan` refuses a job such a ref holds, naming the ref, and leaves it out of `-a`, until a person repairs it.
+  `wb status` lists a symbolic ref or a copy under "Not read", with why and how to repair it, and ends with 1, and `wb plan` refuses a job such a ref holds, naming the ref, until a person repairs it.
 - **`wb status`** lists every plan that is not removed, by its hash, with its state ([Where each plan stands](#where-each-plan-stands)): with no file or stale it waits for a person to run the planner (`L`, with the hint `(use "wb start planner <plan>..." to plan it)`); written, or not accepted, it waits for a person to accept it (`P`); accepted, an agent moves.
 - **A fetch undoes a local commit of a plan.**
-  The fetch line is forced, and `wb plan`, `wb rm` and `wb add -e` write the plan's ref locally only: where the planner's stamp took the plan to `origin`, a `git fetch` of `origin` puts the ref back where `origin` has it, until the next planner round pushes it.
+  The fetch line is forced, and `wb plan` writes the plan's ref locally only: where the planner's stamp took the plan to `origin`, a `git fetch` of `origin` puts the ref back where `origin` has it, until the next planner round pushes it.
   Take a job into a plan before its planner round, or run the planner again after.
-- **`wb plan show <plan>`** prints each job of the plan with its hash, its name, its source, whether its text is kept, its level, who added it and when; then the plan's file and its state, and the file itself.
+- **`wb plan show <plan>`** prints each job of the plan with its hash, its source, whether its text is kept, its level, who added it and when; then the plan's file and its state, and the file itself.
   It reads the file and its acceptance from the plan's ref alone, never from a branch or the working tree (#404), and says so:
 
   ```
   plan 3f2a9c81d0b4
-  job 1: 3b18e512dba79e4c8300dd08aeb37f8e728b8dad  name -  from github 14  kept  level internal  by Ada Lovelace <ada@example.org>  2026-11-24T09:12:40Z
-  job 2: 9c0e7f1a42d3b5e6f7081922a3b4c5d6e7f80912  name -  from github 15  kept  level internal  by Ada Lovelace <ada@example.org>  2026-11-24T09:12:52Z
+  job 1: 3b18e512dba79e4c8300dd08aeb37f8e728b8dad  from github 14  kept  level internal  by Ada Lovelace <ada@example.org>  2026-11-24T09:12:40Z
+  job 2: 9c0e7f1a42d3b5e6f7081922a3b4c5d6e7f80912  from github 15  kept  level internal  by Ada Lovelace <ada@example.org>  2026-11-24T09:12:52Z
   plan's file: .watchbill/plans/3f2a9c81d0b4e6a7c2f1b9d8e0a3c5f7b2d4e6a8.yml, read from refs/watchbill/plans/3f2a9c81d0b4e6a7c2f1b9d8e0a3c5f7b2d4e6a8
   state: accepted by Ada Lovelace <ada@example.org> at 2026-11-24T10:02:11Z
   ```
@@ -718,7 +693,7 @@ A person may check it out, to look at or change the work; only then are its loca
   `wb status <plan>` says it too, on a line `plan:`.
 - **Stale.**
   A plan's file is accepted only where the last planner round read every job of the plan as it is now: the planner's stamp names the hashes of the jobs it read, in its lines `job:`.
-  A job added, edited (`wb add -e`) or taken out (`wb rm`) after that round makes the plan stale: `wb accept` refuses with 1 and names `wb start planner <plan>`.
+  A job taken into the plan after that round makes the plan stale: `wb accept` refuses with 1 and names `wb start planner <plan>`.
   The signed tag of an acceptance names the jobs, so an acceptance made before the change is void.
 - **After the acceptance.**
   A planner round voids it, even where the file comes out the same, as a new round is a person asking for the plan to be looked at again: a `[stamp] planner` after the commit of the acceptance's tag on the plan's ref.
@@ -746,7 +721,7 @@ A person may check it out, to look at or change the work; only then are its loca
   A team that wants notices at the tracker writes them from `wb status --porcelain` or `wb log`.
   A name with no plan, whose file is written by hand, posts its copies as before.
 - **The tie-back to the tracker** is the change of the coder: the person who opens it writes in its description one line for each job of the plan taken in by `--from`, in the closing form of the git server, `Closes #14`, so that the git server closes the tracker's issue when the change is merged. Until #658 `wb` added these lines when it opened the change; it opens none now.
-  `wb add --from` records it in the job's `job.yml`, as `from: <adapter> <number>`, beside the text and not in it, and the plan carries the record.
+  `wb plan -b <plan> --from` records it in the intake, as the trailer `From: <adapter> <number>`, beside the text and not in it, and the plan carries the record.
   Only a job whose adapter is `tracker:` of `watchbill.yml` is named: the git server closes that tracker's issues.
   A job of `-F` or `-m` is not named, whatever its `--source`, and neither is a job taken in before the record.
 
@@ -1703,7 +1678,7 @@ The ref is made by the first stamp where `wb plan add` made none.
   The `[stamp]` comment is a copy posted where `issue_comment` is set up; `wb` never reads it back.
 - **The ref as `wb` writes it** (#327).
   `wb` reads every commit the ref reaches, not only the first parents.
-  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session or the questions of a session (#238, #366), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
+  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session or the questions of a session (#238, #366), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or, before #655, `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
   A symbolic ref under `refs/watchbill/plans/` is not as `wb` writes it either, and is never followed (#365).
   The tree of a stamp is the tree of the commit before it with only `view` and `issue.yml` put in, changed or taken out, and the tree of a marker, of the questions of a session and of an answer is the tree before it as it is: a stamp cannot change the plan.
   A merge, an unsigned commit, one signed by another key or without the role, one over 64 KiB, a stamp, a marker, a commit of questions or of answers whose tree is not so, or a commit of any other kind (the one-question forms `[question]` and `[answer]` of 0.0.8 are none of `wb`'s) makes the ref not as `wb` writes it, and so does a ref that names a tag or a tree, not a commit, and a shallow repository (`git rev-parse --is-shallow-repository`), where git cannot read every commit.
@@ -1720,7 +1695,7 @@ The ref is made by the first stamp where `wb plan add` made none.
   Where a merge's first parent is a side chain, the line of first parents runs along that chain, and the commit named may be on it: before moving the ref, look at the merge's other parents (`git log --graph refs/watchbill/plans/<plan>`), and move the ref back to the last commit of the ref's own line.
   Where the commit named is on the ref's own line, that is its first parent (`<commit>^`), here and at `origin`: `git update-ref refs/watchbill/plans/<plan> <commit>^`, then `git push --force-with-lease origin refs/watchbill/plans/<plan>`.
   The stamps after it are no longer on the ref, and their rounds are run again.
-  Where it is the first commit of the ref, as for a plan taken in before #327 with unsigned commits, remove the ref (`git update-ref -d refs/watchbill/plans/<plan>` and `git push origin :refs/watchbill/plans/<plan>`) and take its text in again with `wb add`.
+  Where it is the first commit of the ref, as for a plan taken in before #327 with unsigned commits, remove the ref (`git update-ref -d refs/watchbill/plans/<plan>` and `git push origin :refs/watchbill/plans/<plan>`) and take its text into a plan again with `wb plan -b`.
   Where the ref names a tag or a tree, move it to the commit it is to name; in a shallow repository, fetch the whole history (`git fetch --unshallow`).
   The fetch line of the plans forces the refs, so a clone takes the repaired ref with its next `git fetch`.
 - **What "another repository" gives.**
@@ -2059,7 +2034,7 @@ Plans in the flow:
   - `installed_is_pinned`: whether the installed `wb` is that version and that revision;
   - `watch`: the paths whose change can change what `wb status` prints, from the root of the repository or absolute: the refs of the jobs, the plans, the notes, the branches and `origin`, `packed-refs` of the repository and the `HEAD` of the worktree `wb` runs in (in a linked worktree its own, the refs being shared), `watchbill.yml` and `.watchbill/plans` of the working tree (what the state of a plan is read from), and the state folder of this machine, absolute, where it is known.
     A client watches them and runs `wb status` again; it never polls.
-  Then one line to each plan, `"kind":"plan"`, in the order of the long form: the plans that wait for you, then those in the flow, then those done (only with `<plan>`); then the jobs in no plan; then the plans that could not be read; then the refs that are not jobs.
+  Then one line to each plan, `"kind":"plan"`, in the order of the long form: the plans that wait for you, then those in the flow, then those done (only with `<plan>`); then the plans that could not be read; then the refs that are not read.
   Each field is always there:
   - `number`: the plan's name, a string; `branch`: its branch, or null;
   - `stage`: the stage word (`planned`, `accepted`, `tested`, `built`, `reviewed`, `fixed`), or null;
@@ -2080,20 +2055,21 @@ Plans in the flow:
   - `needs_person`: null, or `{"role":…,"round":…}`, the role and the round of the session that ended needing a person, the round null where no stamp of the role counts; the words are in `wb status <plan>`;
   - `review`: null where no reviewer's round counts, else `{"round":…,"findings_open":…,"fixer_after":…}` (#639): the newest reviewer's round that counts, the findings of the level `must` or `open` of that round on the plan's change (null in the list, and where the plan has no change or `watchbill.yml` has no `change_comment_bodies`), and whether a fixer's round of that number counts after it;
   - `unpushed`: how many commits are not pushed;
-  - `jobs`: each job of the plan in the order of its intakes on the plan's first-parent line (#521), `{"name","hash"}`, its name or null and its whole hash; empty for a plan with no jobs (a plan of the tracker) and for one not read;
+  - `jobs`: each job of the plan in the order of its intakes on the plan's first-parent line (#521), `{"name","hash"}`: `name` is always null, as a job has no name since #655 (the field stays, and the format stays 1, the owner on 2026-12-06), and `hash` its whole hash; empty for a plan with no jobs (a plan of the tracker) and for one not read;
   - `rounds`: each round that counts, oldest first, `{"role","round","model","ran","time"}`: `model` and `time` as its stamp holds them, `ran` in seconds from the lines of its start on this machine, each null where not known;
   - `running`: each session that runs, `{"role","round","runner","since","quiet"}`: `since` in seconds since 1970 so that a client draws its progress on its own clock, `quiet` in seconds or null where it cannot be read, and `runner` null, since no start records it yet; null itself, and so is `kept`, where no state folder is known (no absolute `XDG_STATE_HOME` or `HOME`), which is not the same as none;
   - `kept`: each view kept with work not taken back, `{"role","round","view","uncommitted","commits","unread"}`: the folder as it is, the paths left uncommitted as they are, each commit as `{"commit"}` alone (its short name; `git log` or `wb status <plan>` gives the subject), and why it could not be read, or null;
   - `not_read`: null, or why the plan could not be read; then `stage` is null, `move` is `person`, `person_move` is `look` and `waits_for` is `{"role":"person","reason":"look","name":null}`.
-  A job that `wb add` took in and no plan holds is a line `"kind":"job"`: `name`, its first name or null where it has none (the long form shows its first 12 hex digits), `hash`, the whole hash, and `source`, as the person gave it.
-  A ref under `refs/watchbill/` that is not a job that was read (a job that could not be read, an old ref of 0.12.0, a ref of a plan that is not as `wb` writes it) is a line `"kind":"ref"`: `ref`, its whole refname as git lists it, as it is (for a job, `refs/watchbill/jobs/<whole hash>`; where the refs of the jobs cannot be listed at all, the prefix `refs/watchbill/jobs/`), and `not_read`, why.
-  A line of kind `job` is always a job that was read.
-- **Jobs not planned** (#364).
-  After the plans, `wb status` lists each job that `wb add` took in and no plan holds, under the heading `Jobs not planned`, in the order they were added: its name, or its first 12 hex digits where it has none, and its source, in green where there is colour, as git colours what was added.
-  In the short and porcelain forms each is one line, `J  <name> <source>`: a job has no stage.
-  A job taken out is not listed, and no job is listed with `<plan>` or `--stage`.
-  A job whose ref is not as `wb` writes it is listed under `Not read`, `**` in the short form, and `wb status` ends with 1.
-  Until #365 no plan holds a job, so every job is listed.
+  A ref under `refs/watchbill/` that is not read (a job of `wb add` before #655 under `refs/watchbill/jobs/`, an old ref of 0.12.0, a ref of a plan that is not as `wb` writes it) is a line `"kind":"ref"`: `ref`, its whole refname as git lists it, as it is, and `not_read`, why.
+  There is no line of kind `job` since #655: a job is in a plan, and is listed in its plan's `jobs`.
+- **No job is listed alone** (#655).
+  A job is in a plan, and there is no heading `Jobs not planned` and no line `J`.
+  A ref under `refs/watchbill/jobs/`, a job of `wb add` before #655, is listed under `Not read`, and `wb status` ends with 1.
+  On standard error it says: ``wb status: the ref <ref> was not read: a job of wb add before #655, which no command reads: a job is taken in only into a plan. Write its text to a file with `git cat-file blob <ref>:text > <file>`, take it into a plan with `wb plan -b <plan> -F <file>`, then delete the ref with `git update-ref -d <ref>` ``.
+  A ref of 0.12.0 is listed so too, with how to write the text of each of its jobs to a file (`git cat-file blob <ref>:sources/<hash> > <file>`), take it into a plan with `wb plan -b <plan> -F <file>`, and delete the ref.
+- **`wb status <hash>`** of a job of a plan, its whole hash or a prefix of 7 hex digits or more that one job alone has, shows the job as `git show` shows a commit (its hash, its source, the first 5 lines of its text and `git cat-file blob <hash>`, which prints it whole), names the plan that holds it, and shows that plan.
+  `-s`, `--porcelain` and `--format json` print nothing for a job, and name its plan in one line on standard error, with 1.
+  A hash of no job of a plan is said as `wb status: no plan <hash>`, with 1.
 - **The stages**, in the order of the flow.
   A plan has the first that holds:
   - `fixed`: the last stamp on the plan's ref is a `[stamp] fixer`;
@@ -2180,7 +2156,7 @@ Plans in the flow:
   How it ended and how long it ran are read from its signed end alone, the same on any machine (#680); a session with no end that counts has `Ended: unknown` and no `Ran:`.
 - **A job that changed** (#240).
   `wb status <plan>` says `job changed: …` where the newest job of the plan was read by `issue_text` (its source is that pattern with `{issue}` filled, as `wb plan add --from` of 0.12.0 wrote it, or as `--source` gave it; the plan is the one named `<plan>`, or `<tracker>/<plan>`) and `issue_text` prints other text now, by the hash of the text as a blob.
-  A person takes the new text in with `wb add`: `wb status` takes nothing in and writes nothing.
+  A person takes the new text into a plan with `wb plan -b <plan> --from <adapter> <number>`: `wb status` takes nothing in and writes nothing.
   The list runs no `issue_text`, and a job that the pattern did not read is not looked at.
   A pattern that fails is said on standard error, and the status is the same.
 - **What it reads:** the branches with git, the plan's file and its acceptance from the branch with `git show`, never by switching branches, and the comments through `issue_comments` and the change through `change_of_branch`, each once for each issue listed (`issue_address` for one issue, and `issue_text` once for one plan, where it read the newest job of the plan, #240).

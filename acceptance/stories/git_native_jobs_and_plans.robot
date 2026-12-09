@@ -14,9 +14,9 @@ ${OTHER}          The doors stay shut while the train moves.
 
 *** Test Cases ***
 A job's hash is git hash-object of its text
-    [Documentation]    Passing: a job is already named by git's own hash of its text, and its ref holds the blob.
+    [Documentation]    Passing: a job is named by git's own hash of its text, and its plan's tree holds the blob (#655).
     [Tags]    -ongoing
-    Run Wb    add    -m    ${TEXT}
+    Run Wb    plan    -b    brakes    -m    ${TEXT}
     Exit Status Should Be    0
     The Job Of The Text Should Be Its Blob    ${TEXT}
 

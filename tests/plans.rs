@@ -1,6 +1,6 @@
 //! `wb plan list`, `show`, `edit` and `remove` (#290): a plan is managed as git manages a remote or a note. A plan is
 //! `refs/watchbill/plans/<plan>`, as `wb plan -b <name>` writes it (#365): a test makes it so (`common::plan_named`),
-//! as `wb add` needs the organisation's file. Its plan's file is `.watchbill/plans/<plan>.yml`, accepted by `wb accept`
+//! as `wb plan -b` needs the organisation's file. Its plan's file is `.watchbill/plans/<plan>.yml`, accepted by `wb accept`
 //! as point 13 has it once a planner round read every job of the plan, and its acceptance is void after a job changed
 //! or a planner round after it.
 //!
@@ -107,7 +107,7 @@ fn bench() -> Bench {
 }
 
 impl Bench {
-    /// A job of the text in the plan of the name, as `wb add` and `wb plan -b <name>` write it (#365): the words are those
+    /// A job of the text in the plan of the name, as `wb plan -b <name>` writes it (#365, #655): the words are those
     /// of `wb plan add <name> -m <text> [--source <address>]` of 0.12.0, `add`, the name, `-m`, the text, and `--source`
     /// and the address where they are given.
     fn added(&self, args: &[&str]) {
@@ -364,7 +364,7 @@ fn test_WB_JOB_28_list_passes_over_a_ref_that_is_not_a_job_and_says_it_once_and_
 // ---- WB-JOB-29: wb plan show names the plan's names and each source with its hash and where it came from ----
 
 #[test]
-fn test_WB_JOB_29_show_lists_each_job_with_its_hash_name_source_level_who_added_it_and_when() {
+fn test_WB_JOB_29_show_lists_each_job_with_its_hash_source_level_who_added_it_and_when() {
     let bench = bench();
     bench.added(&[
         "add",
@@ -402,16 +402,17 @@ fn test_WB_JOB_29_show_lists_each_job_with_its_hash_name_source_level_who_added_
         "{}",
         shown
     );
+    // A job has no name since #655: its hash is followed by where it came from.
     for hash in &hashes {
         assert!(
-            jobs.iter().any(|line| line.contains(hash.as_str())),
+            jobs.iter().any(|line| line.contains(&format!(": {}  from ", hash))),
             "{}: {}",
             hash,
             shown
         );
     }
     assert!(
-        jobs.iter().all(|line| line.contains("  name -  ")
+        jobs.iter().all(|line| !line.contains("  name ")
             && line.contains("kept")
             && line.contains("level internal")
             && line.contains("by Ada Lovelace <ada@example.org>")),
@@ -835,8 +836,8 @@ fn test_WB_JOB_37_a_plan_is_named_as_its_file_is_and_a_name_with_a_slash_is_refu
     let bench = bench();
     let before = bench.git(&["for-each-ref"]);
 
-    // The name is the plan's file's (#365): letters, digits, '.', '_' and '-'. It is refused before any job is read.
-    let run = bench.wb(&["plan", "-b", "github/55", "0123456789abcdef"]);
+    // The name is the plan's file's (#365): letters, digits, '.', '_' and '-'. It is refused before any job is taken in.
+    let run = bench.wb(&["plan", "-b", "github/55", "-m", "The brakes hold."]);
 
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains("letters, digits"), "{}", text(&run.stderr));

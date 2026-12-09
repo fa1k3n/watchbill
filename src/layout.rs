@@ -13,7 +13,7 @@ pub struct Command {
 pub const GROUPS: [&str; 5] = ["set up", "work", "see", "take back", "plumbing"];
 
 /// The commands of the layout, in the order of `wb help` within each group.
-pub const COMMANDS: [Command; 18] = [
+pub const COMMANDS: [Command; 16] = [
     Command {
         name: "init",
         group: "set up",
@@ -33,16 +33,6 @@ pub const COMMANDS: [Command; 18] = [
         name: "upgrade",
         group: "set up",
         summary: "pin the repository to the installed revision",
-    },
-    Command {
-        name: "add",
-        group: "work",
-        summary: "take a job in, or edit one",
-    },
-    Command {
-        name: "rm",
-        group: "work",
-        summary: "take a job out",
     },
     Command {
         name: "plan",
@@ -109,6 +99,24 @@ pub const COMMANDS: [Command; 18] = [
 /// The commands not built yet: the command and the issue that builds it, and no release (#384): the milestone of the
 /// issue says when. The piece that builds one removes its row, and adds its arm to the dispatch in `src/lib.rs`.
 pub const PLANNED: [(&str, u32); 1] = [("run", 183)];
+
+/// The commands that are gone, each with what it says (#655): the command, used with any words, ends with 2 and names
+/// what takes its place. A command that is gone is not in the layout, the help or the usage.
+pub const GONE: [(&str, &str); 2] = [
+    (
+        "add",
+        "gone since 0.14.0 (#655): a job is taken in only into a plan, by wb plan -b <plan> with -F <file>, -m <text> or --from <adapter> <number>. Nothing written.",
+    ),
+    (
+        "rm",
+        "gone since 0.14.0 (#655): a job is taken in only into a plan, by wb plan -b <plan>, and wb plan remove <plan> removes a plan. Nothing written.",
+    ),
+];
+
+/// What a command that is gone says, or none when it is not gone.
+pub fn gone(name: &str) -> Option<&'static str> {
+    GONE.iter().find(|(gone, _)| *gone == name).map(|(_, said)| *said)
+}
 
 /// Whether the layout has this command.
 pub fn is_command(name: &str) -> bool {

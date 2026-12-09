@@ -2,26 +2,29 @@ issue: '380-log-json'
 from: cfaa0f0ec2b8741c181f6d890feed26cd9616325aa9485476b643f6ab5844217
 requirements:
   - id: WB-STATUS-141
-    text: '`wb log <plan> --format json` shall print one JSON object to an entry, each with `"format":1` and its `kind`, oldest first, one line to an entry as the text form. (The issue writes `<job>`; its Decisions read it as `<plan>`, #655.)'
-    source: 'Goal; Change, point 2; Tests first, WB-STATUS-141; Rows, WB-STATUS-141; Decisions'
+    text: '`wb log <plan> --format json` shall print one JSON object to an entry, each with `"format":1` and its `kind`, oldest first, one line for every entry the text form prints. The five kinds the issue names take its words: `stamp`, `question` (a commit of questions), `answer` (a commit of answers), `needs_person` and `revert` (a marker of `wb revert`); every other kind takes the text form''s word: `end`, `file`, `edit`, `finished`, `commit` (a commit that is not read) and `fixer_answers`. (The issue writes `<job>`; its Decisions read it as `<plan>`, #655. The kinds as answered, q1: 2.)'
+    source: 'Goal; Change, point 2; Tests first, WB-STATUS-141; Rows, WB-STATUS-141; Decisions; answer to q1'
   - id: WB-STATUS-142
     text: '`wb log --format` shall take `json` alone; any other value ends with 2 and prints nothing on standard output, and so does `--format json` with `--oneline`. The exit status of the JSON form is that of the text form.'
     source: 'Change, point 1; Tests first, WB-STATUS-142; Rows, WB-STATUS-142'
   - id: 380-log-json.3
-    text: 'Each line of the JSON form shall carry the fields the text form says of its entry: role, round, model, ran, effort, revision, time, who signed it, how the session ended, what a revert took back, and whether a later revert took it back.'
-    source: 'Change, point 2, first sentence'
+    text: 'Each line of the JSON form shall carry the fields the text form says of its entry: role, round (each stamp and marker keeps its round; the form has no separate list of rounds), model, effort, revision, time, who signed it, how the session ended and how long it ran, what a revert took back, and whether a later revert took it back. How the session ended, how long it ran and the commits taken back are read from its signed end alone, as the text form reads them (#680, WB-STATUS-345, 346); no note is read. (Answers to q2: 1 and q3: 1.)'
+    source: 'Change, point 2, first sentence; Decisions; answers to q2 and q3'
   - id: WB-STATUS-145
-    text: 'A stamp''s line of the JSON form shall hold each of its `part:` lines (hash and path) and whether each part is the same at the pinned revision today, its base commit, and, where this machine holds the lines of its start, the commits that came back with the files each changed (lines added and removed) and how many paths its view held; each of these says where it was read from.'
-    source: 'Change, point 2, second to fourth sentences; Tests first, WB-STATUS-145; Rows, WB-STATUS-145'
+    text: 'A stamp''s line of the JSON form shall hold each of its `part:` lines (hash and path) and, for a part that is a file of the revision, whether it is the same at the pinned revision today (any other part, such as the plan''s file or the project''s text, says null); its base commit; the commits taken back as its signed end names them, each with the files it changed (lines added and removed) as git gives them; and, where this machine holds the lines of its start, how many paths its view held. Each says where it was read from: the parts and the base `stamp`, the commits taken back `end`, the count of the view''s paths `this machine`. No note is read and there is no list of commits that notes name. The row''s text in `requirements/status.md` is brought to this. (Answers to q2: 1 and q5: 1.)'
+    source: 'Change, point 2, second to fourth sentences; Tests first, WB-STATUS-145; Rows, WB-STATUS-145; answers to q2 and q5'
   - id: WB-STATUS-143
-    text: 'A commit that does not count shall give a line `"kind":"not_counted"`, with its hash, its signer where it has one, and `wb`''s reason, in its place in the order of the entries; it is also said on standard error as in the text form, and the status stays 1.'
-    source: 'Change, point 3; Tests first, WB-STATUS-143; Rows, WB-STATUS-143'
+    text: 'A commit that does not count shall give a line `"kind":"not_counted"`, with its hash, its signer where it has one, and `wb`''s reason, in its place in the order of the entries; it is also said on standard error as in the text form, and the status stays 1. On a plan''s ref that is not as `wb` writes it, where nothing counts, the JSON form prints nothing on standard output, as the text form, says the reason on standard error and ends with 1. (Answer to q6: 1.)'
+    source: 'Change, point 3; Tests first, WB-STATUS-143; Rows, WB-STATUS-143; answer to q6'
   - id: WB-STATUS-144
     text: 'The README and `wb-log.1` shall describe the fields of format 1 of the JSON form of `wb log` and name it among the plumbing.'
     source: 'Change, point 4, first sentence; Tests first, WB-STATUS-144; Rows, WB-STATUS-144'
   - id: 380-log-json.7
     text: 'The bash completion shall offer `--format` for `wb log`, and `json` as its value.'
     source: 'Change, point 4, second sentence'
+  - id: 380-log-json.8
+    text: 'The tests of WB-STATUS-141, 143 and 145 shall compare their output with example files in `tests/golden/log/` (#387), and the model shall list `log` among the forms of the contract `JSON forms` in `docs/architecture/interfaces.c4`, so that WB-CMD-112 holds. The new approval of the model, `docs/architecture/APPROVED`, is signed by a person and is not part of the change: the change waits for it. (Answer to q4: 1.)'
+    source: 'Answer to q4; CLAUDE.md, The extension, the golden files (#387)'
 interface: |
   The command line, as the usage will give it:
     wb log <plan> [--oneline | --format json] [-q | --quiet]
@@ -30,6 +33,9 @@ interface: |
   a commit did not count, or git could not be read; 2 used wrongly or not set up.
   Standard output of the JSON form: one JSON object to a line, UTF-8, each with
   "format":1 and "kind":<word>; nothing else on it.
+  Kinds: stamp, question, answer, needs_person, revert, end, file, edit,
+  finished, commit, fixer_answers, not_counted.
+  Where a field was read from: "stamp", "end" or "this machine".
 
   src/log.rs (today; the form may be one more argument):
     pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32
@@ -42,60 +48,12 @@ interface: |
   tests/common/json.rs: the strict JSON reader of the tests (enum Json).
   tests/common/golden.rs:
     pub fn compare(root: &Path, command: &str, case: &str, output: &str, write: bool) -> Result<(), String>
-changes: [src/log.rs, src/command/log.rs, src/lib.rs, src/stamps.rs, tests/log.rs, packaging/man/wb-log.1, packaging/wb.bash, README.md, requirements/status.md, docs/words.md]
+    called with root tests/golden and command "log"; WB_GOLDEN=write writes the files.
+changes: [src/log.rs, src/command/log.rs, src/lib.rs, src/stamps.rs, tests/log.rs, tests/golden/log/, docs/architecture/interfaces.c4, packaging/man/wb-log.1, packaging/wb.bash, README.md, requirements/status.md, docs/words.md]
 reads:
   tester: [tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/revert.rs]
-  coder: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/issue.rs, src/status.rs, src/status/json_form.rs, src/clean.rs, src/sessions.rs, src/prompt.rs, src/notes.rs, src/signers.rs, src/refusal.rs, src/view.rs, src/command/shared.rs, src/command/status.rs, src/command/start.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
-  reviewer: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/status/json_form.rs, src/clean.rs, src/prompt.rs, src/notes.rs, src/command/status.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
-  fixer: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/issue.rs, src/status.rs, src/status/json_form.rs, src/clean.rs, src/sessions.rs, src/prompt.rs, src/notes.rs, src/signers.rs, src/refusal.rs, src/view.rs, src/command/shared.rs, src/command/status.rs, src/command/start.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
+  coder: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/issue.rs, src/status.rs, src/status/json_form.rs, src/clean.rs, src/sessions.rs, src/prompt.rs, src/signers.rs, src/refusal.rs, src/view.rs, src/command/shared.rs, src/command/status.rs, src/command/start.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
+  reviewer: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/status/json_form.rs, src/clean.rs, src/prompt.rs, src/command/status.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
+  fixer: [src/json.rs, src/ends.rs, src/session_status.rs, src/starter.rs, src/issue.rs, src/status.rs, src/status/json_form.rs, src/clean.rs, src/sessions.rs, src/prompt.rs, src/signers.rs, src/refusal.rs, src/view.rs, src/command/shared.rs, src/command/status.rs, src/command/start.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/status/, tests/manpages.rs, tests/completion.rs, tests/architecture.rs]
 existing_tests_changed: []
-questions:
-  - |
-    380-log-json.q1: Which entries get a line, and with which `kind`, when the issue names only `stamp`, `question`, `answer`, `needs_person` and `revert`? (Change, point 2; src/log.rs)
-    Why it matters: `wb log` now prints more kinds of entry than the issue names: the end of a session, the plan's file, a person's edit of it, the acceptance of the work, the fixer's answers, and a commit that is not read. Its text form also calls a revert a `marker`, and a commit of questions or answers holds several. The extension keys on these words, so they are fixed by format 1.
-
-    1. (planner) One line for every entry the text form prints, `kind` the word the text form starts the entry with (`stamp`, `marker`, `questions`, `answers`, `fixer_answers`, `end`, `file`, `edit`, `finished`, `commit`, `needs_person`).
-    2. (planner) One line for every entry the text form prints; the five kinds take the issue's words (`question`, `answer`, `revert`), and every other kind the text form's word.
-    3. (planner) Only the five kinds the issue names, in its words; the other entries are left out of the JSON form.
-
-    Suggested: 2, because it keeps the issue's words and its "one line to an entry, as the text form".
-  - |
-    380-log-json.q2: Where are how a session ended, how long it ran and the commits it brought back read from, now that #680 reads them from the signed end alone and reads no note? (Change, point 2; WB-STATUS-345, 346)
-    Why it matters: The issue says the end is given "where this machine knows it", that each field says it was read from `stamp`, `this machine` or `notes`, and that the commits notes name come as a list. Since #680 `wb log` takes the end, the run time and the commits taken back from the signed end of the session, the same on every machine, and a note names nothing.
-
-    1. (planner) Follow #680: the end, the run time and the commits taken back come from the signed end, marked as read from `end`; no note is read and there is no list of notes. The files of each commit come from git, and the count of the view's paths from the lines of the start, marked `this machine`.
-    2. (planner) As the issue says: read the notes as well and give the commits they name as a list on the stamp, marked `notes`, which count for nothing.
-
-    Suggested: 1, because #680 and WB-STATUS-346 say a note names nothing for `wb log`, and the issue was written before them.
-  - |
-    380-log-json.q3: What does "It prints no round (#640)" in the Decisions mean for the JSON form? (Decisions; Change, point 2)
-    Why it matters: Change, point 2 lists `round` among the fields of an entry, as the text form prints it on each stamp and marker. The Decisions say the form prints no round, which may mean that field goes, or only that there is no list of rounds as `wb status --format json` has.
-
-    1. (planner) Each stamp and marker keeps its `round` field; the form has no separate list of rounds.
-    2. (planner) No line carries a `round` field.
-
-    Suggested: 1, because the text form, which the JSON form follows, still prints the round of each stamp.
-  - |
-    380-log-json.q4: Do the tests of the JSON form of `wb log` write example files to `tests/golden/log/`, as CLAUDE.md asks of each JSON form (#387), although the issue names none?
-    Why it matters: The extension reads these files and nothing else of `wb`. A folder `tests/golden/log/` makes the architecture test require the model to list `log` among the JSON forms (`docs/architecture/interfaces.c4`), and that changes the model, whose approval in `docs/architecture/APPROVED` only a person signs.
-
-    1. (planner) Yes: the tests of WB-STATUS-141, 143 and 145 compare their output with files in `tests/golden/log/`, the model lists `log` among the forms, and the change waits for a person to sign the new approval.
-    2. (planner) Not in this issue: no example files; a later issue adds them with the model's change.
-
-    Suggested: 1, because the project's rule asks it of each JSON form, and the Trust tab of the extension reads these lines.
-  - |
-    380-log-json.q5: For a part that is not a file of the pinned revision (the plan's file, the project's own text), what does "whether each part is the same at the pinned revision today" give? (Change, point 2; WB-STATUS-145)
-    Why it matters: A stamp's parts are the role's text of the revision, the plan's file and the project's text. Only the first is a file of the pinned revision, so the others either have nothing to be compared with there, or are compared with the file as it stands today.
-
-    1. (planner) Only a part of the revision is compared with the pinned revision today; any other part says null.
-    2. (planner) Each part is compared, by its path, with what the same file hashes to today: the revision's parts at the pinned revision, the others in `HEAD`.
-
-    Suggested: 1, because the issue names the pinned revision, which holds the role's text alone.
-  - |
-    380-log-json.q6: What does the JSON form print on standard output for a plan's ref that is not as `wb` writes it, where nothing counts? (Change, point 3; src/log.rs)
-    Why it matters: The text form prints nothing there and says why on standard error. The issue gives a `not_counted` line for each commit that does not count, which an audit (the Trust tab) reads; on such a ref every commit does not count.
-
-    1. (planner) Nothing on standard output, as the text form; the reason on standard error, and the status 1.
-    2. (planner) One `not_counted` line for each commit of the ref, with the reason of the ref, and the status 1.
-
-    Suggested: 1, because the issue holds the form to the text form, which prints nothing there.
+questions: []

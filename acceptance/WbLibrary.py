@@ -1090,3 +1090,85 @@ class WbLibrary:
         if line.get("move") != move or line.get("person_move") != expected:
             raise AssertionError(f"the plan {plan} has move {line.get('move')!r} and person_move "
                                  f"{line.get('person_move')!r}, not {move} and {person_move}")
+
+    # A plan's file that holds questions, refused by wb accept in one line (#725).
+
+    FILE_QUESTIONS = (
+        "questions:\n"
+        "  - |\n"
+        "    {plan}.q1: Which brake does the plan mean?\n"
+        "    Why it matters: the tests check one brake or the other.\n"
+        "\n"
+        "    1. (planner) The front brake.\n"
+        "    2. (planner) The rear brake.\n"
+        "\n"
+        "    Suggested: 1, because the job names the front brake first.\n"
+        "  - |\n"
+        "    {plan}.q2: Which word names the torque the controller holds?\n"
+        "    Why it matters: the word goes into the requirements.\n"
+        "\n"
+        "    1. (planner) `holding torque`.\n"
+        "    2. (planner) `brake torque`.\n"
+        "\n"
+        "    Suggested: 1, because the job says it.\n"
+    )
+
+    ASKED = (
+        "q1: Which brake does the plan mean?\n"
+        "<details>\n\n"
+        "Why it matters: the tests check one brake or the other.\n\n"
+        "1. (planner) The front brake.\n"
+        "2. (planner) The rear brake.\n\n"
+        "Suggested: 1, because the job names the front brake first.\n\n"
+        "</details>\n\n"
+        "q2: Which word names the torque the controller holds?\n"
+        "<details>\n\n"
+        "Why it matters: the word goes into the requirements.\n\n"
+        "1. (planner) `holding torque`.\n"
+        "2. (planner) `brake torque`.\n\n"
+        "Suggested: 1, because the job says it.\n\n"
+        "</details>\n"
+    )
+
+    def the_planner_asked_two_questions_in_the_file_of_the_plan(self, plan):
+        """On the plan's ref: the planner's round 1, its plan's file holding two questions, each of several lines, as
+        the entry `file.yml` of a signed commit `[file] <plan>` after the stamp; the questions commit
+        `[questions] <plan> q1 q2` that `wb start planner` writes after the session; and the record of its end,
+        `completed`. Nothing is answered and nothing is accepted."""
+        self._record_on_plan(plan, "[stamp] planner round 1\nrole: planner\ntime: 2026-12-01T10:00:00Z")
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        text = self.PLANS_FILE.format(plan=plan).replace("questions: []\n", self.FILE_QUESTIONS.format(plan=plan))
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.folder, input=text,
+                              capture_output=True, text=True, check=True).stdout.strip()
+        # The record is written as any other, and then again with the file added to its tree.
+        self._record_on_plan(plan, f"[file] {plan}")
+        written = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        message = subprocess.run(["git", "log", "-1", "--format=%B", written], cwd=self.folder, capture_output=True,
+                                 text=True, check=True).stdout
+        entries = self._git_text("ls-tree", stamp)
+        tree = subprocess.run(["git", "mktree"], cwd=self.folder, input=f"{entries}\n100644 blob {blob}\tfile.yml\n",
+                              capture_output=True, text=True, check=True).stdout.strip()
+        commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", stamp, "-F", "-"], cwd=self.folder,
+                                input=message, capture_output=True, text=True, check=True).stdout.strip()
+        self._git("update-ref", f"refs/watchbill/plans/{plan}", commit, written)
+        self._record_on_plan(plan, f"[questions] {plan} q1 q2", self.ASKED)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    def the_person_answered_every_question_of_the_plan(self, plan):
+        """On the plan's ref, after the planner's round: the answers commit `[answers] <plan> q1>planner q2>planner`,
+        each answer the suggested choice, signed as `wb answer` writes it. No planner's round has come after it, so the
+        answers are not folded into the plan's file."""
+        self._record_on_plan(plan, f"[answers] {plan} q1>planner q2>planner", "q1: 1\nq2: 1\n")
+
+    def standard_error_should_be_one_line(self):
+        """`wb` wrote exactly one line on standard error."""
+        lines = self.result.stderr.splitlines()
+        if len(lines) != 1:
+            raise AssertionError(f"wb wrote {len(lines)} lines on standard error, not one: {self.result.stderr!r}")
+
+    def the_lines_after_the_refusal_should_be_the_names(self, *names):
+        """After the refusal's own line, standard error holds the names given, one to a line, in that order, each with
+        nothing else on its line but the space before it."""
+        lines = self.result.stderr.splitlines()[1:]
+        if [line.strip() for line in lines] != list(names) or any(not line.endswith(line.strip()) for line in lines):
+            raise AssertionError(f"the lines after the refusal are not the names {list(names)}: {self.result.stderr!r}")

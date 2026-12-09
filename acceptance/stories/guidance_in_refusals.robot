@@ -87,6 +87,50 @@ A planner's round that ends needing a person, with no question open, stays the p
     The Move Of The Plan Should Be    ${plan}    person    look
     The Plan Should Wait For    ${plan}    planner    needs_person
 
+wb accept of a plan's file with questions open says so in one line and names wb answer
+    [Documentation]    Ongoing: #725 makes the refusal one line, with the command that fits: the questions open are answered with wb answer. Today wb accept prints every question whole and escaped, and says to answer them in the file. With -v it names the questions, one to a line, never their text.
+    [Tags]    ongoing    WB-TASK-263    WB-TASK-266    WB-TASK-267
+    A Plan Of One Job, Brakes, Set Up For Watchbill, With A Person Who May Answer
+    ${plan}=    The Plan Named    brakes
+    The Planner Asked Two Questions In The File Of The Plan    ${plan}
+    Run Wb    accept    ${plan}
+    The Refusal Of Should Say    accept    ${plan} has 2 questions open. Nothing written. Answer them with "wb answer ${plan}".
+    Exit Status Should Be    1
+    Standard Error Should Be One Line
+    Standard Error Should Not Contain    Which brake
+    Standard Error Should Not Contain    Why it matters
+    Standard Error Should Not Contain    \\n
+    Standard Error Should Not Contain    in the file
+    No Ref Should Be Under    refs/tags/watchbill/accept/
+    Run Wb    accept    -v    ${plan}
+    The Refusal Of Should Say    accept    ${plan} has 2 questions open.
+    Exit Status Should Be    1
+    The Lines After The Refusal Should Be The Names    ${plan}.q1    ${plan}.q2
+    Standard Error Should Not Contain    Which brake
+    No Ref Should Be Under    refs/tags/watchbill/accept/
+
+wb accept of a plan's file whose answers are not folded in says so in one line and names the planner's round
+    [Documentation]    Ongoing: #725, as above, where every question is answered and no planner's round has folded the answers into the plan's file: the next step is wb start planner, as wb status says (WB-STATUS-341). Today wb accept prints every question and says to answer them in the file. With -v it names the questions answered, never their text.
+    [Tags]    ongoing    WB-TASK-264    WB-TASK-266    WB-TASK-267
+    A Plan Of One Job, Brakes, Set Up For Watchbill, With A Person Who May Answer
+    ${plan}=    The Plan Named    brakes
+    The Planner Asked Two Questions In The File Of The Plan    ${plan}
+    The Person Answered Every Question Of The Plan    ${plan}
+    Run Wb    accept    ${plan}
+    The Refusal Of Should Say    accept    the answers of ${plan} are not folded in yet. Nothing written. Fold them in with "wb start planner ${plan}".
+    Exit Status Should Be    1
+    Standard Error Should Be One Line
+    Standard Error Should Not Contain    Which brake
+    Standard Error Should Not Contain    Why it matters
+    Standard Error Should Not Contain    \\n
+    No Ref Should Be Under    refs/tags/watchbill/accept/
+    Run Wb    accept    -v    ${plan}
+    The Refusal Of Should Say    accept    the answers of ${plan} are not folded in yet.
+    Exit Status Should Be    1
+    The Lines After The Refusal Should Be The Names    ${plan}.q1    ${plan}.q2
+    Standard Error Should Not Contain    Which brake
+    No Ref Should Be Under    refs/tags/watchbill/accept/
+
 
 *** Keywords ***
 A Plan Of One Job, Brakes, Set Up For Watchbill
@@ -94,6 +138,15 @@ A Plan Of One Job, Brakes, Set Up For Watchbill
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public
     A Person Who May Sign Is Named
+    A Plan Of One Job    brakes
+    Every Untracked File Is Committed
+    The Plan Has A Branch Of Work    brakes
+
+A Plan Of One Job, Brakes, Set Up For Watchbill, With A Person Who May Answer
+    The Organisation Has A File Of Levels And One Runner
+    In A Repository Set Up For Watchbill
+    The Repository Is Of The Level    public
+    A Person Who May Sign And Answer Is Named
     A Plan Of One Job    brakes
     Every Untracked File Is Committed
     The Plan Has A Branch Of Work    brakes

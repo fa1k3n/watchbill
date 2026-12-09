@@ -4259,7 +4259,8 @@ fn test_WB_STATUS_387_a_session_that_ended_needing_a_person_is_the_file_needs_a_
     golden_status(&folder, "needs_a_person", &[]);
 }
 
-// WB-STATUS-158 (#557): a needs_person with no question open is the move of the next round of the role that asked.
+// WB-STATUS-158 (#557), and since #722 WB-STATUS-397: a needs_person with no question open is a person's move, the form
+// of `tests/golden-proposed/status/needs_person_no_question.json` of #720, which this file now holds.
 #[test]
 fn test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_person_no_question() {
     let folder = set_up_on_main();
@@ -5483,33 +5484,50 @@ fn test_WB_STATUS_350_after_a_review_with_findings_open_and_an_answered_question
     let folder = set_up_to_start();
     reviewed_with_findings_open(&folder.path);
 
-    // The long form: under the flow, the fixer's round 1 with its command; never the reviewer's round 2 (#303).
+    // #722 (WB-STATUS-394): the long form puts the plan under the heading for a person, with the reviewer's round that
+    // asked; no next round, and never the reviewer's round 2 (#303).
     let (heading, line) = line_and_heading(&folder.path, "303");
-    assert_eq!(heading, "Plans in the flow:", "{}", line);
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
     assert!(line.contains("reviewed"), "{}", line);
-    assert!(line.contains("next: fixer round 1 (wb start fixer 303)"), "{}", line);
+    assert!(
+        line.contains("needs a person (reviewer round 1: wb status 303)"),
+        "{}",
+        line
+    );
+    assert!(!line.contains("next:"), "{}", line);
     assert!(!line.contains("reviewer round 2"), "{}", line);
     assert!(!line.contains("wb start reviewer"), "{}", line);
-    // The short forms: the stage, and no letter of a person.
+    // The short forms: the stage, and the letter of a needs_person.
     for flag in ["-s", "--porcelain"] {
         let (out, _) = stdout(&folder.path, &["status", flag]);
-        assert_eq!(out, "R  303 plan-303-work\n", "{}", flag);
+        assert_eq!(out, "RN 303 plan-303-work\n", "{}", flag);
     }
-    // The plan itself names the same.
+    // The plan itself (WB-STATUS-395): it waits for a person, and the command to go on names the fixer's round, as the
+    // order of the roles gives after a review.
     let (plan, status) = stdout(&folder.path, &["status", "303"]);
     assert_eq!(status, Some(0), "{}", plan);
-    assert!(plan.contains("next: fixer round 1 (wb start fixer 303)"), "{}", plan);
+    assert!(
+        plan.contains("waits for: person (Two findings, and one question for you.)\n"),
+        "{}",
+        plan
+    );
+    assert!(
+        plan.contains("(use \"wb start fixer 303\" to go on once a person has acted)"),
+        "{}",
+        plan
+    );
+    assert!(!plan.contains("next:"), "{}", plan);
     assert!(!plan.contains("reviewer round 2"), "{}", plan);
-    // The JSON form, in the list and for the plan: `waits_for` names the fixer.
+    // The JSON form, in the list and for the plan (WB-STATUS-396): `waits_for` names a person, for the needs_person.
     for args in [&[][..], &["303"][..]] {
         assert_eq!(
             waits_for_of(&folder.path, "303", args),
-            (Some("fixer".to_string()), Some("needs_person".to_string()), None),
+            (Some("person".to_string()), Some("needs_person".to_string()), None),
             "{:?}",
             args
         );
     }
-    // `wb start` would start the fixer it names.
+    // `wb start` would start the fixer the hint names.
     let (code, said) = dry_start(&folder.path, "fixer", "303");
     assert_eq!(code, Some(0), "{}", said);
 }
@@ -5533,16 +5551,29 @@ fn test_WB_STATUS_350_after_a_tester_s_needs_person_with_no_question_next_names_
     );
     branch(&folder.path, "663", true);
 
+    // #722 (WB-STATUS-394, 395, 396): the plan waits for a person; the command to go on names the coder's round 1,
+    // never the tester's round 3.
     let (heading, line) = line_and_heading(&folder.path, "663");
-    assert_eq!(heading, "Plans in the flow:", "{}", line);
-    assert!(line.contains("next: coder round 1 (wb start coder 663)"), "{}", line);
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
+    assert!(
+        line.contains("needs a person (tester round 2: wb status 663)"),
+        "{}",
+        line
+    );
+    assert!(!line.contains("next:"), "{}", line);
     assert!(!line.contains("tester round 3"), "{}", line);
     let (plan, _) = stdout(&folder.path, &["status", "663"]);
-    assert!(plan.contains("next: coder round 1 (wb start coder 663)"), "{}", plan);
+    assert!(
+        plan.contains("(use \"wb start coder 663\" to go on once a person has acted)"),
+        "{}",
+        plan
+    );
+    assert!(!plan.contains("next:"), "{}", plan);
     assert!(!plan.contains("tester round 3"), "{}", plan);
+    assert!(!plan.contains("wb start tester 663"), "{}", plan);
     assert_eq!(
         waits_for_of(&folder.path, "663", &[]),
-        (Some("coder".to_string()), Some("needs_person".to_string()), None)
+        (Some("person".to_string()), Some("needs_person".to_string()), None)
     );
     let (code, said) = dry_start(&folder.path, "coder", "663");
     assert_eq!(code, Some(0), "{}", said);
@@ -5570,15 +5601,28 @@ fn test_WB_STATUS_350_after_a_reviewer_s_needs_person_with_no_question_next_does
     branch(&folder.path, "664", true);
     change_with(&folder.path, "664", &[]);
 
+    // #722 (WB-STATUS-394, 395, 396): the plan waits for a person; the command to go on names the fixer's round 1,
+    // never the reviewer's round 2.
     let (heading, line) = line_and_heading(&folder.path, "664");
-    assert_eq!(heading, "Plans in the flow:", "{}", line);
-    assert!(line.contains("next: fixer round 1 (wb start fixer 664)"), "{}", line);
+    assert_eq!(heading, "Plans waiting for you:", "{}", line);
+    assert!(
+        line.contains("needs a person (reviewer round 1: wb status 664)"),
+        "{}",
+        line
+    );
+    assert!(!line.contains("next:"), "{}", line);
     assert!(!line.contains("reviewer round 2"), "{}", line);
     let (plan, _) = stdout(&folder.path, &["status", "664"]);
     assert!(!plan.contains("reviewer round 2"), "{}", plan);
+    assert!(
+        plan.contains("(use \"wb start fixer 664\" to go on once a person has acted)"),
+        "{}",
+        plan
+    );
+    assert!(!plan.contains("wb start reviewer 664"), "{}", plan);
     assert_eq!(
         waits_for_of(&folder.path, "664", &[]),
-        (Some("fixer".to_string()), Some("needs_person".to_string()), None)
+        (Some("person".to_string()), Some("needs_person".to_string()), None)
     );
     let (code, said) = dry_start(&folder.path, "fixer", "664");
     assert_eq!(code, Some(0), "{}", said);
@@ -5645,14 +5689,189 @@ fn test_WB_STATUS_350_after_a_coder_round_that_brought_nothing_back_next_names_t
     session(&state.path, "tester", "666", 1, ENDED, Some(TAKEN));
     session(&state.path, "coder", "666", 1, ENDED, Some(NOTHING));
 
+    // #722 (WB-STATUS-394, 395): the plan waits for a person, and the command to go on names the coder again.
     let (out, status) = status_in(&folder.path, &state.path, &[]);
     assert_eq!(status, Some(0), "{}", out);
-    assert_eq!(
-        out,
-        "Plans in the flow:\n\t666  plan-666-work  tested, next: coder round 2 (wb start coder 666)\n"
+    // The round that brought nothing back does not count (WB-STATUS-79): whether the line names it as `coder round 1` or
+    // as `coder` alone is not said by the rows, so the line is held up to the role and from `: wb status 666)`.
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 2, "{}", out);
+    assert_eq!(lines[0], "Plans waiting for you:", "{}", out);
+    assert!(
+        lines[1].starts_with("\t666  plan-666-work  tested, needs a person (coder")
+            && lines[1].ends_with(": wb status 666)"),
+        "{}",
+        out
     );
+    assert!(!out.contains("next:"), "{}", out);
+    let (plan, status) = status_in(&folder.path, &state.path, &["666"]);
+    assert_eq!(status, Some(0), "{}", plan);
+    assert!(
+        plan.contains("(use \"wb start coder 666\" to go on once a person has acted)"),
+        "{}",
+        plan
+    );
+    assert!(!plan.contains("next:"), "{}", plan);
     let (code, said) = dry_start(&folder.path, "coder", "666");
     assert_eq!(code, Some(0), "{}", said);
+}
+
+// ---- #722: a needs_person with no question open is a person's move; the text form names the next step ----
+
+#[test]
+fn test_WB_STATUS_395_after_a_tester_round_that_brought_nothing_back_the_command_to_go_on_names_the_tester_again() {
+    // The tester's round 1 brought nothing back (WB-STATUS-79) and ended with a needs_person that asked no question: the
+    // stage has not moved, so the order of the roles gives the tester again, round 2, which `wb start` would start.
+    let folder = set_up_to_start();
+    let state = common::folder();
+    open(&folder.path, &["667"]);
+    comments(&folder.path, "667", &["[stamp] tester round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "667",
+        &["[needs_person] 667.tester\n\nThe view holds no Cargo.toml.\n"],
+    );
+    branch(&folder.path, "667", true);
+    session(&state.path, "tester", "667", 1, ENDED, Some(NOTHING));
+
+    let (out, status) = status_in(&folder.path, &state.path, &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    assert!(out.starts_with("Plans waiting for you:\n"), "{}", out);
+    assert!(!out.contains("next:"), "{}", out);
+    let (plan, status) = status_in(&folder.path, &state.path, &["667"]);
+    assert_eq!(status, Some(0), "{}", plan);
+    assert!(
+        plan.contains("\nwaits for: person (The view holds no Cargo.toml.)\n"),
+        "{}",
+        plan
+    );
+    assert!(
+        plan.contains("(use \"wb start tester 667\" to go on once a person has acted)"),
+        "{}",
+        plan
+    );
+    assert!(!plan.contains("wb start coder 667"), "{}", plan);
+    let (code, said) = dry_start(&folder.path, "tester", "667");
+    assert_eq!(code, Some(0), "{}", said);
+}
+
+/// The move, the person's move and `waits_for` of the line of `plan` in the JSON form of `wb status` with `args`.
+fn moves_of(folder: &Path, plan: &str, args: &[&str]) -> (Json, Json, Json) {
+    let (out, _, _) = json_of(folder, None, args);
+    let lines = json::lines(&out);
+    let line = plan_line(&lines, plan);
+    (
+        line.at("move").clone(),
+        line.at("person_move").clone(),
+        line.at("waits_for").clone(),
+    )
+}
+
+#[test]
+fn test_WB_STATUS_397_a_coder_s_needs_person_with_no_question_open_is_the_file_needs_person_no_question_a_person_s_move(
+) {
+    let folder = set_up_on_main();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &["[stamp] coder round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[needs_person] 54.coder\n\nThe CRC part is not there.\n"],
+    );
+    branch(&folder.path, "54", true);
+    let (moved, person, waits) = moves_of(&folder.path, "54", &[]);
+    assert_eq!(moved.as_str(), Some("person"));
+    assert_eq!(person.as_str(), Some("needs_person"));
+    assert_eq!(waits.get("role").and_then(Json::as_str), Some("person"));
+    assert_eq!(waits.get("reason").and_then(Json::as_str), Some("needs_person"));
+    golden_status(&folder, "needs_person_no_question", &[]);
+}
+
+#[test]
+fn test_WB_STATUS_397_the_case_of_303_is_the_file_review_findings_open_a_person_s_move() {
+    let folder = set_up_to_start();
+    reviewed_with_findings_open(&folder.path);
+    let (moved, person, waits) = moves_of(&folder.path, "303", &["303"]);
+    assert_eq!(moved.as_str(), Some("person"));
+    assert_eq!(person.as_str(), Some("needs_person"));
+    assert_eq!(waits.get("role").and_then(Json::as_str), Some("person"));
+    assert_eq!(waits.get("reason").and_then(Json::as_str), Some("needs_person"));
+    golden_status_of(&folder, "303", "review_findings_open");
+}
+
+/// Plan 371 accepted, with the rounds `stamps` and no needs_person, as `371-tests-held` after tester round 4.
+fn moved_on(folder: &Path, stamps: &[&str]) {
+    open(folder, &["371"]);
+    comments(folder, "371", stamps);
+    branch(folder, "371", true);
+}
+
+/// Plan 371 with the rounds `stamps` and no needs_person: where the JSON form gives `move` `agent` and names `role`, the
+/// plan's line and `wb status 371` say `next: <role> round <round> (wb start <role> 371)`, and `wb start` would start it.
+fn next_is_named(stamps: &[&str], stage: &str, role: &str, round: u32) {
+    let folder = set_up_to_start();
+    moved_on(&folder.path, stamps);
+    // What the JSON form gives, the case of this row.
+    let (moved, person, waits) = moves_of(&folder.path, "371", &[]);
+    assert_eq!(moved.as_str(), Some("agent"), "{}", stage);
+    assert!(person.is_null(), "{}", stage);
+    assert_eq!(waits.get("role").and_then(Json::as_str), Some(role), "{}", stage);
+
+    let words = format!("next: {} round {} (wb start {} 371)", role, round, role);
+    let (heading, line) = line_and_heading(&folder.path, "371");
+    assert_eq!(heading, "Plans in the flow:", "{}: {}", stage, line);
+    assert_eq!(line, format!("\t371  plan-371-work  {}, {}", stage, words), "{}", stage);
+    let (plan, status) = stdout(&folder.path, &["status", "371"]);
+    assert_eq!(status, Some(0), "{}", plan);
+    assert!(plan.contains(&words), "{}: {}", stage, plan);
+    let (code, said) = dry_start(&folder.path, role, "371");
+    assert_eq!(code, Some(0), "{}: {}", stage, said);
+}
+
+#[test]
+fn test_WB_STATUS_399_after_tester_round_4_with_no_needs_person_the_line_and_the_plan_name_the_coder_s_round() {
+    // Tester round 4 of `371-tests-held` ended with no needs_person: the JSON form names the coder; so does the text.
+    next_is_named(
+        &[
+            "[stamp] tester round 1",
+            "[stamp] tester round 2",
+            "[stamp] tester round 3",
+            "[stamp] tester round 4",
+        ],
+        "tested",
+        "coder",
+        1,
+    );
+}
+
+#[test]
+fn test_WB_STATUS_399_after_the_build_the_line_and_the_plan_name_the_reviewer_s_round() {
+    next_is_named(
+        &["[stamp] tester round 1", "[stamp] coder round 1"],
+        "built",
+        "reviewer",
+        1,
+    );
+}
+
+#[test]
+fn test_WB_STATUS_399_after_the_acceptance_the_line_and_the_plan_name_the_tester_s_round() {
+    next_is_named(&[], "accepted", "tester", 1);
+}
+
+#[test]
+fn test_WB_STATUS_399_while_a_session_of_the_plan_runs_no_next_step_is_named() {
+    let folder = set_up_to_start();
+    moved_on(&folder.path, &["[stamp] tester round 1"]);
+    let state = common::folder();
+    let _running = running_session(&state.path, "coder", "371", 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    let (heading, line) = heading_and_line(&out, "371");
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(!line.contains("next:"), "{}", line);
+    let plan = status_with_state(&folder.path, &state.path, &["371"]);
+    assert!(!plan.contains("next:"), "{}", plan);
 }
 
 #[test]
@@ -6161,9 +6380,9 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
             }
         }
     }
-    // answer_amended, in_the_flow, session_ends, running, needs_person_no_question and review_findings_open name a role
-    // to start.
-    assert_eq!(started, 6);
+    // answer_amended, in_the_flow, session_ends and running name a role to start; since #722 (WB-STATUS-396)
+    // needs_person_no_question and review_findings_open name a person.
+    assert_eq!(started, 4);
     // needs_person_no_question (the coder asked) and review_findings_open (the reviewer asked) are checked for the order.
     assert_eq!(after_needs_person, 2);
 }

@@ -1,6 +1,7 @@
 // What group E of the fitting out of 0.14.0 adds to wb (#720): a start with no person present (#649, #650, #651),
 // its dry run as a JSON form (#381), the end of a session once its work is committed (#706), and no second session
-// on a plan whose session still runs (#718).
+// on a plan whose session still runs (#718); and, fitted out with them (the owner, 2026-12-09), a needs_person with no
+// question open said as the move of a person (#722).
 // The components name no `paths`, and their uses are written inside `extend wb.<a> { … }`, where tests/architecture.rs
 // does not read them (WB-CMD-107, 109): the code is not there yet. The piece that builds each moves its component and
 // its uses into wb.c4, with the files it names (the owner, 2026-12-05). The form `start` joins the `forms` of
@@ -46,6 +47,13 @@ model {
       }
     }
 
+    personMove = component 'A needs_person as the move of a person' {
+      description 'A needs_person of a role other than the planner with no question open is the move of a person, as before #557 (#722): N in wb status, its reason on one line and the command to go on in wb status of the plan, and move person with person_move needs_person in the form status, format 1; a needs_person of the planner stays the next round of the planner, which a person starts'
+      metadata {
+        issues ['#722']
+      }
+    }
+
   }
 
   extend wb.unattended {
@@ -81,8 +89,15 @@ model {
     -> wb.report 'is said beside the running line by'
   }
 
+  extend wb.personMove {
+    -> wb.work 'reads the open needs_person and the open questions of a plan from'
+    -> wb.prompts 'reads the order of the roles and review_rounds from'
+    -> jsonForms 'gives move person and person_move needs_person in the form status, format 1, of'
+  }
+
   extend wb.report {
     -> wb.unattended 'says unattended beside a round whose stamp has started: unattended, from'
+    -> wb.personMove 'says a needs_person with no question open as the move of a person through'
   }
 
 }

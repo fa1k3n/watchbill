@@ -175,6 +175,9 @@ struct Found {
     /// The findings of the level `must` or `open` of that round, read from the reviewer's comments on the plan's change
     /// (#639): for `wb status <plan>` alone, and none where they are not read.
     findings_open: Option<u64>,
+    /// The sessions of the plan that run on this machine (#704), as `clean::running` finds them: each as its role and
+    /// round, oldest first. While one runs, the plan is nobody's move. Empty where no state folder is known.
+    running: Vec<(String, String)>,
 }
 
 /// The rounds of review that the rule table allows (`review_rounds`), of the revision installed. The most restrictive,
@@ -220,8 +223,18 @@ impl Found {
     /// Why a person must move, as the letter of the short form: `Q` a question is open, `N` a session ended needing a
     /// person and `wb start` would give its role no round, `W` an answer waits for a person, `P` a plan awaits its
     /// acceptance, `L` a plan to look at or to plan (#284). None where an agent moves. A needs_person with no question
-    /// open is the next round's move (#557): an agent's, or the planner's, which a person starts (`L`).
+    /// open is the next round's move (#557): an agent's, or the planner's, which a person starts (`L`). While a session
+    /// of the plan runs, it comes before every one of them: no person moves until it ends (#704).
     fn person_move(&self) -> Option<char> {
+        if self.running.is_empty() {
+            self.move_held()
+        } else {
+            None
+        }
+    }
+
+    /// The person's move as `person_move` gives it where no session of the plan runs (#704).
+    fn move_held(&self) -> Option<char> {
         if self.closed.is_some() {
             return None;
         }
@@ -325,11 +338,30 @@ impl Found {
     }
 
     /// Whether a plan of `wb plan` is stale, or written and not accepted: the tester, the first agent step after the
-    /// acceptance, cannot start for the plan's own state (#367).
+    /// acceptance, cannot start for the plan's own state (#367). Never while a session of the plan runs (#704).
     fn blocks_the_tester(&self) -> bool {
         use crate::plan::State;
         // A plan whose answers are not folded in waits for the planner, not for its acceptance (#661).
-        self.closed.is_none() && !self.unfolded && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
+        self.closed.is_none()
+            && self.running.is_empty()
+            && !self.unfolded
+            && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
+    }
+
+    /// Whether a session of the plan runs where, with none running, a person would move, a needs_person would be
+    /// said, or a next round would be named (#704).
+    fn holds_back(&self) -> bool {
+        !self.running.is_empty()
+            && self.closed.is_none()
+            && (self.move_held().is_some() || self.person.is_some() || self.next_round().is_some())
+    }
+
+    /// The words of the sessions of the plan that run (#704), as `running: planner round 2`, oldest first.
+    fn running_words(&self) -> Vec<String> {
+        self.running
+            .iter()
+            .map(|(role, round)| format!("running: {} round {}", issue::shown(role), issue::shown(round)))
+            .collect()
     }
 
     /// Whether the list has a line for the job (#284): it has a stage or a person to move, and is not done.
@@ -364,7 +396,11 @@ impl Found {
         // The line holds no word of a session's (#368): the role, the round, and where the reason is read. With no
         // question open it names the role the order of the roles gives, with the round `wb start` gives it, and its
         // command (#557, #639).
-        if let Some(words) = self.next_round_words() {
+        // While a session of the plan runs, it names the session where the session holds back a person's move or a
+        // next round, and no next round to start (#704). A plan whose move is an agent's anyway is said as before.
+        if self.holds_back() {
+            parts.extend(self.running_words());
+        } else if let Some(words) = self.next_round_words() {
             parts.push(format!("next: {}", words));
         } else if self.person.is_some() {
             parts.push(match &self.asked_by {
@@ -1477,6 +1513,8 @@ fn read_local(
         next_start,
         review,
         findings_open: None,
+        // Only the lines of the starts are read, never a view: within the bounds of `wb status` (#704).
+        running: starts.map(|starts| starts.running_of(number)).unwrap_or_default(),
     };
     Ok(Local {
         found,
@@ -2443,8 +2481,13 @@ pub fn status(
     }
     let shown_in_stream = |found: &Found| match look.form {
         Form::Json => in_list(found),
-        // One plan has its line where it has a branch, or where it waits for the planner to fold in its answers (#661).
-        _ => in_list(found) && (only.is_none() || (found.listed() && (found.branch.is_some() || found.unfolded))),
+        // One plan has its line where it has a branch, where it waits for the planner to fold in its answers (#661), or
+        // where a session of it runs, so that the short forms say it is no person's move (#704).
+        _ => {
+            in_list(found)
+                && (only.is_none()
+                    || (found.listed() && (found.branch.is_some() || found.unfolded || !found.running.is_empty())))
+        }
     };
     // The list asks the tracker and the git server before it reads the plans (#569), and reads each plan of this
     // repository while they answer (#570); one plan is read as before.
@@ -2879,12 +2922,15 @@ pub fn status(
                 lines.push(format!("{} round {}: no commit came back", issue::shown(role), round));
             }
             lines.extend(crate::clean::cut_off(state, number).iter().map(|cut| cut.line()));
-            // A session that runs, with how long it has run and been quiet (#267).
-            lines.extend(
-                crate::clean::running(root, state, number)
-                    .iter()
-                    .map(|running| running.line()),
-            );
+            // A session that runs, with how long it has run and been quiet (#267), and when its work comes back (#704).
+            for running in crate::clean::running(root, state, number) {
+                lines.push(running.line());
+                lines.push(format!(
+                    "  its work comes back when the session ends (exit the session, or wb start {} {} --take-back)",
+                    issue::shown(&running.role),
+                    issue::shown(number)
+                ));
+            }
             if !lines.is_empty() {
                 sections.push(lines.iter().map(|line| format!("{}\n", line)).collect());
             }

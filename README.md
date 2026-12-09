@@ -1405,8 +1405,9 @@ It does not keep everything:
 - **Other tools in the same editor**, or on the same machine, read what they are let read: an assistant's chat, its agent mode, a code search.
   `wb` controls only what it starts and what it sends, and its extension's chat (`@wb`) only what `wb` lets it.
   Keeping classed code from the other tools is the organisation's, with their own settings.
-- **A stamp is a comment.**
-  Anyone who can comment on the issue can write one, until `wb` reads who wrote an answer and takes only those who may answer (#484).
+- **A stamp of a change with no plan is a comment.**
+  Anyone who can comment on the change can write one.
+  A plan's stamps are signed commits on its ref ([point 15](docs/revision.md#15-identity-history-and-trust)).
 - **A session started by hand**, outside `wb`, runs as the person, with a shell, and writes the checkout itself: it can change and commit `.watchbill/watchbill.yml`, move a ref or write a hook (`.git/hooks/` runs when `wb accept` commits).
   Every session that `wb start` starts runs in a box (#202): none has the checkout's `.git`, the planner can write nothing under `.watchbill/` but `.watchbill/plans/` and gets back its plan's file alone, and a role with no plan's file cannot write `.watchbill/`, and gets back nothing under it or under `build_files`.
   `wb` runs the patterns of the file as the person, so it runs them only while the file is as `HEAD` has it ([The patterns](#the-patterns)).
@@ -1518,7 +1519,7 @@ They are worked out, never asked.
 
 ### The stamp and the session
 
-- **The stamp of an issue** (#236) is written as a commit on its ref and pushed to `origin` before the session, as [The stamp on the plan's ref](#the-stamp-on-the-plans-ref) says; where `watchbill.yml` has `issue_comment`, its copy is then posted as below, and where it has none, no copy is posted and the session starts; only `wb start -v` says so, in the line `stamp <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)` (#708).
+- **The stamp of an issue** (#236) is written as a commit on its ref and pushed to `origin` before the session, as [The stamp on the plan's ref](#the-stamp-on-the-plans-ref) says; a plan of `wb plan` posts no copy of it (#365); a plan with no commit of `wb plan` on its ref, begun before, has its copy posted as below where `watchbill.yml` has `issue_comment`. Where no copy is posted, the session starts; only `wb start -v` says so, in the line `stamp <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)` (#708).
 - **The stamp.**
   `wb` says on standard error what it will post.
   It then runs `issue_comment` with `{issue}` filled and the stamp on standard input: the line `[stamp] <role> round <n>`, then the lines `wb prompt --stamp` prints, with `runner:` the runner it starts and `ran:` its `model` line (#336), and before the parts the line `reach:`, the endpoints the session reaches split by a space, or `reach: none` (#195).
@@ -1686,7 +1687,7 @@ The ref is made by the first stamp where `wb plan add` made none.
 - **What counts.**
   The rounds and the steps of `wb status` are counted from the stamp commits on the ref, never from a comment.
   A commit that is unsigned, or signed by a key the list does not hold with `start`, is not a stamp, and with no list on the default branch none is; nor is a commit that does not hold exactly one line `plan: <plan>` or `issue: <plan>`, or whose `base:` is not a commit object this repository has, or whose `job:` lines are not `job: none` where the tip of the ref holds no plan, or a removed one, or a non-empty start, in order, of the jobs of the plan it holds ("a stamp of another repository", #324; a stamp before the commit that removed the plan, on a ref as `wb` writes it, whose lines are those of that plan is named "made under the plan removed in <commit>"; and `wb plan remove` says before it writes how many rounds of each role stop counting and which count again, #329), or one over 64 KiB: no round is counted from it, no next role is handed out from it, and `wb status <plan>` says why.
-  The `[stamp]` comment is a copy posted where `issue_comment` is set up; `wb` never reads it back.
+  A plan of `wb plan` posts no `[stamp]` comment; where a plan begun before posts one as a copy, `wb` never reads it back.
 - **The ref as `wb` writes it** (#327).
   `wb` reads every commit the ref reaches, not only the first parents.
   The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session or the questions of a session (#238, #366), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or, before #655, `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).

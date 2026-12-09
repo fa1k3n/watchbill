@@ -186,7 +186,7 @@ The functions named are the main ones, not all.
 - `src/sessions.rs`: the lines a start leaves on the machine, for each start: diagnostics, not a record.
   Functions: `state_folder`, `append_back`.
   Areas: MON. Tests: `tests/starter.rs`, `tests/view.rs`.
-- `src/clean.rs`: what the sessions of this machine leave, and `wb clean` (#657): a view kept with work not taken back, a session cut off, the views of this repository (`entries_of`), what `wb clean` does with each (`act`), the bring-in of a kept view as the end of a session does it (`bring_in`, through `take_back_of` and `push::after`), the start folders of plans that are done (`start_folders`), and the count of `wb status` (`left_count`).
+- `src/clean.rs`: what the sessions of this machine leave, and `wb clean` (#657): a view kept with work not taken back, a session cut off, the views of this repository (`entries_of`), what `wb clean` does with each (`act`), the bring-in of a kept view as the end of a session does it (`bring_in`, through `take_back_of` and `push::after`), the start folders of plans that are done (`start_folders`), the count of `wb status` (`left_count`), and the sessions of a plan that run (`running`, `Starts::running_of`), read by `wb status` and `wb accept` (#704).
   Functions: `scan`, `find`, `cut_off`, `refusal`, `entries_of`, `act`, `run`, `left_count`.
   Areas: MON, STATUS, VIEW. Tests: `tests/clean.rs`, `tests/view.rs`, `tests/status.rs`.
 - `src/hooks.rs`: a runner's hooks in a view: names each hook whose program the sandbox does not hold.

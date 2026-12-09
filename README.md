@@ -1432,6 +1432,7 @@ It makes no view, no line of a start, no stamp, no post and no branch, and it do
 A pattern of `watchbill.yml` is never run: where a start would run one to work out the change or the round, or to bring in the issue's text and the comments, the pattern being there is checked, and the run is said as `not checked`; a pattern that is not there is a limit, as in a start.
 The making of the view and the proxy of a runner with `reach` write, and are not made; the binds, the sandbox and the program of `wb` are checked.
 With `--prompt`, `--stamp`, `--parts`, `--show-origin`, `--take-back`, `--list` or `-v` it is used wrongly (2).
+#381 adds `wb start <role> <plan> -n --format json` and `wb start <plan> -n --format json` (not built yet): the same checks as JSON lines, `"kind":"start"`, one to a role, for the extension's menu; the proposed examples are in `tests/golden-proposed/start/`.
 `wb status <plan>` hints at it under a plan that is stale, or written and not accepted.
 Run it anywhere inside the repository.
 
@@ -1512,6 +1513,8 @@ They are worked out, never asked.
   `wb` says on standard error what it will post.
   It then runs `issue_comment` with `{issue}` filled and the stamp on standard input: the line `[stamp] <role> round <n>`, then the lines `wb prompt --stamp` prints, with `runner:` the runner it starts and `ran:` its `model` line (#336), and before the parts the line `reach:`, the endpoints the session reaches split by a space, or `reach: none` (#195).
   Straight after it, where the session takes any resource, the line `resources:` names each, split by a space, in the order of their names, local and shared, by their names in the organisation's file (#388); where it takes none, there is no line.
+  #650 adds the line `started:` (not built yet), after every line a stamp has now: `started: unattended` for a start with `--unattended`, which no person started, and `started: person` for any other.
+  A stamp with no line `started:`, as every stamp before #650, is read as `started: person`.
   A reviewer or a fixer with no plan posts it by `change_comment`, with `{change}` filled.
   What the command prints goes to standard error.
   When it ends with anything but 0, nothing is started, and `wb` ends with 1.
@@ -1678,7 +1681,7 @@ The ref is made by the first stamp where `wb plan add` made none.
   The `[stamp]` comment is a copy posted where `issue_comment` is set up; `wb` never reads it back.
 - **The ref as `wb` writes it** (#327).
   `wb` reads every commit the ref reaches, not only the first parents.
-  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session or the questions of a session (#238, #366), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or, before #655, `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
+  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session or the questions of a session (#238, #366), and `unattended` in place of `start` for a stamp with `started: unattended` and the end, the questions and the needs_person of its session (#650, not built yet), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or, before #655, `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
   A symbolic ref under `refs/watchbill/plans/` is not as `wb` writes it either, and is never followed (#365).
   The tree of a stamp is the tree of the commit before it with only `view` and `issue.yml` put in, changed or taken out, and the tree of a marker, of the questions of a session and of an answer is the tree before it as it is: a stamp cannot change the plan.
   A merge, an unsigned commit, one signed by another key or without the role, one over 64 KiB, a stamp, a marker, a commit of questions or of answers whose tree is not so, or a commit of any other kind (the one-question forms `[question]` and `[answer]` of 0.0.8 are none of `wb`'s) makes the ref not as `wb` writes it, and so does a ref that names a tag or a tree, not a commit, and a shallow repository (`git rev-parse --is-shallow-repository`), where git cannot read every commit.
@@ -2395,6 +2398,7 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
 ```
 
 - **The roles** are `accept`, `start` (a stamp, #236), `handover`, `answer` (#238) and `architecture` (#593): the approval of a change of the architecture model (#579). `wb` signs nothing with `architecture` and asks it of nothing; it knows the role so that the list is read, and so that the check of #579 can ask for it. A key with `architecture` alone is accepted for no other role.
+  #650 adds the role `unattended` (not built yet): the stamp of a start with no person present, `wb start --unattended`, and the records of its session, are signed by a key with `unattended`, and a key with `start` alone cannot sign them; a key with `unattended` alone signs no stamp of a person's start, no acceptance and no answer. A machine that starts roles from CI has a key of its own, listed with `unattended` and nothing else.
   An identity is one principal, with no pattern, comma, quote or space.
   No other option of ssh-keygen is taken, and a key stands on one line.
   `wb check` reads the file of the working tree and names each line that does not hold, with 1.

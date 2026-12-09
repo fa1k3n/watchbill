@@ -1,0 +1,94 @@
+// What group E of the fitting out of 0.14.0 adds to wb (#720): a start with no person present (#649, #650, #651),
+// its dry run as a JSON form (#381), the end of a session once its work is committed (#706), and no second session
+// on a plan whose session still runs (#718).
+// Fitted out with them (the owner, 2026-12-09), a needs_person with no question open said as the move of a person
+// (#722) changes what wb.report (Status and log) decides, through uses it already has (wb.work, wb.prompts, jsonForms),
+// and adds no element, as the guards of group B; its build changes wb.report's code alone.
+// Fitted out with them too (the owner, 2026-12-09), the refusal of wb accept of a plan's file that holds questions, one
+// line with the command that fits (#725), changes what wb.work (Jobs and plans) says, from the questions and answers it
+// holds already, and adds no element and no use; its build changes wb.work's code alone.
+// The components name no `paths`, and their uses are written inside `extend wb.<a> { … }`, where tests/architecture.rs
+// does not read them (WB-CMD-107, 109): the code is not there yet. The piece that builds each moves its component and
+// its uses into wb.c4, with the files it names (the owner, 2026-12-05). The form `start` joins the `forms` of
+// jsonForms in interfaces.c4 when a test writes its files to tests/golden/start/ (WB-CMD-112); until then its examples
+// are in tests/golden-proposed/start/.
+
+model {
+
+  extend wb {
+
+    unattended = component 'The unattended start' {
+      description 'wb start --unattended (#650): asked for by name, never the default; no terminal asked, the session run in the foreground, wb start ending 0 or 1 as WB-BUILD-6; no guard passed; the stamp line started: unattended, or started: person, a stamp with none read as a person start; signed by a key with the signers role unattended, which a key with start alone does not hold'
+      metadata {
+        issues ['#649', '#650']
+      }
+    }
+
+    gates = component 'Gates of an unattended start' {
+      description 'The limits a person holds in an attended start, refused for an unattended one (#651): review rounds past review_rounds, an open question, a needs_person, a last session with no clean end, the tester, the coder and the fixer until the take-back check of WB-STORY-41, a role other than the planner with no plan file; every gate that holds named, and listed by the dry run; docs/rules-held.md says where each key of the rule table is held'
+      metadata {
+        issues ['#649', '#651']
+      }
+    }
+
+    startForm = component 'The dry run as JSON' {
+      description 'wb start -n --format json (#381): one line, kind start, format 1, to a role, or to each role of the rule table for a plan; whether it would start, each check that does not hold with its flag where it is a guard, the gates of an unattended start, and the runner, the resources and the view it would start with; writes nothing'
+      metadata {
+        issues ['#381']
+      }
+    }
+
+    oneSession = component 'One session to a plan' {
+      description 'No second start on a plan whose last stamp has no end (#718): refused as a limit while its session runs on this machine, naming the round, the start folder and since when; refused as a round cut off where none runs here, naming the take-back, which writes the end interrupted where there is nothing to take back, and only for a start folder of this machine'
+      metadata {
+        issues ['#718']
+      }
+    }
+
+    workWaiting = component 'Work waiting to come back' {
+      description 'Once a role has committed its work, the person learns that it comes back when the session ends, and how to end it (#706): the last step of the role text, beside the running line of wb status (#704); nothing ends the session by itself (option c of #706, the owner, 2026-12-09)'
+      metadata {
+        issues ['#706']
+      }
+    }
+
+  }
+
+  extend wb.unattended {
+    -> wb.sessions 'is a way of starting a session of'
+    -> wb.records 'writes the stamp line started: and signs it with the role unattended through'
+    -> wb.gates 'is refused at each gate of'
+  }
+
+  extend wb.gates {
+    -> wb.prompts 'reads review_rounds and the rule table through'
+    -> wb.work 'reads the open questions and the needs_person of a plan from'
+    -> wb.ends 'reads the end of the last session from'
+  }
+
+  extend wb.startForm {
+    -> wb.sessions 'makes every check of the dry run of'
+    -> wb.gates 'lists the gates that hold from'
+    -> jsonForms 'writes the form start, format 1, of'
+  }
+
+  extend wb.oneSession {
+    -> wb.records 'reads the last stamp and its end from'
+    -> wb.ends 'writes the end interrupted of a round cut off through'
+    -> wb.sandbox 'takes back a kept view of a round cut off through'
+  }
+
+  extend wb.sessions {
+    -> wb.oneSession 'refuses a second session on a plan through'
+  }
+
+  extend wb.workWaiting {
+    -> wb.prompts 'ends the text of each role with the step of'
+    -> wb.report 'is said beside the running line by'
+  }
+
+  extend wb.report {
+    -> wb.unattended 'says unattended beside a round whose stamp has started: unattended, from'
+  }
+
+}

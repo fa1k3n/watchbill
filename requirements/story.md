@@ -27,3 +27,8 @@ What each story promises, as a team meets it (#536). Each row names its story an
 | WB-STORY-127 | A build of `wb` shall name the commit and the build it was made in, the same in a nightly build and in the release that promotes it. Story: #500. | R | Draft |
 | WB-STORY-128 | Each verification shall be recorded against one build, with the sums of the RPMs it installed. Story: #500. | R | Draft |
 | WB-STORY-129 | The README shall link to the published reference. Story: #501. | R | Draft |
+| WB-STORY-131 | A start with no person present shall be asked for by name, and shall never be the default. Story: #649. | R | Draft |
+| WB-STORY-132 | The stamp of a start with no person present shall say so, and shall be signed by a key that may start only that way. Story: #649. | R | Draft |
+| WB-STORY-133 | A start with no person present shall be refused for every limit of the rule table that a person holds in an attended start, and the refusal shall name the limit. Story: #649. | R | Draft |
+| WB-STORY-134 | A start with no person present shall pass no guard. Story: #649. | R | Draft |
+| WB-STORY-135 | Every limit of the rule table shall be listed with where it is held for a start with no person present: refused by `wb start`, found after the session, or held by a person alone. Story: #649. | R | Draft |

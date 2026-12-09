@@ -1110,6 +1110,11 @@ No session that `wb start` starts runs as the person with the checkout writable.
 - **What comes back.**
   When the session ends, `wb` takes each commit of the view, in order.
   A commit that touches a path outside `changes`, under `.watchbill/` or under `build_files` of `watchbill.yml`, a merge or a submodule is refused, with the paths named: nothing of it or after it is taken, and `wb` ends with 1.
+  The tests are frozen (#371): a commit of the build or the fix that changes, adds over or deletes a path that a commit of the tester changed, or a path under `tests` of `watchbill.yml` that the branch held when the session started, is refused in the same way, naming the path and, for the tester's path, the tester's commit.
+  `tests` is a list of files and folders from the root of the repository, never a pattern; `wb init` proposes `tests: [tests]` where the repository has that folder, and `wb doctor` warns where `tests` is not given: only the tester's paths are then frozen.
+  The tester's commits are those that the signed ends of the tester's sessions on the plan's ref name (`taken back:`), and their paths are read with `git diff --name-only`, never from what a session writes or says. Where they cannot be told, `wb start coder` and `wb start fixer` end with 1 before anything is posted, and say why.
+  A new file under `tests` comes back, and is frozen for the sessions after it. A role with no plan's file is held to `tests` alone. `--take-back` refuses as the end of a session does. The tester is not held to it.
+  A test written in a source file that the build must change cannot be frozen, as a path is the unit: the planner asks new tests in files of their own, and where a plan's tests must sit in a source file a person accepts it, and the plan's file names the files under `tests_in_source`. The freeze passes those paths alone, and the review is then the only check.
   The commits before it are put on the branch the stamp names, with their messages and authors (#296), never on whatever branch is checked out.
   Where that branch is checked out, they go on by a fast-forward of the checkout, which moves the working tree too, as git would; where a local change to a path they change is in the way, nothing is taken, nothing is written, `wb` ends with 1 and names the paths (#299).
   Where it is not, only its ref is moved, by `git update-ref` with the value it had, and `wb` says so: the branch checked out, the index and the working tree are as they were.
@@ -1588,12 +1593,12 @@ They are worked out, never asked.
   The reviewer writes each finding at the start of a line, `<n>. must` or `<n>. note` (in round 2 also `<n>. open` for a finding still open), with any more of it on lines indented under it; a finding ends at the next numbered line of any kind (`1. fixed` too), at a heading, or at a line that is not indented, so nothing after it is part of it.
   Its name is `<plan>.review.f<n>`, the change in place of the plan where there is none.
   The fixer answers every finding of its round, a `note` too: by a fixup, a commit whose subject is `fixup: <plan>.review.f<n>` and nothing else, and that changes a file; or by a reason, a line `<plan>.review.f<n>: reason: <words>` of its answers.
-  After the fixer's session, before any of its commits comes back onto the branch, `wb` checks them in code, against the findings of that round as it brought them to the fixer: every commit is a fixup of a finding of the round; every finding has a fixup or a reason; and no fixup changes a test that its finding does not name.
-  A test is a file that the tester's rounds brought, what changed between the base of a tester's stamp and the base of the stamp after it on the plan's ref.
+  After the fixer's session, before any of its commits comes back onto the branch, `wb` checks them in code, against the findings of that round as it brought them to the fixer: every commit is a fixup of a finding of the round; and every finding has a fixup or a reason.
+  A fixup that changes a path of the tester or under `tests` is refused earlier by the freeze of the take-back (#371), whatever its finding names.
   Where one of these does not hold, the round is refused as a limit that names the commit, the finding or the file: no commit of it comes back, the view is kept, so that the next start stops at it, nothing is pushed, and the answers are not posted.
   `wb start fixer <plan> --take-back` checks the view the same way, against the findings of the round on the stamp's change, with no answers, so every finding needs a fixup there; where one has none, it says that the way on is a new session of the fixer, with `--ignore-kept`.
   A take-back that holds, and the fixups taken before a commit that is refused, name their files beyond their finding in the same way, on standard error and, for a plan, as a signed commit `[fixer] <plan> round <n>` holding those lines.
-  A file of a fixup that its finding does not name, and that is not a test, is let through and named: `wb` says it on standard error and adds a line `beyond: <finding> <commit> <path>` to the answers.
+  A file of a fixup that its finding does not name, and that is not a file of the tester, is let through and named: `wb` says it on standard error and adds a line `beyond: <finding> <commit> <path>` to the answers.
   For a plan, the answers are then written as a signed commit on the plan's ref, its first line `[fixer] <plan> round <n>`, as the questions of a session are, and the comment on the change is its copy, with a last line `commit: <hash>`.
   A finding names a file where its text holds the path whole.
   The subject is `fixup: <finding>` and not git's `fixup! <subject>`, as a finding is no commit, so `git rebase --autosquash` does not fold a fixup in.
@@ -2335,11 +2340,12 @@ reads:
   reviewer: [<paths>]
   fixer: [<paths>]
 existing_tests_changed: [<test names>]
+tests_in_source: [<paths>]
 questions: [<what the issue leaves open>]
 resources: [<names of the organisation's resources the jobs need>]
 ```
 
-- Every key is there, in this order, but `resources`, which may be left out (#388).
+- Every key is there, in this order, but `tests_in_source` (#371) and `resources` (#388), which may be left out.
   A list may be empty.
   A key that is not on the list is refused.
   A requirement holds `id`, `text`, `source` and, if it has one, `guard`, in that order.

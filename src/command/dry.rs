@@ -386,6 +386,9 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             if let Err(why) = issue::build_files_of(&settings) {
                 report.limit(why);
             }
+            if let Err(why) = issue::tests_of(&settings) {
+                report.limit(why);
+            }
         }
     }
     if let (Some(program), Some(binds)) = (&program, &sandbox_binds) {

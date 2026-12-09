@@ -12,8 +12,9 @@
 //!
 //! - every commit of the session is a fixup of a finding of the round;
 //! - every finding of the round has a fixup that changes a file, or a reason;
-//! - no fixup changes a test that its finding does not name. A test is a file the tester's commits brought: what changed
-//!   from the base of a tester's stamp to the base of the stamp after it, as the plan's ref says.
+//!
+//! A fixup that changes a path of the tester or under `tests` is refused earlier by the freeze of the take-back
+//! (WB-VIEW-181), whatever its finding names; this check neither refuses nor names it.
 //!
 //! Where one of these does not hold, the round is refused as a limit, naming the finding or the file: no commit of it
 //! comes back onto the branch, the view is kept, nothing is pushed and the answers are not posted. A file of a fixup
@@ -255,14 +256,8 @@ pub fn check(
             if names_path(&finding.text, file) {
                 continue;
             }
-            if tests.contains(file) {
-                refused.push(format!(
-                    "the fixup {} of {} changes the test {}, which its finding does not name",
-                    short(&commit.commit),
-                    name,
-                    crate::issue::shown(file)
-                ));
-            } else {
+            // A file of the tester is held by the freeze of the view (WB-VIEW-181), not by this check (WB-ROLE-327).
+            if !tests.contains(file) {
                 beyond.push(format!(
                     "beyond: {} {} {}",
                     name,
@@ -315,21 +310,26 @@ pub fn beyond_of(on: &str, findings: &[Finding], commits: &[Commit], tests: &[St
     beyond
 }
 
-/// The files the tester's commits brought on the plan's ref `ledger`: for each tester's stamp that counts and that no
-/// marker took back, what changed from its base to the base of the stamp after it. None where a base cannot be read.
-pub fn tests_of(root: &str, ledger: &crate::stamps::Ledger) -> Result<Vec<String>, String> {
+/// The stamps of the ledger that count and that no marker took back, oldest first.
+pub(crate) fn kept_stamps(ledger: &crate::stamps::Ledger) -> Vec<&crate::stamps::Entry> {
     let counting: Vec<&crate::stamps::Entry> = ledger
         .live()
         .filter(|entry| entry.kind == crate::stamps::Kind::Stamp)
         .collect();
     let firsts: String = counting.iter().map(|entry| format!("{}\n", entry.first)).collect();
     let gone = crate::starter::taken_back(&firsts);
-    let kept: Vec<&&crate::stamps::Entry> = counting
-        .iter()
+    counting
+        .into_iter()
         .zip(gone)
         .filter(|(_, gone)| !gone)
         .map(|(entry, _)| entry)
-        .collect();
+        .collect()
+}
+
+/// The files the tester's commits brought on the plan's ref `ledger`: for each tester's stamp that counts and that no
+/// marker took back, what changed from its base to the base of the stamp after it. None where a base cannot be read.
+pub fn tests_of(root: &str, ledger: &crate::stamps::Ledger) -> Result<Vec<String>, String> {
+    let kept = kept_stamps(ledger);
     let base = |entry: &crate::stamps::Entry| {
         entry
             .message

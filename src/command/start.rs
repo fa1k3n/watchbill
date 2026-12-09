@@ -9,7 +9,7 @@ use super::prepared::{prepare_view, reach_list, Prepared};
 use super::prompt::print;
 use super::shared::{home_folder, old_form, renamed_role, STARTED};
 use super::shared::{used, value_of, whole_plan};
-use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, run_take_back};
+use super::take_back::{fix_held_back, freeze_of, fixer_round, fixer_vet, name_beyond, run_take_back};
 use super::words::{file_first, read_words};
 use crate::brought;
 use crate::confidentiality;
@@ -672,6 +672,22 @@ pub(crate) fn run_start(
         view::discard(&prepared.view);
         push::remove_out(&prepared.out);
     };
+    // What the session's commits may not change (WB-VIEW-179 to 182): where the tester's commits cannot be told from
+    // the plan's ref, nothing is posted (WB-VIEW-246).
+    let freeze = match freeze_of(
+        root,
+        role,
+        words.get("plan"),
+        handed.file.as_ref(),
+        &prepared.view.head,
+        &prepared.tests,
+    ) {
+        Ok(found) => found,
+        Err(why) => {
+            discard(&prepared);
+            return refused(&mut lines, err, "view", &why);
+        }
+    };
     // A program named by its path lies under what the sandbox holds, as it is there: the system's folders and the
     // runner's binds, once they are made sure of (#202).
     if let Some(why) = filled
@@ -1131,6 +1147,7 @@ pub(crate) fn run_start(
         prepared.at.as_deref(),
         &allowed,
         &prepared.build_files,
+        &freeze,
         list.as_deref(),
         vet,
         err,

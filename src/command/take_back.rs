@@ -18,6 +18,32 @@ use crate::view;
 use std::io::Write;
 use std::path::Path;
 
+/// What the commits of a session of `role` may not change (WB-VIEW-179 to 182, 231, 249): for the build and the fix of a
+/// plan's file, the tester's paths and `tests`, but for the plan's `tests_in_source`; for a role with no plan's file,
+/// `tests`; for the tester, with its plan's file, and the planner, nothing. `started` is the commit of the branch the
+/// session started from. The error says why the tester's commits are not known (WB-VIEW-246).
+pub(crate) fn freeze_of(
+    root: &str,
+    role: &str,
+    plan: Option<&str>,
+    file: Option<&issue::Used>,
+    started: &str,
+    tests: &[String],
+) -> Result<view::Freeze, String> {
+    if role == "planner" || (role == "tester" && file.is_some()) {
+        return Ok(view::Freeze::default());
+    }
+    let mut freeze = view::Freeze {
+        tests: tests.to_vec(),
+        ..Default::default()
+    };
+    if let (Some(file), Some(plan), true) = (file, plan, role == "coder" || role == "fixer") {
+        freeze.in_source = file.issue.tests_in_source.clone();
+        freeze.tester = crate::ends::tester_paths(root, plan, started)?;
+    }
+    Ok(freeze)
+}
+
 /// The check of a fixer's commits before they are taken back (#406, the review of #438), as `view::Vet`: for the plan or
 /// the change `on` and its `round`, against the findings of the round, the reasons of `answers`, and the tester's tests of
 /// the plan's ref `job`. Where the tests cannot be read, it refuses.
@@ -269,8 +295,15 @@ pub(crate) fn run_take_back(
         None => return refuse(err, "the stamp of the kept view has no line `view:` that can be read, so what may come back is not known, and nothing is taken back"),
     }
     let allowed = allowed_of(role, file.as_ref(), Some(issue));
-    let build_files = match starter::settings(&root).and_then(|settings| issue::build_files_of(&settings)) {
-        Ok(found) => found.unwrap_or_default(),
+    let (build_files, tests) = match starter::settings(&root).and_then(|settings| {
+        let build_files = issue::build_files_of(&settings)?.unwrap_or_default();
+        issue::tests_of(&settings).map(|tests| (build_files, tests.unwrap_or_default()))
+    }) {
+        Ok(found) => found,
+        Err(why) => return refuse(err, &why),
+    };
+    let freeze = match freeze_of(&root, role, Some(issue), file.as_ref(), &kept.view.head, &tests) {
+        Ok(found) => found,
         Err(why) => return refuse(err, &why),
     };
     // What will be taken, said first: the view, its role and round, each commit with its subject.
@@ -369,6 +402,7 @@ pub(crate) fn run_take_back(
         &kept.view,
         &allowed,
         &build_files,
+        &freeze,
         total,
         &taken,
         Some(&list),

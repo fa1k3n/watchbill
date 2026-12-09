@@ -131,7 +131,7 @@ pub fn old_place(root: &Path, plan: &str) -> Option<String> {
 }
 
 /// The keys of the file, in the order they stand. Each is needed but the last, `resources` (#388).
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 10] = [
     "issue",
     "from",
     "requirements",
@@ -139,6 +139,7 @@ const KEYS: [&str; 9] = [
     "changes",
     "reads",
     "existing_tests_changed",
+    "tests_in_source",
     "questions",
     "resources",
 ];
@@ -169,6 +170,9 @@ pub struct Issue {
     /// The lists of `reads`, by the name of the role, in the order of the file.
     pub reads: Vec<(String, Vec<String>)>,
     pub existing_tests_changed: Vec<String>,
+    /// The files of source in which a person accepted that the plan's tests sit (WB-VIEW-375): the freeze passes them.
+    /// Empty where the file has none.
+    pub tests_in_source: Vec<String>,
     pub questions: Vec<String>,
     /// The names of the resources the plan's jobs need (#388), in the file's order, each once. None where the file has
     /// no `resources`. `wb start` refuses a name the organisation's file does not name.
@@ -209,6 +213,9 @@ fn fault(error: YamlError) -> String {
 
 /// Holds the keys of a table to the list: none that is not known, each required one there, and the
 /// ones that are there in the order of the list. `required` is how many of the list must be there.
+/// The keys of the file that may be left out although a later key may not: a file written before them is read.
+const OPTIONAL: [&str; 1] = ["tests_in_source"];
+
 fn keys_of(document: &Document, place: &[Part], keys: &[&str], required: usize) -> Result<(), String> {
     let present = document.table(place).map_err(fault)?;
     let at = |name: &str| {
@@ -232,7 +239,7 @@ fn keys_of(document: &Document, place: &[Part], keys: &[&str], required: usize) 
                 .to_string());
         }
     }
-    for key in &keys[..required] {
+    for key in keys[..required].iter().filter(|key| !(place.is_empty() && OPTIONAL.contains(key))) {
         if !present.iter().any(|found| found == key) {
             return Err(document
                 .fail(place, &format!("the key `{}` is missing", key), false)
@@ -409,6 +416,11 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
     let existing_tests_changed = document
         .texts(&[Part::from("existing_tests_changed")], true)
         .map_err(fault)?;
+    let tests_in_source = if document.has(&[Part::from("tests_in_source")]) {
+        document.texts(&[Part::from("tests_in_source")], true).map_err(fault)?
+    } else {
+        Vec::new()
+    };
     let questions = document.texts(&[Part::from("questions")], true).map_err(fault)?;
     let resources = resources(document)?;
     Ok(Issue {
@@ -419,6 +431,7 @@ fn issue_of(document: &Document) -> Result<Issue, String> {
         changes,
         reads,
         existing_tests_changed,
+        tests_in_source,
         questions,
         resources,
     })
@@ -919,7 +932,16 @@ const BUILDING: [&str; 2] = ["tester", "coder"];
 /// The list `build_files` of `watchbill.yml` (#125), or `None` when it has none. Each is a file or a folder from
 /// the root of the repository, not `/` at its start, with no `..`, and not the root.
 pub(crate) fn build_files_of(settings: &Document) -> Result<Option<Vec<String>>, String> {
-    let place = [Part::from("build_files")];
+    paths_of(settings, "build_files")
+}
+
+/// The list `tests` of `watchbill.yml` (WB-VIEW-182, WB-VIEW-248), read as `build_files` is: each a file or a folder.
+pub(crate) fn tests_of(settings: &Document) -> Result<Option<Vec<String>>, String> {
+    paths_of(settings, "tests")
+}
+
+fn paths_of(settings: &Document, key: &str) -> Result<Option<Vec<String>>, String> {
+    let place = [Part::from(key)];
     if !settings.has(&place) {
         return Ok(None);
     }
@@ -927,9 +949,9 @@ pub(crate) fn build_files_of(settings: &Document) -> Result<Option<Vec<String>>,
     for (index, path) in paths.iter().enumerate() {
         let parts = crate::starter::parts(path);
         if path.starts_with('/') || parts.is_empty() || parts.contains(&"..") {
-            let at = [Part::from("build_files"), Part::Index(index)];
-            let why = "a path of `build_files` is a file or a folder from the root of the repository, not `/` at its start, with no `..`, and not the root";
-            return Err(settings.fail(&at, why, false).to_string());
+            let at = [Part::from(key), Part::Index(index)];
+            let why = format!("a path of `{}` is a file or a folder from the root of the repository, not `/` at its start, with no `..`, and not the root", key);
+            return Err(settings.fail(&at, &why, false).to_string());
         }
     }
     Ok(Some(paths))

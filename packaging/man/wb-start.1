@@ -19,6 +19,8 @@ The session has a network of its own. It reaches only the endpoints of reach of 
 .PP
 While the session runs, wb is its watchdog. Past max_minutes it ends the session as a termination of wb does, kills it after 10 seconds, takes its commits back, writes limit: max_minutes in outcome, and ends with 1. The limit is the rule table's, 240 minutes, or a lower one that session_limits of watchbill.yml sets; a higher one, or a key other than max_minutes, stops the start with 1 before anything is posted.
 .PP
+The tests are frozen: wb refuses, with 1, a commit of the coder or the fixer that changes, adds over or deletes a path that a commit of the tester changed, or a path under tests of watchbill.yml that the branch held when the session started. It names the path and the tester's commit, and neither that commit nor any later one comes back. A new file under tests comes back. A finding does not lift it. Where the tester's commits cannot be told from the ends of its sessions on the plan's ref, the start is refused with 1 before anything is posted. \-\-take\-back refuses as the end of a session does.
+.PP
 Ends with the session: 0 when it ended with 0, else 1; 1 when it is refused, 2 when it was used wrongly or the repository is not set up.
 .PP
 \-q (\-\-quiet) leaves out the size of a view of the whole tree and how to see what a commit changes, and not a refusal, what it says before it posts or writes, what is not pushed and the commands to push, or what \-\-prompt, \-\-stamp, \-\-parts, \-\-show\-origin and \-\-list print.

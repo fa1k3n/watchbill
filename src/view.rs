@@ -45,7 +45,7 @@ pub use sandbox::{
     CHANGE_COMMENT, DESCRIPTION, LOGINS, NEEDS_PERSON, OUT_FOLDER, QUESTIONS, SYSTEM,
 };
 pub(crate) use shared::{is_object, short, small_file};
-pub use vet::{covered, refused_by_git, Allowed, Covered};
+pub use vet::{covered, refused_by_git, Allowed, Covered, Freeze};
 
 /// bubblewrap, at the path the distribution's package puts it. It is fixed in `wb`, as the organisation's file
 /// is: it is not looked for on the `PATH`, so that nothing put there stands in for it.

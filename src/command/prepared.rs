@@ -17,6 +17,8 @@ pub(crate) struct Prepared {
     pub(crate) view: view::View,
     pub(crate) binds: Vec<(std::path::PathBuf, bool)>,
     pub(crate) build_files: Vec<String>,
+    /// `tests` of `watchbill.yml` (WB-VIEW-182): each a file or a folder.
+    pub(crate) tests: Vec<String>,
     pub(crate) size: Option<view::Size>,
     /// The commit of the branch the commits go back onto, as the view was made, or none where it was not there (#296).
     pub(crate) at: Option<String>,
@@ -117,6 +119,7 @@ pub(crate) fn prepare_view(
     view::works(machine.sandbox)?;
     let settings = starter::settings(root)?;
     let build_files = issue::build_files_of(&settings)?.unwrap_or_default();
+    let tests = issue::tests_of(&settings)?.unwrap_or_default();
     let time = now().map(|seconds| prompt::utc(seconds).replace(':', ""))?;
     let base = format!("{}-{}-{}", time, role, issue.unwrap_or("none"));
     let below = state.join("watchbill").join("views");
@@ -144,6 +147,7 @@ pub(crate) fn prepare_view(
         view: made,
         binds: resolved,
         build_files,
+        tests,
         size,
         at,
         out,

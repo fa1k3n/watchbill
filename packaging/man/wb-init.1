@@ -12,6 +12,8 @@ Set Watchbill up in the git repository of this folder: propose what the reposito
 It runs no model and writes no code style of its own. The team writes .watchbill/project/style.md itself; once it is committed, wb prompt adds it to the prompt of every role, after all.md.
 .PP
 \-q (\-\-quiet) leaves out the lines that confirm what was written, and not what it says before it writes or the advice after.
+.PP
+It proposes tests: [tests] where the repository has the folder tests, and writes no tests where it has none.
 .SH OPTIONS
 .TP
 .B \-\-yes, \-y

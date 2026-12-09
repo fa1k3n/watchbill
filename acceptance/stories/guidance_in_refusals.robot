@@ -35,8 +35,7 @@ wb status of a plan it lists does not say the plan is not in the flow
     In A Repository Set Up For Watchbill
     The Repository Is Of The Level    public
     A Person Who May Sign Is Named
-    Run Wb    add    -m    The brake controller holds its torque when the pedal is released.    --name    brakes
-    Run Wb    plan    brakes    -b    brakes
+    Run Wb    plan    -b    brakes    -m    The brake controller holds its torque when the pedal is released.
     Exit Status Should Be    0
     Run Wb    status    brakes
     Exit Status Should Be    0

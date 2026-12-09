@@ -217,7 +217,7 @@ pub(crate) fn take(
                 return limit(
                     err,
                     &format!(
-                        "{} is not a plain file, and only a plain file is read: a pipe is read with -F -",
+                        "{} is not a plain file, and only a plain file is read: a text that a command prints is written to a file first",
                         path
                     ),
                 )

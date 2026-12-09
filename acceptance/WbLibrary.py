@@ -1167,8 +1167,9 @@ class WbLibrary:
             raise AssertionError(f"wb wrote {len(lines)} lines on standard error, not one: {self.result.stderr!r}")
 
     def the_lines_after_the_refusal_should_be_the_names(self, *names):
-        """After the refusal's own line, standard error holds the names given, one to a line, in that order, each with
-        nothing else on its line but the space before it."""
+        """After the refusal's own line, standard error holds the names given, one to a line, in that order, each after
+        the same lead and with nothing else on its line. The lead is a tab (option i of gap 19c of #721) or `  - `
+        (option ii); once the owner settles 19c, it is the one chosen."""
         lines = self.result.stderr.splitlines()[1:]
-        if [line.strip() for line in lines] != list(names) or any(not line.endswith(line.strip()) for line in lines):
+        if not any(lines == [lead + name for name in names] for lead in ("\t", "  - ")):
             raise AssertionError(f"the lines after the refusal are not the names {list(names)}: {self.result.stderr!r}")

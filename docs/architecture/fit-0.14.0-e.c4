@@ -4,6 +4,9 @@
 // Fitted out with them (the owner, 2026-12-09), a needs_person with no question open said as the move of a person
 // (#722) changes what wb.report (Status and log) decides, through uses it already has (wb.work, wb.prompts, jsonForms),
 // and adds no element, as the guards of group B; its build changes wb.report's code alone.
+// Fitted out with them too (the owner, 2026-12-09), the refusal of wb accept of a plan's file that holds questions, one
+// line with the command that fits (#725), changes what wb.work (Jobs and plans) says, from the questions and answers it
+// holds already, and adds no element and no use; its build changes wb.work's code alone.
 // The components name no `paths`, and their uses are written inside `extend wb.<a> { … }`, where tests/architecture.rs
 // does not read them (WB-CMD-107, 109): the code is not there yet. The piece that builds each moves its component and
 // its uses into wb.c4, with the files it names (the owner, 2026-12-05). The form `start` joins the `forms` of

@@ -1,6 +1,6 @@
 //! `wb plan`: its command line, not the module `crate::plan`.
 
-use super::add::{set_up_root, Sources};
+use super::sources::{set_up_root, Sources};
 use super::shared::used;
 use crate::init;
 use crate::plan::{self};
@@ -41,6 +41,9 @@ pub fn plan_on(args: &[OsString], folder: &Path, organisation: &Path, out: &mut 
 
 /// The subcommands of `wb plan` (#290), in the order the usage gives them.
 const PLAN_SUBCOMMANDS: &str = "list, show, edit, remove";
+
+/// How a job is taken into a plan (#520, #655).
+const FORM: &str = "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]";
 
 /// `wb plan list`, `show`, `edit` and `remove` (#290): the words after the subcommand, a name for all but `list`.
 fn run_plan_of(
@@ -105,8 +108,9 @@ fn run_plan_of(
     }
 }
 
-/// `wb plan [-a | <job>...] [-b <name>]` (#365), which makes a plan of jobs, or `wb plan <subcommand>` (#290): a word of
-/// `PLAN_SUBCOMMANDS` first is the subcommand.
+/// `wb plan -b <plan>` with a text (#520), which takes a job into a plan, or `wb plan <subcommand>` (#290): a word of
+/// `PLAN_SUBCOMMANDS` first is the subcommand. `wb plan <job>...` and `-a`, which made a plan of the jobs of `wb add`,
+/// went with `wb add` (#655): a job is taken in only into a plan.
 pub(crate) fn run_plan(
     parser: &mut Parser,
     folder: Option<&Path>,
@@ -133,7 +137,7 @@ pub(crate) fn run_plan(
             return used(
                 err,
                 NAME,
-                "wb plan add is no longer known: wb add takes a job in, as git add takes content in",
+                &format!("wb plan add is no longer known: a job is taken into a plan by {}", FORM),
             )
         }
         // `wb plan accept` accepted the plan's file until #365.
@@ -152,14 +156,11 @@ pub(crate) fn run_plan(
             return used(
                 err,
                 NAME,
-                &format!(
-                    "the jobs are needed, or -a for every job in no plan; or a subcommand: {}",
-                    PLAN_SUBCOMMANDS
-                ),
+                &format!("a job is taken into a plan by {}; or a subcommand: {}", FORM, PLAN_SUBCOMMANDS),
             )
         }
         Ok(Some(found)) => Some(found),
-        Err(given) => return used(err, NAME, &format!("'{}' is not known: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}", given.escape_debug(), PLAN_SUBCOMMANDS)),
+        Err(given) => return used(err, NAME, &format!("'{}' is not known: wb plan takes -b with -F, -m or --from, or a subcommand: {}", given.escape_debug(), PLAN_SUBCOMMANDS)),
     };
     let mut all = false;
     let mut dry_run = false;
@@ -178,7 +179,7 @@ pub(crate) fn run_plan(
                         err,
                         NAME,
                         &format!(
-                            "'{}' is not known: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}",
+                            "'{}' is not known: wb plan takes -b with -F, -m or --from, or a subcommand: {}",
                             refused.escape_debug(),
                             PLAN_SUBCOMMANDS
                         ),
@@ -199,7 +200,7 @@ pub(crate) fn run_plan(
                     err,
                     NAME,
                     &format!(
-                        "{}: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}",
+                        "{}: wb plan takes -b with -F, -m or --from, or a subcommand: {}",
                         why, PLAN_SUBCOMMANDS
                     ),
                 )
@@ -229,7 +230,7 @@ pub(crate) fn run_plan(
                     err,
                     NAME,
                     &format!(
-                        "'{}' is not known: wb plan takes -a, -b, -n and the jobs, -b with -F, -m or --from, or a subcommand: {}",
+                        "'{}' is not known: wb plan takes -b with -F, -m or --from, or a subcommand: {}",
                         refused.escape_debug(),
                         PLAN_SUBCOMMANDS
                     ),
@@ -237,35 +238,7 @@ pub(crate) fn run_plan(
             }
         }
     }
-    if sources.any() {
-        return intake(sources, all, dry_run, plan_name, &jobs, folder, organisation, out, err);
-    }
-    // As `git commit -a <paths>`: -a takes every job in no plan, and a job named beside it is used wrongly.
-    if all && !jobs.is_empty() {
-        return used(
-            err,
-            NAME,
-            "-a takes every job in no plan, and is not given with a job named: give -a or the jobs",
-        );
-    }
-    if !all && jobs.is_empty() {
-        return used(
-            err,
-            NAME,
-            "the jobs are needed, or -a for every job in no plan: wb status lists the jobs not planned",
-        );
-    }
-    let root = match set_up_root(NAME, folder, err) {
-        Ok(root) => root,
-        Err(code) => return code,
-    };
-    let made = plan::Make {
-        all,
-        name: plan_name,
-        jobs,
-        dry_run,
-    };
-    plan::make(&root, &made, organisation, out, err)
+    intake(sources, all, dry_run, plan_name, &jobs, folder, organisation, out, err)
 }
 
 /// `wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`
@@ -284,19 +257,26 @@ fn intake(
     err: &mut dyn Write,
 ) -> i32 {
     const NAME: &str = "wb plan";
-    const FORM: &str = "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]";
     // `--hash-only` is refused by name before any other word is held to its form (#520).
     if sources.hash_only {
         return sources.hash_only_refused(NAME, err);
     }
+    // `wb plan <job>...` and `-a` made a plan of the jobs of `wb add` until #655: a job is taken in only by its text.
     if all || !jobs.is_empty() {
         return used(
             err,
             NAME,
             &format!(
-                "a text is taken into a plan alone, with no -a and no job named: {}",
+                "a job is taken into a plan by its text alone, with no -a and no job named: {}",
                 FORM
             ),
+        );
+    }
+    if !sources.any() {
+        return used(
+            err,
+            NAME,
+            &format!("a job is taken into a plan by its text: {}", FORM),
         );
     }
     if dry_run {

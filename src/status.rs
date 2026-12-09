@@ -64,12 +64,6 @@ pub const FLOW: &str = "Plans in the flow";
 /// The most characters of a reason that a line says before it is cut (#311).
 const REASON_LIMIT: usize = 200;
 
-/// The heading of the jobs that `wb add` took in and no plan holds (#364).
-pub const JOBS: &str = "Jobs not planned";
-
-/// The letter of a job in no plan in the short and the porcelain forms (#364): a job has no stage.
-const JOB_LETTER: char = 'J';
-
 /// The last heading, for an issue that could not be read.
 pub const NOT_READ: &str = "Not read";
 
@@ -2247,20 +2241,13 @@ const JOB_SHORT: usize = 7;
 /// The lines of a job's text that `wb status <hash>` shows (#573).
 const JOB_LINES: usize = 5;
 
-/// `wb status <name>` where `<name>` is no plan here (#573). Where it is a job's hash, the long form shows the job as
-/// `git show` shows a commit and names the plan that holds it: `Ok` with the plan, whose status is shown after it. A
-/// job in no plan is said so, and ends with 0. The forms for scripts print nothing for a job, and say in one line where
-/// it is, with 1. Where it is no job either: `wb status: no plan <name>`, and 1.
-fn not_a_plan(
-    root: &str,
-    name: &str,
-    form: Form,
-    keys: &crate::signers::Keys,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<String, i32> {
-    let job = match crate::job::by_hash(root, name, keys) {
-        Ok(Some(job)) => job,
+/// `wb status <name>` where `<name>` is no plan here (#573). Where it is the hash of a job of a plan (#655), the long
+/// form shows the job as `git show` shows a commit and names the plan that holds it: `Ok` with the plan, whose status
+/// is shown after it. The forms for scripts print nothing for a job, and say in one line where it is, with 1. Where it
+/// is no job either: `wb status: no plan <name>`, and 1.
+fn not_a_plan(root: &str, name: &str, form: Form, out: &mut dyn Write, err: &mut dyn Write) -> Result<String, i32> {
+    let (job, plan, bytes) = match crate::plan::job_by_hash(root, name) {
+        Ok(Some(found)) => found,
         Ok(None) => {
             let _ = writeln!(err, "wb status: no plan {}", issue::shown(name));
             crate::refusal::answer();
@@ -2275,60 +2262,26 @@ fn not_a_plan(
         }
     };
     let short: String = job.hash.chars().take(JOB_SHORT).collect();
-    let plan = match crate::plan::holding(root, &job.hash) {
-        Ok(plan) => plan,
-        Err(why) => {
-            return Err(crate::refusal::limit(
-                err,
-                "wb status",
-                format_args!("{}. Nothing read.", issue::shown(&why)),
-            ))
-        }
-    };
-    let line = match &plan {
-        Some(plan) => format!(
-            "{} is a job of plan {}: wb status {}",
-            short,
-            crate::plan::shown(plan),
-            crate::plan::shown(plan)
-        ),
-        None => format!(
-            "{} is a job in no plan: wb plan -b <plan> {} puts it in one",
-            short, short
-        ),
-    };
+    let line = format!(
+        "{} is a job of plan {}: wb status {}",
+        short,
+        crate::plan::shown(&plan),
+        crate::plan::shown(&plan)
+    );
     if form != Form::Long {
         let _ = writeln!(err, "wb status: {}", line);
         crate::refusal::answer();
         return Err(1);
     }
     let mut text = format!("job {}\n", job.hash);
-    if let Some(name) = &job.name {
-        text.push_str(&format!("Name: {}\n", issue::shown(name)));
-    }
     text.push_str(&format!("Source: {}\n\n", issue::shown(&job.source)));
-    match &job.text {
-        Some(bytes) => {
-            for line in String::from_utf8_lossy(bytes).lines().take(JOB_LINES) {
-                text.push_str(&format!("    {}\n", issue::shown(line)));
-            }
-            text.push_str(&format!("\nThe whole text: git cat-file blob {}\n\n", job.hash));
-        }
-        // A job of `wb add --hash-only` has its hash alone: there is no text to show.
-        None => text.push_str("The text is not kept: the job was taken in with --hash-only\n\n"),
+    for line in String::from_utf8_lossy(&bytes).lines().take(JOB_LINES) {
+        text.push_str(&format!("    {}\n", issue::shown(line)));
     }
-    text.push_str(&format!("{}\n", line));
-    match plan {
-        Some(plan) => {
-            text.push('\n');
-            let _ = out.write_all(text.as_bytes());
-            Ok(plan)
-        }
-        None => {
-            let _ = out.write_all(text.as_bytes());
-            Err(0)
-        }
-    }
+    text.push_str(&format!("\nThe whole text: git cat-file blob {}\n\n", job.hash));
+    text.push_str(&format!("{}\n\n", line));
+    let _ = out.write_all(text.as_bytes());
+    Ok(plan)
 }
 
 /// `wb status [<plan>] [--stage <word>]` in the repository at `root`: 0 every issue could be read, 1 a
@@ -2422,7 +2375,7 @@ pub fn status(
     let plan_of_job;
     let only = match only {
         Some(name) if !is_plan_here(root, name, &patterns.branch, &all) => {
-            match not_a_plan(root, name, look.form, &keys, out, err) {
+            match not_a_plan(root, name, look.form, out, err) {
                 Ok(plan) => {
                     plan_of_job = plan;
                     Some(plan_of_job.as_str())
@@ -2481,7 +2434,6 @@ pub fn status(
         default: &default,
         state,
         failed: &[],
-        added: &[],
         added_failed: &[],
     };
     // The JSON form: one object to a line, the repository first (#378).
@@ -2645,14 +2597,9 @@ pub fn status(
     }
     let jobs: Vec<&Found> = read.iter().filter(|found| wanted(found)).collect();
     let show_failed = stage.is_none_or(|word| word == NOT_READ_WORD);
-    // The jobs that `wb add` took in and no plan holds (#364), in the list alone: a job has no stage. A ref of a job that
-    // could not be read is listed under Not read, as a plan is.
-    let (added, mut added_failed) = if only.is_none() {
-        crate::job::not_planned(root, &keys)
-    } else {
-        (Vec::new(), Vec::new())
-    };
-    // A ref of 0.12.0 is read by no command (#365): listed under Not read, with how to take its text in again.
+    // A ref of 0.12.0, or a job of `wb add` before #655 under refs/watchbill/jobs/, is read by no command (#365, #655):
+    // listed under Not read, with how to take its text into a plan.
+    let mut added_failed: Vec<(String, String, String)> = Vec::new();
     if only.is_none() {
         added_failed.extend(
             crate::plan::old_refs(root)
@@ -2666,14 +2613,8 @@ pub fn status(
                 .map(|(full, why, _)| (full.clone(), why, full)),
         );
     }
-    let added: Vec<crate::job::Listed> = if stage.is_none() { added } else { Vec::new() };
     for (shown, why, _) in &added_failed {
-        let what = if shown.starts_with(crate::plan::OLD_PREFIX) {
-            "the ref"
-        } else {
-            "the job"
-        };
-        let _ = writeln!(err, "wb status: {} {} was not read: {}", what, shown, issue::shown(why));
+        let _ = writeln!(err, "wb status: the ref {} was not read: {}", shown, issue::shown(why));
     }
     let failed_code = if failed.is_empty() && added_failed.is_empty() {
         0
@@ -2682,14 +2623,13 @@ pub fn status(
         crate::refusal::answer();
         1
     };
-    // The JSON form: after the plans, the jobs in no plan, then the plans and the refs that could not be read (#378).
+    // The JSON form: after the plans, the plans and the refs that could not be read (#378).
     if look.form == Form::Json {
         let text = json_form::tail(&json_form::Gathered {
             root,
             default: &default,
             state,
             failed: if show_failed { &failed_raw } else { &[] },
-            added: &added,
             added_failed: if show_failed { &added_failed } else { &[] },
         });
         let _ = out.write_all(text.as_bytes());
@@ -2708,13 +2648,6 @@ pub fn status(
         for (number, why) in &failed {
             let _ = writeln!(err, "wb status: plan {} was not read: {}", number, why);
             said.after(err, why);
-        }
-        for job in &added {
-            text.push_str(&if color {
-                format!("\x1b[32m{}\x1b[m  {} {}\n", JOB_LETTER, job.shown, job.source)
-            } else {
-                format!("{}  {} {}\n", JOB_LETTER, job.shown, job.source)
-            });
         }
         if show_failed {
             for number in failed
@@ -2792,25 +2725,6 @@ pub fn status(
                     "  (use \"wb start tester {} -n\" to see why it cannot start)\n",
                     issue::shown(&found.number)
                 ));
-            }
-        }
-        sections.push(text);
-    }
-    // The jobs in no plan (#364), coloured as git colours what was added, with their sources in a column.
-    if !added.is_empty() {
-        let width = added.iter().map(|job| job.shown.chars().count()).max().unwrap_or(0);
-        let mut text = format!("{}:\n", JOBS);
-        for job in &added {
-            let row = format!(
-                "{}{}  {}",
-                job.shown,
-                " ".repeat(width - job.shown.chars().count()),
-                job.source
-            );
-            if look.color {
-                text.push_str(&format!("\t\x1b[32m{}\x1b[m\n", row));
-            } else {
-                text.push_str(&format!("\t{}\n", row));
             }
         }
         sections.push(text);

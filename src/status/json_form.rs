@@ -5,8 +5,8 @@
 //! a reason is a fixed word; `wb status <plan>` gives the words.
 //!
 //! The first line is the repository. Then each plan, in the order of the long form (the plans that wait for a person,
-//! then those in the flow, then those done), then the jobs in no plan, then the plans that could not be read, then the
-//! refs that are not jobs, each as a line of its kind. No colour, no hint: the form is plumbing, and a later `wb` only
+//! then those in the flow, then those done), then the plans that could not be read, then the refs that are not read,
+//! each as a line of its kind. Since #655 there is no job in no plan, and no line of kind `job`. No colour, no hint: the form is plumbing, and a later `wb` only
 //! adds fields.
 
 use super::Found;
@@ -32,9 +32,7 @@ pub(super) struct Gathered<'a> {
     pub state: Option<&'a Path>,
     /// The plans that could not be read.
     pub failed: &'a [NotRead],
-    /// The jobs in no plan.
-    pub added: &'a [crate::job::Listed],
-    /// The refs that are not jobs that were read, each as how it is shown, why, and its whole refname as git lists it.
+    /// The refs that are not read, each as how it is shown, why, and its whole refname as git lists it.
     pub added_failed: &'a [(String, String, String)],
 }
 
@@ -49,13 +47,10 @@ pub(super) fn plan_line(gathered: &Gathered, found: &Found) -> String {
     plan(gathered, found).line()
 }
 
-/// The lines after the plans, each ending in a line feed: the jobs in no plan, the plans that could not be read, and
-/// the refs that are not jobs.
+/// The lines after the plans, each ending in a line feed: the plans that could not be read, and the refs that are not
+/// read.
 pub(super) fn tail(gathered: &Gathered) -> String {
     let mut text = String::new();
-    for job in gathered.added {
-        text.push_str(&job_line(job).line());
-    }
     for failed in gathered.failed {
         text.push_str(&not_read_plan(failed, gathered.state.is_some()).line());
     }
@@ -136,7 +131,7 @@ fn watch(root: &str, state: Option<&Path>) -> Vec<String> {
     };
     let (folder, own) = (inside_root(dir("--git-common-dir")), inside_root(dir("--git-dir")));
     let mut paths: Vec<String> = [
-        crate::job::PREFIX,
+        crate::plan::JOBS_PREFIX,
         crate::plan::PREFIX,
         crate::notes::REF,
         "refs/heads/",
@@ -234,17 +229,13 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
     Value::object(fields)
 }
 
-/// The jobs of the plan in the order of their intakes (#521): the name, or null, and the whole hash (#516).
+/// The jobs of the plan in the order of their intakes (#521): the name, null since a job has no name (#655), and the
+/// whole hash (#516).
 fn jobs_of(root: &str, number_of: &str) -> Value {
     Value::Array(
-        crate::plan::named_sources(root, number_of)
+        crate::plan::source_hashes(root, number_of)
             .iter()
-            .map(|(name, hash)| {
-                Value::object(vec![
-                    ("name", Value::text_or_null(name.as_deref())),
-                    ("hash", text(hash)),
-                ])
-            })
+            .map(|hash| Value::object(vec![("name", Value::Null), ("hash", text(hash))]))
             .collect(),
     )
 }
@@ -427,19 +418,8 @@ fn not_read_plan(failed: &NotRead, state_known: bool) -> Value {
     ])
 }
 
-/// A job in no plan: its name as it is (null where it has none), its whole hash and its source as they are.
-fn job_line(job: &crate::job::Listed) -> Value {
-    Value::object(vec![
-        ("format", Value::Number(FORMAT)),
-        ("kind", text("job")),
-        ("name", Value::text_or_null(job.name.as_deref())),
-        ("hash", text(&job.hash)),
-        ("source", text(&job.raw_source)),
-    ])
-}
-
-/// A ref that is not a job that was read, with its whole refname as git lists it, raw, and why it is not read. Where the
-/// refs of the jobs cannot be listed at all, the name is the prefix `refs/watchbill/jobs/`.
+/// A ref that is not read, with its whole refname as git lists it, raw, and why it is not read: a ref of 0.12.0, a job of
+/// `wb add` before #655 under `refs/watchbill/jobs/`, or a ref under `refs/watchbill/plans/` that is no plan.
 fn ref_line(name: &str, why: &str) -> Value {
     Value::object(vec![
         ("format", Value::Number(FORMAT)),

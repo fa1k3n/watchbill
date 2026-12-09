@@ -1,3 +1,0 @@
-{"format":1,"kind":"repository","default_branch":"main","pinned":{"version":"<version>","revision":"<revision>"},"installed_is_pinned":true,"watch":[".git/refs/watchbill/jobs",".git/refs/watchbill/plans",".git/refs/notes/watchbill",".git/refs/heads",".git/refs/remotes/origin",".git/packed-refs",".git/HEAD","watchbill.yml",".watchbill/plans","/dev/null/wb-test-state/watchbill"]}
-{"format":1,"kind":"job","name":"brakes","hash":"8c0f404d7d8691dc1d43f4ba329b66438fa2c884","source":"https://tracker.example.org/1"}
-{"format":1,"kind":"job","name":null,"hash":"0c2788769475f01fb6f5c4d5c076050b66c925d5","source":"none"}

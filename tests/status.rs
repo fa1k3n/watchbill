@@ -4202,8 +4202,9 @@ fn test_WB_STATUS_378_beside_a_round_taken_back_a_view_still_kept_is_counted_alo
 
 // ---- #516: the example files hold each move of a person and a round running; a plan's line lists its jobs ----
 //
-// WB-STATUS-149: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and `named_by_its_job` of
-// `tests/golden/status/`, each from the helper of #387. WB-STATUS-150: a plan's line holds `jobs`.
+// WB-STATUS-387, 149 before #655: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and
+// `named_by_its_job` of `tests/golden/status/`, each from the helper of #387. WB-STATUS-150: a plan's line holds
+// `jobs`.
 
 /// As `golden_status`, with the state folder the test gives, and the words of the output that differ from one run to the
 /// next as `(what, fixed word)`: the state folder, and the name of a plan that is the hash of its first `plan.yml`.
@@ -4270,7 +4271,7 @@ fn plan_with_no_name(folder: &Path, message: &str) -> String {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_to_accept_is_the_file_plan_to_accept() {
+fn test_WB_STATUS_387_a_plan_to_accept_is_the_file_plan_to_accept() {
     let folder = set_up_on_main();
     open(&folder.path, &["184"]);
     comments(&folder.path, "184", &[]);
@@ -4279,7 +4280,7 @@ fn test_WB_STATUS_149_a_plan_to_accept_is_the_file_plan_to_accept() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_session_that_ended_needing_a_person_is_the_file_needs_a_person() {
+fn test_WB_STATUS_387_a_session_that_ended_needing_a_person_is_the_file_needs_a_person() {
     let folder = set_up_on_main();
     open(&folder.path, &["54"]);
     comments(&folder.path, "54", &["[stamp] coder round 1"]);
@@ -4312,7 +4313,7 @@ fn test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_per
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_that_waits_for_an_answer_is_the_file_waits() {
+fn test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits() {
     let folder = set_up_on_main();
     open(&folder.path, &["56"]);
     comments(
@@ -4329,7 +4330,7 @@ fn test_WB_STATUS_149_a_plan_that_waits_for_an_answer_is_the_file_waits() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_with_a_round_running_is_the_file_running() {
+fn test_WB_STATUS_387_a_plan_with_a_round_running_is_the_file_running() {
     let folder = set_up_on_main();
     open(&folder.path, &["3"]);
     comments(&folder.path, "3", &["[stamp] tester round 1", "[stamp] coder round 1"]);
@@ -4359,7 +4360,7 @@ fn test_WB_STATUS_149_a_plan_with_a_round_running_is_the_file_running() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_named_by_its_hash_is_the_file_named_by_its_job() {
+fn test_WB_STATUS_387_a_plan_named_by_its_hash_is_the_file_named_by_its_job() {
     let folder = set_up_on_main();
     // Since #655 a job has no name, and `wb` makes no plan with no name: the plan is one of 0.13.0.
     plan_with_no_name(&folder.path, "Brake on a command.");

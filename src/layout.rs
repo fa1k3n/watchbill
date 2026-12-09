@@ -105,11 +105,11 @@ pub const PLANNED: [(&str, u32); 1] = [("run", 183)];
 pub const GONE: [(&str, &str); 2] = [
     (
         "add",
-        "wb add is gone since 0.14.0 (#655): a job is taken in only into a plan, by wb plan -b <plan> with -F <file>, -m <text> or --from <adapter> <number>. Nothing written.",
+        "gone since 0.14.0 (#655): a job is taken in only into a plan, by wb plan -b <plan> with -F <file>, -m <text> or --from <adapter> <number>. Nothing written.",
     ),
     (
         "rm",
-        "wb rm is gone since 0.14.0 (#655): a job is taken in only into a plan, by wb plan -b <plan>, and wb plan remove <plan> removes a plan. Nothing written.",
+        "gone since 0.14.0 (#655): a job is taken in only into a plan, by wb plan -b <plan>, and wb plan remove <plan> removes a plan. Nothing written.",
     ),
 ];
 

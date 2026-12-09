@@ -67,7 +67,7 @@ What `wb` reads of a plan's file and how a person accepts it. What the file is: 
 | WB-TASK-61 | `wb init` shall write no `.watchbill/signers`, and its last lines shall say that the list is needed before the first acceptance and how to write one line of it, with `-q` too. Issue: #323. | T | Implemented |
 | WB-TASK-62 | Where no default branch is found, `wb` shall do as where the default branch holds no `.watchbill/signers`: refuse what would be signed, and count nothing that needs a signature. Issue: #323. | T | Implemented |
 | WB-TASK-63 | The README and `docs/revision.md`, point 15, shall say that nothing that needs a signature counts without `.watchbill/signers`, and that a missing list is refused, never skipped. Issue: #323. | I | Implemented |
-| WB-TASK-64 | With `watchbill.signingkey` set, `wb plan accept`, `wb start` and `wb add` shall sign with that SSH key, whatever `gpg.format` and `user.signingkey` say. Issue: #340. | T | Implemented |
+| WB-TASK-64 | With `watchbill.signingkey` set, `wb plan accept`, `wb start` and `wb add` shall sign with that SSH key, whatever `gpg.format` and `user.signingkey` say. Since #655 `wb add` is gone, and `wb plan -b`, which takes a job in in its place, signs with that key. Issue: #340, #655. | T | Implemented |
 | WB-TASK-65 | Signing with `watchbill.signingkey` shall leave the person's git config as it was. Issue: #340. | T | Implemented |
 | WB-TASK-66 | Without `watchbill.signingkey`, `wb` shall sign as before #340. Issue: #340. | T | Implemented |
 | WB-TASK-67 | A `watchbill.signingkey` that is not an SSH public key shall be refused, naming it. Issue: #340. | T | Implemented |

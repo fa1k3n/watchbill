@@ -208,16 +208,19 @@ pub fn fetch_said(root: &str, lines: &[&str]) -> String {
 /// move it into a plan, and never written on (#655).
 pub fn old_refs(root: &str) -> Vec<(String, String)> {
     let listed = git_line(root, &["for-each-ref", "--format=%(refname)", OLD_PREFIX], None).unwrap_or_default();
+    // The plans not removed, read once, only where there is a job of before #655 to look for in them.
+    let live = if listed.lines().any(|full| full.starts_with(take::JOBS_PREFIX)) {
+        live_plans(root).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     listed
         .lines()
         .filter(|full| !full.starts_with(PREFIX))
         .map(|full| {
             let shown = crate::issue::shown(full);
             let why = if full.starts_with(take::JOBS_PREFIX) {
-                format!(
-                    "a job of wb add before #655, which no command reads: a job is taken in only into a plan. Write its text to a file with `git cat-file blob {}:text > <file>`, take it into a plan with `wb plan -b <plan> -F <file>`, then delete the ref with `git update-ref -d {}`",
-                    shown, shown
-                )
+                job_of_before(root, &shown, &live)
             } else {
                 format!(
                     "a ref of 0.12.0, which no command reads: write the text of each of its jobs to a file with `git cat-file blob {}:sources/<hash> > <file>`, take it into a plan with `wb plan -b <plan> -F <file>`, then delete the ref with `git update-ref -d {}`",
@@ -227,6 +230,78 @@ pub fn old_refs(root: &str) -> Vec<(String, String)> {
             (full.to_string(), why)
         })
         .collect()
+}
+
+/// How to move the job of `wb add` before #655 that the ref `shown` holds, by what its commit holds (#655): a job taken
+/// out by `wb rm` or `wb add -e` has the marker `removed` and is only deleted; a job whose text is a job of a plan of
+/// `live` already (planned by `wb plan <job>`) is only deleted; any other is taken into a plan with what its `job.yml`
+/// holds, by `--from` where it was taken in by `--from`, and by its text in a file otherwise, where the text was kept.
+fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> String {
+    let delete = format!("delete the ref with `git update-ref -d {}`", shown);
+    if git(root, &["cat-file", "-e", &format!("{}:removed", shown)], None).is_ok() {
+        return format!(
+            "a job of wb add before #655, taken out by wb rm or wb add -e, which no command reads: there is nothing to move, so {}",
+            delete
+        );
+    }
+    let yml = git(root, &["cat-file", "blob", &format!("{}:job.yml", shown)], None)
+        .ok()
+        .and_then(|bytes| crate::yamlfile::load_bytes(format!("{}:job.yml", shown), bytes).ok());
+    let field = |key: &str| yml.as_ref().and_then(|doc| doc.text(&[Part::from(key)]).ok());
+    let text = git_line(root, &["rev-parse", "--verify", "-q", &format!("{}:text", shown)], None).ok();
+    let hash = field("hash").or_else(|| text.clone());
+    if let Some(hash) = &hash {
+        if let Some((plan, job)) = live
+            .iter()
+            .find_map(|(plan, jobs)| jobs.iter().find(|job| job.hash == *hash).map(|job| (plan, job)))
+        {
+            return format!(
+                "a job of wb add before #655, which no command reads: its text is the job {} of the plan {} already, so there is nothing to move: {}",
+                job.shown(),
+                self::shown(plan),
+                delete
+            );
+        }
+    }
+    let mut flags = String::new();
+    let from = field("from");
+    match (&from, field("source")) {
+        (Some(from), _) => flags.push_str(&format!(" --from {}", from)),
+        (None, Some(source)) if source != "none" => flags.push_str(&format!(" --source {}", quoted(&source))),
+        _ => {}
+    }
+    if let Some(level) = field("level") {
+        flags.push_str(&format!(" --level {}", quoted(&level)));
+    }
+    if from.is_some() {
+        format!(
+            "a job of wb add before #655, which no command reads: a job is taken in only into a plan. Take it in again from its issue with `wb plan -b <plan>{}`, then {}",
+            flags, delete
+        )
+    } else if text.is_none() {
+        format!(
+            "a job of wb add before #655, which no command reads, whose text was not kept (--hash-only): a job is taken in only into a plan, and its text is given again, written as a pointer job where it must not be kept, with `wb plan -b <plan> -F <file>{}`, then {}",
+            flags, delete
+        )
+    } else {
+        format!(
+            "a job of wb add before #655, which no command reads: a job is taken in only into a plan. Write its text to a file with `git cat-file blob {}:text > <file>`, take it into a plan with `wb plan -b <plan> -F <file>{}`, then {}",
+            shown, flags, delete
+        )
+    }
+}
+
+/// A word as a shell takes it: as it is where it holds only letters, digits and `-_.,:/@+#`, in single quotes otherwise.
+fn quoted(word: &str) -> String {
+    if !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.,:/@+#".contains(c))
+    {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
 }
 
 // ---- The store ----

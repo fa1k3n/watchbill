@@ -477,7 +477,8 @@ pub const USAGE: &str = "usage:
             job of wb add before 0.14.0, refs/watchbill/jobs/<name>, which wb
             reads no more, are listed under Not read, each with how to take its
             text into a plan with wb plan -b and to delete the ref with git
-            update-ref -d. Each plan that is
+            update-ref -d, or only to delete it where a plan holds its text or
+            wb rm took it out. Each plan that is
             not removed is listed by its name, whatever its name,
             with its state: no file or stale (L, a person runs the planner),
             written or not accepted (P), accepted (an agent moves); <plan>

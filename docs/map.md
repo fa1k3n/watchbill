@@ -131,7 +131,7 @@ The functions named are the main ones, not all.
 - `src/plan.rs`: the plans: a plan groups jobs, each taken in by an intake, a signed commit on `refs/watchbill/plans/<hash>`, named by the hash of its first commit, whose tree holds the jobs under `jobs/` (#521); `wb plan` and its acceptance; an intake, by `wb plan -b`, with the trailers `Name:` (the first commit alone), `Source:`, `Level:` and `From:` (#520); `read_at` reads a plan from its first-parent line, `plan_named` finds the plan of a name, `branch_word` gives the word its branch is made from, and that every pattern of the tracker or the git server is given for the plan (WB-JOB-282), once a run of `wb status`, `word_shared` refuses a plan whose word another ref's branch is made from too (WB-JOB-283), `stray_jobs` finds a blob under `jobs/` that no intake names (WB-JOB-286), and `old_form` refuses a plan of before #521.
   `old_refs` lists the refs under `refs/watchbill/` that no command reads, a ref of 0.12.0 and a job of `wb add` before #655 under `refs/watchbill/jobs/`, each with how to take its text into a plan; `job_by_hash` finds the job of a plan that `wb status <hash>` shows (#573, #655).
   Functions: `intake`, `resolve`, `list`, `show`, `edit`, `remove`, `accept`, `old_refs`, `job_by_hash`, `git`.
-  Areas: JOB, TASK. Tests: `tests/jobs.rs`, `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`, `tests/dry_run.rs`.
+  Areas: JOB, TASK. Tests: `tests/jobs.rs`, `tests/grouped.rs`, `tests/plans.rs`, `tests/plan.rs`.
 - `src/plan/take.rs`: the reading of a text that `wb plan -b` takes into a plan: its source, its level, the cap, and `--from` through the pattern `issue_text` (#520); what was left of the module of `wb add` and `wb rm`, which went with #655.
   Functions: `take`, `is_hash`, `joined`, `source_fault`.
   Areas: JOB. Tests: `tests/jobs.rs`, `tests/plans.rs`.
@@ -265,7 +265,6 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/confidentiality.rs` | CONF, RES |
 | `tests/detect.rs` | INIT |
 | `tests/doctor.rs` | CMD, VIEW |
-| `tests/dry_run.rs` | JOB |
 | `tests/findings.rs` | ROLE |
 | `tests/finished.rs` | TASK, STATUS |
 | `tests/golden.rs` | STATUS |

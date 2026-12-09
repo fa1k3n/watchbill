@@ -813,7 +813,10 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
         }
         Ok(Some(Word::Value(value))) => match value.to_str() {
             Some(name)
-                if name == "help" || layout::is_command(name) || layout::gone(name).is_some() || STARTED.contains(&name) =>
+                if name == "help"
+                    || layout::is_command(name)
+                    || layout::gone(name).is_some()
+                    || STARTED.contains(&name) =>
             {
                 name.to_string()
             }
@@ -921,8 +924,8 @@ fn run_command(args: &[OsString], input: &mut dyn BufRead, out: &mut dyn Write, 
 /// The commands of the layout that are built, each with an arm in `run`. A test holds that it is the
 /// layout without `layout::PLANNED`, so a piece that builds a command adds it here with its arm.
 pub const ARMS: [&str; 15] = [
-    "init", "check", "doctor", "upgrade", "plan", "accept", "start", "status", "view", "log", "answer",
-    "clean", "prompt", "revision", "compare",
+    "init", "check", "doctor", "upgrade", "plan", "accept", "start", "status", "view", "log", "answer", "clean",
+    "prompt", "revision", "compare",
 ];
 
 /// Records the form of a flag that is given once, as `-s` or `--short`: twice, or both, is used wrongly.

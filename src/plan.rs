@@ -783,7 +783,11 @@ fn live_plans(root: &str) -> Result<Vec<(String, Vec<PlanJob>)>, String> {
 /// job of a plan has it; `Err` where a prefix fits two jobs or more, each named by its first `SHOWN` hex digits. With
 /// the job, the plan that holds it and its text.
 pub(crate) fn job_by_hash(root: &str, given: &str) -> Result<Option<(PlanJob, String, Vec<u8>)>, String> {
-    if given.len() < SHORTEST || !given.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+    if given.len() < SHORTEST
+        || !given
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
         return Ok(None);
     }
     let mut fitting: Vec<(PlanJob, String)> = Vec::new();
@@ -1264,16 +1268,7 @@ pub fn intake(
         hash_only: given.hash_only,
     };
     let fault = || name_fault(root, name);
-    let taken = match take::take(
-        COMMAND,
-        root,
-        folder,
-        organisation,
-        &reading,
-        &fault,
-        out,
-        err,
-    ) {
+    let taken = match take::take(COMMAND, root, folder, organisation, &reading, &fault, out, err) {
         Ok(taken) => taken,
         Err(code) => return code,
     };

@@ -330,7 +330,10 @@ impl Bench {
 
 /// Whether a text is a whole hash of git, SHA-1 or SHA-256, in lower-case hex digits.
 fn is_hash(text: &str) -> bool {
-    matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    matches!(text.len(), 40 | 64)
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn text_of(bytes: &[u8]) -> String {
@@ -571,7 +574,12 @@ fn test_WB_JOB_64_no_command_pushes_or_fetches_the_jobs() {
     assert_eq!(at_origin, format!("{}\n", theirs));
     let here = bench.refs();
     assert!(!here.contains(&theirs), "{}", here);
-    assert_eq!(here.lines().filter(|line| line.starts_with(JOBS)).count(), 3, "{}", here);
+    assert_eq!(
+        here.lines().filter(|line| line.starts_with(JOBS)).count(),
+        3,
+        "{}",
+        here
+    );
     assert_eq!(
         bench.git(&["for-each-ref", "--format=%(refname)", "refs/remotes/"]),
         "refs/remotes/origin/HEAD\nrefs/remotes/origin/main\n"
@@ -1236,11 +1244,7 @@ fn test_WB_JOB_266_the_plans_ref_is_named_by_the_hash_of_its_first_commit_which_
     let names = bench.plan_names();
     assert_eq!(names.len(), 1, "{}", bench.refs());
     let plan = &names[0];
-    assert!(
-        is_hash(plan),
-        "the plan's ref is not named by a hash: {}",
-        plan
-    );
+    assert!(is_hash(plan), "the plan's ref is not named by a hash: {}", plan);
     let full = format!("{}{}", PLANS, plan);
     let firsts = bench.git(&["rev-list", "--first-parent", &full]);
     let first = firsts.lines().last().unwrap().to_string();

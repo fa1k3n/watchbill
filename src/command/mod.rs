@@ -1,7 +1,6 @@
 //! The commands of `wb`, one module to an area.
 
 pub(crate) mod accept;
-pub(crate) mod sources;
 pub(crate) mod answer;
 pub(crate) mod check;
 pub(crate) mod clean;
@@ -20,6 +19,7 @@ pub(crate) mod prepared;
 pub(crate) mod prompt;
 pub(crate) mod revision;
 pub(crate) mod shared;
+pub(crate) mod sources;
 pub(crate) mod stamps;
 pub(crate) mod start;
 pub(crate) mod status;

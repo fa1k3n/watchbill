@@ -1,7 +1,7 @@
 //! `wb plan`: its command line, not the module `crate::plan`.
 
-use super::sources::{set_up_root, Sources};
 use super::shared::used;
+use super::sources::{set_up_root, Sources};
 use crate::init;
 use crate::plan::{self};
 use crate::refusal;
@@ -43,7 +43,8 @@ pub fn plan_on(args: &[OsString], folder: &Path, organisation: &Path, out: &mut 
 const PLAN_SUBCOMMANDS: &str = "list, show, edit, remove";
 
 /// How a job is taken into a plan (#520, #655).
-const FORM: &str = "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]";
+const FORM: &str =
+    "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]";
 
 /// `wb plan list`, `show`, `edit` and `remove` (#290): the words after the subcommand, a name for all but `list`.
 fn run_plan_of(
@@ -273,11 +274,7 @@ fn intake(
         );
     }
     if !sources.any() {
-        return used(
-            err,
-            NAME,
-            &format!("a job is taken into a plan by its text: {}", FORM),
-        );
+        return used(err, NAME, &format!("a job is taken into a plan by its text: {}", FORM));
     }
     if dry_run {
         return used(err, NAME, &format!("-n is not taken with a text: {}", FORM));

@@ -1260,3 +1260,81 @@ fn test_WB_JOB_258_a_second_intake_of_a_job_after_the_acceptance_voids_it_though
     let run = bench.wb(&["view", &plan, "tester", "--in"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
 }
+
+// ---- WB-TASK-256 (#704): wb accept refuses while a planner round of the plan runs on this machine ----
+
+/// The lines of a start of planner round `round` of the plan `plan` below `state` that runs, as `wb start` leaves them:
+/// its `wb` a stand-in that is alive. The stand-in ends, and the start is then cut off, when what is given back is
+/// dropped.
+fn planner_running(state: &Path, plan: &str, round: u32) -> Running {
+    let program = state.join("wb");
+    let running = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);
+    let folder = state
+        .join("watchbill/sessions")
+        .join(format!("2026-12-08T10{:02}00Z-planner-{}", round, plan));
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("stamp"), format!("[stamp] planner round {}\n", round)).unwrap();
+    fs::write(
+        folder.join("outcome"),
+        format!("outcome: running\npid: {}\nsince: 1700000000\n", running.id()),
+    )
+    .unwrap();
+    running
+}
+
+/// `wb` in the repository with the state folder `state`.
+fn wb_with_state(folder: &Path, state: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_wb"))
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env().into_iter().filter(|(name, _)| name != "XDG_STATE_HOME"))
+        .env("XDG_STATE_HOME", state)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started")
+}
+
+/// What `wb accept` could write: every ref with its object, the commits of `HEAD`, and the working tree as git sees it.
+fn written(bench: &Bench) -> (String, usize, String) {
+    (
+        bench.git(&["for-each-ref", "--format=%(objectname) %(refname)"]),
+        bench.count(),
+        bench.git(&["status", "--porcelain", "--ignored"]),
+    )
+}
+
+#[test]
+fn test_WB_TASK_256_accept_refuses_with_1_naming_the_planner_round_that_runs_and_writes_nothing() {
+    // The second case of #704: planner round 2 runs over the written file of round 1, which it is about to replace.
+    let bench = bench();
+    bench.added(&["add", "54", "-m", "The brakes hold."]);
+    bench.planned();
+    next_second();
+    let state = folder_named("state");
+    // The plan is named by its first commit (#521).
+    let plan = bench.p("54");
+    let running = planner_running(&state.path, &plan, 2);
+    let before = written(&bench);
+
+    for args in [
+        vec!["accept", plan.as_str()],
+        vec!["accept", "--no-commit", plan.as_str()],
+    ] {
+        let run = wb_with_state(&bench.repo.path, &state.path, &args);
+
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(1), "{:?}: {}{}", args, text(&run.stdout), err);
+        assert!(err.starts_with("wb accept: "), "{:?}: {}", args, err);
+        assert!(err.contains("planner round 2"), "{:?}: {}", args, err);
+        assert!(bench.acceptance().is_none(), "{:?}", args);
+        assert!(!bench.repo.path.join(ACCEPTED).exists(), "{:?}", args);
+        assert_eq!(written(&bench), before, "{:?}", args);
+    }
+
+    // Once the session is cut off it no longer runs (WB-STATUS-60), and the file is accepted as before.
+    drop(running);
+    let run = wb_with_state(&bench.repo.path, &state.path, &["accept", &plan]);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(bench.acceptance().is_some());
+}

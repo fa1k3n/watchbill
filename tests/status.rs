@@ -6418,7 +6418,7 @@ fn test_WB_STATUS_345_the_json_form_reads_ran_from_the_signed_end_and_no_outcome
 // ---- #704: while a session of the plan runs, the plan is in the flow and nobody's move ----
 //
 // WB-STATUS-369 the list, WB-STATUS-370 `wb status <plan>`, WB-STATUS-371 the JSON form,
-// WB-STATUS-372 the plan after the session has ended. A session runs where `crate::kept::running` finds it: its lines
+// WB-STATUS-372 the plan after the session has ended. A session runs where `crate::clean::running` finds it: its lines
 // on this machine say `running`, and its `wb` is alive (WB-STATUS-85).
 
 /// The text of the job of plan 54.
@@ -6702,4 +6702,67 @@ fn test_WB_STATUS_372_once_the_session_has_ended_and_its_questions_came_back_the
     );
     let short = status_with_state(&folder.path, &state.path, &["-s"]);
     assert_eq!(&short_of(&short, "54")[1..2], "Q", "{:?}", short);
+}
+
+#[test]
+fn test_WB_STATUS_369_a_coder_round_running_comes_before_an_answer_that_waits_for_a_person() {
+    // The review of #704: the move `W`, an answer of q3 that waits for a person, is held back as `Q` is.
+    let folder = set_up_on_main();
+    open(&folder.path, &["56"]);
+    comments(
+        &folder.path,
+        "56",
+        &[
+            "[stamp] coder round 1",
+            "[questions] 56.coder q3",
+            "[answers] 56.coder q3>person",
+        ],
+    );
+    branch(&folder.path, "56", true);
+    let state = common::folder();
+    let _running = running_session(&state.path, "coder", "56", 2);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    let (heading, line) = heading_and_line(&out, "56");
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(line.contains("running: coder round 2"), "{}", out);
+    assert!(!out.contains("Plans waiting for you:"), "{}", out);
+    let short = status_with_state(&folder.path, &state.path, &["-s"]);
+    assert_eq!(&short_of(&short, "56")[1..2], " ", "{:?}", short);
+
+    let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&json);
+    let plan = plan_line(&lines, "56");
+    assert_eq!(plan.at("move").as_str(), Some("agent"), "{}", json);
+    assert!(plan.at("person_move").is_null(), "{}", json);
+    assert_eq!(waits(plan), (Some("coder"), None), "{}", json);
+}
+
+#[test]
+fn test_WB_STATUS_369_a_coder_round_running_comes_before_the_next_round_it_is() {
+    // The review of #704: after a tester's needs_person with no question, the line names the next round, coder round 1
+    // (WB-STATUS-350). While that round runs, the line names it as running, and no round to start.
+    let folder = set_up_to_start();
+    open(&folder.path, &["663"]);
+    comments(&folder.path, "663", &["[stamp] tester round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "663",
+        &[
+            "[questions] 663.tester q1\n\nq1: Which polynomial?\n",
+            "[answers] 663.tester q1\n\nq1: 0x1021.\n",
+            "[stamp] tester round 2",
+            "[needs_person] 663.tester\n\nThe test is corrected on the answer.\n",
+        ],
+    );
+    branch(&folder.path, "663", true);
+    let state = common::folder();
+    let _running = running_session(&state.path, "coder", "663", 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    let (heading, line) = heading_and_line(&out, "663");
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(line.contains("running: coder round 1"), "{}", out);
+    assert!(!line.contains("next:"), "{}", out);
+    assert!(!out.contains("wb start coder 663"), "{}", out);
 }

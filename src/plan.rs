@@ -733,13 +733,17 @@ pub(crate) fn posts_nothing(root: &str, name: &str) -> bool {
     plan_of(root, name).is_some()
 }
 
-/// The words that say a copy is not posted for a plan, after `name` of the command.
-pub(crate) fn posts_nothing_said(name: &str, what: &str, plan: &str) -> String {
+/// The line of `wb start -v` that says `what`, the commit `commit` on the plan's ref of `plan`, is not posted to the
+/// tracker (#708), after `name` of the command: `<what> <short> recorded on refs/watchbill/plans/<plan> (not posted to
+/// the tracker)`. Nothing else says it: without `-v`, and in a command with no `-v`, no line is said.
+pub(crate) fn recorded_said(name: &str, what: &str, commit: &str, plan: &str) -> String {
+    let short: String = commit.chars().take(7).collect();
     format!(
-        "{}: no copy of the {} is posted to the tracker: {} is a plan of wb plan, and a plan posts nothing (#365)",
+        "{}: {} {} recorded on {} (not posted to the tracker)",
         name,
         what,
-        shown(plan)
+        short,
+        crate::stamps::full(plan)
     )
 }
 

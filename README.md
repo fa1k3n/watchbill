@@ -741,6 +741,7 @@ A person may check it out, to look at or change the work; only then are its loca
   It is no longer known: it ends with 2 and names `wb accept`, which accepts what waits ([A plan is done](#a-plan-is-done)).
 - **Nothing is posted to the tracker for a plan**, removed or not.
   No `[accepted]` notice and no copy of a stamp, a marker, a question or an answer, whatever `issue_comment` holds.
+  Nothing says so, but `wb start -v`, in one line for each commit it wrote on the plan's ref: `stamp <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)`, and so for `questions` and `needs_person` (#708).
   Nothing `wb` decides is read from a post: rounds and steps come from the signed stamps, the acceptance from its signed tag, questions and answers from commits on the plan's ref, and what waits for a person from `wb status`.
   A team that wants notices at the tracker writes them from `wb status --porcelain` or `wb log`.
   A name with no plan, whose file is written by hand, posts its copies as before.
@@ -995,7 +996,7 @@ runners:
       effort: high
     start: [claude, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start <role>` starts a session
     binds: ['~/.local/bin/claude', '~/.local/share/claude', {writable: '~/.claude'}, {writable: '~/.claude.json'}]
-    reach: [api.anthropic.com:443]         # what a session in a view reaches, and nothing else
+    reach: [api.anthropic.com:443, platform.claude.com:443]   # what a session in a view reaches, and nothing else
     uses: [gpu-0]                          # the resources a session on it takes
 resources:                                 # what a session needs besides a model
   gpu-0:
@@ -1021,6 +1022,7 @@ resources:                                 # what a session needs besides a mode
   The paths above are where Claude Code keeps itself on one machine; they are an example, not a promise.
 - `reach` is there for every runner that a session in a view runs on (#398): the endpoints it reaches from a view, through `wb`'s proxy, and nothing else ([The view](#the-view)).
   `reach: []` says on purpose that the session reaches no network, for a runner whose model runs in its own process, in the sandbox.
+  Claude Code reaches the model at `api.anthropic.com`, and renews its login at `platform.claude.com`: without the second, a session stops when its login runs out. `wb doctor` warns where a runner whose program is `claude` lacks `platform.claude.com:443`.
   A runner with no `reach` key is not set up for a view: `wb doctor` gives a fault, and `wb start` refuses it with 1 (`limit:`), before anything is posted or made.
   Each is `<host>:<port>`: the host a name, an IPv4 address, or an IPv6 address in brackets, quoted (`'[::1]:8080'`); the port from 1 to 65535.
   A name is compared without case.
@@ -1155,6 +1157,12 @@ No session that `wb start` starts runs as the person with the checkout writable.
   - **No notes** (#680).
     `wb` writes no note in `refs/notes/watchbill` and pushes none, at the end of a session or by `--take-back`.
     The signed end of a session names the commits taken back, one line `taken back: <hash>` each, oldest first, with `seconds: <n>`, how long it ran, and, where the proxy refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for each place, each once, at most 20; a place that cannot be read, or that holds `@` (user info, which may be a secret), is counted and not named.
+    The same places are the last lines `wb start` says, each with how many times it was refused, under a heading (#708):
+
+    ```
+    Hosts the proxy refused:
+    	platform.claude.com:443 (35 times)
+    ```
     Before #680 each commit taken back got a note naming the stamp (#237). Since #657 nothing reads a note: `Left behind:` of `wb status <plan>`, which named the notes ref where a note named a stamp of the plan (#368), is gone.
   - **The description** is written by the coder's session to `{description}`, the file `/run/watchbill/description` in the sandbox: a new empty folder of `wb`'s own, `<state>/watchbill/out/<the view's name>/`, bound writable at `/run/watchbill`, outside the view's tree, so that it is never a commit.
     `wb` removes the folder after the session; it opens no change with the description (#658): after a coder it says the description it read, after the command that opens the change, for the person to give that command on standard input, or that the session wrote none.
@@ -1524,7 +1532,7 @@ They are worked out, never asked.
 
 ### The stamp and the session
 
-- **The stamp of an issue** (#236) is written as a commit on its ref and pushed to `origin` before the session, as [The stamp on the plan's ref](#the-stamp-on-the-plans-ref) says; where `watchbill.yml` has `issue_comment`, its copy is then posted as below, and where it has none, no copy is posted and the session starts.
+- **The stamp of an issue** (#236) is written as a commit on its ref and pushed to `origin` before the session, as [The stamp on the plan's ref](#the-stamp-on-the-plans-ref) says; where `watchbill.yml` has `issue_comment`, its copy is then posted as below, and where it has none, no copy is posted and the session starts; only `wb start -v` says so, in the line `stamp <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)` (#708).
 - **The stamp.**
   `wb` says on standard error what it will post.
   It then runs `issue_comment` with `{issue}` filled and the stamp on standard input: the line `[stamp] <role> round <n>`, then the lines `wb prompt --stamp` prints, with `runner:` the runner it starts and `ran:` its `model` line (#336), and before the parts the line `reach:`, the endpoints the session reaches split by a space, or `reach: none` (#195).
@@ -2117,7 +2125,7 @@ Plans in the flow:
   A `needs_person` that the new session writes opens a new one.
 - **Questions and answers on the ref** (#238).
   Where the plan's ref holds a stamp (#333), a commit of `wb plan` or a questions commit, `wb status` reads the questions and the answers from the commits of the ref alone, from that stamp on with no questions commit needed, and runs no `issue_comments` for it: a question is a commit that `wb start` wrote after its session, signed with the role `start`, and an answer is a commit that `wb answer` wrote, signed with the role `answer`.
-  An answer typed at the tracker is not read, and `wb status` says so on standard error for each plan with an open question: it is given with `wb answer`.
+  An answer typed at the tracker is not read: it is given with `wb answer`, as the hint under `Plans waiting for you` says. Until #708 `wb status` also said so on standard error for each plan with an open question.
   A commit of questions or answers that is unsigned, signed by a key without its role, or whose tree is not the tree of the commit before it, breaks the ref as a stamp does (see the stamps below), and nothing on it counts; with no `.watchbill/signers` each counts for nothing, and `wb status` says once that nothing is signed.
   A plan whose ref holds no stamp, no commit of `wb plan` and no questions commit, or has no ref, is read from the tracker, as for a plan begun before: its comments' `[stamp]` and `[revert]` lines place the questions, until its first stamp is on the ref.
   A commit that does not count shuts the tracker out all the same, so a comment cannot take its place: a forged `[questions]` comment opens no question for a plan whose ref holds a stamp.
@@ -2235,7 +2243,7 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
   For words, or a choice with no role, it asks which role acts on the question, and Enter takes the role that asked; a word that is no role is asked again.
 - **On the plan's ref** (#238).
   For a plan whose ref holds a questions commit, the questions are those of the ref, and `wb answer` needs no `issue_comment_bodies`.
-  It says what it will write, then writes one commit for each role on the plan's ref, in the order the questions were asked, signed by the person with the key git signs with (`watchbill.signingkey`, else `user.signingkey` with `gpg.format` ssh), which `.watchbill/signers` of the default branch must hold with the role `answer`; it pushes each to `origin` with no force, and then posts the same text as a copy through `issue_comment`, where `watchbill.yml` has it (else it says that no copy is posted).
+  It says what it will write, then writes one commit for each role on the plan's ref, in the order the questions were asked, signed by the person with the key git signs with (`watchbill.signingkey`, else `user.signingkey` with `gpg.format` ssh), which `.watchbill/signers` of the default branch must hold with the role `answer`; it pushes each to `origin` with no force, and then posts the same text as a copy through `issue_comment`, where `watchbill.yml` has it (else it posts nothing, and says nothing of it, #708).
   Before it writes anything it ends with 1 where there is no list, the key is not in it with `answer`, git has no signing key, `origin` is not named so where there are remotes, or the ref is not as `wb` writes it.
   A copy that cannot be posted ends with 1 and leaves the commits on the ref.
   `--show` writes nothing, so it needs no key.
@@ -2382,19 +2390,22 @@ by: Ada Lovelace <ada@example.org>
 time: 2026-11-18T09:30:00Z
 
 wb accept: the plan's file of 54 is accepted.
-wb accept: made the signed tag refs/tags/watchbill/accept/54/9e107d9d372b. wb pushes nothing: push it with
-  git push origin refs/tags/watchbill/accept/54/9e107d9d372b
+wb accept: made the signed tag refs/tags/watchbill/accept/54/9e107d9d372b. Pushed it to origin.
 ```
+
+`wb accept` pushes the tag alone to `origin`, with no force, as `wb start` pushes its stamps (#708).
+Where the push fails, the acceptance holds: `wb accept` says why and the command that pushes it, `git push origin <tag>`, and ends with 1.
+Where the repository has no remote at all, it says that command and ends with 0.
 
 The tag is the acceptance (#404).
 `wb accept` writes no file and commits nothing, so any branch may be checked out, and what is staged stays staged.
 Until #404 it wrote `.watchbill/plans/<plan>.accepted` and committed it on the plan's branch; such a file is no longer read.
-`wb accept --no-commit` (`-n`) makes the tag and posts no `[accepted]` notice.
+`wb accept --no-commit` (`-n`) makes the tag, pushes nothing and posts no `[accepted]` notice: it says the command that pushes the tag.
 
 `by` is the `user.name` and `user.email` of git, and `time` is UTC.
 Without both, `wb accept` refuses.
 An acceptance that holds is not made again: `wb accept` refuses with 1.
-`wb accept` writes nothing but the tag and asks nothing of the network; `needs` is the team's own command.
+`wb accept` writes nothing but the tag, and asks nothing of the network but the push of the tag and the `[accepted]` notice; `needs` is the team's own command.
 
 A plan's file counts as accepted only while the SHA-256 in its acceptance is that of the file on the tip of the plan's ref, and no planner round, `[file]` or `[edit]` came after the tag.
 The function `watchbill::issue::is_accepted` answers that.
@@ -2428,7 +2439,7 @@ ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a
   `wb accept` makes `refs/tags/watchbill/accept/<name>/<12 hex digits>` on the commit of the plan's ref that holds the plan's file, with the message `Accept the issue's file (<name>)` and the lines `sha256:`, `job:` (the hash of each job of the plan, or `none`), `by:` and `time:`.
   `wb accept` makes `refs/tags/watchbill/finished/<name>/<12 hex digits>` on the commit its record names, with the message `Accept the work (<name>)` and the record's lines.
   The 12 hex digits are the first of the SHA-256 of the text of the acceptance or of the record it is made with; since #404 no file holds either.
-  Each says the tag before it makes it, and the command that pushes it: `wb` pushes nothing.
+  Each says the tag before it makes it, and pushes it to `origin` after (#708); until #708 `wb` pushed neither, and said the command.
 - **Signing.**
   Git signs: `wb` runs `git tag -s`.
   It refuses with 1 before it writes anything where git has no `watchbill.signingkey` and no `user.signingkey`, or has no `watchbill.signingkey` and `gpg.format` is not `ssh`, and names both ways to set a key.

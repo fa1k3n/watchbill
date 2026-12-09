@@ -81,7 +81,7 @@ fn placeholder_source(name: &str, words: &Words, handed: &Handed) -> String {
                 .get("plan")
                 .is_some_and(|plan| crate::plan::posts_nothing(&handed.root, plan)) =>
         {
-            "none: the plan is a plan of wb plan, which has no issue".to_string()
+            "none: a plan has no issue".to_string()
         }
         "issue_address" | "change_address" => format!("the pattern {} of watchbill.yml (HEAD)", name),
         "branch" if words.alone() => "the branch checked out".to_string(),

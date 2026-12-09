@@ -134,6 +134,8 @@ These are kept as they are, on purpose (#285):
 | `--ignore-local`, `--ignore-kept`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |
 
+`-v` is `--verbose`, as git has it: `wb check -v` and `wb doctor -v` say the `ok` lines too, and `wb start <role> <plan> -v` says each commit it wrote on the plan's ref and did not post to the tracker, `<what> <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)`, which it says nothing of without it (#708).
+
 `-n` is `--dry-run` for `wb upgrade` and `wb clean`, and `--no-commit` for `wb accept`, as `git cherry-pick -n` and `git revert -n` have it. `-q` is taken by every command but `help`. It leaves out only a line that confirms what was done, says there was nothing to do, or only informs. A refusal, a warning, what is said before a write and the output a script reads stay.
 
 ## The exit statuses

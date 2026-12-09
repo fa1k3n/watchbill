@@ -204,9 +204,10 @@ fn test_WB_STATUS_44_a_question_is_answered_once_a_signed_commit_holds_its_answe
 }
 
 // ---- WB-STATUS-45: an answer typed at the tracker is not read, and wb status says so ----
+// ---- Changed by #708: WB-STATUS-377 replaces it: no line of the tracker, the hint under `Plans waiting for you` stays ----
 
 #[test]
-fn test_WB_STATUS_45_status_says_where_it_sees_an_open_question_that_an_answer_at_the_tracker_is_not_read() {
+fn test_WB_STATUS_377_status_of_a_plan_with_an_open_question_says_no_line_of_an_answer_at_the_tracker() {
     let folder = set_up();
     stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
 
@@ -214,17 +215,18 @@ fn test_WB_STATUS_45_status_says_where_it_sees_an_open_question_that_an_answer_a
 
     let err = err_of(&run);
     assert!(
-        err.contains("an answer typed at the tracker is not read") && err.contains("`wb answer 54`"),
+        !err.contains("typed at the tracker") && !err.contains("has an open question"),
         "{}",
         err
     );
+    assert!(out_of(&run).contains("questions open: "), "{}", out_of(&run));
     // Nothing open, nothing said.
     stamps_on_ref(&folder.path, "54", &[ANSWERED]);
     assert!(!err_of(&status(&folder.path, &["54"])).contains("typed at the tracker"));
 }
 
 #[test]
-fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_its_ref_and_for_no_other() {
+fn test_WB_STATUS_377_the_list_says_no_line_of_the_tracker_and_keeps_the_hint_under_plans_waiting_for_you() {
     let folder = set_up();
     git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
     git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Work"]);
@@ -238,9 +240,14 @@ fn test_WB_STATUS_45_the_list_says_it_for_each_issue_with_an_open_question_on_it
     let run = status(&folder.path, &[]);
 
     assert!(
-        err_of(&run).contains("plan 54 has an open question") && err_of(&run).contains("not read"),
+        !err_of(&run).contains("has an open question") && !err_of(&run).contains("typed at the tracker"),
         "{}",
         err_of(&run)
+    );
+    assert!(
+        out_of(&run).contains("Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n"),
+        "{}",
+        out_of(&run)
     );
     assert!(
         out_of(&run).contains("\t54  plan-54-work  2 questions open\n"),
@@ -644,11 +651,41 @@ fn test_WB_ANSWER_23_where_no_tracker_is_set_up_no_copy_is_posted_and_the_commit
     let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "words"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    // Changed by #708 (WB-BUILD-394): `wb answer` says nothing of a copy not posted; the commit is written.
     assert!(
-        err_of(&run).contains("no `issue_comment`") && err_of(&run).contains("no copy"),
+        !err_of(&run).contains("no copy") && !err_of(&run).contains("not posted"),
         "{}",
         err_of(&run)
     );
+    assert!(
+        message_of(&folder.path, &tip(&folder.path, "54")).starts_with("[answers] 54.tester "),
+        "{}",
+        message_of(&folder.path, &tip(&folder.path, "54"))
+    );
+}
+
+#[test]
+fn test_WB_BUILD_394_answer_of_a_plan_says_nothing_of_a_copy_not_posted_and_names_no_plan_of_wb_plan() {
+    let folder = set_up();
+    // The plan is named by its hash, and so are its questions on its ref (#521).
+    let plan = plan_named(&folder.path, "54", "The brakes hold the train on a slope.");
+    let asked = ASKED.replacen("[questions] 54.", &format!("[questions] {}.", plan), 1);
+    stamps_on_ref(&folder.path, &plan, &["[stamp] tester round 1", &asked]);
+
+    let run = answer(&folder.path, &[&plan, "tester.q1", "1", "tester.q2", "words"], "");
+
+    assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
+    let all = format!("{}{}", out_of(&run), err_of(&run));
+    for words in ["no copy", "posts nothing", "plan of wb plan", "not posted"] {
+        assert!(!all.contains(words), "{}: {}", words, all);
+    }
+    assert!(
+        message_of(&folder.path, &tip(&folder.path, &plan)).starts_with(&format!("[answers] {}.tester ", plan)),
+        "{}",
+        message_of(&folder.path, &tip(&folder.path, &plan))
+    );
+    assert!(!folder.path.join(".tracker/posted-54-0").exists());
+    assert!(!folder.path.join(format!(".tracker/posted-{}-0", plan)).exists());
 }
 
 #[test]

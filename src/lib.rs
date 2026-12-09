@@ -133,7 +133,7 @@ pub const USAGE: &str = "usage:
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [-n | --dry-run] [-q | --quiet]
+            [-n | --dry-run] [-v | --verbose] [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
             or --list [-v | --verbose]
@@ -432,9 +432,9 @@ pub const USAGE: &str = "usage:
             it to origin with no force: a push refused as not a
             fast-forward ends with 1 and starts nothing, and with no origin
             the stamp stays local, said. Its copy is posted by
-            issue_comment of watchbill.yml where it is there, but for a plan of
-            wb plan, which posts nothing (a reviewer or a fixer of a change with
-            no plan posts the stamp by change_comment),
+            issue_comment of watchbill.yml where it is there, but for a plan,
+            which posts nothing (a reviewer or a fixer of a change with no plan
+            posts the stamp by change_comment),
             and the runner's start is run in the root of the checkout. The
             runner is --runner, or the organisation's default. The round is
             worked out from the stamp commits on the plan's ref (from
@@ -483,7 +483,12 @@ pub const USAGE: &str = "usage:
             organisation's file clears a runner for it, for the planner a
             runner with start and planner up to the level of the repository,
             and the purpose of the role, the line purpose: of its role file.
-            --show-origin prints as prompt does. Ends with the session: 0 when
+            -v (--verbose), given after the role, says in one line each what
+            the start records on the plan's ref and posts to no tracker (its
+            stamp, its questions, a needs_person), as stamp <short> recorded on
+            refs/watchbill/plans/<plan> (not posted to the tracker); without it
+            nothing is said of a copy that is not posted. --show-origin prints
+            as prompt does. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used
             wrongly or the repository is not set up. -q (--quiet) leaves out
             the size of a view of the whole tree and how to see what a commit
@@ -533,9 +538,13 @@ pub const USAGE: &str = "usage:
             waits, it ends with 1 and says the plan's state. A name with no plan
             whose file is written by hand is accepted the same way: its file
             where it is not accepted as it stands, else the work. --no-commit
-            (-n) holds back the [accepted] notice of the file; of the work it
-            says what it would write, and writes and pushes nothing, so the
-            plan is not done. A plan posts
+            (-n) holds back the [accepted] notice and the push of the tag of the
+            file; of the work it says what it would write, and writes and pushes
+            nothing, so the plan is not done. It pushes the signed tag it makes
+            to origin, the tag alone and with no force, as start pushes its
+            stamps; where the push fails the acceptance holds, the command that
+            pushes the tag is said, and it ends with 1, and where there is no
+            remote at all that command is said, with 0. A plan posts
             nothing to the tracker. Ends with 0 when it is accepted, 1 when it is
             refused, 2 when it was used wrongly or the repository is not set
             up. -q (--quiet) leaves out the check of the lists and the lines that
@@ -572,8 +581,8 @@ pub const USAGE: &str = "usage:
             whose ref is not as wb writes it is listed under Not read, by its
             name or its first 12 hex digits, and so is a ref of 0.12.0,
             refs/watchbill/<name>, which wb reads no more, with how to take its
-            text in again with wb add and to delete the ref. Each plan of wb
-            plan that is not removed is listed by its name, whatever its name,
+            text in again with wb add and to delete the ref. Each plan that is
+            not removed is listed by its name, whatever its name,
             with its state: no file or stale (L, a person runs the planner),
             written or not accepted (P), accepted (an agent moves); <plan>
             prints it on a line plan:. --porcelain prints the same
@@ -590,9 +599,8 @@ pub const USAGE: &str = "usage:
             or a questions commit are read from the ref alone, from the first of
             them on, and no issue_comments is run for it, so a project with no
             issue_comments reads it; those of a plan begun before, whose ref
-            holds none of them, come from issue_comments. For an open question
-            read from the ref it says on standard error that an answer typed at
-            the tracker is not read. An acceptance that a job or a planner round
+            holds none of them, come from issue_comments. An acceptance that a
+            job or a planner round
             after it voided puts the plan back to planned. For one plan it says
             job changed where issue_text, the pattern that read its newest job,
             prints other text now: a person takes the new text in with wb add,

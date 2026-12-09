@@ -159,7 +159,9 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
         None => starter::run_capped(
             root,
             "issue_text",
-            &address.unwrap_or_default().replace("{issue}", issue),
+            &address
+                .unwrap_or_default()
+                .replace("{issue}", &crate::plan::branch_word(root, issue)),
             bounded::TEXT_CAP,
         )?,
     };
@@ -481,13 +483,23 @@ pub fn findings_of(root: &str, on: &str, change: &str, round: &str) -> Result<Ve
     Ok(crate::findings::of_round(&bodies, on, round))
 }
 
+/// The word a pattern of `word` (`issue` or `change`) is given for `value` (WB-JOB-282): of a plan, the name `-b` gave it,
+/// else its whole hash or its number; of a change, its number.
+fn filled(root: &str, word: &str, value: &str) -> String {
+    if word == "issue" {
+        crate::plan::branch_word(root, value)
+    } else {
+        value.to_string()
+    }
+}
+
 /// Runs the pattern `key` with `{word}` filled with `value`, as the person, through the cap of a text file.
 fn read_by(root: &str, key: &str, role: &str, word: &str, value: &str) -> Result<Vec<u8>, String> {
     let line = needed(root, key, role)?;
     starter::run_capped(
         root,
         key,
-        &line.replace(&format!("{{{}}}", word), value),
+        &line.replace(&format!("{{{}}}", word), &filled(root, word, value)),
         bounded::TEXT_CAP,
     )
 }

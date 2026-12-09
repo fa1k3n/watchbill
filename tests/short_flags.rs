@@ -267,29 +267,30 @@ impl Bench {
     /// The branch `plan-54` from `main`, checked out, and the plan's file on the plan's ref (#404). A planner's round
     /// lasts more than a second: the round starts in the next second.
     fn planned(&self) {
+        let plan = plan_hash_of(&self.repo.path, "54");
         std::thread::sleep(std::time::Duration::from_millis(1100));
         git(&self.repo.path, &["checkout", "-q", "-b", "plan-54", "main"]);
         git(&self.repo.path, &["update-ref", "refs/remotes/origin/plan-54", "HEAD"]);
         // Since #365 a plan's file is accepted only after a planner round that read every job of its plan; the round
         // writes the file on the ref after its stamp.
-        planner_read(&self.repo.path, "54");
-        file_on_ref(&self.repo.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
+        planner_read(&self.repo.path, &plan);
+        file_on_ref(&self.repo.path, &plan, &BARE_ISSUE.replace("{issue}", &plan));
     }
 }
 
 #[test]
 fn test_WB_CMD_38_accept_n_of_a_plan_s_file_does_what_no_commit_does() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
     let before = count(&bench.repo.path);
 
-    let run = wb(&bench.repo.path, &["accept", "-n", "54"], "");
+    let run = wb(&bench.repo.path, &["accept", "-n", &plan], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     // Since #404 the acceptance is the tag on the plan's ref, and nothing is written on the branch.
     assert!(!bench.repo.path.join(ACCEPTED).exists());
-    assert!(!acceptance_tags(&bench.repo.path, "54").is_empty());
+    assert!(!acceptance_tags(&bench.repo.path, &plan).is_empty());
     assert_eq!(count(&bench.repo.path), before);
 }
 
@@ -581,9 +582,9 @@ fn test_WB_CMD_335_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
 #[test]
 fn test_WB_CMD_335_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
 
-    let run = wb(&bench.repo.path, &["plan", "remove", "-q", "54"], "");
+    let run = wb(&bench.repo.path, &["plan", "remove", "-q", &plan], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(out_of(&run).contains("It writes:"), "{}", out_of(&run));
@@ -593,10 +594,10 @@ fn test_WB_CMD_335_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrot
 #[test]
 fn test_WB_CMD_335_plan_accept_q_leaves_out_what_follows_the_write() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
 
-    let run = wb(&bench.repo.path, &["accept", "54", "-q"], "");
+    let run = wb(&bench.repo.path, &["accept", &plan, "-q"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(
@@ -616,14 +617,14 @@ fn test_WB_CMD_335_plan_accept_q_leaves_out_what_follows_the_write() {
 #[test]
 fn test_WB_CMD_336_where_nothing_only_informs_q_changes_nothing() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     for words in [
         &["status"][..],
         &["plan", "list"][..],
-        &["plan", "show", "54"][..],
+        &["plan", "show", &plan][..],
         &["start", "--list"][..],
         &["revision"][..],
-        &["prompt", "coder", "54", "--parts"][..],
+        &["prompt", "coder", &plan, "--parts"][..],
     ] {
         let plain = wb(&bench.repo.path, words, "");
         let mut args = words.to_vec();
@@ -1009,19 +1010,20 @@ fn editing(folder: &Path, editor: &str, args: &[&str]) -> Output {
         .expect("wb could not be started")
 }
 
-fn planned_bench() -> Bench {
+/// A bench with a plan of `wb plan -b 54` that a planner round has written the file of, and the plan's hash (#521).
+fn planned_bench() -> (Bench, String) {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
-    bench
+    (bench, plan)
 }
 
 #[test]
 fn test_WB_CMD_335_plan_edit_q_leaves_out_that_nothing_changed() {
-    let bench = planned_bench();
+    let (bench, plan) = planned_bench();
 
-    let plain = editing(&bench.repo.path, "true", &["plan", "edit", "54"]);
-    let quiet = editing(&bench.repo.path, "true", &["plan", "edit", "54", "-q"]);
+    let plain = editing(&bench.repo.path, "true", &["plan", "edit", &plan]);
+    let quiet = editing(&bench.repo.path, "true", &["plan", "edit", &plan, "-q"]);
 
     assert_eq!(code(&plain), Some(0), "{}", err_of(&plain));
     assert!(out_of(&plain).contains("nothing changed in"), "{}", out_of(&plain));
@@ -1034,22 +1036,28 @@ const CHANGE: &str = "sed -i 's/^  none$/  none, changed/'";
 
 #[test]
 fn test_WB_CMD_335_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is_committed() {
-    let bench = planned_bench();
+    let (bench, plan) = planned_bench();
     let before = count(&bench.repo.path);
     let on_ref = |folder: &Path| -> usize {
-        say(folder, &["rev-list", "--count", "refs/watchbill/plans/54"])
-            .trim()
-            .parse()
-            .unwrap()
+        say(
+            folder,
+            &["rev-list", "--count", &format!("refs/watchbill/plans/{}", plan)],
+        )
+        .trim()
+        .parse()
+        .unwrap()
     };
     let ref_before = on_ref(&bench.repo.path);
 
-    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", "54", "-q"]);
+    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", &plan, "-q"]);
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     // Since #404 the edit is a commit on the plan's ref, said first, and nothing is committed on the branch.
     assert!(
-        err_of(&run).contains("will write the edit of the plan's file as a commit on refs/watchbill/plans/54"),
+        err_of(&run).contains(&format!(
+            "will write the edit of the plan's file as a commit on refs/watchbill/plans/{}",
+            plan
+        )),
         "{}",
         err_of(&run)
     );
@@ -1060,11 +1068,11 @@ fn test_WB_CMD_335_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_i
 
 #[test]
 fn test_WB_CMD_335_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() {
-    let bench = planned_bench();
-    let run = wb(&bench.repo.path, &["accept", "54"], "");
+    let (bench, plan) = planned_bench();
+    let run = wb(&bench.repo.path, &["accept", &plan], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
 
-    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", "54", "-q"]);
+    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", &plan, "-q"]);
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     assert!(

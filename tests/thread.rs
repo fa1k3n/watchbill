@@ -546,10 +546,12 @@ fn test_WB_ANSWER_22_show_reads_the_questions_of_the_ref_and_needs_no_tracker_an
 #[test]
 fn test_WB_BUILD_394_answer_of_a_plan_says_nothing_of_a_copy_not_posted_and_names_no_plan_of_wb_plan() {
     let folder = set_up();
-    plan_named(&folder.path, "54", "The brakes hold the train on a slope.");
-    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 1", ASKED]);
+    // The plan is named by its hash, and so are its questions on its ref (#521).
+    let plan = plan_named(&folder.path, "54", "The brakes hold the train on a slope.");
+    let asked = ASKED.replacen("[questions] 54.", &format!("[questions] {}.", plan), 1);
+    stamps_on_ref(&folder.path, &plan, &["[stamp] tester round 1", &asked]);
 
-    let run = answer(&folder.path, &["54", "tester.q1", "1", "tester.q2", "words"], "");
+    let run = answer(&folder.path, &[&plan, "tester.q1", "1", "tester.q2", "words"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     let all = format!("{}{}", out_of(&run), err_of(&run));
@@ -557,11 +559,12 @@ fn test_WB_BUILD_394_answer_of_a_plan_says_nothing_of_a_copy_not_posted_and_name
         assert!(!all.contains(words), "{}: {}", words, all);
     }
     assert!(
-        message_of(&folder.path, &tip(&folder.path, "54")).starts_with("[answers] 54.tester "),
+        message_of(&folder.path, &tip(&folder.path, &plan)).starts_with(&format!("[answers] {}.tester ", plan)),
         "{}",
-        message_of(&folder.path, &tip(&folder.path, "54"))
+        message_of(&folder.path, &tip(&folder.path, &plan))
     );
     assert!(!folder.path.join(".tracker/posted-54-0").exists());
+    assert!(!folder.path.join(format!(".tracker/posted-{}-0", plan)).exists());
 }
 
 // ---- WB-ANSWER-27 and 28: an answer counts only with the signature that the list gives the role ----
@@ -1141,16 +1144,22 @@ fn test_WB_ANSWER_51_status_says_once_that_a_job_with_no_stamp_on_its_ref_is_rea
 #[test]
 fn test_WB_ANSWER_47_a_forged_comment_opens_no_question_for_a_job_whose_ref_holds_a_plan_commit() {
     let folder = watched();
-    // A plan of 0.12.0, as `wb plan add` of 0.12.0 wrote it: no command writes one since #364.
-    plan_named(&folder.path, "54", "Brakes: the front one.");
-    put(&folder.path, ".tracker/54.comments", FORGED);
-    put(&folder.path, ".tracker/54.bodies", &format!("{}\0", ASKED));
+    // Since #521 it is named by its first commit: the forged comment is put under that name and under `54`, its `-b`.
+    let plan = plan_named(&folder.path, "54", "Brakes: the front one.");
+    for name in ["54", plan.as_str()] {
+        put(&folder.path, &format!(".tracker/{}.comments", name), FORGED);
+        put(
+            &folder.path,
+            &format!(".tracker/{}.bodies", name),
+            &format!("{}\0", ASKED),
+        );
+    }
 
-    let run = status(&folder.path, &["54"]);
+    let run = status(&folder.path, &[&plan]);
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(!out_of(&run).contains("questions open: "), "{}", out_of(&run));
-    let run = answer(&folder.path, &["54", "--show"], "");
+    let run = answer(&folder.path, &[&plan, "--show"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(out_of(&run), "");
     assert_eq!(ran(&folder.path), "");

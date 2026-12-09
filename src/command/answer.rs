@@ -138,7 +138,13 @@ pub(crate) fn run_answer(
             }
             // A plan named by a prefix of its hash (#365).
             let whole = match whole_plan_of(&root, &on_value, "wb answer", err) {
-                Ok(whole) => whole,
+                // A branch made from a word that another plan's branch is made from too is refused (WB-JOB-283).
+                Ok(whole) => match crate::plan::word_shared(&root, &whole) {
+                    Some(why) => {
+                        return crate::refusal::limit(err, "wb answer", format_args!("{}. Nothing is written.", why))
+                    }
+                    None => whole,
+                },
                 Err(code) => return code,
             };
             answer::answer(&root, &whole, &asked, input, out, err)

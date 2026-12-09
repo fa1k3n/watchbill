@@ -12,7 +12,7 @@ model {
   extend wb {
 
     unattended = component 'The unattended start' {
-      description 'wb start --unattended (#650): asked for by name, never the default; no terminal asked, the session run in the foreground and its status the end of wb start; no guard passed; the stamp line started: unattended, or started: person, a stamp with none read as a person start; signed by a key with the signers role unattended, which a key with start alone does not hold'
+      description 'wb start --unattended (#650): asked for by name, never the default; no terminal asked, the session run in the foreground, wb start ending 0 or 1 as WB-BUILD-6; no guard passed; the stamp line started: unattended, or started: person, a stamp with none read as a person start; signed by a key with the signers role unattended, which a key with start alone does not hold'
       metadata {
         issues ['#649', '#650']
       }

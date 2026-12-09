@@ -175,6 +175,8 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
             // The same word as `waits_for` names: a person moves where it names the person.
             match (&found.closed, person, found.next) {
                 (Some(_), _, _) => Value::Null,
+                // A session of the plan runs: its role moves, never a person (#704).
+                (None, _, _) if !found.running.is_empty() => text("agent"),
                 // A needs_person with no question open is the next round's move (#557).
                 (None, None, _) if found.next_round().is_some() => text("agent"),
                 (None, Some(_), _) | (None, None, Some(super::PERSON)) => text("person"),
@@ -318,7 +320,8 @@ fn person_word(letter: char) -> &'static str {
 /// the role that an answer waits for, with the word `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
 /// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
 /// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
-/// `person`, `person_move` `look`), and it names the planner, whose round it is (#557). No word of a session is here.
+/// `person`, `person_move` `look`), and it names the planner, whose round it is (#557). While a session of the plan
+/// runs, it names that session's role, with no reason and no name (#704); no other word of a session is here.
 fn waits_for(found: &Found) -> Value {
     let of = |role: &str, reason: Option<&str>, name: Option<&str>| {
         Value::object(vec![
@@ -329,6 +332,10 @@ fn waits_for(found: &Found) -> Value {
     };
     if found.closed.is_some() {
         return Value::Null;
+    }
+    // A session of the plan runs: the plan waits for its role, the newest that runs, with no reason (#704).
+    if let Some((role, _)) = found.running.last() {
+        return of(role, None, None);
     }
     // The planner's next round, which a person starts (#557).
     if let (Some('L'), Some((role @ "planner", _))) = (found.person_move(), found.next_round()) {

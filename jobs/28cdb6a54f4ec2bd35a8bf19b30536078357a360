@@ -1,0 +1,46 @@
+**Run:** model sonnet · effort low · needs none · depends on #378
+**Start:** `src/log.rs`, the JSON writer of #378, `tests/log.rs`, `requirements/status.md`, `packaging/man/wb-log.1`, `packaging/wb.bash`, README.md (the plumbing, `wb log`)
+**Review:** a fresh session, model opus · effort low
+
+The job page of the VS Code extension (fa1k3n/watchbill-vscode) shows the rounds of a job and its history. Agreed with the owner on 2026-11-28, with the mockup.
+
+## Goal
+
+`wb log <job> --format json` prints the history of a job as JSON lines, by the rules of #378.
+
+## Change
+
+- `--format json`, `json` alone; any other value ends with 2 and prints nothing on standard output. With `--oneline` it ends with 2. The exit status is that of the text form.
+- One line to an entry, oldest first, as the text form: `"kind"` is `stamp`, `question`, `answer`, `needs_person` or `revert`, with the fields the text form says of it (role, round, model, ran, effort, revision, time, who signed it, how the session ended where this machine knows it, what a revert took back, and whether a later revert took it back). A stamp also carries what the job page of the extension folds out for it (agreed with the owner on 2026-11-28, with the mockup): each of its `part:` lines (hash and path), whether each part is the same at the pinned revision today, its base commit, and, where this machine holds the lines of its start, the commits that came back with the files each changed (lines added and removed) and how many paths its view held. Each of those says where it was read from: `stamp`, `this machine`, or `notes`. The commits that notes name come as a list on their stamp, marked as notes, which count for nothing.
+- A commit that does not count is a line too, `"kind":"not_counted"`, with its hash, its signer where it has one, and `wb`'s reason, in its place in the order; and it is said on standard error, as in the text form. An audit reads exactly these (the Trust tab, fa1k3n/watchbill-vscode#7). The status stays 1.
+- The README and the man page describe the fields of format 1 and name it among the plumbing. The completion offers `--format json`.
+
+## Tests first
+
+- WB-STATUS-141: a job with a stamp, a question, an answer, a needs_person and a revert gives one object to an entry, each with `"format":1` and its `kind`, oldest first.
+- WB-STATUS-142: `--format yaml` and `--format json --oneline` end with 2 and print nothing on standard output.
+- WB-STATUS-143: a commit that does not count gives a `not_counted` line with its reason, a line on standard error, and the status 1.
+- WB-STATUS-145: a stamp's line holds its parts, whether each is the same today, its base, and, where this machine ran it, the files of the commits that came back and the count of its view's paths, each saying where it was read from.
+- WB-STATUS-144: the README and the man page describe the form and name it among the plumbing.
+
+## Rows
+
+- WB-STATUS-141: "`wb log <job> --format json` shall print one JSON object to an entry, each with `"format":1` and its kind, oldest first. Issue: #380."
+- WB-STATUS-142: "`wb log --format` shall take `json` alone, and end with 2 for any other value or with `--oneline`. Issue: #380."
+- WB-STATUS-143: "A commit that does not count shall give a `not_counted` line of the JSON form, with its reason, and be said on standard error. Issue: #380."
+- WB-STATUS-145: "A stamp's line of the JSON form shall hold its prompt parts and whether each is the same at the pinned revision, its base, and, where this machine holds the lines of its start, the files of the commits that came back and the count of its view's paths, each with where it was read from. Issue: #380."
+- WB-STATUS-144: "The README and `wb-log.1` shall describe the JSON form of `wb log` and name it among the plumbing. Issue: #380."
+
+Row range: WB-STATUS-141 to 145.
+
+## Done when
+
+- The form is written down and held by its tests.
+- The review and the second look find nothing that blocks; `[ready]`; the owner merges.
+
+
+
+## Decisions
+
+- The rebalance of 2026-12-06, on the owner's word: "job" in this issue is the word for a plan before #362. After #655 a job exists only inside a plan, so this is `wb log <plan> --format json`, the history of a plan. It prints no round (#640). Rewritten so when it is next taken up.
+

@@ -15,7 +15,8 @@ A harness for AI agents in embedded software development, deployed at a fixed re
 **Status: 0.14.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb clean`, `wb revision`, `wb compare` and `wb start`, which starts a session of a role at a person's terminal.
 For a plan with an accepted file the session runs in a view: only the files its work needs, and none of the history.
 A person, or the team's own script, starts each role: `wb` hands no work from one role to the next (#633).
-A command that is not built is marked with the issue that builds it, and the issue's milestone says when.**
+A command that is not built is marked with the issue that builds it, and the issue's milestone says when.
+`wb run` is left over: the layout still marks it with #183, which #633 closed as not planned, so it is not coming.**
 
 ## What Watchbill is for
 
@@ -118,7 +119,7 @@ An issue that changes a verdict changes its row.
 | 2. What the agents are told | Held for what `wb` hands out: the pinned revision, `wb check`. `wb start <role>` posts the stamp and starts the session with that prompt itself. A session started by hand is the word of the one who started it, and so is the effort of a runner whose `start` cannot set it | |
 | 3. Rules enforced | Partly: the pinned revision, the acceptance, the planner's runner and the placeholders are checked in code. What a session of a plan with an accepted file reads and changes is held by its view, and what the planner and a role with no plan's file change by theirs (#202). No other limit of the rule table is | #28 names each limit and what holds it; then the pieces #28 writes |
 | 4. People keep the decisions | Partly: `wb accept` asks for a person's word, signed by a key of `.watchbill/signers` (#235), which a session in a view cannot reach. That an agent cannot merge rests on the git server's settings, which are the organisation's | Signed records rebuilt from git (#496) |
-| 5. Duties separated | Partly: the rule table says it, and the stamps say which session held which role | #493: each hand-over a signed record, and every gate refused by `wb start` |
+| 5. Duties separated | Partly: the rule table says it, and the stamps say which session held which role | #493: each role's end a signed record, and every gate refused by `wb start` |
 | 6. Sees only the code it needs | Partly: a session that `wb start <role>` starts for a plan with an accepted file runs in a view, in bubblewrap. It sees the paths of its lists and no history, and its commits come back only where `changes` allows ([The view](#the-view)). `wb accept` checks that the lists hold what each file needs to build, by the team's own command `needs` ([below](#the-lists-checked-at-acceptance)). The planner and a session for a plan with no file run in a view of every file of `HEAD`, with no history (#202). A session started by hand sees the whole checkout. What still leaks is [said below](#what-still-leaks) | No issue yet for a session started by hand |
 | 7. Code goes only where allowed | Partly: checked for the planner. A session in a view reaches only the endpoints its runner's `reach` names ([The network of a view](#the-view)) | The other roles, #11. No issue yet for a local model for them |
 | 8. Starts small | Held: `wb start <role>` starts any role alone, for a plan with no file, and a reviewer or a fixer of a change with no plan, and posts the stamp on the plan's ref or the change ([one role at a time](#taking-it-on-one-role-at-a-time)) | |
@@ -151,10 +152,11 @@ An issue that changes a verdict changes its row.
 
 ### What #633 cut
 
-The owner decided on 2026-12-05 and 2026-12-06 (#633) what `wb` is, and these pieces left it or its milestones.
+The owner decided on 2026-12-05 and 2026-12-06 (#633) what `wb` is, and cut, moved or narrowed these pieces for it.
 
 - Closed as not planned: `wb run` (#183, with `wb handover`, #88, folded into it), the officer (#86), the listener (#85), holding a plan (#533), sessions out of sight (#140), the refusal of a held resource (#391), renaming a job (#517), posting to the tracker as the bot (#480, #483, #484, #485), acting on a requested review (#616, to be this repository's own), and an estimate of a session's time (#360, to the extension).
 - Moved to 2.0.0: the tiers (#403, #463, #339), the person's settings in git's config (#374) and `wb doctor --bench` (#361).
+- Rewritten or narrowed: a job only in a plan (#518, #520, #521), the tests split, with the dependencies in the view kept and `wb` running the tests cut (#449), the meters, one live line at most (#359), what `wb answer` says next (#443), the pieces that rest on `waits_for` (#530, #543), the completion (#555), and the stories of the roles and their gates (#493), of planning with no officer (#492), of hardware resources, recorded only (#498), and of usage, with the tiers at 2.0 (#499).
 - Out of their milestones: the architecture as code (#575, #609, this repository's own), and `wb` in layers (#582, #608, #610 to #614), which wait for the cuts.
 - New, for code that had no issue: `wb check --architecture` cut (#652), `word.rs` cut (#653), `wb init --survey` cut (#654), a job only inside a plan (#655), the readers of old formats cut (#656), one `wb clean` (#657), watchdog, push, checkout, compare and hooks demoted (#658), `answer` and `brought` without the tracker formats (#659), and this account (#660).
 

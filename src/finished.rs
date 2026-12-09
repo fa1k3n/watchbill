@@ -477,12 +477,9 @@ pub fn accept(
         format_args!("{}: the work of plan {} is accepted.", NAME, issue::shown(issue)),
     );
     if let Some((made, _)) = &tag {
-        // Said with `-q` too: only the person can push it.
-        let _ = writeln!(
-            out,
-            "{}: made the signed tag {}. wb pushes nothing: push it with\n  git push origin {}",
-            NAME, made, made
-        );
+        // Pushed as `wb start` pushes its stamps (#708): `-q` leaves out the line of a push that holds, and not the command
+        // that pushes the tag where it is not pushed.
+        return issue::push_tag(NAME, root, made, out, err);
     }
     0
 }

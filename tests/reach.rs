@@ -926,3 +926,36 @@ fn test_WB_VIEW_151_the_forwarder_ends_with_the_session() {
     }
     assert_eq!(forwarders_in(&session.checkout.path), Vec::<String>::new());
 }
+
+// ---- WB-VIEW-375 (#708): the README's runner for Claude Code reaches its login host too ----
+
+#[test]
+fn test_WB_VIEW_375_the_readme_s_claude_code_runner_reaches_the_login_host_and_says_why() {
+    let readme = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md")).unwrap();
+    // The example of the organisation's file: from the runner `claude-code` to the next key of `runners` or the end.
+    let at = readme
+        .find("\n  claude-code:\n")
+        .expect("the README has no runner claude-code");
+    let block: Vec<&str> = readme[at + 1..]
+        .lines()
+        .skip(1)
+        .take_while(|line| line.starts_with("    "))
+        .collect();
+    let reach = block
+        .iter()
+        .find(|line| line.trim_start().starts_with("reach:"))
+        .unwrap_or_else(|| panic!("the runner claude-code has no reach: {:?}", block));
+    let value = reach.trim_start().split('#').next().unwrap().trim_end();
+    assert_eq!(
+        value, "reach: [api.anthropic.com:443, platform.claude.com:443]",
+        "{}",
+        reach
+    );
+    // A line on why: Claude Code renews its login there.
+    assert!(
+        readme
+            .lines()
+            .any(|line| line.contains("platform.claude.com") && line.contains("login") && line.contains("renew")),
+        "the README does not say why platform.claude.com is reached"
+    );
+}

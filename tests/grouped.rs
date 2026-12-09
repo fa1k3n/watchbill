@@ -2446,7 +2446,13 @@ fn test_WB_PROMPT_95_show_origin_names_a_plan_of_wb_plan_as_the_source_of_none_f
         .lines()
         .find(|line| line.starts_with("# {issue_address}"))
         .unwrap_or_else(|| panic!("no origin line of issue_address: {}", said.out));
-    assert!(line.contains("none") && line.contains("plan of wb plan"), "{}", line);
+    // Changed by #708 (WB-BUILD-394): no line names "a plan of wb plan"; it says "a plan".
+    assert!(line.contains("none") && line.contains("a plan"), "{}", line);
+    assert!(
+        !line.contains("plan of wb plan") && !line.contains("wb plan"),
+        "{}",
+        line
+    );
     assert!(!line.contains("pattern"), "{}", line);
 }
 
@@ -2543,4 +2549,369 @@ fn test_WB_PROMPT_95_the_plan_of_an_issue_is_still_filled_from_the_pattern_with_
         "{}",
         said.out
     );
+}
+
+// ---- #708: wb accept pushes its tag (WB-TASK-257); no line of what is not posted (WB-BUILD-393, WB-BUILD-394) ----
+
+/// The refs under `prefix` that `origin` holds, one to a line.
+fn at_origin_under(bench: &Bench, prefix: &str) -> String {
+    bench.git_in(&bench.origin.path, &["for-each-ref", "--format=%(refname)", prefix])
+}
+
+/// The plan `fixes` of one job, its planner round done, and the second after it: its file waits to be accepted.
+fn written_plan(bench: &Bench) {
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    bench.planner_round("fixes");
+    next_second();
+}
+
+/// Whether what was said names `tag` and `origin` on one line: the push, said as git says it.
+fn says_the_push(said: &Said, tag: &str) -> bool {
+    let name = tag.trim_start_matches("refs/tags/");
+    format!("{}{}", said.out, said.err)
+        .lines()
+        .any(|line| line.contains(name) && line.contains("origin") && !line.contains("git push origin"))
+}
+
+#[test]
+fn test_WB_TASK_257_accept_pushes_the_tag_of_the_plan_s_file_and_of_the_work_to_origin_and_says_it() {
+    let bench = bench();
+    written_plan(&bench);
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    let tag = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/tags/watchbill/accept/fixes/",
+    ]);
+    assert_eq!(tag.lines().count(), 1, "{}", tag);
+    assert_eq!(at_origin_under(&bench, "refs/tags/"), tag, "{}{}", said.out, said.err);
+    let tag = tag.trim();
+    assert_eq!(
+        bench.git_in(&bench.origin.path, &["rev-parse", tag]),
+        bench.git(&["rev-parse", tag]),
+        "origin's tag is not the one made"
+    );
+    assert!(
+        !said.out.contains("wb pushes nothing") && !said.err.contains("wb pushes nothing"),
+        "{}{}",
+        said.out,
+        said.err
+    );
+    assert!(says_the_push(&said, tag), "{}{}", said.out, said.err);
+
+    // The work: its tag goes to origin too.
+    ok(&bench.start(&["tester", "fixes"]));
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    let tag = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/tags/watchbill/finished/fixes/",
+    ]);
+    assert_eq!(tag.lines().count(), 1, "{}", tag);
+    assert_eq!(
+        at_origin_under(&bench, "refs/tags/watchbill/finished/"),
+        tag,
+        "{}{}",
+        said.out,
+        said.err
+    );
+    assert!(!said.out.contains("wb pushes nothing"), "{}", said.out);
+    assert!(says_the_push(&said, tag.trim()), "{}{}", said.out, said.err);
+}
+
+#[test]
+fn test_WB_TASK_257_a_push_that_fails_leaves_the_acceptance_made_says_the_command_and_ends_with_1() {
+    let bench = bench();
+    written_plan(&bench);
+    // origin refuses every tag, and takes the rest.
+    let hook = bench.origin.path.join("hooks").join("pre-receive");
+    script(
+        &hook,
+        "while read old new ref; do case \"$ref\" in refs/tags/*) echo \"no tags here\" >&2; exit 1;; esac; done\nexit 0\n",
+    );
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let tag = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/tags/watchbill/accept/fixes/",
+    ]);
+    assert_eq!(
+        tag.lines().count(),
+        1,
+        "the acceptance is not made: {}{}",
+        said.out,
+        said.err
+    );
+    let tag = tag.trim();
+    assert!(
+        bench.state("fixes").starts_with("state: accepted by "),
+        "{}",
+        bench.show("fixes")
+    );
+    assert_eq!(at_origin_under(&bench, "refs/tags/"), "");
+    assert!(
+        format!("{}{}", said.out, said.err).contains(&format!("git push origin {}", tag)),
+        "{}{}",
+        said.out,
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_TASK_257_with_n_nothing_is_pushed() {
+    let bench = bench();
+    written_plan(&bench);
+    let before = bench.git_in(&bench.origin.path, &["for-each-ref"]);
+
+    let said = bench.wb(&["accept", "-n", "fixes"]);
+
+    ok(&said);
+    assert_eq!(at_origin_under(&bench, "refs/tags/"), "", "{}{}", said.out, said.err);
+    assert_eq!(bench.git_in(&bench.origin.path, &["for-each-ref"]), before);
+}
+
+/// The words of a line that says a copy is not posted, or names a plan of `wb plan` (#708).
+const NOT_POSTED: [&str; 5] = [
+    "no copy",
+    "posts nothing",
+    "plan of wb plan",
+    "not posted to the tracker",
+    "notice is posted",
+];
+
+/// The lines of what was said that hold one of `NOT_POSTED`.
+fn not_posted_lines(said: &Said) -> Vec<String> {
+    format!("{}{}", said.out, said.err)
+        .lines()
+        .filter(|line| NOT_POSTED.iter().any(|words| line.contains(words)))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Whether one line of `text` is `<what> <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)`,
+/// after the name of the command where it is put first, `<short>` 7 hex digits or more of `commit`.
+fn recorded(text: &str, what: &str, commit: &str, plan: &str) -> bool {
+    let tail = format!(" recorded on {}{} (not posted to the tracker)", PLANS, plan);
+    text.lines().any(|line| {
+        let Some(head) = line.strip_suffix(&tail) else {
+            return false;
+        };
+        let Some((before, short)) = head.rsplit_once(' ') else {
+            return false;
+        };
+        (before == what || before.ends_with(&format!(": {}", what))) && short.len() >= 7 && commit.starts_with(short)
+    })
+}
+
+/// The newest commit of the plan's ref whose first line starts with `first`.
+fn newest_on_ref(bench: &Bench, plan: &str, first: &str) -> String {
+    bench
+        .git(&["log", "--format=%H %s", &format!("{}{}", PLANS, plan)])
+        .lines()
+        .find_map(|line| {
+            let (commit, subject) = line.split_once(' ')?;
+            subject.starts_with(first).then(|| commit.to_string())
+        })
+        .unwrap_or_else(|| panic!("no commit {} on the ref of {}", first, plan))
+}
+
+#[test]
+fn test_WB_BUILD_393_start_says_nothing_by_default_of_the_stamp_not_posted() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    bench.on_branch("fixes");
+    bench.planner_writes("fixes", &BARE_ISSUE.replace("{issue}", "fixes"));
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    assert_eq!(not_posted_lines(&said), Vec::<String>::new(), "{}", said.err);
+}
+
+#[test]
+fn test_WB_BUILD_393_start_v_says_the_stamp_recorded_on_the_plan_s_ref_and_not_posted_in_one_line() {
+    let bench = bench();
+    written_plan(&bench);
+    ok(&bench.wb(&["accept", "fixes"]));
+
+    let said = bench.start(&["tester", "fixes", "-v"]);
+
+    ok(&said);
+    let stamp = newest_on_ref(&bench, "fixes", "[stamp] tester");
+    let all = format!("{}{}", said.out, said.err);
+    assert!(recorded(&all, "stamp", &stamp, "fixes"), "{}", all);
+    // One line, and no other line of what is not posted.
+    assert_eq!(not_posted_lines(&said).len(), 1, "{:?}", not_posted_lines(&said));
+}
+
+/// The plan's file of `fixes` with one question.
+fn with_a_question() -> String {
+    BARE_ISSUE.replace("{issue}", "fixes").replace(
+        "questions: []\n",
+        "questions:
+  - |
+    fixes.q1: Which brake does the plan mean?
+    Why it matters: the tests check one brake or the other.
+
+    1. (planner) The front brake.
+    2. (planner) The rear brake.
+
+    Suggested: 1, because the plan names the front brake first.
+",
+    )
+}
+
+#[test]
+fn test_WB_BUILD_394_start_planner_says_nothing_by_default_of_the_questions_not_posted() {
+    let bench = bench();
+    let said = bench.round_one(&with_a_question());
+
+    ok(&said);
+    newest_on_ref(&bench, "fixes", "[questions] fixes");
+    assert_eq!(not_posted_lines(&said), Vec::<String>::new(), "{}", said.err);
+}
+
+#[test]
+fn test_WB_BUILD_394_start_planner_v_says_the_questions_recorded_and_not_posted_in_the_form_of_the_stamp() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    ok(&bench.wb(&["plan", "-b", "fixes", &one]));
+    bench.on_branch("fixes");
+    bench.planner_writes("fixes", &with_a_question());
+
+    let said = bench.start(&["planner", "fixes", "-v"]);
+
+    ok(&said);
+    let all = format!("{}{}", said.out, said.err);
+    let stamp = newest_on_ref(&bench, "fixes", "[stamp] planner");
+    let questions = newest_on_ref(&bench, "fixes", "[questions] fixes");
+    assert!(recorded(&all, "stamp", &stamp, "fixes"), "{}", all);
+    assert!(recorded(&all, "questions", &questions, "fixes"), "{}", all);
+    // Only those two lines say what is not posted, in that form.
+    assert_eq!(not_posted_lines(&said).len(), 2, "{:?}", not_posted_lines(&said));
+}
+
+#[test]
+fn test_WB_BUILD_394_accept_of_a_plan_says_nothing_of_a_notice_not_posted() {
+    let bench = bench();
+    written_plan(&bench);
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    assert_eq!(
+        not_posted_lines(&said),
+        Vec::<String>::new(),
+        "{}{}",
+        said.out,
+        said.err
+    );
+    ok(&bench.start(&["tester", "fixes"]));
+    let said = bench.wb(&["accept", "fixes"]);
+    ok(&said);
+    assert_eq!(
+        not_posted_lines(&said),
+        Vec::<String>::new(),
+        "{}{}",
+        said.out,
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_BUILD_394_a_plan_s_ref_that_holds_no_plan_is_said_as_holding_no_plan_not_a_plan_of_wb_plan() {
+    let bench = bench();
+    let one = bench.job(ONE);
+    // A ref of the plans that is not as `wb plan` writes it: the commit of `main`.
+    bench.git(&["update-ref", &format!("{}fixes", PLANS), "main"]);
+
+    for words in [
+        &["plan", "-b", "fixes", "-m", TWO][..],
+        &["plan", "-b", "fixes", &one[..]][..],
+    ] {
+        let said = bench.wb(words);
+
+        assert_eq!(said.code, 1, "{:?}: {}{}", words, said.out, said.err);
+        assert!(said.err.contains("holds no plan"), "{:?}: {}", words, said.err);
+        assert!(!said.err.contains("plan of wb plan"), "{:?}: {}", words, said.err);
+    }
+}
+
+// ---- #708, the first look (f6): the line of the push only confirms, so `-q` leaves it out ----
+
+#[test]
+fn test_WB_TASK_257_q_leaves_out_the_line_of_the_push_and_the_tag_is_pushed_all_the_same() {
+    let bench = bench();
+    written_plan(&bench);
+
+    let said = bench.wb(&["accept", "-q", "fixes"]);
+
+    ok(&said);
+    let tag = bench.git(&[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/tags/watchbill/accept/fixes/",
+    ]);
+    assert_eq!(tag.lines().count(), 1, "{}", tag);
+    assert_eq!(at_origin_under(&bench, "refs/tags/"), tag, "{}{}", said.out, said.err);
+    assert!(!says_the_push(&said, tag.trim()), "{}{}", said.out, said.err);
+    assert!(
+        !said.out.contains("Pushed it to origin") && !said.err.contains("Pushed it to origin"),
+        "{}{}",
+        said.out,
+        said.err
+    );
+}
+
+// ---- #708, the first look (f8): `wb start -v` says the needs_person recorded on the plan's ref ----
+
+/// The runner's session from now on writes `text` as its needs_person, and commits nothing.
+fn session_needs_person(bench: &Bench, text: &str) {
+    let l = bench.log.path.display().to_string();
+    fs::write(bench.log.path.join("needs_person"), text).unwrap();
+    script(
+        &bench.log.path.join("start.sh"),
+        &format!("echo start >> {l}/calls\ncat {l}/needs_person > /run/watchbill/needs_person\nexit 0\n"),
+    );
+}
+
+#[test]
+fn test_WB_BUILD_394_start_v_says_the_needs_person_recorded_and_not_posted_in_the_form_of_the_stamp() {
+    if !sandboxed("test_WB_BUILD_394") {
+        return;
+    }
+    for verbose in [false, true] {
+        let bench = bench();
+        written_plan(&bench);
+        ok(&bench.wb(&["accept", "fixes"]));
+        session_needs_person(&bench, "The part is not there.\n");
+
+        let said = if verbose {
+            bench.start(&["tester", "fixes", "-v"])
+        } else {
+            bench.start(&["tester", "fixes"])
+        };
+
+        ok(&said);
+        let all = format!("{}{}", said.out, said.err);
+        let person = newest_on_ref(&bench, "fixes", "[needs_person] fixes");
+        if verbose {
+            let stamp = newest_on_ref(&bench, "fixes", "[stamp] tester");
+            assert!(recorded(&all, "stamp", &stamp, "fixes"), "{}", all);
+            assert!(recorded(&all, "needs_person", &person, "fixes"), "{}", all);
+            assert_eq!(not_posted_lines(&said).len(), 2, "{:?}", not_posted_lines(&said));
+        } else {
+            assert_eq!(not_posted_lines(&said), Vec::<String>::new(), "{}", all);
+        }
+    }
 }

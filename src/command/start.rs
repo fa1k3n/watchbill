@@ -836,23 +836,11 @@ pub(crate) fn run_start(
         }
     }
     let posted = match &line {
-        None if quiet_plan => {
-            let _ = writeln!(
-                err,
-                "{}: the stamp is the commit on {}.",
-                plan::posts_nothing_said(name, "stamp", &on),
-                stamps::full(&on)
-            );
-            Ok(Vec::new())
-        }
+        // No copy of the stamp is posted, for a plan or where no tracker is set up: said only with `-v` (#708).
         None => {
-            let _ = writeln!(
-                err,
-                "{}: watchbill.yml has no `{}`, so no copy of the stamp is posted: the stamp is the commit on {}.",
-                name,
-                post,
-                stamps::full(&on)
-            );
+            if let (true, Some(commit)) = (words.verbose, &stamp_commit) {
+                let _ = writeln!(err, "{}", plan::recorded_said(name, "stamp", commit, &on));
+            }
             Ok(Vec::new())
         }
         Some(line) => {
@@ -1059,6 +1047,7 @@ pub(crate) fn run_start(
                 },
                 err,
             );
+            say_refused(&refused_by_proxy, err);
             return code;
         }
     };
@@ -1283,7 +1272,7 @@ pub(crate) fn run_start(
             planned.as_deref(),
             signing.as_ref(),
         ) {
-            if let Err(not) = brought::post_questions(name, root, issue, bytes, signing, err) {
+            if let Err(not) = brought::post_questions_verbose(name, root, issue, bytes, signing, words.verbose, err) {
                 refusal::limit(
                     err,
                     name,
@@ -1313,6 +1302,7 @@ pub(crate) fn run_start(
                 None => fix_held_back(&back, value_of(&handed.values, "plan")),
             },
             signing: signing.as_ref(),
+            verbose: words.verbose,
         },
         written,
         err,
@@ -1370,7 +1360,7 @@ pub(crate) fn run_start(
                 &refused_by_proxy
                     .places
                     .iter()
-                    .map(|place| issue::shown(place))
+                    .map(|(place, _)| issue::shown(place))
                     .collect::<Vec<_>>()
             )
         );
@@ -1390,7 +1380,26 @@ pub(crate) fn run_start(
         planner_hint(root, issue, bytes, true, err);
     }
     lines.close(None, sessions::Outcome::Ended { status, seconds, limit }, err);
+    say_refused(&refused_by_proxy, err);
     code
+}
+
+/// The hosts the proxy of the session refused (#708), each with how many times, one to a line under a heading, as `git
+/// status` lists: the last lines `wb start` says. Nothing where it refused none.
+fn say_refused(refused: &reach::Refused, err: &mut dyn Write) {
+    if refused.places.is_empty() {
+        return;
+    }
+    let _ = writeln!(err, "Hosts the proxy refused:");
+    for (place, times) in &refused.places {
+        let _ = writeln!(
+            err,
+            "\t{} ({} {})",
+            issue::shown(place),
+            times,
+            if *times == 1 { "time" } else { "times" }
+        );
+    }
 }
 
 /// Makes the branch of the view `view` of a planner round where it is not there (the review of #548): at the commit

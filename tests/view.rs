@@ -10286,6 +10286,68 @@ fn test_WB_VIEW_150_after_the_session_wb_says_how_many_connections_were_refused_
     );
 }
 
+#[test]
+fn test_WB_VIEW_376_the_last_lines_of_start_name_each_host_refused_with_its_count_under_a_heading() {
+    if !sandbox("test_WB_VIEW_376") {
+        return;
+    }
+    let bench = bench();
+    reaching(&bench, &format!("['127.0.0.1:{}']", free_port()));
+    let l = bench.log.path.to_str().unwrap();
+    let ask = |place: &str| {
+        format!(
+            "exec 3<>/dev/tcp/127.0.0.1/3128 && printf 'CONNECT {} HTTP/1.1\\r\\n\\r\\n' >&3 && read -r -t 15 status <&3; exec 3<&-\n",
+            place
+        )
+    };
+    fs::write(
+        bench.at("session.sh"),
+        format!(
+            "#!/bin/bash\necho start >> {l}/calls\n{}{}{}exit 0\n",
+            ask("example.org:443"),
+            ask("example.net:443"),
+            ask("example.org:443")
+        ),
+    )
+    .unwrap();
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    ok(&run);
+    let err = text(&run.stderr);
+    // The count and the file of WB-VIEW-150 stay.
+    assert!(
+        err.contains("wb start coder: the proxy refused 3 connections"),
+        "{}",
+        err
+    );
+    let file = bench.lines().join("refused");
+    assert!(err.contains(file.to_str().unwrap()), "{}", err);
+    // The last lines: a heading, then each host, in the order first refused, with its count, indented as git lists.
+    let lines: Vec<&str> = err.lines().collect();
+    assert!(lines.len() >= 3, "{}", err);
+    let last = &lines[lines.len() - 3..];
+    assert!(
+        last[0].trim_end().ends_with(':'),
+        "no heading before the hosts: {}",
+        err
+    );
+    for (line, host, count) in [(last[1], "example.org:443", "2"), (last[2], "example.net:443", "1")] {
+        assert!(line.starts_with('\t') || line.starts_with(' '), "{:?}: {}", line, err);
+        assert!(line.contains(host), "{:?}: {}", line, err);
+        assert!(
+            line.replace(host, " ")
+                .split(|c: char| !c.is_ascii_digit())
+                .any(|word| word == count),
+            "{:?} does not say {} for {}: {}",
+            line,
+            count,
+            host,
+            err
+        );
+    }
+}
+
 // ---- #237, changed by #680: no commit taken back carries a note; the signed end names them ----
 
 /// The notes of the sessions, as a person reads them.
@@ -13433,5 +13495,69 @@ fn test_WB_ANSWER_245_white_space_or_none_in_any_case_posts_nothing_on_the_chang
             "{:?}",
             written
         );
+    }
+}
+
+// ---- #708, the first look (f7): with no `issue_comment`, a needs_person is recorded on the ref and not posted, as the
+// questions are (WB-BUILD-394) ----
+
+#[test]
+fn test_WB_BUILD_394_with_no_issue_comment_a_needs_person_is_recorded_and_said_only_with_v() {
+    if !sandbox("test_WB_BUILD_394") {
+        return;
+    }
+    for verbose in [false, true] {
+        let bench = bench();
+        without_line(&bench, "issue_comment");
+        writing_session(&bench, "needs_person", PERSON_NEEDED, 0);
+
+        let run = if verbose {
+            bench.start(&["start", "coder", "54", "-v"])
+        } else {
+            bench.start(&["start", "coder", "54"])
+        };
+
+        ok(&run);
+        assert!(!bench.any_posted(), "{:?}", bench.calls());
+        let messages = ref_messages(&bench);
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.starts_with("[needs_person] 54.coder\n")),
+            "{:?}",
+            messages
+        );
+        let person = bench
+            .git_text(&[
+                "log",
+                "-1",
+                "--format=%H",
+                "--grep=^\\[needs_person\\] 54.coder",
+                "refs/watchbill/plans/54",
+            ])
+            .trim()
+            .to_string();
+        let err = text_of(&run.stderr);
+        assert!(!err.contains("is not posted") && !err.contains("limit:"), "{}", err);
+        let said: Vec<&str> = err
+            .lines()
+            .filter(|line| line.contains("needs_person") && line.contains("not posted to the tracker"))
+            .collect();
+        if verbose {
+            assert_eq!(said.len(), 1, "{}", err);
+            let short = said[0]
+                .strip_suffix(" recorded on refs/watchbill/plans/54 (not posted to the tracker)")
+                .and_then(|head| head.rsplit_once(' '))
+                .map(|(_, short)| short)
+                .unwrap_or_else(|| panic!("{}", err));
+            assert!(
+                short.len() >= 7 && person.starts_with(short),
+                "{} of {}",
+                said[0],
+                person
+            );
+        } else {
+            assert!(said.is_empty(), "{}", err);
+        }
     }
 }

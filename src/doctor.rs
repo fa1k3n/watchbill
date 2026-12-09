@@ -642,6 +642,10 @@ fn reach(report: &mut Report, host: &Host, runner: Option<&Runner>) {
         report.fault("reach", &flat(&why));
         return;
     }
+    // `reach: []` reaches no network on purpose (WB-CMD-93), so it lacks no host (the first look at #714).
+    if !runner.reach.is_empty() {
+        login_host(report, runner);
+    }
     if runner.reach.is_empty() {
         report.ok(
             "reach",
@@ -673,6 +677,32 @@ fn reach(report: &mut Report, host: &Host, runner: Option<&Runner>) {
                 &format!("a session in a view reaches {}, through wb's proxy", endpoint),
             );
         }
+    }
+}
+
+/// The host where Claude Code renews its login (#708).
+const CLAUDE_LOGIN: &str = "platform.claude.com";
+
+/// A runner whose program is `claude`, by the file name of the first word of its `start`, and whose `reach` lacks the
+/// host where Claude Code renews its login: a warning that names the runner (#708). A session on it stops when its
+/// login runs out.
+fn login_host(report: &mut Report, runner: &Runner) {
+    let claude = runner
+        .start
+        .as_ref()
+        .and_then(|start| start.first())
+        .is_some_and(|program| Path::new(program).file_name().is_some_and(|name| name == "claude"));
+    let reached = runner.reach.iter().any(|endpoint| {
+        !endpoint.is_plain() && endpoint.port() == 443 && endpoint.host().eq_ignore_ascii_case(CLAUDE_LOGIN)
+    });
+    if claude && !reached {
+        report.warning(
+            "reach",
+            &format!(
+                "the runner {} starts claude, and its `reach` lacks {}:443, where Claude Code renews its login: a session in a view stops when its login runs out. Add {}:443 to its `reach` in the organisation's file",
+                runner.name, CLAUDE_LOGIN, CLAUDE_LOGIN
+            ),
+        );
     }
 }
 

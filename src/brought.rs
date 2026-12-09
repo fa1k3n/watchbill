@@ -278,6 +278,20 @@ pub fn post_questions(
     signing: &crate::stamps::Signing,
     err: &mut dyn Write,
 ) -> Result<(), crate::stamps::NotWritten> {
+    post_questions_verbose(name, root, issue, bytes, signing, false, err)
+}
+
+/// `post_questions`, and with `verbose` (`wb start -v`) the commit of the questions not posted to the tracker is said
+/// (#708).
+pub fn post_questions_verbose(
+    name: &str,
+    root: &str,
+    issue: &str,
+    bytes: &[u8],
+    signing: &crate::stamps::Signing,
+    verbose: bool,
+    err: &mut dyn Write,
+) -> Result<(), crate::stamps::NotWritten> {
     let written = questions_written(issue, bytes)?;
     if written.is_empty() {
         return Ok(());
@@ -296,7 +310,16 @@ pub fn post_questions(
     if new.is_empty() {
         return Ok(());
     }
-    record_questions(name, root, issue, &comment_of(issue, &new), signing, &ledger, err)
+    record_questions(
+        name,
+        root,
+        issue,
+        &comment_of(issue, &new),
+        signing,
+        &ledger,
+        verbose,
+        err,
+    )
 }
 
 /// The questions written in `bytes`, the plan's file of `issue` as it is on the plan's ref: the texts of `questions`, none
@@ -314,7 +337,8 @@ pub fn questions_written(issue: &str, bytes: &[u8]) -> Result<Vec<String>, Strin
 
 /// Writes `comment`, the questions of a session in the form of their copy, as a commit on the plan's ref of `issue` after
 /// the stamp (#238), and posts nothing (#659). Where the commit cannot be written, the
-/// error holds the questions whole, so that they are not lost with the session's files.
+/// error holds the questions whole, so that they are not lost with the session's files. For a plan, the commit is
+/// said only with `verbose` (#708).
 fn record_questions(
     name: &str,
     root: &str,
@@ -322,6 +346,7 @@ fn record_questions(
     comment: &str,
     signing: &crate::stamps::Signing,
     ledger: &crate::stamps::Ledger,
+    verbose: bool,
     err: &mut dyn Write,
 ) -> Result<(), crate::stamps::NotWritten> {
     let held_back = |why: String| format!("{}. The questions are not written, and read:\n{}", why, comment);
@@ -343,15 +368,15 @@ fn record_questions(
         why: held_back(not.why),
         by_hand: not.by_hand,
     })?;
-    // A plan of `wb plan` posts nothing to the tracker (#365).
+    // A plan posts nothing to the tracker (#365), and no copy is posted where no tracker is set up: said only with `-v`
+    // (#708).
+    let recorded = |err: &mut dyn Write| {
+        if verbose {
+            let _ = writeln!(err, "{}", crate::plan::recorded_said(name, "questions", &commit, issue));
+        }
+    };
     if crate::plan::posts_nothing(root, issue) {
-        let _ = writeln!(
-            err,
-            "{}: they are the commit {} on {}.",
-            crate::plan::posts_nothing_said(name, "questions", issue),
-            commit,
-            ledger.full
-        );
+        recorded(err);
         return Ok(());
     }
     // Nothing of the questions is posted to the tracker (#659).
@@ -718,6 +743,8 @@ pub struct Ended<'a> {
     pub held: FixHeld,
     /// How a commit on the plan's ref is signed, for the questions of an issue (#238); none for a change with no plan.
     pub signing: Option<&'a crate::stamps::Signing>,
+    /// `-v` of `wb start`: a commit on the plan's ref not posted to the tracker is said (#708).
+    pub verbose: bool,
 }
 
 /// Why the fixer's answers are held back, or none.
@@ -809,9 +836,18 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
         Ok(Some(text)) => {
             // A plan's is a commit on its ref alone (#311, #659), so that `wb status` says it; a change with no plan has no
             // ref, and its needs_person is posted on the change.
-            if ended.session.issue.is_some() {
-                if let Err(why) = record_needs_person(ended, &text, err) {
-                    limit(
+            // With `-v`, the commit is said as not posted to the tracker (#708).
+            if let Some(issue) = ended.session.issue {
+                match record_needs_person(ended, &text, err) {
+                    Ok(Some(commit)) if ended.verbose => {
+                        let _ = writeln!(
+                            err,
+                            "{}",
+                            crate::plan::recorded_said(ended.name, "needs_person", &commit, issue)
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(why) => limit(
                         err,
                         format!(
                             "what {} holds is not written on the plan's ref: {}. Nothing is posted. It reads:\n{}",
@@ -819,7 +855,7 @@ pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Pos
                             why,
                             with_end(&text)
                         ),
-                    );
+                    ),
                 }
             } else if let Err(why) = post_needs_person(ended, &text, err) {
                 limit(
@@ -859,13 +895,8 @@ fn with_end(text: &str) -> String {
 
 /// Says `comment` and posts it on `on` by its pattern, as the person.
 fn say_and_post(ended: &Ended, on: &On, key: &str, comment: &str, err: &mut dyn Write) -> Result<(), String> {
-    // A plan of `wb plan` posts nothing to the tracker (#365).
+    // A plan posts nothing to the tracker (#365), and says nothing of it (#708).
     if on.word == "issue" && crate::plan::posts_nothing(ended.root, on.value) {
-        let _ = writeln!(
-            err,
-            "{}.",
-            crate::plan::posts_nothing_said(ended.name, "comment", on.value)
-        );
         return Ok(());
     }
     let line = pattern_to_post(ended.root, key)?;
@@ -912,6 +943,7 @@ fn record_questions_of(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
         &comment_of(&prefix, &new),
         signing,
         &ledger,
+        ended.verbose,
         err,
     )
 }
@@ -1008,9 +1040,9 @@ fn post_change_comment(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
 
 /// Writes what a session ended needing a person for as a commit on the plan's ref, after its stamp and its questions
 /// (#311), signed with the role `start` and pushed as the questions are: for an issue only. The error says why not.
-fn record_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<(), String> {
+fn record_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result<Option<String>, String> {
     let (Some(issue), Some(signing)) = (ended.session.issue, ended.signing) else {
-        return Ok(());
+        return Ok(None);
     };
     let on = ended.session.on().ok_or("there is no plan to write it on")?;
     let ledger = crate::stamps::read(ended.root, issue)?;
@@ -1028,7 +1060,7 @@ fn record_needs_person(ended: &Ended, text: &str, err: &mut dyn Write) -> Result
         signing,
         err,
     )
-    .map(|_| ())
+    .map(|(commit, _)| Some(commit))
 }
 
 /// Posts what only a person can settle on a change with no plan, which has no ref to write it on (#659), under a first

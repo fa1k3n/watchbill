@@ -741,11 +741,8 @@ fn test_WB_BUILD_47_two_stamps_of_the_tester_give_round_2_with_no_tracker_set_up
         "{}",
         second.err
     );
-    assert!(
-        second.err.contains("so no copy of the stamp is posted"),
-        "{}",
-        second.err
-    );
+    // Changed by #708 (WB-BUILD-393): that no copy is posted is said only with `-v`.
+    assert!(!second.err.contains("no copy of the stamp is posted"), "{}", second.err);
     assert!(
         !bench
             .calls()

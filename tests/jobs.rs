@@ -1735,41 +1735,86 @@ fn test_WB_JOB_280_every_command_that_takes_a_plan_refuses_a_plan_of_the_old_for
 // ---- #655: a job is taken in only into a plan; refs/watchbill/jobs/ is read once, to say how to move it ----
 
 impl Bench {
+    /// git in the repository with `input` on its standard input, which must end with 0: what it printed, trimmed.
+    fn git_input(&self, args: &[&str], input: &[u8]) -> String {
+        let mut child = Command::new("git")
+            .args(args)
+            .current_dir(&self.repo.path)
+            .env_clear()
+            .envs(env_in(&self.home.path))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let run = child.wait_with_output().unwrap();
+        assert!(run.status.success(), "git {:?}: {}", args, text_of(&run.stderr));
+        text_of(&run.stdout).trim().to_string()
+    }
+
+    /// Takes out the job of before #655 whose hash is `hash`, as `wb rm` did: a signed commit after its own, whose tree
+    /// adds the marker `removed`, on `refs/watchbill/jobs/<hash>` and each name ref of it.
+    fn taken_out_before(&self, hash: &str) {
+        let full = format!("{}{}", JOBS, hash);
+        let tip = self.git(&["rev-parse", &full]).trim().to_string();
+        let listed = self.git(&["ls-tree", &tip]);
+        let marker = self.git_input(&["hash-object", "-w", "--stdin"], b"wb rm\n");
+        let entries = format!("{}100644 blob {}\tremoved\n", listed, marker);
+        let tree = self.git_input(&["mktree"], entries.as_bytes());
+        let removed = self.git_input(
+            &["commit-tree", "-S", &tree, "-p", &tip, "-F", "-"],
+            format!("rm {}\n", hash).as_bytes(),
+        );
+        let pointing = self.git(&["for-each-ref", "--format=%(refname)", "--points-at", &tip, JOBS]);
+        for each in pointing.lines() {
+            self.git(&["update-ref", each, &removed]);
+        }
+    }
+
     /// A job of `text` as `wb add` wrote it before #655: `refs/watchbill/jobs/<hash>`, and `refs/watchbill/jobs/<name>`
     /// where `name` is given, at one commit signed with Ada's key, whose tree holds `job.yml` with `text: kept` and the
     /// blob of the text as `text`. Written by git, since `wb add` writes no job since #655. Its hash.
     fn job_of_before(&self, text: &str, name: Option<&str>) -> String {
+        self.job_of_before_with(text, name, "none", None, "internal", true)
+    }
+
+    /// A job of `text` as `job_of_before` writes it, its `job.yml` holding `source`, `from` where it is given, and
+    /// `level`; where `kept` is false, as `wb add --hash-only` wrote it: `text: hash only` and no blob `text` in its
+    /// tree. Its hash.
+    fn job_of_before_with(
+        &self,
+        text: &str,
+        name: Option<&str>,
+        source: &str,
+        from: Option<&str>,
+        level: &str,
+        kept: bool,
+    ) -> String {
         let yaml = |value: &str| watchbill::init::yaml_value(value);
-        let with_input = |args: &[&str], input: &[u8]| -> String {
-            let mut child = Command::new("git")
-                .args(args)
-                .current_dir(&self.repo.path)
-                .env_clear()
-                .envs(env_in(&self.home.path))
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .unwrap();
-            use std::io::Write;
-            child.stdin.take().unwrap().write_all(input).unwrap();
-            let run = child.wait_with_output().unwrap();
-            assert!(run.status.success(), "git {:?}: {}", args, text_of(&run.stderr));
-            text_of(&run.stdout).trim().to_string()
+        let with_input = |args: &[&str], input: &[u8]| self.git_input(args, input);
+        let hash = if kept {
+            with_input(&["hash-object", "-w", "--stdin"], text.as_bytes())
+        } else {
+            with_input(&["hash-object", "--stdin"], text.as_bytes())
         };
-        let hash = with_input(&["hash-object", "-w", "--stdin"], text.as_bytes());
         let yml = format!(
-            "# A job of Watchbill, written by `wb add` (docs/revision.md, point 15).\nhash: {}\ntext: {}\nsource: none\nlevel: internal\nby: {}\ntime: {}\n",
+            "# A job of Watchbill, written by `wb add` (docs/revision.md, point 15).\nhash: {}\ntext: {}\nsource: {}\n{}level: {}\nby: {}\ntime: {}\n",
             yaml(&hash),
-            yaml("kept"),
+            yaml(if kept { "kept" } else { "hash only" }),
+            yaml(source),
+            from.map(|from| format!("from: {}\n", yaml(from))).unwrap_or_default(),
+            yaml(level),
             yaml("Ada Lovelace <ada@example.org>"),
             yaml("2026-12-01T00:00:00Z")
         );
         let blob = with_input(&["hash-object", "-w", "--stdin"], yml.as_bytes());
-        let tree = with_input(
-            &["mktree"],
-            format!("100644 blob {}\tjob.yml\n100644 blob {}\ttext\n", blob, hash).as_bytes(),
-        );
+        let mut entries = format!("100644 blob {}\tjob.yml\n", blob);
+        if kept {
+            entries.push_str(&format!("100644 blob {}\ttext\n", hash));
+        }
+        let tree = with_input(&["mktree"], entries.as_bytes());
         let mut message = format!("add {}\n", hash);
         if let Some(name) = name {
             message.push_str(&format!("\nname {}\n", name));
@@ -1964,4 +2009,168 @@ fn test_WB_STATUS_381_status_format_json_with_a_ref_under_refs_watchbill_jobs_ha
         );
         assert_ne!(line.at("kind").as_str(), Some("job"), "{}", said.out);
     }
+}
+
+/// The line on standard error of `wb status` that names the whole refname `full`.
+fn line_of<'a>(said: &'a Said, full: &str) -> &'a str {
+    said.err
+        .lines()
+        .find(|line| line.contains(&format!("{} ", full)) || line.ends_with(full))
+        .unwrap_or_else(|| panic!("no line names {}: {}", full, said.err))
+}
+
+#[test]
+fn test_WB_STATUS_384_a_ref_under_refs_watchbill_jobs_whose_text_is_a_job_of_a_plan_says_so_and_only_to_delete_the_ref()
+{
+    let bench = bench();
+    // A job of `wb add`, then planned by `wb plan <job>` before #655: its text is a job of the plan already.
+    let hash = bench.job_of_before(TEXT, Some("brakes"));
+    bench.taken_in_file("doors", TEXT);
+    let plan = bench.plan_hash("doors");
+    let before = bench.written();
+
+    let said = bench.wb(&["status"]);
+    let json = bench.wb(&["status", "--format", "json"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let lines = common::json::lines(&json.out);
+    for full in refs_of_before(&hash) {
+        let line = line_of(&said, &full).to_string();
+        let ref_line = lines
+            .iter()
+            .find(|line| line.at("kind").as_str() == Some("ref") && line.at("ref").as_str() == Some(full.as_str()))
+            .unwrap_or_else(|| panic!("no line of kind ref for {}: {}", full, json.out));
+        let why = ref_line.at("not_read").as_str().unwrap_or("").to_string();
+        for words in [line, why] {
+            assert!(words.contains(&hash[..12]), "{}: {}", full, words);
+            assert!(words.contains(&plan[..12]), "{}: {}", full, words);
+            assert!(words.contains("already"), "{}: {}", full, words);
+            assert!(
+                words.contains(&format!("git update-ref -d {}", full)),
+                "{}: {}",
+                full,
+                words
+            );
+            assert!(!words.contains("wb plan -b"), "{}: {}", full, words);
+            assert!(!words.contains("git cat-file"), "{}: {}", full, words);
+        }
+    }
+    assert_eq!(bench.written(), before, "wb status wrote");
+}
+
+#[test]
+fn test_WB_STATUS_385_a_ref_under_refs_watchbill_jobs_taken_out_by_wb_rm_says_so_and_only_to_delete_the_ref() {
+    let bench = bench();
+    let hash = bench.job_of_before(TEXT, Some("brakes"));
+    bench.taken_out_before(&hash);
+    let before = bench.written();
+
+    let said = bench.wb(&["status"]);
+    let json = bench.wb(&["status", "--format", "json"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let lines = common::json::lines(&json.out);
+    for full in refs_of_before(&hash) {
+        let line = line_of(&said, &full).to_string();
+        let ref_line = lines
+            .iter()
+            .find(|line| line.at("kind").as_str() == Some("ref") && line.at("ref").as_str() == Some(full.as_str()))
+            .unwrap_or_else(|| panic!("no line of kind ref for {}: {}", full, json.out));
+        let why = ref_line.at("not_read").as_str().unwrap_or("").to_string();
+        for words in [line, why] {
+            assert!(words.contains("taken out"), "{}: {}", full, words);
+            assert!(
+                words.contains(&format!("git update-ref -d {}", full)),
+                "{}: {}",
+                full,
+                words
+            );
+            assert!(!words.contains("wb plan -b"), "{}: {}", full, words);
+            assert!(!words.contains("git cat-file"), "{}: {}", full, words);
+        }
+    }
+    assert_eq!(bench.written(), before, "wb status wrote");
+}
+
+#[test]
+fn test_WB_STATUS_386_a_ref_under_refs_watchbill_jobs_in_no_plan_names_its_source_and_level_or_its_from() {
+    let bench = bench();
+    let given = bench.job_of_before_with(TEXT, None, "ticket-14", None, "public", true);
+    let issue = bench.job_of_before_with(OTHER, None, "github 14", Some("github 14"), "confidential", true);
+    let plain = bench.job_of_before(MORE, None);
+    let before = bench.written();
+
+    let said = bench.wb(&["status"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let given_line = line_of(&said, &format!("{}{}", JOBS, given));
+    assert!(
+        given_line.contains("wb plan -b <plan> -F <file> --source ticket-14 --level public"),
+        "{}",
+        given_line
+    );
+    let issue_line = line_of(&said, &format!("{}{}", JOBS, issue));
+    assert!(
+        issue_line.contains("wb plan -b <plan> --from github 14 --level confidential"),
+        "{}",
+        issue_line
+    );
+    assert!(!issue_line.contains("--source"), "{}", issue_line);
+    assert!(!issue_line.contains("git cat-file"), "{}", issue_line);
+    let plain_line = line_of(&said, &format!("{}{}", JOBS, plain));
+    assert!(
+        plain_line.contains("wb plan -b <plan> -F <file> --level internal"),
+        "{}",
+        plain_line
+    );
+    assert!(!plain_line.contains("--source"), "{}", plain_line);
+    for (hash, line) in [(&given, given_line), (&issue, issue_line), (&plain, plain_line)] {
+        assert!(
+            line.contains(&format!("git update-ref -d {}{}", JOBS, hash)),
+            "{}",
+            line
+        );
+    }
+    assert_eq!(bench.written(), before, "wb status wrote");
+}
+
+#[test]
+fn test_WB_STATUS_386_a_ref_under_refs_watchbill_jobs_whose_text_was_not_kept_says_to_give_it_again() {
+    let bench = bench();
+    let hash = bench.job_of_before_with(TEXT, None, "none", None, "internal", false);
+    let before = bench.written();
+
+    let said = bench.wb(&["status"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let full = format!("{}{}", JOBS, hash);
+    let line = line_of(&said, &full);
+    assert!(line.contains("not kept"), "{}", line);
+    assert!(!line.contains("git cat-file"), "{}", line);
+    assert!(line.contains("wb plan -b <plan>"), "{}", line);
+    assert!(line.contains(&format!("git update-ref -d {}", full)), "{}", line);
+    assert_eq!(bench.written(), before, "wb status wrote");
+}
+
+#[test]
+fn test_WB_JOB_291_add_and_rm_say_gone_once_and_wb_help_of_them_says_the_same_line_with_2() {
+    let bench = bench();
+    let before = bench.written();
+    for command in ["add", "rm"] {
+        let used = bench.wb(&[command, "-m", "x"]);
+        let first = used.err.lines().next().unwrap_or("").to_string();
+        assert_eq!(used.code, 2, "{}{}", used.out, used.err);
+        assert!(
+            first.starts_with(&format!("wb {}: gone since 0.14.0 (#655): ", command)),
+            "{}",
+            first
+        );
+        assert!(first.contains("wb plan -b"), "{}", first);
+
+        let help = bench.wb(&["help", command]);
+        assert_eq!(help.code, 2, "{}{}", help.out, help.err);
+        assert_eq!(help.out, "", "{}", help.out);
+        assert_eq!(help.err.lines().next().unwrap_or(""), first, "{}", help.err);
+    }
+    assert_eq!(bench.written(), before, "wb wrote");
 }

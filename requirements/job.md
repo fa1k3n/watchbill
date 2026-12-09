@@ -130,3 +130,4 @@ What `wb plan add` takes in and how a plan and its jobs are kept in git: each jo
 | WB-JOB-288 | `wb rm` of a job in no plan shall end with 2, write nothing, and name `wb plan` in the first line of what it says. Issue: #655. | T | Implemented |
 | WB-JOB-289 | No command of `wb` shall write a ref under `refs/watchbill/jobs/`. Issue: #655. | T | Implemented |
 | WB-JOB-290 | `wb plan add` shall end with 2, write nothing, and name `wb plan -b <plan>` with `-F`, `-m` or `--from`, the one way a job is taken in. Replaces WB-JOB-59. Issue: #655. | T | Implemented |
+| WB-JOB-291 | The one line of WB-JOB-287 and 288 shall read `wb add: gone since 0.14.0 (#655): ...` and `wb rm: gone since 0.14.0 (#655): ...`, naming `wb plan -b`, and `wb help add` and `wb help rm` shall write that same line on standard error, nothing on standard output, and end with 2. Issue: #655. | T | Draft |

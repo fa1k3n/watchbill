@@ -300,9 +300,10 @@ impl Found {
     /// The role and the round to go on with once a person has acted on a needs_person of another role than the
     /// planner, with no question open (#722): the role whose step follows the stage (`next`, the order of the roles),
     /// with the round `wb start` gives it. None where `wb start` would refuse the role that asked (a fixer with no
-    /// reviewer stamp), the order gives a person or no role, or `wb start` would refuse that role.
+    /// reviewer stamp), the order gives a person or no role, or `wb start` would refuse that role; and while a session of
+    /// the plan runs, as no hint to start a role is given then (#704).
     fn go_on(&self) -> Option<(&str, u64)> {
-        if !self.asked_with_no_question() {
+        if !self.asked_with_no_question() || !self.running.is_empty() {
             return None;
         }
         let ((asked, _), _) = (self.asked_by.as_ref()?, self.start_round?);

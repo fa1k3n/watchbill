@@ -95,7 +95,15 @@ fn test_WB_STATUS_121_a_job_with_no_needs_person_commit_does_not_wait_for_a_pers
 
 #[test]
 fn test_WB_STATUS_122_the_next_stamp_of_any_role_closes_it() {
-    for role in ["planner", "tester", "coder", "reviewer", "fixer"] {
+    // Since #722 (WB-STATUS-399) a plan an agent moves names its next round as the order of the roles gives it after
+    // the stage the stamp leaves, never the next round of the role that asked; none after the planner's.
+    for (role, next) in [
+        ("planner", None),
+        ("tester", Some("next: reviewer round 1 (wb start reviewer 54)")),
+        ("coder", Some("next: reviewer round 1 (wb start reviewer 54)")),
+        ("reviewer", Some("next: fixer round 1 (wb start fixer 54)")),
+        ("fixer", Some("next: reviewer round 1 (wb start reviewer 54)")),
+    ] {
         let folder = set_up();
         stamps_on_ref(
             &folder.path,
@@ -115,13 +123,19 @@ fn test_WB_STATUS_122_the_next_stamp_of_any_role_closes_it() {
             role,
             out
         );
-        // Closed, not handed to the next round (#557): no round is named for it, and its reason is not printed.
-        assert!(
-            !out.contains("next: ") && !out.contains("Needs a person:"),
+        // Closed, not handed to the next round (#557): no round is named for it, and its reason is not printed. The
+        // only next round named is the one of the stage (#722).
+        assert!(!out.contains("Needs a person:"), "{}: {}", role, out);
+        assert_eq!(
+            out.matches("next: ").count(),
+            usize::from(next.is_some()),
             "{}: {}",
             role,
             out
         );
+        if let Some(next) = next {
+            assert!(out.contains(next), "{}: {}", role, out);
+        }
     }
 }
 
@@ -245,7 +259,10 @@ fn test_WB_STATUS_118_the_stage_word_takes_the_job_and_the_heading_of_before_is_
     in_flow(&quiet);
     stamps_on_ref(&quiet.path, "54", &["[stamp] coder round 1"]);
     let out = out_of(&status(&quiet, &[]));
-    assert_eq!(out, "Plans in the flow:\n\t54  plan-54-work  built, 1 not pushed\n");
+    assert_eq!(
+        out,
+        "Plans in the flow:\n\t54  plan-54-work  built, 1 not pushed, next: reviewer round 1 (wb start reviewer 54)\n"
+    );
 }
 
 #[test]

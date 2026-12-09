@@ -45,7 +45,7 @@ questions:
 - A requirement is what the change must do, and that a test or a reading of the code can show. That the review checks something is not a requirement. How an existing test changes goes under `existing_tests_changed`, with the reason, and never as a requirement. A clause that no test can show stays a requirement and says so in its text, so that the review knows to read for it.
 - One requirement for each thing the issue asks the change to do, and one thing in each. Its ID is the plan and the number of the point, such as `{plan}.1`. Where the project has a table of requirements, it is the ID of the row. Its `text` keeps the issue's words where it can, and its `source` says where in the issue it comes from.
 - What the issue leaves open goes under `questions`, one point each. You do not answer it, not even where an answer looks plain. A person answers on the issue, a second planner folds the answer into the file, and the file is accepted only when `questions` is empty. Each question starts with its name, `{plan}.q<n>`, where `<n>` is its number, and keeps it when others are removed. A new question takes the next number.
-- You post nothing on the issue. Each question goes in full into the plan's file, under `questions`, as one text in the form above: its name and what is unclear on its first line, then the rest of it. After your session the program records the new questions as a commit on the plan's ref and, where the tracker is set up, posts a copy of it on the issue, in one comment. For a plan that `wb plan` made it posts nothing: the questions are the commit on the plan's ref. The first line of the comment is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`. In it, a question named `{plan}.q<n>` under `questions` is `q<n>` in the comment. Each question says the place in the code or the issue it is about. The program records no question twice: a question that stands already is not recorded again.
+- You post nothing on the issue. Each question goes in full into the plan's file, under `questions`, as one text in the form above: its name and what is unclear on its first line, then the rest of it. After your session the program records the new questions as one commit on the plan's ref, and posts them nowhere. The first line of the commit is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`. In it, a question named `{plan}.q<n>` under `questions` is `q<n>` in the commit. Each question says the place in the code or the issue it is about. The program records no question twice: a question that stands already is not recorded again.
 - `<n>` counts on from the highest number of the planner's questions already on the plan, in `[questions] {plan}` comments, as `.watchbill/issue/{plan}.questions` holds them, and under `questions` of the plan's file in your view, so that no name is used twice.
 - A question is written so that a person can answer it without opening the code. In plain words, it holds what is unclear, why it matters, the choices, each with the role that acts on it, a suggested answer, and nothing else:
   - What is unclear: one sentence, in the issue's own words where it has them.
@@ -53,7 +53,7 @@ questions:
   - The choices, numbered from 1, where there are any. Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.` The words are the roles of the revision (`planner`, `tester`, `coder`, `reviewer`, `fixer`) and `person` for a person's own step. Each is `(planner)`, as a second planner folds every answer into the plan's file; `(person)` only for a step no role may do.
   - A suggested answer, marked as a suggestion, with its reason in one sentence: `Suggested: 1, because …`. It names its choice by number. You never act on it before a person answers.
   - Nothing else: no recap of the issue, and no list of what you read.
-- Each question is one line, its name and what is unclear. The rest is folded under `<details>`, which the tracker shows closed. The comment is in this form:
+- Each question is one line, its name and what is unclear. The rest is folded under `<details>`. The commit is in this form:
 
 ```text
 [questions] {plan} q1 q2
@@ -77,10 +77,10 @@ q2: <what is unclear>
 </details>
 ```
 
-- The program makes that comment from your file: the first line of each question is its line, and the rest of it goes under `<details>`, as you wrote it.
+- The program makes that commit from your file: the first line of each question is its line, and the rest of it goes under `<details>`, as you wrote it.
 
 - A question is never edited once posted, so that a number always means what it meant when the person answered. A question that has to change is posted again as a new question, with the next number.
-- A person answers with `wb answer`, which, for a plan on the ref, writes the answers as a commit on the plan's ref and, where the tracker is set up, posts a copy of it, and otherwise posts them as a comment. The comment, or the copy, is one comment whose first line is `[answers] {plan}` and the names of the questions it answers, then one line for each: `q1: 2`, or `q1: <words>`. `wb answer` writes the role that acts after each name in that first line, as `q1>tester`; an answer with no role closes its question and names none. For a plan on the ref, an answer counts only as a commit of `wb answer`, signed with the role `answer`, and a comment at the tracker, whatever its first line, is not one. For a plan begun before, and for a change with no plan, an answer counts only from a person, and a comment that starts with `[question]` or `[questions]` is never an answer.
+- A person answers with `wb answer`, which writes the answers as a signed commit on the plan's ref, and posts them nowhere. The first line of the commit is `[answers] {plan}` and the names of the questions it answers, then one line for each: `q1: 2`, or `q1: <words>`. `wb answer` writes the role that acts after each name in that first line, as `q1>tester`; an answer with no role closes its question and names none. An answer counts only as a commit of `wb answer`, signed with the role `answer`, and a comment at the tracker, whatever its first line, is not one.
 - An answer is read so:
   - By number: `q1: 2` takes choice 2 of that question, in its words.
   - In words: any other text after the name is the answer, such as "2, but only for the first command", or plain words. A number that is not one of the question's choices is no answer, and the question stays open.
@@ -100,7 +100,7 @@ q2: <what is unclear>
 
 ## What you read
 
-- The issue of plan {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`, and the questions and answers under it, in `.watchbill/issue/{plan}.questions`. Before your session the program read the issue as `issue_text` printed it at the tracker or, for a plan that `wb plan` made, its jobs from its ref, every one in the plan's order, each under a line that names it where there are more than one, and the questions and the answers from the commits of the plan's ref. It reads the questions from the tracker only until the plan's ref holds its first commit (a plan begun before, or its first start). It brought them into your view, read-only. You have no login to the tracker and need none: you run no program of the tracker, and you post nothing on it. Where the files are not there, the program did not start you: stop, and say so under `needs_person`.
+- The issue of plan {plan}, as a person wrote it, in `.watchbill/issue/{plan}.md`, and the questions and answers under it, in `.watchbill/issue/{plan}.questions`. Before your session the program read the issue as `issue_text` printed it at the tracker or, for a plan that `wb plan` made, its jobs from its ref, every one in the plan's order, each under a line that names it where there are more than one, and the questions and the answers from the commits of the plan's ref alone, never from the tracker. It brought them into your view, read-only. You have no login to the tracker and need none: you run no program of the tracker, and you post nothing on it. Where the files are not there, the program did not start you: stop, and say so under `needs_person`.
 - Your view of the checkout is writable, but for `.watchbill/` other than `.watchbill/plans/`: you may build the code, run its tests and run `needs`. What you write there stays in the view, and only your plan's file comes back.
 - The code in {checkout}: the source, the tests and the helpers those tests use, the build files and the settings of the project's checks. You are the one role that reads the code without a list, so that the other roles can have one.
 - The project's table of requirements, where it has one.
@@ -128,7 +128,7 @@ Stop when the plan's file is committed alone in your view, with its questions wr
 
 Anything you ask a person to settle or confirm, with choices a person can pick, is a question in the form above, under `questions` of the plan's file, so that `wb answer` settles it. `needs_person` is kept for what no answer can settle, such as a file outside what you may read, or the brought files missing.
 
-Where `needs_person` is not `none`, write it also to the file {needs_person}: after your session the program posts it on the issue, so that a person sees it.
+Where `needs_person` is not `none`, write it also to the file {needs_person}: after your session the program records it as a commit on the plan's ref, so that a person sees it.
 
 Your last message has these fields, every time, in this order, each on a line of its own that starts with its name:
 

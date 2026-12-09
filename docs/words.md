@@ -18,10 +18,10 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Hold:** a record that a session holds an exclusive resource of this machine, and **release**, a record that it let it go. Both are records, with no state kept: who holds is worked out from them, and a hold whose session no longer runs on this machine counts no more, as a stale lock. A second start that needs a held resource is refused at once, naming the holder; it never waits. Unlike a plan's hold (`wb plan hold`), it is taken by `wb start` and ends with the session. Not built (#391, #382). A lease, with its end time, is not a word of `wb` before #615.
 - **Level:** how confidential code is. The organisation's to set.
 - **Classed code:** paths that need a person as verifier.
-- **Job:** a piece of text that `wb add` takes in (#364), stored in git under its hash, `refs/watchbill/jobs/<hash>`, and named by its hash, a prefix of 7 hex digits or more that one job alone has, or a name. Jobs are local, as git's index is: no command pushes or fetches them. `wb add -e` puts a new job in the place of one, and `wb rm` takes one out. Until 0.13.0 `wb plan add` took a job in (#234).
+- **Job:** a piece of text that a plan executes, taken in only into a plan, by an intake of `wb plan -b` (#655), and named by its hash, or a prefix of 7 hex digits or more that one job alone has; a job has no name of its own. From #364 to 0.13.0, `wb add` took a job in to a store of its own, `refs/watchbill/jobs/<hash>`, with a name as a ref beside it, `wb add -e` put a new job in the place of one and `wb rm` took one out: these went with #655, and `wb status` lists a ref left there under Not read, with how to take its text into a plan. Until 0.13.0 `wb plan add` took a job in (#234).
 - **Intake:** one taking-in of a text into a plan by `wb plan -b <plan>` with `-F`, `-m` or `--from` (#520): a signed commit on the plan's ref whose tree holds the text at `jobs/<hash>`, with the trailers `Source:`, `Level:` and, for `--from`, `From:`. The same text again, from another source or at another level, is a second intake of the same job, and the job's level is the most restrictive of its intakes.
 - **Pointer job:** a job whose text says where a text that must not be kept is, as "see the requirement in the requirements tool", in place of the text itself. `--hash-only`, which kept a hash without its text, is refused since #520.
-- **Plan:** one job or more, under one name: its ref `refs/watchbill/plans/<plan>`, named by `-b` or by its hash. `wb plan` groups jobs into it (#365), as `git commit` groups what was added, and lists, shows, edits and removes it (#290). It is planned, accepted and started, and a start makes a session. `wb status`, `wb log` and `wb answer` read its ref ([revision.md](revision.md), point 15). The plans of 0.12.0, `refs/watchbill/<name>`, are read by no command.
+- **Plan:** one job or more: its ref `refs/watchbill/plans/<hash>`, named by the hash of its first commit (#521), whose trailer `Name:` holds the name `-b` gave, from which its branch is made. Its tree holds its jobs under `jobs/`, and nothing else of the plan. `wb plan` groups jobs into it (#365), as `git commit` groups what was added, and lists, shows, edits and removes it (#290). It is planned, accepted and started, and a start makes a session. `wb status`, `wb log` and `wb answer` read its ref ([revision.md](revision.md), point 15). The plans of 0.12.0, `refs/watchbill/<name>`, are read by no command.
 - **Plan's file:** `.watchbill/plans/<plan>.yml`, which the planner writes and a person accepts: the requirements, the interface, `changes` and each role's `reads`. Until 0.13.0 it was the issue's file, under `.watchbill/issues/` (#362).
 - **Issue:** the tracker's thing, and nothing else. A plan may come from one.
 - **Area:** what an issue changes, a label of its own (#644). **Product:** what a user installs or reads: `wb`, the extension, the RPM and the user documents; a refactor of the code is product. **Internal:** how the product is built: the architecture, the approvals, the signers, the release workflow, `docs/working.md`, CLAUDE.md and the build machine.
@@ -34,6 +34,8 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **`tests` and `tests_in_source`:** `tests` of `watchbill.yml` is the paths of the project's tests, each a file or a folder, never a pattern: a commit of the coder or the fixer that changes, adds over or deletes one that the branch held when its session started is refused. `tests_in_source` of a plan's file is the files of source in which a person accepted that the plan's tests sit: the freeze passes those paths alone, for that plan's build and fix, and the review is then the only check of them (#371).
 - **View:** the folder a session works in: only its paths, no history.
 - **Kept view:** a view left in place because work was refused or left uncommitted.
+- **Bring in:** what `wb clean` does with the work of a kept view: the commits onto the plan's branch, then the commands that push the branch and open the change, said and not run, as the end of a session says them since #658 (#657). The word says the direction: the work comes in from the view. `wb start --take-back` and the end of a session still take back.
+- **Start folder:** the folder a start leaves on its machine, `<state>/watchbill/sessions/<time>-<role>-<plan>/`, which holds the lines of the start (its stamp, outcome, `back` and, where the view is kept, the session's description). `wb clean` removes those of a plan that is done (#657).
 - **Stamp:** what a session was handed out as: a signed commit on the plan's ref, with a copy posted on the issue or the change where `issue_comment` is set up; a plan of `wb plan` posts nothing (#365).
 - **Own signing key:** `watchbill.signingkey` in git's config, the SSH key `wb` alone signs with: each call of git that `wb` makes to sign is given it with `-c`, for that call only, and the person's own `gpg.format` and `user.signingkey` are left as they are. Where it is not set, `wb` signs with `gpg.format ssh` and `user.signingkey`, as git does. `wb` reads it and never writes it (#340).
 - **Record:** something written once and never changed, as a stamp is. **State:** what holds now (a stage, a holder, a queue, a wait): worked out from the records each time it is asked and never kept. `wb` keeps records, not state (`CLAUDE.md`, decided 2026-11-28).
@@ -67,9 +69,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `compare a b` | `git diff a b` | revisions only |
 | `revision` | `git rev-parse HEAD` | |
 | `prompt` | `git cat-file -p` | fills the placeholders |
-| `add` | `git add`, `git hash-object -w` | the text is a blob, the job a signed commit on `refs/watchbill/jobs/<hash>`, local; the same text again changes nothing; `-e` puts a new job in the place of one |
-| `rm` | `git rm` | a marker added, nothing rewritten; the name and the hash stay taken |
-| `plan` | `git commit` | groups the jobs added into a plan, `-a` and `-b` as git's; local, and starts nothing |
+| `plan -b <plan>` | `git add`, then `git commit` | takes a text into the plan as a job, one signed commit, an intake, whose tree holds the text as a blob; the same text again from the same source changes nothing; local, and starts nothing. `wb add` and `wb rm` went with #655 |
 | `plan list` | `git worktree list`, `git stash list` | one plan to a line, by its name |
 | `plan show` | `git notes show`, `git stash show` | the jobs, the plan's file and its state |
 | `plan edit` | `git notes edit` | commits the edit alone; an acceptance before is void |
@@ -78,8 +78,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 | `start` | `git worktree add`, then run | makes a view, no history |
 | `run` (not built yet, #183) | `git rebase` | stops at gates, no `--continue` |
 | `answer` | resolving, then continuing | writes a signed commit on the plan's ref, and posts a copy where `issue_comment` is set up; a plan begun before the refs is answered at the tracker |
-| `clean` | `git clean`, `git worktree prune` | removes the kept views whose work is all taken back, and says each first; `-n` and `--dry-run` as git; a view named is removed with its work, no `--force` |
-| `view --kept` | `git status` | the kept views, what each holds |
+| `clean` | `git clean`, `git worktree prune` | brings in the work of a kept view as the end of a session does (#657): the commits onto the branch, then the push and the change said, not run (#658); removes the kept views whose work is all taken back and the start folders of plans that are done, and says each first; `-n` and `--dry-run` as git, and `-n` lists each view, which `wb view --kept` did before #657; a view named is removed with its work, no `--force` |
 | `view --in` | `git ls-files` | |
 | `view --out` | `git ls-files --others` | by folder, with counts |
 | `view <path>` | `git check-ignore -v` | says the list and the line |
@@ -107,7 +106,7 @@ Only `run` is not built (#183).
 
 `wb status` is made to look like `git status` (#284). It lists plans where git lists files.
 
-- **Headings:** by whose move it is next: "Plans waiting for you" and "Plans in the flow", as git has "Changes not staged for commit" and "Changes to be committed". "Jobs not planned" lists the jobs that `wb add` took in and no plan holds, as git lists what was added, and `J` stands for each in the short form (#364). The last heading, "Not read", lists a plan or a job that could not be read. A heading with no plan is not printed. The headings and the hints are plain, as in git.
+- **Headings:** by whose move it is next: "Plans waiting for you" and "Plans in the flow", as git has "Changes not staged for commit" and "Changes to be committed". A job is in a plan, and no job is listed alone: "Jobs not planned" and its letter `J` went with `wb add` (#655). The last heading, "Not read", lists a plan or a ref that could not be read. A heading with no plan is not printed. The headings and the hints are plain, as in git.
 - **Colour:** the first heading's lines red and the second's green, as git colours what is not staged and what is. Only on a terminal. `--color[=<when>]` is the flag of `git diff` and `git log` (`always`, `never` or `auto`, the default); alone it is `always`. `git status` has no `--color`.
 - **The stage:** a word on each line in the long form; in `-s` and `--porcelain` a letter (P A T B R F) in git's first column, and the letter of why a person must move in the second.
 - **Short and porcelain:** `-s` and `--short` print one line to a plan, as `git status -s`. `--porcelain` prints the same with no colour and no hint, for a script. Of the two, the one given last wins, as in git.
@@ -133,6 +132,8 @@ These are kept as they are, on purpose (#285):
 | `wb view --in`, `--out` | git's `--cached` and `--others` mean in the index and untracked; a view's in and out are neither, and git's words would mislead |
 | `--ignore-local`, `--ignore-kept`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |
+
+`-v` is `--verbose`, as git has it: `wb check -v` and `wb doctor -v` say the `ok` lines too, and `wb start <role> <plan> -v` says each commit it wrote on the plan's ref and did not post to the tracker, `<what> <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)`, which it says nothing of without it (#708).
 
 `-n` is `--dry-run` for `wb upgrade` and `wb clean`, and `--no-commit` for `wb accept`, as `git cherry-pick -n` and `git revert -n` have it. `-q` is taken by every command but `help`. It leaves out only a line that confirms what was done, says there was nothing to do, or only informs. A refusal, a warning, what is said before a write and the output a script reads stay.
 

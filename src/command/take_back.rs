@@ -4,10 +4,10 @@ use super::handout::{allowed_of, view_hash};
 use super::shared::used;
 use super::words::Words;
 use crate::brought;
+use crate::clean;
 use crate::findings;
 use crate::init;
 use crate::issue;
-use crate::kept;
 use crate::prompt;
 use crate::push;
 use crate::refusal;
@@ -256,10 +256,58 @@ pub(crate) fn run_take_back(
     let Some(state) = state else {
         return refuse(err, "neither XDG_STATE_HOME nor HOME names an absolute folder, and the views are kept below the state folder of Watchbill");
     };
-    let kept = match kept::find(state, role, issue) {
+    let kept = match clean::find(state, role, issue) {
         Ok(kept) => kept,
         Err(why) => return refuse(err, &why),
     };
+    let took = match take_back_of(name, &root, role, issue, &kept, view::TAKE_BACK, err) {
+        Ok(took) => took,
+        Err(code) => return code,
+    };
+    // `wb` pushes no branch (#658): the person pushes it, with the command said.
+    push::after(
+        &push::Ended {
+            name,
+            role,
+            root: &root,
+            branch: kept.view.branch_name(),
+            back: &took.back,
+        },
+        err,
+    );
+    // The next step, where the planner's file came back onto the plan's ref (#299), and only where the take-back ends
+    // with 0. A take-back writes no questions commit (#606): where the file holds questions, `wb answer` finds none yet
+    // and `wb status` names no answer, so no hint is given for them.
+    if let (0, Some(bytes)) = (took.code, &took.planned) {
+        super::start::planner_hint(&root, issue, bytes, false, err);
+    }
+    took.code
+}
+
+/// What a take-back of a kept view did: what came back, the status it ends with (0 where all of the view was taken and
+/// its lines written, else 1, each thing said as a limit), and the planner's file where it went on the plan's ref.
+pub(crate) struct TakenBack {
+    pub back: view::Back,
+    pub code: i32,
+    pub planned: Option<Vec<u8>>,
+}
+
+/// Takes back the commits of the kept view `kept` of `role` for `issue` (#223), through the checks of the end of a
+/// session (`view::take_back_later_of`): what will be taken is said first, and the lines of the take-back are appended
+/// to the file `back` of its start. Nothing is pushed here, nor anywhere (#658): `wb start --take-back` and `wb clean`
+/// say the commands, as the end of a session does (#657). What is said is said in the words of `verb`: `wb clean` brings
+/// in (the review of #697). A view whose work all came back goes, as after a session. The error is the status of a
+/// refusal said before anything was taken.
+pub(crate) fn take_back_of(
+    name: &str,
+    root: &str,
+    role: &str,
+    issue: &str,
+    kept: &clean::ToTake,
+    verb: view::Verb,
+    err: &mut dyn Write,
+) -> Result<TakenBack, i32> {
+    let refuse = |err: &mut dyn Write, why: &str| refusal::limit(err, name, why);
     // What may come back, as at the end of a session: by the issue's accepted file, or by the rule of the planner
     // or of a role with no plan's file (#202); never the build files of watchbill.yml. The rule is the one the
     // session ran under, as its stamp's `view:` says it: where the plan's file on its ref now gives another (#404),
@@ -267,9 +315,9 @@ pub(crate) fn run_take_back(
     let file = if role == "planner" {
         None
     } else {
-        match issue::for_prompt(Path::new(&root), issue) {
+        match issue::for_prompt(Path::new(root), issue) {
             Ok(file) => file,
-            Err(why) => return refuse(err, &why),
+            Err(why) => return Err(refuse(err, &why)),
         }
     };
     let stamp_text = crate::bounded::read_plain(&kept.session.join("stamp"), crate::bounded::TEXT_CAP)
@@ -283,64 +331,68 @@ pub(crate) fn run_take_back(
     match stamped {
         Some(stamped) if stamped == now => {}
         Some(stamped) => {
-            return refuse(
+            return Err(refuse(
                 err,
                 &format!(
-                    "the stamp of the kept view says `view: {}`, and the plan's file on its ref gives `view: {}`: the rule its session ran under is not the one the plan's file gives now, so nothing is taken back",
+                    "the stamp of the kept view says `view: {}`, and the plan's file on its ref gives `view: {}`: the rule its session ran under is not the one the plan's file gives now, so nothing is {}",
                     issue::shown(&stamped),
-                    now
+                    now,
+                    verb.done
                 ),
-            )
+            ))
         }
-        None => return refuse(err, "the stamp of the kept view has no line `view:` that can be read, so what may come back is not known, and nothing is taken back"),
+        None => return Err(refuse(err, &format!("the stamp of the kept view has no line `view:` that can be read, so what may come back is not known, and nothing is {}", verb.done))),
     }
     let allowed = allowed_of(role, file.as_ref(), Some(issue));
-    let (build_files, tests) = match starter::settings(&root).and_then(|settings| {
+    let (build_files, tests) = match starter::settings(root).and_then(|settings| {
         let build_files = issue::build_files_of(&settings)?.unwrap_or_default();
         issue::tests_of(&settings).map(|tests| (build_files, tests.unwrap_or_default()))
     }) {
         Ok(found) => found,
-        Err(why) => return refuse(err, &why),
+        Err(why) => return Err(refuse(err, &why)),
     };
-    let freeze = match freeze_of(&root, role, Some(issue), file.as_ref(), &kept.view.head, &tests) {
+    let freeze = match freeze_of(root, role, Some(issue), file.as_ref(), &kept.view.head, &tests) {
         Ok(found) => found,
-        Err(why) => return refuse(err, &why),
+        Err(why) => return Err(refuse(err, &why)),
     };
     // What will be taken, said first: the view, its role and round, each commit with its subject.
     let shown_view = issue::shown(&kept.view.folder.display().to_string());
-    let taken = kept::taken_of(&kept.session);
-    let (commits, more, left) = match view::work_left(&root, &kept.view, &taken) {
+    let taken = clean::taken_of(&kept.session);
+    let (commits, more, left) = match view::work_left(root, &kept.view, &taken) {
         Ok(found) => (found.commits, found.more, found.uncommitted),
         Err(why) => {
-            return refuse(
+            return Err(refuse(
                 err,
                 &format!(
-                    "the view {} was not read, and nothing is taken back: {}",
+                    "the view {} was not read, and nothing is {}: {}",
                     shown_view,
+                    verb.done,
                     issue::shown(&why)
                 ),
-            )
+            ))
         }
     };
     // The count is the one `work_left` made: the commits named and the ones more.
     let total = commits.len() + more;
-    match view::objects_readable(&root, &kept.view) {
+    match view::objects_readable(root, &kept.view) {
         Ok(()) => {}
         Err(why) => {
-            return refuse(
+            return Err(refuse(
                 err,
                 &format!(
-                    "the view {} was not read, and nothing is taken back: {}",
+                    "the view {} was not read, and nothing is {}: {}",
                     shown_view,
+                    verb.done,
                     issue::shown(&why)
                 ),
-            )
+            ))
         }
     };
     let _ = writeln!(
         err,
-        "{}: will take back {}, kept by the {} round {}, onto {}:",
+        "{}: will {} {}, kept by the {} round {}, onto {}:",
         name,
+        verb.base,
         shown_view,
         issue::shown(role),
         kept.round,
@@ -375,30 +427,30 @@ pub(crate) fn run_take_back(
     });
     let of_round = match (role, change_of_stamp.as_deref()) {
         ("fixer", Some(change)) if prompt::is_plain_name(change) => {
-            match brought::findings_of(&root, issue, change, &kept.round) {
+            match brought::findings_of(root, issue, change, &kept.round) {
                 Ok(found) => found,
                 Err(why) => {
-                    return refuse(
+                    return Err(refuse(
                         err,
-                        &format!("the findings of the fixer's round could not be read, so nothing is taken back: {}", why),
-                    )
+                        &format!("the findings of the fixer's round could not be read, so nothing is {}: {}", verb.done, why),
+                    ))
                 }
             }
         }
         ("fixer", _) => {
-            return refuse(
+            return Err(refuse(
                 err,
-                "the stamp of the kept view names no change, so the findings of the fixer's round cannot be read, and nothing is taken back",
-            )
+                &format!("the stamp of the kept view names no change, so the findings of the fixer's round cannot be read, and nothing is {}", verb.done),
+            ))
         }
         _ => Vec::new(),
     };
-    let fixer_vet = fixer_vet(&root, issue, Some(issue), &kept.round, &of_round, None, true);
+    let fixer_vet = fixer_vet(root, issue, Some(issue), &kept.round, &of_round, None, true);
     let vet: Option<&view::Vet> = if role == "fixer" { Some(&fixer_vet) } else { None };
     let list = kept.session.join("back");
     let mut back = view::take_back_later_of(
         name,
-        &root,
+        root,
         &kept.view,
         &allowed,
         &build_files,
@@ -407,13 +459,14 @@ pub(crate) fn run_take_back(
         &taken,
         Some(&list),
         vet,
+        verb,
         err,
     );
     // The fixups taken back are named where they go beyond their finding, and recorded, as at the end of a session
     // (the second look at #438).
     let mut beyond_failed = false;
     if role == "fixer" && !back.taken.is_empty() {
-        if let Err(why) = name_beyond(name, &root, issue, Some(issue), &kept.round, &of_round, &back, err) {
+        if let Err(why) = name_beyond(name, root, issue, Some(issue), &kept.round, &of_round, &back, err) {
             refusal::limit(err, name, format_args!("{}", why));
             beyond_failed = true;
         }
@@ -422,8 +475,8 @@ pub(crate) fn run_take_back(
     // cannot be written, the view is still kept, and the file is not lost (the review of #548).
     let mut planned: Option<Vec<u8>> = None;
     if let (true, Some(file)) = (role == "planner", back.file.clone()) {
-        let written = stamps::ready(&root).and_then(|signing| {
-            super::start::plan_file_on_ref(name, &root, issue, kept.view.branch_name(), Some(&file), &signing, err)
+        let written = stamps::ready(root).and_then(|signing| {
+            super::start::plan_file_on_ref(name, root, issue, kept.view.branch_name(), Some(&file), &signing, err)
         });
         match written {
             Ok(bytes) => planned = bytes,
@@ -436,7 +489,7 @@ pub(crate) fn run_take_back(
             }
         }
     }
-    let still = view::tidy(name, &kept.view, &back, err);
+    let still = view::tidy(name, &kept.view, &back, verb, err);
     // A local change in the way of a branch checked out writes nothing (#299): the take-back is as if not run.
     let written = if back.in_the_way {
         Ok(())
@@ -453,8 +506,9 @@ pub(crate) fn run_take_back(
             err,
             name,
             format_args!(
-                "{}the lines of this take-back could not be written in {}: {}",
+                "{}the lines of this {} could not be written in {}: {}",
                 held,
+                verb.noun,
                 kept.session.display(),
                 error
             ),
@@ -469,30 +523,11 @@ pub(crate) fn run_take_back(
             ),
         );
     }
-    if !back.taken.is_empty() {
-        // `wb` pushes no branch (#658): the person pushes it, with the command said.
-        push::after(
-            &push::Ended {
-                name,
-                role,
-                root: &root,
-                branch: kept.view.branch_name(),
-                back: &back,
-            },
-            err,
-        );
-    }
     let code = if back.all_taken() && written.is_ok() && !beyond_failed {
         0
     } else {
         // not a refusal: each thing not taken and the lines not written is said above as a limit.
         1
     };
-    // The next step, where the planner's file came back onto the plan's ref (#299), and only where the take-back ends
-    // with 0. A take-back writes no questions commit (#606): where the file holds questions, `wb answer` finds none yet
-    // and `wb status` names no answer, so no hint is given for them.
-    if let (0, Some(bytes)) = (code, &planned) {
-        super::start::planner_hint(&root, issue, bytes, false, err);
-    }
-    code
+    Ok(TakenBack { back, code, planned })
 }

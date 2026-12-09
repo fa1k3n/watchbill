@@ -1976,3 +1976,83 @@ fn test_WB_VIEW_185_doctor_gives_no_such_warning_where_watchbill_yml_has_tests()
     all_hold(&run);
     assert!(frozen_warnings(&run).is_empty(), "{}", text(&run.stdout));
 }
+
+// ---- WB-CONF-252 (#708): a runner whose program is `claude` reaches its login host ----
+
+impl Bench {
+    /// The default runner starts `program`, a stand-in on `PATH` (or at the path given), with `reach` as given.
+    fn claude_runner(&self, program: &str, reach: &str) {
+        script(&self.tools.path.join("claude"), "exit 0\n");
+        let org = read(&self.organisation())
+            .replace(
+                "    start: ['session', '{model}', '{effort}', '{prompt}']\n",
+                &format!("    start: ['{}', '{{model}}', '{{effort}}', '{{prompt}}']\n", program),
+            )
+            .replace("    reach: []\n", &format!("    reach: {}\n", reach));
+        fs::write(self.organisation(), org).unwrap();
+    }
+}
+
+/// The warnings that name the login host of Claude Code.
+fn login_warnings(run: &Output) -> Vec<String> {
+    text(&run.stdout)
+        .lines()
+        .filter(|line| line.starts_with("warning: ") && line.contains("platform.claude.com:443"))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn test_WB_CONF_252_a_runner_whose_program_is_claude_with_no_login_host_in_reach_is_a_warning_naming_the_runner() {
+    let bench = bench();
+    bench.claude_runner("claude", "[api.anthropic.com:443]");
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        // A warning: the exit status is that of doctor's other warnings.
+        all_hold(&run);
+        let found = login_warnings(&run);
+        assert_eq!(found.len(), 1, "{}", text(&run.stdout));
+        assert!(found[0].contains("stand-in"), "{}", found[0]);
+    }
+}
+
+#[test]
+fn test_WB_CONF_252_the_program_is_told_by_its_file_name() {
+    let bench = bench();
+    let program = bench.tools.path.join("claude");
+    bench.claude_runner(program.to_str().unwrap(), "[api.anthropic.com:443]");
+
+    let run = bench.doctor();
+
+    all_hold(&run);
+    let found = login_warnings(&run);
+    assert_eq!(found.len(), 1, "{}", text(&run.stdout));
+    assert!(found[0].contains("stand-in"), "{}", found[0]);
+}
+
+#[test]
+fn test_WB_CONF_252_no_warning_where_reach_holds_the_login_host_or_the_program_is_not_claude() {
+    let bench = bench();
+    bench.claude_runner("claude", "[api.anthropic.com:443, platform.claude.com:443]");
+    let run = bench.doctor();
+    all_hold(&run);
+    assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+
+    let bench = self::bench();
+    bench.reach("[api.anthropic.com:443]");
+    let run = bench.doctor();
+    all_hold(&run);
+    assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_CONF_252_no_warning_where_reach_is_empty_as_no_network_is_reached_on_purpose() {
+    // The first look at #714 (f5): `reach: []` reaches no network on purpose (WB-CMD-93), and lacks no host.
+    let bench = bench();
+    bench.claude_runner("claude", "[]");
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        all_hold(&run);
+        assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+    }
+}

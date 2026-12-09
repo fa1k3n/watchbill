@@ -34,8 +34,9 @@ fn set_up_with(patterns: &str) -> Folder {
     file.write_all(patterns.as_bytes()).unwrap();
     git(&folder.path, &["add", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Set up"]);
-    // An acceptance and a stamp count only against `.watchbill/signers` of the default branch (#323).
-    signing(&folder.path);
+    // An acceptance and a stamp count only against `.watchbill/signers` of the default branch (#323); an answer, which is a
+    // commit on the plan's ref since #659, only with the role `answer`.
+    signing_as(&folder.path, "accept,start,answer");
     folder
 }
 
@@ -83,18 +84,17 @@ fn at_origin(folder: &Path, name: &str) {
 fn comments(folder: &Path, issue: &str, lines: &[&str]) {
     let all: String = lines.iter().map(|line| format!("{}\n", line)).collect();
     put(folder, &format!(".tracker/{}.comments", issue), &all);
-    // An issue whose lines hold a question or an answer is one begun before this revision (#333): its job has no stamp
-    // on its ref, and its questions and answers are read from the tracker, the `[stamp]` and `[revert]` lines of its
-    // comments placing them. Any other has its stamps and markers as commits on its job's ref (#236), and `wb` reads no
-    // `[stamp]` comment; a job with a stamp on its ref is read from the ref alone, so no question of the tracker counts.
-    let asks = |line: &&str| {
-        ["[question] ", "[questions] ", "[answer] ", "[answers] "]
-            .iter()
-            .any(|start| line.starts_with(start))
-    };
-    if !lines.iter().any(asks) {
-        stamps_from_lines(folder, issue, lines, &[]);
-    }
+    // The stamps and markers are commits on the plan's ref (#236), and since #659 the questions and the answers are too:
+    // `wb` reads no `[stamp]`, `[questions]` or `[answers]` comment of the tracker. A line of another form (revision
+    // 0.0.8) is left to the tracker's comments alone.
+    thread_from_lines(folder, issue, lines, &[]);
+}
+
+/// The first lines of the comments of an issue at the tracker alone, with nothing on the plan's ref: a plan begun before,
+/// which `wb status` reads `issue_comments` for, and of which no question or answer counts (#659).
+fn tracker_comments(folder: &Path, issue: &str, lines: &[&str]) {
+    let all: String = lines.iter().map(|line| format!("{}\n", line)).collect();
+    put(folder, &format!(".tracker/{}.comments", issue), &all);
 }
 
 /// Makes the branch `plan-<issue>-work`, writes the plan's file on the plan's ref, accepts it when `accepted`, and
@@ -412,16 +412,6 @@ fn test_WB_STATUS_22_an_issue_with_an_open_question_stays_under_its_step() {
     assert_eq!(open_names(&folder.path, "176"), "176.coder.q1");
     let (out, _) = stdout(&folder.path, &["status", "--stage", "built"]);
     assert_eq!(out, "Plans waiting for you:\n  (use \"wb answer <plan>...\" to answer its questions)\n\t176  plan-176-work  built, 1 question open\n");
-}
-
-#[test]
-fn test_WB_ROLE_312_every_answers_comment_counts_as_a_persons_until_wb_reads_who_wrote_a_comment() {
-    // `issue_comments` prints no author: an answer from an account that is not a person's cannot be told apart.
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    comments(&folder.path, "1", &["[questions] 1 q1", "[answers] 1 q1"]);
-    let (out, _) = stdout(&folder.path, &["status"]);
-    assert_eq!(out, "");
 }
 
 #[test]
@@ -1702,32 +1692,6 @@ fn test_WB_STATUS_54_an_answer_of_0_10_0_closes_its_question_and_names_no_role()
 }
 
 #[test]
-fn test_WB_STATUS_55_the_comments_are_read_once_for_each_issue_with_the_role_too() {
-    let folder = set_up_with("issue_comments: \"echo run >> .tracker/count; cat .tracker/{issue}.comments\"\n");
-    open(&folder.path, &["54"]);
-    comments(
-        &folder.path,
-        "54",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 54.coder q3",
-            "[answers] 54.coder q3>tester",
-        ],
-    );
-    branch(&folder.path, "54", true);
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
-    assert_eq!(status, Some(0));
-    assert!(out.contains("waits for: tester (54.coder.q3)"), "{}", out);
-    assert_eq!(
-        fs::read_to_string(folder.path.join(".tracker/count"))
-            .unwrap()
-            .lines()
-            .count(),
-        1
-    );
-}
-
-#[test]
 fn test_WB_STATUS_56_a_stamp_of_the_role_newer_than_the_answer_clears_waits_for() {
     let folder = set_up();
     open(&folder.path, &["54"]);
@@ -1966,31 +1930,6 @@ fn test_WB_STATUS_82_one_issue_says_the_round_that_brought_nothing_back() {
 }
 
 #[test]
-fn test_WB_STATUS_83_a_round_with_work_kept_in_a_view_names_the_view_beside_it() {
-    let (folder, state) = stamped_3();
-    let view = state.path.join("watchbill/views/view-1");
-    fs::create_dir_all(&view).unwrap();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(
-        &state.path,
-        "coder",
-        "3",
-        1,
-        ENDED,
-        Some(&format!(
-            "uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
-            view.display()
-        )),
-    );
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-    let line = format!(
-        "coder round 1: no commit came back; kept: 2 paths uncommitted, {}",
-        view.display()
-    );
-    assert!(out.lines().any(|one| one == line), "{}", out);
-}
-
-#[test]
 fn test_WB_STATUS_84_a_review_round_is_not_held_to_a_commit() {
     let folder = set_up();
     open(&folder.path, &["3"]);
@@ -2055,27 +1994,6 @@ fn test_WB_STATUS_82_a_round_that_a_revert_took_back_is_not_said() {
     session(&state.path, "coder", "3", 1, ENDED, Some(NOTHING));
     let (out, _) = status_in(&folder.path, &state.path, &["3"]);
     assert!(!out.contains("no commit came back"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_83_a_view_named_beside_its_round_is_not_named_again_on_a_kept_line() {
-    let (folder, state) = stamped_3();
-    let view = state.path.join("watchbill/views/view-1");
-    fs::create_dir_all(&view).unwrap();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(
-        &state.path,
-        "coder",
-        "3",
-        1,
-        ENDED,
-        Some(&format!("uncommitted: src/a.c\nview: kept {}\n", view.display())),
-    );
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-    // #368: the view is also listed under `Left behind:`, the last section; it is named once above it.
-    let above = out.split("\nLeft behind:\n").next().unwrap();
-    assert_eq!(above.matches(&view.display().to_string()).count(), 1, "{}", out);
-    assert!(!out.contains("kept: coder round 1"), "{}", out);
 }
 
 // ---- #284: `wb status` as `git status`: by whose move, coloured, with git's short and porcelain forms ----
@@ -2448,36 +2366,6 @@ fn test_WB_STATUS_347_a_note_that_names_a_stamp_changes_nothing_of_what_its_sess
 }
 
 #[test]
-fn test_WB_STATUS_113_a_kept_view_has_a_hint_that_says_how_to_start_again() {
-    let (folder, state) = stamped_3();
-    let view = state.path.join("watchbill/views/view-1");
-    fs::create_dir_all(&view).unwrap();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(
-        &state.path,
-        "coder",
-        "3",
-        1,
-        ENDED,
-        Some(&format!(
-            "{}uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
-            TAKEN,
-            view.display()
-        )),
-    );
-    let run = run_status_in(&folder.path, Some(&state.path), &["3"]);
-    let out = text(&run.stdout);
-    let kept = format!("kept: coder round 1, 2 paths left uncommitted, {}\n  (use \"wb start coder 3 --ignore-kept\" to start again, or remove the folder)\n", view.display());
-    assert!(out.contains(&kept), "{:?} not in {}", kept, out);
-    // The setting turns it off, as every hint.
-    add_patterns(&folder.path, "status_hints: false\n");
-    let run = run_status_in(&folder.path, Some(&state.path), &["3"]);
-    let out = text(&run.stdout);
-    assert!(out.contains("kept: coder round 1, 2 paths left uncommitted"), "{}", out);
-    assert!(!out.contains("(use"), "{}", out);
-}
-
-#[test]
 fn test_WB_STATUS_114_stage_is_matched_on_the_stage_words_without_regard_to_case() {
     let folder = mock_up();
     let (out, status) = said(&folder.path, &["--stage", "BUILT"]);
@@ -2593,14 +2481,12 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
             "[needs_person] 55.coder\n\n",
         ],
     );
+    // The coder's stamp of 56 stood at the tracker, where it never counted; since #659 its question and answer are on
+    // the plan's ref, and the stamp is left out, so that 56 stays accepted.
     comments(
         &folder.path,
         "56",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 56.coder q3",
-            "[answers] 56.coder q3>person",
-        ],
+        &["[questions] 56.coder q3", "[answers] 56.coder q3>person"],
     );
     branch(&folder.path, "54", true);
     branch(&folder.path, "55", true);
@@ -4009,24 +3895,7 @@ fn test_WB_STATUS_152_an_open_plan_with_no_next_role_is_the_file_no_next_role() 
     golden_status_of(&folder, "10", "no_next_role");
 }
 
-// ---- #368: `wb status <plan>` says what a plan has left behind (WB-STATUS-127 to 132) ----
-//
-// The section is the last of the long form of one plan: `Left behind:`, then a line to a thing, indented by two spaces,
-// each as `<what>  (<how it is removed>)`, in this order: the views kept, the branches of the lines that are not
-// current (local, then at `origin`, then the change open on it), the branch of a plan that is done (local, then at
-// `origin`), the refs of the plan, the lines of its sessions. Where nothing is left, one line: `nothing`.
-
-/// The lines of the section `Left behind:` of the long form of a plan: it is the last section, every line indented.
-fn left_of(out: &str) -> Vec<String> {
-    let (_, after) = out
-        .split_once("\nLeft behind:\n")
-        .unwrap_or_else(|| panic!("no section `Left behind:` in {:?}", out));
-    let lines: Vec<String> = after.lines().map(str::to_string).collect();
-    for line in &lines {
-        assert!(line.starts_with("  "), "{:?} in {:?}", line, out);
-    }
-    lines
-}
+// ---- #657: `wb status` says the views left behind in one line naming `wb clean` (WB-STATUS-356) ----
 
 const GIT_USER: [&str; 6] = [
     "-c",
@@ -4084,42 +3953,32 @@ fn with_a_file(folder: &Path) {
     git(folder, &["commit", "-q", "-m", "The code"]);
 }
 
-/// The line of `wb view --kept` for a view with `commits` commits not taken, of the coder's round 1.
-fn kept_line(view: &Path, plan: &str, commits: usize) -> String {
-    format!(
-        "{} coder round 1 plan {} {} commits not taken 0 paths uncommitted",
-        view.display(),
-        plan,
-        commits
-    )
+/// `wb status` with these words, with the state folder given: what it printed, what it said on standard error, and
+/// how it ended.
+fn status_said(folder: &Path, state: &Path, args: &[&str]) -> (String, String, Option<i32>) {
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env().into_iter().filter(|(name, _)| name != "XDG_STATE_HOME"))
+        .env("XDG_STATE_HOME", state)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    (text(&run.stdout), text(&run.stderr), code(&run))
 }
 
-/// The refs that `wb status <plan>` names as its own, as git lists them: the plan's ref, then its tags of acceptance
-/// and of the acceptance of the work.
-fn refs_of(folder: &Path, plan: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for prefix in [
-        format!("refs/watchbill/plans/{}", plan),
-        format!("refs/tags/watchbill/accept/{}", plan),
-        format!("refs/tags/watchbill/finished/{}", plan),
-    ] {
-        found.extend(
-            git_text(folder, &["for-each-ref", "--format=%(refname)", &prefix])
-                .lines()
-                .map(str::to_string),
-        );
-    }
-    found
+/// The lines of standard error that say what is left behind.
+fn left_lines(err: &str) -> Vec<&str> {
+    err.lines().filter(|line| line.contains("left behind")).collect()
 }
 
-fn kept_on_purpose(refs: &[String]) -> Vec<String> {
-    refs.iter()
-        .map(|name| format!("  ref: {}  (kept on purpose)", name))
-        .collect()
-}
+const ONE_LEFT: &str =
+    "wb status: 1 view left behind on this machine (use \"wb clean\" to bring in its work or remove it)";
 
 #[test]
-fn test_WB_STATUS_364_a_kept_view_is_listed_under_left_behind_with_how_it_is_removed() {
+fn test_WB_STATUS_356_status_of_a_plan_with_a_view_left_behind_says_one_line_naming_wb_clean() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
     let view = kept_view(
@@ -4129,507 +3988,185 @@ fn test_WB_STATUS_364_a_kept_view_is_listed_under_left_behind_with_how_it_is_rem
         &["Write the code"],
     );
 
-    let (out, status) = status_in(&folder.path, &state.path, &["3"]);
+    let (out, err, status) = status_said(&folder.path, &state.path, &["3"]);
 
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    // The line of `wb view --kept`, then how it is removed.
-    let line = format!(
-        "  view: {}  (remove with: wb clean {})",
-        kept_line(&view, "3", 1),
-        view.display()
-    );
-    assert_eq!(left.first(), Some(&line), "{}", out);
+    assert_eq!(status, Some(0), "{}{}", out, err);
+    assert_eq!(left_lines(&err), vec![ONE_LEFT], "{}", err);
+    // Nothing of it on standard output: no section, no line `kept:`, no hint, no folder.
+    assert!(!out.contains("Left behind"), "{}", out);
+    assert!(!out.lines().any(|line| line.starts_with("kept: ")), "{}", out);
+    assert!(!out.contains("--ignore-kept"), "{}", out);
+    assert!(!out.contains(&view.display().to_string()), "{}", out);
+    assert!(!out.contains("Write the code"), "{}", out);
 }
 
 #[test]
-fn test_WB_STATUS_364_a_view_with_nothing_left_in_it_is_listed_as_wb_view_kept_lists_it() {
+fn test_WB_STATUS_356_status_with_no_plan_counts_every_view_left_behind_in_one_line() {
     let (folder, state) = stamped_3();
     with_a_file(&folder.path);
-    let view = kept_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-3", &[]);
-    // Its session took everything back.
-    fs::write(
-        state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-3/back"),
-        "view: kept\n",
-    )
-    .unwrap();
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-
-    let line = format!(
-        "  view: {}  (remove with: wb clean {})",
-        kept_line(&view, "3", 0),
-        view.display()
-    );
-    assert!(left_of(&out).contains(&line), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_364_the_views_of_another_plan_are_not_listed() {
-    let (folder, state) = stamped_3();
-    with_a_file(&folder.path);
-    let other = kept_view(&folder.path, &state.path, "2026-11-22T110000Z-coder-4", &["Another"]);
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-
-    assert!(!out.contains(&other.display().to_string()), "{}", out);
-    assert!(
-        !left_of(&out).iter().any(|line| line.starts_with("  view: ")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_364_a_view_of_a_session_that_runs_is_not_a_thing_left_behind() {
-    let (folder, state) = stamped_3();
-    with_a_file(&folder.path);
-    let view = kept_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-3", &["Work"]);
-    // The session has not ended and its `wb` is alive (a process whose program is called `wb`, as in tests/clean.rs).
-    let place = folder_named("running");
-    let mut child = stand_in("/bin/sh", &place.path.join("wb"), &["-c", "while :; do sleep 1; done"]);
-    fs::write(
-        state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-3/outcome"),
-        format!(
-            "outcome: running\npid: {}\nstarted: {}\n",
-            child.id(),
-            watchbill::kept::start_time(child.id()).unwrap()
-        ),
-    )
-    .unwrap();
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-    let _ = child.kill();
-    let _ = child.wait();
-
-    assert!(
-        !left_of(&out)
-            .iter()
-            .any(|line| line.contains(&view.display().to_string()) && line.starts_with("  view: ")),
-        "{}",
-        out
-    );
-}
-
-/// The patterns of the tests of a line that is not current: where a comment is posted, and the change of a branch.
-const TWO_LINES_PATTERNS: &str = "issue_comment: \"cat >> .tracker/{issue}.bodies\"
-change_of_branch: \"cat .tracker/{branch}.change\"
-";
-
-/// A session of plan 54 on the branch checked out: an empty commit, then its stamp and its end on the plan's ref.
-/// The stamp's hash, and the head it left.
-fn line_session(folder: &Path, stamp: &str) -> (String, String) {
-    git(
-        folder,
-        &["commit", "-q", "--allow-empty", "-m", &format!("The work of {}", stamp)],
-    );
-    let head = git_text(folder, &["rev-parse", "HEAD"]).trim().to_string();
-    let branch = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .trim()
-        .to_string();
-    (session_on_ref(folder, "54", stamp, &branch, &head), head)
-}
-
-/// Plan 54 whose first line `plan-54` is left behind: the records name it, and the pattern `branch` names the second
-/// line `plan-54-2`, which is current. Both are at `origin`, and the change #9 is open on the first. The repository is on
-/// the default branch again. Changed by #658: the first line was left behind by a checkout of `wb checkout`, which is cut;
-/// a line left behind is still a branch the records name that is not the one the pattern names.
-fn two_lines() -> Folder {
-    let folder = set_up_with(&format!("{}{}", PATTERNS, TWO_LINES_PATTERNS));
-    put(&folder.path, ".git/info/exclude", ".tracker/\n");
-    issues_ready(&folder.path, &["54"]);
-    let yml: String = read(&config(&folder.path))
-        .lines()
-        .map(|line| match line.starts_with("branch: ") {
-            true => "branch: 'plan-{plan}-2'\n".to_string(),
-            false => format!("{}\n", line),
-        })
-        .collect();
-    fs::write(config(&folder.path), yml).unwrap();
-    commit_config(&folder.path);
-    put(&folder.path, ".tracker/plan-54.change", "9\n");
-    put(&folder.path, ".tracker/plan-54-2.change", "");
-    let back = git_text(&folder.path, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .trim()
-        .to_string();
-    git(&folder.path, &["checkout", "-q", "-b", "plan-54"]);
-    let first = line_session(&folder.path, "[stamp] tester round 1");
-    line_session(&folder.path, "[stamp] coder round 1");
-    git(&folder.path, &["checkout", "-q", "-b", "plan-54-2", &first.1]);
-    line_session(&folder.path, "[stamp] coder round 1");
-    git(&folder.path, &["checkout", "-q", &back]);
-    at_origin(&folder.path, "plan-54");
-    at_origin(&folder.path, "plan-54-2");
-    folder
-}
-
-#[test]
-fn test_WB_STATUS_365_an_old_line_is_listed_local_and_at_origin_with_how_each_is_removed() {
-    let folder = two_lines();
-
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
-
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    let local = "  branch: plan-54  (remove with: git branch -d plan-54)";
-    let remote = "  branch: origin/plan-54, as of the last fetch  (remove with: git push origin --delete plan-54)";
-    let at = left
-        .iter()
-        .position(|line| line == local)
-        .unwrap_or_else(|| panic!("{}", out));
-    assert_eq!(left.get(at + 1).map(String::as_str), Some(remote), "{}", out);
-    // The current line is not left behind.
-    assert!(!left.iter().any(|line| line.contains("plan-54-2")), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_365_an_old_line_that_is_only_at_origin_or_only_here_is_listed_where_it_is() {
-    let folder = two_lines();
-    git(&folder.path, &["update-ref", "-d", "refs/remotes/origin/plan-54"]);
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    let left = left_of(&out);
-    assert!(
-        left.contains(&"  branch: plan-54  (remove with: git branch -d plan-54)".to_string()),
-        "{}",
-        out
-    );
-    assert!(!left.iter().any(|line| line.contains("origin/plan-54")), "{}", out);
-
-    let folder = two_lines();
-    git(&folder.path, &["update-ref", "-d", "refs/heads/plan-54"]);
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    let left = left_of(&out);
-    assert!(
-        left.contains(
-            &"  branch: origin/plan-54, as of the last fetch  (remove with: git push origin --delete plan-54)"
-                .to_string()
-        ),
-        "{}",
-        out
-    );
-    assert!(!left.iter().any(|line| line.contains("git branch -d")), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_366_the_change_open_on_an_old_line_is_listed_with_how_it_is_closed() {
-    let folder = two_lines();
-
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-
-    let left = left_of(&out);
-    let change = "  change: #9 open on plan-54  (close it at the tracker)";
-    assert!(left.contains(&change.to_string()), "{}", out);
-    // After the branches of its line.
-    let at = |text: &str| left.iter().position(|line| line.contains(text)).unwrap();
-    assert!(at("git push origin --delete plan-54") < at("change: #9"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_366_an_old_line_with_no_open_change_lists_no_change() {
-    let folder = two_lines();
-    put(&folder.path, ".tracker/plan-54.change", "");
-
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-
-    assert!(
-        !left_of(&out).iter().any(|line| line.starts_with("  change: ")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_364_a_plan_with_a_kept_view_an_old_line_and_an_open_change_lists_each_in_order() {
-    let folder = two_lines();
-    with_a_file(&folder.path);
-    let state = common::folder();
-    let view = kept_view(
-        &folder.path,
-        &state.path,
-        "2026-11-22T100000Z-coder-54",
-        &["Write the code"],
-    );
-    let session = state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-54");
-
-    let (out, status) = status_in(&folder.path, &state.path, &["54"]);
-
-    assert_eq!(status, Some(0), "{}", out);
-    let mut expected = vec![
-        format!(
-            "  view: {}  (remove with: wb clean {})",
-            kept_line(&view, "54", 1),
-            view.display()
-        ),
-        "  branch: plan-54  (remove with: git branch -d plan-54)".to_string(),
-        "  branch: origin/plan-54, as of the last fetch  (remove with: git push origin --delete plan-54)".to_string(),
-        "  change: #9 open on plan-54  (close it at the tracker)".to_string(),
-    ];
-    expected.extend(kept_on_purpose(&refs_of(&folder.path, "54")));
-    expected.push(format!(
-        "  session: {}  (remove with: rm -r {})",
-        session.display(),
-        session.display()
-    ));
-    assert_eq!(left_of(&out), expected, "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_364_the_refs_of_a_plan_are_said_to_be_kept_on_purpose() {
-    let folder = two_lines();
-    let refs = refs_of(&folder.path, "54");
-    // The plan's ref and the tag of its acceptance, at least.
-    assert!(refs.iter().any(|name| name == "refs/watchbill/plans/54"), "{:?}", refs);
-    assert!(
-        refs.iter()
-            .any(|name| name.starts_with("refs/tags/watchbill/accept/54/")),
-        "{:?}",
-        refs
-    );
-
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-
-    let left = left_of(&out);
-    let kept = kept_on_purpose(&refs);
-    // The plan's ref first, then the tags, and none of the refs of another plan.
-    let at = left
-        .iter()
-        .position(|line| *line == kept[0])
-        .unwrap_or_else(|| panic!("{}", out));
-    assert_eq!(&left[at..at + kept.len()], &kept[..], "{}", out);
-    assert!(
-        !left.iter().any(|line| line.contains("refs/watchbill/plans/55")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_364_the_lines_of_its_sessions_in_the_state_folder_are_listed_with_how_they_are_removed() {
-    let (folder, state) = stamped_3();
-    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
-    session(&state.path, "coder", "3", 2, ENDED, Some(NOTHING));
-    session(&state.path, "coder", "4", 1, ENDED, Some(NOTHING));
-
-    let (out, _) = status_in(&folder.path, &state.path, &["3"]);
-
-    let left = left_of(&out);
-    let mine = [
-        state.path.join("watchbill/sessions/2026-11-24T100100Z-tester-3"),
-        state.path.join("watchbill/sessions/2026-11-24T100200Z-coder-3"),
-    ];
-    let lines: Vec<String> = mine
-        .iter()
-        .map(|folder| {
-            format!(
-                "  session: {}  (remove with: rm -r {})",
-                folder.display(),
-                folder.display()
-            )
-        })
-        .collect();
-    let at = left
-        .iter()
-        .position(|line| *line == lines[0])
-        .unwrap_or_else(|| panic!("{}", out));
-    assert_eq!(&left[at..at + 2], &lines[..], "{}", out);
-    // The session of another plan is not.
-    assert!(!out.contains("coder-4"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_131_a_plan_with_nothing_left_behind_says_nothing() {
-    let folder = set_up();
-    open(&folder.path, &["1"]);
-    comments(&folder.path, "1", &[]);
-    // No plan's file: since #404 it is a commit on the plan's ref, and that ref is kept on purpose, which is said.
-    let (out, status) = stdout(&folder.path, &["status", "1"]);
-
-    assert_eq!(status, Some(0), "{}", out);
-    assert!(out.ends_with("\nLeft behind:\n  nothing\n"), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_367_it_writes_nothing_and_fetches_nothing_for_what_is_left_behind() {
-    let folder = two_lines();
-    // `origin` is a place that is not there: a fetch would fail and say so, and would write FETCH_HEAD.
-    git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);
-    with_a_file(&folder.path);
-    let state = common::folder();
     kept_view(
         &folder.path,
         &state.path,
-        "2026-11-22T100000Z-coder-54",
+        "2026-11-22T100000Z-coder-3",
         &["Write the code"],
     );
-    let before = (
-        repository_state(&folder.path),
-        tree(&folder.path),
-        tree(&state.path),
-        git_text(&folder.path, &["for-each-ref"]),
-    );
+    // A view with nothing in it is left behind too: `wb clean` removes it.
+    kept_view(&folder.path, &state.path, "2026-11-22T110000Z-tester-4", &[]);
 
-    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
-        .args(["status", "54"])
-        .current_dir(&folder.path)
-        .env_clear()
-        .envs(env().into_iter().filter(|(name, _)| name != "XDG_STATE_HOME"))
-        .env("XDG_STATE_HOME", &state.path)
-        .stdin(Stdio::null())
-        .output()
-        .expect("wb could not be started");
+    let (out, err, _) = status_said(&folder.path, &state.path, &[]);
 
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    // The section is there, and the old line at `origin` is said as of the last fetch.
-    assert!(text(&run.stdout).contains("\nLeft behind:\n"), "{}", text(&run.stdout));
-    assert!(
-        text(&run.stdout).contains("as of the last fetch"),
+    assert_eq!(
+        left_lines(&err),
+        vec!["wb status: 2 views left behind on this machine (use \"wb clean\" to bring in their work or remove them)"],
         "{}",
-        text(&run.stdout)
+        err
     );
-    assert!(!text(&run.stderr).contains("fetch"), "{}", text(&run.stderr));
-    assert!(!folder.path.join(".git/FETCH_HEAD").exists());
-    let after = (
-        repository_state(&folder.path),
-        tree(&folder.path),
-        tree(&state.path),
-        git_text(&folder.path, &["for-each-ref"]),
-    );
-    assert_eq!(before, after);
+    assert!(!out.contains("left behind") && !out.contains("kept"), "{}", out);
 }
 
-/// The hashes of the jobs that the plan ref holds, as `plan_named` writes them: a blob under `jobs/<hash>`.
-fn job_hashes_of(folder: &Path, plan: &str) -> Vec<String> {
-    git_text(
-        folder,
-        &["ls-tree", "--name-only", &format!("refs/watchbill/plans/{}:jobs", plan)],
+#[test]
+fn test_WB_STATUS_356_status_of_a_plan_counts_the_views_of_that_plan_alone() {
+    let (folder, state) = stamped_3();
+    with_a_file(&folder.path);
+    kept_view(
+        &folder.path,
+        &state.path,
+        "2026-11-22T100000Z-coder-3",
+        &["Write the code"],
+    );
+    kept_view(&folder.path, &state.path, "2026-11-22T110000Z-coder-4", &["Another"]);
+
+    let (_, err, _) = status_said(&folder.path, &state.path, &["3"]);
+
+    assert_eq!(left_lines(&err), vec![ONE_LEFT], "{}", err);
+}
+
+#[test]
+fn test_WB_STATUS_356_with_no_view_left_behind_no_line_is_said() {
+    let (folder, state) = stamped_3();
+
+    for args in [&[][..], &["3"][..]] {
+        let (out, err, _) = status_said(&folder.path, &state.path, args);
+        assert!(left_lines(&err).is_empty(), "{:?}: {}", args, err);
+        assert!(
+            !out.contains("Left behind") && !out.contains("left behind"),
+            "{:?}: {}",
+            args,
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_356_a_round_that_brought_nothing_back_names_no_view() {
+    let (folder, state) = stamped_3();
+    let view = state.path.join("watchbill/views/view-1");
+    fs::create_dir_all(&view).unwrap();
+    session(&state.path, "tester", "3", 1, ENDED, Some(TAKEN));
+    session(
+        &state.path,
+        "coder",
+        "3",
+        1,
+        ENDED,
+        Some(&format!(
+            "uncommitted: src/a.c\nuncommitted: src/b.c\nview: kept {}\n",
+            view.display()
+        )),
+    );
+
+    let (out, _, _) = status_said(&folder.path, &state.path, &["3"]);
+
+    // The round is said as it was (WB-STATUS-82), and no view beside it.
+    assert!(
+        out.lines().any(|line| line == "coder round 1: no commit came back"),
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("; kept:") && !out.contains(&view.display().to_string()),
+        "{}",
+        out
+    );
+}
+
+// ---- WB-STATUS-378 (#708): the lines of a round ended and taken back are no view left behind ----
+
+/// A round of `session` whose view was kept, then taken back: its commits on the branch, the view removed, and the lines
+/// `take-back`, `took:` and `view: removed` after its `back`, as a take-back leaves them.
+fn taken_back(folder: &Path, state: &Path, session: &str) {
+    let view = kept_view(folder, state, session, &["Write the code"]);
+    let head = git_text(&view, &["rev-parse", "HEAD"]).trim().to_string();
+    let lines = state.join("watchbill").join("sessions").join(session);
+    fs::write(
+        lines.join("back"),
+        format!(
+            "not taken: {} Write the code\nview: kept {}\ntake-back\ntook: {} Write the code\nview: removed\n",
+            head,
+            view.display(),
+            head
+        ),
     )
-    .lines()
-    .map(str::to_string)
-    .collect()
+    .unwrap();
+    fs::remove_dir_all(&view).unwrap();
 }
 
 #[test]
-fn test_WB_STATUS_364_the_refs_of_its_jobs_are_listed_after_the_plan_s_ref() {
-    let folder = set_up();
-    plan_named(&folder.path, "55", "A job of the plan");
-    plan_named(&folder.path, "56", "A job of another plan");
-    let hashes = job_hashes_of(&folder.path, "55");
-    let others = job_hashes_of(&folder.path, "56");
-    assert_eq!((hashes.len(), others.len()), (1, 1));
-    // A job's ref is a commit of `wb add`; here any commit will do, and a named ref beside it at the same commit.
-    let head = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
-    git(
-        &folder.path,
-        &["update-ref", &format!("refs/watchbill/jobs/{}", hashes[0]), &head],
-    );
-    git(&folder.path, &["update-ref", "refs/watchbill/jobs/github/55", &head]);
-    // A job of another plan, at another commit: not listed.
-    git(&folder.path, &["commit", "-q", "--allow-empty", "-m", "Another"]);
-    let other = git_text(&folder.path, &["rev-parse", "HEAD"]).trim().to_string();
-    git(
-        &folder.path,
-        &["update-ref", &format!("refs/watchbill/jobs/{}", others[0]), &other],
-    );
-    git(&folder.path, &["update-ref", "refs/watchbill/jobs/github/56", &other]);
+fn test_WB_STATUS_378_a_round_ended_and_taken_back_is_not_counted_as_left_behind_and_no_rm_r_is_offered() {
+    // A control where it is green before the code of #708: since #657 `wb status` has no section `Left behind:`, and a
+    // view removed is not counted (`clean::left_count`); the test holds that it stays so.
+    let (folder, state) = stamped_3();
+    with_a_file(&folder.path);
+    taken_back(&folder.path, &state.path, "2026-11-22T100000Z-coder-3");
+    taken_back(&folder.path, &state.path, "2026-11-22T110000Z-tester-3");
 
-    let (out, status) = stdout(&folder.path, &["status", "55"]);
+    for args in [&[][..], &["3"][..]] {
+        let (out, err, status) = status_said(&folder.path, &state.path, args);
 
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    let expected = kept_on_purpose(&[
-        "refs/watchbill/plans/55".to_string(),
-        format!("refs/watchbill/jobs/{}", hashes[0]),
-        "refs/watchbill/jobs/github/55".to_string(),
-    ]);
-    assert_eq!(left, expected, "{}", out);
+        assert_eq!(status, Some(0), "{:?}: {}{}", args, out, err);
+        assert!(left_lines(&err).is_empty(), "{:?}: {}", args, err);
+        assert!(
+            !out.contains("left behind") && !out.contains("Left behind"),
+            "{:?}: {}",
+            args,
+            out
+        );
+        assert!(
+            !out.contains("rm -r") && !err.contains("rm -r"),
+            "{:?}: {}{}",
+            args,
+            out,
+            err
+        );
+    }
 }
 
 #[test]
-fn test_WB_STATUS_364_the_notes_ref_is_listed_where_a_note_names_a_commit_of_the_plan() {
-    let folder = two_lines();
-    let stamps = git_text(&folder.path, &["log", "--format=%H %s", "refs/watchbill/plans/54"]);
-    let stamp = stamps
-        .lines()
-        .find(|line| line.contains("[stamp]"))
-        .and_then(|line| line.split(' ').next())
-        .unwrap_or_else(|| panic!("{}", stamps))
-        .to_string();
-    // No note: not listed.
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    assert!(!out.contains("refs/notes/watchbill"), "{}", out);
-    // A note that names no stamp of the plan: not listed.
-    git(
-        &folder.path,
-        &[
-            "notes",
-            "--ref=refs/notes/watchbill",
-            "add",
-            "-m",
-            "stamp: 0123abc\nrole: coder",
-            "HEAD",
-        ],
-    );
-    let (out, _) = stdout(&folder.path, &["status", "54"]);
-    assert!(!out.contains("refs/notes/watchbill"), "{}", out);
-    // A note that names a stamp of the plan: listed, after the tags of the plan.
-    git(
-        &folder.path,
-        &[
-            "notes",
-            "--ref=refs/notes/watchbill",
-            "add",
-            "-f",
-            "-m",
-            &format!("stamp: {}\nrole: coder", stamp),
-            "HEAD",
-        ],
-    );
+fn test_WB_STATUS_378_beside_a_round_taken_back_a_view_still_kept_is_counted_alone() {
+    let (folder, state) = stamped_3();
+    with_a_file(&folder.path);
+    taken_back(&folder.path, &state.path, "2026-11-22T100000Z-coder-3");
+    kept_view(&folder.path, &state.path, "2026-11-22T120000Z-fixer-3", &["A fix"]);
 
-    let (out, status) = stdout(&folder.path, &["status", "54"]);
+    for args in [&[][..], &["3"][..]] {
+        let (out, err, _) = status_said(&folder.path, &state.path, args);
 
-    assert_eq!(status, Some(0), "{}", out);
-    let left = left_of(&out);
-    let notes = left
-        .iter()
-        .position(|line| line == "  ref: refs/notes/watchbill  (kept on purpose)")
-        .unwrap_or_else(|| panic!("{}", out));
-    let tag = left
-        .iter()
-        .rposition(|line| line.starts_with("  ref: refs/tags/watchbill/"))
-        .unwrap_or_else(|| panic!("{}", out));
-    assert!(tag < notes, "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_366_a_change_of_branch_that_fails_for_an_old_line_is_said_as_the_list_says_it_and_ends_with_1() {
-    let folder = two_lines();
-    fs::remove_file(folder.path.join(".tracker/plan-54.change")).unwrap();
-
-    let run = wb(&folder.path, &["status", "54"], "");
-
-    let out = text(&run.stdout);
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    // The same words as the list: under Not read, the plan and the pattern.
-    assert!(
-        out.contains("\nNot read:\n  54  `change_of_branch` of watchbill.yml ended with 1\n"),
-        "{}",
-        out
-    );
-    // What is known of the old line is still said, and no change is said open.
-    assert!(
-        left_of(&out)
-            .iter()
-            .any(|line| line == "  branch: plan-54  (remove with: git branch -d plan-54)"),
-        "{}",
-        out
-    );
-    assert!(!out.contains("change: #"), "{}", out);
+        assert_eq!(left_lines(&err), vec![ONE_LEFT], "{:?}: {}", args, err);
+        assert!(
+            !out.contains("rm -r") && !err.contains("rm -r"),
+            "{:?}: {}{}",
+            args,
+            out,
+            err
+        );
+    }
 }
 
 // ---- #516: the example files hold each move of a person and a round running; a plan's line lists its jobs ----
 //
-// WB-STATUS-149: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and `named_by_its_job` of
-// `tests/golden/status/`, each from the helper of #387. WB-STATUS-150: a plan's line holds `jobs`.
+// WB-STATUS-387, 149 before #655: the files `plan_to_accept`, `needs_a_person`, `waits`, `running` and
+// `named_by_its_job` of `tests/golden/status/`, each from the helper of #387. WB-STATUS-150: a plan's line holds
+// `jobs`.
 
 /// As `golden_status`, with the state folder the test gives, and the words of the output that differ from one run to the
 /// next as `(what, fixed word)`: the state folder, and the name of a plan that is the hash of its first `plan.yml`.
@@ -4644,16 +4181,12 @@ fn golden_status_fixed(folder: &Folder, state: Option<&Path>, case: &str, fixed:
     common::golden::check("status", case, &out);
 }
 
-/// `wb add` of a job of the text, named `name` where one is given: its whole hash, as `wb add` says it.
-fn added_job(folder: &Path, name: Option<&str>, message: &str) -> String {
-    let mut args = vec!["add"];
-    if let Some(name) = name {
-        args.extend(["--name", name]);
-    }
-    args.extend(["-m", message]);
+/// `wb plan -b <name> -m <message>`: the text taken in as a job of the plan of `name` (#655). Its whole hash.
+fn taken_in(folder: &Path, name: &str, message: &str) -> String {
+    let args = ["-b", name, "-m", message];
     // In this process, with an organisation's file of the test: the real `/etc/watchbill` is not read, and a machine
     // without one (a container) gives the same files.
-    let words: Vec<std::ffi::OsString> = args[1..].iter().map(std::ffi::OsString::from).collect();
+    let words: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
     let org_folder = common::folder();
     let org = org_folder.path.join("organisation.yml");
     fs::write(
@@ -4662,27 +4195,45 @@ fn added_job(folder: &Path, name: Option<&str>, message: &str) -> String {
     )
     .unwrap();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let mut input = std::io::Cursor::new(Vec::new());
-    let ran = watchbill::add(&words, folder, &org, &mut input, &mut out, &mut err);
-    assert_eq!(ran, 0, "{}", text(&err));
-    let said = text(&out);
-    let after = said.split("its hash is ").nth(1).unwrap_or_else(|| panic!("{}", said));
-    after.split('.').next().unwrap().to_string()
+    let ran = watchbill::plan_on(&words, folder, &org, &mut out, &mut err);
+    assert_eq!(ran, 0, "{}{}", text(&out), text(&err));
+    let hashed = git_with(
+        folder,
+        &["hash-object", "--stdin"],
+        &[],
+        format!("{}\n", message).as_bytes(),
+    );
+    text(&hashed.stdout).trim().to_string()
 }
 
-/// `wb plan` of the jobs, as `wb plan -b <name>` where a name is given.
-fn planned(folder: &Path, name: Option<&str>, jobs: &[&str]) {
-    let mut args = vec!["plan"];
-    if let Some(name) = name {
-        args.extend(["-b", name]);
-    }
-    args.extend(jobs);
-    let run = wb(folder, &args, "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+/// A plan of one job of the text with no name, as `wb plan <job>` of 0.13.0 wrote it: one signed commit with no parent
+/// and no trailer `Name:`, whose hash names the plan's ref. `wb` makes no such plan since #655, and reads it still. The
+/// plan's hash.
+fn plan_with_no_name(folder: &Path, message: &str) -> String {
+    let must = |args: &[&str], input: &[u8]| -> String {
+        let run = git_with(folder, args, &[], input);
+        assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
+        text(&run.stdout).trim().to_string()
+    };
+    let hash = must(&["hash-object", "-w", "--stdin"], format!("{}\n", message).as_bytes());
+    let jobs = must(&["mktree"], format!("100644 blob {}\t{}\n", hash, hash).as_bytes());
+    let tree = must(&["mktree"], format!("040000 tree {}\tjobs\n", jobs).as_bytes());
+    let level = fs::read_to_string(config(folder))
+        .unwrap_or_default()
+        .lines()
+        .find_map(|line| line.strip_prefix("confidentiality: ").map(str::to_string))
+        .unwrap_or_else(|| "confidential".to_string());
+    let message = format!("plan add new\n\njob {}\n\nSource: none\nLevel: {}\n", hash, level);
+    let commit = must(&["commit-tree", "-S", &tree], message.as_bytes());
+    must(
+        &["update-ref", &format!("refs/watchbill/plans/{}", commit), &commit],
+        b"",
+    );
+    commit
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_to_accept_is_the_file_plan_to_accept() {
+fn test_WB_STATUS_387_a_plan_to_accept_is_the_file_plan_to_accept() {
     let folder = set_up_on_main();
     open(&folder.path, &["184"]);
     comments(&folder.path, "184", &[]);
@@ -4691,7 +4242,7 @@ fn test_WB_STATUS_149_a_plan_to_accept_is_the_file_plan_to_accept() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_session_that_ended_needing_a_person_is_the_file_needs_a_person() {
+fn test_WB_STATUS_387_a_session_that_ended_needing_a_person_is_the_file_needs_a_person() {
     let folder = set_up_on_main();
     open(&folder.path, &["54"]);
     comments(&folder.path, "54", &["[stamp] coder round 1"]);
@@ -4724,24 +4275,22 @@ fn test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_per
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_that_waits_for_an_answer_is_the_file_waits() {
+fn test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits() {
     let folder = set_up_on_main();
     open(&folder.path, &["56"]);
+    // As in WB-STATUS-118: the question and the answer are on the plan's ref (#659), with no stamp, which at the tracker
+    // never counted.
     comments(
         &folder.path,
         "56",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 56.coder q3",
-            "[answers] 56.coder q3>person",
-        ],
+        &["[questions] 56.coder q3", "[answers] 56.coder q3>person"],
     );
     branch(&folder.path, "56", true);
     golden_status(&folder, "waits", &[]);
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_with_a_round_running_is_the_file_running() {
+fn test_WB_STATUS_387_a_plan_with_a_round_running_is_the_file_running() {
     let folder = set_up_on_main();
     open(&folder.path, &["3"]);
     comments(&folder.path, "3", &["[stamp] tester round 1", "[stamp] coder round 1"]);
@@ -4771,10 +4320,10 @@ fn test_WB_STATUS_149_a_plan_with_a_round_running_is_the_file_running() {
 }
 
 #[test]
-fn test_WB_STATUS_149_a_plan_named_by_its_hash_whose_one_job_has_a_name_is_the_file_named_by_its_job() {
+fn test_WB_STATUS_387_a_plan_named_by_its_hash_is_the_file_named_by_its_job() {
     let folder = set_up_on_main();
-    added_job(&folder.path, Some("brakes"), "Brake on a command.");
-    planned(&folder.path, None, &["brakes"]);
+    // Since #655 a job has no name, and `wb` makes no plan with no name: the plan is one of 0.13.0.
+    plan_with_no_name(&folder.path, "Brake on a command.");
     let names = git_text(
         &folder.path,
         &["for-each-ref", "--format=%(refname:strip=3)", "refs/watchbill/plans/"],
@@ -4789,31 +4338,31 @@ fn test_WB_STATUS_149_a_plan_named_by_its_hash_whose_one_job_has_a_name_is_the_f
 }
 
 #[test]
-fn test_WB_STATUS_150_a_plans_line_holds_its_jobs_with_their_names_and_whole_hashes_in_the_plans_order() {
+fn test_WB_STATUS_368_a_plans_line_holds_its_jobs_with_no_name_and_their_whole_hashes_in_the_order_of_their_intakes() {
     let folder = set_up_on_main();
-    let named = added_job(&folder.path, Some("brakes"), "Brake on a command.");
-    let unnamed = added_job(&folder.path, None, "Hold the brake.");
+    // The order of the intakes is the order the texts are taken in (#521); a job has no name since #655.
+    let first = taken_in(&folder.path, "work", "Hold the brake.");
+    let second = taken_in(&folder.path, "work", "Brake on a command.");
     assert_eq!(
-        (named.len() >= 40, unnamed.len() >= 40),
+        (second.len() >= 40, first.len() >= 40),
         (true, true),
         "{} {}",
-        named,
-        unnamed
+        second,
+        first
     );
-    // The order of `plan.yml` is the order the jobs are given, not the order they were added.
-    planned(&folder.path, Some("work"), &[&unnamed, "brakes"]);
+    let plan = plan_hash_of(&folder.path, "work");
     let (out, _, _) = json_of(&folder.path, None, &[]);
     let lines = json::lines(&out);
-    let line = plan_line(&lines, "work");
+    let line = plan_line(&lines, &plan);
     let jobs = line
         .at("jobs")
         .as_array()
         .unwrap_or_else(|| panic!("no jobs in {:?}", line));
     assert_eq!(jobs.len(), 2, "{}", out);
     assert!(jobs[0].at("name").is_null(), "{}", out);
-    assert_eq!(jobs[0].at("hash").as_str(), Some(unnamed.as_str()), "{}", out);
-    assert_eq!(jobs[1].at("name").as_str(), Some("brakes"), "{}", out);
-    assert_eq!(jobs[1].at("hash").as_str(), Some(named.as_str()), "{}", out);
+    assert_eq!(jobs[0].at("hash").as_str(), Some(first.as_str()), "{}", out);
+    assert!(jobs[1].at("name").is_null(), "{}", out);
+    assert_eq!(jobs[1].at("hash").as_str(), Some(second.as_str()), "{}", out);
     for job in jobs {
         assert_eq!(job.keys(), ["name", "hash"], "{}", out);
     }
@@ -4830,23 +4379,20 @@ issue_address: \"mkdir -p .calls && echo {issue} >> .calls/issue_address && cat 
 fn test_WB_STATUS_155_one_plan_of_wb_plan_shows_its_status_and_runs_no_tracker_command() {
     let folder = set_up_with(TRACKER_THAT_REFUSES);
     git(&folder.path, &["branch", "-m", "main"]);
-    let job = added_job(&folder.path, None, "Compare from git.");
-    planned(&folder.path, Some("303-compare-from-git"), &[&job]);
+    taken_in(&folder.path, "303-compare-from-git", "Compare from git.");
+    // The plan is named by its first commit, shown by 12 digits (#521).
+    let plan = plan_hash_of(&folder.path, "303-compare-from-git");
     // The list reads it.
     let listed = wb(&folder.path, &["status"], "");
     assert_eq!(code(&listed), Some(0), "{}", text(&listed.stderr));
-    assert!(
-        text(&listed.stdout).contains("303-compare-from-git"),
-        "{}",
-        text(&listed.stdout)
-    );
+    assert!(text(&listed.stdout).contains(&plan[..12]), "{}", text(&listed.stdout));
     let _ = fs::remove_dir_all(folder.path.join(".calls"));
 
-    let run = wb(&folder.path, &["status", "303-compare-from-git"], "");
+    let run = wb(&folder.path, &["status", &plan], "");
 
     let (out, err) = (text(&run.stdout), text(&run.stderr));
     assert_eq!(code(&run), code(&listed), "{}\n{}", out, err);
-    assert!(out.contains("303-compare-from-git"), "{}\n{}", out, err);
+    assert!(out.contains(&plan[..12]), "{}\n{}", out, err);
     assert!(!out.contains("Not read:"), "{}\n{}", out, err);
     assert!(!err.contains("issue_address"), "{}", err);
     // No tracker command is run for a plan that posts nothing to the tracker (#365).
@@ -4916,7 +4462,8 @@ const ISSUES_COMMENTS: &str =
 /// The issues that `tracked_plans` puts in the flow.
 const MANY: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 
-/// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and an open question at the tracker.
+/// The first lines of the comments of an issue of `tracked_plans`: 5 has a stamp and a question at the tracker, which
+/// since #659 opens no question.
 fn many_lines(issue: &str) -> Vec<&'static str> {
     if issue == "5" {
         vec!["[stamp] coder round 1", "[questions] 5.coder q1"]
@@ -4930,7 +4477,8 @@ fn many_lines(issue: &str) -> Vec<&'static str> {
 /// issue and a branch more that are not in the flow.
 fn tracked_plans(folder: &Path) {
     for issue in MANY {
-        comments(folder, issue, &many_lines(issue));
+        // At the tracker alone, as a plan begun before: since #659 its question there counts for nothing.
+        tracker_comments(folder, issue, &many_lines(issue));
         branch(folder, issue, true);
         let change = match issue {
             "2" => "202\n",
@@ -4969,7 +4517,8 @@ fn test_WB_STATUS_161_one_status_over_many_plans_asks_the_tracker_and_the_git_se
             .unwrap_or_default();
         assert!(line.contains(change), "{}", listed);
     }
-    assert!(listed.contains("1 question open"), "{}", listed);
+    // The check that both forms list the question of 5 is left out: since #659 a question at the tracker opens none
+    // (WB-ANSWER-233), so it can no longer check what it did (#659, leave 2).
     assert_eq!(calls(&folder.path, "issue_comments").len(), MANY.len());
     assert_eq!(calls(&folder.path, "change_of_branch").len(), MANY.len());
     fs::remove_dir_all(folder.path.join(".calls")).unwrap();
@@ -5661,76 +5210,6 @@ fn test_WB_STATUS_164_the_long_form_is_as_before_whichever_plan_is_read_first() 
         assert_eq!(got, all, "with {} held", held);
         assert_eq!(code, status);
     }
-}
-
-/// The patterns of a stand-in tracker and git server whose calls can each be held: the comments of a plan held under
-/// `.hold/comments-<plan>` and the change of a branch held under `.hold/<branch>` wait until `.go`, or the same name
-/// under `.let/`, is there; each call that ends writes its name to `.calls/ended`.
-const HELD_EACH: &str = "issue_comments: \"if [ -e .hold/comments-{issue} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/comments-{issue} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{issue}.comments && mkdir -p .calls && echo comments-{issue} >> .calls/ended\"
-change_of_branch: \"if [ -e .hold/{branch} ]; then i=0; while [ ! -e .go ] && [ ! -e .let/{branch} ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i+1)); done; fi; cat .tracker/{branch}.change && mkdir -p .calls && echo {branch} >> .calls/ended\"
-";
-
-/// The JSON form writes no plan's line while a plan read from the tracker may still be moved to the heading that waits
-/// for a person, nor before a plan with a higher number at an earlier stage is read; let go, its bytes are as before.
-#[test]
-fn test_WB_STATUS_164_the_json_form_waits_for_a_plan_the_tracker_can_move_and_for_an_earlier_stage() {
-    let folder = set_up_with(HELD_EACH);
-    // 3 is read from the tracker (#333): only its comments say it waits for an answer. 2 and 4 are accepted, and 1 is
-    // built: a later stage than 4, with a lower number. 5 is planned, and waits for its acceptance: its line comes
-    // first, once every plan is read. Every plan but 3 is read from its ref.
-    comments(&folder.path, "1", &["[stamp] tester round 1", "[stamp] coder round 1"]);
-    comments(&folder.path, "2", &["[stamp] planner round 1"]);
-    comments(&folder.path, "3", &["[questions] 3 q1"]);
-    comments(&folder.path, "4", &["[stamp] planner round 1"]);
-    comments(&folder.path, "5", &[]);
-    for issue in ["1", "2", "3", "4", "5"] {
-        branch(&folder.path, issue, issue != "5");
-        put(&folder.path, &format!(".tracker/plan-{}-work.change", issue), "");
-    }
-    let args = ["status", "--format", "json"];
-    let (all, status) = unheld(&folder.path, &args);
-    let expected: Vec<&str> = all.split_inclusive('\n').collect();
-    // The repository's line, then 5 and 3 under the heading that waits for a person, then 2, 4 and 1 in the flow.
-    assert_eq!(expected.len(), 6, "{}", all);
-    for (at, plan) in [(1, "5"), (2, "3"), (3, "2"), (4, "4"), (5, "1")] {
-        let branch = format!("\"branch\":\"plan-{}-work\"", plan);
-        assert!(expected[at].contains(&branch), "{} is not line {}: {}", plan, at, all);
-    }
-    let _ = fs::remove_dir_all(folder.path.join(".let"));
-    let mut run = Streamed::start(&folder.path, &args, &["comments-3", "plan-4-work"]);
-
-    // 5's line comes once every plan is read.
-    let mut got = first_lines(&run, &expected, 2, "comments-3");
-
-    // 1 and 2 are read, and 3 but for its comments: 3 may still wait for a person, so 2's line does not come yet.
-    for branch in ["plan-1-work", "plan-2-work", "plan-3-work"] {
-        wait_until_ended(&folder.path, branch);
-    }
-    if let Some(line) = run.next(NOTHING_MORE) {
-        panic!(
-            "a line came before 3's comments were read: {:?}; written before it: {:?}",
-            line, got
-        );
-    }
-    // With 3's comments read, 3's line and 2's come; 1's waits for 4, which comes before it by stage.
-    put(&folder.path, ".let/comments-3", "");
-    for line in &expected[2..4] {
-        let came = run
-            .next(COMES_WITHIN)
-            .unwrap_or_else(|| panic!("no line came with 3's comments read; written so far: {:?}", got));
-        assert_eq!(came, *line, "written so far: {:?}", got);
-        got.push_str(&came);
-    }
-    if let Some(line) = run.next(NOTHING_MORE) {
-        panic!(
-            "a line came before 4 was read: {:?}; written before it: {:?}",
-            line, got
-        );
-    }
-    let (rest, code) = run.finish();
-    got.push_str(&rest);
-    assert_eq!(got, all);
-    assert_eq!(code, status);
 }
 
 // ---- wb status is quick over many branches and many signed records (#681) ----
@@ -6428,13 +5907,8 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
     let path = folder.path.clone();
     let (plans, args): (Vec<&str>, Vec<&str>) = match case {
         "named_by_its_job" => {
-            added_job(&path, Some("brakes"), "Brake on a command.");
-            planned(&path, None, &["brakes"]);
-            let names = git_text(
-                &path,
-                &["for-each-ref", "--format=%(refname:strip=3)", "refs/watchbill/plans/"],
-            );
-            return (folder, vec![names.trim().to_string()], vec![]);
+            let plan = plan_with_no_name(&path, "Brake on a command.");
+            return (folder, vec![plan], vec![]);
         }
         "in_the_flow" => {
             open(&path, &["183"]);
@@ -6839,4 +6313,367 @@ fn test_WB_STATUS_345_the_json_form_reads_ran_from_the_signed_end_and_no_outcome
         assert_eq!(rounds[0].at("end").as_str(), Some("completed"), "{}", out);
         assert_eq!(rounds[0].at("ran").as_u64(), Some(42), "{}", out);
     }
+}
+
+// ---- #704: while a session of the plan runs, the plan is in the flow and nobody's move ----
+//
+// WB-STATUS-369 the list, WB-STATUS-370 `wb status <plan>`, WB-STATUS-371 the JSON form,
+// WB-STATUS-372 the plan after the session has ended. A session runs where `crate::clean::running` finds it: its lines
+// on this machine say `running`, and its `wb` is alive (WB-STATUS-85).
+
+/// The text of the job of plan 54.
+const JOB_54: &str = "The brakes hold the train on a slope of 4 %.";
+
+/// The lines of a start of `role` round `round` of `plan` below `state` that runs: its `wb` a stand-in that is alive,
+/// its `since` the same in each run. The stand-in ends when what is given back is dropped.
+fn running_session(state: &Path, role: &str, plan: &str, round: u32) -> Running {
+    let program = state.join("wb");
+    let running = stand_in("/bin/sh", &program, &["-c", "while :; do sleep 1; done"]);
+    session(
+        state,
+        role,
+        plan,
+        round,
+        &format!("outcome: running\npid: {}\nsince: 1700000000\n", running.id()),
+        None,
+    );
+    running
+}
+
+/// Plan 54 of `wb plan`, with no plan's file on its ref: no planner round has come back. With the folder, the plan's
+/// hash, which names it since #521.
+fn plan_54_no_file() -> (Folder, String) {
+    let folder = set_up_on_main();
+    let plan = plan_named(&folder.path, "54", JOB_54);
+    (folder, plan)
+}
+
+/// Plan 54 of `wb plan`, whose planner round 1 has come back with a plan's file and no question: written, to accept.
+fn plan_54_written() -> (Folder, String) {
+    let (folder, plan) = plan_54_no_file();
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    file_on_ref(&folder.path, &plan, &BARE_ISSUE.replace("{issue}", &plan));
+    (folder, plan)
+}
+
+/// What `wb status` with `args` printed on standard output, with the state folder `state`, as it ends with 0.
+fn status_with_state(folder: &Path, state: &Path, args: &[&str]) -> String {
+    let run = run_status_in(folder, Some(state), args);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    text(&run.stdout)
+}
+
+/// The heading and the line of plan `plan` in the long form of the list.
+fn heading_and_line(out: &str, plan: &str) -> (String, String) {
+    let mut heading = String::new();
+    for line in out.lines() {
+        if !line.starts_with('\t') && !line.starts_with("  ") && line.ends_with(':') {
+            heading = line.to_string();
+        }
+        if line.starts_with(&format!("\t{}  ", plan)) || line == format!("\t{}", plan) {
+            return (heading, line.to_string());
+        }
+    }
+    panic!("{} is not listed: {}", plan, out);
+}
+
+/// The line of `plan` in a short form: the two letters, the plan and its branch.
+fn short_of(out: &str, plan: &str) -> String {
+    out.lines()
+        .find(|line| {
+            line.get(3..)
+                .is_some_and(|rest| rest == plan || rest.starts_with(&format!("{} ", plan)))
+        })
+        .unwrap_or_else(|| panic!("{} is not in the short form: {:?}", plan, out))
+        .to_string()
+}
+
+#[test]
+fn test_WB_STATUS_369_a_planner_round_running_with_no_file_is_in_the_flow_with_no_hint_to_start_the_planner() {
+    // The first case of #704: the planner of a plan with no file runs; the plan was listed as waiting for you, with the
+    // hint to start the planner that runs.
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(line.contains("running: planner round 1"), "{}", out);
+    assert!(!out.contains("Plans waiting for you:"), "{}", out);
+    assert!(!out.contains("use \"wb start planner"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_369_a_planner_round_running_over_a_written_file_is_in_the_flow_with_no_hint_to_accept() {
+    // The second case of #704: planner round 2 runs over the written file of round 1, which it is about to replace.
+    let (folder, plan) = plan_54_written();
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 2);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(line.contains("running: planner round 2"), "{}", out);
+    assert!(!out.contains("Plans waiting for you:"), "{}", out);
+    assert!(!out.contains("wb accept"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_369_the_short_forms_give_a_plan_with_a_round_running_no_person_s_letter() {
+    for (written, round) in [(false, 1), (true, 2)] {
+        let (folder, plan) = if written { plan_54_written() } else { plan_54_no_file() };
+        let state = common::folder();
+        let _running = running_session(&state.path, "planner", &plan, round);
+        for flag in ["-s", "--porcelain"] {
+            for args in [vec![flag], vec![flag, plan.as_str()]] {
+                let out = status_with_state(&folder.path, &state.path, &args);
+                let line = short_of(&out, &plan[..12]);
+                assert_eq!(&line[1..2], " ", "written {}, {:?}: {:?}", written, args, out);
+            }
+        }
+    }
+}
+
+#[test]
+fn test_WB_STATUS_369_a_coder_round_running_comes_before_an_open_question() {
+    // Not the planner alone: a session of any role that runs comes before every person's move, here `Q`.
+    let folder = set_up_on_main();
+    open(&folder.path, &["176"]);
+    comments(&folder.path, "176", &["[stamp] coder round 1"]);
+    stamps_on_ref(&folder.path, "176", &["[questions] 176.coder q1\n\nq1: Which one?\n"]);
+    branch(&folder.path, "176", true);
+    let state = common::folder();
+    let _running = running_session(&state.path, "coder", "176", 2);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    let (heading, line) = heading_and_line(&out, "176");
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(line.contains("running: coder round 2"), "{}", out);
+    assert!(!out.contains("use \"wb answer"), "{}", out);
+    let short = status_with_state(&folder.path, &state.path, &["-s"]);
+    assert_eq!(&short_of(&short, "176")[1..2], " ", "{:?}", short);
+
+    let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&json);
+    let plan = plan_line(&lines, "176");
+    assert_eq!(plan.at("move").as_str(), Some("agent"), "{}", json);
+    assert!(plan.at("person_move").is_null(), "{}", json);
+    assert_eq!(waits(plan), (Some("coder"), None), "{}", json);
+}
+
+#[test]
+fn test_WB_STATUS_369_a_session_cut_off_is_not_running_and_the_plan_still_waits_for_you() {
+    // The edge of the row: a start whose `wb` is gone is cut off (WB-STATUS-60), not running, and changes nothing.
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    session(
+        &state.path,
+        "planner",
+        &plan,
+        1,
+        "outcome: running\npid: 999999999\nsince: 1700000000\n",
+        None,
+    );
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    assert_eq!(heading, "Plans waiting for you:", "{}", out);
+    assert!(!line.contains("running:"), "{}", out);
+    assert!(
+        out.contains("(use \"wb start planner <plan>...\" to plan it)"),
+        "{}",
+        out
+    );
+}
+
+/// The line after the `running:` line of `role` round `round` in `out`, and every line of `out` that names `wb start`.
+fn after_running(out: &str, role: &str, round: u32) -> (String, Vec<String>) {
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.starts_with(&format!("running: {} round {}", role, round)))
+        .unwrap_or_else(|| panic!("no running: line of {} round {}: {}", role, round, out));
+    let next = lines
+        .get(at + 1)
+        .map(|line| line.trim_start().to_string())
+        .unwrap_or_default();
+    let starts = lines
+        .iter()
+        .filter(|line| line.contains("wb start "))
+        .map(|line| line.to_string())
+        .collect();
+    (next, starts)
+}
+
+#[test]
+fn test_WB_STATUS_370_status_of_the_plan_says_the_work_comes_back_when_the_session_ends_and_hints_at_no_start() {
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+
+    let back = format!(
+        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
+        plan
+    );
+    let (next, starts) = after_running(&out, "planner", 1);
+    assert_eq!(next, back, "{}", out);
+    // The only line that names `wb start` is that one: no hint to start the planner that runs.
+    assert_eq!(starts.len(), 1, "{}", out);
+    assert!(!out.contains("wb accept"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_370_status_of_a_written_plan_with_a_planner_round_running_hints_at_no_acceptance_and_no_role_after_it(
+) {
+    let (folder, plan) = plan_54_written();
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 2);
+
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+
+    let back = format!(
+        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
+        plan
+    );
+    let (next, starts) = after_running(&out, "planner", 2);
+    assert_eq!(next, back, "{}", out);
+    assert_eq!(starts.len(), 1, "{}", out);
+    assert!(!out.contains("wb accept"), "{}", out);
+    assert!(!out.contains("wb start tester"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_371_the_json_form_gives_the_move_to_the_role_that_runs_never_to_a_person() {
+    for (written, round) in [(false, 1), (true, 2)] {
+        let (folder, plan) = if written { plan_54_written() } else { plan_54_no_file() };
+        let state = common::folder();
+        let _running = running_session(&state.path, "planner", &plan, round);
+        let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+        let lines = json::lines(&json);
+        let line_of = plan_line(&lines, &plan);
+        assert_eq!(line_of.at("move").as_str(), Some("agent"), "{}", json);
+        assert!(line_of.at("person_move").is_null(), "{}", json);
+        assert_eq!(waits(line_of), (Some("planner"), None), "{}", json);
+        assert!(line_of.at("waits_for").at("name").is_null(), "{}", json);
+        // The whole of the move, as `running.json` gives it for a reviewer that runs, and never a person's.
+        let line = json
+            .lines()
+            .find(|line| line.contains("\"kind\":\"plan\"") && line.contains(&format!("\"number\":\"{}\"", plan)))
+            .unwrap_or_else(|| panic!("{}", json));
+        assert!(
+            line.contains(
+                "\"move\":\"agent\",\"person_move\":null,\"waits_for\":{\"role\":\"planner\",\"reason\":null,\"name\":null}"
+            ),
+            "written {}: {}",
+            written,
+            line
+        );
+        for person in ["\"person_move\":\"accept\"", "\"person_move\":\"look\""] {
+            assert!(!line.contains(person), "written {}: {}", written, line);
+        }
+    }
+}
+
+#[test]
+fn test_WB_STATUS_372_once_the_session_has_ended_and_its_questions_came_back_the_plan_waits_for_an_answer() {
+    // After the end: the session's commit came back on the plan's ref, with a plan's file that asks, and its question.
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    session(&state.path, "planner", &plan, 1, ENDED, Some(TAKEN));
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    file_on_ref(
+        &folder.path,
+        &plan,
+        &BARE_ISSUE
+            .replace("{issue}", &plan)
+            .replace("questions: []", &format!("questions:\n  - '{}.q1: Which one?'", plan)),
+    );
+    stamps_on_ref(
+        &folder.path,
+        &plan,
+        &[&format!("[questions] {} q1\n\nq1: Which one?\n", plan)],
+    );
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+
+    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    assert_eq!(heading, "Plans waiting for you:", "{}", out);
+    assert!(line.contains("1 question open"), "{}", out);
+    assert!(!line.contains("running:"), "{}", out);
+    assert!(
+        out.contains("(use \"wb answer <plan>...\" to answer its questions)"),
+        "{}",
+        out
+    );
+    let short = status_with_state(&folder.path, &state.path, &["-s"]);
+    assert_eq!(&short_of(&short, &plan[..12])[1..2], "Q", "{:?}", short);
+}
+
+#[test]
+fn test_WB_STATUS_369_a_coder_round_running_comes_before_an_answer_that_waits_for_a_person() {
+    // The review of #704: the move `W`, an answer of q3 that waits for a person, is held back as `Q` is.
+    let folder = set_up_on_main();
+    open(&folder.path, &["56"]);
+    comments(
+        &folder.path,
+        "56",
+        &[
+            "[stamp] coder round 1",
+            "[questions] 56.coder q3",
+            "[answers] 56.coder q3>person",
+        ],
+    );
+    branch(&folder.path, "56", true);
+    let state = common::folder();
+    let _running = running_session(&state.path, "coder", "56", 2);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    let (heading, line) = heading_and_line(&out, "56");
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(line.contains("running: coder round 2"), "{}", out);
+    assert!(!out.contains("Plans waiting for you:"), "{}", out);
+    let short = status_with_state(&folder.path, &state.path, &["-s"]);
+    assert_eq!(&short_of(&short, "56")[1..2], " ", "{:?}", short);
+
+    let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&json);
+    let plan = plan_line(&lines, "56");
+    assert_eq!(plan.at("move").as_str(), Some("agent"), "{}", json);
+    assert!(plan.at("person_move").is_null(), "{}", json);
+    assert_eq!(waits(plan), (Some("coder"), None), "{}", json);
+}
+
+#[test]
+fn test_WB_STATUS_369_a_coder_round_running_comes_before_the_next_round_it_is() {
+    // The review of #704: after a tester's needs_person with no question, the line names the next round, coder round 1
+    // (WB-STATUS-350). While that round runs, the line names it as running, and no round to start.
+    let folder = set_up_to_start();
+    open(&folder.path, &["663"]);
+    comments(&folder.path, "663", &["[stamp] tester round 1"]);
+    stamps_on_ref(
+        &folder.path,
+        "663",
+        &[
+            "[questions] 663.tester q1\n\nq1: Which polynomial?\n",
+            "[answers] 663.tester q1\n\nq1: 0x1021.\n",
+            "[stamp] tester round 2",
+            "[needs_person] 663.tester\n\nThe test is corrected on the answer.\n",
+        ],
+    );
+    branch(&folder.path, "663", true);
+    let state = common::folder();
+    let _running = running_session(&state.path, "coder", "663", 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    let (heading, line) = heading_and_line(&out, "663");
+    assert_eq!(heading, "Plans in the flow:", "{}", out);
+    assert!(line.contains("running: coder round 1"), "{}", out);
+    assert!(!line.contains("next:"), "{}", out);
+    assert!(!out.contains("wb start coder 663"), "{}", out);
 }

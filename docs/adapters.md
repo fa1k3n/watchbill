@@ -182,14 +182,14 @@ For `not_installed` the step is that the tool is to be installed.
 For example:
 
 ```
-wb add: the adapter github could not read issue 12, because gh is not signed in. Sign in with: gh auth login. The tool's own words are in .git/watchbill/gh-12.txt
+wb plan: the adapter github could not read issue 12, because gh is not signed in. Sign in with: gh auth login. The tool's own words are in .git/watchbill/gh-12.txt
 ```
 
 The words are written here until the message catalogue (#529) holds them.
 
 The tool's own text is never written to the terminal.
 In a session it goes to the session's record.
-Where there is no session (`wb add --from`), it goes to a file under `.git/watchbill/` of the repository, and the refusal names that file.
+Where there is no session (`wb plan -b <plan> --from`), it goes to a file under `.git/watchbill/` of the repository, and the refusal names that file.
 
 In a build, `not_installed`, `not_signed_in` and `unreachable` end the round.
 The plan waits for a person, as `wb status` shows, with the same sentence.

@@ -1167,17 +1167,26 @@ fn test_WB_ROLE_62_a_second_fresh_session_folds_the_answers_into_the_file_and_co
 }
 
 #[test]
-fn test_WB_ROLE_63_the_last_message_of_the_planner_names_the_comments_it_posted() {
+fn test_WB_ROLE_63_the_last_message_of_the_planner_names_the_questions_the_program_records() {
     let found = fields(&part("planner", "## How you end"));
     let at = found.iter().position(|name| name == "asked").expect("no field asked");
     assert_eq!(found[at - 1], "questions", "{:?}", found);
-    // The program posts the planner's questions (#295): the field names the new ones.
+    // The program records the planner's questions (#295): the field names the new ones.
     let asked = field_line("planner", "asked");
     assert!(
         asked.contains("the new questions of the file") && asked.contains("which the program records"),
         "{}",
         asked
     );
+    // They are a commit on the plan's ref, and no copy is posted (#659).
+    let point = planner_point("## What you produce", "- You post nothing on the issue.");
+    assert!(
+        point
+            .contains("the program records the new questions as one commit on the plan's ref, and posts them nowhere."),
+        "{}",
+        point
+    );
+    assert!(!point.contains("copy"), "{}", point);
     let questions = field_line("planner", "questions");
     assert!(questions.contains("open"), "{}", questions);
 }
@@ -1566,7 +1575,7 @@ fn line_of(role: &str, lead: &str) -> String {
 
 /// The point that says the program records the questions, as a commit on the ref with a copy posted, or a comment (#145, #338).
 fn asking_point(role: &str) -> String {
-    line_of(role, "- The program records the questions after your session:")
+    line_of(role, "- The program records the questions after your session")
 }
 
 /// The first words of a role's comments of questions and answers: `{plan}` for the planner, which keeps the
@@ -1596,40 +1605,60 @@ fn questions_form(role: &str) -> String {
 }
 
 #[test]
-fn test_WB_ANSWER_43_the_four_post_their_questions_in_one_comment_whose_first_line_names_them() {
+fn test_WB_ANSWER_43_the_four_s_questions_are_one_commit_on_the_ref_whose_first_line_names_them() {
     for role in ASKERS {
         let point = asking_point(role);
-        let first = format!("The first line of the comment is `[questions] {}` and the name of each question it holds, as `[questions] {} q1 q2`.", questions_of(role), questions_of(role));
+        let first = format!("The first line of the commit is `[questions] {}` and the name of each question it holds, as `[questions] {} q1 q2`.", questions_of(role), questions_of(role));
         assert!(point.contains(&first), "{}: {}", role, point);
-        // The program records them after the session (#153, #238).
+        // The program records them after the session (#153, #238), on the plan's ref alone (#659).
         assert!(
             point.contains(
-                "The program records the questions after your session: for a plan as a signed commit on the plan's ref"
+                "The program records the questions after your session as one signed commit on the plan's ref, and posts them nowhere."
             ),
             "{}: {}",
             role,
             point
         );
+        assert!(
+            point.contains("The program makes the commit from that file."),
+            "{}: {}",
+            role,
+            point
+        );
+        for gone in ["copy", "tracker is set up", "comment"] {
+            assert!(!point.contains(gone), "{}: {}: {}", role, gone, point);
+        }
+    }
+    // A change with no plan has no ref: its questions are said, and none is recorded (#659).
+    for role in ["reviewer", "fixer"] {
+        let point = asking_point(role);
+        assert!(point.contains("Where the plan is none, there is no ref and no question is recorded: the program prints them on its standard error, and a person plans the change with `wb plan`."), "{}: {}", role, point);
+        assert!(!point.contains("posted on the change"), "{}: {}", role, point);
     }
 }
 
 #[test]
-fn test_WB_ANSWER_43_the_program_posts_the_planner_s_questions_in_one_comment_whose_first_line_names_them() {
+fn test_WB_ANSWER_43_the_program_records_the_planner_s_questions_in_one_commit_whose_first_line_names_them() {
     let point = planner_point("## What you produce", "- You post nothing on the issue.");
-    assert!(point.contains("After your session the program records the new questions as a commit on the plan's ref and, where the tracker is set up, posts a copy of it on the issue, in one comment."), "{}", point);
-    assert!(point.contains("The first line of the comment is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`."), "{}", point);
+    assert!(point.contains("After your session the program records the new questions as one commit on the plan's ref, and posts them nowhere."), "{}", point);
+    assert!(point.contains("The first line of the commit is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`."), "{}", point);
     assert!(
-        point.contains("a question named `{plan}.q<n>` under `questions` is `q<n>` in the comment"),
+        point.contains("a question named `{plan}.q<n>` under `questions` is `q<n>` in the commit"),
         "{}",
         point
     );
+    for gone in ["copy", "tracker is set up", "comment"] {
+        assert!(!point.contains(gone), "{}: {}", gone, point);
+    }
 }
 
 #[test]
 fn test_WB_ANSWER_43_each_question_is_one_line_and_the_rest_is_folded_under_details() {
     for role in ROLES {
         let text = prompt(role);
-        assert!(text.contains("- Each question is one line, its name and what is unclear. The rest is folded under `<details>`, which the tracker shows closed. The comment is in this form:"), "{}", role);
+        assert!(text.contains("- Each question is one line, its name and what is unclear. The rest is folded under `<details>`. The commit is in this form:"), "{}", role);
+        // No tracker shows the questions (#659).
+        assert!(!text.contains("which the tracker shows closed"), "{}", role);
         let form = questions_form(role);
         let lines: Vec<&str> = form.split('\n').collect();
         assert_eq!(lines[1], "q1: <what is unclear>", "{}: {}", role, form);
@@ -1732,21 +1761,23 @@ fn test_WB_ROLE_83_a_question_is_never_posted_twice() {
 }
 
 #[test]
-fn test_WB_ROLE_82_with_no_issue_the_review_and_the_fix_post_their_questions_on_the_change() {
+fn test_WB_ROLE_82_with_no_issue_the_review_and_the_fix_say_their_questions_are_printed_and_not_recorded() {
     for role in ["reviewer", "fixer"] {
         let point = asking_point(role);
-        assert!(point.contains("Where the plan is none, they are posted on the change, and `{change}` stands in place of `{plan}` in each name."), "{}: {}", role, point);
+        assert!(point.contains("Where the plan is none, there is no ref and no question is recorded: the program prints them on its standard error, and a person plans the change with `wb plan`."), "{}: {}", role, point);
+        // Nothing is posted on the change for them (#659).
+        assert!(!point.contains("they are posted on the change"), "{}: {}", role, point);
     }
 }
 
 /// The point that says how a person answers.
 fn answering_point(role: &str) -> String {
-    let lead = format!("- A person answers with `wb answer`, which, for a plan on the ref, writes the answers as a commit on the plan's ref and, where the tracker is set up, posts a copy of it, and otherwise posts them as a comment. The comment, or the copy, is one comment whose first line is `[answers] {}` and the names of the questions it answers,", questions_of(role));
+    let lead = format!("- A person answers with `wb answer`, which writes the answers as a signed commit on the plan's ref, and posts them nowhere. The first line of the commit is `[answers] {}` and the names of the questions it answers,", questions_of(role));
     line_of(role, &lead)
 }
 
 #[test]
-fn test_WB_ROLE_84_a_person_answers_with_wb_answer_in_one_comment_a_line_for_each_question() {
+fn test_WB_ROLE_84_a_person_answers_with_wb_answer_in_one_commit_a_line_for_each_question() {
     for role in ROLES {
         let point = answering_point(role);
         assert!(
@@ -1755,6 +1786,10 @@ fn test_WB_ROLE_84_a_person_answers_with_wb_answer_in_one_comment_a_line_for_eac
             role,
             point
         );
+        // `wb answer` posts no copy and no comment (#659).
+        for gone in ["copy", "tracker is set up", "posts them as a comment"] {
+            assert!(!point.contains(gone), "{}: {}: {}", role, gone, point);
+        }
     }
 }
 
@@ -1762,8 +1797,10 @@ fn test_WB_ROLE_84_a_person_answers_with_wb_answer_in_one_comment_a_line_for_eac
 fn test_WB_ROLE_84_an_answer_counts_only_as_a_signed_commit_of_wb_answer() {
     for role in ROLES {
         let point = answering_point(role);
-        assert!(point.contains("For a plan on the ref, an answer counts only as a commit of `wb answer`, signed with the role `answer`, and a comment at the tracker, whatever its first line, is not one."), "{}: {}", role, point);
-        assert!(point.contains("For a plan begun before, and for a change with no plan, an answer counts only from a person, and a comment that starts with `[question]` or `[questions]` is never an answer."), "{}: {}", role, point);
+        assert!(point.contains("An answer counts only as a commit of `wb answer`, signed with the role `answer`, and a comment at the tracker, whatever its first line, is not one."), "{}: {}", role, point);
+        // No answer is read from the tracker, for a plan begun before or a change with no plan (#659).
+        assert!(!point.contains("begun before"), "{}: {}", role, point);
+        assert!(!point.contains("counts only from a person"), "{}: {}", role, point);
     }
 }
 
@@ -2086,10 +2123,12 @@ fn test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form
     }
     let point = planner_point("## What you produce", "- You post nothing on the issue.");
     assert!(
-        point.contains("After your session the program records the new questions as a commit on the plan's ref"),
+        point.contains("After your session the program records the new questions as one commit on the plan's ref, and posts them nowhere."),
         "{}",
         point
     );
+    // No copy is posted on the issue (#659).
+    assert!(!point.contains("copy"), "{}", point);
 }
 
 #[test]
@@ -2200,7 +2239,7 @@ fn test_WB_ROLE_113_the_review_and_the_fix_read_the_change_as_the_program_brough
 }
 
 #[test]
-fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_program_posts_the_new_ones() {
+fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_program_records_the_new_ones() {
     for role in ASKERS {
         let point = asking_point(role);
         assert!(point.contains("You post nothing: you write each question in full to the file {questions}, its first line `q<n>: <what is unclear>`, then the rest of it."), "{}: {}", role, point);
@@ -2218,7 +2257,15 @@ fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_progr
             role,
             point
         );
-        assert!(prompt(role).contains("- The program makes that comment from your file: the first line of each question is its line, and the rest of it goes under `<details>`, as you wrote it."), "{}", role);
+        assert!(
+            point.contains("The program makes the commit from that file."),
+            "{}: {}",
+            role,
+            point
+        );
+        assert!(prompt(role).contains("- The program makes that commit from your file: the first line of each question is its line, and the rest of it goes under `<details>`, as you wrote it."), "{}", role);
+        // No comment is made of them (#659).
+        assert!(!prompt(role).contains("makes that comment from your file"), "{}", role);
     }
 }
 
@@ -2247,15 +2294,18 @@ fn test_WB_ROLE_311_the_review_writes_its_findings_and_the_fix_its_answers_to_a_
 }
 
 #[test]
-fn test_WB_ROLE_116_every_role_writes_needs_person_to_a_file_the_program_posts() {
+fn test_WB_ROLE_116_every_role_writes_needs_person_to_a_file_the_program_records() {
     for role in ROLES {
         let body = part(role, "## How you end");
-        assert!(
-            body.contains("Where `needs_person` is not `none`, write it also to the file {needs_person}: after your session the program posts it on the issue, so that a person sees it."),
-            "{}: {}",
-            role,
-            body
-        );
+        // A plan's is a commit on its ref alone, and a change with no plan has it posted on the change (#659).
+        let tail = if ["reviewer", "fixer"].contains(&role) {
+            " or, where the plan is none, posts it on the change"
+        } else {
+            ""
+        };
+        let line = format!("Where `needs_person` is not `none`, write it also to the file {{needs_person}}: after your session the program records it as a commit on the plan's ref{}, so that a person sees it.", tail);
+        assert!(body.contains(&line), "{}: {}", role, body);
+        assert!(!body.contains("posts it on the issue"), "{}: {}", role, body);
     }
 }
 

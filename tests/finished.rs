@@ -878,10 +878,14 @@ fn test_WB_STATUS_95_a_view_of_a_job_that_is_not_done_with_its_commit_in_the_def
         &["merge", "-q", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD"],
     );
     let run = wb_state(&folder.path, &state.path, &["clean"]);
+    // #657: a view of a plan that is not done, with a commit not taken back, is brought in (WB-VIEW-352), never
+    // removed as the view of a plan that is done.
+    let out = out_of(&run);
     assert!(
-        out_of(&run).starts_with(&format!("Keeping {}: ", view.display())),
+        !out.contains(&format!("Removing {}", view.display()))
+            && !out.contains(&format!("Would remove {}", view.display())),
         "{}",
-        out_of(&run)
+        out
     );
     assert!(view.exists());
 }
@@ -909,6 +913,448 @@ fn test_WB_STATUS_362_accepted_work_that_is_merged_is_done_with_its_branches_del
     assert!(
         out.starts_with("Done:\n\t54\n") && out.contains("accepted: the work "),
         "{}",
+        out
+    );
+}
+
+// ---- #701: accepted work squashed into the default branch, its branch deleted (WB-STATUS-373 to 376) ----
+
+/// The commit that the newest acceptance of the work of 54 names.
+fn accepted_commit(folder: &Path) -> String {
+    let body = record(folder).expect("no acceptance of the work of 54");
+    body.lines()
+        .find_map(|line| line.strip_prefix("commit: "))
+        .expect("the acceptance names no commit")
+        .to_string()
+}
+
+/// Job 54 accepted, its branch squashed into the default branch with one commit, and then deleted, as a git server
+/// deletes it on merge. The checkout is on the default branch.
+fn squashed_and_deleted() -> Folder {
+    let folder = done_job();
+    let main = default_branch(&folder.path);
+    git(&folder.path, &["checkout", "-q", &main]);
+    git(&folder.path, &["merge", "-q", "--squash", "plan-54-work"]);
+    git(&folder.path, &["commit", "-q", "-m", "The work (#54)"]);
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+    folder
+}
+
+/// Job 54 accepted and its branch deleted, with nothing of it merged. The checkout is on the default branch.
+fn deleted_not_merged() -> Folder {
+    let folder = done_job();
+    let main = default_branch(&folder.path);
+    git(&folder.path, &["checkout", "-q", &main]);
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+    folder
+}
+
+/// The line of plan 54 in `wb status 54 --format json`.
+fn json_line_of_54(folder: &Path) -> String {
+    let run = wb(folder, &["status", "54", "--format", "json"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    out.lines()
+        .find(|line| line.contains("\"kind\":\"plan\"") && line.contains("\"number\":\"54\""))
+        .unwrap_or_else(|| panic!("no line of plan 54 in {}", out))
+        .to_string()
+}
+
+/// What `wb status 54` starts with for job 54 accepted and not merged, its branch deleted, as before #701: the stage
+/// its newest round gives, and the next role in the JSON form.
+const NOT_MERGED: &str = "Plans in the flow:\n\t54  built\n";
+const NOT_MERGED_JSON: &str = "\"stage\":\"built\",\"move\":\"agent\"";
+
+#[test]
+fn test_WB_STATUS_373_accepted_work_squashed_into_the_default_branch_with_its_branch_deleted_is_done() {
+    let folder = squashed_and_deleted();
+    let main = default_branch(&folder.path);
+    // Set-up: the squash is a commit of its own, so the accepted commit is no ancestor of the default branch.
+    let accepted = accepted_commit(&folder.path);
+    let ancestor = Command::new("git")
+        .arg("-C")
+        .arg(&folder.path)
+        .args(["merge-base", "--is-ancestor", &accepted, &main])
+        .env_clear()
+        .envs(env())
+        .status()
+        .unwrap();
+    assert!(!ancestor.success(), "the accepted commit is an ancestor of {}", main);
+    assert!(git_text(&folder.path, &["branch", "--list", "plan-54*"])
+        .trim()
+        .is_empty());
+
+    let list = wb(&folder.path, &["status"], "");
+    assert_eq!(code(&list), Some(0), "{}", err_of(&list));
+    assert_eq!(out_of(&list), "");
+    let run = wb(&folder.path, &["status", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(out.starts_with("Done:\n\t54\n"), "{}", out);
+    assert!(out.contains(&format!("merged: into {}", main)), "{}", out);
+    // The JSON form gives a plan that is done no stage, no move and no wait, as its example file `done.json` does.
+    let line = json_line_of_54(&folder.path);
+    assert!(
+        line.contains("\"stage\":null,\"move\":null") && line.contains("\"waits_for\":null"),
+        "{}",
+        line
+    );
+}
+
+#[test]
+fn test_WB_STATUS_373_the_squash_is_found_after_later_commits_of_the_default_branch() {
+    let folder = squashed_and_deleted();
+    put(&folder.path, "src/later.c", "int later;\n");
+    git(&folder.path, &["add", "--", "src/later.c"]);
+    git(&folder.path, &["commit", "-q", "-m", "Later"]);
+
+    assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+    assert!(out.starts_with("Done:\n\t54\n"), "{}", out);
+    assert!(out.contains("merged: into main"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_374_accepted_work_whose_branch_is_deleted_with_no_merge_stays_as_before() {
+    let folder = deleted_not_merged();
+
+    assert_eq!(out_of(&wb(&folder.path, &["status"], "")), "");
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+    let line = json_line_of_54(&folder.path);
+    assert!(line.contains(NOT_MERGED_JSON), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_374_a_squash_of_another_change_on_the_default_branch_does_not_count() {
+    let folder = deleted_not_merged();
+    // A commit of the default branch that changes another file than the accepted work does.
+    put(&folder.path, "src/other.c", "int other;\n");
+    git(&folder.path, &["add", "--", "src/other.c"]);
+    git(&folder.path, &["commit", "-q", "-m", "Another change, squashed"]);
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+    let line = json_line_of_54(&folder.path);
+    assert!(line.contains(NOT_MERGED_JSON), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_375_with_the_accepted_commit_not_in_the_repository_the_plan_stays_and_one_line_says_why() {
+    // The work is accepted with the default branch checked out, so the `[finished]` commit's base is a commit of the
+    // default branch, which stays: the acceptance still counts on the plan's ref once its commit is gone.
+    let folder = set_up();
+    job(&folder.path, &BUILT);
+    let main = default_branch(&folder.path);
+    git(&folder.path, &["checkout", "-q", &main]);
+    let run = wb(&folder.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    git(&folder.path, &["merge", "-q", "--squash", "plan-54-work"]);
+    git(&folder.path, &["commit", "-q", "-m", "The work (#54)"]);
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+    let accepted = accepted_commit(&folder.path);
+    // Set-up: the accepted commit is made unreachable and pruned, as in a clone that never fetched the plan's branch
+    // nor the tag of the acceptance; the plan's ref names it in its text alone.
+    let tags = git_text(
+        &folder.path,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/tags/watchbill/finished/54/",
+        ],
+    );
+    for tag in tags.lines().filter(|line| !line.is_empty()) {
+        git(&folder.path, &["update-ref", "-d", tag]);
+    }
+    assert_eq!(
+        git_text(&folder.path, &["for-each-ref", "--contains", &accepted]).trim(),
+        "",
+        "a ref still holds {}",
+        accepted
+    );
+    git(&folder.path, &["reflog", "expire", "--expire=now", "--all"]);
+    git(&folder.path, &["gc", "-q", "--prune=now"]);
+    let present = Command::new("git")
+        .arg("-C")
+        .arg(&folder.path)
+        .args(["cat-file", "-e", &format!("{}^{{commit}}", accepted)])
+        .env_clear()
+        .envs(env())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!present.success(), "{} is still in the repository", accepted);
+
+    let run = wb(&folder.path, &["status", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+    // Set-up: the acceptance itself still counts on the plan's ref.
+    assert!(
+        out.contains("\n  [finished] 54  (on refs/watchbill/plans/54, signed by "),
+        "{}",
+        out
+    );
+    // Under `Worked out from:`, one line says why git cannot tell whether it was merged.
+    let why = format!(
+        "  the work {} is not in the repository, so git cannot say whether it was merged",
+        &accepted[..12]
+    );
+    assert_eq!(
+        out.lines().filter(|line| *line == why).count(),
+        1,
+        "{:?} not once in:\n{}",
+        why,
+        out
+    );
+}
+
+/// A folder with a `git` that writes the words of each call as one line of `calls` in the folder, then runs the git of
+/// `PATH`, and the `PATH` that finds it first. The folder is held until the test ends.
+fn counting_git() -> (Folder, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var("PATH").unwrap_or_default();
+    let real = path
+        .split(':')
+        .map(|dir| Path::new(dir).join("git"))
+        .find(|git| git.is_file())
+        .expect("no git on PATH");
+    let folder = folder_named("counting-git");
+    let script = folder.path.join("git");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+            folder.path.join("calls").display(),
+            real.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", folder.path.display(), path);
+    (folder, path)
+}
+
+/// `wb status` and `args` with the counting `git` first on `PATH`: its output, its exit status and the words of each git
+/// call.
+fn status_counted(folder: &Path, args: &[&str]) -> (String, Option<i32>, Vec<String>) {
+    let (counter, path) = counting_git();
+    let run = Command::new(env!("CARGO_BIN_EXE_wb"))
+        .arg("status")
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .envs(env())
+        .env("PATH", path)
+        .stdin(Stdio::null())
+        .output()
+        .expect("wb could not be started");
+    let calls = fs::read_to_string(counter.path.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    (text(&run.stdout), code(&run), calls)
+}
+
+#[test]
+fn test_WB_STATUS_376_the_squash_of_a_plan_with_no_branch_takes_at_most_three_git_commands_more_and_fetches_nothing() {
+    // The same plan done by a merge, its branch deleted: git says it at once, with no squash to look for.
+    let merged = done_job();
+    git(&merged.path, &["checkout", "-q", "main"]);
+    git(&merged.path, &["merge", "-q", "--no-ff", "--no-edit", "plan-54-work"]);
+    git(&merged.path, &["branch", "-q", "-D", "plan-54-work"]);
+    let squashed = squashed_and_deleted();
+    // `origin` is a place that is not there: a fetch would fail and say so, and would write FETCH_HEAD.
+    for folder in [&merged, &squashed] {
+        git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);
+    }
+    let before = snapshot(&squashed.path);
+
+    for args in [&["--format", "json"][..], &["54", "--format", "json"][..]] {
+        let (out, status, fewer) = status_counted(&merged.path, args);
+        assert_eq!(status, Some(0), "{:?}", args);
+        let (other, status, more) = status_counted(&squashed.path, args);
+        assert_eq!(status, Some(0), "{:?}", args);
+        // The plan's line is that of a plan that is done in both, and the list leaves it out in both.
+        let line_of = |out: &str| {
+            out.lines()
+                .find(|line| line.contains("\"number\":\"54\""))
+                .map(|line| line.contains("\"stage\":null,\"move\":null"))
+        };
+        assert_eq!(
+            line_of(&other),
+            line_of(&out),
+            "{:?}:\n{}\nagainst\n{}",
+            args,
+            other,
+            out
+        );
+        let grown = more.len().saturating_sub(fewer.len());
+        assert!(
+            grown <= 3,
+            "{:?}: the squash of one plan with no branch took {} git commands more ({} against {}): {:#?}",
+            args,
+            grown,
+            more.len(),
+            fewer.len(),
+            more
+        );
+        for call in &more {
+            let words: Vec<&str> = call.split_whitespace().collect();
+            assert!(
+                !["fetch", "ls-remote", "pull", "push"]
+                    .iter()
+                    .any(|word| words.contains(word)),
+                "git asked a server: {}",
+                call
+            );
+        }
+    }
+    assert!(!squashed.path.join(".git/FETCH_HEAD").exists());
+    assert_eq!(snapshot(&squashed.path), before);
+}
+
+#[test]
+fn test_WB_STATUS_373_a_squash_whose_acceptance_does_not_hold_is_not_done() {
+    let folder = squashed_and_deleted();
+    // The acceptance's tags are gone, so its signature cannot be checked: the acceptance does not hold.
+    let tags = git_text(
+        &folder.path,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/tags/watchbill/finished/54/",
+        ],
+    );
+    assert!(!tags.trim().is_empty(), "no tag of the acceptance to delete");
+    for tag in tags.lines().filter(|line| !line.is_empty()) {
+        git(&folder.path, &["update-ref", "-d", tag]);
+    }
+
+    let run = wb(&folder.path, &["status", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+    // The reason is said under `Worked out from:`.
+    assert!(out.contains("so the acceptance counts for nothing"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_373_the_same_patch_before_the_merge_base_is_not_the_squash() {
+    // Before the plan starts, the default branch adds what the work will add, then takes it out again.
+    let folder = set_up();
+    put(&folder.path, "src/work.c", "int work;\n");
+    git(&folder.path, &["add", "--", "src/work.c"]);
+    git(&folder.path, &["commit", "-q", "-m", "Work, too early"]);
+    git(&folder.path, &["rm", "-q", "--", "src/work.c"]);
+    git(&folder.path, &["commit", "-q", "-m", "Revert the work, too early"]);
+    job(&folder.path, &BUILT);
+    let run = wb(&folder.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    git(&folder.path, &["checkout", "-q", "main"]);
+    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
+
+    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_376_in_a_partial_clone_the_accepted_commit_is_not_fetched() {
+    // At the origin: the work accepted with the default branch checked out, squashed, and its branch deleted, as in the
+    // test of 375. Only the origin holds the accepted commit, on the tags of the acceptance.
+    let origin = set_up();
+    job(&origin.path, &BUILT);
+    git(&origin.path, &["checkout", "-q", "main"]);
+    let run = wb(&origin.path, &["accept", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    git(&origin.path, &["merge", "-q", "--squash", "plan-54-work"]);
+    git(&origin.path, &["commit", "-q", "-m", "The work (#54)"]);
+    git(&origin.path, &["branch", "-q", "-D", "plan-54-work"]);
+    let accepted = accepted_commit(&origin.path);
+    // The origin serves a partial clone and any object asked for by its hash, so a lazy fetch would get the commit.
+    git(&origin.path, &["config", "uploadpack.allowFilter", "true"]);
+    git(&origin.path, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+
+    // A blobless clone with no tags, and the plan's ref fetched with its blobs: the accepted commit is not there.
+    let clone = folder_named("partial");
+    let url = format!("file://{}", origin.path.display());
+    git(
+        &clone.path,
+        &["clone", "-q", "--filter=blob:none", "--no-tags", &url, "."],
+    );
+    git(
+        &clone.path,
+        &[
+            "fetch",
+            "-q",
+            "--no-tags",
+            "origin",
+            "+refs/watchbill/*:refs/watchbill/*",
+        ],
+    );
+    for key in ["gpg.format", "user.signingkey", "gpg.ssh.program"] {
+        let value = git_text(&origin.path, &["config", "--local", "--get", key]);
+        git(&clone.path, &["config", key, value.trim()]);
+    }
+    // Set-up: every blob the run reads is fetched now, so the run itself has no need to ask the origin for one.
+    let objects = git_text(&clone.path, &["rev-list", "--objects", "--all"]);
+    let ids: String = objects
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .map(|id| format!("{}\n", id))
+        .collect();
+    let mut batch = Command::new("git")
+        .arg("-C")
+        .arg(&clone.path)
+        .args(["cat-file", "--batch-check"])
+        .env_clear()
+        .envs(env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    batch.stdin.take().unwrap().write_all(ids.as_bytes()).unwrap();
+    assert!(batch.wait().unwrap().success());
+    let present = |folder: &Path| {
+        Command::new("git")
+            .arg("-C")
+            .arg(folder)
+            .args(["cat-file", "-e", &format!("{}^{{commit}}", accepted)])
+            .env_clear()
+            .envs(env())
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    };
+    assert!(!present(&clone.path), "{} is in the clone before the run", accepted);
+    assert_eq!(
+        git_text(&clone.path, &["config", "--get", "remote.origin.promisor"]).trim(),
+        "true"
+    );
+
+    let run = wb(&clone.path, &["status", "54"], "");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(!present(&clone.path), "{} was fetched by the run:\n{}", accepted, out);
+    assert!(out.starts_with(NOT_MERGED), "{}", out);
+    assert!(!out.contains("merged:"), "{}", out);
+    let why = format!(
+        "  the work {} is not in the repository, so git cannot say whether it was merged",
+        &accepted[..12]
+    );
+    assert_eq!(
+        out.lines().filter(|line| *line == why).count(),
+        1,
+        "{:?} not once in:\n{}",
+        why,
         out
     );
 }
@@ -981,143 +1427,144 @@ fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() 
     );
 }
 
-// ---- #368: `wb status <plan>` of a plan that is done says what it left behind (WB-STATUS-130) ----
-
-/// The lines of the section `Left behind:`, the last of the long form, each indented by two spaces.
-fn left_of(out: &str) -> Vec<String> {
-    let (_, after) = out
-        .split_once("\nLeft behind:\n")
-        .unwrap_or_else(|| panic!("no section `Left behind:` in {:?}", out));
-    let lines: Vec<String> = after.lines().map(str::to_string).collect();
-    for line in &lines {
-        assert!(line.starts_with("  "), "{:?} in {:?}", line, out);
-    }
-    lines
-}
-
-const LOCAL: &str = "  branch: plan-54-work  (remove with: git branch -d plan-54-work)";
-const REMOTE: &str =
-    "  branch: origin/plan-54-work, as of the last fetch  (remove with: git push origin --delete plan-54-work)";
-
 /// The branch of the job as `origin` has it, as the remote-tracking ref says it.
 fn at_origin(folder: &Path) {
     let tip = git_text(folder, &["rev-parse", "plan-54-work"]);
     git(folder, &["update-ref", "refs/remotes/origin/plan-54-work", tip.trim()]);
 }
 
-#[test]
-fn test_WB_STATUS_130_a_merged_job_lists_its_branch_local_and_at_origin() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    at_origin(&folder.path);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+// ---- #657: `wb clean` removes the start folders of a plan that is done (WB-VIEW-355, WB-VIEW-356) ----
 
-    let run = wb(&folder.path, &["status", "54"], "");
+/// The folder of the lines of a start of `plan` whose view was removed, as a start leaves it once all came back.
+fn start_folder(repo: &Path, state: &Path, session: &str, plan: &str) -> PathBuf {
+    let view = keep_view(repo, state, session, plan);
+    fs::remove_dir_all(&view).unwrap();
+    let folder = state.join("watchbill").join("sessions").join(session);
+    fs::write(folder.join("back"), "view: removed\n").unwrap();
+    folder
+}
+
+/// Every file and folder below `folder`, with what each file holds.
+fn files_below(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut todo = vec![folder.to_path_buf()];
+    while let Some(at) = todo.pop() {
+        for entry in fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if fs::symlink_metadata(&path).unwrap().is_dir() {
+                todo.push(path.clone());
+                found.push((path, Vec::new()));
+            } else {
+                let held = fs::read(&path).unwrap_or_default();
+                found.push((path, held));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn test_WB_VIEW_356_clean_n_lists_a_kept_view_and_a_start_folder_of_a_done_plan_and_changes_nothing() {
+    let folder = done_job();
+    let state = folder_named("state");
+    let done = start_folder(&folder.path, &state.path, "2026-11-22T090000Z-coder-54", "54");
+    // A view of plan 77, which is not done, with a path left uncommitted: it is kept.
+    let view = keep_view(&folder.path, &state.path, "2026-11-22T100000Z-coder-77", "77");
+    let (files, refs) = (files_below(&state.path), git_text(&folder.path, &["for-each-ref"]));
+    let checkout = snapshot(&folder.path);
+
+    for flag in ["-n", "--dry-run"] {
+        let run = wb_state(&folder.path, &state.path, &["clean", flag]);
+
+        assert_eq!(code(&run), Some(0), "{}: {}", flag, err_of(&run));
+        assert_eq!(
+            out_of(&run),
+            format!(
+                "Keeping {}: 1 path uncommitted\nWould remove {}\n",
+                view.display(),
+                done.display()
+            ),
+            "{}",
+            flag
+        );
+        assert_eq!(files_below(&state.path), files, "{}", flag);
+        assert_eq!(git_text(&folder.path, &["for-each-ref"]), refs, "{}", flag);
+        assert_eq!(snapshot(&folder.path), checkout, "{}", flag);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_355_clean_removes_the_start_folder_of_a_done_plan_and_keeps_that_of_a_plan_not_done() {
+    let folder = done_job();
+    let state = folder_named("state");
+    let done = start_folder(&folder.path, &state.path, "2026-11-22T090000Z-coder-54", "54");
+    let open = start_folder(&folder.path, &state.path, "2026-11-22T100000Z-coder-77", "77");
+
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(out_of(&run), format!("Removing {}\n", done.display()));
+    assert!(!done.exists());
+    assert!(open.exists() && open.join("stamp").exists());
+}
+
+#[test]
+fn test_WB_VIEW_355_the_start_folder_of_a_done_plan_whose_view_is_kept_is_kept() {
+    // Plan 54 is done, and its view holds a commit the default branch lacks: the view is kept, and so are the lines
+    // of its start, which name it.
+    let (folder, state, view) = kept_of_a_done_job(false);
+    let session = state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-54");
+
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert!(view.exists() && session.exists(), "{}", out_of(&run));
+    assert!(
+        !out_of(&run).contains(&format!("Removing {}", session.display())),
+        "{}",
+        out_of(&run)
+    );
+}
+
+#[test]
+fn test_WB_VIEW_355_the_start_folder_of_a_done_plan_goes_with_its_view_once_what_the_view_holds_is_in_the_default_branch(
+) {
+    let (folder, state, view) = kept_of_a_done_job(true);
+    let session = state.path.join("watchbill/sessions/2026-11-22T100000Z-coder-54");
+
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
-    assert!(out.starts_with("Done:\n\t54\n"), "{}", out);
-    let left = left_of(&out);
-    assert_eq!(&left[..2], &[LOCAL.to_string(), REMOTE.to_string()], "{}", out);
-    // The refs of the plan come after its branches, kept on purpose.
-    assert!(
-        left[2..]
-            .iter()
-            .any(|line| line == "  ref: refs/watchbill/plans/54  (kept on purpose)"),
-        "{}",
-        out
-    );
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 2, "{}", out);
+    assert!(lines[0].starts_with(&format!("Removing {}", view.display())), "{}", out);
+    assert_eq!(lines[1], format!("Removing {}", session.display()), "{}", out);
+    assert!(!view.exists() && !session.exists());
 }
 
 #[test]
-fn test_WB_STATUS_130_a_job_whose_work_is_accepted_lists_its_branch_too() {
+fn test_WB_VIEW_355_a_start_folder_whose_folder_names_no_commit_of_this_repository_is_kept() {
     let folder = done_job();
-    at_origin(&folder.path);
+    let state = folder_named("state");
+    let done = start_folder(&folder.path, &state.path, "2026-11-22T090000Z-coder-54", "54");
+    // A start of plan 54 in another repository on the same machine: its `folder` names a commit this one lacks.
+    let other = repository_named("other", None);
+    git(&other.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&other.path, &["config", "user.email", "ada@example.org"]);
+    git(&other.path, &["config", "commit.gpgsign", "false"]);
+    put(&other.path, "src/brake.c", "int other(void) { return 7; }\n");
+    git(&other.path, &["add", "--", "src/brake.c"]);
+    git(&other.path, &["commit", "-q", "-m", "The code of another repository"]);
+    let theirs = start_folder(&other.path, &state.path, "2026-11-22T100000Z-coder-54", "54");
 
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
+    let dry = wb_state(&folder.path, &state.path, &["clean", "-n"]);
+    let run = wb_state(&folder.path, &state.path, &["clean"]);
 
-    assert!(out.starts_with("Done:\n\t54  plan-54-work"), "{}", out);
-    let left = left_of(&out);
-    assert_eq!(&left[..2], &[LOCAL.to_string(), REMOTE.to_string()], "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_130_only_the_branch_that_is_there_is_listed_and_a_branch_that_is_gone_is_not() {
-    // Merged, and the branch at `origin` is gone: the local one is said alone.
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    let left = left_of(&out_of(&wb(&folder.path, &["status", "54"], "")));
-    assert_eq!(left.first().map(String::as_str), Some(LOCAL));
-    assert!(!left.iter().any(|line| line.contains("origin/")), "{:?}", left);
-
-    // Merged, and both are gone: no branch is said.
-    git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-    assert!(
-        !left_of(&out).iter().any(|line| line.starts_with("  branch: ")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_STATUS_367_the_status_of_a_done_job_still_writes_nothing_and_fetches_nothing() {
-    let folder = done_job();
-    at_origin(&folder.path);
-    git(&folder.path, &["remote", "add", "origin", "/nonexistent/origin.git"]);
-    let before = snapshot(&folder.path);
-
-    let run = wb(&folder.path, &["status", "54"], "");
-
+    assert_eq!(out_of(&dry), format!("Would remove {}\n", done.display()));
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(out_of(&run).contains("\nLeft behind:\n"), "{}", out_of(&run));
-    assert!(!err_of(&run).contains("fetch"), "{}", err_of(&run));
-    assert!(!folder.path.join(".git/FETCH_HEAD").exists());
-    assert_eq!(snapshot(&folder.path), before);
-}
-
-#[test]
-fn test_WB_STATUS_130_a_branch_of_another_plan_that_starts_with_this_plan_s_name_is_not_listed() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    // The plan `54-fix` is another plan, and its branch `plan-54-fix` starts with `plan-54-`.
-    plan_named(&folder.path, "54-fix", "Another job");
-    git(&folder.path, &["branch", "plan-54-fix"]);
-
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-
-    let left = left_of(&out);
-    assert_eq!(left.first().map(String::as_str), Some(LOCAL), "{}", out);
-    assert!(!left.iter().any(|line| line.contains("plan-54-fix")), "{}", out);
-}
-
-#[test]
-fn test_WB_STATUS_130_a_branch_that_the_records_name_is_listed_though_the_pattern_does_not_match_it() {
-    let folder = set_up();
-    job(&folder.path, &BUILT);
-    git(&folder.path, &["checkout", "-q", "main"]);
-    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
-    git(&folder.path, &["branch", "hand-made"]);
-    let stamp = newest_stamp(&folder.path);
-    let tip = head(&folder.path);
-    stamps_on_ref(
-        &folder.path,
-        "54",
-        &[&format!("[end] {}\nbranch: hand-made\nhead: {}\n", stamp, tip)],
-    );
-
-    let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-
-    let left = left_of(&out);
-    assert!(
-        left.contains(&"  branch: hand-made  (remove with: git branch -d hand-made)".to_string()),
-        "{}",
-        out
-    );
-    assert!(left.contains(&LOCAL.to_string()), "{}", out);
+    assert_eq!(out_of(&run), format!("Removing {}\n", done.display()));
+    assert!(!done.exists());
+    assert!(theirs.exists() && theirs.join("folder").exists());
 }

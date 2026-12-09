@@ -24,6 +24,8 @@ class WbLibrary:
         self.wrote_organisation = False
         self.stand_ins = None
         self.running = None
+        self.left = None
+        self.refs_before = None
 
     def _git(self, *args):
         subprocess.run(["git", *args], cwd=self.folder, check=True, capture_output=True, text=True)
@@ -140,8 +142,8 @@ class WbLibrary:
             raise AssertionError(f"the tool's own text is on standard error: {self.result.stderr!r}")
 
     def the_refusal_should_say(self, text):
-        """As `The Refusal Of Should Say`, for `wb add`."""
-        self.the_refusal_of_should_say("add", text)
+        """As `The Refusal Of Should Say`, for `wb plan`, which takes a job in (#655)."""
+        self.the_refusal_of_should_say("plan", text)
 
     def exit_status_should_not_be(self, status):
         if self.result.returncode == int(status):
@@ -174,7 +176,7 @@ class WbLibrary:
         return run.stdout.strip()
 
     def _blob(self, text):
-        """git's hash of a job's text as `wb add -m` takes it: the words and a line feed, as `git commit -m` does."""
+        """git's hash of a job's text as `wb plan -b <plan> -m` takes it: the words and a line feed, as `git commit -m` does."""
         if not text.endswith("\n"):
             text += "\n"
         run = subprocess.run(["git", "hash-object", "--stdin"], cwd=self.folder, input=text,
@@ -188,18 +190,12 @@ class WbLibrary:
         return refs[0]
 
     def the_job_of_the_text_should_be_its_blob(self, text):
-        """The job of a text is named by git's hash of that text, and its ref holds the blob."""
+        """The job of a text is named by git's hash of that text: the one plan's tree holds that blob, as the blob,
+        under jobs/<hash> (#520, #655)."""
         blob = self._blob(text)
-        tree = self._git_text("ls-tree", "-r", f"refs/watchbill/jobs/{blob}")
-        if blob not in tree:
-            raise AssertionError(f"the job's ref does not hold the blob {blob}: {tree}")
-
-    def the_job_of_the_text_should_have_intakes(self, text, count):
-        """The job's ref is a line of one signed commit to an intake."""
-        blob = self._blob(text)
-        found = self._git_text("rev-list", "--count", f"refs/watchbill/jobs/{blob}")
-        if int(found) != int(count):
-            raise AssertionError(f"the job has {found} intakes, not {count}")
+        tree = self._git_text("ls-tree", "-r", self._the_only_plan())
+        if not any(line.split() == ["100644", "blob", blob, f"jobs/{blob}"] for line in tree.splitlines()):
+            raise AssertionError(f"the plan's tree does not hold the blob {blob} under jobs/: {tree}")
 
     def the_only_plan_should_hold_the_job_of_the_text_once_with_signed_intakes_from(self, text, *sources):
         """#520, read with git alone: the plan's tip holds the text's blob once under jobs/, and the commits of the
@@ -237,36 +233,90 @@ class WbLibrary:
         if "plan.yml" in names:
             raise AssertionError("the plan's tree holds plan.yml")
 
-    def the_only_plan_should_be_named_by_its_first_commit_and_have_the_alias(self, alias):
+    def the_only_plan_should_be_named_by_its_first_commit_which_names(self, name):
+        """#521, read with git alone: the one plan's ref is named by the last commit of its first-parent line, which
+        has no parent and carries the trailer `Name: <name>`; no later commit carries `Name:`, and no ref is under
+        refs/watchbill/aliases/."""
         ref = self._the_only_plan()
-        root = self._git_text("rev-list", "--first-parent", ref).splitlines()[-1]
+        line = self._git_text("rev-list", "--first-parent", ref).splitlines()
+        root = line[-1]
         if not ref.endswith("/" + root):
             raise AssertionError(f"the plan's ref {ref} is not named by its first commit {root}")
         parents = self._git_text("rev-list", "--parents", "-n", "1", root).split()[1:]
         if parents:
             raise AssertionError(f"the plan's first commit has parents: {parents}")
-        held = self._git_text("rev-parse", f"refs/watchbill/aliases/{alias}")
-        if held != root:
-            raise AssertionError(f"the alias {alias} holds {held}, not the plan's first commit {root}")
+        named = self._git_text("log", "-1", "--format=%(trailers:key=Name,valueonly,unfold)", root)
+        if named != name:
+            raise AssertionError(f"the plan's first commit names {named!r}, not {name!r}")
+        for commit in line[:-1]:
+            if self._git_text("log", "-1", "--format=%(trailers:key=Name,valueonly,unfold)", commit):
+                raise AssertionError(f"the commit {commit} of the plan names it again")
+        aliases = self._git_text("for-each-ref", "refs/watchbill/aliases/")
+        if aliases:
+            raise AssertionError(f"a ref is under refs/watchbill/aliases/: {aliases}")
 
-    def each_job_of_the_only_plan_should_have_its_intake_as_a_parent(self):
-        """Every blob under jobs/ of a plan commit is held in the tree of a parent other than the first, of the
-        commit that added it."""
+    def each_job_of_the_only_plan_should_have_come_in_through_a_signed_intake_on_its_line(self):
+        """Every blob under jobs/ of the plan's tip was added by a commit of its first-parent line that has one parent
+        or none, is signed, names the job by its line `job <blob>`, and has the trailers Source: and Level:."""
         ref = self._the_only_plan()
+        seen = set()
         for commit in self._git_text("rev-list", "--first-parent", ref).splitlines():
-            line = self._git_text("rev-list", "--parents", "-n", "1", commit).split()
-            first, others = line[1:2], line[2:]
+            parents = self._git_text("rev-list", "--parents", "-n", "1", commit).split()[1:]
+            if len(parents) > 1:
+                raise AssertionError(f"the commit {commit} of the plan has a second parent: {parents}")
             now = set(self._git_text("ls-tree", "--name-only", f"{commit}:jobs").splitlines()) if self._has_jobs(commit) else set()
-            before = set(self._git_text("ls-tree", "--name-only", f"{first[0]}:jobs").splitlines()) if first and self._has_jobs(first[0]) else set()
+            before = set(self._git_text("ls-tree", "--name-only", f"{parents[0]}:jobs").splitlines()) if parents and self._has_jobs(parents[0]) else set()
+            message = self._git_text("log", "-1", "--format=%B", commit)
             for blob in now - before:
-                if not any(blob in self._git_text("ls-tree", "-r", other) for other in others):
-                    raise AssertionError(f"commit {commit} adds the job {blob} with no parent that holds it")
+                if f"job {blob}" not in message.splitlines():
+                    raise AssertionError(f"the commit {commit} adds the job {blob} and does not name it")
+                for key in ("Source", "Level"):
+                    if not self._git_text("log", "-1", f"--format=%(trailers:key={key},valueonly,unfold)", commit):
+                        raise AssertionError(f"the commit {commit} that adds the job {blob} has no {key}: trailer")
+                if "\ngpgsig " not in self._git_text("cat-file", "commit", commit):
+                    raise AssertionError(f"the commit {commit} that adds the job {blob} is not signed")
+                seen.add(blob)
+        held = set(self._git_text("ls-tree", "--name-only", f"{ref}:jobs").splitlines())
+        if seen != held or not held:
+            raise AssertionError(f"the jobs {sorted(held - seen)} came in through no intake on the plan's line")
 
     def _has_jobs(self, commit):
         run = subprocess.run(["git", "cat-file", "-e", f"{commit}:jobs"], cwd=self.folder, capture_output=True)
         return run.returncode == 0
 
     TRACKER = 'issue_comments: "cat .tracker/{issue}.comments"\n'
+
+    def a_job_of_wb_add_is_left_with_the_text(self, text):
+        """A ref `refs/watchbill/jobs/<hash>` of the text, as `wb add` wrote it before #655: a commit whose tree holds
+        the text as `text`, made with git alone. It is kept to be checked by `The Ref Left Should Be As It Was`."""
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.folder, input=text + "\n",
+                              capture_output=True, text=True, check=True).stdout.strip()
+        tree = subprocess.run(["git", "mktree"], cwd=self.folder, input=f"100644 blob {blob}\ttext\n",
+                              capture_output=True, text=True, check=True).stdout.strip()
+        commit = subprocess.run(["git", "commit-tree", tree, "-m", f"job {blob}"], cwd=self.folder,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        self.left = f"refs/watchbill/jobs/{blob}"
+        self._git("update-ref", self.left, commit)
+        self.refs_before = self._git_text("for-each-ref", "refs/watchbill/")
+
+    def the_ref_left_should_be_as_it_was(self):
+        """Every ref under refs/watchbill/ is as it was when the job was left there: nothing is written (#655)."""
+        now = self._git_text("for-each-ref", "refs/watchbill/")
+        if now != self.refs_before:
+            raise AssertionError(f"the refs under refs/watchbill/ changed: {self.refs_before!r} is now {now!r}")
+
+    def the_ref_left_should_be_said_on_standard_error_with_how_to_move_it(self):
+        """Standard error names the ref left under refs/watchbill/jobs/ and says how to move it into a plan: take its
+        text in with `wb plan -b`, then delete the ref with `git update-ref -d` (#655)."""
+        for text in (self.left, "wb plan -b", f"git update-ref -d {self.left}"):
+            if text not in self.result.stderr:
+                raise AssertionError(f"{text!r} is not in what wb wrote on standard error: {self.result.stderr!r}")
+
+    def no_ref_should_be_under(self, prefix):
+        """git lists no ref under the prefix."""
+        found = self._git_text("for-each-ref", "--format=%(refname)", prefix)
+        if found:
+            raise AssertionError(f"refs are under {prefix}: {found}")
 
     def the_tracker_is_a_folder_of_the_repository(self):
         """`issue_comments` of .watchbill/watchbill.yml reads `.tracker/<plan>.comments`, committed, as a tracker that
@@ -355,14 +405,31 @@ class WbLibrary:
         self._git("add", "--", ".watchbill/signers")
         self._git("commit", "-q", "-m", "Ada may answer")
 
+    def the_plan_named(self, name):
+        """The hash of the plan whose first commit carries the trailer `Name: <name>`, which names it since #521."""
+        for ref in self._git_text("for-each-ref", "--format=%(refname)", "refs/watchbill/plans/").splitlines():
+            plan = ref.removeprefix("refs/watchbill/plans/")
+            first = self._git_text("rev-list", "--first-parent", "--max-parents=0", ref)
+            named = self._git_text("log", "-1", "--format=%(trailers:key=Name,valueonly,unfold)", first)
+            if first == plan and named.strip() == name:
+                return plan
+        raise AssertionError(f"no plan's first commit names {name}")
+
     def _record_on_plan(self, plan, message, body=""):
         """A commit on the plan's ref after its tip, with the tip's tree, signed with the key git signs with, as `wb`
-        writes a record there: the first line, then `plan:`, the `job:` lines of the jobs the tip's plan.yml names, in
-        order, and `base:` the commit HEAD is at; then the body, after a blank line, where one is given."""
+        writes a record there: the first line, then `plan:`, the `job:` lines of the jobs of the plan, in the order of
+        their intakes on its first-parent line (#521), and `base:` the commit HEAD is at; then the body, after a blank
+        line, where one is given."""
         ref = f"refs/watchbill/plans/{plan}"
         tip = self._git_text("rev-parse", ref)
         tree = self._git_text("rev-parse", f"{tip}^{{tree}}")
-        jobs = re.findall(r"hash: '?([0-9a-f]{40})", self._git_text("cat-file", "blob", f"{tip}:plan.yml"))
+        held = self._git_text("ls-tree", "--name-only", f"{tip}:jobs").splitlines()
+        jobs = []
+        for commit in self._git_text("rev-list", "--reverse", "--first-parent", ref).splitlines():
+            for line in self._git_text("log", "-1", "--format=%B", commit).splitlines():
+                job = line.removeprefix("job ").split(" by ")[-1] if line.startswith("job ") else None
+                if job in held and job not in jobs:
+                    jobs.append(job)
         lines = [message, f"plan: {plan}"] + [f"job: {job}" for job in jobs] + [f"base: {self._git_text('rev-parse', 'HEAD')}"]
         text = "\n".join(lines) + "\n" + (f"\n{body}" if body else "")
         commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", tip, "-F", "-"], cwd=self.folder, input=text,
@@ -524,10 +591,8 @@ class WbLibrary:
         self._organisation_with_resources("", name, "exit 0")
 
     def a_plan_of_one_job(self, name):
-        """A job taken in with `wb add`, and a plan of it alone, of the same name, with `wb plan`."""
-        self.run_wb("add", "-m", f"The {name} of the test bench are checked.", "--name", name)
-        self.exit_status_should_be(0)
-        self.run_wb("plan", name, "-b", name)
+        """A plan of one job, of the name given, its text taken in with `wb plan -b <name> -m` (#655)."""
+        self.run_wb("plan", "-b", name, "-m", f"The {name} of the test bench are checked.")
         self.exit_status_should_be(0)
 
     def a_session_of_the_planner_runs_on_the_plan(self, plan):
@@ -627,8 +692,15 @@ class WbLibrary:
         self._stand_in(program, "cat <<'TEXT'\n" + text + "\nTEXT\n")
 
     def the_record_of_the_job_of_the_text_should_name_the_adapter(self, text, name):
-        """The commits of the job's ref name the adapter and a SHA-256, the hash of the adapter's file (#188)."""
-        record = self._git_text("log", "--format=%B", f"refs/watchbill/jobs/{self._blob(text)}")
+        """The intakes of the job on the one plan's line, the commits whose message names it by its line `job <hash>`,
+        name the adapter and a SHA-256, the hash of the adapter's file (#188)."""
+        blob = self._blob(text)
+        record = "\n".join(
+            message for message in (
+                self._git_text("log", "-1", "--format=%B", commit)
+                for commit in self._git_text("rev-list", "--first-parent", self._the_only_plan()).splitlines()
+            ) if f"job {blob}" in message.splitlines()
+        )
         if name not in record or not re.search(r"\b[0-9a-f]{64}\b", record):
             raise AssertionError(f"the record of the job names not the adapter {name} and a SHA-256: {record!r}")
 

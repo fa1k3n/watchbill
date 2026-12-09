@@ -21,7 +21,7 @@ model {
     cli = component 'Command line' {
       description 'The words of each command, its help and its usage, the refusals, and the one list of commands'
       metadata {
-        commands ['init', 'check', 'doctor', 'upgrade', 'add', 'rm', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'clean', 'prompt', 'revision', 'compare']
+        commands ['init', 'check', 'doctor', 'upgrade', 'plan', 'accept', 'start', 'run', 'status', 'view', 'log', 'answer', 'clean', 'prompt', 'revision', 'compare']
         paths ['src/main.rs', 'src/lib.rs', 'src/layout.rs', 'src/refusal.rs', 'src/purpose.rs', 'src/command/mod.rs', 'src/command/shared.rs', 'src/command/color.rs', 'src/command/help.rs', 'src/command/words.rs']
       }
     }
@@ -36,7 +36,7 @@ model {
     work = component 'Jobs and plans' {
       description 'The jobs taken in, the plans made of them, their questions, answers, findings and acceptance'
       metadata {
-        paths ['src/job.rs', 'src/plan.rs', 'src/issue.rs', 'src/answer.rs', 'src/findings.rs', 'src/confidentiality.rs', 'src/command/add.rs', 'src/command/rm.rs', 'src/command/plan.rs', 'src/command/accept.rs', 'src/command/answer.rs', 'src/command/list.rs', 'src/command/level.rs']
+        paths ['src/plan.rs', 'src/plan/take.rs', 'src/issue.rs', 'src/answer.rs', 'src/findings.rs', 'src/confidentiality.rs', 'src/command/sources.rs', 'src/command/plan.rs', 'src/command/accept.rs', 'src/command/answer.rs', 'src/command/list.rs', 'src/command/level.rs']
       }
     }
 
@@ -50,7 +50,7 @@ model {
     sessions = component 'Sessions' {
       description 'wb start and its dry run: a session started, watched, ended and its checkout kept or cleaned'
       metadata {
-        paths ['src/starter.rs', 'src/sessions.rs', 'src/session_status.rs', 'src/watchdog.rs', 'src/interrupt.rs', 'src/finished.rs', 'src/kept.rs', 'src/command/start.rs', 'src/command/dry.rs', 'src/command/clean.rs']
+        paths ['src/starter.rs', 'src/sessions.rs', 'src/session_status.rs', 'src/watchdog.rs', 'src/interrupt.rs', 'src/finished.rs', 'src/clean.rs', 'src/command/start.rs', 'src/command/dry.rs', 'src/command/clean.rs']
       }
     }
 
@@ -71,7 +71,7 @@ model {
     report = component 'Status and log' {
       description 'What holds now and the history of a job, in words and as JSON forms'
       metadata {
-        paths ['src/status.rs', 'src/status/json_form.rs', 'src/status/left_behind.rs', 'src/log.rs', 'src/json.rs', 'src/command/status.rs', 'src/command/log.rs']
+        paths ['src/status.rs', 'src/status/json_form.rs', 'src/log.rs', 'src/json.rs', 'src/command/status.rs', 'src/command/log.rs']
       }
     }
 

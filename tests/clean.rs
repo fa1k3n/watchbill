@@ -269,339 +269,6 @@ fn git_out(folder: &Path, args: &[&str]) -> String {
     text(&run.stdout)
 }
 
-/// The lines of the long listing (`-v`) of one view: the line that opens with its folder and a space, and the
-/// indented lines below it.
-fn block<'a>(out: &'a str, folder: &Path) -> Vec<&'a str> {
-    let start = format!("{} ", folder.display());
-    let mut lines = out.lines().skip_while(|line| !line.starts_with(&start));
-    let mut found: Vec<&str> = lines.next().into_iter().collect();
-    found.extend(lines.take_while(|line| line.starts_with("  ")));
-    found
-}
-
-// ---- WB-VIEW-125: `wb view --kept` lists a kept view with its role, round, issue and why, and its commits ----
-
-#[test]
-fn test_WB_VIEW_125_view_kept_lists_a_kept_view_with_its_role_round_issue_and_a_commit_not_taken() {
-    let bench = bench();
-    let (folder, _) = keep(
-        &bench,
-        &Keep {
-            round: 2,
-            commits: &["The tests of 54"],
-            ..Keep::new("2026-11-22T100000Z-tester-54")
-        },
-    );
-    let run = wb_in(&bench, &["view", "--kept", "-v"]);
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    let out = out_of(&run);
-    let lines = block(&out, &folder);
-    assert_eq!(
-        lines.first().copied(),
-        Some(
-            format!(
-                "{} tester round 2 plan 54 1 commits not taken 0 paths uncommitted",
-                folder.display()
-            )
-            .as_str()
-        ),
-        "{}",
-        out
-    );
-    assert!(lines.iter().any(|line| line.starts_with("  why: ")), "{}", out);
-    let commit = lines
-        .iter()
-        .find(|line| line.starts_with("  commit "))
-        .unwrap_or_else(|| panic!("{}", out));
-    assert!(commit.ends_with(" The tests of 54"), "{}", out);
-    assert_eq!(err_of(&run), "");
-}
-
-#[test]
-fn test_WB_VIEW_125_view_kept_prints_one_line_a_view_and_nothing_else() {
-    let bench = bench();
-    let (first, _) = keep(
-        &bench,
-        &Keep {
-            round: 2,
-            commits: &["One", "Two"],
-            uncommitted: &["a.txt"],
-            ..Keep::new("2026-11-22T100000Z-tester-54")
-        },
-    );
-    let (second, _) = done(&bench, "2026-11-22T110000Z-coder-55");
-    let (third, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["Tests"],
-            ..Keep::new("2026-11-22T120000Z-tester-56")
-        },
-    );
-    fifo_for_head(&third);
-    let run = wb_bounded(&bench, &["view", "--kept"], 15).expect("wb view --kept did not end in 15 seconds");
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    let expected = format!(
-        "{} tester round 2 plan 54 2 commits not taken 1 paths uncommitted\n{} coder round 1 plan 55 0 commits not taken 0 paths uncommitted\n{} tester round 1 plan 56 not read\n",
-        first.display(),
-        second.display(),
-        third.display()
-    );
-    assert_eq!(out_of(&run), expected);
-    assert_eq!(err_of(&run), "");
-}
-
-#[test]
-fn test_WB_VIEW_125_verbose_and_v_add_the_lines_of_detail_below_each_view_and_nothing_else() {
-    let bench = bench();
-    let (folder, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["One"],
-            uncommitted: &["a.txt"],
-            ..Keep::new("2026-11-22T100000Z-tester-54")
-        },
-    );
-    let short = out_of(&wb_in(&bench, &["view", "--kept"]));
-    let first = short.lines().next().unwrap().to_string();
-    for flag in ["-v", "--verbose"] {
-        let run = wb_in(&bench, &["view", "--kept", flag]);
-        assert_eq!(code(&run), Some(0), "{}: {}", flag, err_of(&run));
-        let out = out_of(&run);
-        let lines: Vec<&str> = out.lines().collect();
-        assert_eq!(lines[0], first, "{}", flag);
-        assert!(
-            lines.len() == 4
-                && lines[1].starts_with("  why: ")
-                && lines[2].starts_with("  commit ")
-                && lines[3] == "  uncommitted a.txt",
-            "{}: {}",
-            flag,
-            out
-        );
-    }
-    // The flag goes with --kept alone.
-    for args in [
-        &["view", "-v"][..],
-        &["view", "54", "tester", "--verbose"][..],
-        &["view", "--kept", "-v", "-v"][..],
-    ] {
-        let run = wb_in(&bench, args);
-        assert_eq!(code(&run), Some(2), "{:?}: {}", args, err_of(&run));
-    }
-    assert!(folder.exists());
-}
-
-#[test]
-fn test_WB_VIEW_125_the_why_comes_from_back_and_a_commit_that_was_refused_is_named() {
-    let bench = bench();
-    let (folder, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["Refused one"],
-            back: Some(
-                "refused: {commit0} Refused one: it changes a path that the issue does not name\nview: kept {view}\n",
-            ),
-            ..Keep::new("2026-11-22T100000Z-coder-54")
-        },
-    );
-    let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
-    let lines = block(&out, &folder);
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("  why: ") && line.contains("refused") && line.contains("does not name")),
-        "{}",
-        out
-    );
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("  commit ") && line.contains(" Refused one")),
-        "{}",
-        out
-    );
-    // Without a `back` the session left none, and that is the reason.
-    let (other, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["Alone"],
-            ..Keep::new("2026-11-22T110000Z-tester-55")
-        },
-    );
-    let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
-    assert!(
-        block(&out, &other)
-            .iter()
-            .any(|line| line.starts_with("  why: ") && line.contains("no `back`")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_VIEW_125_with_nothing_kept_nothing_is_printed_and_it_ends_with_0() {
-    let bench = bench();
-    let run = wb_in(&bench, &["view", "--kept"]);
-    assert_eq!(
-        (code(&run), out_of(&run), err_of(&run)),
-        (Some(0), String::new(), String::new())
-    );
-}
-
-// ---- WB-VIEW-126: the paths left, the views with nothing left, a view of another repository, a view not read ----
-
-#[test]
-fn test_WB_VIEW_126_paths_left_uncommitted_are_listed_one_to_a_line() {
-    let bench = bench();
-    let (folder, _) = keep(
-        &bench,
-        &Keep {
-            uncommitted: &["left.txt", "other.txt"],
-            ..Keep::new("2026-11-22T100000Z-coder-54")
-        },
-    );
-    let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
-    let lines = block(&out, &folder);
-    assert!(
-        lines.contains(&"  uncommitted left.txt") && lines.contains(&"  uncommitted other.txt"),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_VIEW_126_a_view_whose_commits_were_all_taken_is_listed_as_nothing_left() {
-    let bench = bench();
-    let (folder, _) = done(&bench, "2026-11-22T100000Z-coder-54");
-    let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
-    let lines = block(&out, &folder);
-    assert!(!lines.is_empty(), "{}", out);
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("  why: ") && line.contains("nothing is left")),
-        "{}",
-        out
-    );
-    assert!(
-        !lines
-            .iter()
-            .any(|line| line.starts_with("  commit ") || line.starts_with("  uncommitted ")),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_VIEW_126_a_view_of_another_repository_is_not_listed() {
-    let bench = bench();
-    let (mine, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["Mine"],
-            ..Keep::new("2026-11-22T100000Z-tester-54")
-        },
-    );
-    // Another repository, with a commit of its own, on the same machine.
-    let other = repository_named("other", None);
-    git(&other.path, &["config", "gc.auto", "0"]);
-    put(&other.path, "src/brake.c", "int other(void) { return 7; }\n");
-    git(&other.path, &["add", "--", "src/brake.c"]);
-    let mut args: Vec<&str> = GIT_USER.to_vec();
-    args.extend([
-        "commit",
-        "-q",
-        "-m",
-        "The other code, which is not the code of the first",
-    ]);
-    git(&other.path, &args);
-    git(&other.path, &["branch", "-M", "main"]);
-    let (theirs, _) = keep_in(
-        &other.path,
-        &bench.state.path,
-        &Keep {
-            commits: &["Theirs"],
-            ..Keep::new("2026-11-22T120000Z-tester-77")
-        },
-    );
-    let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
-    assert!(!block(&out, &mine).is_empty(), "{}", out);
-    assert!(block(&out, &theirs).is_empty() && !out.contains("Theirs"), "{}", out);
-    // And `wb clean` does not touch it.
-    let _ = wb_in(&bench, &["clean", &theirs.file_name().unwrap().to_string_lossy()]);
-    assert!(theirs.exists());
-}
-
-#[test]
-fn test_WB_VIEW_126_a_view_that_cannot_be_read_is_listed_as_not_read_within_a_bound() {
-    let bench = bench();
-    let (folder, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["Tests"],
-            ..Keep::new("2026-11-22T100000Z-tester-54")
-        },
-    );
-    fifo_for_head(&folder);
-    let run = wb_bounded(&bench, &["view", "--kept", "-v"], 15).expect("wb view --kept did not end in 15 seconds");
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    let out = out_of(&run);
-    assert!(
-        block(&out, &folder).iter().any(|line| line.starts_with("  not read: ")),
-        "{}",
-        out
-    );
-}
-
-// ---- WB-VIEW-127: `wb view --kept` writes nothing and takes no other word ----
-
-#[test]
-fn test_WB_VIEW_127_view_kept_writes_nothing() {
-    let bench = bench();
-    keep(
-        &bench,
-        &Keep {
-            commits: &["Tests"],
-            uncommitted: &["a.txt"],
-            ..Keep::new("2026-11-22T100000Z-tester-54")
-        },
-    );
-    done(&bench, "2026-11-22T110000Z-coder-54");
-    let (state, repo) = (tree(&bench.state.path), tree(&bench.repo.path));
-    let refs = git_out(&bench.repo.path, &["for-each-ref"]);
-    let run = wb_in(&bench, &["view", "--kept"]);
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert_eq!(tree(&bench.state.path), state);
-    assert_eq!(tree(&bench.repo.path), repo);
-    assert_eq!(git_out(&bench.repo.path, &["for-each-ref"]), refs);
-}
-
-#[test]
-fn test_WB_VIEW_127_view_kept_takes_no_other_word_and_ends_with_2() {
-    let bench = bench();
-    // #368: `wb view --kept <plan>` takes one plan (WB-VIEW-173); a second word is used wrongly.
-    for args in [
-        &["view", "--kept", "54", "55"][..],
-        &["view", "54", "tester", "--kept"][..],
-        &["view", "--kept", "--in"][..],
-        &["view", "--kept", "--kept"][..],
-        &["view", "--kept", "--out", "x"][..],
-    ] {
-        let run = wb_in(&bench, args);
-        assert_eq!(code(&run), Some(2), "{:?}: {}", args, err_of(&run));
-        assert_eq!(out_of(&run), "", "{:?}", args);
-        assert!(err_of(&run).starts_with("wb view: "), "{:?}: {}", args, err_of(&run));
-    }
-}
-
-#[test]
-fn test_WB_VIEW_127_outside_a_repository_it_ends_with_2() {
-    let folder = folder();
-    let run = wb(&folder.path, &["view", "--kept"], "");
-    assert_eq!(code(&run), Some(2), "{}", err_of(&run));
-    assert!(err_of(&run).contains("not in a git repository"), "{}", err_of(&run));
-}
-
 // ---- WB-VIEW-128: `wb clean` removes a view whose work was all taken, and says so first ----
 
 #[test]
@@ -670,29 +337,7 @@ fn test_WB_VIEW_128_a_view_that_a_session_left_without_write_permission_is_remov
     assert!(!folder.exists());
 }
 
-// ---- WB-VIEW-129: work left keeps a view, unless it is named ----
-
-#[test]
-fn test_WB_VIEW_129_a_view_with_a_commit_not_taken_is_kept_and_said_so() {
-    let bench = bench();
-    let (folder, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["Not taken"],
-            ..Keep::new("2026-11-22T100000Z-tester-54")
-        },
-    );
-    let run = wb_in(&bench, &["clean"]);
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert!(folder.exists());
-    let out = out_of(&run);
-    assert!(
-        out.starts_with(&format!("Keeping {}: ", folder.display())) && out.contains("1 commit not taken"),
-        "{}",
-        out
-    );
-    assert!(!out.contains("Removing"), "{}", out);
-}
+// ---- WB-VIEW-129: a path uncommitted keeps a view, unless it is named; a commit is brought in (#657) ----
 
 #[test]
 fn test_WB_VIEW_129_a_view_with_a_path_uncommitted_is_kept_and_said_so() {
@@ -715,7 +360,7 @@ fn test_WB_VIEW_129_a_view_kept_beside_one_that_is_done_is_kept_and_the_other_re
     let (kept, _) = keep(
         &bench,
         &Keep {
-            commits: &["Not taken"],
+            uncommitted: &["left.txt"],
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
@@ -796,14 +441,20 @@ fn test_WB_VIEW_130_dry_run_and_n_remove_nothing_and_say_would_remove() {
             flag,
             out
         );
+        // #657: a view with a commit not taken back is one `wb clean` would bring in (WB-VIEW-356).
         assert!(
             out.lines()
-                .any(|line| line.starts_with(&format!("Keeping {}: ", kept.display()))),
+                .any(|line| line == format!("Would bring in {}: 1 commit not taken", kept.display())),
             "{}: {}",
             flag,
             out
         );
-        assert!(!out.contains("Removing"), "{}: {}", flag, out);
+        assert!(
+            !out.contains("Removing") && !out.contains("Bringing in"),
+            "{}: {}",
+            flag,
+            out
+        );
         assert_eq!(tree(&bench.state.path), before, "{}", flag);
     }
 }
@@ -837,10 +488,11 @@ fn test_WB_VIEW_131_it_removes_no_checkout_no_branch_and_no_lines_of_a_session()
     let bench = bench();
     git(&bench.repo.path, &["branch", "plan-54"]);
     let (gone, session) = done(&bench, "2026-11-22T100000Z-coder-54");
+    // Kept by a path left uncommitted: since #657 a view with a commit not taken is brought in, not kept.
     let (kept, kept_session) = keep(
         &bench,
         &Keep {
-            commits: &["Not taken"],
+            uncommitted: &["left.txt"],
             ..Keep::new("2026-11-22T110000Z-tester-54")
         },
     );
@@ -957,7 +609,7 @@ fn test_WB_VIEW_132_a_view_of_a_session_that_runs_is_not_removed_named_or_not() 
     let outcome = format!(
         "outcome: running\npid: {}\nstarted: {}\n",
         child.id(),
-        watchbill::kept::start_time(child.id()).unwrap()
+        watchbill::clean::start_time(child.id()).unwrap()
     );
     let (folder, _) = keep(
         &bench,
@@ -1006,43 +658,6 @@ fn test_WB_VIEW_132_a_view_whose_session_was_cut_off_is_kept_unless_it_is_named(
 }
 
 // ---- #176, after the review: what is read beside `back`, what a named removal says, what a lie of the lines cannot reach ----
-
-#[test]
-fn test_WB_VIEW_126_a_path_written_in_the_view_after_the_take_back_is_listed_beside_the_paths_back_names() {
-    let bench = bench();
-    let (folder, _) = keep(
-        &bench,
-        &Keep {
-            commits: &["Refused one"],
-            uncommitted: &["a.txt"],
-            back: Some("refused: {commit0} Refused one: a reason\nuncommitted: a.txt\nview: kept {view}\n"),
-            ..Keep::new("2026-11-22T100000Z-coder-54")
-        },
-    );
-    put(&folder, "later.txt", "written after\n");
-    let out = out_of(&wb_in(&bench, &["view", "--kept", "-v"]));
-    let lines = block(&out, &folder);
-    assert!(
-        lines[0].ends_with(" 1 commits not taken 2 paths uncommitted"),
-        "{}",
-        out
-    );
-    assert!(
-        lines.contains(&"  uncommitted a.txt") && lines.contains(&"  uncommitted later.txt"),
-        "{}",
-        out
-    );
-    assert_eq!(
-        lines.iter().filter(|line| line.starts_with("  uncommitted ")).count(),
-        2,
-        "{}",
-        out
-    );
-    // A named removal says the later path too.
-    let name = folder.file_name().unwrap().to_string_lossy().to_string();
-    let run = wb_in(&bench, &["clean", "-n", &name]);
-    assert!(out_of(&run).contains("  uncommitted later.txt"), "{}", out_of(&run));
-}
 
 #[test]
 fn test_WB_VIEW_129_a_named_removal_says_each_commit_and_each_path_it_loses_before_it_removes() {
@@ -1253,7 +868,7 @@ fn test_WB_CMD_335_clean_q_leaves_out_a_keeping_line_and_says_a_removing_line() 
     let (kept, _) = keep(
         &bench,
         &Keep {
-            commits: &["Not taken"],
+            uncommitted: &["left.txt"],
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
@@ -1274,7 +889,7 @@ fn test_WB_CMD_335_clean_q_with_dry_run_says_what_would_be_removed() {
     let (kept, _) = keep(
         &bench,
         &Keep {
-            commits: &["Not taken"],
+            uncommitted: &["left.txt"],
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
@@ -1292,14 +907,220 @@ fn test_WB_CMD_335_clean_q_with_dry_run_says_what_would_be_removed() {
     assert!(kept.exists() && gone.exists());
 }
 
-// ---- WB-VIEW-134: the usage, the help, the man pages, the completion and the README name them ----
+// ---- #657: one `wb clean` (WB-VIEW-352, 356 to 359, WB-CMD-321) ----
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
 #[test]
-fn test_WB_VIEW_134_clean_is_a_built_command_with_its_usage_and_help() {
+fn test_WB_VIEW_356_clean_n_says_what_it_would_do_with_each_view_one_to_a_line_and_changes_nothing() {
+    let bench = bench();
+    let (gone, _) = done(&bench, "2026-11-22T100000Z-coder-54");
+    let (brought, _) = keep(
+        &bench,
+        &Keep {
+            commits: &["Not taken"],
+            uncommitted: &["left.txt", "other.txt"],
+            ..Keep::new("2026-11-22T110000Z-tester-54")
+        },
+    );
+    let (kept, _) = keep(
+        &bench,
+        &Keep {
+            uncommitted: &["left.txt"],
+            ..Keep::new("2026-11-22T120000Z-coder-55")
+        },
+    );
+    let (state, repo) = (tree(&bench.state.path), tree(&bench.repo.path));
+    let refs = git_out(&bench.repo.path, &["for-each-ref"]);
+
+    let run = wb_in(&bench, &["clean", "-n"]);
+
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    assert_eq!(
+        out_of(&run),
+        format!(
+            "Would remove {}\nWould bring in {}: 1 commit not taken, 2 paths uncommitted\nKeeping {}: 1 path uncommitted\n",
+            gone.display(),
+            brought.display(),
+            kept.display()
+        )
+    );
+    assert_eq!(err_of(&run), "");
+    assert_eq!(tree(&bench.state.path), state);
+    assert_eq!(tree(&bench.repo.path), repo);
+    assert_eq!(git_out(&bench.repo.path, &["for-each-ref"]), refs);
+}
+
+#[test]
+fn test_WB_VIEW_356_with_nothing_kept_clean_n_says_nothing_and_ends_with_0() {
+    let bench = bench();
+    let run = wb_in(&bench, &["clean", "-n"]);
+    assert_eq!(
+        (code(&run), out_of(&run), err_of(&run)),
+        (Some(0), String::new(), String::new())
+    );
+}
+
+#[test]
+fn test_WB_VIEW_352_a_view_that_cannot_be_brought_in_is_kept_the_others_are_cleaned_and_it_ends_with_1() {
+    // The bench has no plan 54, so no plan's file says what may come back: nothing of the view is brought in.
+    let bench = bench();
+    let (kept, _) = keep(
+        &bench,
+        &Keep {
+            commits: &["Not taken"],
+            ..Keep::new("2026-11-22T100000Z-tester-54")
+        },
+    );
+    let (gone, _) = done(&bench, "2026-11-22T110000Z-coder-55");
+    let before = git_out(&bench.repo.path, &["for-each-ref"]);
+
+    let run = wb_in(&bench, &["clean"]);
+
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(
+        out.lines()
+            .any(|line| line == format!("Bringing in {}: 1 commit not taken", kept.display())),
+        "{}",
+        out
+    );
+    assert!(!out.contains("Brought in"), "{}", out);
+    assert!(kept.exists() && !gone.exists(), "{}", out);
+    assert_eq!(git_out(&bench.repo.path, &["for-each-ref"]), before);
+    assert!(err_of(&run).starts_with("wb clean: "), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_VIEW_357_a_view_whose_commits_were_all_taken_back_holds_nothing_and_would_be_removed() {
+    let bench = bench();
+    let (folder, _) = done(&bench, "2026-11-22T100000Z-coder-54");
+    let out = out_of(&wb_in(&bench, &["clean", "-n"]));
+    assert_eq!(out, format!("Would remove {}\n", folder.display()));
+}
+
+#[test]
+fn test_WB_VIEW_357_a_view_of_another_repository_is_not_named() {
+    let bench = bench();
+    let (mine, _) = keep(
+        &bench,
+        &Keep {
+            commits: &["Mine"],
+            ..Keep::new("2026-11-22T100000Z-tester-54")
+        },
+    );
+    // Another repository, with a commit of its own, on the same machine.
+    let other = repository_named("other", None);
+    git(&other.path, &["config", "gc.auto", "0"]);
+    put(&other.path, "src/brake.c", "int other(void) { return 7; }\n");
+    git(&other.path, &["add", "--", "src/brake.c"]);
+    let mut args: Vec<&str> = GIT_USER.to_vec();
+    args.extend([
+        "commit",
+        "-q",
+        "-m",
+        "The other code, which is not the code of the first",
+    ]);
+    git(&other.path, &args);
+    git(&other.path, &["branch", "-M", "main"]);
+    let (theirs, _) = keep_in(
+        &other.path,
+        &bench.state.path,
+        &Keep {
+            commits: &["Theirs"],
+            ..Keep::new("2026-11-22T120000Z-tester-77")
+        },
+    );
+    let out = out_of(&wb_in(&bench, &["clean", "-n"]));
+    assert!(out.contains(&mine.display().to_string()), "{}", out);
+    assert!(!out.contains(&theirs.display().to_string()), "{}", out);
+    // And `wb clean` does not touch it.
+    let _ = wb_in(&bench, &["clean"]);
+    assert!(theirs.exists());
+}
+
+#[test]
+fn test_WB_VIEW_357_a_view_that_cannot_be_read_is_kept_as_not_read_within_a_bound() {
+    let bench = bench();
+    let (folder, _) = keep(
+        &bench,
+        &Keep {
+            commits: &["Tests"],
+            ..Keep::new("2026-11-22T100000Z-tester-54")
+        },
+    );
+    fifo_for_head(&folder);
+    let run = wb_bounded(&bench, &["clean", "-n"], 15).expect("wb clean -n did not end in 15 seconds");
+    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let out = out_of(&run);
+    assert!(
+        out.lines()
+            .any(|line| line.starts_with(&format!("Keeping {}: not read: ", folder.display()))),
+        "{}",
+        out
+    );
+    let run = wb_bounded(&bench, &["clean"], 15).expect("wb clean did not end in 15 seconds");
+    assert!(!out_of(&run).contains("Bringing in"), "{}", out_of(&run));
+    assert!(folder.exists());
+}
+
+#[test]
+fn test_WB_VIEW_357_a_path_written_in_the_view_after_the_take_back_is_counted_beside_the_paths_back_names() {
+    let bench = bench();
+    let (folder, _) = keep(
+        &bench,
+        &Keep {
+            uncommitted: &["a.txt"],
+            back: Some("uncommitted: a.txt\nview: kept {view}\n"),
+            ..Keep::new("2026-11-22T100000Z-coder-54")
+        },
+    );
+    put(&folder, "later.txt", "written after\n");
+    let out = out_of(&wb_in(&bench, &["clean", "-n"]));
+    assert_eq!(out, format!("Keeping {}: 2 paths uncommitted\n", folder.display()));
+}
+
+#[test]
+fn test_WB_VIEW_358_view_kept_ends_with_2_as_a_flag_not_known_and_writes_nothing() {
+    let bench = bench();
+    keep(
+        &bench,
+        &Keep {
+            commits: &["Tests"],
+            uncommitted: &["a.txt"],
+            ..Keep::new("2026-11-22T100000Z-tester-54")
+        },
+    );
+    done(&bench, "2026-11-22T110000Z-coder-54");
+    let (state, repo) = (tree(&bench.state.path), tree(&bench.repo.path));
+    let refs = git_out(&bench.repo.path, &["for-each-ref"]);
+    let unknown = wb_in(&bench, &["view", "--not-a-flag"]);
+    assert_eq!(code(&unknown), Some(2));
+    for args in [
+        &["view", "--kept"][..],
+        &["view", "--kept", "54"][..],
+        &["view", "--kept", "-v"][..],
+        &["view", "--kept", "54", "--verbose"][..],
+    ] {
+        let run = wb_in(&bench, args);
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, err_of(&run));
+        assert_eq!(out_of(&run), "", "{:?}", args);
+        assert!(
+            err_of(&run).starts_with("wb view: ") && err_of(&run).contains("--kept"),
+            "{:?}: {}",
+            args,
+            err_of(&run)
+        );
+    }
+    assert_eq!(tree(&bench.state.path), state);
+    assert_eq!(tree(&bench.repo.path), repo);
+    assert_eq!(git_out(&bench.repo.path, &["for-each-ref"]), refs);
+}
+
+#[test]
+fn test_WB_VIEW_359_clean_is_a_built_command_and_the_usage_and_help_name_no_view_kept() {
     assert!(watchbill::layout::planned("clean").is_none());
     assert!(watchbill::ARMS.contains(&"clean"));
     assert!(
@@ -1307,43 +1128,34 @@ fn test_WB_VIEW_134_clean_is_a_built_command_with_its_usage_and_help() {
         "{}",
         watchbill::USAGE
     );
-    assert!(
-        watchbill::USAGE.contains("\n            or --kept [<plan>] [-v | --verbose]\n"),
-        "{}",
-        watchbill::USAGE
-    );
+    assert!(!watchbill::USAGE.contains("--kept ["), "{}", watchbill::USAGE);
     let folder = folder();
     let run = wb(&folder.path, &["help", "clean"], "");
     assert_eq!(code(&run), Some(0));
+    let help = out_of(&run);
     assert!(
-        out_of(&run).contains("wb clean [--dry-run | -n] [<view>]") && out_of(&run).contains("  clean "),
+        help.contains("wb clean [--dry-run | -n] [<view>]") && help.contains("brings in"),
         "{}",
-        out_of(&run)
+        help
     );
-    let help = wb(&folder.path, &["help"], "");
-    assert!(
-        out_of(&help)
-            .lines()
-            .any(|line| line.trim_start().starts_with("clean ") && !line.contains("not built yet")),
-        "{}",
-        out_of(&help)
-    );
+    assert!(help.contains("start folder"), "{}", help);
+    assert!(!help.contains("wb view --kept"), "{}", help);
+    let run = wb(&folder.path, &["help", "view"], "");
+    assert!(!out_of(&run).contains("--kept"), "{}", out_of(&run));
 }
 
 #[test]
-fn test_WB_VIEW_134_the_man_pages_the_completion_and_the_readme_name_them() {
+fn test_WB_VIEW_359_the_man_pages_the_completion_and_the_readme_name_clean_and_not_view_kept() {
     let page = fs::read_to_string(root().join("packaging/man/wb-clean.1")).expect("packaging/man/wb-clean.1");
     assert!(
-        page.contains("\\-\\-dry\\-run") && page.contains("wb\\-clean"),
+        page.contains("\\-\\-dry\\-run") && page.contains("wb\\-clean") && page.contains("brings in"),
         "{}",
         page
     );
     let view = fs::read_to_string(root().join("packaging/man/wb-view.1")).unwrap();
-    assert!(view.contains("\\-\\-kept"), "wb-view.1");
+    assert!(!view.contains("\\-\\-kept"), "wb-view.1");
     let main = fs::read_to_string(root().join("packaging/man/wb.1")).unwrap();
     assert!(main.contains("wb\\-clean"), "wb.1");
-    let spec = fs::read_to_string(root().join("packaging/watchbill.spec")).unwrap();
-    assert!(spec.contains("wb-clean.1"), "the spec");
     let completion = fs::read_to_string(root().join("packaging/wb.bash")).unwrap();
     assert!(
         completion
@@ -1352,227 +1164,63 @@ fn test_WB_VIEW_134_the_man_pages_the_completion_and_the_readme_name_them() {
         "the completion"
     );
     assert!(
-        completion
+        !completion
             .lines()
             .any(|line| line.starts_with("_wb_flags_view=") && line.contains("--kept")),
         "the completion"
     );
     let readme = fs::read_to_string(root().join("README.md")).unwrap();
     assert!(
-        readme.contains("wb clean") && readme.contains("wb view --kept"),
+        readme.contains("wb clean") && !readme.contains("wb view --kept"),
         "README.md"
     );
 }
 
-// ---- WB-VIEW-173 and 174 (#368): `wb view --kept <plan>` lists the views of that plan alone ----
-
-/// Views kept for the plans 54, 55 and 540: two of 54 (the older with an uncommitted path), one each of the others.
-fn three_plans(bench: &Bench) -> [PathBuf; 4] {
-    let (first, _) = keep(
-        bench,
+#[test]
+fn test_WB_CMD_321_clean_q_leaves_out_the_keeping_lines_and_keeps_the_lines_said_before_a_write() {
+    let bench = bench();
+    let (kept, _) = keep(
+        &bench,
         &Keep {
-            commits: &["One", "Two"],
-            uncommitted: &["a.txt"],
+            uncommitted: &["left.txt"],
             ..Keep::new("2026-11-22T100000Z-tester-54")
         },
     );
-    let (second, _) = keep(
-        bench,
-        &Keep {
-            round: 2,
-            commits: &["Tests"],
-            ..Keep::new("2026-11-22T110000Z-coder-54")
-        },
-    );
-    let (other, _) = keep(
-        bench,
-        &Keep {
-            commits: &["Other"],
-            ..Keep::new("2026-11-22T120000Z-coder-55")
-        },
-    );
-    let (longer, _) = keep(
-        bench,
-        &Keep {
-            commits: &["Longer"],
-            ..Keep::new("2026-11-22T130000Z-coder-540")
-        },
-    );
-    [first, second, other, longer]
-}
-
-#[test]
-fn test_WB_VIEW_173_view_kept_with_a_plan_lists_the_views_of_that_plan_alone_as_view_kept_lists_them_all() {
-    let bench = bench();
-    let [first, second, other, longer] = three_plans(&bench);
-
-    let run = wb_in(&bench, &["view", "--kept", "54"]);
-
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert_eq!(
-        out_of(&run),
-        format!(
-            "{} tester round 1 plan 54 2 commits not taken 1 paths uncommitted\n{} coder round 2 plan 54 1 commits not taken 0 paths uncommitted\n",
-            first.display(),
-            second.display()
-        )
-    );
-    assert_eq!(err_of(&run), "");
-    // The other plans are listed by their own name, and a plan whose number starts with 54 is another plan.
-    let run = wb_in(&bench, &["view", "--kept", "55"]);
-    assert_eq!(
-        out_of(&run),
-        format!(
-            "{} coder round 1 plan 55 1 commits not taken 0 paths uncommitted\n",
-            other.display()
-        )
-    );
-    let run = wb_in(&bench, &["view", "--kept", "540"]);
-    assert_eq!(
-        out_of(&run),
-        format!(
-            "{} coder round 1 plan 540 1 commits not taken 0 paths uncommitted\n",
-            longer.display()
-        )
-    );
-    // Without a plan every view is listed, as before.
-    assert_eq!(out_of(&wb_in(&bench, &["view", "--kept"])).lines().count(), 4);
-}
-
-#[test]
-fn test_WB_VIEW_173_a_plan_with_no_view_kept_prints_nothing_and_ends_with_0() {
-    let bench = bench();
-    three_plans(&bench);
-
-    let run = wb_in(&bench, &["view", "--kept", "99"]);
-
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert_eq!(out_of(&run), "");
-    assert_eq!(err_of(&run), "");
-}
-
-#[test]
-fn test_WB_VIEW_173_a_view_with_nothing_left_in_it_and_a_view_not_read_are_listed_for_their_plan() {
-    let bench = bench();
-    let (done_view, _) = done(&bench, "2026-11-22T100000Z-coder-54");
-    let (third, _) = keep(
+    let (brought, _) = keep(
         &bench,
         &Keep {
-            commits: &["Tests"],
-            ..Keep::new("2026-11-22T120000Z-tester-54")
+            commits: &["Not taken"],
+            ..Keep::new("2026-11-22T100001Z-tester-55")
         },
     );
-    fifo_for_head(&third);
+    let (gone, _) = done(&bench, "2026-11-22T100002Z-coder-56");
 
-    let run = wb_bounded(&bench, &["view", "--kept", "54"], 15).expect("wb view --kept 54 did not end in 15 seconds");
-
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
+    let dry = wb_in(&bench, &["clean", "-n", "-q"]);
     assert_eq!(
-        out_of(&run),
+        out_of(&dry),
         format!(
-            "{} coder round 1 plan 54 0 commits not taken 0 paths uncommitted\n{} tester round 1 plan 54 not read\n",
-            done_view.display(),
-            third.display()
+            "Would bring in {}: 1 commit not taken\nWould remove {}\n",
+            brought.display(),
+            gone.display()
         )
     );
-}
 
-#[test]
-fn test_WB_VIEW_173_a_view_of_another_repository_is_not_listed_for_the_plan() {
-    let bench = bench();
-    let other = repository(None);
-    git(&other.path, &["config", "user.name", "Ada Lovelace"]);
-    git(&other.path, &["config", "user.email", "ada@example.org"]);
-    git(&other.path, &["config", "commit.gpgsign", "false"]);
-    put(&other.path, "src/brake.c", "int brake(void) { return 2; }\n");
-    git(&other.path, &["add", "--", "src/brake.c"]);
-    git(&other.path, &["commit", "-q", "-m", "Another code"]);
-    keep_in(
-        &other.path,
-        &bench.state.path,
-        &Keep {
-            commits: &["Elsewhere"],
-            ..Keep::new("2026-11-22T100000Z-coder-54")
-        },
+    let run = wb_in(&bench, &["clean", "-q"]);
+    let out = out_of(&run);
+    assert!(
+        out.lines()
+            .any(|line| line == format!("Bringing in {}: 1 commit not taken", brought.display())),
+        "{}",
+        out
     );
-
-    let run = wb_in(&bench, &["view", "--kept", "54"]);
-
-    assert_eq!(code(&run), Some(0), "{}", err_of(&run));
-    assert_eq!(out_of(&run), "");
-}
-
-#[test]
-fn test_WB_VIEW_174_with_v_after_or_before_the_plan_each_view_of_it_has_its_details() {
-    let bench = bench();
-    let [first, second, other, _] = three_plans(&bench);
-    let short = out_of(&wb_in(&bench, &["view", "--kept", "54"]));
-
-    for args in [
-        &["view", "--kept", "54", "-v"][..],
-        &["view", "--kept", "-v", "54"][..],
-        &["view", "--kept", "54", "--verbose"][..],
-    ] {
-        let run = wb_in(&bench, args);
-        assert_eq!(code(&run), Some(0), "{:?}: {}", args, err_of(&run));
-        let out = out_of(&run);
-        // The line of each view as without `-v`, and below each the lines of detail that `wb view --kept -v` gives.
-        let one = block(&out, &first);
-        assert_eq!(one.first().copied(), short.lines().next(), "{:?}: {}", args, out);
-        assert!(
-            one.iter().any(|line| line.starts_with("  why: ")),
-            "{:?}: {}",
-            args,
-            out
-        );
-        assert_eq!(
-            one.iter().filter(|line| line.starts_with("  commit ")).count(),
-            2,
-            "{:?}: {}",
-            args,
-            out
-        );
-        assert!(one.contains(&"  uncommitted a.txt"), "{:?}: {}", args, out);
-        let two = block(&out, &second);
-        assert_eq!(two.first().copied(), short.lines().nth(1), "{:?}: {}", args, out);
-        assert!(two.iter().any(|line| line.ends_with(" Tests")), "{:?}: {}", args, out);
-        // Nothing of another plan.
-        assert!(!out.contains(&other.display().to_string()), "{:?}: {}", args, out);
-    }
-}
-
-#[test]
-fn test_WB_VIEW_173_view_kept_with_a_plan_writes_nothing() {
-    let bench = bench();
-    three_plans(&bench);
-    let (state, repo) = (tree(&bench.state.path), tree(&bench.repo.path));
-    let refs = git_out(&bench.repo.path, &["for-each-ref"]);
-
-    for args in [&["view", "--kept", "54"][..], &["view", "--kept", "54", "-v"][..]] {
-        let run = wb_in(&bench, args);
-        assert_eq!(code(&run), Some(0), "{:?}: {}", args, err_of(&run));
-    }
-
-    assert_eq!(tree(&bench.state.path), state);
-    assert_eq!(tree(&bench.repo.path), repo);
-    assert_eq!(git_out(&bench.repo.path, &["for-each-ref"]), refs);
-}
-
-#[test]
-fn test_WB_VIEW_173_the_plan_is_one_word_that_is_a_plan_and_nothing_else_goes_with_it() {
-    let bench = bench();
-    three_plans(&bench);
-    for args in [
-        &["view", "--kept", "54", "55"][..],
-        &["view", "--kept", "54", "--in"][..],
-        &["view", "--kept", "54", "--kept"][..],
-        &["view", "--kept", "54", "--out", "x"][..],
-        &["view", "--kept", "../54"][..],
-        &["view", "--kept", ""][..],
-    ] {
-        let run = wb_in(&bench, args);
-        assert_eq!(code(&run), Some(2), "{:?}: {}", args, err_of(&run));
-        assert_eq!(out_of(&run), "", "{:?}", args);
-        assert!(err_of(&run).starts_with("wb view: "), "{:?}: {}", args, err_of(&run));
-    }
+    assert!(
+        out.lines().any(|line| line == format!("Removing {}", gone.display())),
+        "{}",
+        out
+    );
+    assert!(
+        !out.contains("Keeping") && !out.contains(&kept.display().to_string()),
+        "{}",
+        out
+    );
 }

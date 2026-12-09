@@ -133,14 +133,21 @@ fn test_WB_CMD_341_the_plans_are_the_refs_under_watchbill_plans_of_the_repositor
     );
 }
 
-/// A repository with a signed plan `54`, and a home of its own.
-fn with_plan() -> Folder {
+/// A repository with a signed plan `-b 54`, and a home of its own, and the plan's hash, the name of its ref (#521).
+fn with_plan() -> (Folder, String) {
     let folder = repository(None);
     git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
     git(&folder.path, &["config", "user.email", "ada@example.org"]);
     signing(&folder.path);
-    plan_named(&folder.path, "54", "The brakes hold.");
-    folder
+    let plan = plan_named(&folder.path, "54", "The brakes hold.");
+    (folder, plan)
+}
+
+/// `names` in the order of their refs.
+fn sorted(names: &[&str]) -> Vec<String> {
+    let mut names: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+    names.sort();
+    names
 }
 
 /// What `_wb` offers for the words `wb <words>`, the last being the one under the cursor, run in `folder`.
@@ -166,8 +173,8 @@ fn offered(folder: &Path, words: &[&str]) -> Vec<String> {
     text(&run.stdout).lines().map(String::from).collect()
 }
 
-fn ref_to(folder: &Path, name: &str) {
-    let commit = git_text(folder, &["rev-parse", "refs/watchbill/plans/54"]).unwrap();
+fn ref_to(folder: &Path, plan: &str, name: &str) {
+    let commit = git_text(folder, &["rev-parse", &format!("refs/watchbill/plans/{}", plan)]).unwrap();
     git(
         folder,
         &["update-ref", &format!("refs/watchbill/plans/{}", name), &commit],
@@ -176,9 +183,9 @@ fn ref_to(folder: &Path, name: &str) {
 
 #[test]
 fn test_WB_CMD_341_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() {
-    let folder = with_plan();
-    ref_to(&folder.path, "55-fix");
-    let both = vec!["54".to_string(), "55-fix".to_string()];
+    let (folder, plan) = with_plan();
+    ref_to(&folder.path, &plan, "55-fix");
+    let both = sorted(&[&plan, "55-fix"]);
     for words in [
         vec!["status", ""],
         vec!["start", "coder", ""],
@@ -197,33 +204,44 @@ fn test_WB_CMD_341_each_place_of_a_plan_offers_the_refs_under_watchbill_plans() 
 
 #[test]
 fn test_WB_CMD_341_the_plans_offered_start_with_the_word_under_the_cursor() {
-    let folder = with_plan();
-    ref_to(&folder.path, "55-fix");
-    assert_eq!(offered(&folder.path, &["status", "55"]), vec!["55-fix".to_string()]);
-    assert_eq!(offered(&folder.path, &["start", "coder", "5"]), vec!["54", "55-fix"]);
-    assert!(offered(&folder.path, &["status", "9"]).is_empty());
+    let (folder, plan) = with_plan();
+    ref_to(&folder.path, &plan, "55-fix");
+    ref_to(&folder.path, &plan, &format!("{}-fix", &plan[..1]));
+    assert_eq!(offered(&folder.path, &["status", "55-"]), vec!["55-fix".to_string()]);
+    let first = &plan[..1];
+    let second = format!("{}-fix", first);
+    let starting: Vec<&str> = [plan.as_str(), "55-fix", &second]
+        .into_iter()
+        .filter(|name| name.starts_with(first))
+        .collect();
+    assert_eq!(offered(&folder.path, &["start", "coder", first]), sorted(&starting));
+    assert!(offered(&folder.path, &["status", "z"]).is_empty());
 }
 
 #[test]
 fn test_WB_CMD_341_a_ref_that_is_not_in_the_form_of_a_plan_s_name_is_not_offered() {
-    let folder = with_plan();
+    let (folder, plan) = with_plan();
     for name in ["a+b", "a@b", "ab%c", &"x".repeat(65)] {
-        ref_to(&folder.path, name);
+        ref_to(&folder.path, &plan, name);
     }
-    ref_to(&folder.path, &"y".repeat(64));
+    ref_to(&folder.path, &plan, &"y".repeat(64));
     assert_eq!(
         offered(&folder.path, &["status", ""]),
-        vec!["54".to_string(), "y".repeat(64)]
+        sorted(&[&plan, &"y".repeat(64)])
     );
 }
 
 #[test]
 fn test_WB_CMD_341_a_file_of_the_checkout_with_no_ref_is_not_offered() {
-    let folder = with_plan();
+    let (folder, plan) = with_plan();
     put(&folder.path, ".watchbill/plans/decoy.yml", "jobs: []\n");
     put(&folder.path, ".watchbill/plans/54.yml", "jobs: []\n");
-    assert_eq!(offered(&folder.path, &["status", ""]), vec!["54".to_string()]);
-    assert_eq!(offered(&folder.path, &["status", "d"]), Vec::<String>::new());
+    assert_eq!(offered(&folder.path, &["status", ""]), vec![plan.clone()]);
+    let decoy: Vec<String> = [plan.clone()]
+        .into_iter()
+        .filter(|plan| plan.starts_with('d'))
+        .collect();
+    assert_eq!(offered(&folder.path, &["status", "d"]), decoy);
 }
 
 #[test]

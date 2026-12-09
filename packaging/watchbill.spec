@@ -72,8 +72,6 @@ install -m 0644 packaging/man/wb-init.1 %{buildroot}%{_mandir}/man1/wb-init.1
 install -m 0644 packaging/man/wb-check.1 %{buildroot}%{_mandir}/man1/wb-check.1
 install -m 0644 packaging/man/wb-doctor.1 %{buildroot}%{_mandir}/man1/wb-doctor.1
 install -m 0644 packaging/man/wb-upgrade.1 %{buildroot}%{_mandir}/man1/wb-upgrade.1
-install -m 0644 packaging/man/wb-add.1 %{buildroot}%{_mandir}/man1/wb-add.1
-install -m 0644 packaging/man/wb-rm.1 %{buildroot}%{_mandir}/man1/wb-rm.1
 install -m 0644 packaging/man/wb-plan.1 %{buildroot}%{_mandir}/man1/wb-plan.1
 install -m 0644 packaging/man/wb-accept.1 %{buildroot}%{_mandir}/man1/wb-accept.1
 install -m 0644 packaging/man/wb-start.1 %{buildroot}%{_mandir}/man1/wb-start.1

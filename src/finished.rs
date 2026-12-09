@@ -81,7 +81,11 @@ pub fn newest(root: &str, issue: &str) -> Option<(Record, String)> {
 
 /// As `newest`, with the plan's ref read against `keys`, the list `signers::load` read in the same run (#565).
 pub(crate) fn newest_with(root: &str, issue: &str, keys: &crate::signers::Keys) -> Option<(Record, String)> {
-    let ledger = crate::stamps::read_with(root, issue, keys).ok()?;
+    newest_in(&crate::stamps::read_with(root, issue, keys).ok()?)
+}
+
+/// As `newest_with`, from the plan's ref already read as `ledger`.
+pub(crate) fn newest_in(ledger: &crate::stamps::Ledger) -> Option<(Record, String)> {
     let entry = ledger
         .live()
         .filter(|entry| entry.kind == crate::stamps::Kind::Finished)
@@ -195,7 +199,7 @@ pub fn accept(
     let branch = seen
         .branch
         .clone()
-        .unwrap_or_else(|| pattern.replace(issue::PLAN_WORD, issue));
+        .unwrap_or_else(|| pattern.replace(issue::PLAN_WORD, &crate::plan::branch_word(root, issue)));
     // The work is that of a branch of this repository, as a start runs on one: a branch only at `origin` is not
     // accepted under the local name (the review of #602).
     let full = format!("refs/heads/{}", branch);
@@ -303,7 +307,7 @@ pub fn accept(
     if !seen
         .roles
         .iter()
-        .any(|role| crate::kept::COMMIT_ROLES.contains(&role.as_str()))
+        .any(|role| crate::clean::COMMIT_ROLES.contains(&role.as_str()))
     {
         return crate::refusal::limit(
             err,
@@ -332,12 +336,12 @@ pub fn accept(
         );
     }
     if let Some(state) = state {
-        let found = crate::kept::scan(root, state, issue);
+        let found = crate::clean::scan(root, state, issue);
         if !found.is_empty() {
             return crate::refusal::limit(
                 err,
                 NAME,
-                format_args!("{}\nNothing written.", crate::kept::refusal(issue, &found)),
+                format_args!("{}\nNothing written.", crate::clean::refusal(issue, &found)),
             );
         }
     }
@@ -473,12 +477,9 @@ pub fn accept(
         format_args!("{}: the work of plan {} is accepted.", NAME, issue::shown(issue)),
     );
     if let Some((made, _)) = &tag {
-        // Said with `-q` too: only the person can push it.
-        let _ = writeln!(
-            out,
-            "{}: made the signed tag {}. wb pushes nothing: push it with\n  git push origin {}",
-            NAME, made, made
-        );
+        // Pushed as `wb start` pushes its stamps (#708): `-q` leaves out the line of a push that holds, and not the command
+        // that pushes the tag where it is not pushed.
+        return issue::push_tag(NAME, root, made, out, err);
     }
     0
 }

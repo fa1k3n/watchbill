@@ -1,7 +1,9 @@
-//! `wb answer` (#145): the open questions of an issue shown in full in the terminal, one at a time, and the answers
-//! posted in one comment per role. It is run as a person runs it, in a repository made for the test, with what
-//! a person types on standard input. The patterns of `watchbill.yml` are small commands over files of a folder
-//! `.tracker/` that git does not see: stand-ins, never the network.
+//! `wb answer` (#145): the open questions of a plan shown in full in the terminal, one at a time, and the answers
+//! written as one signed commit per role on the plan's ref (#238). It is run as a person runs it, in a repository made
+//! for the test, with what a person types on standard input. Since #659 the questions and answers are read from the
+//! plan's ref alone, and nothing is posted: the patterns of `watchbill.yml` are still set up, as small commands over
+//! files of a folder `.tracker/` that git does not see (stand-ins, never the network), so that a test sees that none
+//! is run.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
@@ -40,12 +42,52 @@ change_comment: \"sh .tracker/post.sh change-{change}\"
     put(&folder.path, ".tracker/post.sh", POST);
     git(&folder.path, &["add", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    // Since #659 the questions and answers are commits on the plan's ref alone, signed: Ada's key holds the roles.
+    git(&folder.path, &["branch", "-M", "main"]);
+    signing_as(&folder.path, "accept,start,answer");
     folder
+}
+
+/// Whether a comment of a test is a commit `wb` writes on a plan's ref: a stamp, a marker, a question or an answer.
+fn on_the_ref(body: &str) -> bool {
+    ["[stamp] ", "[revert] ", "[questions] ", "[answers] "]
+        .iter()
+        .any(|start| body.starts_with(start))
+}
+
+/// The comments of a test, put where `wb` reads them since #659: each stamp, marker, question and answer as a commit on
+/// the plan's ref of `on`, in order, a question or an answer in the form `wb` writes it (its first line, the header, an
+/// empty line, the rest); any other comment, as a form of revision 0.0.8, on the tracker, where `wb` reads nothing of
+/// it. The tip of the ref is kept, so that `posted` reads what `wb answer` wrote after it.
+fn bodies(folder: &Path, on: &str, all: &[&str]) {
+    let commits: Vec<String> = all
+        .iter()
+        .filter(|body| on_the_ref(body))
+        .map(|body| match body.split_once('\n') {
+            Some((first, rest)) if !body.starts_with("[stamp] ") && !body.starts_with("[revert] ") => {
+                format!("{}\n\n{}", first, rest.trim_start_matches('\n'))
+            }
+            _ => body.to_string(),
+        })
+        .collect();
+    let commits: Vec<&str> = commits.iter().map(String::as_str).collect();
+    stamps_on_ref(folder, on, &commits);
+    let tip = git_text(
+        folder,
+        &["rev-parse", "-q", "--verify", &format!("refs/watchbill/plans/{}", on)],
+    )
+    .unwrap_or_default();
+    tracker_bodies(
+        folder,
+        on,
+        &all.iter().copied().filter(|body| !on_the_ref(body)).collect::<Vec<_>>(),
+    );
+    fs::write(folder.join(".tracker").join(format!("tip-{}", on)), tip.trim()).unwrap();
 }
 
 /// The whole comments of an issue (or `change-<n>`), as `issue_comment_bodies` prints them: each body and a NUL
 /// byte. After every second one a line break follows, as `gh --jq` prints one.
-fn bodies(folder: &Path, on: &str, all: &[&str]) {
+fn tracker_bodies(folder: &Path, on: &str, all: &[&str]) {
     let mut bytes: Vec<u8> = Vec::new();
     for (at, body) in all.iter().enumerate() {
         bytes.extend_from_slice(body.as_bytes());
@@ -58,9 +100,31 @@ fn bodies(folder: &Path, on: &str, all: &[&str]) {
     fs::write(folder.join(".tracker").join(format!("{}.bodies", on)), bytes).unwrap();
 }
 
-/// The comments posted on an issue (or `change-<n>`), in the order they were posted.
+/// What `wb answer` wrote on the plan's ref of `on` since `bodies` set it up, each commit in the form of its copy (its first
+/// line, then what follows its header), in the order written: since #659 the answers are these commits, and nothing is
+/// posted. Anything the stand-in that posts kept is among them too, so that a test that finds none finds no post either.
 fn posted(folder: &Path, on: &str) -> Vec<String> {
     let mut found = Vec::new();
+    let full = format!("refs/watchbill/plans/{}", on);
+    let since = fs::read_to_string(folder.join(".tracker").join(format!("tip-{}", on))).unwrap_or_default();
+    let range = if since.is_empty() {
+        full.clone()
+    } else {
+        format!("{}..{}", since, full)
+    };
+    let listed = git_text(folder, &["rev-list", "--reverse", &range]).unwrap_or_default();
+    for commit in listed.lines().filter(|line| !line.is_empty()) {
+        let raw = git_text(folder, &["cat-file", "commit", commit]).unwrap_or_default();
+        let message = raw.split_once("\n\n").map(|(_, message)| message).unwrap_or("");
+        let (first, rest) = message.split_once('\n').unwrap_or((message, ""));
+        let body = rest.split_once("\n\n").map(|(_, body)| body).unwrap_or("");
+        // `git_text` trims the last line break, which every message of `wb` ends with.
+        found.push(if body.is_empty() {
+            format!("{}\n", first)
+        } else {
+            format!("{}\n{}\n", first, body)
+        });
+    }
     for n in 0.. {
         match fs::read_to_string(folder.join(".tracker").join(format!("posted-{}-{}", on, n))) {
             Ok(body) => found.push(body),
@@ -133,71 +197,6 @@ fn answer(folder: &Path, args: &[&str], typed: &str) -> std::process::Output {
     wb(folder, &all, typed)
 }
 
-// ---- WB-ANSWER-1: each open question shown in full, one at a time ----
-
-#[test]
-fn test_WB_ANSWER_1_each_open_question_is_shown_in_full() {
-    let folder = two_roles();
-    let run = answer(&folder.path, &["175"], "\n\n\n");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let out = text(&run.stdout);
-    for what in [
-        "175.q1",
-        "Which name does the event use for where its task came from?",
-        "Why it matters: the name goes into the schema of every event.",
-        "1. `task_from`, with the values `env` and `branch`.",
-        "2. Another name.",
-        "Suggested: 1, because it is the issue's own example.",
-        "175.q2",
-        "How is an event with no source read?",
-        "Suggested: 2, because the branch is newer.",
-        "175.tester.q1",
-        "Is a clause with no test the tester may write left without one?",
-        "Why it matters: nothing fails if the clause breaks.",
-        "2. Leave the clause without a test.",
-    ] {
-        assert!(out.contains(what), "{}: {}", what, out);
-    }
-    // Laid out plainly: the folding of the tracker is not shown.
-    assert!(!out.contains("<details>") && !out.contains("</details>"), "{}", out);
-}
-
-#[test]
-fn test_WB_ANSWER_1_the_questions_are_shown_one_at_a_time_in_the_order_they_were_asked() {
-    let folder = two_roles();
-    // Nothing is typed: the first question is shown, and the next is not.
-    let run = answer(&folder.path, &["175"], "");
-    let out = text(&run.stdout);
-    assert!(out.contains("Which name does the event use"), "{}", out);
-    assert!(!out.contains("How is an event with no source read?"), "{}", out);
-    assert!(!out.contains("Is a clause with no test"), "{}", out);
-    // Answered one by one, they come in the order they were asked.
-    let run = answer(&folder.path, &["175"], "\n\n\n");
-    let out = text(&run.stdout);
-    let at = |what: &str| out.find(what).unwrap_or_else(|| panic!("{}: {}", what, out));
-    assert!(
-        at("Which name does the event use") < at("How is an event with no source read?"),
-        "{}",
-        out
-    );
-    assert!(
-        at("How is an event with no source read?") < at("Is a clause with no test"),
-        "{}",
-        out
-    );
-}
-
-#[test]
-fn test_WB_ANSWER_1_a_question_that_is_answered_is_not_shown() {
-    let folder = set_up();
-    bodies(&folder.path, "175", &[PLANNER, "[answers] 175 q1\nq1: 2\n", TESTER]);
-    let run = answer(&folder.path, &["175"], "\n\n");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let out = text(&run.stdout);
-    assert!(!out.contains("Which name does the event use"), "{}", out);
-    assert!(out.contains("How is an event with no source read?"), "{}", out);
-}
-
 // ---- WB-ANSWER-2: Enter, a number and words ----
 
 #[test]
@@ -238,37 +237,6 @@ fn test_WB_ANSWER_3_a_number_that_is_not_one_of_the_choices_is_asked_again() {
     assert!(out.contains("7 is not one of the choices"), "{}", out);
     assert!(out.contains("0 is not one of the choices"), "{}", out);
     assert_eq!(posted(&folder.path, "175"), ["[answers] 175.tester q1\nq1: 2\n"]);
-}
-
-// ---- WB-ANSWER-4: what it will post is said, then one comment per role ----
-
-#[test]
-fn test_WB_ANSWER_4_it_says_what_it_will_post_before_it_posts() {
-    let folder = two_roles();
-    let run = answer(&folder.path, &["175"], "\n\n\n");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let err = text(&run.stderr);
-    let said = err
-        .find("[answers] 175 q1 q2\nq1: 1\nq2: 2\n")
-        .unwrap_or_else(|| panic!("{}", err));
-    let first = err.find("POSTED 175").unwrap_or_else(|| panic!("{}", err));
-    assert!(said < first, "{}", err);
-    let said = err
-        .find("[answers] 175.tester q1\nq1: 1\n")
-        .unwrap_or_else(|| panic!("{}", err));
-    assert!(said < err.rfind("POSTED 175").unwrap(), "{}", err);
-    assert!(err.contains("issue_comment"), "{}", err);
-}
-
-#[test]
-fn test_WB_ANSWER_4_one_comment_is_posted_per_role_its_first_line_naming_the_questions() {
-    let folder = two_roles();
-    let run = answer(&folder.path, &["175"], "\n\n\n");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let all = posted(&folder.path, "175");
-    assert_eq!(all.len(), 2, "{:?}", all);
-    assert_eq!(all[0], "[answers] 175 q1 q2\nq1: 1\nq2: 2\n");
-    assert_eq!(all[1], "[answers] 175.tester q1\nq1: 1\n");
 }
 
 // ---- WB-ANSWER-5: nothing is posted before every question is answered, nor after Ctrl-C ----
@@ -419,7 +387,8 @@ fn test_WB_ANSWER_8_after_posting_it_says_the_issue_s_file_is_to_be_changed_and_
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
     let said = err.find("changes the plan's file").unwrap_or_else(|| panic!("{}", err));
-    assert!(err.find("POSTED 175").unwrap() < said, "{}", err);
+    // Since #659 the answers are written, never posted: it is said after they are written.
+    assert!(err.find("wb answer: wrote ").unwrap() < said, "{}", err);
     let after = &err[said..];
     assert!(after.contains(".watchbill/plans/175.yml"), "{}", err);
     assert!(after.contains("wb accept 175"), "{}", err);
@@ -433,19 +402,6 @@ fn test_WB_ANSWER_8_an_answer_that_does_not_change_the_file_says_nothing_of_it()
     let run = answer(&folder.path, &["175"], "\n");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(!text(&run.stderr).contains("wb accept"), "{}", text(&run.stderr));
-}
-
-// ---- WB-ANSWER-13: a change with no plan ----
-
-#[test]
-fn test_WB_ANSWER_13_the_questions_of_a_change_are_answered_on_the_change() {
-    let folder = set_up();
-    let review = "[questions] 9.reviewer q1\nq1: Is the message right?\n<details>\n\n1. Yes.\n2. No.\n\nSuggested: 1, because it says what happened.\n\nchanges the plan's file: no\n\n</details>\n";
-    bodies(&folder.path, "change-9", &[review]);
-    let run = answer(&folder.path, &["--change", "9"], "2\n");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(posted(&folder.path, "change-9"), ["[answers] 9.reviewer q1\nq1: 2\n"]);
-    assert!(text(&run.stderr).contains("change_comment"), "{}", text(&run.stderr));
 }
 
 // ---- WB-ROLE-303: `wb answer` reads none of the forms of revision 0.0.8 (#656) ----
@@ -511,109 +467,7 @@ fn test_WB_ROLE_303_an_answer_line_of_revision_0_0_8_answers_no_question() {
     }
 }
 
-// ---- WB-ANSWER-17: what a marker took back ----
-
-#[test]
-fn test_WB_ANSWER_17_a_question_taken_back_by_a_marker_is_not_shown() {
-    let folder = set_up();
-    bodies(&folder.path, "175", &[STAMP, TESTER, "[revert] tester round 1\n"]);
-    let run = answer(&folder.path, &["175"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(
-        !text(&run.stdout).contains("Is a clause with no test"),
-        "{}",
-        text(&run.stdout)
-    );
-    assert!(posted(&folder.path, "175").is_empty());
-}
-
-#[test]
-fn test_WB_ANSWER_17_an_answer_taken_back_by_a_marker_leaves_its_question_open() {
-    let folder = set_up();
-    bodies(
-        &folder.path,
-        "175",
-        &[
-            TESTER,
-            STAMP,
-            "[answers] 175.tester q1\nq1: 2\n",
-            "[revert] tester round 1\n",
-        ],
-    );
-    let run = answer(&folder.path, &["175"], "\n");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(
-        text(&run.stdout).contains("Is a clause with no test"),
-        "{}",
-        text(&run.stdout)
-    );
-    assert_eq!(posted(&folder.path, "175"), ["[answers] 175.tester q1\nq1: 1\n"]);
-}
-
-// ---- WB-ANSWER-18: a pattern that is not there ----
-
-#[test]
-fn test_WB_ANSWER_18_without_issue_comment_bodies_or_issue_comment_it_ends_with_1_and_posts_nothing() {
-    for key in ["issue_comment_bodies", "issue_comment"] {
-        let folder = two_roles();
-        let kept: String = read(&config(&folder.path))
-            .lines()
-            .filter(|line| !line.starts_with(&format!("{}:", key)))
-            .map(|line| format!("{}\n", line))
-            .collect();
-        fs::write(config(&folder.path), kept).unwrap();
-        commit_config(&folder.path);
-        let run = answer(&folder.path, &["175", "--suggested"], "");
-        assert_eq!(code(&run), Some(1), "{}: {}", key, text(&run.stderr));
-        assert!(
-            text(&run.stderr).contains(&format!("`{}`", key)),
-            "{}: {}",
-            key,
-            text(&run.stderr)
-        );
-        assert!(posted(&folder.path, "175").is_empty(), "{}", key);
-    }
-}
-
-#[test]
-fn test_WB_ANSWER_18_a_failing_pattern_ends_with_1_and_posts_nothing() {
-    let folder = two_roles();
-    let run = answer(&folder.path, &["176", "--suggested"], "");
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(
-        text(&run.stderr).contains("issue_comment_bodies"),
-        "{}",
-        text(&run.stderr)
-    );
-}
-
 // ---- WB-ANSWER-19: used wrongly ----
-
-#[test]
-fn test_WB_ANSWER_19_it_used_wrongly_ends_with_2_and_posts_nothing() {
-    let folder = two_roles();
-    for args in [
-        vec![],
-        vec!["175", "--change", "9"],
-        vec!["175", "--suggested", "tester.q1"],
-        vec!["175", "tester.q1"],
-        vec!["175", "q1", "1", "tester.q1"],
-        vec!["175", "tester.q1", "2", "more"],
-        vec![".175"],
-        vec!["175", "--soon"],
-        vec!["175", "tester.q1", "two\nlines"],
-    ] {
-        let run = answer(&folder.path, &args, "\n\n\n");
-        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
-        assert!(
-            text(&run.stderr).starts_with("wb answer: "),
-            "{:?}: {}",
-            args,
-            text(&run.stderr)
-        );
-        assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
-    }
-}
 
 #[test]
 fn test_WB_ANSWER_19_help_names_answer() {
@@ -634,7 +488,7 @@ fn test_WB_ANSWER_20_an_issue_with_no_open_question_ends_with_0_and_posts_nothin
     assert!(posted(&folder.path, "175").is_empty());
 }
 
-// ---- WB-ANSWER-29 to 33: --show reads the questions and answers none (#225) ----
+// ---- WB-ANSWER-29 to 32: --show reads the questions and answers none (#225) ----
 
 #[test]
 fn test_WB_ANSWER_29_show_prints_each_open_question_in_full_and_posts_nothing() {
@@ -720,47 +574,6 @@ fn test_WB_ANSWER_32_show_with_suggested_or_an_answer_ends_with_2() {
         );
         assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
     }
-}
-
-#[test]
-fn test_WB_ANSWER_33_show_with_change_prints_the_open_questions_of_the_change() {
-    let folder = set_up();
-    bodies(&folder.path, "change-9", &[&TESTER.replace("175.", "9.")]);
-    let run = answer(&folder.path, &["--show", "--change", "9"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    let out = text(&run.stdout);
-    assert!(
-        out.contains("Is a clause with no test the tester may write left without one?"),
-        "{}",
-        out
-    );
-    assert!(posted(&folder.path, "change-9").is_empty());
-}
-
-#[test]
-fn test_WB_ANSWER_34_show_needs_no_post_pattern() {
-    let folder = set_up();
-    bodies(&folder.path, "175", &[PLANNER, STAMP, TESTER]);
-    let file = config(&folder.path);
-    let kept: String = fs::read_to_string(&file)
-        .unwrap()
-        .lines()
-        .filter(|line| !line.starts_with("issue_comment:"))
-        .map(|line| format!("{}\n", line))
-        .collect();
-    fs::write(&file, kept).unwrap();
-    git(&folder.path, &["add", "--", ".watchbill"]);
-    git(&folder.path, &["commit", "-q", "-m", "No post pattern"]);
-    let run = answer(&folder.path, &["175", "--show"], "");
-    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert!(text(&run.stdout).contains("175.tester.q1"), "{}", text(&run.stdout));
-    let asked = answer(&folder.path, &["175"], "\n\n\n");
-    assert_eq!(
-        code(&asked),
-        Some(1),
-        "answering still needs it: {}",
-        text(&asked.stderr)
-    );
 }
 
 // ---- WB-ANSWER-35 to 38: several answers in one call (#181) ----
@@ -998,7 +811,8 @@ fn test_WB_ANSWER_41_a_person_answer_says_the_file_is_to_be_changed_and_accepted
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let err = text(&run.stderr);
     let said = err.find("changes the plan's file").unwrap_or_else(|| panic!("{}", err));
-    assert!(err.find("POSTED 54").unwrap() < said, "{}", err);
+    // Since #659 the answers are written, never posted: it is said after they are written.
+    assert!(err.find("wb answer: wrote ").unwrap() < said, "{}", err);
     assert!(err[said..].contains("wb accept 54"), "{}", err);
 }
 
@@ -1519,4 +1333,53 @@ fn test_WB_ANSWER_66_the_usage_the_man_page_the_completion_and_the_readme_offer_
             .any(|line| line.contains("wb answer") && line.contains("--amend")),
         "the README names wb answer --amend"
     );
+}
+
+// ---- WB-ANSWER-234 and 235: `--change` is no word of `wb answer` (#659) ----
+
+#[test]
+fn test_WB_ANSWER_234_change_is_refused_as_not_known_with_2_and_nothing_is_posted() {
+    let folder = set_up();
+    bodies(
+        &folder.path,
+        "change-7",
+        &[TESTER.replace("175.tester", "7.tester").as_str()],
+    );
+    for args in [
+        &["--change", "7"][..],
+        &["--change", "7", "--show"],
+        &["--change", "7", "--suggested"],
+        &["--change", "7", "tester.q1", "1"],
+        &["175", "--change", "7"],
+    ] {
+        let run = answer(&folder.path, args, "1\n");
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+        let err = text(&run.stderr);
+        assert!(err.contains("'--change' is not known"), "{:?}: {}", args, err);
+        assert_eq!(text(&run.stdout), "", "{:?}", args);
+        assert!(posted(&folder.path, "change-7").is_empty(), "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_234_with_no_plan_it_ends_with_2_and_names_no_change() {
+    let folder = set_up();
+    let run = answer(&folder.path, &[], "");
+    assert_eq!(code(&run), Some(2), "{}", text(&run.stderr));
+    assert!(!text(&run.stderr).contains("--change"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_ANSWER_235_the_usage_and_the_help_of_wb_answer_do_not_name_change() {
+    let folder = set_up();
+    let help = wb(&folder.path, &["help", "answer"], "");
+    assert!(
+        text(&help.stdout).contains("wb answer <plan>"),
+        "{}",
+        text(&help.stdout)
+    );
+    assert!(!text(&help.stdout).contains("--change"), "{}", text(&help.stdout));
+    let usage = answer(&folder.path, &["--no-such-word"], "");
+    assert_eq!(code(&usage), Some(2));
+    assert!(!text(&usage.stderr).contains("--change"), "{}", text(&usage.stderr));
 }

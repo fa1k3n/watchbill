@@ -32,6 +32,9 @@ pub(crate) struct Words {
     pub(crate) take_back: bool,
     /// `-n` or `--dry-run` of `wb start <role> <plan>`: say every reason the start is refused, and write nothing (#367).
     pub(crate) dry_run: bool,
+    /// `-v` or `--verbose` of `wb start <role> <plan>`: say also what is recorded on the plan's ref and not posted to the
+    /// tracker (#708).
+    pub(crate) verbose: bool,
 }
 
 impl Words {
@@ -98,7 +101,7 @@ pub(crate) fn read_words(
     let mut values: Vec<(&'static str, String)> = Vec::new();
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
-    let (mut show_origin, mut dry_run) = (false, false);
+    let (mut show_origin, mut dry_run, mut verbose) = (false, false, false);
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -138,7 +141,8 @@ pub(crate) fn read_words(
                             || option == "ignore-local"
                             || option == "ignore-kept"
                             || option == "take-back"
-                            || option == "dry-run")) =>
+                            || option == "dry-run"
+                            || option == "verbose")) =>
             {
                 let flag = match option.as_str() {
                     "parts" => &mut parts,
@@ -148,6 +152,7 @@ pub(crate) fn read_words(
                     "ignore-kept" => &mut ignore_kept,
                     "dry-run" => &mut dry_run,
                     "take-back" => &mut take_back,
+                    "verbose" => &mut verbose,
                     _ => &mut print,
                 };
                 if *flag {
@@ -160,6 +165,12 @@ pub(crate) fn read_words(
                     return Err(used(err, name, "'--dry-run' is given twice"));
                 }
                 dry_run = true;
+            }
+            Word::Short('v') if starter => {
+                if verbose {
+                    return Err(used(err, name, "'--verbose' is given twice"));
+                }
+                verbose = true;
             }
             Word::Long(option) if option == "runner" => {
                 let Ok(value) = parser.value() else {
@@ -279,5 +290,6 @@ pub(crate) fn read_words(
         ignore_kept,
         take_back,
         dry_run,
+        verbose,
     })
 }

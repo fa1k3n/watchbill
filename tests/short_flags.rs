@@ -217,7 +217,7 @@ fn test_WB_CMD_38_accept_n_passes_the_commit_checks_as_no_commit_does_and_no_oth
     assert_eq!(untimed(&long_out), untimed(&out_of(&short)));
 }
 
-/// A repository for `wb add`, in the test process, as `tests/plan.rs` makes it, and for a plan of 0.12.0.
+/// A repository for `wb plan -b`, in the test process, as `tests/plan.rs` makes it, and for a plan of 0.12.0.
 struct Bench {
     repo: Folder,
     org: PathBuf,
@@ -255,57 +255,56 @@ fn bench() -> Bench {
 }
 
 impl Bench {
-    /// `wb add` with the words after `add`, in the test process: its status, standard output and standard error.
-    fn add(&self, args: &[&str]) -> (i32, String, String) {
+    /// `wb plan` with the words after `plan`, in the test process: its status, standard output and standard error.
+    fn plan(&self, args: &[&str]) -> (i32, String, String) {
         let words: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let mut input = std::io::Cursor::new(Vec::new());
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let status = watchbill::add(&words, &self.repo.path, &self.org, &mut input, &mut out, &mut err);
+        let status = watchbill::plan_on(&words, &self.repo.path, &self.org, &mut out, &mut err);
         (status, text(&out), text(&err))
     }
 
     /// The branch `plan-54` from `main`, checked out, and the plan's file on the plan's ref (#404). A planner's round
     /// lasts more than a second: the round starts in the next second.
     fn planned(&self) {
+        let plan = plan_hash_of(&self.repo.path, "54");
         std::thread::sleep(std::time::Duration::from_millis(1100));
         git(&self.repo.path, &["checkout", "-q", "-b", "plan-54", "main"]);
         git(&self.repo.path, &["update-ref", "refs/remotes/origin/plan-54", "HEAD"]);
         // Since #365 a plan's file is accepted only after a planner round that read every job of its plan; the round
         // writes the file on the ref after its stamp.
-        planner_read(&self.repo.path, "54");
-        file_on_ref(&self.repo.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
+        planner_read(&self.repo.path, &plan);
+        file_on_ref(&self.repo.path, &plan, &BARE_ISSUE.replace("{issue}", &plan));
     }
 }
 
 #[test]
 fn test_WB_CMD_38_accept_n_of_a_plan_s_file_does_what_no_commit_does() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
     let before = count(&bench.repo.path);
 
-    let run = wb(&bench.repo.path, &["accept", "-n", "54"], "");
+    let run = wb(&bench.repo.path, &["accept", "-n", &plan], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     // Since #404 the acceptance is the tag on the plan's ref, and nothing is written on the branch.
     assert!(!bench.repo.path.join(ACCEPTED).exists());
-    assert!(!acceptance_tags(&bench.repo.path, "54").is_empty());
+    assert!(!acceptance_tags(&bench.repo.path, &plan).is_empty());
     assert_eq!(count(&bench.repo.path), before);
 }
 
 // ---- WB-CMD-39: -q / --quiet is taken by every command, by one reading ----
 
 /// Each command with the words it needs, run in a folder that is no repository.
-const COMMANDS: [&[&str]; 20] = [
+// `wb add` and `wb rm` went with #655: a job is taken in by `wb plan -b`.
+const COMMANDS: [&[&str]; 18] = [
     &["init"],
     &["check"],
     &["upgrade"],
-    &["add", "-m", "x"],
-    &["rm", "x"],
     &["plan", "list"],
     &["plan", "show", "54"],
     &["plan", "edit", "54"],
-    &["plan", "-b", "fixes", "54"],
+    &["plan", "-b", "fixes", "-m", "x"],
     &["plan", "remove", "54"],
     &["accept", "54"],
     &["start", "coder", "54"],
@@ -521,11 +520,10 @@ fn test_WB_CMD_335_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
         "{}",
         out
     );
-    assert!(
-        out.contains(&format!("wb pushes nothing: push it with\n  git push origin {}", tag)),
-        "{}",
-        out
-    );
+    // Changed by #708 (WB-TASK-257): `wb accept` pushes its tag, and no longer says that it pushes nothing. The bench
+    // has no remote, so the command that pushes the tag is still said, with `-q` too.
+    assert!(!out.contains("wb pushes nothing"), "{}", out);
+    assert!(out.contains(&format!("git push origin {}", tag)), "{}", out);
     assert!(!folder.path.join(ACCEPTED).exists());
     assert_eq!(say(&folder.path, &["rev-parse", "HEAD"]), head);
 }
@@ -561,20 +559,26 @@ fn test_WB_CMD_335_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
 }
 
 #[test]
-fn test_WB_CMD_335_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
+fn test_WB_CMD_335_plan_b_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
 
-    let (status, out, err) = bench.add(&["--name", "54", "-m", "The brakes hold.", "-q"]);
+    let (status, out, err) = bench.plan(&["-b", "54", "-m", "The brakes hold.", "-q"]);
 
     assert_eq!(status, 0, "{}{}", out, err);
     assert!(
-        out.contains("It writes:") && out.contains("the ref refs/watchbill/jobs/54 made at it"),
+        out.contains("It writes:") && out.contains("the ref refs/watchbill/plans/<the hash of the commit> made at it"),
         "{}",
         out
     );
     assert!(!out.contains("Wrote ") && !out.contains("the text is "), "{}", out);
-    assert!(!say(&bench.repo.path, &["rev-parse", "refs/watchbill/jobs/54"]).is_empty());
-    let (status, out, _) = bench.add(&["--name", "54", "-m", "The brakes hold.", "-q"]);
+    let plan = plan_hash_of(&bench.repo.path, "54");
+    assert!(!say(
+        &bench.repo.path,
+        &["rev-parse", &format!("refs/watchbill/plans/{}", plan)]
+    )
+    .is_empty());
+    // The same text again is nothing to do, which only informs.
+    let (status, out, _) = bench.plan(&["-b", "54", "-m", "The brakes hold.", "-q"]);
     assert_eq!(status, 0);
     assert_eq!(out, "");
 }
@@ -582,9 +586,9 @@ fn test_WB_CMD_335_add_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
 #[test]
 fn test_WB_CMD_335_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
 
-    let run = wb(&bench.repo.path, &["plan", "remove", "-q", "54"], "");
+    let run = wb(&bench.repo.path, &["plan", "remove", "-q", &plan], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(out_of(&run).contains("It writes:"), "{}", out_of(&run));
@@ -594,10 +598,10 @@ fn test_WB_CMD_335_plan_remove_q_says_what_it_writes_and_leaves_out_what_it_wrot
 #[test]
 fn test_WB_CMD_335_plan_accept_q_leaves_out_what_follows_the_write() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
 
-    let run = wb(&bench.repo.path, &["accept", "54", "-q"], "");
+    let run = wb(&bench.repo.path, &["accept", &plan, "-q"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(
@@ -617,15 +621,14 @@ fn test_WB_CMD_335_plan_accept_q_leaves_out_what_follows_the_write() {
 #[test]
 fn test_WB_CMD_336_where_nothing_only_informs_q_changes_nothing() {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     for words in [
         &["status"][..],
         &["plan", "list"][..],
-        &["plan", "show", "54"][..],
-        &["view", "--kept"][..],
+        &["plan", "show", &plan][..],
         &["start", "--list"][..],
         &["revision"][..],
-        &["prompt", "coder", "54", "--parts"][..],
+        &["prompt", "coder", &plan, "--parts"][..],
     ] {
         let plain = wb(&bench.repo.path, words, "");
         let mut args = words.to_vec();
@@ -657,8 +660,8 @@ fn help(command: &str) -> String {
 
 #[test]
 fn test_WB_CMD_337_the_usage_and_the_help_of_each_command_name_q_and_quiet() {
-    // 17 since #658 cut `wb checkout`.
-    assert_eq!(built().len(), 17);
+    // 17 since #658 cut `wb checkout`, 15 since #655 cut `wb add` and `wb rm`.
+    assert_eq!(built().len(), 15);
     for command in built() {
         let words: Vec<String> = help(&command)
             .split(|c: char| c.is_whitespace() || "[]()|".contains(c))
@@ -680,10 +683,10 @@ fn test_WB_CMD_337_the_usage_names_n_for_dry_run_and_no_commit() {
     }
     assert!(help("upgrade").contains("[--dry-run | -n]"), "{}", help("upgrade"));
     assert!(help("accept").contains("[--no-commit | -n]"), "{}", help("accept"));
-    // No `-n` is left in `wb plan`: its `-a` and `-b` are git's `commit -a` and `checkout -b` (#365).
+    // No `-n` is left in `wb plan`: its `-b` is git's `checkout -b` (#365), and a job is taken in only by it (#655).
     assert!(!help("plan").contains("--no-commit"), "{}", help("plan"));
     assert!(
-        help("plan").contains("(-a | --all | <job>...) [-b <name> | --name <name>]"),
+        help("plan").contains("wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>)"),
         "{}",
         help("plan")
     );
@@ -933,32 +936,53 @@ fn asked() -> Folder {
     fs::write(config(&folder.path), yml).unwrap();
     put(&folder.path, ".git/info/exclude", ".tracker/\n");
     put(&folder.path, ".tracker/post.sh", "cat > \".tracker/posted-$1\"\n");
-    put(&folder.path, ".tracker/175.bodies", &format!("{}\0", QUESTION));
     git(&folder.path, &["add", "--", ".watchbill"]);
     git(&folder.path, &["commit", "-q", "-m", "Patterns"]);
+    // Since #659 the question is a commit on the plan's ref, and the answers are signed with the role `answer`.
+    put(
+        &folder.path,
+        ".watchbill/signers",
+        &ada_line_with(&folder.path, "accept,start,answer"),
+    );
+    git(&folder.path, &["add", "--", ".watchbill/signers"]);
+    git(&folder.path, &["commit", "-q", "-m", "Signers"]);
+    let (first, rest) = QUESTION.split_once('\n').unwrap();
+    stamps_on_ref(&folder.path, "175", &[&format!("{}\n\n{}", first, rest)]);
     folder
 }
 
 #[test]
-fn test_WB_CMD_335_answer_q_says_what_it_will_post_and_leaves_out_that_it_is_posted() {
-    let folder = asked();
-
-    let plain = wb(&folder.path, &["answer", "175", "--suggested"], "");
-    fs::remove_file(folder.path.join(".tracker/posted-175")).unwrap();
-    let quiet = wb(&folder.path, &["answer", "175", "--suggested", "-q"], "");
+fn test_WB_CMD_335_answer_q_says_what_it_will_write_and_leaves_out_that_it_is_written() {
+    // Since #659 `wb answer` writes its answers as commits on the plan's ref and posts nothing: what was the line that
+    // says they are posted is the line that says they are written.
+    let full = "refs/watchbill/plans/175";
+    let (one, two) = (asked(), asked());
+    let before = git_text(&two.path, &["rev-parse", full]).unwrap();
+    let plain = wb(&one.path, &["answer", "175", "--suggested"], "");
+    let quiet = wb(&two.path, &["answer", "175", "--suggested", "-q"], "");
+    let folder = two;
 
     assert_eq!(code(&plain), Some(0), "{}", err_of(&plain));
-    assert!(err_of(&plain).contains("wb answer: posted."), "{}", err_of(&plain));
+    assert!(err_of(&plain).contains("wb answer: wrote "), "{}", err_of(&plain));
     assert_eq!(code(&quiet), Some(0), "{}", err_of(&quiet));
-    assert!(err_of(&quiet).contains("will post on"), "{}", err_of(&quiet));
-    assert!(!err_of(&quiet).contains("wb answer: posted."), "{}", err_of(&quiet));
-    assert!(folder.path.join(".tracker/posted-175").exists());
+    assert!(err_of(&quiet).contains("will write on"), "{}", err_of(&quiet));
+    assert!(!err_of(&quiet).contains("wb answer: wrote "), "{}", err_of(&quiet));
+    assert_ne!(git_text(&folder.path, &["rev-parse", full]).unwrap(), before);
+    assert!(!folder.path.join(".tracker/posted-175").exists());
 }
 
 #[test]
 fn test_WB_CMD_335_answer_q_leaves_out_that_there_is_no_open_question() {
-    let folder = asked();
-    put(&folder.path, ".tracker/175.bodies", "[stamp] tester round 1\0");
+    // Since #659 the plan's ref is what holds the questions: a stamp and no question.
+    let folder = set_up();
+    put(
+        &folder.path,
+        ".watchbill/signers",
+        &ada_line_with(&folder.path, "accept,start,answer"),
+    );
+    git(&folder.path, &["add", "--", ".watchbill/signers"]);
+    git(&folder.path, &["commit", "-q", "-m", "Signers"]);
+    stamps_on_ref(&folder.path, "175", &["[stamp] tester round 1"]);
 
     let plain = wb(&folder.path, &["answer", "175"], "");
     let quiet = wb(&folder.path, &["answer", "175", "-q"], "");
@@ -990,19 +1014,20 @@ fn editing(folder: &Path, editor: &str, args: &[&str]) -> Output {
         .expect("wb could not be started")
 }
 
-fn planned_bench() -> Bench {
+/// A bench with a plan of `wb plan -b 54` that a planner round has written the file of, and the plan's hash (#521).
+fn planned_bench() -> (Bench, String) {
     let bench = bench();
-    plan_named(&bench.repo.path, "54", "The brakes hold.");
+    let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
-    bench
+    (bench, plan)
 }
 
 #[test]
 fn test_WB_CMD_335_plan_edit_q_leaves_out_that_nothing_changed() {
-    let bench = planned_bench();
+    let (bench, plan) = planned_bench();
 
-    let plain = editing(&bench.repo.path, "true", &["plan", "edit", "54"]);
-    let quiet = editing(&bench.repo.path, "true", &["plan", "edit", "54", "-q"]);
+    let plain = editing(&bench.repo.path, "true", &["plan", "edit", &plan]);
+    let quiet = editing(&bench.repo.path, "true", &["plan", "edit", &plan, "-q"]);
 
     assert_eq!(code(&plain), Some(0), "{}", err_of(&plain));
     assert!(out_of(&plain).contains("nothing changed in"), "{}", out_of(&plain));
@@ -1015,22 +1040,28 @@ const CHANGE: &str = "sed -i 's/^  none$/  none, changed/'";
 
 #[test]
 fn test_WB_CMD_335_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_is_committed() {
-    let bench = planned_bench();
+    let (bench, plan) = planned_bench();
     let before = count(&bench.repo.path);
     let on_ref = |folder: &Path| -> usize {
-        say(folder, &["rev-list", "--count", "refs/watchbill/plans/54"])
-            .trim()
-            .parse()
-            .unwrap()
+        say(
+            folder,
+            &["rev-list", "--count", &format!("refs/watchbill/plans/{}", plan)],
+        )
+        .trim()
+        .parse()
+        .unwrap()
     };
     let ref_before = on_ref(&bench.repo.path);
 
-    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", "54", "-q"]);
+    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", &plan, "-q"]);
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     // Since #404 the edit is a commit on the plan's ref, said first, and nothing is committed on the branch.
     assert!(
-        err_of(&run).contains("will write the edit of the plan's file as a commit on refs/watchbill/plans/54"),
+        err_of(&run).contains(&format!(
+            "will write the edit of the plan's file as a commit on refs/watchbill/plans/{}",
+            plan
+        )),
         "{}",
         err_of(&run)
     );
@@ -1041,11 +1072,11 @@ fn test_WB_CMD_335_plan_edit_q_says_what_it_will_commit_and_leaves_out_that_it_i
 
 #[test]
 fn test_WB_CMD_335_plan_edit_q_keeps_that_an_acceptance_before_holds_no_longer() {
-    let bench = planned_bench();
-    let run = wb(&bench.repo.path, &["accept", "54"], "");
+    let (bench, plan) = planned_bench();
+    let run = wb(&bench.repo.path, &["accept", &plan], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
 
-    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", "54", "-q"]);
+    let run = editing(&bench.repo.path, CHANGE, &["plan", "edit", &plan, "-q"]);
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     assert!(

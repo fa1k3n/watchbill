@@ -12,12 +12,12 @@ use super::shared::{used, value_of, whole_plan};
 use super::take_back::{fix_held_back, freeze_of, fixer_round, fixer_vet, name_beyond, run_take_back};
 use super::words::{file_first, read_words};
 use crate::brought;
+use crate::clean;
 use crate::confidentiality;
 use crate::findings;
 use crate::hooks;
 use crate::interrupt;
 use crate::issue;
-use crate::kept;
 use crate::layout;
 use crate::plan;
 use crate::prompt;
@@ -385,13 +385,13 @@ pub(crate) fn run_start(
     // The views of this issue kept with work not taken back (#222), from any role: they stop the start, below, unless
     // `--ignore-kept` passes them, and then the stamp says how many.
     let kept_views = match (words.get("plan"), state) {
-        (Some(issue), Some(state)) if !words.ignore_kept => kept::scan(root, state, issue),
+        (Some(issue), Some(state)) if !words.ignore_kept => clean::scan(root, state, issue),
         _ => Vec::new(),
     };
     // `--ignore-kept` runs no git on any view: it counts them, for the stamp.
     let kept_ignored = match (words.get("plan"), state) {
         (Some(issue), Some(state)) if words.ignore_kept => {
-            Some(kept::count(root, state, issue)).filter(|count| *count > 0)
+            Some(clean::count(root, state, issue)).filter(|count| *count > 0)
         }
         _ => None,
     };
@@ -460,7 +460,7 @@ pub(crate) fn run_start(
             &mut lines,
             err,
             "kept",
-            refusal::guard_text("--ignore-kept", kept::refusal(issue, &kept_views)),
+            refusal::guard_text("--ignore-kept", clean::refusal(issue, &kept_views)),
         );
     }
     // 1b''. The branch the commits come back onto checked out in another worktree (#299, the review of #602): the
@@ -703,17 +703,11 @@ pub(crate) fn run_start(
         );
         return refused(&mut lines, err, "start", &why);
     }
-    // The planner has no login (#295): its issue, and the questions and answers under it, are read here, as the
-    // person and outside the sandbox, and brought into its view before anything is posted. The stamp holds the hash.
+    // The planner has no login (#295): its issue is read here, as the person and outside the sandbox, and brought into its
+    // view with the questions and answers of the plan's ref, before anything is posted. The stamp holds the hash.
     let brought = match (role, value_of(&handed.values, "plan")) {
         ("planner", Some(issue)) => match brought::bring_in(root, issue, &prepared.view.folder) {
-            Ok(found) => {
-                // A job with no stamp on its ref yet: what the tracker holds is said, before the stamp is written (#333).
-                if let Some(notice) = &found.notice {
-                    let _ = writeln!(err, "{}: {}", name, notice);
-                }
-                Some(found)
-            }
+            Ok(found) => Some(found),
             Err(why) => {
                 discard(&prepared);
                 return refused(&mut lines, err, "issue", &why);
@@ -736,12 +730,7 @@ pub(crate) fn run_start(
     let mut of_round: Vec<findings::Finding> = Vec::new();
     if brought::BROUGHT_FOR.contains(&role) {
         match brought::bring_in_for(root, &session_of(), &prepared.out) {
-            Ok(found) => {
-                if let Some(notice) = &found.notice {
-                    let _ = writeln!(err, "{}: {}", name, notice);
-                }
-                of_round = found.findings;
-            }
+            Ok(found) => of_round = found.findings,
             Err(why) => {
                 discard(&prepared);
                 return refused(&mut lines, err, "issue", &why);
@@ -804,7 +793,7 @@ pub(crate) fn run_start(
     lines.write("reach", &reach_list(&chosen.reach), err);
     // Where the view is, and what it was made from (#222): a `wb` ended before its session leaves no `back`, and the
     // view is found by this file.
-    if let Some(text) = kept::folder_text(&prepared.view, words.get("plan")) {
+    if let Some(text) = clean::folder_text(&prepared.view, words.get("plan")) {
         lines.write("folder", &text, err);
     }
     if let (Some(Ok(found)), Some(_)) = (&local, ignored) {
@@ -863,23 +852,11 @@ pub(crate) fn run_start(
         }
     }
     let posted = match &line {
-        None if quiet_plan => {
-            let _ = writeln!(
-                err,
-                "{}: the stamp is the commit on {}.",
-                plan::posts_nothing_said(name, "stamp", &on),
-                stamps::full(&on)
-            );
-            Ok(Vec::new())
-        }
+        // No copy of the stamp is posted, for a plan or where no tracker is set up: said only with `-v` (#708).
         None => {
-            let _ = writeln!(
-                err,
-                "{}: watchbill.yml has no `{}`, so no copy of the stamp is posted: the stamp is the commit on {}.",
-                name,
-                post,
-                stamps::full(&on)
-            );
+            if let (true, Some(commit)) = (words.verbose, &stamp_commit) {
+                let _ = writeln!(err, "{}", plan::recorded_said(name, "stamp", commit, &on));
+            }
             Ok(Vec::new())
         }
         Some(line) => {
@@ -1075,7 +1052,7 @@ pub(crate) fn run_start(
                 failed: Some(why),
                 ..Default::default()
             };
-            let kept = view::tidy(name, &prepared.view, &back, err);
+            let kept = view::tidy(name, &prepared.view, &back, view::TAKE_BACK, err);
             lines.write("back", &back.text(kept.as_deref()), err);
             lines.close(
                 None,
@@ -1086,6 +1063,7 @@ pub(crate) fn run_start(
                 },
                 err,
             );
+            say_refused(&refused_by_proxy, err);
             return code;
         }
     };
@@ -1188,9 +1166,15 @@ pub(crate) fn run_start(
             code = 1;
         }
     }
-    let kept = view::tidy(name, &prepared.view, &back, err);
+    let kept = view::tidy(name, &prepared.view, &back, view::TAKE_BACK, err);
     let kept_view = kept.is_some();
     lines.write("back", &back.text(kept.as_deref()), err);
+    // Where the view is kept, the session's description is kept beside it, in the start's folder (#657), as the
+    // session's folder goes (WB-PUSH-195): `wb clean` says it when it brings the work in, for the command that opens
+    // the change (#658). It is the text `push::read_description` gave.
+    if let (true, Ok(Some(text))) = (kept_view, &description) {
+        lines.write("description", text, err);
+    }
     if back.refused_any() {
         // not a refusal: what was refused at the take-back is said by `view::take_back` as a limit.
         code = 1;
@@ -1298,18 +1282,18 @@ pub(crate) fn run_start(
     {
         // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
         // They are read from the file the session wrote, as it went on the plan's ref (#404), not from the working tree.
-        // They are written as a commit on the plan's ref after the stamp, and the copy is posted (#238).
+        // They are written as a commit on the plan's ref after the stamp, and nothing is posted (#238, #659).
         if let (true, Some(issue), Some(bytes), Some(signing)) = (
             role == "planner",
             value_of(&handed.values, "plan"),
             planned.as_deref(),
             signing.as_ref(),
         ) {
-            if let Err(not) = brought::post_questions(name, root, issue, bytes, signing, err) {
+            if let Err(not) = brought::post_questions_verbose(name, root, issue, bytes, signing, words.verbose, err) {
                 refusal::limit(
                     err,
                     name,
-                    format_args!("the questions of the plan's file are not posted: {}", not.why),
+                    format_args!("the questions of the plan's file are not written: {}", not.why),
                 );
                 // not a refusal: the limit is said just above, after the session; the code says it too.
                 code = 1;
@@ -1335,6 +1319,7 @@ pub(crate) fn run_start(
                 None => fix_held_back(&back, value_of(&handed.values, "plan")),
             },
             signing: signing.as_ref(),
+            verbose: words.verbose,
         },
         written,
         err,
@@ -1392,7 +1377,7 @@ pub(crate) fn run_start(
                 &refused_by_proxy
                     .places
                     .iter()
-                    .map(|place| issue::shown(place))
+                    .map(|(place, _)| issue::shown(place))
                     .collect::<Vec<_>>()
             )
         );
@@ -1412,7 +1397,26 @@ pub(crate) fn run_start(
         planner_hint(root, issue, bytes, true, err);
     }
     lines.close(None, sessions::Outcome::Ended { status, seconds, limit }, err);
+    say_refused(&refused_by_proxy, err);
     code
+}
+
+/// The hosts the proxy of the session refused (#708), each with how many times, one to a line under a heading, as `git
+/// status` lists: the last lines `wb start` says. Nothing where it refused none.
+fn say_refused(refused: &reach::Refused, err: &mut dyn Write) {
+    if refused.places.is_empty() {
+        return;
+    }
+    let _ = writeln!(err, "Hosts the proxy refused:");
+    for (place, times) in &refused.places {
+        let _ = writeln!(
+            err,
+            "\t{} ({} {})",
+            issue::shown(place),
+            times,
+            if *times == 1 { "time" } else { "times" }
+        );
+    }
 }
 
 /// Makes the branch of the view `view` of a planner round where it is not there (the review of #548): at the commit

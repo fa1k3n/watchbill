@@ -3,48 +3,45 @@
 wb\-answer \- answer the open questions of a plan
 .SH SYNOPSIS
 .nf
-\fBwb\fR answer (<plan> | \-\-change <n>) [\-\-show | [\-\-suggested] [<question> <answer>]...] [\-q | \-\-quiet]
+\fBwb\fR answer <plan> [\-\-show | [\-\-suggested] [<question> <answer>]...] [\-q | \-\-quiet]
 .br
 or <plan> \-\-amend (<question> <answer>)... [\-q | \-\-quiet]
 .fi
 .SH DESCRIPTION
 .PP
-Answer the open questions of a plan: wb answer <plan> reads the questions from the plan's ref where it holds a stamp, a commit of wb plan or a questions commit (none is open before the first questions commit), else the whole comments by issue_comment_bodies of watchbill.yml, shows each open question in full, one at a time, and asks: Enter takes the suggestion, a number takes that choice, other text is the answer in words; a number that is not a choice is asked again. Then it says what it will write or post. For a plan whose ref holds a stamp, a commit of wb plan or a questions commit it writes one commit per role on refs/watchbill/plans/<plan>, signed with a key of .watchbill/signers that holds the role answer, pushes it, and posts a copy by issue_comment where that is set up, and needs neither issue_comment_bodies nor issue_comment; for a plan begun before, whose ref holds none of them, it posts one [answers] comment per role by issue_comment. Nothing is written or posted before every question is answered, and nothing after Ctrl\-C.
+Answer the open questions of a plan: wb answer <plan> reads the questions from the plan's ref alone (none is open before the first questions commit, and none is read from the tracker), shows each open question in full, one at a time, and asks: Enter takes the suggestion, a number takes that choice, other text is the answer in words; a number that is not a choice is asked again. Then it says what it will write. It writes one commit per role on refs/watchbill/plans/<plan>, signed with a key of .watchbill/signers that holds the role answer, and pushes it; it runs no pattern of watchbill.yml and posts nothing. Nothing is written before every question is answered, and nothing after Ctrl\-C.
 .PP
-\-\-suggested takes every suggestion and names the questions with none. \-\-show prints every open question in full, as it is laid out when asked, to standard output, and asks nothing, posts nothing and ends with 0; it takes no \-\-suggested and no answer. <question> <answer>, as tester.q1 2 (q1 for the planner), answers a question without asking, and the pairs repeat; with \-\-suggested the suggestion is taken for every question they do not answer.
+\-\-suggested takes every suggestion and names the questions with none. \-\-show prints every open question in full, as it is laid out when asked, to standard output, and asks nothing, writes nothing and ends with 0; it takes no \-\-suggested and no answer. <question> <answer>, as tester.q1 2 (q1 for the planner), answers a question without asking, and the pairs repeat; with \-\-suggested the suggestion is taken for every question they do not answer.
 .PP
-\-\-amend <question> <answer>... amends answers already given, as git commit \-\-amend does: it writes a new commit on the plan's ref, signed as an answer is, whose header holds a line amends: <commit> for the answer commit it takes the place of, and leaves the old commit where it is. The next round of the role is brought the amended answer and not the one it took the place of; \-\-show and wb log show both, the old one marked amended. An answer may be amended until the next round of the role that asked starts: after that it ends with 1 and names the round, and writes nothing, as it does where the question is open or one pair is wrong. A round that read an answer and asked the question again by its own questions has not used it, and the answer is amended. An empty answer is refused with 1. Under \-\-amend a bare q<n> that is no question of the planner names the one asked question of that number. A record that says amends: after a round of the role that asked has read the answer amends nothing. It takes no \-\-suggested, \-\-show or \-\-change; on a plan whose answers are not on its ref it ends with 1.
+\-\-amend <question> <answer>... amends answers already given, as git commit \-\-amend does: it writes a new commit on the plan's ref, signed as an answer is, whose header holds a line amends: <commit> for the answer commit it takes the place of, and leaves the old commit where it is. The next round of the role is brought the amended answer and not the one it took the place of; \-\-show and wb log show both, the old one marked amended. An answer may be amended until the next round of the role that asked starts: after that it ends with 1 and names the round, and writes nothing, as it does where the question is open or one pair is wrong. A round that read an answer and asked the question again by its own questions has not used it, and the answer is amended. An empty answer is refused with 1. Under \-\-amend a bare q<n> that is no question of the planner names the one asked question of that number. A record that says amends: after a round of the role that asked has read the answer amends nothing. It takes no \-\-suggested or \-\-show; on a plan whose answers are not on its ref it ends with 1.
 .PP
 An answer in words with no letter or digit (. or .. or only spaces) is not taken: a typed one is asked again, and a pair ends with 1.
 .PP
-One comment or commit per role is written, or none when a pair is wrong (a question not open, a number not a choice: 1); a question named twice ends with 2. \-\-change <n> answers on a change with no plan, by change_comment_bodies and change_comment. It never changes the plan's file: where an answer does, it says so.
+One commit per role is written, or none when a pair is wrong (a question not open, a number not a choice: 1); a question named twice ends with 2. A change with no plan has no questions to answer: \-\-change is no word of wb answer. It never changes the plan's file: where an answer does, it says so.
 .PP
-Ends with 0 when the answers are posted or written or no question is open, 1 when it was refused (also where the ref is not as wb writes it, or no key holds the role answer), the input ended, a pattern failed or a copy could not be posted, 2 when it was used wrongly or the repository is not set up.
+Ends with 0 when the answers are written or no question is open, 1 when it was refused (also where the ref is not as wb writes it, or no key holds the role answer) or the input ended, 2 when it was used wrongly or the repository is not set up.
 .PP
-\-q (\-\-quiet) leaves out the line that says the answers are posted and the line that says no question is open, and not what it will post, a question or a refusal.
+\-q (\-\-quiet) leaves out the line that says the answers are written and the line that says no question is open, and not what it will write, a question or a refusal.
 .SH OPTIONS
 .TP
 .B \-\-suggested
 Take every suggestion and name the questions with none.
 .TP
 .B \-\-show
-Print every open question in full, as it is laid out when asked, to standard output, and ask nothing and post nothing. It takes no \-\-suggested and no answer.
+Print every open question in full, as it is laid out when asked, to standard output, and ask nothing and write nothing. It takes no \-\-suggested and no answer.
 .TP
 .B \-\-amend
 Amend the answers of the questions named, each with the new answer: a new signed commit on the plan's ref that names the one it takes the place of. Allowed until the next round of the role that asked starts.
-.TP
-.B \-\-change <n>
-Answer on a change with no plan, by change_comment_bodies and change_comment.
 .TP
 .B \-q, \-\-quiet
 Leave out the lines that only confirm what was done or say there was nothing to do; never a refusal, a warning, what is said before a write, or a command the person has to run.
 .SH EXIT STATUS
 .TP
 .B 0
-The answers are posted or written, no question is open, or \-\-show printed them.
+The answers are written, no question is open, or \-\-show printed them.
 .TP
 .B 1
-It was refused (also where the ref is not as wb writes it, or no key holds the role answer), the input ended, a pattern failed or a copy could not be posted.
+It was refused (also where the ref is not as wb writes it, or no key holds the role answer), or the input ended.
 .TP
 .B 2
 It was used wrongly or the repository is not set up.

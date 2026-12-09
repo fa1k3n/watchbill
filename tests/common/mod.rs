@@ -637,19 +637,33 @@ fn commits_on_ref(folder: &Path, issue: &str, messages: &[&str], signed: bool, a
                     String::new()
                 }
                 Some(commit) => {
-                    let job = ask(&[
-                        "cat-file".to_string(),
-                        "blob".to_string(),
-                        format!("{}:plan.yml", commit),
+                    // The plan's jobs since #521: the blobs under `jobs/`, in the order their intakes came in on the
+                    // first-parent line.
+                    let held = ask(&[
+                        "ls-tree".to_string(),
+                        "--name-only".to_string(),
+                        format!("{}:jobs", commit),
                     ]);
-                    String::from_utf8_lossy(&job.stdout)
-                        .lines()
-                        .filter_map(|line| {
-                            line.trim()
-                                .strip_prefix("- hash: ")
-                                .map(|hash| format!("job: {}\n", hash.trim_matches('\'').trim_matches('"')))
-                        })
-                        .collect()
+                    let held = String::from_utf8_lossy(&held.stdout).to_string();
+                    let log = ask(&[
+                        "log".to_string(),
+                        "--first-parent".to_string(),
+                        "--reverse".to_string(),
+                        "--format=%B".to_string(),
+                        commit.clone(),
+                    ]);
+                    let mut order: Vec<String> = Vec::new();
+                    for line in String::from_utf8_lossy(&log.stdout).lines() {
+                        let hash = line
+                            .strip_prefix("job ")
+                            .map(|rest| rest.split(' ').next_back().unwrap_or(rest));
+                        if let Some(hash) = hash {
+                            if held.lines().any(|one| one == hash) && !order.iter().any(|one| one == hash) {
+                                order.push(hash.to_string());
+                            }
+                        }
+                    }
+                    order.iter().map(|hash| format!("job: {}\n", hash)).collect()
                 }
                 None => String::new(),
             };
@@ -698,6 +712,18 @@ pub fn push_beside(repo: &Path) -> PathBuf {
 /// held. A line of another kind is left to the comments. `bodies` gives a whole message for a first line where it has
 /// one (a planner's `time:`); a line with none is given a time long past, as a stamp whose time is not read stood.
 pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str]) {
+    entries_from_lines(folder, issue, lines, bodies, false);
+}
+
+/// As `stamps_from_lines`, and the questions and the answers among `lines` too (`[questions] …`, `[answers] …`), each a
+/// commit on the plan's ref in its place among the stamps and markers: where `wb` reads them since #659, which reads no
+/// question or answer of the tracker. Ada's key must hold `answer` for an answer to count (`signing_as`).
+pub fn thread_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str]) {
+    entries_from_lines(folder, issue, lines, bodies, true);
+}
+
+fn entries_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&str], thread: bool) {
+    let asks = |line: &str| thread && (line.starts_with("[questions] ") || line.starts_with("[answers] "));
     let full = format!("refs/watchbill/plans/{}", issue);
     // The stamps and markers on the ref go; a plan's commits under them stay.
     let read = |args: &[&str]| {
@@ -739,7 +765,7 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
                 })
                 .collect();
             files.insert(0, (bytes, tags));
-        } else if !first.starts_with("[stamp] ") && !first.starts_with("[revert] ") {
+        } else if !first.starts_with("[stamp] ") && !first.starts_with("[revert] ") && !asks(&first) {
             break;
         }
         match read(&["rev-parse", "--verify", "-q", &format!("{}^", tip)]) {
@@ -747,7 +773,7 @@ pub fn stamps_from_lines(folder: &Path, issue: &str, lines: &[&str], bodies: &[&
             None => git(folder, &["update-ref", "-d", &full]),
         }
     }
-    let is_entry = |line: &str| line.starts_with("[stamp] ") || line.starts_with("[revert] ");
+    let is_entry = |line: &str| line.starts_with("[stamp] ") || line.starts_with("[revert] ") || asks(line);
     let messages: Vec<String> = lines
         .iter()
         .filter(|line| is_entry(line))
@@ -1224,24 +1250,25 @@ pub fn plan_of_0_12_by(
     write(None, top, &new_yml, &source_message, Some(&full));
 }
 
-/// A plan of `name` as `wb plan -b <name>` writes it (#365), with a job of the text `message` after the jobs it holds:
-/// the ref `refs/watchbill/plans/<name>`, a commit signed with the key git signs with, whose tree holds `plan.yml` and
-/// the text of each job under `jobs/<hash>`. The text is a blob of the repository, and no ref of the job is written: a
-/// plan holds what the planner and the roles read. The same text again changes nothing. git runs in `folder` with the
-/// tests' environment.
-pub fn plan_named(folder: &Path, name: &str, message: &str) {
-    plan_named_from(folder, name, message, "none");
+/// A plan of `name` as `wb plan -b <name> -m <message>` writes it since #521, with a job of the text `message` after the
+/// jobs it holds: the plan whose first commit holds `name` as its trailer `Name:`, or a new one, whose ref is
+/// `refs/watchbill/plans/<the hash of its first commit>`; each intake a commit signed with the key git signs with, whose
+/// tree holds the text of each job under `jobs/<hash>`, with the trailers `Source:`, `Level:` and, for `--from`, `From:`.
+/// The text is a blob of the repository, and no ref of the job is written. The same text again changes nothing. git
+/// runs in `folder` with the tests' environment. The plan's hash.
+pub fn plan_named(folder: &Path, name: &str, message: &str) -> String {
+    plan_named_from(folder, name, message, "none")
 }
 
-/// As `plan_named`, with the source of the job given, as `wb add --source` or `--from` gives it.
-pub fn plan_named_from(folder: &Path, name: &str, message: &str, source: &str) {
+/// As `plan_named`, with the source of the job given, as `wb plan -b --source` or `--from` gives it.
+pub fn plan_named_from(folder: &Path, name: &str, message: &str, source: &str) -> String {
     let run = |args: &[&str], input: &[u8]| -> Option<String> {
         let run = git_with(folder, args, &[], input);
         run.status
             .success()
             .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
     };
-    plan_named_by(&run, folder, name, message, source);
+    plan_named_by(&run, folder, name, message, source)
 }
 
 /// As `plan_named_from`, with git run by `run`, which gives what git printed where it ended with 0: a test whose git
@@ -1252,20 +1279,20 @@ pub fn plan_named_by(
     name: &str,
     message: &str,
     source: &str,
-) {
-    plan_named_with(run, folder, name, message, source, None);
+) -> String {
+    plan_named_with(run, folder, name, message, source, None)
 }
 
-/// As `plan_named`, with a job taken in by `wb add --from <adapter> <number>` (#365): its source and its record `from:`
-/// are `from`, as `wb add --from` writes them.
-pub fn plan_named_from_tracker(folder: &Path, name: &str, message: &str, from: &str) {
+/// As `plan_named`, with a job taken in by `wb plan -b --from <adapter> <number>` (#365): its source and its record `from:`
+/// are `from`, as `wb plan -b --from` writes them.
+pub fn plan_named_from_tracker(folder: &Path, name: &str, message: &str, from: &str) -> String {
     let run = |args: &[&str], input: &[u8]| -> Option<String> {
         let run = git_with(folder, args, &[], input);
         run.status
             .success()
             .then(|| String::from_utf8_lossy(&run.stdout).trim_end_matches('\n').to_string())
     };
-    plan_named_with(&run, folder, name, message, from, Some(from));
+    plan_named_with(&run, folder, name, message, from, Some(from))
 }
 
 fn plan_named_with(
@@ -1275,98 +1302,127 @@ fn plan_named_with(
     message: &str,
     source: &str,
     from: Option<&str>,
-) {
+) -> String {
     let must =
         |args: &[&str], input: &[u8]| -> String { run(args, input).unwrap_or_else(|| panic!("git {:?} failed", args)) };
-    let yaml = |value: &str| watchbill::init::yaml_value(value);
     let text = format!("{}\n", message.trim_end());
     let hash = must(&["hash-object", "-w", "--stdin"], text.as_bytes());
-    let full = format!("refs/watchbill/plans/{}", name);
     let level = fs::read_to_string(config(folder))
         .unwrap_or_default()
         .lines()
         .find_map(|line| line.strip_prefix("confidentiality: ").map(str::to_string))
         .unwrap_or_else(|| "confidential".to_string());
-    let by = format!(
-        "{} <{}>",
-        must(&["config", "user.name"], b""),
-        must(&["config", "user.email"], b"")
-    );
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    let time = watchbill::prompt::utc(seconds);
-    let recorded = from
-        .map(|from| format!("    from: {}\n", yaml(from)))
-        .unwrap_or_default();
-    let entry = format!(
-        "  - hash: {}\n    text: kept\n    source: {}\n{}    level: {}\n    by: {}\n    time: {}\n",
-        yaml(&hash),
-        yaml(source),
-        recorded,
-        yaml(&level),
-        yaml(&by),
-        yaml(&time)
-    );
-    let tip = run(&["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", full)], b"");
-    let old = tip
-        .as_deref()
-        .and_then(|tip| run(&["cat-file", "blob", &format!("{}:plan.yml", tip)], b""));
-    let yml = match &old {
-        Some(old) if old.contains(&format!("hash: {}\n", yaml(&hash))) => return,
-        Some(old) => format!("{}\n{}", old, entry),
-        None => format!(
-            "# A plan of Watchbill, written by `wb plan` (docs/revision.md, point 15).\nby: {}\ntime: {}\njobs:\n{}",
-            yaml(&by),
-            yaml(&time),
-            entry
-        ),
-    };
-    let mut top: Vec<String> = match &tip {
-        Some(tip) => must(&["ls-tree", &format!("{}^{{tree}}", tip)], b"")
-            .lines()
-            .filter(|line| !line.ends_with("\tplan.yml") && !line.ends_with("\tjobs"))
-            .map(str::to_string)
-            .collect(),
-        None => Vec::new(),
-    };
+    // The plan whose first commit names `name`: the ref named by the hash of the first commit of its line.
+    let plan = run(&["for-each-ref", "--format=%(refname)", "refs/watchbill/plans/"], b"")
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|full| full.strip_prefix("refs/watchbill/plans/"))
+        .find(|plan| {
+            let full = format!("refs/watchbill/plans/{}", plan);
+            let first = run(&["rev-list", "--first-parent", "--max-parents=0", &full], b"").unwrap_or_default();
+            let named = run(&["log", "-1", "--format=%(trailers:key=Name,valueonly)", plan], b"").unwrap_or_default();
+            first == *plan && named.trim() == name
+        })
+        .map(str::to_string);
+    let tip = plan.as_deref().and_then(|plan| {
+        run(
+            &[
+                "rev-parse",
+                "--verify",
+                "-q",
+                &format!("refs/watchbill/plans/{}^{{commit}}", plan),
+            ],
+            b"",
+        )
+    });
     let mut texts: Vec<String> = tip
         .as_deref()
         .and_then(|tip| run(&["ls-tree", &format!("{}:jobs", tip)], b""))
         .map(|listed| listed.lines().map(str::to_string).collect())
         .unwrap_or_default();
+    if let Some(plan) = &plan {
+        if texts.iter().any(|entry| entry.ends_with(&format!("\t{}", hash))) {
+            return plan.clone();
+        }
+    }
+    let mut top: Vec<String> = match &tip {
+        Some(tip) => must(&["ls-tree", &format!("{}^{{tree}}", tip)], b"")
+            .lines()
+            .filter(|line| !line.ends_with("\tjobs") && !line.ends_with("\tremoved"))
+            .map(str::to_string)
+            .collect(),
+        None => Vec::new(),
+    };
     texts.push(format!("100644 blob {}\t{}", hash, hash));
     let mktree = |entries: &[String]| -> String {
         let input: String = entries.iter().map(|entry| format!("{}\n", entry)).collect();
         must(&["mktree"], input.as_bytes())
     };
     top.push(format!("040000 tree {}\tjobs", mktree(&texts)));
-    let blob = must(&["hash-object", "-w", "--stdin"], yml.as_bytes());
-    top.push(format!("100644 blob {}\tplan.yml", blob));
     let tree = mktree(&top);
-    let message = format!("plan add {}\n\njob {}\n", name, hash);
+    let trailers = match from {
+        Some(from) => format!("Source: none\nLevel: {}\nFrom: {}\n", level, from),
+        None => format!("Source: {}\nLevel: {}\n", source, level),
+    };
+    let message = match &plan {
+        Some(plan) => format!("plan add {}\n\njob {}\n\n{}", plan, hash, trailers),
+        None => format!("plan add new\n\njob {}\n\nName: {}\n{}", hash, name, trailers),
+    };
     let mut args = vec!["commit-tree", "-S", tree.as_str()];
     if let Some(tip) = &tip {
         args.push("-p");
         args.push(tip);
     }
     let commit = must(&args, message.as_bytes());
+    let plan = plan.unwrap_or_else(|| commit.clone());
+    let full = format!("refs/watchbill/plans/{}", plan);
     let line = match &tip {
         Some(tip) => format!("update {} {} {}\n", full, commit, tip),
         None => format!("create {} {}\n", full, commit),
     };
     must(&["update-ref", "--stdin"], line.as_bytes());
+    plan
 }
 
-/// A planner round on the plan of `name` (#365), where its ref holds a plan of `wb plan`: a `[stamp] planner round 1`
+/// The hash of the plan whose first commit names `name` by its trailer `Name:`, as `wb plan -b <name>` writes it
+/// (#521): the name of its ref under `refs/watchbill/plans/`. It panics where not one plan is so named.
+pub fn plan_hash_of(folder: &Path, name: &str) -> String {
+    let refs = git_text(
+        folder,
+        &["for-each-ref", "--format=%(refname)", "refs/watchbill/plans/"],
+    )
+    .unwrap_or_default();
+    let named: Vec<String> = refs
+        .lines()
+        .filter_map(|full| full.strip_prefix("refs/watchbill/plans/"))
+        .filter(|plan| {
+            let full = format!("refs/watchbill/plans/{}", plan);
+            let first = git_text(folder, &["rev-list", "--first-parent", "--max-parents=0", &full]).unwrap_or_default();
+            let named =
+                git_text(folder, &["log", "-1", "--format=%(trailers:key=Name,valueonly)", plan]).unwrap_or_default();
+            first == *plan && named.trim() == name
+        })
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        named.len(),
+        1,
+        "not one plan named {}: {:?}; the refs: {}",
+        name,
+        named,
+        refs
+    );
+    named[0].clone()
+}
+
+/// A planner round on the plan of `name`, its hash (#365, #521), where its ref holds a plan of `wb plan`: a `[stamp] planner round 1`
 /// whose `job:` lines are the jobs the plan holds now and whose `time:` is long past, signed with the key git signs
 /// with, as `wb start planner` writes it. A plan's file is accepted only where the last planner round read every job of
 /// the plan as it is now. Where the ref holds no plan, nothing is written.
 pub fn planner_read(folder: &Path, name: &str) {
     let held = git_with(
         folder,
-        &["cat-file", "-e", &format!("refs/watchbill/plans/{}:plan.yml", name)],
+        &["cat-file", "-e", &format!("refs/watchbill/plans/{}:jobs", name)],
         &[],
         b"",
     );

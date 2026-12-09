@@ -4,7 +4,7 @@
 # writes nothing: it reads the names of the refs under refs/watchbill/plans/ of the repository from
 # git. The lists below are held to the commands, the usage and the roles of wb by tests/completion.rs.
 
-_wb_commands="init check doctor upgrade add rm plan accept start status view log answer clean prompt revision compare"
+_wb_commands="init check doctor upgrade plan accept start status view log answer clean prompt revision compare"
 _wb_roles="coder fixer planner reviewer tester"
 _wb_stages=(planned accepted tested built reviewed fixed "not read")
 
@@ -12,15 +12,13 @@ _wb_flags_init="--yes --quiet"
 _wb_flags_check="--verbose --quiet"
 _wb_flags_doctor="--verbose --color --quiet"
 _wb_flags_upgrade="--dry-run --quiet"
-_wb_flags_add="--file --message --from --name --source --level --dry-run --edit --quiet"
-_wb_flags_rm="--quiet"
-_wb_flags_plan="--all --name --file --message --from --source --level --dry-run --quiet"
+_wb_flags_plan="--file --message --from --source --level --quiet"
 _wb_flags_accept="--no-commit --quiet"
 _wb_flags_start="--runner --prompt --ignore-local --ignore-kept --dry-run --take-back --plan --change --requirements --round --checkout --branch --issue_address --change_address --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --list --verbose --quiet"
 _wb_flags_status="--stage --session --short --porcelain --format --color --quiet"
-_wb_flags_view="--in --out --kept --verbose --quiet"
+_wb_flags_view="--in --out --quiet"
 _wb_flags_log="--oneline --quiet"
-_wb_flags_answer="--amend --change --show --suggested --quiet"
+_wb_flags_answer="--amend --show --suggested --quiet"
 _wb_flags_clean="--dry-run --quiet"
 _wb_flags_compare="--from --quiet"
 _wb_flags_prompt="--plan --change --requirements --round --checkout --branch --issue_address --change_address --runner --classed --classed_touched --description --brought --questions --change_comment --needs_person --parts --stamp --show-origin --quiet"
@@ -31,13 +29,11 @@ _wb_short_init="-q -y"
 _wb_short_check="-q -v"
 _wb_short_doctor="-q -v"
 _wb_short_upgrade="-n -q"
-_wb_short_add="-F -e -m -n -q"
-_wb_short_rm="-q"
-_wb_short_plan="-F -a -b -m -n -q"
+_wb_short_plan="-F -b -m -q"
 _wb_short_accept="-n -q"
 _wb_short_start="-n -q -v"
 _wb_short_status="-q -s"
-_wb_short_view="-q -v"
+_wb_short_view="-q"
 _wb_short_log="-q"
 _wb_short_answer="-q"
 _wb_short_clean="-n -q"
@@ -58,7 +54,7 @@ _wb_add_plans() {
 }
 
 _wb() {
-    local cur=${COMP_WORDS[COMP_CWORD]} prev="" command word i position=0 flags var stage files changed=0
+    local cur=${COMP_WORDS[COMP_CWORD]} prev="" command word i position=0 flags var stage files
     COMPREPLY=()
     ((COMP_CWORD > 0)) && prev=${COMP_WORDS[COMP_CWORD - 1]}
 
@@ -76,8 +72,8 @@ _wb() {
     *) return 0 ;;
     esac
 
-    # The values of wb add: a file after -F, and nothing for the others.
-    if [[ $command == add ]]; then
+    # The values of wb plan -b: a file after -F, and nothing for the others.
+    if [[ $command == plan ]]; then
         case $prev in
         -F | --file)
             mapfile -t files < <(compgen -f -- "$cur")
@@ -85,7 +81,7 @@ _wb() {
             compopt -o filenames 2>/dev/null
             return 0
             ;;
-        -m | --message | --from | --name | --source | --level)
+        -b | -m | --message | --from | --source | --level)
             return 0
             ;;
         esac
@@ -144,29 +140,20 @@ _wb() {
     for ((i = 2; i < COMP_CWORD; i++)); do
         word=${COMP_WORDS[i]}
         case $word in
-        --change)
-            changed=1
+        --change | --stage | --session | --runner | --plan | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
             ((i++))
             ;;
-        --stage | --session | --runner | --plan | --requirements | --round | --checkout | --branch | --issue_address | --change_address)
-            ((i++))
-            ;;
-        -F | -m | --file | --message | --name | --source | --level)
-            [[ $command == add ]] && ((i++))
+        -b | -F | -m | --file | --message | --source | --level)
+            [[ $command == plan ]] && ((i++))
             ;;
         --from)
-            # --from of wb add takes an adapter and a number; that of wb compare a folder.
-            if [[ $command == add ]]; then ((i += 2)); else ((i++)); fi
+            # --from of wb plan takes an adapter and a number; that of wb compare a folder.
+            if [[ $command == plan ]]; then ((i += 2)); else ((i++)); fi
             ;;
         --* | -q | -n | -v | -y) ;;
         *) position=$((position + 1)) ;;
         esac
     done
-
-    # --change <n> takes the place of the plan in answer.
-    case $command in
-    answer) position=$((position + changed)) ;;
-    esac
 
     case $command in
     plan)

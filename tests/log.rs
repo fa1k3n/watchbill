@@ -1380,3 +1380,313 @@ fn test_WB_STATUS_346_a_commit_the_end_names_that_does_not_descend_from_the_base
         out
     );
 }
+
+// ---- #380: `wb log <plan> --format json`, the history as JSON lines (format 1, #378) ----
+//
+// WB-STATUS-141: one object to an entry, oldest first. WB-STATUS-142: `json` alone. 380-log-json.3: the fields the text
+// form says. WB-STATUS-143: a commit that does not count is a `not_counted` line. WB-STATUS-144: README and man page.
+// 380-log-json.7: the completion. 380-log-json.8: the model lists `log` among the JSON forms.
+// WB-STATUS-145 and the example files of 380-log-json.8 wait for the names of the fields (question q1).
+
+use common::json::{self, Json};
+
+fn kinds(lines: &[Json]) -> Vec<&str> {
+    lines
+        .iter()
+        .map(|line| line.at("kind").as_str().unwrap_or_else(|| panic!("no kind in {:?}", line)))
+        .collect()
+}
+
+/// `with_needs_person`, then a marker of `wb revert` for the coder's round 1: the five kinds the issue names. The
+/// commits in order, the marker last.
+fn with_all_five() -> (Folder, Vec<String>) {
+    let (folder, mut commits) = with_needs_person();
+    stamps_on_ref(&folder.path, "12", &["[revert] coder round 1\n"]);
+    commits.push(tip(&folder.path, "12"));
+    (folder, commits)
+}
+
+#[test]
+fn test_WB_STATUS_141_a_plan_gives_one_object_to_an_entry_each_with_format_1_and_its_kind_oldest_first() {
+    let (folder, commits) = with_all_five();
+    let (out, err, status) = log(&folder.path, &["12", "--format", "json"]);
+    assert_eq!(status, Some(0), "{}", err);
+    assert_eq!(err, "");
+    let lines = json::lines(&out);
+    assert_eq!(
+        kinds(&lines),
+        ["stamp", "question", "answer", "stamp", "needs_person", "revert"],
+        "{}",
+        out
+    );
+    for line in &lines {
+        assert_eq!(line.at("format").as_u64(), Some(1), "{:?}", line);
+    }
+    // Oldest first: the line of each commit holds its hash, in the order the commits were made.
+    for (line, commit) in out.lines().zip(&commits) {
+        assert!(line.contains(commit.as_str()), "{} is not in {}", commit, line);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_141_one_line_for_every_entry_the_text_form_prints_and_nothing_else_on_standard_output() {
+    let (folder, _) = with_all_five();
+    let (text_form, _, _) = log(&folder.path, &["12"]);
+    let entries = text_form
+        .lines()
+        .filter(|line| {
+            ["stamp ", "questions ", "answers ", "needs_person ", "marker "]
+                .iter()
+                .any(|word| line.starts_with(word))
+        })
+        .count();
+    assert_eq!(entries, 6, "{}", text_form);
+    let (out, _, _) = log(&folder.path, &["12", "--format", "json"]);
+    assert_eq!(out.lines().count(), entries, "{}", out);
+    // `json::lines` fails on a line that is no JSON object, and on a last line with no line feed.
+    assert_eq!(json::lines(&out).len(), entries);
+    // The commits taken back by an end are no entry in the text form, so no line in this one.
+    let (ended, _) = with_tester_ended(|folder, _| {
+        taken_lines(&taken_on(folder, "12", &["Write the first test"]))
+    });
+    let (text_form, _, _) = log(&ended.path, &["12"]);
+    let (out, _, _) = log(&ended.path, &["12", "--format", "json"]);
+    let wanted = text_form
+        .lines()
+        .filter(|line| {
+            ["stamp ", "questions ", "answers ", "needs_person ", "marker "]
+                .iter()
+                .any(|word| line.starts_with(word))
+        })
+        .count();
+    assert_eq!(out.lines().count(), wanted, "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_142_log_takes_json_alone_and_any_other_value_or_oneline_ends_with_2_and_prints_nothing() {
+    // A guard: before #380 the flag was unknown and ended with 2; it still has to.
+    let (folder, _) = with_history();
+    for args in [
+        vec!["12", "--format", "yaml"],
+        vec!["12", "--format", "JSON"],
+        vec!["12", "--format", "text"],
+        vec!["12", "--format", ""],
+        vec!["12", "--format=yaml"],
+        vec!["12", "--format", "json", "--oneline"],
+        vec!["12", "--oneline", "--format", "json"],
+        vec!["12", "--format=json", "--oneline"],
+    ] {
+        let (out, _, status) = log(&folder.path, &args);
+        assert_eq!(status, Some(2), "{:?}", args);
+        assert_eq!(out, "", "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_142_json_is_taken_both_ways_and_ends_with_the_status_of_the_text_form() {
+    let (folder, _) = with_history();
+    let (text_form, _, text_status) = log(&folder.path, &["12"]);
+    assert_eq!(text_status, Some(0));
+    assert!(!text_form.is_empty());
+    let (spaced, err, spaced_status) = log(&folder.path, &["12", "--format", "json"]);
+    assert_eq!(spaced_status, Some(0), "{}", err);
+    assert!(!spaced.is_empty());
+    let (joined, _, joined_status) = log(&folder.path, &["12", "--format=json"]);
+    assert_eq!(joined_status, Some(0));
+    assert_eq!(joined, spaced);
+    let (before, _, before_status) = log(&folder.path, &["--format", "json", "12"]);
+    assert_eq!(before_status, Some(0));
+    assert_eq!(before, spaced);
+    // `-q` is taken and changes nothing.
+    let (quiet, _, quiet_status) = log(&folder.path, &["12", "--format", "json", "-q"]);
+    assert_eq!(quiet_status, Some(0));
+    assert_eq!(quiet, spaced);
+
+    // A plan with no ref: 1 as the text form, nothing on standard output.
+    let (none_out, none_err, none_status) = log(&folder.path, &["99", "--format", "json"]);
+    let (text_out, text_err, text_none) = log(&folder.path, &["99"]);
+    assert_eq!(text_none, Some(1));
+    assert_eq!(none_status, Some(1), "{}", none_err);
+    assert_eq!((none_out.as_str(), none_err.as_str()), ("", text_err.as_str()), "{}", text_out);
+}
+
+#[test]
+fn test_380_log_json_3_a_line_says_the_role_round_model_effort_revision_and_time_of_its_entry() {
+    let (folder, commits) = with_all_five();
+    let (out, err, status) = log(&folder.path, &["12", "--format", "json"]);
+    assert_eq!(status, Some(0), "{}", err);
+    let lines = json::lines(&out);
+    let strings = |line: &Json, keys: &[&str]| -> Vec<String> {
+        keys.iter()
+            .map(|key| line.at(key).as_str().unwrap_or_else(|| panic!("{} in {:?}", key, line)).to_string())
+            .collect()
+    };
+    let keys = ["role", "model", "effort", "revision", "time"];
+    assert_eq!(
+        strings(&lines[0], &keys),
+        ["tester", "model-a", "medium", "0123456789abcdef0123456789abcdef", "2026-11-24T10:00:00Z"],
+        "{}",
+        out
+    );
+    assert_eq!(lines[0].at("round").as_u64(), Some(1));
+    assert_eq!(
+        strings(&lines[3], &keys),
+        ["coder", "model-b", "medium", "0123456789abcdef0123456789abcdef", "2026-11-24T11:00:00Z"],
+        "{}",
+        out
+    );
+    assert_eq!(lines[3].at("round").as_u64(), Some(1));
+    // A marker keeps its role and round; a needs_person commit its role.
+    assert_eq!(lines[5].at("role").as_str(), Some("coder"), "{}", out);
+    assert_eq!(lines[5].at("round").as_u64(), Some(1), "{}", out);
+    assert_eq!(lines[4].at("role").as_str(), Some("coder"), "{}", out);
+    assert!(out.lines().nth(5).unwrap().contains(&commits[5]));
+    // The form has no separate list of rounds.
+    assert!(lines.iter().all(|line| line.get("rounds").is_none()), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_143_a_commit_that_does_not_count_is_a_not_counted_line_in_its_place_and_is_said_on_standard_error() {
+    let (folder, commits) = with_history();
+    let head = git_text(&folder.path, &["rev-parse", "HEAD"]);
+    stamps_on_ref_as_given(
+        &folder.path,
+        "12",
+        &[&format!(
+            "[stamp] coder round 2\nissue: 99\njob: none\nbase: {}\ntime: 2026-11-24T12:00:00Z\n",
+            head
+        )],
+    );
+    let strange = tip(&folder.path, "12");
+    stamps_on_ref(
+        &folder.path,
+        "12",
+        &[&stamp_text("coder", 3, "model-b", "2026-11-24T13:00:00Z")],
+    );
+    let later = tip(&folder.path, "12");
+    let (text_form, text_err, text_status) = log(&folder.path, &["12"]);
+    assert_eq!(text_status, Some(1), "{}", text_err);
+    assert!(text_form.contains(&later), "the text form does not print the later stamp: {}", text_form);
+    let (out, err, status) = log(&folder.path, &["12", "--format", "json"]);
+    assert_eq!(status, Some(1), "{}", err);
+    let lines = json::lines(&out);
+    assert_eq!(
+        kinds(&lines),
+        ["stamp", "question", "answer", "stamp", "not_counted", "stamp"],
+        "{}",
+        out
+    );
+    for line in &lines {
+        assert_eq!(line.at("format").as_u64(), Some(1));
+    }
+    let rows: Vec<&str> = out.lines().collect();
+    for (row, commit) in rows.iter().zip(commits.iter().chain([&strange, &later])) {
+        assert!(row.contains(commit.as_str()), "{} is not in {}", commit, row);
+    }
+    // `wb`'s reason is in the line, and the same words are on standard error as in the text form.
+    assert!(rows[4].contains("a stamp of another plan: it names plan 99, not 12"), "{}", rows[4]);
+    assert_eq!(err, text_err);
+    let said = format!("{} on refs/watchbill/plans/12 is not counted, and is no entry", strange);
+    assert!(err.contains(&said), "{}", err);
+}
+
+#[test]
+fn test_WB_STATUS_143_a_ref_that_is_not_as_wb_writes_it_prints_nothing_says_so_on_standard_error_and_ends_with_1() {
+    let (folder, _) = with_history();
+    unsigned_stamps_on_ref(
+        &folder.path,
+        "12",
+        &["[stamp] coder round 2\ntime: 2026-11-24T12:00:00Z\n"],
+    );
+    let (_, text_err, _) = log(&folder.path, &["12"]);
+    let (out, err, status) = log(&folder.path, &["12", "--format", "json"]);
+    assert_eq!(status, Some(1), "{}", err);
+    assert_eq!(out, "");
+    assert!(err.contains("refs/watchbill/plans/12 is not as wb writes it"), "{}", err);
+    assert_eq!(err, text_err);
+}
+
+// ---- WB-STATUS-144, 380-log-json.7, 380-log-json.8: the words and the files around the form ----
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+#[test]
+fn test_WB_STATUS_144_the_readme_names_the_json_form_of_log_among_the_plumbing_and_describes_it() {
+    let readme = fs::read_to_string(root().join("README.md")).unwrap();
+    let row = readme
+        .lines()
+        .find(|line| line.starts_with("| plumbing |"))
+        .expect("no row of the plumbing");
+    assert!(row.contains("log --format json"), "{}", row);
+    let sentence = readme
+        .lines()
+        .find(|line| line.contains("The plumbing is"))
+        .expect("no sentence of the plumbing");
+    assert!(sentence.contains("log --format json"), "{}", sentence);
+    // The fields of format 1: the kinds as the form words them.
+    for word in ["not_counted", "needs_person", "\"kind\""] {
+        assert!(readme.contains(word), "the README does not hold {}", word);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_144_the_man_page_of_log_describes_the_json_form_and_names_it_among_the_plumbing() {
+    let page = fs::read_to_string(root().join("packaging/man/wb-log.1")).unwrap();
+    let synopsis = page.split(".SH DESCRIPTION").next().unwrap();
+    assert!(synopsis.contains("\\-\\-format json"), "{}", synopsis);
+    assert!(page.contains("\\-\\-format json"), "{}", page);
+    for word in ["format 1", "plumbing", "not_counted", "question", "revert"] {
+        assert!(page.contains(word), "wb-log.1 does not hold {}", word);
+    }
+    // Under OPTIONS, as a flag of its own.
+    let options = page.split(".SH OPTIONS").nth(1).unwrap().split(".SH EXIT STATUS").next().unwrap();
+    assert!(options.contains(".B \\-\\-format"), "{}", options);
+}
+
+/// What `_wb` offers for the words `wb <words>`, the last being the one under the cursor.
+fn offered_by_completion(folder: &Path, words: &[&str]) -> Vec<String> {
+    let home = folder.parent().unwrap().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let script = format!(
+        "source '{}'; COMP_WORDS=(wb \"$@\"); COMP_CWORD=$#; _wb; ((${{#COMPREPLY[@]}})) && printf '%s\\n' \"${{COMPREPLY[@]}}\"",
+        root().join("packaging/wb.bash").display()
+    );
+    let run = Command::new("bash")
+        .current_dir(folder)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap())
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .args(["-c", &script, "bash"])
+        .args(words)
+        .output()
+        .expect("bash could not be started");
+    text(&run.stdout).lines().map(String::from).collect()
+}
+
+#[test]
+fn test_380_log_json_7_the_completion_offers_format_for_log_and_json_as_its_value() {
+    let (folder, _) = with_history();
+    let flags = offered_by_completion(&folder.path, &["log", "--"]);
+    assert!(flags.contains(&"--format".to_string()), "{:?}", flags);
+    assert!(flags.contains(&"--oneline".to_string()), "{:?}", flags);
+    assert_eq!(offered_by_completion(&folder.path, &["log", "12", "--format", ""]), ["json"]);
+    assert_eq!(offered_by_completion(&folder.path, &["log", "--format", "j"]), ["json"]);
+}
+
+#[test]
+fn test_380_log_json_8_the_model_lists_log_among_the_forms_of_the_contract_json_forms() {
+    let model = fs::read_to_string(root().join("docs/architecture/interfaces.c4")).unwrap();
+    let forms = model
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("forms ["))
+        .expect("no line `forms [` in the model");
+    let words: Vec<&str> = forms.split('\'').skip(1).step_by(2).collect();
+    assert!(words.contains(&"status"), "{}", forms);
+    assert!(words.contains(&"log"), "{}", forms);
+}

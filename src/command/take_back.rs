@@ -242,7 +242,15 @@ pub(crate) fn run_take_back(
         .as_ref()
         .and_then(|open| clean::cut_off_start(state, issue, &open.message));
     if let (Some(open), Some((session, None))) = (&open, &cut) {
-        return end_interrupted(name, &root, issue, open, "its view is gone", Some(session.as_path()), err);
+        return end_interrupted(
+            name,
+            &root,
+            issue,
+            open,
+            "its view is gone",
+            Some(session.as_path()),
+            err,
+        );
     }
     let kept = match clean::find(state, role, issue) {
         Ok(kept) => kept,
@@ -263,7 +271,15 @@ pub(crate) fn run_take_back(
     if let (Some(open), true) = (&open, holds_nothing) {
         if took.code == 0 && took.back.taken.is_empty() && took.back.file.is_none() && took.planned.is_none() {
             // `take_back_of` appended its lines to `back` already.
-            return end_interrupted(name, &root, issue, open, "its view held nothing to take back", None, err);
+            return end_interrupted(
+                name,
+                &root,
+                issue,
+                open,
+                "its view held nothing to take back",
+                None,
+                err,
+            );
         }
     }
     // `wb` pushes no branch (#658): the person pushes it, with the command said.

@@ -13910,7 +13910,11 @@ fn end_said_and_taken_back(folder: &Path, err: &str) {
         .iter()
         .position(|line| line.contains("recorded as interrupted"))
         .unwrap_or_else(|| panic!("the end is not said as recorded: {}", err));
-    assert!(wrote < recorded, "the end is said as recorded before it is written: {}", err);
+    assert!(
+        wrote < recorded,
+        "the end is said as recorded before it is written: {}",
+        err
+    );
     let back = read(&folder.join("back"));
     let last = back.rsplit_once("take-back\n").map(|(_, last)| last);
     assert_eq!(last, Some("view: removed\n"), "{}", back);
@@ -14028,7 +14032,11 @@ fn test_WB_BUILD_426_a_take_back_while_the_round_s_session_runs_here_writes_no_e
     assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
     assert!(!err.contains("interrupted"), "{}", err);
     // The session that runs is left as it is.
-    assert!(read(&folder.join("outcome")).starts_with("outcome: running\n"), "{}", err);
+    assert!(
+        read(&folder.join("outcome")).starts_with("outcome: running\n"),
+        "{}",
+        err
+    );
 }
 
 #[test]

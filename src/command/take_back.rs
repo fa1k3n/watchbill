@@ -39,7 +39,7 @@ pub(crate) fn freeze_of(
     };
     if let (Some(file), Some(plan), true) = (file, plan, role == "coder" || role == "fixer") {
         freeze.in_source = file.issue.tests_in_source.clone();
-        freeze.tester = crate::ends::tester_paths(root, plan, started)?;
+        freeze.tester = super::start::tester_paths(root, plan, started)?;
     }
     Ok(freeze)
 }

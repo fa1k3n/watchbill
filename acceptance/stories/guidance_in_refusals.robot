@@ -43,8 +43,8 @@ wb status of a plan it lists does not say the plan is not in the flow
     Standard Output Should Not Contain    not in the flow
 
 A round that ends needing a person, with no question open, is said as the person's move
-    [Documentation]    Ongoing: #722 makes a needs_person of a role other than the planner, with no question open, the person's move, as it was before #557: N in wb status, the reason and the command to go on in wb status <plan>, and move person in the JSON form, format 1. Today it is said as the next round's, an agent's move. The command names the coder, the role the order of the roles gives after the tests (the owner, 2026-12-09, gap 18b of #721).
-    [Tags]    ongoing    WB-STATUS-394    WB-STATUS-395    WB-STATUS-396
+    [Documentation]    Passing: #722 makes a needs_person of a role other than the planner, with no question open, the person's move, as it was before #557: N in wb status, the reason and the command to go on in wb status <plan>, and move person in the JSON form, format 1. The command names the coder, the role the order of the roles gives after the tests (the owner, 2026-12-09, gap 18b of #721).
+    [Tags]    WB-STATUS-394    WB-STATUS-395    WB-STATUS-396
     A Plan Of One Job, Brakes, Set Up For Watchbill
     ${plan}=    The Plan Named    brakes
     The Planner Wrote The File Of The Plan With No Questions    ${plan}

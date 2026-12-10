@@ -1191,8 +1191,13 @@ fn test_WB_PUSH_14_no_pattern_that_reads_a_comment_is_run_for_a_job_whose_ref_ho
     assert_eq!(code(&one), Some(0), "{}", err_of(&one));
     assert_eq!(code(&list), Some(0), "{}", err_of(&list));
     assert_eq!(ran(&folder.path), "", "a pattern that reads a comment was run");
+    // Since #722 (WB-STATUS-399) the plan's line names the coder's next round, the move of the stage; apart from those
+    // words nothing of the coder's forged question is said.
+    let next = "  tested, next: coder round 1 (wb start coder 54)\n";
+    assert!(out_of(&one).contains(next), "{}", out_of(&one));
+    let rest = out_of(&one).replacen(next, "", 1);
     assert!(
-        !out_of(&one).contains("coder") && !out_of(&one).contains("questions open: "),
+        !rest.contains("coder") && !rest.contains("questions open: "),
         "{}",
         out_of(&one)
     );

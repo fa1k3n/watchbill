@@ -167,6 +167,9 @@ struct Found {
     /// The round that `wb start` gives the role of `next` (#639), worked out as it works it out (`Stamps::round_of`
     /// over the stamps of the plan's ref). None where it would refuse the role, or `next` names none or a person.
     next_start: Option<u64>,
+    /// The round that `wb start` gives the role of `waits` (#722), where it names a role and not a person. None where
+    /// it would refuse the role.
+    waits_start: Option<u64>,
     /// The newest reviewer's round that counts, and whether a fixer's round of that number counts after it (#639).
     review: Option<(u64, bool)>,
     /// The findings of the level `must` or `open` of that round, read from the reviewer's comments on the plan's change
@@ -218,10 +221,11 @@ impl Found {
     }
 
     /// Why a person must move, as the letter of the short form: `Q` a question is open, `N` a session ended needing a
-    /// person and `wb start` would give its role no round, `W` an answer waits for a person, `P` a plan awaits its
-    /// acceptance, `L` a plan to look at or to plan (#284). None where an agent moves. A needs_person with no question
-    /// open is the next round's move (#557): an agent's, or the planner's, which a person starts (`L`). While a session
-    /// of the plan runs, it comes before every one of them: no person moves until it ends (#704).
+    /// person, `W` an answer waits for a person, `P` a plan awaits its acceptance, `L` a plan to look at or to plan
+    /// (#284). None where an agent moves. A needs_person with no question open is a person's move (#722), but where the
+    /// planner asked and its file is not to be accepted: then it is the planner's next round, which a person starts
+    /// (`L`, #557). While a session of the plan runs, it comes before every one of them: no person moves until it ends
+    /// (#704).
     fn person_move(&self) -> Option<char> {
         if self.running.is_empty() {
             self.move_held()
@@ -237,14 +241,14 @@ impl Found {
         }
         if !self.questions.is_empty() {
             Some('Q')
-        } else if self.person.is_some() && self.handed_to().is_none() {
+        } else if self.person.is_some() && self.next_round().is_none() {
             Some('N')
         } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
             Some('W')
         } else if self.unfolded {
             // The answers are not folded into the plan's file yet: the planner's round, which a person starts (#661).
             Some('L')
-        } else if self.next_round().is_some_and(|(role, _)| role == "planner") {
+        } else if self.next_round().is_some() {
             // As any plan whose next step is the planner: a person starts it (#557).
             Some('L')
         } else {
@@ -273,19 +277,38 @@ impl Found {
         }
     }
 
-    /// The role and the round a needs_person with no question open hands the plan to (#557, #639): the role whose step
-    /// follows the stage (`next`, the order of the roles), with the round `wb start` gives it, never the next round of
-    /// the role that asked; for the planner, its own next round (#661). None where no needs_person is open, a question
-    /// is, the questions could not be read, `wb start` would refuse the role that asked (a fixer with no reviewer
-    /// stamp), the order gives a person or no role, or `wb start` would refuse that role: then a person looks, the most
-    /// restrictive.
-    fn handed_to(&self) -> Option<(&str, u64)> {
-        if self.closed.is_some() || self.person.is_none() || !self.questions.is_empty() || self.tracker_unread {
+    /// Whether a needs_person is open with no question open and its questions were read: none is open, as `wb answer
+    /// --show` finds none (#557, #722).
+    fn asked_with_no_question(&self) -> bool {
+        self.closed.is_none() && self.person.is_some() && self.questions.is_empty() && !self.tracker_unread
+    }
+
+    /// The planner's next round after its needs_person with no question open (#557), with the round `wb start` gives
+    /// it: only where the plan's next step is the planner, its file holding questions or the plan's state not one to
+    /// accept. Where it is to accept, or another role asked, a person looks (`N`, #722).
+    fn next_round(&self) -> Option<(&str, u64)> {
+        if !self.asked_with_no_question() {
             return None;
         }
         let ((asked, _), round) = (self.asked_by.as_ref()?, self.start_round?);
+        if asked != "planner" || (!self.file_questions && self.state_move() == Some('P')) {
+            return None;
+        }
+        Some((asked.as_str(), round))
+    }
+
+    /// The role and the round to go on with once a person has acted on a needs_person of another role than the
+    /// planner, with no question open (#722): the role whose step follows the stage (`next`, the order of the roles),
+    /// with the round `wb start` gives it. None where `wb start` would refuse the role that asked (a fixer with no
+    /// reviewer stamp), the order gives a person or no role, or `wb start` would refuse that role; and while a session of
+    /// the plan runs, as no hint to start a role is given then (#704).
+    fn go_on(&self) -> Option<(&str, u64)> {
+        if !self.asked_with_no_question() || !self.running.is_empty() {
+            return None;
+        }
+        let ((asked, _), _) = (self.asked_by.as_ref()?, self.start_round?);
         if asked == "planner" {
-            return Some((asked.as_str(), round));
+            return None;
         }
         match (self.next, self.next_start) {
             (Some(role), Some(round)) if role != PERSON => Some((role, round)),
@@ -293,20 +316,24 @@ impl Found {
         }
     }
 
-    /// The role and the round that a needs_person with no question open hands the plan to (#557): as `handed_to`. For
-    /// the planner only where the plan's next step is the planner: its file holds questions, or the plan's state is not
-    /// one to accept; where it is to accept, the plan's state decides.
-    fn next_round(&self) -> Option<(&str, u64)> {
-        let (role, round) = self.handed_to()?;
-        if role == "planner" && !self.file_questions && self.state_move() == Some('P') {
+    /// The role and the round an agent moves with where no person does and no session of the plan runs (#722), as
+    /// `waits_for` names it in the JSON form: the role an answer waits for, or the role whose step follows the stage;
+    /// with the round `wb start` gives it. None where `wb start` would refuse the role, or no role follows.
+    fn agent_round(&self) -> Option<(&str, u64)> {
+        if self.closed.is_some() || !self.running.is_empty() || self.person_move().is_some() {
             return None;
         }
-        Some((role, round))
+        match (&self.waits, self.next) {
+            (Some((role, _)), _) => Some((role.as_str(), self.waits_start?)),
+            (None, Some(role)) if role != PERSON => Some((role, self.next_start?)),
+            _ => None,
+        }
     }
 
-    /// The words that name the next round with its command (#557), as `coder round 3 (wb start coder 54)`.
+    /// The words that name a round with its command, as `coder round 3 (wb start coder 54)`: the planner's next round
+    /// (#557), or the round of the agent that moves (#722).
     fn next_round_words(&self) -> Option<String> {
-        self.next_round().map(|(role, round)| {
+        self.next_round().or_else(|| self.agent_round()).map(|(role, round)| {
             format!(
                 "{} round {} (wb start {} {})",
                 issue::shown(role),
@@ -390,11 +417,11 @@ impl Found {
         if self.unpushed > 0 {
             parts.push(format!("{} not pushed", self.unpushed));
         }
-        // The line holds no word of a session's (#368): the role, the round, and where the reason is read. With no
-        // question open it names the role the order of the roles gives, with the round `wb start` gives it, and its
-        // command (#557, #639).
+        // The line holds no word of a session's (#368): the role, the round, and where the reason is read, with no
+        // question open too (#722). It names the next round with its command where the planner's next round is the
+        // move (#557), or where an agent moves, as `waits_for` names it (#722).
         // While a session of the plan runs, it names the session where the session holds back a person's move or a
-        // next round, and no next round to start (#704). A plan whose move is an agent's anyway is said as before.
+        // next round, and no next round to start (#704). A plan whose move is an agent's anyway names no next round.
         if self.holds_back() {
             parts.extend(self.running_words());
         } else if let Some(words) = self.next_round_words() {
@@ -1273,6 +1300,9 @@ fn read_local(
     // A plan of `wb plan` has its plan commit on the ref, so `issue_comments` is never run for it.
     let on_ref = ledger.on_ref();
     let stamps = ledger.stamps();
+    // Every stamp that counts, before the cut at the last planner and with the rounds that brought nothing back: the
+    // round that asked a person is read from them (#722).
+    let all_stamps = stamps.clone();
     // What a `[revert]` marker took back (#142) counts for no question: on the ref, the markers in its order; at the
     // tracker, the `[stamp]` and `[revert]` lines of the comments, which `complete` reads.
     let counted = if on_ref {
@@ -1415,8 +1445,10 @@ fn read_local(
         })
         .filter(|(role, round, _, _)| !empty.iter().any(|(name, number)| name == role && number == round))
         .collect();
+    // The round that asked is the newest stamp of its role, as the needs_person came after it (#722): the planner's
+    // too, and a round that brought nothing back.
     let asked_by = ledger.person_role(number).filter(|_| closed.is_none()).map(|role| {
-        let round = stamps
+        let round = all_stamps
             .iter()
             .rev()
             .find(|(name, _)| *name == role)
@@ -1457,6 +1489,14 @@ fn read_local(
     let next = next_role(step, reviews, review_rounds());
     // The round `wb start` gives that role (#639), by the function `wb start` takes it from (`Stamps::round_of`).
     let next_start = next.filter(|role| *role != PERSON).and_then(|role| {
+        ledger
+            .as_stamps()
+            .round_of(role)
+            .ok()
+            .and_then(|(round, _)| u64::try_from(round).ok())
+    });
+    // The round `wb start` gives the role an answer waits for (#722), where it is not a person.
+    let waits_start = waits.as_ref().filter(|(role, _)| role != PERSON).and_then(|(role, _)| {
         ledger
             .as_stamps()
             .round_of(role)
@@ -1508,6 +1548,7 @@ fn read_local(
         person_raw,
         next,
         next_start,
+        waits_start,
         review,
         findings_open: None,
         // Only the lines of the starts are read, never a view: within the bounds of `wb status` (#704).
@@ -2871,10 +2912,19 @@ pub fn status(
         }),
     ) = (only, stage, read.first())
     {
-        // With no question open the move is the role the order of the roles gives, with the round `wb start` gives it,
-        // and the line of the plan says it (#557, #639).
-        if read.first().is_some_and(|found| found.next_round().is_none()) {
-            sections.push(format!("waits for: person ({})\n", reason));
+        // Where the planner's next round is the move, the line of the plan says it (#557). Else a person moves, and
+        // where no question is open, the command to go on once the person has acted names the role the order of the
+        // roles gives, with its round (#722).
+        if let Some(found) = read.first().filter(|found| found.next_round().is_none()) {
+            let mut text = format!("waits for: person ({})\n", reason);
+            if let (true, Some((role, _))) = (hints, found.go_on()) {
+                text.push_str(&format!(
+                    "  (use \"wb start {} {}\" to go on once a person has acted)\n",
+                    issue::shown(role),
+                    issue::shown(&found.number)
+                ));
+            }
+            sections.push(text);
         }
     }
     // One issue: the reason itself, in full, as the session wrote it (#368). It is on no line of a plan.

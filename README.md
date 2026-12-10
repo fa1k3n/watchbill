@@ -1475,7 +1475,7 @@ Each field is always there, in this order:
 - `unattended`: true where `--unattended` is given (#650), else false;
 - `would_start`: true where no check blocks;
 - `blocked`: each check that blocks, in the order of the text, as `{"check":…,"refusal":…,"flag":…,"gate":…,"words":…}`: the check's word, `limit` or `guard`, the flag that passes a guard or null, `gate` null (#651), and the words the text says of it, the whole refusal with its lines joined by a line feed and no label.
-  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round` and `stamp`; a client shows a word it does not know as it is;
+  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `held`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round` and `stamp`; a client shows a word it does not know as it is;
 - `not_checked`: each check a dry run does not make, as `{"check":…,"words":…}`, its words those of the text's line `not checked:`: `round`, `change`, `rule`, `ci` or `bring_in`;
 - `runner`: `{"name":…,"model":…,"reach":[…]}`, the runner, the model of its `start` (null where it is not worked out) and each entry of its `reach` as `<host>:<port>`; null for the officer, whose line is a limit `prompt`, as it has no prompt in this revision;
 - `resources`: the resources the session would take, in the order of their names, and none where it would not start;
@@ -1681,7 +1681,7 @@ When a run does not work, a person reads them and sees why, without the session'
   message: …
   ```
 
-  `check` is the one that refused: `prompt`, `rule`, `class`, `start`, `terminal`, `ci`, `kept`, `branch`, `local` or `view`.
+  `check` is the one that refused: `prompt`, `rule`, `class`, `start`, `terminal`, `ci`, `held`, `kept`, `branch`, `local` or `view`.
   `message` is the first line of what was said.
   `not posted` is a stamp that was not posted, and no session was started.
   `ended` gives the session's own status (or `signal:`, with `SIGHUP`, `SIGINT`, `SIGQUIT`, `SIGKILL` or `SIGTERM` by name and any other by its number, when a signal ended it) and the seconds it ran, and last `limit: max_minutes` for a session that `wb` ended at its limit ([A session that runs long](#a-session-that-runs-long)).

@@ -1,0 +1,12 @@
+# A plan of Watchbill, written by `wb plan` (docs/revision.md, point 15).
+by: 'Johan Falkenström <7572726+fa1k3n@users.noreply.github.com>'
+time: '2026-12-10T19:47:18Z'
+jobs:
+  - hash: '83d073c6224e9a1c19fe12c661bbcba4d298b800'
+    name: '730-two-rows-fail-test'
+    text: kept
+    source: 'github 730'
+    from: 'github 730'
+    level: public
+    by: 'Johan Falkenström <7572726+fa1k3n@users.noreply.github.com>'
+    time: '2026-12-10T19:45:46Z'

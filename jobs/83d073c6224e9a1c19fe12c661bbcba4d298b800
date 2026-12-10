@@ -1,0 +1,12 @@
+## The problem
+
+Two requirement rows carried one ID, WB-VIEW-375 (#728): `main` gave it to #708 while the branch of #371 gave it to another row, and nothing failed. A test holds each ID's form and the name of each test, but none holds that an ID is used once across `requirements/`.
+
+## The suggestion
+
+A test, with the other tests of the requirements, that reads every row of `requirements/*.md` and fails naming each ID that appears in more than one row, with the files and lines. CI runs it on every pull request, so a branch whose rows meet `main`'s fails before it is merged.
+
+## Done when
+
+- A second row with an ID that is there fails the test, naming the ID and both rows.
+

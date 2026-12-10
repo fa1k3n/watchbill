@@ -13795,6 +13795,30 @@ fn test_WB_BUILD_424_a_start_of_any_role_while_the_session_of_the_last_stamp_run
 }
 
 #[test]
+fn test_WB_BUILD_424_a_session_running_here_for_another_stamp_of_the_same_role_and_round_does_not_make_the_start_a_limit(
+) {
+    // The review of #752, f2: a session runs here whose stamp is another `[stamp] tester round 1` (another clone, or
+    // another repository with a plan 54). It is not the session of the last stamp, which runs nowhere here.
+    let bench = bench();
+    let bin = folder_named("bin");
+    let (_, message) = last_stamp_with_no_end(&bench, 1);
+    let other = message.replace("time: 2026-12-09T05:53:00Z", "time: 2026-12-08T05:53:00Z");
+    assert_ne!(other, message);
+    let session = "2026-12-08T055300Z-tester-54";
+    let (_running, _) = runs_here(&bench, &bin, session, &other);
+    let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
+    let sandbox = pass_through(&bench);
+    let args = ["start", "coder", "54"];
+
+    let run = bench.start_by(&sandbox, &args);
+
+    // The guard of WB-BUILD-425, as WB-BUILD-428 has it, and no limit naming the other session.
+    let err = held_guard(&bench, &args, &run, &tip, &pushed);
+    assert!(!err.contains(session), "{}", err);
+    assert!(err.contains("wb start tester 54 --take-back"), "{}", err);
+}
+
+#[test]
 fn test_WB_BUILD_425_a_start_of_any_role_over_a_last_stamp_with_no_end_and_no_session_here_is_refused_naming_the_take_back(
 ) {
     // The round runs on another machine, or was cut off: no start of it is on this machine.

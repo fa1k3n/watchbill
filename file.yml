@@ -1,0 +1,136 @@
+issue: '732-plain-questions'
+from: 23aede7f08fa8370ed08d60d3d3b8cb50ac78bbfa7caa3e17a32a3d9e3f48a87
+requirements:
+  - id: WB-ANSWER-247
+    text: Every role's prompt (the planner, the tester, the coder, the reviewer and the fixer) shall have each question lead with Decide, one line in the words of the issue and of the person, with no path, no row ID and no function name.
+    source: 'The suggestion, point 1: "Decide: one line, in the words of the issue and of the person, no path, no row ID, no function name"; "The planner''s role text (and every role that asks)"'
+  - id: WB-ANSWER-248
+    text: 'Every role''s prompt shall have each question say, after Decide, "Why it comes up": two or three sentences on what the issue wants, and what stands in the way or is left open.'
+    source: 'The suggestion, point 1: "Why it comes up: two or three sentences"'
+  - id: WB-ANSWER-249
+    text: Every role's prompt shall have each option of a question say what it means for the person and for the work, and the question say which option is suggested and why, in one sentence.
+    source: 'The suggestion, point 1: "The options, each with what it means for the person and for the work, and which one is suggested and why, in one sentence"'
+  - id: WB-ANSWER-250
+    text: Every role's prompt shall have each question end with its Details, the paths, rows, tests and code the question rests on.
+    source: 'The suggestion, point 1: "Details: the paths, rows, tests and code the question rests on"'
+  - id: WB-ANSWER-251
+    text: The questions commit that `wb start` writes on the plan's ref after a session shall keep each question's Details whole, as the role wrote them.
+    source: 'The suggestion, point 1: "Details: ... kept in the record"'
+  - id: WB-ANSWER-252
+    text: '`wb answer <plan>`, asking and with `--show`, shall show of each question its Decide, its Why it comes up and its options with the suggestion, and not its Details.'
+    source: 'The suggestion, point 1: "wb answer shows Decide, Why and the options"; "shown by wb answer only on request"; Done when, first point'
+  - id: WB-ANSWER-253
+    text: '`d` typed at the prompt of `wb answer` shall show the Details of the question in front, take no answer, and ask that question again.'
+    source: 'The suggestion, point 1: "d at the prompt ... shows the details of the question in front"; Done when, first point'
+  - id: WB-ANSWER-254
+    text: '`wb answer <plan> --details` shall show the Details of each question it shows, asking and with `--show`.'
+    source: 'The suggestion, point 1: "(and --details) shows the details"; Done when, first point'
+  - id: WB-ANSWER-255
+    text: A question with no Details, as every question asked before this change, shall be shown by `wb answer` whole, as it is now.
+    source: 'The suggestion, point 1 ("wb holds the form of the record"), read with the questions already on the plans'' refs, which have no Details'
+    guard: test_WB_ANSWER_29_show_prints_each_open_question_in_full_and_posts_nothing
+  - id: WB-ANSWER-256
+    text: '`?` followed by words, typed at the prompt of `wb answer`, shall be recorded as an ask-back to the role that asked, in place of an answer, signed and written on the plan''s ref as an answer is.'
+    source: 'The suggestion, point 2: "? and words record a question back to the role, in place of an answer"; "wb records the ask-back as it records an answer"; Done when, second point'
+  - id: WB-ANSWER-257
+    text: A question with an ask-back shall stay open after it.
+    source: 'The suggestion, point 2: "The question stays open."'
+  - id: WB-ANSWER-258
+    text: The next round of the role that asked shall be brought the ask-back with its question, as an answer is brought (the planner in `.watchbill/issue/<plan>.questions`, the other roles in their brought `questions`).
+    source: 'The suggestion, point 2: "The role''s next round reads it"'
+  - id: WB-ANSWER-259
+    text: Every role's prompt shall say that where a person asked back on a question of the role, the role's next round asks it again, in other words, with what the person asked answered in Why it comes up or in the options.
+    source: 'The suggestion, point 2: "The role''s next round reads it and asks again, in other words, with what the person asked answered in Why or in the options"; Done when, second point'
+  - id: WB-ANSWER-260
+    text: '`wb` shall run no model for an ask-back: it records it as it records an answer. No test shows this; the review reads the code for it.'
+    source: 'The suggestion, point 2: "wb runs no model: it records the ask-back as it records an answer"'
+interface: |
+  The tests run `wb` as a process, as tests/answer.rs and tests/thread.rs do.
+
+  wb answer <plan> [--details]
+      Asks each open question. Shown: the name, Decide, Why it comes up, the options and the
+      suggestion; the Details only with --details.
+  wb answer <plan> --show [--details]
+      Prints each open question as `wb answer` shows it when it asks; the Details only with --details.
+  At the prompt `<plan>.q<n>> ` (and `<plan>.<role>.q<n>> `):
+      d            shows the Details of the question in front, and asks it again
+      ? <words>    records an ask-back to the role that asked, in place of an answer
+      Enter, a number, other words: as now (WB-ANSWER-2, WB-ANSWER-3, WB-ANSWER-62)
+
+  In the code (src/answer.rs), as it is now:
+      pub enum Asked { Each, Show, Suggested(Vec<(String, String)>), Pairs(Vec<(String, String)>), Amend(Vec<(String, String)>) }
+      pub struct Question { pub prefix: String, pub number: u64, pub short: String, pub lines: Vec<String>, pub choices: Vec<u64>,
+                            pub suggested: Option<Suggestion>, pub changes_file: Option<bool>, pub roles: Vec<(u64, String)>,
+                            pub comment_roled: bool }
+      pub fn answer(root: &str, value: &str, asked: &Asked, input: &mut dyn BufRead, out: &mut dyn Write, err: &mut dyn Write) -> i32
+      pub fn open_questions(issue: &str, bodies: &[String]) -> Vec<Question>
+  The form of the Details, of the ask-back on the ref, and what `wb status` says of a question with an ask-back wait for the
+  answers to the questions of this plan.
+changes: [src/answer.rs, src/command/answer.rs, src/lib.rs, src/brought.rs, src/stamps.rs, src/status.rs, share/watchbill/revision/roles/planner.md, share/watchbill/revision/roles/tester.md, share/watchbill/revision/roles/coder.md, share/watchbill/revision/roles/reviewer.md, share/watchbill/revision/roles/fixer.md, share/watchbill/revision.sha256, share/watchbill/revisions.txt, packaging/wb.bash, packaging/man/wb-answer.1, README.md, docs/words.md, docs/revision.md, requirements/answer.md, tests/answer.rs, tests/thread.rs, tests/roles.rs, tests/view.rs, tests/status.rs]
+reads:
+  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, requirements/role.md, docs/revision.md]
+  coder: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, requirements/role.md, src/issue.rs, src/starter.rs, src/prompt.rs, src/refusal.rs, src/view.rs, src/log.rs, src/manifest.rs, src/yamlfile.rs, Cargo.toml]
+  reviewer: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, requirements/role.md, src/issue.rs, src/starter.rs, src/prompt.rs, src/refusal.rs, src/view.rs, src/log.rs, src/manifest.rs, src/yamlfile.rs, tests/manifest.rs, Cargo.toml]
+  fixer: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, requirements/role.md, src/issue.rs, src/starter.rs, src/prompt.rs, src/refusal.rs, src/view.rs, src/log.rs, src/manifest.rs, src/yamlfile.rs, tests/manifest.rs, Cargo.toml]
+existing_tests_changed: []
+questions:
+  - |
+    732-plain-questions.q1: How is each part of a question (Decide, Why it comes up, the options, Details) marked in the record, so that `wb answer` can tell them apart?
+    Why it matters: `wb answer` shows three parts and keeps the Details back, so it must find where each part starts. The issue says that `wb` holds the form of the record, but not how the parts are marked. The first line of a question is the one line that `wb status` and the copy on the tracker show of it.
+
+    1. (planner) The first line of a question is its Decide, as the first line of a question is now. Below it, the line `Why it comes up:`, the numbered options and the line `Suggested:` as now, and last a line `Details:`, with everything after it up to the next question being the details. `wb answer` prints the first line under the label Decide.
+    2. (planner) Every part has its label in the record, `Decide:` too, on the line after the question's name; the first line keeps only the name.
+
+    Suggested: 1, because the first line then stays the one line that names the decision wherever a question is listed, and only the Details need a new mark.
+
+    Details: the question's first line is `q<n>: …` in the questions commit (src/brought.rs, `comment_of`), and src/answer.rs `read_parts` reads the choices and `Suggested:` from the rest.
+  - |
+    732-plain-questions.q2: Does `wb` refuse a new question that is not in the new form, or record it as the role wrote it?
+    Why it matters: the issue says "wb holds the form of the record", which can mean that `wb` checks it. If it checks, a round whose question has no Why it comes up or no Details has its questions held back and is told why; if not, the person meets such a question as today, shown whole.
+
+    1. (planner) Refuse: after the round, a new question with no Why it comes up or no Details is not recorded, and `wb start` says which and why, as it does now for a question that does not start with its name.
+    2. (planner) Record it as written: `wb answer` shows a question with no Details whole, as it shows every question asked before this change.
+
+    Suggested: 1, because a rule the program can check is checked by the program, not left to the model.
+
+    Details: src/brought.rs `question_led` refuses a question today only for its name and for unsafe characters; it is used for the planner's file and for the questions the other four roles write.
+  - |
+    732-plain-questions.q3: How is an ask-back written on the plan's ref, beside the answers?
+    Why it matters: the issue says that `wb` records an ask-back as it records an answer, but an answer closes its question and an ask-back must not. The form decides what `wb status`, `wb log` and the role's next round read, and it is a new word for docs/words.md.
+
+    1. (planner) In the same signed commit as the answers of that session, as a line `q<n>? <words>`, its name in the first line written `q<n>?`, which closes nothing.
+    2. (planner) A signed commit of its own for each role, whose first line is `[asked back] <plan> q1 q2` (`<plan>.<role>` for the other roles), then a line `q<n>: <words>` for each.
+
+    Suggested: 1, because the issue says it is recorded as an answer is, and one commit for a session of `wb answer` is the form a person already knows.
+
+    Details: the answers commit is `[answers] <plan> q1>role …` (src/answer.rs `answer`), read by src/stamps.rs, src/status.rs and src/brought.rs; a name in that first line closes its question (src/answer.rs `open_names`).
+  - |
+    732-plain-questions.q4: After an ask-back, and before the role has asked again, does `wb answer` still show that question, and whom does `wb status` say the plan waits for?
+    Why it matters: the issue says the question stays open. If the person is still shown it, they may answer it before the role has explained it; if not, the plan waits for the role's next round and the person is told to start it.
+
+    1. (planner) The question stays open but waits for the role: `wb answer` does not show it, and `wb status` says the role's next round is the next step, as it does for an answer that goes to a role.
+    2. (planner) The question stays open as any other: `wb answer` shows it with the ask-back under it, and the person may still answer it; `wb status` says it waits for the person.
+
+    Suggested: 1, because the issue has the role answer the ask-back by asking again, and a question that waits for the role is not the person's to answer yet.
+
+    Details: src/answer.rs `waits_for` and `waiting` give the role an answer waits for; src/status.rs reads them for the next step.
+  - |
+    732-plain-questions.q5: When the role asks again after an ask-back, what becomes of the question it asks again?
+    Why it matters: a question is never edited once asked, so the role asks again under a new number. If the old question stays open as well, the person is shown both and has to answer the old one too.
+
+    1. (planner) The new question names the one it asks again, as `(q1 asked again)` on its first line, as the planner's prompt has a question asked again do now, and `wb` closes the old one when it records the new one.
+    2. (planner) The old question stays open until the person answers it or the role's new question is answered; `wb` closes nothing by itself.
+
+    Suggested: 1, because the issue has the role ask again in place of the old question, and the mark exists already in the planner's prompt.
+
+    Details: the planner's prompt has "(q1 asked again)" for a question whose answer says nothing; today that old question is closed by its answer, while after an ask-back it has none.
+  - |
+    732-plain-questions.q6: The new form of a question changes words that existing tests of the role texts hold; the issue names none of them. May they be changed?
+    Why it matters: an existing test is changed only where the issue says so. The new form replaces "Why it matters" by "Why it comes up", and adds Details, which the prompts now forbid ("without the code's names", "nothing else"), so these tests fail as they stand.
+
+    1. (planner) Yes: the tests below change to the new form, each named in the pull request, and their rows (WB-ANSWER-43, WB-ROLE-100, WB-ROLE-106) are replaced by the rows of this plan.
+    2. (planner) No: the prompts keep the label "Why it matters" and the words those tests hold, and add Details beside them, so that no existing test changes.
+
+    Suggested: 1, because the issue asks for a new form, and two forms in one prompt would confuse the role that asks.
+
+    Details: tests/roles.rs `test_WB_ANSWER_43_each_question_is_one_line_and_the_rest_is_folded_under_details`, `test_WB_ROLE_100_a_question_holds_what_is_unclear_why_it_matters_the_choices_with_their_roles_and_a_suggestion` and `test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form_shown`; with choice 2 of q1 also `test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_program_records_the_new_ones`.

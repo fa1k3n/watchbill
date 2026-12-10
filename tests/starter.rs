@@ -53,9 +53,11 @@ impl Bench {
     fn comments(&self, kind: &str, name: &str, lines: &[&str]) {
         let text: String = lines.iter().map(|line| format!("{}\n", line)).collect();
         fs::write(self.at(&format!("comments-{}-{}", kind, name)), text).unwrap();
-        // Since #236 the stamps and the markers are commits on the plan's ref, and `wb` reads no `[stamp]` comment.
+        // Since #236 the stamps and the markers are commits on the plan's ref, and `wb` reads no `[stamp]` comment. The
+        // rounds they stand for ended: the last stamp has its end, as a round leaves it (#718).
         if kind == "issue" {
             stamps_from_lines(&self.repo.path, name, lines, &[]);
+            end_of_last_stamp(&self.repo.path, name);
         }
     }
 
@@ -375,6 +377,7 @@ fn test_WB_BUILD_2_the_rule_of_a_fix_of_an_issue_is_checked_from_its_jobs_ref_wi
     let bench = bench();
     bench.set("issue_comments", "");
     stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1"]);
+    end_of_last_stamp(&bench.repo.path, "54");
     let run = bench.start(true, &["start", "fixer", "54", "--round", "1", "--change", "174"]);
     ok(&run);
     assert!(bench.started(), "{:?}", bench.calls());

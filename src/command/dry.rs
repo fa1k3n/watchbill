@@ -255,6 +255,21 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         }
     }
+    // 1a'. The last stamp on the plan's ref with no end (#718): a limit while its session runs here (WB-BUILD-424), else
+    // a guard that `--ignore-held` alone passes (WB-BUILD-428). `--ignore-kept` passes neither.
+    // With no person present, the same last stamp is the gate `end` (WB-BUILD-415, gap 16 of #721), listed once, at 5a.
+    let held = job.as_deref().and_then(|issue| clean::held(&root, state, issue));
+    let as_end = held.is_some()
+        && words.unattended
+        && super::start::gates(&root, role, job.as_deref(), None, true)
+            .iter()
+            .any(|gate| gate.gate == "end");
+    match held {
+        _ if as_end => {}
+        Some(clean::Held::Runs(why)) => report.limit("held", why),
+        Some(clean::Held::Away(why)) if !words.ignore_held => report.guard("held", clean::IGNORE_HELD, why),
+        _ => {}
+    }
     // 1b. A view kept with work not taken back (#222).
     if let (Some(issue), false) = (&job, kept_views.is_empty()) {
         report.guard("kept", "--ignore-kept", clean::refusal(issue, &kept_views));

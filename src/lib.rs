@@ -121,7 +121,8 @@ pub const USAGE: &str = "usage:
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
             [-v | --verbose]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [--unattended] [-n | --dry-run [--format json]] [-v | --verbose] [-q | --quiet]
+            [--ignore-held] [--unattended] [-n | --dry-run [--format json]] [-v | --verbose]
+            [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
             or <plan> (-n | --dry-run) --format json
@@ -342,7 +343,15 @@ pub const USAGE: &str = "usage:
             worked out from the stamp commits on the plan's ref (from
             change_comments for a change with no plan), the change from
             change_of_branch; --round and --change win. --prompt, --stamp and
-            --parts print as prompt does, and post and start nothing. A view
+            --parts print as prompt does, and post and start nothing. While
+            the last stamp on the plan's ref has no end, the plan is held by
+            its session: the start, of any role, ends with 1 before anything
+            is posted or written. Where the session runs on this machine it
+            is a limit, naming the round, its start folder and since when;
+            else it is a guard, saying that the round was cut off here or runs
+            on another machine and naming wb start <role> <plan> --take-back
+            with the role of that stamp, and --ignore-held goes on without it.
+            --ignore-kept passes neither. A view
             of the plan kept with work not taken back, from any role, stops the
             start with 1 before anything is posted; --ignore-kept goes on
             without it, and the stamp says so. The commits of the session come
@@ -399,8 +408,8 @@ pub const USAGE: &str = "usage:
             is present: no terminal is asked for, the stamp says started:
             unattended where any other says started: person, and is signed
             by a key of .watchbill/signers with unattended, not start; with
-            --ignore-local or --ignore-kept, a guard that is a person's to
-            pass, or with --prompt, --stamp, --parts, --show-origin or
+            --ignore-local, --ignore-kept or --ignore-held, a guard that is a
+            person's to pass, or with --prompt, --stamp, --parts, --show-origin or
             --take-back, it ends with 2 and writes nothing. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used
             wrongly or the repository is not set up. -q (--quiet) leaves out

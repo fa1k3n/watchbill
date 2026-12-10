@@ -617,6 +617,27 @@ pub(crate) fn run_start(
     let refused = |lines: &mut sessions::Lines, err: &mut dyn Write, check: &'static str, why: &str| {
         said(lines, err, check, refusal::limit_text(why))
     };
+    // The gates of a start with no person present that hold (#651): each on a line of its own, kept as the check `gate`.
+    let refuse_gates = |lines: &mut sessions::Lines, err: &mut dyn Write, found: &[Gate]| {
+        for gate in found {
+            refusal::limit(err, name, &gate.words);
+        }
+        let message = found
+            .iter()
+            .map(|gate| refusal::limit_text(&gate.words))
+            .collect::<Vec<_>>()
+            .join("\n");
+        lines.close(
+            stamp.as_deref().ok(),
+            sessions::Outcome::Refused {
+                check: "gate",
+                status: 1,
+                message,
+            },
+            err,
+        );
+        1
+    };
     // 1a. The stamp of an issue is a commit on its job's ref (#236): git must sign it with a key that `.watchbill/signers`
     // of the default branch holds with `start`, or with `unattended` for a start with no person present (#650), and with
     // no list the start is refused (#323). Before anything is written.
@@ -650,6 +671,26 @@ pub(crate) fn run_start(
                 )
             }
         }
+    }
+    // 1a'. The last stamp on the plan's ref with no end (#718): its session holds the plan, running here or cut off, or
+    // on another machine. Before anything is posted or written. While it runs here, a limit that no flag passes
+    // (WB-BUILD-424); else a guard that `--ignore-held` alone passes (WB-BUILD-428): `--ignore-kept` does not.
+    // With no person present, the same last stamp is the gate `end` (WB-BUILD-415, gap 16 of #721): it is named once,
+    // as that gate, with every other gate that holds, and not also as `held`.
+    let held = job.as_deref().and_then(|issue| clean::held(root, state, issue));
+    if held.is_some() && words.unattended {
+        let number = round.as_deref().and_then(|round| round.parse().ok());
+        let found = gates(root, role, job.as_deref(), number, handed.file.is_some());
+        if found.iter().any(|gate| gate.gate == "end") {
+            return refuse_gates(&mut lines, err, &found);
+        }
+    }
+    match held {
+        Some(clean::Held::Runs(why)) => return refused(&mut lines, err, "held", &why),
+        Some(clean::Held::Away(why)) if !words.ignore_held => {
+            return said(&mut lines, err, "held", refusal::guard_text(clean::IGNORE_HELD, why))
+        }
+        _ => {}
     }
     // 1b. A view kept with work not taken back (#222): what a session left there is not on the branch, and the next
     // session would not see it. Before anything is posted. Only `--ignore-kept` passes it.
@@ -799,24 +840,7 @@ pub(crate) fn run_start(
         let round = round.as_deref().and_then(|round| round.parse().ok());
         let found = gates(root, role, job.as_deref(), round, handed.file.is_some());
         if !found.is_empty() {
-            for gate in &found {
-                refusal::limit(err, name, &gate.words);
-            }
-            let message = found
-                .iter()
-                .map(|gate| refusal::limit_text(&gate.words))
-                .collect::<Vec<_>>()
-                .join("\n");
-            lines.close(
-                stamp.as_deref().ok(),
-                sessions::Outcome::Refused {
-                    check: "gate",
-                    status: 1,
-                    message,
-                },
-                err,
-            );
-            return 1;
+            return refuse_gates(&mut lines, err, &found);
         }
     }
     // 6. The CI (#127): a reviewer starts only on a change whose CI is green. The word is kept in the lines of the

@@ -1220,7 +1220,9 @@ fn test_WB_BUILD_423_an_unattended_reviewer_at_the_four_gates_is_the_file_unatte
     let plan = plan_at_every_gate(&bench, "gates");
     let l = bench.log.path.to_str().unwrap().to_string();
     bench.with_line(&format!("change_checks: '{}/checks.sh {{change}}'", l));
-    let view = bench.view_said("reviewer", &plan, &["--change", "7"]);
+    // The last stamp has no end, and no session of it runs here: an attended dry run says its view past the guard of
+    // WB-BUILD-428 (#718) alone.
+    let view = bench.view_said("reviewer", &plan, &["--change", "7", "--ignore-held"]);
 
     let (status, out, err) = bench.start(&[
         "start",

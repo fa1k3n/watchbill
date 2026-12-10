@@ -7033,3 +7033,178 @@ fn test_WB_STATUS_370_while_a_round_of_the_plan_runs_a_needs_person_with_no_ques
     assert!(!out.contains("to go on once a person has acted"), "{}", out);
     assert!(!out.contains("next:"), "{}", out);
 }
+
+// ---- #650: a round started with no person present ----
+
+/// The stamp of a tester's round 1 started with `--unattended`, as `wb start` writes it since #650: the line `started:`
+/// after the others.
+const UNATTENDED_TESTER: &str = "[stamp] tester round 1\ntime: 2000-01-01T00:00:00Z\nstarted: unattended\n";
+
+/// The stamp of a coder's round 1 started by a person, with no line `started:`, as every stamp before #650.
+const PERSON_CODER: &str = "[stamp] coder round 1\ntime: 2000-01-01T00:00:01Z\n";
+
+/// As `set_up`, with Ada's line of `.watchbill/signers` holding the roles given.
+fn set_up_as(roles: &str) -> Folder {
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    git(&folder.path, &["config", "commit.gpgsign", "false"]);
+    let run = wb(&folder.path, &["init", "--yes"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let mut file = fs::OpenOptions::new().append(true).open(config(&folder.path)).unwrap();
+    file.write_all(PATTERNS.as_bytes()).unwrap();
+    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    signing_as(&folder.path, roles);
+    folder
+}
+
+/// The tip of the plan's ref of `plan`.
+fn tip_of(folder: &Path, plan: &str) -> String {
+    git_text(folder, &["rev-parse", &format!("refs/watchbill/plans/{}", plan)])
+        .trim()
+        .to_string()
+}
+
+/// The rounds of plan `plan` in the JSON form of `wb status`.
+fn json_rounds(folder: &Path, plan: &str) -> (Vec<Json>, String) {
+    let (out, _, _) = json_of(folder, None, &[]);
+    let lines = json::lines(&out);
+    let rounds = plan_line(&lines, plan).at("rounds").as_array().unwrap().to_vec();
+    (rounds, out)
+}
+
+#[test]
+fn test_WB_STATUS_391_one_plan_says_unattended_beside_a_round_started_unattended_and_not_beside_a_person_s() {
+    let folder = set_up_as("accept,start,answer,unattended");
+    open(&folder.path, &["1"]);
+    stamps_on_ref(&folder.path, "1", &[UNATTENDED_TESTER, PERSON_CODER]);
+
+    let (out, _) = stdout(&folder.path, &["status", "1"]);
+
+    let tester = session_lines(&out, "  tester round 1");
+    assert!(!tester.is_empty(), "{}", out);
+    assert!(tester[0].contains("unattended"), "{}", out);
+    let coder = session_lines(&out, "  coder round 1");
+    assert!(!coder.is_empty(), "{}", out);
+    assert!(coder.iter().all(|line| !line.contains("unattended")), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_392_each_round_of_the_json_form_says_started_unattended_or_person() {
+    let folder = set_up_as("accept,start,answer,unattended");
+    open(&folder.path, &["1"]);
+    stamps_on_ref(&folder.path, "1", &[UNATTENDED_TESTER, PERSON_CODER]);
+
+    let (rounds, out) = json_rounds(&folder.path, "1");
+
+    assert_eq!(rounds.len(), 2, "{}", out);
+    assert_eq!(rounds[0].at("role").as_str(), Some("tester"), "{}", out);
+    assert_eq!(rounds[0].at("started").as_str(), Some("unattended"), "{}", out);
+    assert_eq!(rounds[1].at("role").as_str(), Some("coder"), "{}", out);
+    assert_eq!(rounds[1].at("started").as_str(), Some("person"), "{}", out);
+}
+
+#[test]
+fn test_WB_BUILD_410_a_stamp_with_no_line_started_is_read_as_started_person() {
+    // A list and a stamp as they were before #650.
+    let folder = set_up();
+    open(&folder.path, &["1"]);
+    stamps_on_ref(&folder.path, "1", &[PERSON_CODER]);
+
+    let (rounds, out) = json_rounds(&folder.path, "1");
+
+    assert_eq!(rounds.len(), 1, "{}", out);
+    assert_eq!(rounds[0].at("started").as_str(), Some("person"), "{}", out);
+    let (out, _) = stdout(&folder.path, &["status", "1"]);
+    let coder = session_lines(&out, "  coder round 1");
+    assert!(!coder.is_empty(), "{}", out);
+    assert!(!out.contains("unattended"), "{}", out);
+}
+
+#[test]
+fn test_WB_BUILD_411_a_stamp_started_unattended_signed_by_a_key_with_start_alone_counts_for_nothing() {
+    let folder = set_up();
+    open(&folder.path, &["1"]);
+    stamps_on_ref(&folder.path, "1", &[UNATTENDED_TESTER]);
+
+    let (out, _) = stdout(&folder.path, &["status", "1"]);
+
+    assert!(out.contains("without the role unattended"), "{}", out);
+    assert!(session_lines(&out, "  tester round 1").is_empty(), "{}", out);
+}
+
+#[test]
+fn test_WB_BUILD_411_a_stamp_started_unattended_its_end_and_its_questions_count_signed_by_a_key_with_unattended_alone()
+{
+    let folder = set_up_as("accept,answer,unattended");
+    open(&folder.path, &["1"]);
+    stamps_on_ref(&folder.path, "1", &[UNATTENDED_TESTER]);
+    let stamp = tip_of(&folder.path, "1");
+    stamps_on_ref(
+        &folder.path,
+        "1",
+        &[
+            &format!("[end] {}\nend: completed\nseconds: 42\n", stamp),
+            "[questions] 1.tester q1\n\nq1: Which unit?\n",
+        ],
+    );
+
+    let (out, _) = stdout(&folder.path, &["status", "1"]);
+
+    assert!(!out.contains("without the role"), "{}", out);
+    assert!(!out.contains("not counted") && !out.starts_with("Not read"), "{}", out);
+    assert!(out.contains("[questions] 1.tester q1"), "{}", out);
+    let (rounds, out) = json_rounds(&folder.path, "1");
+    assert_eq!(rounds.len(), 1, "{}", out);
+    assert_eq!(rounds[0].at("end").as_str(), Some("completed"), "{}", out);
+    assert_eq!(rounds[0].at("started").as_str(), Some("unattended"), "{}", out);
+}
+
+#[test]
+fn test_WB_BUILD_411_a_person_s_stamp_signed_by_a_key_with_unattended_alone_counts_for_nothing() {
+    let folder = set_up_as("accept,answer,unattended");
+    open(&folder.path, &["1"]);
+    stamps_on_ref(&folder.path, "1", &[PERSON_CODER]);
+
+    let (out, _) = stdout(&folder.path, &["status", "1"]);
+
+    assert!(out.contains("without the role start"), "{}", out);
+    assert!(session_lines(&out, "  coder round 1").is_empty(), "{}", out);
+}
+
+#[test]
+fn test_WB_BUILD_411_the_end_of_an_unattended_session_signed_by_a_key_with_start_alone_counts_for_nothing() {
+    // Ada's key signs the unattended stamp; Bob's, which the list holds with `start` alone, signs its end.
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    git(&folder.path, &["config", "commit.gpgsign", "false"]);
+    let run = wb(&folder.path, &["init", "--yes"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let mut file = fs::OpenOptions::new().append(true).open(config(&folder.path)).unwrap();
+    file.write_all(PATTERNS.as_bytes()).unwrap();
+    let mut list = ada_line_with(&folder.path, "accept,answer,unattended");
+    list.push_str(&format!(
+        "bob@example.org roles=\"start\" {}\n",
+        test_public(&folder.path, "bob")
+    ));
+    put(&folder.path, ".watchbill/signers", &list);
+    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    signing(&folder.path);
+    open(&folder.path, &["1"]);
+    stamps_on_ref(&folder.path, "1", &[UNATTENDED_TESTER]);
+    let stamp = tip_of(&folder.path, "1");
+    let bob = test_key(&folder.path, "bob");
+    git(&folder.path, &["config", "user.signingkey", bob.to_str().unwrap()]);
+    stamps_on_ref(
+        &folder.path,
+        "1",
+        &[&format!("[end] {}\nend: completed\nseconds: 42\n", stamp)],
+    );
+
+    let (out, _) = stdout(&folder.path, &["status", "1"]);
+
+    assert!(out.contains("without the role unattended"), "{}", out);
+}

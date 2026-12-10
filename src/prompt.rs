@@ -838,8 +838,9 @@ pub struct Need {
 #[derive(Clone, Debug, Default)]
 pub struct Worked {
     pub said: Vec<String>,
-    /// What a dry run did not work out, for it asks the network: why, one to an item.
-    pub skipped: Vec<String>,
+    /// What a dry run did not work out, for it asks the network: the check's word (`round`, `change`) and why, one to
+    /// an item (#381).
+    pub skipped: Vec<(&'static str, String)>,
     pub stamps: Option<crate::starter::Stamps>,
 }
 
@@ -1031,10 +1032,10 @@ pub fn derive_with(
             Some(_) if need.offline => {
                 plain(word, value)?;
                 values.push(("round", "1".to_string()));
-                worked.skipped.push(format!(
+                worked.skipped.push(("round", format!(
                     "the round is worked out from the stamps that `{}` of watchbill.yml prints, which asks the network, and a dry run asks it of nothing",
                     key
-                ));
+                )));
             }
             Some(found) => {
                 plain(word, value)?;
@@ -1059,10 +1060,11 @@ pub fn derive_with(
             }
             (Some(_), Some(branch)) if need.offline && is_plain_name(&branch) => {
                 values.push(("change", "unknown".to_string()));
-                worked.skipped.push(
+                worked.skipped.push((
+                    "change",
                     "the change is worked out by `change_of_branch` of watchbill.yml, which asks the network, and a dry run asks it of nothing"
                         .to_string(),
-                );
+                ));
             }
             (Some(found), Some(branch)) => {
                 if !is_plain_name(&branch) {

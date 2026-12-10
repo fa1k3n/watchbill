@@ -163,6 +163,7 @@ model {
   wb.work -> wb.setup 'uses'
 
   wb.report -> jsonForms 'writes'
+  wb.sessions -> jsonForms 'writes'
   wb.prompts -> adapterInterface 'meets tools through'
   wb.prompts -> yamlRust2 'reads YAML with'
   wb.prompts -> sha2 'hashes with'

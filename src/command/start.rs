@@ -169,6 +169,26 @@ pub(crate) fn run_start_word(
             used(err, "wb start", &renamed_role(&old))
         }
         Ok(None) => used(err, "wb start", &format!("a role is needed: {}", roles)),
+        // With no role, `wb start <plan> -n --format json` is a line to each role of the rule table (#381); without
+        // `--format` the word is no role, as before.
+        Ok(Some(Word::Value(value))) if !value.to_str().is_some_and(|role| rules::ROLES.contains(&role)) => {
+            let rest: Vec<OsString> = parser.raw_args().map(|raw| raw.collect()).unwrap_or_default();
+            let json = rest
+                .iter()
+                .any(|arg| arg.as_bytes() == b"--format" || arg.as_bytes().starts_with(b"--format="));
+            if json {
+                return run_every_role(value, &rest, quiet, dry, folder, machine, out, err);
+            }
+            used(
+                err,
+                "wb start",
+                &format!(
+                    "'{}' is not a role of the revision: {}",
+                    word(value.as_bytes()).escape_debug(),
+                    roles
+                ),
+            )
+        }
         Ok(Some(found)) => {
             let given = named(found, parser);
             used(
@@ -183,6 +203,40 @@ pub(crate) fn run_start_word(
             &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles),
         ),
     }
+}
+
+/// `wb start <plan> -n --format json` (#381): the line of `wb start <role> <plan> -n --format json` for each role of the
+/// rule table, in its order, the officer last. Where the words are used wrongly, or a role gives no line, nothing is
+/// said on standard output, and it ends as that role's run did. Else it ends with 1 where a role would not start.
+#[allow(clippy::too_many_arguments)]
+fn run_every_role(
+    plan: OsString,
+    rest: &[OsString],
+    quiet: Option<&'static str>,
+    dry: bool,
+    folder: Option<&Path>,
+    machine: &Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let (mut lines, mut said, mut status) = (Vec::new(), Vec::new(), 0);
+    for role in rules::ROLES {
+        let mut args = vec![plan.clone()];
+        args.extend(rest.iter().cloned());
+        let mut parser = Parser::from_args(args);
+        let (mut line, mut line_err) = (Vec::new(), Vec::new());
+        let code = run_start(role, quiet, dry, &mut parser, folder, machine, &mut line, &mut line_err);
+        if code == 2 || line.is_empty() {
+            let _ = err.write_all(&line_err);
+            return code;
+        }
+        lines.extend(line);
+        said.extend(line_err);
+        status = status.max(code);
+    }
+    let _ = out.write_all(&lines);
+    let _ = err.write_all(&said);
+    status
 }
 
 /// Whether a round given to `wb start <role>` can stand in the first line of a stamp, to be read back: a whole
@@ -257,6 +311,10 @@ pub(crate) fn run_start(
     words.dry_run |= dry_before;
     if let Some(clash) = words.dry_run_clash() {
         return used(err, name, &format!("'{}' and '--dry-run' are not used together", clash));
+    }
+    // The JSON form is a dry run's alone (#381).
+    if words.json && !words.dry_run {
+        return used(err, name, "'--format json' is taken only with -n (--dry-run)");
     }
     if let Err(why) = whole_plan(&mut words.values, folder) {
         return refusal::limit(err, name, format_args!("{}. Nothing written.", why));

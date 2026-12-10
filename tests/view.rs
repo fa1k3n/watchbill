@@ -13622,3 +13622,323 @@ fn test_WB_BUILD_394_with_no_issue_comment_a_needs_person_is_recorded_and_said_o
         }
     }
 }
+
+// ---- WB-BUILD-424 to WB-BUILD-427 (#718): a plan held by the session of its last stamp ----
+
+/// The name of the folder of the lines of the start of the tester's round `round` of 54.
+fn held_session(round: u32) -> String {
+    format!("2026-12-09T05{:02}00Z-tester-54", 50 + round)
+}
+
+/// The tester's round `round` stamped on the plan's ref of 54 with no end after it, as a start leaves it while its
+/// session runs, or after it was cut off. Its `view:` is the tester's, so that a take-back of its view goes on. Gives
+/// the stamp's commit and its whole message, which the lines of its start hold as their `stamp`.
+fn last_stamp_with_no_end(bench: &Bench, round: u32) -> (String, String) {
+    let view = view_line_of(bench, "tester", "54");
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[&format!(
+            "[stamp] tester round {}\nview: {}\ntime: 2026-12-09T05:53:00Z",
+            round, view
+        )],
+    );
+    let commit = plan_tip(bench).expect("the stamp is on the plan's ref");
+    let message = bench.git_text(&["log", "-1", "--format=%B", &commit]);
+    (commit, message)
+}
+
+/// The tip of the plan's ref of 54 in the checkout, or none.
+fn plan_tip(bench: &Bench) -> Option<String> {
+    git_text(
+        &bench.repo.path,
+        &["rev-parse", "--verify", "-q", "refs/watchbill/plans/54"],
+    )
+}
+
+/// The tip of the plan's ref of 54 in the bare repository a start pushes to, or none.
+fn pushed_plan_tip(bench: &Bench) -> Option<String> {
+    let origin = bench.repo.path.parent().unwrap().join("origin.git");
+    git_text(&origin, &["rev-parse", "--verify", "-q", "refs/watchbill/plans/54"])
+}
+
+/// The lines of the start of `message` below the state folder, in the folder `session`, as `wb start` leaves them while
+/// its session runs: its `wb` is a stand-in that is alive, in the folder `bin`. The stand-in ends when what is given back
+/// is dropped.
+fn runs_here(bench: &Bench, bin: &Folder, session: &str, message: &str) -> (Running, PathBuf) {
+    let running = stand_in("/bin/sh", &bin.path.join("wb"), &["-c", "while :; do sleep 1; done"]);
+    let folder = bench.state.path.join("watchbill").join("sessions").join(session);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("stamp"), message).unwrap();
+    fs::write(
+        folder.join("outcome"),
+        format!("outcome: running\npid: {}\nsince: 1765259580\n", running.id()),
+    )
+    .unwrap();
+    (running, folder)
+}
+
+/// The lines of the start of `message` of the tester's round `round`, cut off on this machine: `outcome` still says
+/// `running` and its `wb` is gone. Its view holds the commits `commits`. Gives the view and the folder of the lines.
+fn cut_off_here(bench: &Bench, round: u32, commits: &[&str], message: &str) -> (PathBuf, PathBuf) {
+    let outcome = format!("outcome: running\npid: {}\nsince: 1765259580\n", gone_pid());
+    let session = held_session(round);
+    let (view, folder) = keep(
+        bench,
+        &Keep {
+            session: &session,
+            role: "tester",
+            round,
+            commits,
+            uncommitted: &[],
+            outcome: &outcome,
+        },
+    );
+    // The stamp the start posted, as the lines of a start keep it.
+    fs::write(folder.join("stamp"), message).unwrap();
+    (view, folder)
+}
+
+/// A start refused because the plan is held: 1, as a limit that names no flag, nothing posted or started, no view made,
+/// and the plan's ref as it was, here and where it is pushed. Gives what was said.
+fn held_refusal(bench: &Bench, args: &[&str], run: &Output, tip: &Option<String>, pushed: &Option<String>) -> String {
+    let err = text_of(&run.stderr);
+    let name = format!("wb start {}", args[1]);
+    assert_eq!(code(run), Some(1), "{:?}: {}{}", args, text_of(&run.stdout), err);
+    let line = labelled_line(&err, &name, "limit").unwrap_or_else(|| panic!("{:?}: no limit: {}", args, err));
+    assert!(!line.contains("--ignore-"), "{:?}: {}", args, err);
+    assert!(labelled_line(&err, &name, "guard").is_none(), "{:?}: {}", args, err);
+    assert!(
+        !bench.any_posted() && !bench.started(),
+        "{:?}: {:?}",
+        args,
+        bench.calls()
+    );
+    assert!(
+        bench.below("views").is_empty(),
+        "{:?}: {:?}",
+        args,
+        bench.below("views")
+    );
+    assert_eq!(&plan_tip(bench), tip, "{:?}: {}", args, err);
+    assert_eq!(&pushed_plan_tip(bench), pushed, "{:?}: {}", args, err);
+    err
+}
+
+#[test]
+fn test_WB_BUILD_424_a_start_of_any_role_while_the_session_of_the_last_stamp_runs_here_is_refused_as_a_limit_naming_it()
+{
+    let bench = bench();
+    let bin = folder_named("bin");
+    let (_, message) = last_stamp_with_no_end(&bench, 1);
+    let session = held_session(1);
+    let (_running, folder) = runs_here(&bench, &bin, &session, &message);
+    let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
+    // A sandbox that runs the session: without the refusal, the start would go on.
+    let sandbox = pass_through(&bench);
+
+    for args in [
+        vec!["start", "planner", "54"],
+        vec!["start", "tester", "54"],
+        vec!["start", "coder", "54"],
+        vec!["start", "coder", "54", "--ignore-kept"],
+    ] {
+        let run = bench.start_by(&sandbox, &args);
+        let err = held_refusal(&bench, &args, &run, &tip, &pushed);
+        let line = labelled_line(&err, &format!("wb start {}", args[1]), "limit").unwrap();
+        // The round, the start folder and since when.
+        assert!(line.contains("tester round 1"), "{:?}: {}", args, err);
+        assert!(err.contains(&session), "{:?}: {}", args, err);
+        assert!(err.contains("since"), "{:?}: {}", args, err);
+        // The session that runs is left as it is.
+        assert!(
+            read(&folder.join("outcome")).starts_with("outcome: running\n"),
+            "{:?}",
+            args
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_425_a_start_of_any_role_over_a_last_stamp_with_no_end_and_no_session_here_is_refused_naming_the_take_back(
+) {
+    // The round runs on another machine, or was cut off: no start of it is on this machine.
+    let bench = bench();
+    last_stamp_with_no_end(&bench, 1);
+    let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
+    let sandbox = pass_through(&bench);
+
+    for args in [
+        vec!["start", "planner", "54"],
+        vec!["start", "tester", "54"],
+        vec!["start", "coder", "54"],
+        vec!["start", "coder", "54", "--ignore-kept"],
+    ] {
+        let run = bench.start_by(&sandbox, &args);
+        let err = held_refusal(&bench, &args, &run, &tip, &pushed);
+        assert!(err.contains("tester round 1"), "{:?}: {}", args, err);
+        assert!(
+            err.contains("cut off") && err.contains("another machine"),
+            "{:?}: {}",
+            args,
+            err
+        );
+        // The take-back is of the role of the stamp, whatever role is started.
+        assert!(err.contains("wb start tester 54 --take-back"), "{:?}: {}", args, err);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_425_ignore_kept_does_not_pass_a_round_cut_off_here_with_its_view_kept() {
+    let bench = bench();
+    let (_, message) = last_stamp_with_no_end(&bench, 1);
+    let (view, _) = cut_off_here(&bench, 1, &["Tests"], &message);
+    let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
+    let sandbox = pass_through(&bench);
+    let args = ["start", "coder", "54", "--ignore-kept"];
+
+    let run = bench.start_by(&sandbox, &args);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}{}", text_of(&run.stdout), err);
+    let line = labelled_line(&err, "wb start coder", "limit").unwrap_or_else(|| panic!("no limit: {}", err));
+    assert!(!line.contains("--ignore-"), "{}", err);
+    assert!(err.contains("wb start tester 54 --take-back"), "{}", err);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+    assert_eq!(plan_tip(&bench), tip, "{}", err);
+    assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
+    // The kept view is left for the take-back.
+    assert!(view.exists());
+}
+
+/// The end of a session on the plan's ref of 54 at `tip`: the first line names `stamp`, and the line `end:` says
+/// `interrupted`.
+fn ended_interrupted(bench: &Bench, tip: &str, stamp: &str, err: &str) {
+    let message = bench.git_text(&["log", "-1", "--format=%B", tip]);
+    assert_eq!(
+        message.lines().next(),
+        Some(format!("[end] {}", stamp).as_str()),
+        "{}\n{}",
+        message,
+        err
+    );
+    assert!(
+        message.lines().any(|line| line == "end: interrupted"),
+        "{}\n{}",
+        message,
+        err
+    );
+}
+
+#[test]
+fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_holds_nothing_writes_the_end_interrupted_and_pushes_it(
+) {
+    let bench = bench();
+    let (stamp, message) = last_stamp_with_no_end(&bench, 1);
+    cut_off_here(&bench, 1, &[], &message);
+
+    let run = bench.start(&["start", "tester", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    assert_ne!(code(&run), Some(2), "{}", err);
+    let tip = plan_tip(&bench).unwrap();
+    assert_ne!(tip, stamp, "no end is written: {}", err);
+    ended_interrupted(&bench, &tip, &stamp, &err);
+    assert_eq!(pushed_plan_tip(&bench), Some(tip), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_is_gone_writes_the_end_interrupted_and_pushes_it() {
+    let bench = bench();
+    let (stamp, message) = last_stamp_with_no_end(&bench, 1);
+    let (view, _) = cut_off_here(&bench, 1, &[], &message);
+    fs::remove_dir_all(&view).unwrap();
+
+    let run = bench.start(&["start", "tester", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    assert_ne!(code(&run), Some(2), "{}", err);
+    let tip = plan_tip(&bench).unwrap();
+    assert_ne!(tip, stamp, "no end is written: {}", err);
+    ended_interrupted(&bench, &tip, &stamp, &err);
+    assert_eq!(pushed_plan_tip(&bench), Some(tip), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_426_an_end_is_written_only_for_a_round_whose_start_folder_is_on_this_machine() {
+    let bench = bench();
+    // The round was started on another machine, and may still run there: no start of it is here.
+    let (stamp, message) = last_stamp_with_no_end(&bench, 1);
+    let pushed = pushed_plan_tip(&bench);
+
+    let run = bench.start(&["start", "tester", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(
+        plan_tip(&bench),
+        Some(stamp.clone()),
+        "an end is written from here: {}",
+        err
+    );
+    assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
+
+    // Once the start of the round is on this machine, cut off and its view gone, the take-back ends it.
+    let (view, _) = cut_off_here(&bench, 1, &[], &message);
+    fs::remove_dir_all(&view).unwrap();
+
+    let run = bench.start(&["start", "tester", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    let tip = plan_tip(&bench).unwrap();
+    assert_ne!(tip, stamp, "no end is written: {}", err);
+    ended_interrupted(&bench, &tip, &stamp, &err);
+    assert_eq!(pushed_plan_tip(&bench), Some(tip), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_427_a_dry_run_lists_a_round_that_runs_here_and_a_round_cut_off_as_blocked_limit_lines() {
+    // A round that runs on this machine (WB-BUILD-424).
+    let bench = bench();
+    let bin = folder_named("bin");
+    let (_, message) = last_stamp_with_no_end(&bench, 1);
+    let session = held_session(1);
+    let _running = runs_here(&bench, &bin, &session, &message);
+    for more in [&[][..], &["--ignore-kept"][..]] {
+        let run = dry_54(&bench, more);
+        let said = text_of(&run.stdout);
+        assert_eq!(code(&run), Some(1), "{:?}: {}{}", more, said, text_of(&run.stderr));
+        let limits = lines_with(&said, "blocked: limit: ");
+        assert!(
+            limits
+                .iter()
+                .any(|line| line.contains("tester round 1") && line.contains(&session) && !line.contains("--ignore-")),
+            "{:?}: {}",
+            more,
+            said
+        );
+        assert!(!said.contains("would start"), "{:?}: {}", more, said);
+    }
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+
+    // A round with no session here (WB-BUILD-425): cut off here, or running on another machine.
+    let bench = self::bench();
+    last_stamp_with_no_end(&bench, 1);
+    let before = everything_as_it_is(&bench);
+    for more in [&[][..], &["--ignore-kept"][..]] {
+        let run = dry_54(&bench, more);
+        let said = text_of(&run.stdout);
+        assert_eq!(code(&run), Some(1), "{:?}: {}{}", more, said, text_of(&run.stderr));
+        let limits = lines_with(&said, "blocked: limit: ");
+        assert!(
+            limits
+                .iter()
+                .any(|line| line.contains("wb start tester 54 --take-back") && !line.contains("--ignore-")),
+            "{:?}: {}",
+            more,
+            said
+        );
+        assert!(!said.contains("would start"), "{:?}: {}", more, said);
+    }
+    assert_eq!(everything_as_it_is(&bench), before);
+    assert!(bench.calls().is_empty(), "{:?}", bench.calls());
+}

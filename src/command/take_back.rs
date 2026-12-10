@@ -241,8 +241,8 @@ pub(crate) fn run_take_back(
     let cut = open
         .as_ref()
         .and_then(|open| clean::cut_off_start(state, issue, &open.message));
-    if let (Some(open), Some((_, None))) = (&open, &cut) {
-        return end_interrupted(name, &root, issue, open, "its view is gone", err);
+    if let (Some(open), Some((session, None))) = (&open, &cut) {
+        return end_interrupted(name, &root, issue, open, "its view is gone", Some(session.as_path()), err);
     }
     let kept = match clean::find(state, role, issue) {
         Ok(kept) => kept,
@@ -262,7 +262,8 @@ pub(crate) fn run_take_back(
     };
     if let (Some(open), true) = (&open, holds_nothing) {
         if took.code == 0 && took.back.taken.is_empty() && took.back.file.is_none() && took.planned.is_none() {
-            return end_interrupted(name, &root, issue, open, "its view held nothing to take back", err);
+            // `take_back_of` appended its lines to `back` already.
+            return end_interrupted(name, &root, issue, open, "its view held nothing to take back", None, err);
         }
     }
     // `wb` pushes no branch (#658): the person pushes it, with the command said.
@@ -287,11 +288,22 @@ pub(crate) fn run_take_back(
 
 /// Writes the end `interrupted` of the session of the stamp `open` on the plan's ref of `issue`, and pushes it, for a
 /// round cut off on this machine whose view `how` (WB-BUILD-426): gone, or held nothing to take back. The end names no
-/// branch and no head, and no seconds, which are not known. 0 where it is written, else 1, said as a limit.
-fn end_interrupted(name: &str, root: &str, issue: &str, open: &clean::Open, how: &str, err: &mut dyn Write) -> i32 {
+/// branch and no head, and no seconds, which are not known. The end is said as recorded only once it is written and
+/// pushed (the review of #752). Where `session` is given, the folder of the start's lines, what the take-back did is
+/// appended to its `back` after a line `take-back`, as every take-back does (WB-MON-14): the view is no longer there.
+/// 0 where it is written, else 1, said as a limit.
+fn end_interrupted(
+    name: &str,
+    root: &str,
+    issue: &str,
+    open: &clean::Open,
+    how: &str,
+    session: Option<&Path>,
+    err: &mut dyn Write,
+) -> i32 {
     let _ = writeln!(
         err,
-        "{}: {} round {} was cut off on this machine, and {}: its end is recorded as interrupted",
+        "{}: {} round {} was cut off on this machine, and {}",
         name,
         issue::shown(&open.role),
         open.round,
@@ -315,7 +327,31 @@ fn end_interrupted(name: &str, root: &str, issue: &str, open: &clean::Open, how:
         stamps::header(root, issue)
     );
     match stamps::write(name, root, issue, &message, &stamps::Held::End, &signing, err) {
-        Ok(_) => 0,
+        Ok(_) => {
+            refusal::inform(
+                err,
+                format_args!(
+                    "{}: the end of {} round {} is recorded as interrupted",
+                    name,
+                    issue::shown(&open.role),
+                    open.round
+                ),
+            );
+            if let Some(session) = session {
+                if let Err(error) = sessions::append_back(session, "take-back\nview: removed\n") {
+                    return refusal::limit(
+                        err,
+                        name,
+                        format_args!(
+                            "the end is recorded, but the lines of this take-back could not be written in {}: {}",
+                            session.display(),
+                            error
+                        ),
+                    );
+                }
+            }
+            0
+        }
         Err(why) => refusal::limit(
             err,
             name,

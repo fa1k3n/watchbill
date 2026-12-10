@@ -8,7 +8,21 @@ From the top of the repository:
 
     python3 explore/reqif/to_sdoc.py requirements/job.md > explore/reqif/job.sdoc
 
-This is the command that made `job.sdoc`. The script uses Python's standard library only. It ends with 0 when it wrote the SDoc, with 1 when a row's Ver or Status is not in its list (the message names the row) or the file cannot be read, and with 2 when it is not given one path.
+This is the command that made `job.sdoc`, from `requirements/job.md` at aa5e830. When `job.md` changes, `job.sdoc` is made again with it; until then the test `test_job_sdoc_is_what_the_script_makes_of_job_md_as_it_is` is red. The tests of this folder are not run by CI, so a change to `requirements/` is never held up by this exploration.
+
+The script uses Python's standard library only. It ends with 0 when it wrote the SDoc, with 1 when a line or a row cannot go over (see below; the message names the row, or the line by its number) or the file cannot be read, and with 2 when it is not given one path.
+
+## What the script refuses
+
+Every line of the file goes over, or the script ends with 1 and writes nothing. It never drops a line, and never writes what StrictDoc 0.33.0 refuses to export. It refuses:
+
+- a file with no `# ` title, text before the title, or no table;
+- a table heading other than `| ID | Requirement | Ver | Status |`, or no rule under it;
+- a table line that is not a row of four cells: a cell missing or one too many (a `|` in the Requirement cell is written `\|`), an ID not of the form `WB-<AREA>-<n>` with no leading zero, or no last `|`;
+- text after the table;
+- a Ver or a Status out of its list;
+- an empty Requirement cell, a Requirement cell or a line of the opening paragraph that starts `<<<`, which ends a text in SDoc;
+- an ID written twice, a relation of a row to itself, the same row named twice in one relation, and rows that replace or come from each other in a circle.
 
 The tests:
 

@@ -15268,17 +15268,17 @@ fn test_WB_BUILD_428_ignore_held_passes_a_round_with_no_session_here_and_the_sta
     let (stamp, _) = last_stamp_with_no_end(&bench, 1);
     let sandbox = pass_through(&bench);
 
-    let run = bench.start_by(&sandbox, &["start", "coder", "54", "--ignore-held"]);
+    let run = bench.start_by(&sandbox, &["start", "tester", "54", "--ignore-held"]);
 
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(0), "{}{}", text_of(&run.stdout), err);
     assert!(bench.started(), "{:?}", bench.calls());
-    assert!(labelled_line(&err, "wb start coder", "guard").is_none(), "{}", err);
-    assert!(labelled_line(&err, "wb start coder", "limit").is_none(), "{}", err);
+    assert!(labelled_line(&err, "wb start tester", "guard").is_none(), "{}", err);
+    assert!(labelled_line(&err, "wb start tester", "limit").is_none(), "{}", err);
     // The start stamped its own round after the stamp with no end.
     assert_ne!(plan_tip(&bench), Some(stamp), "{}", err);
     assert!(
-        bench.posted().starts_with("[stamp] coder round 1\n"),
+        bench.posted().starts_with("[stamp] tester round 2\n"),
         "{}",
         bench.posted()
     );
@@ -15352,7 +15352,7 @@ fn test_WB_BUILD_428_with_ignore_held_a_later_refusal_is_still_said_and_ignore_k
     assert!(view.exists());
 
     // Both flags pass both guards: the start goes on.
-    let run = bench.start_by(&sandbox, &["start", "coder", "54", "--ignore-held", "--ignore-kept"]);
+    let run = bench.start_by(&sandbox, &["start", "tester", "54", "--ignore-held", "--ignore-kept"]);
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(0), "{}{}", text_of(&run.stdout), err);
     assert!(bench.started(), "{:?}", bench.calls());

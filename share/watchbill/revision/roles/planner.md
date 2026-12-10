@@ -141,4 +141,4 @@ The stamp on the plan's ref says what you were handed out as, and it is what cou
 
 A last message without these fields is refused, and you are asked for it again.
 
-Once your work is committed, say in your last message that your work comes back when the session ends, and that a person ends it by exiting the session, or with `wb start planner {plan} --take-back`.
+Once your work is committed, say in your last message, on a line of its own after its fields, that your work comes back when the session ends, and that a person ends it by exiting the session. Say also that where the session ended and your work did not come back, `wb start planner {plan} --take-back` takes it back.

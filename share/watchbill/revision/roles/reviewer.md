@@ -137,4 +137,4 @@ The stamp, on the plan's ref or on the change, says what you were handed out as,
 
 A last message without these fields is refused, and you are asked for it again.
 
-Once your work is committed, say in your last message that your work comes back when the session ends, and that a person ends it by exiting the session, or with `wb start reviewer {plan} --take-back`.
+Once your findings are written to {change_comment}, say in your last message, on a line of its own after its fields, that your work comes back when the session ends, and that a person ends it by exiting the session. Say also, for a plan, that where the session ended and your work did not come back, `wb start reviewer {plan} --take-back` takes it back; a change with no plan has no take-back.

@@ -64,6 +64,7 @@ pub(crate) fn fixer_vet<'a>(
 /// The files of the fixups taken back that their finding does not name (`findings::beyond_of`), where the round was not
 /// checked whole: at a take-back, or before a commit refused (the second look at #438). Each is said, and for a plan they
 /// are written as a signed commit `[fixer] <plan> round <n>` on its ref, as the answers of a round are. None, nothing.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn name_beyond(
     name: &str,
     root: &str,
@@ -72,6 +73,7 @@ pub(crate) fn name_beyond(
     round: &str,
     of_round: &[findings::Finding],
     back: &view::Back,
+    unattended: bool,
     err: &mut dyn Write,
 ) -> Result<(), String> {
     let mut commits = Vec::new();
@@ -94,7 +96,8 @@ pub(crate) fn name_beyond(
         let _ = writeln!(err, "{}: {}, which its finding does not name", name, line);
     }
     let Some(plan) = job else { return Ok(()) };
-    let signing = stamps::ready(root)?;
+    // Signed as the session's stamp is: with `unattended` after a start with no person present (#650).
+    let signing = stamps::ready_started(root, unattended)?;
     let ledger = stamps::read(root, plan)?;
     if let Some(why) = &ledger.broken {
         return Err(why.clone());
@@ -495,7 +498,17 @@ pub(crate) fn take_back_of(
     // (the second look at #438).
     let mut beyond_failed = false;
     if role == "fixer" && !back.taken.is_empty() {
-        if let Err(why) = name_beyond(name, root, issue, Some(issue), &kept.round, &of_round, &back, err) {
+        if let Err(why) = name_beyond(
+            name,
+            root,
+            issue,
+            Some(issue),
+            &kept.round,
+            &of_round,
+            &back,
+            false,
+            err,
+        ) {
             refusal::limit(err, name, format_args!("{}", why));
             beyond_failed = true;
         }

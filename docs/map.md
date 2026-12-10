@@ -52,12 +52,12 @@ The functions named are the main ones, not all.
 - `src/command/help.rs`: the help of `wb`, of each command and of each role.
   Functions: `run_help`, `help_on`.
   Areas: CMD, ROLE. Tests: `tests/layout.rs`, `tests/purpose.rs`.
-- `src/command/words.rs`: the words of `wb start`, `wb prompt` and `wb list`, and the line that reads them.
+- `src/command/words.rs`: the words of `wb start`, `wb prompt` and `wb list`, and the line that reads them; `--unattended` and the flags it is not used with, refused before any other check (#650).
   Functions: `read_words`.
 - `src/command/dry.rs`: `wb start <role> <plan> -n`: every check of a start, none ending the run, and nothing written; with `--format json` the same checks as a line of the form `start` (#381), written by `src/command/start_form.rs`.
   Functions: `dry_start`.
   Areas: BUILD. Tests: `tests/view.rs`, `tests/grouped.rs`, `tests/start_json.rs` (`wb start -n --format json`, #381).
-- `src/command/start_form.rs`: the form `start` of `wb start -n --format json`, format 1 (#381): `start_line` writes one line from the checks of the dry run, a `Check` to each that does not hold or is not made.
+- `src/command/start_form.rs`: the form `start` of `wb start -n --format json`, format 1 (#381): `start_line` writes one line from the checks of the dry run, a `Check` to each that does not hold or is not made, and `unattended` true where `--unattended` is given (#650).
   Functions: `start_line`.
   Areas: BUILD. Tests: `tests/start_json.rs`.
 - The command line of one command each, which reads its words and calls the module that does the work:
@@ -145,10 +145,10 @@ The functions named are the main ones, not all.
 - `src/finished.rs`: the final acceptance: `wb accept <name>` accepts the work, the head of the plan's branch whatever branch is checked out (#299), and the job is done; its record is a signed commit `[finished] <plan>` on the plan's ref (#404).
   Functions: `accept`, `newest`, `names_tip`, `holding`, `path_of`.
   Areas: TASK, STATUS. Tests: `tests/finished.rs`.
-- `src/signers.rs`: the project's keys in `.watchbill/signers`, the signing, and the checks of the signed tags and commits; while `wb status` runs, the verdict of each signature is held under its signed bytes, its signature and its lists of keys (`held_for_run`, #681).
+- `src/signers.rs`: the project's keys in `.watchbill/signers`, their roles (`ROLES`, `unattended` among them since #650), the signing, and the checks of the signed tags and commits; while `wb status` runs, the verdict of each signature is held under its signed bytes, its signature and its lists of keys (`held_for_run`, #681).
   Functions: `load`, `load_on`, `default_branch`, `sign`, `verify`, `verify_commit`, `signing_ready`, `signer_for`, `make`.
   Areas: TASK. Tests: `tests/signed.rs`.
-- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; the end of a session is a commit of the same kind (#366), and a `[revert]` marker of 0.12.0 is still read. The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
+- `src/stamps.rs`: the stamps on the plan's ref: a stamp is a signed commit, and its push is the lock; a stamp with `started: unattended` is signed with the role `unattended`, and so are the end, the questions and the needs_person of its session (`ready_started`, `is_unattended`, `started_of`, #650); the end of a session is a commit of the same kind (#366), and a `[revert]` marker of 0.12.0 is still read. The plan's file is on the ref too, as `file.yml`: a commit `[file]` of a planner round, `[edit]` of `wb plan edit`, and `[finished]`, the record of the work's acceptance (#404). While `wb status` runs, a ledger read is held under its ref, its tip and its list of keys, and dropped at the end of the run (`HeldForRun`, #681).
   Functions: `make`, `read`, `HeldForRun`, `ready`, `ready_for_edit`, `ready_for_finished`, `write`, `push`, `record`, `round_held`, `work_base`, `header`.
   Areas: BUILD, JOB. Tests: `tests/stamped.rs`.
 - `src/notes.rs`: the notes ref `refs/notes/watchbill` of a `wb` before #680, which writes none: its name. Since #657 nothing reads a note.
@@ -157,7 +157,7 @@ The functions named are the main ones, not all.
 
 ## The session
 
-- `src/command/start.rs`: `wb start`: it makes the view, runs the session, posts what it leaves, and writes the end of the session last, as a signed commit `[end] <stamp>` on the plan's ref (#366, #415).
+- `src/command/start.rs`: `wb start`: it makes the view, runs the session, posts what it leaves, and writes the end of the session last, as a signed commit `[end] <stamp>` on the plan's ref (#366, #415); with `--unattended` it asks for no terminal (`NO_TERMINAL`, #650).
   Functions: `start`, `start_on`, `run_start`, `planner_hint` (the next step after a planner round, #299).
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/view.rs`.
 - `src/ends.rs`: how a session ended (#415): the word of the line `end:` of its end that `wb start` writes (`word`), and the word `wb log` and `wb status` read from the ref (`of_session`, `of_message`), `unknown` where a stamp has no end that counts; the lines after `end:` (#680): the commits taken back, the seconds it ran and what the proxy refused, written (`lines`) and read (`said`, `said_of`).

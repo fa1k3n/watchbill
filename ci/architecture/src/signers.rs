@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 /// The roles a key may hold: `wb`'s `ROLES` of `src/signers.rs`, as they are. They must follow it: a role `wb` adds is
 /// added here in the same pull request, and until then a list that names it counts for nothing here, as any list `wb`
 /// would refuse.
-const ROLES: [&str; 5] = ["accept", "start", "handover", "answer", "architecture"];
+const ROLES: [&str; 6] = ["accept", "start", "handover", "answer", "architecture", "unattended"];
 
 /// The list, from the root of the repository.
 pub const PATH: &str = ".watchbill/signers";

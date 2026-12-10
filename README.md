@@ -1292,7 +1292,7 @@ wb view 54 src/brake.c        # in or out, for each role, and why
 ### Seeing the history of a plan
 
 `wb log <plan>` prints what was done to a plan, as `git log` prints a branch (#177): one entry for each commit of its ref that counts, oldest first.
-A stamp says its role, round, model, effort, revision and time, and who signed it, and, from the signed end of its session alone (#680), how it ended (`Ended:`), how long it ran (`Ran:`) and the commits taken back, which are no entry; no `outcome` and no note is read.
+A stamp says its role, round, model, effort, revision and time, `Started: unattended` where its stamp has `started: unattended` (#650; with `--oneline`, `, started unattended`), and who signed it, and, from the signed end of its session alone (#680), how it ended (`Ended:`), how long it ran (`Ran:`) and the commits taken back, which are no entry; no `outcome` and no note is read.
 The questions and the answers are entries that say which, and a `needs_person` commit is an entry with its role and its reason, cut as `wb status` cuts it; a commit that the end names and that does not descend from the stamp's base is marked `Not from Base`; the end of a session names its session, branch and head, a checkout names its session, and an entry written after a session that a checkout went back to says so; a `[revert]` marker says what it took back, and the stamp it took back stays in the log and says so.
 A commit that does not count is no entry and is said on standard error, and a ref that is not as `wb` writes it prints nothing, as `wb status` says it.
 `--oneline` gives one line to each entry.
@@ -1443,6 +1443,14 @@ wb start reviewer --change 174        # a change with no plan
 
 Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--prompt`, `--ignore-local`, `--ignore-kept` and `--ignore-held` ([The view](#the-view)); `wb start <role> <plan> --take-back` takes a kept view back and takes no other option.
 
+`wb start <role> <plan> --unattended` (#650) starts a session where no person is present, as from a CI job: it is asked for by name, and never the default.
+It makes every check of a start in its order but the terminal's (check 5), and runs the session in the foreground with no terminal; it ends with 0 where the session ended with 0, and with 1 otherwise.
+Its stamp has the line `started: unattended`, and is signed by a key that `.watchbill/signers` holds with `unattended` ([The signed acceptance](#the-signed-acceptance)); a key with `start` alone is refused with 1, naming the key and `unattended`, before anything is written.
+A guard is a person's to pass: with `--ignore-local` or `--ignore-kept` it ends with 2 before any other check, naming the flag, and writes nothing.
+With `--prompt`, `--stamp`, `--parts`, `--show-origin` or `--take-back` it ends with 2 and writes nothing.
+Every role, the form with no role and `-n` take it.
+The gates that only an unattended start is refused at are #651's, and not built yet.
+
 `wb start <role> <plan> -n` (`--dry-run`; `<plan>` is `--change <change>` for a reviewer or a fixer of a change with no plan) says every reason the start is refused, in one run, and writes nothing.
 Each check is made in the order of a start, and none ends the run.
 A reason is a line on standard output, `blocked: limit: <why>` or `blocked: guard: <why>`; a guard names the flag that passes it, a limit none, and a guard that a flag given passes is not said.
@@ -1452,6 +1460,7 @@ It makes no view, no line of a start, no stamp, no post and no branch, and it do
 A pattern of `watchbill.yml` is never run: where a start would run one to work out the change or the round, or to bring in the issue's text and the comments, the pattern being there is checked, and the run is said as `not checked`; a pattern that is not there is a limit, as in a start.
 The making of the view and the proxy of a runner with `reach` write, and are not made; the binds, the sandbox and the program of `wb` are checked.
 With `--prompt`, `--stamp`, `--parts`, `--show-origin`, `--take-back`, `--list` or `-v` it is used wrongly (2).
+With `--unattended` it makes the checks of an unattended start, its key among them, and says no reason that only a terminal gives.
 `wb status <plan>` hints at it under a plan that is stale, or written and not accepted.
 Run it anywhere inside the repository.
 
@@ -1463,7 +1472,7 @@ Standard output holds JSON lines alone, each `"format":1` and `"kind":"start"`, 
 Each field is always there, in this order:
 - `plan`: the plan, as its whole hash, or null for a change with no plan; `change`: the change given, or null where none is given or a dry run does not work it out;
 - `role`; `round`: the round the start would take, as the text works it out or the stamps on the plan's ref give it, or null where it cannot be told, as for a fixer with no review before it, or the officer;
-- `unattended`: false, as no start is unattended yet (#650, #651);
+- `unattended`: true where `--unattended` is given (#650), else false;
 - `would_start`: true where no check blocks;
 - `blocked`: each check that blocks, in the order of the text, as `{"check":…,"refusal":…,"flag":…,"gate":…,"words":…}`: the check's word, `limit` or `guard`, the flag that passes a guard or null, `gate` null (#651), and the words the text says of it, the whole refusal with its lines joined by a line feed and no label.
   The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round` and `stamp`; a client shows a word it does not know as it is;
@@ -1504,8 +1513,8 @@ The first fault ends it, before anything is posted or started:
    Otherwise 1, saying to use `--prompt`.
    A program that `start` names by its path is there, as a session in a sandbox that cannot find it is said only on the terminal (#202); otherwise 1, naming it.
 5.
-   Standard input and standard output are a terminal.
-   Otherwise 1, naming #65: no session is started out of a person's sight before the sandbox.
+   Standard input and standard output are a terminal, but for a start with `--unattended`, which makes no such check (#650).
+   Otherwise 1, naming #65 and `--unattended`: no session is started out of a person's sight before the sandbox, unless it is asked for by name.
 6.
    No local change to a file of the view, for a session of a plan with an accepted file, and none in the whole checkout for the planner and a role with no plan's file ([The view](#the-view)).
    Otherwise 1, naming the files.
@@ -1551,7 +1560,7 @@ They are worked out, never asked.
   `wb` says on standard error what it will post.
   It then runs `issue_comment` with `{issue}` filled and the stamp on standard input: the line `[stamp] <role> round <n>`, then the lines `wb prompt --stamp` prints, with `runner:` the runner it starts and `ran:` its `model` line (#336), and before the parts the line `reach:`, the endpoints the session reaches split by a space, or `reach: none` (#195).
   Straight after it, where the session takes any resource, the line `resources:` names each, split by a space, in the order of their names, local and shared, by their names in the organisation's file (#388); where it takes none, there is no line.
-  #650 adds the line `started:` (not built yet), after every line a stamp has now: `started: unattended` for a start with `--unattended`, which no person started, and `started: person` for any other.
+  Its last line is `started:` (#650), after every line a stamp had before: `started: unattended` for a start with `--unattended`, which no person started, and `started: person` for any other; `wb prompt --stamp` gives the stamp of a person's start, with `started: person`.
   A stamp with no line `started:`, as every stamp before #650, is read as `started: person`.
   A reviewer or a fixer with no plan posts it by `change_comment`, with `{change}` filled.
   What the command prints goes to standard error.
@@ -1719,7 +1728,7 @@ The ref is made by the first stamp where `wb plan add` made none.
   A plan of `wb plan` posts no `[stamp]` comment; where a plan begun before posts one as a copy, `wb` never reads it back.
 - **The ref as `wb` writes it** (#327).
   `wb` reads every commit the ref reaches, not only the first parents.
-  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session or the questions of a session (#238, #366), and `unattended` in place of `start` for a stamp with `started: unattended` and the end, the questions and the needs_person of its session (#650, not built yet), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or, before #655, `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
+  The ref is as `wb` writes it only where it is one line of commits, with no merge, and each is signed by a key that `.watchbill/signers` of the default branch holds with the role the commit needs: `start` for a stamp, a marker, the end of a session or the questions of a session (#238, #366), and `unattended` in place of `start` for a stamp with `started: unattended` and the end, the questions and the needs_person of its session (#650), the questions and the needs_person being of the newest stamp signed as `wb` writes it of the role their first line names, `start` for the fixer's answers and a commit of the plan's file, and `unattended` too where the newest stamp signed as `wb` writes it of the fixer or of the planner has `started: unattended`, as an unattended session writes them and a person's take-back of its view too (#650), `answer` for the answers of `wb answer` (#238), `accept` for a commit of `wb plan`, `wb plan remove`, or, before #655, `wb rm` and `wb add -e` of a job in a plan (`plan add`, `plan remove`, `plan rm`, `plan replace`, each naming its plan: one of another plan, as on a copy of a plan's ref, is not as `wb` writes it).
   A symbolic ref under `refs/watchbill/plans/` is not as `wb` writes it either, and is never followed (#365).
   The tree of a stamp is the tree of the commit before it with only `view` and `issue.yml` put in, changed or taken out, and the tree of a marker, of the questions of a session and of an answer is the tree before it as it is: a stamp cannot change the plan.
   A merge, an unsigned commit, one signed by another key or without the role, one over 64 KiB, a stamp, a marker, a commit of questions or of answers whose tree is not so, or a commit of any other kind (the one-question forms `[question]` and `[answer]` of 0.0.8 are none of `wb`'s) makes the ref not as `wb` writes it, and so does a ref that names a tag or a tree, not a commit, and a shallow repository (`git rev-parse --is-shallow-repository`), where git cannot read every commit.
@@ -1971,13 +1980,13 @@ The person answers the questions with `wb answer`, and merges.
 
 ### The exit status
 
-- **0**: the session ended with 0; with `--prompt`, `--stamp` or `--parts`, it was printed.
+- **0**: the session ended with 0, at a terminal or with `--unattended` (#650); with `--prompt`, `--stamp` or `--parts`, it was printed.
 - **1**: it was refused, by `wb prompt`'s checks or by one of the five after them; `watchbill.yml` has no pattern it needs; a pattern ended with anything but 0; the session could not be started, or did not end with 0; or a commit of its view was refused, or the view's work could not be taken back; or git refused the push, or the change was not opened (#151).
-- **2**: it was used wrongly, as for `wb prompt`, or with no runner and no `default`, `--description` without `--prompt`, `--stamp` or `--parts`, a `--round` that is not a whole number from 1, or a plan or a change to post on that is not plain; the folder is not in a git repository; or Watchbill is not set up.
+- **2**: it was used wrongly, as for `wb prompt`, or `--unattended` with a guard's flag, `--prompt`, `--stamp`, `--parts`, `--show-origin` or `--take-back`, or with no runner and no `default`, `--description` without `--prompt`, `--stamp` or `--parts`, a `--round` that is not a whole number from 1, or a plan or a change to post on that is not plain; the folder is not in a git repository; or Watchbill is not set up.
 
 ### What it does not do
 
-- Start a session without a terminal, or start the next role: a person or the team's own script does ([Not goals](#not-goals)).
+- Start a session without a terminal, unless it is asked for by name with `--unattended`, or start the next role: a person or the team's own script does ([Not goals](#not-goals)).
 - Keep the session's last message and hand it on.
 - Know whether a session of the same role already runs on the plan.
 - Say what the session does with its prompt.
@@ -2098,7 +2107,7 @@ Plans in the flow:
   - `review`: null where no reviewer's round counts, else `{"round":…,"findings_open":…,"fixer_after":…}` (#639): the newest reviewer's round that counts, the findings of the level `must` or `open` of that round on the plan's change (null in the list, and where the plan has no change or `watchbill.yml` has no `change_comment_bodies`), and whether a fixer's round of that number counts after it;
   - `unpushed`: how many commits are not pushed;
   - `jobs`: each job of the plan in the order of its intakes on the plan's first-parent line (#521), `{"name","hash"}`: `name` is always null, as a job has no name since #655 (the field stays, and the format stays 1, the owner on 2026-12-06), and `hash` its whole hash; empty for a plan with no jobs (a plan of the tracker) and for one not read;
-  - `rounds`: each round that counts, oldest first, `{"role","round","model","ran","time"}`: `model` and `time` as its stamp holds them, `ran` in seconds from the lines of its start on this machine, each null where not known;
+  - `rounds`: each round that counts, oldest first, `{"role","round","model","ran","time","end","started"}`: `model` and `time` as its stamp holds them, `ran` in seconds from the lines of its start on this machine, each null where not known; `started` is `"unattended"` where its stamp has `started: unattended` and `"person"` otherwise, a stamp with no such line among them (#650, a field added to format 1);
   - `running`: each session that runs, `{"role","round","runner","since","quiet"}`: `since` in seconds since 1970 so that a client draws its progress on its own clock, `quiet` in seconds or null where it cannot be read, and `runner` null, since no start records it yet; null itself, and so is `kept`, where no state folder is known (no absolute `XDG_STATE_HOME` or `HOME`), which is not the same as none;
   - `kept`: each view kept with work not taken back, `{"role","round","view","uncommitted","commits","unread"}`: the folder as it is, the paths left uncommitted as they are, each commit as `{"commit"}` alone (its short name; `git log` or `wb status <plan>` gives the subject), and why it could not be read, or null;
   - `not_read`: null, or why the plan could not be read; then `stage` is null, `move` is `person`, `person_move` is `look` and `waits_for` is `{"role":"person","reason":"look","name":null}`.
@@ -2167,7 +2176,7 @@ Plans in the flow:
 - **The line of a plan:** its number, its branch and, once there is one, its open change from `change_of_branch` as `#<n>`, then the text; where the local branch holds commits that the branch at `origin` does not (or `origin` has none of that name), how many, last in the text: `129  plan-129  #178  accepted, 1 not pushed`.
   No title is printed in the list.
   A branch with no plan's file on it yet has no line.
-- **`wb status <plan>`** prints that plan whatever its state, under its heading as the list does, with the hints that go with it and its title (the first line of `issue_address`, escaped) last on its line, then the lines for each acceptance that holds, then `Sessions:` (#284): for each stamp that counts on the plan's ref, oldest first, `  <role> round <n>, <time>, <12 hex digits of the stamp>`, with below it `    end: <word>` and `    ran: <n> seconds`, from its signed end (#680), and `    came back: …` (the lines of its `back` on this machine, such as `taken: <commit> <subject>`, joined by `; `, or `not known on this machine`; the lines of the start, diagnostics, and a note of `refs/notes/watchbill`, which is not signed, changes nothing), then `questions open: <names>` where a question is open (in the order they were asked; the list says only how many), then, where an `[answers]` first line names a role (#226), `waits for: <role> (<question>)`, for the newest such answer, as `waits for: tester (54.build.q3)`, unless that role has a stamp on the plan newer than the answer (it has acted since; `person` has no stamp), and `waits for: person (…)` where a person is to act, then `branch: <name> at <12 hex digits>`, the plan's branch and its head, whatever branch is checked out (#299).
+- **`wb status <plan>`** prints that plan whatever its state, under its heading as the list does, with the hints that go with it and its title (the first line of `issue_address`, escaped) last on its line, then the lines for each acceptance that holds, then `Sessions:` (#284): for each stamp that counts on the plan's ref, oldest first, `  <role> round <n>, <time>, <12 hex digits of the stamp>`, and `, unattended` after it where the stamp has `started: unattended` (#650), with below it `    end: <word>` and `    ran: <n> seconds`, from its signed end (#680), and `    came back: …` (the lines of its `back` on this machine, such as `taken: <commit> <subject>`, joined by `; `, or `not known on this machine`; the lines of the start, diagnostics, and a note of `refs/notes/watchbill`, which is not signed, changes nothing), then `questions open: <names>` where a question is open (in the order they were asked; the list says only how many), then, where an `[answers]` first line names a role (#226), `waits for: <role> (<question>)`, for the newest such answer, as `waits for: tester (54.build.q3)`, unless that role has a stamp on the plan newer than the answer (it has acted since; `person` has no stamp), and `waits for: person (…)` where a person is to act, then `branch: <name> at <12 hex digits>`, the plan's branch and its head, whatever branch is checked out (#299).
   It is a fact about the plan, not a command, and it is read from the comments `wb status` reads already: nothing more of the tracker.
   An answer of 0.10.0, `[answers] 54.build q3`, closes its question and names no role.
   Under it `Worked out from:` and the lines it was worked out from: its stamps, questions and answers, and the branch and files it found.
@@ -2440,8 +2449,8 @@ The file holds one line for each key, in the form of git's allowed signers file 
 ada@example.org roles="accept,answer" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... ada's laptop
 ```
 
-- **The roles** are `accept`, `start` (a stamp, #236), `handover`, `answer` (#238) and `architecture` (#593): the approval of a change of the architecture model (#579). `wb` signs nothing with `architecture` and asks it of nothing; it knows the role so that the list is read, and so that the check of #579 can ask for it. A key with `architecture` alone is accepted for no other role.
-  #650 adds the role `unattended` (not built yet): the stamp of a start with no person present, `wb start --unattended`, and the records of its session, are signed by a key with `unattended`, and a key with `start` alone cannot sign them; a key with `unattended` alone signs no stamp of a person's start, no acceptance and no answer. A machine that starts roles from CI has a key of its own, listed with `unattended` and nothing else.
+- **The roles** are `accept`, `start` (a stamp, #236), `handover`, `answer` (#238), `unattended` (#650) and `architecture` (#593): the approval of a change of the architecture model (#579). `wb` signs nothing with `architecture` and asks it of nothing; it knows the role so that the list is read, and so that the check of #579 can ask for it. A key with `architecture` alone is accepted for no other role.
+  `unattended` (#650): the stamp of a start with no person present, `wb start --unattended`, and the records of its session, are signed by a key with `unattended`, and a key with `start` alone cannot sign them; a key with `unattended` alone signs no stamp of a person's start, no acceptance and no answer. A machine that starts roles from CI has a key of its own, listed with `unattended` and nothing else.
   An identity is one principal, with no pattern, comma, quote or space.
   No other option of ssh-keygen is taken, and a key stands on one line.
   `wb check` reads the file of the working tree and names each line that does not hold, with 1.

@@ -2985,3 +2985,283 @@ fn test_WB_BUILD_294_a_dry_start_says_a_name_the_organisation_s_file_does_not_na
     );
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
 }
+
+// ---- #650: a start with no person present, `--unattended` ----
+
+/// `.watchbill/signers` of the default branch with Ada's line holding `roles`, in place of the bench's `accept,start`;
+/// the plan's branch brought along, and checked out again.
+fn listed_as(bench: &Bench, roles: &str) {
+    let path = &bench.repo.path;
+    git(path, &["checkout", "-q", "main"]);
+    put(path, ".watchbill/signers", &ada_line_with(path, roles));
+    git(path, &["add", "--", ".watchbill/signers"]);
+    git(path, &["commit", "-q", "-m", "The project's keys"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(path, &["checkout", "-q", "plan-54"]);
+    git(path, &["merge", "-q", "--ff-only", "main"]);
+}
+
+/// The refs of the bench's repository, one line to each.
+fn refs_of(bench: &Bench) -> String {
+    git_text(&bench.repo.path, &["for-each-ref"]).unwrap_or_default()
+}
+
+/// A start used wrongly: it ends with 2, and writes nothing: no line of a start in its state folder, no ref moved,
+/// nothing posted and nothing started.
+fn used_writing_nothing(bench: &Bench, terminal: bool, args: &[&str]) -> Output {
+    let state = folder_named("state");
+    let before = refs_of(bench);
+    let run = start_in(&bench.repo.path, &bench.org, terminal, Some(&state.path), args);
+    assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+    let written: Vec<_> = fs::read_dir(&state.path).unwrap().collect();
+    assert!(written.is_empty(), "{:?}: {:?}", args, written);
+    assert_eq!(refs_of(bench), before, "{:?}", args);
+    assert!(
+        !bench.any_posted() && !bench.started(),
+        "{:?}: {:?}",
+        args,
+        bench.calls()
+    );
+    run
+}
+
+/// The first line a run said on standard error.
+fn first_said(run: &Output) -> String {
+    text(&run.stderr).lines().next().unwrap_or_default().to_string()
+}
+
+#[test]
+fn test_WB_BUILD_401_with_unattended_and_no_terminal_the_session_starts() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+
+    let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+
+    ok(&run);
+    assert!(bench.started(), "{:?}", bench.calls());
+    let err = text(&run.stderr);
+    assert!(!err.contains("#65") && !err.contains("not a terminal"), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_401_with_unattended_the_other_checks_are_made_in_their_order_and_the_first_fault_ends_it() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    bench.changes("plan-54", &["174"]);
+    bench.set("classed", "classed: [src]");
+    bench.comments("issue", "54", &["[stamp] coder round 1"]);
+    // The rule, then the class, then the runner's `start`, as WB-BUILD-4 says; the terminal is not one of them.
+    let words = ["start", "fixer", "54", "--runner", "idle", "--unattended"];
+    refused(
+        &bench,
+        &bench.start(false, &words),
+        1,
+        &["the fixer follows the reviewer"],
+    );
+    bench.comments("issue", "54", &["[stamp] reviewer round 1"]);
+    refused(&bench, &bench.start(false, &words), 1, &["#65", "classed"]);
+    bench.set("classed", "classed: []");
+    refused(&bench, &bench.start(false, &words), 1, &["idle", "--prompt"]);
+
+    ok(&bench.start(false, &["start", "fixer", "54", "--unattended"]));
+
+    assert!(bench.started(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_402_with_no_terminal_and_no_unattended_it_is_refused_with_1_naming_65_and_unattended() {
+    let bench = bench();
+
+    let run = bench.start(false, &["start", "coder", "54"]);
+
+    refused(&bench, &run, 1, &["terminal", "#65", "--unattended"]);
+}
+
+#[test]
+fn test_WB_BUILD_403_an_unattended_start_runs_the_session_with_no_terminal_and_ends_with_0_for_0_and_1_otherwise() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+
+    let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+
+    ok(&run);
+    // In the foreground: what the session wrote is there when the start ends.
+    assert_eq!(read(&bench.at("start.count")).trim(), "3");
+    for status in [1, 3] {
+        bench.ends_with("start", status);
+        let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+        assert_eq!(code(&run), Some(1), "{}: {}", status, text(&run.stderr));
+    }
+    assert_eq!(bench.calls().iter().filter(|call| *call == "start").count(), 3);
+}
+
+#[test]
+fn test_WB_BUILD_404_the_stamp_of_an_unattended_start_ends_with_started_unattended_and_any_other_with_started_person() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    ok(&bench.start(true, &["start", "coder", "54"]));
+    let person = bench.posted("issue", "54").expect("nothing was posted on issue 54");
+    ok(&bench.start(false, &["start", "coder", "54", "--unattended"]));
+    let unattended = bench.posted("issue", "54").expect("nothing was posted on issue 54");
+
+    for (copy, word) in [(person, "person"), (unattended, "unattended")] {
+        // The copy ends with the line that names the stamp's commit (#240); the line `started:` is the stamp's last.
+        let lines: Vec<&str> = copy.lines().collect();
+        let commit = lines
+            .last()
+            .and_then(|line| line.strip_prefix("commit: "))
+            .unwrap_or_else(|| panic!("{}", copy));
+        assert_eq!(
+            lines.get(lines.len() - 2).copied(),
+            Some(format!("started: {}", word).as_str()),
+            "{}",
+            copy
+        );
+        assert_eq!(
+            lines.iter().filter(|line| line.starts_with("started:")).count(),
+            1,
+            "{}",
+            copy
+        );
+        let message =
+            git_text(&bench.repo.path, &["log", "-1", "--format=%B", commit]).expect("the stamp's commit is there");
+        assert_eq!(
+            message.lines().last(),
+            Some(format!("started: {}", word).as_str()),
+            "{}",
+            message
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_411_an_unattended_start_with_a_key_listed_with_unattended_alone_leaves_a_ref_that_reads() {
+    // The review of #749, f4: the set-up the README gives a machine of CI, a key with `unattended` and no `start`, run
+    // end to end. Every record of the session is signed with `unattended`, so the plan's ref reads.
+    let bench = bench();
+    listed_as(&bench, "accept,unattended");
+
+    ok(&bench.start(false, &["start", "coder", "54", "--unattended"]));
+
+    let status = wb(&bench.repo.path, &["status", "54"], "");
+    let out = text(&status.stdout);
+    assert!(
+        !out.contains("without the role") && !out.starts_with("Not read"),
+        "{}{}",
+        out,
+        text(&status.stderr)
+    );
+    let line = out
+        .lines()
+        .find(|line| line.starts_with("  coder round 1"))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert!(line.contains("unattended"), "{}", out);
+    let log = wb(&bench.repo.path, &["log", "54"], "");
+    assert!(
+        text(&log.stdout).contains("Started: unattended"),
+        "{}",
+        text(&log.stdout)
+    );
+}
+
+#[test]
+fn test_WB_BUILD_405_an_unattended_start_whose_key_the_list_holds_with_start_alone_is_refused_with_1_naming_the_key_and_unattended(
+) {
+    // The bench's list holds Ada's key with `accept` and `start`.
+    let bench = bench();
+    let key = test_public(&bench.repo.path, "ada");
+    let before = refs_of(&bench);
+
+    for terminal in [false, true] {
+        let run = bench.start(terminal, &["start", "coder", "54", "--unattended"]);
+        refused(&bench, &run, 1, &[key.as_str(), "unattended"]);
+        assert!(!text(&run.stderr).contains("is not known"), "{}", text(&run.stderr));
+    }
+
+    assert_eq!(refs_of(&bench), before);
+}
+
+#[test]
+fn test_WB_BUILD_406_a_start_whose_key_the_list_holds_with_unattended_and_not_start_is_refused_with_1_naming_the_key_and_start(
+) {
+    let bench = bench();
+    listed_as(&bench, "accept,unattended");
+    let key = test_public(&bench.repo.path, "ada");
+    let before = refs_of(&bench);
+
+    let run = bench.start(true, &["start", "coder", "54"]);
+
+    refused(&bench, &run, 1, &[key.as_str(), "without the role start"]);
+    assert_eq!(refs_of(&bench), before);
+}
+
+#[test]
+fn test_WB_BUILD_407_unattended_with_a_guard_s_flag_ends_with_2_before_any_other_check_naming_the_flag() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    // A fault of the rule table, which ends a start with 1: the flag is said before it.
+    bench.comments("issue", "54", &["[stamp] coder round 1"]);
+    for flag in ["--ignore-local", "--ignore-kept"] {
+        for words in [
+            vec!["start", "fixer", "54", "--unattended", flag],
+            vec!["start", "fixer", "54", flag, "--unattended"],
+            vec!["start", "fixer", "54", "-n", "--unattended", flag],
+        ] {
+            for terminal in [false, true] {
+                let run = used_writing_nothing(&bench, terminal, &words);
+                let first = first_said(&run);
+                assert!(
+                    first.contains(flag) && first.contains("guard") && first.contains("person"),
+                    "{:?}: {}",
+                    words,
+                    text(&run.stderr)
+                );
+                assert_eq!(text(&run.stdout), "", "{:?}", words);
+            }
+        }
+    }
+}
+
+#[test]
+fn test_WB_BUILD_408_unattended_with_prompt_stamp_parts_show_origin_or_take_back_ends_with_2_writing_nothing() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    for flag in ["--prompt", "--stamp", "--parts", "--show-origin", "--take-back"] {
+        for words in [
+            ["start", "coder", "54", "--unattended", flag],
+            ["start", "coder", "54", flag, "--unattended"],
+        ] {
+            let run = used_writing_nothing(&bench, false, &words);
+            let first = first_said(&run);
+            assert!(
+                first.contains(flag) && first.contains("--unattended") && !first.contains("is not known"),
+                "{:?}: {}",
+                words,
+                text(&run.stderr)
+            );
+            assert_eq!(text(&run.stdout), "", "{:?}", words);
+        }
+    }
+}
+
+#[test]
+fn test_WB_BUILD_409_a_dry_unattended_start_with_no_terminal_says_no_reason_of_the_terminal_and_ends_with_0() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    bench.changes("plan-54", &["174"]);
+    let words = ["start", "reviewer", "54", "-n", "--change", "174", "--round", "1"];
+
+    let mut unattended = words.to_vec();
+    unattended.push("--unattended");
+    let run = bench.start(false, &unattended);
+
+    let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}", said);
+    assert!(!said.contains("terminal") && !said.contains("#65"), "{}", said);
+    // Without `--unattended`, the same dry run with no terminal says the terminal.
+    let run = bench.start(false, &words);
+    let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(1), "{}", said);
+    assert!(said.contains("terminal"), "{}", said);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+}

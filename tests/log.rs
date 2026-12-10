@@ -1380,3 +1380,51 @@ fn test_WB_STATUS_346_a_commit_the_end_names_that_does_not_descend_from_the_base
         out
     );
 }
+
+// ---- #650: a round started with no person present ----
+
+/// As `set_up`, with Ada's line of `.watchbill/signers` holding the roles given.
+fn set_up_as(roles: &str) -> Folder {
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    git(&folder.path, &["config", "commit.gpgsign", "false"]);
+    let run = wb(&folder.path, &["init", "--yes"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    signing_as(&folder.path, roles);
+    folder
+}
+
+#[test]
+fn test_WB_STATUS_393_the_entry_of_a_stamp_started_unattended_says_started_unattended() {
+    let folder = set_up_as("accept,start,answer,unattended");
+    let unattended = format!(
+        "{}started: unattended\n",
+        stamp_text("tester", 1, "model-a", "2026-11-24T10:00:00Z")
+    );
+    stamps_on_ref(&folder.path, "12", &[&unattended]);
+    let tester = tip(&folder.path, "12");
+    stamps_on_ref(
+        &folder.path,
+        "12",
+        &[&stamp_text("coder", 1, "model-b", "2026-11-24T11:00:00Z")],
+    );
+    let coder = tip(&folder.path, "12");
+
+    let (out, err, status) = log(&folder.path, &["12"]);
+
+    assert_eq!(status, Some(0), "{}{}", out, err);
+    let entry = entry_of(&out, &tester);
+    assert!(
+        entry
+            .iter()
+            .any(|line| line.trim().to_lowercase() == "started: unattended"),
+        "{}",
+        out
+    );
+    let entry = entry_of(&out, &coder);
+    assert!(!entry.is_empty(), "{}", out);
+    assert!(entry.iter().all(|line| !line.contains("unattended")), "{}", out);
+}

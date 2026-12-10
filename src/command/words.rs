@@ -40,6 +40,9 @@ pub(crate) struct Words {
     pub(crate) verbose: bool,
     /// `--format json` of `wb start <role> <plan> -n`: the dry run as JSON lines of the form `start` (#381).
     pub(crate) json: bool,
+    /// `--unattended` of `wb start <role> <plan>`: no person is present, so no terminal is asked for, and the stamp says
+    /// `started: unattended` (#650).
+    pub(crate) unattended: bool,
 }
 
 impl Words {
@@ -106,7 +109,8 @@ pub(crate) fn read_words(
     let mut values: Vec<(&'static str, String)> = Vec::new();
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
-    let (mut show_origin, mut dry_run, mut verbose, mut json, mut ignore_held) = (false, false, false, false, false);
+    let (mut show_origin, mut dry_run, mut verbose, mut json, mut unattended) = (false, false, false, false, false);
+    let mut ignore_held = false;
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -148,7 +152,8 @@ pub(crate) fn read_words(
                             || option == "ignore-held"
                             || option == "take-back"
                             || option == "dry-run"
-                            || option == "verbose")) =>
+                            || option == "verbose"
+                            || option == "unattended")) =>
             {
                 let flag = match option.as_str() {
                     "parts" => &mut parts,
@@ -160,6 +165,7 @@ pub(crate) fn read_words(
                     "dry-run" => &mut dry_run,
                     "take-back" => &mut take_back,
                     "verbose" => &mut verbose,
+                    "unattended" => &mut unattended,
                     _ => &mut print,
                 };
                 if *flag {
@@ -248,6 +254,36 @@ pub(crate) fn read_words(
             }
         }
     }
+    // With no person present, a guard is not passed (#650): its flag is used wrongly, before any other check. Nor is
+    // a word that only prints, or a take-back, which a person runs.
+    if unattended {
+        let guard = [
+            ("--ignore-local", ignore_local),
+            ("--ignore-kept", ignore_kept),
+            ("--ignore-held", ignore_held),
+        ];
+        if let Some((flag, _)) = guard.iter().find(|(_, given)| *given) {
+            let why = format!(
+                "'{}' and '--unattended' are not used together: a guard is a person's to pass, and no person is present",
+                flag
+            );
+            return Err(used(err, name, &why));
+        }
+        let other = [
+            ("--prompt", print),
+            ("--stamp", stamp),
+            ("--parts", parts),
+            ("--show-origin", show_origin),
+            ("--take-back", take_back),
+        ];
+        if let Some((flag, _)) = other.iter().find(|(_, given)| *given) {
+            return Err(used(
+                err,
+                name,
+                &format!("'{}' and '--unattended' are not used together", flag),
+            ));
+        }
+    }
     let Some(role) = role else {
         return Err(used(err, name, "a role is needed"));
     };
@@ -317,5 +353,6 @@ pub(crate) fn read_words(
         dry_run,
         verbose,
         json,
+        unattended,
     })
 }

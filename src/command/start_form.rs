@@ -22,6 +22,8 @@ pub(crate) struct Line<'a> {
     pub(crate) plan: Option<&'a str>,
     pub(crate) change: Option<&'a str>,
     pub(crate) round: Option<u64>,
+    /// Whether the start is asked for with `--unattended` (#650).
+    pub(crate) unattended: bool,
     /// The runner's name, none for a role that no runner starts (the officer).
     pub(crate) runner: Option<&'a str>,
     /// The model of the runner's `start`, where it was worked out.
@@ -39,7 +41,7 @@ pub(crate) struct Line<'a> {
 }
 
 /// A line of the form `start`, format 1 (#381), its fields in the order of the files of `tests/golden/start/`.
-/// `unattended` is false and each `gate` null: no start is unattended before #650 and #651.
+/// `unattended` is whether `--unattended` was given (#650); each `gate` is null until #651.
 pub(crate) fn start_line(line: &Line) -> String {
     let blocked = line
         .blocked
@@ -82,7 +84,7 @@ pub(crate) fn start_line(line: &Line) -> String {
         ("change", Value::text_or_null(line.change)),
         ("role", Value::Text(line.role.to_string())),
         ("round", line.round.map_or(Value::Null, Value::Number)),
-        ("unattended", Value::Bool(false)),
+        ("unattended", Value::Bool(line.unattended)),
         ("would_start", Value::Bool(would_start)),
         ("blocked", Value::Array(blocked)),
         ("not_checked", Value::Array(not_checked)),

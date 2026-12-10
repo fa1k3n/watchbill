@@ -343,6 +343,7 @@ pub(crate) fn stamp_of(
     local: Option<usize>,
     kept: Option<usize>,
     seconds: Result<u64, String>,
+    unattended: bool,
 ) -> Result<String, String> {
     let model = model_of(role, handed.cleared.as_ref())?;
     let ran = handed.ran.clone()?;
@@ -365,6 +366,7 @@ pub(crate) fn stamp_of(
         requirements_given: handed.requirements_given,
         job: &handed.job,
         base: &handed.base,
+        unattended,
     };
     let given: Vec<(&str, &str)> = handed
         .values

@@ -36,6 +36,7 @@ pub(crate) fn print(name: &str, words: &Words, handed: &Handed, out: &mut dyn Wr
             None,
             None,
             now(),
+            false,
         ) {
             Ok(text) => {
                 let _ = out.write_all(text.as_bytes());

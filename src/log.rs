@@ -232,6 +232,9 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
                     if let Some(time) = field(&entry.message, "time") {
                         line.push_str(&format!(", time {}", time));
                     }
+                    if stamps::is_unattended(&entry.message) {
+                        line.push_str(", started unattended");
+                    }
                     if let Some(said) = said {
                         line.push_str(&format!(", ended {}", said.word));
                         if let Some(seconds) = said.seconds {
@@ -321,6 +324,10 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
                     "    Time: {}\n",
                     field(&entry.message, "time").unwrap_or_else(|| "none".to_string())
                 ));
+                // A stamp no person started says so (#650); a person's says nothing of it.
+                if stamps::is_unattended(&entry.message) {
+                    text.push_str("    Started: unattended\n");
+                }
             }
             Kind::Marker => {
                 text.push_str(&format!("marker {}\n", commit));

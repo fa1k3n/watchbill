@@ -109,3 +109,5 @@ Your last message has these fields, every time, in this order, each on a line of
 The stamp, on the plan's ref or on the change, says what you were handed out as, and it is what counts. Your model and effort are in your stamp: a signed commit on `refs/watchbill/plans/<plan>`, or, for a change with no plan, a comment on the change. That stamp is not in your view, and you read nothing of the tracker: give `model` and `effort` in your last message as your session says of itself. A person holds them against the stamp.
 
 A last message without these fields is refused, and you are asked for it again.
+
+Once every finding has its fixup committed or its reason written to {change_comment}, say in your last message, on a line of its own after its fields, that your work comes back when the session ends, and that a person ends it by exiting the session. Say also, for a plan, that where the session ended and your work did not come back, `wb start fixer {plan} --take-back` takes it back; a change with no plan has no take-back.

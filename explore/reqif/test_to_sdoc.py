@@ -36,12 +36,78 @@ library only:
   (no path, or more than one) it writes its usage on standard error and
   returns 2. Run as a process, `python3 to_sdoc.py ...` ends with what main
   returns.
+
+The results of a run (#744), with the owner's comment of 2026-12-10 (an
+Implemented row with no test that verifies it is red, and the page says why)
+and the choice of open point 3 (StrictDoc's own page, with a stylesheet made
+from the results, given to StrictDoc as its custom_css_path):
+
+- convert(text, cargo=None, robot=None) -> str: cargo is the text of a
+  `cargo test` run (its lines `test <name> ... ok` / `FAILED` / `ignored`),
+  robot the text of Robot Framework's output.xml (Robot 7: each <test> holds
+  its <tag> elements and, as a direct child, its <status status=
+  "PASS|FAIL|SKIP">; the <status> of a keyword inside it is not the test's).
+  Without them (both None) the SDoc is as in #539. With them:
+  - every row has TITLE: <its UID>, so that StrictDoc's tree (its TOC) lists
+    it; the grammar of REQUIREMENT declares UID, then TITLE, and RESULT and
+    TESTS among its fields; each block writes its fields in the grammar's
+    order, as StrictDoc asks;
+  - a row of Ver T is verified by the unit tests whose name carries its ID
+    (`test_WB_X_1_...`, after an optional module path `a::b::`; WB_X_1 is not
+    WB_X_10); a row of Ver R by the Robot tests that carry its ID as a tag
+    and do not carry the tag `ongoing`. An `ignored` unit test, a skipped
+    Robot test, a Robot test of a T row and a unit test of an R row verify
+    nothing;
+  - RESULT, for a row of Ver T or R, the first that holds:
+    `deprecated` where its Status is Deprecated, whatever its tests;
+    `not implemented` where it is Draft, or where its only tests are
+      `ongoing`;
+    `fail` where a test that verifies it failed, or where no test verifies
+      it (Implemented or Verified);
+    `pass` where every test that verifies it passed.
+    A row of Ver I, A or D gets no RESULT and no TESTS field: it is not
+    coloured (the narrowest value: none).
+  - TESTS names each test that verifies the row, by its name, one to a line;
+    the line of a test that failed holds "fail" (any case). Where a row is
+    `fail` for want of a test, TESTS holds "no test".
+  - a Robot test that carries a tag WB-<AREA>-<n> of the file's own area (the
+    AREA of its rows) that is no row of the file: convert raises RowError
+    naming the tag and the test. A tag of another area (WB-STORY-3) is left
+    aside. Text that is not XML also raises RowError.
+  - a [TEXT] node holds the filter, an HTML checkbox with
+    id="hide-deprecated".
+- stylesheet(text, cargo, robot) -> str: the CSS that StrictDoc links through
+  its custom_css_path. Plain rules, `selector { declarations }`, none inside
+  an @-rule:
+  - COLOURS: a dict of the four RESULT values to four distinct CSS colours.
+    Each row with a RESULT has rules that name it by its UID in quotes
+    ("WB-X-1" or "#WB-X-1", as in sdoc-anchor[data-uid="WB-X-1"] and
+    #toc li:has(> a[href="#WB-X-1"])), whose selectors hold both `sdoc-node`
+    (the row) and `#toc` (its entry in the tree), and whose declarations hold
+    COLOURS[its RESULT] and no other of the four. No rule with a colour names
+    a row without a RESULT.
+  - The filter: every rule with `display: none` has `#hide-deprecated:checked`
+    in its selector. The rows such rules name are the Deprecated rows, of
+    every Ver, and for each, their selectors hold `sdoc-node` and `#toc`.
+  - The tree on the left: a rule of `.layout_toc` with `grid-area: bar_left`.
+    A row brought to the middle: a `scroll-margin` declaration.
+- main(argv): `<area-file> [--cargo <file> --robot <output.xml>
+  [--stylesheet]]`. With --cargo and --robot it writes convert(text, cargo,
+  robot); with --stylesheet as well, stylesheet(...) in its place. It returns
+  0 written; 1 on a RowError or a file that cannot be read, its message on
+  standard error and nothing on standard output; 2 used wrongly: --cargo
+  without --robot or the other way, --stylesheet without them, a flag
+  without its value, a flag it does not know.
+- With StrictDoc (the command in $STRICTDOC, or `strictdoc` on the PATH; the
+  test is skipped without it), the SDoc and the stylesheet export with 0, the
+  stylesheet arrives as _static/custom.css, and the tree lists every row.
 """
 
 import contextlib
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -366,6 +432,433 @@ class JobArea(unittest.TestCase):
         self.assertEqual([r for r in relations if not r.get("value", "").startswith("WB-JOB-")], [])
         self.assertEqual(block(self.sdoc, "WB-JOB-36")["relations"], [])
         self.assertEqual(block(self.sdoc, "WB-JOB-43")["relations"], [])
+
+
+# The results of a run (#744).
+
+AREA = table(
+    ("WB-X-1", "A T row whose unit test passes. Issue: #1.", "T", "Implemented"),
+    ("WB-X-2", "A T row with one unit test that passes and one that fails. Issue: #1.", "T", "Implemented"),
+    ("WB-X-3", "A T row with no unit test, only a Robot test. Issue: #1.", "T", "Implemented"),
+    ("WB-X-4", "An R row with a tagged test that passes, and one ongoing. Issue: #1.", "R", "Implemented"),
+    ("WB-X-5", "An R row with a tagged test that passes and one that fails. Issue: #1.", "R", "Implemented"),
+    ("WB-X-6", "An R row with only ongoing tests. Issue: #1.", "R", "Implemented"),
+    ("WB-X-7", "A Draft T row whose unit test passes. Issue: #1.", "T", "Draft"),
+    ("WB-X-8", "A Deprecated T row whose unit test passes. Issue: #1.", "T", "Deprecated"),
+    ("WB-X-9", "A Deprecated R row whose tagged test fails. Issue: #1.", "R", "Deprecated"),
+    ("WB-X-10", "An I row with a unit test that fails. Issue: #1.", "I", "Implemented"),
+    ("WB-X-11", "A Deprecated A row. Issue: #1.", "A", "Deprecated"),
+    ("WB-X-12", "A Verified T row whose unit test passes. Issue: #1.", "T", "Verified"),
+    ("WB-X-13", "A T row whose only unit test is ignored. Issue: #1.", "T", "Implemented"),
+    ("WB-X-14", "An R row with no tagged test, only a unit test. Issue: #1.", "R", "Implemented"),
+    ("WB-X-15", "A D row. Issue: #1.", "D", "Draft"),
+)
+
+CARGO = """\
+     Running tests/job.rs (target/debug/deps/job-0123456789abcdef)
+
+running 6 tests
+test job::test_WB_X_1_ends_with_0 ... ok
+test job::test_WB_X_2_says_why ... ok
+test job::test_WB_X_2_writes_nothing ... FAILED
+test test_WB_X_7_already_passes ... ok
+test test_WB_X_8_still_passes ... ok
+test test_WB_X_10_by_a_person ... FAILED
+
+failures:
+
+---- job::test_WB_X_2_writes_nothing stdout ----
+thread 'job::test_WB_X_2_writes_nothing' panicked at tests/job.rs:12:5:
+assertion failed: out.is_empty()
+
+failures:
+    job::test_WB_X_2_writes_nothing
+    test_WB_X_10_by_a_person
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/other.rs (target/debug/deps/other-0123456789abcdef)
+
+running 3 tests
+test test_WB_X_12_verified ... ok
+test test_WB_X_13_not_run ... ignored
+test test_WB_X_14_unit_of_an_r_row ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+
+def robot_test(n, name, tags, status, inner=""):
+    tags = "".join(f"<tag>{t}</tag>" for t in tags)
+    return (
+        f'<test id="s1-s1-t{n}" name="{name}" line="{n}">'
+        f'<kw name="Run Wb"><arg>x</arg>{inner}<status status="PASS" start="2026-12-10T08:00:00.000000" elapsed="0.1"/></kw>'
+        f'{tags}<status status="{status}" start="2026-12-10T08:00:00.000000" elapsed="0.2"/></test>\n'
+    )
+
+
+def robot(*tests):
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<robot generator="Robot 7.1 (Python 3.13)" generated="2026-12-10T08:00:00.000000" rpa="false" schemaversion="5">\n'
+        '<suite id="s1" name="Stories" source="/w/acceptance/stories">\n'
+        '<suite id="s1-s1" name="Story 1" source="/w/acceptance/stories/story_1.robot">\n'
+        + "".join(tests)
+        + '<status status="FAIL" start="2026-12-10T08:00:00.000000" elapsed="1.0"/>\n</suite>\n'
+        '<status status="FAIL" start="2026-12-10T08:00:00.000000" elapsed="1.0"/>\n</suite>\n'
+        '<statistics><total><stat pass="5" fail="2" skip="2">All Tests</stat></total>'
+        '<tag><stat pass="1" fail="0" skip="1">WB-X-4</stat><stat pass="0" fail="0" skip="2">ongoing</stat></tag>'
+        '<suite><stat pass="5" fail="2" skip="2" id="s1" name="Stories">Stories</stat></suite></statistics>\n'
+        "<errors>\n</errors>\n</robot>\n"
+    )
+
+
+# A keyword that fails inside a test that passes, as Run Keyword And Expect Error makes.
+EXPECTED_ERROR = '<kw name="Fail"><arg>no</arg><status status="FAIL" start="2026-12-10T08:00:00.000000" elapsed="0.0"/></kw>'
+
+ROBOT = robot(
+    robot_test(1, "A team sees its plan", ["story-1", "WB-STORY-3", "WB-X-4"], "PASS", EXPECTED_ERROR),
+    robot_test(2, "A team waits for its plan", ["story-1", "ongoing", "WB-X-4"], "SKIP"),
+    robot_test(3, "A team sees its job", ["story-1", "WB-X-5"], "PASS"),
+    robot_test(4, "A team is refused its job", ["story-1", "WB-X-5"], "FAIL"),
+    robot_test(5, "A team will see a queue", ["story-1", "ongoing", "WB-X-6"], "SKIP"),
+    robot_test(6, "A team will see a wait", ["story-1", "ongoing", "WB-X-6"], "PASS"),
+    robot_test(7, "A team sees the old way", ["story-1", "WB-X-9"], "FAIL"),
+    robot_test(8, "A team sees what a unit test sees", ["story-1", "WB-X-3"], "PASS"),
+)
+
+DEPRECATED = {"WB-X-8", "WB-X-9", "WB-X-11"}
+UNCOLOURED = {"WB-X-10", "WB-X-11", "WB-X-15"}
+
+
+def part(sdoc, uid):
+    """The text of the [REQUIREMENT] block of uid."""
+    for p in sdoc.split("[REQUIREMENT]")[1:]:
+        p = p.split("\n[", 1)[0]
+        if re.search(rf"(?m)^UID: {re.escape(uid)}$", p):
+            return p
+    raise AssertionError(f"no block for {uid}")
+
+
+def field(sdoc, uid, name):
+    """The value of a field of uid's block, in the one-line or the >>> form, or None."""
+    p = part(sdoc, uid)
+    multi = re.search(rf"(?ms)^{name}: >>>\n(.*?)\n<<<", p)
+    if multi:
+        return multi.group(1)
+    single = re.search(rf"(?m)^{name}: (.*)$", p)
+    return single.group(1).strip() if single else None
+
+
+def grammar_fields(sdoc):
+    """The field titles of the REQUIREMENT element of the grammar, in order."""
+    grammar = sdoc.split("[GRAMMAR]", 1)[1].split("\n[", 1)[0]
+    element = grammar.split("- TAG: REQUIREMENT", 1)[1].split("- TAG:", 1)[0].split("RELATIONS:", 1)[0]
+    return re.findall(r"(?m)^  - TITLE: (\w+)$", element)
+
+
+def rules(css):
+    """The rules of a stylesheet, (selector, declarations), comments taken out."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    return [(s.strip(), d.strip()) for s, d in re.findall(r"([^{}]+)\{([^{}]*)\}", css)]
+
+
+def names(selector, uid):
+    return re.search(rf'["#]{re.escape(uid)}"', selector) is not None
+
+
+def hides(declarations):
+    return re.search(r"display\s*:\s*none", declarations) is not None
+
+
+class Results(unittest.TestCase):
+    """RESULT and TESTS of each row, from a cargo test output and an output.xml (#744)."""
+
+    def setUp(self):
+        self.sdoc = to_sdoc.convert(AREA, cargo=CARGO, robot=ROBOT)
+
+    def result(self, uid):
+        return field(self.sdoc, uid, "RESULT")
+
+    def named(self, uid):
+        return field(self.sdoc, uid, "TESTS") or ""
+
+    def test_a_t_row_whose_unit_test_is_ok_gets_pass(self):
+        self.assertEqual(self.result("WB-X-1"), "pass")
+
+    def test_a_verified_t_row_whose_unit_test_is_ok_gets_pass(self):
+        self.assertEqual(self.result("WB-X-12"), "pass")
+
+    def test_a_t_row_with_a_failed_unit_test_gets_fail_and_names_it(self):
+        self.assertEqual(self.result("WB-X-2"), "fail")
+        line = [l for l in self.named("WB-X-2").splitlines() if "test_WB_X_2_writes_nothing" in l]
+        self.assertEqual(len(line), 1, self.named("WB-X-2"))
+        self.assertIn("fail", line[0].lower())
+
+    def test_an_implemented_t_row_with_no_unit_test_gets_fail_and_no_test(self):
+        self.assertEqual(self.result("WB-X-3"), "fail")
+        self.assertIn("no test", self.named("WB-X-3"))
+        self.assertNotIn("A team sees what a unit test sees", self.named("WB-X-3"))
+
+    def test_an_ignored_unit_test_verifies_nothing(self):
+        self.assertEqual(self.result("WB-X-13"), "fail")
+        self.assertIn("no test", self.named("WB-X-13"))
+
+    def test_an_r_row_with_one_tagged_test_that_passed_gets_pass(self):
+        self.assertEqual(self.result("WB-X-4"), "pass")
+
+    def test_an_r_row_with_a_tagged_test_that_failed_gets_fail_and_names_it(self):
+        self.assertEqual(self.result("WB-X-5"), "fail")
+        line = [l for l in self.named("WB-X-5").splitlines() if "A team is refused its job" in l]
+        self.assertEqual(len(line), 1, self.named("WB-X-5"))
+        self.assertIn("fail", line[0].lower())
+
+    def test_an_r_row_with_only_ongoing_tests_is_not_implemented(self):
+        self.assertEqual(self.result("WB-X-6"), "not implemented")
+
+    def test_an_implemented_r_row_with_no_tagged_test_gets_fail_and_no_test(self):
+        self.assertEqual(self.result("WB-X-14"), "fail")
+        self.assertIn("no test", self.named("WB-X-14"))
+        self.assertNotIn("test_WB_X_14_unit_of_an_r_row", self.named("WB-X-14"))
+
+    def test_a_draft_row_is_not_implemented_whatever_its_tests(self):
+        self.assertEqual(self.result("WB-X-7"), "not implemented")
+
+    def test_a_deprecated_row_gets_deprecated_whatever_its_tests(self):
+        self.assertEqual(self.result("WB-X-8"), "deprecated")
+        self.assertEqual(self.result("WB-X-9"), "deprecated")
+
+    def test_rows_of_ver_i_a_and_d_get_no_result_and_no_tests(self):
+        for uid in sorted(UNCOLOURED):
+            self.assertIsNone(self.result(uid), uid)
+            self.assertIsNone(field(self.sdoc, uid, "TESTS"), uid)
+
+    def test_tests_names_the_unit_tests_that_verify_a_t_row_and_no_other(self):
+        tests = self.named("WB-X-2")
+        self.assertIn("test_WB_X_2_says_why", tests)
+        self.assertIn("test_WB_X_2_writes_nothing", tests)
+        self.assertEqual(self.named("WB-X-1").count("test_WB_X_"), 1, self.named("WB-X-1"))
+        self.assertIn("test_WB_X_1_ends_with_0", self.named("WB-X-1"))
+
+    def test_tests_names_the_robot_tests_that_verify_an_r_row_and_not_the_ongoing_ones(self):
+        tests = self.named("WB-X-4")
+        self.assertIn("A team sees its plan", tests)
+        self.assertNotIn("A team waits for its plan", tests)
+        self.assertIn("A team sees its job", self.named("WB-X-5"))
+        self.assertIn("A team is refused its job", self.named("WB-X-5"))
+
+
+class TheTree(unittest.TestCase):
+    """Each row has a TITLE, so that StrictDoc's tree lists it (#744, open point 3)."""
+
+    def setUp(self):
+        self.sdoc = to_sdoc.convert(AREA, cargo=CARGO, robot=ROBOT)
+
+    def test_every_row_has_its_uid_as_its_title(self):
+        uids = [b["uid"] for b in blocks(self.sdoc)]
+        self.assertEqual(len(uids), 15)
+        for uid in uids:
+            self.assertEqual(field(self.sdoc, uid, "TITLE"), uid)
+
+    def test_the_grammar_has_title_after_uid_and_result_and_tests(self):
+        order = grammar_fields(self.sdoc)
+        self.assertEqual(order[:2], ["UID", "TITLE"])
+        self.assertIn("RESULT", order)
+        self.assertIn("TESTS", order)
+
+    def test_each_block_writes_its_fields_in_the_order_of_the_grammar(self):
+        order = grammar_fields(self.sdoc)
+        for b in blocks(self.sdoc):
+            written = re.findall(r"(?m)^([A-Z]+): ", part(self.sdoc, b["uid"]))
+            written = [f for f in written if f in order]
+            self.assertEqual(written, sorted(written, key=order.index), b["uid"])
+
+    def test_a_text_node_holds_the_checkbox_of_the_filter(self):
+        texts = [p.split("\n[", 1)[0] for p in self.sdoc.split("[TEXT]")[1:]]
+        boxes = [t for t in texts if re.search(r'<input\b[^>]*\btype="checkbox"', t) and 'id="hide-deprecated"' in t]
+        self.assertEqual(len(boxes), 1)
+
+
+class Stylesheet(unittest.TestCase):
+    """The colours, the filter and the tree, in the stylesheet StrictDoc links (#744, open point 3)."""
+
+    def setUp(self):
+        self.css = to_sdoc.stylesheet(AREA, CARGO, ROBOT)
+        self.rules = rules(self.css)
+        self.sdoc = to_sdoc.convert(AREA, cargo=CARGO, robot=ROBOT)
+
+    def test_the_four_results_have_four_colours(self):
+        self.assertEqual(set(to_sdoc.COLOURS), {"pass", "fail", "not implemented", "deprecated"})
+        self.assertEqual(len(set(to_sdoc.COLOURS.values())), 4)
+
+    def colours_of(self, uid):
+        found, selectors = set(), []
+        for selector, declarations in self.rules:
+            if names(selector, uid) and not hides(declarations):
+                for colour in to_sdoc.COLOURS.values():
+                    if colour in declarations:
+                        found.add(colour)
+                        selectors.append(selector)
+        return found, " ".join(selectors)
+
+    def test_each_result_gives_its_colour_to_the_row_and_its_entry_in_the_tree(self):
+        for b in blocks(self.sdoc):
+            uid = b["uid"]
+            result = field(self.sdoc, uid, "RESULT")
+            if result is None:
+                continue
+            found, selectors = self.colours_of(uid)
+            self.assertEqual(found, {to_sdoc.COLOURS[result]}, uid)
+            self.assertIn("sdoc-node", selectors, uid)
+            self.assertIn("#toc", selectors, uid)
+
+    def test_a_row_of_ver_i_a_or_d_is_not_coloured(self):
+        for uid in sorted(UNCOLOURED):
+            self.assertEqual(self.colours_of(uid)[0], set(), uid)
+
+    def test_the_filter_hides_the_deprecated_rows_and_their_entries_in_the_tree(self):
+        hidden, selectors = set(), {}
+        for selector, declarations in self.rules:
+            if not hides(declarations):
+                continue
+            self.assertIn("#hide-deprecated:checked", selector)
+            for b in blocks(self.sdoc):
+                if names(selector, b["uid"]):
+                    hidden.add(b["uid"])
+                    selectors[b["uid"]] = selectors.get(b["uid"], "") + selector
+        self.assertEqual(hidden, DEPRECATED)
+        for uid in DEPRECATED:
+            self.assertIn("sdoc-node", selectors[uid], uid)
+            self.assertIn("#toc", selectors[uid], uid)
+
+    def test_the_tree_is_on_the_left_and_a_row_is_brought_to_the_middle(self):
+        left = [d for s, d in self.rules if ".layout_toc" in s and re.search(r"grid-area\s*:\s*bar_left", d)]
+        self.assertTrue(left, self.css)
+        self.assertTrue(any("scroll-margin" in d for _, d in self.rules), self.css)
+
+
+class ResultFiles(AreaFile):
+    def file(self, name, text):
+        path = os.path.join(self.dir.name, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+
+class UnknownTag(ResultFiles):
+    """A test tagged with an ID that is no row is said, and the script ends with 1 (#744)."""
+
+    LOST = robot(robot_test(1, "A team sees a lost row", ["story-1", "WB-X-99"], "PASS"))
+
+    def test_convert_raises_naming_the_tag_and_the_test(self):
+        with self.assertRaises(to_sdoc.RowError) as caught:
+            to_sdoc.convert(AREA, cargo=CARGO, robot=self.LOST)
+        self.assertIn("WB-X-99", str(caught.exception))
+        self.assertIn("A team sees a lost row", str(caught.exception))
+
+    def test_main_ends_with_1_and_says_it_on_standard_error(self):
+        area, cargo, xml = self.write(AREA), self.file("cargo.txt", CARGO), self.file("output.xml", self.LOST)
+        status, out, err = run_main([area, "--cargo", cargo, "--robot", xml])
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        self.assertIn("WB-X-99", err)
+        done = subprocess.run([sys.executable, SCRIPT, area, "--cargo", cargo, "--robot", xml], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("WB-X-99", done.stderr)
+
+    def test_a_tag_of_another_area_is_left_aside(self):
+        sdoc = to_sdoc.convert(AREA, cargo=CARGO, robot=ROBOT)
+        self.assertEqual(field(sdoc, "WB-X-4", "RESULT"), "pass")
+
+
+class ResultsOnTheCommandLine(ResultFiles):
+    def args(self):
+        return [self.write(AREA), "--cargo", self.file("cargo.txt", CARGO), "--robot", self.file("output.xml", ROBOT)]
+
+    def test_main_writes_the_sdoc_with_results_and_returns_0(self):
+        status, out, err = run_main(self.args())
+        self.assertEqual(status, 0, err)
+        self.assertEqual(out, to_sdoc.convert(AREA, cargo=CARGO, robot=ROBOT))
+
+    def test_main_with_stylesheet_writes_the_stylesheet_and_returns_0(self):
+        status, out, err = run_main(self.args() + ["--stylesheet"])
+        self.assertEqual(status, 0, err)
+        self.assertEqual(out, to_sdoc.stylesheet(AREA, CARGO, ROBOT))
+
+    def test_the_flags_of_results_used_wrongly_return_2(self):
+        area, cargo, xml = self.args()[0], self.args()[2], self.args()[4]
+        for argv in (
+            [area, "--cargo", cargo],
+            [area, "--robot", xml],
+            [area, "--stylesheet"],
+            [area, "--cargo", cargo, "--robot"],
+            [area, "--cargo", cargo, "--robot", xml, "--colour"],
+        ):
+            status, out, err = run_main(argv)
+            self.assertEqual(status, 2, argv)
+            self.assertEqual(out, "", argv)
+            self.assertNotEqual(err, "", argv)
+
+    def test_an_output_xml_that_is_not_xml_ends_with_1(self):
+        argv = self.args()
+        argv[4] = self.file("broken.xml", "<robot><suite>")
+        status, out, err = run_main(argv)
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        self.assertNotEqual(err, "")
+
+    def test_a_cargo_output_that_cannot_be_read_ends_with_1_and_names_it(self):
+        argv = self.args()
+        argv[2] = os.path.join(self.dir.name, "not-there.txt")
+        status, out, err = run_main(argv)
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        self.assertIn("not-there.txt", err)
+
+
+STRICTDOC = os.environ.get("STRICTDOC") or shutil.which("strictdoc")
+
+
+@unittest.skipUnless(STRICTDOC, "StrictDoc is not here: set STRICTDOC to its command")
+class WithStrictDoc(unittest.TestCase):
+    """The SDoc with results and its stylesheet, exported by StrictDoc (#744, open point 3)."""
+
+    def test_the_export_ends_with_0_links_the_stylesheet_and_its_tree_lists_every_row(self):
+        sdoc = to_sdoc.convert(AREA, cargo=CARGO, robot=ROBOT)
+        css = to_sdoc.stylesheet(AREA, CARGO, ROBOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = os.path.join(tmp, "src"), os.path.join(tmp, "out")
+            os.mkdir(src)
+            for name, text in (
+                ("x.sdoc", sdoc),
+                ("results.css", css),
+                (
+                    "strictdoc_config.py",
+                    "from strictdoc.core.project_config import ProjectConfig\n\n\n"
+                    "def create_config():\n"
+                    '    return ProjectConfig(project_title="X", custom_css_path="results.css")\n',
+                ),
+            ):
+                with open(os.path.join(src, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            env = dict(os.environ, TMPDIR=tmp)
+            done = subprocess.run(
+                [STRICTDOC, "export", src, "--config", src, "--output-dir", out],
+                cwd=src, env=env, capture_output=True, text=True, timeout=600,
+            )
+            self.assertEqual(done.returncode, 0, done.stdout[-2000:] + done.stderr[-2000:])
+            with open(os.path.join(out, "html", "_static", "custom.css"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), css)
+            pages = [os.path.join(d, n) for d, _, ns in os.walk(os.path.join(out, "html")) for n in ns if n == "x.sdoc.html"]
+            self.assertEqual(len(pages), 1)
+            with open(pages[0], encoding="utf-8") as f:
+                html = f.read()
+            self.assertIn("custom.css", html)
+            self.assertIn('id="hide-deprecated"', html)
+            toc = html.split('data-testid="toc-list"', 1)[1].split("</turbo-frame>", 1)[0]
+            for b in blocks(sdoc):
+                self.assertIn(f'href="#{b["uid"]}"', toc, b["uid"])
+                self.assertIn(f'data-uid="{b["uid"]}"', html, b["uid"])
 
 
 if __name__ == "__main__":

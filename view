@@ -37,9 +37,13 @@ tests/issue.rs
 tests/roles.rs
 acceptance/stories/role_orchestration.robot
 tests/common/mod.rs
+tests/common/golden.rs
+tests/common/json.rs
 src/stamps.rs
 src/starter.rs
 src/yamlfile.rs
+src/refusal.rs
 src/view/make.rs
-requirements/story.md
+src/view/git.rs
+src/view/shared.rs
 acceptance/WbLibrary.py

@@ -21,6 +21,8 @@ pub(crate) fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
     let mut issue: Option<String> = None;
     let mut commit = true;
     let mut quiet: Option<&'static str> = None;
+    // `-v` or `--verbose`, as it was typed (#725): the names of the questions a refusal of the plan's file counts.
+    let mut verbose: Option<&'static str> = None;
     loop {
         let found = match next(parser) {
             Ok(None) => break,
@@ -31,6 +33,19 @@ pub(crate) fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
             Quiet::Taken => continue,
             Quiet::Twice(why) => return used(err, why),
             Quiet::Not => {}
+        }
+        let form = match &found {
+            Word::Short('v') => Some("-v"),
+            Word::Long(option) if option == "verbose" => Some("--verbose"),
+            _ => None,
+        };
+        if let Some(form) = form {
+            match verbose {
+                Some(first) if first == form => return used(err, format!("'{}' is given twice", form)),
+                Some(_) => return used(err, "'-v' and '--verbose' are both given".to_string()),
+                None => verbose = Some(form),
+            }
+            continue;
         }
         match found {
             Word::Long(option) if option == "no-commit" => {
@@ -84,7 +99,15 @@ pub(crate) fn run_accept(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
                 return refusal::limit(err, "wb accept", format_args!("{}. Nothing written.", why));
             }
             // What waits for a person: the plan's file, or the work (#365).
-            plan::accept(&root, &issue, commit, sessions::state_folder().as_deref(), out, err)
+            plan::accept(
+                &root,
+                &issue,
+                commit,
+                verbose.is_some(),
+                sessions::state_folder().as_deref(),
+                out,
+                err,
+            )
         }
     }
 }

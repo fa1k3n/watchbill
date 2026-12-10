@@ -87,11 +87,14 @@ fn test_WB_PKG_7_no_file_of_the_repository_is_python() {
     // The review adapter is this repository's, a script its patterns call, and no part of the package either: `wb`
     // and its package still need no Python (#686).
     let adapter = root().join("adapter");
+    // An exploration is no part of the package either: `wb` and its package still need no Python (#539).
+    let explore = root().join("explore");
     let python: Vec<_> = found
         .iter()
         .filter(|path| path.extension().is_some_and(|e| e == "py"))
         .filter(|path| !path.starts_with(&acceptance))
         .filter(|path| !path.starts_with(&adapter))
+        .filter(|path| !path.starts_with(&explore))
         .collect();
     assert!(python.is_empty(), "{:?}", python);
     for name in ["setup.cfg", "pyproject.toml"] {

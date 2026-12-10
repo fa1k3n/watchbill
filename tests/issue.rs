@@ -397,8 +397,11 @@ fn test_WB_TASK_4_a_path_that_is_absolute_holds_dot_dot_or_lies_under_watchbill_
     }
 }
 
+/// Was `test_WB_TASK_5_a_file_with_questions_is_refused_and_they_are_named` (#725, gap 19f of #721): the questions of a
+/// file written by hand were never asked on the ref, so none is open and no answer has come: WB-TASK-265, one line, and
+/// no question's text (WB-TASK-267).
 #[test]
-fn test_WB_TASK_5_a_file_with_questions_is_refused_and_they_are_named() {
+fn test_WB_TASK_265_a_file_with_questions_never_asked_is_refused_in_one_line_and_none_is_named() {
     let folder = set_up();
 
     let err = refused(
@@ -406,8 +409,12 @@ fn test_WB_TASK_5_a_file_with_questions_is_refused_and_they_are_named() {
         &GOOD.replace("questions: []", "questions: [Which way round?, Is it a list?]"),
     );
 
+    assert_eq!(
+        err,
+        "wb accept: limit: the plan's file of 54 holds 2 questions and none is open. Nothing written. Plan again with \"wb start planner 54\".\n"
+    );
     assert!(
-        err.contains("Which way round?") && err.contains("Is it a list?"),
+        !err.contains("Which way round?") && !err.contains("Is it a list?"),
         "{}",
         err
     );
@@ -729,8 +736,11 @@ fn test_WB_TASK_4_a_path_that_names_the_root_is_refused() {
     }
 }
 
+/// Was `test_WB_TASK_5_what_is_printed_of_the_file_has_its_control_characters_escaped` (#725, gap 19f of #721): a question
+/// with a control character and a line break is not printed at all, raw or escaped (WB-TASK-267), and the refusal of
+/// WB-TASK-265 is its one line.
 #[test]
-fn test_WB_TASK_5_what_is_printed_of_the_file_has_its_control_characters_escaped() {
+fn test_WB_TASK_267_a_question_with_a_control_character_or_a_line_break_is_never_printed_raw_or_escaped() {
     let folder = set_up();
 
     let err = refused(
@@ -739,16 +749,12 @@ fn test_WB_TASK_5_what_is_printed_of_the_file_has_its_control_characters_escaped
     );
 
     assert!(!err.contains('\x1b'), "{:?}", err);
-    assert!(
-        err.contains("a\\u{1b}[31mred") && err.contains("two\\nlines"),
-        "{:?}",
-        err
-    );
+    for word in ["red", "lines", "\\u{1b}", "\\n", "\\e"] {
+        assert!(!err.contains(word), "{}: {:?}", word, err);
+    }
     assert_eq!(
-        err.lines().filter(|line| line.starts_with("  - ")).count(),
-        2,
-        "{:?}",
-        err
+        err,
+        "wb accept: limit: the plan's file of 54 holds 2 questions and none is open. Nothing written. Plan again with \"wb start planner 54\".\n"
     );
 }
 
@@ -944,4 +950,505 @@ fn test_WB_TASK_257_with_no_remote_accept_says_to_push_the_tag_once_origin_is_se
         out
     );
     assert!(!out.contains("no remote to push it to"), "{}", out);
+}
+
+// ---- #725: wb accept of a plan's file with questions says one line, by what holds on the plan's ref ----
+
+/// The questions of the plans of #725, each a name and a whole text of several lines, as a planner writes them.
+const ASKED_TEXT: [(&str, &str); 3] = [
+    (
+        "q1",
+        "Which brake does the plan mean?\nWhy it matters: the tests check one brake or the other.\n\n1. (planner) The front brake.\n2. (planner) The rear brake.\n\nSuggested: 1, because the job names the front brake first.",
+    ),
+    (
+        "q2",
+        "Which word names the torque the controller holds?\nWhy it matters: the word goes into the requirements.\n\n1. (planner) `holding torque`.\n2. (planner) `brake torque`.\n\nSuggested: 1, because the job says it.",
+    ),
+    (
+        "q3",
+        "Which slope is the steepest?\nWhy it matters: the test holds the train on it.\n\n1. (planner) 4 %.\n2. (planner) 6 %.\n\nSuggested: 1, because the job says 4 %.",
+    ),
+];
+
+/// The words of the questions' texts that no line of `wb accept` may hold (WB-TASK-267).
+const TEXT_WORDS: [&str; 6] = [
+    "Which brake",
+    "Which word",
+    "Which slope",
+    "Why it matters",
+    "Suggested",
+    "(planner)",
+];
+
+/// A repository set up by `wb init --yes`, committed on `main`, whose key, Ada's, holds the roles `accept`, `start` and
+/// `answer`: the questions and answers of #659 are signed commits on the plan's ref.
+fn set_up_answering() -> Folder {
+    let folder = repository(None);
+    git(&folder.path, &["config", "user.name", "Ada Lovelace"]);
+    git(&folder.path, &["config", "user.email", "ada@example.org"]);
+    git(&folder.path, &["config", "commit.gpgsign", "false"]);
+    let run = wb(&folder.path, &["init", "--yes"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    git(&folder.path, &["add", "--", ".watchbill"]);
+    git(&folder.path, &["commit", "-q", "-m", "Set up"]);
+    git(&folder.path, &["branch", "-M", "main"]);
+    signing_as(&folder.path, "accept,start,answer");
+    commit_config(&folder.path);
+    folder
+}
+
+/// The text of question `name` of `ASKED_TEXT`.
+fn asked_text(name: &str) -> &'static str {
+    ASKED_TEXT
+        .iter()
+        .find(|(each, _)| *each == name)
+        .map(|(_, text)| *text)
+        .unwrap()
+}
+
+/// The plan's file of `plan` as a planner writes it, holding the questions `names`, in that order, each a block of
+/// several lines that starts `<plan>.<name>: `.
+fn file_with(plan: &str, names: &[&str]) -> String {
+    let mut listed = String::from("questions:\n");
+    for name in names {
+        listed.push_str("  - |\n");
+        for line in format!("{}.{}: {}", plan, name, asked_text(name)).lines() {
+            if line.is_empty() {
+                listed.push('\n');
+            } else {
+                listed.push_str(&format!("    {}\n", line));
+            }
+        }
+    }
+    BARE_ISSUE.replace("{issue}", plan).replace("questions: []\n", &listed)
+}
+
+/// The commit of the questions `names` asked on the ref of `plan`, as `wb start planner` writes it after the session.
+fn questions_commit(plan: &str, names: &[&str]) -> String {
+    let mut body = format!("[questions] {} {}\n", plan, names.join(" "));
+    for name in names {
+        body.push_str(&format!("\n{}: {}\n", name, asked_text(name)));
+    }
+    body
+}
+
+/// The commit of the answers to `names` on the ref of `plan`, as `wb answer --suggested` writes a planner's answers.
+fn answers_commit(plan: &str, names: &[&str]) -> String {
+    let mut body = format!("[answers] {} {}\n\n", plan, names.join(" "));
+    for name in names {
+        body.push_str(&format!("{}: 1\n", name));
+    }
+    body
+}
+
+/// On the ref of `plan`, a plan of `wb plan` (#521): the planner's round `round`, which writes its file holding `in_file`, asks `asked` on the ref
+/// (none where empty), and a person answers `answered` after it (none where empty).
+fn planner_round(folder: &Folder, plan: &str, round: u32, in_file: &[&str], asked: &[&str], answered: &[&str]) {
+    stamps_on_ref(&folder.path, plan, &[&format!("[stamp] planner round {}", round)]);
+    file_on_ref(&folder.path, plan, &file_with(plan, in_file));
+    if !asked.is_empty() {
+        stamps_on_ref(&folder.path, plan, &[&questions_commit(plan, asked)]);
+    }
+    if !answered.is_empty() {
+        stamps_on_ref(&folder.path, plan, &[&answers_commit(plan, answered)]);
+    }
+}
+
+/// A plan of `wb plan`, the brakes, with nothing on its ref but its intake. The plan's hash.
+fn brakes(folder: &Folder) -> String {
+    plan_named(&folder.path, "brakes", "The brakes hold the train on a slope of 4 %.")
+}
+
+/// Every tag of an acceptance, of any plan, one to a line: empty where there is none.
+fn every_acceptance(folder: &Folder) -> String {
+    git_text(
+        &folder.path,
+        &["for-each-ref", "--format=%(refname)", "refs/tags/watchbill/accept/"],
+    )
+    .unwrap_or_default()
+}
+
+/// Every ref of the repository with what it points at.
+fn every_ref(folder: &Folder) -> String {
+    git_text(&folder.path, &["for-each-ref", "--format=%(refname) %(objectname)"]).unwrap_or_default()
+}
+
+/// `wb accept` with `args`, refused: status 1, nothing written in the working tree or among the refs, no acceptance,
+/// nothing on standard output but the line that says what is accepted, and no line on either stream that holds a
+/// question's text or an escape (WB-TASK-267). Standard error.
+fn accept_refused(folder: &Folder, args: &[&str]) -> String {
+    let files = snapshot(&folder.path);
+    let refs = every_ref(folder);
+    let mut all = vec!["accept"];
+    all.extend(args);
+
+    let run = wb(&folder.path, &all, "");
+
+    let (out, err) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(1), "{}{}", out, err);
+    assert_eq!(snapshot(&folder.path), files, "something was written");
+    assert_eq!(every_ref(folder), refs, "a ref was written");
+    assert_eq!(every_acceptance(folder), "", "{}", err);
+    for line in out.lines().chain(err.lines()) {
+        for word in TEXT_WORDS {
+            assert!(!line.contains(word), "{}: {:?}", word, line);
+        }
+        assert!(!line.contains("\\n"), "{:?}", line);
+        assert!(!line.contains("\\u{"), "{:?}", line);
+    }
+    err
+}
+
+/// The refusal of WB-TASK-263 of `plan` with `n` questions open.
+fn open_line(plan: &str, n: usize) -> String {
+    format!(
+        "wb accept: limit: {0} has {1} question{2} open. Nothing written. Answer them with \"wb answer {0}\".\n",
+        plan,
+        n,
+        if n == 1 { "" } else { "s" }
+    )
+}
+
+/// The refusal of WB-TASK-264 of `plan`.
+fn unfolded_line(plan: &str) -> String {
+    format!(
+        "wb accept: limit: the answers of {0} are not folded in yet. Nothing written. Fold them in with \"wb start planner {0}\".\n",
+        plan
+    )
+}
+
+/// The refusal of WB-TASK-265 of `plan` whose file holds `n` questions.
+fn plan_again_line(plan: &str, n: usize) -> String {
+    format!(
+        "wb accept: limit: the plan's file of {0} holds {1} question{2} and none is open. Nothing written. Plan again with \"wb start planner {0}\".\n",
+        plan,
+        n,
+        if n == 1 { "" } else { "s" }
+    )
+}
+
+/// The names of WB-TASK-266, each on a line of its own after a tab.
+fn names_lines(plan: &str, names: &[&str]) -> String {
+    names.iter().map(|name| format!("\t{}.{}\n", plan, name)).collect()
+}
+
+#[test]
+fn test_WB_TASK_263_questions_open_are_refused_in_one_line_that_names_wb_answer() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &[]);
+    // As `wb answer --show` finds them: both are open.
+    let show = text(&wb(&folder.path, &["answer", &plan, "--show"], "").stdout);
+    assert!(show.contains("Which brake") && show.contains("Which word"), "{}", show);
+
+    let err = accept_refused(&folder, &[&plan]);
+
+    assert_eq!(err, open_line(&plan, 2));
+    assert!(!err.contains("in the file"), "{}", err);
+}
+
+#[test]
+fn test_WB_TASK_263_one_question_open_is_said_as_one() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1"], &["q1"], &[]);
+
+    let err = accept_refused(&folder, &[&plan]);
+
+    assert_eq!(err, open_line(&plan, 1));
+}
+
+#[test]
+fn test_WB_TASK_263_some_answered_and_others_open_counts_the_ones_open_and_comes_before_the_answers_not_folded_in() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2", "q3"], &["q1", "q2", "q3"], &["q2"]);
+
+    let err = accept_refused(&folder, &[&plan]);
+
+    assert_eq!(err, open_line(&plan, 2));
+}
+
+#[test]
+fn test_WB_TASK_263_the_refusal_is_the_same_with_no_commit() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &[]);
+
+    for flag in ["--no-commit", "-n"] {
+        let err = accept_refused(&folder, &[flag, &plan]);
+
+        assert_eq!(err, open_line(&plan, 2), "{}", flag);
+    }
+}
+
+#[test]
+fn test_WB_TASK_264_every_question_answered_and_not_folded_in_is_refused_in_one_line_that_names_the_planner() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &["q1", "q2"]);
+    // The plan of WB-STATUS-341: `wb status` has it wait for the planner to fold the answers in.
+    let short = text(&wb(&folder.path, &["status", "-s"], "").stdout);
+    assert_eq!(short, format!("PL {}\n", &plan[..12]));
+
+    let err = accept_refused(&folder, &[&plan]);
+
+    assert_eq!(err, unfolded_line(&plan));
+}
+
+#[test]
+fn test_WB_TASK_264_answers_given_one_at_a_time_after_the_planner_s_last_round_are_not_folded_in() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &["q1"]);
+    stamps_on_ref(&folder.path, &plan, &[&answers_commit(&plan, &["q2"])]);
+
+    let err = accept_refused(&folder, &[&plan]);
+
+    assert_eq!(err, unfolded_line(&plan));
+}
+
+#[test]
+fn test_WB_TASK_265_a_planner_s_round_that_kept_the_answered_questions_in_its_file_says_to_plan_again() {
+    // Round 1 asks q1 and q2, both are answered, and round 2 writes the file with both still in it: no answer since.
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &["q1", "q2"]);
+    planner_round(&folder, &plan, 2, &["q1", "q2"], &[], &[]);
+
+    let err = accept_refused(&folder, &[&plan]);
+
+    assert_eq!(err, plan_again_line(&plan, 2));
+}
+
+#[test]
+fn test_WB_TASK_265_a_file_of_a_plan_whose_questions_were_never_asked_says_to_plan_again_and_one_as_one() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1"], &[], &[]);
+
+    let err = accept_refused(&folder, &[&plan]);
+
+    assert_eq!(err, plan_again_line(&plan, 1));
+}
+
+#[test]
+fn test_WB_TASK_266_with_v_the_questions_open_follow_the_refusal_one_to_a_line_after_a_tab() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2", "q3"], &["q1", "q2", "q3"], &["q2"]);
+
+    for flag in ["-v", "--verbose"] {
+        let err = accept_refused(&folder, &[flag, &plan]);
+
+        assert_eq!(
+            err,
+            format!("{}{}", open_line(&plan, 2), names_lines(&plan, &["q1", "q3"])),
+            "{}",
+            flag
+        );
+    }
+}
+
+#[test]
+fn test_WB_TASK_266_the_names_are_in_the_order_asked_not_the_order_of_the_file() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q3", "q1", "q2"], &["q1", "q2", "q3"], &[]);
+
+    let err = accept_refused(&folder, &[&plan, "-v"]);
+
+    assert_eq!(
+        err,
+        format!("{}{}", open_line(&plan, 3), names_lines(&plan, &["q1", "q2", "q3"]))
+    );
+}
+
+#[test]
+fn test_WB_TASK_266_with_v_the_answers_not_folded_in_name_only_the_questions_answered_since_the_planner_s_last_round() {
+    // Round 1 asks q1, answered; round 2 writes the file with q2 alone and asks it, answered: only q2 is counted.
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1"], &["q1"], &["q1"]);
+    planner_round(&folder, &plan, 2, &["q2"], &["q2"], &["q2"]);
+
+    let plain = accept_refused(&folder, &[&plan]);
+    let err = accept_refused(&folder, &["--verbose", &plan]);
+
+    assert_eq!(plain, unfolded_line(&plan));
+    assert_eq!(err, format!("{}{}", unfolded_line(&plan), names_lines(&plan, &["q2"])));
+}
+
+#[test]
+fn test_WB_TASK_266_with_v_the_answers_not_folded_in_are_named_in_the_order_asked() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q2", "q1"], &["q1", "q2"], &["q1", "q2"]);
+
+    let err = accept_refused(&folder, &["-v", &plan]);
+
+    assert_eq!(
+        err,
+        format!("{}{}", unfolded_line(&plan), names_lines(&plan, &["q1", "q2"]))
+    );
+}
+
+#[test]
+fn test_WB_TASK_266_with_v_the_refusal_to_plan_again_is_followed_by_no_line() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &["q1", "q2"]);
+    planner_round(&folder, &plan, 2, &["q1", "q2"], &[], &[]);
+
+    for flag in ["-v", "--verbose"] {
+        let err = accept_refused(&folder, &[flag, &plan]);
+
+        assert_eq!(err, plan_again_line(&plan, 2), "{}", flag);
+    }
+    // A file written by hand, its questions never asked: no line either.
+    let folder = set_up();
+    file_on_ref(
+        &folder.path,
+        "54",
+        &GOOD.replace("questions: []", "questions: [Which way round?, Is it a list?]"),
+    );
+    let err = accept_refused(&folder, &["-v", "--no-commit", "54"]);
+    assert_eq!(err, plan_again_line("54", 2));
+}
+
+#[test]
+fn test_WB_TASK_266_without_v_no_name_is_printed() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &[]);
+
+    let open = accept_refused(&folder, &[&plan]);
+    stamps_on_ref(&folder.path, &plan, &[&answers_commit(&plan, &["q1", "q2"])]);
+    let unfolded = accept_refused(&folder, &[&plan]);
+
+    for err in [open, unfolded] {
+        assert_eq!(err.lines().count(), 1, "{}", err);
+        assert!(!err.contains('\t'), "{:?}", err);
+        assert!(!err.contains(&format!("{}.q1", plan)), "{}", err);
+        assert!(!err.contains(&format!("{}.q2", plan)), "{}", err);
+    }
+}
+
+#[test]
+fn test_WB_TASK_266_v_adds_nothing_else_to_the_output() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &[]);
+
+    let plain = wb(&folder.path, &["accept", &plan], "");
+    let verbose = wb(&folder.path, &["accept", "-v", &plan], "");
+
+    assert_eq!(text(&verbose.stdout), text(&plain.stdout));
+    assert_eq!(
+        text(&verbose.stderr),
+        format!("{}{}", text(&plain.stderr), names_lines(&plan, &["q1", "q2"]))
+    );
+    assert_eq!(code(&verbose), code(&plain));
+}
+
+#[test]
+fn test_WB_TASK_266_v_accepts_a_good_file_as_it_does_without_v() {
+    let folder = set_up();
+    with_good(&folder);
+
+    let run = wb(&folder.path, &["accept", "-v", "--no-commit", "54"], "");
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(is_accepted(&folder.path, "54"));
+}
+
+#[test]
+fn test_WB_TASK_266_the_usage_and_help_name_v_and_verbose() {
+    let help = text(&wb(&folder().path, &["help", "accept"], "").stdout);
+    let usage = usage_alone("accept");
+
+    for said in [&help, &usage] {
+        assert!(said.contains("-v"), "{}", said);
+        assert!(said.contains("--verbose"), "{}", said);
+    }
+}
+
+#[test]
+fn test_WB_TASK_266_v_given_twice_ends_with_2_and_the_usage() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1"], &["q1"], &[]);
+    let files = snapshot(&folder.path);
+    let refs = every_ref(&folder);
+
+    for args in [
+        vec!["accept", "-v", "-v", plan.as_str()],
+        vec!["accept", "--verbose", "--verbose", plan.as_str()],
+        vec!["accept", "-v", "--verbose", plan.as_str()],
+        vec!["accept", "-vv", plan.as_str()],
+    ] {
+        let run = wb(&folder.path, &args, "");
+
+        let err = text(&run.stderr);
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, err);
+        assert!(err.ends_with(&usage_alone("accept")), "{:?}: {}", args, err);
+        // The usage it ends with names the flag given twice.
+        assert!(err.contains("--verbose"), "{:?}: {}", args, err);
+        assert!(!err.contains("questions open"), "{:?}: {}", args, err);
+    }
+    assert_eq!(snapshot(&folder.path), files);
+    assert_eq!(every_ref(&folder), refs);
+    // Given once, it is no wrong use: the refusal of the question open.
+    let once = wb(&folder.path, &["accept", "-v", &plan], "");
+    assert_eq!(code(&once), Some(1), "{}", text(&once.stderr));
+}
+
+#[test]
+fn test_WB_TASK_267_no_line_holds_a_question_s_text_or_an_escape_in_any_case_with_or_without_v() {
+    // Each case of WB-TASK-263 to WB-TASK-265, with and without -v: `accept_refused` holds every line to WB-TASK-267, and
+    // each refusal is one line, the names each a line of their own.
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1", "q2"], &["q1", "q2"], &[]);
+    for flag in [None, Some("-v")] {
+        let args: Vec<&str> = flag.into_iter().chain([plan.as_str()]).collect();
+        let err = accept_refused(&folder, &args);
+        assert!(err.starts_with(&open_line(&plan, 2)), "{}", err);
+    }
+    stamps_on_ref(&folder.path, &plan, &[&answers_commit(&plan, &["q1", "q2"])]);
+    for flag in [None, Some("-v")] {
+        let args: Vec<&str> = flag.into_iter().chain([plan.as_str()]).collect();
+        let err = accept_refused(&folder, &args);
+        assert!(err.starts_with(&unfolded_line(&plan)), "{}", err);
+    }
+    planner_round(&folder, &plan, 2, &["q1", "q2"], &[], &[]);
+    for flag in [None, Some("-v")] {
+        let args: Vec<&str> = flag.into_iter().chain([plan.as_str()]).collect();
+        let err = accept_refused(&folder, &args);
+        assert_eq!(err, plan_again_line(&plan, 2));
+    }
+}
+
+#[test]
+fn test_WB_BUILD_390_a_file_with_questions_on_a_ref_not_as_wb_writes_it_is_refused_with_why_not_to_plan_again() {
+    // A plan's file written by hand, with no plan (#282), whose ref is a symbolic ref (#365): nothing on it counts, so
+    // the refusal says why, as `wb answer` does, and not that none is open (the review of #748).
+    let folder = set_up_answering();
+    file_on_ref(&folder.path, "other", &file_with("54", &["q1"]));
+    git(
+        &folder.path,
+        &["symbolic-ref", "refs/watchbill/plans/54", "refs/watchbill/plans/other"],
+    );
+
+    for flag in [None, Some("-v")] {
+        let args: Vec<&str> = flag.into_iter().chain(["54"]).collect();
+        let err = accept_refused(&folder, &args);
+
+        assert_eq!(
+            err,
+            "wb accept: limit: refs/watchbill/plans/54 is not as wb writes it: it is a symbolic ref, to refs/watchbill/plans/other. Nothing on it counts until a person repairs the ref (see the README). Nothing written.\n",
+            "{:?}",
+            flag
+        );
+    }
 }

@@ -1191,8 +1191,13 @@ fn test_WB_PUSH_14_no_pattern_that_reads_a_comment_is_run_for_a_job_whose_ref_ho
     assert_eq!(code(&one), Some(0), "{}", err_of(&one));
     assert_eq!(code(&list), Some(0), "{}", err_of(&list));
     assert_eq!(ran(&folder.path), "", "a pattern that reads a comment was run");
+    // Since #722 (WB-STATUS-399) the plan's line names the coder's next round, the move of the stage; apart from those
+    // words nothing of the coder's forged question is said.
+    let next = "  tested, next: coder round 1 (wb start coder 54)\n";
+    assert!(out_of(&one).contains(next), "{}", out_of(&one));
+    let rest = out_of(&one).replacen(next, "", 1);
     assert!(
-        !out_of(&one).contains("coder") && !out_of(&one).contains("questions open: "),
+        !rest.contains("coder") && !rest.contains("questions open: "),
         "{}",
         out_of(&one)
     );
@@ -1414,4 +1419,25 @@ fn test_WB_ANSWER_233_status_counts_no_question_or_answer_comment_of_the_tracker
     assert!(!out_of(&run).contains("questions open"), "{}", out_of(&run));
     assert!(!out_of(&run).contains("waits for: tester"), "{}", out_of(&run));
     assert!(!out_of(&run).contains("[questions]"), "{}", out_of(&run));
+}
+
+// ---- WB-TASK-262: a key with the role unattended alone gives no answer (#650) ----
+
+#[test]
+fn test_WB_TASK_262_a_key_the_list_holds_with_unattended_alone_is_refused_for_an_answer_before_anything_is_written() {
+    let folder = set_up_with(TRACKER, "unattended");
+    // The questions of a session that no person started, which a key with `unattended` signs.
+    stamps_on_ref(
+        &folder.path,
+        "54",
+        &["[stamp] tester round 1\nstarted: unattended\n", ASKED],
+    );
+    let before = tip(&folder.path, "54");
+
+    let run = answer(&folder.path, &["54", "tester.q1", "1"], "");
+
+    assert_eq!(code(&run), Some(1), "{}", err_of(&run));
+    assert!(err_of(&run).contains("without the role answer"), "{}", err_of(&run));
+    assert_eq!(tip(&folder.path, "54"), before);
+    assert!(!folder.path.join(".tracker/posted-54-0").exists());
 }

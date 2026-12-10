@@ -2466,3 +2466,50 @@ fn test_WB_PROMPT_144_the_planner_asks_a_person_where_a_plan_s_tests_must_sit_in
         "no line of the planner's prompt asks it as a question"
     );
 }
+
+// The role's last words say how its work comes back (#706).
+
+/// The step of WB-ROLE-331, with the role's own name in the command. The
+/// reviewer commits nothing and the fixer may commit nothing, so each starts
+/// from its own work; for a change with no plan they have no take-back.
+fn comes_back(role: &str) -> String {
+    let once = match role {
+        "reviewer" => "Once your findings are written to {change_comment}",
+        "fixer" => "Once every finding has its fixup committed or its reason written to {change_comment}",
+        _ => "Once your work is committed",
+    };
+    let take_back = match role {
+        "reviewer" | "fixer" => format!(
+            "Say also, for a plan, that where the session ended and your work did not come back, \
+             `wb start {} {{plan}} --take-back` takes it back; a change with no plan has no take-back.",
+            role
+        ),
+        _ => format!(
+            "Say also that where the session ended and your work did not come back, \
+             `wb start {} {{plan}} --take-back` takes it back.",
+            role
+        ),
+    };
+    format!(
+        "{}, say in your last message, on a line of its own after its fields, that your work comes back \
+         when the session ends, and that a person ends it by exiting the session. {}",
+        once, take_back
+    )
+}
+
+#[test]
+fn test_WB_ROLE_331_how_you_end_says_the_work_comes_back_when_the_session_ends_and_how_it_is_ended() {
+    for role in ROLES {
+        let body = part(role, "## How you end");
+        assert!(body.contains(&comes_back(role)), "{}", role);
+    }
+}
+
+#[test]
+fn test_WB_ROLE_331_the_step_of_how_the_work_comes_back_is_the_last_paragraph_of_the_role() {
+    for role in ROLES {
+        let text = prompt(role);
+        let last = text.trim_end().rsplit("\n\n").next().unwrap();
+        assert_eq!(last, comes_back(role), "{}", role);
+    }
+}

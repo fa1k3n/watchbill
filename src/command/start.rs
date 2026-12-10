@@ -107,6 +107,9 @@ fn start_words(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dy
     }
 }
 
+/// Why a start with no terminal is refused (#65), and the flag that asks for a start with no person present (#650).
+pub(crate) const NO_TERMINAL: &str = "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt, or --unattended where no person is present.";
+
 /// `wb start <role> …`: the word after `start` is the role, or the start is refused with 2, naming the roles.
 pub(crate) fn run_start_word(
     parser: &mut Parser,
@@ -169,6 +172,26 @@ pub(crate) fn run_start_word(
             used(err, "wb start", &renamed_role(&old))
         }
         Ok(None) => used(err, "wb start", &format!("a role is needed: {}", roles)),
+        // With no role, `wb start <plan> -n --format json` is a line to each role of the rule table (#381); without
+        // `--format` the word is no role, as before.
+        Ok(Some(Word::Value(value))) if !value.to_str().is_some_and(|role| rules::ROLES.contains(&role)) => {
+            let rest: Vec<OsString> = parser.raw_args().map(|raw| raw.collect()).unwrap_or_default();
+            let json = rest
+                .iter()
+                .any(|arg| arg.as_bytes() == b"--format" || arg.as_bytes().starts_with(b"--format="));
+            if json {
+                return run_every_role(value, &rest, quiet, dry, folder, machine, out, err);
+            }
+            used(
+                err,
+                "wb start",
+                &format!(
+                    "'{}' is not a role of the revision: {}",
+                    word(value.as_bytes()).escape_debug(),
+                    roles
+                ),
+            )
+        }
         Ok(Some(found)) => {
             let given = named(found, parser);
             used(
@@ -183,6 +206,48 @@ pub(crate) fn run_start_word(
             &format!("'{}' is not a role of the revision: {}", given.escape_debug(), roles),
         ),
     }
+}
+
+/// `wb start <plan> -n --format json` (#381): the line of `wb start <role> <plan> -n --format json` for each role of the
+/// rule table, in its order, the officer last. Where the words are used wrongly, or a role gives no line, nothing is
+/// said on standard output, and it ends as that role's run did. Else it ends with 1 where a role would not start.
+#[allow(clippy::too_many_arguments)]
+fn run_every_role(
+    plan: OsString,
+    rest: &[OsString],
+    quiet: Option<&'static str>,
+    dry: bool,
+    folder: Option<&Path>,
+    machine: &Machine,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let (mut lines, mut said, mut status) = (Vec::new(), Vec::new(), 0);
+    for role in rules::ROLES {
+        let mut args = vec![plan.clone()];
+        args.extend(rest.iter().cloned());
+        let mut parser = Parser::from_args(args);
+        let (mut line, mut line_err) = (Vec::new(), Vec::new());
+        let code = run_start(role, quiet, dry, &mut parser, folder, machine, &mut line, &mut line_err);
+        if code == 2 || line.is_empty() {
+            // No role was typed: what the role's run says is said of `wb start`, as it was typed.
+            let ran = format!("wb start {}: ", role);
+            for said in String::from_utf8_lossy(&line_err).split_inclusive('\n') {
+                let said = match said.strip_prefix(&ran) {
+                    Some(rest) => format!("wb start: {}", rest),
+                    None => said.to_string(),
+                };
+                let _ = err.write_all(said.as_bytes());
+            }
+            return code;
+        }
+        lines.extend(line);
+        said.extend(line_err);
+        status = status.max(code);
+    }
+    let _ = out.write_all(&lines);
+    let _ = err.write_all(&said);
+    status
 }
 
 /// Whether a round given to `wb start <role>` can stand in the first line of a stamp, to be read back: a whole
@@ -257,6 +322,10 @@ pub(crate) fn run_start(
     words.dry_run |= dry_before;
     if let Some(clash) = words.dry_run_clash() {
         return used(err, name, &format!("'{}' and '--dry-run' are not used together", clash));
+    }
+    // The JSON form is a dry run's alone (#381).
+    if words.json && !words.dry_run {
+        return used(err, name, "'--format json' is taken only with -n (--dry-run)");
     }
     if let Err(why) = whole_plan(&mut words.values, folder) {
         return refusal::limit(err, name, format_args!("{}. Nothing written.", why));
@@ -398,7 +467,7 @@ pub(crate) fn run_start(
     // The stamp, as it will be posted; made now, so that a start refused before it is posted leaves it.
     let round = value_of(&handed.values, "round").map(str::to_string);
     let stamp = match &round {
-        Some(round) => stamp_of(role, &handed, &runner, ignored, kept_ignored, seconds)
+        Some(round) => stamp_of(role, &handed, &runner, ignored, kept_ignored, seconds, words.unattended)
             .map(|stamp| format!("[stamp] {} round {}\n{}", role, round, stamp)),
         None => Err("no round was given or worked out. Give --round".to_string()),
     };
@@ -420,12 +489,13 @@ pub(crate) fn run_start(
         said(lines, err, check, refusal::limit_text(why))
     };
     // 1a. The stamp of an issue is a commit on its job's ref (#236): git must sign it with a key that `.watchbill/signers`
-    // of the default branch holds with `start`, and with no list the start is refused (#323). Before anything is written.
+    // of the default branch holds with `start`, or with `unattended` for a start with no person present (#650), and with
+    // no list the start is refused (#323). Before anything is written.
     // A reviewer or a fixer of a change with no plan has no job: its stamp is posted on the change, as before.
     let job = words.get("plan").map(str::to_string);
     let signing = match &job {
         None => None,
-        Some(_) => match stamps::ready(root) {
+        Some(_) => match stamps::ready_started(root, words.unattended) {
             Ok(signing) => Some(signing),
             Err(why) => {
                 return refused(
@@ -451,6 +521,16 @@ pub(crate) fn run_start(
                 )
             }
         }
+    }
+    // 1a'. The last stamp on the plan's ref with no end (#718): its session holds the plan, running here or cut off, or
+    // on another machine. Before anything is posted or written. While it runs here, a limit that no flag passes
+    // (WB-BUILD-424); else a guard that `--ignore-held` alone passes (WB-BUILD-428): `--ignore-kept` does not.
+    match job.as_deref().and_then(|issue| clean::held(root, state, issue)) {
+        Some(clean::Held::Runs(why)) => return refused(&mut lines, err, "held", &why),
+        Some(clean::Held::Away(why)) if !words.ignore_held => {
+            return said(&mut lines, err, "held", refusal::guard_text(clean::IGNORE_HELD, why))
+        }
+        _ => {}
     }
     // 1b. A view kept with work not taken back (#222): what a session left there is not on the branch, and the next
     // session would not see it. Before anything is posted. Only `--ignore-kept` passes it.
@@ -589,14 +669,10 @@ pub(crate) fn run_start(
             return refused(&mut lines, err, "start", &why);
         }
     }
-    // 5. A terminal: no session is started out of a person's sight before the sandbox (#65).
-    if !terminal {
-        return refused(
-            &mut lines,
-            err,
-            "terminal",
-            "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt.",
-        );
+    // 5. A terminal: no session is started out of a person's sight before the sandbox (#65), unless it is asked for by
+    // name with `--unattended` (#650).
+    if !terminal && !words.unattended {
+        return refused(&mut lines, err, "terminal", NO_TERMINAL);
     }
     // 6. The CI (#127): a reviewer starts only on a change whose CI is green. The word is kept in the lines of the
     // start, whatever it is. The reviewer's prompt does not get it, and never the CI's log.
@@ -1225,6 +1301,7 @@ pub(crate) fn run_start(
             value_of(&handed.values, "round").unwrap_or("1"),
             &of_round,
             &back,
+            words.unattended,
             err,
         ) {
             refusal::limit(err, name, format_args!("{}", why));

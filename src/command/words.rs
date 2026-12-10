@@ -28,6 +28,9 @@ pub(crate) struct Words {
     pub(crate) ignore_local: bool,
     /// `--ignore-kept` of `wb start <role>`: a view kept with work not taken back does not stop the start (#222).
     pub(crate) ignore_kept: bool,
+    /// `--ignore-held` of `wb start <role>`: the last stamp of the plan with no end and no session of it on this machine
+    /// does not stop the start (#718).
+    pub(crate) ignore_held: bool,
     /// `--take-back` of `wb start <role> <plan>`: take back the kept view of that role and issue (#223).
     pub(crate) take_back: bool,
     /// `-n` or `--dry-run` of `wb start <role> <plan>`: say every reason the start is refused, and write nothing (#367).
@@ -35,6 +38,11 @@ pub(crate) struct Words {
     /// `-v` or `--verbose` of `wb start <role> <plan>`: say also what is recorded on the plan's ref and not posted to the
     /// tracker (#708).
     pub(crate) verbose: bool,
+    /// `--format json` of `wb start <role> <plan> -n`: the dry run as JSON lines of the form `start` (#381).
+    pub(crate) json: bool,
+    /// `--unattended` of `wb start <role> <plan>`: no person is present, so no terminal is asked for, and the stamp says
+    /// `started: unattended` (#650).
+    pub(crate) unattended: bool,
 }
 
 impl Words {
@@ -101,7 +109,8 @@ pub(crate) fn read_words(
     let mut values: Vec<(&'static str, String)> = Vec::new();
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
-    let (mut show_origin, mut dry_run, mut verbose) = (false, false, false);
+    let (mut show_origin, mut dry_run, mut verbose, mut json, mut unattended) = (false, false, false, false, false);
+    let mut ignore_held = false;
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -140,9 +149,11 @@ pub(crate) fn read_words(
                         && (option == "prompt"
                             || option == "ignore-local"
                             || option == "ignore-kept"
+                            || option == "ignore-held"
                             || option == "take-back"
                             || option == "dry-run"
-                            || option == "verbose")) =>
+                            || option == "verbose"
+                            || option == "unattended")) =>
             {
                 let flag = match option.as_str() {
                     "parts" => &mut parts,
@@ -150,9 +161,11 @@ pub(crate) fn read_words(
                     "show-origin" => &mut show_origin,
                     "ignore-local" => &mut ignore_local,
                     "ignore-kept" => &mut ignore_kept,
+                    "ignore-held" => &mut ignore_held,
                     "dry-run" => &mut dry_run,
                     "take-back" => &mut take_back,
                     "verbose" => &mut verbose,
+                    "unattended" => &mut unattended,
                     _ => &mut print,
                 };
                 if *flag {
@@ -171,6 +184,23 @@ pub(crate) fn read_words(
                     return Err(used(err, name, "'--verbose' is given twice"));
                 }
                 verbose = true;
+            }
+            // `--format` takes `json` alone (#381), the word of `wb status` (#378).
+            Word::Long(option) if starter && option == "format" => {
+                let Ok(value) = parser.value() else {
+                    return Err(used(err, name, "'--format' needs a value: json"));
+                };
+                if value.to_str() != Some("json") {
+                    let why = format!(
+                        "'--format' takes json alone, not '{}'",
+                        word(value.as_bytes()).escape_debug()
+                    );
+                    return Err(used(err, name, &why));
+                }
+                if json {
+                    return Err(used(err, name, "'--format' is given twice"));
+                }
+                json = true;
             }
             Word::Long(option) if option == "runner" => {
                 let Ok(value) = parser.value() else {
@@ -222,6 +252,36 @@ pub(crate) fn read_words(
                 let refused = named(found, parser);
                 return Err(used(err, name, &format!("'{}' is not known", refused)));
             }
+        }
+    }
+    // With no person present, a guard is not passed (#650): its flag is used wrongly, before any other check. Nor is
+    // a word that only prints, or a take-back, which a person runs.
+    if unattended {
+        let guard = [
+            ("--ignore-local", ignore_local),
+            ("--ignore-kept", ignore_kept),
+            ("--ignore-held", ignore_held),
+        ];
+        if let Some((flag, _)) = guard.iter().find(|(_, given)| *given) {
+            let why = format!(
+                "'{}' and '--unattended' are not used together: a guard is a person's to pass, and no person is present",
+                flag
+            );
+            return Err(used(err, name, &why));
+        }
+        let other = [
+            ("--prompt", print),
+            ("--stamp", stamp),
+            ("--parts", parts),
+            ("--show-origin", show_origin),
+            ("--take-back", take_back),
+        ];
+        if let Some((flag, _)) = other.iter().find(|(_, given)| *given) {
+            return Err(used(
+                err,
+                name,
+                &format!("'{}' and '--unattended' are not used together", flag),
+            ));
         }
     }
     let Some(role) = role else {
@@ -288,8 +348,11 @@ pub(crate) fn read_words(
         runner,
         ignore_local,
         ignore_kept,
+        ignore_held,
         take_back,
         dry_run,
         verbose,
+        json,
+        unattended,
     })
 }

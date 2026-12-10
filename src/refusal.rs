@@ -76,10 +76,15 @@ pub fn ended(code: i32, err: &mut dyn Write) -> i32 {
 }
 
 /// The flags that pass a guard, each with its command: `--ignore-local` a local change under `reads` (#172),
-/// `--ignore-kept` a view kept with work not taken back (#222). `--ignore-branch` (#296) went with the guard it passed,
+/// `--ignore-kept` a view kept with work not taken back (#222), `--ignore-held` a plan held by a round with no end and no
+/// session of it on this machine (#718). `--ignore-branch` (#296) went with the guard it passed,
 /// as no start asks for a checkout of the plan's branch (#299). Since #404 `wb accept` commits nothing on a branch, so
 /// its `--no-commit` passes no guard.
-pub const GUARDS: [(&str, &str); 2] = [("start", "--ignore-local"), ("start", "--ignore-kept")];
+pub const GUARDS: [(&str, &str); 3] = [
+    ("start", "--ignore-local"),
+    ("start", "--ignore-kept"),
+    ("start", "--ignore-held"),
+];
 
 /// The message of a limit: `limit: ` and why.
 pub fn limit_text(why: impl Display) -> String {

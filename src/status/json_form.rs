@@ -172,8 +172,6 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
                 (Some(_), _, _) => Value::Null,
                 // A session of the plan runs: its role moves, never a person (#704).
                 (None, _, _) if !found.running.is_empty() => text("agent"),
-                // A needs_person with no question open is the next round's move (#557).
-                (None, None, _) if found.next_round().is_some() => text("agent"),
                 (None, Some(_), _) | (None, None, Some(super::PERSON)) => text("person"),
                 (None, None, _) => text("agent"),
             },
@@ -306,8 +304,7 @@ fn person_word(letter: char) -> &'static str {
 }
 
 /// Who the plan waits for: `person` with a fixed word for why (`question`, `needs_person`, `answer`, `accept`, `look`)
-/// and, where one names it, the question or the answer; or the role a needs_person with no question open hands the
-/// plan to, by the order of the roles with the round `wb start` gives it (#639), with the word `needs_person` (#557); or
+/// and, where one names it, the question or the answer; a needs_person with no question open is a person's (#722); or
 /// the role that an answer waits for, with the word `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
 /// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
 /// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
@@ -342,13 +339,6 @@ fn waits_for(found: &Found) -> Value {
         ),
         Some('P') => of("person", Some("accept"), None),
         Some(_) => of("person", Some("look"), None),
-        // A needs_person with no question open waits for the role the order of the roles gives, as `wb start` would
-        // start it (#557, #639).
-        None if found.next_round().is_some() => of(
-            found.next_round().map_or(super::PERSON, |(role, _)| role),
-            Some("needs_person"),
-            None,
-        ),
         None => match (&found.waits, found.next) {
             (Some((role, name)), _) => of(role, Some("answer"), Some(name)),
             (None, Some(super::PERSON)) => of(super::PERSON, Some("rounds"), None),
@@ -376,6 +366,8 @@ fn round_line(role: &str, round: u64, message: &str, end: &crate::ends::Said) ->
         ("ran", end.seconds.map_or(Value::Null, Value::Number)),
         ("time", Value::text_or_null(field("time").as_deref())),
         ("end", text(end.word)),
+        // Who started the round (#650): `unattended` or `person`; format 1, with a field added.
+        ("started", text(crate::stamps::started_of(message))),
     ])
 }
 

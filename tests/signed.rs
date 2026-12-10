@@ -1795,3 +1795,84 @@ fn test_WB_PUSH_194_the_accepted_notice_ends_with_the_hash_of_the_commit_of_the_
         posted
     );
 }
+
+// ---- WB-TASK-261 and WB-TASK-262: the role unattended (#650) ----
+
+#[test]
+fn test_WB_TASK_261_check_passes_a_key_with_unattended_with_other_roles_or_alone() {
+    let bench = bench(None);
+    let mut lines = String::from("# The keys of the project.\n");
+    lines.push_str(&bench.line("ada@example.org", "accept,start,handover,answer,unattended", "ada"));
+    lines.push_str(&bench.line("ci@example.org", "unattended", "bob"));
+    bench.put(SIGNERS, &lines);
+
+    let run = bench.wb(&["check"]);
+
+    assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
+    assert_eq!(out_of(&run), "", "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_261_a_list_whose_key_carries_unattended_is_read_and_its_acceptance_counts() {
+    let bench = accepted();
+    bench.signers_on_main(&bench.line("ada@example.org", "accept,start,unattended", "ada"));
+
+    let status = bench.status();
+
+    assert!(
+        status.starts_with("Plans in the flow:\n\t54  plan-54-work  accepted"),
+        "{}",
+        status
+    );
+    assert!(
+        status.contains("signed by ada@example.org, with the role accept in .watchbill/signers of main"),
+        "{}",
+        status
+    );
+}
+
+#[test]
+fn test_WB_TASK_262_a_key_with_unattended_alone_is_not_accepted_for_an_acceptance() {
+    // The plan's file is Bob's, signed with `start`, so that the acceptance alone is what Ada's key signs and what is
+    // refused: a key with `unattended` alone signs a plan's file only after an unattended planner stamp (the review of
+    // #749, f2).
+    let bench = bench(Some(&|bench: &Bench| {
+        let mut lines = bench.line("ada@example.org", "accept,start", "ada");
+        lines.push_str(&bench.line("bob@example.org", "start", "bob"));
+        lines
+    }));
+    bench.sign_with("bob");
+    bench.job();
+    bench.sign_with("ada");
+    bench.accept();
+    let mut lines = bench.line("ada@example.org", "unattended", "ada");
+    lines.push_str(&bench.line("bob@example.org", "start", "bob"));
+    bench.signers_on_main(&lines);
+
+    let status = bench.status();
+
+    assert!(
+        status.contains("which .watchbill/signers of main holds without the role accept"),
+        "{}",
+        status
+    );
+    let run = bench.prompt("coder");
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains("without the role accept"), "{}", err_of(&run));
+}
+
+#[test]
+fn test_WB_TASK_262_wb_accept_with_a_key_of_unattended_alone_ends_with_1_and_changes_no_ref() {
+    let bench = bench(Some(&|bench: &Bench| {
+        bench.line("ada@example.org", "unattended", "ada")
+    }));
+    bench.job();
+    let before = snapshot(&bench);
+
+    let run = bench.wb(&["accept", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", out_of(&run));
+    assert!(err_of(&run).contains("without the role accept"), "{}", err_of(&run));
+    assert_eq!(snapshot(&bench), before);
+    assert!(bench.refs("refs/tags/").is_empty());
+}

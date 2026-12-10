@@ -6,7 +6,9 @@ what it prints and how it ends. They know nothing of the code of `wb`.
 
 import json
 import os
+import pty
 import re
+import selectors
 import shutil
 import subprocess
 import tempfile
@@ -639,6 +641,229 @@ class WbLibrary:
                 or holds[0].get("plan") != plan:
             raise AssertionError(f"{name} is held by {holds!r}, not by the {role} of {plan}")
 
+    # A start with no person present (#649, #650, #651).
+
+    def the_organisation_has_a_runner_whose_session_ends_with(self, status):
+        """The organisation's file of this machine: three levels and one runner, the default, with no reach and no
+        resource, whose `start` is a session that does nothing and ends with the status given. Taken away when the test
+        ends."""
+        self._organisation_with_resources("", "", f"exit {int(status)}")
+
+    def _start_words(self, role, plan, change, *more):
+        words = ["start", role, plan]
+        if change is not None:
+            words += ["--change", str(change)]
+        return words + list(more)
+
+    def start_the_role(self, role, plan, change=None):
+        """Runs `wb start <role> <plan>`, with `--change <change>` where a change is given, as a person would type it,
+        but with no terminal: nothing on standard input, and standard output read by the test."""
+        self.run_wb(*self._start_words(role, plan, change))
+
+    def start_the_role_unattended(self, role, plan, change=None):
+        """Runs `wb start <role> <plan> --unattended`, with `--change <change>` where a change is given, with no
+        terminal, as a CI job does (#650)."""
+        self.run_wb(*self._start_words(role, plan, change, "--unattended"))
+
+    GUARDS = {"local": "--ignore-local", "kept": "--ignore-kept"}
+
+    def start_the_role_unattended_passing_the_guard(self, role, plan, guard):
+        """As `Start The Role Unattended`, with the flag that passes the guard named: `local` is `--ignore-local`, and
+        `kept` is `--ignore-kept` (#172, #222)."""
+        self.run_wb(*self._start_words(role, plan, None, "--unattended", self.GUARDS[guard]))
+
+    def the_refusal_should_name_the_flag_of_the_guard(self, role, guard):
+        """A line of standard error that starts with `wb start <role>:` names the flag of the guard, as `Start The Role
+        Unattended Passing The Guard` names it: the refusal is of that flag, not of another word."""
+        self.the_start_should_be_refused_saying(role, self.GUARDS[guard])
+
+    def ask_whether_the_role_would_start_unattended(self, role, plan, change=None):
+        """Runs `wb start -n <role> <plan> --unattended`, with `--change <change>` where a change is given, with no
+        terminal: every check of an unattended start, and nothing written (#367, #650)."""
+        self.run_wb("start", "-n", *self._start_words(role, plan, change, "--unattended")[1:])
+
+    def start_the_role_at_a_terminal(self, role, plan, change=None):
+        """Runs `wb start <role> <plan>`, with `--change <change>` where a change is given, with standard input and
+        standard output on a pseudo-terminal, as a person at a terminal starts it. Standard error is read apart, and
+        what came to the terminal is kept as standard output. Ended after 120 seconds."""
+        program = os.environ.get("WB", "wb")
+        master, slave = pty.openpty()
+        child = subprocess.Popen([program, *self._start_words(role, plan, change)], cwd=self.folder, stdin=slave,
+                                 stdout=slave, stderr=subprocess.PIPE, env=self._environment(),
+                                 start_new_session=True)
+        os.close(slave)
+        said = {"out": b"", "err": b""}
+        chooser = selectors.DefaultSelector()
+        chooser.register(master, selectors.EVENT_READ, "out")
+        chooser.register(child.stderr, selectors.EVENT_READ, "err")
+        open_ends = 2
+        deadline = time.monotonic() + 120
+        while open_ends and time.monotonic() < deadline:
+            for key, _ in chooser.select(timeout=1):
+                try:
+                    chunk = os.read(key.fd, 65536)
+                except OSError:
+                    chunk = b""
+                if chunk:
+                    said[key.data] += chunk
+                else:
+                    chooser.unregister(key.fileobj)
+                    open_ends -= 1
+        chooser.close()
+        if child.poll() is None:
+            child.kill()
+        child.wait()
+        os.close(master)
+        child.stderr.close()
+        self.result = subprocess.CompletedProcess(child.args, child.returncode,
+                                                  said["out"].decode("utf-8", "replace").replace("\r\n", "\n"),
+                                                  said["err"].decode("utf-8", "replace"))
+
+    def the_start_should_be_refused_saying(self, role, *texts):
+        """A line of standard error that starts with `wb start <role>:` holds every text. A word in the usage or the
+        help does not count, and the line of the round `wb start` worked out counts only where it holds them all."""
+        for line in self.result.stderr.splitlines():
+            if line.startswith(f"wb start {role}:") and all(text in line for text in texts):
+                return
+        raise AssertionError(f"no line `wb start {role}: …` holds {list(texts)}: {self.result.stderr!r}")
+
+    def the_start_should_not_be_refused_for(self, text):
+        """No line of standard error holds the text."""
+        self.standard_error_should_not_contain(text)
+
+    def the_answer_should_block_for_each_of(self, *texts):
+        """Each text is on a line `blocked: …` of standard output, as `wb start -n` lists a check that does not hold,
+        and the lines that hold them are at least as many as the texts: each gate on a line of its own."""
+        blocked = [line for line in self.result.stdout.splitlines() if line.startswith("blocked:")]
+        missing = [text for text in texts if not any(text in line for line in blocked)]
+        if missing:
+            raise AssertionError(f"no line `blocked: …` holds {missing}: {self.result.stdout!r}")
+        holding = [line for line in blocked if any(text in line for text in texts)]
+        if len(holding) < len(texts):
+            raise AssertionError(f"{len(texts)} gates are on {len(holding)} lines `blocked: …`: {self.result.stdout!r}")
+
+    def every_untracked_file_is_committed(self):
+        """Each file of the working tree that git does not track yet, as the `.gitignore` that `wb init` writes, is
+        committed on main: no local change stops a start, and no guard need be passed."""
+        untracked = self._git_text("ls-files", "--others", "--exclude-standard", "-z").split("\0")
+        untracked = [path for path in untracked if path]
+        if untracked:
+            self._git("add", "--", *untracked)
+            self._git("commit", "-q", "-m", "The rest of the set-up")
+
+    def the_plan_has_a_branch_of_work(self, name):
+        """The branch `plan-<name>`, the plan's branch of work, with a commit of its own after main; main stays
+        checked out."""
+        self._git("checkout", "-q", "-b", f"plan-{name}")
+        self._git("commit", "-q", "--allow-empty", "-m", "Work")
+        self._git("checkout", "-q", "main")
+
+    def _stamps_on_plan(self, plan):
+        ref = f"refs/watchbill/plans/{plan}"
+        stamps = []
+        for commit in self._git_text("rev-list", "--first-parent", ref).splitlines():
+            message = self._git_text("log", "-1", "--format=%B", commit)
+            if message.startswith("[stamp] "):
+                stamps.append(message)
+        return stamps
+
+    def no_stamp_should_be_on_the_plan(self, plan):
+        """The plan's ref holds no commit `[stamp] …`: no session was stamped, and none started."""
+        stamps = self._stamps_on_plan(plan)
+        if stamps:
+            raise AssertionError(f"the plan's ref holds a stamp: {stamps[0]!r}")
+
+    def the_last_stamp_on_the_plan_should_have_the_line(self, plan, line):
+        """The last commit `[stamp] …` on the plan's ref has the line given, whole (#650)."""
+        stamps = self._stamps_on_plan(plan)
+        if not stamps:
+            raise AssertionError("the plan's ref holds no stamp")
+        if line not in stamps[0].splitlines():
+            raise AssertionError(f"the last stamp has no line {line!r}: {stamps[0]!r}")
+
+    def look_at_the_log_of_the_plan(self, plan):
+        """Runs `wb log <plan>`."""
+        self.run_wb("log", plan)
+
+    def _the_signer_holds_the_roles(self, roles, message):
+        path = os.path.join(self.folder, ".watchbill", "signers")
+        with open(path, encoding="utf-8") as file:
+            line = file.read().replace('roles="accept,start"', f'roles="{roles}"')
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(line)
+        self._git("add", "--", ".watchbill/signers")
+        self._git("commit", "-q", "-m", message)
+
+    def the_key_of_the_signer_may_start_only_unattended(self):
+        """The line of the person who may sign, in .watchbill/signers, holds the roles `accept` and `unattended`, and
+        not `start`, committed: the key signs a stamp only for a start with no person present (#650). The intakes
+        it signed with `accept` still count."""
+        self._the_signer_holds_the_roles("accept,unattended", "Ada's key starts only unattended")
+
+    def the_key_of_the_signer_may_also_start_unattended(self):
+        """The line of the person who may sign, in .watchbill/signers, holds the roles `accept`, `start` and
+        `unattended`, committed: the key signs the stamp of a start at a terminal and of a start with no person
+        present (#650). The intakes it signed with `accept` still count."""
+        self._the_signer_holds_the_roles("accept,start,unattended", "Ada's key also starts unattended")
+
+    def _round_on_plan(self, plan, role, number, end="completed"):
+        """A stamp of the role's round on the plan's ref, signed, as the planner's of `A Session Of The Planner Was
+        Started On The Plan And Never Ended`; then, where an end is given, the record of its end, `[end] <stamp>` with
+        the line `end: <end>`, as `wb start` writes it when the session ends (#366, #415)."""
+        self._record_on_plan(plan, f"[stamp] {role} round {number}\nrole: {role}\ntime: 2026-12-01T10:00:00Z")
+        if end:
+            stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+            self._record_on_plan(plan, f"[end] {stamp}", f"end: {end}\nseconds: 60")
+
+    def the_plan_has_had_its_last_round_of_review(self, plan):
+        """On the plan's ref, the rounds of a plan built and reviewed as far as the rule table allows: planner,
+        tester and coder round 1, then reviewer and fixer rounds 1 and 2, `review_rounds` of the rule table being 2.
+        Each session ended `completed`, and asked nothing."""
+        for role, number in (("planner", 1), ("tester", 1), ("coder", 1), ("reviewer", 1), ("fixer", 1),
+                             ("reviewer", 2), ("fixer", 2)):
+            self._round_on_plan(plan, role, number)
+
+    NEEDS_PERSON = "The bench gives a torque the requirement does not name.\n"
+
+    def the_plan_waits_at_every_gate_of_a_start_with_no_person_present(self, plan):
+        """On the plan's ref: the planner's round 1, with one question it asked and nobody answered; the tester's,
+        the coder's and two rounds of review and of the fixer, as far as `review_rounds` allows; the fixer of round 2
+        ended needing a person, `[needs_person] <plan>.fixer`, and its session has no record of its end (#651)."""
+        self._round_on_plan(plan, "planner", 1, end=None)
+        self._record_on_plan(plan, f"[questions] {plan} q1", self.QUESTION)
+        stamp = self._git_text("rev-list", "--first-parent", "--skip=1", "-n", "1", f"refs/watchbill/plans/{plan}")
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+        for role, number in (("tester", 1), ("coder", 1), ("reviewer", 1), ("fixer", 1), ("reviewer", 2)):
+            self._round_on_plan(plan, role, number)
+        self._round_on_plan(plan, "fixer", 2, end=None)
+        self._record_on_plan(plan, f"[needs_person] {plan}.fixer", self.NEEDS_PERSON)
+
+    def each_key_of_the_rule_table_should_have_a_line_in_the_list_of_where_it_is_held(self):
+        """docs/rules-held.md of this checkout is there, and each key of `.watchbill/revision/rules.yml`, and each
+        entry of its `always_to_a_person`, is named on a line of it in backticks, as `review_rounds` (#651). The
+        keys are read as the lines that start a key at the left, and the entries as the items under
+        `always_to_a_person:`."""
+        with open(os.path.join(self.CHECKOUT, ".watchbill", "revision", "rules.yml"), encoding="utf-8") as file:
+            table = file.read().splitlines()
+        keys, entries, under = [], [], None
+        for line in table:
+            top = re.match(r"\A([a-z_]+):", line)
+            if top:
+                keys.append(top.group(1))
+                under = top.group(1)
+                continue
+            item = re.match(r"\A\s+-\s+([a-z_]+)\s*\Z", line)
+            if item and under == "always_to_a_person":
+                entries.append(item.group(1))
+        path = os.path.join(self.CHECKOUT, "docs", "rules-held.md")
+        if not os.path.exists(path):
+            raise AssertionError("docs/rules-held.md is not there")
+        with open(path, encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        missing = [key for key in keys + entries if not any(f"`{key}`" in line for line in lines)]
+        if missing:
+            raise AssertionError(f"docs/rules-held.md has no line for {missing}")
+
     def close_the_folder(self):
         if self.running:
             if self.running.poll() is None:
@@ -812,3 +1037,139 @@ class WbLibrary:
                 text = file.read()
             if "wb --version" not in text or not re.search(r"\b[0-9a-f]{64}\b", text):
                 raise AssertionError(f"{name} gives not wb --version and the SHA-256 of the RPMs installed")
+
+    # A needs_person with no question open (#722).
+
+    VIEW_NEEDS_PERSON = "The view holds no Cargo.toml and only part of src/, so the tests cannot be built.\n"
+
+    def the_planner_wrote_the_file_of_the_plan_with_no_questions(self, plan):
+        """On the plan's ref: the planner's round 1, its plan's file with no questions as the entry `file.yml` of a
+        signed commit `[file] <plan>` after the stamp, as a planner round writes it (#404), and the record of its end,
+        `completed`. Nothing is accepted."""
+        self._record_on_plan(plan, "[stamp] planner round 1\nrole: planner\ntime: 2026-12-01T10:00:00Z")
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.folder,
+                              input=self.PLANS_FILE.format(plan=plan), capture_output=True, text=True,
+                              check=True).stdout.strip()
+        # The record is written as any other, and then again with the file added to its tree.
+        self._record_on_plan(plan, f"[file] {plan}")
+        written = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        message = subprocess.run(["git", "log", "-1", "--format=%B", written], cwd=self.folder, capture_output=True,
+                                 text=True, check=True).stdout
+        entries = self._git_text("ls-tree", stamp)
+        tree = subprocess.run(["git", "mktree"], cwd=self.folder, input=f"{entries}\n100644 blob {blob}\tfile.yml\n",
+                              capture_output=True, text=True, check=True).stdout.strip()
+        commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", stamp, "-F", "-"], cwd=self.folder,
+                                input=message, capture_output=True, text=True, check=True).stdout.strip()
+        self._git("update-ref", f"refs/watchbill/plans/{plan}", commit, written)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    def the_tester_of_the_plan_ended_its_round_needing_a_person(self, plan):
+        """On the plan's ref, after what is there: the tester's round 1, which ended needing a person for what no round
+        can mend, `[needs_person] <plan>.tester` with its reason, and then `completed`. No question is asked (#722)."""
+        self._round_on_plan(plan, "tester", 1, end=None)
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        self._record_on_plan(plan, f"[needs_person] {plan}.tester", self.VIEW_NEEDS_PERSON)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    PLANNER_NEEDS_PERSON = "The answers came back and the planner did not ask again.\n"
+
+    def the_planner_of_the_plan_ended_its_round_needing_a_person(self, plan):
+        """On the plan's ref: the planner's round 1, which ended needing a person, `[needs_person] <plan>` with its
+        reason, and then `completed`. No question is asked: the case #557 made the planner's next round."""
+        self._round_on_plan(plan, "planner", 1, end=None)
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        self._record_on_plan(plan, f"[needs_person] {plan}", self.PLANNER_NEEDS_PERSON)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    def the_move_of_the_plan_should_be(self, plan, move, person_move):
+        """`move` and `person_move` of the plan's line of `wb status --format json` are the ones given; `null` is a
+        `person_move` of null."""
+        line = self._plan_line(plan)
+        expected = None if person_move == "null" else person_move
+        if line.get("move") != move or line.get("person_move") != expected:
+            raise AssertionError(f"the plan {plan} has move {line.get('move')!r} and person_move "
+                                 f"{line.get('person_move')!r}, not {move} and {person_move}")
+
+    # A plan's file that holds questions, refused by wb accept in one line (#725).
+
+    FILE_QUESTIONS = (
+        "questions:\n"
+        "  - |\n"
+        "    {plan}.q1: Which brake does the plan mean?\n"
+        "    Why it matters: the tests check one brake or the other.\n"
+        "\n"
+        "    1. (planner) The front brake.\n"
+        "    2. (planner) The rear brake.\n"
+        "\n"
+        "    Suggested: 1, because the job names the front brake first.\n"
+        "  - |\n"
+        "    {plan}.q2: Which word names the torque the controller holds?\n"
+        "    Why it matters: the word goes into the requirements.\n"
+        "\n"
+        "    1. (planner) `holding torque`.\n"
+        "    2. (planner) `brake torque`.\n"
+        "\n"
+        "    Suggested: 1, because the job says it.\n"
+    )
+
+    ASKED = (
+        "q1: Which brake does the plan mean?\n"
+        "<details>\n\n"
+        "Why it matters: the tests check one brake or the other.\n\n"
+        "1. (planner) The front brake.\n"
+        "2. (planner) The rear brake.\n\n"
+        "Suggested: 1, because the job names the front brake first.\n\n"
+        "</details>\n\n"
+        "q2: Which word names the torque the controller holds?\n"
+        "<details>\n\n"
+        "Why it matters: the word goes into the requirements.\n\n"
+        "1. (planner) `holding torque`.\n"
+        "2. (planner) `brake torque`.\n\n"
+        "Suggested: 1, because the job says it.\n\n"
+        "</details>\n"
+    )
+
+    def the_planner_asked_two_questions_in_the_file_of_the_plan(self, plan):
+        """On the plan's ref: the planner's round 1, its plan's file holding two questions, each of several lines, as
+        the entry `file.yml` of a signed commit `[file] <plan>` after the stamp; the questions commit
+        `[questions] <plan> q1 q2` that `wb start planner` writes after the session; and the record of its end,
+        `completed`. Nothing is answered and nothing is accepted."""
+        self._record_on_plan(plan, "[stamp] planner round 1\nrole: planner\ntime: 2026-12-01T10:00:00Z")
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        text = self.PLANS_FILE.format(plan=plan).replace("questions: []\n", self.FILE_QUESTIONS.format(plan=plan))
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.folder, input=text,
+                              capture_output=True, text=True, check=True).stdout.strip()
+        # The record is written as any other, and then again with the file added to its tree.
+        self._record_on_plan(plan, f"[file] {plan}")
+        written = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        message = subprocess.run(["git", "log", "-1", "--format=%B", written], cwd=self.folder, capture_output=True,
+                                 text=True, check=True).stdout
+        entries = self._git_text("ls-tree", stamp)
+        tree = subprocess.run(["git", "mktree"], cwd=self.folder, input=f"{entries}\n100644 blob {blob}\tfile.yml\n",
+                              capture_output=True, text=True, check=True).stdout.strip()
+        commit = subprocess.run(["git", "commit-tree", tree, "-S", "-p", stamp, "-F", "-"], cwd=self.folder,
+                                input=message, capture_output=True, text=True, check=True).stdout.strip()
+        self._git("update-ref", f"refs/watchbill/plans/{plan}", commit, written)
+        self._record_on_plan(plan, f"[questions] {plan} q1 q2", self.ASKED)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+
+    def the_person_answered_every_question_of_the_plan(self, plan):
+        """On the plan's ref, after the planner's round: the answers commit `[answers] <plan> q1>planner q2>planner`,
+        each answer the suggested choice, signed as `wb answer` writes it. No planner's round has come after it, so the
+        answers are not folded into the plan's file."""
+        self._record_on_plan(plan, f"[answers] {plan} q1>planner q2>planner", "q1: 1\nq2: 1\n")
+
+    def standard_error_should_be_one_line(self):
+        """`wb` wrote exactly one line on standard error."""
+        lines = self.result.stderr.splitlines()
+        if len(lines) != 1:
+            raise AssertionError(f"wb wrote {len(lines)} lines on standard error, not one: {self.result.stderr!r}")
+
+    def the_lines_after_the_refusal_should_be_the_names(self, *names):
+        """After the refusal's own line, standard error holds the names given, one to a line, in that order, each after
+        a tab and with nothing else on its line, as `git status` lists files (WB-TASK-266; the owner, 2026-12-09,
+        gap 19c of #721)."""
+        lines = self.result.stderr.splitlines()[1:]
+        if lines != ["\t" + name for name in names]:
+            raise AssertionError(f"the lines after the refusal are not the names {list(names)}: {self.result.stderr!r}")

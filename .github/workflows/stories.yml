@@ -42,6 +42,10 @@ jobs:
     timeout-minutes: 60
     container:
       image: registry.fedoraproject.org/fedora:45
+      # A session that wb start starts runs in a view, in bubblewrap, which makes a user namespace: Docker's default
+      # seccomp and AppArmor refuse it in a container, so the container is privileged, and the tests of story #649 whose
+      # session runs in a view can pass here (#650, the owner, 2026-12-09, gap 13 of #721).
+      options: --privileged
     steps:
       - name: Tools that the checkout needs
         run: dnf install -y git-core tar gzip findutils util-linux
@@ -54,8 +58,10 @@ jobs:
         run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
       - name: The tests make commits, so git is told who makes them
         run: git config --global user.name ci && git config --global user.email ci@invalid
-      - name: Robot Framework, npm for LikeC4, and ssh-keygen, which wb needs installed (WB-PKG-24), from Fedora's packages
-        run: dnf install -y python3-robotframework openssh-clients nodejs-npm
+      - name: Robot Framework, npm for LikeC4, ssh-keygen, which wb needs installed (WB-PKG-24), and bubblewrap, which every session runs in (#202, #650), from Fedora's packages
+        run: dnf install -y python3-robotframework openssh-clients nodejs-npm bubblewrap
+      - name: bubblewrap can make a sandbox here, as wb start asks of it
+        run: bwrap --unshare-user --unshare-ipc --unshare-pid --unshare-net --unshare-uts --unshare-cgroup-try --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib64 /lib64 --proc /proc --dev /dev -- /usr/bin/true
       - name: wb, built by cargo until #412 runs the tests on the installed RPM
         run: cargo build
       - name: The other two repositories, at the commits of docs/architecture/REPOS, beside this one

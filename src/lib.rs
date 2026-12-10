@@ -119,10 +119,13 @@ pub const USAGE: &str = "usage:
             or edit <plan> [-q | --quiet]
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
+            [-v | --verbose]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [-n | --dry-run] [-v | --verbose] [-q | --quiet]
+            [--ignore-held] [--unattended] [-n | --dry-run [--format json]] [-v | --verbose]
+            [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
+            or <plan> (-n | --dry-run) --format json
             or --list [-v | --verbose]
   wb status [<plan>] [--stage <word>]
             [-s | --short | --porcelain | --format json]
@@ -340,7 +343,15 @@ pub const USAGE: &str = "usage:
             worked out from the stamp commits on the plan's ref (from
             change_comments for a change with no plan), the change from
             change_of_branch; --round and --change win. --prompt, --stamp and
-            --parts print as prompt does, and post and start nothing. A view
+            --parts print as prompt does, and post and start nothing. While
+            the last stamp on the plan's ref has no end, the plan is held by
+            its session: the start, of any role, ends with 1 before anything
+            is posted or written. Where the session runs on this machine it
+            is a limit, naming the round, its start folder and since when;
+            else it is a guard, saying that the round was cut off here or runs
+            on another machine and naming wb start <role> <plan> --take-back
+            with the role of that stamp, and --ignore-held goes on without it.
+            --ignore-kept passes neither. A view
             of the plan kept with work not taken back, from any role, stops the
             start with 1 before anything is posted; --ignore-kept goes on
             without it, and the stamp says so. The commits of the session come
@@ -380,7 +391,12 @@ pub const USAGE: &str = "usage:
             network is said as not checked, and where nothing blocks the
             first line is would start <role> on <plan>; 0 when nothing
             blocks, 1 when anything does, 2 with --prompt, --stamp, --parts,
-            --show-origin, --take-back, --list or -v. --list, given alone,
+            --show-origin, --take-back, --list or -v. With --format json
+            it says the same checks as one JSON line of the form start,
+            format 1, for a script or an editor's extension, and <plan> -n
+            --format json, with no role, says one to each role of the rule
+            table, in its order; --format takes json alone and only with -n,
+            and a start with no role and without it ends with 2. --list, given alone,
             prints the roles of the pinned revision that start starts, one to
             a line and nothing else. With -v (--verbose) each line adds whether the role
             runs in a view or in the whole tree, and whether the
@@ -392,7 +408,13 @@ pub const USAGE: &str = "usage:
             stamp, its questions, a needs_person), as stamp <short> recorded on
             refs/watchbill/plans/<plan> (not posted to the tracker); without it
             nothing is said of a copy that is not posted. --show-origin prints
-            as prompt does. Ends with the session: 0 when
+            as prompt does. --unattended starts the session where no person
+            is present: no terminal is asked for, the stamp says started:
+            unattended where any other says started: person, and is signed
+            by a key of .watchbill/signers with unattended, not start; with
+            --ignore-local, --ignore-kept or --ignore-held, a guard that is a
+            person's to pass, or with --prompt, --stamp, --parts, --show-origin or
+            --take-back, it ends with 2 and writes nothing. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used
             wrongly or the repository is not set up. -q (--quiet) leaves out
             the size of a view of the whole tree and how to see what a commit
@@ -453,28 +475,34 @@ pub const USAGE: &str = "usage:
             refused, 2 when it was used wrongly or the repository is not set
             up. -q (--quiet) leaves out the check of the lists and the lines that
             confirm the write and the commit, and not what it will write or
-            commit, the command to commit or push, or a refusal
+            commit, the command to commit or push, or a refusal. A plan's file
+            that holds questions is refused in one line, with the command that
+            moves the plan on: wb answer <plan> while a question is open, wb
+            start planner <plan> to fold in the answers or to plan again; no
+            question's text is printed. -v (--verbose) names after the refusal
+            the questions it counts, open or answered since the planner's last
+            round, one to a line after a tab
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
-            is open, a session ended needing a person and wb names no round
-            that wb start would start, an answer waits for a person, the
-            plan's file is to be accepted, or the planner is to run) and Plans
-            in the flow
-            (an agent's move). Plans are in the order of their stage, then of
-            their number. A line is the number, the branch, the open change as
-            #<n> (change_of_branch) and a text: the stage word (planned,
-            accepted, tested, built, reviewed, fixed), how many questions are
-            open, the reason of a needs_person, and how many commits are not
-            pushed. A plan with no plan's file has no line, unless a person's
-            move is open on it, or wb has begun it, or commits are not pushed:
-            it then waits under the first heading with no stage word. Hint lines
+            is open, a session ended needing a person, an answer waits for a
+            person, the plan's file is to be accepted, or the planner is to
+            run) and Plans in the flow (an agent's move). Plans are in the order
+            of their stage, then of their number. A line is the number, the
+            branch, the open change as #<n> (change_of_branch) and a text: the
+            stage word (planned, accepted, tested, built, reviewed, fixed), how
+            many questions are open, the reason of a needs_person, how many
+            commits are not pushed, and, where an agent moves and no session of
+            the plan runs, the next round with its command, as next: coder
+            round 1 (wb start coder <plan>). A plan with no plan's file has no
+            line, unless a person's move is open on it, or wb has begun it, or
+            commits are not pushed: it then waits under the first heading with
+            no stage word. Hint lines
             in git's form, as (use \"wb answer <plan>...\" to answer its
             questions), come under the first heading, and under a kept view of
             one plan, unless status_hints: false is written in watchbill.yml. -s
             (--short) prints one line for each plan, as git status -s does: the
             stage letter (P A T B R F), the letter of why a person must move (Q
-            a question, N a needs_person whose next round wb cannot name, W
-            an answer, P a plan's file to
+            a question, N a needs_person, W an answer, P a plan's file to
             accept, L a plan to look at), the number and the branch; a plan that
             could not be read is ** and its number. A job is in a plan, and no
             job is listed alone. A ref of 0.12.0, refs/watchbill/<name>, and a

@@ -37,8 +37,8 @@ pub(crate) struct Handed {
     /// from, which the view is made from.
     job: Vec<String>,
     base: String,
-    /// What a dry run did not work out, for it asks the network (#367).
-    pub(crate) skipped: Vec<String>,
+    /// What a dry run did not work out, for it asks the network (#367): the check's word and why (#381).
+    pub(crate) skipped: Vec<(&'static str, String)>,
 }
 
 /// Everything `wb prompt` checks and does before it prints, for the words given: the check of `wb check`,
@@ -343,6 +343,7 @@ pub(crate) fn stamp_of(
     local: Option<usize>,
     kept: Option<usize>,
     seconds: Result<u64, String>,
+    unattended: bool,
 ) -> Result<String, String> {
     let model = model_of(role, handed.cleared.as_ref())?;
     let ran = handed.ran.clone()?;
@@ -365,6 +366,7 @@ pub(crate) fn stamp_of(
         requirements_given: handed.requirements_given,
         job: &handed.job,
         base: &handed.base,
+        unattended,
     };
     let given: Vec<(&str, &str)> = handed
         .values

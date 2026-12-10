@@ -1,0 +1,42 @@
+## The problem
+
+The questions of a planner round are written from inside the code, and the person who answers them cannot tell what they decide. The owner, 2026-12-09, after answering the 14 questions of plan `410-build-once-promote` and #719's gaps: "I have a really hard time understanding the questions, perhaps lack of context or lack of understanding of the code."
+
+Question 1 of that plan, as it was asked:
+
+> Most of the issue (the nightly workflow, `release.yml` as the promotion, and how the commit and the build get into `wb`) is in files of the build, which a plan may not change: `.github/workflows`, `build.rs`, `packaging/rpm.sh`, `packaging/watchbill.spec`, `packaging/check-tag.sh`. How is that part built?
+
+The same question, as the owner would have understood it:
+
+> **Decide:** who builds the release machinery of #410: the agents through a plan, or you directly?
+> **Why it comes up:** #410 changes CI and packaging. Watchbill forbids a plan from touching those files, so that no agent can change how `wb` itself is built. So part of #410 cannot be done by a plan.
+> 1. Split it: two issues, and you review the build half yourself (recommended).
+> …
+
+The owner: "I would not in a million years have guessed that the rephrased question is what the original question was."
+
+## The suggestion
+
+**1. A question leads with the decision, for the person.** The planner's role text (and every role that asks) writes each question in this form, and `wb` holds the form of the record:
+- **Decide:** one line, in the words of the issue and of the person, no path, no row ID, no function name.
+- **Why it comes up:** two or three sentences: what the issue wants, and what stands in the way or is left open.
+- **The options**, each with what it means for the person and for the work, and which one is suggested and why, in one sentence.
+- **Details:** the paths, rows, tests and code the question rests on; kept in the record, and shown by `wb answer` only on request.
+
+`wb answer` shows Decide, Why and the options; `d` at the prompt (and `--details`) shows the details of the question in front.
+
+**2. The person may ask back.** At the prompt of `wb answer`, `?` and words record a question back to the role, in place of an answer. The question stays open. The role's next round reads it and asks again, in other words, with what the person asked answered in Why or in the options. `wb` runs no model: it records the ask-back as it records an answer.
+
+## Goals
+
+- A person who knows the project but not its code can answer every question without reading the code.
+
+## Done when
+
+- A planner round's questions carry Decide, Why, options with their meaning, and Details, and `wb answer` shows the first three, the details with `d` or `--details`.
+- `?` with words at the prompt records an ask-back, and the next round's question answers it.
+
+## Not in this issue
+
+- A live chat with the role before its round ends: close to #706, its own issue if wanted.
+

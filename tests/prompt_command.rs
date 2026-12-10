@@ -837,8 +837,12 @@ fn test_WB_PROMPT_19_a_stamp_is_the_thirteen_lines_in_order_and_the_parts_for_ea
         // The lines `job:` and `base:` follow it, before the parts (#236).
         assert_eq!(found[15].0, "job", "{}: {}", role, out);
         assert_eq!(found[16].0, "base", "{}: {}", role, out);
-        assert!(
-            found.iter().skip(17).all(|(name, _)| name == "part"),
+        // The parts follow, and then one line `started: person`, last (#650).
+        let (last, parts) = found[17..].split_last().unwrap_or_else(|| panic!("{}: {}", role, out));
+        assert!(parts.iter().all(|(name, _)| name == "part"), "{}: {}", role, out);
+        assert_eq!(
+            last,
+            &("started".to_string(), "person".to_string()),
             "{}: {}",
             role,
             out

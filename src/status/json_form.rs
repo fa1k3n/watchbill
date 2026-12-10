@@ -366,6 +366,8 @@ fn round_line(role: &str, round: u64, message: &str, end: &crate::ends::Said) ->
         ("ran", end.seconds.map_or(Value::Null, Value::Number)),
         ("time", Value::text_or_null(field("time").as_deref())),
         ("end", text(end.word)),
+        // Who started the round (#650): `unattended` or `person`; format 1, with a field added.
+        ("started", text(crate::stamps::started_of(message))),
     ])
 }
 

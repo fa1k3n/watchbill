@@ -638,16 +638,28 @@ fn test_WB_BUILD_421_every_line_says_unattended_false_and_each_blocked_entry_gat
 }
 
 #[test]
-fn test_WB_BUILD_421_start_takes_no_unattended() {
+fn test_WB_BUILD_421_start_takes_unattended() {
     let bench = bench();
+    // The stamp of an unattended start is signed with `unattended` (#650): Ada's key holds it too.
+    let path = &bench.repo.path;
+    put(
+        path,
+        ".watchbill/signers",
+        &ada_line_with(path, "accept,start,unattended"),
+    );
+    git(path, &["add", "--", ".watchbill/signers"]);
+    git(path, &["commit", "-q", "-m", "The project's keys"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     let plan = bench.plan_accepted("whole");
     let (status, out, err) = bench.start(&["start", "coder", &plan, "-n", "--format", "json"]);
     assert_eq!(status, 0, "{}{}", out, err);
 
     let (status, out, err) = bench.start(&["start", "coder", &plan, "-n", "--unattended", "--format", "json"]);
 
-    assert_eq!(status, 2, "{}{}", out, err);
-    assert_eq!(out, "");
+    assert_eq!(status, 0, "{}{}", out, err);
+    let lines = json::lines(&out);
+    assert_eq!(lines.len(), 1, "{}", out);
+    assert_eq!(lines[0].at("unattended").as_bool(), Some(true), "{}", out);
 }
 
 // ---- WB-BUILD-423: the files of tests/golden/start/ ----

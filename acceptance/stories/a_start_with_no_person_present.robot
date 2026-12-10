@@ -7,8 +7,8 @@ Test Teardown     Close The Folder
 
 *** Test Cases ***
 With no terminal and no word that no person is present, a start is refused as before, and names how to ask for one
-    [Documentation]    Ongoing: #650 names --unattended in the refusal of a start with no terminal, which WB-BUILD-7 refuses today naming #65.
-    [Tags]    ongoing    WB-STORY-131
+    [Documentation]    #650 names --unattended in the refusal of a start with no terminal, beside #65 (WB-BUILD-402).
+    [Tags]    WB-STORY-131
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
     Start The Role    planner    ${plan}
@@ -17,8 +17,8 @@ With no terminal and no word that no person is present, a start is refused as be
     No Stamp Should Be On The Plan    ${plan}
 
 A start with no person present runs the role in the foreground, and its stamp says so
-    [Documentation]    Ongoing: #650 builds wb start --unattended, which starts with no terminal and ends with the session, and the stamp's line started: unattended. The session runs in a view, so it needs bubblewrap where the test runs, which #650 gives the run (the owner, 2026-12-09, gap 13 of #721).
-    [Tags]    ongoing    WB-STORY-131    WB-STORY-132
+    [Documentation]    #650 builds wb start --unattended, which starts with no terminal and ends with the session, and the stamp's line started: unattended. The session runs in a view, so it needs bubblewrap where the test runs, which #650 gives the run (the owner, 2026-12-09, gap 13 of #721).
+    [Tags]    WB-STORY-131    WB-STORY-132
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
     The Key Of The Signer May Also Start Unattended
@@ -30,8 +30,8 @@ A start with no person present runs the role in the foreground, and its stamp sa
     The Log Should Say The Session Ended    completed
 
 A key that may start only with a person present cannot sign the stamp of a start with no person present
-    [Documentation]    Ongoing: #650 asks the role unattended of the key that signs the stamp of an unattended start.
-    [Tags]    ongoing    WB-STORY-132
+    [Documentation]    #650 asks the role unattended of the key that signs the stamp of an unattended start.
+    [Tags]    WB-STORY-132
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
     Start The Role Unattended    planner    ${plan}
@@ -40,8 +40,8 @@ A key that may start only with a person present cannot sign the stamp of a start
     No Stamp Should Be On The Plan    ${plan}
 
 A key that may start only with no person present cannot sign the stamp of a start at a terminal
-    [Documentation]    Ongoing: #650 adds the role unattended to .watchbill/signers, apart from start: today the list is refused whole, as the role is not known.
-    [Tags]    ongoing    WB-STORY-132
+    [Documentation]    #650 adds the role unattended to .watchbill/signers, apart from start: a key with it alone signs no stamp of a start at a terminal.
+    [Tags]    WB-STORY-132
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
     The Key Of The Signer May Start Only Unattended
@@ -66,8 +66,8 @@ Past the last round of review, a reviewer is refused with no person present, and
     The Last Stamp On The Plan Should Have The Line    ${plan}    [stamp] reviewer round 3
 
 A start with no person present passes no guard
-    [Documentation]    Ongoing: #650 makes --unattended with a flag that passes a guard a command used wrongly, naming the flag. Today --unattended is not known, so the refusal does not name the flag of the guard.
-    [Tags]    ongoing    WB-STORY-134
+    [Documentation]    #650 makes --unattended with a flag that passes a guard a command used wrongly, naming the flag.
+    [Tags]    WB-STORY-134
     A Plan Of One Job, Brakes, On A Runner Whose Session Ends With 0
     ${plan}=    The Plan Named    brakes
     FOR    ${guard}    IN    local    kept

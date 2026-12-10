@@ -107,6 +107,9 @@ fn start_words(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dy
     }
 }
 
+/// Why a start with no terminal is refused (#65), and the flag that asks for a start with no person present (#650).
+pub(crate) const NO_TERMINAL: &str = "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt, or --unattended where no person is present.";
+
 /// `wb start <role> …`: the word after `start` is the role, or the start is refused with 2, naming the roles.
 pub(crate) fn run_start_word(
     parser: &mut Parser,
@@ -464,7 +467,7 @@ pub(crate) fn run_start(
     // The stamp, as it will be posted; made now, so that a start refused before it is posted leaves it.
     let round = value_of(&handed.values, "round").map(str::to_string);
     let stamp = match &round {
-        Some(round) => stamp_of(role, &handed, &runner, ignored, kept_ignored, seconds)
+        Some(round) => stamp_of(role, &handed, &runner, ignored, kept_ignored, seconds, words.unattended)
             .map(|stamp| format!("[stamp] {} round {}\n{}", role, round, stamp)),
         None => Err("no round was given or worked out. Give --round".to_string()),
     };
@@ -486,12 +489,13 @@ pub(crate) fn run_start(
         said(lines, err, check, refusal::limit_text(why))
     };
     // 1a. The stamp of an issue is a commit on its job's ref (#236): git must sign it with a key that `.watchbill/signers`
-    // of the default branch holds with `start`, and with no list the start is refused (#323). Before anything is written.
+    // of the default branch holds with `start`, or with `unattended` for a start with no person present (#650), and with
+    // no list the start is refused (#323). Before anything is written.
     // A reviewer or a fixer of a change with no plan has no job: its stamp is posted on the change, as before.
     let job = words.get("plan").map(str::to_string);
     let signing = match &job {
         None => None,
-        Some(_) => match stamps::ready(root) {
+        Some(_) => match stamps::ready_started(root, words.unattended) {
             Ok(signing) => Some(signing),
             Err(why) => {
                 return refused(
@@ -655,14 +659,10 @@ pub(crate) fn run_start(
             return refused(&mut lines, err, "start", &why);
         }
     }
-    // 5. A terminal: no session is started out of a person's sight before the sandbox (#65).
-    if !terminal {
-        return refused(
-            &mut lines,
-            err,
-            "terminal",
-            "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt.",
-        );
+    // 5. A terminal: no session is started out of a person's sight before the sandbox (#65), unless it is asked for by
+    // name with `--unattended` (#650).
+    if !terminal && !words.unattended {
+        return refused(&mut lines, err, "terminal", NO_TERMINAL);
     }
     // 6. The CI (#127): a reviewer starts only on a change whose CI is green. The word is kept in the lines of the
     // start, whatever it is. The reviewer's prompt does not get it, and never the CI's log.
@@ -1274,6 +1274,7 @@ pub(crate) fn run_start(
             value_of(&handed.values, "round").unwrap_or("1"),
             &of_round,
             &back,
+            words.unattended,
             err,
         ) {
             refusal::limit(err, name, format_args!("{}", why));

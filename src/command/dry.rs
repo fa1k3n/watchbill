@@ -130,6 +130,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             plan: words.get("plan"),
             change: words.get("change"),
             round: None,
+            unattended: words.unattended,
             runner: None,
             model: None,
             reach: &[],
@@ -210,9 +211,10 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
         _ => None,
     };
-    // 1a. The key that signs the stamp, and the plan's ref as `wb` writes it.
+    // 1a. The key that signs the stamp, with `unattended` for a start with no person present (#650), and the plan's ref
+    // as `wb` writes it.
     if let Some(issue) = &job {
-        match stamps::ready(&root) {
+        match stamps::ready_started(&root, words.unattended) {
             Ok(_) => {}
             Err(why) => report.limit(
                 "signers",
@@ -392,9 +394,9 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         },
     }
-    // 5. A terminal.
-    if !terminal {
-        report.limit("terminal", "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt.");
+    // 5. A terminal, but for a start with no person present (#650).
+    if !terminal && !words.unattended {
+        report.limit("terminal", super::start::NO_TERMINAL);
     }
     // 6. The CI (#127) is read by a program of the project's that asks the network: it is not run.
     if role == "reviewer" {
@@ -533,7 +535,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
         if !handed.values.iter().any(|(given, _)| *given == "round") {
             report.limit("round", "no round was given or worked out. Give --round");
-        } else if let Err(why) = stamp_of(role, handed, runner, ignored, kept_ignored, now()) {
+        } else if let Err(why) = stamp_of(role, handed, runner, ignored, kept_ignored, now(), words.unattended) {
             report.limit("stamp", why);
         }
         // The way out of the view (#195) is a program of `wb` that is bound: where it is not there, no start goes on.
@@ -575,6 +577,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             plan: job.as_deref(),
             change,
             round,
+            unattended: words.unattended,
             runner: Some(runner),
             model: report.model.as_deref(),
             reach: &report.reach,

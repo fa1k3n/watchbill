@@ -121,7 +121,7 @@ pub const USAGE: &str = "usage:
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
             [-v | --verbose]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [-n | --dry-run [--format json]] [-v | --verbose] [-q | --quiet]
+            [--unattended] [-n | --dry-run [--format json]] [-v | --verbose] [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
             or <plan> (-n | --dry-run) --format json
@@ -395,7 +395,13 @@ pub const USAGE: &str = "usage:
             stamp, its questions, a needs_person), as stamp <short> recorded on
             refs/watchbill/plans/<plan> (not posted to the tracker); without it
             nothing is said of a copy that is not posted. --show-origin prints
-            as prompt does. Ends with the session: 0 when
+            as prompt does. --unattended starts the session where no person
+            is present: no terminal is asked for, the stamp says started:
+            unattended where any other says started: person, and is signed
+            by a key of .watchbill/signers with unattended, not start; with
+            --ignore-local or --ignore-kept, a guard that is a person's to
+            pass, or with --prompt, --stamp, --parts, --show-origin or
+            --take-back, it ends with 2 and writes nothing. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used
             wrongly or the repository is not set up. -q (--quiet) leaves out
             the size of a view of the whole tree and how to see what a commit

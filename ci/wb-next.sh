@@ -5,6 +5,7 @@
 # asks `wb start <plan> -n --unattended --format json`, which gives every role of a plan and
 # whether it would start. Only then does it run `wb start <role> <plan> --unattended`, which
 # makes every check again. Every limit and gate lives in `wb start` (docs/rules-held.md).
+# It never starts the planner: planning is a person's to start.
 #
 #   blocked plan  -> logged, job stays green: it waits for a person, and `wb status` shows it
 #   session fails -> job goes red
@@ -27,6 +28,10 @@ for tool in wb jq git; do
     command -v "$tool" >/dev/null 2>&1 || { echo "wb-next: $tool is not installed" >&2; exit 2; }
 done
 case $max in ''|*[!0-9]*) echo "wb-next: WB_NEXT_MAX is not a whole number" >&2; exit 2 ;; esac
+
+# What `wb start -n` says on standard error, kept to be shown where it fails.
+errors=$(mktemp)
+trap 'rm -f "$errors"' EXIT
 
 if [ "$fetch" = 1 ]; then
     # Plans, jobs and notes live in refs that a plain clone does not fetch.
@@ -63,20 +68,22 @@ printf '%s\n' "$plans" | {
 
         # Ask first. 0: every role would start. 1: some role would not, and wb says why. Anything else: used wrongly.
         set +e
-        check=$(wb start "$plan" -n --unattended --format json </dev/null 2>/dev/null)
+        check=$(wb start "$plan" -n --unattended --format json </dev/null 2>"$errors")
         rc=$?
         set -e
         case $rc in
             0|1) ;;
             *)
                 echo "wb-next: wb start $plan -n ended with $rc" >&2
+                sed 's/^/    /' "$errors" >&2
                 failed=$((failed + 1))
                 continue
                 ;;
         esac
+        # The roles that would start, but the planner: planning is a person's to start.
         if ! roles=$(printf '%s\n' "$check" | jq -r '
             if .format != 1 then error("format \(.format) is not 1") else . end
-            | select(.kind == "start" and .would_start == true)
+            | select(.kind == "start" and .would_start == true and .role != "planner")
             | .role
         ' 2>&1); then
             echo "wb-next: what wb start $plan -n said could not be read: $roles" >&2

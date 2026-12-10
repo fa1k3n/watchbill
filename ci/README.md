@@ -2,7 +2,7 @@
 
 Watchbill has no orchestrator. Every limit and gate lives in `wb start`. With `--unattended`, it refuses everything a person would otherwise have held: rounds past `review_rounds`, open questions, a `needs_person`, a session with no clean end, a role that may change an existing test, and a role with no plan's file. `docs/rules-held.md` lists each key of the rule table and where it is held. So whatever starts `wb` can be simple.
 
-`wb-next.sh` is that simple thing. It reads only the names of the plans from `wb status --format json`. For each plan it asks `wb start <plan> -n --unattended --format json`, which gives every role of the plan and whether it would start. Only then does it run `wb start <role> <plan> --unattended`, which makes every check again. The script judges nothing itself.
+`wb-next.sh` is that simple thing. It reads only the names of the plans from `wb status --format json`. For each plan it asks `wb start <plan> -n --unattended --format json`, which gives every role of the plan and whether it would start. Only then does it run `wb start <role> <plan> --unattended`, which makes every check again. The script judges nothing itself, but for one thing: it never starts the planner. Planning, and planning again, is a person's to start.
 
 `architecture/` is a check of this repository's own CI (#652), and no part of the example.
 
@@ -29,7 +29,7 @@ One machine the organisation sets up for Watchbill:
 
 1. Fetches `refs/watchbill/*` and the notes from `origin`.
 2. Reads the names of the plans from `wb status --format json`.
-3. For each, asks `wb start <plan> -n --unattended --format json`:
+3. For each, asks `wb start <plan> -n --unattended --format json`, and leaves out the planner:
    - **one role would start:** starts it, in the foreground, up to `WB_NEXT_MAX` sessions in a run;
    - **no role would start:** logs `wb`'s reasons for each role and moves on. The plan waits for a person, and `wb status` shows it there too. The job stays green, so red always means something failed;
    - **more than one role would start:** logs them and starts none. Which goes next is a person's to say.
@@ -47,7 +47,7 @@ Try it by hand first: `WB_NEXT_DRY_RUN=1 sh ci/wb-next.sh`.
 ## When it goes red
 
 - A session started and did not end with 0. `wb` records its end, and the next unattended start of that plan is refused until a person looks.
-- `wb start -n` ended with anything but 0 or 1: usually a `wb` with no `--unattended`.
+- `wb start -n` ended with anything but 0 or 1: usually a `wb` with no `--unattended`. What `wb` said on standard error is printed under it.
 - `wb status` or `wb start -n` failed, or printed a JSON format other than 1. Read the release notes of the new format before changing the script.
 
 ## Accepted trade-offs

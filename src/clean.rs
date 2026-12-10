@@ -899,11 +899,23 @@ pub fn open_stamp(root: &str, issue: &str) -> Option<Open> {
     })
 }
 
+/// Why a start of a plan is refused while the last stamp on its ref has no end (#718).
+pub enum Held {
+    /// Its session runs on this machine (WB-BUILD-424): a limit, that no flag passes.
+    Runs(String),
+    /// No session of it runs on this machine (WB-BUILD-425): a guard, that `--ignore-held` alone passes (WB-BUILD-428).
+    /// The words name the flag.
+    Away(String),
+}
+
+/// The flag that passes the guard of a plan held by a round with no session on this machine (WB-BUILD-428).
+pub const IGNORE_HELD: &str = "--ignore-held";
+
 /// Why a start of `issue` is refused while the last stamp on its ref has no end (#718), or none: while its session runs
 /// on this machine, as `Starts::running_of` finds it, by its role and round, the round, its start folder and since when
-/// (WB-BUILD-424); else that the round was cut off here or runs on another machine, and the take-back that ends a round
-/// cut off here (WB-BUILD-425). A limit: no flag passes it.
-pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<String> {
+/// (WB-BUILD-424), a limit; else that the round was cut off here or runs on another machine, the take-back that ends a
+/// round cut off here, and `--ignore-held`, a guard (WB-BUILD-425, WB-BUILD-428).
+pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<Held> {
     let open = open_stamp(root, issue)?;
     let round = open.round.to_string();
     let plan = issue::shown(issue);
@@ -922,19 +934,19 @@ pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<String> {
                 .map_or("since a time its start did not write".to_string(), |since| {
                     format!("since {}", crate::prompt::utc(since))
                 });
-            format!(
+            Held::Runs(format!(
                 "{} round {} of the plan {} runs on this machine, from the start folder {}, {}: no second session is started on the plan while it runs. Let it end, or exit it, and start again",
                 role,
                 round,
                 plan,
                 issue::shown(&session.folder.display().to_string()),
                 since
-            )
+            ))
         }
-        None => format!(
-            "{} round {} of the plan {} has no end on the plan's ref, and no session of it runs on this machine: it was cut off here, or it runs on another machine. Where it was cut off here, take back its view and record its end with `wb start {} {} --take-back`; where it runs on another machine, let it end there",
-            role, round, plan, role, plan
-        ),
+        None => Held::Away(format!(
+            "{} round {} of the plan {} has no end on the plan's ref, and no session of it runs on this machine: it was cut off here, or it runs on another machine. Where it was cut off here, take back its view and record its end with `wb start {} {} --take-back`; where it runs on another machine, let it end there. Where its end will never come, as for a round left with no end on purpose, {} goes on without it",
+            role, round, plan, role, plan, IGNORE_HELD
+        )),
     })
 }
 

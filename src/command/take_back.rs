@@ -189,6 +189,7 @@ pub(crate) fn run_take_back(
         || words.runner.is_some()
         || words.ignore_local
         || words.ignore_kept
+        || words.ignore_held
         || words.values.iter().any(|(given, _)| *given != "plan");
     if others {
         return used(

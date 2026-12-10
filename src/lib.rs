@@ -120,7 +120,7 @@ pub const USAGE: &str = "usage:
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [-n | --dry-run [--format json]] [-v | --verbose] [-q | --quiet]
+            [--ignore-held] [-n | --dry-run [--format json]] [-v | --verbose] [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
             or <plan> (-n | --dry-run) --format json
@@ -341,7 +341,15 @@ pub const USAGE: &str = "usage:
             worked out from the stamp commits on the plan's ref (from
             change_comments for a change with no plan), the change from
             change_of_branch; --round and --change win. --prompt, --stamp and
-            --parts print as prompt does, and post and start nothing. A view
+            --parts print as prompt does, and post and start nothing. While
+            the last stamp on the plan's ref has no end, the plan is held by
+            its session: the start, of any role, ends with 1 before anything
+            is posted or written. Where the session runs on this machine it
+            is a limit, naming the round, its start folder and since when;
+            else it is a guard, saying that the round was cut off here or runs
+            on another machine and naming wb start <role> <plan> --take-back
+            with the role of that stamp, and --ignore-held goes on without it.
+            --ignore-kept passes neither. A view
             of the plan kept with work not taken back, from any role, stops the
             start with 1 before anything is posted; --ignore-kept goes on
             without it, and the stamp says so. The commits of the session come

@@ -28,6 +28,9 @@ pub(crate) struct Words {
     pub(crate) ignore_local: bool,
     /// `--ignore-kept` of `wb start <role>`: a view kept with work not taken back does not stop the start (#222).
     pub(crate) ignore_kept: bool,
+    /// `--ignore-held` of `wb start <role>`: the last stamp of the plan with no end and no session of it on this machine
+    /// does not stop the start (#718).
+    pub(crate) ignore_held: bool,
     /// `--take-back` of `wb start <role> <plan>`: take back the kept view of that role and issue (#223).
     pub(crate) take_back: bool,
     /// `-n` or `--dry-run` of `wb start <role> <plan>`: say every reason the start is refused, and write nothing (#367).
@@ -103,7 +106,7 @@ pub(crate) fn read_words(
     let mut values: Vec<(&'static str, String)> = Vec::new();
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
-    let (mut show_origin, mut dry_run, mut verbose, mut json) = (false, false, false, false);
+    let (mut show_origin, mut dry_run, mut verbose, mut json, mut ignore_held) = (false, false, false, false, false);
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -142,6 +145,7 @@ pub(crate) fn read_words(
                         && (option == "prompt"
                             || option == "ignore-local"
                             || option == "ignore-kept"
+                            || option == "ignore-held"
                             || option == "take-back"
                             || option == "dry-run"
                             || option == "verbose")) =>
@@ -152,6 +156,7 @@ pub(crate) fn read_words(
                     "show-origin" => &mut show_origin,
                     "ignore-local" => &mut ignore_local,
                     "ignore-kept" => &mut ignore_kept,
+                    "ignore-held" => &mut ignore_held,
                     "dry-run" => &mut dry_run,
                     "take-back" => &mut take_back,
                     "verbose" => &mut verbose,
@@ -307,6 +312,7 @@ pub(crate) fn read_words(
         runner,
         ignore_local,
         ignore_kept,
+        ignore_held,
         take_back,
         dry_run,
         verbose,

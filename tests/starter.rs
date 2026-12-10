@@ -3035,7 +3035,8 @@ fn test_WB_BUILD_401_with_unattended_and_no_terminal_the_session_starts() {
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
 
-    let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+    // The planner: no gate of #651 refuses it (issue 54 has no plan's file, which refuses every other role).
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
 
     ok(&run);
     assert!(bench.started(), "{:?}", bench.calls());
@@ -3063,7 +3064,15 @@ fn test_WB_BUILD_401_with_unattended_the_other_checks_are_made_in_their_order_an
     bench.set("classed", "classed: []");
     refused(&bench, &bench.start(false, &words), 1, &["idle", "--prompt"]);
 
-    ok(&bench.start(false, &["start", "fixer", "54", "--unattended"]));
+    // Past them the fixer meets the gates of #651 (WB-BUILD-417, WB-BUILD-418), and every role of issue 54 the end of
+    // its reviewer round 1, which has none (WB-BUILD-415): the planner of another issue, which no gate refuses, starts.
+    refused(
+        &bench,
+        &bench.start(false, &["start", "fixer", "54", "--unattended"]),
+        1,
+        &["change_to_an_existing_test"],
+    );
+    ok(&bench.start(false, &["start", "planner", "55", "--unattended"]));
 
     assert!(bench.started(), "{:?}", bench.calls());
 }
@@ -3082,14 +3091,16 @@ fn test_WB_BUILD_403_an_unattended_start_runs_the_session_with_no_terminal_and_e
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
 
-    let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+    // The planner, which no gate of #651 refuses; each start of its own issue, as a session that failed is a gate
+    // (WB-BUILD-415) for the next unattended start of its plan.
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
 
     ok(&run);
     // In the foreground: what the session wrote is there when the start ends.
     assert_eq!(read(&bench.at("start.count")).trim(), "3");
-    for status in [1, 3] {
+    for (status, issue) in [(1, "55"), (3, "56")] {
         bench.ends_with("start", status);
-        let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+        let run = bench.start(false, &["start", "planner", issue, "--unattended"]);
         assert_eq!(code(&run), Some(1), "{}: {}", status, text(&run.stderr));
     }
     assert_eq!(bench.calls().iter().filter(|call| *call == "start").count(), 3);
@@ -3101,7 +3112,8 @@ fn test_WB_BUILD_404_the_stamp_of_an_unattended_start_ends_with_started_unattend
     listed_as(&bench, "accept,start,unattended");
     ok(&bench.start(true, &["start", "coder", "54"]));
     let person = bench.posted("issue", "54").expect("nothing was posted on issue 54");
-    ok(&bench.start(false, &["start", "coder", "54", "--unattended"]));
+    // The planner, which no gate of #651 refuses.
+    ok(&bench.start(false, &["start", "planner", "54", "--unattended"]));
     let unattended = bench.posted("issue", "54").expect("nothing was posted on issue 54");
 
     for (copy, word) in [(person, "person"), (unattended, "unattended")] {
@@ -3141,7 +3153,8 @@ fn test_WB_BUILD_411_an_unattended_start_with_a_key_listed_with_unattended_alone
     let bench = bench();
     listed_as(&bench, "accept,unattended");
 
-    ok(&bench.start(false, &["start", "coder", "54", "--unattended"]));
+    // The planner, which no gate of #651 refuses.
+    ok(&bench.start(false, &["start", "planner", "54", "--unattended"]));
 
     let status = wb(&bench.repo.path, &["status", "54"], "");
     let out = text(&status.stdout);
@@ -3153,7 +3166,7 @@ fn test_WB_BUILD_411_an_unattended_start_with_a_key_listed_with_unattended_alone
     );
     let line = out
         .lines()
-        .find(|line| line.starts_with("  coder round 1"))
+        .find(|line| line.starts_with("  planner round 1"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("unattended"), "{}", out);
     let log = wb(&bench.repo.path, &["log", "54"], "");
@@ -3249,6 +3262,8 @@ fn test_WB_BUILD_409_a_dry_unattended_start_with_no_terminal_says_no_reason_of_t
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
     bench.changes("plan-54", &["174"]);
+    // Issue 54 with its plan's file: a reviewer with none is refused by a gate of #651 (WB-BUILD-418).
+    issue_file(&bench, "54", "[]");
     let words = ["start", "reviewer", "54", "-n", "--change", "174", "--round", "1"];
 
     let mut unattended = words.to_vec();
@@ -3263,5 +3278,94 @@ fn test_WB_BUILD_409_a_dry_unattended_start_with_no_terminal_says_no_reason_of_t
     let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
     assert_eq!(code(&run), Some(1), "{}", said);
     assert!(said.contains("terminal"), "{}", said);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+}
+
+// ---- #651: a role with no plan's file, with no person present ----
+
+/// Whether a line of `said` that starts with `prefix` holds `limit:` and each of `words`.
+fn a_limit_line_holds(said: &str, prefix: &str, words: &[&str]) -> bool {
+    said.lines()
+        .any(|line| line.starts_with(prefix) && line.contains("limit:") && words.iter().all(|word| line.contains(word)))
+}
+
+#[test]
+fn test_WB_BUILD_418_an_unattended_role_with_no_plan_s_file_is_refused_with_1_naming_change_under_watchbill_folder() {
+    // Issue 54 has no plan's file, and `classed: []` lets a start with none go ahead at a terminal (WB-BUILD-20).
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    bench.changes("plan-54", &["174"]);
+    bench.comments("change", "174", &["[stamp] reviewer round 1"]);
+    for words in [
+        &["start", "reviewer", "--change", "174", "--unattended"][..],
+        &["start", "reviewer", "54", "--change", "174", "--unattended"],
+        &["start", "fixer", "--change", "174", "--unattended"],
+        &["start", "coder", "54", "--unattended"],
+    ] {
+        let run = bench.start(false, words);
+        let role = words[1];
+        refused(&bench, &run, 1, &["change_under_watchbill_folder"]);
+        assert!(
+            a_limit_line_holds(
+                &text(&run.stderr),
+                &format!("wb start {}:", role),
+                &["change_under_watchbill_folder"]
+            ),
+            "{:?}: {}",
+            words,
+            text(&run.stderr)
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_418_the_planner_with_no_plan_s_file_is_outside_change_under_watchbill_folder() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    bench.changes("plan-54", &["174"]);
+    // The reviewer of the same issue is refused for it: the planner alone is outside it.
+    let reviewer = bench.start(
+        false,
+        &["start", "reviewer", "54", "--change", "174", "-n", "--unattended"],
+    );
+    assert_eq!(code(&reviewer), Some(1), "{}", text(&reviewer.stdout));
+    assert!(
+        a_limit_line_holds(&text(&reviewer.stdout), "blocked: ", &["change_under_watchbill_folder"]),
+        "{}",
+        text(&reviewer.stdout)
+    );
+
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
+
+    ok(&run);
+    let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(!said.contains("change_under_watchbill_folder"), "{}", said);
+    assert!(bench.started(), "{:?}", bench.calls());
+}
+
+#[test]
+fn test_WB_BUILD_416_a_dry_unattended_fixer_of_a_change_with_no_plan_lists_both_keys_each_on_a_line_of_its_own() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    bench.comments("change", "174", &["[stamp] reviewer round 1"]);
+
+    let run = bench.start(false, &["start", "fixer", "--change", "174", "-n", "--unattended"]);
+
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", out, text(&run.stderr));
+    let blocked: Vec<&str> = out
+        .lines()
+        .filter(|line| line.starts_with("blocked: limit: "))
+        .collect();
+    let tests: Vec<_> = blocked
+        .iter()
+        .filter(|line| line.contains("change_to_an_existing_test"))
+        .collect();
+    let folder: Vec<_> = blocked
+        .iter()
+        .filter(|line| line.contains("change_under_watchbill_folder"))
+        .collect();
+    assert_eq!((tests.len(), folder.len()), (1, 1), "{}", out);
+    assert_ne!(tests[0], folder[0], "{}", out);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
 }

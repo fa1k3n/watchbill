@@ -117,14 +117,14 @@ An issue that changes a verdict changes its row.
 |---|---|---|
 | 1. Fits the workflow | Partly: any tracker and git server with a command line, by a pattern the team writes. `wb init` writes the patterns for GitHub and GitLab only. The CI and the requirements tool are names and nothing more. `wb` installs on Fedora and Enterprise Linux only | |
 | 2. What the agents are told | Held for what `wb` hands out: the pinned revision, `wb check`. `wb start <role>` posts the stamp and starts the session with that prompt itself. A session started by hand is the word of the one who started it, and so is the effort of a runner whose `start` cannot set it | |
-| 3. Rules enforced | Partly: the pinned revision, the acceptance, the planner's runner and the placeholders are checked in code. What a session of a plan with an accepted file reads and changes is held by its view, and what the planner and a role with no plan's file change by theirs (#202). No other limit of the rule table is | #28 names each limit and what holds it; then the pieces #28 writes |
+| 3. Rules enforced | Partly: held for unattended starts, as `docs/rules-held.md` lists. At a terminal, the pinned revision, the acceptance, the planner's runner and the placeholders are checked in code. What a session of a plan with an accepted file reads and changes is held by its view, and what the planner and a role with no plan's file change by theirs (#202). No other limit of the rule table is | #28 names each limit and what holds it; then the pieces #28 writes |
 | 4. People keep the decisions | Partly: `wb accept` asks for a person's word, signed by a key of `.watchbill/signers` (#235), which a session in a view cannot reach. That an agent cannot merge rests on the git server's settings, which are the organisation's | Signed records rebuilt from git (#496) |
 | 5. Duties separated | Partly: the rule table says it, and the stamps say which session held which role | #493: each role's end a signed record, and every gate refused by `wb start` |
 | 6. Sees only the code it needs | Partly: a session that `wb start <role>` starts for a plan with an accepted file runs in a view, in bubblewrap. It sees the paths of its lists and no history, and its commits come back only where `changes` allows ([The view](#the-view)). `wb accept` checks that the lists hold what each file needs to build, by the team's own command `needs` ([below](#the-lists-checked-at-acceptance)). The planner and a session for a plan with no file run in a view of every file of `HEAD`, with no history (#202). A session started by hand sees the whole checkout. What still leaks is [said below](#what-still-leaks) | No issue yet for a session started by hand |
 | 7. Code goes only where allowed | Partly: checked for the planner. A session in a view reaches only the endpoints its runner's `reach` names ([The network of a view](#the-view)) | The other roles, #11. No issue yet for a local model for them |
 | 8. Starts small | Held: `wb start <role>` starts any role alone, for a plan with no file, and a reviewer or a fixer of a change with no plan, and posts the stamp on the plan's ref or the change ([one role at a time](#taking-it-on-one-role-at-a-time)) | |
 | 9. Starts strict, opens up | Not yet: one level for the whole repository, and no level given means the strictest | #11, #65, and a level for each path, which has no issue yet |
-| 10. Shown to an assessor | Partly: what the agents are told can be read. The rule table says more than the program enforces | #28 |
+| 10. Shown to an assessor | Partly: held for unattended starts, as `docs/rules-held.md` lists: what the agents are told can be read, and where each rule is held. At a terminal the rule table says more than the program enforces | #28 |
 | 11. Needs no other product | Held: one RPM, `git`, and a build with the network off | |
 
 ### Not goals
@@ -1449,7 +1449,11 @@ Its stamp has the line `started: unattended`, and is signed by a key that `.watc
 A guard is a person's to pass: with `--ignore-local` or `--ignore-kept` it ends with 2 before any other check, naming the flag, and writes nothing.
 With `--prompt`, `--stamp`, `--parts`, `--show-origin` or `--take-back` it ends with 2 and writes nothing.
 Every role, the form with no role and `-n` take it.
-The gates that only an unattended start is refused at are #651's, and not built yet.
+It is also refused at every gate that a person would otherwise have held (#651), after the checks up to the terminal's and before the CI's, or, where the last stamp on the plan's ref has no end, in the place of the check `held` (#718), before the rule, the class and the runner and before anything is posted or written: a reviewer or a fixer round past `review_rounds`, each open question of the plan of any role, a last round that ended with a `needs_person` that is not `none`, a last stamp with no record of its end or one that ended `failed` or `interrupted`, the tester, the coder and the fixer (`change_to_an_existing_test`, until WB-STORY-41), and every role but the planner with no plan's file (`change_under_watchbill_folder`).
+It names every gate that holds, not the first alone, each on a line of its own `wb start <role>: limit: …`, and ends with 1; `-n` lists each as `blocked: limit: …`.
+A start at a terminal is refused at none of them: the person decides.
+No role is refused because its key signed another role's stamp: each session holds its own role (`may_not_also_hold`).
+`docs/rules-held.md` says, for each key of the rule table, where it is held for such a start.
 
 `wb start <role> <plan> -n` (`--dry-run`; `<plan>` is `--change <change>` for a reviewer or a fixer of a change with no plan) says every reason the start is refused, in one run, and writes nothing.
 Each check is made in the order of a start, and none ends the run.
@@ -1474,14 +1478,14 @@ Each field is always there, in this order:
 - `role`; `round`: the round the start would take, as the text works it out or the stamps on the plan's ref give it, or null where it cannot be told, as for a fixer with no review before it, or the officer;
 - `unattended`: true where `--unattended` is given (#650), else false;
 - `would_start`: true where no check blocks;
-- `blocked`: each check that blocks, in the order of the text, as `{"check":…,"refusal":…,"flag":…,"gate":…,"words":…}`: the check's word, `limit` or `guard`, the flag that passes a guard or null, `gate` null (#651), and the words the text says of it, the whole refusal with its lines joined by a line feed and no label.
-  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `held`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round` and `stamp`; a client shows a word it does not know as it is;
+- `blocked`: each check that blocks, in the order of the text, as `{"check":…,"refusal":…,"flag":…,"gate":…,"words":…}`: the check's word, `limit` or `guard`, the flag that passes a guard or null, `gate` the key of the rule table or `question`, `needs_person` or `end` for the check `gate` of an unattended start (#651) and null for every other check, and the words the text says of it, the whole refusal with its lines joined by a line feed and no label.
+  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `held`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round`, `stamp` and `gate`, made only with `--unattended`; a client shows a word it does not know as it is;
 - `not_checked`: each check a dry run does not make, as `{"check":…,"words":…}`, its words those of the text's line `not checked:`: `round`, `change`, `rule`, `ci` or `bring_in`;
 - `runner`: `{"name":…,"model":…,"reach":[…]}`, the runner, the model of its `start` (null where it is not worked out) and each entry of its `reach` as `<host>:<port>`; null for the officer, whose line is a limit `prompt`, as it has no prompt in this revision;
 - `resources`: the resources the session would take, in the order of their names, and none where it would not start;
 - `view`: what the text says on its line `view:` (the hash of the view's list, or `none` for the planner) where the role would start, else null.
 
-The examples are in `tests/golden/start/`: `would_start.json`, `blocked.json` and `whole_plan.json`; `tests/golden-proposed/start/unattended_gates.json` is proposed for #651.
+The examples are in `tests/golden/start/`: `would_start.json`, `blocked.json`, `whole_plan.json` and `unattended_gates.json` (#651).
 
 The role is a word after `start`, never a command of its own.
 The old form, `wb coder 54`, ends with 2 and says the new one with the same words: `use: wb start coder 54`.
@@ -1977,6 +1981,12 @@ wb start reviewer 54        # round 2
 Each command posts its stamp and starts its session.
 After a session whose commits came back, `wb` says the command that pushes the branch, and the person runs it (#658).
 The person answers the questions with `wb answer`, and merges.
+
+### Starting a role from CI
+
+`ci/` holds an example of a job that starts the next role of each plan with no person present, from a schedule: `ci/wb-next.sh`, the job of GitLab `ci/gitlab-ci.yml`, and the workflow of GitHub `ci/watchbill-next.yml`, with `ci/README.md` to say how to set them up.
+The script decides nothing: it reads the names of the plans from `wb status --format json`, asks `wb start <plan> -n --unattended --format json` which role would start, and starts it with `wb start <role> <plan> --unattended` only where one alone would.
+A plan that is blocked is logged and waits for a person; the job goes red only where a session fails.
 
 ### The exit status
 

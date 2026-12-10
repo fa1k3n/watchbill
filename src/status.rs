@@ -182,7 +182,7 @@ struct Found {
 
 /// The rounds of review that the rule table allows (`review_rounds`), of the revision installed. The most restrictive,
 /// one, where the table cannot be read.
-fn review_rounds() -> i64 {
+pub(crate) fn review_rounds() -> i64 {
     static ROUNDS: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
     *ROUNDS.get_or_init(|| {
         crate::rules::load_revision()

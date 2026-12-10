@@ -8,11 +8,14 @@ use crate::json::Value;
 const FORMAT: u64 = 1;
 
 /// A check that does not hold, or that a dry run does not make (#381): its word, `limit` or `guard` (empty for one not
-/// made), the flag that passes a guard, and its words whole, the lines of a long refusal joined by a line feed.
+/// made), the flag that passes a guard, the gate of a start with no person present (#651), and its words whole, the
+/// lines of a long refusal joined by a line feed.
 pub(crate) struct Check {
     pub(crate) check: &'static str,
     pub(crate) refusal: &'static str,
     pub(crate) flag: Option<&'static str>,
+    /// The key of the rule table, or `question`, `needs_person` or `end`, of a check `gate` (#651); none for another.
+    pub(crate) gate: Option<&'static str>,
     pub(crate) words: String,
 }
 
@@ -41,7 +44,7 @@ pub(crate) struct Line<'a> {
 }
 
 /// A line of the form `start`, format 1 (#381), its fields in the order of the files of `tests/golden/start/`.
-/// `unattended` is whether `--unattended` was given (#650); each `gate` is null until #651.
+/// `unattended` is whether `--unattended` was given (#650); `gate` is null for every check but `gate` (#651).
 pub(crate) fn start_line(line: &Line) -> String {
     let blocked = line
         .blocked
@@ -51,7 +54,7 @@ pub(crate) fn start_line(line: &Line) -> String {
                 ("check", Value::Text(check.check.to_string())),
                 ("refusal", Value::Text(check.refusal.to_string())),
                 ("flag", Value::text_or_null(check.flag)),
-                ("gate", Value::Null),
+                ("gate", Value::text_or_null(check.gate)),
                 ("words", Value::Text(check.words.clone())),
             ])
         })

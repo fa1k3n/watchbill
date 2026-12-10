@@ -5572,6 +5572,8 @@ fn test_WB_STATUS_350_after_a_review_with_findings_open_and_an_answered_question
 ) {
     let folder = set_up_to_start();
     reviewed_with_findings_open(&folder.path);
+    // The round ended: its stamp has its end, as a round leaves it, or `wb start` refuses the plan (#718).
+    end_of_last_stamp(&folder.path, "303");
 
     // #722 (WB-STATUS-394): the long form puts the plan under the heading for a person, with the reviewer's round that
     // asked; no next round, and never the reviewer's round 2 (#303).
@@ -5638,6 +5640,8 @@ fn test_WB_STATUS_350_after_a_tester_s_needs_person_with_no_question_next_names_
             "[needs_person] 663.tester\n\nThe test is corrected on the answer.\n",
         ],
     );
+    // The round ended: its stamp has its end, as a round leaves it, or `wb start` refuses the plan (#718).
+    end_of_last_stamp(&folder.path, "663");
     branch(&folder.path, "663", true);
 
     // #722 (WB-STATUS-394, 395, 396): the plan waits for a person; the command to go on names the coder's round 1,
@@ -5687,6 +5691,8 @@ fn test_WB_STATUS_350_after_a_reviewer_s_needs_person_with_no_question_next_does
         "664",
         &["[needs_person] 664.reviewer\n\nThe findings are on the change.\n"],
     );
+    // The round ended: its stamp has its end, as a round leaves it, or `wb start` refuses the plan (#718).
+    end_of_last_stamp(&folder.path, "664");
     branch(&folder.path, "664", true);
     change_with(&folder.path, "664", &[]);
 
@@ -5774,6 +5780,8 @@ fn test_WB_STATUS_350_after_a_coder_round_that_brought_nothing_back_next_names_t
         "666",
         &["[needs_person] 666.coder\n\nThe part it needs is not there.\n"],
     );
+    // The round ended: its stamp has its end, as a round leaves it, or `wb start` refuses the plan (#718).
+    end_of_last_stamp(&folder.path, "666");
     branch(&folder.path, "666", true);
     session(&state.path, "tester", "666", 1, ENDED, Some(TAKEN));
     session(&state.path, "coder", "666", 1, ENDED, Some(NOTHING));
@@ -5815,6 +5823,8 @@ fn test_WB_STATUS_395_after_a_tester_round_that_brought_nothing_back_the_command
         "667",
         &["[needs_person] 667.tester\n\nThe view holds no Cargo.toml.\n"],
     );
+    // The round ended: its stamp has its end, as a round leaves it, or `wb start` refuses the plan (#718).
+    end_of_last_stamp(&folder.path, "667");
     branch(&folder.path, "667", true);
     session(&state.path, "tester", "667", 1, ENDED, Some(NOTHING));
 
@@ -5906,6 +5916,8 @@ fn moved_on(folder: &Path, stamps: &[&str]) {
 fn next_is_named(stamps: &[&str], stage: &str, role: &str, round: u32) {
     let folder = set_up_to_start();
     moved_on(&folder.path, stamps);
+    // The round ended: its stamp has its end, as a round leaves it, or `wb start` refuses the plan (#718).
+    end_of_last_stamp(&folder.path, "371");
     // What the JSON form gives, the case of this row.
     let (moved, person, waits) = moves_of(&folder.path, "371", &[]);
     assert_eq!(moved.as_str(), Some("agent"), "{}", stage);
@@ -6442,6 +6454,11 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
         let held = golden_plan_lines(case);
         let (folder, plans, args) = golden_case(case);
         assert_eq!(held.len(), plans.len(), "{}", case);
+        // The rounds of each plan ended: the last stamp has its end, as a round leaves it, or `wb start` refuses the
+        // plan (#718). The example files themselves are made by `golden_case` alone, and stay as they are.
+        for plan in &plans {
+            end_of_last_stamp(&folder.path, plan);
+        }
         let (out, _, run) = json_of(&folder.path, None, &args);
         let lines = json::lines(&out);
         for (file_line, plan) in held.iter().zip(&plans) {
@@ -6500,6 +6517,8 @@ fn test_WB_STATUS_355_wb_start_n_refuses_a_role_the_rule_does_not_allow_on_this_
     let folder = set_up_to_start();
     open(&folder.path, &["183"]);
     comments(&folder.path, "183", &["[stamp] tester round 1"]);
+    // The round ended: its stamp has its end, as a round leaves it, or `wb start` refuses the plan (#718).
+    end_of_last_stamp(&folder.path, "183");
     branch(&folder.path, "183", true);
     change_with(&folder.path, "183", &[]);
     let (code, said) = dry_start(&folder.path, "fixer", "183");

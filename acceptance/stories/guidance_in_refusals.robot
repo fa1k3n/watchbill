@@ -88,8 +88,8 @@ A planner's round that ends needing a person, with no question open, stays the p
     The Plan Should Wait For    ${plan}    planner    needs_person
 
 wb accept of a plan's file with questions open says so in one line and names wb answer
-    [Documentation]    Ongoing: #725 makes the refusal one line, with the command that fits: the questions open are answered with wb answer. Today wb accept prints every question whole and escaped, and says to answer them in the file. With -v it names the questions, one to a line, never their text.
-    [Tags]    ongoing    WB-TASK-263    WB-TASK-266    WB-TASK-267
+    [Documentation]    #725: the refusal is one line, with the command that fits: the questions open are answered with wb answer. With -v it names the questions, one to a line, never their text.
+    [Tags]    WB-TASK-263    WB-TASK-266    WB-TASK-267
     A Plan Of One Job, Brakes, Set Up For Watchbill, With A Person Who May Answer
     ${plan}=    The Plan Named    brakes
     The Planner Asked Two Questions In The File Of The Plan    ${plan}
@@ -110,8 +110,8 @@ wb accept of a plan's file with questions open says so in one line and names wb 
     No Ref Should Be Under    refs/tags/watchbill/accept/
 
 wb accept of a plan's file whose answers are not folded in says so in one line and names the planner's round
-    [Documentation]    Ongoing: #725, as above, where every question is answered and no planner's round has folded the answers into the plan's file: the next step is wb start planner, as wb status says (WB-STATUS-341). Today wb accept prints every question and says to answer them in the file. With -v it names the questions answered, never their text.
-    [Tags]    ongoing    WB-TASK-264    WB-TASK-266    WB-TASK-267
+    [Documentation]    #725, as above, where every question is answered and no planner's round has folded the answers into the plan's file: the next step is wb start planner, as wb status says (WB-STATUS-341). With -v it names the questions answered, never their text.
+    [Tags]    WB-TASK-264    WB-TASK-266    WB-TASK-267
     A Plan Of One Job, Brakes, Set Up For Watchbill, With A Person Who May Answer
     ${plan}=    The Plan Named    brakes
     The Planner Asked Two Questions In The File Of The Plan    ${plan}

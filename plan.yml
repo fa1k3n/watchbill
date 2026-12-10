@@ -1,0 +1,12 @@
+# A plan of Watchbill, written by `wb plan` (docs/revision.md, point 15).
+by: 'Johan Falkenström <7572726+fa1k3n@users.noreply.github.com>'
+time: '2026-12-10T19:29:06Z'
+jobs:
+  - hash: '25b4772bc5b513f88abfc10e9b1a2adf052f89fe'
+    name: '707-fitting-plans'
+    text: kept
+    source: 'github 707'
+    from: 'github 707'
+    level: public
+    by: 'Johan Falkenström <7572726+fa1k3n@users.noreply.github.com>'
+    time: '2026-12-10T19:26:42Z'

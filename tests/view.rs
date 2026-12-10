@@ -13906,7 +13906,8 @@ fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_holds_nothin
     let run = bench.start(&["start", "tester", "54", "--take-back"]);
 
     let err = text_of(&run.stderr);
-    assert_ne!(code(&run), Some(2), "{}", err);
+    // README and wb-start(1): the take-back that writes the end ends with 0 (the review of #752, f5).
+    assert_eq!(code(&run), Some(0), "{}", err);
     let tip = plan_tip(&bench).unwrap();
     assert_ne!(tip, stamp, "no end is written: {}", err);
     ended_interrupted(&bench, &tip, &stamp, &err);
@@ -13923,7 +13924,8 @@ fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_is_gone_writ
     let run = bench.start(&["start", "tester", "54", "--take-back"]);
 
     let err = text_of(&run.stderr);
-    assert_ne!(code(&run), Some(2), "{}", err);
+    // README and wb-start(1): the take-back that writes the end ends with 0 (the review of #752, f5).
+    assert_eq!(code(&run), Some(0), "{}", err);
     let tip = plan_tip(&bench).unwrap();
     assert_ne!(tip, stamp, "no end is written: {}", err);
     ended_interrupted(&bench, &tip, &stamp, &err);
@@ -13955,10 +13957,56 @@ fn test_WB_BUILD_426_an_end_is_written_only_for_a_round_whose_start_folder_is_on
     let run = bench.start(&["start", "tester", "54", "--take-back"]);
 
     let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
     let tip = plan_tip(&bench).unwrap();
     assert_ne!(tip, stamp, "no end is written: {}", err);
     ended_interrupted(&bench, &tip, &stamp, &err);
     assert_eq!(pushed_plan_tip(&bench), Some(tip), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_426_after_the_take_back_writes_the_end_the_plan_is_no_longer_held() {
+    // The review of #752, f5: the end the take-back writes counts, and a start of another role goes on.
+    let bench = bench();
+    let (_, message) = last_stamp_with_no_end(&bench, 1);
+    let (view, _) = cut_off_here(&bench, 1, &[], &message);
+    fs::remove_dir_all(&view).unwrap();
+    let run = dry_54(&bench, &[]);
+    assert!(
+        lines_with(&text_of(&run.stdout), "blocked: guard: ")
+            .iter()
+            .any(|line| line.contains("--ignore-held")),
+        "{}",
+        text_of(&run.stdout)
+    );
+
+    let run = bench.start(&["start", "tester", "54", "--take-back"]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+
+    let run = dry_54(&bench, &[]);
+    let said = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(0), "{}{}", said, text_of(&run.stderr));
+    assert_eq!(said.lines().next(), Some("would start coder on 54"), "{}", said);
+    assert!(!said.contains("--ignore-held"), "{}", said);
+}
+
+#[test]
+fn test_WB_BUILD_426_a_take_back_while_the_round_s_session_runs_here_writes_no_end() {
+    // The review of #752, f5: a round whose session still runs here is not cut off, and is not ended.
+    let bench = bench();
+    let bin = folder_named("bin");
+    let (stamp, message) = last_stamp_with_no_end(&bench, 1);
+    let (_running, folder) = runs_here(&bench, &bin, &held_session(1), &message);
+    let pushed = pushed_plan_tip(&bench);
+
+    let run = bench.start(&["start", "tester", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(plan_tip(&bench), Some(stamp), "an end is written: {}", err);
+    assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
+    assert!(!err.contains("interrupted"), "{}", err);
+    // The session that runs is left as it is.
+    assert!(read(&folder.join("outcome")).starts_with("outcome: running\n"), "{}", err);
 }
 
 #[test]

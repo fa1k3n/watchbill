@@ -3032,7 +3032,8 @@ fn test_WB_BUILD_401_with_unattended_and_no_terminal_the_session_starts() {
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
 
-    let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+    // The planner: no gate of #651 refuses it (issue 54 has no plan's file, which refuses every other role).
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
 
     ok(&run);
     assert!(bench.started(), "{:?}", bench.calls());
@@ -3060,7 +3061,9 @@ fn test_WB_BUILD_401_with_unattended_the_other_checks_are_made_in_their_order_an
     bench.set("classed", "classed: []");
     refused(&bench, &bench.start(false, &words), 1, &["idle", "--prompt"]);
 
-    ok(&bench.start(false, &["start", "fixer", "54", "--unattended"]));
+    // Past them the fixer meets the gates of #651 (WB-BUILD-417, WB-BUILD-418), and every role of issue 54 the end of
+    // its reviewer round 1, which has none (WB-BUILD-415): the planner of another issue, which no gate refuses, starts.
+    ok(&bench.start(false, &["start", "planner", "55", "--unattended"]));
 
     assert!(bench.started(), "{:?}", bench.calls());
 }
@@ -3079,14 +3082,16 @@ fn test_WB_BUILD_403_an_unattended_start_runs_the_session_with_no_terminal_and_e
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
 
-    let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+    // The planner, which no gate of #651 refuses; each start of its own issue, as a session that failed is a gate
+    // (WB-BUILD-415) for the next unattended start of its plan.
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
 
     ok(&run);
     // In the foreground: what the session wrote is there when the start ends.
     assert_eq!(read(&bench.at("start.count")).trim(), "3");
-    for status in [1, 3] {
+    for (status, issue) in [(1, "55"), (3, "56")] {
         bench.ends_with("start", status);
-        let run = bench.start(false, &["start", "coder", "54", "--unattended"]);
+        let run = bench.start(false, &["start", "planner", issue, "--unattended"]);
         assert_eq!(code(&run), Some(1), "{}: {}", status, text(&run.stderr));
     }
     assert_eq!(bench.calls().iter().filter(|call| *call == "start").count(), 3);
@@ -3098,7 +3103,8 @@ fn test_WB_BUILD_404_the_stamp_of_an_unattended_start_ends_with_started_unattend
     listed_as(&bench, "accept,start,unattended");
     ok(&bench.start(true, &["start", "coder", "54"]));
     let person = bench.posted("issue", "54").expect("nothing was posted on issue 54");
-    ok(&bench.start(false, &["start", "coder", "54", "--unattended"]));
+    // The planner, which no gate of #651 refuses.
+    ok(&bench.start(false, &["start", "planner", "54", "--unattended"]));
     let unattended = bench.posted("issue", "54").expect("nothing was posted on issue 54");
 
     for (copy, word) in [(person, "person"), (unattended, "unattended")] {
@@ -3138,7 +3144,8 @@ fn test_WB_BUILD_411_an_unattended_start_with_a_key_listed_with_unattended_alone
     let bench = bench();
     listed_as(&bench, "accept,unattended");
 
-    ok(&bench.start(false, &["start", "coder", "54", "--unattended"]));
+    // The planner, which no gate of #651 refuses.
+    ok(&bench.start(false, &["start", "planner", "54", "--unattended"]));
 
     let status = wb(&bench.repo.path, &["status", "54"], "");
     let out = text(&status.stdout);
@@ -3150,7 +3157,7 @@ fn test_WB_BUILD_411_an_unattended_start_with_a_key_listed_with_unattended_alone
     );
     let line = out
         .lines()
-        .find(|line| line.starts_with("  coder round 1"))
+        .find(|line| line.starts_with("  planner round 1"))
         .unwrap_or_else(|| panic!("{}", out));
     assert!(line.contains("unattended"), "{}", out);
     let log = wb(&bench.repo.path, &["log", "54"], "");
@@ -3246,6 +3253,8 @@ fn test_WB_BUILD_409_a_dry_unattended_start_with_no_terminal_says_no_reason_of_t
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
     bench.changes("plan-54", &["174"]);
+    // Issue 54 with its plan's file: a reviewer with none is refused by a gate of #651 (WB-BUILD-418).
+    issue_file(&bench, "54", "[]");
     let words = ["start", "reviewer", "54", "-n", "--change", "174", "--round", "1"];
 
     let mut unattended = words.to_vec();

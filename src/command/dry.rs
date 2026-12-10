@@ -85,7 +85,21 @@ impl Report {
             check,
             refusal: if flag.is_some() { "guard" } else { "limit" },
             flag,
+            gate: None,
             words: lines_of(refusal::unlabelled(&message)).join("\n"),
+        });
+    }
+
+    /// A gate of a start with no person present (#651): a limit, the check `gate`, with its key or gate.
+    fn gate(&mut self, gate: &super::start::Gate) {
+        let message = refusal::limit_text(&gate.words);
+        self.lines.push(format!("blocked: {}", lines_of(&message).join(" ")));
+        self.blocked.push(Check {
+            check: "gate",
+            refusal: "limit",
+            flag: None,
+            gate: Some(gate.gate),
+            words: lines_of(&gate.words).join("\n"),
         });
     }
 
@@ -96,6 +110,7 @@ impl Report {
             check,
             refusal: "",
             flag: None,
+            gate: None,
             words: why.to_string(),
         });
     }
@@ -125,6 +140,18 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     // The officer has no prompt (#381, gap 14i of #721): its line of the JSON form, with no runner and no round.
     if role == "officer" && words.json {
         report.limit("prompt", OFFICER);
+        // The gates of the plan (#651): no session of the officer is started, so no key of a role's session is one.
+        if words.unattended {
+            let found = match folder {
+                None => init::repository_root(None),
+                Some(folder) => init::repository_root_of(folder),
+            };
+            if let Ok(Some(root)) = found {
+                for gate in super::start::gates(&root, role, words.get("plan"), None, true) {
+                    report.gate(&gate);
+                }
+            }
+        }
         let line = Line {
             role,
             plan: words.get("plan"),
@@ -286,6 +313,21 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         }
     }
+    // The round the start would take: the one given or worked out, else what the stamps on the plan's ref give the
+    // role, as a start would work it out; none where it is a stand-in, or cannot be told.
+    let round: Option<u64> = if report.skipped("round") {
+        None
+    } else {
+        match &handed {
+            Some(handed) => value_of(&handed.values, "round").and_then(|round| round.parse().ok()),
+            None => job
+                .as_deref()
+                .filter(|plan| issue::is_name(plan))
+                .and_then(|plan| stamps::read(&root, plan).ok())
+                .and_then(|ledger| ledger.as_stamps().round_of(role).ok())
+                .map(|(round, _)| round as u64),
+        }
+    };
     // The limits of the session (#267).
     if let Err(why) = watchdog::limits_for(&root, role) {
         report.limit("limits", why);
@@ -397,6 +439,13 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     // 5. A terminal, but for a start with no person present (#650).
     if !terminal && !words.unattended {
         report.limit("terminal", super::start::NO_TERMINAL);
+    }
+    // 5a. The gates of a start with no person present (#651), in the place of the terminal: every one that holds.
+    if words.unattended {
+        let plan_file = handed.as_ref().is_some_and(|handed| handed.file.is_some()) || file_read.is_some();
+        for gate in super::start::gates(&root, role, job.as_deref(), round, plan_file) {
+            report.gate(&gate);
+        }
     }
     // 6. The CI (#127) is read by a program of the project's that asks the network: it is not run.
     if role == "reviewer" {
@@ -547,21 +596,6 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     report.resources = resources;
     if words.json {
-        // The round the start would take: the one given or worked out, else what the stamps on the plan's ref give
-        // the role, as a start would work it out; none where it is a stand-in, or cannot be told.
-        let round = if report.skipped("round") {
-            None
-        } else {
-            match &handed {
-                Some(handed) => value_of(&handed.values, "round").and_then(|round| round.parse().ok()),
-                None => job
-                    .as_deref()
-                    .filter(|plan| issue::is_name(plan))
-                    .and_then(|plan| stamps::read(&root, plan).ok())
-                    .and_then(|ledger| ledger.as_stamps().round_of(role).ok())
-                    .map(|(round, _)| round as u64),
-            }
-        };
         // The change: none where it is a stand-in for one a dry run does not work out.
         let change = if report.skipped("change") {
             None

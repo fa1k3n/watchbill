@@ -653,8 +653,34 @@ fn test_WB_BUILD_421_start_takes_unattended() {
     let plan = bench.plan_accepted("whole");
     let (status, out, err) = bench.start(&["start", "coder", &plan, "-n", "--format", "json"]);
     assert_eq!(status, 0, "{}{}", out, err);
+    // A role and a plan that no gate of #651 refuses: the planner's session ended, and the reviewer may change no test.
+    let stamp = git_text(
+        path,
+        &[
+            "log",
+            "--format=%H",
+            "--grep=^\\[stamp\\] planner",
+            &format!("refs/watchbill/plans/{}", plan),
+        ],
+    )
+    .expect("the planner's stamp is there");
+    stamps_on_ref(
+        path,
+        &plan,
+        &[&format!("[end] {}\nend: completed\nseconds: 60\n", stamp.trim())],
+    );
 
-    let (status, out, err) = bench.start(&["start", "coder", &plan, "-n", "--unattended", "--format", "json"]);
+    let (status, out, err) = bench.start(&[
+        "start",
+        "reviewer",
+        &plan,
+        "--change",
+        "7",
+        "-n",
+        "--unattended",
+        "--format",
+        "json",
+    ]);
 
     assert_eq!(status, 0, "{}{}", out, err);
     let lines = json::lines(&out);

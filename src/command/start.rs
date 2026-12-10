@@ -288,6 +288,135 @@ pub(crate) fn refusal_in(name: &str, said: &[u8]) -> String {
         .to_string()
 }
 
+/// A gate of a start with no person present (#651): the word `wb start -n --format json` gives it under `gate`, the
+/// key of the rule table where the gate is one, else `question`, `needs_person` or `end`, and its words.
+pub(crate) struct Gate {
+    pub(crate) gate: &'static str,
+    pub(crate) words: String,
+}
+
+/// The gates of a start with no person present (#651, WB-BUILD-412 to WB-BUILD-418): every limit that a person holds
+/// at a terminal and that holds here, not the first alone. Asked only with `--unattended`: a start at a terminal is
+/// refused for none of them (WB-BUILD-420). `job` is the plan, none for a change with no plan; `round` the round of
+/// the start, as it was given or worked out; `plan_file` whether the role has a plan's file. Nothing here refuses by
+/// `may_not_also_hold`: each session holds its own role (WB-BUILD-419).
+pub(crate) fn gates(root: &str, role: &str, job: Option<&str>, round: Option<u64>, plan_file: bool) -> Vec<Gate> {
+    let mut found = Vec::new();
+    let plan = job.unwrap_or_default();
+    // WB-BUILD-412: a round of review, or the fixer's answer to one, past `review_rounds`.
+    if let (true, Some(round)) = (role == "reviewer" || role == "fixer", round) {
+        let allowed = crate::status::review_rounds();
+        if round as i64 > allowed {
+            let had = if role == "reviewer" { round - 1 } else { round };
+            let on = if job.is_some() {
+                format!("plan {}", plan)
+            } else {
+                "the change".to_string()
+            };
+            found.push(Gate {
+                gate: "review_rounds",
+                words: format!(
+                    "review_rounds of the rule table is {}, and {} has had {} round{} of review: {} round {} is a person's to start",
+                    allowed,
+                    on,
+                    had,
+                    if had == 1 { "" } else { "s" },
+                    role,
+                    round
+                ),
+            });
+        }
+    }
+    // The gates of the plan's ref, read as `wb status` reads it. A ref that cannot be read is refused by the checks
+    // before this one.
+    if let Some(ledger) = job
+        .filter(|plan| issue::is_name(plan))
+        .and_then(|plan| stamps::read(root, plan).ok())
+    {
+        // WB-BUILD-413: each open question, of any role, by its name.
+        for question in crate::answer::open_questions(plan, &ledger.comments()) {
+            let asker = match question.prefix.split_once('.') {
+                Some((_, asker)) => asker.to_string(),
+                None => "planner".to_string(),
+            };
+            found.push(Gate {
+                gate: "question",
+                words: format!(
+                    "plan {} has an open question, q{} of the {}: wb answer {}",
+                    plan, question.number, asker, plan
+                ),
+            });
+        }
+        // The rounds that count and that no marker took back, each with the commit of its stamp.
+        let counting = ledger.counting();
+        let rounds: Vec<(String, u64, &str)> = counting
+            .iter()
+            .filter(|entry| entry.kind == stamps::Kind::Stamp)
+            .filter_map(|entry| {
+                starter::stamps_in(&format!("{}\n", entry.first))
+                    .into_iter()
+                    .next()
+                    .map(|(role, round)| (role, round, entry.commit.as_str()))
+            })
+            .collect();
+        // WB-BUILD-414: a round that ended needing a person, with no stamp after it.
+        if ledger.person().is_some_and(|reason| reason.trim() != "none") {
+            let asker = ledger.person_role(plan).unwrap_or_else(|| "planner".to_string());
+            let named = match rounds.iter().rev().find(|(name, _, _)| *name == asker) {
+                Some((_, number, _)) => format!("{} round {}", asker, number),
+                None => format!("a {} round", asker),
+            };
+            found.push(Gate {
+                gate: "needs_person",
+                words: format!(
+                    "{} of plan {} ended with a needs_person that is not none: a person looks at it first",
+                    named, plan
+                ),
+            });
+        }
+        // WB-BUILD-415: the last stamp with no record of its end, or one that failed or was interrupted, named once.
+        if let Some((name, number, commit)) = rounds.last() {
+            let end = crate::ends::of_session(&ledger, commit);
+            let words = match end {
+                crate::ends::UNKNOWN => Some(format!(
+                    "{} round {} of plan {} has no record of its end: {}",
+                    name, number, plan, end
+                )),
+                "failed" | "interrupted" => Some(format!(
+                    "{} round {} of plan {} ended {}: a person looks at it first",
+                    name, number, plan, end
+                )),
+                _ => None,
+            };
+            if let Some(words) = words {
+                found.push(Gate { gate: "end", words });
+            }
+        }
+    }
+    // WB-BUILD-417: a role that may change an existing test, until the take-back check of WB-STORY-41 is built.
+    if ["tester", "coder", "fixer"].contains(&role) {
+        found.push(Gate {
+            gate: "change_to_an_existing_test",
+            words: format!(
+                "the {} may change an existing test, and change_to_an_existing_test of always_to_a_person keeps that for a person until the take-back check of WB-STORY-41 is built: a person starts it",
+                role
+            ),
+        });
+    }
+    // WB-BUILD-418: a role with no plan's file, whose commits nothing holds out of `.watchbill/`. The planner is
+    // outside it: its commit is held to the plan's file alone.
+    if role != "planner" && !plan_file {
+        found.push(Gate {
+            gate: "change_under_watchbill_folder",
+            words: format!(
+                "the {} has no plan's file, so nothing holds its commits out of .watchbill/, and change_under_watchbill_folder of always_to_a_person keeps that for a person: a person starts it",
+                role
+            ),
+        });
+    }
+    found
+}
+
 /// `wb start <role> [<plan>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
 /// table lets the role start, that no classed code is in its way, that the runner has `start`, and that it
 /// runs at a terminal, and for an issue with an accepted file that its view can be made (#126); then the stamp
@@ -663,6 +792,32 @@ pub(crate) fn run_start(
     // name with `--unattended` (#650).
     if !terminal && !words.unattended {
         return refused(&mut lines, err, "terminal", NO_TERMINAL);
+    }
+    // 5a. The gates of a start with no person present (#651), in the place of the terminal: every one that holds, each
+    // on a line of its own. After the rule table, the class and the runner, so that their faults come first.
+    if words.unattended {
+        let round = round.as_deref().and_then(|round| round.parse().ok());
+        let found = gates(root, role, job.as_deref(), round, handed.file.is_some());
+        if !found.is_empty() {
+            for gate in &found {
+                refusal::limit(err, name, &gate.words);
+            }
+            let message = found
+                .iter()
+                .map(|gate| refusal::limit_text(&gate.words))
+                .collect::<Vec<_>>()
+                .join("\n");
+            lines.close(
+                stamp.as_deref().ok(),
+                sessions::Outcome::Refused {
+                    check: "gate",
+                    status: 1,
+                    message,
+                },
+                err,
+            );
+            return 1;
+        }
     }
     // 6. The CI (#127): a reviewer starts only on a change whose CI is green. The word is kept in the lines of the
     // start, whatever it is. The reviewer's prompt does not get it, and never the CI's log.

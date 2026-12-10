@@ -1369,3 +1369,27 @@ fn test_WB_TASK_267_no_line_holds_a_question_s_text_or_an_escape_in_any_case_wit
         assert_eq!(err, plan_again_line(&plan, 2));
     }
 }
+
+#[test]
+fn test_WB_BUILD_390_a_file_with_questions_on_a_ref_not_as_wb_writes_it_is_refused_with_why_not_to_plan_again() {
+    // A plan's file written by hand, with no plan (#282), whose ref is a symbolic ref (#365): nothing on it counts, so
+    // the refusal says why, as `wb answer` does, and not that none is open (the review of #748).
+    let folder = set_up_answering();
+    file_on_ref(&folder.path, "other", &file_with("54", &["q1"]));
+    git(
+        &folder.path,
+        &["symbolic-ref", "refs/watchbill/plans/54", "refs/watchbill/plans/other"],
+    );
+
+    for flag in [None, Some("-v")] {
+        let args: Vec<&str> = flag.into_iter().chain(["54"]).collect();
+        let err = accept_refused(&folder, &args);
+
+        assert_eq!(
+            err,
+            "wb accept: limit: refs/watchbill/plans/54 is not as wb writes it: it is a symbolic ref, to refs/watchbill/plans/other. Nothing on it counts until a person repairs the ref (see the README). Nothing written.\n",
+            "{:?}",
+            flag
+        );
+    }
+}

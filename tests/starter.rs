@@ -3066,6 +3066,12 @@ fn test_WB_BUILD_401_with_unattended_the_other_checks_are_made_in_their_order_an
 
     // Past them the fixer meets the gates of #651 (WB-BUILD-417, WB-BUILD-418), and every role of issue 54 the end of
     // its reviewer round 1, which has none (WB-BUILD-415): the planner of another issue, which no gate refuses, starts.
+    refused(
+        &bench,
+        &bench.start(false, &["start", "fixer", "54", "--unattended"]),
+        1,
+        &["change_to_an_existing_test"],
+    );
     ok(&bench.start(false, &["start", "planner", "55", "--unattended"]));
 
     assert!(bench.started(), "{:?}", bench.calls());

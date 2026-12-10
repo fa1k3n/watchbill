@@ -1,6 +1,12 @@
-"""One area file of requirements/ as SDoc, StrictDoc's format (#539).
+"""One area file of requirements/ as SDoc, StrictDoc's format (#539, #744).
 
     python3 to_sdoc.py requirements/job.md > explore/reqif/job.sdoc
+
+With the results of one run (#744), the SDoc gains RESULT and TESTS on each
+row of Ver T or R, and --stylesheet writes the stylesheet that colours them:
+
+    python3 to_sdoc.py requirements/job.md --cargo cargo-test.txt --robot output.xml
+    python3 to_sdoc.py requirements/job.md --cargo cargo-test.txt --robot output.xml --stylesheet
 
 Python's standard library only. The Markdown stays what counts: this is a
 copy of it, so that its rows can be exported and looked at.
@@ -8,6 +14,7 @@ copy of it, so that its rows can be exported and looked at.
 
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 VER = ("T", "I", "A", "D", "R")
 STATUS = ("Draft", "Implemented", "Verified", "Deprecated")
@@ -19,7 +26,7 @@ REPLACED_BY = re.compile(rf"(?:^|(?<=[.:;] ))Replaced by ({IDS})")
 FROM = re.compile(rf"\bFrom: ({IDS})")
 ISSUE = re.compile(r"\bIssue: (#[0-9]+(?:, #[0-9]+)*)")
 
-USAGE = "usage: python3 to_sdoc.py <area-file>\n"
+USAGE = "usage: python3 to_sdoc.py <area-file> [--cargo <file> --robot <output.xml> [--stylesheet]]\n"
 
 # The relation a "Replaced by" gives: from the row replaced to the row that
 # replaces it, of TYPE Child, so that seen from the new row it is a Parent
@@ -105,39 +112,37 @@ def issues(statement):
     return found[-1] if found else None
 
 
-GRAMMAR = """[GRAMMAR]
-ELEMENTS:
-- TAG: TEXT
-  FIELDS:
-  - TITLE: UID
-    TYPE: String
-    REQUIRED: False
-  - TITLE: STATEMENT
-    TYPE: String
-    REQUIRED: True
-- TAG: REQUIREMENT
-  FIELDS:
-  - TITLE: UID
-    TYPE: String
-    REQUIRED: True
-  - TITLE: STATEMENT
-    TYPE: String
-    REQUIRED: True
-  - TITLE: VER
-    TYPE: SingleChoice(T, I, A, D, R)
-    REQUIRED: True
-  - TITLE: STATUS
-    TYPE: SingleChoice(Draft, Implemented, Verified, Deprecated)
-    REQUIRED: True
-  - TITLE: ISSUE
-    TYPE: String
-    REQUIRED: False
-  RELATIONS:
-  - TYPE: Parent
-  - TYPE: Child
-    ROLE: Replaces
-    REVERSE_ROLE: Replaced by
-"""
+def field(title, kind, required):
+    return f"  - TITLE: {title}\n    TYPE: {kind}\n    REQUIRED: {required}\n"
+
+
+RESULTS = ("pass", "fail", "not implemented", "deprecated")
+
+
+def grammar(results):
+    """The grammar of the document; with results, TITLE after UID, and RESULT and TESTS (#744).
+
+    StrictDoc asks each block to write its fields in the grammar's order, and
+    TITLE right after UID.
+    """
+    fields = field("UID", "String", "True")
+    if results:
+        fields += field("TITLE", "String", "True")
+    fields += field("STATEMENT", "String", "True")
+    fields += field("VER", f"SingleChoice({', '.join(VER)})", "True")
+    fields += field("STATUS", f"SingleChoice({', '.join(STATUS)})", "True")
+    fields += field("ISSUE", "String", "False")
+    if results:
+        fields += field("RESULT", f"SingleChoice({', '.join(RESULTS)})", "False")
+        fields += field("TESTS", "String", "False")
+    return (
+        "[GRAMMAR]\nELEMENTS:\n- TAG: TEXT\n  FIELDS:\n"
+        + field("UID", "String", "False")
+        + field("STATEMENT", "String", "True")
+        + "- TAG: REQUIREMENT\n  FIELDS:\n"
+        + fields
+        + "  RELATIONS:\n  - TYPE: Parent\n  - TYPE: Child\n    ROLE: Replaces\n    REVERSE_ROLE: Replaced by\n"
+    )
 
 
 def multiline(name, text):
@@ -193,20 +198,123 @@ def check(rows):
         visit(uid)
 
 
-def convert(text):
-    """The SDoc of one area file. Raises RowError for a line or a row that cannot go over (README)."""
+# A line of a `cargo test` run: `test <name> ... ok`, `FAILED` or `ignored`.
+# A doc test has spaces in its name, and verifies no row.
+UNIT = re.compile(r"(?m)^test (\S+) \.\.\. (ok|FAILED|ignored)\b")
+# The row a unit test verifies: test_WB_X_1_..., after an optional module path.
+UNIT_ROW = re.compile(r"(?:^|::)test_(WB_[A-Z]+_[1-9][0-9]*)(?:_|$)")
+ONGOING = "ongoing"
+
+
+def unit_tests(cargo):
+    """The unit tests of a `cargo test` run that verify a row: {uid: [(name, passed)]}.
+
+    An ignored test verifies nothing.
+    """
+    found = {}
+    for name, outcome in UNIT.findall(cargo):
+        m = UNIT_ROW.search(name)
+        if m and outcome != "ignored":
+            found.setdefault(m.group(1).replace("_", "-"), []).append((name, outcome == "ok"))
+    return found
+
+
+def robot_tests(robot, area, known):
+    """The Robot tests of an output.xml by the rows they carry as tags: {uid: [(name, status, ongoing)]}.
+
+    Raises RowError for text that is not XML, and for a tag of the file's own
+    area that is no row. A tag of another area (WB-STORY-3) is left aside.
+    """
+    try:
+        root = ET.fromstring(robot)
+    except ET.ParseError as e:
+        raise RowError(f"output.xml is not XML: {e}")
+    own = re.compile(rf"WB-{re.escape(area)}-[1-9][0-9]*") if area else None
+    found = {}
+    for test in root.iter("test"):
+        name = test.get("name", "")
+        tags = [t.text or "" for t in test.findall("tag")]
+        status = test.find("status")
+        status = status.get("status") if status is not None else None
+        for tag in tags:
+            if tag in known:
+                found.setdefault(tag, []).append((name, status, ONGOING in tags))
+            elif own and own.fullmatch(tag):
+                raise RowError(f"the Robot test {name!r} carries the tag {tag}, which is no row of the file")
+    return found
+
+
+def results(rows, cargo, robot):
+    """RESULT and the lines of TESTS of each row of Ver T or R: {uid: (result, lines)}.
+
+    The first that holds: deprecated; not implemented (Draft, or only ongoing
+    tests); fail (a test failed, or none verifies it: "no test", the owner,
+    2026-12-10); pass. Rows of Ver I, A and D are left out: a person verifies
+    them.
+    """
+    known = {row[0] for row in rows}
+    area = rows[0][0].split("-")[1] if rows else None
+    units = unit_tests(cargo)
+    robots = robot_tests(robot, area, known)
+    found = {}
+    for uid, _, ver, status, _ in rows:
+        if ver == "T":
+            tests, ongoing = units.get(uid, []), False
+        elif ver == "R":
+            tagged = robots.get(uid, [])
+            tests = [(name, s == "PASS") for name, s, on in tagged if not on and s in ("PASS", "FAIL")]
+            ongoing = any(on for _, _, on in tagged)
+        else:
+            continue
+        lines = [f"{name}: {'pass' if passed else 'FAIL'}" for name, passed in tests]
+        if status == "Deprecated":
+            result = "deprecated"
+        elif status == "Draft" or (not tests and ongoing):
+            result = "not implemented"
+        elif not tests:
+            result, lines = "fail", ["no test"]
+        elif all(passed for _, passed in tests):
+            result = "pass"
+        else:
+            result = "fail"
+        found[uid] = (result, lines)
+    return found
+
+
+# The filter (#744): a checkbox in a [TEXT] node; the stylesheet hides the
+# Deprecated rows while it is checked.
+FILTER = '<label><input type="checkbox" id="hide-deprecated"> Hide the Deprecated rows</label>'
+
+
+def convert(text, cargo=None, robot=None):
+    """The SDoc of one area file, with the results of a run where cargo and robot are given.
+
+    Raises RowError for a line or a row that cannot go over, and for results
+    that cannot be read (README).
+    """
     title, opening, rows = parse(text)
     check(rows)
     known = {uid for uid, _, _, _, _ in rows}
-    out = [f"[DOCUMENT]\nTITLE: {title}\nOPTIONS:\n  MARKUP: Markdown\n\n{GRAMMAR}"]
+    found = None if cargo is None and robot is None else results(rows, cargo or "", robot or "")
+    out = [f"[DOCUMENT]\nTITLE: {title}\nOPTIONS:\n  MARKUP: Markdown\n\n{grammar(found is not None)}"]
+    if found is not None:
+        out.append("\n[TEXT]\n" + multiline("STATEMENT", FILTER))
     if opening:
         out.append("\n[TEXT]\n" + multiline("STATEMENT", opening))
     for uid, statement, ver, status, _ in rows:
-        part = f"\n[REQUIREMENT]\nUID: {uid}\n" + multiline("STATEMENT", statement)
+        part = f"\n[REQUIREMENT]\nUID: {uid}\n"
+        if found is not None:
+            part += f"TITLE: {uid}\n"
+        part += multiline("STATEMENT", statement)
         part += f"VER: {ver}\nSTATUS: {status}\n"
         issue = issues(statement)
         if issue:
             part += f"ISSUE: {issue}\n"
+        if found and uid in found:
+            result, lines = found[uid]
+            part += f"RESULT: {result}\n"
+            if lines:
+                part += multiline("TESTS", "\n".join(lines))
         rels = relations(statement, known)
         if rels:
             part += "RELATIONS:\n"
@@ -218,22 +326,103 @@ def convert(text):
     return "".join(out)
 
 
+# The colour of each RESULT (#744): green, red, yellow, grey.
+COLOURS = {
+    "pass": "#2e7d32",
+    "fail": "#c62828",
+    "not implemented": "#f9a825",
+    "deprecated": "#9e9e9e",
+}
+
+
+def node(uid):
+    """The selector of a row on StrictDoc 0.33.0's page: its node, by the anchor it holds."""
+    return f'sdoc-node:has(> sdoc-anchor[data-uid="{uid}"])'
+
+
+def entry(uid):
+    """The selector of a row's entry in StrictDoc's tree (its TOC)."""
+    return f'#toc li:has(> a[href="#{uid}"])'
+
+
+def stylesheet(text, cargo, robot):
+    """The CSS that StrictDoc links through custom_css_path: the colours, the filter and the tree (#744).
+
+    Plain rules, by each row's UID, since StrictDoc's markup carries no field
+    of ours but STATUS. Raises RowError as convert does.
+    """
+    title, opening, rows = parse(text)
+    check(rows)
+    found = results(rows, cargo, robot)
+    out = [
+        "/* Made by explore/reqif/to_sdoc.py from the results of one run (#744). */",
+        "/* The tree on the left. */",
+        ".layout_toc[data-position='right'] { grid-area: bar_left; }",
+        "/* A click in the tree brings the row near the middle of the screen. */",
+        "sdoc-anchor { scroll-margin-top: 40vh; }",
+        "/* The colour of each row and of its entry in the tree, by its RESULT. */",
+    ]
+    for uid, _, _, _, _ in rows:
+        if uid in found:
+            colour = COLOURS[found[uid][0]]
+            out.append(f"{node(uid)} {{ border-left: 6px solid {colour}; }}")
+            out.append(f"{entry(uid)} {{ border-left: 4px solid {colour}; padding-left: 4px; }}")
+    out.append("/* The filter: the Deprecated rows hidden while the box is checked. */")
+    checked = "body:has(#hide-deprecated:checked)"
+    for uid, _, _, status, _ in rows:
+        if status == "Deprecated":
+            out.append(f"{checked} {node(uid)}, {checked} {entry(uid)} {{ display: none; }}")
+    return "\n".join(out) + "\n"
+
+
+def arguments(argv):
+    """The path and the flags of the command line, or None where it is used wrongly."""
+    path, cargo, robot, css = None, None, None, False
+    rest = list(argv)
+    while rest:
+        arg = rest.pop(0)
+        if arg in ("--cargo", "--robot"):
+            if not rest:
+                return None
+            value = rest.pop(0)
+            if arg == "--cargo":
+                cargo = value
+            else:
+                robot = value
+        elif arg == "--stylesheet":
+            css = True
+        elif arg.startswith("-") or path is not None:
+            return None
+        else:
+            path = arg
+    if path is None or (cargo is None) != (robot is None) or (css and cargo is None):
+        return None
+    return path, cargo, robot, css
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def main(argv):
-    if len(argv) != 1:
+    args = arguments(argv)
+    if args is None:
         sys.stderr.write(USAGE)
         return 2
+    path, cargo, robot, css = args
     try:
-        with open(argv[0], encoding="utf-8") as f:
-            text = f.read()
-    except OSError as e:
+        text = read(path)
+        if cargo is None:
+            written = convert(text)
+        elif css:
+            written = stylesheet(text, read(cargo), read(robot))
+        else:
+            written = convert(text, read(cargo), read(robot))
+    except (OSError, RowError) as e:
         sys.stderr.write(f"to_sdoc: {e}\n")
         return 1
-    try:
-        sdoc = convert(text)
-    except RowError as e:
-        sys.stderr.write(f"to_sdoc: {e}\n")
-        return 1
-    sys.stdout.write(sdoc)
+    sys.stdout.write(written)
     return 0
 
 

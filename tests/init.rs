@@ -1543,6 +1543,11 @@ fn test_WB_VIEW_184_init_writes_no_tests_where_the_repository_has_no_folder_test
 
         assert_eq!(code(&run), Some(0), "{:?}: {}", files, text(&run.stderr));
         let file = read(&config(&folder.path));
-        assert!(!file.lines().any(|line| line.starts_with("tests:")), "{:?}: {}", files, file);
+        assert!(
+            !file.lines().any(|line| line.starts_with("tests:")),
+            "{:?}: {}",
+            files,
+            file
+        );
     }
 }

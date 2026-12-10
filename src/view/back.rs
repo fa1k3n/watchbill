@@ -264,7 +264,17 @@ fn take_back_in(
             return said(name, view, back, list, err);
         }
     };
-    if let Err(why) = commits(root, view, &store.path, allowed, build_files, freeze, &taken, vet, &mut back) {
+    if let Err(why) = commits(
+        root,
+        view,
+        &store.path,
+        allowed,
+        build_files,
+        freeze,
+        &taken,
+        vet,
+        &mut back,
+    ) {
         back.failed = Some(why);
     }
     match uncommitted(root, &store.path, &view.folder, &view.head, &mut back.notes) {

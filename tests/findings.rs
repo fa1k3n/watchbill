@@ -224,7 +224,11 @@ fn test_WB_ROLE_327_the_round_s_check_neither_refuses_a_test_its_finding_does_no
     let commits = vec![Commit {
         commit: "b".repeat(40),
         subject: "fixup: 209.review.f1".to_string(),
-        files: vec!["src/a.c".to_string(), "tests/a.rs".to_string(), "src/other.c".to_string()],
+        files: vec![
+            "src/a.c".to_string(),
+            "tests/a.rs".to_string(),
+            "src/other.c".to_string(),
+        ],
     }];
     assert_eq!(
         check("209", &findings, None, &commits, &tests),

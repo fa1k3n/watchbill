@@ -239,7 +239,10 @@ fn keys_of(document: &Document, place: &[Part], keys: &[&str], required: usize) 
                 .to_string());
         }
     }
-    for key in keys[..required].iter().filter(|key| !(place.is_empty() && OPTIONAL.contains(key))) {
+    for key in keys[..required]
+        .iter()
+        .filter(|key| !(place.is_empty() && OPTIONAL.contains(key)))
+    {
         if !present.iter().any(|found| found == key) {
             return Err(document
                 .fail(place, &format!("the key `{}` is missing", key), false)

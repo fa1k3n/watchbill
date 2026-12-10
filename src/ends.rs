@@ -177,7 +177,11 @@ pub fn tester_paths(root: &str, plan: &str, started: &str) -> Result<Vec<(String
             let parent = format!("{}^1", commit);
             let has_parent = crate::signers::git(root, &["rev-parse", "--verify", "-q", &parent], None).is_ok();
             let printed = if has_parent {
-                crate::signers::git(root, &["diff", "--name-only", "-z", "--no-renames", &parent, &commit], None)?
+                crate::signers::git(
+                    root,
+                    &["diff", "--name-only", "-z", "--no-renames", &parent, &commit],
+                    None,
+                )?
             } else {
                 crate::findings::files_of(root, &commit)?.join("\0").into_bytes()
             };

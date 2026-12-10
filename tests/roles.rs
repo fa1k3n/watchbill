@@ -2449,7 +2449,8 @@ fn test_WB_PROMPT_144_the_planner_s_form_holds_tests_in_source_after_existing_te
     assert_eq!(keys.get(at - 1), Some(&"existing_tests_changed"), "{}", form);
     assert_eq!(keys.get(at + 1), Some(&"questions"), "{}", form);
     assert!(
-        form.split('\n').any(|line| line.starts_with("tests_in_source: [<") && line.ends_with(">]")),
+        form.split('\n')
+            .any(|line| line.starts_with("tests_in_source: [<") && line.ends_with(">]")),
         "{}",
         form
     );

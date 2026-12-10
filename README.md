@@ -1473,7 +1473,7 @@ Each field is always there, in this order:
 - `resources`: the resources the session would take, in the order of their names, and none where it would not start;
 - `view`: what the text says on its line `view:` (the hash of the view's list, or `none` for the planner) where the role would start, else null.
 
-The examples are in `tests/golden/start/`: `would_start.json`, `blocked.json` and `whole_plan.json`; `tests/golden-proposed/start/unattended_gates.json` is proposed for #651.
+The examples are in `tests/golden/start/`: `would_start.json`, `blocked.json`, `whole_plan.json` and `unattended_gates.json` (#651).
 
 The role is a word after `start`, never a command of its own.
 The old form, `wb coder 54`, ends with 2 and says the new one with the same words: `use: wb start coder 54`.

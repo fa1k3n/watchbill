@@ -1184,7 +1184,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
   A round with no start on this machine may still run on another, and is never ended from here.
 - **A plan held by a session** (#718).
   While the last stamp on the plan's ref has no end, every `wb start` of the plan, of any role, ends with 1 before anything is posted or written.
-  Where its session runs on this machine, it is a limit: it names the role and round, the start folder and since when, and no flag passes it.
+  Where its session runs on this machine (the start whose `stamp` holds that stamp's text, not another of the same role and round), it is a limit: it names the role and round, the start folder and since when, and no flag passes it.
   Where none runs here, it is a guard: it says that the round was cut off here or runs on another machine, and names `wb start <role> <plan> --take-back` with the role of that stamp, and `--ignore-held`.
   `--ignore-held` passes that guard alone, for a round whose end will never come, as one left with no end on purpose; it is not used with `--take-back` or `--unattended`, and the stamp holds no line for it.
   `--ignore-kept` passes neither, and `wb start -n` lists them as `blocked: limit: …` and `blocked: guard: …`.

@@ -912,7 +912,7 @@ pub enum Held {
 pub const IGNORE_HELD: &str = "--ignore-held";
 
 /// Why a start of `issue` is refused while the last stamp on its ref has no end (#718), or none: while its session runs
-/// on this machine, as `Starts::running_of` finds it, by its role and round, the round, its start folder and since when
+/// on this machine, the start whose `stamp` holds the stamp's text, the round, its start folder and since when
 /// (WB-BUILD-424), a limit; else that the round was cut off here or runs on another machine, the take-back that ends a
 /// round cut off here, and `--ignore-held`, a guard (WB-BUILD-425, WB-BUILD-428).
 pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<Held> {
@@ -920,10 +920,11 @@ pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<Held> {
     let round = open.round.to_string();
     let plan = issue::shown(issue);
     let role = issue::shown(&open.role);
+    // The session of the stamp is the start whose `stamp` holds its text, as `cut_off_start` finds it: a session of
+    // another stamp with the same role and round, from another clone or repository, is not it (the review of #752).
     let runs = state.and_then(|state| {
         sessions(state, Some(issue)).into_iter().find(|session| {
-            session.role == open.role
-                && session.round.as_deref() == Some(round.as_str())
+            small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == open.message.trim_end())
                 && session.running() == Some(true)
         })
     });

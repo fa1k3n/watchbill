@@ -1418,7 +1418,8 @@ pub fn plan_hash_of(folder: &Path, name: &str) -> String {
 /// A planner round on the plan of `name`, its hash (#365, #521), where its ref holds a plan of `wb plan`: a `[stamp] planner round 1`
 /// whose `job:` lines are the jobs the plan holds now and whose `time:` is long past, signed with the key git signs
 /// with, as `wb start planner` writes it. A plan's file is accepted only where the last planner round read every job of
-/// the plan as it is now. Where the ref holds no plan, nothing is written.
+/// the plan as it is now. The round ended, so its end follows it, as a round leaves it (`end_of_last_stamp`, #718).
+/// Where the ref holds no plan, nothing is written.
 pub fn planner_read(folder: &Path, name: &str) {
     let held = git_with(
         folder,
@@ -1436,6 +1437,32 @@ pub fn planner_read(folder: &Path, name: &str) {
         true,
         false,
     );
+    end_of_last_stamp(folder, name);
+}
+
+/// The end that a round `wb start` ran leaves after its stamp (#366, #415, #680), written on the plan's ref of `plan`
+/// after its last stamp where that stamp has none yet: `[end] <the stamp's hash>`, the lines `plan:`, `job:` and
+/// `base:` that `commits_on_ref` puts in, then `end: completed` and `seconds: 0`, signed with the key git signs with. It
+/// names no branch and no head, as the end of a round whose view is kept. Since #718 a start is refused while the last
+/// stamp on the ref has no end (WB-BUILD-424, WB-BUILD-425): a test whose last stamp stands for a round that ended gives
+/// it this end. Where the ref holds no stamp, or its last stamp has its end, nothing is written.
+pub fn end_of_last_stamp(folder: &Path, plan: &str) {
+    let full = format!("refs/watchbill/plans/{}", plan);
+    let log = git_text(folder, &["log", "--first-parent", "--format=%H %s", &full]).unwrap_or_default();
+    let mut ended: Vec<&str> = Vec::new();
+    for line in log.lines() {
+        let (hash, first) = line.split_once(' ').unwrap_or((line, ""));
+        // `%s` joins the lines of a first paragraph: the stamp's hash is the first word after `[end] `.
+        if let Some(stamp) = first.strip_prefix("[end] ") {
+            ended.push(stamp.split(' ').next().unwrap_or(stamp));
+        } else if first.starts_with("[stamp] ") {
+            if !ended.contains(&hash) {
+                let end = format!("[end] {}\nend: completed\nseconds: 0\n", hash);
+                commits_on_ref(folder, plan, &[&end], true, false);
+            }
+            return;
+        }
+    }
 }
 
 /// A session on the plan's ref of `plan` as `wb start` leaves it since #366: its stamp, the first line `stamp` and any

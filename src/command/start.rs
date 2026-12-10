@@ -522,6 +522,16 @@ pub(crate) fn run_start(
             }
         }
     }
+    // 1a'. The last stamp on the plan's ref with no end (#718): its session holds the plan, running here or cut off, or
+    // on another machine. Before anything is posted or written. While it runs here, a limit that no flag passes
+    // (WB-BUILD-424); else a guard that `--ignore-held` alone passes (WB-BUILD-428): `--ignore-kept` does not.
+    match job.as_deref().and_then(|issue| clean::held(root, state, issue)) {
+        Some(clean::Held::Runs(why)) => return refused(&mut lines, err, "held", &why),
+        Some(clean::Held::Away(why)) if !words.ignore_held => {
+            return said(&mut lines, err, "held", refusal::guard_text(clean::IGNORE_HELD, why))
+        }
+        _ => {}
+    }
     // 1b. A view kept with work not taken back (#222): what a session left there is not on the branch, and the next
     // session would not see it. Before anything is posted. Only `--ignore-kept` passes it.
     if !kept_views.is_empty() && kept_ignored.is_none() {

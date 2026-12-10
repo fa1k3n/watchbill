@@ -192,7 +192,7 @@ They hold in every command.
   A limit is never passed: the view, classed code, the acceptance, the rule table, a file that is not as `HEAD` has it (#186, #211, #254), a file over its bound (#261), the sandbox (#202) and the checks of what comes back from a view; a fault `wb` cannot go past, such as a pattern that failed, is a limit too.
   A guard protects a person's time and names the flag that passes it.
 - **No general `--force`.**
-  Each flag that passes a guard is named for what it passes, and passes that alone: `--ignore-local` a local change under `reads` (`wb start`), `--ignore-kept` a view kept with work not taken back (`wb start`), `--no-commit` the checks of the commit of `wb accept`, which then writes the acceptance and commits nothing.
+  Each flag that passes a guard is named for what it passes, and passes that alone: `--ignore-local` a local change under `reads` (`wb start`), `--ignore-kept` a view kept with work not taken back (`wb start`), `--ignore-held` a plan held by a round with no end and no session of it on this machine (`wb start`), `--no-commit` the checks of the commit of `wb accept`, which then writes the acceptance and commits nothing.
   A fault that stops the commit at all, such as no pattern `branch`, is a limit, which `--no-commit` skips with the commit.
   After `--no-commit` the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
 - **Not every 1 is a refusal.**
@@ -1180,6 +1180,14 @@ No session that `wb start` starts runs as the person with the checkout writable.
   What it did is appended to the file `back` of that start's folder, after a line `take-back`, and `wb status` reads what is left from the lines after the last one.
   It ends with 0 when all of the view was taken and removed, 1 when anything was refused or left, and 2 when it is given with any other option of `start`, or with no plan.
   A reviewer or a fixer started with `--change` and no plan has no view to take back this way.
+  Where the last stamp of the plan is of that role, has no end, and its start on this machine was cut off, a view that is gone or holds nothing to take back ends the round: the take-back writes its end, `end: interrupted`, on the plan's ref, pushes it, and ends with 0 (#718).
+  A round with no start on this machine may still run on another, and is never ended from here.
+- **A plan held by a session** (#718).
+  While the last stamp on the plan's ref has no end, every `wb start` of the plan, of any role, ends with 1 before anything is posted or written.
+  Where its session runs on this machine (the start whose `stamp` holds that stamp's text, not another of the same role and round), it is a limit: it names the role and round, the start folder and since when, and no flag passes it.
+  Where none runs here, it is a guard: it says that the round was cut off here or runs on another machine, and names `wb start <role> <plan> --take-back` with the role of that stamp, and `--ignore-held`.
+  `--ignore-held` passes that guard alone, for a round whose end will never come, as one left with no end on purpose; it is not used with `--take-back` or `--unattended`, and the stamp holds no line for it.
+  `--ignore-kept` passes neither, and `wb start -n` lists them as `blocked: limit: …` and `blocked: guard: …`.
 - **A kept view is seen** (#222).
   A session whose commits were never taken back, because `wb` was ended before it or the commits were refused, leaves its view with the work in it.
   The next `wb start` of the same plan, from any role, ends with 1 before anything is posted and names each such view: its folder, the role and round of its stamp, each commit not taken as `<commit> <subject>`, and each path left uncommitted.
@@ -1433,7 +1441,7 @@ wb start fixer 54
 wb start reviewer --change 174        # a change with no plan
 ```
 
-Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--prompt`, `--ignore-local` and `--ignore-kept` ([The view](#the-view)); `wb start <role> <plan> --take-back` takes a kept view back and takes no other option.
+Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--prompt`, `--ignore-local`, `--ignore-kept` and `--ignore-held` ([The view](#the-view)); `wb start <role> <plan> --take-back` takes a kept view back and takes no other option.
 
 `wb start <role> <plan> --unattended` (#650) starts a session where no person is present, as from a CI job: it is asked for by name, and never the default.
 It makes every check of a start in its order but the terminal's (check 5), and runs the session in the foreground with no terminal; it ends with 0 where the session ended with 0, and with 1 otherwise.
@@ -1467,7 +1475,7 @@ Each field is always there, in this order:
 - `unattended`: true where `--unattended` is given (#650), else false;
 - `would_start`: true where no check blocks;
 - `blocked`: each check that blocks, in the order of the text, as `{"check":…,"refusal":…,"flag":…,"gate":…,"words":…}`: the check's word, `limit` or `guard`, the flag that passes a guard or null, `gate` null (#651), and the words the text says of it, the whole refusal with its lines joined by a line feed and no label.
-  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round` and `stamp`; a client shows a word it does not know as it is;
+  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `held`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round` and `stamp`; a client shows a word it does not know as it is;
 - `not_checked`: each check a dry run does not make, as `{"check":…,"words":…}`, its words those of the text's line `not checked:`: `round`, `change`, `rule`, `ci` or `bring_in`;
 - `runner`: `{"name":…,"model":…,"reach":[…]}`, the runner, the model of its `start` (null where it is not worked out) and each entry of its `reach` as `<host>:<port>`; null for the officer, whose line is a limit `prompt`, as it has no prompt in this revision;
 - `resources`: the resources the session would take, in the order of their names, and none where it would not start;
@@ -1673,7 +1681,7 @@ When a run does not work, a person reads them and sees why, without the session'
   message: …
   ```
 
-  `check` is the one that refused: `prompt`, `rule`, `class`, `start`, `terminal`, `ci`, `kept`, `branch`, `local` or `view`.
+  `check` is the one that refused: `prompt`, `rule`, `class`, `start`, `terminal`, `ci`, `held`, `kept`, `branch`, `local` or `view`.
   `message` is the first line of what was said.
   `not posted` is a stamp that was not posted, and no session was started.
   `ended` gives the session's own status (or `signal:`, with `SIGHUP`, `SIGINT`, `SIGQUIT`, `SIGKILL` or `SIGTERM` by name and any other by its number, when a signal ended it) and the seconds it ran, and last `limit: max_minutes` for a session that `wb` ended at its limit ([A session that runs long](#a-session-that-runs-long)).

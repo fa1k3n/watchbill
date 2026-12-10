@@ -22,6 +22,7 @@ pub(crate) mod shared;
 pub(crate) mod sources;
 pub(crate) mod stamps;
 pub(crate) mod start;
+pub(crate) mod start_form;
 pub(crate) mod status;
 pub(crate) mod take_back;
 pub(crate) mod upgrade;

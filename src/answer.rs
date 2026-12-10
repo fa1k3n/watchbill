@@ -288,6 +288,37 @@ pub fn answered_names(issue: &str, lines: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The first lines after the planner's last round that counts, from the lines that still count (`starter::counted`):
+/// all of them where no planner's round counts.
+fn after_planner(lines: &[String]) -> &[String] {
+    let is_planner = |line: &String| {
+        starter::stamps_in(&format!("{}\n", line))
+            .iter()
+            .any(|(role, _)| role == "planner")
+    };
+    let from = lines.iter().rposition(is_planner).map_or(0, |at| at + 1);
+    &lines[from..]
+}
+
+/// Whether answers have come after the planner's last round that counts (#661): answers the planner has not folded in
+/// yet. `wb status` and `wb accept` (#725) read it the same way.
+pub fn answers_after_planner(lines: &[String]) -> bool {
+    after_planner(lines).iter().any(|line| line.starts_with("[answers] "))
+}
+
+/// The names of the questions of `issue` answered after the planner's last round that counts, in the order they were
+/// asked (#725): the answers the planner has not folded in yet.
+pub fn unfolded_names(issue: &str, lines: &[String]) -> Vec<String> {
+    let since: Vec<String> = after_planner(lines)
+        .iter()
+        .flat_map(|line| names_after(issue, "[answers] ", line))
+        .collect();
+    answered_names(issue, lines)
+        .into_iter()
+        .filter(|name| since.contains(name))
+        .collect()
+}
+
 /// Each question asked on `issue`, in the order it was asked, with whether it is open: the reading of `open_names`.
 fn each_question(issue: &str, lines: &[String]) -> Vec<(String, bool)> {
     let mut asked: Vec<(String, bool)> = Vec::new();

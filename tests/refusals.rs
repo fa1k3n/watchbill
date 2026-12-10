@@ -146,17 +146,24 @@ fn test_WB_CMD_334_a_refusal_of_wb_revision_starts_with_limit() {
 
 #[test]
 fn test_WB_CMD_334_a_refusal_of_several_lines_carries_the_label_on_its_first() {
+    // Since #725 (gap 19f of #721): `wb accept -v` of a plan with two questions open, whose names follow the refusal.
     let folder = set_up();
-    // The plan's file is read from the plan's ref (#404).
+    // The plan's file is read from the plan's ref (#404), and the questions are asked on it (#659).
     file_on_ref(
         &folder.path,
         "175",
-        &BARE_ISSUE
-            .replace("{issue}", "175")
-            .replace("questions: []\n", "questions:\n  - Which name?\n  - Which value?\n"),
+        &BARE_ISSUE.replace("{issue}", "175").replace(
+            "questions: []\n",
+            "questions:\n  - '175.q1: Which name?'\n  - '175.q2: Which value?'\n",
+        ),
+    );
+    asked_on_ref(
+        &folder.path,
+        "175",
+        &["[questions] 175 q1 q2\nq1: Which name?\n\nq2: Which value?\n"],
     );
     let err = refused_as(
-        &wb(&folder.path, &["accept", "175", "--no-commit"], ""),
+        &wb(&folder.path, &["accept", "-v", "175", "--no-commit"], ""),
         "wb accept",
         "limit",
     );
@@ -164,8 +171,20 @@ fn test_WB_CMD_334_a_refusal_of_several_lines_carries_the_label_on_its_first() {
         .lines()
         .position(|line| line.starts_with("wb accept: limit: "))
         .unwrap();
-    assert!(err.lines().nth(first).unwrap().contains("holds 2 questions"), "{}", err);
-    assert!(err.lines().nth(first + 1).unwrap().starts_with("  - "), "{}", err);
+    assert!(
+        err.lines().nth(first).unwrap().contains("has 2 questions open"),
+        "{}",
+        err
+    );
+    assert!(err.lines().nth(first + 1).unwrap().starts_with('\t'), "{}", err);
+    assert!(err.lines().nth(first + 2).unwrap().starts_with('\t'), "{}", err);
+    // The label is on the first line alone.
+    assert_eq!(
+        err.lines().filter(|line| line.starts_with("wb accept: ")).count(),
+        1,
+        "{}",
+        err
+    );
 }
 
 // ---- WB-CMD-28 and WB-CMD-29: a guard names its flag, and the flag passes it ----

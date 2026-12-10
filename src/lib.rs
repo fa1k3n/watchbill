@@ -119,6 +119,7 @@ pub const USAGE: &str = "usage:
             or edit <plan> [-q | --quiet]
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
+            [-v | --verbose]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
             [--unattended] [-n | --dry-run [--format json]] [-v | --verbose] [-q | --quiet]
             [the options of prompt]
@@ -461,7 +462,13 @@ pub const USAGE: &str = "usage:
             refused, 2 when it was used wrongly or the repository is not set
             up. -q (--quiet) leaves out the check of the lists and the lines that
             confirm the write and the commit, and not what it will write or
-            commit, the command to commit or push, or a refusal
+            commit, the command to commit or push, or a refusal. A plan's file
+            that holds questions is refused in one line, with the command that
+            moves the plan on: wb answer <plan> while a question is open, wb
+            start planner <plan> to fold in the answers or to plan again; no
+            question's text is printed. -v (--verbose) names after the refusal
+            the questions it counts, open or answered since the planner's last
+            round, one to a line after a tab
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
             is open, a session ended needing a person, an answer waits for a

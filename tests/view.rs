@@ -13784,7 +13784,8 @@ fn test_WB_BUILD_424_a_start_of_any_role_while_the_session_of_the_last_stamp_run
         // The round, the start folder and since when.
         assert!(line.contains("tester round 1"), "{:?}: {}", args, err);
         assert!(err.contains(&session), "{:?}: {}", args, err);
-        assert!(err.contains("since"), "{:?}: {}", args, err);
+        // `since: 1765259580` of `runs_here`, as the time is written (the review of #752, f6).
+        assert!(err.contains("since 2025-12-09T05:53:00Z"), "{:?}: {}", args, err);
         // The session that runs is left as it is.
         assert!(
             read(&folder.join("outcome")).starts_with("outcome: running\n"),

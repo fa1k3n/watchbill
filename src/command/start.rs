@@ -227,7 +227,15 @@ fn run_every_role(
         let (mut line, mut line_err) = (Vec::new(), Vec::new());
         let code = run_start(role, quiet, dry, &mut parser, folder, machine, &mut line, &mut line_err);
         if code == 2 || line.is_empty() {
-            let _ = err.write_all(&line_err);
+            // No role was typed: what the role's run says is said of `wb start`, as it was typed.
+            let ran = format!("wb start {}: ", role);
+            for said in String::from_utf8_lossy(&line_err).split_inclusive('\n') {
+                let said = match said.strip_prefix(&ran) {
+                    Some(rest) => format!("wb start: {}", rest),
+                    None => said.to_string(),
+                };
+                let _ = err.write_all(said.as_bytes());
+            }
             return code;
         }
         lines.extend(line);

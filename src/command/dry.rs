@@ -1,6 +1,6 @@
 //! `wb start <role> <plan> -n`: every reason a start is refused, said in one run, and nothing written (#367). With
 //! `--format json` the same checks are one JSON line of the form `start`, format 1 (#381): made from the `Report` the
-//! text is made from, never from a second set of checks.
+//! text is made from, never from a second set of checks, and written by `src/command/start_form.rs`.
 
 use super::handout::{
     elsewhere_of, hand_out_in, issue_file_of, local_of, model_of, now, outside_the_sandbox, stamp_of, view_hash,
@@ -8,13 +8,13 @@ use super::handout::{
 use super::prepared::resolve_binds;
 use super::shared::value_of;
 use super::start::{refusal_in, Machine};
+use super::start_form::{start_line, Check, Line};
 use super::words::Words;
 use crate::brought;
 use crate::clean;
 use crate::confidentiality;
 use crate::init;
 use crate::issue;
-use crate::json::Value;
 use crate::plan;
 use crate::prompt;
 use crate::refusal;
@@ -38,23 +38,10 @@ pub(crate) struct Dry<'a> {
     pub(crate) on: &'a str,
 }
 
-/// The number of the format of the form `start` (#381). A field that changes its meaning or goes away is the next
-/// number, which the owner decides.
-const FORMAT: u64 = 1;
-
 /// The words of the officer's line of `wb start <plan> -n --format json` (#381, gap 14i of #721): the officer is in the
 /// rule table with `prompt: none`, and no session of it is started.
 const OFFICER: &str =
     "the officer has no prompt in this revision (prompt: none in the rule table): no session of it is started";
-
-/// A check that does not hold, or that a dry run does not make (#381): its word, `limit` or `guard` (empty for one not
-/// made), the flag that passes a guard, and its words whole, the lines of a long refusal joined by a line feed.
-struct Check {
-    check: &'static str,
-    refusal: &'static str,
-    flag: Option<&'static str>,
-    words: String,
-}
 
 /// The lines of the answer, in the order of the checks, and each check that blocks or is not made.
 #[derive(Default)]
@@ -76,25 +63,30 @@ fn lines_of(message: &str) -> Vec<&str> {
 }
 
 impl Report {
-    /// A check `check` that does not hold: `message` is a limit or a guard, as a start would say it.
+    /// A check `check` that does not hold: `message` is a limit, as a start would say it.
     fn block(&mut self, check: &'static str, message: String) {
-        // One line to a reason, so that a script can read them: the lines of a long refusal are joined.
-        self.lines.push(format!("blocked: {}", lines_of(&message).join(" ")));
-        let guard = message.starts_with("guard: ");
-        let flag = refusal::GUARDS
-            .iter()
-            .map(|(_, flag)| *flag)
-            .find(|flag| guard && message.contains(flag));
-        self.blocked.push(Check {
-            check,
-            refusal: if guard { "guard" } else { "limit" },
-            flag,
-            words: lines_of(refusal::unlabelled(&message)).join("\n"),
-        });
+        self.refused(check, message, None);
     }
 
     fn limit(&mut self, check: &'static str, why: impl std::fmt::Display) {
         self.block(check, refusal::limit_text(why));
+    }
+
+    /// A check `check` that does not hold and that `flag` passes: a guard, as a start would say it. The flag is the one
+    /// the guard is made with, never one its words happen to name (a path, say).
+    fn guard(&mut self, check: &'static str, flag: &'static str, why: impl std::fmt::Display) {
+        self.refused(check, refusal::guard_text(flag, why), Some(flag));
+    }
+
+    fn refused(&mut self, check: &'static str, message: String, flag: Option<&'static str>) {
+        // One line to a reason, so that a script can read them: the lines of a long refusal are joined.
+        self.lines.push(format!("blocked: {}", lines_of(&message).join(" ")));
+        self.blocked.push(Check {
+            check,
+            refusal: if flag.is_some() { "guard" } else { "limit" },
+            flag,
+            words: lines_of(refusal::unlabelled(&message)).join("\n"),
+        });
     }
 
     /// A check `check` that is not made, for it asks the network or writes.
@@ -139,9 +131,14 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             change: words.get("change"),
             round: None,
             runner: None,
+            model: None,
+            reach: &[],
+            resources: &[],
             view: None,
+            blocked: &report.blocked,
+            not_checked: &report.not_checked,
         };
-        let _ = out.write_all(start_line(&line, &report).as_bytes());
+        let _ = out.write_all(start_line(&line).as_bytes());
         refusal::answer();
         return 1;
     }
@@ -231,10 +228,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     // 1b. A view kept with work not taken back (#222).
     if let (Some(issue), false) = (&job, kept_views.is_empty()) {
-        report.block(
-            "kept",
-            refusal::guard_text("--ignore-kept", clean::refusal(issue, &kept_views)),
-        );
+        report.guard("kept", "--ignore-kept", clean::refusal(issue, &kept_views));
     }
     let stamped = handed.as_ref().and_then(|handed| {
         handed
@@ -434,22 +428,22 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         ),
         Some(Ok(found)) if !found.is_empty() && ignored.is_none() => {
             let message = view::local_message(found, words.ignore_local);
-            report.block(
-                "local",
-                if found.iter().any(|local| local.changes) {
-                    // A limit names no flag: the sentence that does is not said.
-                    let kept: Vec<&str> = message
-                        .lines()
-                        .filter(|line| !line.contains("--ignore-local"))
-                        .collect();
-                    refusal::limit_text(format!(
+            if found.iter().any(|local| local.changes) {
+                // A limit names no flag: the sentence that does is not said.
+                let kept: Vec<&str> = message
+                    .lines()
+                    .filter(|line| !line.contains("--ignore-local"))
+                    .collect();
+                report.limit(
+                    "local",
+                    format!(
                     "{}\nA local change to a path of the plan's changes cannot be overridden: commit it or put it away",
                     kept.join("\n")
-                ))
-                } else {
-                    refusal::guard_text("--ignore-local", message)
-                },
-            );
+                ),
+                );
+            } else {
+                report.guard("local", "--ignore-local", message);
+            }
         }
         _ => {}
     }
@@ -582,9 +576,14 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             change,
             round,
             runner: Some(runner),
+            model: report.model.as_deref(),
+            reach: &report.reach,
+            resources: &report.resources,
             view: report.blocked.is_empty().then_some(view.as_str()),
+            blocked: &report.blocked,
+            not_checked: &report.not_checked,
         };
-        let _ = out.write_all(start_line(&line, &report).as_bytes());
+        let _ = out.write_all(start_line(&line).as_bytes());
         if report.blocked.is_empty() {
             return 0;
         }
@@ -592,73 +591,6 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         return 1;
     }
     finish(role, &job, on, handed.as_ref(), runner, report, out)
-}
-
-/// What a line of the form `start` says beside the checks.
-struct Line<'a> {
-    role: &'a str,
-    plan: Option<&'a str>,
-    change: Option<&'a str>,
-    round: Option<u64>,
-    /// The runner's name, none for a role that no runner starts (the officer).
-    runner: Option<&'a str>,
-    /// The view's hash, as the text says it on its line `view:`, where the role would start.
-    view: Option<&'a str>,
-}
-
-/// A line of the form `start`, format 1 (#381), its fields in the order of the files of `tests/golden/start/`.
-/// `unattended` is false and each `gate` null: no start is unattended before #650 and #651.
-fn start_line(line: &Line, report: &Report) -> String {
-    let blocked = report
-        .blocked
-        .iter()
-        .map(|check| {
-            Value::object(vec![
-                ("check", Value::Text(check.check.to_string())),
-                ("refusal", Value::Text(check.refusal.to_string())),
-                ("flag", Value::text_or_null(check.flag)),
-                ("gate", Value::Null),
-                ("words", Value::Text(check.words.clone())),
-            ])
-        })
-        .collect();
-    let not_checked = report
-        .not_checked
-        .iter()
-        .map(|check| {
-            Value::object(vec![
-                ("check", Value::Text(check.check.to_string())),
-                ("words", Value::Text(check.words.clone())),
-            ])
-        })
-        .collect();
-    let runner = match line.runner {
-        None => Value::Null,
-        Some(name) => Value::object(vec![
-            ("name", Value::Text(name.to_string())),
-            ("model", Value::text_or_null(report.model.as_deref())),
-            ("reach", Value::texts(&report.reach)),
-        ]),
-    };
-    let would_start = report.blocked.is_empty();
-    // The resources are those the session would take: none where it would not start, as the text says them.
-    let resources: &[String] = if would_start { &report.resources } else { &[] };
-    Value::object(vec![
-        ("format", Value::Number(FORMAT)),
-        ("kind", Value::Text("start".to_string())),
-        ("plan", Value::text_or_null(line.plan)),
-        ("change", Value::text_or_null(line.change)),
-        ("role", Value::Text(line.role.to_string())),
-        ("round", line.round.map_or(Value::Null, Value::Number)),
-        ("unattended", Value::Bool(false)),
-        ("would_start", Value::Bool(would_start)),
-        ("blocked", Value::Array(blocked)),
-        ("not_checked", Value::Array(not_checked)),
-        ("runner", runner),
-        ("resources", Value::texts(resources)),
-        ("view", Value::text_or_null(line.view)),
-    ])
-    .line()
 }
 
 /// Says the lines, and ends with 1 where a check blocks.

@@ -54,6 +54,14 @@ model {
       }
     }
 
+    startForm = component 'The dry run as JSON' {
+      description 'wb start -n --format json (#381): one line, kind start, format 1, to a role, or to each role of the rule table for a plan; whether it would start, each check that does not hold with its flag where it is a guard, and the runner, the resources and the view it would start with; made from the checks of the dry run of wb.sessions, and writes nothing'
+      metadata {
+        issues ['#381']
+        paths ['src/command/start_form.rs']
+      }
+    }
+
     sandbox = component 'View and take-back' {
       description 'The view a session runs in (bubblewrap), its way out through the proxy of wb, and the commits taken back from it'
       metadata {
@@ -146,6 +154,7 @@ model {
   wb.sessions -> wb.report 'uses'
   wb.sessions -> wb.sandbox 'uses'
   wb.sessions -> wb.setup 'uses'
+  wb.sessions -> wb.startForm 'says its dry run as JSON through'
   wb.sessions -> wb.work 'uses'
   wb.setup -> wb.cli 'uses'
   wb.setup -> wb.prompts 'uses'
@@ -154,6 +163,7 @@ model {
   wb.setup -> wb.sandbox 'uses'
   wb.setup -> wb.sessions 'uses'
   wb.setup -> wb.work 'uses'
+  wb.startForm -> wb.report 'uses'
   wb.work -> wb.cli 'uses'
   wb.work -> wb.prompts 'uses'
   wb.work -> wb.records 'uses'
@@ -163,7 +173,7 @@ model {
   wb.work -> wb.setup 'uses'
 
   wb.report -> jsonForms 'writes'
-  wb.sessions -> jsonForms 'writes'
+  wb.startForm -> jsonForms 'writes the form start, format 1, of'
   wb.prompts -> adapterInterface 'meets tools through'
   wb.prompts -> yamlRust2 'reads YAML with'
   wb.prompts -> sha2 'hashes with'

@@ -390,6 +390,33 @@ fn test_WB_BUILD_191_a_role_that_is_blocked_is_one_line_with_would_start_false_a
 }
 
 #[test]
+fn test_WB_BUILD_191_a_guard_s_flag_is_the_flag_that_passes_it_whatever_its_words_name() {
+    let bench = bench();
+    let plan = bench.plan_written("kept");
+    let folder = bench.kept_planner_view(&plan);
+    // A path left uncommitted in the kept view, named as the flag of another guard: the guard's words name it.
+    put(&folder, "--ignore-local.txt", "left\n");
+
+    let (status, out, err) = bench.start(&["start", "tester", &plan, "-n", "--format", "json"]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    let lines = start_lines(&out);
+    assert_eq!(lines.len(), 1, "{}", out);
+    let blocked = lines[0].at("blocked").as_array().unwrap();
+    let kept = blocked
+        .iter()
+        .find(|entry| entry.at("check").as_str() == Some("kept"))
+        .unwrap_or_else(|| panic!("no check kept: {}", out));
+    assert!(
+        kept.at("words").as_str().unwrap().contains("--ignore-local.txt"),
+        "{}",
+        out
+    );
+    assert_eq!(kept.at("refusal").as_str(), Some("guard"), "{}", out);
+    assert_eq!(kept.at("flag").as_str(), Some("--ignore-kept"), "{}", out);
+}
+
+#[test]
 fn test_WB_BUILD_191_the_words_of_a_check_are_those_the_text_of_the_dry_run_says_its_lines_joined() {
     let bench = bench();
     let plan = bench.plan_accepted("whole");
@@ -496,6 +523,23 @@ fn test_WB_BUILD_193_format_other_than_json_ends_with_2_and_prints_nothing_on_st
     let (status, out, err) = bench.start(&["start", &plan, "-n", "--format", "yaml"]);
     assert_eq!(status, 2, "{}{}", out, err);
     assert_eq!(out, "");
+}
+
+#[test]
+fn test_WB_BUILD_193_with_no_role_a_word_used_wrongly_is_said_of_wb_start_not_of_a_role() {
+    let bench = bench();
+    let plan = bench.plan_accepted("whole");
+
+    let (status, out, err) = bench.start(&["start", &plan, "-n", "--format", "yaml"]);
+
+    assert_eq!(status, 2, "{}{}", out, err);
+    assert_eq!(out, "");
+    // No role was typed: what is said names `wb start`, as it was typed, and no role of the rule table.
+    assert!(err.starts_with("wb start: "), "{}", err);
+    assert!(err.contains("--format"), "{}", err);
+    for role in watchbill::rules::ROLES {
+        assert!(!err.contains(&format!("wb start {}:", role)), "{}", err);
+    }
 }
 
 // ---- WB-BUILD-422: no role is only for the JSON form ----

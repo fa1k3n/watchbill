@@ -1046,12 +1046,18 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
 }
 
 /// The refusal of a plan's file of `issue` that holds `held` questions (#725): one line, with the command that moves
-/// the plan on, by what the plan's ref holds, read as `wb answer --show` and `wb status` read it. A question open asks
-/// for `wb answer` (WB-TASK-263); else answers after the planner's last round ask for the planner to fold them in
-/// (WB-TASK-264); else the planner is to plan again (WB-TASK-265). No question's text is printed. With `verbose` the
-/// names of the questions it counts follow, one to a line after a tab, as `git status` lists files (WB-TASK-266).
+/// the plan on, by what the plan's ref holds, read as `wb answer --show` and `wb status` read it. A ref that is not as
+/// `wb` writes it is refused with why, as `wb answer` refuses it (WB-BUILD-390). A question open asks for `wb answer`
+/// (WB-TASK-263); else answers after the planner's last round ask for the planner to fold them in (WB-TASK-264); else
+/// the planner is to plan again (WB-TASK-265). No question's text is printed. With `verbose` the names of the questions
+/// it counts follow, one to a line after a tab, as `git status` lists files (WB-TASK-266).
 fn questions_refused(name: &str, root: &str, issue: &str, held: usize, verbose: bool, err: &mut dyn Write) -> i32 {
     let counted = match crate::stamps::read(root, issue) {
+        // Nothing on a ref that is not as `wb` writes it counts: why is said, as `wb answer` says it (WB-BUILD-390).
+        Ok(ledger) if ledger.broken.is_some() => {
+            let why = ledger.broken.unwrap_or_default();
+            return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
+        }
         Ok(ledger) if ledger.on_ref() => crate::starter::counted(&ledger.lines()),
         Ok(_) => Vec::new(),
         Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),

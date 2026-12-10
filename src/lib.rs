@@ -458,25 +458,25 @@ pub const USAGE: &str = "usage:
             commit, the command to commit or push, or a refusal
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
-            is open, a session ended needing a person and wb names no round
-            that wb start would start, an answer waits for a person, the
-            plan's file is to be accepted, or the planner is to run) and Plans
-            in the flow
-            (an agent's move). Plans are in the order of their stage, then of
-            their number. A line is the number, the branch, the open change as
-            #<n> (change_of_branch) and a text: the stage word (planned,
-            accepted, tested, built, reviewed, fixed), how many questions are
-            open, the reason of a needs_person, and how many commits are not
-            pushed. A plan with no plan's file has no line, unless a person's
-            move is open on it, or wb has begun it, or commits are not pushed:
-            it then waits under the first heading with no stage word. Hint lines
+            is open, a session ended needing a person, an answer waits for a
+            person, the plan's file is to be accepted, or the planner is to
+            run) and Plans in the flow (an agent's move). Plans are in the order
+            of their stage, then of their number. A line is the number, the
+            branch, the open change as #<n> (change_of_branch) and a text: the
+            stage word (planned, accepted, tested, built, reviewed, fixed), how
+            many questions are open, the reason of a needs_person, how many
+            commits are not pushed, and, where an agent moves and no session of
+            the plan runs, the next round with its command, as next: coder
+            round 1 (wb start coder <plan>). A plan with no plan's file has no
+            line, unless a person's move is open on it, or wb has begun it, or
+            commits are not pushed: it then waits under the first heading with
+            no stage word. Hint lines
             in git's form, as (use \"wb answer <plan>...\" to answer its
             questions), come under the first heading, and under a kept view of
             one plan, unless status_hints: false is written in watchbill.yml. -s
             (--short) prints one line for each plan, as git status -s does: the
             stage letter (P A T B R F), the letter of why a person must move (Q
-            a question, N a needs_person whose next round wb cannot name, W
-            an answer, P a plan's file to
+            a question, N a needs_person, W an answer, P a plan's file to
             accept, L a plan to look at), the number and the branch; a plan that
             could not be read is ** and its number. A job is in a plan, and no
             job is listed alone. A ref of 0.12.0, refs/watchbill/<name>, and a

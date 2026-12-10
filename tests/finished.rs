@@ -753,7 +753,11 @@ fn test_WB_STATUS_363_with_no_branch_of_the_issue_left_a_file_on_the_default_bra
     issues_ready(&folder.path, &["54"]);
     comments(&folder.path, "54", &BUILT);
     let out = out_of(&wb(&folder.path, &["status", "54"], ""));
-    assert!(out.starts_with("Plans in the flow:\n\t54  built\n"), "{}", out);
+    assert!(
+        out.starts_with("Plans in the flow:\n\t54  built, next: reviewer round 1 (wb start reviewer 54)\n"),
+        "{}",
+        out
+    );
     assert!(!out.contains("merged:"), "{}", out);
 }
 
@@ -962,7 +966,7 @@ fn json_line_of_54(folder: &Path) -> String {
 
 /// What `wb status 54` starts with for job 54 accepted and not merged, its branch deleted, as before #701: the stage
 /// its newest round gives, and the next role in the JSON form.
-const NOT_MERGED: &str = "Plans in the flow:\n\t54  built\n";
+const NOT_MERGED: &str = "Plans in the flow:\n\t54  built, next: reviewer round 1 (wb start reviewer 54)\n";
 const NOT_MERGED_JSON: &str = "\"stage\":\"built\",\"move\":\"agent\"";
 
 #[test]

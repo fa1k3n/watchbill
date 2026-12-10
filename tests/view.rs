@@ -13896,12 +13896,31 @@ fn ended_interrupted(bench: &Bench, tip: &str, stamp: &str, err: &str) {
     );
 }
 
+/// What the take-back that wrote the end left (the review of #752, f4): the end is said as recorded only after it is
+/// written and pushed, and the start's `back` ends with a line `take-back` and what it did, the view no longer there
+/// (WB-MON-14).
+fn end_said_and_taken_back(folder: &Path, err: &str) {
+    let lines: Vec<&str> = err.lines().collect();
+    let wrote = lines
+        .iter()
+        .position(|line| line.contains("wrote the end of the session"))
+        .unwrap_or_else(|| panic!("the end is not said as written: {}", err));
+    let recorded = lines
+        .iter()
+        .position(|line| line.contains("recorded as interrupted"))
+        .unwrap_or_else(|| panic!("the end is not said as recorded: {}", err));
+    assert!(wrote < recorded, "the end is said as recorded before it is written: {}", err);
+    let back = read(&folder.join("back"));
+    let last = back.rsplit_once("take-back\n").map(|(_, last)| last);
+    assert_eq!(last, Some("view: removed\n"), "{}", back);
+}
+
 #[test]
 fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_holds_nothing_writes_the_end_interrupted_and_pushes_it(
 ) {
     let bench = bench();
     let (stamp, message) = last_stamp_with_no_end(&bench, 1);
-    cut_off_here(&bench, 1, &[], &message);
+    let (_, folder) = cut_off_here(&bench, 1, &[], &message);
 
     let run = bench.start(&["start", "tester", "54", "--take-back"]);
 
@@ -13912,13 +13931,14 @@ fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_holds_nothin
     assert_ne!(tip, stamp, "no end is written: {}", err);
     ended_interrupted(&bench, &tip, &stamp, &err);
     assert_eq!(pushed_plan_tip(&bench), Some(tip), "{}", err);
+    end_said_and_taken_back(&folder, &err);
 }
 
 #[test]
 fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_is_gone_writes_the_end_interrupted_and_pushes_it() {
     let bench = bench();
     let (stamp, message) = last_stamp_with_no_end(&bench, 1);
-    let (view, _) = cut_off_here(&bench, 1, &[], &message);
+    let (view, folder) = cut_off_here(&bench, 1, &[], &message);
     fs::remove_dir_all(&view).unwrap();
 
     let run = bench.start(&["start", "tester", "54", "--take-back"]);
@@ -13930,6 +13950,7 @@ fn test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_is_gone_writ
     assert_ne!(tip, stamp, "no end is written: {}", err);
     ended_interrupted(&bench, &tip, &stamp, &err);
     assert_eq!(pushed_plan_tip(&bench), Some(tip), "{}", err);
+    end_said_and_taken_back(&folder, &err);
 }
 
 #[test]

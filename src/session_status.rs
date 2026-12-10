@@ -375,12 +375,18 @@ pub(crate) fn sessions(ledger: &stamps::Ledger, state: Option<&Path>) -> Vec<Str
         } else {
             format!("{}, ", shown(time))
         };
+        // A round no person started says so (#650).
         lines.push(format!(
-            "  {} round {}, {}{}{}",
+            "  {} round {}, {}{}{}{}",
             shown(&role),
             round,
             time,
             short,
+            if stamps::is_unattended(&entry.message) {
+                ", unattended"
+            } else {
+                ""
+            },
             if gone { ", taken back by a [revert] marker" } else { "" }
         ));
         // How it ended and how long it ran, from its signed end alone (#415, #680).

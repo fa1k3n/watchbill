@@ -1266,16 +1266,32 @@ pub struct Stamp<'a> {
     pub job: &'a [String],
     /// The commit of `HEAD` the view is made from (#236).
     pub base: &'a str,
+    /// Whether no person started the session, `wb start --unattended` (#650): the stamp's last line is `started:
+    /// unattended`, and else `started: person`.
+    pub unattended: bool,
+}
+
+/// The line of a stamp that says who started it (#650): `started: unattended` or `started: person`, the stamp's last.
+pub const STARTED_LINE: &str = "started: ";
+
+/// Where a line goes that a start adds to its stamp before its parts: before the first line `part: `, or before the line
+/// `started:` where it has no part, or at its end.
+fn before_parts(stamp: &str, line: &str) -> String {
+    let at = [format!("\n{}", "part: "), format!("\n{}", STARTED_LINE)]
+        .iter()
+        .filter_map(|mark| stamp.find(mark.as_str()))
+        .min();
+    match at {
+        Some(at) => format!("{}{}{}", &stamp[..at + 1], line, &stamp[at + 1..]),
+        None => format!("{}{}", stamp, line),
+    }
 }
 
 /// `stamp` with the line `issue_text: <hash>` before its parts (#295): the SHA-256 of the issue's text that
 /// `wb start planner` brought into the view.
 pub fn with_issue_text(stamp: &str, hash: &str) -> String {
     let line = format!("issue_text: {}\n", hash);
-    match stamp.find("\npart: ") {
-        Some(at) => format!("{}{}{}", &stamp[..at + 1], line, &stamp[at + 1..]),
-        None => format!("{}{}", stamp, line),
-    }
+    before_parts(stamp, &line)
 }
 
 /// `stamp` with the line `reach:` before its parts (#195): the endpoints the session reaches, split by a space, or
@@ -1290,10 +1306,7 @@ pub fn with_reach(stamp: &str, reach: &[crate::reach::Endpoint]) -> String {
             all.join(" ")
         }
     );
-    match stamp.find("\npart: ") {
-        Some(at) => format!("{}{}{}", &stamp[..at + 1], line, &stamp[at + 1..]),
-        None => format!("{}{}", stamp, line),
-    }
+    before_parts(stamp, &line)
 }
 
 /// `stamp` with the line `resources:` straight after its line `reach:` (#388): the resources the session takes, split
@@ -1310,7 +1323,7 @@ pub fn with_resources(stamp: &str, resources: &[String]) -> String {
     };
     match reach.and_then(|at| stamp[at..].find('\n').map(|end| at + end + 1)) {
         Some(after) => format!("{}{}{}", &stamp[..after], line, &stamp[after..]),
-        None => format!("{}{}", stamp, line),
+        None => before_parts(stamp, &line),
     }
 }
 
@@ -1381,5 +1394,9 @@ pub fn stamp(said: &Stamp, values: &[(&str, &str)], prompt: &Prompt) -> String {
     for part in &prompt.parts {
         text.push_str(&format!("part: {}  {}\n", part.hash, part.path));
     }
+    // Who started it (#650), after every line a stamp had before: a stamp with no such line is a person's.
+    text.push_str(STARTED_LINE);
+    text.push_str(if said.unattended { "unattended" } else { "person" });
+    text.push('\n');
     text
 }

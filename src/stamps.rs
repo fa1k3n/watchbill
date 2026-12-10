@@ -64,6 +64,10 @@ pub const FINISHED: &str = "[finished] ";
 /// What a stamp is, as `signers::signing_ready` says it.
 pub const STAMP_SIGNED: &str = "a stamp is a commit signed by the starter";
 
+/// The role a commit needs that a session writes, attended or not, and a person's take-back of its view writes too: the
+/// fixer's answers and the plan's file, signed with `start` or with `unattended` (#650).
+const EITHER: &str = "start or unattended";
+
 /// The plan's ref of `name`.
 pub fn full(name: &str) -> String {
     format!("{}{}", crate::plan::PREFIX, name)
@@ -851,6 +855,9 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
     };
     // Where the walk is: whether it has passed the commit that removed the plan.
     let mut passed_removal = false;
+    // Whether each stamp walked was started with no person present, and the newest of them (#650).
+    let mut unattended_stamps: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+    let mut newest_unattended = false;
     for (commit, raw) in read {
         let after_removal = passed_removal;
         if removed.as_ref().is_some_and(|(at, _, _)| *at == commit) {
@@ -890,15 +897,30 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
             .trim_end_matches('\r')
             .to_string();
         // The role the commit needs: `start` for a stamp, a marker or the questions of a session, `answer` for an answer,
-        // `accept` for a commit of `wb plan` (#327, #238).
+        // `accept` for a commit of `wb plan` (#327, #238). A stamp with `started: unattended`, and the end, the
+        // questions and the needs_person of its session, need `unattended` in place of `start` (#650): the end names its
+        // stamp, and the questions and the needs_person are of the newest stamp before them.
         let kind = kind_of(&first);
+        let session_role = |unattended: bool| if unattended { "unattended" } else { "start" };
         let (what, role) = match kind {
-            Some(Kind::Stamp | Kind::Marker) => ("a stamp or a marker", Some("start")),
-            Some(Kind::Questions) => ("a questions commit", Some("start")),
-            Some(Kind::NeedsPerson) => ("a needs_person commit", Some("start")),
-            Some(Kind::Fixer) => ("a fixer's answers commit", Some("start")),
-            Some(Kind::End) => ("the end of a session", Some("start")),
-            Some(Kind::File) => ("a commit of the plan's file", Some("start")),
+            Some(Kind::Stamp) => {
+                let unattended = is_unattended(&message);
+                unattended_stamps.insert(commit.clone(), unattended);
+                newest_unattended = unattended;
+                ("a stamp or a marker", Some(session_role(unattended)))
+            }
+            Some(Kind::Marker) => ("a stamp or a marker", Some("start")),
+            Some(Kind::Questions) => ("a questions commit", Some(session_role(newest_unattended))),
+            Some(Kind::NeedsPerson) => ("a needs_person commit", Some(session_role(newest_unattended))),
+            // The fixer's answers and the plan's file are written by a session, attended or not, and by a person's
+            // take-back of its view: either role counts for them (#650).
+            Some(Kind::Fixer) => ("a fixer's answers commit", Some(EITHER)),
+            Some(Kind::End) => {
+                let stamp = session_named(&first, END).unwrap_or_default();
+                let unattended = unattended_stamps.get(stamp).copied().unwrap_or(false);
+                ("the end of a session", Some(session_role(unattended)))
+            }
+            Some(Kind::File) => ("a commit of the plan's file", Some(EITHER)),
             Some(Kind::Edit) => ("an edit of the plan's file", Some("accept")),
             Some(Kind::Finished) => ("the acceptance of the work", Some("accept")),
             Some(Kind::Answers) => ("an answer commit", Some("answer")),
@@ -909,6 +931,9 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
             ),
         };
         let verdict = match (keys, role) {
+            (Keys::List(list), Some(EITHER)) => {
+                Some(signed_as(&raw, "start", list).or_else(|why| signed_as(&raw, "unattended", list).map_err(|_| why)))
+            }
             (Keys::List(list), Some(role)) => Some(signed_as(&raw, role, list)),
             _ => None,
         };
@@ -1495,6 +1520,34 @@ pub struct Signing {
 /// would hold none.
 pub fn ready(root: &str) -> Result<Signing, String> {
     ready_as(root, "start", ("stamp", "a stamp", STAMP_SIGNED))
+}
+
+/// As `ready`, for the stamp of a start with no person present (#650) where `unattended`: the key git signs with must be
+/// held by the list with `unattended`, which signs the stamp, the end, the questions and the needs_person of its
+/// session; a key with `start` alone does not.
+pub fn ready_started(root: &str, unattended: bool) -> Result<Signing, String> {
+    if unattended {
+        ready_as(root, "unattended", ("stamp", "a stamp", STAMP_SIGNED))
+    } else {
+        ready(root)
+    }
+}
+
+/// Whether the stamp whose message is `message` was started with no person present (#650): its line `started:
+/// unattended`. A stamp with no line `started:`, as every stamp before #650, is a person's.
+pub fn is_unattended(message: &str) -> bool {
+    message
+        .lines()
+        .any(|line| line.trim_end_matches('\r') == "started: unattended")
+}
+
+/// What a stamp says of who started it (#650): `unattended` or `person`.
+pub fn started_of(message: &str) -> &'static str {
+    if is_unattended(message) {
+        "unattended"
+    } else {
+        "person"
+    }
 }
 
 /// What an answer commit is, as `signers::signing_ready` says it.

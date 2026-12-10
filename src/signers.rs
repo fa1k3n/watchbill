@@ -23,8 +23,10 @@ pub const PATH: &str = ".watchbill/signers";
 /// The roles a key may sign as: an acceptance, a stamp (#236), a handover, and the answers (#238). `architecture` is
 /// the approval of a change of the architecture model (#579): `wb` signs nothing with it and asks it of nothing, and
 /// knows it so that the list is read and the check of this repository's CI, `ci/architecture/`, can ask for it (#593,
-/// #652). `ci/architecture/src/signers.rs` holds a copy of this list: a role added here is added there too.
-pub const ROLES: [&str; 5] = ["accept", "start", "handover", "answer", "architecture"];
+/// #652). `unattended` signs the stamp of a start with no person present, and the end, the questions and the
+/// needs_person of its session, in place of `start` (#650). `ci/architecture/src/signers.rs` holds a copy of this list: a
+/// role added here is added there too.
+pub const ROLES: [&str; 6] = ["accept", "start", "handover", "answer", "architecture", "unattended"];
 
 /// The most the list may be.
 pub const CAP: u64 = 64 * 1024;

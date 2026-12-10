@@ -2423,3 +2423,31 @@ fn test_WB_ROLE_302_every_role_asks_to_settle_or_confirm_by_a_question_and_keeps
         assert!(confirm.contains(words), "{}: {}", words, confirm);
     }
 }
+
+// The role's last words say how its work comes back (#706).
+
+/// The step of WB-ROLE-331, with the role's own name in the command.
+fn comes_back(role: &str) -> String {
+    format!(
+        "Once your work is committed, say in your last message that your work comes back when the session ends, \
+         and that a person ends it by exiting the session, or with `wb start {} {{plan}} --take-back`.",
+        role
+    )
+}
+
+#[test]
+fn test_WB_ROLE_331_how_you_end_says_the_work_comes_back_when_the_session_ends_and_how_it_is_ended() {
+    for role in ROLES {
+        let body = part(role, "## How you end");
+        assert!(body.contains(&comes_back(role)), "{}", role);
+    }
+}
+
+#[test]
+fn test_WB_ROLE_331_the_step_of_how_the_work_comes_back_is_the_last_paragraph_of_the_role() {
+    for role in ROLES {
+        let text = prompt(role);
+        let last = text.trim_end().rsplit("\n\n").next().unwrap();
+        assert_eq!(last, comes_back(role), "{}", role);
+    }
+}

@@ -524,12 +524,7 @@ pub(crate) fn run_start(
     match job.as_deref().and_then(|issue| clean::held(root, state, issue)) {
         Some(clean::Held::Runs(why)) => return refused(&mut lines, err, "held", &why),
         Some(clean::Held::Away(why)) if !words.ignore_held => {
-            return said(
-                &mut lines,
-                err,
-                "held",
-                refusal::guard_text(clean::IGNORE_HELD, why),
-            )
+            return said(&mut lines, err, "held", refusal::guard_text(clean::IGNORE_HELD, why))
         }
         _ => {}
     }

@@ -14071,7 +14071,9 @@ fn test_WB_BUILD_428_with_ignore_held_a_later_refusal_is_still_said_and_ignore_k
     let run = bench.start_by(&sandbox, &["start", "coder", "54", "--ignore-held"]);
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}{}", text_of(&run.stdout), err);
-    assert!(!guards_naming(&err, "coder", "--ignore-kept").is_empty(), "{}", err);
+    // The guard of a kept view names its flag on a later line of its text, as WB-BUILD-130 reads it.
+    let line = labelled_line(&err, "wb start coder", "guard").unwrap_or_else(|| panic!("no guard: {}", err));
+    assert!(line.contains("is kept") && err.contains("--ignore-kept"), "{}", err);
     assert!(guards_naming(&err, "coder", "--ignore-held").is_empty(), "{}", err);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
     assert_eq!(plan_tip(&bench), tip, "{}", err);

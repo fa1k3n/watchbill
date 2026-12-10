@@ -653,8 +653,34 @@ fn test_WB_BUILD_421_start_takes_unattended() {
     let plan = bench.plan_accepted("whole");
     let (status, out, err) = bench.start(&["start", "coder", &plan, "-n", "--format", "json"]);
     assert_eq!(status, 0, "{}{}", out, err);
+    // A role and a plan that no gate of #651 refuses: the planner's session ended, and the reviewer may change no test.
+    let stamp = git_text(
+        path,
+        &[
+            "log",
+            "--format=%H",
+            "--grep=^\\[stamp\\] planner",
+            &format!("refs/watchbill/plans/{}", plan),
+        ],
+    )
+    .expect("the planner's stamp is there");
+    stamps_on_ref(
+        path,
+        &plan,
+        &[&format!("[end] {}\nend: completed\nseconds: 60\n", stamp.trim())],
+    );
 
-    let (status, out, err) = bench.start(&["start", "coder", &plan, "-n", "--unattended", "--format", "json"]);
+    let (status, out, err) = bench.start(&[
+        "start",
+        "reviewer",
+        &plan,
+        "--change",
+        "7",
+        "-n",
+        "--unattended",
+        "--format",
+        "json",
+    ]);
 
     assert_eq!(status, 0, "{}{}", out, err);
     let lines = json::lines(&out);
@@ -707,4 +733,513 @@ fn test_WB_BUILD_423_every_role_of_a_plan_is_the_file_whole_plan() {
 
     assert!(status == 0 || status == 1, "{}: {}{}", status, out, err);
     common::golden::check("start", "whole_plan", &fixed_for_golden(&bench, &out, &plan, &views));
+}
+
+// ---- #651: the gates of a start with no person present ----
+//
+// A plan here is one of `wb plan`, with its planner round 1 ended `completed` and its plan's file accepted, and its
+// rounds after it written as `wb start` leaves them: each stamp, then its end where it has one. The start runs in the
+// test process, as every start of this file does; an unattended start that is refused posts nothing and starts nothing.
+
+/// Ada's key holds `unattended` as well as `accept` and `start` (#650), on `main` and `origin/main`: the stamp of an
+/// unattended start is signed with it, and an end still counts only where its key holds `start`.
+fn unattended_key(bench: &Bench) {
+    let path = &bench.repo.path;
+    put(
+        path,
+        ".watchbill/signers",
+        &ada_line_with(path, "accept,start,unattended"),
+    );
+    git(path, &["add", "--", ".watchbill/signers"]);
+    git(path, &["commit", "-q", "-m", "The project's keys"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+}
+
+/// The record of the end of the session of the newest commit on the plan's ref, `[end] <its hash>` with the line
+/// `end: <word>`, as `wb start` writes it when the session ends (#366, #415).
+fn ended(bench: &Bench, plan: &str, word: &str) {
+    let tip = git_text(
+        &bench.repo.path,
+        &["rev-parse", &format!("refs/watchbill/plans/{}", plan)],
+    )
+    .expect("the plan's ref is there");
+    stamps_on_ref(
+        &bench.repo.path,
+        plan,
+        &[&format!("[end] {}\nend: {}\nseconds: 60\n", tip.trim(), word)],
+    );
+}
+
+/// A round of `role` on the plan's ref: its stamp, then its end with the word `end`, or no end where it is none.
+fn round(bench: &Bench, plan: &str, role: &str, number: u64, end: Option<&str>) {
+    stamps_on_ref(
+        &bench.repo.path,
+        plan,
+        &[&format!(
+            "[stamp] {0} round {1}\nrole: {0}\ntime: 2000-01-01T00:00:00Z\n",
+            role, number
+        )],
+    );
+    if let Some(word) = end {
+        ended(bench, plan, word);
+    }
+}
+
+/// Questions of `who` that nobody answered, as `wb` records them after a session (#659): `who` is the plan for the
+/// planner, `<plan>.<role>` for another role.
+fn asked(bench: &Bench, who: &str, plan: &str, names: &[&str]) {
+    let bodies: String = names
+        .iter()
+        .map(|name| format!("{}: Which torque holds the train?\n", name))
+        .collect();
+    stamps_on_ref(
+        &bench.repo.path,
+        plan,
+        &[&format!("[questions] {} {}\n\n{}", who, names.join(" "), bodies)],
+    );
+}
+
+/// The needs_person of a session of `role`, as `wb` records it after the session (#311): a reason, not `none`.
+fn needs_person(bench: &Bench, plan: &str, role: &str) {
+    stamps_on_ref(
+        &bench.repo.path,
+        plan,
+        &[&format!(
+            "[needs_person] {}.{}\n\nThe bench gives a torque the requirement does not name.\n",
+            plan, role
+        )],
+    );
+}
+
+/// A plan of one job whose planner round 1 ended `completed`, with its plan's file on its ref, accepted, and its
+/// branch `plan-<name>`; Ada's key may start unattended. Nothing of the gates of #651 holds for it. Its hash.
+fn plan_ended(bench: &Bench, name: &str) -> String {
+    unattended_key(bench);
+    let path = &bench.repo.path;
+    let plan = plan_named(
+        path,
+        name,
+        &format!("The brakes of {} hold the train on a slope of 4 %.", name),
+    );
+    planner_read(path, &plan);
+    ended(bench, &plan, "completed");
+    file_on_ref(path, &plan, &BARE_ISSUE.replace("{issue}", &plan));
+    git(path, &["branch", &format!("plan-{}", name), "main"]);
+    let run = wb(path, &["accept", "--no-commit", &plan], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    plan
+}
+
+/// The rounds of a plan built and reviewed as far as `review_rounds` of the rule table allows (2): tester and coder
+/// round 1, then reviewer and fixer rounds 1 and 2, each ended `completed` but the fixer's round 2, which ends with
+/// `last` (no end where it is none).
+fn reviewed_twice(bench: &Bench, plan: &str, last: Option<&str>) {
+    for (role, number) in [
+        ("tester", 1),
+        ("coder", 1),
+        ("reviewer", 1),
+        ("fixer", 1),
+        ("reviewer", 2),
+    ] {
+        round(bench, plan, role, number, Some("completed"));
+    }
+    round(bench, plan, "fixer", 2, last);
+}
+
+/// A plan at the four gates of an unattended reviewer, as the acceptance test of the story makes it: a question of the
+/// planner, `q1`, that nobody answered; two rounds of review and of the fixer; the fixer of round 2 ended needing a
+/// person, and its session has no record of its end. Its hash.
+fn plan_at_every_gate(bench: &Bench, name: &str) -> String {
+    let plan = plan_ended(bench, name);
+    asked(bench, &plan, &plan, &["q1"]);
+    reviewed_twice(bench, &plan, None);
+    needs_person(bench, &plan, "fixer");
+    plan
+}
+
+/// The lines of `said` that start with `prefix`.
+fn starting_with<'a>(said: &'a str, prefix: &str) -> Vec<&'a str> {
+    said.lines().filter(|line| line.starts_with(prefix)).collect()
+}
+
+/// Each of `words` is on a line that starts with `prefix` and holds `limit:` as well; the lines that hold them are at
+/// least as many as `words`: each on a line of its own.
+fn each_on_a_limit_line(said: &str, prefix: &str, words: &[&str]) {
+    let lines: Vec<&str> = starting_with(said, prefix)
+        .into_iter()
+        .filter(|line| line.contains("limit:"))
+        .collect();
+    for word in words {
+        assert!(
+            lines.iter().any(|line| line.contains(word)),
+            "no line `{}…limit:…` holds {}: {}",
+            prefix,
+            word,
+            said
+        );
+    }
+    let holding = lines
+        .iter()
+        .filter(|line| words.iter().any(|word| line.contains(word)))
+        .count();
+    assert!(holding >= words.len(), "{:?} are on {} lines: {}", words, holding, said);
+}
+
+/// The gate words of the entries `"check":"gate"` of `blocked` of a line, in order; each such entry a limit with no flag.
+fn gates(line: &Json) -> Vec<&str> {
+    line.at("blocked")
+        .as_array()
+        .unwrap_or_else(|| panic!("blocked is no array: {:?}", line))
+        .iter()
+        .filter(|entry| entry.at("check").as_str() == Some("gate"))
+        .map(|entry| {
+            assert_eq!(entry.at("refusal").as_str(), Some("limit"), "{:?}", entry);
+            assert!(entry.at("flag").is_null(), "{:?}", entry);
+            entry
+                .at("gate")
+                .as_str()
+                .unwrap_or_else(|| panic!("a gate entry with no gate: {:?}", entry))
+        })
+        .collect()
+}
+
+#[test]
+fn test_WB_BUILD_412_an_unattended_reviewer_or_fixer_past_review_rounds_is_refused_with_1_naming_review_rounds_and_the_rounds(
+) {
+    let bench = bench();
+    let plan = plan_ended(&bench, "rounds");
+    for (role, number) in [("tester", 1), ("coder", 1), ("reviewer", 1), ("fixer", 1)] {
+        round(&bench, &plan, role, number, Some("completed"));
+    }
+    // Round 2 is within `review_rounds`: no gate of the rounds.
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
+    assert_eq!(status, 0, "{}{}", out, err);
+    assert!(
+        !out.contains("review_rounds") && !err.contains("review_rounds"),
+        "{}{}",
+        out,
+        err
+    );
+    for (role, number) in [("reviewer", 2), ("fixer", 2)] {
+        round(&bench, &plan, role, number, Some("completed"));
+    }
+
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "--unattended"]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(&err, "wb start reviewer:", &["review_rounds"]);
+    assert!(
+        starting_with(&err, "wb start reviewer:")
+            .iter()
+            .any(|line| line.contains("review_rounds") && line.contains("2 rounds")),
+        "{}",
+        err
+    );
+    assert_eq!(bench.calls(), "", "{}", err);
+    // A person started round 3 of the review: its fixer, with no person present, is past the rounds too.
+    round(&bench, &plan, "reviewer", 3, Some("completed"));
+    let (status, out, err) = bench.start(&["start", "fixer", &plan, "--change", "7", "--unattended"]);
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(&err, "wb start fixer:", &["review_rounds"]);
+    assert_eq!(bench.calls(), "", "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_413_an_unattended_start_of_a_plan_with_open_questions_is_refused_with_1_naming_each_of_any_role() {
+    let bench = bench();
+    let plan = plan_ended(&bench, "asked");
+    round(&bench, &plan, "tester", 1, Some("completed"));
+    round(&bench, &plan, "coder", 1, Some("completed"));
+    asked(&bench, &format!("{}.coder", plan), &plan, &["q1", "q2"]);
+
+    for (role, words) in [
+        ("tester", vec!["start", "tester", plan.as_str(), "--unattended"]),
+        (
+            "reviewer",
+            vec!["start", "reviewer", plan.as_str(), "--change", "7", "--unattended"],
+        ),
+    ] {
+        let (status, out, err) = bench.start(&words);
+        assert_eq!(status, 1, "{:?}: {}{}", words, out, err);
+        each_on_a_limit_line(&err, &format!("wb start {}:", role), &["q1", "q2"]);
+    }
+    assert_eq!(bench.calls(), "");
+}
+
+#[test]
+fn test_WB_BUILD_414_an_unattended_start_after_a_round_that_ended_needing_a_person_is_refused_with_1_naming_the_round()
+{
+    let bench = bench();
+    let plan = plan_ended(&bench, "person");
+    for (role, number) in [("tester", 1), ("coder", 1), ("reviewer", 1), ("fixer", 1)] {
+        round(&bench, &plan, role, number, Some("completed"));
+    }
+    needs_person(&bench, &plan, "fixer");
+
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "--unattended"]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(&err, "wb start reviewer:", &["needs_person"]);
+    assert!(
+        starting_with(&err, "wb start reviewer:")
+            .iter()
+            .any(|line| line.contains("needs_person") && line.contains("fixer round 1")),
+        "{}",
+        err
+    );
+    assert_eq!(bench.calls(), "");
+}
+
+#[test]
+fn test_WB_BUILD_415_an_unattended_start_after_a_session_with_no_end_or_one_failed_or_interrupted_is_refused_naming_the_round_and_its_end(
+) {
+    for (end, word) in [
+        (None, "unknown"),
+        (Some("failed"), "failed"),
+        (Some("interrupted"), "interrupted"),
+    ] {
+        let bench = bench();
+        let plan = plan_ended(&bench, "ends");
+        round(&bench, &plan, "tester", 1, Some("completed"));
+        round(&bench, &plan, "coder", 1, end);
+
+        let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "--unattended"]);
+
+        assert_eq!(status, 1, "{:?}: {}{}", end, out, err);
+        let naming: Vec<&str> = starting_with(&err, "wb start reviewer:")
+            .into_iter()
+            .filter(|line| line.contains("limit:") && line.contains("coder round 1") && line.contains(word))
+            .collect();
+        assert!(!naming.is_empty(), "{:?}: {}", end, err);
+        assert_eq!(bench.calls(), "", "{:?}", end);
+        // With `-n`, the end is one line, as the gate `end`: a last stamp with no end is named once.
+        let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
+        assert_eq!(status, 1, "{:?}: {}{}", end, out, err);
+        let blocked: Vec<&str> = starting_with(&out, "blocked: limit: ")
+            .into_iter()
+            .filter(|line| line.contains("coder round 1") && line.contains(word))
+            .collect();
+        assert_eq!(blocked.len(), 1, "{:?}: {}", end, out);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_416_an_unattended_start_names_every_gate_that_holds_each_on_a_line_of_its_own_and_n_lists_them() {
+    let bench = bench();
+    let plan = plan_at_every_gate(&bench, "gates");
+    let gates = ["review_rounds", "q1", "needs_person", "unknown"];
+
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "--unattended"]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(&err, "wb start reviewer:", &gates);
+    assert_eq!(bench.calls(), "");
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(&out, "blocked: ", &gates);
+    assert!(!out.contains("#65"), "{}", out);
+    // The coder's line names the key of the rule table that refuses it as well, beside the gates of the plan.
+    let (status, out, err) = bench.start(&["start", "coder", &plan, "-n", "--unattended"]);
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(
+        &out,
+        "blocked: ",
+        &["change_to_an_existing_test", "q1", "needs_person", "unknown"],
+    );
+}
+
+#[test]
+fn test_WB_BUILD_417_an_unattended_tester_coder_or_fixer_is_refused_with_1_naming_change_to_an_existing_test_and_wb_story_41(
+) {
+    let bench = bench();
+    let plan = plan_ended(&bench, "tests");
+    let words = ["change_to_an_existing_test", "WB-STORY-41"];
+    for role in ["tester", "coder"] {
+        let (status, out, err) = bench.start(&["start", role, &plan, "--unattended"]);
+        assert_eq!(status, 1, "{}: {}{}", role, out, err);
+        assert!(
+            starting_with(&err, &format!("wb start {}:", role))
+                .iter()
+                .any(|line| line.contains("limit:") && words.iter().all(|word| line.contains(word))),
+            "{}: {}",
+            role,
+            err
+        );
+    }
+    assert_eq!(bench.calls(), "");
+    for (role, number) in [("tester", 1), ("coder", 1), ("reviewer", 1)] {
+        round(&bench, &plan, role, number, Some("completed"));
+    }
+    let (status, out, err) = bench.start(&["start", "fixer", &plan, "--change", "7", "--unattended"]);
+    assert_eq!(status, 1, "{}{}", out, err);
+    assert!(
+        starting_with(&err, "wb start fixer:")
+            .iter()
+            .any(|line| line.contains("limit:") && words.iter().all(|word| line.contains(word))),
+        "{}",
+        err
+    );
+    assert_eq!(bench.calls(), "");
+    // The reviewer is not one of them: with nothing else to hold, it would start.
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
+    assert_eq!(status, 0, "{}{}", out, err);
+}
+
+#[test]
+fn test_WB_BUILD_419_no_role_is_refused_because_its_key_signed_the_stamp_of_another_role_of_the_plan() {
+    // Every stamp of the plan is signed with Ada's key: the planner's, the tester's and the coder's. Under
+    // `may_not_also_hold` each session holds its own role, so the same key may start the next.
+    let bench = bench();
+    let plan = plan_ended(&bench, "one-key");
+    round(&bench, &plan, "tester", 1, Some("completed"));
+    for role in ["coder", "fixer"] {
+        let (_, out, err) = bench.start(&["start", role, &plan, "-n", "--unattended"]);
+        assert!(
+            !out.contains("may_not_also_hold") && !err.contains("may_not_also_hold"),
+            "{}{}",
+            out,
+            err
+        );
+    }
+    round(&bench, &plan, "coder", 1, Some("completed"));
+
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
+
+    assert_eq!(status, 0, "{}{}", out, err);
+    assert!(
+        !out.contains("may_not_also_hold") && !err.contains("may_not_also_hold"),
+        "{}{}",
+        out,
+        err
+    );
+}
+
+#[test]
+fn test_WB_BUILD_420_a_start_at_a_terminal_is_refused_for_no_gate_of_an_unattended_start() {
+    // The gates that a person decides at a terminal: past the rounds, a question open, a needs_person, a session that
+    // failed. (A last stamp with no end is refused for every start by WB-BUILD-424 and WB-BUILD-425, so it is not here.)
+    let bench = bench();
+    let plan = plan_ended(&bench, "attended");
+    asked(&bench, &plan, &plan, &["q1"]);
+    reviewed_twice(&bench, &plan, Some("failed"));
+    needs_person(&bench, &plan, "fixer");
+
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n"]);
+    assert_eq!(status, 0, "{}{}", out, err);
+    assert!(starting_with(&out, "blocked:").is_empty(), "{}", out);
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--format", "json"]);
+    assert_eq!(status, 0, "{}{}", out, err);
+    let lines = start_lines(&out);
+    assert_eq!(lines.len(), 1, "{}", out);
+    assert!(gates(&lines[0]).is_empty(), "{}", out);
+
+    // The same start with no person present is refused at each of them.
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(&out, "blocked: ", &["review_rounds", "q1", "needs_person", "failed"]);
+}
+
+#[test]
+fn test_WB_BUILD_421_an_unattended_reviewer_at_every_gate_lists_each_as_check_gate_with_its_gate() {
+    let bench = bench();
+    let plan = plan_at_every_gate(&bench, "gates");
+
+    let (status, out, err) = bench.start(&[
+        "start",
+        "reviewer",
+        &plan,
+        "--change",
+        "7",
+        "-n",
+        "--unattended",
+        "--format",
+        "json",
+    ]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    let lines = start_lines(&out);
+    assert_eq!(lines.len(), 1, "{}", out);
+    let line = &lines[0];
+    assert_eq!(line.at("unattended").as_bool(), Some(true), "{}", out);
+    assert_eq!(line.at("would_start").as_bool(), Some(false), "{}", out);
+    assert_eq!(line.at("round").as_u64(), Some(3), "{}", out);
+    let mut found = gates(line);
+    found.sort_unstable();
+    assert_eq!(
+        found,
+        vec!["end", "needs_person", "question", "review_rounds"],
+        "{}",
+        out
+    );
+    // Without `--unattended`, no entry is a gate.
+    let (_, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--format", "json"]);
+    let lines = start_lines(&out);
+    assert_eq!(lines.len(), 1, "{}{}", out, err);
+    assert!(gates(&lines[0]).is_empty(), "{}", out);
+}
+
+#[test]
+fn test_WB_BUILD_421_every_role_of_a_plan_unattended_lists_its_gates_and_the_key_that_refuses_it() {
+    let bench = bench();
+    let plan = plan_at_every_gate(&bench, "gates");
+
+    let (status, out, err) = bench.start(&["start", &plan, "-n", "--unattended", "--format", "json"]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    let lines = start_lines(&out);
+    assert!(!lines.is_empty(), "{}", out);
+    for line in &lines {
+        let role = line.at("role").as_str().unwrap_or_default();
+        assert_eq!(line.at("unattended").as_bool(), Some(true), "{}", out);
+        let found = gates(line);
+        for gate in ["question", "needs_person", "end"] {
+            assert_eq!(found.iter().filter(|one| **one == gate).count(), 1, "{}: {}", role, out);
+        }
+        let tests = found.contains(&"change_to_an_existing_test");
+        assert_eq!(tests, ["tester", "coder", "fixer"].contains(&role), "{}: {}", role, out);
+        if role == "reviewer" {
+            assert!(found.contains(&"review_rounds"), "{}", out);
+        }
+    }
+    let (_, out, _) = bench.start(&["start", &plan, "-n", "--format", "json"]);
+    for line in start_lines(&out) {
+        assert!(gates(&line).is_empty(), "{}", out);
+        assert_eq!(line.at("unattended").as_bool(), Some(false), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_423_an_unattended_reviewer_at_the_four_gates_is_the_file_unattended_gates() {
+    let bench = bench();
+    // The runner of the file is `ci`: the organisation's runner of the machine a schedule starts sessions on.
+    let organisation = read(&bench.organisation())
+        .replace("default: claude", "default: ci")
+        .replace("  claude:\n", "  ci:\n");
+    fs::write(bench.organisation(), organisation).unwrap();
+    let plan = plan_at_every_gate(&bench, "gates");
+    let l = bench.log.path.to_str().unwrap().to_string();
+    bench.with_line(&format!("change_checks: '{}/checks.sh {{change}}'", l));
+    // The last stamp has no end, and no session of it runs here: an attended dry run says its view past the guard of
+    // WB-BUILD-428 (#718) alone.
+    let view = bench.view_said("reviewer", &plan, &["--change", "7", "--ignore-held"]);
+
+    let (status, out, err) = bench.start(&[
+        "start",
+        "reviewer",
+        &plan,
+        "--change",
+        "7",
+        "-n",
+        "--unattended",
+        "--format",
+        "json",
+    ]);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    common::golden::check(
+        "start",
+        "unattended_gates",
+        &fixed_for_golden(&bench, &out, &plan, &[("reviewer", view)]),
+    );
 }

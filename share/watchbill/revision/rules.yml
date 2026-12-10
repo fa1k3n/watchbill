@@ -38,6 +38,9 @@ added_requirement_goes_to: [tester, coder]
 # the roles the same team member may not also hold on one change, the prompt file, and the
 # limit of a session in minutes: past max_minutes the program ends the session. The settings
 # of a project may set it lower for a role, never higher.
+# Under may_not_also_hold each session holds its own role: a role is never refused because the
+# key that signs its stamp signed the stamp of another role of the plan, so one key may start
+# the tester and then the coder.
 roles:
   planner:
     step: Read the issue and the code, and write the plan's file. The planner comes before the tester. No other role of the plan is started until a person has accepted the plan's file.

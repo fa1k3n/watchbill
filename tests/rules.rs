@@ -1428,3 +1428,137 @@ fn test_WB_BUILD_103_tables_kept_as_links_are_read() {
     let read = rules::load(linked.join("rules.yml"), linked.join("models.yml"));
     assert!(read.is_ok(), "{:?}", read.err().map(|error| error.to_string()));
 }
+
+// ---- #651: where each key of the rule table is held, with no person present ----
+
+/// The keys of a rule table as its text gives them, and the entries of its `always_to_a_person`, each once, in the order
+/// they first come: each key at the left; each key of a map under one, as `verifier` of `classed_code`; and each key of
+/// a role under `roles`, as `step` or `may_not_also_hold`, but not the names of the roles (the owner, 2026-12-09, gaps
+/// 5i and 5j of #721).
+fn keys_and_entries(table: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut top = String::new();
+    let mut role_indent: Option<usize> = None;
+    for line in table.lines() {
+        let body = line.trim_start();
+        if body.is_empty() || body.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - body.len();
+        if let Some(item) = body.strip_prefix("- ") {
+            let item = item.trim();
+            let word = !item.is_empty() && item.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+            if top == "always_to_a_person" && word && !found.iter().any(|one| one == item) {
+                found.push(item.to_string());
+            }
+            continue;
+        }
+        let Some((key, _)) = body.split_once(':') else { continue };
+        if key.is_empty() || !key.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+            continue;
+        }
+        if indent == 0 {
+            top = key.to_string();
+            role_indent = None;
+        } else if top == "roles" && *role_indent.get_or_insert(indent) == indent {
+            // A role's name.
+            continue;
+        }
+        if !found.iter().any(|one| one == key) {
+            found.push(key.to_string());
+        }
+    }
+    found
+}
+
+/// The keys and entries of `table` that have no line of their own in `held`: a line whose first word in backticks is
+/// the key, as `` `review_rounds` ``, alone in its backticks (the owner, 2026-12-09, gap 5k of #721).
+fn without_a_line(table: &str, held: &str) -> Vec<String> {
+    let firsts: Vec<&str> = held
+        .lines()
+        .filter_map(|line| line.split('`').nth(1).filter(|_| line.matches('`').count() >= 2))
+        .collect();
+    keys_and_entries(table)
+        .into_iter()
+        .filter(|key| !firsts.contains(&key.as_str()))
+        .collect()
+}
+
+fn rules_held() -> String {
+    let path = root().join("docs").join("rules-held.md");
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("{} cannot be read: {}", path.display(), error))
+}
+
+#[test]
+fn test_WB_RULE_231_docs_rules_held_has_a_line_of_its_own_for_each_key_and_entry_of_the_rule_table() {
+    let held = rules_held();
+    let table = fs::read_to_string(root().join("share/watchbill/revision/rules.yml")).unwrap();
+    // The keys are found: those the owner named for the first revision are among them.
+    let keys = keys_and_entries(&table);
+    for key in [
+        "review_rounds",
+        "always_to_a_person",
+        "merge",
+        "classed_code",
+        "verifier",
+        "roles",
+        "may_not_also_hold",
+        "max_minutes",
+        "prompt",
+    ] {
+        assert!(keys.iter().any(|one| one == key), "{}: {:?}", key, keys);
+    }
+    assert!(!keys.iter().any(|one| one == "planner"), "{:?}", keys);
+
+    let missing = without_a_line(&table, &held);
+
+    assert!(missing.is_empty(), "docs/rules-held.md has no line for {:?}", missing);
+}
+
+#[test]
+fn test_WB_RULE_232_a_key_of_the_project_s_rules_yml_with_no_line_in_docs_rules_held_fails_naming_it() {
+    let table = fs::read_to_string(root().join(".watchbill/revision/rules.yml")).unwrap();
+    let held = rules_held();
+
+    let missing = without_a_line(&table, &held);
+
+    assert!(missing.is_empty(), "docs/rules-held.md has no line for {:?}", missing);
+}
+
+#[test]
+fn test_WB_RULE_232_a_rules_yml_with_one_key_more_than_docs_rules_held_fails_naming_the_key() {
+    let table = "review_rounds: 2\nalways_to_a_person:\n  - merge\n  - change_of_brakes\nroles:\n  planner:\n    step: Plan.\n    max_minutes: 10\nwatched_minutes: 5\n";
+    let held = "# Where each limit is held\n\n| `review_rounds` | `wb start` |\n| `always_to_a_person` | below |\n| `merge` | the git server |\n| `roles` | below |\n| `step` | the prompt |\n| `max_minutes` | the watchdog, beside `watched_minutes` |\n| `change_of_brakes_and_more` | none |\n";
+
+    let missing = without_a_line(table, held);
+
+    // A key named only after another on its line, or inside a longer word in backticks, has no line of its own.
+    assert_eq!(missing, vec!["change_of_brakes", "watched_minutes"]);
+    let whole = format!(
+        "{}| `change_of_brakes` | a person |\n| `watched_minutes` | the watchdog |\n",
+        held
+    );
+    assert!(without_a_line(table, &whole).is_empty());
+}
+
+#[test]
+fn test_WB_BUILD_419_the_comment_over_roles_of_the_rule_table_says_what_may_not_also_hold_is() {
+    // #651's build writes into the comment over `roles` that under `may_not_also_hold` each session holds its own
+    // role, so that one key may start the tester and then the coder.
+    let table = fs::read_to_string(root().join("share/watchbill/revision/rules.yml")).unwrap();
+    let lines: Vec<&str> = table.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| *line == "roles:")
+        .expect("the table has roles");
+    let comment: Vec<&str> = lines[..at]
+        .iter()
+        .rev()
+        .take_while(|line| line.starts_with('#'))
+        .copied()
+        .collect();
+    let comment = comment.into_iter().rev().collect::<Vec<_>>().join("\n");
+
+    assert!(comment.contains("may_not_also_hold"), "{}", comment);
+    assert!(comment.contains("session"), "{}", comment);
+}

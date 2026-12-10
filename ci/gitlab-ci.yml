@@ -1,0 +1,21 @@
+# Starts the next agent session of each plan from a pipeline schedule.
+# Add this job to .gitlab-ci.yml, then create a schedule (CI/CD > Schedules), for example hourly.
+#
+# It must run on a runner the organisation has set up for Watchbill: a shell executor on a
+# machine with wb (from its RPM), bubblewrap with user namespaces, /etc/watchbill/organisation.yml,
+# and a signing key listed in .watchbill/signers with `unattended` alone.
+# A Docker executor does not give bubblewrap the namespaces it needs.
+
+watchbill-next:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $WATCHBILL_NEXT == "1"'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $WATCHBILL_NEXT == "1"'
+  tags: [watchbill]           # the runner set up for Watchbill
+  resource_group: watchbill   # one run at a time, never two starts at once
+  variables:
+    GIT_DEPTH: "0"            # wb reads history and signed refs; a shallow clone is not enough
+    WB_NEXT_MAX: "1"
+  script:
+    - wb doctor
+    - sh ./ci/wb-next.sh
+  timeout: 6h                 # above the longest max_minutes of the rule table

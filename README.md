@@ -2383,8 +2383,11 @@ resources: [<names of the organisation's resources the jobs need>]
   A path is relative to the root of the repository, has no `..`, and names nothing under `.watchbill/`.
 
 `wb accept <plan>` accepts the file.
-It reads it from the plan's ref, names the first fault of form, and refuses while `questions` holds anything, naming them.
-#725 changes this (not built yet): the refusal is one line, with the command that fits, and prints no question's text: `wb accept: limit: <plan> has <n> questions open. Nothing written. Answer them with "wb answer <plan>".` where questions are open, and `wb accept: limit: the answers of <plan> are not folded in yet. Nothing written. Fold them in with "wb start planner <plan>".` where every question is answered and the planner has not folded the answers in; with `-v` (`--verbose`) the names of the questions follow, one to a line.
+It reads it from the plan's ref, names the first fault of form, and refuses while `questions` holds anything, in one line with the command that fits and no question's text (#725).
+Where questions are open: `wb accept: limit: <plan> has <n> questions open. Nothing written. Answer them with "wb answer <plan>".`
+Where every question is answered and the planner has not folded the answers in: `wb accept: limit: the answers of <plan> are not folded in yet. Nothing written. Fold them in with "wb start planner <plan>".`
+Where none is open and no answer has come since the planner's last round: `wb accept: limit: the plan's file of <plan> holds <n> questions and none is open. Nothing written. Plan again with "wb start planner <plan>".`
+With `-v` (`--verbose`) the names of the questions follow the first two, one to a line.
 It checks the lists ([below](#the-lists-checked-at-acceptance)).
 Then it says what it will make, and signs a tag on the commit of the plan's ref that holds the file:
 

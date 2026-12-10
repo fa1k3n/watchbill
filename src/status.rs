@@ -1465,17 +1465,7 @@ fn read_local(
     });
     // Whether answers have come after the last planner's round that counts (#661): read only on the ref, where no
     // question is open, for a plan of `wb plan`.
-    let answers_since_planner = on_ref && questions.is_empty() && {
-        let is_answer = |line: &String| line.starts_with("[answers] ");
-        let is_planner = |line: &String| {
-            starter::stamps_in(&format!("{}\n", line))
-                .iter()
-                .any(|(role, _)| role == "planner")
-        };
-        let last_answer = counted.iter().rposition(is_answer);
-        let last_planner = counted.iter().rposition(is_planner);
-        last_answer.is_some() && last_answer > last_planner
-    };
+    let answers_since_planner = on_ref && questions.is_empty() && answer::answers_after_planner(&counted);
     let plan_state = crate::plan::state_for(root, number);
     // Whether the planner's file still holds questions (#557), read only where the planner asked, or where answers to a
     // plan of `wb plan` have come after its last planner's round (#661).

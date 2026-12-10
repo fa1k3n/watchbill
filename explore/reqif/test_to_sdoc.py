@@ -101,9 +101,30 @@ from the results, given to StrictDoc as its custom_css_path):
 - With StrictDoc (the command in $STRICTDOC, or `strictdoc` on the PATH; the
   test is skipped without it), the SDoc and the stylesheet export with 0, the
   stylesheet arrives as _static/custom.css, and the tree lists every row.
+
+The answer to the first review of #747:
+
+- f1: the `scroll-margin` rule names `sdoc-node > sdoc-anchor`, with a
+  specificity above that selector's, which StrictDoc's element.css uses to
+  set it to `unset`; on StrictDoc's page, each row's sdoc-anchor is a direct
+  child of its sdoc-node.
+- f2: a `#[should_panic]` test, `test <name> - should panic ... ok` or
+  `FAILED`, verifies its row as any other.
+- f3: a cargo text whose `test result:` lines count more tests than the lines
+  `test <name> ... <outcome>` it holds (`cargo test -q`, the CI's log with a
+  time before each line), or with no `test result:` line, raises RowError;
+  for -q, its text names `-q`.
+- f4: each line of TESTS is a Markdown list item, `- ...`; on the page, each
+  test is an <li>.
+- f5: a Robot test, not ongoing, that was skipped or not run verifies
+  nothing, but is named in TESTS with "skipped" or "not run", in place of
+  "no test".
+- f6: each line of a unit test names the file of its test binary, from the
+  `Running <file> (...)` line above it.
 """
 
 import contextlib
+import html.parser
 import io
 import os
 import re
@@ -571,6 +592,15 @@ def hides(declarations):
     return re.search(r"display\s*:\s*none", declarations) is not None
 
 
+def specificity(selector):
+    """The specificity of a simple selector (no :is, :where or :not), as (ids, classes, types)."""
+    selector = re.sub(r"\[[^\]]*\]", "[]", selector)
+    ids = len(re.findall(r"#[\w-]+", selector))
+    classes = len(re.findall(r"\.[\w-]+|\[\]|(?<!:):[\w-]+", selector))
+    types = len(re.findall(r"(?:^|[\s>+~(])([a-z][\w-]*)", selector))
+    return (ids, classes, types)
+
+
 class Results(unittest.TestCase):
     """RESULT and TESTS of each row, from a cargo test output and an output.xml (#744)."""
 
@@ -734,7 +764,14 @@ class Stylesheet(unittest.TestCase):
     def test_the_tree_is_on_the_left_and_a_row_is_brought_to_the_middle(self):
         left = [d for s, d in self.rules if ".layout_toc" in s and re.search(r"grid-area\s*:\s*bar_left", d)]
         self.assertTrue(left, self.css)
-        self.assertTrue(any("scroll-margin" in d for _, d in self.rules), self.css)
+        scroll = [s for s, d in self.rules if "scroll-margin" in d]
+        self.assertTrue(scroll, self.css)
+        # StrictDoc's element.css sets `sdoc-node > sdoc-anchor { scroll-margin-top: unset }`:
+        # the rule names a row's own anchor, and outweighs StrictDoc's (#747, f1).
+        for rule in scroll:
+            for selector in rule.split(","):
+                self.assertIn("sdoc-node > sdoc-anchor", selector, self.css)
+                self.assertGreater(specificity(selector), specificity("sdoc-node > sdoc-anchor"), selector)
 
 
 class ResultFiles(AreaFile):
@@ -816,7 +853,241 @@ class ResultsOnTheCommandLine(ResultFiles):
         self.assertIn("not-there.txt", err)
 
 
+SMALL = table(
+    ("WB-X-1", "A T row whose only test should panic, and does not. Issue: #1.", "T", "Implemented"),
+    ("WB-X-2", "A T row whose only test should panic, and does. Issue: #1.", "T", "Implemented"),
+    ("WB-X-3", "A T row whose test has the same name in two binaries. Issue: #1.", "T", "Implemented"),
+    ("WB-X-4", "An R row whose only test was skipped. Issue: #1.", "R", "Implemented"),
+    ("WB-X-5", "An R row whose only test was not run. Issue: #1.", "R", "Implemented"),
+)
+
+SMALL_CARGO = """\
+     Running tests/a.rs (target/debug/deps/a-0123456789abcdef)
+
+running 3 tests
+test test_WB_X_1_panics - should panic ... FAILED
+test test_WB_X_2_panics - should panic ... ok
+test test_WB_X_3_the_same_name ... ok
+
+failures:
+
+---- test_WB_X_1_panics stdout ----
+note: test did not panic as expected
+
+failures:
+    test_WB_X_1_panics
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/b.rs (target/debug/deps/b-0123456789abcdef)
+
+running 1 test
+test test_WB_X_3_the_same_name ... FAILED
+
+failures:
+    test_WB_X_3_the_same_name
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+SMALL_ROBOT = robot(
+    robot_test(1, "A team skips a row", ["story-1", "WB-X-4"], "SKIP"),
+    robot_test(2, "A team does not run a row", ["story-1", "WB-X-5"], "NOT RUN"),
+)
+
+
+def lines_with(text, name):
+    return [l for l in (text or "").splitlines() if name in l]
+
+
+class ShouldPanic(unittest.TestCase):
+    """A `#[should_panic]` test, `test <name> - should panic ... ok`, verifies its row (#747, f2)."""
+
+    def setUp(self):
+        self.sdoc = to_sdoc.convert(SMALL, cargo=SMALL_CARGO, robot=SMALL_ROBOT)
+
+    def test_a_should_panic_test_that_failed_makes_its_row_fail_and_is_named(self):
+        self.assertEqual(field(self.sdoc, "WB-X-1", "RESULT"), "fail")
+        line = lines_with(field(self.sdoc, "WB-X-1", "TESTS"), "test_WB_X_1_panics")
+        self.assertEqual(len(line), 1, field(self.sdoc, "WB-X-1", "TESTS"))
+        self.assertIn("fail", line[0].lower())
+
+    def test_a_should_panic_test_that_passed_makes_its_row_pass(self):
+        self.assertEqual(field(self.sdoc, "WB-X-2", "RESULT"), "pass")
+        self.assertEqual(len(lines_with(field(self.sdoc, "WB-X-2", "TESTS"), "test_WB_X_2_panics")), 1)
+
+
+class SameNameInTwoBinaries(unittest.TestCase):
+    """A test name in two test binaries is told apart by its file (#747, f6)."""
+
+    def test_each_line_names_the_file_of_its_binary(self):
+        sdoc = to_sdoc.convert(SMALL, cargo=SMALL_CARGO, robot=SMALL_ROBOT)
+        self.assertEqual(field(sdoc, "WB-X-3", "RESULT"), "fail")
+        lines = lines_with(field(sdoc, "WB-X-3", "TESTS"), "test_WB_X_3_the_same_name")
+        self.assertEqual(len(lines), 2, lines)
+        a = [l for l in lines if "tests/a.rs" in l]
+        b = [l for l in lines if "tests/b.rs" in l]
+        self.assertEqual((len(a), len(b)), (1, 1), lines)
+        self.assertNotIn("fail", a[0].lower())
+        self.assertIn("fail", b[0].lower())
+
+
+class SkippedRobotTest(unittest.TestCase):
+    """A Robot test, not ongoing, that was skipped or not run verifies nothing, and is named (#747, f5)."""
+
+    def setUp(self):
+        self.sdoc = to_sdoc.convert(SMALL, cargo=SMALL_CARGO, robot=SMALL_ROBOT)
+
+    def test_a_skipped_test_is_named_as_skipped_and_its_row_is_red_without_no_test(self):
+        tests = field(self.sdoc, "WB-X-4", "TESTS")
+        self.assertEqual(field(self.sdoc, "WB-X-4", "RESULT"), "fail")
+        line = lines_with(tests, "A team skips a row")
+        self.assertEqual(len(line), 1, tests)
+        self.assertIn("skipped", line[0])
+        self.assertNotIn("no test", tests)
+
+    def test_a_test_not_run_is_named_as_not_run_and_its_row_is_red_without_no_test(self):
+        tests = field(self.sdoc, "WB-X-5", "TESTS")
+        self.assertEqual(field(self.sdoc, "WB-X-5", "RESULT"), "fail")
+        line = lines_with(tests, "A team does not run a row")
+        self.assertEqual(len(line), 1, tests)
+        self.assertIn("not run", line[0])
+        self.assertNotIn("no test", tests)
+
+
+class TestsAsAList(unittest.TestCase):
+    """TESTS is a Markdown list, one test to an item, so the page shows one to a line (#747, f4)."""
+
+    def test_every_line_of_tests_is_an_item_of_a_list(self):
+        for area, cargo, xml in ((AREA, CARGO, ROBOT), (SMALL, SMALL_CARGO, SMALL_ROBOT)):
+            sdoc = to_sdoc.convert(area, cargo=cargo, robot=xml)
+            for b in blocks(sdoc):
+                for line in (field(sdoc, b["uid"], "TESTS") or "").splitlines():
+                    self.assertTrue(line.startswith("- "), (b["uid"], line))
+
+
+# What `cargo test -q` writes: no line by test name.
+QUIET = """\
+
+running 3 tests
+..F
+failures:
+
+---- test_WB_X_1_panics stdout ----
+note: test did not panic as expected
+
+failures:
+    test_WB_X_1_panics
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+"""
+
+# The CI's log as `gh run view --log` gives it: each line after a job, a step and a time.
+CI_LOG = "".join(f"test (fedora)\tRun the tests\t2026-12-10T08:00:00.0000000Z {l}\n" for l in SMALL_CARGO.splitlines())
+
+
+class UnreadCargo(ResultFiles):
+    """A cargo output whose results are not all read, line by line, is refused (#747, f3)."""
+
+    def test_the_output_of_cargo_test_q_is_refused(self):
+        with self.assertRaises(to_sdoc.RowError) as caught:
+            to_sdoc.convert(SMALL, cargo=QUIET, robot=SMALL_ROBOT)
+        self.assertIn("-q", str(caught.exception))
+        with self.assertRaises(to_sdoc.RowError):
+            to_sdoc.stylesheet(SMALL, QUIET, SMALL_ROBOT)
+
+    def test_the_log_of_the_ci_as_it_comes_is_refused(self):
+        with self.assertRaises(to_sdoc.RowError):
+            to_sdoc.convert(SMALL, cargo=CI_LOG, robot=SMALL_ROBOT)
+
+    def test_a_text_with_no_test_result_is_refused(self):
+        with self.assertRaises(to_sdoc.RowError):
+            to_sdoc.convert(SMALL, cargo="", robot=SMALL_ROBOT)
+        with self.assertRaises(to_sdoc.RowError):
+            to_sdoc.convert(SMALL, cargo="Compiling watchbill v0.1.0\nerror: could not compile\n", robot=SMALL_ROBOT)
+
+    def test_main_ends_with_1_and_says_it_on_standard_error(self):
+        argv = [self.write(SMALL), "--cargo", self.file("cargo.txt", QUIET), "--robot", self.file("output.xml", SMALL_ROBOT)]
+        status, out, err = run_main(argv)
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        self.assertIn("-q", err)
+
+
 STRICTDOC = os.environ.get("STRICTDOC") or shutil.which("strictdoc")
+
+
+def export(sdoc, css, tmp):
+    """The HTML of the page StrictDoc makes of sdoc with css as its custom_css_path, or fails."""
+    src, out = os.path.join(tmp, "src"), os.path.join(tmp, "out")
+    os.mkdir(src)
+    for name, text in (
+        ("x.sdoc", sdoc),
+        ("results.css", css),
+        (
+            "strictdoc_config.py",
+            "from strictdoc.core.project_config import ProjectConfig\n\n\n"
+            "def create_config():\n"
+            '    return ProjectConfig(project_title="X", custom_css_path="results.css")\n',
+        ),
+    ):
+        with open(os.path.join(src, name), "w", encoding="utf-8") as f:
+            f.write(text)
+    done = subprocess.run(
+        [STRICTDOC, "export", src, "--config", src, "--output-dir", out],
+        cwd=src, env=dict(os.environ, TMPDIR=tmp), capture_output=True, text=True, timeout=600,
+    )
+    if done.returncode != 0:
+        raise AssertionError(done.stdout[-2000:] + done.stderr[-2000:])
+    pages = [os.path.join(d, n) for d, _, ns in os.walk(os.path.join(out, "html")) for n in ns if n == "x.sdoc.html"]
+    with open(pages[0], encoding="utf-8") as f:
+        return f.read()
+
+
+class Parents(html.parser.HTMLParser):
+    """The parent element of each sdoc-anchor with a data-uid: {uid: tag}."""
+
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self):
+        super().__init__()
+        self.stack, self.parents = [], {}
+
+    def handle_starttag(self, tag, attrs):
+        uid = dict(attrs).get("data-uid")
+        if tag == "sdoc-anchor" and uid:
+            self.parents[uid] = self.stack[-1] if self.stack else None
+        if tag not in self.VOID:
+            self.stack.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        pass
+
+    def handle_endtag(self, tag):
+        if tag in self.stack:
+            while self.stack.pop() != tag:
+                pass
+
+
+@unittest.skipUnless(STRICTDOC, "StrictDoc is not here: set STRICTDOC to its command")
+class OnTheExportedPage(unittest.TestCase):
+    """What the selectors and the fields need of StrictDoc's page (#747, f1 and f4)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sdoc = to_sdoc.convert(AREA, cargo=CARGO, robot=ROBOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            cls.html = export(cls.sdoc, to_sdoc.stylesheet(AREA, CARGO, ROBOT), tmp)
+
+    def test_each_row_s_anchor_is_a_direct_child_of_its_node(self):
+        parser = Parents()
+        parser.feed(self.html)
+        for b in blocks(self.sdoc):
+            self.assertEqual(parser.parents.get(b["uid"]), "sdoc-node", b["uid"])
+
+    def test_the_tests_of_a_row_are_shown_one_to_an_item(self):
+        for name in ("test_WB_X_2_says_why", "test_WB_X_2_writes_nothing"):
+            self.assertRegex(self.html, rf"<li>\s*(?:<p>)?\s*{name}\b")
 
 
 @unittest.skipUnless(STRICTDOC, "StrictDoc is not here: set STRICTDOC to its command")

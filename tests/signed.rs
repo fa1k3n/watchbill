@@ -1833,8 +1833,21 @@ fn test_WB_TASK_261_a_list_whose_key_carries_unattended_is_read_and_its_acceptan
 
 #[test]
 fn test_WB_TASK_262_a_key_with_unattended_alone_is_not_accepted_for_an_acceptance() {
-    let bench = accepted();
-    bench.signers_on_main(&bench.line("ada@example.org", "unattended", "ada"));
+    // The plan's file is Bob's, signed with `start`, so that the acceptance alone is what Ada's key signs and what is
+    // refused: a key with `unattended` alone signs a plan's file only after an unattended planner stamp (the review of
+    // #749, f2).
+    let bench = bench(Some(&|bench: &Bench| {
+        let mut lines = bench.line("ada@example.org", "accept,start", "ada");
+        lines.push_str(&bench.line("bob@example.org", "start", "bob"));
+        lines
+    }));
+    bench.sign_with("bob");
+    bench.job();
+    bench.sign_with("ada");
+    bench.accept();
+    let mut lines = bench.line("ada@example.org", "unattended", "ada");
+    lines.push_str(&bench.line("bob@example.org", "start", "bob"));
+    bench.signers_on_main(&lines);
 
     let status = bench.status();
 

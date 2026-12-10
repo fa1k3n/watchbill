@@ -19,9 +19,20 @@ library only:
 - convert raises to_sdoc.RowError, whose text names the row, where Ver is not
   one of T, I, A, D, R or Status not one of Draft, Implemented, Verified,
   Deprecated.
+- convert raises RowError, rather than drop a line or write what StrictDoc
+  refuses (#740, f1 and f2), for: a file with no "# " title, text before the
+  title, no table, a table heading other than | ID | Requirement | Ver |
+  Status |, a table line that is not a row of those four cells (a cell
+  missing or one too many, an ID that is not WB-<AREA>-<n>, no last "|"),
+  text after the table, an empty Requirement cell, a statement or a line of
+  the opening paragraph that starts "<<<", an ID written twice, a relation
+  of a row to itself, the same relation twice in a row, and rows that
+  replace each other round in a circle. Its text names the row, or the line
+  by its number.
 - main(argv) -> int: argv is the arguments after the program's name, one path
   to an area file. It writes the SDoc to standard output and returns 0; on a
-  RowError it writes the message on standard error and returns 1; used wrongly
+  RowError, or where the file cannot be read, it writes the message on
+  standard error and returns 1; used wrongly
   (no path, or more than one) it writes its usage on standard error and
   returns 2. Run as a process, `python3 to_sdoc.py ...` ends with what main
   returns.
@@ -41,6 +52,7 @@ import to_sdoc
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "to_sdoc.py")
 JOB_MD = os.path.join(HERE, "..", "..", "requirements", "job.md")
+JOB_SDOC = os.path.join(HERE, "job.sdoc")
 
 HEAD = "# X\n\nAn area made up for the tests.\n\n| ID | Requirement | Ver | Status |\n|---|---|---|---|\n"
 
@@ -212,6 +224,103 @@ class Refusals(AreaFile):
         self.assertEqual(out.rstrip("\n"), to_sdoc.convert(THREE).rstrip("\n"))
 
 
+class Refused(AreaFile):
+    def assertRefused(self, text, *needles):
+        with self.assertRaises(to_sdoc.RowError) as caught:
+            to_sdoc.convert(text)
+        for needle in needles:
+            self.assertIn(needle, str(caught.exception))
+        status, out, err = run_main([self.write(text)])
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        for needle in needles:
+            self.assertIn(needle, err)
+
+
+class Lines(Refused):
+    """Every line of the area file goes over, or the script ends with 1 (#740, f1)."""
+
+    def test_a_row_with_a_cell_missing_ends_with_1_and_names_its_line(self):
+        self.assertRefused(HEAD + "| WB-X-1 | One. | T | Draft |\n| WB-X-2 | Two. | T |\n", "line 8", "WB-X-2")
+
+    def test_a_row_with_a_cell_too_many_ends_with_1(self):
+        self.assertRefused(HEAD + "| WB-X-1 | One. | two | T | Draft |\n", "line 7", "WB-X-1")
+
+    def test_an_id_with_a_leading_zero_ends_with_1(self):
+        self.assertRefused(HEAD + "| WB-X-01 | One. | T | Draft |\n", "line 7", "WB-X-01")
+
+    def test_a_row_without_its_last_bar_ends_with_1(self):
+        self.assertRefused(HEAD + "| WB-X-1 | One. | T | Draft\n", "line 7", "WB-X-1")
+
+    def test_text_after_the_table_ends_with_1(self):
+        self.assertRefused(THREE + "\nA note under the table.\n", "line 11")
+
+    def test_a_file_without_a_title_ends_with_1(self):
+        self.assertRefused(HEAD.replace("# X\n", "") + "| WB-X-1 | One. | T | Draft |\n", "title")
+
+    def test_text_before_the_title_ends_with_1(self):
+        self.assertRefused("A line first.\n" + THREE, "line 1")
+
+    def test_a_file_without_a_table_ends_with_1(self):
+        self.assertRefused("# X\n\nAn area with no rows.\n", "table")
+
+    def test_a_table_with_another_heading_ends_with_1(self):
+        self.assertRefused(THREE.replace("| Ver |", "| Kind |"), "line 5")
+
+    def test_an_escaped_bar_in_a_statement_stays_as_it_is(self):
+        text = "`wb x a\\|b` shall end with 0. Issue: #1."
+        sdoc = to_sdoc.convert(table(("WB-X-1", text, "T", "Draft")))
+        self.assertEqual(block(sdoc, "WB-X-1")["statement"], text)
+
+
+class WhatStrictDocRefuses(Refused):
+    """What StrictDoc 0.33.0 refuses to export ends the script with 1 (#740, f2)."""
+
+    def test_an_empty_requirement_cell_ends_with_1(self):
+        self.assertRefused(table(("WB-X-1", "One.", "T", "Draft"), ("WB-X-2", "", "T", "Draft")), "WB-X-2")
+
+    def test_a_statement_that_starts_with_the_end_of_a_text_ends_with_1(self):
+        self.assertRefused(table(("WB-X-1", "<<< shall end with 0.", "T", "Draft")), "WB-X-1", "<<<")
+
+    def test_a_line_of_the_opening_paragraph_that_starts_with_the_end_of_a_text_ends_with_1(self):
+        self.assertRefused(THREE.replace("An area made up for the tests.\n", "An area made up\n<<< for the tests.\n"), "line 4", "<<<")
+
+    def test_an_id_written_twice_ends_with_1(self):
+        self.assertRefused(table(("WB-X-1", "One.", "T", "Draft"), ("WB-X-1", "Two.", "T", "Draft")), "WB-X-1", "line 8")
+
+    def test_a_row_replaced_by_itself_ends_with_1(self):
+        self.assertRefused(table(("WB-X-1", "One. Replaced by WB-X-1.", "T", "Deprecated")), "WB-X-1")
+
+    def test_a_row_from_itself_ends_with_1(self):
+        self.assertRefused(table(("WB-X-1", "One. From: WB-X-1.", "T", "Draft")), "WB-X-1")
+
+    def test_a_row_that_names_its_replacement_twice_ends_with_1(self):
+        self.assertRefused(
+            table(("WB-X-1", "One. Replaced by WB-X-2 and WB-X-2.", "T", "Deprecated"), ("WB-X-2", "Two.", "T", "Draft")),
+            "WB-X-1",
+            "WB-X-2",
+        )
+
+    def test_two_rows_that_replace_each_other_end_with_1(self):
+        self.assertRefused(
+            table(
+                ("WB-X-1", "One. Replaced by WB-X-2.", "T", "Deprecated"),
+                ("WB-X-2", "Two. Replaced by WB-X-1.", "T", "Deprecated"),
+            ),
+            "WB-X-1",
+            "WB-X-2",
+        )
+
+    def test_a_row_replaced_by_one_it_comes_from_still_goes_over(self):
+        sdoc = to_sdoc.convert(
+            table(
+                ("WB-X-1", "One. Replaced by WB-X-2.", "T", "Deprecated"),
+                ("WB-X-2", "Two. From: WB-X-1.", "T", "Draft"),
+            )
+        )
+        self.assertEqual(len(blocks(sdoc)), 2)
+
+
 class WrongUse(unittest.TestCase):
     def test_no_argument_returns_2(self):
         status, out, err = run_main([])
@@ -224,16 +333,34 @@ class WrongUse(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
 
 
-class JobArea(unittest.TestCase):
-    def setUp(self):
-        with open(JOB_MD, encoding="utf-8") as f:
-            self.sdoc = to_sdoc.convert(f.read())
+class Unreadable(AreaFile):
+    def test_a_file_that_cannot_be_read_ends_with_1_and_names_it(self):
+        path = os.path.join(self.dir.name, "not-there.md")
+        status, out, err = run_main([path])
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        self.assertIn("not-there.md", err)
+        done = subprocess.run([sys.executable, SCRIPT, path], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
 
-    def test_job_md_as_it_is_gives_127_requirements(self):
+
+class JobArea(unittest.TestCase):
+    """job.sdoc as committed, made from requirements/job.md at aa5e830 (#740, f3)."""
+
+    def setUp(self):
+        with open(JOB_SDOC, encoding="utf-8") as f:
+            self.sdoc = f.read()
+
+    def test_job_sdoc_is_what_the_script_makes_of_job_md_as_it_is(self):
+        with open(JOB_MD, encoding="utf-8") as f:
+            made = to_sdoc.convert(f.read())
+        self.assertTrue(made == self.sdoc, "job.sdoc is behind requirements/job.md: make it again (README)")
+
+    def test_job_sdoc_has_127_requirements(self):
         self.assertEqual(len(blocks(self.sdoc)), 127)
         self.assertEqual(blocks(self.sdoc)[0]["uid"], "WB-JOB-1")
 
-    def test_job_md_gives_16_replaces_relations_and_none_to_another_area(self):
+    def test_job_sdoc_has_16_replaces_relations_and_none_to_another_area(self):
         relations = [r for b in blocks(self.sdoc) for r in b["relations"]]
         self.assertEqual(sum(1 for r in relations if r.get("role") == "Replaces"), 16)
         self.assertEqual([r for r in relations if not r.get("value", "").startswith("WB-JOB-")], [])

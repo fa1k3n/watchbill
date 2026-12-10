@@ -1228,11 +1228,7 @@ impl Ledger {
     /// The last stamp that counts, where it has no end that counts (#718): its session holds the plan until it ends. A
     /// stamp that a marker took back is not counted.
     pub fn open_stamp(&self) -> Option<&Entry> {
-        let last = self
-            .counting()
-            .into_iter()
-            .filter(|entry| entry.kind == Kind::Stamp)
-            .last()?;
+        let last = self.counting().into_iter().rfind(|entry| entry.kind == Kind::Stamp)?;
         (!self.has_end(&last.commit)).then_some(last)
     }
 

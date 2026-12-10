@@ -35,7 +35,7 @@ At a terminal a person holds what the rule table leaves to people: they read wha
 | `finding_open_after_last_round` | Held by `review_rounds`: no fixer starts past the last round. And by the gate of a needs_person (WB-BUILD-414). |
 | `last_message_without_its_fields_after_last_ask` | Not held until `wb` reads the last message of a session (#88). The owner accepted this on 2026-12-09 (gap 5b of #721). |
 | `requirement_added_to_a_change` | Held by a person alone: an added requirement is a person's step, and the next role is the one `wb start <plan> -n --format json` says would start. |
-| `check_of_a_fix_after_last_round` | Held by `review_rounds`: no reviewer starts past the last round. |
+| `check_of_a_fix_after_last_round` | Held by `review_rounds`: no reviewer starts past the last round. And by the gate of a needs_person (WB-BUILD-414). |
 | `merge` | Held by the git server: `wb` never merges. |
 
 ## The gates that are not keys of the table

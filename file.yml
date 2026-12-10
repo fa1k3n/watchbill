@@ -2,8 +2,8 @@ issue: '730-two-rows-fail-test'
 from: ea1395a688e2e0e4050fac477df7500dae641a88890ece3a8f92303a96dfb672
 requirements:
   - id: 730-two-rows-fail-test.1
-    text: A test, run by `cargo test`, reads every row of `requirements/*.md` (a row is a table line whose first cell is an ID of the form `WB-<AREA>-<number>`) and fails where one ID appears in more than one row, in one file or in two.
-    source: The suggestion, first sentence; The problem ("that an ID is used once across `requirements/`")
+    text: A test, run by `cargo test`, reads every row of `requirements/*.md` (a row is a table line whose first cell is an ID of the form `WB-<AREA>-<number>`) and fails where one ID appears in more than one row, in one file or in two. Its name starts with the ID of the row it covers, `test_WB_REQ_1_…`.
+    source: The suggestion, first sentence; The problem ("that an ID is used once across `requirements/`"); answer to q1 (choice 1)
   - id: 730-two-rows-fail-test.2
     text: The failure names each ID that appears in more than one row, with the file and the line of each of its rows.
     source: The suggestion, first sentence ("naming each ID that appears in more than one row, with the files and lines")
@@ -11,15 +11,18 @@ requirements:
     text: A second row with an ID that is there fails the test, naming the ID and both rows. Shown by the same check run on rows the test makes, as two rows with one ID in one file and in two files, so that the rows of the repository need no fault to show it.
     source: Done when
   - id: 730-two-rows-fail-test.4
-    text: The test is among those `cargo test` runs, which CI runs on every pull request, so a branch whose rows meet `main`'s fails before it is merged. No change of CI is needed or made. No test can show this; the review reads `.github/workflows/ci.yml` for it.
-    source: The suggestion, second sentence
+    text: The test is a file of its own, `tests/requirements.rs`, among those `cargo test` runs, which CI runs on every pull request, so a branch whose rows meet `main`'s fails before it is merged. No change of CI is needed or made. No test can show this; the review reads `.github/workflows/ci.yml` for it.
+    source: The suggestion, second sentence; answer to q2 (choice 1)
   - id: 730-two-rows-fail-test.5
-    text: The rows of `requirements/` as they are now pass the test (no ID is in two rows today).
+    text: The rows of `requirements/` as they are now, with the row the change adds, pass the test (no ID is in two rows today).
     source: The problem (the test holds that an ID is used once across `requirements/`)
+  - id: 730-two-rows-fail-test.6
+    text: The change writes a new area for the checks of `requirements/` itself, the file `requirements/req.md`, in the form of `requirements/README.md` (a heading, a line of what the area is, one table), with the row `WB-REQ-1`, which says in one "shall" that an ID in more than one row of `requirements/*.md` fails the test, naming the ID and the file and line of each row. Ver `T`, Status Implemented, and its text ends by naming issue 730 in the form of the README; it names no story row it comes from, as a row of `wb`'s own upkeep. No test can show the row's words; the review reads them.
+    source: answer to q1 (choice 1); CLAUDE.md, Requirements (every behaviour has a row, and a test carries its ID)
 interface: |
-  No function of `src/` is called. The test is a file of its own under `tests/`, read by
-  `cargo test` with no change of `Cargo.toml`. Each test's name starts with the ID of the
-  row it covers (see question q1), as `test_WB_<AREA>_<n>_…`, with `#![allow(non_snake_case)]`.
+  No function of `src/` is called. The test is a file of its own, `tests/requirements.rs`, read by
+  `cargo test` with no change of `Cargo.toml`. Each test's name starts with the ID of the row it
+  covers, `test_WB_REQ_1_…`, with `#![allow(non_snake_case)]`.
 
   It reads the files from the root of the checkout, as tests/release.rs does:
     fn root() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")) }
@@ -37,21 +40,4 @@ reads:
   reviewer: [requirements/README.md, .github/workflows/ci.yml]
   fixer: [requirements/README.md, tests/release.rs]
 existing_tests_changed: []
-questions:
-  - |
-    730-two-rows-fail-test.q1: The issue names no row of `requirements/` for the new test, and none is there as Draft; which row does the test cover?
-    Why it matters: every test's name starts with the ID of the row it covers, and every test names a row that exists, so the change has to write a row, and its area decides the file it goes in and the ID the test carries.
-
-    1. (planner) A new area for the checks of `requirements/` itself: a new file `requirements/req.md` with the row `WB-REQ-1`, written by the change.
-    2. (planner) A new row in `requirements/pkg.md`, `WB-PKG-201`, beside the other checks of the repository such as `WB-PKG-17`, written by the change.
-    3. (person) A person writes the row as Draft on `main` first, and names its ID here.
-
-    Suggested: 1, because the check is of `requirements/` and not of the package, and an area names the part it is about.
-  - |
-    730-two-rows-fail-test.q2: The issue puts the test "with the other tests of the requirements", but no test in `tests/` reads `requirements/`; where does it go?
-    Why it matters: the tests the issue means, of each ID's form and of the name of each test, are not in `tests/`; the one check that reads rows, `explore/reqif/`, refuses an ID twice in one file only, reads `job.md` only, and CI does not run it.
-
-    1. (planner) A new file of its own, `tests/requirements.rs`, which `cargo test` and so CI run with no change of CI.
-    2. (person) The tests the issue means are somewhere else; a person names them, and the test goes beside them.
-
-    Suggested: 1, because `cargo test` runs it on every pull request with no change to a file of the build, and CI's workflows are files of the build that a plan may not change.
+questions: []

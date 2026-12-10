@@ -2025,14 +2025,16 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     0
 }
 
-/// `wb accept <plan> [--no-commit]` (#365): accepts what waits for a person. Of a plan of `wb plan`: its plan's file while
+/// `wb accept <plan> [--no-commit] [-v]` (#365): accepts what waits for a person. Of a plan of `wb plan`: its plan's file while
 /// it is `written`, the work once the plan is accepted and the work is there; where nothing waits, 1 and the plan's
 /// state. Of a name with no plan, as #282 has it: its plan's file where it is not accepted as it stands, else the work.
-/// It says first which it accepts. `state` is this machine's state folder, where the views kept are.
+/// It says first which it accepts. `state` is this machine's state folder, where the views kept are. `verbose` (`-v`)
+/// names the questions a refusal of the plan's file counts (#725).
 pub fn accept(
     root: &str,
     given: &str,
     commit: bool,
+    verbose: bool,
     state: Option<&Path>,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -2076,7 +2078,7 @@ pub fn accept(
             return crate::finished::accept(root, name, commit, state, out, err);
         }
         file_said(out);
-        return crate::issue::accept_as(COMMAND, root, name, commit, out, err);
+        return crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err);
     };
     if plan.removed {
         return crate::refusal::limit(
@@ -2139,7 +2141,7 @@ pub fn accept(
         ),
         State::Written | State::Void(_) => {
             file_said(out);
-            crate::issue::accept_as(COMMAND, root, name, commit, out, err)
+            crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err)
         }
         State::Accepted(..) => {
             let worked = match crate::stamps::read(root, name) {

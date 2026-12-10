@@ -1045,16 +1045,74 @@ fn check_needs(root: &str, pattern: &str, issue: &Issue) -> Result<Needs, String
     })
 }
 
+/// The refusal of a plan's file of `issue` that holds `held` questions (#725): one line, with the command that moves
+/// the plan on, by what the plan's ref holds, read as `wb answer --show` and `wb status` read it. A question open asks
+/// for `wb answer` (WB-TASK-263); else answers after the planner's last round ask for the planner to fold them in
+/// (WB-TASK-264); else the planner is to plan again (WB-TASK-265). No question's text is printed. With `verbose` the
+/// names of the questions it counts follow, one to a line after a tab, as `git status` lists files (WB-TASK-266).
+fn questions_refused(name: &str, root: &str, issue: &str, held: usize, verbose: bool, err: &mut dyn Write) -> i32 {
+    let counted = match crate::stamps::read(root, issue) {
+        Ok(ledger) if ledger.on_ref() => crate::starter::counted(&ledger.lines()),
+        Ok(_) => Vec::new(),
+        Err(why) => return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why)),
+    };
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    let open = crate::answer::open_names(issue, &counted);
+    let (code, names) = if !open.is_empty() {
+        let code = crate::refusal::limit(
+            err,
+            name,
+            format_args!(
+                "{0} has {1} question{2} open. Nothing written. Answer them with \"wb answer {0}\".",
+                issue,
+                open.len(),
+                plural(open.len())
+            ),
+        );
+        (code, open)
+    } else if crate::answer::answers_after_planner(&counted) {
+        let code = crate::refusal::limit(
+            err,
+            name,
+            format_args!(
+                "the answers of {0} are not folded in yet. Nothing written. Fold them in with \"wb start planner {0}\".",
+                issue
+            ),
+        );
+        (code, crate::answer::unfolded_names(issue, &counted))
+    } else {
+        let code = crate::refusal::limit(
+            err,
+            name,
+            format_args!(
+                "the plan's file of {0} holds {1} question{2} and none is open. Nothing written. Plan again with \"wb start planner {0}\".",
+                issue,
+                held,
+                plural(held)
+            ),
+        );
+        (code, Vec::new())
+    };
+    if verbose {
+        for question in names {
+            let _ = writeln!(err, "\t{}", question);
+        }
+    }
+    code
+}
+
 /// The acceptance of the plan's file of `<plan>` (`wb accept`, #365) in the repository at `root`, with every line said
 /// under the command `name`: 0 it is accepted,
 /// 1 it is refused, 2 Watchbill is not set up here. The plan's file is read from the plan's ref, and the acceptance is a
 /// signed tag on the commit of the ref that holds it (#404), said before it is made; nothing is written in the working
-/// tree or committed. With `commit` the `[accepted]` notice is posted; without it (`--no-commit`) it is not.
+/// tree or committed. With `commit` the `[accepted]` notice is posted; without it (`--no-commit`) it is not. With
+/// `verbose` (`-v`) a refusal of a file with questions is followed by the names of the questions it counts (#725).
 pub(crate) fn accept_as(
     name: &str,
     root: &str,
     issue: &str,
     commit: bool,
+    verbose: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -1111,18 +1169,7 @@ pub(crate) fn accept_as(
         );
     }
     if !read.questions.is_empty() {
-        let why = format!(
-            "{} holds {} question{}. Nothing written. Answer them in the file first:",
-            shown,
-            read.questions.len(),
-            if read.questions.len() == 1 { "" } else { "s" }
-        );
-        let said: String = read
-            .questions
-            .iter()
-            .map(|question| format!("\n  - {}", self::shown(question)))
-            .collect();
-        return crate::refusal::limit(err, name, format_args!("{}{}", why, said));
+        return questions_refused(name, root, issue, read.questions.len(), verbose, err);
     }
     // `watchbill.yml`, through the one loader, for the files of the build and the pattern `needs` (#125).
     let from_root = |why: String| {

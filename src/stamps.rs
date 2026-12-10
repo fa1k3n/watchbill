@@ -856,8 +856,9 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
     };
     // Where the walk is: whether it has passed the commit that removed the plan.
     let mut passed_removal = false;
-    // Whether each stamp walked was started with no person present (#650); and, of the stamps that count, whether the
-    // newest of each role was, and the newest of any role (the review of #749): a stamp that does not count sets neither.
+    // Whether each stamp walked was started with no person present (#650); and, of the stamps signed as `wb` writes them,
+    // whether the newest of each role was, and the newest of any role (the review of #749, f7): a stamp whose signature
+    // does not hold sets neither, and one that does sets them whether or not it counts.
     let mut unattended_stamps: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     let mut unattended_of: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     let mut newest_unattended = false;
@@ -902,8 +903,8 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
         // The role the commit needs: `start` for a stamp, a marker or the questions of a session, `answer` for an answer,
         // `accept` for a commit of `wb plan` (#327, #238). A stamp with `started: unattended`, and the end, the
         // questions and the needs_person of its session, need `unattended` in place of `start` (#650): the end names its
-        // stamp, and the questions and the needs_person are of the newest stamp that counts of the role their first line
-        // names, or of any role where it names none (the review of #749).
+        // stamp, and the questions and the needs_person are of the newest stamp signed as `wb` writes it of the role their
+        // first line names, or of any role where it names none (the review of #749).
         let kind = kind_of(&first);
         let session_role = |unattended: bool| if unattended { "unattended" } else { "start" };
         let session_of = |role: Option<&str>| match role {
@@ -911,8 +912,8 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
             None => newest_unattended,
         };
         // The fixer's answers and the plan's file are written by a session, attended or not, and by a person's take-back
-        // of its view (#650): `start` counts for them always, and `unattended` only where the newest stamp that counts of
-        // the role that writes them was started with no person present (the review of #749).
+        // of its view (#650): `start` counts for them always, and `unattended` only where the newest stamp signed as `wb`
+        // writes it of the role that writes them was started with no person present (the review of #749).
         let either = |role: &str| if session_of(Some(role)) { EITHER } else { "start" };
         let (what, role) = match kind {
             Some(Kind::Stamp) => {
@@ -1085,7 +1086,9 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
             of_this_repository(root, &held, &expected, tip_live, label.as_ref())?;
             Ok(by)
         });
-        if kind == Kind::Stamp && counts.is_ok() {
+        // A stamp signed as `wb` writes it sets its session's role whether or not it counts: one made under a plan
+        // removed since still names the role its records were signed with (the review of #749, f7).
+        if kind == Kind::Stamp && signed_ok {
             if let Some((role, _)) = crate::starter::role_and_round("[stamp] ", &first) {
                 let unattended = is_unattended(&message);
                 unattended_of.insert(role, unattended);

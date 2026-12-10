@@ -7398,7 +7398,10 @@ fn test_WB_BUILD_411_the_records_of_an_unattended_session_read_as_not_counted_on
     // with `unattended` alone, read after a person removes the plan as an attended session's records do.
     for (role, record) in [
         ("tester", "[questions] {plan}.tester q1\n\nq1: Which unit?\n"),
-        ("fixer", "[fixer] {plan} round 1\n{plan}.review.f1: reason: the bound is the issue's\n"),
+        (
+            "fixer",
+            "[fixer] {plan} round 1\n{plan}.review.f1: reason: the bound is the issue's\n",
+        ),
     ] {
         let folder = set_up_two("accept,start,answer", "unattended");
         let plan = plan_named(&folder.path, "54", "The brakes hold.");
@@ -7407,7 +7410,10 @@ fn test_WB_BUILD_411_the_records_of_an_unattended_session_read_as_not_counted_on
             &folder.path,
             &plan,
             &[
-                &format!("[stamp] {} round 1\ntime: 2000-01-01T00:00:00Z\nstarted: unattended\n", role),
+                &format!(
+                    "[stamp] {} round 1\ntime: 2000-01-01T00:00:00Z\nstarted: unattended\n",
+                    role
+                ),
                 &record.replace("{plan}", &plan),
             ],
         );
@@ -7422,7 +7428,12 @@ fn test_WB_BUILD_411_the_records_of_an_unattended_session_read_as_not_counted_on
         assert!(!out.starts_with("Not read"), "{}: {}", role, out);
         assert!(!out.contains("repairs the ref"), "{}: {}", role, out);
         assert!(!out.contains("without the role"), "{}: {}", role, out);
-        assert!(out.contains("not counted: made under the plan removed in"), "{}: {}", role, out);
+        assert!(
+            out.contains("not counted: made under the plan removed in"),
+            "{}: {}",
+            role,
+            out
+        );
     }
 }
 

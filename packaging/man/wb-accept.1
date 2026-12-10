@@ -3,7 +3,7 @@
 wb\-accept \- accept what waits on a plan: its file, or its work
 .SH SYNOPSIS
 .nf
-\fBwb\fR accept <plan> [\-\-no\-commit | \-n] [\-q | \-\-quiet]
+\fBwb\fR accept <plan> [\-\-no\-commit | \-n] [\-q | \-\-quiet] [\-v | \-\-verbose]
 .fi
 .SH DESCRIPTION
 .PP
@@ -12,10 +12,15 @@ Accept what waits for a person on a plan: its plan's file while it is written, t
 wb accept also makes a tag signed with the person's SSH key (git tag \-s): refs/tags/watchbill/accept/<name>/<12 hex digits> on the commit of the plan's ref that holds the plan's file, and refs/tags/watchbill/finished/<name>/<12 hex digits> on the commit the record names, the digits being the first of the SHA\-256 of the text of the acceptance or of the record, which no file holds. The key is watchbill.signingkey of git's config where that is set (an SSH public key, or a private key with its .pub beside it, or key::<type> <key>), which wb alone signs with, by \-c for that call, leaving gpg.format and user.signingkey as they are; where it is not set, it is user.signingkey with gpg.format ssh. Each refuses with 1 before it writes anything where git has no watchbill.signingkey and no user.signingkey, or has no watchbill.signingkey and gpg.format is not ssh (the refusal names both ways to set a key), where watchbill.signingkey holds no SSH public key, and where the tag it made does not check against the keys of .watchbill/signers with the role accept, which it then removes. An acceptance whose tag is not there, unsigned, or signed by a key not in the list or without accept counts for nothing. wb accept pushes the tag to origin, the tag alone and with no force, and says so in one line; where it is not pushed it says the command that pushes it. After a signed acceptance of the plan's file it made, wb accept posts an [accepted] notice by issue_comment, which wb never reads back, but for a plan, which posts nothing. A missing list is refused, never skipped: where the default branch holds no .watchbill/signers or one with no key line, or there is no default branch, nothing is signed and no acceptance counts, and wb accept ends with 1 before it writes anything, naming the file and how to add a key to it.
 .PP
 \-q (\-\-quiet) leaves out the check of the lists and the lines that confirm the write and the commit, and not what it will write or commit, the command to commit or push, or a refusal.
+.PP
+A plan's file that holds questions is refused in one line, with the command that moves the plan on: wb answer <plan> while a question is open, wb start planner <plan> to fold in the answers or to plan again; no question's text is printed. \-v (\-\-verbose) names after the refusal the questions it counts, open or answered since the planner's last round, one to a line after a tab.
 .SH OPTIONS
 .TP
 .B \-\-no\-commit, \-n
 Only write the acceptance and say the commit; push no tag.
+.TP
+.B \-v, \-\-verbose
+After the refusal of a plan's file that holds questions, name the questions it counts, one to a line after a tab: those open, or those answered since the planner's last round. It adds nothing else.
 .TP
 .B \-q, \-\-quiet
 Leave out the lines that only confirm what was done or say there was nothing to do; never a refusal, a warning, what is said before a write, or a command the person has to run.
@@ -28,7 +33,7 @@ It is accepted.
 It is refused: nothing waits, a plan that is stale, no file, a fault of form, a question, an acceptance that is there, no git identity, a path of changes under build_files, a list that leaves out what a file needs to build, no .watchbill/signers on the default branch or one with no key line, no signing key, a tag that does not check, or a planner round of the plan that runs on this machine.
 .TP
 .B 2
-It was used wrongly (no plan, a word that is not known, a name that is not a plan), the folder is not in a git repository, or Watchbill is not set up.
+It was used wrongly (no plan, a word that is not known, a flag given twice, a name that is not a plan), the folder is not in a git repository, or Watchbill is not set up.
 .SH SEE ALSO
 .BR wb (1) ,
 .BR wb\-answer (1) ,

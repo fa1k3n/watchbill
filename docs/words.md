@@ -135,7 +135,7 @@ These are kept as they are, on purpose (#285):
 | `--ignore-local`, `--ignore-kept`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |
 
-`-v` is `--verbose`, as git has it: `wb check -v` and `wb doctor -v` say the `ok` lines too, and `wb start <role> <plan> -v` says each commit it wrote on the plan's ref and did not post to the tracker, `<what> <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)`, which it says nothing of without it (#708).
+`-v` is `--verbose`, as git has it: `wb check -v` and `wb doctor -v` say the `ok` lines too, and `wb start <role> <plan> -v` says each commit it wrote on the plan's ref and did not post to the tracker, `<what> <short> recorded on refs/watchbill/plans/<plan> (not posted to the tracker)`, which it says nothing of without it (#708). When `wb accept <plan>` refuses a plan's file with questions, `-v` names the questions it counts after the refusal, one to a line after a tab, and adds nothing else (#725).
 
 `--format json` is docker's word (`docker ps --format json`), as git has none: `wb status --format json` (#378) and `wb start <role> <plan> -n --format json` (#381) are plumbing, JSON lines, each line of a form named by its `kind` (`repository`, `plan`, `ref`, `start`) and numbered by its `format`. The form `start` is the dry run of a start, one line to a role.
 

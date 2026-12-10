@@ -1,0 +1,61 @@
+issue: '707-fitting-plans'
+from: b549a7c4e2ecd062d732b0c0eb92962bf994b96800bb7d6106b8acb0152cc47e
+requirements:
+  - id: 707-fitting-plans.1
+    text: >-
+      `docs/working.md`, "Fitting out", names the plans as the fifth item: once a sprint's scope is set (its pieces,
+      their dependencies, the balance), the planner is run for each piece, the owner answers the questions, and accepts
+      each plan with `wb accept`. Where the section counts its items ("four things", "these four", "the four"), it counts
+      five. No test reads the document: the review reads for it.
+    source: 'Done when, first point ("names the plans as the fifth item"); The suggestion, first point'
+  - id: 707-fitting-plans.2
+    text: >-
+      `docs/working.md`, "Fitting out", says that fitting out rolls one sprint ahead: the next sprint is fitted out while
+      the current one builds, and planning the next sprint adds no issue to the running one. No test reads the document:
+      the review reads for it.
+    source: 'Done when, first point ("says that fitting out rolls one sprint ahead"); The suggestion, second point'
+  - id: 707-fitting-plans.3
+    text: >-
+      `docs/working.md`, "Fitting out", gives the rule of the piece whose ground moved: a piece that a piece it depends
+      on was built otherwise than its plan assumed gets one more planner round when it starts, and the owner accepts
+      again; a planner round after an acceptance voids it, as now. No test reads the document: the review reads for it.
+    source: 'Done when, first point ("gives the rule of the piece whose ground moved"); The suggestion, third point'
+interface: |
+  No code and no test interface. The change is to the text of one document:
+  docs/working.md, the section "## Fitting out" (between "## The scope of a milestone" and "## The shakedown").
+  The document's rules are those of CLAUDE.md: short, plain sentences, British spelling, the owner's word with its
+  date and issue, as "(the owner, 2026-12-08, #707)".
+changes: [docs/working.md]
+reads:
+  tester: []
+  coder: [CLAUDE.md, docs/words.md]
+  reviewer: [CLAUDE.md, docs/words.md]
+  fixer: [CLAUDE.md, docs/words.md]
+existing_tests_changed: []
+questions:
+  - |
+    707-fitting-plans.q1: The issue speaks of a "sprint", a word `docs/working.md` does not have: there, fitting out is of a milestone, and "0.15.0's first sprint" puts a sprint inside a milestone.
+    Why it matters: it decides what "Fitting out" says is fitted out one step ahead, and whether its first line ("A milestone has three phases") and "When a milestone's scope is set, it is fitted out" change.
+
+    1. (planner) A sprint is a part of a milestone: a set of its pieces built together. The whole of fitting out, all five items, is done for each sprint, one sprint ahead, and the section says what a sprint is in one sentence.
+    2. (planner) A sprint is a part of a milestone, but only the plans are made for each sprint, one sprint ahead; the rows, the acceptance tests, the interfaces and the architecture stay settled for the whole milestone when its scope is set.
+    3. (planner) No new word: the document says milestone where the issue says sprint, and the next milestone is fitted out while the current one builds.
+
+    Suggested: 1, because "0.15.0's first sprint" names a sprint inside a milestone, and "fitting out rolls one sprint ahead" puts the whole of fitting out on the sprint.
+  - |
+    707-fitting-plans.q2: The suggestion's last two points (the acceptance is the owner's, a signed `wb accept`, never an agent's; planners run in a queue of their own on the build server, one at a time, fa1k3n/wbq#20) are not in "Done when": does "Fitting out" say them?
+    Why it matters: it decides whether the section holds two more rules beyond the three that "Done when" names, one of them of a queue that another repository has yet to build.
+
+    1. (planner) Both: the acceptance as a rule, and the queue as planned, with its link to fa1k3n/wbq#20.
+    2. (planner) The acceptance only; the queue is left to its issue in fa1k3n/wbq.
+    3. (planner) Neither: the section says only what "Done when" names.
+
+    Suggested: 1, because both are the owner's words of 2026-12-08 in the issue, and the document names what another issue plans with its link, as it does for #403.
+  - |
+    707-fitting-plans.q3: "Done when" holds "0.15.0's first sprint is fitted out this way", which is not a change to the repository: is it part of this plan's change?
+    Why it matters: it decides whether the pull request closes the issue on its merge, or the issue stays open until the sprint is fitted out.
+
+    1. (person) Outside the change: a person's step after the merge. The pull request says "Part of #707", not "Closes #707", and the issue is closed by hand once 0.15.0's first sprint is fitted out.
+    2. (planner) Outside the change, and the pull request closes the issue on its merge; the fitting out of the sprint is followed on the milestone of 0.15.0.
+
+    Suggested: 1, because "Done when" holds both points, and the second is done only when the sprint is fitted out.

@@ -2426,12 +2426,31 @@ fn test_WB_ROLE_302_every_role_asks_to_settle_or_confirm_by_a_question_and_keeps
 
 // The role's last words say how its work comes back (#706).
 
-/// The step of WB-ROLE-331, with the role's own name in the command.
+/// The step of WB-ROLE-331, with the role's own name in the command. The
+/// reviewer commits nothing and the fixer may commit nothing, so each starts
+/// from its own work; for a change with no plan they have no take-back.
 fn comes_back(role: &str) -> String {
+    let once = match role {
+        "reviewer" => "Once your findings are written to {change_comment}",
+        "fixer" => "Once every finding has its fixup committed or its reason written to {change_comment}",
+        _ => "Once your work is committed",
+    };
+    let take_back = match role {
+        "reviewer" | "fixer" => format!(
+            "Say also, for a plan, that where the session ended and your work did not come back, \
+             `wb start {} {{plan}} --take-back` takes it back; a change with no plan has no take-back.",
+            role
+        ),
+        _ => format!(
+            "Say also that where the session ended and your work did not come back, \
+             `wb start {} {{plan}} --take-back` takes it back.",
+            role
+        ),
+    };
     format!(
-        "Once your work is committed, say in your last message that your work comes back when the session ends, \
-         and that a person ends it by exiting the session, or with `wb start {} {{plan}} --take-back`.",
-        role
+        "{}, say in your last message, on a line of its own after its fields, that your work comes back \
+         when the session ends, and that a person ends it by exiting the session. {}",
+        once, take_back
     )
 }
 

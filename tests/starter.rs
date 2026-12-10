@@ -3132,6 +3132,36 @@ fn test_WB_BUILD_404_the_stamp_of_an_unattended_start_ends_with_started_unattend
 }
 
 #[test]
+fn test_WB_BUILD_411_an_unattended_start_with_a_key_listed_with_unattended_alone_leaves_a_ref_that_reads() {
+    // The review of #749, f4: the set-up the README gives a machine of CI, a key with `unattended` and no `start`, run
+    // end to end. Every record of the session is signed with `unattended`, so the plan's ref reads.
+    let bench = bench();
+    listed_as(&bench, "accept,unattended");
+
+    ok(&bench.start(false, &["start", "coder", "54", "--unattended"]));
+
+    let status = wb(&bench.repo.path, &["status", "54"], "");
+    let out = text(&status.stdout);
+    assert!(
+        !out.contains("without the role") && !out.starts_with("Not read"),
+        "{}{}",
+        out,
+        text(&status.stderr)
+    );
+    let line = out
+        .lines()
+        .find(|line| line.starts_with("  coder round 1"))
+        .unwrap_or_else(|| panic!("{}", out));
+    assert!(line.contains("unattended"), "{}", out);
+    let log = wb(&bench.repo.path, &["log", "54"], "");
+    assert!(
+        text(&log.stdout).contains("Started: unattended"),
+        "{}",
+        text(&log.stdout)
+    );
+}
+
+#[test]
 fn test_WB_BUILD_405_an_unattended_start_whose_key_the_list_holds_with_start_alone_is_refused_with_1_naming_the_key_and_unattended(
 ) {
     // The bench's list holds Ada's key with `accept` and `start`.

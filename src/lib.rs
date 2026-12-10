@@ -361,7 +361,7 @@ pub const USAGE: &str = "usage:
             take-back of its view, a commit that changes, adds over or
             deletes a path that a commit of the tester changed, or a path
             under tests of watchbill.yml that the branch held when the session
-            started, is refused with 1 as a path outside changes is, whatever
+            started, is refused with 1, as a path outside changes is, whatever
             a finding says; a new file under tests comes back. A file of a fixup that its finding does not name
             is named in its answers, which for a plan are a signed commit on
             refs/watchbill/plans/<plan>, and the comment its copy. It pushes

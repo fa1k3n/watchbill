@@ -518,6 +518,11 @@ pub(crate) fn run_start(
             }
         }
     }
+    // 1a'. The last stamp on the plan's ref with no end (#718): its session holds the plan, running here or cut off, or
+    // on another machine. A limit, before anything is posted or written: `--ignore-kept` does not pass it.
+    if let Some(why) = job.as_deref().and_then(|issue| clean::held(root, state, issue)) {
+        return refused(&mut lines, err, "held", &why);
+    }
     // 1b. A view kept with work not taken back (#222): what a session left there is not on the branch, and the next
     // session would not see it. Before anything is posted. Only `--ignore-kept` passes it.
     if !kept_views.is_empty() && kept_ignored.is_none() {

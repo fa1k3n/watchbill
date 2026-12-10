@@ -872,6 +872,85 @@ pub fn cut_off(state: &Path, issue: &str) -> Vec<CutOff> {
     found
 }
 
+/// The last stamp on a plan's ref that has no end that counts (#718): its session holds the plan.
+pub struct Open {
+    /// The stamp's commit.
+    pub commit: String,
+    /// Its whole message, as the lines of its start keep it in `stamp`.
+    pub message: String,
+    pub role: String,
+    pub round: u64,
+}
+
+/// The last stamp on the plan's ref of `issue` with no end that counts, or none: none too where the ref cannot be read
+/// or is not as `wb` writes it, which the checks of the ref refuse on their own.
+pub fn open_stamp(root: &str, issue: &str) -> Option<Open> {
+    let ledger = crate::stamps::read(root, issue).ok()?;
+    if ledger.broken.is_some() {
+        return None;
+    }
+    let entry = ledger.open_stamp()?;
+    let (role, round) = crate::starter::role_and_round("[stamp] ", &entry.first)?;
+    Some(Open {
+        commit: entry.commit.clone(),
+        message: entry.message.clone(),
+        role,
+        round,
+    })
+}
+
+/// Why a start of `issue` is refused while the last stamp on its ref has no end (#718), or none: while its session runs
+/// on this machine, as `Starts::running_of` finds it, by its role and round, the round, its start folder and since when
+/// (WB-BUILD-424); else that the round was cut off here or runs on another machine, and the take-back that ends a round
+/// cut off here (WB-BUILD-425). A limit: no flag passes it.
+pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<String> {
+    let open = open_stamp(root, issue)?;
+    let round = open.round.to_string();
+    let plan = issue::shown(issue);
+    let role = issue::shown(&open.role);
+    let runs = state.and_then(|state| {
+        sessions(state, Some(issue)).into_iter().find(|session| {
+            session.role == open.role
+                && session.round.as_deref() == Some(round.as_str())
+                && session.running() == Some(true)
+        })
+    });
+    Some(match runs {
+        Some(session) => {
+            let since = small(&session.folder.join("outcome"))
+                .and_then(|outcome| value(&outcome, "since").and_then(|since| since.parse::<u64>().ok()))
+                .map_or("since a time its start did not write".to_string(), |since| {
+                    format!("since {}", crate::prompt::utc(since))
+                });
+            format!(
+                "{} round {} of the plan {} runs on this machine, from the start folder {}, {}: no second session is started on the plan while it runs. Let it end, or exit it, and start again",
+                role,
+                round,
+                plan,
+                issue::shown(&session.folder.display().to_string()),
+                since
+            )
+        }
+        None => format!(
+            "{} round {} of the plan {} has no end on the plan's ref, and no session of it runs on this machine: it was cut off here, or it runs on another machine. Where it was cut off here, take back its view and record its end with `wb start {} {} --take-back`; where it runs on another machine, let it end there",
+            role, round, plan, role, plan
+        ),
+    })
+}
+
+/// The start on this machine of the stamp `message` of `issue` that was cut off (#718): its `stamp` holds the stamp's
+/// text, its `outcome` still says `running` and its `wb` is gone. Gives the folder of its lines and its view, where the
+/// view is still there.
+pub fn cut_off_start(state: &Path, issue: &str, message: &str) -> Option<(PathBuf, Option<View>)> {
+    sessions(state, Some(issue))
+        .into_iter()
+        .find(|session| {
+            small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == message.trim_end())
+        })
+        .filter(|session| session.cut_off())
+        .map(|session| (session.folder, session.place.map(|place| place.view)))
+}
+
 /// A session of an issue that runs, with its `wb` alive (#267).
 pub struct Running {
     pub role: String,

@@ -1180,6 +1180,13 @@ No session that `wb start` starts runs as the person with the checkout writable.
   What it did is appended to the file `back` of that start's folder, after a line `take-back`, and `wb status` reads what is left from the lines after the last one.
   It ends with 0 when all of the view was taken and removed, 1 when anything was refused or left, and 2 when it is given with any other option of `start`, or with no plan.
   A reviewer or a fixer started with `--change` and no plan has no view to take back this way.
+  Where the last stamp of the plan is of that role, has no end, and its start on this machine was cut off, a view that is gone or holds nothing to take back ends the round: the take-back writes its end, `end: interrupted`, on the plan's ref, pushes it, and ends with 0 (#718).
+  A round with no start on this machine may still run on another, and is never ended from here.
+- **A plan held by a session** (#718).
+  While the last stamp on the plan's ref has no end, every `wb start` of the plan, of any role, ends with 1 as a limit before anything is posted or written.
+  Where its session runs on this machine, it names the role and round, the start folder and since when.
+  Where none runs here, it says that the round was cut off here or runs on another machine, and names `wb start <role> <plan> --take-back` with the role of that stamp.
+  `--ignore-kept` does not pass it, and `wb start -n` lists it as `blocked: limit: …`.
 - **A kept view is seen** (#222).
   A session whose commits were never taken back, because `wb` was ended before it or the commits were refused, leaves its view with the work in it.
   The next `wb start` of the same plan, from any role, ends with 1 before anything is posted and names each such view: its folder, the role and round of its stamp, each commit not taken as `<commit> <subject>`, and each path left uncommitted.

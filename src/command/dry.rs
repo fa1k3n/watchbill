@@ -226,6 +226,10 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         }
     }
+    // 1a'. The last stamp on the plan's ref with no end (#718): a limit, which `--ignore-kept` does not pass.
+    if let Some(why) = job.as_deref().and_then(|issue| clean::held(&root, state, issue)) {
+        report.limit("held", why);
+    }
     // 1b. A view kept with work not taken back (#222).
     if let (Some(issue), false) = (&job, kept_views.is_empty()) {
         report.guard("kept", "--ignore-kept", clean::refusal(issue, &kept_views));

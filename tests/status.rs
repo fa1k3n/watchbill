@@ -7392,6 +7392,41 @@ fn test_WB_BUILD_411_a_stamp_with_two_lines_started_is_not_as_wb_writes_it() {
 }
 
 #[test]
+fn test_WB_BUILD_411_the_records_of_an_unattended_session_read_as_not_counted_once_its_plan_is_removed() {
+    // The second look of the review of #749, f7: a stamp whose signature holds sets its session's role whatever the tip,
+    // so that the questions of an unattended tester and the answers of an unattended fixer, signed by the machine's key
+    // with `unattended` alone, read after a person removes the plan as an attended session's records do.
+    for (role, record) in [
+        ("tester", "[questions] {plan}.tester q1\n\nq1: Which unit?\n"),
+        ("fixer", "[fixer] {plan} round 1\n{plan}.review.f1: reason: the bound is the issue's\n"),
+    ] {
+        let folder = set_up_two("accept,start,answer", "unattended");
+        let plan = plan_named(&folder.path, "54", "The brakes hold.");
+        signs(&folder.path, "bob");
+        stamps_on_ref(
+            &folder.path,
+            &plan,
+            &[
+                &format!("[stamp] {} round 1\ntime: 2000-01-01T00:00:00Z\nstarted: unattended\n", role),
+                &record.replace("{plan}", &plan),
+            ],
+        );
+        signs(&folder.path, "ada");
+        let before = wb(&folder.path, &["status", &plan], "");
+        assert!(reads(&text(&before.stdout)), "{}: {}", role, text(&before.stdout));
+        let removed = wb(&folder.path, &["plan", "remove", &plan], "");
+        assert_eq!(code(&removed), Some(0), "{}: {}", role, text(&removed.stderr));
+
+        let (out, _) = stdout(&folder.path, &["status", &plan]);
+
+        assert!(!out.starts_with("Not read"), "{}: {}", role, out);
+        assert!(!out.contains("repairs the ref"), "{}: {}", role, out);
+        assert!(!out.contains("without the role"), "{}: {}", role, out);
+        assert!(out.contains("not counted: made under the plan removed in"), "{}: {}", role, out);
+    }
+}
+
+#[test]
 fn test_WB_BUILD_410_a_stamp_whose_line_started_unattended_is_not_its_last_is_read_as_started_person() {
     let folder = set_up_as("accept,start,answer,unattended");
     open(&folder.path, &["1"]);

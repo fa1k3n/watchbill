@@ -1087,7 +1087,7 @@ class OnTheExportedPage(unittest.TestCase):
 
     def test_the_tests_of_a_row_are_shown_one_to_an_item(self):
         for name in ("test_WB_X_2_says_why", "test_WB_X_2_writes_nothing"):
-            self.assertRegex(self.html, rf"<li>\s*(?:<p>)?\s*{name}\b")
+            self.assertRegex(self.html, rf"<li>(?:<p>)?[^<]*\b{name}\b")
 
 
 @unittest.skipUnless(STRICTDOC, "StrictDoc is not here: set STRICTDOC to its command")

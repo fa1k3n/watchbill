@@ -36,7 +36,7 @@ The HTML of the document is `html/reqif/job.sdoc.html` under the output folder. 
 
 ## The page with the results of a run (#744)
 
-With the results of one run of one revision, each row of Ver `T` or `R` is coloured by its tests, the Deprecated rows can be hidden, and a tree on the left leads to any row. The results are the output of `cargo test` and Robot Framework's `output.xml` of the acceptance tests, both of the same revision. From the top of the repository, with the results in `$RUN` and the page made in `$OUT`:
+With the results of one run of one revision, each row of Ver `T` or `R` is coloured by its tests, the Deprecated rows can be hidden, and a tree on the left leads to any row. The results are the output of `cargo test` and Robot Framework's `output.xml` of the acceptance tests, both of the same revision. The output of `cargo test` is the plain one, with a line `test <name> ... ok` for each test: not that of `cargo test -q`, which names no test, and not the CI's log as `gh run view --log` gives it, with a job, a step and a time before each line. From the top of the repository, with the results in `$RUN` and the page made in `$OUT`:
 
     SRC=$OUT/src; mkdir -p "$SRC"
     python3 explore/reqif/to_sdoc.py requirements/job.md --cargo "$RUN/cargo-test.txt" --robot "$RUN/output.xml" > "$SRC/job.sdoc"
@@ -45,14 +45,14 @@ With the results of one run of one revision, each row of Ver `T` or `R` is colou
         '    return ProjectConfig(project_title="Watchbill", custom_css_path="results.css")' > "$SRC/strictdoc_config.py"
     (cd "$SRC" && strictdoc export . --config strictdoc_config.py --output-dir "$OUT")
 
-The page is `$OUT/html/src/job.sdoc.html` (StrictDoc names the folder after the source folder). `--cargo` and `--robot` go together, and `--stylesheet` only with them; used wrongly, the script ends with 2. It ends with 1 where a results file cannot be read, where `output.xml` is not XML, or where a Robot test carries a tag `WB-<AREA>-<n>` of the file's area that is no row of it, naming the tag and the test. Without the two flags, the SDoc is as above, and `job.sdoc` is made without results.
+The page is `$OUT/html/src/job.sdoc.html` (StrictDoc names the folder after the source folder). `--cargo` and `--robot` go together, and `--stylesheet` only with them; used wrongly, the script ends with 2. It ends with 1 where a results file cannot be read, where `output.xml` is not XML, where the cargo output names fewer tests than its `test result:` lines count, or has no such line (the message says to give the plain output), or where a Robot test carries a tag `WB-<AREA>-<n>` of the file's area that is no row of it, naming the tag and the test. Without the two flags, the SDoc is as above, and `job.sdoc` is made without results.
 
 `custom_css_path` is relative to the folder of the config, so the config is written beside the stylesheet, outside the repository.
 
 ### Which tests verify a row
 
-- A row of Ver `T`: the unit tests whose name carries its ID, `test_WB_JOB_12_…`, after a module path if any. `WB_JOB_1` is not `WB_JOB_12`. An `ignored` test verifies nothing.
-- A row of Ver `R`: the Robot tests that carry its ID as a tag (`acceptance/README.md`) and not `ongoing`. A skipped test verifies nothing.
+- A row of Ver `T`: the unit tests whose name carries its ID, `test_WB_JOB_12_…`, after a module path if any. `WB_JOB_1` is not `WB_JOB_12`. An `ignored` test verifies nothing. A `#[should_panic]` test, `test <name> - should panic ... ok`, verifies its row as any other.
+- A row of Ver `R`: the Robot tests that carry its ID as a tag (`acceptance/README.md`) and not `ongoing`. A test that was skipped or not run verifies nothing, but is named in `TESTS` as `skipped` or `not run`; where it is the only one, the row is red with it, not with "no test".
 - A unit test of an `R` row, and a Robot test of a `T` row, verify nothing. Rows of Ver `I`, `A` and `D` are verified by a person, and get no result and no colour.
 - A Robot tag of another area (`WB-STORY-3`) is left aside, since a Robot test covers rows of many areas.
 
@@ -62,7 +62,7 @@ The page is `$OUT/html/src/job.sdoc.html` (StrictDoc names the folder after the 
 |---|---|
 | `TITLE` | the row's ID, so that StrictDoc's tree lists the row; declared right after `UID`, as StrictDoc asks |
 | `RESULT` | one of `pass`, `fail`, `not implemented`, `deprecated`, for a row of Ver `T` or `R` |
-| `TESTS` | each test that verifies the row, one to a line, `<name>: pass` or `<name>: FAIL`; `no test` where none does |
+| `TESTS` | a Markdown list, one item to a test: `<name> (<file>): pass` or `FAIL` for a unit test, the file its test binary was built from (a name can be in two binaries); `<name>: pass`, `FAIL`, `skipped` or `not run` for a Robot test; `no test` where none does |
 
 A `[TEXT]` node before the rows holds the filter: a checkbox, "Hide the Deprecated rows".
 
@@ -85,7 +85,7 @@ StrictDoc 0.33.0 renders the page as it is; only a stylesheet is added, through 
 
 - **Colour.** StrictDoc's HTML carries `data-status` from the field `STATUS`, and nothing of any other field: `RESULT` is shown as text, which a stylesheet cannot select. So the stylesheet is made from the results, one rule a row by its UID: `sdoc-node:has(> sdoc-anchor[data-uid="WB-JOB-12"])` for the row and `#toc li:has(> a[href="#WB-JOB-12"])` for its entry in the tree. It is made again for each run, with the SDoc.
 - **Filter.** `--filter-nodes` and `--view` choose at the export, not on a click. The checkbox is raw HTML in a Markdown `[TEXT]` node, which StrictDoc keeps; `body:has(#hide-deprecated:checked)` hides each Deprecated row and its entry in the tree. The filter goes by Status, so a Deprecated row of Ver `I`, `A` or `D` is hidden too.
-- **Tree.** StrictDoc's own table of contents, collapsible, lists only nodes with a `TITLE`, so each row's title is its ID, and the ID shows twice on the row. The stylesheet moves the tree to the left (`grid-area: bar_left`) and gives each anchor a `scroll-margin-top`, so that a click brings the row near the middle of the screen. The tree is under the document's title, "The plan and its jobs", not a group of its own.
+- **Tree.** StrictDoc's own table of contents, collapsible, lists only nodes with a `TITLE`, so each row's title is its ID, and the ID shows twice on the row. The stylesheet moves the tree to the left (`grid-area: bar_left`) and gives each row's anchor a `scroll-margin-top`, so that a click brings the row near the middle of the screen. The rule is `sdoc-node > sdoc-anchor[data-uid]`: StrictDoc's own `sdoc-node > sdoc-anchor` sets it to `unset`, and a less specific rule loses. StrictDoc 0.33.0 writes the tree's place, `right`, fixed in its template (`base.jinja.html`), so its resizable bar still holds `data-position="right"`: the drag handle is on the tree's left edge, against the project tree, and dragging it to the right makes the tree narrower. The tree is under the document's title, "The plan and its jobs", not a group of its own.
 - **Templates.** 0.33.0 has no option for a template of our own; a custom `Format` in `strictdoc_config.py` is its internal API, and was not used.
 - **Browsers.** The rules use `:has()`, which current Firefox and Chromium have. A browser without it shows neither the colours nor the filter.
 

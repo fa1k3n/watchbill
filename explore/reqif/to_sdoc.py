@@ -198,24 +198,52 @@ def check(rows):
         visit(uid)
 
 
-# A line of a `cargo test` run: `test <name> ... ok`, `FAILED` or `ignored`.
-# A doc test has spaces in its name, and verifies no row.
-UNIT = re.compile(r"(?m)^test (\S+) \.\.\. (ok|FAILED|ignored)\b")
+# A line of a `cargo test` run: `test <name> ... ok`, `FAILED` or `ignored`;
+# a `#[should_panic]` test is written `test <name> - should panic ... ok`
+# (#747, f2). A doc test has spaces in its name, and verifies no row.
+UNIT = re.compile(r"^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored)\b")
+# Any line of a test's outcome, doc tests (`test src/lib.rs - f (line 3) ... ok`)
+# included, to count against the `test result:` lines (#747, f3).
+OUTCOME = re.compile(
+    r"(?m)^test (?:\S+(?: - should panic)?|\S+ - .*\(line [0-9]+\).*?) \.\.\. (?:ok|FAILED|ignored)\b"
+)
+SUMMARY = re.compile(r"test result: \w+\. ([0-9]+) passed; ([0-9]+) failed; ([0-9]+) ignored;")
+# The test binary that runs the lines under it: `Running tests/job.rs (...)`,
+# `Running unittests src/lib.rs (...)` (#747, f6).
+BINARY = re.compile(r"^\s+Running (?:unittests )?(\S+) \(")
 # The row a unit test verifies: test_WB_X_1_..., after an optional module path.
 UNIT_ROW = re.compile(r"(?:^|::)test_(WB_[A-Z]+_[1-9][0-9]*)(?:_|$)")
 ONGOING = "ongoing"
 
 
 def unit_tests(cargo):
-    """The unit tests of a `cargo test` run that verify a row: {uid: [(name, passed)]}.
+    """The unit tests of a `cargo test` run that verify a row: {uid: [(name, file, passed)]}.
 
-    An ignored test verifies nothing.
+    An ignored test verifies nothing. Raises RowError where the text does not
+    hold, line by line, every test its `test result:` lines count (#747, f3).
     """
-    found = {}
-    for name, outcome in UNIT.findall(cargo):
-        m = UNIT_ROW.search(name)
-        if m and outcome != "ignored":
-            found.setdefault(m.group(1).replace("_", "-"), []).append((name, outcome == "ok"))
+    said = sum(int(p) + int(f) + int(i) for p, f, i in SUMMARY.findall(cargo))
+    read = len(OUTCOME.findall(cargo))
+    if not SUMMARY.search(cargo):
+        raise RowError("the cargo output has no line 'test result: ...': it is not the output of a cargo test run")
+    if read < said:
+        raise RowError(
+            f"the cargo output counts {said} tests in its 'test result:' lines, but names {read}: "
+            "give the plain output of cargo test, not of cargo test -q and not the CI's log as it comes"
+        )
+    found, binary = {}, None
+    for line in cargo.splitlines():
+        m = BINARY.match(line)
+        if m:
+            binary = m.group(1)
+            continue
+        m = UNIT.match(line)
+        if not m:
+            continue
+        name, outcome = m.groups()
+        row = UNIT_ROW.search(name)
+        if row and outcome != "ignored":
+            found.setdefault(row.group(1).replace("_", "-"), []).append((name, binary, outcome == "ok"))
     return found
 
 
@@ -259,20 +287,30 @@ def results(rows, cargo, robot):
     found = {}
     for uid, _, ver, status, _ in rows:
         if ver == "T":
-            tests, ongoing = units.get(uid, []), False
+            tested = units.get(uid, [])
+            tests, ongoing, unrun = [(name, passed) for name, _, passed in tested], False, []
+            lines = [
+                f"{name}{f' ({binary})' if binary else ''}: {'pass' if passed else 'FAIL'}"
+                for name, binary, passed in tested
+            ]
         elif ver == "R":
             tagged = robots.get(uid, [])
             tests = [(name, s == "PASS") for name, s, on in tagged if not on and s in ("PASS", "FAIL")]
             ongoing = any(on for _, _, on in tagged)
+            # A test, not ongoing, that did not run verifies nothing, but is named (#747, f5).
+            unrun = [(name, "skipped" if s == "SKIP" else "not run") for name, s, on in tagged if not on and s not in ("PASS", "FAIL")]
+            lines = [f"{name}: {'pass' if passed else 'FAIL'}" for name, passed in tests]
+            lines += [f"{name}: {why}" for name, why in unrun]
         else:
             continue
-        lines = [f"{name}: {'pass' if passed else 'FAIL'}" for name, passed in tests]
         if status == "Deprecated":
             result = "deprecated"
-        elif status == "Draft" or (not tests and ongoing):
+        elif status == "Draft" or (not tests and not unrun and ongoing):
             result = "not implemented"
         elif not tests:
-            result, lines = "fail", ["no test"]
+            result = "fail"
+            if not unrun:
+                lines = ["no test"]
         elif all(passed for _, passed in tests):
             result = "pass"
         else:
@@ -314,7 +352,8 @@ def convert(text, cargo=None, robot=None):
             result, lines = found[uid]
             part += f"RESULT: {result}\n"
             if lines:
-                part += multiline("TESTS", "\n".join(lines))
+                # A Markdown list, so that the page shows one test to a line (#747, f4).
+                part += multiline("TESTS", "\n".join(f"- {line}" for line in lines))
         rels = relations(statement, known)
         if rels:
             part += "RELATIONS:\n"
@@ -359,7 +398,8 @@ def stylesheet(text, cargo, robot):
         "/* The tree on the left. */",
         ".layout_toc[data-position='right'] { grid-area: bar_left; }",
         "/* A click in the tree brings the row near the middle of the screen. */",
-        "sdoc-anchor { scroll-margin-top: 40vh; }",
+        "/* Above StrictDoc's own sdoc-node > sdoc-anchor, which sets it to unset (#747, f1). */",
+        "sdoc-node > sdoc-anchor[data-uid] { scroll-margin-top: 40vh; }",
         "/* The colour of each row and of its entry in the tree, by its RESULT. */",
     ]
     for uid, _, _, _, _ in rows:

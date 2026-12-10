@@ -37,8 +37,8 @@ pub(crate) struct Handed {
     /// from, which the view is made from.
     job: Vec<String>,
     base: String,
-    /// What a dry run did not work out, for it asks the network (#367).
-    pub(crate) skipped: Vec<String>,
+    /// What a dry run did not work out, for it asks the network (#367): the check's word and why (#381).
+    pub(crate) skipped: Vec<(&'static str, String)>,
 }
 
 /// Everything `wb prompt` checks and does before it prints, for the words given: the check of `wb check`,

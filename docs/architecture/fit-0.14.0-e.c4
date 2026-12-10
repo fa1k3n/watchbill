@@ -9,9 +9,10 @@
 // holds already, and adds no element and no use; its build changes wb.work's code alone.
 // The components name no `paths`, and their uses are written inside `extend wb.<a> { … }`, where tests/architecture.rs
 // does not read them (WB-CMD-107, 109): the code is not there yet. The piece that builds each moves its component and
-// its uses into wb.c4, with the files it names (the owner, 2026-12-05). The form `start` joins the `forms` of
-// jsonForms in interfaces.c4 when a test writes its files to tests/golden/start/ (WB-CMD-112); until then its examples
-// are in tests/golden-proposed/start/.
+// its uses into wb.c4, with the files it names (the owner, 2026-12-05). #381 built the dry run as JSON: the component
+// startForm and its uses are in wb.c4, and the form `start` is among the `forms` of jsonForms in interfaces.c4, its
+// files in tests/golden/start/. What #651 adds to it, the gates of an unattended start, stays here, with the example
+// tests/golden-proposed/start/unattended_gates.json.
 
 model {
 
@@ -28,13 +29,6 @@ model {
       description 'The limits a person holds in an attended start, refused for an unattended one (#651): review rounds past review_rounds, an open question, a needs_person, a last session with no clean end, the tester, the coder and the fixer until the take-back check of WB-STORY-41, a role other than the planner with no plan file; every gate that holds named, and listed by the dry run; docs/rules-held.md says where each key of the rule table is held'
       metadata {
         issues ['#649', '#651']
-      }
-    }
-
-    startForm = component 'The dry run as JSON' {
-      description 'wb start -n --format json (#381): one line, kind start, format 1, to a role, or to each role of the rule table for a plan; whether it would start, each check that does not hold with its flag where it is a guard, the gates of an unattended start, and the runner, the resources and the view it would start with; writes nothing'
-      metadata {
-        issues ['#381']
       }
     }
 
@@ -66,10 +60,9 @@ model {
     -> wb.ends 'reads the end of the last session from'
   }
 
+  // #651: the dry run as JSON (startForm, in wb.c4 since #381) lists the gates of an unattended start.
   extend wb.startForm {
-    -> wb.sessions 'makes every check of the dry run of'
     -> wb.gates 'lists the gates that hold from'
-    -> jsonForms 'writes the form start, format 1, of'
   }
 
   extend wb.oneSession {

@@ -120,9 +120,10 @@ pub const USAGE: &str = "usage:
             or remove <plan> [-q | --quiet]
   wb accept <plan> [--no-commit | -n] [-q | --quiet]
   wb start <role> [<plan>] [--runner <name>] [--prompt] [--ignore-local] [--ignore-kept]
-            [-n | --dry-run] [-v | --verbose] [-q | --quiet]
+            [-n | --dry-run [--format json]] [-v | --verbose] [-q | --quiet]
             [the options of prompt]
             or <role> <plan> --take-back
+            or <plan> (-n | --dry-run) --format json
             or --list [-v | --verbose]
   wb status [<plan>] [--stage <word>]
             [-s | --short | --porcelain | --format json]
@@ -376,7 +377,12 @@ pub const USAGE: &str = "usage:
             network is said as not checked, and where nothing blocks the
             first line is would start <role> on <plan>; 0 when nothing
             blocks, 1 when anything does, 2 with --prompt, --stamp, --parts,
-            --show-origin, --take-back, --list or -v. --list, given alone,
+            --show-origin, --take-back, --list or -v. With --format json
+            it says the same checks as one JSON line of the form start,
+            format 1, for a script or an editor's extension, and <plan> -n
+            --format json, with no role, says one to each role of the rule
+            table, in its order; --format takes json alone and only with -n,
+            and a start with no role and without it ends with 2. --list, given alone,
             prints the roles of the pinned revision that start starts, one to
             a line and nothing else. With -v (--verbose) each line adds whether the role
             runs in a view or in the whole tree, and whether the

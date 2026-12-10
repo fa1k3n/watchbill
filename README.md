@@ -177,7 +177,7 @@ A command that is not built yet is in the layout: it ends with 2, writes nothing
 | work | `plan` ([Taking a job in](#taking-a-job-in)), `accept`, `start`, `run` (not built yet, #183) |
 | see | `status`, `view` ([Seeing a view first](#seeing-a-view-first)), `log` ([Seeing the history of a plan](#seeing-the-history-of-a-plan)), `answer` |
 | take back | `clean` ([Taking away what is done](#taking-away-what-is-done)) |
-| plumbing | `prompt`, `revision`, `compare`, `status --format json` |
+| plumbing | `prompt`, `revision`, `compare`, `status --format json`, `start -n --format json` |
 
 When a piece comes is said by its issue's milestone, not here.
 A man page for each command is built.
@@ -200,7 +200,7 @@ They hold in every command.
   So does a person's own no, or input that ended.
   An end with 2 is used wrongly or not set up, and has no label.
 - **The plumbing keeps fixed output.**
-  The plumbing is `prompt`, `revision`, `compare`, the output of `check` and `wb status --format json` (#378).
+  The plumbing is `prompt`, `revision`, `compare`, the output of `check`, `wb status --format json` (#378) and `wb start -n --format json` (#381).
   They print on standard output as before, and a refusal of `prompt` or `revision` prints nothing there: the label is on standard error alone.
   The rest is porcelain, and its words may change.
 - **A command that posts refuses everything when any part is wrong.**
@@ -1444,9 +1444,27 @@ It makes no view, no line of a start, no stamp, no post and no branch, and it do
 A pattern of `watchbill.yml` is never run: where a start would run one to work out the change or the round, or to bring in the issue's text and the comments, the pattern being there is checked, and the run is said as `not checked`; a pattern that is not there is a limit, as in a start.
 The making of the view and the proxy of a runner with `reach` write, and are not made; the binds, the sandbox and the program of `wb` are checked.
 With `--prompt`, `--stamp`, `--parts`, `--show-origin`, `--take-back`, `--list` or `-v` it is used wrongly (2).
-#381 adds `wb start <role> <plan> -n --format json` and `wb start <plan> -n --format json` (not built yet): the same checks as JSON lines, `"kind":"start"`, one to a role, for the extension's menu; the proposed examples are in `tests/golden-proposed/start/`.
 `wb status <plan>` hints at it under a plan that is stale, or written and not accepted.
 Run it anywhere inside the repository.
+
+`wb start <role> <plan> -n --format json` (#381) is plumbing: the same checks as one JSON line, for the menu of the extension.
+`wb start <plan> -n --format json`, with no role, is one such line to each role of the rule table, in its order, the officer last; without `--format json` a start with no role ends with 2.
+`--format` takes `json` alone, given once, as `--format json` or `--format=json`, and only with `-n`; otherwise it ends with 2 and prints nothing on standard output.
+The status is that of the text: 0 where the role would start, 1 where it would not, and with no role 1 where any role would not.
+Standard output holds JSON lines alone, each `"format":1` and `"kind":"start"`, a later `wb` only adds fields, and a field that changes its meaning or goes away is `"format":2`, which the owner decides; what goes to standard error is not part of the form.
+Each field is always there, in this order:
+- `plan`: the plan, as its whole hash, or null for a change with no plan; `change`: the change given, or null where none is given or a dry run does not work it out;
+- `role`; `round`: the round the start would take, as the text works it out or the stamps on the plan's ref give it, or null where it cannot be told, as for a fixer with no review before it, or the officer;
+- `unattended`: false, as no start is unattended yet (#650, #651);
+- `would_start`: true where no check blocks;
+- `blocked`: each check that blocks, in the order of the text, as `{"check":…,"refusal":…,"flag":…,"gate":…,"words":…}`: the check's word, `limit` or `guard`, the flag that passes a guard or null, `gate` null (#651), and the words the text says of it, the whole refusal with its lines joined by a line feed and no label.
+  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round` and `stamp`; a client shows a word it does not know as it is;
+- `not_checked`: each check a dry run does not make, as `{"check":…,"words":…}`, its words those of the text's line `not checked:`: `round`, `change`, `rule`, `ci` or `bring_in`;
+- `runner`: `{"name":…,"model":…,"reach":[…]}`, the runner, the model of its `start` (null where it is not worked out) and each entry of its `reach` as `<host>:<port>`; null for the officer, whose line is a limit `prompt`, as it has no prompt in this revision;
+- `resources`: the resources the session would take, in the order of their names, and none where it would not start;
+- `view`: what the text says on its line `view:` (the hash of the view's list, or `none` for the planner) where the role would start, else null.
+
+The examples are in `tests/golden/start/`: `would_start.json`, `blocked.json` and `whole_plan.json`; `tests/golden-proposed/start/unattended_gates.json` is proposed for #651.
 
 The role is a word after `start`, never a command of its own.
 The old form, `wb coder 54`, ends with 2 and says the new one with the same words: `use: wb start coder 54`.

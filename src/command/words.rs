@@ -35,6 +35,8 @@ pub(crate) struct Words {
     /// `-v` or `--verbose` of `wb start <role> <plan>`: say also what is recorded on the plan's ref and not posted to the
     /// tracker (#708).
     pub(crate) verbose: bool,
+    /// `--format json` of `wb start <role> <plan> -n`: the dry run as JSON lines of the form `start` (#381).
+    pub(crate) json: bool,
 }
 
 impl Words {
@@ -101,7 +103,7 @@ pub(crate) fn read_words(
     let mut values: Vec<(&'static str, String)> = Vec::new();
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
-    let (mut show_origin, mut dry_run, mut verbose) = (false, false, false);
+    let (mut show_origin, mut dry_run, mut verbose, mut json) = (false, false, false, false);
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -171,6 +173,23 @@ pub(crate) fn read_words(
                     return Err(used(err, name, "'--verbose' is given twice"));
                 }
                 verbose = true;
+            }
+            // `--format` takes `json` alone (#381), the word of `wb status` (#378).
+            Word::Long(option) if starter && option == "format" => {
+                let Ok(value) = parser.value() else {
+                    return Err(used(err, name, "'--format' needs a value: json"));
+                };
+                if value.to_str() != Some("json") {
+                    let why = format!(
+                        "'--format' takes json alone, not '{}'",
+                        word(value.as_bytes()).escape_debug()
+                    );
+                    return Err(used(err, name, &why));
+                }
+                if json {
+                    return Err(used(err, name, "'--format' is given twice"));
+                }
+                json = true;
             }
             Word::Long(option) if option == "runner" => {
                 let Ok(value) = parser.value() else {
@@ -291,5 +310,6 @@ pub(crate) fn read_words(
         take_back,
         dry_run,
         verbose,
+        json,
     })
 }

@@ -13675,17 +13675,26 @@ fn test_WB_VIEW_246_start_coder_refuses_before_anything_is_posted_where_a_tester
         return;
     }
     let bench = bench_for(FREEZE);
-    stamp_of(&bench, "tester", 1);
+    let stamp = stamp_of(&bench, "tester", 1);
     commit_paths(&bench, "The tester's tests", &[("tests/test_brake.c", Some(TESTED))]);
     bench.session(&writes("src/new.c", "int fresh;", "A new file"));
     let head = bench.head();
     let ledger = tip_of(&bench, "refs/watchbill/plans/54");
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "--ignore-held"]);
 
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}", err);
-    assert!(err.contains("tester"), "it does not say why: {}", err);
+    let limit = format!(
+        "limit: the session of the tester {} has no end that counts",
+        &stamp[..12]
+    );
+    assert!(
+        err.lines().any(|line| line.contains(&limit)),
+        "it does not say why: {}",
+        err
+    );
+    assert!(!err.contains("guard:"), "the held guard refused it: {}", err);
     assert!(!bench.started() && !bench.any_posted(), "{:?}", bench.calls());
     assert_eq!(tip_of(&bench, "refs/watchbill/plans/54"), ledger, "{}", err);
     assert_eq!(bench.head(), head);

@@ -9,7 +9,7 @@ use super::prepared::{prepare_view, reach_list, Prepared};
 use super::prompt::print;
 use super::shared::{home_folder, old_form, renamed_role, STARTED};
 use super::shared::{used, value_of, whole_plan};
-use super::take_back::{fix_held_back, fixer_round, fixer_vet, name_beyond, run_take_back};
+use super::take_back::{fix_held_back, fixer_round, fixer_vet, freeze_of, name_beyond, run_take_back};
 use super::words::{file_first, read_words};
 use crate::brought;
 use crate::clean;
@@ -917,6 +917,22 @@ pub(crate) fn run_start(
         view::discard(&prepared.view);
         push::remove_out(&prepared.out);
     };
+    // What the session's commits may not change (WB-VIEW-179 to 182): where the tester's commits cannot be told from
+    // the plan's ref, nothing is posted (WB-VIEW-246).
+    let freeze = match freeze_of(
+        root,
+        role,
+        words.get("plan"),
+        handed.file.as_ref(),
+        &prepared.view.head,
+        &prepared.tests,
+    ) {
+        Ok(found) => found,
+        Err(why) => {
+            discard(&prepared);
+            return refused(&mut lines, err, "view", &why);
+        }
+    };
     // A program named by its path lies under what the sandbox holds, as it is there: the system's folders and the
     // runner's binds, once they are made sure of (#202).
     if let Some(why) = filled
@@ -1354,6 +1370,7 @@ pub(crate) fn run_start(
         prepared.at.as_deref(),
         &allowed,
         &prepared.build_files,
+        &freeze,
         list.as_deref(),
         vet,
         err,
@@ -1761,4 +1778,72 @@ pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], asked: bool, e
         )
     };
     refusal::inform(err, format_args!("{}", hint));
+}
+
+/// The paths that the commits of the tester's sessions on the plan's ref changed, each with the first of those commits
+/// that changed it (WB-VIEW-232, WB-VIEW-245): the commits are those the signed ends of the tester's sessions name in their
+/// lines `taken back:`, never a note or a subject. Each must be on the branch at `started`, the commit the session of the
+/// build or the fix starts from. The paths are what `git diff --name-only` prints for each commit.
+///
+/// Where they cannot be told (WB-VIEW-246) the error says why: a session of the tester with no end that counts, an end
+/// that names no branch and no head (the view was kept, so what it held may be taken back later), an end from before the
+/// lines `taken back:` and `seconds:`, or a commit that is not on the branch.
+pub(crate) fn tester_paths(root: &str, plan: &str, started: &str) -> Result<Vec<(String, String)>, String> {
+    let ledger = crate::stamps::read(root, plan)?;
+    let mut found: Vec<(String, String)> = Vec::new();
+    for entry in crate::findings::kept_stamps(&ledger) {
+        let tester = crate::starter::role_and_round("[stamp] ", &entry.first).is_some_and(|(role, _)| role == "tester");
+        if !tester {
+            continue;
+        }
+        let session = format!("the session of the tester {}", crate::stamps::short_hash(&entry.commit));
+        let Some(end) = crate::ends::end_entry(&ledger, &entry.commit) else {
+            return Err(format!(
+                "{} has no end that counts on the plan's ref, so the tester's commits are not known",
+                session
+            ));
+        };
+        let line = |key: &str| {
+            end.message
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .is_some_and(|value| !value.is_empty())
+        };
+        let said = crate::ends::said_of(&end.message);
+        if !line("branch: ") || !line("head: ") || said.word == crate::ends::UNKNOWN || said.seconds.is_none() {
+            return Err(format!(
+                "the end of {} names no branch and head, or no way it ended, or is from before the lines `taken back:`, so the tester's commits are not known",
+                session
+            ));
+        }
+        for commit in said.taken {
+            let on_the_branch =
+                crate::signers::git(root, &["merge-base", "--is-ancestor", &commit, started], None).is_ok();
+            if !on_the_branch {
+                return Err(format!(
+                    "the end of {} names the commit {}, which is not on the plan's branch, so the tester's commits are not known",
+                    session,
+                    crate::stamps::short_hash(&commit)
+                ));
+            }
+            let parent = format!("{}^1", commit);
+            let has_parent = crate::signers::git(root, &["rev-parse", "--verify", "-q", &parent], None).is_ok();
+            let printed = if has_parent {
+                crate::signers::git(
+                    root,
+                    &["diff", "--name-only", "-z", "--no-renames", &parent, &commit],
+                    None,
+                )?
+            } else {
+                crate::findings::files_of(root, &commit)?.join("\0").into_bytes()
+            };
+            for path in printed.split(|byte| *byte == 0).filter(|path| !path.is_empty()) {
+                let path = String::from_utf8_lossy(path).to_string();
+                if !found.iter().any(|(held, _)| *held == path) {
+                    found.push((path, commit.clone()));
+                }
+            }
+        }
+    }
+    Ok(found)
 }

@@ -7,7 +7,8 @@ use super::make::{
 };
 use super::shared::{head_of, short};
 use super::vet::{
-    changes_of, covered, not_allowed, not_standard, raw_of, untracked_in_checkout, Allowed, Change, Raw, Rule,
+    changes_of, covered, frozen_why, not_allowed, not_standard, raw_of, untracked_in_checkout, Allowed, Change, Freeze,
+    Raw, Rule,
 };
 use crate::starter::parts;
 use std::fs;
@@ -90,10 +91,13 @@ pub(super) fn commits(
     store: &Path,
     allowed: &Allowed,
     build_files: &[String],
+    freeze: &Freeze,
     taken: &Taken,
     vet: Option<&Vet>,
     back: &mut Back,
 ) -> Result<(), String> {
+    // The commit the branch was at when the session started: what it holds under `tests` is frozen.
+    let started = view.head.clone();
     let later = taken.later();
     let head = head_of(&view.folder.join(".git"))?;
     if head == view.base {
@@ -150,6 +154,7 @@ pub(super) fn commits(
         Allowed::IssueFile(file) => Rule::IssueFile(file.clone()),
         Allowed::Whole => Rule::Whole,
     };
+    let inside = covered(root, &started, &freeze.tests)?;
     if git(store, &["merge-base", "--is-ancestor", &view.base, &head], &[], None).is_err() {
         return Err(format!(
             "the view's HEAD, {}, does not come from the commit the view was made with",
@@ -215,6 +220,11 @@ pub(super) fn commits(
                 .iter()
                 .filter_map(|change| not_allowed(&change.path, &change.mode, &rule, build_files))
                 .collect();
+            for change in &found {
+                if let Some(why) = frozen_why(root, &started, freeze, &inside, &change.path)? {
+                    faults.push(why);
+                }
+            }
             faults.extend(
                 found
                     .iter()

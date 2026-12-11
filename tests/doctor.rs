@@ -40,9 +40,9 @@ runners:
     binds: ['{tools}', '~/.claude']
 ";
 
-/// A repository set up by `wb init --yes` with its patterns committed, the folder of the stand-in tools that is
-/// `PATH`, the organisation's file, a home folder with `~/.claude`, a bubblewrap that works, and a folder that stands
-/// in for `/proc/net` with no listening socket.
+/// A repository with a folder `tests` committed, set up by `wb init --yes` with its patterns committed, the folder of
+/// the stand-in tools that is `PATH`, the organisation's file, a home folder with `~/.claude`, a bubblewrap that
+/// works, and a folder that stands in for `/proc/net` with no listening socket.
 struct Bench {
     repo: Folder,
     tools: Folder,
@@ -52,6 +52,11 @@ struct Bench {
 }
 
 fn bench() -> Bench {
+    bench_of(true)
+}
+
+/// The bench, with a folder `tests` committed before `wb init` where `tests` is true, and with none where it is false.
+fn bench_of(tests: bool) -> Bench {
     let repo = repository(None);
     let tools = folder_named("tools");
     let org = folder_named("org");
@@ -72,6 +77,11 @@ fn bench() -> Bench {
     git(&repo.path, &["config", "user.name", "Ada Lovelace"]);
     git(&repo.path, &["config", "user.email", "ada@example.org"]);
     git(&repo.path, &["config", "commit.gpgsign", "false"]);
+    if tests {
+        put(&repo.path, "tests/test_brake.c", "int main(void) { return 0; }\n");
+        git(&repo.path, &["add", "tests"]);
+        git(&repo.path, &["commit", "-q", "-m", "tests"]);
+    }
     let run = wb(&repo.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     commit_config(&repo.path);
@@ -1935,6 +1945,51 @@ fn test_WB_TASK_68_doctor_warns_where_wb_cannot_sign_and_says_how_to_set_a_key()
     assert_eq!(status_of(&line), "warning", "{}", line);
     assert!(line.contains("watchbill.signingkey"), "{}", line);
     assert!(line.contains("key::nonsense"), "{}", line);
+}
+
+// ---- #371 (WB-VIEW-185): `wb doctor` warns where `watchbill.yml` has no `tests` ----
+
+/// The warnings that speak of what is frozen.
+fn frozen_warnings(run: &Output) -> Vec<String> {
+    text(&run.stdout)
+        .lines()
+        .filter(|line| line.starts_with("warning: ") && line.contains("frozen"))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn test_WB_VIEW_185_doctor_warns_where_watchbill_yml_has_no_tests_that_only_the_tester_s_paths_are_frozen() {
+    let bench = bench_of(false);
+    assert!(!read(&config(&bench.repo.path))
+        .lines()
+        .any(|line| line.starts_with("tests:")));
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        all_hold(&run);
+        let found = frozen_warnings(&run);
+        assert_eq!(found.len(), 1, "{}", text(&run.stdout));
+        let line = &found[0];
+        assert!(
+            line.contains("tests") && line.contains("only") && line.contains("tester"),
+            "{}",
+            line
+        );
+    }
+}
+
+#[test]
+fn test_WB_VIEW_185_doctor_gives_no_such_warning_where_watchbill_yml_has_tests() {
+    // A guard: it holds before the change too. The bench's `wb init` wrote `tests: [tests]`.
+    let bench = bench();
+    assert!(read(&config(&bench.repo.path))
+        .lines()
+        .any(|line| line == "tests: [tests]"));
+
+    let run = bench.doctor();
+
+    all_hold(&run);
+    assert!(frozen_warnings(&run).is_empty(), "{}", text(&run.stdout));
 }
 
 // ---- WB-CONF-252 (#708): a runner whose program is `claude` reaches its login host ----

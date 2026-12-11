@@ -4,7 +4,7 @@ use super::commits::{commits, subject_capped, uncommitted, Store};
 use super::git::{bounded, deadline, git, line, run_git, run_git_status};
 use super::make::{remove, View};
 use super::shared::{head_of, is_object, on_view, short, test_seconds, SHOWN, VIEW_DEADLINE};
-use super::vet::Allowed;
+use super::vet::{Allowed, Freeze};
 use crate::starter::parts;
 use std::ffi::OsString;
 use std::fs;
@@ -125,6 +125,7 @@ pub fn take_back(
     at: Option<&str>,
     allowed: &Allowed,
     build_files: &[String],
+    freeze: &Freeze,
     list: Option<&Path>,
     vet: Option<&Vet>,
     err: &mut dyn Write,
@@ -135,6 +136,7 @@ pub fn take_back(
         view,
         allowed,
         build_files,
+        freeze,
         list,
         Taken::AtTheEnd(at.map(str::to_string)),
         vet,
@@ -198,6 +200,7 @@ pub fn take_back_later(
         view,
         &Allowed::Changes(changes.to_vec()),
         build_files,
+        &Freeze::default(),
         expected,
         &[],
         list,
@@ -216,6 +219,7 @@ pub fn take_back_later_of(
     view: &View,
     allowed: &Allowed,
     build_files: &[String],
+    freeze: &Freeze,
     expected: usize,
     already: &[String],
     list: Option<&Path>,
@@ -231,6 +235,7 @@ pub fn take_back_later_of(
         view,
         allowed,
         build_files,
+        freeze,
         list,
         Taken::Later(expected, already.to_vec(), verb),
         vet,
@@ -245,6 +250,7 @@ fn take_back_in(
     view: &View,
     allowed: &Allowed,
     build_files: &[String],
+    freeze: &Freeze,
     list: Option<&Path>,
     taken: Taken,
     vet: Option<&Vet>,
@@ -258,7 +264,17 @@ fn take_back_in(
             return said(name, view, back, list, err);
         }
     };
-    if let Err(why) = commits(root, view, &store.path, allowed, build_files, &taken, vet, &mut back) {
+    if let Err(why) = commits(
+        root,
+        view,
+        &store.path,
+        allowed,
+        build_files,
+        freeze,
+        &taken,
+        vet,
+        &mut back,
+    ) {
         back.failed = Some(why);
     }
     match uncommitted(root, &store.path, &view.folder, &view.head, &mut back.notes) {

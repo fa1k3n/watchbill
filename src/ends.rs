@@ -127,3 +127,8 @@ fn end_of<'a>(ledger: &'a Ledger, session: &str) -> Option<&'a stamps::Entry> {
 pub fn of_session(ledger: &Ledger, session: &str) -> &'static str {
     end_of(ledger, session).map_or(UNKNOWN, |entry| of_message(&entry.message))
 }
+
+/// The end that counts of `session` on the ledger, if there is one.
+pub(crate) fn end_entry<'a>(ledger: &'a Ledger, session: &str) -> Option<&'a stamps::Entry> {
+    end_of(ledger, session)
+}

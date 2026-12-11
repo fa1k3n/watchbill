@@ -179,6 +179,7 @@ pub fn doctor(
     git(&mut report, host);
     signing(&mut report, root, host);
     tools(&mut report, root, host);
+    frozen_tests(&mut report, root);
     let organisation = organisation(&mut report, host);
     let runner = runner(&mut report, &organisation);
     let binds = binds(&mut report, host, runner);
@@ -394,6 +395,23 @@ fn is_pattern(words: &[(String, bool, bool, char)], at: usize) -> bool {
             Some((_, true, _, '|')) => at += 1,
             _ => return false,
         }
+    }
+}
+
+/// `tests` of `watchbill.yml` (WB-VIEW-182): where it is not given, only the tester's paths are frozen (WB-VIEW-185).
+fn frozen_tests(report: &mut Report, root: &str) {
+    // A file that cannot be read is said by `tools`.
+    let Ok(settings) = starter::settings(root) else { return };
+    if settings.has(&[yamlfile::Part::from("tests")]) {
+        report.ok(
+            "tests",
+            "watchbill.yml names the paths of the project's tests, which the build and the fix may not change",
+        );
+    } else {
+        report.warning(
+            "tests",
+            "watchbill.yml has no `tests`, so only the tester's paths are frozen for the build and the fix, and the project's other tests are not",
+        );
     }
 }
 

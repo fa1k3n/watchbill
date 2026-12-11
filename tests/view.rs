@@ -10885,25 +10885,27 @@ fn test_WB_ROLE_325_a_fixup_that_changes_a_test_of_the_tester_its_finding_does_n
         return;
     }
     let (bench, origin) = pushing();
-    // The tester's round brought tests/test_brake.c: it changed between the base of its stamp and the next stamp's.
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] tester round 1"]);
-    put(&bench.repo.path, "tests/test_brake.c", "int main(void) { return 1; }\n");
-    git(&bench.repo.path, &["commit", "-q", "-a", "-m", "The tester's test"]);
-    stamps_on_ref(&bench.repo.path, "54", &["[stamp] coder round 1"]);
+    // Changed by #371 (WB-ROLE-327, WB-VIEW-181): the freeze refuses it, no longer the round's check. The tester's
+    // commit is told by the end of its session (WB-VIEW-245).
+    let tester = tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
     fixing(
         &bench,
         "1. must src/brake.c:1 returns 1.\n",
         "echo 'int main(void) { return 0; }' > tests/test_brake.c && echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 54.review.f1'",
         "54.review.f1: fixed\n",
     );
+    let head = bench.head();
     let run = bench.start(&["start", "fixer", "54"]);
-    assert_eq!(code(&run), Some(1));
-    let err = text_of(&run.stderr);
-    assert!(
-        err.contains("of 54.review.f1 changes the test tests/test_brake.c, which its finding does not name"),
-        "{}",
-        err
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        Some(&tester),
     );
+    let err = text_of(&run.stderr);
+    assert!(!err.contains("which its finding does not name"), "{}", err);
     assert_eq!(refs_of(&origin), "");
     assert_eq!(bench.left("posted-change-174"), "");
 }
@@ -13219,6 +13221,1175 @@ fn test_WB_CMD_333_no_push_given_to_start_ends_with_2_names_it_and_writes_nothin
     }
 }
 
+// ---- #371: the tester's paths and the project's tests are frozen for the build and the fix ----
+
+/// The plan's file of 54 for the freeze: the change may change the folders `src` and `tests`, so that no commit of these
+/// tests is refused as outside `changes`.
+const FREEZE: &str = "issue: '54'
+from: 3f0c1d9e
+requirements: []
+interface: |
+  none
+changes: [src, tests]
+reads:
+  tester: [include]
+  coder: [include]
+  reviewer: [include]
+  fixer: [include]
+existing_tests_changed: []
+questions: []
+";
+
+/// `FREEZE` with `tests_in_source` of the paths given (WB-VIEW-375).
+fn freeze_in_source(paths: &str) -> String {
+    FREEZE.replace(
+        "existing_tests_changed: []\n",
+        &format!("existing_tests_changed: []\ntests_in_source: {}\n", paths),
+    )
+}
+
+/// A stamp of `role` on the plan's ref of 54: its commit.
+fn stamp_of(bench: &Bench, role: &str, round: u32) -> String {
+    stamps_on_ref(&bench.repo.path, "54", &[&format!("[stamp] {} round {}", role, round)]);
+    tip_of(bench, "refs/watchbill/plans/54")
+}
+
+/// The signed end of the session of `stamp`, as `wb start` writes it (#680): the commits it took back, oldest first.
+fn end_naming(bench: &Bench, stamp: &str, taken: &[String]) {
+    let named: String = taken.iter().map(|commit| format!("taken back: {}\n", commit)).collect();
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &[&format!(
+            "[end] {}\nbranch: plan-54\nhead: {}\nend: completed\n{}seconds: 5\n",
+            stamp,
+            bench.head(),
+            named
+        )],
+    );
+}
+
+/// A commit on the branch checked out: each path written with its text, or removed where there is none. The commit.
+fn commit_paths(bench: &Bench, subject: &str, work: &[(&str, Option<&str>)]) -> String {
+    for (path, text) in work {
+        match text {
+            Some(text) => {
+                put(&bench.repo.path, path, text);
+                git(&bench.repo.path, &["add", "--", path]);
+            }
+            None => git(&bench.repo.path, &["rm", "-q", "--", path]),
+        }
+    }
+    git(&bench.repo.path, &["commit", "-q", "-m", subject]);
+    bench.head()
+}
+
+/// A session of the tester as `wb` leaves it: its stamp, its one commit on the branch, and its end naming it. The commit.
+fn tester_round(bench: &Bench, round: u32, work: &[(&str, Option<&str>)]) -> String {
+    let stamp = stamp_of(bench, "tester", round);
+    let commit = commit_paths(bench, &format!("The tester's round {}", round), work);
+    end_naming(bench, &stamp, std::slice::from_ref(&commit));
+    commit
+}
+
+const TESTED: &str = "int main(void) { return 5; }\n";
+
+/// The bench of `FREEZE` after a tester's round that changed `tests/test_brake.c`: the bench and the tester's commit.
+fn frozen() -> (Bench, String) {
+    let bench = bench_for(FREEZE);
+    let tester = tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
+    (bench, tester)
+}
+
+/// The line of `wb` that refuses the commit of the view with `subject`.
+fn refusal_of(run: &Output, subject: &str) -> String {
+    let err = text_of(&run.stderr);
+    err.lines()
+        .find(|line| line.contains("refused, and not taken: the commit ") && line.contains(subject))
+        .unwrap_or_else(|| panic!("{} is not refused: {}", subject, err))
+        .to_string()
+}
+
+/// Refused as a limit with 1: the line names the commit of the view, each of `named`, and, where `tester` is given, the
+/// tester's commit; the branch is where it was, and the view is kept and named.
+fn frozen_back(bench: &Bench, run: &Output, head: &str, subject: &str, named: &[&str], tester: Option<&str>) {
+    refused_back(bench, run, head, &[subject]);
+    let line = refusal_of(run, subject);
+    for name in named {
+        assert!(line.contains(name), "{} not in: {}", name, line);
+    }
+    if let Some(tester) = tester {
+        assert!(
+            line.contains(&tester[..7]),
+            "the tester's commit {} not in: {}",
+            tester,
+            line
+        );
+    }
+}
+
+/// A session that commits `text` to `path`, with `subject`.
+fn writes(path: &str, text: &str, subject: &str) -> String {
+    format!("mkdir -p $(dirname {path}) && echo '{text}' > {path} && git add {path} && git commit -q -m '{subject}'\n")
+}
+
+/// A session that removes `path`, with `subject`.
+fn removes(path: &str, subject: &str) -> String {
+    format!("git rm -q {path} && git commit -q -m '{subject}'\n")
+}
+
+#[test]
+fn test_WB_VIEW_179_a_build_that_changes_a_file_the_tester_committed_is_refused_naming_the_path_and_the_tester_s_commit(
+) {
+    if !sandbox("test_WB_VIEW_179") {
+        return;
+    }
+    let (bench, tester) = frozen();
+    let head = bench.head();
+    bench.session(&writes("tests/test_brake.c", "int weak;", "Weaken the test"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "Weaken the test",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+    assert_eq!(read(&bench.repo.path.join("tests/test_brake.c")), TESTED);
+}
+
+#[test]
+fn test_WB_VIEW_179_neither_the_refused_commit_nor_a_later_one_comes_back_and_the_ones_before_it_do() {
+    if !sandbox("test_WB_VIEW_179") {
+        return;
+    }
+    let (bench, _tester) = frozen();
+    let head = bench.head();
+    // The refused commit also changes a free path: nothing of it comes back.
+    bench.session(&format!(
+        "{}echo 'int weak;' > tests/test_brake.c && echo 'int half;' > src/half.c && git add src/half.c tests/test_brake.c && git commit -q -m 'Second, refused'\n{}",
+        writes("src/brake.c", "int brake(void) { return 2; }", "First, kept"),
+        writes("src/new.c", "int fresh;", "Third, after it"),
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    refusal_of(&run, "Second, refused");
+    assert_eq!(
+        bench.git_text(&["log", "--format=%s", &format!("{}..HEAD", head)]),
+        "First, kept\n"
+    );
+    assert!(!bench.repo.path.join("src/half.c").exists());
+    assert!(!bench.repo.path.join("src/new.c").exists());
+    assert_eq!(read(&bench.repo.path.join("tests/test_brake.c")), TESTED);
+    assert_eq!(bench.below("views").len(), 1);
+}
+
+#[test]
+fn test_WB_VIEW_179_the_refusal_names_the_commit_of_the_tester_that_changed_the_path_among_its_rounds() {
+    if !sandbox("test_WB_VIEW_179") {
+        return;
+    }
+    let (bench, first) = frozen();
+    let second = tester_round(&bench, 2, &[("tests/other.c", Some("int other;\n"))]);
+    let head = bench.head();
+    bench.session(&writes("tests/test_brake.c", "int weak;", "Weaken the first"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "Weaken the first",
+        &["tests/test_brake.c"],
+        Some(&first),
+    );
+    let line = refusal_of(&run, "Weaken the first");
+    assert!(!line.contains(&second[..7]), "{}", line);
+}
+
+#[test]
+fn test_WB_VIEW_180_a_build_that_deletes_a_file_the_tester_committed_is_refused() {
+    if !sandbox("test_WB_VIEW_180") {
+        return;
+    }
+    let (bench, tester) = frozen();
+    let head = bench.head();
+    bench.session(&format!(
+        "{}{}",
+        removes("tests/test_brake.c", "Remove the test"),
+        writes("src/new.c", "int fresh;", "After it")
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "Remove the test",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+    assert_eq!(read(&bench.repo.path.join("tests/test_brake.c")), TESTED);
+    assert!(!bench.repo.path.join("src/new.c").exists());
+}
+
+#[test]
+fn test_WB_VIEW_231_a_build_that_adds_a_file_where_the_tester_deleted_one_is_refused() {
+    if !sandbox("test_WB_VIEW_231") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    let tester = tester_round(&bench, 1, &[("tests/test_brake.c", None)]);
+    let head = bench.head();
+    bench.session(&writes("tests/test_brake.c", "int back;", "Bring the test back"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "Bring the test back",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+    assert!(!bench.repo.path.join("tests/test_brake.c").exists());
+}
+
+#[test]
+fn test_WB_VIEW_231_a_build_that_adds_a_file_at_a_path_the_tester_changed_and_that_is_gone_since_is_refused() {
+    if !sandbox("test_WB_VIEW_231") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    let tester = tester_round(&bench, 1, &[("tests/gone.c", Some("int gone;\n"))]);
+    commit_paths(&bench, "A person removes it", &[("tests/gone.c", None)]);
+    let head = bench.head();
+    bench.session(&writes("tests/gone.c", "int again;", "Add it again"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(&bench, &run, &head, "Add it again", &["tests/gone.c"], Some(&tester));
+    assert!(!bench.repo.path.join("tests/gone.c").exists());
+}
+
+/// A fixer's round after a tester's round that changed `tests/test_brake.c`, with a finding that names that test: the
+/// session runs `work`, whose commits are fixups of the finding. The bench and the tester's commit.
+fn fixing_a_frozen_test(work: &str) -> (Bench, Folder, String) {
+    let (bench, origin) = pushing();
+    let tester = tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
+    fixing(
+        &bench,
+        "1. must tests/test_brake.c:1 returns the wrong value.\n",
+        work,
+        "54.review.f1: fixed\n",
+    );
+    (bench, origin, tester)
+}
+
+const FIX_THE_TEST: &str = "echo 'int weak;' > tests/test_brake.c && git commit -q -a -m 'fixup: 54.review.f1'";
+
+#[test]
+fn test_WB_VIEW_181_a_fixup_that_changes_the_tester_s_test_is_refused_also_where_its_finding_names_it() {
+    if !sandbox("test_WB_VIEW_181") {
+        return;
+    }
+    let (bench, _origin, tester) = fixing_a_frozen_test(FIX_THE_TEST);
+    let head = bench.head();
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+    assert_eq!(read(&bench.repo.path.join("tests/test_brake.c")), TESTED);
+}
+
+#[test]
+fn test_WB_VIEW_181_a_fixup_that_deletes_the_tester_s_test_is_refused() {
+    if !sandbox("test_WB_VIEW_181") {
+        return;
+    }
+    let (bench, _origin, tester) =
+        fixing_a_frozen_test("git rm -q tests/test_brake.c && git commit -q -m 'fixup: 54.review.f1'");
+    let head = bench.head();
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+    assert_eq!(read(&bench.repo.path.join("tests/test_brake.c")), TESTED);
+}
+
+#[test]
+fn test_WB_VIEW_231_a_fix_that_adds_a_file_where_the_tester_deleted_one_is_refused() {
+    if !sandbox("test_WB_VIEW_231") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    let tester = tester_round(&bench, 1, &[("tests/test_brake.c", None)]);
+    fixing(
+        &bench,
+        "1. must tests/test_brake.c is gone.\n",
+        "mkdir -p tests && echo 'int back;' > tests/test_brake.c && git add tests/test_brake.c && git commit -q -m 'fixup: 54.review.f1'",
+        "54.review.f1: fixed\n",
+    );
+    let head = bench.head();
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+    assert!(!bench.repo.path.join("tests/test_brake.c").exists());
+}
+
+#[test]
+fn test_WB_VIEW_232_every_path_of_every_commit_of_the_tester_is_frozen() {
+    if !sandbox("test_WB_VIEW_232") {
+        return;
+    }
+    // One session of the tester with two commits, the second of two paths, one of them no test by its name.
+    let bench = bench_for(FREEZE);
+    let stamp = stamp_of(&bench, "tester", 1);
+    let first = commit_paths(&bench, "Tests, first", &[("tests/one.c", Some("int one;\n"))]);
+    let second = commit_paths(
+        &bench,
+        "Tests, second",
+        &[
+            ("tests/two.c", Some("int two;\n")),
+            ("src/helper.c", Some("int helper;\n")),
+        ],
+    );
+    end_naming(&bench, &stamp, &[first, second.clone()]);
+    let head = bench.head();
+    bench.session(&writes("src/helper.c", "int changed;", "Change the helper"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "Change the helper",
+        &["src/helper.c"],
+        Some(&second),
+    );
+}
+
+#[test]
+fn test_WB_VIEW_232_what_the_session_writes_or_says_does_not_take_a_path_from_the_tester_s() {
+    if !sandbox("test_WB_VIEW_232") {
+        return;
+    }
+    let (bench, tester) = frozen();
+    let head = bench.head();
+    bench.session(
+        "echo 'The tester changed no path.' > /run/watchbill/description\n\
+         echo 'int weak;' > tests/test_brake.c && git commit -q -a -m 'Not a path of the tester' -m 'taken back: none'\n",
+    );
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "Not a path of the tester",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+}
+
+#[test]
+fn test_WB_VIEW_245_the_tester_s_commits_are_those_the_ends_of_its_sessions_name_and_no_note_or_subject_makes_one() {
+    if !sandbox("test_WB_VIEW_245") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    // A commit that calls itself the tester's, with a note that says so, and no end of a tester's session names it.
+    let claimed = commit_paths(
+        &bench,
+        "The tester's tests",
+        &[("src/brake.c", Some("int brake(void) { return 4; }\n"))],
+    );
+    git(
+        &bench.repo.path,
+        &["notes", "--ref=watchbill", "add", "-m", "role: tester", &claimed],
+    );
+    // A commit that the end of another role's session names.
+    let stamp = stamp_of(&bench, "coder", 1);
+    let built = commit_paths(&bench, "The build's own", &[("src/new.c", Some("int fresh;\n"))]);
+    end_naming(&bench, &stamp, &[built]);
+    // The tester's, which says nothing of it.
+    let stamp = stamp_of(&bench, "tester", 1);
+    let tester = commit_paths(&bench, "More", &[("tests/test_brake.c", Some(TESTED))]);
+    end_naming(&bench, &stamp, std::slice::from_ref(&tester));
+    let head = bench.head();
+    bench.session(&format!(
+        "echo 'int brake(void) {{ return 6; }}' > src/brake.c && echo 'int newer;' > src/new.c && git commit -q -a -m 'Free paths'\n{}",
+        writes("tests/test_brake.c", "int weak;", "The path of the tester")
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let line = refusal_of(&run, "The path of the tester");
+    assert!(
+        line.contains("tests/test_brake.c") && line.contains(&tester[..7]),
+        "{}",
+        line
+    );
+    assert_eq!(
+        bench.git_text(&["log", "--format=%s", &format!("{}..HEAD", head)]),
+        "Free paths\n"
+    );
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_refuses_before_anything_is_posted_where_a_tester_s_session_has_no_end() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    let stamp = stamp_of(&bench, "tester", 1);
+    commit_paths(&bench, "The tester's tests", &[("tests/test_brake.c", Some(TESTED))]);
+    bench.session(&writes("src/new.c", "int fresh;", "A new file"));
+    let head = bench.head();
+    let ledger = tip_of(&bench, "refs/watchbill/plans/54");
+
+    let run = bench.start(&["start", "coder", "54", "--ignore-held"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    let limit = format!(
+        "limit: the session of the tester {} has no end that counts",
+        &stamp[..12]
+    );
+    assert!(
+        err.lines().any(|line| line.contains(&limit)),
+        "it does not say why: {}",
+        err
+    );
+    assert!(!err.contains("guard:"), "the held guard refused it: {}", err);
+    assert!(!bench.started() && !bench.any_posted(), "{:?}", bench.calls());
+    assert_eq!(tip_of(&bench, "refs/watchbill/plans/54"), ledger, "{}", err);
+    assert_eq!(bench.head(), head);
+}
+
+#[test]
+fn test_WB_VIEW_246_start_fixer_refuses_before_anything_is_posted_where_a_tester_s_session_has_no_end() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    stamp_of(&bench, "tester", 1);
+    commit_paths(&bench, "The tester's tests", &[("tests/test_brake.c", Some(TESTED))]);
+    fixing(
+        &bench,
+        "1. must src/brake.c:1 returns 1.\n",
+        FIXUP_1,
+        "54.review.f1: fixed\n",
+    );
+    let head = bench.head();
+    let ledger = tip_of(&bench, "refs/watchbill/plans/54");
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(err.contains("tester"), "it does not say why: {}", err);
+    assert!(!bench.started() && !bench.any_posted(), "{:?}", bench.calls());
+    assert_eq!(bench.left("posted-change-174"), "");
+    assert_eq!(tip_of(&bench, "refs/watchbill/plans/54"), ledger, "{}", err);
+    assert_eq!(bench.head(), head);
+}
+
+/// `wb start coder` refuses with 1 before anything is posted or written, and says why: the words hold `tester`.
+fn coder_refused_before_anything(bench: &Bench, case: &str) {
+    bench.session(&writes("src/new.c", "int fresh;", "A new file"));
+    let head = bench.head();
+    let ledger = tip_of(bench, "refs/watchbill/plans/54");
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}: {}", case, err);
+    assert!(err.contains("tester"), "{}: it does not say why: {}", case, err);
+    assert!(!bench.started() && !bench.any_posted(), "{}: {:?}", case, bench.calls());
+    assert_eq!(tip_of(bench, "refs/watchbill/plans/54"), ledger, "{}: {}", case, err);
+    assert_eq!(bench.head(), head, "{}", case);
+}
+
+/// The end of the session of `stamp` on the plan's ref of 54, with `lines` after its first line.
+fn end_with(bench: &Bench, stamp: &str, lines: &str) {
+    stamps_on_ref(&bench.repo.path, "54", &[&format!("[end] {}\n{}", stamp, lines)]);
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_refuses_where_the_end_of_a_tester_s_session_names_no_branch_and_no_head() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    // The view was kept. In the second case its commit was taken back later, and stands on the branch.
+    for taken_later in [false, true] {
+        let bench = bench_for(FREEZE);
+        let stamp = stamp_of(&bench, "tester", 1);
+        end_with(&bench, &stamp, "end: completed\nseconds: 5\n");
+        if taken_later {
+            commit_paths(&bench, "The tester's tests", &[("tests/test_brake.c", Some(TESTED))]);
+        }
+        coder_refused_before_anything(&bench, if taken_later { "taken back later" } else { "kept" });
+    }
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_refuses_where_the_end_of_a_tester_s_session_is_from_before_the_lines_taken_back() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    // An end written before #680 holds no line `taken back:` and no line `seconds:`; before #415, no line `end:`.
+    for end in ["end: completed\n", ""] {
+        let bench = bench_for(FREEZE);
+        let stamp = stamp_of(&bench, "tester", 1);
+        commit_paths(&bench, "The tester's tests", &[("tests/test_brake.c", Some(TESTED))]);
+        end_with(
+            &bench,
+            &stamp,
+            &format!("branch: plan-54\nhead: {}\n{}", bench.head(), end),
+        );
+        coder_refused_before_anything(&bench, end);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_refuses_where_the_end_of_a_tester_s_session_names_a_commit_no_longer_on_the_branch() {
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    let named = tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
+    // The commit is written again, as after a rebase: the one the end names is on the branch no more.
+    git(
+        &bench.repo.path,
+        &["commit", "-q", "--amend", "-m", "The tester's tests, rebased"],
+    );
+    assert_ne!(bench.head(), named);
+
+    coder_refused_before_anything(&bench, "rebased");
+}
+
+#[test]
+fn test_WB_VIEW_246_start_coder_goes_on_after_a_tester_s_session_that_committed_nothing() {
+    // A guard: it holds before the change too.
+    if !sandbox("test_WB_VIEW_246") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    let stamp = stamp_of(&bench, "tester", 1);
+    end_naming(&bench, &stamp, &[]);
+    bench.session(&writes("src/new.c", "int fresh;", "A new file"));
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    assert!(bench.started());
+    assert_eq!(subjects(&bench, 1), vec!["A new file"]);
+}
+
+/// The bench of `FREEZE` with `tests: <list>` in `watchbill.yml` of `HEAD`, and no session of the tester.
+fn with_tests(list: &str) -> Bench {
+    let bench = bench_for(FREEZE);
+    with_line(&bench, &format!("tests: {}", list));
+    bench
+}
+
+#[test]
+fn test_WB_VIEW_182_a_build_that_changes_a_path_under_tests_is_refused_naming_it() {
+    if !sandbox("test_WB_VIEW_182") {
+        return;
+    }
+    let bench = with_tests("[tests]");
+    let head = bench.head();
+    bench.session(&format!(
+        "{}{}",
+        writes("tests/test_brake.c", "int weak;", "Change a test"),
+        writes("src/new.c", "int fresh;", "After it")
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(&bench, &run, &head, "Change a test", &["tests/test_brake.c"], None);
+    assert!(!bench.repo.path.join("src/new.c").exists());
+}
+
+#[test]
+fn test_WB_VIEW_182_a_build_that_deletes_a_path_under_tests_is_refused() {
+    if !sandbox("test_WB_VIEW_182") {
+        return;
+    }
+    let bench = with_tests("[tests]");
+    let head = bench.head();
+    bench.session(&removes("tests/test_brake.c", "Remove a test"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(&bench, &run, &head, "Remove a test", &["tests/test_brake.c"], None);
+    assert!(bench.repo.path.join("tests/test_brake.c").exists());
+}
+
+#[test]
+fn test_WB_VIEW_182_a_new_file_under_tests_comes_back_and_is_frozen_for_the_session_after() {
+    if !sandbox("test_WB_VIEW_182") {
+        return;
+    }
+    let bench = with_tests("[tests]");
+    // The branch did not hold it when the session started: also a later commit of the same session may change it.
+    bench.session(&format!(
+        "{}{}",
+        writes("tests/added.c", "int first;", "A new test"),
+        writes("tests/added.c", "int second;", "The new test again")
+    ));
+    ok(&bench.start(&["start", "coder", "54"]));
+    assert_eq!(read(&bench.repo.path.join("tests/added.c")), "int second;\n");
+
+    let head = bench.head();
+    bench.session(&writes("tests/added.c", "int third;", "In the next session"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(&bench, &run, &head, "In the next session", &["tests/added.c"], None);
+}
+
+#[test]
+fn test_WB_VIEW_182_a_fix_that_changes_a_path_under_tests_is_refused_also_where_its_finding_names_it() {
+    if !sandbox("test_WB_VIEW_182") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    with_line(&bench, "tests: [tests]");
+    fixing(
+        &bench,
+        "1. must tests/test_brake.c:1 returns the wrong value.\n",
+        FIX_THE_TEST,
+        "54.review.f1: fixed\n",
+    );
+    let head = bench.head();
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        None,
+    );
+}
+
+#[test]
+fn test_WB_VIEW_182_tests_is_read_from_head_and_not_from_what_the_session_leaves_in_the_checkout() {
+    let bench = with_tests("[tests]");
+    let head = bench.head();
+    // As only a session outside the sandbox could: it commits in its view and takes `tests` out of the checkout's file.
+    bench.session("(cd \"$VIEW\" && echo 'int weak;' > tests/test_brake.c && git -c commit.gpgsign=false commit -q -a -m 'Change a test') && sed -i '/^tests:/d' .watchbill/watchbill.yml\n");
+
+    let run = bench.start_by(&pass_through(&bench), &["start", "coder", "54"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(
+        refusal_of(&run, "Change a test").contains("tests/test_brake.c"),
+        "{}",
+        err
+    );
+    assert_eq!(bench.head(), head);
+}
+
+#[test]
+fn test_WB_VIEW_182_a_build_that_changes_a_test_named_in_existing_tests_changed_is_refused() {
+    if !sandbox("test_WB_VIEW_182") {
+        return;
+    }
+    let bench = bench_for(&FREEZE.replace(
+        "existing_tests_changed: []",
+        "existing_tests_changed: ['test_brake_returns_0: the brake returns 5']",
+    ));
+    with_line(&bench, "tests: [tests]");
+    let head = bench.head();
+    bench.session(&writes("tests/test_brake.c", "int weak;", "The named test"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(&bench, &run, &head, "The named test", &["tests/test_brake.c"], None);
+}
+
+#[test]
+fn test_WB_VIEW_182_a_tester_that_changes_a_test_named_in_existing_tests_changed_is_not_refused() {
+    // A guard: it holds before the change too.
+    if !sandbox("test_WB_VIEW_182") {
+        return;
+    }
+    let bench = bench_for(&FREEZE.replace(
+        "existing_tests_changed: []",
+        "existing_tests_changed: ['test_brake_returns_0: the brake returns 5']",
+    ));
+    with_line(&bench, "tests: [tests]");
+    bench.session(&writes(
+        "tests/test_brake.c",
+        "int main(void) { return 5; }",
+        "The test, changed",
+    ));
+
+    ok(&bench.start(&["start", "tester", "54"]));
+
+    assert_eq!(subjects(&bench, 1), vec!["The test, changed"]);
+    assert_eq!(read(&bench.repo.path.join("tests/test_brake.c")), TESTED);
+}
+
+#[test]
+fn test_WB_VIEW_248_an_entry_of_tests_is_a_file_or_a_folder_and_no_pattern() {
+    if !sandbox("test_WB_VIEW_248") {
+        return;
+    }
+    // A pattern, a file, and the start of a file's name.
+    let bench = with_tests("['tests/*.c', src/brake.c, src/ne]");
+    commit_file(&bench, "src/new.c", "int old;\n");
+    let head = bench.head();
+    bench.session(&format!(
+        "{}{}",
+        "echo 'int a;' > tests/test_brake.c && echo 'int b;' > src/new.c && git commit -q -a -m 'No entry names these'\n",
+        writes("src/brake.c", "int c;", "The file named")
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(
+        refusal_of(&run, "The file named").contains("src/brake.c"),
+        "{}",
+        text_of(&run.stderr)
+    );
+    assert_eq!(
+        bench.git_text(&["log", "--format=%s", &format!("{}..HEAD", head)]),
+        "No entry names these\n"
+    );
+}
+
+#[test]
+fn test_WB_VIEW_248_a_folder_entry_of_tests_covers_the_paths_below_it() {
+    if !sandbox("test_WB_VIEW_248") {
+        return;
+    }
+    let bench = bench_for(FREEZE);
+    commit_file(&bench, "tests/deep/er/a.c", "int a;\n");
+    with_line(&bench, "tests: [tests]");
+    let head = bench.head();
+    bench.session(&writes("tests/deep/er/a.c", "int weak;", "Deep below"));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    frozen_back(&bench, &run, &head, "Deep below", &["tests/deep/er/a.c"], None);
+}
+
+/// A view of the build for 54 kept with no end of its session, as where `wb` was ended, with one commit that writes
+/// `src/brake.c`; then the take-back. The run and the head of the branch before it.
+fn take_back_of_a_build_that_writes_brake(bench: &Bench) -> (Output, String) {
+    let (folder, _) = keep(
+        bench,
+        &Keep {
+            session: "2026-11-22T100000Z-coder-54",
+            role: "coder",
+            round: 1,
+            commits: &[],
+            uncommitted: &[],
+            outcome: RAN,
+        },
+    );
+    commit_in(&folder, "src/brake.c", "int weak;\n", "In a kept view");
+    let head = bench.head();
+    let run = bench.start(&["start", "coder", "54", "--take-back"]);
+    (run, head)
+}
+
+#[test]
+fn test_WB_VIEW_247_a_take_back_of_a_build_refuses_a_commit_that_changes_a_path_of_the_tester() {
+    let bench = bench_for(FREEZE);
+    let tester = tester_round(&bench, 1, &[("src/brake.c", Some("int tested;\n"))]);
+
+    let (run, head) = take_back_of_a_build_that_writes_brake(&bench);
+
+    frozen_back(&bench, &run, &head, "In a kept view", &["src/brake.c"], Some(&tester));
+}
+
+#[test]
+fn test_WB_VIEW_247_a_take_back_of_a_build_refuses_a_commit_that_changes_a_path_under_tests() {
+    let bench = with_tests("[src/brake.c]");
+
+    let (run, head) = take_back_of_a_build_that_writes_brake(&bench);
+
+    frozen_back(&bench, &run, &head, "In a kept view", &["src/brake.c"], None);
+}
+
+#[test]
+fn test_WB_VIEW_247_a_take_back_of_a_build_refuses_a_file_added_where_the_tester_deleted_one() {
+    let bench = bench_for(FREEZE);
+    let tester = tester_round(&bench, 1, &[("src/brake.c", None)]);
+
+    let (run, head) = take_back_of_a_build_that_writes_brake(&bench);
+
+    frozen_back(&bench, &run, &head, "In a kept view", &["src/brake.c"], Some(&tester));
+    assert!(!bench.repo.path.join("src/brake.c").exists());
+}
+
+#[test]
+fn test_WB_VIEW_247_a_take_back_of_a_fixer_s_view_refuses_as_the_end_of_its_session_did() {
+    if !sandbox("test_WB_VIEW_247") {
+        return;
+    }
+    let (bench, _origin, tester) = fixing_a_frozen_test(FIX_THE_TEST);
+    let head = bench.head();
+    assert_eq!(code(&bench.start(&["start", "fixer", "54"])), Some(1));
+
+    let run = bench.start(&["start", "fixer", "54", "--take-back"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+}
+
+/// The bench of issue 99, which has no plan's file, with `tests: [tests]`.
+fn on_99_with_tests() -> Bench {
+    let bench = on_99();
+    with_line(&bench, "tests: [tests]");
+    bench
+}
+
+#[test]
+fn test_WB_VIEW_249_a_role_with_no_plan_s_file_is_refused_a_change_or_a_deletion_under_tests() {
+    if !sandbox("test_WB_VIEW_249") {
+        return;
+    }
+    for (role, work) in [
+        ("coder", writes("tests/test_brake.c", "int weak;", "Second, refused")),
+        ("coder", removes("tests/test_brake.c", "Second, refused")),
+        ("tester", writes("tests/test_brake.c", "int weak;", "Second, refused")),
+    ] {
+        let bench = on_99_with_tests();
+        let head = bench.head();
+        bench.session(&format!(
+            "{}{}{}",
+            writes("src/first.c", "int first;", "First, kept"),
+            work,
+            writes("src/third.c", "int third;", "Third, after it")
+        ));
+
+        let run = bench.start(&["start", role, "99"]);
+
+        assert_eq!(code(&run), Some(1), "{} {}: {}", role, work, text_of(&run.stderr));
+        assert!(
+            refusal_of(&run, "Second, refused").contains("tests/test_brake.c"),
+            "{}",
+            text_of(&run.stderr)
+        );
+        assert_eq!(
+            bench.git_text(&["log", "--format=%s", &format!("{}..HEAD", head)]),
+            "First, kept\n"
+        );
+        assert!(!bench.repo.path.join("src/third.c").exists());
+        assert_eq!(
+            read(&bench.repo.path.join("tests/test_brake.c")),
+            "int main(void) { return 0; }\n"
+        );
+    }
+}
+
+#[test]
+fn test_WB_VIEW_249_a_new_file_under_tests_of_a_role_with_no_plan_s_file_comes_back() {
+    // A guard: it holds before the change too.
+    if !sandbox("test_WB_VIEW_249") {
+        return;
+    }
+    let bench = on_99_with_tests();
+    bench.session(&format!(
+        "{}{}",
+        writes("tests/added.c", "int first;", "A new test"),
+        writes("tests/added.c", "int second;", "The new test again")
+    ));
+
+    ok(&bench.start(&["start", "coder", "99"]));
+
+    assert_eq!(subjects(&bench, 2), vec!["The new test again", "A new test"]);
+}
+
+#[test]
+fn test_WB_VIEW_183_a_build_that_keeps_off_the_tester_s_paths_and_tests_comes_back() {
+    // A guard: it holds before the change too.
+    if !sandbox("test_WB_VIEW_183") {
+        return;
+    }
+    let (bench, _tester) = frozen();
+    with_line(&bench, "tests: [tests]");
+    let head = bench.head();
+    bench.session(
+        "echo 'int brake(void) { return 2; }' > src/brake.c\n\
+         git add src/brake.c && GIT_AUTHOR_NAME='Grace Hopper' GIT_AUTHOR_EMAIL=grace@example.org git commit -q -m 'First: brake returns 2'\n\
+         echo 'int fresh;' > src/new.c\n\
+         git add src/new.c && git commit -q -m 'Second: a new file' -m 'With a body.'\n",
+    );
+
+    ok(&bench.start(&["start", "coder", "54"]));
+
+    assert_eq!(
+        bench.git_text(&["log", "--format=%an <%ae>|%B|", &format!("{}..HEAD", head)]),
+        "Ada Lovelace <ada@example.org>|Second: a new file\n\nWith a body.\n|\nGrace Hopper <grace@example.org>|First: brake returns 2\n|\n"
+    );
+    assert_eq!(bench.git_text(&["status", "--porcelain"]), "");
+    assert_eq!(bench.below("views").len(), 0);
+}
+
+#[test]
+fn test_WB_VIEW_185_with_no_tests_start_coder_goes_on_with_the_tester_s_paths_frozen() {
+    if !sandbox("test_WB_VIEW_185") {
+        return;
+    }
+    let (bench, tester) = frozen();
+    assert!(!read(&config(&bench.repo.path))
+        .lines()
+        .any(|line| line.starts_with("tests:")));
+    commit_file(&bench, "tests/not_the_tester_s.c", "int old;\n");
+    let head = bench.head();
+    bench.session(&format!(
+        "{}{}",
+        writes("tests/not_the_tester_s.c", "int new;", "A test of no tester"),
+        writes("tests/test_brake.c", "int weak;", "The test of the tester")
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert!(bench.started(), "{}", text_of(&run.stderr));
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(
+        refusal_of(&run, "The test of the tester").contains(&tester[..7]),
+        "{}",
+        text_of(&run.stderr)
+    );
+    assert_eq!(
+        bench.git_text(&["log", "--format=%s", &format!("{}..HEAD", head)]),
+        "A test of no tester\n"
+    );
+}
+
+#[test]
+fn test_WB_VIEW_185_with_no_tests_start_fixer_goes_on_with_the_tester_s_paths_frozen() {
+    if !sandbox("test_WB_VIEW_185") {
+        return;
+    }
+    let (bench, _origin, tester) = fixing_a_frozen_test(FIX_THE_TEST);
+    assert!(!read(&config(&bench.repo.path))
+        .lines()
+        .any(|line| line.starts_with("tests:")));
+    let head = bench.head();
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    assert!(bench.started(), "{}", text_of(&run.stderr));
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+}
+
+#[test]
+fn test_WB_VIEW_375_a_build_changes_and_deletes_the_paths_of_tests_in_source_and_those_alone() {
+    if !sandbox("test_WB_VIEW_375") {
+        return;
+    }
+    let bench = bench_for(&freeze_in_source("[src/brake.c, src/inner.c]"));
+    tester_round(
+        &bench,
+        1,
+        &[
+            ("src/brake.c", Some("int tested;\n")),
+            ("src/inner.c", Some("int inner;\n")),
+            ("tests/test_brake.c", Some(TESTED)),
+        ],
+    );
+    let head = bench.head();
+    bench.session(&format!(
+        "{}{}{}{}",
+        writes("src/brake.c", "int built;", "Change a source file"),
+        removes("src/inner.c", "Delete a source file"),
+        writes("src/inner.c", "int again;", "Add it again"),
+        writes("tests/test_brake.c", "int weak;", "A path not named")
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(
+        refusal_of(&run, "A path not named").contains("tests/test_brake.c"),
+        "{}",
+        text_of(&run.stderr)
+    );
+    assert_eq!(
+        bench.git_text(&["log", "--format=%s", &format!("{}..HEAD", head)]),
+        "Add it again\nDelete a source file\nChange a source file\n"
+    );
+}
+
+#[test]
+fn test_WB_VIEW_375_a_path_under_tests_named_in_tests_in_source_passes_and_the_others_do_not() {
+    if !sandbox("test_WB_VIEW_375") {
+        return;
+    }
+    let bench = bench_for(&freeze_in_source("[src/brake.c]"));
+    with_line(&bench, "tests: [src]");
+    commit_file(&bench, "src/other.c", "int other;\n");
+    let head = bench.head();
+    bench.session(&format!(
+        "{}{}",
+        writes("src/brake.c", "int built;", "Named"),
+        writes("src/other.c", "int weak;", "Not named")
+    ));
+
+    let run = bench.start(&["start", "coder", "54"]);
+
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    assert!(
+        refusal_of(&run, "Not named").contains("src/other.c"),
+        "{}",
+        text_of(&run.stderr)
+    );
+    assert_eq!(
+        bench.git_text(&["log", "--format=%s", &format!("{}..HEAD", head)]),
+        "Named\n"
+    );
+}
+
+#[test]
+fn test_WB_VIEW_375_a_fix_changes_a_path_of_tests_in_source_that_the_tester_committed() {
+    if !sandbox("test_WB_VIEW_375") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    // The plan's file again, with the key, accepted again.
+    file_on_ref(
+        &bench.repo.path,
+        "54",
+        &ISSUE_54.replace(
+            "existing_tests_changed: []\n",
+            "existing_tests_changed: []\ntests_in_source: [tests/test_brake.c]\n",
+        ),
+    );
+    let accepted = wb(&bench.repo.path, &["accept", "54", "--no-commit"], "");
+    assert_eq!(code(&accepted), Some(0), "{}", text(&accepted.stderr));
+    tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
+    // The finding does not name the file of the tester: neither the freeze nor the round's check refuses it
+    // (WB-ROLE-327), and it is not named beyond.
+    fixing(
+        &bench,
+        "1. must src/brake.c:1 returns 1.\n",
+        "echo 'int brake(void) { return 2; }' > src/brake.c && echo 'int fixed;' > tests/test_brake.c && git commit -q -a -m 'fixup: 54.review.f1'",
+        "54.review.f1: fixed\n",
+    );
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    ok(&run);
+    assert_eq!(subjects(&bench, 1), vec!["fixup: 54.review.f1"]);
+    assert_eq!(read(&bench.repo.path.join("tests/test_brake.c")), "int fixed;\n");
+    assert!(!text_of(&run.stderr).contains("beyond: "), "{}", text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_ROLE_327_a_fixup_that_changes_a_test_of_the_tester_its_finding_does_not_name_is_refused_by_the_freeze() {
+    if !sandbox("test_WB_ROLE_327") {
+        return;
+    }
+    let (bench, origin) = pushing();
+    let tester = tester_round(&bench, 1, &[("tests/test_brake.c", Some(TESTED))]);
+    fixing(
+        &bench,
+        "1. must src/brake.c:1 returns 1.\n",
+        "echo 'int weak;' > tests/test_brake.c && echo 'int brake(void) { return 2; }' > src/brake.c && git commit -q -a -m 'fixup: 54.review.f1'",
+        "54.review.f1: fixed\n",
+    );
+    let head = bench.head();
+
+    let run = bench.start(&["start", "fixer", "54"]);
+
+    frozen_back(
+        &bench,
+        &run,
+        &head,
+        "fixup: 54.review.f1",
+        &["tests/test_brake.c"],
+        Some(&tester),
+    );
+    let err = text_of(&run.stderr);
+    assert!(!err.contains("which its finding does not name"), "{}", err);
+    assert_eq!(refs_of(&origin), "");
+    assert_eq!(bench.left("posted-change-174"), "");
+}
+
+#[test]
+fn test_WB_ROLE_327_a_finding_neither_fixed_nor_reasoned_refuses_the_round_at_its_end_and_at_a_take_back() {
+    // A guard: it holds before the change too.
+    if !sandbox("test_WB_ROLE_327") {
+        return;
+    }
+    let (bench, _origin) = pushing();
+    fixing(&bench, TWO_FINDINGS, FIXUP_1, "54.review.f1: fixed by its fixup\n");
+    let before = tip_of(&bench, "plan-54");
+
+    for args in [&["start", "fixer", "54"][..], &["start", "fixer", "54", "--take-back"]] {
+        let run = bench.start(args);
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(1), "{:?}: {}", args, err);
+        assert!(
+            err.contains("limit: refused, and not taken: the commit ")
+                && err.contains("54.review.f2 has neither a fixup"),
+            "{:?}: {}",
+            args,
+            err
+        );
+        assert_eq!(tip_of(&bench, "plan-54"), before, "{:?}", args);
+    }
+}
+
 // ---- #659: the questions and the answers leave the tracker; the planner's text comes in one way ----
 
 /// The comments of issue 54 at the tracker: a question and an answer of the planner and of the tester, that no start
@@ -14106,17 +15277,17 @@ fn test_WB_BUILD_428_ignore_held_passes_a_round_with_no_session_here_and_the_sta
     let (stamp, _) = last_stamp_with_no_end(&bench, 1);
     let sandbox = pass_through(&bench);
 
-    let run = bench.start_by(&sandbox, &["start", "coder", "54", "--ignore-held"]);
+    let run = bench.start_by(&sandbox, &["start", "tester", "54", "--ignore-held"]);
 
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(0), "{}{}", text_of(&run.stdout), err);
     assert!(bench.started(), "{:?}", bench.calls());
-    assert!(labelled_line(&err, "wb start coder", "guard").is_none(), "{}", err);
-    assert!(labelled_line(&err, "wb start coder", "limit").is_none(), "{}", err);
+    assert!(labelled_line(&err, "wb start tester", "guard").is_none(), "{}", err);
+    assert!(labelled_line(&err, "wb start tester", "limit").is_none(), "{}", err);
     // The start stamped its own round after the stamp with no end.
     assert_ne!(plan_tip(&bench), Some(stamp), "{}", err);
     assert!(
-        bench.posted().starts_with("[stamp] coder round 1\n"),
+        bench.posted().starts_with("[stamp] tester round 2\n"),
         "{}",
         bench.posted()
     );
@@ -14190,7 +15361,7 @@ fn test_WB_BUILD_428_with_ignore_held_a_later_refusal_is_still_said_and_ignore_k
     assert!(view.exists());
 
     // Both flags pass both guards: the start goes on.
-    let run = bench.start_by(&sandbox, &["start", "coder", "54", "--ignore-held", "--ignore-kept"]);
+    let run = bench.start_by(&sandbox, &["start", "tester", "54", "--ignore-held", "--ignore-kept"]);
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(0), "{}{}", text_of(&run.stdout), err);
     assert!(bench.started(), "{:?}", bench.calls());

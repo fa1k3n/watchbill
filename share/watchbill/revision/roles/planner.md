@@ -29,6 +29,7 @@ reads:
   reviewer: [<paths>]
   fixer: [<paths>]
 existing_tests_changed: [<the name of an existing test the issue changes>: <the reason>]
+tests_in_source: [<paths>]
 questions:
   - |
     {plan}.q1: <what is unclear>
@@ -93,6 +94,8 @@ q2: <what is unclear>
 - No path of `changes` is a file of the build. `wb accept` refuses a path that is a path of `build_files` in those settings, lies under one, or is a folder that holds one. Where the issue needs the build changed, that is a question.
 - Read the settings of the project's checks, so that what a check needs, such as a built page or a generated file, is in the plan's file: under `changes` where the change makes it, and under `reads` where a role reads it.
 - `existing_tests_changed`: the existing tests the issue says the change changes, each by name, and the reason the issue gives. None that the issue does not name.
+- New tests go in files of their own: under `tests/`, or a test module in a file of its own. `wb` refuses a commit of the coder or the fixer that changes a path the tester changed or a path under `tests`, so a test written in a source file that the build must change would shut the build out of its own file.
+- `tests_in_source`: written `[]` where there are none. Where a plan's tests must sit in a source file, ask it as a question for a person to accept; once accepted, name those files here. The freeze passes those paths alone, for the coder and the fixer of this plan, and the review is then the only check of those tests.
 - A path is relative to the root of the checkout, has no `..`, and names nothing under `.watchbill/`.
 
 ## What you read

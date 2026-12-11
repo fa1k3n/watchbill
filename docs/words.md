@@ -31,6 +31,8 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Acceptance:** a person's word that the plan's file is right.
 - **Conflict:** in a plan's file, a place where the planner could not settle something, marked as git marks a merge conflict, `<<<<<<<`, `=======` and `>>>>>>>`. The person resolves it, and `wb accept` is to refuse while one is left. Not a merge conflict in git. Not built (#401).
 - **`changes` and `reads`:** the paths a role may change, and the paths it may read.
+- **`tests`:** of `watchbill.yml`, the paths of the project's tests, each a file or a folder, never a pattern: a commit of the coder or the fixer that changes, adds over or deletes one that the branch held when its session started is refused (#371).
+- **`tests_in_source`:** of a plan's file, the files of source in which a person accepted that the plan's tests sit: the freeze passes those paths alone, for that plan's build and fix, and the review is then the only check of them (#371).
 - **View:** the folder a session works in: only its paths, no history.
 - **Kept view:** a view left in place because work was refused or left uncommitted.
 - **Bring in:** what `wb clean` does with the work of a kept view: the commits onto the plan's branch, then the commands that push the branch and open the change, said and not run, as the end of a session says them since #658 (#657). The word says the direction: the work comes in from the view. `wb start --take-back` and the end of a session still take back.

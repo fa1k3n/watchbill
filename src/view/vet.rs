@@ -288,6 +288,59 @@ pub(super) fn not_standard(store: &Path, parent: &str, commit: &str) -> Result<O
     Ok(None)
 }
 
+/// What a session of the build or the fix, or of a role with no plan's file, may not change (WB-VIEW-179 to 182, 231, 249): the
+/// paths a commit of the tester changed, each with that commit; the entries of `tests` of `watchbill.yml`; and the
+/// paths of `tests_in_source` of the plan's file, which the freeze passes.
+#[derive(Clone, Debug, Default)]
+pub struct Freeze {
+    pub tester: Vec<(String, String)>,
+    pub tests: Vec<String>,
+    pub in_source: Vec<String>,
+}
+
+/// Why `path` is frozen, if it is: a path of the tester (any change of it, an addition or a deletion), or a path under
+/// `tests` that the commit `started` of the branch holds. `inside` is `tests` as `covered` reads it at `started`.
+pub(super) fn frozen_why(
+    root: &str,
+    started: &str,
+    freeze: &Freeze,
+    inside: &[Covered],
+    path: &str,
+) -> Result<Option<String>, String> {
+    if freeze.in_source.iter().any(|kept| parts(kept) == parts(path)) {
+        return Ok(None);
+    }
+    let found = parts(path);
+    if let Some((_, commit)) = freeze.tester.iter().find(|(held, _)| parts(held) == found) {
+        return Ok(Some(format!(
+            "{} is a path of the tester, changed by its commit {}",
+            crate::issue::shown(path),
+            short(commit)
+        )));
+    }
+    let under = inside.iter().any(|entry| {
+        let n = entry.parts.len();
+        found.len() >= n
+            && found[..n].iter().zip(&entry.parts).all(|(a, b)| a == b)
+            && (entry.folder || found.len() == n)
+    });
+    if under
+        && git(
+            Path::new(root),
+            &["cat-file", "-e", &format!("{}:{}", started, found.join("/"))],
+            &[],
+            None,
+        )
+        .is_ok()
+    {
+        return Ok(Some(format!(
+            "{} is under `tests` of watchbill.yml, and the branch holds it",
+            crate::issue::shown(path)
+        )));
+    }
+    Ok(None)
+}
+
 /// What may come back from a view: the paths of `changes` of a plan's file; for the planner, its plan's file
 /// alone; for a role with no plan's file, any path (#202). Never a path under `.watchbill/` but the planner's
 /// plan's file, never one under `build_files`, never one git does not take.

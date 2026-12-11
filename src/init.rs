@@ -556,7 +556,18 @@ pub fn init(
     }
 
     let build_files = crate::detect::ci_files(Path::new(root));
-    let text = render_with(revision, &pin.hash, &setup, &classed, &build_files, &host);
+    let mut text = render_with(revision, &pin.hash, &setup, &classed, &build_files, &host);
+    // The tests are frozen for the build and the fix (WB-VIEW-182): the folder `tests` is proposed where there is one,
+    // after the line of the build files, or of the classed paths where there are none.
+    if Path::new(root).join("tests").is_dir() {
+        let after = ["build_files: ", "classed: "]
+            .iter()
+            .find_map(|key| text.lines().position(|line| line.starts_with(key)));
+        if let Some(index) = after {
+            let at: usize = text.split_inclusive('\n').take(index + 1).map(str::len).sum();
+            text.insert_str(at, "tests: [tests]\n");
+        }
+    }
     talk.say(&format!("\nAbout to write {}:\n\n{}", file, text));
     talk.say("and these files: those of the revision, byte for byte as the package has them, and the README of the project's own text:\n");
     for path in &targets[..targets.len() - 1] {

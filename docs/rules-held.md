@@ -29,7 +29,7 @@ At a terminal a person holds what the rule table leaves to people: they read wha
 
 | Entry | Where it is held for an unattended start |
 |---|---|
-| `change_to_an_existing_test` | `wb start` refuses the tester, the coder and the fixer, each of which may change an existing test, until the take-back check of WB-STORY-41 is built (WB-BUILD-417). |
+| `change_to_an_existing_test` | `wb start` refuses the tester, whose work is to change tests, and the coder and the fixer where nothing takes back a change to an existing test: where the role has no plan's file, or `tests` of `watchbill.yml` names no path that the branch holds (WB-BUILD-417). |
 | `change_under_watchbill_folder` | `wb start` refuses every role but the planner that has no plan's file (WB-BUILD-418). A role with a plan's file is held to the plan's paths by the view and the take-back, and the planner's commit to the plan's file alone. |
 | `verification_of_classed_code` | Classed code is refused for every start, and its verifier, a person, is held by `wb accept` of the work (`src/finished.rs`). |
 | `finding_open_after_last_round` | Held by `review_rounds`: no fixer starts past the last round. And by the gate of a needs_person (WB-BUILD-414). |

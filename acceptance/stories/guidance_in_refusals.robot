@@ -63,7 +63,7 @@ A round that ends needing a person, with no question open, is said as the person
     Run Wb    status    ${plan}
     Exit Status Should Be    0
     Standard Output Should Contain    waits for: person (The view holds no Cargo.toml
-    Standard Output Should Contain    (use "wb start coder ${plan}" to go on
+    Standard Output Should Contain    (use "wb start coder brakes" to go on
     Standard Output Should Not Contain    next:
     Run Wb    status    --format    json
     Exit Status Should Be    0
@@ -80,7 +80,7 @@ A planner's round that ends needing a person, with no question open, stays the p
     Run Wb    status
     Exit Status Should Be    0
     Standard Output Should Contain    Plans waiting for you
-    Standard Output Should Contain    next: planner round 2 (wb start planner ${plan})
+    Standard Output Should Contain    next: planner round 2 (wb start planner brakes)
     Standard Output Should Not Contain    needs a person (
     Run Wb    status    --format    json
     Exit Status Should Be    0

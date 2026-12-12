@@ -393,13 +393,28 @@ pub(crate) fn gates(root: &str, role: &str, job: Option<&str>, round: Option<u64
             }
         }
     }
-    // WB-BUILD-417: a role that may change an existing test, until the take-back check of WB-STORY-41 is built.
-    if ["tester", "coder", "fixer"].contains(&role) {
+    // WB-BUILD-417: the tester's work is to change tests; the coder and the fixer only where the take-back holds
+    // the existing tests: a plan's file, and `tests` of `watchbill.yml` naming at least one path.
+    let tests_named = crate::starter::settings(root)
+        .ok()
+        .and_then(|settings| crate::issue::tests_of(&settings).ok().flatten())
+        .is_some_and(|paths| !paths.is_empty());
+    let held = match role {
+        "tester" => true,
+        "coder" | "fixer" => !plan_file || !tests_named,
+        _ => false,
+    };
+    if held {
+        let why = if role == "tester" {
+            ""
+        } else {
+            ", as nothing takes it back without a plan's file and `tests` of watchbill.yml naming a path"
+        };
         found.push(Gate {
             gate: "change_to_an_existing_test",
             words: format!(
-                "the {} may change an existing test, and change_to_an_existing_test of always_to_a_person keeps that for a person until the take-back check of WB-STORY-41 is built: a person starts it",
-                role
+                "the {} may change an existing test{}, and change_to_an_existing_test of always_to_a_person keeps that for a person: a person starts it",
+                role, why
             ),
         });
     }

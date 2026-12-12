@@ -26,7 +26,7 @@ model {
     }
 
     gates = component 'Gates of an unattended start' {
-      description 'The limits a person holds in an attended start, refused for an unattended one (#651): review rounds past review_rounds, an open question, a needs_person, a last session with no clean end, the tester, the coder and the fixer until the take-back check of WB-STORY-41, a role other than the planner with no plan file; every gate that holds named, and listed by the dry run; docs/rules-held.md says where each key of the rule table is held'
+      description 'The limits a person holds in an attended start, refused for an unattended one (#651): review rounds past review_rounds, an open question, a needs_person, a last session with no clean end, the tester, and the coder and the fixer where no take-back holds the existing tests (#758), a role other than the planner with no plan file; every gate that holds named, and listed by the dry run; docs/rules-held.md says where each key of the rule table is held'
       metadata {
         issues ['#649', '#651']
       }

@@ -172,6 +172,15 @@ pub fn of_round(bodies: &[String], on: &str, round: &str) -> Vec<Finding> {
     found
 }
 
+/// Whether a reviewer's comment of round `round` on `on` is among the whole comments of the change (#765): where none
+/// is, what the round found is not known, and a round with no finding is never read from its absence.
+pub fn has_review_of(bodies: &[String], on: &str, round: &str) -> bool {
+    bodies.iter().any(|body| {
+        let first = body.split_once('\n').map_or(body.as_str(), |(first, _)| first);
+        is_review_of(first, on, round)
+    })
+}
+
 /// The number of the finding that a commit's subject names as a fixup of `on`: `fixup: <on>.review.f<n>`, whole.
 pub fn fixup_of(subject: &str, on: &str) -> Option<u64> {
     let rest = subject.trim_end().strip_prefix("fixup: ")?;

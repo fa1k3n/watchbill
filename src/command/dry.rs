@@ -320,12 +320,28 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                 None
             }
         };
+        let mut follows = false;
         if let Some(stamps) = held {
             // The fixer's refusal, by the round `wb start` gives (`Stamps::round_of`), which `wb status` names its round
             // by too (#639). The order of the roles is not checked here: it is `next_role`, in `wb status` alone.
-            if let Err(why) = stamps.round_of(role) {
-                report.limit("rule", why);
+            match stamps.round_of(role) {
+                Err(why) => report.limit("rule", why),
+                Ok(_) => follows = true,
             }
+        }
+        // 2'. Whether the review left anything to fix (#765, WB-BUILD-444), for a fixer of a plan that follows a
+        // review: read by `change_comment_bodies`, which asks the network, so not checked, and said under the check of
+        // the rule, with the flag that passes it. With `--ignore-no-must` the check is not made at a start either, and
+        // nothing is said.
+        if follows
+            && job.is_some()
+            && !words.ignore_no_must
+            && matches!(prompt::pattern_of(&root, "change_comment_bodies"), Ok(Some(_)))
+        {
+            report.skip("rule", &format!(
+                "whether the reviewer's round left a finding of the level must or open is read by `change_comment_bodies` of watchbill.yml, which asks the network, and a dry run asks it of nothing; where it left none, a start is refused, and {} passes that",
+                super::start::IGNORE_NO_MUST
+            ));
         }
     }
     // The round the start would take: the one given or worked out, else what the stamps on the plan's ref give the

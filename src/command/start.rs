@@ -417,6 +417,32 @@ pub(crate) fn gates(root: &str, role: &str, job: Option<&str>, round: Option<u64
     found
 }
 
+/// The flag that passes the refusal of a fixer after a review that left nothing to fix (#765).
+pub(crate) const IGNORE_NO_MUST: &str = "--ignore-no-must";
+
+/// The guard of a fixer of `plan` whose reviewer's round `round` left nothing to fix on `change` (#765, WB-BUILD-441),
+/// as its message, from what was brought for the fixer: none where the round left a finding of the level `must` or
+/// `open`, or where no reviewer's comment of the round is found.
+fn no_must_guard(found: &brought::BroughtFor, plan: &str, change: &str, round: &str) -> Option<String> {
+    let left = found.reviewed
+        && !found
+            .findings
+            .iter()
+            .any(|finding| finding.level == "must" || finding.level == "open");
+    left.then(|| {
+        refusal::guard_text(
+            IGNORE_NO_MUST,
+            format!(
+                "the reviewer's round {} of plan {} left no finding of the level must or open on change {}: there is nothing to fix, and a person merges the change. {} starts the fixer all the same",
+                round,
+                issue::shown(plan),
+                issue::shown(change),
+                IGNORE_NO_MUST
+            ),
+        )
+    })
+}
+
 /// `wb start <role> [<plan>] [--runner <name>] [--prompt] …` (#84): the checks of `wb prompt`, then that the rule
 /// table lets the role start, that no classed code is in its way, that the runner has `start`, and that it
 /// runs at a terminal, and for an issue with an accepted file that its view can be made (#126); then the stamp
@@ -975,7 +1001,23 @@ pub(crate) fn run_start(
     let mut of_round: Vec<findings::Finding> = Vec::new();
     if brought::BROUGHT_FOR.contains(&role) {
         match brought::bring_in_for(root, &session_of(), &prepared.out) {
-            Ok(found) => of_round = found.findings,
+            Ok(found) => {
+                // A fixer of a plan after a review that left nothing to fix (#765): a guard that `--ignore-no-must`
+                // alone passes (WB-BUILD-441, WB-BUILD-442), before anything is posted, read from the comments of the
+                // change brought for it, so that they are read once. Only where a reviewer's comment of the round is
+                // found: where none is, or they cannot be read, the fixer starts as before.
+                let guard = match (role, &job, value_of(&handed.values, "change"), &round) {
+                    ("fixer", Some(issue), Some(change), Some(round)) if !words.ignore_no_must => {
+                        no_must_guard(&found, issue, change, round)
+                    }
+                    _ => None,
+                };
+                if let Some(message) = guard {
+                    discard(&prepared);
+                    return said(&mut lines, err, "rule", message);
+                }
+                of_round = found.findings
+            }
             Err(why) => {
                 discard(&prepared);
                 return refused(&mut lines, err, "issue", &why);

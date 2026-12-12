@@ -31,6 +31,9 @@ pub(crate) struct Words {
     /// `--ignore-held` of `wb start <role>`: the last stamp of the plan with no end and no session of it on this machine
     /// does not stop the start (#718).
     pub(crate) ignore_held: bool,
+    /// `--ignore-no-must` of `wb start fixer`: a review that left nothing to fix (no finding of the level `must` or
+    /// `open`) does not stop the start (#765).
+    pub(crate) ignore_no_must: bool,
     /// `--take-back` of `wb start <role> <plan>`: take back the kept view of that role and issue (#223).
     pub(crate) take_back: bool,
     /// `-n` or `--dry-run` of `wb start <role> <plan>`: say every reason the start is refused, and write nothing (#367).
@@ -110,7 +113,7 @@ pub(crate) fn read_words(
     let (mut parts, mut stamp, mut print, mut ignore_local, mut ignore_kept, mut take_back) =
         (false, false, false, false, false, false);
     let (mut show_origin, mut dry_run, mut verbose, mut json, mut unattended) = (false, false, false, false, false);
-    let mut ignore_held = false;
+    let (mut ignore_held, mut ignore_no_must) = (false, false);
     let mut runner: Option<String> = None;
     loop {
         let found = match next(parser) {
@@ -150,6 +153,7 @@ pub(crate) fn read_words(
                             || option == "ignore-local"
                             || option == "ignore-kept"
                             || option == "ignore-held"
+                            || option == "ignore-no-must"
                             || option == "take-back"
                             || option == "dry-run"
                             || option == "verbose"
@@ -162,6 +166,7 @@ pub(crate) fn read_words(
                     "ignore-local" => &mut ignore_local,
                     "ignore-kept" => &mut ignore_kept,
                     "ignore-held" => &mut ignore_held,
+                    "ignore-no-must" => &mut ignore_no_must,
                     "dry-run" => &mut dry_run,
                     "take-back" => &mut take_back,
                     "verbose" => &mut verbose,
@@ -261,6 +266,7 @@ pub(crate) fn read_words(
             ("--ignore-local", ignore_local),
             ("--ignore-kept", ignore_kept),
             ("--ignore-held", ignore_held),
+            ("--ignore-no-must", ignore_no_must),
         ];
         if let Some((flag, _)) = guard.iter().find(|(_, given)| *given) {
             let why = format!(
@@ -349,6 +355,7 @@ pub(crate) fn read_words(
         ignore_local,
         ignore_kept,
         ignore_held,
+        ignore_no_must,
         take_back,
         dry_run,
         verbose,

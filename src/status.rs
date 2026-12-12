@@ -162,7 +162,8 @@ struct Found {
     /// acceptance.
     unfolded: bool,
     /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
-    /// `person` after the fix of the last round, none where no role does (the plan has no stage yet).
+    /// `person` after the fix of the last round, or after a review that left nothing to fix (#765, `no_must`), none where
+    /// no role does (the plan has no stage yet).
     next: Option<&'static str>,
     /// The round that `wb start` gives the role of `next` (#639), worked out as it works it out (`Stamps::round_of`
     /// over the stamps of the plan's ref). None where it would refuse the role, or `next` names none or a person.
@@ -175,6 +176,11 @@ struct Found {
     /// The findings of the level `must` or `open` of that round, read from the reviewer's comments on the plan's change
     /// (#639): for `wb status <plan>` alone, and none where they are not read.
     findings_open: Option<u64>,
+    /// Whether the newest review left nothing to fix (#765): no fixer's round of its number counts after it, the plan's
+    /// next step would be the fixer, a reviewer's comment of that round is found on the plan's change, and its findings
+    /// hold none of the level `must` or `open`. The next step is then the person's merge of the change. False where the
+    /// findings are not read.
+    no_must: bool,
     /// The sessions of the plan that run on this machine (#704), as `clean::running` finds them: each as its role and
     /// round, oldest first. While one runs, the plan is nobody's move. Empty where no state folder is known.
     running: Vec<(String, String)>,
@@ -250,6 +256,9 @@ impl Found {
             Some('L')
         } else if self.next_round().is_some() {
             // As any plan whose next step is the planner: a person starts it (#557).
+            Some('L')
+        } else if self.no_must {
+            // A review left nothing to fix: a person looks at the change and merges it (#765).
             Some('L')
         } else {
             self.state_move()
@@ -344,6 +353,16 @@ impl Found {
         })
     }
 
+    /// The words of the person's merge after a review with no must (#765), as `you (merge #26)`: where that is the
+    /// person's move, and the plan has a change.
+    fn merge_words(&self) -> Option<String> {
+        if !self.no_must || self.person_move() != Some('L') || self.next_round().is_some() || self.unfolded {
+            return None;
+        }
+        let change = self.changes.first()?;
+        Some(format!("you (merge #{})", issue::shown(change)))
+    }
+
     /// The line of the newest review (#639): `review round <r>: <n> findings open, no fixer round after it`, or ending
     /// `fixer round <r> after it`. Where the findings were not read, their count is left out.
     fn review_line(&self) -> Option<String> {
@@ -425,6 +444,8 @@ impl Found {
         if self.holds_back() {
             parts.extend(self.running_words());
         } else if let Some(words) = self.next_round_words() {
+            parts.push(format!("next: {}", words));
+        } else if let Some(words) = self.merge_words() {
             parts.push(format!("next: {}", words));
         } else if self.person.is_some() {
             parts.push(match &self.asked_by {
@@ -1269,6 +1290,9 @@ struct Local {
     /// Whether the findings open of the newest review are read (#639): for the long form and the JSON form of one plan
     /// alone, which print them. The short and porcelain forms do not, and ask the tracker nothing for them.
     with_findings: bool,
+    /// Whether the plan is read for the list of every plan (#765), which reads the findings of a plan whose next step
+    /// would be the fixer after a review, to know whether it is the person's merge.
+    listing: bool,
 }
 
 /// Reads all of a plan that is in this repository (#570): the comments of the tracker and the open changes are left
@@ -1541,6 +1565,7 @@ fn read_local(
         waits_start,
         review,
         findings_open: None,
+        no_must: false,
         // Only the lines of the starts are read, never a view: within the bounds of `wb status` (#704).
         running: starts.map(|starts| starts.running_of(number)).unwrap_or_default(),
     };
@@ -1551,6 +1576,7 @@ fn read_local(
         missing,
         with_title,
         with_findings: false,
+        listing: false,
     })
 }
 
@@ -1614,9 +1640,26 @@ fn complete(
     // The findings open of the newest review (#639), for the long form and the JSON form of one plan alone: read from the
     // reviewer's comments on the plan's change, by `change_comment_bodies`. Where they cannot be read, the count is left
     // out and said in one line, as the title is (#558): the rest is still shown, and the exit status does not change.
-    if let (Some((round, _)), true, Some(change)) = (found.review, local.with_findings, found.changes.first()) {
+    // They are read too, in every form of the list, for a plan whose next step would be the fixer after a review, to
+    // know whether the review left anything to fix (#765); the list still prints no count (WB-STATUS-353). The short
+    // and porcelain forms of one plan read nothing for it (WB-STATUS-351).
+    let to_fix = found.next == Some("fixer") && found.review.is_some_and(|(_, fixed)| !fixed);
+    let for_move = to_fix && local.listing;
+    if let (Some((round, _)), true, Some(change)) =
+        (found.review, local.with_findings || for_move, found.changes.first())
+    {
         match findings_open(root, &number, change, round, said) {
-            Ok(open) => found.findings_open = open,
+            Ok(read) => {
+                if local.with_findings {
+                    found.findings_open = read.map(|(open, _)| open);
+                }
+                // A review with no must, whose comment is found: nothing to fix, the next step is a person's (#765).
+                if to_fix && read.is_some_and(|(open, of_round)| open == 0 && of_round) {
+                    found.no_must = true;
+                    found.next = Some(PERSON);
+                    found.next_start = None;
+                }
+            }
             Err(why) => found.findings_unread = Some(why),
         }
     }
@@ -1652,9 +1695,16 @@ fn complete(
 }
 
 /// The findings of the level `must` or `open` of the reviewer's round `round` of `number`, from the comments of its change
-/// `change` that `change_comment_bodies` prints (#639). None where `watchbill.yml` has no such pattern; `Err` is why they
-/// could not be read, which `wb status` says (as the title, #558).
-fn findings_open(root: &str, number: &str, change: &str, round: u64, said: &Said) -> Result<Option<u64>, String> {
+/// `change` that `change_comment_bodies` prints (#639), with whether a reviewer's comment of that round is among them
+/// (#765). None where `watchbill.yml` has no such pattern; `Err` is why they could not be read, which `wb status` says
+/// (as the title, #558).
+fn findings_open(
+    root: &str,
+    number: &str,
+    change: &str,
+    round: u64,
+    said: &Said,
+) -> Result<Option<(u64, bool)>, String> {
     let Some(line) = prompt::pattern_of(root, "change_comment_bodies").map_err(|why| why.to_string())? else {
         return Ok(None);
     };
@@ -1672,11 +1722,14 @@ fn findings_open(root: &str, number: &str, change: &str, round: u64, said: &Said
         Some(crate::bounded::TEXT_CAP),
     )?;
     let bodies = answer::split_bodies(&printed);
-    let open = crate::findings::of_round(&bodies, number, &round.to_string())
+    let round = round.to_string();
+    let open = crate::findings::of_round(&bodies, number, &round)
         .iter()
         .filter(|finding| finding.level == "must" || finding.level == "open")
         .count();
-    Ok(u64::try_from(open).ok())
+    Ok(u64::try_from(open)
+        .ok()
+        .map(|open| (open, crate::findings::has_review_of(&bodies, number, &round))))
 }
 
 /// What stands where a reason is not printed (#368).
@@ -2547,6 +2600,7 @@ pub fn status(
             ) {
                 Ok(mut local) => {
                     local.with_findings = with_title && matches!(look.form, Form::Long | Form::Json);
+                    local.listing = only.is_none();
                     locals[at] = Some(local)
                 }
                 Err(why) => results[at] = Some(Err(why)),
@@ -2753,6 +2807,7 @@ pub fn status(
             if here.iter().any(|found| {
                 found.person_move() == Some('L')
                     && !found.unfolded
+                    && !found.no_must
                     && (found.plan_state.is_some() || found.next_round().is_some_and(|(role, _)| role == "planner"))
             }) {
                 text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");

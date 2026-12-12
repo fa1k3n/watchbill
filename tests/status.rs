@@ -7664,3 +7664,37 @@ fn test_WB_STATUS_436_where_the_findings_cannot_be_read_the_fixer_is_named_as_no
     let (_, line) = line_and_heading(&folder.path, "303");
     assert!(line.ends_with(FIXER_NEXT), "{}", line);
 }
+
+#[test]
+fn test_WB_STATUS_437_where_no_reviewer_s_comment_of_the_round_is_on_the_change_the_fixer_is_named_as_now() {
+    // The same plan with `No findings.` of its round is the person's: a comment of the round found leads to the merge.
+    let folder = set_up_to_start();
+    reviewed_with(&folder.path, NO_FINDINGS);
+    let (_, line) = line_and_heading(&folder.path, "303");
+    assert!(line.ends_with(MERGE_NEXT), "{}", line);
+
+    // No comment of the reviewer's round 1 of 303 is on the change: one of another round, one of another plan, and a
+    // comment of a person. What the round found is not known, and the fixer is named as before #765.
+    let others = [
+        "[reviewer] 303 round 2\nNo findings.\n",
+        "[reviewer] 304 round 1\nNo findings.\n",
+        "Looks good to me.\n",
+    ];
+    for (what, bodies) in [("no comment", &[][..]), ("others alone", &others[..])] {
+        let folder = set_up_to_start();
+        reviewed_with(&folder.path, NO_FINDINGS);
+        change_with(&folder.path, "303", bodies);
+
+        let (heading, line) = line_and_heading(&folder.path, "303");
+        assert_eq!(heading, "Plans in the flow:", "{}: {}", what, line);
+        assert!(line.ends_with(FIXER_NEXT), "{}: {}", what, line);
+        let (out, status) = stdout(&folder.path, &["status", "303"]);
+        assert_eq!(status, Some(0), "{}: {}", what, out);
+        assert!(out.contains(FIXER_NEXT), "{}: {}", what, out);
+        assert!(!out.contains("merge #"), "{}: {}", what, out);
+        let (moved, person, waits) = moves_of(&folder.path, "303", &["303"]);
+        assert_eq!(moved.as_str(), Some("agent"), "{}", what);
+        assert!(person.is_null(), "{}", what);
+        assert_eq!(waits.get("role").and_then(Json::as_str), Some("fixer"), "{}", what);
+    }
+}

@@ -15658,3 +15658,32 @@ fn test_WB_BUILD_444_a_dry_run_says_the_review_with_no_must_is_not_checked_and_w
     assert_eq!(lines_with(&said, "would start fixer on 54").len(), 1, "{}", said);
     assert_eq!(everything_as_it_is(&bench), before);
 }
+
+#[test]
+fn test_WB_BUILD_445_start_fixer_where_no_reviewer_s_comment_of_the_round_is_on_the_change_is_not_refused_for_it() {
+    // The same plan with `No findings.` of its round is refused.
+    let bench = bench();
+    reviewed_54(&bench, REVIEW_NO_FINDINGS);
+    let sandbox = pass_through(&bench);
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(!nothing_to_fix(&err).is_empty(), "{}", err);
+
+    // The change holds no reviewer's comment of round 1 of 54: what the round found is not known, and the fixer starts.
+    let others = [
+        "[reviewer] 54 round 2\nNo findings.\n",
+        "[reviewer] 55 round 1\nNo findings.\n",
+        "Looks good to me.\n",
+    ];
+    for (what, bodies) in [("no comment", &[][..]), ("others alone", &others[..])] {
+        let bench = self::bench();
+        review_stamp(&bench);
+        fs::write(bench.at("cbodies-174"), bodies_of(bodies)).unwrap();
+        let sandbox = pass_through(&bench);
+        let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+        let err = text_of(&run.stderr);
+        assert!(bench.started(), "{}: {}{}", what, text_of(&run.stdout), err);
+        assert!(nothing_to_fix(&err).is_empty(), "{}: {}", what, err);
+    }
+}

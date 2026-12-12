@@ -55,7 +55,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Adapter interface:** `wb`'s list of the kinds, their operations, what `wb` gives each and what each answers, as major.minor ([adapters.md](adapters.md)). An adapter names the lowest it needs.
 - **The lines:** the local folder each start leaves: the stamp and the outcome.
 - **Limit:** a refusal that protects the process, or a fault `wb` cannot go past, such as a pattern that failed or a file that cannot be written. Never passed by a flag. Said as `<command>: limit: <why>` (#180).
-- **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`), `--ignore-kept` (a kept view) and `--ignore-held` (a plan held by a round with no session on this machine) of `wb start` (`--ignore-branch` went with #299, as no start asks for a checkout), and `--no-commit` of `wb accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
+- **Guard:** a refusal that protects a person's time, passed by the flag named for it, and by that flag alone. Said as `<command>: guard: <why>`, naming the flag (#180). The flags are `--ignore-local` (a local change under `reads`), `--ignore-kept` (a kept view) and `--ignore-held` (a plan held by a round with no session on this machine) and `--ignore-no-must` (a fixer after a review that left nothing to fix, #765) of `wb start` (`--ignore-branch` went with #299, as no start asks for a checkout), and `--no-commit` of `wb accept` (the checks of its commit). After `--no-commit` the acceptance is written and not committed, and the limit of #97 still holds: no prompt is handed out and no session started until the plan's file and its acceptance are committed.
 - **Plumbing and porcelain:** output that is fixed, for scripts, and wording, for people.
 - **Captain:** the person who decides what is built.
 - **Approval of the model:** `docs/architecture/APPROVED`, the SHA-256 of the canonical form of the model of `watchbill`, committed and signed by a key with the role `architecture`. The program `architecture` of `ci/architecture/`, run by this repository's CI, reads it at `HEAD` where the model of a pull request differs from its base's (#579). It was an option of `wb check` until #652, and is no longer a word of `wb`.
@@ -135,7 +135,7 @@ These are kept as they are, on purpose (#285):
 | `wb init --yes`, `-y` | git has no likeness; apt and dnf use `-y` |
 | `wb answer --show` | git's word for printing in full (`git notes show`, `git stash show`) |
 | `wb view --in`, `--out` | git's `--cached` and `--others` mean in the index and untracked; a view's in and out are neither, and git's words would mislead |
-| `--ignore-local`, `--ignore-kept`, `--ignore-held`, `--take-back` | named waivers: no general `--force`; no likeness in git |
+| `--ignore-local`, `--ignore-kept`, `--ignore-held`, `--ignore-no-must`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |
 | `wb start --unattended` | no likeness in git or docker; named for what it does: a start with no person present (#650) |
 

@@ -298,9 +298,17 @@ pub(crate) struct Gate {
 /// The gates of a start with no person present (#651, WB-BUILD-412 to WB-BUILD-418): every limit that a person holds
 /// at a terminal and that holds here, not the first alone. Asked only with `--unattended`: a start at a terminal is
 /// refused for none of them (WB-BUILD-420). `job` is the plan, none for a change with no plan; `round` the round of
-/// the start, as it was given or worked out; `plan_file` whether the role has a plan's file. Nothing here refuses by
+/// the start, as it was given or worked out; `plan_file` whether the role has a plan's file; `onto` the stamp's branch,
+/// whose commit the view is made of (the branch checked out where it is none). Nothing here refuses by
 /// `may_not_also_hold`: each session holds its own role (WB-BUILD-419).
-pub(crate) fn gates(root: &str, role: &str, job: Option<&str>, round: Option<u64>, plan_file: bool) -> Vec<Gate> {
+pub(crate) fn gates(
+    root: &str,
+    role: &str,
+    job: Option<&str>,
+    round: Option<u64>,
+    plan_file: bool,
+    onto: Option<&str>,
+) -> Vec<Gate> {
     let mut found = Vec::new();
     let plan = job.unwrap_or_default();
     // WB-BUILD-412: a round of review, or the fixer's answer to one, past `review_rounds`.
@@ -394,21 +402,37 @@ pub(crate) fn gates(root: &str, role: &str, job: Option<&str>, round: Option<u64
         }
     }
     // WB-BUILD-417: the tester's work is to change tests; the coder and the fixer only where the take-back holds
-    // the existing tests: a plan's file, and `tests` of `watchbill.yml` naming at least one path.
-    let tests_named = crate::starter::settings(root)
-        .ok()
-        .and_then(|settings| crate::issue::tests_of(&settings).ok().flatten())
-        .is_some_and(|paths| !paths.is_empty());
-    let held = match role {
-        "tester" => true,
-        "coder" | "fixer" => !plan_file || !tests_named,
-        _ => false,
+    // the existing tests: a plan's file, and `tests` of `watchbill.yml` naming at least one path that the commit the
+    // view is made of holds, as `frozen_why` holds only a path that the commit at the start holds. What cannot be read
+    // holds none, the restrictive side.
+    let tests_held = || {
+        let Ok(commit) = view::source_of(root, onto).map(|source| source.commit) else {
+            return false;
+        };
+        crate::starter::settings(root)
+            .ok()
+            .and_then(|settings| crate::issue::tests_of(&settings).ok().flatten())
+            .unwrap_or_default()
+            .iter()
+            .any(|path| {
+                let at = format!("{}:{}", commit, crate::starter::parts(path).join("/"));
+                plan::git(root, &["cat-file", "-e", &at], None).is_ok()
+            })
     };
-    if held {
-        let why = if role == "tester" {
-            ""
+    let mut why = Vec::new();
+    if role == "coder" || role == "fixer" {
+        if !plan_file {
+            why.push("it has no plan's file, so the take-back does not know the tester's paths");
+        }
+        if !tests_held() {
+            why.push("`tests` of watchbill.yml names no path that the branch holds, so the take-back holds none of the project's tests");
+        }
+    }
+    if role == "tester" || !why.is_empty() {
+        let why = if why.is_empty() {
+            String::new()
         } else {
-            ", as nothing takes it back without a plan's file and `tests` of watchbill.yml naming a path"
+            format!(", as {}", why.join(", and "))
         };
         found.push(Gate {
             gate: "change_to_an_existing_test",
@@ -695,7 +719,14 @@ pub(crate) fn run_start(
     let held = job.as_deref().and_then(|issue| clean::held(root, state, issue));
     if held.is_some() && words.unattended {
         let number = round.as_deref().and_then(|round| round.parse().ok());
-        let found = gates(root, role, job.as_deref(), number, handed.file.is_some());
+        let found = gates(
+            root,
+            role,
+            job.as_deref(),
+            number,
+            handed.file.is_some(),
+            value_of(&handed.values, "branch"),
+        );
         if found.iter().any(|gate| gate.gate == "end") {
             return refuse_gates(&mut lines, err, &found);
         }
@@ -853,7 +884,14 @@ pub(crate) fn run_start(
     // on a line of its own. After the rule table, the class and the runner, so that their faults come first.
     if words.unattended {
         let round = round.as_deref().and_then(|round| round.parse().ok());
-        let found = gates(root, role, job.as_deref(), round, handed.file.is_some());
+        let found = gates(
+            root,
+            role,
+            job.as_deref(),
+            round,
+            handed.file.is_some(),
+            value_of(&handed.values, "branch"),
+        );
         if !found.is_empty() {
             return refuse_gates(&mut lines, err, &found);
         }

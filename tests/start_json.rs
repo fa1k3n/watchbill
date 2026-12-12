@@ -1135,7 +1135,16 @@ fn test_WB_BUILD_417_an_unattended_tester_is_refused_naming_change_to_an_existin
     // `tests` named the gate still holds, beside change_under_watchbill_folder, each on a line of its own, and its words
     // give that reason alone.
     git(&bench.repo.path, &["branch", "fix-7"]);
-    let (status, out, err) = bench.start(&["start", "fixer", "--change", "7", "--branch", "fix-7", "-n", "--unattended"]);
+    let (status, out, err) = bench.start(&[
+        "start",
+        "fixer",
+        "--change",
+        "7",
+        "--branch",
+        "fix-7",
+        "-n",
+        "--unattended",
+    ]);
     assert_eq!(status, 1, "{}{}", out, err);
     each_on_a_limit_line(
         &out,

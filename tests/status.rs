@@ -7660,7 +7660,7 @@ fn test_WB_STATUS_436_where_the_findings_cannot_be_read_the_fixer_is_named_as_no
 }
 
 #[test]
-fn test_WB_STATUS_437_where_no_reviewer_s_comment_of_the_round_is_on_the_change_the_fixer_is_named_as_now() {
+fn test_WB_STATUS_438_where_no_reviewer_s_comment_of_the_round_is_on_the_change_the_fixer_is_named_as_now() {
     // The same plan with `No findings.` of its round is the person's: a comment of the round found leads to the merge.
     let folder = set_up_to_start();
     reviewed_with(&folder.path, NO_FINDINGS);

@@ -15606,18 +15606,48 @@ fn test_WB_BUILD_443_an_unattended_fixer_after_a_review_with_no_must_is_refused_
     let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
     let sandbox = pass_through(&bench);
 
-    // Refused with 1 at the gates, as WB-BUILD-417 refuses every unattended fixer: the change's comments are not read
-    // (the decision on #765).
+    // `tests` of watchbill.yml names no path: refused with 1 at the gate of WB-BUILD-417, and the change's comments are
+    // not read (the decision on #765).
     let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended"]);
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}", err);
     assert!(err.contains("change_to_an_existing_test"), "{}", err);
+    assert!(err.contains("`tests` of watchbill.yml names no path"), "{}", err);
+    assert!(nothing_to_fix(&err).is_empty(), "{}", err);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
     assert!(
         !bench.calls().iter().any(|call| call.starts_with("cbodies ")),
         "{:?}",
         bench.calls()
     );
+
+    // With `tests` naming a path the branch holds, the fixer of a plan's file passes the gates (WB-BUILD-417, #758): the
+    // change's comments are read, as for every fixer, and the guard of WB-BUILD-441 refuses it with 1, which nothing
+    // passes unattended. Nothing is posted or started.
+    let passing = self::bench();
+    unattended_key_54(&passing);
+    with_line(&passing, "tests: [src]");
+    reviewed_54(&passing, REVIEW_NO_FINDINGS);
+    let (passing_tip, passing_pushed) = (plan_tip(&passing), pushed_plan_tip(&passing));
+    let passing_sandbox = pass_through(&passing);
+    let run = passing.start_by(&passing_sandbox, &["start", "fixer", "54", "--unattended"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}{}", text_of(&run.stdout), err);
+    assert!(!err.contains("change_to_an_existing_test"), "{}", err);
+    let line = labelled_line(&err, "wb start fixer", "guard").unwrap_or_else(|| panic!("no guard: {}", err));
+    assert!(
+        line.contains("nothing to fix") && line.contains("--ignore-no-must"),
+        "{}",
+        err
+    );
+    assert!(
+        passing.calls().iter().any(|call| call.starts_with("cbodies ")),
+        "{:?}",
+        passing.calls()
+    );
+    assert!(!passing.any_posted() && !passing.started(), "{:?}", passing.calls());
+    assert_eq!(plan_tip(&passing), passing_tip, "{}", err);
+    assert_eq!(pushed_plan_tip(&passing), passing_pushed, "{}", err);
 
     // The flag is not taken with `--unattended`: a guard is a person's to pass. Nothing is written.
     let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended", "--ignore-no-must"]);

@@ -15441,3 +15441,288 @@ fn test_WB_BUILD_428_ignore_held_with_take_back_or_unattended_ends_with_2() {
     assert_eq!(plan_tip(&bench), tip, "{}", err);
     assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
 }
+
+// ---- WB-BUILD-441 to WB-BUILD-444 (#765): a fixer after a review with no must has nothing to fix ----
+
+/// The reviewer's round 1 of 54 that found nothing, as `wb` posts it on change 174.
+const REVIEW_NO_FINDINGS: &str = "[reviewer] 54 round 1\nNo findings.\n";
+
+/// The reviewer's round 1 of 54 that left notes alone.
+const REVIEW_NOTES_ALONE: &str =
+    "[reviewer] 54 round 1 f1 f2\n1. note src/brake.c has no comment.\n2. note tests/test_brake.c is short.\n";
+
+/// The reviewer's round 1 of 54 that left a `must`.
+const REVIEW_ONE_MUST: &str =
+    "[reviewer] 54 round 1 f1 f2\n1. must src/brake.c:1 returns 1.\n2. note src/brake.c has no comment.\n";
+
+/// The reviewer's round 1 of 54 that left an `open` finding.
+const REVIEW_ONE_OPEN: &str = "[reviewer] 54 round 1 f1\n1. open src/brake.c:1 may return 1.\n";
+
+/// The reviewer's round 1 of 54, ended, with `review` as its comment on change 174.
+fn reviewed_54(bench: &Bench, review: &str) {
+    review_stamp(bench);
+    fs::write(bench.at("cbodies-174"), bodies_of(&[review])).unwrap();
+}
+
+/// The guard lines of `wb start fixer` in `err` that say there is nothing to fix.
+fn nothing_to_fix(err: &str) -> Vec<&str> {
+    err.lines()
+        .filter(|line| line.starts_with("wb start fixer: ") && line.contains("nothing to fix"))
+        .collect()
+}
+
+#[test]
+fn test_WB_BUILD_441_start_fixer_after_a_review_with_no_must_is_refused_as_a_guard_before_anything_is_posted() {
+    for (what, review) in [("no findings", REVIEW_NO_FINDINGS), ("notes alone", REVIEW_NOTES_ALONE)] {
+        let bench = bench();
+        reviewed_54(&bench, review);
+        let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
+        let sandbox = pass_through(&bench);
+
+        let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(1), "{}: {}{}", what, text_of(&run.stdout), err);
+        let line =
+            labelled_line(&err, "wb start fixer", "guard").unwrap_or_else(|| panic!("{}: no guard: {}", what, err));
+        assert!(
+            line.contains("nothing to fix") && line.contains("--ignore-no-must"),
+            "{}: {}",
+            what,
+            err
+        );
+        assert!(
+            labelled_line(&err, "wb start fixer", "limit").is_none(),
+            "{}: {}",
+            what,
+            err
+        );
+        assert!(!bench.any_posted() && !bench.started(), "{}: {:?}", what, bench.calls());
+        assert!(bench.below("views").is_empty(), "{}: {:?}", what, bench.below("views"));
+        assert_eq!(plan_tip(&bench), tip, "{}: {}", what, err);
+        assert_eq!(pushed_plan_tip(&bench), pushed, "{}: {}", what, err);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_441_start_fixer_after_a_must_or_where_the_findings_cannot_be_read_is_not_refused_for_it() {
+    // The same plan with no must is refused.
+    let bench = bench();
+    reviewed_54(&bench, REVIEW_NO_FINDINGS);
+    let sandbox = pass_through(&bench);
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(!nothing_to_fix(&err).is_empty(), "{}", err);
+
+    // A must, or an open finding: the fixer starts as before #765.
+    for (what, review) in [("a must", REVIEW_ONE_MUST), ("an open finding", REVIEW_ONE_OPEN)] {
+        let bench = self::bench();
+        reviewed_54(&bench, review);
+        let sandbox = pass_through(&bench);
+        let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+        let err = text_of(&run.stderr);
+        assert!(bench.started(), "{}: {}{}", what, text_of(&run.stdout), err);
+        assert!(nothing_to_fix(&err).is_empty(), "{}: {}", what, err);
+    }
+
+    // The comments of the change cannot be read: the fixer is not refused for a review with no must, but the start
+    // ends with 1 on the failed read itself, as before #765, before anything is posted.
+    let bench = self::bench();
+    reviewed_54(&bench, REVIEW_NO_FINDINGS);
+    fs::write(bench.at("cbodies.status"), "1\n").unwrap();
+    let sandbox = pass_through(&bench);
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+    let err = text_of(&run.stderr);
+    refused_before_posting(&bench, &run, &["change_comment_bodies"]);
+    assert!(labelled_line(&err, "wb start fixer", "limit").is_some(), "{}", err);
+    assert!(labelled_line(&err, "wb start fixer", "guard").is_none(), "{}", err);
+    assert!(nothing_to_fix(&err).is_empty(), "{}", err);
+    assert!(!err.contains("--ignore-no-must"), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_442_ignore_no_must_passes_the_refusal_of_a_review_with_no_must_and_that_alone() {
+    // With the flag, the start goes on.
+    let bench = bench();
+    reviewed_54(&bench, REVIEW_NO_FINDINGS);
+    let sandbox = pass_through(&bench);
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--ignore-no-must"]);
+    let err = text_of(&run.stderr);
+    assert!(bench.started(), "{}{}", text_of(&run.stdout), err);
+    assert!(nothing_to_fix(&err).is_empty(), "{}", err);
+    assert!(
+        bench.posted().starts_with("[stamp] fixer round 1\n"),
+        "{}",
+        bench.posted()
+    );
+
+    // The reviewer's round has no end and no session here: the plan is held (WB-BUILD-425). `--ignore-no-must` does not
+    // pass that guard, nor `--ignore-held` the guard of a review with no must.
+    let bench = self::bench();
+    fs::write(bench.at("comments-issue-54"), "[stamp] reviewer round 1\n").unwrap();
+    stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1"]);
+    fs::write(bench.at("cbodies-174"), bodies_of(&[REVIEW_NO_FINDINGS])).unwrap();
+    let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
+    let sandbox = pass_through(&bench);
+
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--ignore-no-must"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(!guards_naming(&err, "fixer", "--ignore-held").is_empty(), "{}", err);
+    assert!(nothing_to_fix(&err).is_empty(), "{}", err);
+
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--ignore-held"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(!guards_naming(&err, "fixer", "--ignore-no-must").is_empty(), "{}", err);
+    assert!(!nothing_to_fix(&err).is_empty(), "{}", err);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+    assert_eq!(plan_tip(&bench), tip, "{}", err);
+    assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
+
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--ignore-held", "--ignore-no-must"]);
+    let err = text_of(&run.stderr);
+    assert!(bench.started(), "{}{}", text_of(&run.stdout), err);
+}
+
+/// Ada's key holds `unattended` as well, on `main` and `origin/main` (#650), and `plan-54` is checked out again.
+fn unattended_key_54(bench: &Bench) {
+    let path = &bench.repo.path;
+    git(path, &["checkout", "-q", "main"]);
+    put(
+        path,
+        ".watchbill/signers",
+        &ada_line_with(path, "accept,start,answer,unattended"),
+    );
+    git(path, &["add", "--", ".watchbill/signers"]);
+    git(path, &["commit", "-q", "-m", "The project's keys"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(path, &["checkout", "-q", "plan-54"]);
+}
+
+#[test]
+fn test_WB_BUILD_443_an_unattended_fixer_after_a_review_with_no_must_is_refused_and_ignore_no_must_with_unattended_ends_with_2(
+) {
+    let bench = bench();
+    unattended_key_54(&bench);
+    reviewed_54(&bench, REVIEW_NO_FINDINGS);
+    let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
+    let sandbox = pass_through(&bench);
+
+    // `tests` of watchbill.yml names no path: refused with 1 at the gate of WB-BUILD-417, and the change's comments are
+    // not read (the decision on #765).
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(err.contains("change_to_an_existing_test"), "{}", err);
+    assert!(err.contains("`tests` of watchbill.yml names no path"), "{}", err);
+    assert!(nothing_to_fix(&err).is_empty(), "{}", err);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("cbodies ")),
+        "{:?}",
+        bench.calls()
+    );
+
+    // With `tests` naming a path the branch holds, the fixer of a plan's file passes the gates (WB-BUILD-417, #758): the
+    // change's comments are read, as for every fixer, and the guard of WB-BUILD-441 refuses it with 1, which nothing
+    // passes unattended. Nothing is posted or started.
+    let passing = self::bench();
+    unattended_key_54(&passing);
+    with_line(&passing, "tests: [src]");
+    reviewed_54(&passing, REVIEW_NO_FINDINGS);
+    let (passing_tip, passing_pushed) = (plan_tip(&passing), pushed_plan_tip(&passing));
+    let passing_sandbox = pass_through(&passing);
+    let run = passing.start_by(&passing_sandbox, &["start", "fixer", "54", "--unattended"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}{}", text_of(&run.stdout), err);
+    assert!(!err.contains("change_to_an_existing_test"), "{}", err);
+    let line = labelled_line(&err, "wb start fixer", "guard").unwrap_or_else(|| panic!("no guard: {}", err));
+    assert!(
+        line.contains("nothing to fix") && line.contains("--ignore-no-must"),
+        "{}",
+        err
+    );
+    assert!(
+        passing.calls().iter().any(|call| call.starts_with("cbodies ")),
+        "{:?}",
+        passing.calls()
+    );
+    assert!(!passing.any_posted() && !passing.started(), "{:?}", passing.calls());
+    assert_eq!(plan_tip(&passing), passing_tip, "{}", err);
+    assert_eq!(pushed_plan_tip(&passing), passing_pushed, "{}", err);
+
+    // The flag is not taken with `--unattended`: a guard is a person's to pass. Nothing is written.
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended", "--ignore-no-must"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(2), "{}", err);
+    assert!(err.contains("--ignore-no-must"), "{}", err);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+    assert_eq!(plan_tip(&bench), tip, "{}", err);
+    assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_444_a_dry_run_says_the_review_with_no_must_is_not_checked_and_with_ignore_no_must_does_not() {
+    // A dry run asks nothing of the network: it cannot read the findings, so it says the check is not made, and it
+    // names the flag that passes it.
+    let bench = bench();
+    reviewed_54(&bench, REVIEW_NO_FINDINGS);
+    let before = everything_as_it_is(&bench);
+
+    let run = start_dry(&bench, true, &["start", "fixer", "54", "-n"]);
+    let said = said_of(&run);
+    assert_eq!(code(&run), Some(0), "{}{}", said, text_of(&run.stderr));
+    let lines: Vec<&str> = lines_with(&said, "not checked: ")
+        .into_iter()
+        .filter(|line| line.contains("must") && line.contains("change_comment_bodies"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{}", said);
+    assert!(lines[0].contains("--ignore-no-must"), "{}", said);
+    assert!(!said.contains("nothing to fix"), "{}", said);
+    assert!(lines_with(&said, "blocked: ").is_empty(), "{}", said);
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("cbodies ")),
+        "{:?}",
+        bench.calls()
+    );
+
+    // With the flag the check is not made, and not said.
+    let run = start_dry(&bench, true, &["start", "fixer", "54", "-n", "--ignore-no-must"]);
+    let said = said_of(&run);
+    assert_eq!(code(&run), Some(0), "{}{}", said, text_of(&run.stderr));
+    assert!(!said.contains("--ignore-no-must"), "{}", said);
+    assert!(lines_with(&said, "blocked: ").is_empty(), "{}", said);
+    assert_eq!(lines_with(&said, "would start fixer on 54").len(), 1, "{}", said);
+    assert_eq!(everything_as_it_is(&bench), before);
+}
+
+#[test]
+fn test_WB_BUILD_445_start_fixer_where_no_reviewer_s_comment_of_the_round_is_on_the_change_is_not_refused_for_it() {
+    // The same plan with `No findings.` of its round is refused.
+    let bench = bench();
+    reviewed_54(&bench, REVIEW_NO_FINDINGS);
+    let sandbox = pass_through(&bench);
+    let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(!nothing_to_fix(&err).is_empty(), "{}", err);
+
+    // The change holds no reviewer's comment of round 1 of 54: what the round found is not known, and the fixer starts.
+    let others = [
+        "[reviewer] 54 round 2\nNo findings.\n",
+        "[reviewer] 55 round 1\nNo findings.\n",
+        "Looks good to me.\n",
+    ];
+    for (what, bodies) in [("no comment", &[][..]), ("others alone", &others[..])] {
+        let bench = self::bench();
+        review_stamp(&bench);
+        fs::write(bench.at("cbodies-174"), bodies_of(bodies)).unwrap();
+        let sandbox = pass_through(&bench);
+        let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
+        let err = text_of(&run.stderr);
+        assert!(bench.started(), "{}: {}{}", what, text_of(&run.stdout), err);
+        assert!(nothing_to_fix(&err).is_empty(), "{}: {}", what, err);
+    }
+}

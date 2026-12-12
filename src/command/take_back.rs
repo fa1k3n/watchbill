@@ -219,6 +219,7 @@ pub(crate) fn run_take_back(
         || words.ignore_local
         || words.ignore_kept
         || words.ignore_held
+        || words.ignore_no_must
         || words.values.iter().any(|(given, _)| *given != "plan");
     if others {
         return used(

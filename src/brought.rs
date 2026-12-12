@@ -454,6 +454,9 @@ impl Session<'_> {
 #[derive(Default)]
 pub struct BroughtFor {
     pub findings: Vec<crate::findings::Finding>,
+    /// For the fixer, whether a reviewer's comment of its round is on the change (#765): where none is, what the round
+    /// found is not known.
+    pub reviewed: bool,
 }
 
 /// Where a role's comments stand, and the patterns of it.
@@ -639,6 +642,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
     let role = session.role;
     let mut files: Vec<(&str, Vec<u8>)> = Vec::new();
     let mut findings = Vec::new();
+    let mut reviewed = false;
     if let Some(issue) = session.issue {
         // A plan of `wb plan` is no issue of the tracker: the planner's text is brought in, no `issue_text` is run (#605).
         let text = match crate::plan::planner_text(root, issue)? {
@@ -682,6 +686,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
             let ours = |first: &str| reviewer_or_fixer(on.value, first);
             if role == "fixer" {
                 findings = crate::findings::of_round(bodies, on.value, session.round.unwrap_or("1"));
+                reviewed = crate::findings::has_review_of(bodies, on.value, session.round.unwrap_or("1"));
             }
             files.push(("change.comments", kept_of(bodies, &ours).into_bytes()));
             files.push(("change.diff", diff_of(root, session.branch, session.paths)?));
@@ -695,7 +700,7 @@ pub fn bring_in_for(root: &str, session: &Session, out: &Path) -> Result<Brought
     for (name, bytes) in files {
         write_new(&folder.join(name), &bytes, "the folder of what wb brings in")?;
     }
-    Ok(BroughtFor { findings })
+    Ok(BroughtFor { findings, reviewed })
 }
 
 /// What a session wrote for `wb` to post, each read before the folder goes: none where the file is not there or

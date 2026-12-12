@@ -7471,3 +7471,35 @@ fn test_WB_BUILD_410_a_stamp_whose_line_started_unattended_is_not_its_last_is_re
     assert_eq!(rounds.len(), 1, "{}", out);
     assert_eq!(rounds[0].at("started").as_str(), Some("person"), "{}", out);
 }
+
+// ---- WB-STATUS-431: the line of a plan shows its name before its 12 hex digits, and a command names it by its name ----
+
+#[test]
+fn test_WB_STATUS_431_the_line_of_a_named_plan_shows_its_name_before_its_12_hex_digits() {
+    // Plan 54 of `wb plan -b 54`, with no file: as `11-keys  9634eb95c37c  no file` of #757.
+    let (folder, plan) = plan_54_no_file();
+
+    let (out, status) = stdout(&folder.path, &["status"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    let words: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(words[..2], ["54", &plan[..12]], "{}", line);
+    assert!(line.contains("no file"), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_431_a_command_the_status_of_a_named_plan_names_names_it_by_its_name() {
+    // Planner round 1 of plan 54 runs: `wb status <plan>` names `wb start planner <plan> --take-back`, by the name.
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+
+    assert!(out.contains("wb start planner 54 --take-back"), "{}", out);
+    assert!(!out.contains(&format!("wb start planner {}", plan)), "{}", out);
+}

@@ -1520,3 +1520,35 @@ fn test_WB_STATUS_341_with_a_planner_s_needs_person_open_the_plan_still_waits_fo
     assert!(!out.contains("to plan it"), "{}", out);
     assert!(!out.contains("wb accept <plan>"), "{}", out);
 }
+
+// ---- WB-STATUS-431: the command a line names for a plan names it by its name (#757) ----
+
+#[test]
+fn test_WB_STATUS_431_the_round_and_its_command_name_a_named_plan_by_its_name() {
+    // The plan of `wb plan -b 54`, its planner handed back with a question in its file: its next round is a person's
+    // move, and the line names the command to start it.
+    let folder = set_up();
+    let plan = planner_handed_back(&folder, &["q1: Which one?"]);
+    let out = out_of(&status(&folder, &[]));
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    assert!(line.contains("next: planner round 4 (wb start planner 54)"), "{}", line);
+    let said = out_of(&status(&folder, &[&plan]));
+    assert!(said.contains("next: planner round 4 (wb start planner 54)"), "{}", said);
+
+    // With no question in the planner's file, a person looks first, and the line names `wb status` of the plan.
+    let folder = set_up();
+    let plan = planner_handed_back(&folder, &[]);
+    let out = out_of(&status(&folder, &[]));
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    assert!(
+        line.contains("needs a person (planner round 3: wb status 54)"),
+        "{}",
+        line
+    );
+}

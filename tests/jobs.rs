@@ -1410,22 +1410,6 @@ fn test_WB_JOB_272_a_prefix_of_6_or_one_two_refs_of_plans_share_ends_with_1_and_
 }
 
 #[test]
-fn test_WB_JOB_273_a_plans_name_names_no_plan_to_plan_show_or_status() {
-    let bench = bench();
-    bench.taken_in("brakes", TEXT, &[]);
-    let plan = bench.plan_hash("brakes");
-    let before = bench.all_refs();
-
-    for command in [&["plan", "show", "brakes"][..], &["status", "brakes"][..]] {
-        let said = bench.wb(command);
-        assert_eq!(said.code, 1, "{:?}: {}{}", command, said.out, said.err);
-        assert_eq!(said.out, "", "{:?}", command);
-        assert!(!said.err.contains(&plan[..12]), "{:?}: {}", command, said.err);
-    }
-    assert_eq!(bench.all_refs(), before, "a ref was written");
-}
-
-#[test]
 fn test_WB_JOB_274_no_ref_under_refs_watchbill_aliases_is_written() {
     let bench = bench();
 
@@ -1730,6 +1714,213 @@ fn test_WB_JOB_280_every_command_that_takes_a_plan_refuses_a_plan_of_the_old_for
         assert!(said.err.contains(named.as_str()), "{:?}: {}", args, said.err);
         assert_eq!(bench.all_refs(), before, "{:?} wrote a ref", args);
     }
+}
+
+// ---- WB-JOB-292, WB-JOB-293 and WB-JOB-294: a plan's name names it to every command that takes a plan (#757) ----
+
+/// The words of `said`, standard output alone, with the plan's whole hash and its name `name` each read as `<plan>`: what
+/// a command says of a plan given by its name, and of the plan given by its hash, are then the same.
+fn plan_words(said: &Said, plan: &str, name: &str) -> String {
+    said.out.replace(plan, "<plan>").replace(name, "<plan>")
+}
+
+/// A plan whose first commit holds `name` as its trailer `Name:`, or no `Name:` at all, with a job of `text`, at the
+/// level `internal`: as `wb plan -b` writes a first commit, signed with Ada's key, but written by git, since `wb plan -b`
+/// always gives a name and takes none of 7 hex digits or more. Another clone could write such a plan. Its hash.
+fn plan_by_git(bench: &Bench, name: Option<&str>, text: &str) -> String {
+    let job = bench.git_with(&["hash-object", "-w", "--stdin"], text.as_bytes());
+    let jobs = bench.git_with(&["mktree"], format!("100644 blob {}\t{}\n", job, job).as_bytes());
+    let tree = bench.git_with(&["mktree"], format!("040000 tree {}\tjobs\n", jobs).as_bytes());
+    let named = name.map(|name| format!("Name: {}\n", name)).unwrap_or_default();
+    let message = format!(
+        "plan add new\n\njob {}\n\n{}Source: none\nLevel: internal\n",
+        job, named
+    );
+    let commit = bench.git_with(&["commit-tree", "-S", &tree, "-F", "-"], message.as_bytes());
+    bench.git(&["update-ref", &format!("{}{}", PLANS, commit), &commit]);
+    commit
+}
+
+#[test]
+fn test_WB_JOB_292_every_command_that_takes_a_plan_takes_its_name_as_the_whole_hash() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    // An editor that fails, so that `wb plan edit` ends as it would for the whole hash, and writes nothing.
+    bench.git(&["config", "core.editor", "false"]);
+    let before = bench.all_refs();
+
+    // Each command but `wb plan remove`, which writes, ends as it does for the whole hash and says the same.
+    let writes = |words: &[String]| words[..2] == ["plan".to_string(), "remove".to_string()];
+    for (whole, named) in taking(&plan)
+        .into_iter()
+        .zip(taking("brakes"))
+        .filter(|(whole, _)| !writes(whole))
+    {
+        let whole_args: Vec<&str> = whole.iter().map(String::as_str).collect();
+        let named_args: Vec<&str> = named.iter().map(String::as_str).collect();
+        let by_hash = bench.wb(&whole_args);
+        let by_name = bench.wb(&named_args);
+        assert_eq!(
+            by_name.code, by_hash.code,
+            "{:?}: {}{}\nby the hash: {}{}",
+            named_args, by_name.out, by_name.err, by_hash.out, by_hash.err
+        );
+        assert_eq!(
+            plan_words(&by_name, &plan, "brakes"),
+            plan_words(&by_hash, &plan, "brakes"),
+            "{:?}",
+            named_args
+        );
+        assert!(
+            !by_name.err.contains("there is no plan"),
+            "{:?}: {}",
+            named_args,
+            by_name.err
+        );
+        assert!(
+            !by_name.err.contains("they would work on one branch"),
+            "{:?}: {}",
+            named_args,
+            by_name.err
+        );
+        assert_eq!(bench.all_refs(), before, "{:?} wrote a ref", named_args);
+    }
+    // `wb plan remove` of the name removes the plan of the whole hash.
+    let removed = bench.wb(&["plan", "remove", "brakes"]);
+    ok(&removed);
+    assert!(bench.git_ok(&["cat-file", "-e", &format!("{}:removed", plan_tip(&bench, &plan))]));
+}
+
+#[test]
+fn test_WB_JOB_292_a_plan_made_with_b_11_keys_is_shown_and_started_by_11_keys() {
+    // The case of #757, as the owner met it on 0.14.0.
+    let bench = bench();
+    bench.taken_in("11-keys", TEXT, &[]);
+    let plan = bench.plan_hash("11-keys");
+    let before = bench.all_refs();
+
+    let shown = bench.wb(&["plan", "show", "11-keys"]);
+    ok(&shown);
+    assert!(shown.out.contains(&plan[..12]), "{}", shown.out);
+    assert!(shown.out.contains(&bench.hash_of(TEXT)), "{}", shown.out);
+
+    let by_hash = bench.wb(&["start", "-n", "planner", &plan]);
+    let by_name = bench.wb(&["start", "-n", "planner", "11-keys"]);
+    assert!(
+        !by_name.err.contains("they would work on one branch"),
+        "{}",
+        by_name.err
+    );
+    assert!(!by_name.err.contains("there is no plan"), "{}", by_name.err);
+    assert_eq!(
+        by_name.code, by_hash.code,
+        "{}{}\nby the hash: {}{}",
+        by_name.out, by_name.err, by_hash.out, by_hash.err
+    );
+    assert_eq!(
+        plan_words(&by_name, &plan, "11-keys"),
+        plan_words(&by_hash, &plan, "11-keys")
+    );
+    assert_eq!(bench.all_refs(), before, "a ref was written");
+}
+
+/// Each command that takes a plan, given `word`, ends with 1, writes nothing, and names each plan of `plans` by its first
+/// 12 hex digits.
+fn refuses_naming_each(bench: &Bench, word: &str, plans: &[&str]) {
+    bench.git(&["config", "core.editor", "false"]);
+    let before = bench.all_refs();
+    let objects = bench.git(&["count-objects", "-v"]);
+    for words in taking(word) {
+        let args: Vec<&str> = words.iter().map(String::as_str).collect();
+        let said = bench.wb(&args);
+        assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
+        for plan in plans {
+            assert!(
+                said.err.contains(&plan[..12]),
+                "{:?}: {} not named: {}",
+                args,
+                &plan[..12],
+                said.err
+            );
+        }
+        assert_eq!(bench.all_refs(), before, "{:?} wrote a ref", args);
+        assert_eq!(
+            bench.git(&["count-objects", "-v"]),
+            objects,
+            "{:?} wrote an object",
+            args
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_293_a_name_the_first_commits_of_two_plans_hold_is_refused_naming_each() {
+    let bench = bench();
+    // Two plans of one name, as in WB-JOB-270: the first set aside while the second is opened, then put back.
+    bench.taken_in("brakes", TEXT, &[]);
+    let first = bench.plan_hash("brakes");
+    let full = format!("{}{}", PLANS, first);
+    bench.git(&["update-ref", "refs/kept/first", &full]);
+    bench.git(&["update-ref", "-d", &full]);
+    bench.taken_in("brakes", OTHER, &[]);
+    let second = bench.plan_hash("brakes");
+    bench.git(&["update-ref", &full, "refs/kept/first"]);
+    bench.git(&["update-ref", "-d", "refs/kept/first"]);
+    assert_eq!(bench.plans_named("brakes").len(), 2, "{}", bench.refs());
+
+    refuses_naming_each(&bench, "brakes", &[&first, &second]);
+}
+
+#[test]
+fn test_WB_JOB_293_a_name_one_plan_holds_that_is_a_prefix_of_another_plans_hash_is_refused_naming_each() {
+    let bench = bench();
+    bench.taken_in("doors", OTHER, &[]);
+    let doors = bench.plan_hash("doors");
+    // A plan named by the first 8 hex digits of the hash of `doors`: `wb plan -b` takes no such name, another clone may.
+    let word = &doors[..8];
+    let named = plan_by_git(&bench, Some(word), TEXT);
+    assert_eq!(bench.plans_named(word), vec![named.clone()], "{}", bench.refs());
+
+    refuses_naming_each(&bench, word, &[&named, &doors]);
+}
+
+#[test]
+fn test_WB_JOB_293_a_name_one_plan_holds_that_is_also_the_ref_of_an_issue_is_refused_naming_the_plan() {
+    let bench = bench();
+    bench.taken_in("brakes", TEXT, &[]);
+    let plan = bench.plan_hash("brakes");
+    // The ref of an issue named `brakes` (#282), made after the plan, as another clone could.
+    bench.git(&["update-ref", &format!("{}brakes", PLANS), "main"]);
+
+    refuses_naming_each(&bench, "brakes", &[&plan]);
+}
+
+#[test]
+fn test_WB_JOB_294_plan_list_prints_a_name_one_plan_holds_and_else_the_12_hex_digits() {
+    let bench = bench();
+    bench.taken_in("doors", OTHER, &[]);
+    // Two plans of the name `brakes`, as in WB-JOB-270.
+    bench.taken_in("brakes", TEXT, &[]);
+    let first = bench.plan_hash("brakes");
+    let full = format!("{}{}", PLANS, first);
+    bench.git(&["update-ref", "refs/kept/first", &full]);
+    bench.git(&["update-ref", "-d", &full]);
+    bench.taken_in("brakes", MORE, &[]);
+    let second = bench.plan_hash("brakes");
+    bench.git(&["update-ref", &full, "refs/kept/first"]);
+    bench.git(&["update-ref", "-d", "refs/kept/first"]);
+    // A plan whose first commit holds no name.
+    let unnamed = plan_by_git(&bench, None, "The horn sounds before the train moves.\n");
+
+    let listed = bench.wb(&["plan", "list"]);
+
+    ok(&listed);
+    let mut lines: Vec<&str> = listed.out.lines().collect();
+    lines.sort();
+    let mut expected = vec!["doors", &first[..12], &second[..12], &unnamed[..12]];
+    expected.sort();
+    assert_eq!(lines, expected, "{}", listed.out);
 }
 
 // ---- #655: a job is taken in only into a plan; refs/watchbill/jobs/ is read once, to say how to move it ----

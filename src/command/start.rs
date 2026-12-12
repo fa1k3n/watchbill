@@ -1058,7 +1058,8 @@ pub(crate) fn run_start(
                 // A fixer of a plan after a review that left nothing to fix (#765): a guard that `--ignore-no-must`
                 // alone passes (WB-BUILD-441, WB-BUILD-442), before anything is posted, read from the comments of the
                 // change brought for it, so that they are read once. Only where a reviewer's comment of the round is
-                // found: where none is, or they cannot be read, the fixer starts as before.
+                // found: where none is, the fixer starts as before; where they cannot be read, the start is refused
+                // for the read, below, as before.
                 let guard = match (role, &job, value_of(&handed.values, "change"), &round) {
                     ("fixer", Some(issue), Some(change), Some(round)) if !words.ignore_no_must => {
                         no_must_guard(&found, issue, change, round)

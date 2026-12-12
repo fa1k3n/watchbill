@@ -15526,13 +15526,17 @@ fn test_WB_BUILD_441_start_fixer_after_a_must_or_where_the_findings_cannot_be_re
         assert!(nothing_to_fix(&err).is_empty(), "{}: {}", what, err);
     }
 
-    // The comments of the change cannot be read: the fixer is not refused for a review with no must.
+    // The comments of the change cannot be read: the fixer is not refused for a review with no must, but the start
+    // ends with 1 on the failed read itself, as before #765, before anything is posted.
     let bench = self::bench();
     reviewed_54(&bench, REVIEW_NO_FINDINGS);
     fs::write(bench.at("cbodies.status"), "1\n").unwrap();
     let sandbox = pass_through(&bench);
     let run = bench.start_by(&sandbox, &["start", "fixer", "54"]);
     let err = text_of(&run.stderr);
+    refused_before_posting(&bench, &run, &["change_comment_bodies"]);
+    assert!(labelled_line(&err, "wb start fixer", "limit").is_some(), "{}", err);
+    assert!(labelled_line(&err, "wb start fixer", "guard").is_none(), "{}", err);
     assert!(nothing_to_fix(&err).is_empty(), "{}", err);
     assert!(!err.contains("--ignore-no-must"), "{}", err);
 }

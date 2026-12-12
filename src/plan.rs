@@ -866,12 +866,16 @@ fn listing(root: &str) -> Result<Listing, String> {
 }
 
 /// The plan that `word` names by its name (#757): the one plan, removed or not, whose first commit holds `word` as its
-/// trailer `Name:`. `Ok(None)` where no plan's first commit holds it. `Err` where the word could name more than one
-/// plan (WB-JOB-293): the first commits of two plans or more hold it, or the one that holds it is not the only plan the
-/// word could be, as a prefix of 7 hex digits or more, or the whole hash, of another, or as a ref under `PREFIX` named
-/// by the word, as the ref of an issue is. Each plan it could be is named by its first 12 hex digits. The program
-/// refuses here; it does not choose.
+/// trailer `Name:`. `Ok(None)` where no plan's first commit holds it, or where `word` is a name `wb plan -b` would
+/// refuse (`name_fault_of`): such a name names no plan, and the word is read as a hash or a prefix. `Err` where the
+/// word could name more than one plan (WB-JOB-293): the first commits of two plans or more hold it, or a ref under
+/// `PREFIX` is named by the word, as the ref of an issue is. Each plan it could be is named by its first 12 hex digits.
+/// The program refuses here; it does not choose. A name that passes `name_fault_of` is never 7 hex digits or more, so
+/// it is never a prefix of a plan's hash, nor a whole hash.
 fn named_by(root: &str, word: &str) -> Result<Option<String>, String> {
+    if name_fault_of(word).is_some() {
+        return Ok(None);
+    }
     let listing = listing(root)?;
     let holders: Vec<&str> = listing
         .names
@@ -893,38 +897,12 @@ fn named_by(root: &str, word: &str) -> Result<Option<String>, String> {
         }
     };
     if listing.refs.iter().any(|name| name == word) {
-        let other = if is_hash(word) {
-            format!("the hash of the plan {}", shown(word))
-        } else {
-            format!(
-                "the name of the ref {}{}, as the ref of an issue is",
-                PREFIX,
-                crate::issue::shown(word)
-            )
-        };
         return Err(format!(
-            "{} is the name of the plan {}, and also {}. Give the hash of the plan meant",
+            "{} is the name of the plan {}, and also the name of the ref {}{}, as the ref of an issue is. Give the hash of the plan meant",
             crate::issue::shown(word),
             shown(&one),
-            other
-        ));
-    }
-    let hex = word.len() >= SHORTEST
-        && word
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    let prefixed: Vec<String> = listing
-        .refs
-        .iter()
-        .filter(|name| hex && name.starts_with(word) && **name != one)
-        .map(|name| shown(name))
-        .collect();
-    if !prefixed.is_empty() {
-        return Err(format!(
-            "{} is the name of the plan {}, and also a prefix of the hash of {}. Give the hash of the plan meant",
-            crate::issue::shown(word),
-            shown(&one),
-            prefixed.join(", ")
+            PREFIX,
+            crate::issue::shown(word)
         ));
     }
     Ok(Some(one))

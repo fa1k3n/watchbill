@@ -1872,17 +1872,55 @@ fn test_WB_JOB_293_a_name_the_first_commits_of_two_plans_hold_is_refused_naming_
     refuses_naming_each(&bench, "brakes", &[&first, &second]);
 }
 
+/// What each command of `taking(word)` but `wb plan remove`, which writes, ends with and prints on standard output.
+fn said_by_each(bench: &Bench, word: &str) -> Vec<(Vec<String>, i32, String)> {
+    bench.git(&["config", "core.editor", "false"]);
+    taking(word)
+        .into_iter()
+        .filter(|words| words[..2] != ["plan".to_string(), "remove".to_string()])
+        .map(|words| {
+            let args: Vec<&str> = words.iter().map(String::as_str).collect();
+            let said = bench.wb(&args);
+            (words.clone(), said.code, said.out)
+        })
+        .collect()
+}
+
 #[test]
-fn test_WB_JOB_293_a_name_one_plan_holds_that_is_a_prefix_of_another_plans_hash_is_refused_naming_each() {
+fn test_WB_JOB_292_a_name_of_8_hex_digits_names_no_plan_and_is_read_as_a_prefix_of_a_hash() {
+    // A name `wb plan -b` would refuse names no plan (#757, reading 6): the word reads as it did with no such name.
     let bench = bench();
     bench.taken_in("doors", OTHER, &[]);
     let doors = bench.plan_hash("doors");
-    // A plan named by the first 8 hex digits of the hash of `doors`: `wb plan -b` takes no such name, another clone may.
-    let word = &doors[..8];
-    let named = plan_by_git(&bench, Some(word), TEXT);
-    assert_eq!(bench.plans_named(word), vec![named.clone()], "{}", bench.refs());
+    let word = doors[..8].to_string();
+    let before = said_by_each(&bench, &word);
 
-    refuses_naming_each(&bench, word, &[&named, &doors]);
+    // A plan named by the first 8 hex digits of the hash of `doors`: `wb plan -b` takes no such name, another clone may.
+    let named = plan_by_git(&bench, Some(&word), TEXT);
+    assert_eq!(bench.plans_named(&word), vec![named.clone()], "{}", bench.refs());
+
+    assert_eq!(said_by_each(&bench, &word), before);
+    let shown = bench.wb(&["plan", "show", &word]);
+    ok(&shown);
+    assert!(shown.out.contains(&doors[..12]), "{}", shown.out);
+    assert!(!shown.out.contains(&named[..12]), "{}", shown.out);
+}
+
+#[test]
+fn test_WB_JOB_292_a_name_that_is_the_whole_hash_of_another_plan_names_no_plan_and_the_hash_names_that_plan() {
+    let bench = bench();
+    bench.taken_in("doors", OTHER, &[]);
+    let doors = bench.plan_hash("doors");
+    let before = said_by_each(&bench, &doors);
+
+    // A plan named by the whole hash of `doors`, as another clone could write it.
+    let named = plan_by_git(&bench, Some(&doors), TEXT);
+    assert_eq!(bench.plans_named(&doors), vec![named.clone()], "{}", bench.refs());
+
+    assert_eq!(said_by_each(&bench, &doors), before);
+    let shown = bench.wb(&["plan", "show", &doors]);
+    ok(&shown);
+    assert!(!shown.out.contains(&named[..12]), "{}", shown.out);
 }
 
 #[test]

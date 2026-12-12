@@ -3423,6 +3423,82 @@ fn test_WB_STATUS_140_the_watch_paths_name_the_job_refs_the_notes_ref_and_the_st
     assert!(watch.iter().all(|path| !path.is_empty()), "{:?}", watch);
 }
 
+/// Whether `path` is one of `watch` or under one of them.
+fn is_watched(watch: &[&str], path: &str) -> bool {
+    watch
+        .iter()
+        .any(|watched| path == *watched || path.starts_with(&format!("{}/", watched.trim_end_matches('/'))))
+}
+
+#[test]
+fn test_WB_STATUS_437_watch_names_the_folder_of_wbs_tags() {
+    let (folder, state) = json_fixture();
+    let (out, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let watch = lines[0].at("watch").strings();
+    // An acceptance and a finish are signed tags under `refs/tags/watchbill/` (#521): the folder they are under is
+    // watched, from the root of the repository as the other refs are.
+    assert!(watch.contains(&".git/refs/tags/watchbill"), "{:?}", watch);
+    for tags in [watchbill::signers::ACCEPT_TAGS, watchbill::signers::FINISHED_TAGS] {
+        let path = format!(".git/{}184/0", tags);
+        assert!(is_watched(&watch, &path), "{} not under {:?}", path, watch);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_437_in_a_linked_worktree_watch_names_the_shared_folder_of_wbs_tags() {
+    let (folder, state) = json_fixture();
+    let linked = linked_worktree(&folder.path);
+    let (out, _, _) = json_of(&linked, Some(&state.path), &[]);
+    let lines = json::lines(&out);
+    let watch = lines[0].at("watch").strings();
+    let shared = git_text(&linked, &["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    // The tags are shared by the worktrees: the folder of the common dir, not one of the worktree's own.
+    let path = format!("{}/refs/tags/watchbill", shared.trim());
+    assert!(watch.contains(&path.as_str()), "{} not in {:?}", path, watch);
+}
+
+/// Each file under the paths of `watch` (from the root `folder`, or absolute), with what it holds.
+fn watched_files(folder: &Path, watch: &[&str]) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    fn walk(path: &Path, into: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
+        if path.is_dir() {
+            let mut entries: Vec<_> = fs::read_dir(path).unwrap().map(|entry| entry.unwrap().path()).collect();
+            entries.sort();
+            for entry in entries {
+                walk(&entry, into);
+            }
+        } else if let Ok(bytes) = fs::read(path) {
+            into.push((path.to_path_buf(), bytes));
+        }
+    }
+    let mut all = Vec::new();
+    for path in watch {
+        walk(&folder.join(path), &mut all);
+    }
+    all
+}
+
+#[test]
+fn test_WB_STATUS_437_an_acceptance_of_a_plan_with_no_branch_changes_a_watched_path() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["184"]);
+    comments(&folder.path, "184", &[]);
+    // The plan's file is on its ref, and no branch of the plan is there (#771).
+    file_on_ref(&folder.path, "184", &BARE_ISSUE.replace("{issue}", "184"));
+    let (out, _, run) = json_of(&folder.path, None, &[]);
+    assert!(!out.is_empty(), "{}", text(&run.stderr));
+    let lines = json::lines(&out);
+    let watch = lines[0].at("watch").strings();
+    let before = watched_files(&folder.path, &watch);
+
+    let run = wb(&folder.path, &["accept", "--no-commit", "--", "184"], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(!common::acceptance_tags(&folder.path, "184").trim().is_empty());
+
+    let after = watched_files(&folder.path, &watch);
+    assert_ne!(before, after, "the acceptance changed nothing under {:?}", watch);
+}
+
 /// The `waits for:` line of `wb status <plan>`, as the role and what follows it in the brackets.
 fn long_waits(folder: &Path, state: Option<&Path>, number: &str) -> Option<(String, String)> {
     let run = run_status_in(folder, state, &[number]);

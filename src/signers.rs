@@ -31,6 +31,9 @@ pub const ROLES: [&str; 6] = ["accept", "start", "handover", "answer", "architec
 /// The most the list may be.
 pub const CAP: u64 = 64 * 1024;
 
+/// The folder of the tags of `wb`: `ACCEPT_TAGS` and `FINISHED_TAGS` are under it.
+pub const TAGS: &str = "refs/tags/watchbill/";
+
 /// Where the tags of the acceptances of the plans' files are.
 pub const ACCEPT_TAGS: &str = "refs/tags/watchbill/accept/";
 

@@ -15606,13 +15606,18 @@ fn test_WB_BUILD_443_an_unattended_fixer_after_a_review_with_no_must_is_refused_
     let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
     let sandbox = pass_through(&bench);
 
-    // Refused with 1, the review with no must named beside the gates of #651 that hold.
+    // Refused with 1 at the gates, as WB-BUILD-417 refuses every unattended fixer: the change's comments are not read
+    // (the decision on #765).
     let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended"]);
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}", err);
     assert!(err.contains("change_to_an_existing_test"), "{}", err);
-    assert!(!nothing_to_fix(&err).is_empty(), "{}", err);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+    assert!(
+        !bench.calls().iter().any(|call| call.starts_with("cbodies ")),
+        "{:?}",
+        bench.calls()
+    );
 
     // The flag is not taken with `--unattended`: a guard is a person's to pass. Nothing is written.
     let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended", "--ignore-no-must"]);

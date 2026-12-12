@@ -501,7 +501,7 @@ fn test_WB_PROMPT_3_both_readmes_say_the_rule() {
     let rule = "a lower-case word in braces";
     let folder = set_up();
     assert!(read(&folder.path.join(".watchbill/project/README.md")).contains(rule));
-    assert!(read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("README.md")).contains(rule));
+    assert!(manual().contains(rule));
 }
 
 #[test]

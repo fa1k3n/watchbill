@@ -187,7 +187,7 @@ fn test_WB_PROMPT_82_the_review_and_the_fix_say_a_change_with_no_issue_has_its_s
 
 #[test]
 fn test_WB_PROMPT_84_the_readme_has_a_section_before_you_start_on_signing_that_names_the_two_settings() {
-    let readme = fs::read_to_string(root().join("README.md")).unwrap();
+    let readme = fs::read_to_string(root().join("docs/setting-up.md")).unwrap();
     let at = readme
         .find("\n## Before you start: signing\n")
         .expect("no section 'Before you start: signing'");

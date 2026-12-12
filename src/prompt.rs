@@ -1023,7 +1023,7 @@ pub fn derive_with(
         match pattern(key)? {
             None if need.strict => {
                 return Err(PromptError(format!(
-                    "the round is worked out from the stamps that `{}` of watchbill.yml prints, and it has no `{}`. Add the line (see the README), or give --round",
+                    "the round is worked out from the stamps that `{}` of watchbill.yml prints, and it has no `{}`. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns), or give --round",
                     key, key
                 ))
                 .into())
@@ -1054,7 +1054,7 @@ pub fn derive_with(
         match (pattern("change_of_branch")?, branch) {
             (None, _) if need.strict => {
                 return Err(PromptError(
-                    "the change is worked out by `change_of_branch` of watchbill.yml, and it has none. Add the line (see the README), or give --change".to_string(),
+                    "the change is worked out by `change_of_branch` of watchbill.yml, and it has none. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns), or give --change".to_string(),
                 )
                 .into())
             }

@@ -17,14 +17,14 @@ Named or not, each release of `wb` and of the extension, and each set released t
 3. **The releases fit together:** the lowest `wb` the extension reads is the `wb` released with it or older; the interface the adapters need is one that `wb` provides (`watchbill-adapter-interface`, #188).
 4. **The nightly system test is green** on the builds (#412), as far as it is built by then.
 5. **The target is walked:** each element of the extension's pictures that the release builds is marked built in the table of elements, and each that differs has its decision.
-6. **The goals are checked:** each issue in it is listed under a goal of the README, or under a decision of the owner that added one.
+6. **The goals are checked:** each issue in it is listed under a goal of [goals.md](goals.md), or under a decision of the owner that added one.
 7. **The notes** name each release, its build and its verification, and what a person can do now.
 
 ## Eight bells
 
 Eight bells is 1.0. It holds all a release holds, and more, since from it on what Watchbill writes and reads is a promise:
 
-- **Every goal of the README is held**, and every non-goal still one.
+- **Every goal of [goals.md](goals.md) is held**, and every non-goal still one.
 - **Every requirement row is Verified** on the build that ships, none Draft or Implemented, and each Deprecated one names what replaced it.
 - **The breakout** (#196) is done, and every way out it found is a case of the system test.
 - **Reconstruction** (#414) passes on every nightly build: another machine verifies a job's history from git alone.
@@ -42,7 +42,7 @@ Proposed on 2026-11-29, to be questioned and defined. Each is a statement of wha
 
 **Purpose, proposed.** A team doing embedded work can let agents work an issue from plan to change, under rules a person sets and the program enforces, and anyone can verify afterwards what happened, from git alone.
 
-**The test, proposed.** An issue belongs to eight bells only if 1.0 cannot be claimed without it: a goal of the README held, every row verified on the build that ships, the breakout done, reconstruction passing, an agreed element of the extension's target, or the promise that records stay readable. An issue that makes Watchbill better, but is not needed for it to be trusted, belongs to dead reckoning.
+**The test, proposed.** An issue belongs to eight bells only if 1.0 cannot be claimed without it: a goal of `docs/goals.md` held, every row verified on the build that ships, the breakout done, reconstruction passing, an agreed element of the extension's target, or the promise that records stay readable. An issue that makes Watchbill better, but is not needed for it to be trusted, belongs to dead reckoning.
 
 **Open questions.**
 - Is a tier of model (#339) part of trust, or of steering?

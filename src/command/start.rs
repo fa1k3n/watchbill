@@ -799,7 +799,7 @@ pub(crate) fn run_start(
                     Ok(Some(line)) => line,
                     Ok(None) => {
                         let why = format!(
-                            "the fixer follows the reviewer (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see the README)",
+                            "the fixer follows the reviewer (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns)",
                             key
                         );
                         return refused(&mut lines, err, "rule", &why);
@@ -1108,7 +1108,7 @@ pub(crate) fn run_start(
         (Ok(Some(line)), _) => Some(line),
         (Ok(None), Some(_)) => None,
         (Ok(None), None) => {
-            let why = format!("watchbill.yml has no `{}`, so the stamp cannot be posted, and no session is started without it. Add the line (see the README), or use --prompt.", post);
+            let why = format!("watchbill.yml has no `{}`, so the stamp cannot be posted, and no session is started without it. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns), or use --prompt.", post);
             return not_posted(&mut lines, err, &why);
         }
         (Err(why), _) => return not_posted(&mut lines, err, &why.to_string()),
@@ -1294,7 +1294,7 @@ pub(crate) fn run_start(
     if !named.is_empty() {
         let _ = writeln!(
             err,
-            "{}: the session starts all the same. A hook's program and what it reads go in `binds` of the runner '{}' in the organisation's file {}, read-only (see the README, A runner's hooks)",
+            "{}: the session starts all the same. A hook's program and what it reads go in `binds` of the runner '{}' in the organisation's file {}, read-only (see /usr/share/doc/watchbill/docs/view.md, A runner's hooks)",
             name,
             runner,
             organisation.display()

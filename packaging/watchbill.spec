@@ -83,6 +83,11 @@ install -m 0644 packaging/man/wb-clean.1 %{buildroot}%{_mandir}/man1/wb-clean.1
 install -m 0644 packaging/man/wb-prompt.1 %{buildroot}%{_mandir}/man1/wb-prompt.1
 install -m 0644 packaging/man/wb-revision.1 %{buildroot}%{_mandir}/man1/wb-revision.1
 install -m 0644 packaging/man/wb-compare.1 %{buildroot}%{_mandir}/man1/wb-compare.1
+# The manual (#777): the parts of docs/ that the README links and the texts of wb name, in a folder docs/
+# beside the README, so that the links between them hold. %doc copies the folder whole.
+mkdir -p manual/docs
+cp -p docs/goals.md docs/setting-up.md docs/plans.md docs/sessions.md docs/view.md docs/status.md \
+  docs/commands.md docs/words.md docs/revision.md docs/rules-held.md docs/logo-dark.svg docs/logo-light.svg manual/docs/
 mkdir -p %{buildroot}%{_datadir}/watchbill
 cp -a share/watchbill/. %{buildroot}%{_datadir}/watchbill/
 
@@ -93,7 +98,7 @@ cp -a share/watchbill/. %{buildroot}%{_datadir}/watchbill/
 # and rpmbuild stops at it. A test holds the manifest to these lines (WB-REV-22).
 %files
 %license LICENSE NOTICE
-%doc README.md
+%doc README.md manual/docs
 %{_bindir}/wb
 %{_bindir}/watchbill
 %dir /usr/share/bash-completion

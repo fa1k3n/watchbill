@@ -545,8 +545,11 @@ fn test_WB_STATUS_119_the_usage_the_manual_and_the_readme_name_what_a_needs_pers
             "needs a person (<role> round <n>: wb status <plan>)",
         ),
         ("packaging/man/wb-status.1", "until the next start of any role"),
-        ("README.md", "`needs a person (<role> round <n>: wb status <plan>)`"),
-        ("README.md", "until the next start of any role"),
+        (
+            "docs/status.md",
+            "`needs a person (<role> round <n>: wb status <plan>)`",
+        ),
+        ("docs/status.md", "until the next start of any role"),
         ("packaging/wb.bash", "\"not read\""),
     ] {
         assert!(read(&root.join(file)).contains(needle), "{} lacks {}", file, needle);

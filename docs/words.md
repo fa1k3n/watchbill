@@ -1,6 +1,6 @@
 # The words of `wb`
 
-The words `wb` and its documents use, one line each, and how they are like git. A command that is not built yet is marked with its issue, as `wb help` marks it. The README says what each does: [README.md](../README.md).
+The words `wb` and its documents use, one line each, and how they are like git. A command that is not built yet is marked with its issue, as `wb help` marks it. The manual says what each does: [the README](../README.md) and the parts it links in `docs/`.
 
 ## The words
 

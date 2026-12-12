@@ -740,7 +740,7 @@ fn test_WB_RES_9_docs_words_md_has_an_entry_for_resource_uses_and_resources() {
 
 #[test]
 fn test_WB_CONF_171_the_readme_says_a_shared_resource_that_is_an_endpoint_of_reach_is_held_to_both() {
-    let readme = document("README.md");
+    let readme = manual();
     assert!(
         readme.lines().any(|line| line.contains("shared resource")
             && line.contains("`reach`")

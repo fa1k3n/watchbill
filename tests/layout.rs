@@ -384,7 +384,7 @@ fn named_releases(name: &str, text: &str) -> Vec<String> {
 
 #[test]
 fn test_WB_CMD_91_the_README_the_words_the_man_pages_and_help_name_no_release_that_something_is_planned_for() {
-    let mut found = named_releases("README.md", &readme());
+    let mut found = named_releases("README.md and docs/", &manual());
     let words = fs::read_to_string(format!("{}/docs/words.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
     found.extend(named_releases("docs/words.md", &words));
     let man = format!("{}/packaging/man", env!("CARGO_MANIFEST_DIR"));
@@ -631,7 +631,7 @@ fn test_WB_CMD_332_the_help_the_usage_the_completion_and_the_man_pages_name_no_c
 #[test]
 fn test_WB_REVERT_191_the_readme_and_the_words_name_no_wb_checkout_and_say_git_log_of_the_plan_s_ref() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let readme = read(&root.join("README.md"));
+    let readme = manual();
     assert!(!readme.contains("wb checkout"), "the README names wb checkout");
     assert!(
         readme.contains("git log refs/watchbill/plans/<plan>"),
@@ -643,4 +643,273 @@ fn test_WB_REVERT_191_the_readme_and_the_words_name_no_wb_checkout_and_say_git_l
         !words.contains("| `checkout` |"),
         "docs/words.md has a row for the word checkout"
     );
+}
+
+// ---- WB-CMD-350: the README is a short introduction, and links each part of the manual (#777) ----
+
+#[test]
+fn test_WB_CMD_350_the_readme_is_short_and_links_each_part_of_the_manual() {
+    let readme = readme();
+    let lines = readme.lines().count();
+    assert!(lines <= 150, "the README has {} lines, more than 150", lines);
+    for heading in [
+        "## What it is",
+        "## Who it is for",
+        "## One piece of work",
+        "## Installing it",
+        "## Read on",
+    ] {
+        assert!(
+            readme.lines().any(|line| line == heading),
+            "the README has no {}",
+            heading
+        );
+    }
+    let read_on = &readme[readme.find("## Read on").unwrap()..];
+    for part in MANUAL {
+        assert!(
+            read_on.contains(&format!("]({})", part)),
+            "Read on does not link {}",
+            part
+        );
+    }
+    assert!(
+        readme.contains("dnf install"),
+        "the README does not say how to install with dnf"
+    );
+    for command in [
+        "wb plan -b",
+        "wb start planner",
+        "wb accept",
+        "wb start tester",
+        "wb start coder",
+        "wb start reviewer",
+        "wb start fixer",
+    ] {
+        assert!(readme.contains(command), "the flow of the README has no {}", command);
+    }
+}
+
+// ---- WB-CMD-351: no link of a Markdown file points at a file or a heading that is not there (#777) ----
+
+/// The anchors GitHub makes of the headings of a Markdown text, outside fenced blocks.
+fn anchors(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut fenced = false;
+    for line in text.lines() {
+        if line.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        let hashes = line.chars().take_while(|c| *c == '#').count();
+        if fenced || hashes == 0 || hashes > 6 || !line[hashes..].starts_with(' ') {
+            continue;
+        }
+        let slug: String = line[hashes..]
+            .trim()
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_' || *c == ' ')
+            .map(|c| if c == ' ' { '-' } else { c })
+            .collect();
+        let seen = counts.entry(slug.clone()).or_insert(0);
+        found.push(if *seen == 0 { slug } else { format!("{}-{}", slug, seen) });
+        *seen += 1;
+    }
+    found
+}
+
+/// The targets of the links `](…)` of a Markdown text, outside fenced blocks and code spans.
+fn link_targets(text: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    let mut fenced = false;
+    for line in text.lines() {
+        if line.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        let plain: String = line.split('`').step_by(2).collect::<Vec<_>>().join("");
+        let mut rest = plain.as_str();
+        while let Some(at) = rest.find("](") {
+            let after = &rest[at + 2..];
+            let end = after
+                .find(|c: char| c == ')' || c.is_whitespace())
+                .unwrap_or(after.len());
+            targets.push(after[..end].to_string());
+            rest = &after[end..];
+        }
+    }
+    targets
+}
+
+/// Every link to a file of the repository that names no file there, or a heading the file has not.
+fn broken_links(root: &std::path::Path, files: &[String]) -> Vec<String> {
+    let mut broken = Vec::new();
+    for file in files {
+        let path = root.join(file);
+        let text = read(&path);
+        for target in link_targets(&text) {
+            let scheme = target.split(':').next().unwrap_or("");
+            if target.contains(':') && !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphabetic()) {
+                continue;
+            }
+            let (place, anchor) = match target.split_once('#') {
+                Some((place, anchor)) => (place, Some(anchor)),
+                None => (target.as_str(), None),
+            };
+            let goal = if place.is_empty() {
+                path.clone()
+            } else {
+                path.parent().unwrap().join(place)
+            };
+            if !goal.exists() {
+                broken.push(format!("{}: {}: no such file", file, target));
+                continue;
+            }
+            if let Some(anchor) = anchor {
+                if goal.extension().is_some_and(|e| e == "md") && !anchors(&read(&goal)).iter().any(|a| a == anchor) {
+                    broken.push(format!("{}: {}: no such heading", file, target));
+                }
+            }
+        }
+    }
+    broken
+}
+
+/// The Markdown files git holds in this checkout, with those not yet added.
+fn markdown_files(root: &std::path::Path) -> Vec<String> {
+    let out = std::process::Command::new("git")
+        .args(["ls-files", "--cached", "--others", "--exclude-standard", "*.md"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    let listed: Vec<String> = text(&out.stdout)
+        .lines()
+        .filter(|f| root.join(f).exists())
+        .map(String::from)
+        .collect();
+    if !listed.is_empty() {
+        return listed;
+    }
+    // Outside a checkout, as in the %check of the RPM, built from the tarball: the files of the tree, but
+    // those that the build makes (target/, build/, and manual/, the copy of the manual that %install makes).
+    let mut found = Vec::new();
+    markdown_under(root, root, &mut found);
+    found.sort();
+    found
+}
+
+/// The Markdown files under a folder, by their paths from the root, but in the folders a build makes.
+fn markdown_under(root: &std::path::Path, folder: &std::path::Path, found: &mut Vec<String>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        if path.is_dir() {
+            let made = folder == root && ["target", "build", "manual", ".git"].contains(&name.as_str());
+            if !made {
+                markdown_under(root, &path, found);
+            }
+        } else if name.ends_with(".md") {
+            found.push(path.strip_prefix(root).unwrap().to_string_lossy().to_string());
+        }
+    }
+}
+
+#[test]
+fn test_WB_CMD_351_no_link_of_a_markdown_file_points_at_a_file_or_a_heading_that_is_not_there() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let files = markdown_files(root);
+    assert!(files.iter().any(|f| f == "README.md"), "{:?}", files);
+    let broken = broken_links(root, &files);
+    assert!(broken.is_empty(), "{:#?}", broken);
+}
+
+#[test]
+fn test_WB_CMD_351_a_link_to_a_heading_that_is_gone_is_seen() {
+    let folder = folder();
+    put(
+        &folder.path,
+        "a.md",
+        "# A\n\n## The view\n\n## The view\n\n[b](b.md#gone) [c](#the-view-1) `[d](#no)` [e](https://x.org/#y)\n",
+    );
+    put(
+        &folder.path,
+        "b.md",
+        "# B\n\n```\n## gone\n```\n\n[a](a.md#the-view) [n](nothing.md)\n",
+    );
+    let files = ["a.md".to_string(), "b.md".to_string()];
+    assert_eq!(
+        broken_links(&folder.path, &files),
+        vec![
+            "a.md: b.md#gone: no such heading".to_string(),
+            "b.md: nothing.md: no such file".to_string()
+        ]
+    );
+    assert_eq!(
+        anchors("## What #633 cut\n## The plan's file\n## Before you start: signing"),
+        vec!["what-633-cut", "the-plans-file", "before-you-start-signing"]
+    );
+}
+
+// ---- WB-CMD-353: a text of wb sends a person to a part of the manual as installed, not the README (#777) ----
+
+/// The files of a folder and of the folders under it.
+fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files_under(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
+}
+
+#[test]
+fn test_WB_CMD_353_no_text_of_wb_says_see_the_readme_and_each_names_a_part_the_package_installs() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut named = 0;
+    for path in files_under(&root.join("src")) {
+        let source = read(&path);
+        assert!(
+            !source.contains("see the README"),
+            "{} says see the README",
+            path.display()
+        );
+        for (at, _) in source.match_indices("(see /usr/share/doc/watchbill/docs/") {
+            let rest = &source[at + "(see /usr/share/doc/watchbill/".len()..];
+            let part = &rest[..rest.find(',').unwrap()];
+            let section = &rest[part.len() + 2..rest.find(')').unwrap()];
+            let text = read(&root.join(part));
+            assert!(
+                text.lines().any(|line| line.trim_start_matches('#').trim() == section
+                    || line.starts_with(&format!("- **{}", section))),
+                "{}: {} has no section {}",
+                path.display(),
+                part,
+                section
+            );
+            named += 1;
+        }
+    }
+    assert!(named > 0, "no text of wb names a part of docs/");
+    // The package installs the parts, in a folder docs/ beside the README, where the texts say.
+    let spec = read(&root.join("packaging/watchbill.spec"));
+    assert!(
+        spec.contains("\n%doc README.md manual/docs\n"),
+        "the spec does not install the manual"
+    );
+    for part in MANUAL {
+        assert!(
+            spec.contains(&format!(" {} ", part)) || spec.contains(&format!(" {} \\", part)),
+            "the spec does not install {}",
+            part
+        );
+    }
 }

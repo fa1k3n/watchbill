@@ -1029,7 +1029,7 @@ fn test_WB_VIEW_140_hooks_not_in_the_form_read_are_said_so_and_other_types_are_n
 
 #[test]
 fn test_WB_VIEW_141_the_readme_says_how_a_runner_s_hooks_work_in_a_view() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     let start = readme
         .find("### A runner's hooks")
         .expect("the README has no section on a runner's hooks");

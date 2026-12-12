@@ -2533,7 +2533,7 @@ fn test_WB_BUILD_170_plan_show_says_the_ref_is_not_as_wb_writes_it() {
 
 #[test]
 fn test_WB_BUILD_170_the_readme_says_what_the_ref_as_wb_writes_it_is_and_how_a_person_repairs_it() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     assert!(readme.contains("as `wb` writes it"), "README.md");
     assert!(readme.contains("Repairing the plan's ref"), "README.md");
     assert!(readme.contains("git push --force-with-lease origin"), "README.md");
@@ -2945,7 +2945,7 @@ fn test_WB_BUILD_389_an_octopus_merge_makes_the_ref_not_as_wb_writes_it() {
 
 #[test]
 fn test_WB_BUILD_170_the_readme_says_a_forced_push_to_a_chain_all_signed_is_not_seen() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     assert!(readme.contains("A forced push to another chain"), "README.md");
     assert!(readme.contains("only the holders of the keys"), "README.md");
 }
@@ -3089,7 +3089,7 @@ fn test_WB_JOB_48_on_a_bad_ref_list_and_show_do_not_believe_the_tip_s_removed() 
 
 #[test]
 fn test_WB_JOB_48_the_readme_says_to_look_at_the_merges_other_parents_before_moving_the_ref() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     assert!(
         readme.contains("git log --graph refs/watchbill/plans/<plan>"),
         "README.md"
@@ -3265,7 +3265,7 @@ fn test_WB_JOB_45_the_help_and_the_page_of_plan_say_unknown_the_line_of_list_and
 
 #[test]
 fn test_WB_JOB_48_the_readme_does_not_say_always_where_a_merge_may_name_a_side_chain() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     assert!(
         !readme.contains("is always the last that is as `wb` writes it"),
         "README.md"

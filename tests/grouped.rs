@@ -702,7 +702,8 @@ fn test_WB_JOB_66_a_plan_is_named_by_its_hash_shown_by_12_and_found_by_a_prefix(
     assert!(said.out.contains(&name[..12]), "{}", said.out);
     let listed = bench.wb(&["plan", "list"]);
     ok(&listed);
-    assert_eq!(listed.out, format!("{}\n", &name[..12]));
+    // Listed by the name its first commit holds since #757 (WB-JOB-294).
+    assert_eq!(listed.out, "fixes\n");
     let shown = bench.show(&name[..7]);
     assert!(shown.contains(&name[..12]), "{}", shown);
 }
@@ -1256,7 +1257,9 @@ fn test_WB_JOB_65_a_copy_or_a_symbolic_ref_of_a_plan_is_no_plan_and_list_passes_
 
     ok(&said);
     let fixes = bench.h("fixes");
-    assert_eq!(said.out, format!("{}\n", &fixes[..12]));
+    // Listed by the name its first commit holds since #757 (WB-JOB-294), the plan of `fixes` alone.
+    assert_eq!(said.out, "fixes\n");
+    assert!(!said.out.contains(&fixes[..12]), "{}", said.out);
     assert!(said.err.contains("copy") && said.err.contains("sym"), "{}", said.err);
     // One job is in one plan: the copy holds it in no plan of its own.
     let refused = bench.take("other", &["-m", ONE]);
@@ -1312,10 +1315,10 @@ fn test_WB_BUILD_174_a_start_on_a_copy_or_a_symbolic_ref_writes_nothing_and_a_st
 // ---- WB-JOB-75 and the states in wb status: each plan is listed by its name, with its state ----
 
 /// The line of `wb status` of the plan `fixes`, under its heading: the heading and the line. The plan is listed by
-/// the first 12 hex digits of its hash, which names it since #521.
+/// the first 12 hex digits of its hash, which names it since #521, after its name since #757 (WB-STATUS-431).
 fn listed(bench: &Bench) -> (String, String) {
     let said = bench.wb(&["status"]);
-    let shown = format!("\t{}", &bench.h("fixes")[..12]);
+    let shown = format!("\tfixes  {}", &bench.h("fixes")[..12]);
     let mut heading = String::new();
     for line in said.out.lines() {
         if !line.starts_with('\t') && !line.starts_with("  ") && line.ends_with(':') {
@@ -1400,7 +1403,7 @@ fn test_WB_STATUS_105_status_lists_a_plan_named_by_its_hash_by_its_first_12_hex_
 
     let said = bench.wb(&["status"]);
 
-    assert!(said.out.contains(&format!("\t{}", &name[..12])), "{}", said.out);
+    assert!(said.out.contains(&format!("\tfixes  {}", &name[..12])), "{}", said.out);
     assert!(!said.out.contains(&name), "{}", said.out);
 }
 
@@ -1461,12 +1464,9 @@ fn test_WB_JOB_72_a_job_that_a_copy_of_a_plan_s_ref_holds_is_refused_naming_the_
 // A plan is blocked where its first agent step, the tester, cannot start for the plan's own state: it is stale, or its
 // file is written and not accepted. The hint is a line of git's form, under the plan's line, and only for one plan.
 
-/// The hint under the plan `fixes`, which names it by its whole hash (#521).
-fn hint(bench: &Bench) -> String {
-    format!(
-        "  (use \"wb start tester {} -n\" to see why it cannot start)",
-        bench.h("fixes")
-    )
+/// The hint under the plan `fixes`, which names it by its name since #757 (WB-STATUS-431), as it names it alone.
+fn hint() -> String {
+    "  (use \"wb start tester fixes -n\" to see why it cannot start)".to_string()
 }
 
 /// The lines of `wb status fixes` that hint at a dry run.
@@ -1497,7 +1497,7 @@ fn test_WB_BUILD_182_status_of_a_stale_plan_hints_at_the_dry_run_under_the_plan(
     let lines: Vec<&str> = said.out.lines().collect();
     let hint = lines
         .iter()
-        .position(|line| *line == hint(&bench))
+        .position(|line| *line == hint())
         .unwrap_or_else(|| panic!("{}", said.out));
     // Under the plan's line, which names its state.
     assert!(hint > 0 && lines[hint - 1].contains("stale ("), "{}", said.out);
@@ -1508,7 +1508,7 @@ fn test_WB_BUILD_182_status_of_a_stale_plan_hints_at_the_dry_run_under_the_plan(
 fn test_WB_BUILD_182_status_of_a_written_plan_hints_and_of_an_accepted_plan_does_not() {
     let bench = bench();
     planned(&bench, &[ONE]);
-    assert_eq!(dry_run_hints(&bench, &["status", &bench.h("fixes")]), [hint(&bench)]);
+    assert_eq!(dry_run_hints(&bench, &["status", &bench.h("fixes")]), [hint()]);
 
     ok(&bench.wb(&["accept", &bench.h("fixes")]));
 

@@ -97,6 +97,11 @@ pub struct Look {
 /// An issue as it was read.
 struct Found {
     number: String,
+    /// The name the plan's first commit holds, shown on its line before its hash (#757), where it holds one.
+    name: Option<String>,
+    /// The word a command that a line or a hint names takes for the plan (#757): its name where it names the plan
+    /// alone, else its number as it is.
+    word: String,
     /// The branch of the plan in the flow that is shown on its line, or `None` when it is not in the flow.
     branch: Option<String>,
     /// The open changes of that branch.
@@ -348,7 +353,7 @@ impl Found {
                 issue::shown(role),
                 round,
                 issue::shown(role),
-                issue::shown(&self.number)
+                issue::shown(&self.word)
             )
         })
     }
@@ -453,14 +458,14 @@ impl Found {
                     "needs a person ({} round {}: wb status {})",
                     issue::shown(role),
                     round,
-                    issue::shown(&self.number)
+                    issue::shown(&self.word)
                 ),
                 Some((role, None)) => format!(
                     "needs a person ({}: wb status {})",
                     issue::shown(role),
-                    issue::shown(&self.number)
+                    issue::shown(&self.word)
                 ),
-                None => format!("needs a person (wb status {})", issue::shown(&self.number)),
+                None => format!("needs a person (wb status {})", issue::shown(&self.word)),
             });
         }
         parts.join(", ")
@@ -1532,6 +1537,8 @@ fn read_local(
     );
     let found = Found {
         number: number.to_string(),
+        name: crate::plan::name_of(root, number),
+        word: crate::plan::word_for(root, number),
         branch: shown.map(|branch| branch.name.clone()),
         changes: Vec::new(),
         unpushed,
@@ -2835,7 +2842,7 @@ pub fn status(
             if hints && only.is_some() && found.blocks_the_tester() {
                 text.push_str(&format!(
                     "  (use \"wb start tester {} -n\" to see why it cannot start)\n",
-                    issue::shown(&found.number)
+                    issue::shown(&found.word)
                 ));
             }
         }
@@ -2966,7 +2973,7 @@ pub fn status(
                 text.push_str(&format!(
                     "  (use \"wb start {} {}\" to go on once a person has acted)\n",
                     issue::shown(role),
-                    issue::shown(&found.number)
+                    issue::shown(&found.word)
                 ));
             }
             sections.push(text);
@@ -3006,7 +3013,7 @@ pub fn status(
                 lines.push(format!(
                     "  its work comes back when the session ends (exit the session, or wb start {} {} --take-back)",
                     issue::shown(&running.role),
-                    issue::shown(number)
+                    issue::shown(&crate::plan::word_for(root, number))
                 ));
             }
             if !lines.is_empty() {
@@ -3126,7 +3133,7 @@ impl Widths {
         let widest =
             |of: &dyn Fn(&Found) -> String| jobs.iter().map(|found| of(found).chars().count()).max().unwrap_or(0);
         Widths {
-            number: widest(&|found| crate::plan::shown(&found.number)),
+            number: widest(&number_of),
             branch: widest(&|found| found.branch.as_deref().map(issue::shown).unwrap_or_default()),
             change: widest(&changes_of),
         }
@@ -3136,7 +3143,7 @@ impl Widths {
     fn row(&self, found: &Found) -> String {
         let pad =
             |text: String, width: usize| format!("{}{}", text, " ".repeat(width.saturating_sub(text.chars().count())));
-        let mut columns = vec![pad(crate::plan::shown(&found.number), self.number)];
+        let mut columns = vec![pad(number_of(found), self.number)];
         if self.branch > 0 {
             columns.push(pad(
                 found.branch.as_deref().map(issue::shown).unwrap_or_default(),
@@ -3154,6 +3161,15 @@ impl Widths {
             columns.push(issue::shown(title));
         }
         columns.join("  ").trim_end().to_string()
+    }
+}
+
+/// The column of the plan on its line in the long form: its name, where its first commit holds one, before its first
+/// 12 hex digits (#757), as `11-keys  9634eb95c37c`; the 12 hex digits alone where it holds none.
+fn number_of(found: &Found) -> String {
+    match &found.name {
+        Some(name) => format!("{}  {}", issue::shown(name), crate::plan::shown(&found.number)),
+        None => crate::plan::shown(&found.number),
     }
 }
 

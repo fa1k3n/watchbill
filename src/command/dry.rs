@@ -147,7 +147,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                 Some(folder) => init::repository_root_of(folder),
             };
             if let Ok(Some(root)) = found {
-                for gate in super::start::gates(&root, role, words.get("plan"), None, true) {
+                for gate in super::start::gates(&root, role, words.get("plan"), None, true, None) {
                     report.gate(&gate);
                 }
             }
@@ -261,7 +261,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     let held = job.as_deref().and_then(|issue| clean::held(&root, state, issue));
     let as_end = held.is_some()
         && words.unattended
-        && super::start::gates(&root, role, job.as_deref(), None, true)
+        && super::start::gates(&root, role, job.as_deref(), None, true, None)
             .iter()
             .any(|gate| gate.gate == "end");
     match held {
@@ -474,7 +474,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     // 5a. The gates of a start with no person present (#651), in the place of the terminal: every one that holds.
     if words.unattended {
         let plan_file = handed.as_ref().is_some_and(|handed| handed.file.is_some()) || file_read.is_some();
-        for gate in super::start::gates(&root, role, job.as_deref(), round, plan_file) {
+        for gate in super::start::gates(&root, role, job.as_deref(), round, plan_file, stamped.as_deref()) {
             report.gate(&gate);
         }
     }

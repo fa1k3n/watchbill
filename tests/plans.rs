@@ -313,10 +313,10 @@ fn test_WB_JOB_27_list_prints_one_plan_to_a_line_and_nothing_else() {
     bench.added(&["add", "54", "-m", "On a slope too."]);
     assert_eq!(bench.p("54"), plan);
     bench.added(&["add", "horn", "-m", "The horn sounds."]);
-    // Since #521 every plan is named by its hash, and listed by its first 12 hex digits, in the order of their refs.
+    // Since #757 a plan is listed by the name its first commit holds, where no other plan's holds it (WB-JOB-294).
     let mut listed: Vec<String> = ["54", "fixes", "horn"]
         .iter()
-        .map(|name| format!("{}\n", &bench.p(name)[..12]))
+        .map(|name| format!("{}\n", name))
         .collect();
     listed.sort();
 
@@ -343,7 +343,6 @@ fn test_WB_JOB_27_list_of_no_plan_prints_nothing_and_ends_with_0() {
 fn test_WB_JOB_28_list_passes_over_a_ref_that_is_not_a_job_and_says_it_once_and_leaves_out_a_plan_removed() {
     let bench = bench();
     bench.added(&["add", "54", "-m", "The brakes hold."]);
-    let plan = bench.p("54");
     bench.added(&["add", "57", "-m", "The doors close."]);
     let run = bench.wb(&["plan", "remove", &bench.p("57")]);
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -356,7 +355,8 @@ fn test_WB_JOB_28_list_passes_over_a_ref_that_is_not_a_job_and_says_it_once_and_
     let run = bench.wb(&["plan", "list"]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
-    assert_eq!(text(&run.stdout), format!("{}\n", &plan[..12]));
+    // Listed by its name since #757 (WB-JOB-294).
+    assert_eq!(text(&run.stdout), "54\n");
     let said = text(&run.stderr);
     assert_eq!(said.matches("refs/watchbill/plans/junk").count(), 1, "{}", said);
 }
@@ -481,7 +481,9 @@ fn test_WB_JOB_30_show_reads_the_issue_s_file_where_wb_status_does_on_the_issue_
         shown
     );
     assert!(bench.state("54").starts_with("state: accepted by "), "{}", shown);
-    assert!(text(&bench.wb(&["status"]).stdout).starts_with(&format!("Plans in the flow:\n\t{}  plan-54", &plan[..12])));
+    assert!(
+        text(&bench.wb(&["status"]).stdout).starts_with(&format!("Plans in the flow:\n\t54  {}  plan-54", &plan[..12]))
+    );
 }
 
 #[test]
@@ -953,7 +955,7 @@ fn test_WB_JOB_41_a_job_added_after_the_acceptance_voids_it_in_show_status_and_t
     assert!(bench.state("54").starts_with("state: accepted by "));
     let run = bench.wb(&["status"]);
     assert!(
-        text(&run.stdout).starts_with(&format!("Plans in the flow:\n\t{}  plan-54", &plan[..12])),
+        text(&run.stdout).starts_with(&format!("Plans in the flow:\n\t54  {}  plan-54", &plan[..12])),
         "{}",
         text(&run.stdout)
     );
@@ -972,7 +974,7 @@ fn test_WB_JOB_41_a_job_added_after_the_acceptance_voids_it_in_show_status_and_t
     let run = bench.wb(&["status"]);
     assert!(
         text(&run.stdout).starts_with("Plans waiting for you:\n")
-            && text(&run.stdout).contains(&format!("\t{}  plan-54", &plan[..12]))
+            && text(&run.stdout).contains(&format!("\t54  {}  plan-54", &plan[..12]))
             && text(&run.stdout).contains("  planned"),
         "{}",
         text(&run.stdout)
@@ -1014,7 +1016,7 @@ fn test_WB_JOB_41_a_job_added_in_the_same_second_as_the_acceptance_voids_it() {
     let run = bench.wb(&["status"]);
     assert!(
         text(&run.stdout).starts_with("Plans waiting for you:\n")
-            && text(&run.stdout).contains(&format!("\t{}  plan-54", &plan[..12]))
+            && text(&run.stdout).contains(&format!("\t54  {}  plan-54", &plan[..12]))
             && text(&run.stdout).contains("  planned"),
         "{}",
         text(&run.stdout)
@@ -1034,7 +1036,9 @@ fn test_WB_JOB_42_a_planner_stamp_after_the_acceptance_voids_it_and_accepting_ag
     bench.comments(&["[stamp] planner round 1\nrole: planner\ntime: 2000-01-01T00:00:00Z\n"]);
     bench.accept();
     assert!(bench.state("54").starts_with("state: accepted by "));
-    assert!(text(&bench.wb(&["status"]).stdout).starts_with(&format!("Plans in the flow:\n\t{}  plan-54", &plan[..12])));
+    assert!(
+        text(&bench.wb(&["status"]).stdout).starts_with(&format!("Plans in the flow:\n\t54  {}  plan-54", &plan[..12]))
+    );
 
     // A second round, which changed nothing: its stamp is of this second, the same as or after the acceptance, after
     // the commit the acceptance's tag is on (#404).
@@ -1051,7 +1055,7 @@ fn test_WB_JOB_42_a_planner_stamp_after_the_acceptance_voids_it_and_accepting_ag
     let run = bench.wb(&["status"]);
     assert!(
         text(&run.stdout).starts_with("Plans waiting for you:\n")
-            && text(&run.stdout).contains(&format!("\t{}  plan-54", &plan[..12]))
+            && text(&run.stdout).contains(&format!("\t54  {}  plan-54", &plan[..12]))
             && text(&run.stdout).contains("  planned"),
         "{}",
         text(&run.stdout)
@@ -1066,7 +1070,9 @@ fn test_WB_JOB_42_a_planner_stamp_after_the_acceptance_voids_it_and_accepting_ag
         "{}",
         bench.show("54")
     );
-    assert!(text(&bench.wb(&["status"]).stdout).starts_with(&format!("Plans in the flow:\n\t{}  plan-54", &plan[..12])));
+    assert!(
+        text(&bench.wb(&["status"]).stdout).starts_with(&format!("Plans in the flow:\n\t54  {}  plan-54", &plan[..12]))
+    );
 }
 
 #[test]
@@ -1098,7 +1104,7 @@ fn test_WB_JOB_42_a_planner_stamp_taken_back_by_a_revert_voids_nothing_in_show_o
     );
     let run = bench.wb(&["status"]);
     assert!(
-        text(&run.stdout).starts_with(&format!("Plans in the flow:\n\t{}  plan-54", &plan[..12])),
+        text(&run.stdout).starts_with(&format!("Plans in the flow:\n\t54  {}  plan-54", &plan[..12])),
         "{}",
         text(&run.stdout)
     );

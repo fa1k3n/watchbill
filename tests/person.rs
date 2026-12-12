@@ -862,15 +862,21 @@ fn shown(plan: &str) -> &str {
     }
 }
 
-/// The line of `plan` in the long form of `wb status`, and the heading it is under.
+/// The line of `plan` in the long form of `wb status`, and the heading it is under. A plan of `wb plan`, which these
+/// benches name 54 with `wb plan -b 54`, is shown by its name before its 12 hex digits (WB-STATUS-431).
 fn line_of(folder: &Folder, plan: &str) -> (String, String) {
     let out = out_of(&status(folder, &[]));
+    let shown = if plan.len() == 40 {
+        format!("54  {}", shown(plan))
+    } else {
+        plan.to_string()
+    };
     let mut heading = String::new();
     for line in out.lines() {
         if !line.starts_with('\t') && !line.starts_with("  ") && line.ends_with(':') {
             heading = line.to_string();
         }
-        if line.starts_with(&format!("\t{}  ", shown(plan))) {
+        if line.starts_with(&format!("\t{}  ", shown)) {
             return (heading, line.to_string());
         }
     }
@@ -943,11 +949,7 @@ fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_
     let (heading, line) = line_of(&folder, &plan);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
     // `wb start planner <plan>` gives round 4: one more than the planner's stamps.
-    assert!(
-        line.contains(&format!("next: planner round 4 (wb start planner {})", plan)),
-        "{}",
-        line
-    );
+    assert!(line.contains("next: planner round 4 (wb start planner 54)"), "{}", line);
     assert!(!line.contains("needs a person"), "{}", line);
     let out = out_of(&status(&folder, &[]));
     assert!(
@@ -967,11 +969,7 @@ fn test_WB_STATUS_157_the_planner_s_next_round_is_a_person_s_move_and_its_round_
     }
     // The plan itself: the round and its command, the reason under its heading, and no `waits for: person`.
     let said = out_of(&status(&folder, &[&plan]));
-    assert!(
-        said.contains(&format!("next: planner round 4 (wb start planner {})", plan)),
-        "{}",
-        said
-    );
+    assert!(said.contains("next: planner round 4 (wb start planner 54)"), "{}", said);
     assert!(!said.contains("waits for: person"), "{}", said);
     assert!(
         said.contains(&format!("\nNeeds a person:\n  {}\n", HANDED_BACK)),
@@ -1001,7 +999,7 @@ fn test_WB_STATUS_157_a_planner_s_written_file_with_no_questions_is_to_be_accept
     assert!(line.contains("written"), "{}", line);
     assert!(!line.contains("next:"), "{}", line);
     assert!(
-        line.contains(&format!("needs a person (planner round 3: wb status {})", plan)),
+        line.contains("needs a person (planner round 3: wb status 54)"),
         "{}",
         line
     );
@@ -1294,11 +1292,7 @@ fn test_WB_STATUS_398_the_planner_s_needs_person_over_a_file_with_questions_is_i
 
     let (heading, line) = line_of(&folder, &plan);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
-    assert!(
-        line.contains(&format!("next: planner round 4 (wb start planner {})", plan)),
-        "{}",
-        line
-    );
+    assert!(line.contains("next: planner round 4 (wb start planner 54)"), "{}", line);
     assert!(!line.contains("needs a person"), "{}", line);
     let out = out_of(&status(&folder, &[]));
     assert!(
@@ -1334,7 +1328,7 @@ fn test_WB_STATUS_400_the_planner_s_needs_person_over_a_file_to_accept_waits_for
     let (heading, line) = line_of(&folder, &plan);
     assert_eq!(heading, "Plans waiting for you:", "{}", line);
     assert!(
-        line.contains(&format!("needs a person (planner round 3: wb status {})", plan)),
+        line.contains("needs a person (planner round 3: wb status 54)"),
         "{}",
         line
     );
@@ -1519,4 +1513,36 @@ fn test_WB_STATUS_341_with_a_planner_s_needs_person_open_the_plan_still_waits_fo
     assert!(out.contains(&format!("  {}\n", FOLD_IN)), "{}", out);
     assert!(!out.contains("to plan it"), "{}", out);
     assert!(!out.contains("wb accept <plan>"), "{}", out);
+}
+
+// ---- WB-STATUS-431: the command a line names for a plan names it by its name (#757) ----
+
+#[test]
+fn test_WB_STATUS_431_the_round_and_its_command_name_a_named_plan_by_its_name() {
+    // The plan of `wb plan -b 54`, its planner handed back with a question in its file: its next round is a person's
+    // move, and the line names the command to start it.
+    let folder = set_up();
+    let plan = planner_handed_back(&folder, &["q1: Which one?"]);
+    let out = out_of(&status(&folder, &[]));
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    assert!(line.contains("next: planner round 4 (wb start planner 54)"), "{}", line);
+    let said = out_of(&status(&folder, &[&plan]));
+    assert!(said.contains("next: planner round 4 (wb start planner 54)"), "{}", said);
+
+    // With no question in the planner's file, a person looks first, and the line names `wb status` of the plan.
+    let folder = set_up();
+    let plan = planner_handed_back(&folder, &[]);
+    let out = out_of(&status(&folder, &[]));
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    assert!(
+        line.contains("needs a person (planner round 3: wb status 54)"),
+        "{}",
+        line
+    );
 }

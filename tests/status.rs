@@ -7471,3 +7471,196 @@ fn test_WB_BUILD_410_a_stamp_whose_line_started_unattended_is_not_its_last_is_re
     assert_eq!(rounds.len(), 1, "{}", out);
     assert_eq!(rounds[0].at("started").as_str(), Some("person"), "{}", out);
 }
+
+// ---- WB-STATUS-432 to WB-STATUS-436 (#765): after a review with no must, the next step is the person's merge ----
+
+/// The reviewer's round 1 of #303 that found nothing, as `wb` posts it: its first line names no finding.
+const NO_FINDINGS: &str = "[reviewer] 303 round 1\nNo findings.\n";
+
+/// The reviewer's round 1 of #303 that left notes alone.
+const NOTES_ALONE: &str =
+    "[reviewer] 303 round 1 f1 f2\n1. note A shorter name would read better.\n2. note The test reads well.\n";
+
+/// The reviewer's round 1 of #303 that left a `must` and a note.
+const ONE_MUST: &str =
+    "[reviewer] 303 round 1 f1 f2\n1. must No test covers a tag.\n2. note A shorter name would read better.\n";
+
+/// The reviewer's round 1 of #303 that left an `open` finding: it counts as a must does.
+const ONE_OPEN: &str = "[reviewer] 303 round 1 f1\n1. open The tag is still read from the working tree.\n";
+
+/// Plan 303 accepted, built by the coder's round 1 and reviewed by the reviewer's round 1, which ended with no
+/// needs_person, and whose comment on the plan's change, 178, is `review`. No fixer's round has come after it.
+fn reviewed_with(folder: &Path, review: &str) {
+    open(folder, &["303"]);
+    comments(folder, "303", &["[stamp] coder round 1", "[stamp] reviewer round 1"]);
+    branch(folder, "303", true);
+    end_of_last_stamp(folder, "303");
+    change_with(folder, "303", &[review]);
+}
+
+/// The words of the fixer's round that `wb status` names for plan 303 after a review with a must.
+const FIXER_NEXT: &str = "next: fixer round 1 (wb start fixer 303)";
+
+/// The words of the person's merge that `wb status` names for plan 303 after a review with no must.
+const MERGE_NEXT: &str = "next: you (merge #178)";
+
+#[test]
+fn test_WB_STATUS_432_after_a_review_with_no_must_the_list_has_the_plan_waiting_for_you_with_the_merge_as_next() {
+    for (what, review) in [("no findings", NO_FINDINGS), ("notes alone", NOTES_ALONE)] {
+        let folder = set_up_to_start();
+        reviewed_with(&folder.path, review);
+
+        let (heading, line) = line_and_heading(&folder.path, "303");
+
+        assert_eq!(heading, "Plans waiting for you:", "{}: {}", what, line);
+        assert_eq!(
+            line,
+            format!("\t303  plan-303-work  #178  reviewed, {}", MERGE_NEXT),
+            "{}",
+            what
+        );
+        // No hint to start a role is given for it: neither the fixer nor the planner.
+        let (out, status) = stdout(&folder.path, &["status"]);
+        assert_eq!(status, Some(0), "{}: {}", what, out);
+        assert!(!out.contains("wb start fixer"), "{}: {}", what, out);
+        assert!(!out.contains("wb start planner"), "{}: {}", what, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_433_after_a_review_with_no_must_wb_status_of_the_plan_names_the_merge_and_no_fixer_round() {
+    for (what, review) in [("no findings", NO_FINDINGS), ("notes alone", NOTES_ALONE)] {
+        let folder = set_up_to_start();
+        reviewed_with(&folder.path, review);
+
+        let (out, status) = stdout(&folder.path, &["status", "303"]);
+
+        assert_eq!(status, Some(0), "{}: {}", what, out);
+        assert!(out.contains(MERGE_NEXT), "{}: {}", what, out);
+        assert!(!out.contains("fixer round 1"), "{}: {}", what, out);
+        assert!(!out.contains("wb start fixer"), "{}: {}", what, out);
+        // The line of the review says its count, as WB-STATUS-351 has it.
+        assert!(
+            out.contains("\nreview round 1: 0 findings open, no fixer round after it\n"),
+            "{}: {}",
+            what,
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_434_after_a_review_with_no_must_the_json_form_gives_the_person_s_move_in_words_it_has() {
+    for (what, review) in [("no findings", NO_FINDINGS), ("notes alone", NOTES_ALONE)] {
+        let folder = set_up_to_start();
+        reviewed_with(&folder.path, review);
+
+        for args in [&[][..], &["303"][..]] {
+            let (out, _, run) = json_of(&folder.path, None, args);
+            let lines = json::lines(&out);
+            let line = plan_line(&lines, "303");
+
+            assert_eq!(line.at("format").as_u64(), Some(1), "{}: {}", what, out);
+            assert_eq!(
+                line.at("move").as_str(),
+                Some("person"),
+                "{}: {:?}: {}",
+                what,
+                args,
+                out
+            );
+            assert_eq!(
+                line.at("person_move").as_str(),
+                Some("look"),
+                "{}: {:?}: {}",
+                what,
+                args,
+                out
+            );
+            let waits = line.at("waits_for");
+            assert_eq!(
+                waits.get("role").and_then(Json::as_str),
+                Some("person"),
+                "{}: {}",
+                what,
+                out
+            );
+            assert_eq!(
+                waits.get("reason").and_then(Json::as_str),
+                Some("look"),
+                "{}: {}",
+                what,
+                out
+            );
+            assert!(waits.at("name").is_null(), "{}: {}", what, out);
+            assert!(text(&run.stderr).is_empty(), "{}: {}", what, text(&run.stderr));
+        }
+        // The one plan reads the findings: the review gives the count.
+        let (out, _, _) = json_of(&folder.path, None, &["303"]);
+        let lines = json::lines(&out);
+        let review = plan_line(&lines, "303").at("review").clone();
+        assert_eq!(review.at("findings_open").as_u64(), Some(0), "{}: {}", what, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_435_after_a_review_with_a_must_or_an_open_finding_the_fixer_is_named_as_now_and_with_none_the_merge()
+{
+    for (what, review) in [("a must", ONE_MUST), ("an open finding", ONE_OPEN)] {
+        let folder = set_up_to_start();
+        reviewed_with(&folder.path, review);
+
+        let (heading, line) = line_and_heading(&folder.path, "303");
+        assert_eq!(heading, "Plans in the flow:", "{}: {}", what, line);
+        assert_eq!(
+            line,
+            format!("\t303  plan-303-work  #178  reviewed, {}", FIXER_NEXT),
+            "{}",
+            what
+        );
+        let (out, status) = stdout(&folder.path, &["status", "303"]);
+        assert_eq!(status, Some(0), "{}: {}", what, out);
+        assert!(out.contains(FIXER_NEXT), "{}: {}", what, out);
+        assert!(!out.contains("merge #"), "{}: {}", what, out);
+        let (moved, person, waits) = moves_of(&folder.path, "303", &[]);
+        assert_eq!(moved.as_str(), Some("agent"), "{}", what);
+        assert!(person.is_null(), "{}", what);
+        assert_eq!(waits.get("role").and_then(Json::as_str), Some("fixer"), "{}", what);
+    }
+    // The same plan with no must is the person's: the must alone leads to the fixer.
+    let folder = set_up_to_start();
+    reviewed_with(&folder.path, NO_FINDINGS);
+    let (_, line) = line_and_heading(&folder.path, "303");
+    assert!(line.ends_with(MERGE_NEXT), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_436_where_the_findings_cannot_be_read_the_fixer_is_named_as_now_and_the_failure_said() {
+    let folder = set_up_to_start();
+    reviewed_with(&folder.path, NO_FINDINGS);
+    let (out, _) = stdout(&folder.path, &["status", "303"]);
+    assert!(out.contains(MERGE_NEXT), "{}", out);
+
+    // `change_comment_bodies` fails: the findings are not read, and nothing changes from before #765.
+    fs::remove_file(folder.path.join(".tracker/change-178.bodies")).unwrap();
+    let run = wb(&folder.path, &["status", "303"], "");
+    let (out, said) = (text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}{}", out, said);
+    assert!(out.contains(FIXER_NEXT), "{}", out);
+    assert!(!out.contains("merge #"), "{}", out);
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("wb status: the findings of plan 303 were not read"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{}", said);
+    let (moved, _, waits) = moves_of(&folder.path, "303", &["303"]);
+    assert_eq!(moved.as_str(), Some("agent"), "{}", said);
+    assert_eq!(waits.get("role").and_then(Json::as_str), Some("fixer"), "{}", said);
+
+    // The plan has no change: the findings are not read, and the fixer is named as before #765.
+    fs::remove_file(folder.path.join(".tracker/plan-303-work.change")).unwrap();
+    let (out, _) = stdout(&folder.path, &["status", "303"]);
+    assert!(out.contains(FIXER_NEXT), "{}", out);
+    let (_, line) = line_and_heading(&folder.path, "303");
+    assert!(line.ends_with(FIXER_NEXT), "{}", line);
+}

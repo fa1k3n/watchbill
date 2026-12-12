@@ -114,7 +114,7 @@ fn repository(gathered: &Gathered) -> Value {
 }
 
 /// The paths whose change can change what `wb status` prints: the refs of the jobs, the plans and the branches, the
-/// notes ref, the file of packed refs (shared by the worktrees), the `HEAD` of the worktree `wb` runs in, `watchbill.yml` and the plans' folder of the working tree (what
+/// notes ref, the folder of the tags of `wb` (an acceptance or a finish, #771), the file of packed refs (shared by the worktrees), the `HEAD` of the worktree `wb` runs in, `watchbill.yml` and the plans' folder of the working tree (what
 /// `plan::state_for` reads), and the state folder of this machine, where the sessions and the views are kept. From the
 /// root of the repository where they are in it, else absolute.
 fn watch(root: &str, state: Option<&Path>) -> Vec<String> {
@@ -134,6 +134,7 @@ fn watch(root: &str, state: Option<&Path>) -> Vec<String> {
         crate::plan::JOBS_PREFIX,
         crate::plan::PREFIX,
         crate::notes::REF,
+        crate::signers::TAGS,
         "refs/heads/",
         "refs/remotes/origin/",
     ]

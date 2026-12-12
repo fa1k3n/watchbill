@@ -787,11 +787,36 @@ fn markdown_files(root: &std::path::Path) -> Vec<String> {
         .current_dir(root)
         .output()
         .unwrap();
-    text(&out.stdout)
+    let listed: Vec<String> = text(&out.stdout)
         .lines()
         .filter(|f| root.join(f).exists())
         .map(String::from)
-        .collect()
+        .collect();
+    if !listed.is_empty() {
+        return listed;
+    }
+    // Outside a checkout, as in the %check of the RPM, built from the tarball: the files of the tree, but
+    // those that the build makes (target/, build/, and manual/, the copy of the manual that %install makes).
+    let mut found = Vec::new();
+    markdown_under(root, root, &mut found);
+    found.sort();
+    found
+}
+
+/// The Markdown files under a folder, by their paths from the root, but in the folders a build makes.
+fn markdown_under(root: &std::path::Path, folder: &std::path::Path, found: &mut Vec<String>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        if path.is_dir() {
+            let made = folder == root && ["target", "build", "manual", ".git"].contains(&name.as_str());
+            if !made {
+                markdown_under(root, &path, found);
+            }
+        } else if name.ends_with(".md") {
+            found.push(path.strip_prefix(root).unwrap().to_string_lossy().to_string());
+        }
+    }
 }
 
 #[test]

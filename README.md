@@ -2098,7 +2098,7 @@ Plans in the flow:
   - `default_branch`: its short name, `main`;
   - `pinned`: `{"version":…,"revision":…}`, the version and the hash of the revision written in `watchbill.yml`, each null where it is not read;
   - `installed_is_pinned`: whether the installed `wb` is that version and that revision;
-  - `watch`: the paths whose change can change what `wb status` prints, from the root of the repository or absolute: the refs of the jobs, the plans, the notes, the branches and `origin`, `packed-refs` of the repository and the `HEAD` of the worktree `wb` runs in (in a linked worktree its own, the refs being shared), `watchbill.yml` and `.watchbill/plans` of the working tree (what the state of a plan is read from), and the state folder of this machine, absolute, where it is known.
+  - `watch`: the paths whose change can change what `wb status` prints, from the root of the repository or absolute: the refs of the jobs, the plans, the notes, the branches and `origin`, the folder of the tags of `wb` (`refs/tags/watchbill`, where an acceptance and a finish are), `packed-refs` of the repository and the `HEAD` of the worktree `wb` runs in (in a linked worktree its own, the refs being shared), `watchbill.yml` and `.watchbill/plans` of the working tree (what the state of a plan is read from), and the state folder of this machine, absolute, where it is known.
     A client watches them and runs `wb status` again; it never polls.
   Then one line to each plan, `"kind":"plan"`, in the order of the long form: the plans that wait for you, then those in the flow, then those done (only with `<plan>`); then the plans that could not be read; then the refs that are not read.
   Each field is always there:

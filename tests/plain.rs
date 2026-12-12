@@ -674,7 +674,7 @@ fn test_WB_VIEW_158_a_session_reaches_a_plain_endpoint_through_the_proxy_and_no_
 
 #[test]
 fn test_WB_VIEW_160_the_readme_says_a_plain_endpoint_and_goose_local_has_its_reach() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     let start = readme.find("## The view").unwrap();
     let view = &readme[start..start + readme[start..].find("### Seeing a view first").unwrap()];
     for words in [

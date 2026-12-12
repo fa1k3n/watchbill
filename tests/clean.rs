@@ -1169,7 +1169,7 @@ fn test_WB_VIEW_359_the_man_pages_the_completion_and_the_readme_name_clean_and_n
             .any(|line| line.starts_with("_wb_flags_view=") && line.contains("--kept")),
         "the completion"
     );
-    let readme = fs::read_to_string(root().join("README.md")).unwrap();
+    let readme = manual();
     assert!(
         readme.contains("wb clean") && !readme.contains("wb view --kept"),
         "README.md"

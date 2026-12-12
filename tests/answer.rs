@@ -1326,7 +1326,7 @@ fn test_WB_ANSWER_66_the_usage_the_man_page_the_completion_and_the_readme_offer_
         "{}",
         flags
     );
-    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let readme = manual();
     assert!(
         readme
             .lines()

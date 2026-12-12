@@ -111,6 +111,29 @@ pub fn read(path: &Path) -> String {
     fs::read_to_string(path).expect("the file could not be read")
 }
 
+/// The parts of the manual in `docs/`, in the order of the README's list "Read on" (#777).
+pub const MANUAL: [&str; 7] = [
+    "docs/goals.md",
+    "docs/setting-up.md",
+    "docs/plans.md",
+    "docs/sessions.md",
+    "docs/view.md",
+    "docs/status.md",
+    "docs/commands.md",
+];
+
+/// The manual: the README and each part of `docs/`, joined in that order (#777). A test that once read
+/// the README for a section of the manual reads this.
+pub fn manual() -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut whole = read(&root.join("README.md"));
+    for part in MANUAL {
+        whole.push('\n');
+        whole.push_str(&read(&root.join(part)));
+    }
+    whole
+}
+
 pub fn text(bytes: &[u8]) -> String {
     String::from_utf8(bytes.to_vec()).expect("wb wrote text that is not UTF-8")
 }

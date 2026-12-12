@@ -2642,7 +2642,7 @@ fn test_WB_STATUS_119_the_usage_the_manual_and_the_completion_name_the_new_flags
 
 #[test]
 fn test_WB_STATUS_120_the_readme_says_the_hints_the_setting_and_the_forms() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     for needle in [
         "Plans waiting for you",
         "Plans in the flow",

@@ -1147,7 +1147,7 @@ fn test_WB_BUILD_377_outcome_running_says_since_when_in_seconds_since_1970() {
 #[test]
 fn test_WB_BUILD_378_the_readme_and_the_pages_say_max_minutes_and_nothing_of_a_quiet_limit() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let readme = read(&root.join("README.md"));
+    let readme = manual();
     for word in ["max_minutes", "limit: max_minutes", "WB_TEST_MINUTE", "session_limits"] {
         assert!(readme.contains(word), "the README says nothing of {}", word);
     }

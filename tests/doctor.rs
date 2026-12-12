@@ -1006,7 +1006,7 @@ fn test_WB_CMD_60_the_page_the_completion_the_readme_and_the_words_name_it() {
         "{}",
         completion
     );
-    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let readme = manual();
     assert!(
         readme.contains("`wb doctor`") && !readme.contains("`doctor` (planned"),
         "README.md"
@@ -1128,7 +1128,7 @@ fn test_WB_VIEW_152_a_port_whose_number_reach_names_is_a_warning_whatever_the_ho
 
 #[test]
 fn test_WB_VIEW_152_the_readme_says_what_the_network_of_a_view_holds() {
-    let readme = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let readme = manual();
     let start = readme
         .find("### What still leaks")
         .expect("the README has no section on what still leaks");
@@ -1435,7 +1435,7 @@ fn test_WB_CMD_85_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
         completion.contains("$command == status || $command == doctor"),
         "wb.bash"
     );
-    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let readme = manual();
     let section = readme.split("## Checking the machine").nth(1).unwrap_or("");
     assert!(section.contains("--color"), "README.md");
 }
@@ -1793,7 +1793,7 @@ fn test_WB_CMD_95_the_usage_the_manual_the_completion_and_the_readme_name_the_fl
         "wb.bash"
     );
     assert!(completion.contains("_wb_short_doctor=\"-q -v\""), "wb.bash");
-    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let readme = manual();
     let section = readme.split("## Checking the machine").nth(1).unwrap_or("");
     assert!(
         section.contains("`reach: []`") && section.contains("--verbose"),

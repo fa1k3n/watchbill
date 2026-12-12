@@ -666,7 +666,7 @@ pub(crate) fn read_with(root: &str, name: &str, keys: &Keys) -> Result<Ledger, S
     // A symbolic ref is never followed (#365): what it names is another plan's ref, not this one.
     if let Ok(target) = git_line(root, &["symbolic-ref", "-q", &full], None) {
         ledger.broken = Some(format!(
-            "{} is not as wb writes it: it is a symbolic ref, to {}. Nothing on it counts until a person repairs the ref (see the README)",
+            "{} is not as wb writes it: it is a symbolic ref, to {}. Nothing on it counts until a person repairs the ref (see docs/sessions.md, Repairing the plan's ref)",
             full,
             crate::issue::shown(&target)
         ));
@@ -760,7 +760,7 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
     let full = ledger.full.clone();
     let said = |what: String| {
         format!(
-            "{} is not as wb writes it: {}. Nothing on it counts until a person repairs the ref (see the README)",
+            "{} is not as wb writes it: {}. Nothing on it counts until a person repairs the ref (see docs/sessions.md, Repairing the plan's ref)",
             full, what
         )
     };
@@ -1110,7 +1110,7 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
     }
     // The first commit that is not as `wb` writes it, on the line of first parents from the oldest (the review of #328):
     // a merge is one in itself, so a side chain is named by its merge, and the commit before the one named is always
-    // the last that is as `wb` writes it, which the README's repair moves the ref back to.
+    // the last that is as `wb` writes it, which the repair of docs/sessions.md moves the ref back to.
     let mut line = vec![tip.clone()];
     while let Some(parent) = line
         .last()

@@ -7497,3 +7497,52 @@ fn test_WB_STATUS_431_a_command_the_status_of_a_named_plan_names_names_it_by_its
     assert!(out.contains("wb start planner 54 --take-back"), "{}", out);
     assert!(!out.contains(&format!("wb start planner {}", plan)), "{}", out);
 }
+
+#[test]
+fn test_WB_STATUS_431_the_line_of_a_plan_with_no_name_shows_its_12_hex_digits_alone() {
+    let folder = set_up_on_main();
+    let plan = plan_with_no_name(&folder.path, JOB_54);
+
+    let (out, status) = stdout(&folder.path, &["status"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    assert!(line.starts_with(&format!("\t{}  ", &plan[..12])), "{}", line);
+    assert!(line.contains("no file"), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_431_a_command_names_a_plan_by_its_hash_where_a_removed_plan_holds_its_name_too() {
+    // Two plans of the name 54, as in WB-JOB-270: the first set aside while the second is opened, then put back and
+    // removed. The name is held by two plans, so it names neither, and the command names the plan by its hash.
+    let (folder, first) = plan_54_no_file();
+    let full = format!("refs/watchbill/plans/{}", first);
+    git(&folder.path, &["update-ref", "refs/kept/first", &full]);
+    git(&folder.path, &["update-ref", "-d", &full]);
+    let plan = plan_named(&folder.path, "54", "The doors close before the train moves.");
+    assert_ne!(plan, first);
+    git(&folder.path, &["update-ref", &full, "refs/kept/first"]);
+    git(&folder.path, &["update-ref", "-d", "refs/kept/first"]);
+    let removed = wb(&folder.path, &["plan", "remove", &first], "");
+    assert_eq!(
+        code(&removed),
+        Some(0),
+        "{}{}",
+        text(&removed.stdout),
+        text(&removed.stderr)
+    );
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+
+    assert!(
+        out.contains(&format!("wb start planner {} --take-back", plan)),
+        "{}",
+        out
+    );
+    assert!(!out.contains("wb start planner 54"), "{}", out);
+}

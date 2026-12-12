@@ -6742,7 +6742,7 @@ fn test_WB_STATUS_369_a_planner_round_running_with_no_file_is_in_the_flow_with_n
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans in the flow:", "{}", out);
     assert!(line.contains("running: planner round 1"), "{}", out);
     assert!(!out.contains("Plans waiting for you:"), "{}", out);
@@ -6758,7 +6758,7 @@ fn test_WB_STATUS_369_a_planner_round_running_over_a_written_file_is_in_the_flow
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans in the flow:", "{}", out);
     assert!(line.contains("running: planner round 2"), "{}", out);
     assert!(!out.contains("Plans waiting for you:"), "{}", out);
@@ -6824,7 +6824,7 @@ fn test_WB_STATUS_369_a_session_cut_off_is_not_running_and_the_plan_still_waits_
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans waiting for you:", "{}", out);
     assert!(!line.contains("running:"), "{}", out);
     assert!(
@@ -6861,10 +6861,7 @@ fn test_WB_STATUS_370_status_of_the_plan_says_the_work_comes_back_when_the_sessi
 
     let out = status_with_state(&folder.path, &state.path, &[&plan]);
 
-    let back = format!(
-        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
-        plan
-    );
+    let back = "its work comes back when the session ends (exit the session, or wb start planner 54 --take-back)";
     let (next, starts) = after_running(&out, "planner", 1);
     assert_eq!(next, back, "{}", out);
     // The only line that names `wb start` is that one: no hint to start the planner that runs.
@@ -6881,10 +6878,7 @@ fn test_WB_STATUS_370_status_of_a_written_plan_with_a_planner_round_running_hint
 
     let out = status_with_state(&folder.path, &state.path, &[&plan]);
 
-    let back = format!(
-        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
-        plan
-    );
+    let back = "its work comes back when the session ends (exit the session, or wb start planner 54 --take-back)";
     let (next, starts) = after_running(&out, "planner", 2);
     assert_eq!(next, back, "{}", out);
     assert_eq!(starts.len(), 1, "{}", out);
@@ -6946,7 +6940,7 @@ fn test_WB_STATUS_372_once_the_session_has_ended_and_its_questions_came_back_the
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans waiting for you:", "{}", out);
     assert!(line.contains("1 question open"), "{}", out);
     assert!(!line.contains("running:"), "{}", out);

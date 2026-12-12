@@ -611,30 +611,45 @@ fn plan_of(root: &str, name: &str) -> Option<Plan> {
 /// holds, where `-b` gave one, else `plan` as it is (its whole hash, or the number of an issue). It is also the word
 /// every pattern that asks the tracker or the git server about the plan is given for `{issue}` (WB-JOB-282).
 pub(crate) fn branch_word(root: &str, plan: &str) -> String {
-    if !is_hash(plan) {
-        return plan.to_string();
-    }
-    let key = (root.to_string(), plan.to_string());
-    if let Some(word) = WORDS.lock().ok().and_then(|held| held.as_ref()?.get(&key).cloned()) {
-        return word;
-    }
-    let word = word_of(root, plan);
-    if let Ok(mut held) = WORDS.lock() {
-        if let Some(held) = held.as_mut() {
-            held.insert(key, word.clone());
-        }
-    }
-    word
+    held_name(root, plan)
+        .filter(|name| name_fault_of(name).is_none())
+        .unwrap_or_else(|| plan.to_string())
 }
 
-/// The words of the branches worked out while `wb status` runs (#681), under the root and the plan: each is worked out
-/// once a run. `None` where no run holds them; nothing is kept after the run.
-static WORDS: std::sync::Mutex<Option<std::collections::HashMap<(String, String), String>>> =
+/// The name the first commit of the plan of the whole hash `plan` holds as its trailer `Name:`, as it is written, where
+/// its ref holds a plan of `wb plan` whose first commit is `plan` (#757). Worked out once a run of `wb status`.
+fn held_name(root: &str, plan: &str) -> Option<String> {
+    if !is_hash(plan) {
+        return None;
+    }
+    let key = (root.to_string(), plan.to_string());
+    if let Some(name) = WORDS.lock().ok().and_then(|held| held.as_ref()?.get(&key).cloned()) {
+        return name;
+    }
+    let name = name_read(root, plan);
+    if let Ok(mut held) = WORDS.lock() {
+        if let Some(held) = held.as_mut() {
+            held.insert(key, name.clone());
+        }
+    }
+    name
+}
+
+/// The names the first commits of the plans hold, worked out while `wb status` runs (#681, #757), under the root and
+/// the plan: each is worked out once a run. `None` where no run holds them; nothing is kept after the run.
+static WORDS: std::sync::Mutex<Option<std::collections::HashMap<(String, String), Option<String>>>> =
     std::sync::Mutex::new(None);
 
-/// Holds the words of the branches for a run (`on`), or drops them at its end (`stamps::HeldForRun`).
+/// The refs under `PREFIX` and the name each commit that a ref is named by holds, as `listing` reads them, held while
+/// `wb status` runs (#757), under the root. `None` where no run holds them.
+static LISTINGS: std::sync::Mutex<Option<std::collections::HashMap<String, Listing>>> = std::sync::Mutex::new(None);
+
+/// Holds the names of the plans for a run (`on`), or drops them at its end (`stamps::HeldForRun`).
 pub(crate) fn held_for_run(on: bool) {
     if let Ok(mut held) = WORDS.lock() {
+        *held = on.then(std::collections::HashMap::new);
+    }
+    if let Ok(mut held) = LISTINGS.lock() {
         *held = on.then(std::collections::HashMap::new);
     }
 }
@@ -667,23 +682,21 @@ pub(crate) fn word_shared(root: &str, plan: &str) -> Option<String> {
     ))
 }
 
-/// The word of the branch of the plan of the whole hash `plan`, as `branch_word` says it, read from its ref.
-fn word_of(root: &str, plan: &str) -> String {
+/// The name the first commit of the plan of the whole hash `plan` holds, as `held_name` says it, read from its ref.
+fn name_read(root: &str, plan: &str) -> Option<String> {
     let full = format!("{}{}", PREFIX, plan);
-    let Some(tip) = tip_of(root, &full) else {
-        return plan.to_string();
-    };
+    let tip = tip_of(root, &full)?;
     let first = git_line(root, &["rev-list", "--first-parent", "--max-parents=0", &tip], None).unwrap_or_default();
     if first != plan || holds_plan_yml(root, &tip) {
-        return plan.to_string();
+        return None;
     }
     let message = git(root, &["cat-file", "commit", plan], None).unwrap_or_default();
     let message = String::from_utf8_lossy(&message);
     let message = message.split_once("\n\n").map_or("", |(_, message)| message);
-    match trailer(&trailers_of(message), NAME) {
-        Some(name) if message.starts_with(ADDS) && name_fault_of(&name).is_none() => name,
-        _ => plan.to_string(),
+    if !message.starts_with(ADDS) {
+        return None;
     }
+    trailer(&trailers_of(message), NAME)
 }
 
 /// Why the ref of `name` is a plan of the old form (#521), where its tip holds `plan.yml`: it is refused by name.
@@ -796,20 +809,160 @@ pub(crate) fn recorded_said(name: &str, what: &str, commit: &str, plan: &str) ->
     )
 }
 
-/// The plan's ref that `given` names (#521): `given` itself where a ref under `PREFIX` of it is there (the whole hash of
-/// a plan, or the number of an issue), else the one ref whose name starts with `given`, 7 hex digits or more, as git
-/// names a commit. `Err` where a prefix names more than one ref, listing them, or where the ref named holds a plan of the
-/// old form; `given` as it is where it names none. A plan's name of `-b` names no plan here: only `wb plan -b` takes it.
+/// The refs under `PREFIX`, each by its name under it, and for each named by a whole hash of a commit, the name that
+/// commit's message holds as its trailer `Name:` (#757): read with one `git cat-file --batch`, not yet checked to be a
+/// plan's first commit.
+#[derive(Clone, Default)]
+struct Listing {
+    refs: Vec<String>,
+    names: Vec<(String, String)>,
+}
+
+/// The refs under `PREFIX` and the names their hashes hold, as `Listing` says, held once a run of `wb status`.
+fn listing(root: &str) -> Result<Listing, String> {
+    if let Some(listing) = LISTINGS.lock().ok().and_then(|held| held.as_ref()?.get(root).cloned()) {
+        return Ok(listing);
+    }
+    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None)?;
+    let refs: Vec<String> = listed
+        .lines()
+        .filter_map(|full| full.strip_prefix(PREFIX))
+        .map(str::to_string)
+        .collect();
+    let hashes: Vec<&str> = refs.iter().map(String::as_str).filter(|name| is_hash(name)).collect();
+    let mut names = Vec::new();
+    if !hashes.is_empty() {
+        let asked: String = hashes.iter().map(|hash| format!("{}\n", hash)).collect();
+        let printed = git(root, &["cat-file", "--batch"], Some(asked.as_bytes()))?;
+        let mut rest: &[u8] = &printed;
+        // Each object as `<hash> <type> <size>`, its bytes and a newline; `<hash> missing` where it is not there.
+        while let Some(end) = rest.iter().position(|byte| *byte == b'\n') {
+            let head = String::from_utf8_lossy(&rest[..end]).to_string();
+            rest = &rest[end + 1..];
+            let words: Vec<&str> = head.split(' ').collect();
+            let [hash, kind, size] = words[..] else { continue };
+            let Ok(size) = size.parse::<usize>() else { break };
+            if rest.len() < size {
+                break;
+            }
+            let body = String::from_utf8_lossy(&rest[..size]).to_string();
+            rest = rest.get(size + 1..).unwrap_or_default();
+            if kind != "commit" {
+                continue;
+            }
+            let message = body.split_once("\n\n").map_or("", |(_, message)| message);
+            if let Some(name) = trailer(&trailers_of(message), NAME) {
+                names.push((hash.to_string(), name));
+            }
+        }
+    }
+    let listing = Listing { refs, names };
+    if let Ok(mut held) = LISTINGS.lock() {
+        if let Some(held) = held.as_mut() {
+            held.insert(root.to_string(), listing.clone());
+        }
+    }
+    Ok(listing)
+}
+
+/// The plan that `word` names by its name (#757): the one plan, removed or not, whose first commit holds `word` as its
+/// trailer `Name:`. `Ok(None)` where no plan's first commit holds it. `Err` where the word could name more than one
+/// plan (WB-JOB-293): the first commits of two plans or more hold it, or the one that holds it is not the only plan the
+/// word could be, as a prefix of 7 hex digits or more, or the whole hash, of another, or as a ref under `PREFIX` named
+/// by the word, as the ref of an issue is. Each plan it could be is named by its first 12 hex digits. The program
+/// refuses here; it does not choose.
+fn named_by(root: &str, word: &str) -> Result<Option<String>, String> {
+    let listing = listing(root)?;
+    let holders: Vec<&str> = listing
+        .names
+        .iter()
+        .filter(|(_, name)| name == word)
+        .map(|(hash, _)| hash.as_str())
+        .filter(|hash| held_name(root, hash).as_deref() == Some(word))
+        .collect();
+    let one = match holders.as_slice() {
+        [] => return Ok(None),
+        [one] => one.to_string(),
+        many => {
+            return Err(format!(
+                "the first commits of {} plans hold the name {}: {}. Give the hash of the plan meant",
+                many.len(),
+                crate::issue::shown(word),
+                many.iter().map(|hash| shown(hash)).collect::<Vec<_>>().join(", ")
+            ))
+        }
+    };
+    if listing.refs.iter().any(|name| name == word) {
+        let other = if is_hash(word) {
+            format!("the hash of the plan {}", shown(word))
+        } else {
+            format!(
+                "the name of the ref {}{}, as the ref of an issue is",
+                PREFIX,
+                crate::issue::shown(word)
+            )
+        };
+        return Err(format!(
+            "{} is the name of the plan {}, and also {}. Give the hash of the plan meant",
+            crate::issue::shown(word),
+            shown(&one),
+            other
+        ));
+    }
+    let hex = word.len() >= SHORTEST
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    let prefixed: Vec<String> = listing
+        .refs
+        .iter()
+        .filter(|name| hex && name.starts_with(word) && **name != one)
+        .map(|name| shown(name))
+        .collect();
+    if !prefixed.is_empty() {
+        return Err(format!(
+            "{} is the name of the plan {}, and also a prefix of the hash of {}. Give the hash of the plan meant",
+            crate::issue::shown(word),
+            shown(&one),
+            prefixed.join(", ")
+        ));
+    }
+    Ok(Some(one))
+}
+
+/// The word a person names the plan `plan` by (#757): its name, where its first commit holds one that names it alone
+/// (`named_by`), else `plan` as it is. Every command that takes a plan takes it.
+pub(crate) fn word_for(root: &str, plan: &str) -> String {
+    match name_of(root, plan) {
+        Some(name) if named_by(root, &name).ok().flatten().as_deref() == Some(plan) => name,
+        _ => plan.to_string(),
+    }
+}
+
+/// The name the first commit of the plan `plan` holds, where it holds one that `wb plan -b` could have given (#757):
+/// what the line of the plan in `wb status` shows before its hash.
+pub(crate) fn name_of(root: &str, plan: &str) -> Option<String> {
+    held_name(root, plan).filter(|name| name_fault_of(name).is_none())
+}
+
+/// The plan's ref that `given` names (#521, #757): the plan whose first commit holds `given` as its name, where one
+/// alone could be meant (`named_by`); else `given` itself where a ref under `PREFIX` of it is there (the whole hash of a
+/// plan, or the number of an issue); else the one ref whose name starts with `given`, 7 hex digits or more, as git
+/// names a commit. `Err` where the word could name more than one plan, or a prefix names more than one ref, listing
+/// them, or where the ref named holds a plan of the old form; `given` as it is where it names none.
 pub fn resolve(root: &str, given: &str) -> Result<String, String> {
     if !ref_fits(root, given) {
         return Ok(given.to_string());
     }
+    if let Some(why) = old_form(root, given) {
+        return Err(why);
+    }
+    if let Some(plan) = named_by(root, given)? {
+        return Ok(plan);
+    }
     let full = format!("{}{}", PREFIX, given);
     if git(root, &["rev-parse", "--verify", "-q", &full], None).is_ok() {
-        return match old_form(root, given) {
-            Some(why) => Err(why),
-            None => Ok(given.to_string()),
-        };
+        return Ok(given.to_string());
     }
     let hex = given.len() >= SHORTEST
         && given
@@ -818,10 +971,11 @@ pub fn resolve(root: &str, given: &str) -> Result<String, String> {
     if !hex {
         return Ok(given.to_string());
     }
-    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None)?;
+    let listed = listing(root)?;
     let matching: Vec<&str> = listed
-        .lines()
-        .filter_map(|full| full.strip_prefix(PREFIX))
+        .refs
+        .iter()
+        .map(String::as_str)
         .filter(|name| name.starts_with(given))
         .collect();
     match matching.as_slice() {
@@ -1667,9 +1821,18 @@ pub(crate) fn accepted_time(accepted: &str) -> String {
     line_of(accepted, "time").unwrap_or("").to_string()
 }
 
-/// `wb plan list` in the repository at `root`: each plan once, by its name, or its first 12 hex digits where its name is
-/// its hash, one to a line, and nothing else.
+/// `wb plan list` in the repository at `root`: each plan not removed once, one to a line, and nothing else: by its name
+/// where its first commit holds one that names it alone (`word_for`, WB-JOB-294), else by its first 12 hex digits.
 pub fn list(root: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    // The names of the plans are read once for the list, not once a plan.
+    held_for_run(true);
+    let said = list_held(root, out, err);
+    held_for_run(false);
+    said
+}
+
+/// `wb plan list`, with the names of the plans held (`list`).
+fn list_held(root: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let listed = match git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None) {
         Ok(listed) => listed,
         Err(why) => return crate::refusal::limit(err, "wb plan list", format_args!("{}.", why)),
@@ -1679,7 +1842,7 @@ pub fn list(root: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     for full in listed.lines() {
         let name = full.strip_prefix(PREFIX).unwrap_or(full);
         match plan_of(root, name) {
-            Some(plan) if !plan.removed => names.push(shown(name)),
+            Some(plan) if !plan.removed => names.push(shown(&word_for(root, name))),
             Some(_) => {
                 // A tip that says removed is not believed on a ref that is not as `wb` writes it (#329).
                 let unknown = match crate::stamps::not_as_written(root, name) {

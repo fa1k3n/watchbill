@@ -6742,7 +6742,7 @@ fn test_WB_STATUS_369_a_planner_round_running_with_no_file_is_in_the_flow_with_n
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans in the flow:", "{}", out);
     assert!(line.contains("running: planner round 1"), "{}", out);
     assert!(!out.contains("Plans waiting for you:"), "{}", out);
@@ -6758,7 +6758,7 @@ fn test_WB_STATUS_369_a_planner_round_running_over_a_written_file_is_in_the_flow
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans in the flow:", "{}", out);
     assert!(line.contains("running: planner round 2"), "{}", out);
     assert!(!out.contains("Plans waiting for you:"), "{}", out);
@@ -6824,7 +6824,7 @@ fn test_WB_STATUS_369_a_session_cut_off_is_not_running_and_the_plan_still_waits_
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans waiting for you:", "{}", out);
     assert!(!line.contains("running:"), "{}", out);
     assert!(
@@ -6861,10 +6861,7 @@ fn test_WB_STATUS_370_status_of_the_plan_says_the_work_comes_back_when_the_sessi
 
     let out = status_with_state(&folder.path, &state.path, &[&plan]);
 
-    let back = format!(
-        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
-        plan
-    );
+    let back = "its work comes back when the session ends (exit the session, or wb start planner 54 --take-back)";
     let (next, starts) = after_running(&out, "planner", 1);
     assert_eq!(next, back, "{}", out);
     // The only line that names `wb start` is that one: no hint to start the planner that runs.
@@ -6881,10 +6878,7 @@ fn test_WB_STATUS_370_status_of_a_written_plan_with_a_planner_round_running_hint
 
     let out = status_with_state(&folder.path, &state.path, &[&plan]);
 
-    let back = format!(
-        "its work comes back when the session ends (exit the session, or wb start planner {} --take-back)",
-        plan
-    );
+    let back = "its work comes back when the session ends (exit the session, or wb start planner 54 --take-back)";
     let (next, starts) = after_running(&out, "planner", 2);
     assert_eq!(next, back, "{}", out);
     assert_eq!(starts.len(), 1, "{}", out);
@@ -6946,7 +6940,7 @@ fn test_WB_STATUS_372_once_the_session_has_ended_and_its_questions_came_back_the
 
     let out = status_with_state(&folder.path, &state.path, &[]);
 
-    let (heading, line) = heading_and_line(&out, &plan[..12]);
+    let (heading, line) = heading_and_line(&out, &format!("54  {}", &plan[..12]));
     assert_eq!(heading, "Plans waiting for you:", "{}", out);
     assert!(line.contains("1 question open"), "{}", out);
     assert!(!line.contains("running:"), "{}", out);
@@ -7470,4 +7464,85 @@ fn test_WB_BUILD_410_a_stamp_whose_line_started_unattended_is_not_its_last_is_re
 
     assert_eq!(rounds.len(), 1, "{}", out);
     assert_eq!(rounds[0].at("started").as_str(), Some("person"), "{}", out);
+}
+
+// ---- WB-STATUS-431: the line of a plan shows its name before its 12 hex digits, and a command names it by its name ----
+
+#[test]
+fn test_WB_STATUS_431_the_line_of_a_named_plan_shows_its_name_before_its_12_hex_digits() {
+    // Plan 54 of `wb plan -b 54`, with no file: as `11-keys  9634eb95c37c  no file` of #757.
+    let (folder, plan) = plan_54_no_file();
+
+    let (out, status) = stdout(&folder.path, &["status"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    let words: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(words[..2], ["54", &plan[..12]], "{}", line);
+    assert!(line.contains("no file"), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_431_a_command_the_status_of_a_named_plan_names_names_it_by_its_name() {
+    // Planner round 1 of plan 54 runs: `wb status <plan>` names `wb start planner <plan> --take-back`, by the name.
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+
+    assert!(out.contains("wb start planner 54 --take-back"), "{}", out);
+    assert!(!out.contains(&format!("wb start planner {}", plan)), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_431_the_line_of_a_plan_with_no_name_shows_its_12_hex_digits_alone() {
+    let folder = set_up_on_main();
+    let plan = plan_with_no_name(&folder.path, JOB_54);
+
+    let (out, status) = stdout(&folder.path, &["status"]);
+
+    assert_eq!(status, Some(0), "{}", out);
+    let line = out
+        .lines()
+        .find(|line| line.starts_with('\t') && line.contains(&plan[..12]))
+        .unwrap_or_else(|| panic!("{} is not listed: {}", &plan[..12], out));
+    assert!(line.starts_with(&format!("\t{}  ", &plan[..12])), "{}", line);
+    assert!(line.contains("no file"), "{}", line);
+}
+
+#[test]
+fn test_WB_STATUS_431_a_command_names_a_plan_by_its_hash_where_a_removed_plan_holds_its_name_too() {
+    // Two plans of the name 54, as in WB-JOB-270: the first set aside while the second is opened, then put back and
+    // removed. The name is held by two plans, so it names neither, and the command names the plan by its hash.
+    let (folder, first) = plan_54_no_file();
+    let full = format!("refs/watchbill/plans/{}", first);
+    git(&folder.path, &["update-ref", "refs/kept/first", &full]);
+    git(&folder.path, &["update-ref", "-d", &full]);
+    let plan = plan_named(&folder.path, "54", "The doors close before the train moves.");
+    assert_ne!(plan, first);
+    git(&folder.path, &["update-ref", &full, "refs/kept/first"]);
+    git(&folder.path, &["update-ref", "-d", "refs/kept/first"]);
+    let removed = wb(&folder.path, &["plan", "remove", &first], "");
+    assert_eq!(
+        code(&removed),
+        Some(0),
+        "{}{}",
+        text(&removed.stdout),
+        text(&removed.stderr)
+    );
+    let state = common::folder();
+    let _running = running_session(&state.path, "planner", &plan, 1);
+
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+
+    assert!(
+        out.contains(&format!("wb start planner {} --take-back", plan)),
+        "{}",
+        out
+    );
+    assert!(!out.contains("wb start planner 54"), "{}", out);
 }

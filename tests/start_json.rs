@@ -1126,6 +1126,29 @@ fn test_WB_BUILD_417_an_unattended_tester_is_refused_naming_change_to_an_existin
     assert_eq!(statuses[1..], [0, 0], "{}", said);
     assert!(found.is_empty(), "{:?}: {}", found, said);
     assert!(!said.contains("change_to_an_existing_test"), "{}", said);
+    // The reviewer was never one of them: with nothing else to hold, it would start.
+    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
+    assert_eq!(status, 0, "{}{}", out, err);
+    assert!(!out.contains("change_to_an_existing_test"), "{}{}", out, err);
+
+    // A fixer of a change with no plan has no plan's file, so the take-back does not hold the tester's paths: with
+    // `tests` named the gate still holds, beside change_under_watchbill_folder, each on a line of its own, and its words
+    // give that reason alone.
+    git(&bench.repo.path, &["branch", "fix-7"]);
+    let (status, out, err) = bench.start(&["start", "fixer", "--change", "7", "--branch", "fix-7", "-n", "--unattended"]);
+    assert_eq!(status, 1, "{}{}", out, err);
+    each_on_a_limit_line(
+        &out,
+        "blocked: ",
+        &["change_to_an_existing_test", "change_under_watchbill_folder"],
+    );
+    let line = starting_with(&out, "blocked: ")
+        .into_iter()
+        .find(|line| line.contains("change_to_an_existing_test"))
+        .unwrap_or_default();
+    assert!(line.contains("plan's file"), "{}", out);
+    assert!(!line.contains("watchbill.yml"), "{}", out);
+    assert!(!line.contains("nothing takes it back"), "{}", out);
 
     // Every other gate of #651 still holds for them: here an open question.
     asked(&bench, &format!("{}.reviewer", plan), &plan, &["q1"]);
@@ -1136,15 +1159,6 @@ fn test_WB_BUILD_417_an_unattended_tester_is_refused_naming_change_to_an_existin
         assert!(said.contains("q1"), "{}: {}", role, said);
         assert!(!said.contains("change_to_an_existing_test"), "{}: {}", role, said);
     }
-    // The reviewer was never one of them.
-    let (status, out, err) = bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"]);
-    assert!(
-        !out.contains("change_to_an_existing_test"),
-        "{}: {}{}",
-        status,
-        out,
-        err
-    );
     assert_eq!(bench.calls(), "");
 }
 
@@ -1173,7 +1187,8 @@ fn test_WB_BUILD_417_an_unattended_coder_or_fixer_with_no_tests_in_watchbill_yml
                 .iter()
                 .any(|line| line.contains("change_to_an_existing_test")
                     && line.contains("tests")
-                    && line.contains("watchbill.yml")),
+                    && line.contains("watchbill.yml")
+                    && !line.contains("plan's file")),
             "{}: {}",
             role,
             err
@@ -1184,6 +1199,42 @@ fn test_WB_BUILD_417_an_unattended_coder_or_fixer_with_no_tests_in_watchbill_yml
         for word in ["until", "WB-STORY-41", "take-back check"] {
             assert!(!said.contains(word), "{}: {}: {}", role, word, said);
         }
+    }
+    assert_eq!(bench.calls(), "");
+}
+
+#[test]
+fn test_WB_BUILD_417_an_unattended_coder_or_fixer_is_refused_naming_change_to_an_existing_test_where_tests_names_no_path_the_branch_holds(
+) {
+    // `tests: [nothere]`: a path the branch does not hold, so the take-back holds none of the project's tests, and the
+    // gate holds as where `tests` names nothing.
+    let bench = bench();
+    let path = &bench.repo.path;
+    let mut yml = read(&config(path));
+    yml.push_str("tests: [nothere]\n");
+    fs::write(config(path), yml).unwrap();
+    git(path, &["add", "--", ".watchbill/watchbill.yml"]);
+    git(path, &["commit", "-q", "-m", "Tests in a folder that is not there"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let plan = plan_ended(&bench, "nothere");
+    round(&bench, &plan, "tester", 1, Some("completed"));
+    for (role, more) in [("coder", vec![]), ("fixer", vec!["--change", "7"])] {
+        if role == "fixer" {
+            round(&bench, &plan, "coder", 1, Some("completed"));
+            round(&bench, &plan, "reviewer", 1, Some("completed"));
+        }
+        let (statuses, said, found) = unattended_all_ways(&bench, role, &plan, &more, true);
+        assert_eq!(statuses, [1, 1, 1], "{}: {}", role, said);
+        assert_eq!(found, ["change_to_an_existing_test"], "{}: {}", role, said);
+        assert!(
+            said.lines().any(|line| line.contains("limit:")
+                && line.contains("change_to_an_existing_test")
+                && line.contains("watchbill.yml")
+                && !line.contains("plan's file")),
+            "{}: {}",
+            role,
+            said
+        );
     }
     assert_eq!(bench.calls(), "");
 }

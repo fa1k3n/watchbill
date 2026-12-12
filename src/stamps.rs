@@ -666,7 +666,7 @@ pub(crate) fn read_with(root: &str, name: &str, keys: &Keys) -> Result<Ledger, S
     // A symbolic ref is never followed (#365): what it names is another plan's ref, not this one.
     if let Ok(target) = git_line(root, &["symbolic-ref", "-q", &full], None) {
         ledger.broken = Some(format!(
-            "{} is not as wb writes it: it is a symbolic ref, to {}. Nothing on it counts until a person repairs the ref (see docs/sessions.md, Repairing the plan's ref)",
+            "{} is not as wb writes it: it is a symbolic ref, to {}. Nothing on it counts until a person repairs the ref (see /usr/share/doc/watchbill/docs/sessions.md, Repairing the plan's ref)",
             full,
             crate::issue::shown(&target)
         ));
@@ -760,7 +760,7 @@ fn walk(root: &str, name: &str, keys: &Keys, mut ledger: Ledger, object: String)
     let full = ledger.full.clone();
     let said = |what: String| {
         format!(
-            "{} is not as wb writes it: {}. Nothing on it counts until a person repairs the ref (see docs/sessions.md, Repairing the plan's ref)",
+            "{} is not as wb writes it: {}. Nothing on it counts until a person repairs the ref (see /usr/share/doc/watchbill/docs/sessions.md, Repairing the plan's ref)",
             full, what
         )
     };

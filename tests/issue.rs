@@ -1446,7 +1446,7 @@ fn test_WB_BUILD_390_a_file_with_questions_on_a_ref_not_as_wb_writes_it_is_refus
 
         assert_eq!(
             err,
-            "wb accept: limit: refs/watchbill/plans/54 is not as wb writes it: it is a symbolic ref, to refs/watchbill/plans/other. Nothing on it counts until a person repairs the ref (see docs/sessions.md, Repairing the plan's ref). Nothing written.\n",
+            "wb accept: limit: refs/watchbill/plans/54 is not as wb writes it: it is a symbolic ref, to refs/watchbill/plans/other. Nothing on it counts until a person repairs the ref (see /usr/share/doc/watchbill/docs/sessions.md, Repairing the plan's ref). Nothing written.\n",
             "{:?}",
             flag
         );

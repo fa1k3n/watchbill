@@ -40,7 +40,7 @@ fn issue_text_pattern(root: &str) -> Result<String, String> {
     match prompt::pattern_of(root, "issue_text") {
         Ok(Some(line)) => Ok(line),
         Ok(None) => Err(
-            "watchbill.yml has no `issue_text`, the pattern that prints the issue's text alone, and the planner's session has no login: wb reads the issue for it. `wb upgrade` adds the line `issue_text`; or add it by hand (see docs/sessions.md, The patterns)"
+            "watchbill.yml has no `issue_text`, the pattern that prints the issue's text alone, and the planner's session has no login: wb reads the issue for it. `wb upgrade` adds the line `issue_text`; or add it by hand (see /usr/share/doc/watchbill/docs/sessions.md, The patterns)"
                 .to_string(),
         ),
         Err(why) => Err(why.to_string()),
@@ -394,7 +394,10 @@ fn record_questions(
 fn pattern_to_post(root: &str, key: &str) -> Result<String, String> {
     match prompt::pattern_of(root, key) {
         Ok(Some(line)) => Ok(line),
-        Ok(None) => Err(format!("watchbill.yml has no `{}`. Add the line (see docs/sessions.md, The patterns)", key)),
+        Ok(None) => Err(format!(
+            "watchbill.yml has no `{}`. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns)",
+            key
+        )),
         Err(why) => Err(why.to_string()),
     }
 }
@@ -471,10 +474,10 @@ fn needed(root: &str, key: &str, role: &str) -> Result<String, String> {
     match prompt::pattern_of(root, key) {
         Ok(Some(line)) => Ok(line),
         Ok(None) if key == "issue_text" || key == "change_text" => Err(format!(
-            "watchbill.yml has no `{}`, and the {}'s session has no login: wb reads it for the session. `wb upgrade` adds the line `{}`; or add it by hand (see docs/sessions.md, The patterns)",
+            "watchbill.yml has no `{}`, and the {}'s session has no login: wb reads it for the session. `wb upgrade` adds the line `{}`; or add it by hand (see /usr/share/doc/watchbill/docs/sessions.md, The patterns)",
             key, role, key
         )),
-        Ok(None) => Err(format!("watchbill.yml has no `{}`, and the {}'s session has no login: wb reads it for the session. Add the line (see docs/sessions.md, The patterns)", key, role)),
+        Ok(None) => Err(format!("watchbill.yml has no `{}`, and the {}'s session has no login: wb reads it for the session. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns)", key, role)),
         Err(why) => Err(why.to_string()),
     }
 }

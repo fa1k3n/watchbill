@@ -652,15 +652,40 @@ fn test_WB_CMD_350_the_readme_is_short_and_links_each_part_of_the_manual() {
     let readme = readme();
     let lines = readme.lines().count();
     assert!(lines <= 150, "the README has {} lines, more than 150", lines);
-    for heading in ["## What it is", "## Who it is for", "## One piece of work", "## Installing it", "## Read on"] {
-        assert!(readme.lines().any(|line| line == heading), "the README has no {}", heading);
+    for heading in [
+        "## What it is",
+        "## Who it is for",
+        "## One piece of work",
+        "## Installing it",
+        "## Read on",
+    ] {
+        assert!(
+            readme.lines().any(|line| line == heading),
+            "the README has no {}",
+            heading
+        );
     }
     let read_on = &readme[readme.find("## Read on").unwrap()..];
     for part in MANUAL {
-        assert!(read_on.contains(&format!("]({})", part)), "Read on does not link {}", part);
+        assert!(
+            read_on.contains(&format!("]({})", part)),
+            "Read on does not link {}",
+            part
+        );
     }
-    assert!(readme.contains("dnf install"), "the README does not say how to install with dnf");
-    for command in ["wb plan -b", "wb start planner", "wb accept", "wb start tester", "wb start coder", "wb start reviewer", "wb start fixer"] {
+    assert!(
+        readme.contains("dnf install"),
+        "the README does not say how to install with dnf"
+    );
+    for command in [
+        "wb plan -b",
+        "wb start planner",
+        "wb accept",
+        "wb start tester",
+        "wb start coder",
+        "wb start reviewer",
+        "wb start fixer",
+    ] {
         assert!(readme.contains(command), "the flow of the README has no {}", command);
     }
 }
@@ -711,7 +736,9 @@ fn link_targets(text: &str) -> Vec<String> {
         let mut rest = plain.as_str();
         while let Some(at) = rest.find("](") {
             let after = &rest[at + 2..];
-            let end = after.find(|c: char| c == ')' || c.is_whitespace()).unwrap_or(after.len());
+            let end = after
+                .find(|c: char| c == ')' || c.is_whitespace())
+                .unwrap_or(after.len());
             targets.push(after[..end].to_string());
             rest = &after[end..];
         }
@@ -734,13 +761,17 @@ fn broken_links(root: &std::path::Path, files: &[String]) -> Vec<String> {
                 Some((place, anchor)) => (place, Some(anchor)),
                 None => (target.as_str(), None),
             };
-            let goal = if place.is_empty() { path.clone() } else { path.parent().unwrap().join(place) };
+            let goal = if place.is_empty() {
+                path.clone()
+            } else {
+                path.parent().unwrap().join(place)
+            };
             if !goal.exists() {
                 broken.push(format!("{}: {}: no such file", file, target));
                 continue;
             }
             if let Some(anchor) = anchor {
-                if goal.extension().map_or(false, |e| e == "md") && !anchors(&read(&goal)).iter().any(|a| a == anchor) {
+                if goal.extension().is_some_and(|e| e == "md") && !anchors(&read(&goal)).iter().any(|a| a == anchor) {
                     broken.push(format!("{}: {}: no such heading", file, target));
                 }
             }
@@ -756,7 +787,11 @@ fn markdown_files(root: &std::path::Path) -> Vec<String> {
         .current_dir(root)
         .output()
         .unwrap();
-    text(&out.stdout).lines().filter(|f| root.join(f).exists()).map(String::from).collect()
+    text(&out.stdout)
+        .lines()
+        .filter(|f| root.join(f).exists())
+        .map(String::from)
+        .collect()
 }
 
 #[test]
@@ -771,17 +806,31 @@ fn test_WB_CMD_351_no_link_of_a_markdown_file_points_at_a_file_or_a_heading_that
 #[test]
 fn test_WB_CMD_351_a_link_to_a_heading_that_is_gone_is_seen() {
     let folder = folder();
-    put(&folder.path, "a.md", "# A\n\n## The view\n\n## The view\n\n[b](b.md#gone) [c](#the-view-1) `[d](#no)` [e](https://x.org/#y)\n");
-    put(&folder.path, "b.md", "# B\n\n```\n## gone\n```\n\n[a](a.md#the-view) [n](nothing.md)\n");
-    let files = vec!["a.md".to_string(), "b.md".to_string()];
+    put(
+        &folder.path,
+        "a.md",
+        "# A\n\n## The view\n\n## The view\n\n[b](b.md#gone) [c](#the-view-1) `[d](#no)` [e](https://x.org/#y)\n",
+    );
+    put(
+        &folder.path,
+        "b.md",
+        "# B\n\n```\n## gone\n```\n\n[a](a.md#the-view) [n](nothing.md)\n",
+    );
+    let files = ["a.md".to_string(), "b.md".to_string()];
     assert_eq!(
         broken_links(&folder.path, &files),
-        vec!["a.md: b.md#gone: no such heading".to_string(), "b.md: nothing.md: no such file".to_string()]
+        vec![
+            "a.md: b.md#gone: no such heading".to_string(),
+            "b.md: nothing.md: no such file".to_string()
+        ]
     );
-    assert_eq!(anchors("## What #633 cut\n## The plan's file\n## Before you start: signing"), vec!["what-633-cut", "the-plans-file", "before-you-start-signing"]);
+    assert_eq!(
+        anchors("## What #633 cut\n## The plan's file\n## Before you start: signing"),
+        vec!["what-633-cut", "the-plans-file", "before-you-start-signing"]
+    );
 }
 
-// ---- WB-CMD-352: a text of wb sends a person to a part of docs/, not the README (#777) ----
+// ---- WB-CMD-353: a text of wb sends a person to a part of the manual as installed, not the README (#777) ----
 
 /// The files of a folder and of the folders under it.
 fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
@@ -798,14 +847,18 @@ fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 #[test]
-fn test_WB_CMD_352_no_text_of_wb_says_see_the_readme_and_each_names_a_part_there() {
+fn test_WB_CMD_353_no_text_of_wb_says_see_the_readme_and_each_names_a_part_the_package_installs() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut named = 0;
     for path in files_under(&root.join("src")) {
         let source = read(&path);
-        assert!(!source.contains("see the README"), "{} says see the README", path.display());
-        for (at, _) in source.match_indices("(see docs/") {
-            let rest = &source[at + 5..];
+        assert!(
+            !source.contains("see the README"),
+            "{} says see the README",
+            path.display()
+        );
+        for (at, _) in source.match_indices("(see /usr/share/doc/watchbill/docs/") {
+            let rest = &source[at + "(see /usr/share/doc/watchbill/".len()..];
             let part = &rest[..rest.find(',').unwrap()];
             let section = &rest[part.len() + 2..rest.find(')').unwrap()];
             let text = read(&root.join(part));
@@ -821,4 +874,17 @@ fn test_WB_CMD_352_no_text_of_wb_says_see_the_readme_and_each_names_a_part_there
         }
     }
     assert!(named > 0, "no text of wb names a part of docs/");
+    // The package installs the parts, in a folder docs/ beside the README, where the texts say.
+    let spec = read(&root.join("packaging/watchbill.spec"));
+    assert!(
+        spec.contains("\n%doc README.md manual/docs\n"),
+        "the spec does not install the manual"
+    );
+    for part in MANUAL {
+        assert!(
+            spec.contains(&format!(" {} ", part)) || spec.contains(&format!(" {} \\", part)),
+            "the spec does not install {}",
+            part
+        );
+    }
 }

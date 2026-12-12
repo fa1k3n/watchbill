@@ -337,7 +337,7 @@ After the stamp is posted, and before it says that the session starts, it says o
 
 ```
 wb start coder: the hook `recorder hook` of ~/.claude/settings.json (PreToolUse, Stop) will fail in the view: /home/ada/.local/bin/recorder lies outside what the sandbox holds
-wb start coder: the session starts all the same. A hook's program and what it reads go in `binds` of the runner 'claude-code' in the organisation's file /etc/watchbill/organisation.yml, read-only (see docs/view.md, A runner's hooks)
+wb start coder: the session starts all the same. A hook's program and what it reads go in `binds` of the runner 'claude-code' in the organisation's file /etc/watchbill/organisation.yml, read-only (see /usr/share/doc/watchbill/docs/view.md, A runner's hooks)
 ```
 
 - **The program** is the first word of the command, as the shell takes it, and nothing after it: a program after a pipe, or a script handed to an interpreter, is not looked at.

@@ -311,7 +311,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                             key
                         )),
                         Ok(None) => report.limit("rule", format!(
-                            "the fixer follows the reviewer (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see docs/sessions.md, The patterns)",
+                            "the fixer follows the reviewer (the rule table), and that is checked from the stamps that `{}` of watchbill.yml prints, and it has none. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns)",
                             key
                         )),
                         Err(why) => report.limit("rule", why.to_string()),
@@ -611,7 +611,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             _ if quiet_plan => {}
             Err(why) => report.limit("post", why),
             Ok(None) if job.is_none() => report.limit("post", format!(
-                "watchbill.yml has no `{}`, so the stamp cannot be posted, and no session is started without it. Add the line (see docs/sessions.md, The patterns), or use --prompt.",
+                "watchbill.yml has no `{}`, so the stamp cannot be posted, and no session is started without it. Add the line (see /usr/share/doc/watchbill/docs/sessions.md, The patterns), or use --prompt.",
                 post
             )),
             Ok(_) => {}

@@ -46,8 +46,25 @@ AI agents give such a team three problems, and Watchbill answers each:
 
 Not all of this is built yet: [where it stands](docs/goals.md#where-it-stands).
 
+## Goals
+
+1. It fits the team's workflow, not the other way round.
+2. Everyone can read exactly what the agents are told.
+3. The rules are enforced, not requested.
+4. People keep the decisions that are theirs.
+5. Duties are separated.
+6. An agent sees only the code it needs.
+7. Code goes only where it is allowed to go.
+8. A team starts small.
+9. A team starts strict and opens up as it learns.
+10. The process can be shown to an assessor.
+11. It needs no other product.
+
+Each goal in full, what it is not, and where each stands today: [docs/goals.md](docs/goals.md).
+
 ## One piece of work
 
+It starts from a repository that is set up, with each person's signing key listed ([Installing it](#installing-it)).
 A job is the text of what is to be built, such as an issue.
 A plan groups one job or more, and is the unit of work.
 This is one plan, from a job to a merged change:
@@ -60,6 +77,8 @@ wb plan show 3f2a9c8                # a person reads it
 wb accept 3f2a9c8                   # and accepts it, signed with their key
 wb start tester 3f2a9c8             # the tests, written first, on the branch plan-fixes
 wb start coder 3f2a9c8              # the code, until the tests pass
+git push -u origin plan-fixes       # a person pushes the branch and opens the change, as the coder's last lines say
+gh pr create --head plan-fixes      #   (wb pushes nothing and opens nothing)
 wb start reviewer 3f2a9c8           # a fresh session reviews the change
 wb start fixer 3f2a9c8              # and another answers the review
 wb status                           # where each plan stands, and what waits for a person
@@ -75,7 +94,7 @@ A team can also start small: `wb start reviewer --change 174` has a fresh sessio
 ## Installing it
 
 `wb` is an RPM package for Fedora and Enterprise Linux 9, installed with `dnf`.
-There is no repository to install it from yet: take the RPM of a version from its [release](https://github.com/Fa1k3n/watchbill/releases), or build it from a checkout:
+There is no repository to install it from yet: take the RPM of a version from its [release](https://github.com/Fa1k3n/watchbill/releases), or build it from a checkout, with the packages [Installing it](docs/setting-up.md#installing-it) names (and EPEL on Enterprise Linux 9):
 
 ```sh
 packaging/rpm.sh
@@ -91,7 +110,7 @@ wb doctor         # checks this machine
 wb check          # checks the set-up
 ```
 
-Before the first acceptance, each person's signing key goes in `.watchbill/signers` ([Before you start: signing](docs/setting-up.md#before-you-start-signing)).
+Before the first `wb plan`, each person's signing key goes in `.watchbill/signers` on the default branch, and git is set to sign with it: `wb` signs each record it writes, and refuses where it cannot ([Before you start: signing](docs/setting-up.md#before-you-start-signing)).
 
 ## Read on
 
@@ -105,7 +124,8 @@ Before the first acceptance, each person's signing key goes in `.watchbill/signe
 - [The words](docs/words.md) of `wb`, and how each is like git.
 - [The revision](docs/revision.md): what a revision is, and each decision behind it.
 - [Where each rule is held](docs/rules-held.md), for an assessor.
-- `wb help`, `wb help <command>`, `wb help <role>` and `man wb` say the same at the terminal.
+- For those who work on Watchbill itself: [how the work is run](docs/working.md), [the map of the code](docs/map.md), and the [requirements](requirements/README.md).
+- At the terminal, `wb help` lists the commands, `wb help <command>` and `man wb-<command>` give one command, and `wb help <role>` one role.
 
 ## The name
 

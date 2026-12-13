@@ -514,10 +514,11 @@ classed: [src/brake, firmware/safety.c]
 
 `claude` with a prompt as its last word starts an interactive session with the prompt as the first message.
 `--model` and `--effort` set what the stamp says.
-For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end and asks nothing:
+For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end and asks nothing.
+With no person to answer them, the runner's own prompts would refuse every tool, so `--permission-mode bypassPermissions` turns them off: the fence is `wb`'s view (bubblewrap, the files the role reads, and the reach of `wb`'s proxy), and the attended `start` keeps the runner's prompts:
 
 ```yaml
-    unattended: [claude, -p, --model, '{model}', --effort, '{effort}', '{prompt}']
+    unattended: [claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 **goose with a model of Ollama**, on the machine.

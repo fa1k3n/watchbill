@@ -422,7 +422,7 @@ runners:
       model: claude-opus-5-5
       effort: high
     start: [claude, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start <role>` starts a session
-    unattended: [claude, -p, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start --unattended` starts one
+    unattended: [claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start --unattended` starts one
     binds: ['~/.local/bin/claude', '~/.local/share/claude', {writable: '~/.claude'}, {writable: '~/.claude.json'}]
     reach: [api.anthropic.com:443, platform.claude.com:443]   # what a session in a view reaches, and nothing else
     uses: [gpu-0]                          # the resources a session on it takes

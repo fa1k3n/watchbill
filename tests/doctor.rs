@@ -2071,3 +2071,45 @@ fn test_WB_CONF_252_no_warning_where_reach_is_empty_as_no_network_is_reached_on_
         assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
     }
 }
+
+// ---- WB-BUILD-450: whether each runner has `unattended` (#788) ----
+
+#[test]
+fn test_WB_BUILD_450_doctor_names_a_runner_with_unattended_as_ok_and_one_without_as_a_warning() {
+    let bench = bench();
+    let org = read(&bench.organisation())
+        .replace(
+            "    start: ['session', '{model}', '{effort}', '{prompt}']\n",
+            "    start: ['session', '{model}', '{effort}', '{prompt}']\n    unattended: ['session', '-p', '{model}', '{effort}', '{prompt}']\n",
+        )
+        .replace(
+            "runners:\n",
+            "runners:\n  other:\n    tools: this machine\n    model: a stand-in\n    agreement: none\n    up_to: internal\n    start: ['session', '{prompt}']\n    reach: []\n",
+        );
+    assert!(org.contains("unattended:") && org.contains("  other:"), "{}", org);
+    fs::write(bench.organisation(), org).unwrap();
+
+    let run = bench.doctor();
+
+    // A runner with none is not a fault: the status is that of the other checks.
+    all_hold(&run);
+    let lines = lines_of(&run, "unattended");
+    assert_eq!(lines.len(), 2, "{}", text(&run.stdout));
+    let with: Vec<_> = lines.iter().filter(|line| line.contains("stand-in")).collect();
+    let without: Vec<_> = lines.iter().filter(|line| line.contains("other")).collect();
+    assert_eq!((with.len(), without.len()), (1, 1), "{:?}", lines);
+    assert_eq!(status_of(with[0]), "ok", "{}", with[0]);
+    assert_eq!(status_of(without[0]), "warning", "{}", without[0]);
+    assert!(without[0].contains("unattended"), "{}", without[0]);
+
+    // Without -v the ok line is left out and the warning is said.
+    let plain = bench.doctor_plain();
+    assert_eq!(code(&plain), Some(0), "{}", text(&plain.stdout));
+    let lines = lines_of(&plain, "unattended");
+    assert_eq!(lines.len(), 1, "{}", text(&plain.stdout));
+    assert!(
+        lines[0].starts_with("warning: ") && lines[0].contains("other"),
+        "{}",
+        lines[0]
+    );
+}

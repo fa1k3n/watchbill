@@ -143,3 +143,4 @@ What `wb plan add` takes in and how a plan and its jobs are kept in git: each jo
 | WB-JOB-302 | `wb plan edit <plan>` shall end with 1 and commit nothing where the editor ends with other than 0, the file no longer holds its form, or its `issue:` is not the plan's name, keeping the edited copy and naming it; it shall say that an acceptance holds no longer only where one was there. The rest of WB-JOB-34, as it held after #404. Issue: #797. | T | Draft |
 | WB-JOB-303 | `wb plan -b` shall say, in the one line that says what it wrote, the plan's name and its first 12 hex digits, so that the word a person copies from it is the plan's. Issue: #766. | T | Draft |
 | WB-JOB-304 | `wb plan -b` shall print the hash of the job it took in only with `-v`. Issue: #766. | T | Draft |
+| WB-JOB-341 | `wb accept`, `wb answer` and `wb plan edit` of a held plan shall not be refused for the hold: a person may work on a held plan. Issue: #802. | T | Draft |

@@ -5,7 +5,8 @@ Watchbill: a harness for AI agents in embedded software development, deployed at
 ## The repository
 
 - Only general material. Never a client's rules, flows, names or data, in code, tests or documents.
-- It stands alone: no code from another project, and never a client's material. It may name fa1k3n/watchbill-vscode, the extension that shows `wb` in VS Code, and plan pieces for it. `wb` never needs it: every command works and says the same without it.
+- It stands alone: no code from another project, and never a client's material. It may name fa1k3n/watchbill-vscode, the extension that shows `wb` in VS Code, and fa1k3n/bosun, which an IT organisation runs for its teams' work with agents, and plan pieces for them. `wb` never needs either: every command works and says the same without them.
+- The purpose of `wb`, of the extension and of Bosun, each with its test, is in [docs/goals.md](docs/goals.md#watchbill-its-extension-and-bosun). An issue is held to the purpose of its tool: one that fails the test is moved to the tool it belongs to, or closed. Only the owner changes a purpose (#803).
 - A new word of `wb` comes with its entry in [docs/words.md](docs/words.md), in the same pull request.
 - Say "supports certification" or "can be assessed", never "certified".
 - Documents are short, plain sentences, British spelling (organisation, licence).

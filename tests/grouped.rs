@@ -3461,13 +3461,10 @@ fn test_WB_JOB_296_plan_remove_whose_push_origin_refuses_names_the_push_keeps_th
     assert!(!list.out.contains("fixes"), "{}", list.out);
 }
 
-#[test]
-fn test_WB_JOB_296_plan_remove_pushes_with_no_force_and_a_ref_origin_moved_ahead_is_kept_and_the_command_ends_with_1() {
-    let bench = bench();
-    bench.job("fixes", ONE);
-    let plan = bench.h("fixes");
-    let before = local_tip(&bench, &plan);
-    // origin's ref holds a commit after the plan's that this repository does not: a force would lose it.
+/// Moves origin's ref of the plan of the hash `plan` to a commit after the local one that this repository does not hold,
+/// as another machine's write would, and puts the local ref back where it was. The commit origin holds.
+fn origin_moved_ahead(bench: &Bench, plan: &str) -> String {
+    let before = local_tip(bench, plan);
     let tree = bench.git(&["rev-parse", &format!("{}^{{tree}}", before)]);
     let ahead = bench
         .git(&[
@@ -3483,15 +3480,42 @@ fn test_WB_JOB_296_plan_remove_pushes_with_no_force_and_a_ref_origin_moved_ahead
     bench.git(&["push", "-q", "origin", &format!("{}:{}{}", ahead, PLANS, plan)]);
     // The push moves the local ref too, by the fetch line of `wb init`: it is put back, as this repository never held it.
     bench.git(&["update-ref", &format!("{}{}", PLANS, plan), &before]);
-    assert_eq!(local_tip(&bench, &plan), before);
+    assert_eq!(local_tip(bench, plan), before);
+    ahead
+}
+
+/// Whether a command refused where origin's ref of the plan of the hash `plan` moved ahead, as it should since the
+/// review of #790: it says that origin holds a commit this does not, names `git fetch origin` and the same command
+/// again, says nothing is written, and names no push, which origin would refuse again.
+fn says_origin_moved_ahead(said: &Said, plan: &str) -> bool {
+    let all = format!("{}{}", said.out, said.err);
+    said.err.contains("origin holds a commit on")
+        && said.err.contains("git fetch origin")
+        && said.err.contains("the same command again")
+        && said.err.contains("not written")
+        && !all.contains(&push_by_hand(plan))
+        && !all.contains("Wrote ")
+}
+
+// Changed in the answer to the review of #790 (f1): where origin moved ahead, nothing is written here.
+#[test]
+fn test_WB_JOB_296_plan_remove_where_origin_s_ref_moved_ahead_writes_nothing_says_to_fetch_and_ends_with_1() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    let before = local_tip(&bench, &plan);
+    let ahead = origin_moved_ahead(&bench, &plan);
 
     let said = bench.wb(&["plan", "remove", &plan]);
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    // Pushed with no force: origin keeps its commit.
     assert_eq!(origin_tip(&bench, &plan), Some(ahead));
-    assert!(said.err.contains(&push_by_hand(&plan)), "{}", said.err);
-    let removal = local_tip(&bench, &plan);
-    assert_eq!(bench.message(&removal), format!("plan remove {}\n", plan));
+    // Nothing is written here: a fetch would undo it.
+    assert_eq!(local_tip(&bench, &plan), before);
+    assert!(says_origin_moved_ahead(&said, &plan), "{}{}", said.out, said.err);
+    let list = bench.wb(&["plan", "list"]);
+    assert!(list.out.contains("fixes"), "{}", list.out);
 }
 
 #[test]
@@ -3583,6 +3607,24 @@ fn test_WB_JOB_298_plan_b_whose_push_origin_refuses_names_the_push_keeps_the_int
     assert_ne!(local_tip(&bench, &plan), before);
     assert_eq!(bench.jobs_of("fixes").len(), 2);
     assert!(said.err.contains(&push_by_hand(&plan)), "{}", said.err);
+}
+
+#[test]
+fn test_WB_JOB_298_plan_b_into_a_plan_whose_ref_origin_moved_ahead_takes_nothing_in_says_to_fetch_and_ends_with_1() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    let before = local_tip(&bench, &plan);
+    let ahead = origin_moved_ahead(&bench, &plan);
+
+    let said = bench.take("fixes", &["-m", TWO]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert_eq!(origin_tip(&bench, &plan), Some(ahead));
+    // No intake here: the plan holds its one job.
+    assert_eq!(local_tip(&bench, &plan), before);
+    assert_eq!(bench.jobs_of("fixes").len(), 1);
+    assert!(says_origin_moved_ahead(&said, &plan), "{}{}", said.out, said.err);
 }
 
 #[test]

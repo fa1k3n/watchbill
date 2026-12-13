@@ -114,10 +114,11 @@ A person may check it out, to look at or change the work; only then are its loca
   It also refuses where the ref is not as `wb` writes it ([The stamp on the plan's ref](sessions.md#the-stamp-on-the-plans-ref)).
   The stamps are on it.
 - **Shared by its push (#790).**
-  `wb plan -b` and `wb plan remove` push the plan's ref to `origin` after they write it, with no force, and say it in what they write first.
+  `wb plan -b` and `wb plan remove` push their commit to the plan's ref at `origin`, with no force, before they move the local ref to it, and say the push in what they write first.
   Every other command that writes on the plan's ref pushes it as well: `wb plan edit`, `wb answer`, `wb accept`, and the stamps, questions and ends of `wb start`, whose planner's stamp is pushed as the lock (#236).
   Where there is no remote at all, the ref stays local, it ends with 0 and names `git push origin refs/watchbill/plans/<hash>`.
-  Where the push fails, as when `origin` refuses it or holds a commit the local ref does not, what was written stays, and it names the same command and ends with 1.
+  Where `origin` holds a commit on the plan's ref that the repository does not, the push is not a fast-forward: nothing is written, as the next fetch would undo it, and it says to run `git fetch origin` and then the same command again, and ends with 1.
+  Where the push fails otherwise, as when `origin` refuses it or cannot be reached, what was written stays, and it names the same command and ends with 1.
   The fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*`, which `wb init` writes and `wb upgrade` puts in place of `+refs/watchbill/*:refs/watchbill/*`, fetches the plans alone.
 - **`wb plan list`** prints each plan once, by its first 12 hex digits, one to a line, and nothing else, for a script to read.
   A plan removed is not listed.
@@ -127,6 +128,7 @@ A person may check it out, to look at or change the work; only then are its loca
 - **A fetch undoes a commit of a plan that is not pushed.**
   The fetch line is forced, with `--prune`: a `git fetch` of `origin` puts the plan's ref back where `origin` has it, and deletes one that `origin` does not hold.
   An intake or a removal that `origin` took stays; one whose push failed is undone by the next fetch, unless it is pushed first with the command it named.
+  One that `origin` would not take as a fast-forward is not written at all.
 - **`wb plan show <plan>`** prints each job of the plan with its hash, its source, whether its text is kept, its level, who added it and when; then the plan's file and its state, and the file itself.
   It reads the file and its acceptance from the plan's ref alone, never from a branch or the working tree (#404), and says so:
 
@@ -175,7 +177,7 @@ A person may check it out, to look at or change the work; only then are its loca
   Only a job whose adapter is `tracker:` of `watchbill.yml` is named: the git server closes that tracker's issues.
   A job of `-F` or `-m` is not named, whatever its `--source`, and neither is a job taken in before the record.
 
-The exit status: 0 it is done, or nothing changes; 1 it was refused (a name that is no plan, a plan removed, a job in another plan, among others), and nothing is written, or the push of what was written failed, which stays; 2 it was used wrongly or the repository is not set up.
+The exit status: 0 it is done, or nothing changes; 1 it was refused (a name that is no plan, a plan removed, a job in another plan, `origin` holding a commit on the plan's ref that the repository does not, among others), and nothing is written, or the push of what was written failed, which stays; 2 it was used wrongly or the repository is not set up.
 
 ## The prompt of an assignment
 

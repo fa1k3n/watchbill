@@ -1269,17 +1269,6 @@ fn write_intakes(
     }
 }
 
-/// Moves the plan's ref of `plan` to `tip`: from `old`, or made where there is none. Why not, where it fails.
-fn move_ref(root: &str, plan: &str, tip: &str, old: Option<&str>) -> Result<String, String> {
-    let full = format!("{}{}", PREFIX, plan);
-    let line = match old {
-        Some(old) => format!("update {} {} {}\n", full, tip, old),
-        None => format!("create {} {}\n", full, tip),
-    };
-    git(root, &["update-ref", "--no-deref", "--stdin"], Some(line.as_bytes()))?;
-    Ok(full)
-}
-
 /// The plan that `wb plan -b <name>` takes into (#521): the one whose first commit holds `name`, with its hash, or none
 /// where no plan's first commit holds it. `Err` says why it is refused: the name is the ref of a plan of the old form,
 /// the plan of the name was removed, its ref is not as `wb` writes it, or two plans or more hold the name.
@@ -1653,19 +1642,29 @@ pub fn intake(
         &held,
         &[(hash.clone(), took)],
         &signing.list,
-    )
-    .and_then(|(plan, last)| move_ref(root, &plan, &last, tip.as_deref()).map(|full| (full, last)));
-    let (full, last) = match written {
+    );
+    let (made, last) = match written {
         Ok(written) => written,
         Err(why) => return failed(err, why),
     };
+    let full = format!("{}{}", PREFIX, made);
     let wrote = format!(
         "Wrote {}: {} commit {}.",
         full,
         if tip.is_some() { "moved to" } else { "made at" },
         last
     );
-    push_plan(COMMAND, root, &full, &wrote, "The intake holds", out, err)
+    push_plan(
+        COMMAND,
+        root,
+        &full,
+        &last,
+        tip.as_deref(),
+        &wrote,
+        ("The intake holds", "The intake is not written"),
+        out,
+        err,
+    )
 }
 
 /// Why the work of the plan of `name` has started, if it has: its branch, local or at `origin`, holds a commit that the
@@ -2542,7 +2541,6 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
     let _ = writeln!(out, "  a tree of what the plan's commit holds, and {}", REMOVED);
     let _ = writeln!(out, "  a commit after {}, {}", plan.commit, signed_line(&signing));
     let _ = writeln!(out, "  the ref {} moved to it from that commit", full);
-    let _ = writeln!(out, "  that ref pushed to origin, with no force");
     // The stamps of a plan removed do not count (WB-BUILD-164): said before anything is written (#329).
     let ledger = match crate::stamps::read(root, name) {
         Ok(ledger) => ledger,
@@ -2581,6 +2579,8 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
             per_role(&again)
         );
     }
+    // The push is said after the rounds, as the intake says it last (the review of #790).
+    let _ = writeln!(out, "  that ref pushed to origin, with no force");
     crate::interrupt::writing();
     let failed = |err: &mut dyn Write, why: String| {
         crate::refusal::limit(err, COMMAND, format_args!("{}. No ref is written.", why))
@@ -2610,35 +2610,80 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
         Ok(made) => made,
         Err(why) => return failed(err, why),
     };
-    let line = format!("update {} {} {}\n", full, made, plan.commit);
-    if let Err(why) = git(root, &["update-ref", "--no-deref", "--stdin"], Some(line.as_bytes())) {
-        return failed(err, why);
-    }
     push_plan(
         COMMAND,
         root,
         &full,
+        &made,
+        Some(&plan.commit),
         &format!("Wrote {}: moved to commit {}.", full, made),
-        "The removal holds",
+        ("The removal holds", "The removal is not written"),
         out,
         err,
     )
 }
 
-/// Pushes the plan's ref `full` that `command` wrote to `origin`, with no force, as `push_tag` pushes a tag (#790), and
-/// says `wrote`, the line of what was written, with the push: 0 where it was pushed or there is no remote at all, 1 where
-/// the push failed. The line of a push that holds only confirms, and `-q` leaves it out; where the ref is not pushed, the
-/// command that pushes it is said, with `-q` too. The ref stays written either way: `holds` says so.
+/// Pushes `commit` to the plan's ref `full` at `origin`, with no force, before the local ref moves to it from `old` (or
+/// is made, where `old` is none), as `stamps::write` pushes a stamp (#790 and its review): 0 where origin took it or there
+/// is no remote at all, 1 where it did not. Where origin holds a commit on the ref that this repository does not, the
+/// local ref is not moved and nothing is written that stays: a fetch would undo it. Where the push fails otherwise, the
+/// local ref moves all the same and the command that pushes it is said. `command` is the command that wrote; `wrote` is the line of what was written; `said`
+/// is the sentence that the write holds here and the one that it is not written. The line of a push that holds only
+/// confirms, and `-q` leaves it out; every other line is said with `-q` too.
+#[allow(clippy::too_many_arguments)]
 fn push_plan(
     command: &str,
     root: &str,
     full: &str,
+    commit: &str,
+    old: Option<&str>,
     wrote: &str,
-    holds: &str,
+    said: (&str, &str),
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    match crate::stamps::push_refs(root, &[format!("{0}:{0}", full)]) {
+    let (holds, not_written) = said;
+    let pushed = crate::stamps::push_refs(root, &[format!("{}:{}", commit, full)]);
+    if let crate::stamps::Pushed::Lost(why) = &pushed {
+        return crate::refusal::limit(
+            err,
+            command,
+            format_args!(
+                "origin holds a commit on {} that this repository does not: {}. {}: fetch it with\n  git fetch origin\nand run the same command again",
+                full,
+                why.trim_end_matches('.'),
+                not_written
+            ),
+        );
+    }
+    // The push moves a ref that the fetch line of the plans maps back onto itself (`wb init`): it may be there already.
+    let there = git_line(root, &["rev-parse", "--verify", "-q", full], None).is_ok_and(|now| now == commit);
+    if !there {
+        let line = match old {
+            Some(old) => format!("update {} {} {}\n", full, commit, old),
+            None => format!("create {} {}\n", full, commit),
+        };
+        if let Err(why) = git(root, &["update-ref", "--no-deref", "--stdin"], Some(line.as_bytes())) {
+            let fetch = if matches!(pushed, crate::stamps::Pushed::Remote) {
+                ", though origin holds it: git fetch origin brings it here"
+            } else {
+                ""
+            };
+            return crate::refusal::limit(
+                err,
+                command,
+                format_args!(
+                    "{} could not be moved to {}: {}. {}{}",
+                    full,
+                    commit,
+                    why.trim_end_matches('.'),
+                    not_written,
+                    fetch
+                ),
+            );
+        }
+    }
+    match pushed {
         crate::stamps::Pushed::Remote => {
             crate::refusal::inform(out, format_args!("{} Pushed it to origin.", wrote));
             0

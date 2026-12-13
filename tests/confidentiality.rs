@@ -531,6 +531,88 @@ fn test_WB_CONF_24_a_placeholder_that_is_not_known_or_one_in_the_first_word_is_r
     }
 }
 
+// ---- WB-BUILD-449: a runner's `unattended` (#788), read as `start` is ----
+
+/// `ORGANISATION` with `unattended` for `claude-code`, written as `unattended`.
+fn with_unattended(unattended: &str) -> String {
+    ORGANISATION.replace(
+        "    up_to: internal\n",
+        &format!("    up_to: internal\n    unattended: {}\n", unattended),
+    )
+}
+
+#[test]
+fn test_WB_BUILD_449_an_unattended_of_plain_words_is_taken_and_leaves_start_as_it_is() {
+    let found = read_organisation(&with_unattended(
+        "[claude, -p, --model, '{model}', --effort, '{effort}', '{prompt}']",
+    ));
+    let found = found.unwrap_or_else(|why| panic!("refused: {}", why));
+    assert_eq!(found.runners[0].start, None);
+    assert_eq!(
+        found.runners[0].unattended.as_deref(),
+        Some(&["claude", "-p", "--model", "{model}", "--effort", "{effort}", "{prompt}"].map(String::from)[..])
+    );
+    // Beside a `start`, each is taken.
+    let file = with_start("[claude, '{prompt}']", None).replace(
+        "    start: ",
+        "    unattended: [claude, -p, 'X={effort}', '--text={prompt}', '{Model}', '${HOME}']\n    start: ",
+    );
+    let found = read_organisation(&file).unwrap_or_else(|why| panic!("refused: {}", why));
+    assert_eq!(found.runners[0].start.clone().unwrap(), ["claude", "{prompt}"]);
+    assert_eq!(
+        found.runners[0].unattended.as_deref(),
+        Some(&["claude", "-p", "X={effort}", "--text={prompt}", "{Model}", "${HOME}"].map(String::from)[..])
+    );
+}
+
+#[test]
+fn test_WB_BUILD_449_an_unattended_that_is_not_a_list_of_plain_words_is_refused_with_the_file_and_the_place() {
+    for (unattended, place) in [
+        ("claude", "runners.claude-code.unattended"),
+        ("[]", "runners.claude-code.unattended"),
+        ("[claude, 5]", "runners.claude-code.unattended.1"),
+        ("[claude, '']", "runners.claude-code.unattended.1"),
+        ("[claude, \"a\\tb\"]", "runners.claude-code.unattended.1"),
+        ("[claude, \"a\\nb\"]", "runners.claude-code.unattended.1"),
+        ("[claude, [a]]", "runners.claude-code.unattended.1"),
+        ("{run: claude}", "runners.claude-code.unattended"),
+    ] {
+        let why = read_organisation(&with_unattended(unattended)).expect_err(unattended);
+        assert!(why.starts_with("<the file>"), "{}: {}", unattended, why);
+        assert!(why.contains(place), "{}: {}", unattended, why);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_449_a_placeholder_of_unattended_not_known_or_in_the_first_word_is_refused_naming_unattended() {
+    for (unattended, place, named) in [
+        ("[claude, '{issue}']", "runners.claude-code.unattended.1", "{issue}"),
+        (
+            "[claude, '--x={runner}']",
+            "runners.claude-code.unattended.1",
+            "{runner}",
+        ),
+        ("['{model}', run]", "runners.claude-code.unattended.0", "{model}"),
+        (
+            "['/opt/{effort}/bin/agent', run]",
+            "runners.claude-code.unattended.0",
+            "{effort}",
+        ),
+    ] {
+        let why = read_organisation(&with_unattended(unattended)).expect_err(unattended);
+        assert!(
+            why.starts_with("<the file>")
+                && why.contains(place)
+                && why.contains(named)
+                && why.contains("`unattended`")
+                && !why.contains("`start`"),
+            "{}: {}",
+            unattended,
+            why
+        );
+    }
+}
+
 #[test]
 fn test_WB_CONF_24_a_default_that_names_no_runner_or_is_not_a_name_is_refused_with_the_file_and_the_place() {
     for line in ["default: other", "default: [claude-code]", "default: ''"] {

@@ -12,7 +12,7 @@ use crate::yamlfile::{self, Document, Part, YamlError};
 /// The organisation's file. It is laid out by the organisation's own means, outside every repository.
 pub const ORGANISATION_FILE: &str = "/etc/watchbill/organisation.yml";
 
-const RUNNER_FIELDS: [&str; 10] = [
+const RUNNER_FIELDS: [&str; 11] = [
     "tools",
     "model",
     "agreement",
@@ -20,6 +20,7 @@ const RUNNER_FIELDS: [&str; 10] = [
     "local",
     "planner",
     "start",
+    "unattended",
     "binds",
     "reach",
     "uses",
@@ -53,6 +54,9 @@ pub struct Runner {
     /// The command that starts a session on this runner, as a list of words with `{model}`, `{effort}` and
     /// `{prompt}` to fill (#84). `None` when the runner has none: `wb start <role>` then starts nothing on it.
     pub start: Option<Vec<String>>,
+    /// The command that starts a session on this runner with no person present (`wb start --unattended`, #788),
+    /// in the form of `start`. `None` when the runner has none: `wb start --unattended` is then refused on it.
+    pub unattended: Option<Vec<String>>,
     /// The paths the runner needs for itself in a view (#126): its program, its settings, its login. None
     /// when the runner has no `binds`.
     pub binds: Vec<Bind>,
@@ -204,7 +208,12 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
     let mut start = None;
     let words = with(&place, "start");
     if doc.has(&words) {
-        start = Some(read_start(doc, &words)?);
+        start = Some(read_start(doc, &words, "start")?);
+    }
+    let mut unattended = None;
+    let words = with(&place, "unattended");
+    if doc.has(&words) {
+        unattended = Some(read_start(doc, &words, "unattended")?);
     }
     let mut binds = Vec::new();
     let list = with(&place, "binds");
@@ -231,6 +240,7 @@ fn read_runner(doc: &Document, name: &str, levels: &[String]) -> Result<Runner, 
         local,
         planner,
         start,
+        unattended,
         binds,
         reach,
         reach_given,
@@ -411,13 +421,14 @@ fn bind_fault(path: &str) -> Option<&'static str> {
 
 /// A runner's `start` (#84): a list of one word or more, each a text of one plain line, with no character
 /// that is not printed. A placeholder in a word is one of `START_PLACEHOLDERS`, and none stands in the
-/// first word: the program is the organisation's to name, never filled in.
-fn read_start(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> {
+/// first word: the program is the organisation's to name, never filled in. A runner's `unattended` (#788) is held
+/// to the same form; `key` is the key's name, said in each fault.
+fn read_start(doc: &Document, place: &[Part], key: &str) -> Result<Vec<String>, YamlError> {
     let words = doc.texts(place, false)?;
     for (index, word) in words.iter().enumerate() {
         let here = with(place, index);
         if word.is_empty() {
-            return Err(doc.fail(&here, "a word of `start` is empty", false));
+            return Err(doc.fail(&here, &format!("a word of `{}` is empty", key), false));
         }
         if word
             .chars()
@@ -425,7 +436,7 @@ fn read_start(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> 
         {
             return Err(doc.fail(
                 &here,
-                "a word of `start` holds a control character or a line break",
+                &format!("a word of `{}` holds a control character or a line break", key),
                 false,
             ));
         }
@@ -433,7 +444,7 @@ fn read_start(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> 
             if !START_PLACEHOLDERS.contains(&name) {
                 return Err(doc.fail(
                     &here,
-                    &format!("the placeholder {{{}}} is not known in `start`; the known ones are {{model}}, {{effort}} and {{prompt}}", name),
+                    &format!("the placeholder {{{}}} is not known in `{}`; the known ones are {{model}}, {{effort}} and {{prompt}}", name, key),
                     false,
                 ));
             }
@@ -441,8 +452,8 @@ fn read_start(doc: &Document, place: &[Part]) -> Result<Vec<String>, YamlError> 
                 return Err(doc.fail(
                     &here,
                     &format!(
-                        "the first word of `start` is the program, and holds no placeholder, such as {{{}}}",
-                        name
+                        "the first word of `{}` is the program, and holds no placeholder, such as {{{}}}",
+                        key, name
                     ),
                     false,
                 ));

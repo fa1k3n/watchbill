@@ -420,7 +420,15 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                         runner,
                         organisation.display()
                     )),
+                    Some(_) if words.unattended && chosen.unattended.is_none() => {
+                        report.limit("start", super::start::no_unattended(runner, organisation))
+                    }
                     Some(start) => {
+                        // A start with no person present runs the runner's `unattended` (#788).
+                        let (start, key) = match (&chosen.unattended, words.unattended) {
+                            (Some(unattended), true) => (unattended, "unattended"),
+                            _ => (start, "start"),
+                        };
                         let model = if role == "planner" && handed.is_none() {
                             None
                         } else {
@@ -445,16 +453,18 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                             .find(|(_, word)| word.len() + 1 > starter::LONGEST_WORD)
                         {
                             report.limit("start", format!(
-                                "word {} of the runner's `start` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
+                                "word {} of the runner's `{}` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
                                 index,
+                                key,
                                 filled[index].len()
                             ));
                         }
                         if let Some(first) = filled.first().filter(|first| first.starts_with('/')) {
                             if !Path::new(first).is_file() {
                                 report.limit("program", format!(
-                                    "the runner's program {} is not there, so no session can be started with it. Install it, or change `start` of the runner '{}' in the organisation's file {}",
+                                    "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
                                     first.escape_debug(),
+                                    key,
                                     runner,
                                     organisation.display()
                                 ));

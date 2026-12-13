@@ -21,6 +21,7 @@ Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--promp
 
 `wb start <role> <plan> --unattended` (#650) starts a session where no person is present, as from a CI job: it is asked for by name, and never the default.
 It makes every check of a start in its order but the terminal's (check 5), and runs the session in the foreground with no terminal; it ends with 0 where the session ended with 0, and with 1 otherwise.
+It runs the runner's `unattended` in the place of its `start` (#788): a command that runs the session to its end with no prompt, as `claude -p` does, for a session started with `start` would wait at its prompt for a person who is not there.
 Its stamp has the line `started: unattended`, and is signed by a key that `.watchbill/signers` holds with `unattended` ([The signed acceptance](plans.md#the-signed-acceptance)); a key with `start` alone is refused with 1, naming the key and `unattended`, before anything is written.
 A guard is a person's to pass: with `--ignore-local` or `--ignore-kept` it ends with 2 before any other check, naming the flag, and writes nothing.
 With `--prompt`, `--stamp`, `--parts`, `--show-origin` or `--take-back` it ends with 2 and writes nothing.
@@ -86,6 +87,7 @@ The first fault ends it, before anything is posted or started:
    See [Classed code](#classed-code).
 4.
    The runner has `start`; otherwise 1, saying to use `--prompt`.
+   With `--unattended` the runner has `unattended` too (#788); otherwise 1 (`limit:`), naming the runner and the organisation's file, and no flag passes it.
    Each resource the session takes is one the organisation's file names (#388): those of the runner's `uses`, of the role's `resources` in `watchbill.yml` (a map from a role to its list, as `resources: {tester: [gpu-0]}`) and of the plan's `resources`, together, each once.
    Otherwise 1 (`limit:`), naming the resource and where it is written.
    A name written twice in the role's `resources`, or not in the form of a name, is refused with 1, naming the place.
@@ -151,7 +153,7 @@ They are worked out, never asked.
   Where `ran:` differs from `model:`, `wb start` says so in one line before the session.
   `wb status <plan>` shows it beside each stamp that counts, and `wb status --session` with the stamp's lines.
 - **The session.**
-  `wb` runs the runner's `start`, its words filled: `{model}` and `{effort}` are those of the stamp, and `{prompt}` is the whole prompt as one word.
+  `wb` runs the runner's `start`, or its `unattended` for a start with `--unattended` (#788), its words filled: `{model}` and `{effort}` are those of the stamp, and `{prompt}` is the whole prompt as one word.
   Nothing goes through a shell.
   It runs at the root of the checkout, in the foreground, in the person's terminal, in its view, in bubblewrap (#202): of the paths of its plan's file, or of every file of `HEAD`, which `wb` says first.
   Ctrl-C, Ctrl-\ and a hangup (a closed terminal) go to the session, and `wb` waits for it.
@@ -512,6 +514,11 @@ classed: [src/brake, firmware/safety.c]
 
 `claude` with a prompt as its last word starts an interactive session with the prompt as the first message.
 `--model` and `--effort` set what the stamp says.
+For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end and asks nothing:
+
+```yaml
+    unattended: [claude, -p, --model, '{model}', --effort, '{effort}', '{prompt}']
+```
 
 **goose with a model of Ollama**, on the machine.
 Checked with goose 1.45 from Fedora 44, on 2026-11-19:
@@ -532,6 +539,7 @@ Checked with goose 1.45 from Fedora 44, on 2026-11-19:
 - **`reach`** names Ollama as a plain endpoint (#336): Ollama serves plain HTTP on this machine, and the session reaches it through `wb`'s proxy, by `HTTP_PROXY`.
   What passes to it is not encrypted, and does not leave the machine.
   Where `OLLAMA_HOST` names another address, `reach` names the same one.
+- **No `unattended`.** goose with `--interactive` waits for a person after the first message, so this runner has no `unattended`, and `wb start --unattended` is refused on it.
 - **The stamp's effort is not what ran.** goose has no option for the effort, so this `start` leaves `{effort}` out.
 - **The stamp's model is not what ran either.**
   The stamp has the model table's model, a vendor's, which Ollama does not have, so this `start` names its own model and leaves `{model}` out.

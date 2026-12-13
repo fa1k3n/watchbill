@@ -51,6 +51,7 @@ runners:
       model: claude-opus-5-5
       effort: high
     start: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
+    unattended: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
     reach: [api.anthropic.com:443]
     binds: [{writable: '{log}'}]
 ";
@@ -1405,4 +1406,89 @@ fn test_WB_BUILD_423_an_unattended_reviewer_at_the_four_gates_is_the_file_unatte
         "unattended_gates",
         &fixed_for_golden(&bench, &out, &plan, &[("reviewer", view)]),
     );
+}
+
+// ---- #788: a runner's own unattended start ----
+
+#[test]
+fn test_WB_BUILD_448_a_dry_unattended_start_on_a_runner_with_no_unattended_is_an_entry_with_the_check_start() {
+    let bench = bench();
+    // As WB-BUILD-421: a reviewer of a plan whose planner's session ended, which no gate of #651 refuses.
+    unattended_key(&bench);
+    // The runner `claude` of `ORG` with its `unattended` taken out.
+    let file = fs::read_to_string(bench.organisation()).unwrap();
+    let given = file
+        .lines()
+        .find(|line| line.starts_with("    unattended: "))
+        .expect("the runner has an unattended")
+        .to_string();
+    fs::write(bench.organisation(), file.replace(&format!("{}\n", given), "")).unwrap();
+    let path = &bench.repo.path;
+    let plan = bench.plan_accepted("whole");
+    let stamp = git_text(
+        path,
+        &[
+            "log",
+            "--format=%H",
+            "--grep=^\\[stamp\\] planner",
+            &format!("refs/watchbill/plans/{}", plan),
+        ],
+    )
+    .expect("the planner's stamp is there");
+    stamps_on_ref(
+        path,
+        &plan,
+        &[&format!("[end] {}\nend: completed\nseconds: 60\n", stamp.trim())],
+    );
+    let words = [
+        "start",
+        "reviewer",
+        plan.as_str(),
+        "--change",
+        "7",
+        "-n",
+        "--unattended",
+        "--format",
+        "json",
+    ];
+
+    let (status, out, err) = bench.start(&words);
+
+    assert_eq!(status, 1, "{}{}", out, err);
+    let lines = start_lines(&out);
+    assert_eq!(lines.len(), 1, "{}", out);
+    assert_eq!(checks(&lines[0]), vec!["start"], "{}", out);
+    let entry = &lines[0].at("blocked").as_array().unwrap()[0];
+    assert_eq!(entry.at("refusal").as_str(), Some("limit"), "{}", out);
+    assert!(entry.at("flag").is_null(), "{}", out);
+    assert!(entry.at("gate").is_null(), "{}", out);
+    assert_eq!(
+        entry.at("words").as_str(),
+        Some(
+            format!(
+                "the runner 'claude' has no unattended start: a session with no person would wait at its prompt; add 'unattended' to it in {}",
+                bench.organisation().display()
+            )
+            .as_str()
+        ),
+        "{}",
+        out
+    );
+
+    // With `unattended` the runner is not refused for it.
+    // Its words are those of `start`: a dry run checks the program as it does that of `start`.
+    let file = fs::read_to_string(bench.organisation()).unwrap();
+    let start = file
+        .lines()
+        .find(|line| line.starts_with("    start: "))
+        .expect("the runner has a start")
+        .to_string();
+    let file = file.replace(
+        &format!("{}\n", start),
+        &format!("{}\n{}\n", start, start.replace("    start: ", "    unattended: ")),
+    );
+    fs::write(bench.organisation(), file).unwrap();
+    let (status, out, err) = bench.start(&words);
+    assert_eq!(status, 0, "{}{}", out, err);
+    assert!(checks(&start_lines(&out)[0]).is_empty(), "{}", out);
 }

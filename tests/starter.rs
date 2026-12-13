@@ -127,6 +127,7 @@ const ORG: &str = "levels: [public, internal, confidential]
       model: claude-opus-5-5
       effort: high
     start: ['{log}/start.sh', '--model={model}', '{effort}', '{prompt}']
+    unattended: ['{log}/start.sh', '--model={model}', '{effort}', '{prompt}']
     binds: [{writable: '{log}'}]
     reach: []
   idle:
@@ -3368,4 +3369,216 @@ fn test_WB_BUILD_416_a_dry_unattended_fixer_of_a_change_with_no_plan_lists_both_
     assert_eq!((tests.len(), folder.len()), (1, 1), "{}", out);
     assert_ne!(tests[0], folder[0], "{}", out);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+}
+
+// ---- #788: a runner's own unattended start ----
+
+/// The bench's organisation's file with `unattended` for `stand-in`: the stand-in `unattended.sh`, which writes `start`
+/// to the calls, its first three words to `unattended.words`, one to a line, and its fourth to `unattended.prompt`.
+fn with_unattended(bench: &Bench) {
+    let l = bench.log.path.to_str().unwrap();
+    script(
+        &bench.at("unattended.sh"),
+        &format!(
+            "echo start >> {l}/calls\nprintf '%s\\n' \"$1\" \"$2\" \"$3\" > {l}/unattended.words\nprintf '%s' \"$4\" > {l}/unattended.prompt\nexit $(cat {l}/start.status 2>/dev/null || echo 0)\n"
+        ),
+    );
+    let line = format!(
+        "    unattended: ['{}/unattended.sh', '-p', '--model={{model}}', '{{effort}}', '{{prompt}}']\n",
+        l
+    );
+    let file = org(&bench.log.path, Some("stand-in"));
+    let given = format!(
+        "    unattended: ['{}/start.sh', '--model={{model}}', '{{effort}}', '{{prompt}}']\n",
+        l
+    );
+    assert!(file.contains(&given), "{}", file);
+    let file = file.replace(&given, &line);
+    assert!(file.contains("unattended.sh"), "{}", file);
+    bench.organisation(&file);
+}
+
+/// The bench's organisation's file with no `unattended` for `stand-in`: `ORG` with that line taken out.
+fn without_unattended(bench: &Bench) {
+    let file = org(&bench.log.path, Some("stand-in"));
+    let line = format!(
+        "    unattended: ['{}/start.sh', '--model={{model}}', '{{effort}}', '{{prompt}}']\n",
+        bench.log.path.to_str().unwrap()
+    );
+    assert!(file.contains(&line), "{}", file);
+    bench.organisation(&file.replace(&line, ""));
+}
+
+/// The words of WB-BUILD-447 for the runner `stand-in` of the bench.
+fn no_unattended(bench: &Bench) -> String {
+    format!(
+        "the runner 'stand-in' has no unattended start: a session with no person would wait at its prompt; add 'unattended' to it in {}",
+        bench.org.display()
+    )
+}
+
+#[test]
+fn test_WB_BUILD_446_with_unattended_the_runner_s_unattended_is_run_with_its_placeholders_filled() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    with_unattended(&bench);
+
+    // The planner, which no gate of #651 refuses; it runs with the model and effort its runner is cleared with.
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
+
+    ok(&run);
+    assert_eq!(
+        fs::read_to_string(bench.at("unattended.words")).unwrap_or_default(),
+        "-p\n--model=claude-opus-5-5\nhigh\n",
+        "{:?}",
+        bench.calls()
+    );
+    assert!(
+        !fs::read_to_string(bench.at("unattended.prompt"))
+            .unwrap_or_default()
+            .is_empty(),
+        "no prompt was given"
+    );
+    // The runner's `start` is not run.
+    assert!(!bench.at("start.model").exists(), "start was run");
+    assert_eq!(bench.calls().iter().filter(|call| *call == "start").count(), 1);
+}
+
+#[test]
+fn test_WB_BUILD_446_at_a_terminal_start_is_run_whether_the_runner_has_unattended_or_not() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    with_unattended(&bench);
+
+    let run = bench.start(true, &["start", "planner", "54"]);
+
+    ok(&run);
+    assert_eq!(read(&bench.at("start.model")), "--model=claude-opus-5-5");
+    assert_eq!(read(&bench.at("start.effort")), "high");
+    assert!(!bench.at("unattended.words").exists(), "unattended was run");
+
+    // A runner with no `unattended` starts at a terminal as before: it is refused for `--unattended` alone.
+    let plain = self::bench();
+    without_unattended(&plain);
+    let run = plain.start(true, &["start", "planner", "55"]);
+    ok(&run);
+    assert!(plain.started(), "{:?}", plain.calls());
+    assert!(
+        !text(&run.stderr).contains("no unattended start"),
+        "{}",
+        text(&run.stderr)
+    );
+}
+
+#[test]
+fn test_WB_BUILD_447_unattended_on_a_runner_with_no_unattended_is_refused_with_1_as_a_limit_writing_nothing() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    without_unattended(&bench);
+    let state = folder_named("state");
+    let refs = || {
+        git_text(
+            &bench.repo.path,
+            &["for-each-ref", "--format=%(refname) %(objectname)", "refs/"],
+        )
+    };
+    let before = refs();
+
+    let run = start_at(&bench, &state.path, false, &["start", "planner", "54", "--unattended"]);
+
+    let words = no_unattended(&bench);
+    refused_at(&bench, &run, &state.path, "start", &words);
+    let err = text(&run.stderr);
+    assert!(
+        err.lines()
+            .any(|line| line == format!("wb start planner: limit: {}", words)),
+        "{}",
+        err
+    );
+    // No stamp is made on any ref, and no view is made below the state folder.
+    assert!(before.is_some() && before == refs(), "{:?} {:?}", before, refs());
+    let views = state.path.join("watchbill/views");
+    assert!(
+        !views.exists() || fs::read_dir(&views).unwrap().next().is_none(),
+        "{:?}",
+        views
+    );
+    assert!(bench.posted("issue", "54").is_none());
+}
+
+#[test]
+fn test_WB_BUILD_448_a_dry_unattended_start_on_a_runner_with_no_unattended_lists_it_as_a_limit() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    without_unattended(&bench);
+
+    let run = bench.start(false, &["start", "planner", "54", "-n", "--unattended"]);
+
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", out, text(&run.stderr));
+    let line = format!("blocked: limit: {}", no_unattended(&bench));
+    assert_eq!(out.lines().filter(|said| *said == line).count(), 1, "{}", out);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+
+    // At a terminal it is not listed; and with `unattended` it is not listed either.
+    let run = bench.start(true, &["start", "planner", "54", "-n"]);
+    assert!(
+        !text(&run.stdout).contains("no unattended start"),
+        "{}",
+        text(&run.stdout)
+    );
+    with_unattended(&bench);
+    let run = bench.start(false, &["start", "planner", "54", "-n", "--unattended"]);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(
+        !text(&run.stdout).contains("no unattended start"),
+        "{}",
+        text(&run.stdout)
+    );
+}
+
+#[test]
+fn test_WB_BUILD_446_a_refusal_of_the_filled_unattended_names_unattended_not_start() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    with_unattended(&bench);
+    // `unattended` names a program that is not there; `start` names one that is.
+    let file = read(&bench.org).replace("/unattended.sh", "/no-such-program");
+    assert!(
+        file.contains("/no-such-program") && file.contains("/start.sh"),
+        "{}",
+        file
+    );
+    bench.organisation(&file);
+
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
+
+    refused(
+        &bench,
+        &run,
+        1,
+        &[
+            "no-such-program",
+            "is not there",
+            "change `unattended` of the runner 'stand-in'",
+        ],
+    );
+    assert!(!text(&run.stderr).contains("change `start`"), "{}", text(&run.stderr));
+
+    // With -n the same refusal is listed, naming `unattended`.
+    let run = bench.start(false, &["start", "planner", "54", "-n", "--unattended"]);
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", out, text(&run.stderr));
+    assert!(
+        out.lines().any(|line| line.starts_with("blocked: limit: ")
+            && line.contains("change `unattended` of the runner 'stand-in'")),
+        "{}",
+        out
+    );
+    assert!(!out.contains("change `start`"), "{}", out);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+
+    // At a terminal `start` is run, and `unattended` is not looked at.
+    let run = bench.start(true, &["start", "planner", "54"]);
+    ok(&run);
 }

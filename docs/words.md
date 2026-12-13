@@ -10,7 +10,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Build:** the compile and link, with the team's own checks among them, usually run in CI. Not a role: the role that makes code is the coder (#406).
 - **Purpose:** the first line of a role file, `purpose: <one sentence>`, which `wb` reads and leaves out of the prompt (#370).
 - **Session:** one run of an agent in one role: what a start makes.
-- **Runner:** the tool and model a session runs with, named and cleared in the organisation's file. Its `start` is the command.
+- **Runner:** the tool and model a session runs with, named and cleared in the organisation's file. Its `start` is the command, and its `unattended` the command of a start with no person present (#788).
 - **Tier:** how capable a model a job needs, named in a plan, never a model or a runner. The runners and the rule table give the model. Planned: `wb accept` is to suggest one from what can be counted, the person sets it, and records raise it, never a model's word. Not built (#403, #400).
 - **Resource:** what a session needs besides a model, named in the organisation's file under `resources`, with `kind: local` or `kind: shared` (#388). A local one may say `exclusive`; what that means is #391's. `wb` is a client of resources and never their scheduler: it counts no capacity, keeps no queue, measures no wait and books nothing (#382). A shared one is anything used by more than one person or machine: a person or a scheduler gives it to the session. The stamp of a start names each resource the session takes, by its name in the organisation's file, on the line `resources:`.
 - **`uses`:** the resources a session on a runner takes, a list of names on the runner in the organisation's file (#388).

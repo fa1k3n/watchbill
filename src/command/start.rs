@@ -107,6 +107,16 @@ fn start_words(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dy
     }
 }
 
+/// Why `wb start --unattended` is refused on the runner `runner`, which has no `unattended` in the organisation's file
+/// `organisation` (#788).
+pub(crate) fn no_unattended(runner: &str, organisation: &Path) -> String {
+    format!(
+        "the runner '{}' has no unattended start: a session with no person would wait at its prompt; add 'unattended' to it in {}",
+        runner,
+        organisation.display()
+    )
+}
+
 /// Why a start with no terminal is refused (#65), and the flag that asks for a start with no person present (#650).
 pub(crate) const NO_TERMINAL: &str = "standard input or standard output is not a terminal, and no session is started out of a person's sight before a session sees only its files (#65). Use --prompt, or --unattended where no person is present.";
 
@@ -854,6 +864,16 @@ pub(crate) fn run_start(
         );
         return refused(&mut lines, err, "start", &why);
     };
+    // A start with no person present runs the runner's `unattended` (#788): a runner with none is a limit, for a
+    // session started with its `start` would wait at its prompt for a person who is not there.
+    let (start, key) = if words.unattended {
+        match &chosen.unattended {
+            Some(unattended) => (unattended, "unattended"),
+            None => return refused(&mut lines, err, "start", &no_unattended(&runner, organisation)),
+        }
+    } else {
+        (start, "start")
+    };
     // A runner with no `reach` key is not set up for a session in a view (#398): `reach: []` says no network on purpose.
     if let Some(why) = chosen.no_reach(organisation) {
         return refused(&mut lines, err, "start", &why);
@@ -882,8 +902,9 @@ pub(crate) fn run_start(
         .find(|(_, word)| word.len() + 1 > starter::LONGEST_WORD)
     {
         let why = format!(
-            "word {} of the runner's `start` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
+            "word {} of the runner's `{}` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
             index,
+            key,
             filled[index].len()
         );
         return refused(&mut lines, err, "start", &why);
@@ -893,8 +914,9 @@ pub(crate) fn run_start(
     if let Some(program) = filled.first().filter(|program| program.starts_with('/')) {
         if !Path::new(program).is_file() {
             let why = format!(
-                "the runner's program {} is not there, so no session can be started with it. Install it, or change `start` of the runner '{}' in the organisation's file {}",
+                "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
                 program.escape_debug(),
+                key,
                 runner,
                 organisation.display()
             );

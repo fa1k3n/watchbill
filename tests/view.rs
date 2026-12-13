@@ -71,6 +71,7 @@ runners:
       model: claude-opus-5-5
       effort: high
     start: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
+    unattended: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
     reach: []
     binds: [{writable: '{log}'}, '{ro}', '~/.runner']
 ";

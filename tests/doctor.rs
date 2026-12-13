@@ -36,6 +36,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['session', '{model}', '{effort}', '{prompt}']
+    unattended: ['session', '{model}', '{effort}', '{prompt}']
     reach: []
     binds: ['{tools}', '~/.claude']
 ";
@@ -2070,4 +2071,86 @@ fn test_WB_CONF_252_no_warning_where_reach_is_empty_as_no_network_is_reached_on_
         all_hold(&run);
         assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
     }
+}
+
+// ---- WB-BUILD-450: whether each runner has `unattended` (#788) ----
+
+#[test]
+fn test_WB_BUILD_450_doctor_names_a_runner_with_unattended_as_ok_and_one_without_as_a_warning() {
+    let bench = bench();
+    // `stand-in` of `ORG` has `unattended`; `other` has none.
+    let org = read(&bench.organisation()).replace(
+            "runners:\n",
+            "runners:\n  other:\n    tools: this machine\n    model: a stand-in\n    agreement: none\n    up_to: internal\n    start: ['session', '{prompt}']\n    reach: []\n",
+        );
+    assert!(org.contains("unattended:") && org.contains("  other:"), "{}", org);
+    fs::write(bench.organisation(), org).unwrap();
+
+    let run = bench.doctor();
+
+    // A runner with none is not a fault: the status is that of the other checks.
+    all_hold(&run);
+    let lines = lines_of(&run, "unattended");
+    assert_eq!(lines.len(), 2, "{}", text(&run.stdout));
+    let with: Vec<_> = lines.iter().filter(|line| line.contains("stand-in")).collect();
+    let without: Vec<_> = lines.iter().filter(|line| line.contains("other")).collect();
+    assert_eq!((with.len(), without.len()), (1, 1), "{:?}", lines);
+    assert_eq!(status_of(with[0]), "ok", "{}", with[0]);
+    assert_eq!(status_of(without[0]), "warning", "{}", without[0]);
+    assert!(without[0].contains("unattended"), "{}", without[0]);
+
+    // Without -v the ok line is left out and the warning is said.
+    let plain = bench.doctor_plain();
+    assert_eq!(code(&plain), Some(0), "{}", text(&plain.stdout));
+    let lines = lines_of(&plain, "unattended");
+    assert_eq!(lines.len(), 1, "{}", text(&plain.stdout));
+    assert!(
+        lines[0].starts_with("warning: ") && lines[0].contains("other"),
+        "{}",
+        lines[0]
+    );
+}
+
+#[test]
+fn test_WB_BUILD_450_the_default_runner_s_unattended_with_another_program_is_looked_at_as_start_s() {
+    let bench = bench();
+    // `unattended` of the default runner names `batch`, which is on no folder of PATH; `start` names `session`, which is.
+    let org = read(&bench.organisation()).replace(
+        "    unattended: ['session', '{model}', '{effort}', '{prompt}']\n",
+        "    unattended: ['batch', '{model}', '{effort}', '{prompt}']\n",
+    );
+    assert!(org.contains("unattended: ['batch'"), "{}", org);
+    fs::write(bench.organisation(), org).unwrap();
+
+    let run = bench.doctor();
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let line = line_of(&run, "unattended");
+    assert!(
+        line.starts_with("fault: ") && line.contains("stand-in") && line.contains("batch") && line.contains("PATH"),
+        "{}",
+        line
+    );
+    assert_eq!(status_of(&line_of(&run, "default runner")), "ok");
+
+    // On PATH, and inside what the sandbox holds, it is ok and named.
+    script(&bench.tools.path.join("batch"), "exit 0\n");
+    let run = bench.doctor();
+    all_hold(&run);
+    let line = line_of(&run, "unattended");
+    assert!(line.starts_with("ok: ") && line.contains("batch"), "{}", line);
+
+    // Outside what the sandbox holds, it is a fault.
+    let outside = folder_named("outside");
+    script(&outside.path.join("batch"), "exit 0\n");
+    let org = read(&bench.organisation()).replace("'batch'", &format!("'{}/batch'", outside.path.display()));
+    fs::write(bench.organisation(), org).unwrap();
+    let run = bench.doctor();
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let line = line_of(&run, "unattended");
+    assert!(
+        line.starts_with("fault: ") && line.contains("outside what the sandbox holds"),
+        "{}",
+        line
+    );
 }

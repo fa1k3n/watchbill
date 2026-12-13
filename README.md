@@ -78,7 +78,7 @@ wb accept 3f2a9c8                   # and accepts it, signed with their key
 wb start tester 3f2a9c8             # the tests, written first, on the branch plan-fixes
 wb start coder 3f2a9c8              # the code, until the tests pass
 git push -u origin plan-fixes       # a person pushes the branch and opens the change, as the coder's last lines say
-gh pr create --head plan-fixes      #   (wb pushes nothing and opens nothing)
+gh pr create --head plan-fixes      #   (wb pushes no branch and opens nothing)
 wb start reviewer 3f2a9c8           # a fresh session reviews the change
 wb start fixer 3f2a9c8              # and another answers the review
 wb status                           # where each plan stands, and what waits for a person

@@ -1,7 +1,7 @@
 //! `wb plan` groups jobs into a plan, the planner is started on it, and `wb accept` accepts what waits (#365;
 //! `docs/revision.md`, point 15). A plan is `refs/watchbill/plans/<hash>`, named by its first commit, a line of signed
-//! intakes whose tree holds the text of each job under `jobs/` (#521). `wb plan` writes it locally only; the planner's
-//! stamp, pushed as the lock, takes it to `origin`.
+//! intakes whose tree holds the text of each job under `jobs/` (#521). `wb plan -b` and `wb plan remove` push it to
+//! `origin` after they write it (#790), as every other writer of the plan's ref does.
 //!
 //! Each test makes its repository, its bare `origin`, its stand-ins and its own SSH key, in folders of its own: `HOME`,
 //! `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` point at a home folder of the test, and no ssh agent is handed on, so no
@@ -607,7 +607,7 @@ fn bench() -> Bench {
     bench
 }
 
-// ---- WB-JOB-65: wb plan -b <name> makes the plan locally, and starts and pushes nothing ----
+// ---- WB-JOB-65: wb plan -b <name> makes the plan on a signed commit, pushes it (#790), and starts nothing ----
 
 // Since #655 a job is taken in only into a plan: each text is an intake of `wb plan -b`, in the order of the jobs.
 #[test]
@@ -3315,6 +3315,16 @@ fn origin_tip(bench: &Bench, plan: &str) -> Option<String> {
     run.status.success().then(|| text(&run.stdout).trim().to_string())
 }
 
+/// Deletes the plan's ref of the hash `plan` in origin itself, the local ref left as it is.
+fn off_origin(bench: &Bench, plan: &str) {
+    let run = bench.run_in(
+        "git",
+        &["update-ref", "-d", &format!("{}{}", PLANS, plan)],
+        &bench.origin.path,
+    );
+    assert!(run.status.success(), "{}", text(&run.stderr));
+}
+
 /// The commit the local plan's ref of the hash `plan` points at.
 fn local_tip(bench: &Bench, plan: &str) -> String {
     bench
@@ -3410,11 +3420,11 @@ fn test_WB_JOB_295_plan_remove_of_a_plan_origin_does_not_hold_pushes_it_with_the
     let bench = bench();
     bench.job("fixes", ONE);
     let plan = bench.h("fixes");
-    // A plan of `wb plan -b` before #790, which was never pushed: where it was, it is taken off origin again.
-    if origin_tip(&bench, &plan).is_some() {
-        bench.git(&["push", "-q", "origin", &format!(":{}{}", PLANS, plan)]);
-    }
+    // A plan of `wb plan -b` before #790, which was never pushed: it is taken off origin again, in origin itself, as a
+    // push that deletes it would delete the local ref too, by the fetch line of `wb init`.
+    off_origin(&bench, &plan);
     assert_eq!(origin_tip(&bench, &plan), None);
+    assert!(is_hash(&local_tip(&bench, &plan)));
 
     let said = bench.wb(&["plan", "remove", &plan]);
 
@@ -3434,6 +3444,8 @@ fn test_WB_JOB_296_plan_remove_whose_push_origin_refuses_names_the_push_keeps_th
     bench.job("fixes", ONE);
     let plan = bench.h("fixes");
     let before = local_tip(&bench, &plan);
+    // Since #790 the intake took the plan to origin: it is taken off again, so that origin holds no plan to keep.
+    off_origin(&bench, &plan);
     origin_refuses_plans(&bench);
 
     let said = bench.wb(&["plan", "remove", &plan]);

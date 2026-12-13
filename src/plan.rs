@@ -8,8 +8,8 @@
 //! plan alone has; its name names it to `wb plan -b` alone. A plan of the old form, whose tip holds `plan.yml`, is
 //! refused by name.
 //!
-//! `wb plan` writes the plan's ref locally only, and starts nothing. The planner's stamp, pushed as the lock (#236), takes
-//! it to `origin`. Every commit on it is signed by a key that `.watchbill/signers` of the default branch holds with
+//! `wb plan -b` and `wb plan remove` push the plan's ref to `origin` after they write it, with no force (#790), and start
+//! nothing; every other writer of the ref pushes it too, the planner's stamp as the lock (#236). Every commit on it is signed by a key that `.watchbill/signers` of the default branch holds with
 //! `accept` (#327), and the stamps are on it. A job is in one plan at a time. Until #655, `wb rm` and `wb add -e` of a job
 //! in a plan took it out, or put a new job in its place, by a commit on the plan's ref: such a commit is still read.
 //!
@@ -1625,9 +1625,10 @@ pub fn intake(
             );
         }
     }
+    let _ = writeln!(out, "  that ref pushed to origin, with no force");
     let _ = writeln!(
         out,
-        "It starts nothing and pushes nothing: the planner's stamp takes the plan to origin, with wb start planner {}.",
+        "It starts nothing: wb start planner {} starts the planner.",
         plan_said
     );
     crate::interrupt::writing();
@@ -1658,16 +1659,13 @@ pub fn intake(
         Ok(written) => written,
         Err(why) => return failed(err, why),
     };
-    crate::refusal::inform(
-        out,
-        format_args!(
-            "Wrote {}: {} commit {}.",
-            full,
-            if tip.is_some() { "moved to" } else { "made at" },
-            last
-        ),
+    let wrote = format!(
+        "Wrote {}: {} commit {}.",
+        full,
+        if tip.is_some() { "moved to" } else { "made at" },
+        last
     );
-    0
+    push_plan(COMMAND, root, &full, &wrote, "The intake holds", out, err)
 }
 
 /// Why the work of the plan of `name` has started, if it has: its branch, local or at `origin`, holds a commit that the
@@ -2544,6 +2542,7 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
     let _ = writeln!(out, "  a tree of what the plan's commit holds, and {}", REMOVED);
     let _ = writeln!(out, "  a commit after {}, {}", plan.commit, signed_line(&signing));
     let _ = writeln!(out, "  the ref {} moved to it from that commit", full);
+    let _ = writeln!(out, "  that ref pushed to origin, with no force");
     // The stamps of a plan removed do not count (WB-BUILD-164): said before anything is written (#329).
     let ledger = match crate::stamps::read(root, name) {
         Ok(ledger) => ledger,
@@ -2615,8 +2614,59 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
     if let Err(why) = git(root, &["update-ref", "--no-deref", "--stdin"], Some(line.as_bytes())) {
         return failed(err, why);
     }
-    crate::refusal::inform(out, format_args!("Wrote {}: moved to commit {}.", full, made));
-    0
+    push_plan(
+        COMMAND,
+        root,
+        &full,
+        &format!("Wrote {}: moved to commit {}.", full, made),
+        "The removal holds",
+        out,
+        err,
+    )
+}
+
+/// Pushes the plan's ref `full` that `command` wrote to `origin`, with no force, as `push_tag` pushes a tag (#790), and
+/// says `wrote`, the line of what was written, with the push: 0 where it was pushed or there is no remote at all, 1 where
+/// the push failed. The line of a push that holds only confirms, and `-q` leaves it out; where the ref is not pushed, the
+/// command that pushes it is said, with `-q` too. The ref stays written either way: `holds` says so.
+fn push_plan(
+    command: &str,
+    root: &str,
+    full: &str,
+    wrote: &str,
+    holds: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    match crate::stamps::push_refs(root, &[format!("{0}:{0}", full)]) {
+        crate::stamps::Pushed::Remote => {
+            crate::refusal::inform(out, format_args!("{} Pushed it to origin.", wrote));
+            0
+        }
+        crate::stamps::Pushed::Local => {
+            crate::refusal::inform(out, format_args!("{}", wrote));
+            let _ = writeln!(
+                out,
+                "{}: there is no remote: once origin is set up, push the plan with\n  git push origin {}",
+                command, full
+            );
+            0
+        }
+        crate::stamps::Pushed::Lost(why) | crate::stamps::Pushed::Failed(why) => {
+            let _ = writeln!(out, "{}", wrote);
+            crate::refusal::limit(
+                err,
+                command,
+                format_args!(
+                    "the ref {} is not pushed to origin: {}. {}: push it with\n  git push origin {}",
+                    full,
+                    why.trim_end_matches('.'),
+                    holds,
+                    full
+                ),
+            )
+        }
+    }
 }
 
 /// `tester 2, reviewer 1`: each role with its number of rounds.

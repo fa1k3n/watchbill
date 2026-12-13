@@ -440,7 +440,7 @@ resources:                                 # what a session needs besides a mode
 - `start` is there only when `wb start <role>` may start sessions on the runner ([Starting a session](sessions.md#starting-a-session)).
   It is a list of one word or more, each a text of one line.
   `{model}`, `{effort}` and `{prompt}` are the only placeholders, and the first word, the program, holds none.
-- `unattended` is there only when `wb start --unattended` may start sessions on the runner with no person present (#788): a command that runs the session to its end with no prompt, such as `claude -p`.
+- `unattended` is there only when `wb start --unattended` may start sessions on the runner with no person present (#788): a command that runs the session to its end with no prompt, such as `claude -p --permission-mode bypassPermissions` ([Two runners, worked](sessions.md#two-runners-worked)).
   It has the form of `start`, and the runner needs `start` too.
   `wb start --unattended` on a runner with no `unattended` is refused with 1, as a limit; at a terminal `start` is run, whether the runner has `unattended` or not.
 - `local` is there only when the runner's tools and its model both run on this machine: `local: true`, written plain (`false` is the same as no line).

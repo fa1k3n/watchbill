@@ -1,0 +1,47 @@
+// What group A of the fitting out of 0.15.0 adds to wb (#805): the defects of the shakedown of 0.14.0, the questions in
+// the person's words, and the set-up of signing. Written with `extend`, beside wb.c4, as fit-0.14.0-a.c4 is.
+// The components here name no `paths`, and their uses are written inside `extend wb.<a> { … }`: the code is not there
+// yet, and tests/architecture.rs counts only what the code holds (WB-CMD-107, WB-CMD-109). The piece that builds the
+// code moves its component and its uses into wb.c4, with the files it names (the owner, 2026-12-05).
+
+model {
+
+  extend wb {
+
+    personsWords = component 'Questions in the words of a person' {
+      description 'A question of a round in its form (#732): Decide, Why it comes up, the options with what each means, and Details; wb answer shows the first three, the details with d or --details, and records an ask-back, ? and words, in the signed answers commit, the question left open for the next round of the role that asked'
+      metadata {
+        issues ['#732']
+      }
+    }
+
+    signingSetUp = component 'Setting up signing' {
+      description 'wb init and wb doctor find a key missing for signing and print the steps as hints (#783); wb init --signing-key <file.pub> sets watchbill.signingkey in the git config of the repository and adds the key to .watchbill/signers with the roles of --role. wb makes no key and writes nothing in ~/.ssh'
+      metadata {
+        issues ['#783']
+      }
+    }
+
+  }
+
+  // The uses of the fit, each inside the extend of the component it starts from (the owner, 2026-12-05, D25).
+
+  extend wb.personsWords {
+    -> wb.work 'reads the questions of the ref of the plan and writes the ask-back with the answers through'
+    -> wb.records 'signs the ask-back with'
+  }
+
+  extend wb.signingSetUp {
+    -> wb.setup 'is run by wb init and wb doctor, in'
+    -> wb.records 'reads and adds to the list of signers through'
+  }
+
+  extend wb.sessions {
+    -> wb.report 'refuses a start while its plan waits for a person, by the one rule of (#796, #799)'
+  }
+
+  extend wb.sandbox {
+    -> wb.ends 'writes the end of the round whose work it brings in, in the same act, with (#751)'
+  }
+
+}

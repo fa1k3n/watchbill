@@ -33,3 +33,12 @@ A runner that uses only local resources and reaches only this machine is local
     Set Up Watchbill
     Exit Status Should Be    0
     Standard Error Should Not Contain    no runner is
+
+wb doctor says a runner marked local by the old key as a fault, and says to name what it uses
+    [Documentation]    Ongoing: #389 has wb doctor say the key local of a runner as a fault, naming the runner, and say to write uses: with a local resource instead.
+    [Tags]    ongoing    WB-STORY-42    WB-CONF-140
+    In A Repository Set Up For Watchbill
+    The Organisation Marks A Runner Local By The Key Local
+    Run Wb    doctor
+    Exit Status Should Be    1
+    Wb Should Say    local-model    uses:

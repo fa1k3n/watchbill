@@ -555,10 +555,10 @@ class WbLibrary:
 
     def _organisation_with_resources(self, resources, uses, start):
         """The organisation's file of this machine: three levels, the resources given, and one runner, the default,
-        cleared for the planner, with no reach, that uses the resources named and starts the program given. It
-        writes over a file this test wrote, so that the jobs and plans of the test can be made before; any other file
-        that is there is refused. Taken away when the test ends, as `The Organisation Has A File Of Levels And One
-        Runner`."""
+        cleared for the planner, with no reach, that uses the resources named and starts the program given, at a
+        terminal and with no person present (#788). It writes over a file this test wrote, so that the jobs and plans of
+        the test can be made before; any other file that is there is refused. Taken away when the test ends, as `The
+        Organisation Has A File Of Levels And One Runner`."""
         if os.path.exists(self.ORGANISATION) and not self.wrote_organisation:
             raise AssertionError(f"{self.ORGANISATION} is there already: the test does not write over it")
         os.makedirs(os.path.dirname(self.ORGANISATION), exist_ok=True)
@@ -578,6 +578,7 @@ class WbLibrary:
                 "      model: qwen3-coder-30\n"
                 "      effort: medium\n"
                 f"    start: [sh, -c, '{start}', '{{prompt}}']\n"
+                f"    unattended: [sh, -c, '{start}', '{{prompt}}']\n"
                 "    reach: []\n"
                 f"    uses: [{uses}]\n"
             )

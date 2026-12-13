@@ -420,7 +420,15 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                         runner,
                         organisation.display()
                     )),
+                    Some(_) if words.unattended && chosen.unattended.is_none() => {
+                        report.limit("start", super::start::no_unattended(runner, organisation))
+                    }
                     Some(start) => {
+                        // A start with no person present runs the runner's `unattended` (#788).
+                        let start = match (&chosen.unattended, words.unattended) {
+                            (Some(unattended), true) => unattended,
+                            _ => start,
+                        };
                         let model = if role == "planner" && handed.is_none() {
                             None
                         } else {

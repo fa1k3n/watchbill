@@ -306,6 +306,8 @@ One line to a check: `ok`, `warning` or `fault`, the check's name, and what hold
   The line says what to add: `reach: [<host>:<port>]` for a model reached over the network, or `reach: []` for none, where the model runs in its own process, in the sandbox.
   A runner with `reach: []` has no fault and no warning.
   No name is resolved.
+- **unattended**: for each runner of the organisation's file, one line whether it has `unattended`, the command `wb start --unattended` runs (#788): `ok` where it has one, and a warning where it has none, as `wb start --unattended` is refused on it.
+  A runner with none is not a fault: a person may start its sessions at a terminal.
 - **ports**: the sockets that listen in `/proc/net/tcp` and `tcp6`, each named once, 20 at most, read through a cap of 1 MiB.
   A session in a view has a network of its own, so a port is an `ok`: the session does not reach it.
   Where an endpoint of the default runner's `reach` has the same port, whatever its host (no name is resolved), the port is a warning: where the endpoint leads to this machine, a session reaches it, and `wb` cannot tell whether it has a login.

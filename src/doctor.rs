@@ -5,7 +5,8 @@
 //! what to do>`. Only a fault ends the command with 1. The checks reuse what `wb start` does: the sandbox's own check
 //! (`view::works`), the organisation's file, the runner's binds and the login of the code host (`push::login_of`),
 //! the hooks of the runner (`hooks::said`, #160) and the command `needs` of `watchbill.yml`. What is new is the
-//! tools the patterns call, the runner's `reach` (#195), and the ports that listen on this machine.
+//! tools the patterns call, the runner's `reach` (#195), whether each runner has `unattended` (#788), and the ports that
+//! listen on this machine.
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -185,6 +186,7 @@ pub fn doctor(
     let binds = binds(&mut report, host, runner);
     hooks_of(&mut report, root, host, runner, &binds);
     reach(&mut report, host, runner);
+    unattended(&mut report, &organisation);
     needs(&mut report, root);
     ports(&mut report, host, runner);
     for line in &report.lines {
@@ -515,6 +517,33 @@ fn runner<'a>(report: &mut Report, organisation: &'a Result<Organisation, String
         return None;
     };
     organisation.runners.iter().find(|runner| &runner.name == name)
+}
+
+/// Whether each runner of the organisation's file has `unattended` (#788): without it `wb start --unattended` is
+/// refused on the runner. A runner with none is not a fault, for a person may start its sessions at a terminal.
+fn unattended(report: &mut Report, organisation: &Result<Organisation, String>) {
+    let Ok(organisation) = organisation else {
+        return;
+    };
+    for runner in &organisation.runners {
+        match &runner.unattended {
+            Some(words) => report.ok(
+                "unattended",
+                &format!(
+                    "the runner {} starts a session with no person present with {}",
+                    runner.name,
+                    words.first().map(String::as_str).unwrap_or_default()
+                ),
+            ),
+            None => report.warning(
+                "unattended",
+                &format!(
+                    "the runner {} has no `unattended`, so wb start --unattended is refused on it. Add `unattended` to it in the organisation's file for a session with no person present",
+                    runner.name
+                ),
+            ),
+        }
+    }
 }
 
 /// The runner's `binds`, each from the root, as `wb start` resolves them; a bind in the home folder with no home is

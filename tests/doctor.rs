@@ -36,6 +36,7 @@ runners:
     agreement: none
     up_to: internal
     start: ['session', '{model}', '{effort}', '{prompt}']
+    unattended: ['session', '{model}', '{effort}', '{prompt}']
     reach: []
     binds: ['{tools}', '~/.claude']
 ";
@@ -2077,12 +2078,8 @@ fn test_WB_CONF_252_no_warning_where_reach_is_empty_as_no_network_is_reached_on_
 #[test]
 fn test_WB_BUILD_450_doctor_names_a_runner_with_unattended_as_ok_and_one_without_as_a_warning() {
     let bench = bench();
-    let org = read(&bench.organisation())
-        .replace(
-            "    start: ['session', '{model}', '{effort}', '{prompt}']\n",
-            "    start: ['session', '{model}', '{effort}', '{prompt}']\n    unattended: ['session', '-p', '{model}', '{effort}', '{prompt}']\n",
-        )
-        .replace(
+    // `stand-in` of `ORG` has `unattended`; `other` has none.
+    let org = read(&bench.organisation()).replace(
             "runners:\n",
             "runners:\n  other:\n    tools: this machine\n    model: a stand-in\n    agreement: none\n    up_to: internal\n    start: ['session', '{prompt}']\n    reach: []\n",
         );

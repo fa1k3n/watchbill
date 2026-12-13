@@ -51,6 +51,7 @@ runners:
       model: claude-opus-5-5
       effort: high
     start: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
+    unattended: ['{log}/session.sh', '{model}', '{effort}', '{prompt}']
     reach: [api.anthropic.com:443]
     binds: [{writable: '{log}'}]
 ";
@@ -1414,6 +1415,14 @@ fn test_WB_BUILD_448_a_dry_unattended_start_on_a_runner_with_no_unattended_is_an
     let bench = bench();
     // As WB-BUILD-421: a reviewer of a plan whose planner's session ended, which no gate of #651 refuses.
     unattended_key(&bench);
+    // The runner `claude` of `ORG` with its `unattended` taken out.
+    let file = fs::read_to_string(bench.organisation()).unwrap();
+    let given = file
+        .lines()
+        .find(|line| line.starts_with("    unattended: "))
+        .expect("the runner has an unattended")
+        .to_string();
+    fs::write(bench.organisation(), file.replace(&format!("{}\n", given), "")).unwrap();
     let path = &bench.repo.path;
     let plan = bench.plan_accepted("whole");
     let stamp = git_text(

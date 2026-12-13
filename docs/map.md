@@ -110,7 +110,7 @@ The functions named are the main ones, not all.
 - `src/rules.rs`: the rule table and the model table of the revision, read and checked; nothing here acts on a rule.
   Functions: `load`, `load_revision`, `renamed`.
   Areas: RULE. Tests: `tests/rules.rs`.
-- `src/confidentiality.rs`: the organisation's file, its resources and the `uses` of its runners (#388), the level of a repository, and whether a runner is cleared for the planner.
+- `src/confidentiality.rs`: the organisation's file, its resources, the `uses` of its runners (#388) and their `start` and `unattended` (#788), the level of a repository, and whether a runner is cleared for the planner.
   Functions: `read`, `repository_level`, `clear_planner`.
   Areas: CONF, RES. Tests: `tests/confidentiality.rs`.
 
@@ -159,7 +159,7 @@ The functions named are the main ones, not all.
 
 ## The session
 
-- `src/command/start.rs`: `wb start`: it makes the view, runs the session, posts what it leaves, and writes the end of the session last, as a signed commit `[end] <stamp>` on the plan's ref (#366, #415); with `--unattended` it asks for no terminal (`NO_TERMINAL`, #650), and refuses at every gate a person would otherwise have held (`gates`, #651); a fixer after a review that left nothing to fix is a guard that `--ignore-no-must` passes (`no_must_guard`, from what `brought::bring_in_for` brings for the fixer, `findings::has_review_of`, #765); unattended, a gate that refuses it refuses it first, and the change's comments are not read, and past the gates the guard refuses it.
+- `src/command/start.rs`: `wb start`: it makes the view, runs the session, posts what it leaves, and writes the end of the session last, as a signed commit `[end] <stamp>` on the plan's ref (#366, #415); with `--unattended` it asks for no terminal (`NO_TERMINAL`, #650), runs the runner's `unattended` in the place of its `start`, refusing a runner with none (`no_unattended`, #788), and refuses at every gate a person would otherwise have held (`gates`, #651); a fixer after a review that left nothing to fix is a guard that `--ignore-no-must` passes (`no_must_guard`, from what `brought::bring_in_for` brings for the fixer, `findings::has_review_of`, #765); unattended, a gate that refuses it refuses it first, and the change's comments are not read, and past the gates the guard refuses it.
   Functions: `start`, `start_on`, `run_start`, `run_every_role`, `gates`, `planner_hint` (the next step after a planner round, #299).
   Areas: BUILD. Tests: `tests/starter.rs`, `tests/view.rs`, `tests/start_json.rs` (`wb start -n --format json` and the gates, #381, #651).
 - `src/ends.rs`: how a session ended (#415): the word of the line `end:` of its end that `wb start` writes (`word`), and the word `wb log` and `wb status` read from the ref (`of_session`, `of_message`), `unknown` where a stamp has no end that counts; the lines after `end:` (#680): the commits taken back, the seconds it ran and what the proxy refused, written (`lines`) and read (`said`, `said_of`).

@@ -127,6 +127,7 @@ const ORG: &str = "levels: [public, internal, confidential]
       model: claude-opus-5-5
       effort: high
     start: ['{log}/start.sh', '--model={model}', '{effort}', '{prompt}']
+    unattended: ['{log}/start.sh', '--model={model}', '{effort}', '{prompt}']
     binds: [{writable: '{log}'}]
     reach: []
   idle:
@@ -3386,9 +3387,26 @@ fn with_unattended(bench: &Bench) {
         "    unattended: ['{}/unattended.sh', '-p', '--model={{model}}', '{{effort}}', '{{prompt}}']\n",
         l
     );
-    let file = org(&bench.log.path, Some("stand-in")).replace("    binds: [", &format!("{}    binds: [", line));
+    let file = org(&bench.log.path, Some("stand-in"));
+    let given = format!(
+        "    unattended: ['{}/start.sh', '--model={{model}}', '{{effort}}', '{{prompt}}']\n",
+        l
+    );
+    assert!(file.contains(&given), "{}", file);
+    let file = file.replace(&given, &line);
     assert!(file.contains("unattended.sh"), "{}", file);
     bench.organisation(&file);
+}
+
+/// The bench's organisation's file with no `unattended` for `stand-in`: `ORG` with that line taken out.
+fn without_unattended(bench: &Bench) {
+    let file = org(&bench.log.path, Some("stand-in"));
+    let line = format!(
+        "    unattended: ['{}/start.sh', '--model={{model}}', '{{effort}}', '{{prompt}}']\n",
+        bench.log.path.to_str().unwrap()
+    );
+    assert!(file.contains(&line), "{}", file);
+    bench.organisation(&file.replace(&line, ""));
 }
 
 /// The words of WB-BUILD-447 for the runner `stand-in` of the bench.
@@ -3441,6 +3459,7 @@ fn test_WB_BUILD_446_at_a_terminal_start_is_run_whether_the_runner_has_unattende
 
     // A runner with no `unattended` starts at a terminal as before: it is refused for `--unattended` alone.
     let plain = self::bench();
+    without_unattended(&plain);
     let run = plain.start(true, &["start", "planner", "55"]);
     ok(&run);
     assert!(plain.started(), "{:?}", plain.calls());
@@ -3455,6 +3474,7 @@ fn test_WB_BUILD_446_at_a_terminal_start_is_run_whether_the_runner_has_unattende
 fn test_WB_BUILD_447_unattended_on_a_runner_with_no_unattended_is_refused_with_1_as_a_limit_writing_nothing() {
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
+    without_unattended(&bench);
     let state = folder_named("state");
     let refs = || {
         git_text(
@@ -3490,6 +3510,7 @@ fn test_WB_BUILD_447_unattended_on_a_runner_with_no_unattended_is_refused_with_1
 fn test_WB_BUILD_448_a_dry_unattended_start_on_a_runner_with_no_unattended_lists_it_as_a_limit() {
     let bench = bench();
     listed_as(&bench, "accept,start,unattended");
+    without_unattended(&bench);
 
     let run = bench.start(false, &["start", "planner", "54", "-n", "--unattended"]);
 

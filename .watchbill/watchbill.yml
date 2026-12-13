@@ -7,6 +7,7 @@ git_server: github
 repository: fa1k3n/watchbill
 tracker: github
 requirements: requirements/*.md
+tests: [tests, acceptance]
 ci: github-actions
 classed: []
 confidentiality: public

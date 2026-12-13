@@ -308,6 +308,8 @@ One line to a check: `ok`, `warning` or `fault`, the check's name, and what hold
   No name is resolved.
 - **unattended**: for each runner of the organisation's file, one line whether it has `unattended`, the command `wb start --unattended` runs (#788): `ok` where it has one, and a warning where it has none, as `wb start --unattended` is refused on it.
   A runner with none is not a fault: a person may start its sessions at a terminal.
+  Where the default runner's `unattended` names another program than its `start`, that program is looked at as that of `start` is: on `PATH` or by its path, and in what the sandbox holds; a fault there is said on this line.
+  The hooks and the login host are looked at for the program of `start` alone.
 - **ports**: the sockets that listen in `/proc/net/tcp` and `tcp6`, each named once, 20 at most, read through a cap of 1 MiB.
   A session in a view has a network of its own, so a port is an `ok`: the session does not reach it.
   Where an endpoint of the default runner's `reach` has the same port, whatever its host (no name is resolved), the port is a warning: where the endpoint leads to this machine, a session reaches it, and `wb` cannot tell whether it has a login.

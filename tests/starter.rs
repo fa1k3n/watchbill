@@ -3536,3 +3536,49 @@ fn test_WB_BUILD_448_a_dry_unattended_start_on_a_runner_with_no_unattended_lists
         text(&run.stdout)
     );
 }
+
+#[test]
+fn test_WB_BUILD_446_a_refusal_of_the_filled_unattended_names_unattended_not_start() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    with_unattended(&bench);
+    // `unattended` names a program that is not there; `start` names one that is.
+    let file = read(&bench.org).replace("/unattended.sh", "/no-such-program");
+    assert!(
+        file.contains("/no-such-program") && file.contains("/start.sh"),
+        "{}",
+        file
+    );
+    bench.organisation(&file);
+
+    let run = bench.start(false, &["start", "planner", "54", "--unattended"]);
+
+    refused(
+        &bench,
+        &run,
+        1,
+        &[
+            "no-such-program",
+            "is not there",
+            "change `unattended` of the runner 'stand-in'",
+        ],
+    );
+    assert!(!text(&run.stderr).contains("change `start`"), "{}", text(&run.stderr));
+
+    // With -n the same refusal is listed, naming `unattended`.
+    let run = bench.start(false, &["start", "planner", "54", "-n", "--unattended"]);
+    let out = text(&run.stdout);
+    assert_eq!(code(&run), Some(1), "{}{}", out, text(&run.stderr));
+    assert!(
+        out.lines().any(|line| line.starts_with("blocked: limit: ")
+            && line.contains("change `unattended` of the runner 'stand-in'")),
+        "{}",
+        out
+    );
+    assert!(!out.contains("change `start`"), "{}", out);
+    assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
+
+    // At a terminal `start` is run, and `unattended` is not looked at.
+    let run = bench.start(true, &["start", "planner", "54"]);
+    ok(&run);
+}

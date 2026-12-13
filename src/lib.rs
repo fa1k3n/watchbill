@@ -172,8 +172,10 @@ pub const USAGE: &str = "usage:
             tools the patterns of watchbill.yml call, the organisation's file
             and its default runner, each bind of that runner, each hook of the
             runner's settings whose program the sandbox does not hold, each
-            endpoint of the runner's reach, the command needs run once, and
-            the ports that listen on this machine. A session in a view has a
+            endpoint of the runner's reach, whether each runner has
+            unattended (and, for the default runner, its program where it is
+            not that of start), the command needs run once, and the ports
+            that listen on this machine. A session in a view has a
             network of its own and reaches only the endpoints of reach,
             through the proxy of wb: an endpoint on this machine, and a port
             whose number reach names, are warnings, as wb cannot tell whether
@@ -416,8 +418,9 @@ pub const USAGE: &str = "usage:
             as prompt does. --unattended starts the session where no person
             is present: no terminal is asked for, the stamp says started:
             unattended where any other says started: person, and is signed
-            by a key of .watchbill/signers with unattended, not start; with
-            --ignore-local, --ignore-kept, --ignore-held or --ignore-no-must,
+            by a key of .watchbill/signers with unattended, not start; it runs
+            the runner's unattended in the place of its start, and is refused
+            with 1 on a runner with none; with --ignore-local, --ignore-kept, --ignore-held or --ignore-no-must,
             a guard that is a person's to pass, or with --prompt, --stamp, --parts, --show-origin or
             --take-back, it ends with 2 and writes nothing. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used

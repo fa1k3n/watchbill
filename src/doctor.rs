@@ -186,7 +186,7 @@ pub fn doctor(
     let binds = binds(&mut report, host, runner);
     hooks_of(&mut report, root, host, runner, &binds);
     reach(&mut report, host, runner);
-    unattended(&mut report, &organisation);
+    unattended(&mut report, host, &organisation, runner, &binds);
     needs(&mut report, root);
     ports(&mut report, host, runner);
     for line in &report.lines {
@@ -520,21 +520,54 @@ fn runner<'a>(report: &mut Report, organisation: &'a Result<Organisation, String
 }
 
 /// Whether each runner of the organisation's file has `unattended` (#788): without it `wb start --unattended` is
-/// refused on the runner. A runner with none is not a fault, for a person may start its sessions at a terminal.
-fn unattended(report: &mut Report, organisation: &Result<Organisation, String>) {
+/// refused on the runner. A runner with none is not a fault, for a person may start its sessions at a terminal. Where
+/// the default runner's `unattended` names another program than its `start`, that program is looked at as that of
+/// `start` is: by its path or on `PATH`, and inside what the sandbox holds.
+fn unattended(
+    report: &mut Report,
+    host: &Host,
+    organisation: &Result<Organisation, String>,
+    default: Option<&Runner>,
+    binds: &[(PathBuf, bool)],
+) {
     let Ok(organisation) = organisation else {
         return;
     };
     for runner in &organisation.runners {
         match &runner.unattended {
-            Some(words) => report.ok(
-                "unattended",
-                &format!(
-                    "the runner {} starts a session with no person present with {}",
-                    runner.name,
-                    words.first().map(String::as_str).unwrap_or_default()
-                ),
-            ),
+            Some(words) => {
+                let program = words.first().map(String::as_str).unwrap_or_default();
+                let started = runner.start.as_ref().and_then(|start| start.first()).map(String::as_str);
+                let is_default = default.is_some_and(|default| default.name == runner.name);
+                if is_default && started != Some(program) {
+                    match program_of(program, binds, host) {
+                        Ok(found) => report.ok(
+                            "unattended",
+                            &format!(
+                                "the runner {} starts a session with no person present with {}{}",
+                                runner.name, program, found
+                            ),
+                        ),
+                        Err(why) => report.say_shown(
+                            Kind::Fault,
+                            "unattended",
+                            &format!(
+                                "{}: {}. Install it, or change `unattended` in the organisation's file",
+                                issue::shown(&runner.name),
+                                why
+                            ),
+                        ),
+                    }
+                } else {
+                    report.ok(
+                        "unattended",
+                        &format!(
+                            "the runner {} starts a session with no person present with {}",
+                            runner.name, program
+                        ),
+                    )
+                }
+            }
             None => report.warning(
                 "unattended",
                 &format!(
@@ -542,6 +575,26 @@ fn unattended(report: &mut Report, organisation: &Result<Organisation, String>) 
                     runner.name
                 ),
             ),
+        }
+    }
+}
+
+/// A runner's program, looked at as `wb start` looks at it: inside what the sandbox holds, and there by its path or on
+/// `PATH`. What is found is given back as words to follow the program's name (` (<path>)` for one on `PATH`); what is
+/// wrong as the reason, already escaped.
+fn program_of(program: &str, binds: &[(PathBuf, bool)], host: &Host) -> Result<String, String> {
+    if let Some(why) = crate::outside_the_sandbox(program, binds) {
+        Err(why)
+    } else if program.starts_with('/') {
+        if Path::new(program).is_file() {
+            Ok(String::new())
+        } else {
+            Err(format!("the program {} is not there", issue::shown(program)))
+        }
+    } else {
+        match on_path(program, host.path) {
+            Some(found) => Ok(format!(" ({})", found.display())),
+            None => Err(format!("the program {} is on no folder of PATH", issue::shown(program))),
         }
     }
 }

@@ -2110,3 +2110,47 @@ fn test_WB_BUILD_450_doctor_names_a_runner_with_unattended_as_ok_and_one_without
         lines[0]
     );
 }
+
+#[test]
+fn test_WB_BUILD_450_the_default_runner_s_unattended_with_another_program_is_looked_at_as_start_s() {
+    let bench = bench();
+    // `unattended` of the default runner names `batch`, which is on no folder of PATH; `start` names `session`, which is.
+    let org = read(&bench.organisation()).replace(
+        "    unattended: ['session', '{model}', '{effort}', '{prompt}']\n",
+        "    unattended: ['batch', '{model}', '{effort}', '{prompt}']\n",
+    );
+    assert!(org.contains("unattended: ['batch'"), "{}", org);
+    fs::write(bench.organisation(), org).unwrap();
+
+    let run = bench.doctor();
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let line = line_of(&run, "unattended");
+    assert!(
+        line.starts_with("fault: ") && line.contains("stand-in") && line.contains("batch") && line.contains("PATH"),
+        "{}",
+        line
+    );
+    assert_eq!(status_of(&line_of(&run, "default runner")), "ok");
+
+    // On PATH, and inside what the sandbox holds, it is ok and named.
+    script(&bench.tools.path.join("batch"), "exit 0\n");
+    let run = bench.doctor();
+    all_hold(&run);
+    let line = line_of(&run, "unattended");
+    assert!(line.starts_with("ok: ") && line.contains("batch"), "{}", line);
+
+    // Outside what the sandbox holds, it is a fault.
+    let outside = folder_named("outside");
+    script(&outside.path.join("batch"), "exit 0\n");
+    let org = read(&bench.organisation()).replace("'batch'", &format!("'{}/batch'", outside.path.display()));
+    fs::write(bench.organisation(), org).unwrap();
+    let run = bench.doctor();
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let line = line_of(&run, "unattended");
+    assert!(
+        line.starts_with("fault: ") && line.contains("outside what the sandbox holds"),
+        "{}",
+        line
+    );
+}

@@ -103,7 +103,7 @@ The functions named are the main ones, not all.
   Areas: INIT. Tests: `tests/detect.rs`.
 - `src/doctor.rs`: `wb doctor`: what this machine needs to run Watchbill for this repository, one line to a check.
   Functions: `doctor`, `programs_of`.
-  Areas: CMD. Tests: `tests/doctor.rs`.
+  Areas: CMD, BUILD. Tests: `tests/doctor.rs`.
 - `src/yamlfile.rs`: the one loader of YAML: plain values only, and a key written twice, a tag, a merge key and an alias refused.
   Functions: `load`, `load_bytes`, `load_following`, `reading`.
   Areas: RULE. Tests: `tests/yamlfile.rs`.

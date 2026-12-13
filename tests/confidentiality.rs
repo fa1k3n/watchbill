@@ -548,6 +548,10 @@ fn test_WB_BUILD_449_an_unattended_of_plain_words_is_taken_and_leaves_start_as_i
     ));
     let found = found.unwrap_or_else(|why| panic!("refused: {}", why));
     assert_eq!(found.runners[0].start, None);
+    assert_eq!(
+        found.runners[0].unattended.as_deref(),
+        Some(&["claude", "-p", "--model", "{model}", "--effort", "{effort}", "{prompt}"].map(String::from)[..])
+    );
     // Beside a `start`, each is taken.
     let file = with_start("[claude, '{prompt}']", None).replace(
         "    start: ",
@@ -555,6 +559,10 @@ fn test_WB_BUILD_449_an_unattended_of_plain_words_is_taken_and_leaves_start_as_i
     );
     let found = read_organisation(&file).unwrap_or_else(|why| panic!("refused: {}", why));
     assert_eq!(found.runners[0].start.clone().unwrap(), ["claude", "{prompt}"]);
+    assert_eq!(
+        found.runners[0].unattended.as_deref(),
+        Some(&["claude", "-p", "X={effort}", "--text={prompt}", "{Model}", "${HOME}"].map(String::from)[..])
+    );
 }
 
 #[test]

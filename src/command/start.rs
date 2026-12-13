@@ -866,13 +866,13 @@ pub(crate) fn run_start(
     };
     // A start with no person present runs the runner's `unattended` (#788): a runner with none is a limit, for a
     // session started with its `start` would wait at its prompt for a person who is not there.
-    let start = if words.unattended {
+    let (start, key) = if words.unattended {
         match &chosen.unattended {
-            Some(unattended) => unattended,
+            Some(unattended) => (unattended, "unattended"),
             None => return refused(&mut lines, err, "start", &no_unattended(&runner, organisation)),
         }
     } else {
-        start
+        (start, "start")
     };
     // A runner with no `reach` key is not set up for a session in a view (#398): `reach: []` says no network on purpose.
     if let Some(why) = chosen.no_reach(organisation) {
@@ -902,8 +902,9 @@ pub(crate) fn run_start(
         .find(|(_, word)| word.len() + 1 > starter::LONGEST_WORD)
     {
         let why = format!(
-            "word {} of the runner's `start` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
+            "word {} of the runner's `{}` is {} bytes once filled, and a program is handed no word of 128 KiB or more. Use --prompt, and hand the prompt to the session another way.",
             index,
+            key,
             filled[index].len()
         );
         return refused(&mut lines, err, "start", &why);
@@ -913,8 +914,9 @@ pub(crate) fn run_start(
     if let Some(program) = filled.first().filter(|program| program.starts_with('/')) {
         if !Path::new(program).is_file() {
             let why = format!(
-                "the runner's program {} is not there, so no session can be started with it. Install it, or change `start` of the runner '{}' in the organisation's file {}",
+                "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
                 program.escape_debug(),
+                key,
                 runner,
                 organisation.display()
             );

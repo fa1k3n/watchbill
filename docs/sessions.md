@@ -21,7 +21,7 @@ Each takes the words `wb prompt` takes for its role, `--runner <name>`, `--promp
 
 `wb start <role> <plan> --unattended` (#650) starts a session where no person is present, as from a CI job: it is asked for by name, and never the default.
 It makes every check of a start in its order but the terminal's (check 5), and runs the session in the foreground with no terminal; it ends with 0 where the session ended with 0, and with 1 otherwise.
-It runs the runner's `unattended` in the place of its `start` (#788): a command that runs the session to its end with no prompt, as `claude -p` does, for a session started with `start` would wait at its prompt for a person who is not there.
+It runs the runner's `unattended` in the place of its `start` (#788): a command that runs the session to its end with no prompt, as `claude -p --permission-mode bypassPermissions` does ([Two runners, worked](#two-runners-worked)), for a session started with `start` would wait at its prompt for a person who is not there.
 Its stamp has the line `started: unattended`, and is signed by a key that `.watchbill/signers` holds with `unattended` ([The signed acceptance](plans.md#the-signed-acceptance)); a key with `start` alone is refused with 1, naming the key and `unattended`, before anything is written.
 A guard is a person's to pass: with `--ignore-local` or `--ignore-kept` it ends with 2 before any other check, naming the flag, and writes nothing.
 With `--prompt`, `--stamp`, `--parts`, `--show-origin` or `--take-back` it ends with 2 and writes nothing.
@@ -514,10 +514,14 @@ classed: [src/brake, firmware/safety.c]
 
 `claude` with a prompt as its last word starts an interactive session with the prompt as the first message.
 `--model` and `--effort` set what the stamp says.
-For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end and asks nothing:
+For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end.
+With no person present, the runner's own prompts would refuse every tool.
+So `--permission-mode bypassPermissions` turns them off.
+The fence is `wb`'s view: bubblewrap, the files the role reads, and the reach of `wb`'s proxy.
+The attended `start` keeps the runner's prompts:
 
 ```yaml
-    unattended: [claude, -p, --model, '{model}', --effort, '{effort}', '{prompt}']
+    unattended: [claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 **goose with a model of Ollama**, on the machine.

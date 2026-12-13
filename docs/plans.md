@@ -88,7 +88,7 @@ A person may check it out, to look at or change the work; only then are its loca
   A later `wb plan -b <name>` takes the text into the one plan whose first commit names it, after its own; where the first commits of two plans name it, it ends with 1 and names each by its hash.
   There is no ref of the name and no rename.
   A name is letters, digits, `.`, `_` and `-`; a plan is not named `list`, `show`, `edit` or `remove`, nor by 7 or more hex digits and nothing else (1).
-- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`** takes a text into the plan by an intake (#520), locally, and starts nothing.
+- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`** takes a text into the plan by an intake (#520), pushes the plan's ref to `origin`, and starts nothing.
   It is the only way a job is taken in (#655).
   It says first the plan and the job, then what it writes.
   The text, its source and its level are read as [Taking a job in](#taking-a-job-in) says; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2), and so are a text with no `-b` and `wb plan` with no text.
@@ -113,18 +113,22 @@ A person may check it out, to look at or change the work; only then are its loca
   Every commit on it is signed by the key git signs with, which `.watchbill/signers` of the default branch must hold with the role `accept` (#327); where it does not, git has no signing key set, or the default branch holds no list, it refuses with 1 before it writes anything.
   It also refuses where the ref is not as `wb` writes it ([The stamp on the plan's ref](sessions.md#the-stamp-on-the-plans-ref)).
   The stamps are on it.
-- **Shared by the planner's push.**
-  `wb plan` writes the plan's ref locally only.
-  The planner's stamp, pushed as the lock (#236), takes the plan to `origin`.
+- **Shared by its push (#790).**
+  `wb plan -b` and `wb plan remove` push their commit to the plan's ref at `origin`, with no force, before they move the local ref to it, and say the push in what they write first.
+  Every other command that writes on the plan's ref pushes it as well: `wb plan edit`, `wb answer`, `wb accept`, and the stamps, questions and ends of `wb start`, whose planner's stamp is pushed as the lock (#236).
+  Where there is no remote at all, the ref stays local, it ends with 0 and names `git push origin refs/watchbill/plans/<hash>`.
+  Where `origin` holds a commit on the plan's ref that the repository does not, the push is not a fast-forward: nothing is written, as the next fetch would undo it, and it says to run `git fetch origin` and then the same command again, and ends with 1.
+  Where the push fails otherwise, as when `origin` refuses it or cannot be reached, what was written stays, and it names the same command and ends with 1.
   The fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*`, which `wb init` writes and `wb upgrade` puts in place of `+refs/watchbill/*:refs/watchbill/*`, fetches the plans alone.
 - **`wb plan list`** prints each plan once, by its first 12 hex digits, one to a line, and nothing else, for a script to read.
   A plan removed is not listed.
   A ref under `refs/watchbill/plans/` that is not a plan, a symbolic ref, or a copy of another plan's ref, is passed over and said once on standard error: a job is in one plan at a time.
   `wb status` lists a symbolic ref or a copy under "Not read", with why and how to repair it, and ends with 1, and `wb plan` refuses a job such a ref holds, naming the ref, until a person repairs it.
 - **`wb status`** lists every plan that is not removed, by its hash, with its state ([Where each plan stands](status.md#where-each-plan-stands)): with no file or stale it waits for a person to run the planner (`L`, with the hint `(use "wb start planner <plan>..." to plan it)`); written, or not accepted, it waits for a person to accept it (`P`); accepted, an agent moves.
-- **A fetch undoes a local commit of a plan.**
-  The fetch line is forced, and `wb plan` writes the plan's ref locally only: where the planner's stamp took the plan to `origin`, a `git fetch` of `origin` puts the ref back where `origin` has it, until the next planner round pushes it.
-  Take a job into a plan before its planner round, or run the planner again after.
+- **A fetch undoes a commit of a plan that is not pushed.**
+  The fetch line is forced, with `--prune`: a `git fetch` of `origin` puts the plan's ref back where `origin` has it, and deletes one that `origin` does not hold.
+  An intake or a removal that `origin` took stays; one whose push failed is undone by the next fetch, unless it is pushed first with the command it named.
+  One that `origin` would not take as a fast-forward is not written at all.
 - **`wb plan show <plan>`** prints each job of the plan with its hash, its source, whether its text is kept, its level, who added it and when; then the plan's file and its state, and the file itself.
   It reads the file and its acceptance from the plan's ref alone, never from a branch or the working tree (#404), and says so:
 
@@ -154,6 +158,7 @@ A person may check it out, to look at or change the work; only then are its loca
   Where the file was accepted, it says that the acceptance holds no longer.
 - **`wb plan remove <plan>`** takes a plan out by a marker: a commit after the plan's whose tree adds `removed`, with the person's git identity and the time, and its ref moved to it.
   Nothing is rewritten, and the name stays taken; its jobs may be planned again.
+  It pushes the plan's ref to `origin`, as `wb plan -b` does ([Shared by its push](#grouping-jobs-into-a-plan)).
   It says first which rounds stop counting and which count again.
   It is refused while a role's work on the plan is not done: its branch, by the pattern `branch`, holds a commit the default branch does not, or this machine keeps a view of it with work not taken back.
 - **The planner reads every job.**
@@ -172,7 +177,7 @@ A person may check it out, to look at or change the work; only then are its loca
   Only a job whose adapter is `tracker:` of `watchbill.yml` is named: the git server closes that tracker's issues.
   A job of `-F` or `-m` is not named, whatever its `--source`, and neither is a job taken in before the record.
 
-The exit status: 0 it is done, or nothing changes; 1 it was refused (a name that is no plan, a plan removed, a job in another plan, among others), and nothing is written; 2 it was used wrongly or the repository is not set up.
+The exit status: 0 it is done, or nothing changes; 1 it was refused (a name that is no plan, a plan removed, a job in another plan, `origin` holding a commit on the plan's ref that the repository does not, among others), and nothing is written, or the push of what was written failed, which stays; 2 it was used wrongly or the repository is not set up.
 
 ## The prompt of an assignment
 

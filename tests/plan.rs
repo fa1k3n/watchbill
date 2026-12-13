@@ -223,6 +223,9 @@ fn bench_with(extra: &str) -> Bench {
     git(&repo.path, &["config", "user.email", "ada@example.org"]);
     git(&repo.path, &["config", "commit.gpgsign", "false"]);
     git(&repo.path, &["config", "core.sshCommand", &at("ssh.sh")]);
+    // Since #790 `wb plan -b` and `wb plan remove` push the plan's ref: a bare `origin` beside the checkout takes the
+    // push, and the fetch address stays one no test reaches.
+    push_beside(&repo.path);
     let run = wb(&repo.path, &["init", "--yes"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let yml: String = read(&config(&repo.path))

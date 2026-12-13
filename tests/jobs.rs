@@ -567,10 +567,9 @@ fn test_WB_JOB_64_no_command_pushes_or_fetches_the_jobs() {
         assert!(said.code == 0 || said.code == 1, "{:?}: {}", args, said.err);
     }
 
-    let at_origin = bench.git_in(
-        &bench.origin.path,
-        &["for-each-ref", "--format=%(refname)", "refs/watchbill/"],
-    );
+    // Changed by #790: `wb plan -b` pushes the plan's ref, so origin holds `doors` too; under `refs/watchbill/jobs/`, the
+    // ref of this row, it still holds the one pushed by hand and nothing else.
+    let at_origin = bench.git_in(&bench.origin.path, &["for-each-ref", "--format=%(refname)", JOBS]);
     assert_eq!(at_origin, format!("{}\n", theirs));
     let here = bench.refs();
     assert!(!here.contains(&theirs), "{}", here);

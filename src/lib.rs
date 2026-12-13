@@ -232,9 +232,13 @@ pub const USAGE: &str = "usage:
             job, an intake, whose tree holds the text of each job of the plan
             under jobs/<hash> and nothing else; the first has no parent. A plan
             of the old form, whose tip holds plan.yml, is refused by name. It
-            says first the plan and the job, writes the ref locally only, and
-            starts and pushes nothing: the planner's stamp, pushed as the lock,
-            takes the plan to origin. The intake is one commit on
+            says first the plan and the job, pushes the intake to origin with
+            no force, then writes the ref, and starts nothing; with no remote
+            at all it names git push origin refs/watchbill/plans/<hash>. Where
+            origin holds a commit on the ref that the repository does not, it
+            writes nothing, names git fetch origin and the same command again,
+            and ends with 1; where the push fails otherwise the intake stays,
+            it names that command and ends with 1. The intake is one commit on
             refs/watchbill/plans/<hash>, signed by a key with the role accept,
             whose tree holds what the tip held and the text at jobs/<hash>, and
             whose message ends with the trailers Source: (the --source address,
@@ -279,8 +283,8 @@ pub const USAGE: &str = "usage:
             where nothing changed it commits nothing, and where the editor fails,
             the file no longer holds its form or names another plan, it commits
             nothing, keeps the edited copy and says where. wb plan remove <plan> adds a commit with
-            the marker removed after the plan's, moves its ref there, and
-            rewrites nothing; the name stays taken, and its jobs may be planned
+            the marker removed after the plan's, moves its ref there, pushes
+            it to origin as wb plan -b does, and rewrites nothing; the name stays taken, and its jobs may be planned
             again. It says first which rounds stop counting and which count
             again. It is refused while the plan's branch holds work the default
             branch does not, or this machine keeps a view of it with work not

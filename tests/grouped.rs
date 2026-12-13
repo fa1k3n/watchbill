@@ -1,7 +1,7 @@
 //! `wb plan` groups jobs into a plan, the planner is started on it, and `wb accept` accepts what waits (#365;
 //! `docs/revision.md`, point 15). A plan is `refs/watchbill/plans/<hash>`, named by its first commit, a line of signed
-//! intakes whose tree holds the text of each job under `jobs/` (#521). `wb plan` writes it locally only; the planner's
-//! stamp, pushed as the lock, takes it to `origin`.
+//! intakes whose tree holds the text of each job under `jobs/` (#521). `wb plan -b` and `wb plan remove` push it to
+//! `origin` after they write it (#790), as every other writer of the plan's ref does.
 //!
 //! Each test makes its repository, its bare `origin`, its stand-ins and its own SSH key, in folders of its own: `HOME`,
 //! `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` point at a home folder of the test, and no ssh agent is handed on, so no
@@ -607,7 +607,7 @@ fn bench() -> Bench {
     bench
 }
 
-// ---- WB-JOB-65: wb plan -b <name> makes the plan locally, and starts and pushes nothing ----
+// ---- WB-JOB-65: wb plan -b <name> makes the plan on a signed commit, pushes it (#790), and starts nothing ----
 
 // Since #655 a job is taken in only into a plan: each text is an intake of `wb plan -b`, in the order of the jobs.
 #[test]
@@ -647,8 +647,8 @@ fn test_WB_JOB_65_plan_b_makes_the_plan_of_the_jobs_locally_on_a_signed_commit_a
         assert!(named < wrote, "{}", said.out);
         assert!(said.out[..wrote].contains(&job[..12]), "{}", said.out);
     }
-    // Local: nothing at origin, and no session.
-    assert_eq!(bench.at_origin(), "");
+    // Changed by #790 (WB-JOB-297, the owner's leave of 2026-12-13): the plan goes to origin; no session.
+    assert_eq!(bench.at_origin(), format!("{}{}\n", PLANS, bench.h("fixes")));
     assert!(!bench.calls().iter().any(|call| call == "start"), "{:?}", bench.calls());
     // The jobs are in a plan: no longer listed as not planned.
     let status = bench.wb(&["status"]);
@@ -3301,4 +3301,395 @@ fn test_WB_BUILD_394_start_v_says_the_needs_person_recorded_and_not_posted_in_th
             assert_eq!(not_posted_lines(&said), Vec::<String>::new(), "{}", all);
         }
     }
+}
+
+// ---- #790: every writer of a plan's ref pushes what it wrote to origin (WB-JOB-295 to WB-JOB-299) ----
+
+/// The commit `origin` holds on the plan's ref of the hash `plan`, or none.
+fn origin_tip(bench: &Bench, plan: &str) -> Option<String> {
+    let run = bench.run_in(
+        "git",
+        &["rev-parse", "--verify", "-q", &format!("{}{}", PLANS, plan)],
+        &bench.origin.path,
+    );
+    run.status.success().then(|| text(&run.stdout).trim().to_string())
+}
+
+/// Deletes the plan's ref of the hash `plan` in origin itself, the local ref left as it is.
+fn off_origin(bench: &Bench, plan: &str) {
+    let run = bench.run_in(
+        "git",
+        &["update-ref", "-d", &format!("{}{}", PLANS, plan)],
+        &bench.origin.path,
+    );
+    assert!(run.status.success(), "{}", text(&run.stderr));
+}
+
+/// The commit the local plan's ref of the hash `plan` points at.
+fn local_tip(bench: &Bench, plan: &str) -> String {
+    bench
+        .git(&["rev-parse", &format!("{}{}", PLANS, plan)])
+        .trim()
+        .to_string()
+}
+
+/// `origin` refuses every ref under `refs/watchbill/plans/`, and takes the rest.
+fn origin_refuses_plans(bench: &Bench) {
+    script(
+        &bench.origin.path.join("hooks").join("pre-receive"),
+        "while read old new ref; do case \"$ref\" in refs/watchbill/plans/*) echo \"no plans here\" >&2; exit 1;; esac; done\nexit 0\n",
+    );
+}
+
+/// The repository with no remote at all: `origin` is gone, and `origin/main` and `origin/HEAD` are set by hand, as a
+/// clone that never had a remote would hold them for `wb` to find the default branch.
+fn no_remote(bench: &Bench) {
+    bench.git(&["remote", "remove", "origin"]);
+    bench.git(&["update-ref", "refs/remotes/origin/main", "main"]);
+    bench.git(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    assert_eq!(bench.git(&["remote"]), "");
+}
+
+/// Whether what a command says before its line `Wrote ` names the push to origin, in what it writes: a line that names
+/// a push and `origin`, and is not the line of 0.14.0 that says it pushes nothing.
+fn says_the_push_first(said: &Said) -> bool {
+    let wrote = said.out.find("Wrote ").unwrap_or(said.out.len());
+    said.out[..wrote].lines().any(|line| {
+        let lower = line.to_lowercase();
+        lower.contains("push") && lower.contains("origin") && !lower.contains("pushes nothing")
+    })
+}
+
+/// Whether what a command said, on either stream, says that it pushed to origin.
+fn says_it_pushed(said: &Said) -> bool {
+    format!("{}{}", said.out, said.err)
+        .to_lowercase()
+        .contains("pushed it to origin")
+}
+
+/// The command that pushes the plan's ref of the hash `plan` by hand.
+fn push_by_hand(plan: &str) -> String {
+    format!("git push origin {}{}", PLANS, plan)
+}
+
+// ---- WB-JOB-295: wb plan remove pushes the plan's ref, and a forced fetch keeps the plan removed ----
+
+#[test]
+fn test_WB_JOB_295_plan_remove_pushes_the_removal_to_origin_and_a_forced_fetch_with_prune_keeps_the_plan_removed() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    // origin holds the plan as it was before the removal, as a planner's stamp would have taken it there.
+    bench.git(&["push", "-q", "origin", &format!("{0}{1}:{0}{1}", PLANS, plan)]);
+    let before = local_tip(&bench, &plan);
+
+    let said = bench.wb(&["plan", "remove", &plan]);
+
+    ok(&said);
+    let removal = local_tip(&bench, &plan);
+    assert_ne!(removal, before);
+    assert_eq!(bench.message(&removal), format!("plan remove {}\n", plan));
+    assert_eq!(
+        origin_tip(&bench, &plan),
+        Some(removal.clone()),
+        "{}{}",
+        said.out,
+        said.err
+    );
+    // It says the push in what it writes, before it writes, and then that it pushed.
+    assert!(says_the_push_first(&said), "{}", said.out);
+    assert!(says_it_pushed(&said), "{}{}", said.out, said.err);
+
+    // The fetch line of `wb init`, forced, with --prune: the plan stays removed.
+    assert!(fetch_lines(&bench).iter().any(|line| line == FETCH));
+    bench.git(&["fetch", "-q", "--prune", "origin"]);
+
+    assert_eq!(local_tip(&bench, &plan), removal);
+    let list = bench.wb(&["plan", "list"]);
+    assert!(
+        !list.out.contains("fixes") && !list.out.contains(&plan[..12]),
+        "{}",
+        list.out
+    );
+    let status = bench.wb(&["status"]);
+    assert!(!status.out.contains(&plan[..12]), "{}", status.out);
+}
+
+#[test]
+fn test_WB_JOB_295_plan_remove_of_a_plan_origin_does_not_hold_pushes_it_with_the_removal() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    // A plan of `wb plan -b` before #790, which was never pushed: it is taken off origin again, in origin itself, as a
+    // push that deletes it would delete the local ref too, by the fetch line of `wb init`.
+    off_origin(&bench, &plan);
+    assert_eq!(origin_tip(&bench, &plan), None);
+    assert!(is_hash(&local_tip(&bench, &plan)));
+
+    let said = bench.wb(&["plan", "remove", &plan]);
+
+    ok(&said);
+    let removal = local_tip(&bench, &plan);
+    assert_eq!(origin_tip(&bench, &plan), Some(removal), "{}{}", said.out, said.err);
+    bench.git(&["fetch", "-q", "--prune", "origin"]);
+    let list = bench.wb(&["plan", "list"]);
+    assert!(!list.out.contains("fixes"), "{}", list.out);
+}
+
+// ---- WB-JOB-296: a push of wb plan remove that fails says so, names the push, keeps the removal and ends with 1 ----
+
+#[test]
+fn test_WB_JOB_296_plan_remove_whose_push_origin_refuses_names_the_push_keeps_the_removal_and_ends_with_1() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    let before = local_tip(&bench, &plan);
+    // Since #790 the intake took the plan to origin: it is taken off again, so that origin holds no plan to keep.
+    off_origin(&bench, &plan);
+    origin_refuses_plans(&bench);
+
+    let said = bench.wb(&["plan", "remove", &plan]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert!(said.err.contains(&push_by_hand(&plan)), "{}", said.err);
+    // The removal is kept here.
+    let removal = local_tip(&bench, &plan);
+    assert_ne!(removal, before);
+    assert_eq!(bench.message(&removal), format!("plan remove {}\n", plan));
+    assert_eq!(origin_tip(&bench, &plan), None);
+    let list = bench.wb(&["plan", "list"]);
+    assert!(!list.out.contains("fixes"), "{}", list.out);
+}
+
+/// Moves origin's ref of the plan of the hash `plan` to a commit after the local one that this repository does not hold,
+/// as another machine's write would, and puts the local ref back where it was. The commit origin holds.
+fn origin_moved_ahead(bench: &Bench, plan: &str) -> String {
+    let before = local_tip(bench, plan);
+    let tree = bench.git(&["rev-parse", &format!("{}^{{tree}}", before)]);
+    let ahead = bench
+        .git(&[
+            "commit-tree",
+            tree.trim(),
+            "-p",
+            &before,
+            "-m",
+            "A commit of another machine",
+        ])
+        .trim()
+        .to_string();
+    bench.git(&["push", "-q", "origin", &format!("{}:{}{}", ahead, PLANS, plan)]);
+    // The push moves the local ref too, by the fetch line of `wb init`: it is put back, as this repository never held it.
+    bench.git(&["update-ref", &format!("{}{}", PLANS, plan), &before]);
+    assert_eq!(local_tip(bench, plan), before);
+    ahead
+}
+
+/// Whether a command refused where origin's ref of the plan of the hash `plan` moved ahead, as it should since the
+/// review of #790: it says that origin holds a commit this does not, names `git fetch origin` and the same command
+/// again, says nothing is written, and names no push, which origin would refuse again.
+fn says_origin_moved_ahead(said: &Said, plan: &str) -> bool {
+    let all = format!("{}{}", said.out, said.err);
+    said.err.contains("origin holds a commit on")
+        && said.err.contains("git fetch origin")
+        && said.err.contains("the same command again")
+        && said.err.contains("not written")
+        && !all.contains(&push_by_hand(plan))
+        && !all.contains("Wrote ")
+}
+
+// Changed in the answer to the review of #790 (f1): where origin moved ahead, nothing is written here.
+#[test]
+fn test_WB_JOB_296_plan_remove_where_origin_s_ref_moved_ahead_writes_nothing_says_to_fetch_and_ends_with_1() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    let before = local_tip(&bench, &plan);
+    let ahead = origin_moved_ahead(&bench, &plan);
+
+    let said = bench.wb(&["plan", "remove", &plan]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    // Pushed with no force: origin keeps its commit.
+    assert_eq!(origin_tip(&bench, &plan), Some(ahead));
+    // Nothing is written here: a fetch would undo it.
+    assert_eq!(local_tip(&bench, &plan), before);
+    assert!(says_origin_moved_ahead(&said, &plan), "{}{}", said.out, said.err);
+    let list = bench.wb(&["plan", "list"]);
+    assert!(list.out.contains("fixes"), "{}", list.out);
+}
+
+#[test]
+fn test_WB_JOB_296_plan_remove_with_no_remote_keeps_the_removal_names_the_push_and_ends_with_0() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    no_remote(&bench);
+
+    let said = bench.wb(&["plan", "remove", &plan]);
+
+    ok(&said);
+    let removal = local_tip(&bench, &plan);
+    assert_eq!(bench.message(&removal), format!("plan remove {}\n", plan));
+    assert!(
+        format!("{}{}", said.out, said.err).contains(&push_by_hand(&plan)),
+        "{}{}",
+        said.out,
+        said.err
+    );
+}
+
+// ---- WB-JOB-297: wb plan -b pushes the plan's ref, and a forced fetch keeps the plan and its intake ----
+
+#[test]
+fn test_WB_JOB_297_plan_b_of_a_new_plan_pushes_it_to_origin_and_says_the_push_in_what_it_writes() {
+    let bench = bench();
+
+    let said = bench.take("fixes", &["-m", ONE]);
+
+    ok(&said);
+    let plan = bench.h("fixes");
+    let tip = local_tip(&bench, &plan);
+    assert_eq!(origin_tip(&bench, &plan), Some(tip.clone()), "{}{}", said.out, said.err);
+    assert!(says_the_push_first(&said), "{}", said.out);
+    assert!(says_it_pushed(&said), "{}{}", said.out, said.err);
+    assert!(!said.out.contains("pushes nothing"), "{}", said.out);
+
+    bench.git(&["fetch", "-q", "--prune", "origin"]);
+
+    assert_eq!(local_tip(&bench, &plan), tip);
+    assert_eq!(bench.jobs_of("fixes").len(), 1);
+}
+
+#[test]
+fn test_WB_JOB_297_plan_b_into_a_plan_origin_holds_pushes_the_intake_and_a_forced_fetch_with_prune_keeps_it() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    bench.git(&["push", "-q", "origin", &format!("{0}{1}:{0}{1}", PLANS, plan)]);
+    let before = local_tip(&bench, &plan);
+
+    let said = bench.take("fixes", &["-m", TWO]);
+
+    ok(&said);
+    let tip = local_tip(&bench, &plan);
+    assert_ne!(tip, before);
+    assert_eq!(origin_tip(&bench, &plan), Some(tip.clone()), "{}{}", said.out, said.err);
+    assert!(says_the_push_first(&said), "{}", said.out);
+    assert!(says_it_pushed(&said), "{}{}", said.out, said.err);
+
+    bench.git(&["fetch", "-q", "--prune", "origin"]);
+
+    assert_eq!(local_tip(&bench, &plan), tip);
+    assert_eq!(bench.jobs_of("fixes").len(), 2);
+}
+
+// ---- WB-JOB-298: a push of wb plan -b that fails says so, names the push, keeps the intake and ends with 1 ----
+
+#[test]
+fn test_WB_JOB_298_plan_b_whose_push_origin_refuses_names_the_push_keeps_the_intake_and_ends_with_1() {
+    let bench = bench();
+    origin_refuses_plans(&bench);
+
+    let said = bench.take("fixes", &["-m", ONE]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let plan = bench.h("fixes");
+    assert!(is_hash(&plan), "no plan is kept: {}{}", said.out, said.err);
+    assert_eq!(bench.jobs_of("fixes").len(), 1);
+    assert_eq!(origin_tip(&bench, &plan), None);
+    assert!(said.err.contains(&push_by_hand(&plan)), "{}", said.err);
+
+    // An intake into a plan that is there: the same.
+    let before = local_tip(&bench, &plan);
+    let said = bench.take("fixes", &["-m", TWO]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert_ne!(local_tip(&bench, &plan), before);
+    assert_eq!(bench.jobs_of("fixes").len(), 2);
+    assert!(said.err.contains(&push_by_hand(&plan)), "{}", said.err);
+}
+
+#[test]
+fn test_WB_JOB_298_plan_b_into_a_plan_whose_ref_origin_moved_ahead_takes_nothing_in_says_to_fetch_and_ends_with_1() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let plan = bench.h("fixes");
+    let before = local_tip(&bench, &plan);
+    let ahead = origin_moved_ahead(&bench, &plan);
+
+    let said = bench.take("fixes", &["-m", TWO]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert_eq!(origin_tip(&bench, &plan), Some(ahead));
+    // No intake here: the plan holds its one job.
+    assert_eq!(local_tip(&bench, &plan), before);
+    assert_eq!(bench.jobs_of("fixes").len(), 1);
+    assert!(says_origin_moved_ahead(&said, &plan), "{}{}", said.out, said.err);
+}
+
+#[test]
+fn test_WB_JOB_298_plan_b_with_no_remote_keeps_the_intake_names_the_push_and_ends_with_0() {
+    let bench = bench();
+    no_remote(&bench);
+
+    let said = bench.take("fixes", &["-m", ONE]);
+
+    ok(&said);
+    let plan = bench.h("fixes");
+    assert!(is_hash(&plan), "no plan is kept: {}{}", said.out, said.err);
+    assert!(
+        format!("{}{}", said.out, said.err).contains(&push_by_hand(&plan)),
+        "{}{}",
+        said.out,
+        said.err
+    );
+}
+
+// ---- WB-JOB-299: every other writer of a ref of wb pushes what it wrote ----
+//
+// Held by tests already, and not repeated here: the stamps of `wb start` and the end of its session
+// (test_WB_BUILD_45_a_start_pushes_its_stamp_to_origin_before_the_session in tests/stamped.rs,
+// test_WB_BUILD_174_start_planner_gives_the_planner_every_job_and_its_push_takes_the_plan_to_origin); the planner's
+// `[file]` commit (test_WB_TASK_81_the_push_of_the_plan_s_ref_carries_the_stamp_and_the_file_s_commit_and_nothing_is_said_to_push);
+// `wb answer` (test_WB_ANSWER_22_the_commit_is_pushed_to_origin_with_no_force in tests/thread.rs); the questions
+// (test_WB_ANSWER_21_the_planner_s_questions_are_a_commit_on_the_job_s_ref_after_its_stamp_signed_and_pushed in
+// tests/view.rs); the needs_person (test_WB_ANSWER_244_a_needs_person_is_a_signed_commit_on_the_job_s_ref_after_the_stamp_and_pushed);
+// the fixer's answers (test_WB_PUSH_192_the_fix_s_answers_are_a_signed_commit_on_the_plan_s_ref_and_their_copy_is_held_back_where_its_commits_came_back);
+// the end of a round cut off, written by the take-back
+// (test_WB_BUILD_426_a_take_back_of_a_round_cut_off_here_whose_view_holds_nothing_writes_the_end_interrupted_and_pushes_it);
+// the signed tags of `wb accept` and of the final acceptance
+// (test_WB_TASK_257_accept_pushes_the_tag_of_the_plan_s_file_and_of_the_work_to_origin_and_says_it).
+
+#[test]
+fn test_WB_JOB_299_plan_edit_pushes_its_commit_to_origin() {
+    if !sandboxed("test_WB_JOB_299") {
+        return;
+    }
+    let bench = bench();
+    ok(&bench.round_one("fn brake()"));
+    let plan = bench.h("fixes");
+    let before = local_tip(&bench, &plan);
+    bench.editor("sed -i 's/^  fn brake()$/  fn brake(void)/' \"$1\"\n");
+
+    let said = bench.wb(&["plan", "edit", &plan]);
+
+    ok(&said);
+    let tip = local_tip(&bench, &plan);
+    assert_ne!(tip, before);
+    assert_eq!(origin_tip(&bench, &plan), Some(tip), "{}{}", said.out, said.err);
+}
+
+#[test]
+fn test_WB_JOB_299_the_finished_commit_of_wb_accept_is_pushed_to_origin() {
+    let bench = bench();
+    let plan = written_plan(&bench);
+    ok(&bench.wb(&["accept", &plan]));
+    ok(&bench.start(&["tester", &plan]));
+
+    let said = bench.wb(&["accept", &plan]);
+
+    ok(&said);
+    assert!(bench.finished_on_ref("fixes"), "{}{}", said.out, said.err);
+    let tip = local_tip(&bench, &plan);
+    assert_eq!(origin_tip(&bench, &plan), Some(tip), "{}{}", said.out, said.err);
 }

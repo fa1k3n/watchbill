@@ -1,6 +1,6 @@
 # How Watchbill is set up in this repository. Written by `wb init`.
 # `watchbill` is the version of the package the repository is set up for.
-watchbill: 0.14.0
+watchbill: 0.14.1
 revision: '3b938abfaff6a326b8a5a1b15aa32fb33c7d29e8be37caf42065232d158dc559'
 project: watchbill
 git_server: github

@@ -1,0 +1,98 @@
+// What group B of the fitting out of 0.15.0 adds to wb (#805): the policy of a host from the organisation file, the
+// prompt kept off the command line, an unattended tester that only adds tests, and what origin holds. Written with `extend`, beside wb.c4,
+// as fit-0.14.0-a.c4 is. The components here name no `paths`, and their uses are written inside `extend wb.<a> { … }`:
+// the code is not there yet, and tests/architecture.rs counts only what the code holds (WB-CMD-107, WB-CMD-109). The
+// piece that builds the code moves its component and its uses into wb.c4, with the files it names (the owner,
+// 2026-12-05).
+
+model {
+
+  extend wb {
+
+    launcher = component 'The host launcher' {
+      description 'launcher, launcher_mark and queue of the organisation file (#794): wb start refuses as a limit a session whose environment lacks the mark or holds it empty, naming the launcher command; a launcher with no mark is a fault of the file; wb status gives launcher and queue on the repository line; wb doctor says the launcher, a program not found a fault. wb never queues or waits'
+      metadata {
+        issues ['#794']
+      }
+    }
+
+    organisationGuard = component 'The organisation file in force' {
+      description 'wb start refuses as a limit a session whose user can write the organisation file or its folder, by mode, owner or access list, and wb doctor finds it (#785); wb doctor warns of a key under watchbill. in git config that wb does not read; each stamp records the SHA-256 of the organisation file'
+      metadata {
+        issues ['#785']
+      }
+    }
+
+    testerAddsOnly = component 'An unattended tester adds tests' {
+      description 'The take-back of an unattended tester (#786): a commit that changes, renames or deletes a test the branch held is not taken back, its files are named, and the round ends as needing a person'
+      metadata {
+        issues ['#786']
+      }
+    }
+
+    promptFile = component 'The prompt in a file' {
+      description 'The placeholder {prompt_file} of a runner (#665): the prompt of the role written to a file of the start folder, mode 0600, bound read-only into the view and kept with the start, so that it is on no command line; wb doctor warns of {prompt} above the least restrictive level'
+      metadata {
+        issues ['#665']
+      }
+    }
+
+    originHolds = component 'What origin holds' {
+      description 'The remote-tracking refs of the plan refs and the tags of wb, under refs/remotes/origin/watchbill/, fetch lines that wb init sets up and wb upgrade adds (#792); wb status names each commit of a plan ref and each tag that origin does not hold, with no read of the network'
+      metadata {
+        issues ['#792']
+      }
+    }
+
+  }
+
+  // The uses of the fit, each inside the extend of the component it starts from (the owner, 2026-12-05, D25).
+
+  extend wb.launcher {
+    -> wb.work 'reads launcher, launcher_mark and queue of the organisation file through'
+  }
+
+  extend wb.organisationGuard {
+    -> wb.work 'reads and hashes the organisation file through'
+  }
+
+  extend wb.testerAddsOnly {
+    -> wb.records 'records the round as needing a person with'
+  }
+
+  extend wb.promptFile {
+    -> wb.prompts 'takes the prompt of the role from'
+  }
+
+  extend wb.sessions {
+    -> wb.launcher 'refuses a start outside the host launcher by'
+    -> wb.organisationGuard 'refuses a session whose user can write the organisation file by'
+    -> wb.promptFile 'fills {prompt_file} of the runner with'
+    -> wb.hold 'refuses every role of a plan a person holds by (#802)'
+  }
+
+  extend wb.setup {
+    -> wb.launcher 'says the host launcher and whether its command is there, from'
+    -> wb.organisationGuard 'finds a writable organisation file and unknown keys of git config with'
+    -> wb.originHolds 'adds the fetch lines of the remote-tracking refs of'
+  }
+
+  extend wb.report {
+    -> wb.launcher 'gives launcher and queue on the repository line from'
+    -> wb.originHolds 'names the refs and tags not pushed from'
+  }
+
+  extend wb.originHolds {
+    -> wb.records 'compares the plan refs and the tags of wb with their remote-tracking refs, through'
+  }
+
+  extend wb.prompts {
+    -> wb.organisationGuard 'writes the line organisation: of each stamp from'
+  }
+
+  extend wb.sandbox {
+    -> wb.testerAddsOnly 'holds the commits of an unattended tester to'
+    -> wb.promptFile 'puts the file of the prompt into the view for'
+  }
+
+}

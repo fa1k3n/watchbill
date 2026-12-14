@@ -103,7 +103,8 @@ fn branch(folder: &Path, issue: &str, accepted: bool) {
     branch_as(folder, issue, &format!("plan-{}-work", issue), accepted);
 }
 
-/// As `branch`, with the branch named `name`: a plan of `wb plan -b` has the branch `plan-<its hash>-<its name>`.
+/// As `branch`, with the branch named `name`: the pattern `plan-{plan}` gives a plan of `wb plan -b` the branch
+/// `plan-<its name>`.
 fn branch_as(folder: &Path, issue: &str, name: &str, accepted: bool) {
     let back = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
         .trim()

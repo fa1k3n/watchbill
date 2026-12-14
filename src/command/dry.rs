@@ -171,6 +171,18 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         return 1;
     }
     let job = words.get("plan").map(str::to_string);
+    // 0. A plan that waits for a person (WB-BUILD-462): a start refuses it before every other check below.
+    if role == "planner" || issue::ROLES.contains(&role) {
+        let found = match folder {
+            None => init::repository_root(None),
+            Some(folder) => init::repository_root_of(folder),
+        };
+        if let (Ok(Some(root)), Some(plan)) = (found, job.as_deref().filter(|plan| issue::is_name(plan))) {
+            if let Some(why) = crate::status::waits_for_a_person(&root, plan) {
+                report.limit("waits", why);
+            }
+        }
+    }
     // 1. Everything `wb prompt` checks. What is said of it other than the refusal is not said here.
     let mut said = Vec::new();
     let handed = hand_out_in(name, words, folder, organisation, true, true, &mut said);

@@ -1295,6 +1295,66 @@ fn read_issue(
     complete(root, patterns, local, None, None, said)
 }
 
+/// The role and the question the plan `number` waits for, as its newest answer names them (#226). A wait for a person
+/// ends with that person's `[edit]` or acceptance after the answer (WB-STATUS-441), and a plan that is done has none
+/// (WB-STATUS-118). Worked out from the records each time.
+fn waits_of(
+    root: &str,
+    number: &str,
+    ledger: &crate::stamps::Ledger,
+    keys: &crate::signers::Keys,
+    counted: &[String],
+    done: bool,
+) -> Option<(String, String)> {
+    answer::waits_for(number, counted)
+        .filter(|(role, _)| role != PERSON || !(done || acted_since_answer(root, number, ledger, keys)))
+}
+
+/// Whether a person has acted on the plan's file since the newest answer that names a role: a signed `[edit]` after
+/// it, or a tag of `wb accept` on its commit or a later one. A round's stamp is neither.
+fn acted_since_answer(root: &str, number: &str, ledger: &crate::stamps::Ledger, keys: &crate::signers::Keys) -> bool {
+    let amended = ledger.amended();
+    let answer = ledger.counting().into_iter().rfind(|entry| {
+        entry.kind == crate::stamps::Kind::Answers
+            && match amended.iter().find(|(commit, _)| *commit == entry.commit) {
+                Some((_, names)) => answer::names_a_role(number, &answer::first_without(&entry.first, names)),
+                None => answer::names_a_role(number, &entry.first),
+            }
+    });
+    let Some(at) = answer.and_then(|answer| ledger.entries.iter().position(|entry| entry.commit == answer.commit))
+    else {
+        return false;
+    };
+    let since = &ledger.entries[at..];
+    let commits: Vec<&str> = since.iter().map(|entry| entry.commit.as_str()).collect();
+    since
+        .iter()
+        .any(|entry| entry.kind == crate::stamps::Kind::Edit && entry.counts.is_ok())
+        || issue::accepted_at(root, number, keys, &commits)
+}
+
+/// Why `wb start` is refused where `wb status` says that the plan `number` waits for a person from an answer
+/// (WB-BUILD-461), in the words of the refusal; none where it says no such wait. Reads only.
+pub(crate) fn waits_for_a_person(root: &str, number: &str) -> Option<String> {
+    let keys = crate::signers::load(root);
+    let ledger = crate::stamps::read_with(root, number, &keys).ok()?;
+    let counted = starter::counted(&ledger.lines());
+    let (_, name) = waits_of(root, number, &ledger, &keys, &counted, false).filter(|(role, _)| role == PERSON)?;
+    // Whether it is done is asked last, as it is the dearest to work out.
+    if done_of(root, number).is_some() {
+        return None;
+    }
+    let question = name.strip_prefix(number).and_then(|rest| rest.strip_prefix('.'))?;
+    let (asker, question) = question.split_once('.').unwrap_or(("planner", question));
+    let plan = crate::plan::word_for(root, number);
+    Some(format!(
+        "{0} waits for you: {1} {2} asks to change the plan's file (wb plan edit {0}, then wb accept {0}).",
+        issue::shown(&plan),
+        issue::shown(asker),
+        issue::shown(question)
+    ))
+}
+
 /// What a plan is, read from this repository alone (#570): all that `read_issue` reads but the comments at the tracker
 /// and the open changes of its branch, which the list may still be asking for.
 struct Local {
@@ -1456,7 +1516,7 @@ fn read_local(
             amended.push(name);
         }
     }
-    let waits = answer::waits_for(number, &counted);
+    let waits = waits_of(root, number, &ledger, keys, &counted, closed.is_some());
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person_raw = ledger.person().filter(|_| closed.is_none());
     // A reason that holds a character that a prompt never holds is printed nowhere, and the line says so (#368).

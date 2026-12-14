@@ -550,6 +550,52 @@ pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a tag of an acceptance of the plan's file of `plan` is on one of `commits` and checks against `keys`
+/// (WB-STATUS-441): signed by a key of the list with the role `accept`. Whether the file it accepts still stands is not
+/// asked here.
+pub fn accepted_at(root: &str, plan: &str, keys: &crate::signers::Keys, commits: &[&str]) -> bool {
+    let crate::signers::Keys::List(list) = keys else {
+        return false;
+    };
+    let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
+    let Ok(listed) = crate::signers::git(
+        root,
+        &[
+            "for-each-ref",
+            "--format=%(objecttype) %(objectsize) %(refname)",
+            &prefix,
+        ],
+        None,
+    ) else {
+        return false;
+    };
+    String::from_utf8_lossy(&listed).lines().any(|line| {
+        let mut words = line.splitn(3, ' ');
+        let (Some("tag"), Some(size), Some(tag)) = (words.next(), words.next(), words.next()) else {
+            return false;
+        };
+        if !size.parse::<u64>().is_ok_and(|size| size <= crate::signers::TAG_CAP) {
+            return false;
+        }
+        let Ok(raw) = crate::signers::git(root, &["cat-file", "tag", tag], None) else {
+            return false;
+        };
+        let text = String::from_utf8_lossy(&raw);
+        let head = text.split_once("\n\n").map_or("", |(head, _)| head);
+        let header = |key: &str| {
+            head.lines()
+                .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
+        };
+        header("type") == Some("commit")
+            && header("object").is_some_and(|commit| commits.contains(&commit))
+            && header("tag") == tag.strip_prefix("refs/tags/")
+            && matches!(
+                crate::signers::verify(&raw, "accept", list),
+                Ok(crate::signers::Verdict::Good(_))
+            )
+    })
+}
+
 /// The text of the newest acceptance of `plan` whose tag its body names, of the file whose SHA-256 is `hash` where one
 /// is given, else of any file: an acceptance of a file edited since is said as void, not passed over.
 ///

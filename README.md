@@ -12,7 +12,7 @@
 
 A harness for AI agents in embedded software development, deployed at a fixed revision onto a project that already exists.
 
-**Status: 0.14.0. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb clean`, `wb revision`, `wb compare` and `wb start`.
+**Status: 0.14.1. Built: `wb init`, `wb check`, `wb doctor`, `wb upgrade`, `wb plan`, `wb prompt`, `wb accept`, `wb status`, `wb view`, `wb log`, `wb answer`, `wb clean`, `wb revision`, `wb compare` and `wb start`.
 A person, or the team's own script, starts each role: `wb` hands no work from one role to the next (#633).**
 
 ## What it is

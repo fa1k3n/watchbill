@@ -1695,10 +1695,11 @@ fn test_WB_STATUS_53_an_answer_for_a_person_says_person() {
         &[
             "[stamp] coder round 1",
             "[questions] 54.coder q3",
-            "[answers] 54.coder q3>person",
         ],
     );
     branch(&folder.path, "54", true);
+    // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
+    stamps_on_ref(&folder.path, "54", &["[answers] 54.coder q3>person"]);
     let (out, _) = stdout(&folder.path, &["status", "54"]);
     assert!(out.contains("\nwaits for: person (54.coder.q3)\n"), "{}", out);
 }
@@ -1792,17 +1793,18 @@ fn test_WB_STATUS_56_a_stamp_of_another_role_or_before_the_answer_does_not() {
 fn test_WB_STATUS_56_person_is_never_cleared_by_a_stamp() {
     let folder = set_up();
     open(&folder.path, &["54"]);
-    comments(
+    comments(&folder.path, "54", &["[questions] 54.coder q3"]);
+    branch(&folder.path, "54", true);
+    // The answer comes after the acceptance, which would end the wait (WB-STATUS-441); the stamps after it do not.
+    stamps_on_ref(
         &folder.path,
         "54",
         &[
-            "[questions] 54.coder q3",
             "[answers] 54.coder q3>person",
             "[stamp] coder round 2",
             "[stamp] tester round 2",
         ],
     );
-    branch(&folder.path, "54", true);
     let (out, _) = stdout(&folder.path, &["status", "54"]);
     assert!(out.contains("\nwaits for: person (54.coder.q3)\n"), "{}", out);
 }
@@ -2571,14 +2573,12 @@ fn test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_
     );
     // The coder's stamp of 56 stood at the tracker, where it never counted; since #659 its question and answer are on
     // the plan's ref, and the stamp is left out, so that 56 stays accepted.
-    comments(
-        &folder.path,
-        "56",
-        &["[questions] 56.coder q3", "[answers] 56.coder q3>person"],
-    );
+    comments(&folder.path, "56", &["[questions] 56.coder q3"]);
     branch(&folder.path, "54", true);
     branch(&folder.path, "55", true);
     branch(&folder.path, "56", true);
+    // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
+    stamps_on_ref(&folder.path, "56", &["[answers] 56.coder q3>person"]);
     let (out, status) = said(&folder.path, &[]);
     assert_eq!(status, Some(0));
     assert!(
@@ -3188,7 +3188,6 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
         &[
             "[stamp] coder round 1",
             "[questions] 56.coder q3",
-            "[answers] 56.coder q3>person",
         ],
     );
     put(&folder.path, ".tracker/plan-54-work.change", "178\n");
@@ -3197,6 +3196,8 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
     for issue in ["54", "55", "56"] {
         branch(&folder.path, issue, true);
     }
+    // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
+    stamps_on_ref(&folder.path, "56", &["[answers] 56.coder q3>person"]);
     commit_on(&folder.path, "plan-56-work", "a.txt");
     let (out, status, _) = json_of(&folder.path, None, &[]);
     assert_eq!(status, Some(0), "{}", out);
@@ -3534,7 +3535,6 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
         &[
             "[stamp] coder round 1",
             "[questions] 55.coder q3",
-            "[answers] 55.coder q3>person",
         ],
     );
     comments(
@@ -3551,6 +3551,8 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
         put(&folder.path, &format!(".tracker/plan-{}-work.change", number), "");
         branch(&folder.path, number, true);
     }
+    // The answer for a person comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
+    stamps_on_ref(&folder.path, "55", &["[answers] 55.coder q3>person"]);
     let (out, _, _) = json_of(&folder.path, None, &[]);
     let lines = json::lines(&out);
     for number in ["54", "55", "56", "57"] {
@@ -4449,12 +4451,10 @@ fn test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits() {
     open(&folder.path, &["56"]);
     // As in WB-STATUS-118: the question and the answer are on the plan's ref (#659), with no stamp, which at the tracker
     // never counted.
-    comments(
-        &folder.path,
-        "56",
-        &["[questions] 56.coder q3", "[answers] 56.coder q3>person"],
-    );
+    comments(&folder.path, "56", &["[questions] 56.coder q3"]);
     branch(&folder.path, "56", true);
+    // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
+    stamps_on_ref(&folder.path, "56", &["[answers] 56.coder q3>person"]);
     golden_status(&folder, "waits", &[]);
 }
 
@@ -6414,10 +6414,11 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
                 &[
                     "[stamp] coder round 1",
                     "[questions] 56.coder q3",
-                    "[answers] 56.coder q3>person",
                 ],
             );
             branch(&path, "56", true);
+            // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
+            stamps_on_ref(&path, "56", &["[answers] 56.coder q3>person"]);
             (vec!["56"], vec![])
         }
         "plan_to_accept" => {

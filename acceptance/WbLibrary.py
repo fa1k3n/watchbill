@@ -522,25 +522,6 @@ class WbLibrary:
             "    reach: ['http://localhost:11434']\n"
         )
 
-    def the_organisation_has_a_local_resource_and_a_runner_that_uses_it(self):
-        """The organisation's file of this machine, with one resource of `kind: local` and one runner that uses it
-        and reaches only this machine (#388, #389). Taken away when the test ends."""
-        self._write_organisation(
-            "levels: [public, internal]\n"
-            "default: local-model\n"
-            "resources:\n"
-            "  gpu:\n"
-            "    kind: local\n"
-            "runners:\n"
-            "  local-model:\n"
-            "    tools: this machine\n"
-            "    model: a model of the organisation, on this machine\n"
-            "    agreement: no data leaves this machine\n"
-            "    up_to: internal\n"
-            "    uses: [gpu]\n"
-            "    reach: ['http://localhost:11434']\n"
-        )
-
     def ask_for_the_prompt_of_the_planner_on_the_default_runner(self):
         """Runs `wb prompt planner 1 --runner local-model`, which reads the organisation's file."""
         self.run_wb("prompt", "planner", "1", "--runner", "local-model")

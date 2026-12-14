@@ -24,11 +24,8 @@ requirements:
     text: 'Only a `wb start` that would begin a session shall be refused by WB-BUILD-461 (and listed by `-n`, WB-BUILD-462): `wb start <role> <plan> --take-back`, `--prompt`, `--stamp` and `--parts` shall go on as now while the plan waits for a person. Its tests carry WB-BUILD-461.'
     source: 'job 1 (#796), What should happen: "wb start of any role on it refuses"; answer to q5: 1'
   - id: WB-STATUS-441
-    text: 'A wait for a person from an answer that names `person` (WB-STATUS-118) shall end with the first signed `[edit] <plan>` (`wb plan edit`) or acceptance of the plan''s file (`wb accept`, its signed tag on the answer''s commit of the plan''s ref or a later one, checking against `.watchbill/signers`) made after that answer; an `[edit]` or acceptance before the answer, or one that does not count, leaves it. From then on `wb status` shall not say `waits for person (<question>)` on the plan''s line, nor `waits for: person (<question>)` in its long form, nor name it in `waits_for` of the JSON form, and shall name the next role as it would with no answer waiting, as `next: <role> round <n> (wb start <role> <plan>)`; so after `[answers] <plan>.<role> q1>person` and a following `[edit]` and acceptance, `wb status` no longer says `waits for person (…q1)` and names the next role.'
-    source: 'job 2 (#799), The change, first point: "ends with the next signed act on the plan''s ref after the answer: an [edit], an acceptance"; Done when; the row WB-STATUS-441 of requirements/status.md'
-  - id: '90cc52365c04f7770f958b1517e28ff2aa333770.9'
-    text: 'A wait for a person from an answer that names `person` shall also end with a round''s stamp, of any role, that counts on the plan''s ref after the answer and that a person started (its `started:` line is `person`, or it has none); a stamp with `started: unattended` shall not end it. Its tests carry WB-STATUS-441. Held open by q6: the row WB-STATUS-441 says no stamp ends it.'
-    source: 'job 2 (#799), The change, first point: "or a round''s stamp a person started"'
+    text: 'A wait for a person from an answer that names `person` (WB-STATUS-118) shall end with the first signed `[edit] <plan>` (`wb plan edit`) or acceptance of the plan''s file (`wb accept`, its signed tag on the answer''s commit of the plan''s ref or a later one, checking against `.watchbill/signers`) made after that answer, and with nothing else: a round''s stamp on the plan''s ref after the answer, whether a person started it or it was started unattended, does not end it; an `[edit]` or acceptance before the answer, or one that does not count, leaves it. From then on `wb status` shall not say `waits for person (<question>)` on the plan''s line, nor `waits for: person (<question>)` in its long form, nor name it in `waits_for` of the JSON form, and shall name the next role as it would with no answer waiting, as `next: <role> round <n> (wb start <role> <plan>)`; so after `[answers] <plan>.<role> q1>person` and a following `[edit]` and acceptance, `wb status` no longer says `waits for person (…q1)` and names the next role.'
+    source: 'job 2 (#799), The change, first point: "ends with the next signed act on the plan''s ref after the answer: an [edit], an acceptance"; Done when; the row WB-STATUS-441 of requirements/status.md; answer to q6: 1'
   - id: '90cc52365c04f7770f958b1517e28ff2aa333770.10'
     text: 'What ends the wait shall be worked out from the records of the plan''s ref each time it is asked, and no state of it kept. No test shows this; the review reads the code for it.'
     source: 'job 2 (#799), The change, first point: "What ends it is worked out from the records, as the rest."'
@@ -44,8 +41,8 @@ interface: |
     [answers] <plan>.<role> q<n>><role>    an answer that hands it to a role
     [edit] <plan>                          `wb plan edit <plan>` (src/stamps.rs EDIT)
     [file] <plan>                          a planner round's plan's file (src/stamps.rs FILE)
-    [stamp] <role> round <n>               a round's stamp; its line `started: person` or `started: unattended`
-                                           (a stamp with no `started:` line is a person's: stamps::is_unattended)
+    [stamp] <role> round <n>               a round's stamp, of a person or unattended; it never ends a wait for a
+                                           person (WB-STATUS-441)
   An acceptance of the plan's file is a signed tag under `refs/tags/watchbill/accept/<plan>/`, made by
   `wb accept <plan>` on the tip of the plan's ref (src/issue.rs, signers::make). The `[accepted]` notice that
   `wb accept` posts at the tracker is a copy, and `wb` never reads it back.
@@ -83,15 +80,7 @@ existing_tests_changed:
   - 'test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
   - 'test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
   - 'test_WB_STATUS_369_a_coder_round_running_comes_before_an_answer_that_waits_for_a_person: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
-  - 'test_WB_STATUS_56_person_is_never_cleared_by_a_stamp: it holds that `person` is never cleared, which WB-STATUS-441 replaces; it holds instead that a stamp started unattended does not end the wait, and its answer is written after the plan''s file is accepted (answer to q3: 1)'
+  - 'test_WB_STATUS_56_person_is_never_cleared_by_a_stamp: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, and holds that a round''s stamp after the answer, whether a person started it or it was started unattended, does not end the wait (answers to q3: 1 and q6: 1)'
   - 'golden_case, the helper of tests/status.rs, its case `waits`, which test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_names_is_one_wb_start_n_would_start makes again: it writes its answer after the plan''s file is accepted, so that the plan still waits and tests/golden/status/waits.json stays as it is (answer to q3: 1)'
 tests_in_source: []
-questions:
-  - |
-    90cc52365c04f7770f958b1517e28ff2aa333770.q6: Does "a round's stamp a person started" (#799, The change) still end the wait, now that the row WB-STATUS-441 in requirements/status.md, written Draft with the owner's word (q1 of #805), says the wait ends with an [edit] or an acceptance "and with nothing else: a round's stamp does not end it"?
-    Why it matters: the issue and the row disagree, and the tests follow one of them. With the refusal of #796 no start goes on while the plan waits, so such a stamp could come only from a start made before that refusal or from a hand-written record.
-
-    1. (planner) Follow the row: only an [edit] or an acceptance after the answer ends the wait, no stamp does, and the plan's point 90cc52365c04f7770f958b1517e28ff2aa333770.9 is removed.
-    2. (planner) Follow the issue: a stamp a person started after the answer also ends the wait, and the plan asks for WB-STATUS-441 to be replaced by a row that says so.
-
-    Suggested: 1, because the row is the owner's later word, and with the refusal of #796 a stamp after the answer no longer comes from wb itself.
+questions: []

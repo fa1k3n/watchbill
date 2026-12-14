@@ -1,0 +1,118 @@
+issue: '90cc52365c04f7770f958b1517e28ff2aa333770'
+from: '13e4c2ab6c52134d954420fbcb9df57b98d70a678381e7f7d55fd7793c7d72cb'
+requirements:
+  - id: WB-BUILD-451
+    text: '`wb start <role> <plan>`, of every role (planner, tester, coder, reviewer, fixer), shall refuse with 1 as a limit, before anything is posted or written (no stamp on the plan''s ref, no view, no session), where `wb status` says the plan waits for a person from an answer that names `person`, naming what the person does, as `wb start <role>: limit: <plan> waits for you: <asking role> q<n> asks to change the plan''s file (wb plan edit <plan>, then wb accept <plan>)`, as `limit: fixed-round waits for you: tester q1 asks to change the plan''s file (wb plan edit fixed-round, then wb accept fixed-round)`.'
+    source: 'job 1 (#796), What should happen, first sentence; Done when: "wb start of every role refuses, naming the person''s step"'
+  - id: WB-BUILD-452
+    text: '`wb start <role> <plan> -n` shall list the refusal of WB-BUILD-451 as a line `blocked: limit: <plan> waits for you: …`, and `--format json` as an entry of `blocked` with the refusal `limit`, and shall end with 1.'
+    source: 'job 1 (#796), What should happen: "-n lists it as blocked:"'
+  - id: WB-BUILD-453
+    text: 'The refusal of WB-BUILD-451 shall be decided by the same rule that `wb status` uses for `waits for person (<question>)`, so that the two never disagree: for each state of the plan''s ref, `wb start` refuses where `wb status <plan>` prints `waits for: person (<question>)`, and is not refused by it where `wb status` does not (no answer names `person`, a newer answer names a role, the wait has ended by WB-STATUS-439, WB-STATUS-440 or WB-STATUS-441, or the plan is done).'
+    source: 'job 1 (#796), What should happen: "The same rule wb status uses decides it, so the two never disagree"; job 2 (#799), The change: "#796''s refusal uses the same rule"'
+  - id: WB-BUILD-454
+    text: 'After an answer that hands the next step to a person, then `wb plan edit <plan>` and a new `wb accept <plan>`, `wb start` of the role that follows shall not be refused by WB-BUILD-451, and starts.'
+    source: 'job 1 (#796), Done when: "after the edit and the new acceptance, it starts"'
+  - id: WB-STATUS-439
+    text: 'A wait for a person from an answer that names `person` shall end with an `[edit] <plan>` (`wb plan edit`) that counts on the plan''s ref after the answer: `wb status` then no longer says `waits for person (<question>)` on the plan''s line, nor `waits for: person (<question>)` for the plan.'
+    source: 'job 2 (#799), The change, first point: "ends with the next signed act on the plan''s ref after the answer: an [edit]"'
+  - id: WB-STATUS-440
+    text: 'A wait for a person from an answer that names `person` shall end with an acceptance of the plan''s file made after the answer (its signed tag on the answer''s commit of the plan''s ref or a later one, and checking against `.watchbill/signers`), as WB-STATUS-439 says it.'
+    source: 'job 2 (#799), The change, first point: "an acceptance"'
+  - id: WB-STATUS-441
+    text: 'A wait for a person from an answer that names `person` shall end with a round''s stamp, of any role, that counts on the plan''s ref after the answer and that a person started (its `started:` line is `person`, or it has none); a stamp with `started: unattended` shall not end it.'
+    source: 'job 2 (#799), The change, first point: "or a round''s stamp a person started"'
+  - id: WB-STATUS-442
+    text: 'Only a signed act after the answer shall end the wait: an `[edit]`, an acceptance or a stamp before the answer, or one that does not count on the plan''s ref, shall leave `waits for person (<question>)` as it is.'
+    source: 'job 2 (#799), The change, first point: "the next signed act on the plan''s ref after the answer"'
+  - id: WB-STATUS-443
+    text: 'What ends the wait shall be worked out from the records of the plan''s ref each time it is asked, and no state of it kept. No test shows this; the review reads the code for it.'
+    source: 'job 2 (#799), The change, first point: "What ends it is worked out from the records, as the rest."'
+  - id: WB-STATUS-444
+    text: 'After `[answers] <plan>.<role> q1>person` and a following `[edit]` and acceptance, `wb status` shall no longer say `waits for person (…q1)` on the plan''s line, and shall name the next role there, as `next: <role> round <n> (wb start <role> <plan>)`.'
+    source: 'job 2 (#799), Done when'
+  - id: WB-STATUS-118
+    text: 'The table of requirements shall say what ends a wait for a person from an answer that names `person` (WB-STATUS-439 to WB-STATUS-442), and that the refusal of WB-BUILD-451 uses the same rule. Read in requirements/status.md and requirements/build.md; no test shows it. Which row says it is question q2.'
+    source: 'job 2 (#799), The change, second point: "WB-STATUS-118 says what ends it; #796''s refusal uses the same rule"'
+interface: |
+  The tests run `wb` as a process, as every test of tests/ does, and call no function of `wb`.
+
+  Records on the plan's ref `refs/watchbill/plans/<plan>`, each a signed commit, read by their first line:
+    [questions] <plan>.<role> q<n>         a question of <role>; `[questions] <plan> q<n>` for the planner
+    [answers] <plan>.<role> q<n>>person    an answer that hands the next step to a person (`wb answer`)
+    [answers] <plan>.<role> q<n>><role>    an answer that hands it to a role
+    [edit] <plan>                          `wb plan edit <plan>` (src/stamps.rs EDIT)
+    [file] <plan>                          a planner round's plan's file (src/stamps.rs FILE)
+    [stamp] <role> round <n>               a round's stamp; its line `started: person` or `started: unattended`
+                                           (a stamp with no `started:` line is a person's: stamps::is_unattended)
+  An acceptance of the plan's file is a signed tag under `refs/tags/watchbill/accept/<plan>/`, made by
+  `wb accept <plan>` on the tip of the plan's ref (src/issue.rs, signers::make).
+
+  Commands and what they print:
+    wb status                       plan line: `…, waits for person (<plan>.<role>.q<n>)` while the wait holds;
+                                    `next: <role> round <n> (wb start <role> <plan>)` once it has ended
+    wb status <plan>                `waits for: person (<plan>.<role>.q<n>)` while the wait holds
+    wb status --format json         plan line: `person_move` `waits`, `waits_for` {"role":"person","reason":"answer",...}
+    wb start <role> <plan>          standard error: `wb start <role>: limit: <plan> waits for you: <asking role> q<n>
+                                    asks to change the plan's file (wb plan edit <plan>, then wb accept <plan>)`; exit 1
+    wb start <role> <plan> -n       standard output: `blocked: limit: <plan> waits for you: …`; exit 1
+    wb start <role> <plan> -n --format json
+                                    an entry of `blocked`: {"check":<word, q4>,"refusal":"limit","flag":null,"gate":null,
+                                    "words":"<plan> waits for you: …"}
+
+  The rule in the code, to be shared by status and start (the names as they are now):
+    src/answer.rs   pub fn waits_for(issue: &str, lines: &[String]) -> Option<(String, String)>
+                    the role and the question the newest answer waits for; today `person` is never cleared
+    src/status.rs   let waits = answer::waits_for(number, &counted);   (Found.waits)
+    src/command/start.rs  pub(crate) fn run_start(...) -> i32; refusal::limit(err, name, why)
+    src/command/dry.rs    Report::limit(&mut self, check: &'static str, why: impl Display)
+changes: [src/answer.rs, src/status.rs, src/stamps.rs, src/issue.rs, src/command/start.rs, src/command/dry.rs, src/lib.rs, requirements/status.md, requirements/build.md, docs/status.md, docs/sessions.md, packaging/man/wb-start.1, packaging/man/wb-status.1, tests/person_wait.rs]
+reads:
+  tester: [tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/person.rs, tests/view.rs, tests/start_json.rs, tests/golden/start/, tests/golden/status/, tests/machine/organisation.yml, requirements/README.md, CLAUDE.md]
+  coder: [src/main.rs, src/starter.rs, src/signers.rs, src/refusal.rs, src/plan.rs, src/clean.rs, src/ends.rs, src/command/mod.rs, src/command/start_form.rs, src/command/accept.rs, src/command/plan.rs, src/status/json_form.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/golden/start/, tests/golden/status/, tests/machine/organisation.yml, requirements/README.md, docs/words.md, Cargo.toml, CLAUDE.md]
+  reviewer: [src/main.rs, src/starter.rs, src/signers.rs, src/refusal.rs, src/plan.rs, src/command/start_form.rs, src/status/json_form.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/status.rs, tests/golden/start/, tests/golden/status/, requirements/README.md, docs/words.md, CLAUDE.md]
+  fixer: [src/main.rs, src/starter.rs, src/signers.rs, src/refusal.rs, src/plan.rs, src/clean.rs, src/ends.rs, src/command/mod.rs, src/command/start_form.rs, src/command/accept.rs, src/command/plan.rs, src/status/json_form.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/golden/start/, tests/golden/status/, tests/machine/organisation.yml, requirements/README.md, docs/words.md, Cargo.toml, CLAUDE.md]
+existing_tests_changed: []
+tests_in_source: []
+questions:
+  - |
+    90cc52365c04f7770f958b1517e28ff2aa333770.q1: Does "where wb status says a plan waits for a person" (#796) cover only an answer that names `person`, or also a session that ended needing a person?
+    Why it matters: `wb status <plan>` also prints `waits for: person (<reason>)` after a session's needs_person, and there it hints `wb start <role> <plan>` to go on once a person has acted (WB-STATUS-395), while an unattended start is already refused for it (WB-BUILD-414). Refusing every start there too would contradict that hint.
+
+    1. (planner) Only an answer that names `person`: the refusal names the question and the person's step, as the issue's example does.
+    2. (planner) Both: a needs_person with no stamp after it refuses every start too, and the hint of WB-STATUS-395 is changed.
+
+    Suggested: 1, because the issue's message and both Done when speak only of an answer, and the needs_person case has its own hint and gate.
+  - |
+    90cc52365c04f7770f958b1517e28ff2aa333770.q2: "WB-STATUS-118 says what ends it" (#799): is WB-STATUS-118 rewritten, though requirements/README.md says an old row is not rewritten, and what of WB-STATUS-56, which says `person` "is never cleared"?
+    Why it matters: it decides which rows are added or set Deprecated, and so the IDs the new tests carry (now WB-STATUS-439 to WB-STATUS-444 in this plan).
+
+    1. (planner) New rows say what ends the wait and replace the clause of WB-STATUS-56 that `person` is never cleared, each naming the clause it replaces, as WB-STATUS-395 does for WB-STATUS-157; WB-STATUS-118 and WB-STATUS-56 are left as they are.
+    2. (planner) Write what ends it into WB-STATUS-118, as the issue says, and set WB-STATUS-56 Deprecated, naming WB-STATUS-118.
+    3. (planner) Set WB-STATUS-56 and WB-STATUS-118 Deprecated, each replaced by a new row that says its behaviour as it now is, with what ends the wait.
+
+    Suggested: 1, because it is the form the table already uses for a clause that changes, and it rewrites no row.
+  - |
+    90cc52365c04f7770f958b1517e28ff2aa333770.q3: The new rule turns red existing tests that the issue does not name: they write an answer that names `person`, then write and accept the plan's file (an acceptance after the answer), and still expect the plan to wait for a person. May they be changed?
+    Why it matters: an existing test is changed only where the issue says so; without it the change cannot pass, or the example file tests/golden/status/waits.json, which the extension reads, would change. The tests, all in tests/status.rs: test_WB_STATUS_53_an_answer_for_a_person_says_person, test_WB_STATUS_56_person_is_never_cleared_by_a_stamp, test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_line, test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answer_for_a_person, test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan, test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits, test_WB_STATUS_369_a_coder_round_running_comes_before_an_answer_that_waits_for_a_person, and the case `waits` of the helper golden_case, which test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_names_is_one_wb_start_n_would_start makes again.
+
+    1. (planner) Name them all as changed: each writes its answer after the plan's file is accepted, so that it still waits and the example file stays as it is; test_WB_STATUS_56_person_is_never_cleared_by_a_stamp holds instead that a stamp started unattended does not end the wait.
+    2. (person) Change the issue, so that an acceptance written in the order these tests write it does not end the wait.
+
+    Suggested: 1, because the tests only write their records in an order the new rule reads differently, and what each one holds is kept.
+  - |
+    90cc52365c04f7770f958b1517e28ff2aa333770.q4: "-n lists it as blocked:" (#796): what is the check word of this refusal in `wb start -n --format json`?
+    Why it matters: the extension shows the word, and it is added to the list of check words in docs/sessions.md and the man page; a new word keeps format 1.
+
+    1. (planner) `waits`, the word `wb status --format json` gives in `person_move` for an answer that waits for a person.
+    2. (planner) `person`.
+
+    Suggested: 1, because it is the word the status form already uses for the same wait.
+  - |
+    90cc52365c04f7770f958b1517e28ff2aa333770.q5: Does "wb start of any role refuses" (#796) also cover `wb start --take-back`, and `--prompt`, `--stamp` and `--parts`, which start no session?
+    Why it matters: a take-back refused while a person is waited for would leave a round's work in its view; the printing flags write nothing and spend no round.
+
+    1. (planner) No: only a start that would begin a session is refused, and `-n` lists it; `--take-back`, `--prompt`, `--stamp` and `--parts` go on as now.
+    2. (planner) Every form of `wb start` with a plan is refused.
+
+    Suggested: 1, because the issue is about a round that was spent, and those forms spend none.

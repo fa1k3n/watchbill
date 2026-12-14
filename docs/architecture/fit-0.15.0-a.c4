@@ -1,5 +1,5 @@
 // What group A of the fitting out of 0.15.0 adds to wb (#805): the defects of the shakedown of 0.14.0, the questions in
-// the person's words, and the set-up of signing. Written with `extend`, beside wb.c4, as fit-0.14.0-a.c4 is.
+// the person's words, the set-up of signing, and wb config (#784, joined with the owner's answers of 2026-12-14). Written with `extend`, beside wb.c4, as fit-0.14.0-a.c4 is.
 // The components here name no `paths`, and their uses are written inside `extend wb.<a> { … }`: the code is not there
 // yet, and tests/architecture.rs counts only what the code holds (WB-CMD-107, WB-CMD-109). The piece that builds the
 // code moves its component and its uses into wb.c4, with the files it names (the owner, 2026-12-05).
@@ -9,16 +9,23 @@ model {
   extend wb {
 
     personsWords = component 'Questions in the words of a person' {
-      description 'A question of a round in its form (#732): Decide, Why it comes up, the options with what each means, and Details; wb answer shows the first three, the details with d or --details, and records an ask-back, ? and words, in the signed answers commit, the question left open for the next round of the role that asked'
+      description 'A question of a round in its form (#732): Decide, Why it comes up, the options with what each means, and Details; wb answer shows the first three, the details with d or --details, and records an ask-back, ? and words, as a line q2?planner in the signed answers commit, the question left open and the plan waiting for the role that asked; a question asked again names the one it replaces, which then counts as closed; a question not in the form is recorded and shown whole'
       metadata {
         issues ['#732']
       }
     }
 
     signingSetUp = component 'Setting up signing' {
-      description 'wb init and wb doctor find a key missing for signing and print the steps as hints (#783); wb init --signing-key <file.pub> sets watchbill.signingkey in the git config of the repository and adds the key to .watchbill/signers with the roles of --role. wb makes no key and writes nothing in ~/.ssh'
+      description 'wb init and wb doctor find a key missing for signing and print the steps as hints (#783); the hints name wb config signingkey, never a line of git config; wb init --signing-key <file.pub> sets the key through wb config, also in a repository set up before, and adds the key at the end of .watchbill/signers with user.email and the roles of --role, none given refused. wb makes no key and writes nothing in ~/.ssh'
       metadata {
         issues ['#783']
+      }
+    }
+
+    config = component 'The settings of a person' {
+      description 'wb config (#784), a thin layer of its own over git config, so that where a setting is kept is a detail of wb: wb config <key> [<value>], --unset, --list --show-origin at the three levels, organisation, team and user; only the keys wb reads, each value checked before it is written; the user level alone is written, today as watchbill.<key> of git config'
+      metadata {
+        issues ['#784']
       }
     }
 
@@ -34,6 +41,15 @@ model {
   extend wb.signingSetUp {
     -> wb.setup 'is run by wb init and wb doctor, in'
     -> wb.records 'reads and adds to the list of signers through'
+    -> wb.config 'sets the signing key through'
+  }
+
+  extend wb.config {
+    -> wb.work 'reads the settings of the organisation file and the team files through'
+  }
+
+  extend wb.cli {
+    -> wb.config 'runs wb config with'
   }
 
   extend wb.sessions {
@@ -41,7 +57,7 @@ model {
   }
 
   extend wb.sandbox {
-    -> wb.ends 'writes the end of the round whose work it brings in, in the same act, with (#751)'
+    -> wb.ends 'writes the end brought of the round whose work it brings in, in the same act, with (#751)'
   }
 
 }

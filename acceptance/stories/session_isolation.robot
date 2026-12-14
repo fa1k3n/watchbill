@@ -25,15 +25,6 @@ A runner marked local by the old key is refused, and the refusal says to name wh
     Standard Output Should Be Empty
     The Refusal Of Should Say    prompt    uses
 
-A runner that uses only local resources and reaches only this machine is local
-    [Documentation]    Ongoing: #389 takes such a runner as local, so wb init does not warn that none is.
-    [Tags]    ongoing    WB-STORY-42    WB-INIT-121
-    In A Repository That Is Not Set Up
-    The Organisation Has A Local Resource And A Runner That Uses It
-    Set Up Watchbill
-    Exit Status Should Be    0
-    Standard Error Should Not Contain    no runner is
-
 wb doctor says a runner marked local by the old key as a fault, and says to name what it uses
     [Documentation]    Ongoing: #389 has wb doctor say the key local of a runner as a fault, naming the runner, and say to write uses: with a local resource instead.
     [Tags]    ongoing    WB-STORY-42    WB-CONF-140

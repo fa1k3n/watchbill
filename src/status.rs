@@ -291,6 +291,19 @@ impl Found {
         }
     }
 
+    /// Whether the person's move is `L` because the plan's own state gives it (`state_move`): a plan of `wb plan` with
+    /// no file or a stale one, which a person runs the planner for (#810). Not where the `L` comes from answers not
+    /// folded in (#661), the planner's next round (#557) or a review that left nothing to fix (#765), and not while a
+    /// session of the plan runs (#704).
+    fn planner_to_look(&self) -> bool {
+        use crate::plan::State;
+        self.person_move() == Some('L')
+            && !self.unfolded
+            && self.next_round().is_none()
+            && !self.no_must
+            && matches!(self.plan_state, Some(State::NoFile | State::Stale(_)))
+    }
+
     /// Whether a needs_person is open with no question open and its questions were read: none is open, as `wb answer
     /// --show` finds none (#557, #722).
     fn asked_with_no_question(&self) -> bool {

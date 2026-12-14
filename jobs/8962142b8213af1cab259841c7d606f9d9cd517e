@@ -1,0 +1,10 @@
+Found in the shakedown of 0.14.0 (#756, S33), on 10b1871, 2026-12-13.
+
+## What happened
+On trial #7 (plan `fixed-round`), the tester asked q1: an existing test is named for the old behaviour; option 1 (person): change the plan's file so it names that test in `existing_tests_changed`, and accept again. The owner answered 1. `wb status fixed-round` then said **waits for: person (…tester.q1)**. Yet `wb start coder fixed-round --unattended` started: the coder ran 39 seconds, wrote nothing, and ended with 0. Nothing was harmed, but the round was spent, and its stamp is on the plan's ref.
+
+## What should happen
+Where `wb status` says a plan waits for a person, `wb start` of any role on it refuses with 1, before anything is written, naming what the person does: `limit: fixed-round waits for you: tester q1 asks to change the plan's file (wb plan edit fixed-round, then wb accept fixed-round)`. `-n` lists it as `blocked:`. The same rule `wb status` uses decides it, so the two never disagree.
+
+## Done when
+- With an answer that hands the next step to a person, `wb start` of every role refuses, naming the person's step; after the edit and the new acceptance, it starts.

@@ -294,7 +294,9 @@ impl Found {
     /// Whether the person's move is `L` because the plan's own state gives it (`state_move`): a plan of `wb plan` with
     /// no file or a stale one, which a person runs the planner for (#810). Not where the `L` comes from answers not
     /// folded in (#661), the planner's next round (#557) or a review that left nothing to fix (#765), and not while a
-    /// session of the plan runs (#704).
+    /// session of the plan runs (#704). The guard of the planner's next round decides nothing in `waits_for`, the one
+    /// caller: `next_round` is only ever the planner's, and `waits_for` names it with the reason `needs_person` before
+    /// it asks here. So no test can fail without it. It is kept so that the helper says what its name says on its own.
     fn planner_to_look(&self) -> bool {
         use crate::plan::State;
         self.person_move() == Some('L')

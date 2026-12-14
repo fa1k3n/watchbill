@@ -7984,13 +7984,14 @@ fn test_WB_STATUS_521_a_named_plan_of_two_jobs_with_a_stale_file_waits_for_the_p
     waits_for_the_planner(&folder.path, &plan, "stale");
 }
 
-// The other side of the row: an `L` that the plan's state does not give keeps `waits_for` as it is. A review with
-// nothing to fix (#765) is held by WB-STATUS-434. This test cannot be red before the code: it holds what is there now.
+// The other side of the row: an `L` that the plan's state does not give keeps `waits_for` as it is. These tests cannot be
+// red before the code: they hold what is there now. Each plan is also stale or has no file, so that it is the guard of
+// `planner_to_look` for its case, not the plan's state, that keeps the person.
 #[test]
 fn test_WB_STATUS_521_a_plan_whose_answers_are_not_folded_in_keeps_waits_for_the_person_to_look() {
     let folder = set_up_on_main();
     // As #661: planner round 1 writes the file with a question and asks it, and it is answered; no planner round has
-    // folded the answer in.
+    // folded the answer in. A second job taken in after makes the file stale too.
     let plan = plan_named(&folder.path, "54", JOB_54);
     stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
     let file = BARE_ISSUE.replace("{issue}", &plan).replace(
@@ -8006,7 +8007,9 @@ fn test_WB_STATUS_521_a_plan_whose_answers_are_not_folded_in_keeps_waits_for_the
             &format!("[answers] {} q1\n\nq1: 1\n", plan),
         ],
     );
-    let (out, _) = long_line_of(&folder.path, &plan);
+    assert_eq!(plan_named(&folder.path, "54", "A second job of 54."), plan);
+    let (out, line) = long_line_of(&folder.path, &plan);
+    assert!(line.contains("stale"), "{}", out);
     assert!(
         out.contains("(use \"wb start planner <plan>\" to fold in the answers)"),
         "{}",
@@ -8017,6 +8020,58 @@ fn test_WB_STATUS_521_a_plan_whose_answers_are_not_folded_in_keeps_waits_for_the
         let (out, _, _) = json_of(&folder.path, None, args);
         let lines = json::lines(&out);
         let line = plan_line(&lines, &plan);
+        assert_eq!(line.at("move").as_str(), Some("person"), "{:?}: {}", args, out);
+        assert_eq!(line.at("person_move").as_str(), Some("look"), "{:?}: {}", args, out);
+        assert_eq!(waits(line), (Some("person"), Some("look")), "{:?}: {}", args, out);
+        assert!(line.at("waits_for").at("name").is_null(), "{:?}: {}", args, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_521_a_plan_reviewed_with_nothing_to_fix_and_then_stale_keeps_waits_for_the_person_to_look() {
+    let folder = set_up_to_start();
+    // A plan of `wb plan` accepted, built by the coder's round 1 and reviewed by the reviewer's round 1, which left
+    // nothing to fix on the change (#765).
+    taken_in(&folder.path, "brakes", BRAKES_FIRST);
+    let plan = plan_hash_of(&folder.path, "brakes");
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    end_of_last_stamp(&folder.path, &plan);
+    file_on_ref(&folder.path, &plan, &BARE_ISSUE.replace("{issue}", &plan));
+    let run = wb(&folder.path, &["accept", "--no-commit", "--", &plan], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    stamps_on_ref(
+        &folder.path,
+        &plan,
+        &["[stamp] coder round 1", "[stamp] reviewer round 1"],
+    );
+    end_of_last_stamp(&folder.path, &plan);
+    open(&folder.path, &["brakes"]);
+    let review = |on: &str| format!("[reviewer] {} round 1\nNothing to fix.\n", on);
+    change_with(&folder.path, "brakes", &[&review(&plan), &review("brakes")]);
+    // A second job taken in after the review makes the plan's file stale.
+    taken_in(&folder.path, "brakes", BRAKES_SECOND);
+    let (out, line) = long_line_of(&folder.path, &plan);
+    assert!(line.contains("stale"), "{}", out);
+
+    for args in [&[][..], &[plan.as_str()][..]] {
+        let (out, _, _) = json_of(&folder.path, None, args);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, &plan);
+        assert_eq!(line.at("move").as_str(), Some("person"), "{:?}: {}", args, out);
+        assert_eq!(line.at("person_move").as_str(), Some("look"), "{:?}: {}", args, out);
+        assert_eq!(waits(line), (Some("person"), Some("look")), "{:?}: {}", args, out);
+        assert!(line.at("waits_for").at("name").is_null(), "{:?}: {}", args, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_521_a_plan_not_of_wb_plan_with_no_file_yet_keeps_waits_for_the_person_to_look() {
+    // WB-STATUS-105: a job begun by `wb start` with no plan's file yet, of no plan of `wb plan`.
+    let folder = started_without_file();
+    for args in [&[][..], &["7"][..]] {
+        let (out, _, _) = json_of(&folder.path, None, args);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, "7");
         assert_eq!(line.at("move").as_str(), Some("person"), "{:?}: {}", args, out);
         assert_eq!(line.at("person_move").as_str(), Some("look"), "{:?}: {}", args, out);
         assert_eq!(waits(line), (Some("person"), Some("look")), "{:?}: {}", args, out);

@@ -1,0 +1,86 @@
+issue: '90cc52365c04f7770f958b1517e28ff2aa333770'
+from: '13e4c2ab6c52134d954420fbcb9df57b98d70a678381e7f7d55fd7793c7d72cb'
+requirements:
+  - id: WB-BUILD-461
+    text: '`wb start <role> <plan>`, of every role (planner, tester, coder, reviewer, fixer), with or without `--unattended`, shall refuse with 1 as a limit, before anything is posted or written (no stamp on the plan''s ref, no view, no session), where `wb status` says the plan waits for a person from an answer that names `person` (WB-STATUS-118, WB-STATUS-441), naming the plan, the question and the person''s step, in the words of tests/golden/start/waits_for_a_person.json: `wb start <role>: limit: <plan> waits for you: <asking role> q<n> asks to change the plan''s file (wb plan edit <plan>, then wb accept <plan>).`, as `limit: fixed-round waits for you: tester q1 asks to change the plan''s file (wb plan edit fixed-round, then wb accept fixed-round).`'
+    source: 'job 1 (#796), What should happen, first sentence; Done when: "wb start of every role refuses, naming the person''s step"; the row WB-BUILD-461 of requirements/build.md'
+  - id: WB-BUILD-462
+    text: '`wb start <role> <plan> -n` shall list the refusal of WB-BUILD-461 as a line `blocked: limit: <plan> waits for you: …`, and end with 1; with `--format json` it is an entry of `blocked` with `"check":"waits"`, `"refusal":"limit"`, `"flag":null` and `"gate":null`, in format 1, as the example file tests/golden-proposed/start/waits_for_a_person.json shows. A test writes that file, so it moves to tests/golden/start/waits_for_a_person.json, a change to the contract with the extension that the pull request names.'
+    source: 'job 1 (#796), What should happen: "-n lists it as blocked:"; answer to q4: 1; the row WB-BUILD-462 of requirements/build.md'
+  - id: '90cc52365c04f7770f958b1517e28ff2aa333770.3'
+    text: 'The list of check words in docs/sessions.md and packaging/man/wb-start.1 shall name `waits`, and docs/map.md shall say that tests/golden-proposed/start/waits_for_a_person.json has moved to tests/golden/start/, held by the test of WB-BUILD-462. Read in the review; no test shows it.'
+    source: 'job 1 (#796), What should happen: "-n lists it as blocked:"; answer to q4: 1'
+  - id: '90cc52365c04f7770f958b1517e28ff2aa333770.4'
+    text: 'The refusal of WB-BUILD-461 shall be decided by the same rule that `wb status` uses for `waits for person (<question>)`, so that the two never disagree: for each state of the plan''s ref, `wb start` refuses where `wb status <plan>` prints `waits for: person (<question>)` from an answer, and is not refused by it where `wb status` does not (no answer names `person`, a newer answer names a role, the wait has ended by WB-STATUS-441, or the plan is done). Its tests carry WB-BUILD-461.'
+    source: 'job 1 (#796), What should happen: "The same rule wb status uses decides it, so the two never disagree"; job 2 (#799), The change: "#796''s refusal uses the same rule"'
+  - id: '90cc52365c04f7770f958b1517e28ff2aa333770.5'
+    text: 'Only a wait from an answer that names `person` shall refuse by WB-BUILD-461: a session''s needs_person with no stamp after it, which `wb status <plan>` also prints as `waits for: person (<reason>)`, is not refused by it, and keeps its hint of WB-STATUS-395 and its gate of WB-BUILD-414. Its tests carry WB-BUILD-461.'
+    source: 'job 1 (#796), What should happen; answer to q1: 1'
+    guard: test_WB_STATUS_395_the_plan_says_it_waits_for_a_person_and_the_command_of_the_role_the_order_gives
+  - id: WB-BUILD-463
+    text: 'Once the wait of WB-BUILD-461 has ended (WB-STATUS-441), `wb start <role> <plan>` shall not refuse for it: after an answer that hands the next step to a person, then `wb plan edit <plan>` and a new `wb accept <plan>`, the role that follows starts.'
+    source: 'job 1 (#796), Done when: "after the edit and the new acceptance, it starts"; the row WB-BUILD-463 of requirements/build.md'
+  - id: '90cc52365c04f7770f958b1517e28ff2aa333770.7'
+    text: 'Only a `wb start` that would begin a session shall be refused by WB-BUILD-461 (and listed by `-n`, WB-BUILD-462): `wb start <role> <plan> --take-back`, `--prompt`, `--stamp` and `--parts` shall go on as now while the plan waits for a person. Its tests carry WB-BUILD-461.'
+    source: 'job 1 (#796), What should happen: "wb start of any role on it refuses"; answer to q5: 1'
+  - id: WB-STATUS-441
+    text: 'A wait for a person from an answer that names `person` (WB-STATUS-118) shall end with the first signed `[edit] <plan>` (`wb plan edit`) or acceptance of the plan''s file (`wb accept`, its signed tag on the answer''s commit of the plan''s ref or a later one, checking against `.watchbill/signers`) made after that answer, and with nothing else: a round''s stamp on the plan''s ref after the answer, whether a person started it or it was started unattended, does not end it; an `[edit]` or acceptance before the answer, or one that does not count, leaves it. From then on `wb status` shall not say `waits for person (<question>)` on the plan''s line, nor `waits for: person (<question>)` in its long form, nor name it in `waits_for` of the JSON form, and shall name the next role as it would with no answer waiting, as `next: <role> round <n> (wb start <role> <plan>)`; so after `[answers] <plan>.<role> q1>person` and a following `[edit]` and acceptance, `wb status` no longer says `waits for person (…q1)` and names the next role.'
+    source: 'job 2 (#799), The change, first point: "ends with the next signed act on the plan''s ref after the answer: an [edit], an acceptance"; Done when; the row WB-STATUS-441 of requirements/status.md; answer to q6: 1'
+  - id: '90cc52365c04f7770f958b1517e28ff2aa333770.10'
+    text: 'What ends the wait shall be worked out from the records of the plan''s ref each time it is asked, and no state of it kept. No test shows this; the review reads the code for it.'
+    source: 'job 2 (#799), The change, first point: "What ends it is worked out from the records, as the rest."'
+  - id: '90cc52365c04f7770f958b1517e28ff2aa333770.11'
+    text: 'WB-STATUS-441 shall name the clause of WB-STATUS-56 it replaces (that `person` "is never cleared"), as WB-STATUS-395 names the clause of WB-STATUS-157 it replaces; WB-STATUS-118 and WB-STATUS-56 shall be left as they are. WB-BUILD-461 to WB-BUILD-463 and WB-STATUS-441 shall be set Implemented. docs/status.md, packaging/man/wb-status.1 and the usage of `wb status` shall say what ends the wait. Read in the review; no test shows it.'
+    source: 'job 2 (#799), The change, second point: "WB-STATUS-118 says what ends it; #796''s refusal uses the same rule"; answer to q2: 1'
+interface: |
+  The tests run `wb` as a process, as every test of tests/ does, and call no function of `wb`.
+
+  Records on the plan's ref `refs/watchbill/plans/<plan>`, each a signed commit, read by their first line:
+    [questions] <plan>.<role> q<n>         a question of <role>; `[questions] <plan> q<n>` for the planner
+    [answers] <plan>.<role> q<n>>person    an answer that hands the next step to a person (`wb answer`)
+    [answers] <plan>.<role> q<n>><role>    an answer that hands it to a role
+    [edit] <plan>                          `wb plan edit <plan>` (src/stamps.rs EDIT)
+    [file] <plan>                          a planner round's plan's file (src/stamps.rs FILE)
+    [stamp] <role> round <n>               a round's stamp, of a person or unattended; it never ends a wait for a
+                                           person (WB-STATUS-441)
+  An acceptance of the plan's file is a signed tag under `refs/tags/watchbill/accept/<plan>/`, made by
+  `wb accept <plan>` on the tip of the plan's ref (src/issue.rs, signers::make). The `[accepted]` notice that
+  `wb accept` posts at the tracker is a copy, and `wb` never reads it back.
+
+  Commands and what they print:
+    wb status                       plan line: `…, waits for person (<plan>.<role>.q<n>)` while the wait holds;
+                                    `next: <role> round <n> (wb start <role> <plan>)` once it has ended
+    wb status <plan>                `waits for: person (<plan>.<role>.q<n>)` while the wait holds
+    wb status --format json         plan line: `person_move` `waits`, `waits_for` {"role":"person","reason":"answer",...}
+    wb start <role> <plan>          standard error: `wb start <role>: limit: <plan> waits for you: <asking role> q<n>
+                                    asks to change the plan's file (wb plan edit <plan>, then wb accept <plan>).`; exit 1
+    wb start <role> <plan> -n       standard output: `blocked: limit: <plan> waits for you: …`; exit 1
+    wb start <role> <plan> -n --format json
+                                    an entry of `blocked`: {"check":"waits","refusal":"limit","flag":null,"gate":null,
+                                    "words":"<plan> waits for you: …"}, as tests/golden/start/waits_for_a_person.json
+                                    holds (moved from tests/golden-proposed/start/)
+
+  The rule in the code, to be shared by status and start (the names as they are now):
+    src/answer.rs   pub fn waits_for(issue: &str, lines: &[String]) -> Option<(String, String)>
+                    the role and the question the newest answer waits for; today `person` is never cleared
+    src/status.rs   let waits = answer::waits_for(number, &counted);   (Found.waits)
+    src/command/start.rs  pub(crate) fn run_start(...) -> i32; refusal::limit(err, name, why)
+    src/command/dry.rs    Report::limit(&mut self, check: &'static str, why: impl Display)
+    tests/common/golden.rs  pub fn check(command: &str, case: &str, output: &str)
+changes: [src/answer.rs, src/status.rs, src/stamps.rs, src/issue.rs, src/command/start.rs, src/command/dry.rs, src/lib.rs, requirements/status.md, requirements/build.md, docs/status.md, docs/sessions.md, docs/map.md, packaging/man/wb-start.1, packaging/man/wb-status.1, tests/person_wait.rs, tests/status.rs, tests/golden/start/waits_for_a_person.json, tests/golden-proposed/start/waits_for_a_person.json]
+reads:
+  tester: [tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/person.rs, tests/view.rs, tests/start_json.rs, tests/golden/start/, tests/golden/status/, tests/machine/organisation.yml, requirements/README.md, CLAUDE.md]
+  coder: [src/main.rs, src/starter.rs, src/signers.rs, src/refusal.rs, src/plan.rs, src/clean.rs, src/ends.rs, src/command/mod.rs, src/command/start_form.rs, src/command/accept.rs, src/command/plan.rs, src/status/json_form.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/golden/start/, tests/golden/status/, tests/machine/organisation.yml, requirements/README.md, docs/words.md, Cargo.toml, CLAUDE.md]
+  reviewer: [src/main.rs, src/starter.rs, src/signers.rs, src/refusal.rs, src/plan.rs, src/command/start_form.rs, src/status/json_form.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/golden/start/, tests/golden/status/, requirements/README.md, docs/words.md, CLAUDE.md]
+  fixer: [src/main.rs, src/starter.rs, src/signers.rs, src/refusal.rs, src/plan.rs, src/clean.rs, src/ends.rs, src/command/mod.rs, src/command/start_form.rs, src/command/accept.rs, src/command/plan.rs, src/status/json_form.rs, tests/common/mod.rs, tests/common/json.rs, tests/common/golden.rs, tests/golden/start/, tests/golden/status/, tests/machine/organisation.yml, requirements/README.md, docs/words.md, Cargo.toml, CLAUDE.md]
+existing_tests_changed:
+  - 'test_WB_STATUS_53_an_answer_for_a_person_says_person: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
+  - 'test_WB_STATUS_118_a_job_that_needs_a_person_or_waits_for_one_says_so_on_its_line: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
+  - 'test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answer_for_a_person: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
+  - 'test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
+  - 'test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
+  - 'test_WB_STATUS_369_a_coder_round_running_comes_before_an_answer_that_waits_for_a_person: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, so that the plan still waits and what it holds is kept (answer to q3: 1)'
+  - 'test_WB_STATUS_56_person_is_never_cleared_by_a_stamp: it writes an answer that names `person` and then writes and accepts the plan''s file, an acceptance that ends the wait by WB-STATUS-441; it writes its answer after the plan''s file is accepted instead, and holds that a round''s stamp after the answer, whether a person started it or it was started unattended, does not end the wait (answers to q3: 1 and q6: 1)'
+  - 'golden_case, the helper of tests/status.rs, its case `waits`, which test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_names_is_one_wb_start_n_would_start makes again: it writes its answer after the plan''s file is accepted, so that the plan still waits and tests/golden/status/waits.json stays as it is (answer to q3: 1)'
+tests_in_source: []
+questions: []

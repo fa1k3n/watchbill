@@ -1,0 +1,10 @@
+Found in the shakedown of 0.14.0 (#756, S35), 2026-12-13.
+
+After an answer that hands a step to a person (`[answers] <plan>.tester q1>person`), the person did the step (`wb plan edit`, then `wb accept`), yet `wb status` kept saying `waits for person (<plan>.tester.q1)` through the coder's and reviewer's rounds after it. Nothing ends such a wait: docs/status.md and WB-STATUS-118 say when it starts, never what ends it, so a plan stays in "Plans waiting for you".
+
+## The change
+- A wait for a person, from an answer that names `person`, ends with the next signed act on the plan's ref after the answer: an `[edit]`, an acceptance, or a round's stamp a person started. What ends it is worked out from the records, as the rest.
+- WB-STATUS-118 says what ends it; #796's refusal uses the same rule.
+
+## Done when
+- After `q1>person` and a following `[edit]` and acceptance, `wb status` no longer says `waits for person (…q1)` and names the next role.

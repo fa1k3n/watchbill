@@ -309,8 +309,10 @@ fn person_word(letter: char) -> &'static str {
 /// the role that an answer waits for, with the word `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
 /// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
 /// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
-/// `person`, `person_move` `look`), and it names the planner, whose round it is (#557). While a session of the plan
-/// runs, it names that session's role, with no reason and no name (#704); no other word of a session is here.
+/// `person`, `person_move` `look`), and it names the planner, whose round it is (#557); and for a plan of `wb plan`
+/// with no file or a stale one, where the plan's own state gives the `look`: it names the planner, with the reason
+/// `look` (#810). While a session of the plan runs, it names that session's role, with no reason and no name (#704);
+/// no other word of a session is here.
 fn waits_for(found: &Found) -> Value {
     let of = |role: &str, reason: Option<&str>, name: Option<&str>| {
         Value::object(vec![
@@ -329,6 +331,10 @@ fn waits_for(found: &Found) -> Value {
     // The planner's next round, which a person starts (#557).
     if let (Some('L'), Some((role @ "planner", _))) = (found.person_move(), found.next_round()) {
         return of(role, Some("needs_person"), None);
+    }
+    // A plan of `wb plan` with no file or a stale one: a person runs the planner, whose round it is (#810).
+    if found.planner_to_look() {
+        return of("planner", Some("look"), None);
     }
     match found.person_move() {
         Some('Q') => of("person", Some("question"), found.questions.first().map(String::as_str)),
